@@ -17,13 +17,16 @@ export function compatibility(a, b) {
 
 // Pollen must survive the donor. Keep its inherited program but no live body,
 // world references, learned weights or recursively expanding family tree.
-function captureGamete(body) {
+function captureGamete(body, rules) {
   const genome = structuredClone(body.exportBlueprint());
   genome.shapeType = body.shapeType;
   const record = {
     id: body.id,
     lineageRootId: body.lineageRootId,
-    descent: body.observation?.descent,
+    // Each gamete is archived separately. Detach shared trait and ancestry
+    // arrays once at capture so embryos of related parents have the same
+    // reference graph with and without a save between release and fusion.
+    descent: rules >= 5 ? structuredClone(body.observation?.descent) : body.observation?.descent,
     generation: body.generation,
     reproductionCooldownGene: body.reproductionCooldownGene,
     blueprintPoints: genome.blueprintPoints.map(({ nodeType }) => ({ nodeType })),
@@ -80,7 +83,7 @@ export function createDispersal({ state, config, rng, regions }) {
   // A WeakMap lets the body die even with its pollen still in circulation.
   const snapshots = new WeakMap();
   function gamete(body) {
-    if (!snapshots.has(body)) snapshots.set(body, captureGamete(body));
+    if (!snapshots.has(body)) snapshots.set(body, captureGamete(body, config.EVOLUTION_RULES));
     return snapshots.get(body);
   }
   const fluid = state.fluidField;

@@ -9,13 +9,14 @@
  * to the brain. It measures energy change after SoftBody.updateSelf. Parent
  * policies are tested in fresh bodies on an unseen stream with training off.
  * Children use the ordinary SoftBody(parent) constructor and no experience.
- * A separate test disables sight in both adult arms, preserving eye upkeep.
+ * A separate test disables sight in both adult and offspring arms, preserving eye upkeep.
  * This distinguishes a general change in effort from a benefit of seeing.
  */
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import config from '../js/config.js';
+import { CURRENT_RULES, validateRules } from '../sim-server/public/observatory/world.mjs';
 import { FluidField } from '../js/classes/FluidField.js';
 import { Particle } from '../js/classes/Particle.js';
 import { SoftBody } from '../js/classes/SoftBody.js';
@@ -125,6 +126,7 @@ function paired(seed, training, evaluation, rate) {
   const without = run(frozen, trainingSeed, training, 0);
   const withLearning = run(learner, trainingSeed, training, rate);
   const inherited = child(seed, learner), innate = child(seed, frozen);
+  const blindInherited = child(seed, learner), blindInnate = child(seed, frozen);
   assert.deepEqual(policy(inherited).innatePolicy, policy(innate).innatePolicy);
   assert.equal(policy(innate).inheritedLearning, 0);
   assert.equal(policy(inherited).memoryStrength, 0);
@@ -136,36 +138,49 @@ function paired(seed, training, evaluation, rate) {
     innate: run(innate, testSeed, evaluation, 0),
     blindAdult: run(freshAdult(seed, learner), testSeed, evaluation, 0, false),
     blindFrozen: run(freshAdult(seed, frozen), testSeed, evaluation, 0, false),
+    blindInherited: run(blindInherited, testSeed, evaluation, 0, false),
+    blindInnate: run(blindInnate, testSeed, evaluation, 0, false),
     transfer: policy(inherited).inheritedLearning,
   };
 }
 
-function summarize(rows, first, second) {
-  const mean = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
-  const differences = rows.map(r => r[first].net - r[second].net);
+const mean = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+
+// Pair the intervention within each seed before estimating uncertainty.
+// The sighted and blind arms share both the training history and test stream.
+function effect(differences) {
   const avg = mean(differences);
-  const se = Math.sqrt(mean(differences.map(x => (x - avg) ** 2)) / (rows.length - 1));
+  const se = Math.sqrt(mean(differences.map(x => (x - avg) ** 2)) / (differences.length - 1));
+  return { meanPairedDifference: avg, pairedStandardError: se, moreEnergy: differences.filter(d => d > 0).length };
+}
+
+function summarize(rows, first, second) {
   return {
     meanNet: mean(rows.map(r => r[first].net)), controlNet: mean(rows.map(r => r[second].net)),
-    meanPairedDifference: avg, pairedStandardError: se,
-    moreEnergy: differences.filter(d => d > 0).length,
+    ...effect(rows.map(r => r[first].net - r[second].net)),
     extraMeals: mean(rows.map(r => r[first].eaten - r[second].eaten)),
     meanExertionChange: mean(rows.map(r => r[first].exertion - r[second].exertion)),
   };
 }
 
-export function runNeuralAssay({ seeds = 64, start = 1001, training = 1200, evaluation = 600, rate = 0.01 } = {}) {
+export function runNeuralAssay({ seeds = 64, start = 1001, training = 1200, evaluation = 600, rate = 0.01, rules = CURRENT_RULES } = {}) {
+  validateRules(rules);
   assert.ok(Number.isSafeInteger(seeds) && seeds >= 2 && Number.isSafeInteger(start));
   assert.ok([training, evaluation].every(v => Number.isSafeInteger(v) && v > 0));
   assert.ok(Number.isFinite(rate) && rate >= 0);
   const original = { ...config }, runtime = { ...runtimeState };
   try {
-    Object.assign(config, setup);
+    Object.assign(config, setup, { EVOLUTION_RULES: rules });
     syncRuntimeState({ mutationStats: {} });
     const rows = Array.from({ length: seeds }, (_, i) => paired(start + i, training, evaluation, rate));
-    return { settings: { seeds, start, training, evaluation, rate },
+    return { settings: { seeds, start, training, evaluation, rate, rules },
       learning: summarize(rows, 'adult', 'frozen'), transmission: summarize(rows, 'inherited', 'innate'),
-      learningWithoutSightAtTest: summarize(rows, 'blindAdult', 'blindFrozen'), rows };
+      learningWithoutSightAtTest: summarize(rows, 'blindAdult', 'blindFrozen'),
+      transmissionWithoutSightAtTest: summarize(rows, 'blindInherited', 'blindInnate'),
+      sightInteraction: {
+        adult: effect(rows.map(r => (r.adult.net - r.frozen.net) - (r.blindAdult.net - r.blindFrozen.net))),
+        offspring: effect(rows.map(r => (r.inherited.net - r.innate.net) - (r.blindInherited.net - r.blindInnate.net))),
+      }, rows };
   } finally {
     for (const key of Object.keys(config)) if (!(key in original)) delete config[key];
     Object.assign(config, original);
@@ -176,7 +191,7 @@ export function runNeuralAssay({ seeds = 64, start = 1001, training = 1200, eval
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: {
     seeds: {type:'string'}, start: {type:'string'}, training: {type:'string'}, evaluation: {type:'string'},
-    rate: {type:'string'}, json: {type:'boolean'},
+    rate: {type:'string'}, rules: {type:'string'}, json: {type:'boolean'},
   } });
   const { json, ...args } = values;
   const { rows, ...report } = runNeuralAssay(Object.fromEntries(Object.entries(args).map(([k, v]) => [k, Number(v)])));

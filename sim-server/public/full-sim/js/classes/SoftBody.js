@@ -3592,7 +3592,7 @@ export class SoftBody {
         if (applyDefaultActivations) {
             this._applyDefaultActivationPatterns();
         }
-        this._updateEyeNodes(fluidFieldRef);
+        this._updateEyeNodes(fluidFieldRef, lightField);
         this._updateJetAndSwimmerFluidSensor(fluidFieldRef);
     }
 
@@ -3654,7 +3654,7 @@ export class SoftBody {
         });
     }
 
-    _updateEyeNodes(fluidFieldRef = runtimeState.fluidField) {
+    _updateEyeNodes(fluidFieldRef = runtimeState.fluidField, lightField = this.lightField) {
         const grid = this.spatialGrid, split = grid?.pointCounts;
         const bounds = grid?.contactBounds;
         const radius = config.EYE_DETECTION_RADIUS, optical = config.SENSORY_CONTROL;
@@ -3667,6 +3667,7 @@ export class SoftBody {
             if (optical) {
                 point.eyeTransmission = 0;
                 point.eyeDyeIndex = -1;
+                if (config.EVOLUTION_RULES >= 5 && config.globalLightMultiplier <= 0) continue;
             }
             const food = point.eyeTargetType === EyeTargetType.PARTICLE;
             if (!food && point.eyeTargetType !== EyeTargetType.FOREIGN_BODY_POINT) continue;
@@ -3705,7 +3706,7 @@ export class SoftBody {
                                 const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
                                 const distSq = dx * dx + dy * dy;
                                 if (!(distSq < closestSq)) continue;
-                                if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks)) continue;
+                                if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks, lightField)) continue;
                                 closestSq = distSq;
                                 nearest = candidate;
                             }
@@ -3734,7 +3735,7 @@ export class SoftBody {
                                 const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
                                 const distSq = dx * dx + dy * dy;
                                 if (!(distSq < closestSq)) continue;
-                                if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks)) continue;
+                                if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks, lightField)) continue;
                                 closestSq = distSq;
                                 nearest = candidate;
                             }
@@ -3747,7 +3748,7 @@ export class SoftBody {
                 }
                 if (!optical || !nearest || trace) break;
                 rocks = fluidFieldRef?.reefs?.visible?.(x - radius, y - radius, x + radius, y + radius);
-                if (sightCandidate(point, nearest, fluidFieldRef, rocks)) break;
+                if (sightCandidate(point, nearest, fluidFieldRef, rocks, lightField)) break;
                 // The nearest ray was blocked. Search the entire stencil in
                 // row and insertion order, including farther visible objects.
                 local = false;

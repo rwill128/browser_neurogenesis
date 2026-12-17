@@ -14,6 +14,7 @@ test('zero learning yields identical paired trajectories and leaves the host wor
     assert.deepEqual(row.adult, row.frozen);
     assert.deepEqual(row.inherited, row.innate);
     assert.deepEqual(row.blindAdult, row.blindFrozen);
+    assert.deepEqual(row.blindInherited, row.blindInnate);
     assert.equal(row.transfer, 0);
   }
   assert.deepEqual(config, original);
@@ -28,7 +29,9 @@ test('paired held-out physical streams reveal learning and partial transmission 
     assert.equal(row.training.learner.offered, row.training.frozen.offered);
     assert.ok(row.transfer > 0 && row.adult.sightings > 0);
     assert.equal(row.blindAdult.sightings, 0);
-    for (const arm of [row.adult, row.frozen, row.inherited, row.innate, row.blindAdult, row.blindFrozen]) {
+    assert.equal(row.blindInherited.sightings, 0);
+    assert.equal(row.blindInnate.sightings, 0);
+    for (const arm of [row.adult, row.frozen, row.inherited, row.innate, row.blindAdult, row.blindFrozen, row.blindInherited, row.blindInnate]) {
       assert.equal(arm.updates, 0);
       assert.equal(arm.offered, row.adult.offered);
       assert.ok(arm.eaten >= 0 && arm.eaten <= arm.offered);

@@ -395,12 +395,27 @@ export class Brain {
             }
         }
 
+        const organInputs = hasOrganSenses();
+        const relativeVision = organInputs && config.EVOLUTION_RULES >= 5;
+        const heading = organInputs ? bodyHeading(softBody, comPos) : 0;
         for (let pointIndex = 0; pointIndex < softBody.massPoints.length; pointIndex++) {
             const point = softBody.massPoints[pointIndex];
             if (point.nodeType === NodeType.EYE) {
-                const seesTargetVal = point.seesTarget ? 1 : 0;
-                const targetMagVal = point.nearestTargetMagnitude;
-                const targetDirVal = (point.nearestTargetDirection / (Math.PI * 2)) + 0.5;
+                // Keep all three learned columns. In rules 5 the same signal
+                // gates range and signed body-relative bearing as well as the
+                // continuous forward/lateral components in the organ channels.
+                let seesTargetVal = point.seesTarget ? 1 : 0;
+                let targetMagVal = point.nearestTargetMagnitude;
+                let targetDirVal = (point.nearestTargetDirection / (Math.PI * 2)) + 0.5;
+                if (relativeVision) {
+                    const signal = point.seesTarget ? point.eyeTransmission ?? 0 : 0;
+                    let bearing = point.nearestTargetDirection - heading;
+                    if (bearing >= Math.PI) bearing -= Math.PI * 2;
+                    else if (bearing < -Math.PI) bearing += Math.PI * 2;
+                    seesTargetVal = signal;
+                    targetMagVal = signal * point.nearestTargetMagnitude;
+                    targetDirVal = signal ? signal * (bearing / Math.PI) : 0;
+                }
                 inputVector[cursor++] = seesTargetVal;
                 inputVector[cursor++] = targetMagVal;
                 inputVector[cursor++] = targetDirVal;
@@ -410,10 +425,10 @@ export class Brain {
             }
         }
 
-        if (hasOrganSenses()) {
+        if (organInputs) {
             // Preserve the inspector buffer and its checkpoint field order.
             const readings = this.organReadings ??= [];
-            const heading = this.heading = bodyHeading(softBody, comPos);
+            this.heading = heading;
             const start = cursor;
             cursor = sampleBodySenses(softBody, fluidFieldRef, lightField, inputVector, cursor, heading);
             if (labels) {

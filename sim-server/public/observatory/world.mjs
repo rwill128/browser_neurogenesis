@@ -30,7 +30,7 @@ export const headlessScales = [...worldScales, 24, 32];
 export const DEFAULT_SCALE = 8;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 4;
+export const CURRENT_RULES = 5;
 export function validateRules(rules) {
   if (!Number.isSafeInteger(rules) || rules < 1 || rules > CURRENT_RULES)
     throw new Error('Unsupported simulation rules. Open this world in a compatible version.');

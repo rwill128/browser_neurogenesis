@@ -78,3 +78,21 @@ Rules 4 correct two ways the engine could supply a signal without its physical s
 To reproduce the controls, run `node --test node-harness/tests/dyeResponse.test.mjs node-harness/tests/lateController.test.mjs`. The tests cover an unwired animal losing one eye, passing through serialization and growing a neural cell. They check both the original and corrected identities. The same suite verifies dilution, optical attenuation, the separate effects of total dose and the former clear-water response on rules 1–3.
 
 In the original 8× CPU basin at tick 4,800, 3,131 of 9,213 organism centers sampled zero pigment. Of the 3,004 at those centers with photosynthetic tissue, 1,349 had a computed photosynthetic multiplier above 1.2 and 436 below 0.8, solely from the response to an undefined hue. The potential scale is distinct from energy actually harvested. The correction makes the hue multiplier exactly 1 in clear water, without imposing a target diet. Reopening that archive preserves the original behavior.
+
+## Light, vision and learning
+
+From rules 5 onward every eye channel depends on light at the target, the optical transmission along the path, and the eye's remaining sensitivity as its cells age. A rock blocks the ray. An eye can see a lit target from shade, but a dark target gives it no visual information. The former world-coordinate angle is now relative to the body. Changes preserve controller dimensions. Rules 1–4 use their previous inputs.
+
+The three-cell feeding assay uses the same physical mouth, eye and neuron for both treatments. Train a recurrent controller on moving food for 1,200 steps and compare with a frozen twin. Test both on a held-out 600-step food stream in fresh bodies with learning switched off. Repeat with offspring and a matched inherited baseline. Repeat both comparisons with visual detection disabled during testing while paying the eye's cost. Calculate the sighted advantage minus the blind advantage **within each seed** before averaging.
+
+```sh
+node node-harness/neuralAssay.mjs --rules 5 --start 1001 --seeds 64
+node node-harness/neuralAssay.mjs --rules 5 --start 6001 --seeds 128
+```
+
+| Seeds | Adult energy gain over frozen | Offspring gain over baseline | Adult gain attributable to enabling sight at test | Offspring gain attributable to enabling sight at test |
+| --- | ---: | ---: | ---: | ---: |
+| 1001–1064 | 32.09 | 10.29 | 8.65 ± 1.94 | 4.12 ± 1.25 |
+| 6001–6128 | 31.85 | 9.55 | 7.30 ± 1.54 | 1.90 ± 0.70 |
+
+The last two columns give paired mean differences and standard errors. Disabling vision removes only part of the measured gain. General changes in effort can also improve energy intake. These results concern a controlled, stationary feeding task. They cannot establish learned pursuit, a wild advantage, or an advantage specifically from the pollen route.

@@ -63,12 +63,23 @@ export function rayTransmittance(fluid, from, to, rocks = fluid?.reefs?.rocks) {
   return Math.exp(-EXTINCTION * Math.sqrt(lengthSq) * absorption / 255);
 }
 
-/** Only replace the previous visible candidate if this closer one is visible. */
-export function sightCandidate(eye, target, fluid, rocks) {
-  const transmission = rayTransmittance(fluid, eye.pos, target.pos, rocks);
-  if (transmission < DETECTION_THRESHOLD) return false;
-  eye.eyeTransmission = transmission;
-  eye.eyeDyeIndex = fieldCell(fluid, target.pos);
+/** Only replace the previous candidate when enough light reaches the eye.
+ * The saved eyeTransmission slot is the received signal from rules 5 on.
+ * rayTransmittance remains the optical contribution of the path alone. */
+export function sightCandidate(eye, target, fluid, rocks, lightField) {
+  const cell = fieldCell(fluid, target.pos);
+  let signal = 1;
+  if (config.EVOLUTION_RULES >= 5) {
+    // Geometry-only probes without a fluid grid use uniform illumination.
+    // A real grid must supply the light at the target, including local shade.
+    const light = fluid?.IX ? lightField?.[cell] ?? 0 : 1;
+    signal = clamp01(light * (config.globalLightMultiplier ?? 1)) * clamp01(eye.senescenceScale ?? 1);
+    if (!(signal >= DETECTION_THRESHOLD)) return false;
+  }
+  signal *= rayTransmittance(fluid, eye.pos, target.pos, rocks);
+  if (signal < DETECTION_THRESHOLD) return false;
+  eye.eyeTransmission = signal;
+  eye.eyeDyeIndex = cell;
   return true;
 }
 

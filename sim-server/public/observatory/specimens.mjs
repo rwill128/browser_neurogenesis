@@ -66,10 +66,9 @@ function external(proto, key) {
   return (proto === SoftBody.prototype || proto === Founder.prototype) && worldKeys.has(key);
 }
 
-// Only a synchronous writer borrows this buffer. Encoded frames own their
-// output and can outlive any number of subsequent calls. A nested encoder
-// starts from its own scratch space.
-let spare;
+// The public encoders return owned bytes. A nested encode borrows separate
+// scratch space. The block writer below has a private buffer per stream.
+const independent = {};
 
 // Across specimens keep only bounded, immutable field layouts and their
 // schema header bytes. A frame assigns its own schema IDs in encounter order,
@@ -92,11 +91,11 @@ function remember(slot, fields, prefix) {
   cachedBytes += prefix.length;
 }
 
-function encode(root, kind) {
-  let bytes = spare ?? new Uint8Array(4096),
+function encode(root, kind, scratch = independent) {
+  let bytes = scratch.spare ?? new Uint8Array(4096),
     view = new DataView(bytes.buffer),
     cursor = 0;
-  spare = undefined;
+  scratch.spare = undefined;
   let schemaCount = 0;
   const refs = new Map(),
     schemas = new Map(),
@@ -283,9 +282,8 @@ function encode(root, kind) {
   byte(VERSION);
   byte(kind);
   write(root, 0);
-  const output = bytes.slice(0, cursor);
-  if (bytes.length <= 1024 * 1024) spare = bytes;
-  return output;
+  if (bytes.length <= 1024 * 1024) scratch.spare = bytes;
+  return scratch === independent ? bytes.slice(0, cursor) : bytes.subarray(0, cursor);
 }
 
 const emptyField = { value: undefined, writable: true, enumerable: true, configurable: true };
@@ -456,9 +454,12 @@ function decode(bytes, state, kind) {
 // bodies retain their world links. Dormant embryos retain null links until
 // germination. A seed mote's embryo uses a body frame, its metadata stays
 // with the outer world. A body's seedParents and observation are local data.
-export function encodeBody(body) {
+function writeBody(body, scratch) {
   check(body instanceof SoftBody);
-  return encode(body, BODY);
+  return encode(body, BODY, scratch);
+}
+export function encodeBody(body) {
+  return writeBody(body);
 }
 
 export function decodeBody(bytes, state) {
@@ -481,11 +482,14 @@ export function decodeBody(bytes, state) {
   return b;
 }
 
-export function encodeParticles(particles) {
+function writeParticles(particles, scratch) {
   check(
     Array.isArray(particles) && particles.length <= 2048 && particles.every((p) => p instanceof Particle),
   );
-  return encode(particles, PARTICLES);
+  return encode(particles, PARTICLES, scratch);
+}
+export function encodeParticles(particles) {
+  return writeParticles(particles);
 }
 
 export function decodeParticles(bytes, state) {
@@ -501,11 +505,25 @@ export function decodeParticles(bytes, state) {
 // Donor records keep shared immutable trait vectors. Preserve aliases so
 // embryos fertilized after a restart have the same graph as a continuous run.
 const GAMETE = 3;
+function writeGamete(gamete, scratch) {
+  return encode(gamete, GAMETE, scratch);
+}
 export function encodeGamete(gamete) {
-  return encode(gamete, GAMETE);
+  return writeGamete(gamete);
 }
 export function decodeGamete(bytes) {
   const donor = decode(bytes, {}, GAMETE);
   check(Number.isSafeInteger(donor?.record?.id) && Array.isArray(donor.genome?.blueprintPoints));
   return donor;
+}
+
+// Single-consumer writer. Its next call may overwrite the previous result.
+// Used only where a synchronous iterator copies each record into a block.
+export function sequentialWriter() {
+  const scratch = {};
+  return {
+    encodeBody: (b) => writeBody(b, scratch),
+    encodeParticles: (p) => writeParticles(p, scratch),
+    encodeGamete: (g) => writeGamete(g, scratch),
+  };
 }

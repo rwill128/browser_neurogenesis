@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { constants, crc32, deflateRaw } from 'node:zlib';
 import { createBasin, DEFAULT_SCALE, DT, habitats, headlessScales, worldScales } from '../sim-server/public/observatory/world.mjs';
-import { checkpointFrames, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
+import { checkpointBlocks, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
          [--scale 8|12|16|24|32] [--seed 1321] [--habitat basin|twilight|rapids]
@@ -86,10 +86,12 @@ export async function readWorld(path, onProgress, options) {
   }
 }
 
+const blockSize = 1024 * 1024;
+
 // Pack arbitrary frame fragments into bounded blocks. A large fluid plane
 // can span many blocks, and a short length prefix can straddle two of them.
 async function* blocks(frames) {
-  const size = 1024 * 1024;
+  const size = blockSize;
   let block = Buffer.allocUnsafe(size), used = 0;
   for await (const bytes of frames) {
     let offset = 0;
@@ -109,23 +111,49 @@ async function* blocks(frames) {
 }
 
 const compress = promisify(deflateRaw);
+const oldChunk = 128 * 1024;
+async function compressBlock(block, level) {
+  // One output allocation avoids several zlib callbacks and a concatenation.
+  // Stored blocks (level 0) and a flush crossing an old output boundary can
+  // depend on the chunk size, including a possible extra empty sync marker.
+  const chunkSize = level === 0 ? oldChunk : Math.max(oldChunk, block.length + 16384);
+  const run = size => compress(block, { level, chunkSize: size, finishFlush: constants.Z_SYNC_FLUSH });
+  let bytes = await run(chunkSize);
+  if (chunkSize !== oldChunk && bytes.length >= oldChunk && bytes.length % oldChunk < 8)
+    bytes = await run(oldChunk);
+  // All-zero planes should not retain a full output slab for a few KiB.
+  return bytes.buffer.byteLength > 2 * bytes.length ? Buffer.from(bytes) : bytes;
+}
 
 // One RFC 1952 member. Z_SYNC_FLUSH ends each independent raw DEFLATE
 // block on a byte boundary without asserting BFINAL. Readable.map runs a
 // bounded number of zlib jobs and emits their results in input order.
-export async function* parallelGzip(frames, level) {
+async function* gzipBlocks(input, level, pool) {
   yield Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255]);
   let checksum = 0, size = 0;
-  yield* Readable.from(blocks(frames)).map(block => {
+  yield* Readable.from(input).map(async block => {
     checksum = crc32(block, checksum);
     size = (size + block.length) >>> 0;
-    return compress(block, { level, chunkSize: 128 * 1024, finishFlush: constants.Z_SYNC_FLUSH });
+    const result = await compressBlock(block, level);
+    // The compressor has released its input. Never reuse returned output.
+    if (pool && block.length === blockSize && pool.length < 5) pool.push(block);
+    return result;
   }, { concurrency: 4, highWaterMark: 1 });
   // A final empty fixed-Huffman block (BFINAL=1), CRC32 and ISIZE.
   const end = Buffer.from([3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   end.writeUInt32LE(checksum, 2);
   end.writeUInt32LE(size, 6);
   yield end;
+}
+
+export async function* parallelGzip(frames, level) {
+  yield* gzipBlocks(blocks(frames), level);
+}
+
+function compressedCheckpoint(world, onProgress, level) {
+  const pool = [];
+  const input = checkpointBlocks(world, onProgress, () => pool.pop() ?? Buffer.allocUnsafe(blockSize));
+  return gzipBlocks(input, level, pool);
 }
 
 // A hard link publishes the complete temporary file atomically and fails if
@@ -140,9 +168,13 @@ export function checkpointWriter(directory, keep, gzipLevel = 6, stream) {
     try {
       const output = handle.createWriteStream({ flush: true });
       const compressed = gzipLevel === 'browser';
-      const source = stream ? stream(compressed) :
-        (compressed ? saveStream : checkpointFrames)(world, onProgress);
-      await pipeline(compressed ? source : parallelGzip(source, gzipLevel), output);
+      if (stream) {
+        const source = stream(compressed);
+        await pipeline(compressed ? source : parallelGzip(source, gzipLevel), output);
+      } else {
+        const source = compressed ? saveStream(world, onProgress) : compressedCheckpoint(world, onProgress, gzipLevel);
+        await pipeline(source, output);
+      }
       const { dev, ino, size, mtimeNs } = await lstat(temp, { bigint: true });
       await link(temp, file);
       if (keep) {

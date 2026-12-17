@@ -10,6 +10,7 @@ import {
   decodeParticles,
   encodeGamete,
   decodeGamete,
+  sequentialWriter,
 } from './specimens.mjs';
 
 // A gzip member of length-prefixed binary frames. Each specimen owns its
@@ -49,10 +50,8 @@ function planes({ state, fluid, checkpoint }) {
   ];
 }
 
-async function* records(w, onProgress) {
-  const tick = w.tick,
-    { state, fluid, checkpoint, dispersal } = w;
-  await fluid.settled();
+function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGamete }) {
+  const { state, fluid, checkpoint, dispersal } = w;
   const donors = new Map();
   for (const b of w.population) {
     const genome = dispersal.cachedGamete(b);
@@ -115,9 +114,13 @@ async function* records(w, onProgress) {
   onProgress(1);
 }
 
-// Both gzip writers consume this same length-prefixed byte stream.
+// The browser stream and the Node block writer share one record order.
 export function checkpointFrames(world, onProgress = () => {}) {
-  const frames = records(world, onProgress);
+  const frames = (async function* () {
+    const tick = world.tick;
+    await world.fluid.settled();
+    yield* records(world, tick, onProgress, { encodeBody, encodeParticles, encodeGamete });
+  })();
   return new ReadableStream({
     async pull(controller) {
       const { value, done } = await frames.next();
@@ -131,6 +134,48 @@ export function checkpointFrames(world, onProgress = () => {}) {
       return frames.return();
     },
   });
+}
+
+// Sequential blocks for a compressor. The record writer owns its private
+// scratch until the next record is requested. Blocks have independent lives.
+export async function* checkpointBlocks(
+  world,
+  onProgress = () => {},
+  allocate = () => new Uint8Array(1024 * 1024),
+) {
+  const tick = world.tick;
+  await world.fluid.settled();
+  const prefix = new Uint8Array(4),
+    length = new DataView(prefix.buffer);
+  function takeBlock() {
+    const block = allocate();
+    check(block instanceof Uint8Array && block.length);
+    return block;
+  }
+  let block = takeBlock(),
+    used = 0;
+  for (const frame of records(world, tick, onProgress, sequentialWriter())) {
+    length.setUint32(0, frame.length, true);
+    for (let part = 0; part < 2; part++) {
+      const bytes = part ? frame : prefix;
+      let offset = 0;
+      while (offset < bytes.length) {
+        const count = Math.min(block.length - used, bytes.length - offset);
+        block.set(count === bytes.length ? bytes : bytes.subarray(offset, offset + count), used);
+        used += count;
+        offset += count;
+        if (used === block.length) {
+          yield block;
+          block = takeBlock();
+          used = 0;
+        }
+      }
+    }
+  }
+  if (used) {
+    const tail = block.subarray(0, used);
+    yield used * 2 < block.length ? Uint8Array.from(tail) : tail;
+  }
 }
 
 export function saveStream(world, onProgress) {

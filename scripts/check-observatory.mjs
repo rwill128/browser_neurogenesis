@@ -52,6 +52,8 @@ try {
   await click('#activity .specimen');
   await page.locator('#follow').waitFor({ state: 'visible', timeout: 3000 });
   assert.match(await text('#details'), /Generation/);
+  assert.equal(await page.locator('#details .anatomy-pair svg').count(), 2);
+  assert.match(await text('#details .development'), /Energy spent growing/);
   await click('#follow');
   await click('[data-page=overview]');
   await click('#environment');

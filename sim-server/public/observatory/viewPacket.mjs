@@ -1,3 +1,5 @@
+import { inspectDevelopment } from './development.mjs';
+
 /**
  * A display frame owns two transferable buffers. Never transfer the simulation's
  * arrays. Keep the current view's buffers attached until the next view is
@@ -192,6 +194,7 @@ export function inspectView(world, id) {
     id,
     observation: { change, ancestors, policyParentId: b.policyParentId ?? null, descent: { axes: descent.axes, depth: descent.depth } },
     ancestry: world.descent.inspect(id),
+    development: inspectDevelopment(b),
     neural: nd && {
       inputVectorSize: nd.inputVectorSize,
       hiddenLayerSize: nd.hiddenLayerSize,
@@ -406,6 +409,7 @@ function readBodies(view, packet, { bodies, points, links }) {
 // Keep view.version stable so that the renderer can reuse both field textures.
 export function applyViewDetail(view, detail) {
   view.selectedId = detail?.id ?? null;
+  view.development = detail?.development ?? null;
   view.descent.selected = detail?.ancestry ?? null;
   if (detail) {
     const b = view.living.get(detail.id);

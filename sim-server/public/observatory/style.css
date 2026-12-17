@@ -407,6 +407,10 @@ main {
   transform: translate(-50%, -50%);
   box-shadow: 0 0 18px #9fffd420;
 }
+#focus.contour {
+  border: 0;
+  box-shadow: none;
+}
 #focus span {
   position: absolute;
   top: calc(100% + 9px);
@@ -736,6 +740,7 @@ input[type='range'] {
   margin-top: 12px;
 }
 .reading b {
+  white-space: nowrap;
   font: 12px var(--mono);
   color: #e6edf7;
 }
@@ -1128,4 +1133,58 @@ dialog select,
   body.linked h1 {
     display: none;
   }
+}
+
+.anatomy-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  margin-bottom: 6px;
+}
+.anatomy-pair figure {
+  margin: 0;
+  min-width: 0;
+}
+.anatomy-pair figure + figure {
+  border-left: 1px solid var(--edge);
+}
+.anatomy-pair svg {
+  display: block;
+  width: 100%;
+  height: 112px;
+}
+.anatomy-pair figcaption {
+  color: #b5c3d4;
+  font-size: 12px;
+  margin-top: 5px;
+}
+.grown-key {
+  margin: -6px 0 5px;
+}
+.growth-timeline {
+  height: 6px;
+  position: relative;
+  margin: 15px 0 8px;
+  background: #1b2938;
+}
+.growth-timeline i {
+  position: absolute;
+  height: 100%;
+  background: #42536b;
+  border-right: 2px solid var(--panel);
+}
+.growth-timeline i.current {
+  background: var(--mint);
+}
+.growth-timeline b {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  background: white;
+  box-shadow: 0 0 3px #0a1522;
+}
+.pill .dot {
+  margin-right: 5px;
 }

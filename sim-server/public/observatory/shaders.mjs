@@ -112,6 +112,13 @@ vec4 membrane(float aa) {
     if(l/cell.z<q){ q=l/cell.z; nearest=v/cell.z; type=cell.w; r=cell.z; }
   }
   vec3 ink=color.rgb;
+  // A constant-width edge follows this animal's membrane even when
+  // its neighbors have the same pigment and enter the selection area.
+  if(props.x==9. && d>aa) {
+    float px=d*camera.z;
+    float edge=band(px-2.,.42,aa*camera.z);
+    return vec4(mix(vec3(.025,.07,.1),vec3(.89,1.,.98),edge),.90*band(px-2.,1.28,aa*camera.z));
+  }
   float rim=band(d,.095,aa*1.2);
   float glass=1.-smoothstep(-aa,aa,d);
   // Preserve the true membrane silhouette when the structures inside it
@@ -156,8 +163,9 @@ void main() {
   int kind=int(props.x);
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
-  if(kind==4) {
+  if(kind==4 || kind==9 || kind==10) {
     frag=membrane(aa);
+    if(kind==10) frag.a*=.47;
   } else if(kind==6){
     vec2 st=local/(bounds.x/1.28);
     float f=length(st), rim=band(f-.97,.012,aa/bounds.x);

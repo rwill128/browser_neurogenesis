@@ -195,3 +195,35 @@ test('recycling never leaves stale dye, terrain or rewired endpoints in a frame'
   assert.equal(view.textures.field[2], 0);
   w.dispose();
 });
+
+test('development is a selected-only observation with independent plan geometry and tissue ages', async t => {
+  const w = await createBasin({ gpu: false });
+  t.after(() => w.dispose());
+  const b = w.population[0];
+  const g = b.growthGenome;
+  b.absoluteAgeTicks = g.growthStages[1].startAgeTicks;
+  for (const p of b.massPoints) p.ageTicks = b.absoluteAgeTicks;
+  b.massPoints.at(-1).ageTicks = 12;
+  b.growthNodesAdded = 2;
+  b.totalGrowthEnergySpent = 17.5;
+  const view = unpackView(send(w, b.id));
+  const d = view.development;
+  assert.equal(d.stage, 1);
+  assert.equal(d.minEnergy, g.growthStages[1].profile.minEnergyRatioToGrow);
+  assert.equal(d.ages.filter(age => age < b.absoluteAgeTicks).length, 1);
+  assert.equal(d.added, 2);
+  assert.equal(d.lost, 2);
+  assert.equal(d.energy, 17.5);
+  assert.equal(d.links.length, b.blueprintSprings.length);
+  assert.equal(d.points.length, b.blueprintPoints.length);
+  const x = b.blueprintPoints[0].relX;
+  d.points[0][0] = x + 1;
+  assert.equal(b.blueprintPoints[0].relX, x);
+  assert.ok(!view.population.some(p => p.development || p.growthGenome));
+  b.absoluteAgeTicks = g.growthStages.at(-1).endAgeTicks + 1;
+  unpackView(send(w, b.id), view);
+  assert.equal(view.development.stage, -1);
+  assert.equal(view.development.minEnergy, g.minEnergyRatioToGrow);
+  unpackView(send(w, null), view);
+  assert.equal(view.development, null);
+});

@@ -103,7 +103,7 @@ export function makeRenderer(canvas) {
     batch[offset++] = a;
     batch[offset++] = b;
   }
-  function draw(world, view, layer) {
+  function draw(world, view, layer, focus = null) {
     const { x, y, z, w, h } = view,
       { fluid, state, tick } = world;
     const hw = w / (2 * z),
@@ -202,7 +202,12 @@ export function makeRenderer(canvas) {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, offset / 12);
       row = offset = 0;
     }
-    for (const b of world.population) {
+    // The observed animal draws last, including across GPU batch boundaries.
+    // Keep the population in its original physical and traversal order.
+    const n = world.population.length;
+    for (let slot = 0; slot < n + (focus ? 1 : 0); slot++) {
+      const b = slot === n ? focus : world.population[slot];
+      if (slot < n && b === focus) continue;
       const box = b.getBoundingBox();
       if (
         box.minX > x + hw + 20 ||
@@ -213,6 +218,7 @@ export function makeRenderer(canvas) {
         continue;
       if (row === rows) flush();
       const tint = rgb.get(tintFor(b, layer));
+      const background = focus && b !== focus && layer === 0;
       for (const p of b.massPoints) {
         if (p.reefContact?.gripped)
           quad(5, p.pos.x, p.pos.y, p.radius + 1.5, p.radius + 1.5, white, 0.92, 0, p.radius * 1.35);
@@ -226,7 +232,7 @@ export function makeRenderer(canvas) {
           len,
           3.2,
           tint,
-          0.84,
+          background ? 0.4 : 0.84,
           a + Math.PI,
           b.id * 1.37,
         );
@@ -241,7 +247,7 @@ export function makeRenderer(canvas) {
           Math.hypot(p.x - q.x, p.y - q.y) / 2,
           1.5,
           tint,
-          0.9,
+          background ? 0.42 : 0.9,
           Math.atan2(p.y - q.y, p.x - q.x),
         );
       }
@@ -254,7 +260,7 @@ export function makeRenderer(canvas) {
       }
       const flash = Math.max(0, 1 - (tick - b.observation.lastMeal) / 14);
       quad(
-        4,
+        b === focus ? 9 : background ? 10 : 4,
         (box.minX + box.maxX) / 2,
         (box.minY + box.maxY) / 2,
         box.width / 2 + 9,
@@ -340,7 +346,7 @@ function simpleRenderer(canvas) {
     }
     ctx.drawImage(map, 0, 0, world.width, world.height);
   }
-  function draw(world, view, layer) {
+  function draw(world, view, layer, focus = null) {
     const { state } = world;
     const { x, y, z, w, h } = view;
     const d = canvas.width / w;
@@ -363,7 +369,13 @@ function simpleRenderer(canvas) {
       disk(m, m.kind === 'seed' ? 2.2 : 0.8, m.kind === 'seed' ? '#98ffc2' : '#ffabe4');
     ctx.fillStyle = '#ffe19a';
     for (const p of state.particles) ctx.fillRect(p.pos.x, p.pos.y, 0.7, 0.7);
-    for (const b of world.population) {
+    // The observed animal draws last, including across GPU batch boundaries.
+    // Keep the population in its original physical and traversal order.
+    const n = world.population.length;
+    for (let slot = 0; slot < n + (focus ? 1 : 0); slot++) {
+      const b = slot === n ? focus : world.population[slot];
+      if (slot < n && b === focus) continue;
+      if (focus) ctx.globalAlpha = b !== focus && layer === 0 ? 0.47 : 1;
       ctx.strokeStyle = ctx.fillStyle = tintFor(b, layer);
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -376,6 +388,11 @@ function simpleRenderer(canvas) {
         ctx.beginPath();
         ctx.arc(p.pos.x, p.pos.y, p.radius * 1.35, 0, Math.PI * 2);
         ctx.fill();
+        if (b === focus) {
+          ctx.lineWidth = 1.4 / z;
+          ctx.strokeStyle = '#effffb';
+          ctx.stroke();
+        }
       }
     }
   }

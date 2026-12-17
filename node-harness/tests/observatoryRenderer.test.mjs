@@ -89,3 +89,16 @@ test('diet colors follow lifetime intake and stay independent of ancestry and th
     assert.deepEqual(tints.slice(world.population.length), world.population.map(b => pigment(b.lineageRootId)));
   }
 });
+
+test('focusing an animal draws its cells last and leaves world order untouched', async t => {
+  const w = await createBasin({ gpu: false });
+  t.after(() => w.dispose());
+  const v = unpackView(packView(w, 0).packet);
+  const first = v.population[0];
+  const order = v.population.map(b => b.id);
+  const { draw, tints } = canvasProbe();
+  draw(v, camera, 0, first);
+  assert.equal(tints[v.population.length - 1], pigment(first.lineageRootId));
+  assert.deepEqual(tints.slice(v.population.length), first.massPoints.map(() => '#effffb'));
+  assert.deepEqual(v.population.map(b => b.id), order);
+});

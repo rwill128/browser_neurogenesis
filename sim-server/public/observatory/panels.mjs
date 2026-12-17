@@ -1,5 +1,6 @@
 import { branchName, nodeNames, pigment, habitats } from './world.mjs';
 import { icon } from './icons.mjs';
+import { bodyComparison, developmentPanel, inspectDevelopment, tissueColor } from './development.mjs';
 
 const el = (id) => document.getElementById(id);
 const quantity = (n, noun, plural = noun + 's') => n.toLocaleString() + ' ' + (n === 1 ? noun : plural);
@@ -135,6 +136,7 @@ export function details(w, body, follow) {
     return;
   }
   const { observation: obs, lineageRootId: root, id } = body;
+  const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body);
   const policySource = body.policyParentId ?? obs.policyParentId;
   const alive = w.living.has(id),
     parent = w.living.get(body.parentBodyId);
@@ -154,7 +156,7 @@ export function details(w, body, follow) {
   const counts = new Map();
   for (const p of body.massPoints) counts.set(p.nodeType, (counts.get(p.nodeType) || 0) + 1);
   pane.innerHTML = `<section class="block profile">
-    ${body.massPoints.length ? portrait(body) : ''}
+    ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive) : portrait(body)) : ''}
     <h2 style="color:${pigment(root)}">Organism #${id}</h2>
     <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
@@ -177,6 +179,7 @@ export function details(w, body, follow) {
     <p>Memory resets at birth. Matching connections can carry a quarter of a parent’s learned change.</p></section>`
         : ''
     }
+    ${development ? developmentPanel(body, development, reading) : ''}
     <section class="block"><h2>Inheritance</h2>
     ${reading('Region', w.regions.areas[obs.regionId].name)}
     ${
@@ -193,7 +196,7 @@ export function details(w, body, follow) {
     ${reading('Living siblings', relatives.length)}
     ${reading('Living offspring', descendants.length)}
     ${reading('Others with this cell mix', w.population.filter((b) => b !== body && b.observation.cellMix === obs.cellMix).length)}
-    ${reading('Growth events', body.growthEventsCompleted || 0)}
+    ${development ? '' : reading('Growth events', body.growthEventsCompleted || 0)}
     <div style="height:13px"></div>
     ${
       descendants.length
@@ -213,7 +216,7 @@ export function details(w, body, follow) {
             .join('')
         : ''
     }
-    <h3>Cell functions</h3>${[...counts].map(([type, n]) => '<span class="pill">' + nodeNames[type] + ' × ' + n + '</span>').join('')}
+    <h3>Cell functions</h3>${[...counts].map(([type, n]) => '<span class="pill">' + dot(tissueColor(type)) + nodeNames[type] + ' × ' + n + '</span>').join('')}
     </section>`;
 }
 

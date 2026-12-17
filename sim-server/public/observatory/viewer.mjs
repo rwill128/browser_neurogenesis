@@ -129,13 +129,18 @@ export function mountViewer(source) {
       return;
     }
     if (following) camera.focus(selected);
-    const { x, y } = camera.screenPos(selected.getAveragePosition()),
-      box = selected.getBoundingBox();
-    const r = Math.max(18, Math.max(box.width, box.height) * 0.71 * camera.view.z + 7);
+    const box = selected.getBoundingBox();
+    const { x, y } = camera.screenPos({ x: box.minX + box.width / 2, y: box.minY + box.height / 2 });
+    const span = Math.max(box.width, box.height) * camera.view.z;
+    const close = span >= 54 && camera.view.z >= 1 &&
+      x >= 0 && y >= 0 && x <= camera.view.w && y <= camera.view.h;
+    const r = close ? box.height * camera.view.z / 2 + 10 : Math.max(18, span * 0.71 + 7);
     const ring = $('focus');
     ring.hidden = false;
+    ring.classList.toggle('contour', close);
     Object.assign(ring.style, { left: x + 'px', top: y + 'px', width: r * 2 + 'px', height: r * 2 + 'px' });
     ring.firstElementChild.textContent = 'Organism #' + selected.id;
+    return close ? selected : null;
   }
 
   // Delegate actions so live charts can refresh without per-row listeners.
@@ -408,10 +413,11 @@ export function mountViewer(source) {
       if (!token && !paused) pause(true);
       $('extinct').hidden = false;
     }
-    showSelection();
+    const focus = showSelection();
     // Idle frames need no draw call unless the camera, fields or layer changed.
     const key = [
       world.version,
+      focus?.id,
       camera.view.x,
       camera.view.y,
       camera.view.z,
@@ -420,7 +426,7 @@ export function mountViewer(source) {
       layer,
     ].join();
     if (dirty || frame.drawn !== key) {
-      renderer.draw(world, camera.view, layer);
+      renderer.draw(world, camera.view, layer, focus);
       frame.drawn = key;
     }
     if (timestamp - meterStart >= 1200) {

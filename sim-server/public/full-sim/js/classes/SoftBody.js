@@ -1,6 +1,7 @@
 import { buildTissue } from './tissue.mjs';
 import config from '../config.js';
 import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
+import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
 import { branchGenes, duplicateBranch, mutateBranchGenes } from '../engine/branches.mjs';
 import { forage, varyAnatomy } from '../engine/foraging.mjs';
 import {convexHull, Vec2} from '../utils.js';
@@ -2617,7 +2618,7 @@ export class SoftBody {
     /**
      * Growth pass: probabilistically add one or more nodes with heritable preferences.
      */
-    _attemptGrowthStep(dt) {
+    _attemptGrowthStep(dt, fluidFieldRef = runtimeState.fluidField) {
         if (!config.GROWTH_ENABLED || this.isUnstable || this.massPoints.length === 0) return false;
 
         // Telemetry: distinguish hard point-cap suppression from other non-growth outcomes.
@@ -2706,14 +2707,19 @@ export class SoftBody {
         let totalEdgeLength = 0;
         let nodesAdded = 0;
 
-        const movementChoices = [MovementType.FIXED, MovementType.FLOATING, MovementType.NEUTRAL];
+        const localGrowth = config.EVOLUTION_RULES >= 17;
+        // Anchoring requires physical contact. A new cell cannot pin its
+        // body to a coordinate in the water by developing there.
+        const movementChoices = localGrowth ? [MovementType.FLOATING, MovementType.NEUTRAL]
+            : [MovementType.FIXED, MovementType.FLOATING, MovementType.NEUTRAL];
         const useTriangulatedGrowth = config.GROWTH_TRIANGULATED_PRIMITIVES_ENABLED !== false;
         const edgePairWeightMap = this._buildGrowthEdgePairWeightMap(growthProfile.anchorEdgeNodePairWeights);
 
         const bodyCenter = this.getAveragePosition();
         const centerX = Number(bodyCenter?.x) || 0;
         const centerY = Number(bodyCenter?.y) || 0;
-        const maxAnchorRadius = Math.max(
+        const frame = localGrowth && growthFrame(preGrowthPoints, bodyCenter);
+        const maxAnchorRadius = localGrowth ? 1 : Math.max(
             0.001,
             ...preGrowthPoints.map((p) => {
                 const dx = (Number(p?.pos?.x) || 0) - centerX;
@@ -2724,6 +2730,9 @@ export class SoftBody {
 
         const appendageBias = Math.max(-1, Math.min(1, Number(growthPlan.appendageBias) || 0));
         const branchDepthCap = Math.max(1, Math.min(8, Math.floor(Number(growthPlan.branchDepthCap) || 2)));
+        const branching = localGrowth && useTriangulatedGrowth && Math.random() < (1 + appendageBias) / 2;
+        const branchPlan = branching ? { ...branchGenes(growthPlan), branchDepthCap } : null;
+        let budTip = null;
         const maxAnchorNorm = Math.min(1, 0.15 + 0.12 * branchDepthCap);
 
         const adjustedDistanceWeights = (growthProfile.distanceRangeWeights || []).map((entry) => {
@@ -2762,13 +2771,14 @@ export class SoftBody {
                 const anchorType = this._sampleWeightedEntry(growthProfile.anchorNodeTypeWeights, null)?.nodeType;
                 const typedAnchors = preGrowthPoints.filter((p) => p.nodeType === anchorType);
                 const anchorPool = typedAnchors.length > 0 ? typedAnchors : preGrowthPoints;
-                const anchor = anchorPool[Math.floor(Math.random() * anchorPool.length)];
+                const anchor = attempt === 0 && budTip ? budTip : anchorPool[Math.floor(Math.random() * anchorPool.length)];
                 if (!anchor) break;
+                if (branching && (anchor.branchDepth ?? 0) >= branchDepthCap) continue;
 
                 const anchorDx = (Number(anchor?.pos?.x) || 0) - centerX;
                 const anchorDy = (Number(anchor?.pos?.y) || 0) - centerY;
                 const anchorNorm = Math.sqrt(anchorDx * anchorDx + anchorDy * anchorDy) / maxAnchorRadius;
-                if (anchorNorm > maxAnchorNorm && Math.random() < 0.85) {
+                if (!localGrowth && anchorNorm > maxAnchorNorm && Math.random() < 0.85) {
                     continue;
                 }
 
@@ -2777,6 +2787,7 @@ export class SoftBody {
 
                 let x = 0;
                 let y = 0;
+                let bud = null;
                 let triangleAnchor = null;
                 let triangleEdgeRestLength = null;
 
@@ -2784,14 +2795,14 @@ export class SoftBody {
                     const edgeNeighbors = [];
                     for (const spring of this.springs) {
                         if (!spring) continue;
-                        if (spring.p1 === anchor && preGrowthPoints.includes(spring.p2)) {
+                        if (spring.p1 === anchor && (branching || preGrowthPoints.includes(spring.p2))) {
                             edgeNeighbors.push({
-                                neighbor: spring.p2,
+                                spring, neighbor: spring.p2,
                                 sharedSpringRestLength: Number(spring.restLength)
                             });
-                        } else if (spring.p2 === anchor && preGrowthPoints.includes(spring.p1)) {
+                        } else if (spring.p2 === anchor && (branching || preGrowthPoints.includes(spring.p1))) {
                             edgeNeighbors.push({
-                                neighbor: spring.p1,
+                                spring, neighbor: spring.p1,
                                 sharedSpringRestLength: Number(spring.restLength)
                             });
                         }
@@ -2805,13 +2816,14 @@ export class SoftBody {
                         const dx = neighbor.pos.x - anchor.pos.x;
                         const dy = neighbor.pos.y - anchor.pos.y;
                         const dist = Math.sqrt(dx * dx + dy * dy);
-                        if (dist >= minEdgeLen && dist <= maxEdgeLen) {
+                        if (branching ? dist > 1e-6 : dist >= minEdgeLen && dist <= maxEdgeLen) {
                             const pairKey = this._getGrowthEdgePairKey(anchor.nodeType, neighbor.nodeType);
                             const edgePreferenceWeight = pairKey && edgePairWeightMap.has(pairKey)
                                 ? Math.max(0, Number(edgePairWeightMap.get(pairKey)) || 0)
                                 : Math.max(0, Number(config.GROWTH_MIN_WEIGHT) || 0.05);
 
                             candidateNeighbors.push({
+                                spring: entry.spring,
                                 neighbor,
                                 dx,
                                 dy,
@@ -2844,37 +2856,49 @@ export class SoftBody {
                             break;
                         }
                     }
-                    triangleAnchor = selectedNeighbor.neighbor;
-                    const baseLen = selectedNeighbor.dist;
-                    if (!Number.isFinite(baseLen) || baseLen <= 0.0001) continue;
+                    if (branching) {
+                        bud = budSite(anchor, selectedNeighbor.spring, branchPlan, distanceBucket);
+                        if (!bud) continue;
+                        x = bud.x;
+                        y = bud.y;
+                    } else {
+                        triangleAnchor = selectedNeighbor.neighbor;
+                        const baseLen = selectedNeighbor.dist;
+                        if (!Number.isFinite(baseLen) || baseLen <= 0.0001) continue;
 
-                    const sharedEdgeRestLength = Math.max(0.0001, Number(selectedNeighbor.sharedSpringRestLength) || baseLen);
-                    const requiredSideLength = Math.max(baseLen * 0.5, sharedEdgeRestLength * 0.5);
-                    const sideLength = Math.max(baseLen, requiredSideLength);
+                        const sharedEdgeRestLength = Math.max(0.0001, Number(selectedNeighbor.sharedSpringRestLength) || baseLen);
+                        const requiredSideLength = Math.max(baseLen * 0.5, sharedEdgeRestLength * 0.5);
+                        const sideLength = Math.max(baseLen, requiredSideLength);
 
-                    const midX = (anchor.pos.x + triangleAnchor.pos.x) * 0.5;
-                    const midY = (anchor.pos.y + triangleAnchor.pos.y) * 0.5;
-                    const invLen = 1 / baseLen;
-                    const nx = -selectedNeighbor.dy * invLen;
-                    const ny = selectedNeighbor.dx * invLen;
-                    const heightSq = Math.max(0, (sideLength * sideLength) - ((baseLen * baseLen) * 0.25));
-                    const height = Math.sqrt(heightSq);
-                    if (!Number.isFinite(height) || height <= 0.0001) continue;
-                    let sideSign = Math.random() < 0.5 ? 1 : -1;
-                    if (growthPlan.symmetryMode === 'bilateral') {
-                        const centerX = Number(this.getAveragePosition()?.x) || 0;
-                        sideSign = anchor.pos.x >= centerX ? 1 : -1;
-                    } else if (growthPlan.symmetryMode === 'radial3') {
-                        const center = this.getAveragePosition();
-                        const centerX = Number(center?.x) || 0;
-                        const centerY = Number(center?.y) || 0;
-                        const anchorAngle = Math.atan2(anchor.pos.y - centerY, anchor.pos.x - centerX);
-                        const sector = Math.round((anchorAngle / (Math.PI * 2)) * 3);
-                        sideSign = (sector % 2 === 0) ? 1 : -1;
+                        const midX = (anchor.pos.x + triangleAnchor.pos.x) * 0.5;
+                        const midY = (anchor.pos.y + triangleAnchor.pos.y) * 0.5;
+                        const invLen = 1 / baseLen;
+                        const nx = -selectedNeighbor.dy * invLen;
+                        const ny = selectedNeighbor.dx * invLen;
+                        const heightSq = Math.max(0, (sideLength * sideLength) - ((baseLen * baseLen) * 0.25));
+                        const height = Math.sqrt(heightSq);
+                        if (!Number.isFinite(height) || height <= 0.0001) continue;
+                        let sideSign = Math.random() < 0.5 ? 1 : -1;
+                        if (frame && growthPlan.symmetryMode === 'bilateral') {
+                            sideSign = frame.ux * anchorDy - frame.uy * anchorDx >= 0 ? 1 : -1;
+                        } else if (frame && growthPlan.symmetryMode === 'radial3') {
+                            const angle = Math.atan2(frame.ux * anchorDy - frame.uy * anchorDx, frame.ux * anchorDx + frame.uy * anchorDy);
+                            sideSign = Math.round(3 * angle / (2 * Math.PI)) % 2 === 0 ? 1 : -1;
+                        } else if (growthPlan.symmetryMode === 'bilateral') {
+                            const centerX = Number(this.getAveragePosition()?.x) || 0;
+                            sideSign = anchor.pos.x >= centerX ? 1 : -1;
+                        } else if (growthPlan.symmetryMode === 'radial3') {
+                            const center = this.getAveragePosition();
+                            const centerX = Number(center?.x) || 0;
+                            const centerY = Number(center?.y) || 0;
+                            const anchorAngle = Math.atan2(anchor.pos.y - centerY, anchor.pos.x - centerX);
+                            const sector = Math.round((anchorAngle / (Math.PI * 2)) * 3);
+                            sideSign = (sector % 2 === 0) ? 1 : -1;
+                        }
+                        x = midX + nx * height * sideSign;
+                        y = midY + ny * height * sideSign;
+                        triangleEdgeRestLength = sideLength;
                     }
-                    x = midX + nx * height * sideSign;
-                    y = midY + ny * height * sideSign;
-                    triangleEdgeRestLength = sideLength;
                 } else {
                     const distance = distanceBucket.min + Math.random() * Math.max(0.001, (distanceBucket.max - distanceBucket.min));
                     const angle = Math.random() * Math.PI * 2;
@@ -2892,8 +2916,8 @@ export class SoftBody {
                 const nodeType = this._sampleWeightedEntry(growthProfile.newNodeTypeWeights, null)?.nodeType;
                 if (nodeType === undefined || nodeType === null) continue;
 
-                const radius = Math.max(0.5, Math.min(anchor.radius * (0.75 + Math.random() * 0.6), anchor.radius * 1.5));
-                const mass = Math.max(0.1, Math.min(anchor.mass * (0.75 + Math.random() * 0.6), 1.5));
+                const radius = bud?.radius ?? Math.max(0.5, Math.min(anchor.radius * (0.75 + Math.random() * 0.6), anchor.radius * 1.5));
+                const mass = bud?.mass ?? Math.max(0.1, Math.min(anchor.mass * (0.75 + Math.random() * 0.6), 1.5));
 
                 const minClearanceFactor = Math.max(1.0, config.GROWTH_MIN_POINT_CLEARANCE_FACTOR);
                 let collides = false;
@@ -2952,7 +2976,10 @@ export class SoftBody {
                 let springAnchors = [];
                 let targetRestLength = 0;
 
-                if (useTriangulatedGrowth && triangleAnchor) {
+                if (bud) {
+                    springAnchors = [anchor];
+                    targetRestLength = bud.length;
+                } else if (useTriangulatedGrowth && triangleAnchor) {
                     const baseDx = anchor.pos.x - triangleAnchor.pos.x;
                     const baseDy = anchor.pos.y - triangleAnchor.pos.y;
                     const baseLen = Number.isFinite(Number(triangleEdgeRestLength))
@@ -2978,6 +3005,10 @@ export class SoftBody {
                     targetRestLength = Math.sqrt(closestDistSq);
                 }
 
+                if (localGrowth) {
+                    if (!clearGrowthSite(this, springAnchors, x, y, radius, config, fluidFieldRef?.reefs)) continue;
+                    carryBud(newPoint, anchor, bud);
+                }
                 this.massPoints.push(newPoint);
 
                 const edgeType = this._sampleWeightedEntry(growthProfile.edgeTypeWeights, { type: 'soft' })?.type || 'soft';
@@ -2988,6 +3019,7 @@ export class SoftBody {
                 for (const springAnchor of springAnchors) {
                     if (!springAnchor || springAnchor === newPoint) continue;
                     const spring = new Spring(springAnchor, newPoint, stiffness, damping, targetRestLength, edgeType === 'rigid');
+                    if (!spring.isRigid && bud?.source.contractility > 0) spring.contractility = bud.source.contractility;
                     const parentIntervalA = springAnchor.activationIntervalGene ?? this._randomActivationIntervalGene();
                     const parentIntervalB = newPoint.activationIntervalGene ?? this._randomActivationIntervalGene();
                     const edgeIntervalBase = (parentIntervalA + parentIntervalB) * 0.5;
@@ -3011,8 +3043,8 @@ export class SoftBody {
                     && symmetryCoupling > 0
                     && nodesAdded + 1 < targetNodeAdds;
                 if (canTryMirror && Math.random() < symmetryCoupling) {
-                    const mx = centerX - (newPoint.pos.x - centerX);
-                    const my = newPoint.pos.y;
+                    const { x: mx, y: my } = frame ? reflectSite(frame, newPoint.pos)
+                        : { x: centerX - (newPoint.pos.x - centerX), y: newPoint.pos.y };
                     const mirrorPoint = new MassPoint(mx, my, newPoint.mass, newPoint.radius);
                     mirrorPoint.nodeType = newPoint.nodeType;
                     mirrorPoint.movementType = newPoint.movementType;
@@ -3040,33 +3072,44 @@ export class SoftBody {
 
                     if (!mirrorCollides) {
                         const anchorA = findNearestAnchor(mx, my, preGrowthPoints, null);
-                        const anchorB = useTriangulatedGrowth ? findNearestAnchor(mx, my, preGrowthPoints, anchorA) : null;
+                        const anchorB = useTriangulatedGrowth && !bud ? findNearestAnchor(mx, my, preGrowthPoints, anchorA) : null;
                         const mirrorAnchors = [anchorA, anchorB].filter(Boolean);
-                        this.massPoints.push(mirrorPoint);
-                        let mirrorEdgeLen = 0;
-                        for (const springAnchor of mirrorAnchors) {
-                            const spring = new Spring(springAnchor, mirrorPoint, stiffness, damping, targetRestLength, edgeType === 'rigid');
-                            const parentIntervalA = springAnchor.activationIntervalGene ?? this._randomActivationIntervalGene();
-                            const parentIntervalB = mirrorPoint.activationIntervalGene ?? this._randomActivationIntervalGene();
-                            const edgeIntervalBase = (parentIntervalA + parentIntervalB) * 0.5;
-                            const edgeIntervalJitter = (Math.random() - 0.5) * 2 * (growthProfile.activationIntervalJitter || 0);
-                            spring.activationIntervalGene = this._sanitizeActivationIntervalGene(
-                                edgeIntervalBase + (growthProfile.edgeActivationIntervalBias || 0) + edgeIntervalJitter
-                            );
-                            spring.actuationCooldownByChannel = { edge: 0 };
-                            this.springs.push(spring);
-                            mirrorEdgeLen += targetRestLength;
-                        }
-                        if (mirrorEdgeLen > 0) {
-                            edgeLengthThisPlacement += mirrorEdgeLen;
-                            nodesAdded++;
-                        } else {
-                            this.massPoints.pop();
+                        const depth = (anchorA?.branchDepth ?? 0) + 1;
+                        const fits = !localGrowth || (anchorA && (!bud || depth <= branchDepthCap)
+                            && mirrorAnchors.every(p => Math.hypot(mx - p.pos.x, my - p.pos.y) <= config.GROWTH_DISTANCE_MAX)
+                            && clearGrowthSite(this, mirrorAnchors, mx, my, radius, config, fluidFieldRef?.reefs));
+                        if (fits) {
+                            if (localGrowth) carryBud(mirrorPoint, anchorA, bud && { depth });
+                            this.massPoints.push(mirrorPoint);
+                            let mirrorEdgeLen = 0;
+                            for (const springAnchor of mirrorAnchors) {
+                                const length = localGrowth ? Math.hypot(mx - springAnchor.pos.x, my - springAnchor.pos.y) : targetRestLength;
+                                const spring = new Spring(springAnchor, mirrorPoint, stiffness, damping, length, edgeType === 'rigid');
+                                if (!spring.isRigid && bud?.source.contractility > 0) spring.contractility = bud.source.contractility;
+                                const parentIntervalA = springAnchor.activationIntervalGene ?? this._randomActivationIntervalGene();
+                                const parentIntervalB = mirrorPoint.activationIntervalGene ?? this._randomActivationIntervalGene();
+                                const edgeIntervalBase = (parentIntervalA + parentIntervalB) * 0.5;
+                                const edgeIntervalJitter = (Math.random() - 0.5) * 2 * (growthProfile.activationIntervalJitter || 0);
+                                spring.activationIntervalGene = this._sanitizeActivationIntervalGene(
+                                    edgeIntervalBase + (growthProfile.edgeActivationIntervalBias || 0) + edgeIntervalJitter
+                                );
+                                spring.actuationCooldownByChannel = { edge: 0 };
+                                this.springs.push(spring);
+                                mirrorEdgeLen += length;
+                            }
+                            if (mirrorEdgeLen > 0) {
+                                edgeLengthThisPlacement += mirrorEdgeLen;
+                                nodesAdded++;
+                            } else {
+                                this.massPoints.pop();
+                            }
                         }
                     }
                 }
 
                 totalEdgeLength += edgeLengthThisPlacement;
+                budTip = bud && bud.depth < branchDepthCap && nodesAdded + 1 < targetNodeAdds
+                    && Math.random() < branchPlan.continuation ? newPoint : null;
                 nodesAdded++;
                 placed = true;
                 break;
@@ -3106,6 +3149,7 @@ export class SoftBody {
         }
 
         this.creatureEnergy -= growthCost;
+        if (localGrowth) this.spatialGrid?.growthSpace?.reserve(this, startPointCount);
         this.totalGrowthEnergySpent += growthCost;
         if (config.EVOLUTION_RULES >= 15) buildTissue(this.massPoints, growthCost, startPointCount);
         this.growthCooldownRemaining = Math.max(1, Math.floor(growthProfile.growthCooldownTicks));
@@ -3692,7 +3736,7 @@ export class SoftBody {
         if (this.isUnstable) return;
 
         // Developmental growth pass (new): may add genetically guided nodes/edges.
-        this._attemptGrowthStep(dt);
+        this._attemptGrowthStep(dt, fluidFieldRef);
     }
 
     // --- Refactored Helper Methods (Shells) ---

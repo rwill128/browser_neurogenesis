@@ -9,14 +9,34 @@ export function createBirthSpace(config, reefs) {
   const occupied = new Map();
   let maxRadius = 0;
 
-  function reserve(body) {
-    for (const p of body.massPoints) {
+  function reserve(body, first = 0) {
+    for (let i = first; i < body.massPoints.length; ++i) {
+      const p = body.massPoints[i];
       const cell = Math.floor(p.pos.x / side) + Math.floor(p.pos.y / side) * cols;
       let bucket = occupied.get(cell);
       if (!bucket) occupied.set(cell, bucket = []);
       bucket.push(p);
       maxRadius = Math.max(maxRadius, p.radius);
     }
+  }
+
+  // Cells and newborns accepted earlier in this pass are absent from
+  // the live contact grid until the next rebuild.
+  function clearReserved(x, y, r) {
+    const reach = (r + maxRadius) * spacing;
+    const left = Math.max(0, Math.floor((x - reach) / side));
+    const right = Math.min(cols - 1, Math.floor((x + reach) / side));
+    const bottom = Math.floor((y + reach) / side);
+    for (let row = Math.max(0, Math.floor((y - reach) / side)); row <= bottom; row++) {
+      for (let col = left; col <= right; col++) {
+        const bucket = occupied.get(row * cols + col);
+        if (!bucket) continue;
+        for (const other of bucket) {
+          if ((x - other.pos.x) ** 2 + (y - other.pos.y) ** 2 < ((r + other.radius) * spacing) ** 2) return false;
+        }
+      }
+    }
+    return true;
   }
 
   function clear(body, parent = null) {
@@ -31,19 +51,7 @@ export function createBirthSpace(config, reefs) {
           if ((x - other.pos.x) ** 2 + (y - other.pos.y) ** 2 < ((r + other.radius) * spacing) ** 2) return false;
         }
       }
-      const reach = (r + maxRadius) * spacing;
-      const left = Math.max(0, Math.floor((x - reach) / side));
-      const right = Math.min(cols - 1, Math.floor((x + reach) / side));
-      const bottom = Math.floor((y + reach) / side);
-      for (let row = Math.max(0, Math.floor((y - reach) / side)); row <= bottom; row++) {
-        for (let col = left; col <= right; col++) {
-          const bucket = occupied.get(row * cols + col);
-          if (!bucket) continue;
-          for (const other of bucket) {
-            if ((x - other.pos.x) ** 2 + (y - other.pos.y) ** 2 < ((r + other.radius) * spacing) ** 2) return false;
-          }
-        }
-      }
+      if (!clearReserved(x, y, r)) return false;
     }
     if (reefs) {
       const nearby = reefs.visible(body.getMinX(), body.getMinY(), body.getMaxX(), body.getMaxY());
@@ -56,7 +64,7 @@ export function createBirthSpace(config, reefs) {
     return true;
   }
 
-  return { clear, reserve };
+  return { clear, clearReserved, reserve };
 }
 
 // Resolve initial overlaps before making the reefs. Use a separate stream for

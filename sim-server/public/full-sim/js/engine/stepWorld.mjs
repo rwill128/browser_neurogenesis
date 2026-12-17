@@ -552,6 +552,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     };
     gridScratch.set(spatialGrid, scratch);
     Object.defineProperty(spatialGrid, 'pointCounts', { value: scratch.split, configurable: true });
+    Object.defineProperty(spatialGrid, 'growthSpace', { value: null, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'contactBounds', { value: null, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'stationaryFoodCellSize', { value: 0, writable: true, configurable: true });
     for (let i = 0; i < spatialGrid.length; i++) {
@@ -1345,6 +1346,9 @@ export function stepWorld(state, dt, options = {}) {
   const birthSpace = runtimeConfig.EVOLUTION_RULES >= 8 && canCreaturesReproduceGlobally
     ? createBirthSpace(runtimeConfig, state.fluidField?.reefs) : null;
   if (birthSpace) for (const seedling of newOffspring) birthSpace.reserve(seedling);
+  if (runtimeConfig.EVOLUTION_RULES >= 17 && state.spatialGrid) {
+    state.spatialGrid.growthSpace = birthSpace ?? createBirthSpace(runtimeConfig);
+  }
   let reproductionBirths = newOffspring.length;
   let floorSpawns = 0;
   let currentAnyUnstable = false;
@@ -1482,6 +1486,7 @@ export function stepWorld(state, dt, options = {}) {
       reproductionTelemetry.suppressedByPlacementOrOther += 1;
     }
   }
+  if (runtimeConfig.EVOLUTION_RULES >= 17 && state.spatialGrid) state.spatialGrid.growthSpace = null;
   if (contacts) state.spatialGrid.contactBounds = null;
   const creatureLoopMs = now() - creatureLoopStart;
   stepTiming.reproductionMs += Math.max(0, creatureLoopMs - stepTiming.creatureUpdateMs);

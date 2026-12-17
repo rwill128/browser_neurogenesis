@@ -11,7 +11,7 @@ export const DEFAULT_SCALE = 8;
 export const POPULATION_REFERENCE = 58;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 16;
+export const CURRENT_RULES = 17;
 export function validateRules(rules) {
   if (!Number.isSafeInteger(rules) || rules < 1 || rules > CURRENT_RULES)
     throw new Error('Unsupported simulation rules. Open this world in a compatible version.');

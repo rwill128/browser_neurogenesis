@@ -37,3 +37,19 @@ At tick 4,800, 69 pairs had at least five members per side. Holding form assignm
 The shared reference can come through either parent. Of 132 pairs, 110 shared a maternal root. Joining parent IDs across the first four samples found 63 distinct paired offspring linking the two forms of 38 current contrasts, including child 21042 of forms 5732 and 3587. Missing parents and children between samples make these lower bounds. Neither the timing of all pairings relative to divergence nor reproductive isolation can be inferred.
 
 The separate [ecosystem census](../node-harness/ecosystemCensus.mjs) shows a regional distinction. Across 15 areas, median effective maternal diversity fell from 88.6 to 17.4 between ticks 1,200 and 4,800, while median effective inherited cell mixes rose from 142.9 to 182.2. Each effective count is the inverse sum of squared local shares. Several inherited tissue combinations can persist within a shrinking number of families.
+
+## Measuring shape and control in new worlds
+
+In a 4× Tidal Basin run of seed 1321 under rules 12, parent 1080 and child 1883 both had eight cells and thirteen springs with the same inherited tissue counts. A light collector occupied a different position. The elongation measure fell from 0.73 to 0.37. In a second pair, 483 and 711, an eye switched its target from food particles to cells of other organisms without moving. The older measurements missed both differences.
+
+Starting with rules 16, the [birth profile](../sim-server/public/observatory/formProfile.mjs) records additional measurements. A saved world retains the measurements available at its creation. The simulation and the command-line audit use the same distance function.
+
+| Domain | Additional evidence | Scale for one unit of difference |
+| --- | --- | --- |
+| Mesh | Root mean square distance from center, elongation, farthest cell center, connections whose removal splits the body, longest shortest path | 25% size ratio, 0.25 in elongation, 35% reach ratio, two bridges, two links |
+| Development | Bend, extension ratio, radius taper, continuation probability | 45 degrees, 0.25, 0.15, 0.30 |
+| Regulation | Mean encoded hidden width per neural cell, share of grip-capable cells, share of eyes that track other bodies, greatest muscle shortening fraction | 30% width ratio, 25 percentage points, 50 percentage points, 15 percentage points |
+
+Rigid translation and rotation leave the measurements unchanged. Elongation is the difference between the two principal variances of the cell centers divided by their sum. Group comparisons of controller traits require a majority with the relevant hardware on each side, and average only across those members. A group lacking eyes has no measurable eye preference.
+
+The tissue comparison and four-domain rule remain in force. Several measurements of one mesh still provide only one domain of evidence. The tracker observes inherited anatomy and regulatory capacity. Current effort, working memory, accidental injuries, and changes to weights learned during one life do not start a form. Measurements never feed back into selection. A new trait difference can go extinct or be absorbed into another population before it qualifies as a branch.

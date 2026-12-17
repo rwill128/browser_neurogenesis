@@ -1,5 +1,6 @@
 // Read-only audit of the observations stored in Neurogenesis/1 archives.
 // Run in tick order. No engine imports, stepping, or mutable world state.
+import { distances as gaps, profileSize } from '../sim-server/public/observatory/formProfile.mjs';
 import { dimensions } from '../sim-server/public/observatory/dimensions.mjs';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
@@ -82,17 +83,8 @@ async function readArchive(chunks) {
   return { h, live: data.live, forms: data.forms };
 }
 
-// Frozen 40-value birth profile from the original observer. The two largest
-// domain gaps must both reach one. Use the same tolerance at the boundary.
+// The two largest domain gaps must both reach one.
 const passes = (value, threshold = 1) => value >= threshold - 1e-10;
-function gaps(a, b) {
-  const d = a.map((x, i) => Math.abs(x - b[i]));
-  const sum = (i, j) => d.slice(i, j).reduce((x, y) => x + y, 0);
-  return [
-    Math.max(...d.slice(0, 5)), sum(5, 15),
-    Math.max(Math.max(...d.slice(15, 23)), sum(23, 33)), Math.max(...d.slice(33)),
-  ];
-}
 const second = scores => scores.slice().sort((a, b) => b - a)[1];
 const pairKey = (a, b) => a < b ? a + '/' + b : b + '/' + a;
 function compare(a, b, history) {
@@ -116,18 +108,18 @@ function compare(a, b, history) {
 }
 
 function sample({ h, live, forms }, history, details) {
-  const tick = h.world.tick;
+  const tick = h.world.tick, size = profileSize(h.rules);
   const groups = new Map();
   for (const [id, r] of forms) {
     check(count(id) && !groups.has(id) && count(r.births) && count(r.root));
     groups.set(id, { id, root: r.root, births: r.births, record: r, n: 0, depth: 0,
-      traits: [], sum: Array(40).fill(0), maternal: new Set(), members: new Set() });
+      traits: [], sum: Array(size).fill(0), maternal: new Set(), members: new Set() });
   }
   const paired = [];
   for (const [id, token] of live) {
     const g = groups.get(token.form);
     check(count(id) && token.id === id && g && token.root === g.root && !g.members.has(id) &&
-      token.traits.length === 40 && token.traits.every(Number.isFinite));
+      token.traits.length === size && token.traits.every(Number.isFinite));
     const prior = history.ids.get(id);
     check(prior === undefined || prior === g.id, 'A body changed form. Check the archive sequence.');
     if (prior === undefined && token.parents.length === 2) paired.push([id, ...token.parents]);
@@ -136,7 +128,7 @@ function sample({ h, live, forms }, history, details) {
     g.maternal.add(token.maternalRoot);
     g.traits.push(token.traits);
     g.depth = Math.max(g.depth, token.depth);
-    for (let i = 0; i < 40; i++) g.sum[i] += token.traits[i];
+    for (let i = 0; i < size; i++) g.sum[i] += token.traits[i];
     g.n++;
   }
   // An observed pair of parent IDs is stronger evidence than a form's broad

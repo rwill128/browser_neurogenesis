@@ -1,3 +1,5 @@
+import { profile, profileSize, distances } from './formProfile.mjs';
+
 // An observational test of divergence, never a classification used by the
 // simulation. Each organ, regulatory trait and growth program is read once,
 // at birth. A lost limb, a learned weight or a meal cannot start a branch.
@@ -22,66 +24,6 @@ export function descentFrameCount(meta, bodies) {
     count(meta.hybridBirths) && count(meta.pairedBirths) && meta.hybridBirths <= meta.pairedBirths &&
     meta.frames === frameCount(meta));
   return meta.frames;
-}
-const logRatio = (x, ratio) => x > 0 ? Math.log(x) / Math.log(ratio) : 0;
-
-// Scales define a reproducible effect-size screen, not fitted probabilities.
-// Distances of one mean e.g. two extra cells/independent cycles, 20% tissue
-// redistribution, 70% change in growth rate or 40% in the maturation clock.
-// Point order, body orientation and the arbitrary seam in hue are immaterial.
-function profile(body) {
-  const points = body.blueprintPoints ?? [], edges = body.blueprintSprings ?? [];
-  const n = Math.max(1, points.length);
-  const degree = new Uint16Array(n);
-  let rigid = 0, tips = 0, hubs = 0;
-  for (const e of edges) {
-    degree[e.p1Index]++;
-    degree[e.p2Index]++;
-    if (e.isRigid) rigid++;
-  }
-  for (const d of degree) {
-    if (d === 1) tips++;
-    if (d >= 3) hubs++;
-  }
-  const v = Array(40).fill(0);
-  v[0] = n / 2;
-  v[1] = (edges.length - n + 1) / 2;
-  v[2] = tips / n / 0.3;
-  v[3] = hubs / n / 0.3;
-  v[4] = rigid / Math.max(1, edges.length) / 0.35;
-  for (const p of points) if (p.nodeType >= 0 && p.nodeType < 10) v[5 + p.nodeType] += 1 / n / 0.4;
-
-  const g = body.growthGenome ?? {}, plan = g.growthPlan ?? {};
-  v[15] = logRatio(g.growthChancePerTick, 1.7);
-  v[16] = (g.minEnergyRatioToGrow ?? 0) / 0.18;
-  v[17] = logRatio(g.growthCooldownTicks, 1.7);
-  v[18] = (g.growthStages?.length ?? 0) / 2;
-  v[19] = (plan.appendageBias ?? 0) / 0.45;
-  v[20] = (plan.branchDepthCap ?? 0) / 2;
-  v[21] = (plan.symmetryCoupling ?? 0) / 0.35;
-  v[22] = (g.growthProgram?.length ?? 0) / 3;
-  for (const e of g.newNodeTypeWeights ?? []) {
-    if (e.nodeType >= 0 && e.nodeType < 10) v[23 + e.nodeType] += e.weight / 0.5;
-  }
-  const hue = (body.dyePreferredHue ?? 0) * Math.PI * 2;
-  v[33] = logRatio(body.reproductionCooldownGene, 1.4);
-  v[34] = ((body.dyeResponseSign ?? 1) * (body.dyeResponseGain ?? 0)) / 0.4;
-  v[35] = (body.dyeHueTolerance ?? 0) / 0.09;
-  v[36] = Math.cos(hue) / 0.86;
-  v[37] = Math.sin(hue) / 0.86;
-  v[38] = (body.dispersalGenes?.allocation ?? 0) / 0.2;
-  v[39] = (body.dispersalGenes?.dormancy ?? 0) / 0.2;
-  return Object.freeze(v);
-}
-
-function distances(a, b) {
-  let mesh = 0, tissues = 0, program = 0, growth = 0, regulation = 0;
-  for (let i = 0; i < 5; i++) mesh = Math.max(mesh, Math.abs(a[i] - b[i]));
-  for (let i = 5; i < 15; i++) tissues += Math.abs(a[i] - b[i]);
-  for (let i = 15; i < 23; i++) program = Math.max(program, Math.abs(a[i] - b[i]));
-  for (let i = 23; i < 33; i++) growth += Math.abs(a[i] - b[i]);
-  for (let i = 33; i < 40; i++) regulation = Math.max(regulation, Math.abs(a[i] - b[i]));
-  return [mesh, tissues, Math.max(program, growth), regulation];
 }
 
 function axes(scores) {
@@ -207,7 +149,10 @@ function compareEvidence(a, b) {
  * .descent. No body is retained or modified. State is O(living + RETIRED);
  * a dormant token is self-contained even if its form has left the archive.
  */
-export function createDescent() {
+export function createDescent({ rules = 1 } = {}) {
+  const size = profileSize(rules);
+  const checkProfile = token => valid(token?.traits?.length === size &&
+    token?.baseline?.length === size && token?.origin?.length === size);
   let live = new Map(), forms = new Map(), recent = new Map();
   let hybridBirths = 0, pairedBirths = 0;
 
@@ -215,7 +160,7 @@ export function createDescent() {
     const records = body.seedParents ?? [body.parentBodyId, body.pollenParentId]
       .filter(id => id != null).map(id => ({ id }));
     const parents = records.map(p => p.descent ?? p.observation?.descent ?? live.get(p.id));
-    const traits = profile(body);
+    const traits = profile(body, rules);
     const token = Object.freeze({
       id: body.id, maternalRoot: body.lineageRootId ?? parents[0]?.maternalRoot ?? body.id,
       parents: Object.freeze(records.map(p => p.id)), traits,
@@ -354,6 +299,7 @@ export function createDescent() {
   function restore(data) {
     if (data?.version !== 1) throw new Error('Unsupported descent snapshot');
     const saved = structuredClone(data);
+    for (const [, token] of saved.live) checkProfile(token);
     live = new Map(saved.live);
     forms = new Map(saved.forms);
     recent = new Map(saved.recent);
@@ -399,8 +345,10 @@ export function createDescent() {
     const nextLive = await table(meta.live);
     const nextForms = await table(meta.forms);
     const nextRecent = await table(meta.recent);
-    for (const [id, token] of nextLive)
+    for (const [id, token] of nextLive) {
+      checkProfile(token);
       valid(living.has(id) && token.id === id && nextForms.has(token.form));
+    }
     for (const id of nextRecent.keys()) valid(!nextForms.has(id));
     live = nextLive;
     forms = nextForms;

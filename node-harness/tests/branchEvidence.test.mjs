@@ -6,14 +6,17 @@ import { branchEvidence } from '../branchEvidence.mjs';
 
 // Small archive fixture. The six opaque body records deliberately contain no
 // decodable specimens. Only the complete descent tables carry observations.
-function archive({ tick = 120, next = false, gpu = false, policy = false, outlier = false, stale = false, seed = 23 } = {}) {
+function archive({ tick = 120, next = false, gpu = false, policy = false, outlier = false, stale = false, seed = 23, extended = false } = {}) {
   const live = [], forms = [];
   for (const id of [5, 6]) {
     const other = 11 - id;
     const members = [id, id + 2, id + (next ? 6 : 4)];
     for (const i of members) {
-      const traits = Array(40).fill(0);
-      if (id === 6) traits[0] = traits[33] = outlier ? (i === 6 ? 3 : 0) : 1.25;
+      const traits = Array(extended ? 56 : 40).fill(0);
+      if (extended) {
+        traits[49] = traits[54] = 1;
+        if (id === 6) traits[40] = traits[55] = 1.25;
+      } else if (id === 6) traits[0] = traits[33] = outlier ? (i === 6 ? 3 : 0) : 1.25;
       live.push([i, { id: i, form: id, root: 1, traits, depth: 2, maternalRoot: 1, parents: i === 11 ? [9, 10] : [] }]);
     }
     forms.push([id, {
@@ -27,6 +30,10 @@ function archive({ tick = 120, next = false, gpu = false, policy = false, outlie
     bodies: 6, donors: 0, particles: 0, motes: 0, state: { simulationStep: tick },
     world: { tick, births: 8, deaths: 60 }, divergence: { tick: stale ? 0 : tick, living: 6, branches: next ? 1 : 2 },
   };
+  if (extended) {
+    Object.assign(h, { rules: 16, policyTemplates: 0 });
+    h.world.deaths = 46;
+  }
   if (policy) Object.assign(h, { rules: 3, policyTemplates: 1, motes: 3, donors: 1 });
   if (next) h.descent = { version: 1, live: 6, forms: 2, recent: 0, frames: 2 };
   const blocks = [];
@@ -96,4 +103,13 @@ test('skips shared policy templates, learned pollen and dormant embryos', async 
   const result = await branchEvidence([archive({ next: true, policy: true })]);
   assert.equal(result.run.rules, 3);
   assert.equal(result.samples[0].contrasts, 1);
+});
+
+test('the audit scores size and inherited muscle capacity in separate domains on rules 16', async () => {
+  for (const next of [false, true]) {
+    const { samples: [s] } = await branchEvidence([archive({ next, extended: true })], { details: true });
+    assert.equal(s.contrasts, 1);
+    assert.equal(s.stableAfterDeletion, 1);
+    assert.deepEqual(s.comparisons[0].gaps, [1.25, 0, 0, 1.25]);
+  }
 });

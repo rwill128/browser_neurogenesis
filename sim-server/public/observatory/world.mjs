@@ -276,7 +276,7 @@ export async function createBasin({
     mutationStats: state.mutationStats,
   });
   const population = state.softBodyPopulation;
-  const descent = createDescent();
+  const descent = createDescent({ rules });
   const reefs = createReefs({ state, config, rng, snapshot: resume?.rocks });
   fluid.reefs = reefs;
   const dispersal = createDispersal({ state, config, rng, regions });

@@ -20,6 +20,25 @@ test('overlapping deposits share a GPU writer and preserve dye pull order', () =
   assert.deepEqual([...inputs.data.slice(8, 16)], [5, 0, 0, 0, 0, 0, 255, 0]);
 });
 
+test('dense and sparse GPU batches clear old slots and affine terms across growth and reuse', () => {
+  const inputs = new FlowInputs(16384);
+  // Grow beyond the first 2,048 records, then alternate the dense and
+  // sparse reset paths. Reuse the same cells in a different insertion order.
+  for (const count of [4097, 3, 255, 256, 0, 4097]) {
+    for (let i = 0; i < count; i++) {
+      const cell = ((count - i) * 71) % inputs.slots.length;
+      inputs.push(cell, 0.25, -0.375);
+      inputs.dye(cell, 64, 128, 192, 0.5);
+      assert.equal(inputs.offset(cell), i * 8);
+      assert.deepEqual([...inputs.data.subarray(i * 8, i * 8 + 8)], [cell, 0.25, -0.375, 0.5, 32, 64, 96, 0]);
+    }
+    assert.equal(inputs.count, count);
+    inputs.reset();
+    assert.equal(inputs.count, 0);
+    assert.ok(inputs.slots.every(v => v === 0));
+  }
+});
+
 test('the CPU fallback exposes the same world coordinates and organism sensors', async () => {
   const field = await createFlow({
     ...config, FLUID_GRID_SIZE_CONTROL: 32, WORLD_WIDTH: 800, WORLD_HEIGHT: 320,

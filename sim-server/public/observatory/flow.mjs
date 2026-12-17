@@ -13,7 +13,8 @@ export class FlowInputs {
   }
 
   offset(cell) {
-    if (this.slots[cell]) return this.slots[cell] - 1;
+    const slot = this.slots[cell];
+    if (slot) return slot - 1;
     if (this.count * 8 === this.data.length) {
       const next = new Float32Array(Math.min(this.slots.length * 8, this.data.length * 2));
       next.set(this.data);
@@ -21,7 +22,6 @@ export class FlowInputs {
     }
     const offset = 8 * this.count++;
     this.slots[cell] = offset + 1;
-    this.data.fill(0, offset, offset + 8);
     this.data[offset] = cell;
     this.data[offset + 3] = 1;
     return offset;
@@ -42,7 +42,12 @@ export class FlowInputs {
   }
 
   reset() {
-    for (let i = 0; i < this.count * 8; i += 8) this.slots[this.data[i]] = 0;
+    const end = this.count * 8;
+    // A full ocean touches tens of thousands of scattered cells. Clear
+    // dense batches linearly and keep the sparse path for isolated brushes.
+    if (this.count * 64 >= this.slots.length) this.slots.fill(0);
+    else for (let i = 0; i < end; i += 8) this.slots[this.data[i]] = 0;
+    this.data.fill(0, 0, end);
     this.count = 0;
   }
 }
@@ -275,7 +280,8 @@ class ComputeFlow {
     run(pipelines.advect);
     run(pipelines.divergence);
     const pairs = Math.max(1, Math.ceil(field.config.FLUID_SOLVER_ITERATIONS_PRESSURE / 2));
-    for (let i = 0; i < pairs; i++) {
+    run(pipelines.odd); // divergence computes the first even pass from zero pressure.
+    for (let i = 1; i < pairs; i++) {
       run(pipelines.even);
       run(pipelines.odd);
     }

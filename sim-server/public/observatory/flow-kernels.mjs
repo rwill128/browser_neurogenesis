@@ -22,7 +22,18 @@ fn index(p: vec2i) -> u32 {
   return u32(q.y * n + q.x);
 }
 
+// Dispatch coordinates have already passed the bounds check. For an
+// interior stencil, all four adjacent addresses are also known in range.
+// Only an actual boundary tap needs clamping or signed modular wrapping.
+fn cell(p: vec2i) -> u32 {
+  return u32(p.y) * cfg.size + u32(p.x);
+}
+
 fn neighbors(p: vec2i) -> vec4u {
+  if (all(p > vec2i(0)) && all(p < vec2i(i32(cfg.size) - 1))) {
+    let k = cell(p);
+    return vec4u(k - 1, k + 1, k - cfg.size, k + cfg.size);
+  }
   return vec4u(index(p - vec2i(1, 0)), index(p + vec2i(1, 0)),
                index(p - vec2i(0, 1)), index(p + vec2i(0, 1)));
 }
@@ -47,7 +58,7 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
 fn diffuse(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= vec2u(cfg.size))) { return; }
   let p = vec2i(id.xy);
-  let i = index(p);
+  let i = cell(p);
   let adj = neighbors(p);
   for (var plane = 0u; plane < 5u; plane++) {
     let a = select(cfg.diffusion, cfg.viscosity * viscosityMap[i], plane < 2u);
@@ -62,14 +73,20 @@ fn diffuse(@builtin(global_invocation_id) id: vec3u) {
 @compute @workgroup_size(8, 8)
 fn advect(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= vec2u(cfg.size))) { return; }
-  let i = index(vec2i(id.xy));
+  let i = id.y * cfg.size + id.x;
   let m = cfg.size * cfg.size;
   // Split the displacement before adding the large integer coordinate.
   // Small currents retain the same precision near and far from the origin.
   let shift = -vec2f(temp[i], temp[m+i]) * cfg.travel;
   let p = vec2i(id.xy) + vec2i(floor(shift));
   let f = fract(shift);
-  let taps = vec4u(index(p), index(p + vec2i(1, 0)), index(p + vec2i(0, 1)), index(p + vec2i(1)));
+  var taps: vec4u;
+  if (all(p >= vec2i(0)) && all(p < vec2i(i32(cfg.size) - 1))) {
+    let k = cell(p);
+    taps = vec4u(k, k + 1, k + cfg.size, k + cfg.size + 1);
+  } else {
+    taps = vec4u(index(p), index(p + vec2i(1, 0)), index(p + vec2i(0, 1)), index(p + vec2i(1)));
+  }
   for (var plane = 0u; plane < 5u; plane++) {
     let k = taps + plane*m;
     let v = mix(mix(temp[k.x], temp[k.y], f.x), mix(temp[k.z], temp[k.w], f.x), f.y);
@@ -84,15 +101,18 @@ fn advect(@builtin(global_invocation_id) id: vec3u) {
 fn divergence(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= vec2u(cfg.size))) { return; }
   let p = vec2i(id.xy);
-  let i = index(p);
+  let i = cell(p);
   let k = neighbors(p);
   let m = cfg.size * cfg.size;
-  temp[i] = -0.5 * (field[k.y] - field[k.x] + field[m+k.w] - field[m+k.z]);
-  temp[m+i] = 0.0;
+  let d = -0.5 * (field[k.y] - field[k.x] + field[m+k.w] - field[m+k.z]);
+  temp[i] = d;
+  // Pressure starts at zero in every cell. The first Jacobi pass therefore
+  // needs no neighbour loads. Include the zero add for the same sign at -0.
+  temp[2*m+i] = 0.25 * (d + 0.0);
 }
 
 fn relax(p: vec2i, src: u32, dst: u32) {
-  let i = index(p);
+  let i = cell(p);
   let k = neighbors(p) + src;
   temp[dst+i] = 0.25 * (temp[i] + temp[k.x] + temp[k.y] + temp[k.z] + temp[k.w]);
 }
@@ -115,7 +135,7 @@ fn odd(@builtin(global_invocation_id) id: vec3u) {
 fn project(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= vec2u(cfg.size))) { return; }
   let p = vec2i(id.xy);
-  let i = index(p);
+  let i = cell(p);
   let m = cfg.size * cfg.size;
   let k = neighbors(p) + m;
   let grad = vec2f(temp[k.y] - temp[k.x], temp[k.w] - temp[k.z]);

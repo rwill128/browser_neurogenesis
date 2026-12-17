@@ -20,10 +20,11 @@ const defaults = {
   out: 'artifacts/basin.mp4', camera: 'reveal', scale: '8', seed: '1321', habitat: 'basin',
   width: '1440', height: '1056', seconds: '12', fps: '30', start: '0', span: '150',
 };
-const { values } = parseArgs({
+const { values, tokens } = parseArgs({
+  tokens: true,
   options: {
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
-    'ticks-per-frame': { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
+    'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
@@ -31,12 +32,17 @@ if (values.help) {
   console.log(`Usage: node scripts/record-basin.mjs [options]
   --out FILE.mp4    --metadata FILE.json    --ffmpeg PATH    --quiet
   --scale 8         --habitat basin          --seed 1321      --cpu (fluid)
+  --resume FILE.ngz   Use a saved world instead of the four initialization options above.
   --seconds 12      --fps 30                 --ticks-per-frame 2
   --width 1440      --height 1056            --start 0 (warm-up ticks)
   --camera reveal|fit|follow                 --follow ID     --span 150 (close view, world units)
 One simulation tick is 1/60 s. Default cadence is real time.`);
   process.exit(0);
 }
+if (values.resume && tokens.some(t => ['seed','habitat','scale','cpu'].includes(t.name)))
+  throw new Error('A saved world already defines the seed, habitat, size and solver.');
+if (values.resume && [values.out,values.metadata].some(path=>path && resolve(path)===resolve(values.resume)))
+  throw new Error('The input checkpoint must have a separate path.');
 const integer = (name, min = 1) => {
   const n = Number(values[name]);
   if (!Number.isSafeInteger(n) || n < min) throw new Error('Invalid --' + name);
@@ -47,7 +53,7 @@ const ticksPerFrame = values['ticks-per-frame'] ? integer('ticks-per-frame') : 6
 if (!Number.isInteger(ticksPerFrame)) throw new Error('For this frame rate, supply an integer --ticks-per-frame');
 const frames = Math.round(Number(values.seconds) * fps);
 const options = {
-  fps, frames, ticksPerFrame, camera: values.camera, seed: integer('seed', 0), habitat: values.habitat,
+  fps, frames, ticksPerFrame, resumed: Boolean(values.resume), camera: values.camera, seed: integer('seed', 0), habitat: values.habitat,
   gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
@@ -74,13 +80,16 @@ try {
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== 'http://localhost') return route.abort();
-    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' });
+    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<input type="file" hidden><canvas></canvas>' });
     if (!/\.(m?js)$/.test(url.pathname)) return route.abort();
     const file = new URL('.' + url.pathname, root);
     if (!file.href.startsWith(root.href)) return route.abort();
     await route.fulfill({ contentType: 'text/javascript', body: await readFile(file) });
   });
   await page.goto('http://localhost/');
+  // A browser file input reads in bounded chunks. Never base64-encode a
+  // multi-hundred-megabyte world through the Playwright protocol.
+  if (values.resume) await page.setInputFiles('input',resolve(values.resume));
   const info = await page.evaluate(async opts => {
     const { createBasin, habitats, DT } = await import('/observatory/world.mjs');
     const { makeRenderer } = await import('/observatory/renderer.mjs');
@@ -95,10 +104,13 @@ try {
     const debug = gl.getExtension('WEBGL_debug_renderer_info');
     const hardware = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     if (/swiftshader|llvmpipe|software/i.test(hardware)) throw new Error('Software renderer: ' + hardware);
-    const world = await createBasin({ seed, habitat, scale, gpu });
+    const world = opts.resumed
+      ? await (await import('/observatory/checkpoints.mjs')).loadStream(document.querySelector('input').files[0].stream())
+      : await createBasin({ seed, habitat, scale, gpu });
+    const originTick = world.tick;
     const backend = world.fluid.backend;
-    if (gpu && backend !== 'WebGPU') throw new Error('WebGPU unavailable. Use --cpu to request CPU water.');
-    if (world.scale !== scale) throw new Error('The requested physical world scale was not initialized');
+    if (!opts.resumed && gpu && backend !== 'WebGPU') throw new Error('WebGPU unavailable. Use --cpu to request CPU water.');
+    if (!opts.resumed && world.scale !== scale) throw new Error('The requested physical world scale was not initialized');
     const fit = Math.min(w / world.width, h / world.height);
     const close = Math.max(fit, Math.min(w, h) / opts.span);
     const center = { x: world.width / 2, y: world.height / 2 };
@@ -109,7 +121,8 @@ try {
       let best = null, score = Infinity;
       for (const b of world.population) {
         const p = b.getAveragePosition();
-        const family = previous && b.lineageRootId === previous.lineageRootId;
+        const family = previous && (b.parentBodyId === previous.id || b.pollenParentId === previous.id ||
+          b.id === previous.parentBodyId || b.id === previous.pollenParentId);
         const cost = Math.hypot(p.x - focus.x, p.y - focus.y) - b.massPoints.length * 5
                    - (family ? opts.span : 0);
         if (cost < score) { score = cost; best = b; }
@@ -143,12 +156,12 @@ try {
       return { x: limit(focus.x, center.x, w), y: limit(focus.y, center.y, h), z, w, h };
     }
     window.captureFrame = async i => {
-      const target = opts.start + i * opts.ticksPerFrame;
+      const target = originTick + opts.start + i * opts.ticksPerFrame;
       while (world.tick < target) {
         world.step();
         // Every physics tick consumes the completed previous water field.
         // Fast or slow encoding never changes the number of solver passes.
-        if (gpu) await world.fluid.settled();
+        if (backend === 'WebGPU') await world.fluid.settled();
       }
       if (world.tick !== target || world.fluid.backend !== backend) throw new Error('Tick or backend changed');
       const view = camera(i);
@@ -160,18 +173,21 @@ try {
       const sample = i % opts.fps === 0 || i === opts.frames - 1 ? {
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
-        dispersal: world.dispersal?.stats,
+        dispersal: world.dispersal?.stats, branches: world.divergence?.branches,
+        region: subject?.observation.regionId, grips: subject?.reefGrips,
+        learning: subject?.brain?.brainNode?.neuronData?.learningUpdates,
       } : null;
       return { image, sample };
     };
     return { hardware, backend, dt: DT, worldWidth: world.width, worldHeight: world.height,
-      grid: world.fluid.size, founders: world.population.length };
+      grid: world.fluid.size, founders: world.founders, initialPopulation: world.population.length,
+      seed: world.seed, habitat: world.habitat, scale: world.scale, gpu: backend === 'WebGPU', originTick };
   }, options);
 
   const log = (...args) => { if (!values.quiet) console.log(...args); };
   const report = { ...options, ...info, chrome: browser.version(), seconds: frames / fps,
     playbackRate: ticksPerFrame * fps * info.dt, samples: [] };
-  log(`${info.worldWidth}×${info.worldHeight}, ${info.founders} founders, ${info.backend}, ${report.playbackRate}× playback`);
+  log(`${info.worldWidth}×${info.worldHeight}, ${info.initialPopulation} living at tick ${info.originTick}, ${info.backend}, ${report.playbackRate}× playback`);
   encoder = spawn(ffmpeg, [
     '-loglevel', 'error', '-y', '-framerate', String(fps), '-f', 'image2pipe', '-c:v', 'png', '-i', 'pipe:0',
     '-an', '-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-pix_fmt', 'yuv420p',

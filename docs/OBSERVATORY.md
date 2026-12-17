@@ -1,4 +1,6 @@
-# What changed in Browser Neurogenesis
+# Archive of the first Observatory prototype
+
+These are historical comparisons and engineering fixtures. The current simulator has much larger connected worlds, evolving branches and recurrent learning. See [large-world measurements](LARGE-WORLDS.md) and the [current controls](../README.md) before interpreting these early observations.
 
 The most interesting part of this project is that anatomy has physical consequences. A swimmer pushes water, a mouth has to reach food, and building or powering another cell consumes resources. The Observatory brings these effects into one place where you can follow a family and change the conditions it faces.
 

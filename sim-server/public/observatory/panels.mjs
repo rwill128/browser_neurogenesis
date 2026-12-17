@@ -2,6 +2,7 @@ import { branchName, nodeNames, pigment, habitats } from './world.mjs';
 import { icon } from './icons.mjs';
 
 const el = (id) => document.getElementById(id);
+const quantity = (n, noun, plural = noun + 's') => n.toLocaleString() + ' ' + (n === 1 ? noun : plural);
 export const clock = (tick) =>
   [Math.floor(tick / 3600), Math.floor(tick / 60) % 60].map((n) => String(n).padStart(2, '0')).join(':');
 const dot = (color) => '<i class="dot" style="--tone:' + color + '"></i>';
@@ -79,7 +80,7 @@ export function overview(w, view) {
           const body = w.living.get(e.id);
           return `<button class="specimen" data-body="${body.id}" title="${e.uncertainty}">
     ${portrait(body)}<div class="barbox">${e.status === 'branch' ? branchName(e.form) : e.status === 'candidate' ? 'Possible shift' : 'Replacement'} · ${e.living} living
-    <small>${e.generations} generations · ${e.crossings} crosses<br>${e.shifts.slice(0, 2).join(' · ')}</small></div>${icon('right')}</button>`;
+    <small>${quantity(e.generations, 'generation')} · ${quantity(e.crossings, 'cross', 'crosses')}<br>${e.shifts.slice(0, 2).join(' · ')}</small></div>${icon('right')}</button>`;
         })
         .join('')
     : '<p>Watching for inherited differences that persist across generations while related populations continue to reproduce.</p>';
@@ -90,7 +91,7 @@ export function overview(w, view) {
   el('regional').innerHTML = [...new Set([here, ranked[0], ranked.at(-1)])]
     .map(
       (a) =>
-        `<button class="specimen" data-region="${a.id}">${dot(a === here ? '#66ebcb' : '#7494b1')}<div class="barbox">${a.name} · ${a.population.toLocaleString()}<small>${a.births} births · ${a.arrivals.bodies} arrivals · ${a.arrivals.seeds} incoming seeds</small></div>${icon('right')}</button>`,
+        `<button class="specimen" data-region="${a.id}">${dot(a === here ? '#66ebcb' : '#7494b1')}<div class="barbox">${a.name} · ${a.population.toLocaleString()}<small>${quantity(a.births, 'birth')} · ${quantity(a.arrivals.bodies, 'arrival')} · ${quantity(a.arrivals.seeds, 'incoming seed')}</small></div>${icon('right')}</button>`,
     )
     .join('');
   el('learners').textContent = learners.toLocaleString() + ' learning';
@@ -180,7 +181,7 @@ export function details(w, body, follow) {
       ${evidence.comparison && w.living.has(evidence.comparison.id) ? `<button class="secondary" data-body="${evidence.comparison.id}">Compare with #${evidence.comparison.id} ${icon('right')}</button>` : ''}`
         : ''
     }
-    ${obs.descent?.axes ? reading('Variant carried for', obs.descent.depth + ' generations') : ''}
+    ${obs.descent?.axes ? reading('Variant carried for', quantity(obs.descent.depth, 'generation')) : ''}
     ${obs.donor != null ? reading('Pollen parent', '#' + obs.donor) : ''}
     <p>${obs.parent === null ? 'Initial population' : 'Parent #' + obs.parent + ' · ' + (parent ? 'living' : 'deceased') + '<br>' + (obs.change ?? '')}</p>
     ${reading('Living siblings', relatives.length)}
@@ -201,7 +202,7 @@ export function details(w, body, follow) {
           obs.ancestors
             .map(
               (a) =>
-                `<button class="ancestor" data-body="${a.id}" ${w.living.has(a.id) ? '' : 'disabled'}><b>G${a.generation} · #${a.id} · ${a.cells} inherited cells ${w.living.has(a.id) ? '↗' : ''}</b><small>${a.change}</small></button>`,
+                `<button class="ancestor" data-body="${a.id}" ${w.living.has(a.id) ? '' : 'disabled'}><b>G${a.generation} · #${a.id} · ${quantity(a.cells, 'inherited cell')} ${w.living.has(a.id) ? '↗' : ''}</b><small>${a.change}</small></button>`,
             )
             .join('')
         : ''

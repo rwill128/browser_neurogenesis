@@ -2,7 +2,7 @@
 
 Watch a population of soft-bodied organisms evolve in moving water. Follow a drifting seed into a new region, change the light over a colony and see which descendants can make a living there.
 
-![Tidal Basin in the Observatory, captured in Chrome](docs/images/observatory.jpg)
+![Tidal Basin in the Observatory, captured in Chrome](docs/images/basin-1200.jpg)
 
 ## Start a world
 
@@ -39,14 +39,14 @@ Use **Worlds → Save current world** to create a compressed `.ngz` checkpoint. 
 
 The simulation worker advances every body, even out of view. The camera can move between completed ticks. The lower corner reports actual simulation ticks per wall-clock second. A simulated second always takes 60 ticks. Speed buttons set an upper bound when computation is fast enough. The browser or operating system can suspend a background tab.
 
-For long experiments, use the [headless runner](docs/HEADLESS.md) with automatic checkpoints. The runner accepts changes to the environment at specific ticks, including changes supplied during execution. The [recording script](scripts/record-basin.mjs) captures a seeded browser run at a chosen playback cadence.
+For long experiments, use the [headless runner](docs/HEADLESS.md) with automatic checkpoints. The runner accepts changes to the environment at specific ticks, including changes supplied during execution. The [recording script](scripts/record-basin.mjs) captures a fresh run or continues from a save. See [large-world performance and observations](docs/LARGE-WORLDS.md) for measured results and reproduction commands.
 
 ## Project map
 
 - [Observatory](sim-server/public/observatory/) contains the habitats, rendering, WebGPU fluid solver, instruments and controls.
 - [Shared engine](sim-server/public/full-sim/js/) contains the organism classes, neural control, reproduction, physics and world stepping used by both browser views and the [Node harness](node-harness/README.md).
 - **Environment → Research tools** opens the classic simulation, GPU lab, mesh lab and interaction lab. The [optional simulation server](sim-server/) is separate from the browser-only Observatory.
-- [Design, comparisons and measurements](docs/OBSERVATORY.md) explains the model and its limits. [Workstreams](WORKSTREAMS.md) maps changes to source files and tests.
+- [Earlier designs and comparisons](docs/OBSERVATORY.md) documents the first prototype and the ideas behind it. [Workstreams](WORKSTREAMS.md) maps changes to source files and tests.
 
 ## Reproduce a run
 

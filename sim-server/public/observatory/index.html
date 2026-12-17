@@ -161,6 +161,18 @@
                 <div>Max gen<b id="generation"></b></div>
               </div>
             </section>
+            <section class="block" id="finder">
+              <div class="sectionhead"><h2>Find an organism</h2><small id="matches"></small></div>
+              <div class="search-row">
+                <select id="findTrait" aria-label="Find organisms by activity or ancestry"></select>
+                <button id="another" title="Show next match" aria-label="Show next match"><i data-icon="shuffle"></i></button>
+              </div>
+              <label class="region-scope"><input type="checkbox" id="nearby" /> <span id="nearbyLabel">This region only</span></label>
+              <div id="activity">
+                <button class="specimen" id="specimen" hidden></button>
+                <p id="noMatch" hidden>No matches at this tick.</p>
+              </div>
+            </section>
             <section class="block">
               <div class="sectionhead">
                 <h2>Diverging forms</h2>
@@ -174,7 +186,7 @@
             </section>
             <section class="block">
               <div class="sectionhead"><h2>Life in the water</h2><small id="learners"></small></div>
-              <div id="activity"></div>
+              <div id="lifeStats"></div>
             </section>
             <section class="block">
               <div class="sectionhead">
@@ -260,6 +272,10 @@
       </p>
       <div id="key"></div>
       <h3>Following a body</h3>
+      <p>
+        Use Find an organism to follow a living example anywhere in the world. Check the region box to
+        search around the center of your view. The list changes as the world runs. Pause to browse one tick.
+      </p>
       <p>
         Select an organism to compare its inherited plan and living body at the same scale.
         White rings in the living diagram mark cells grown after birth. The body can rotate,

@@ -1,3 +1,4 @@
+import { filters } from './activity.mjs';
 import { habitats, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
 import { openSession } from './session.mjs';
 import { openRemoteSession, watchToken } from './remote-session.mjs';
@@ -147,6 +148,15 @@ export function mountViewer(source) {
     ring.firstElementChild.textContent = 'Organism #' + selected.id;
     return close ? selected : null;
   }
+
+  for (const [value, label] of filters) $('findTrait').add(new Option(label, value));
+  $('findTrait').onchange = $('nearby').onchange = () => {
+    delete $('specimen').dataset.body;
+    if (world) overview(world, camera.view);
+  };
+  $('another').onclick = () => {
+    if (world) overview(world, camera.view, true);
+  };
 
   // Delegate actions so live charts can refresh without per-row listeners.
   document.querySelector('aside').addEventListener('click', (e) => {
@@ -588,7 +598,10 @@ export function mountViewer(source) {
     world = next;
     pendingPanel = true;
     if (reset || paused) dirty = true;
-    if (reset) frame.drawn = undefined;
+    if (reset) {
+      frame.drawn = undefined;
+      delete $('specimen').dataset.body;
+    }
     if (token && !reset) {
       // Another viewer can change the environment. Keep the active slider
       // under the user's pointer and update the other values in place.

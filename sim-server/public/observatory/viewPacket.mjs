@@ -1,3 +1,4 @@
+import { activityFlags } from './activity.mjs';
 import { inspectDevelopment } from './development.mjs';
 
 /**
@@ -14,8 +15,8 @@ const BODY = 22,
 
 // Geometry grows with the population. The two RGBA textures and the survey
 // labels have a fixed size for the life of a world.
-export function geometryBytes({ bodies, points, springs, rocks, motes, particles }) {
-  return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD);
+export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0 }) {
+  return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) + activities;
 }
 
 export function geometryCapacity(bytes) {
@@ -54,6 +55,9 @@ function geometry([, buffer], counts) {
     rocks: take(Float32Array, counts.rocks * ROCK),
     motes: take(Float32Array, counts.motes * MOTE),
     particles: take(Float32Array, counts.particles * FOOD),
+    // An optional byte at the tail per organism preserves the original
+    // offsets and allows a new client to read a pre-activity runner.
+    activities: take(Uint8Array, counts.activities ?? 0),
   };
 }
 
@@ -97,7 +101,8 @@ function writeFields(world, { field, chemistry, labels }) {
   world.reefs?.light?.shadeTexture(field, lightField, light, world.fluid);
 }
 
-function writeBodies(population, { bodies, points, links }) {
+function writeBodies(population, { bodies, points, links, activities }) {
+  let slot = 0;
   const mixes = [],
     index = new Map();
   let j = 0,
@@ -112,6 +117,7 @@ function writeBodies(population, { bodies, points, links }) {
       mixes.push(o.cellMix);
     }
     const nd = b.brain?.brainNode?.neuronData;
+    activities[slot++] = activityFlags(b);
     bodies[j++] = b.id;
     bodies[j++] = b.lineageRootId;
     bodies[j++] = b.parentBodyId ?? -1;
@@ -211,6 +217,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
   const { population, fluid, state } = world;
   const counts = {
     bodies: population.length,
+    activities: population.length,
     points: 0,
     springs: 0,
     rocks: world.rocks.length,
@@ -301,7 +308,7 @@ class BodyView {
   }
 }
 
-function readBodies(view, packet, { bodies, points, links }) {
+function readBodies(view, packet, { bodies, points, links, activities }) {
   const { population, living } = view;
   const version = ++view.version;
   let j = 0,
@@ -316,6 +323,7 @@ function readBodies(view, packet, { bodies, points, links }) {
     }
     population[i] = b;
     b.version = version;
+    b.activityFlags = activities[i] ?? 0;
     const o = b.observation;
     b.lineageRootId = bodies[j++];
     const parent = bodies[j++],

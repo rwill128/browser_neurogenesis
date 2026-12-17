@@ -1114,7 +1114,6 @@ dialog select,
 
 .specimen small {display:block;white-space:normal;font-size:11px;color:var(--dim);margin-top:3px;line-height:1.45}
 #branches p {margin:5px 0;font-size:12px;line-height:1.55}
-#activity .metrics {margin-top:12px}
 #activity .metrics b {font-size:16px}
 #activity .metrics>div+div {padding-left:10px}
 
@@ -1238,3 +1237,39 @@ dialog select,
 .pill .dot {
   margin-right: 5px;
 }
+
+.search-row {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0 8px;
+}
+#findTrait, #another {
+  border-radius: 7px;
+  border: 1px solid #304052;
+  background-color: #152230;
+  font-size: 13px;
+  height: 34px;
+}
+#findTrait {
+  min-width: 0;
+  flex: 1;
+  padding: 0 8px;
+}
+#another {
+  width: 36px;
+  color: var(--mint);
+}
+#another:disabled { opacity: .38; cursor: default; }
+#another:enabled:hover, #findTrait:hover { background-color: #1c3040; }
+.region-scope {
+  color: #b5c3d4;
+  font-size: 12px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  cursor: pointer;
+}
+.region-scope input { margin: 0; accent-color: var(--mint); }
+#activity { margin-top: 5px; min-height: 52px; }
+#activity p { margin-top: 0; padding-top: 13px; }
+#lifeStats .metrics { margin-top: 12px; }

@@ -18,7 +18,7 @@ The simulator runs in the browser. Chrome with hardware acceleration supports th
 
 ## Try this first
 
-1. Choose a region in **Ecosystem**. Select an organism in the water or under **Life in the water** to follow it. Inspect its energy sources, sensory network, inherited changes and recent ancestors. A ring marks a birth. A flash marks a meal.
+1. Choose a region in **Ecosystem**. Select a body in the water or use **Find an organism** to follow one anywhere in the world. Inspect its energy sources, sensory network, inherited changes and recent ancestors. A ring marks a birth. A flash marks a meal.
 2. Return to **Ecosystem**. Choose **Light** from the **Natural** menu and paint **Shade** across a colony. Use **Feed** to add food elsewhere, then **Stir** to move it.
 3. Click **Population** to see how the energy mix changes. Switch the map to **Diet** to see what each survivor has lived on. The chart covers recent intake across the ecosystem. The map uses each individual's lifetime intake.
 4. Open the habitat menu to try **Twilight Reef** or **Fast Channel**. Restarting replaces the population. Choose **Repeatable CPU run** for comparisons with the same seed and inputs.
@@ -36,7 +36,9 @@ Choose **4×** under **World size** for faster browser experiments, or open [the
 
 With the [Node runner and linked viewer](docs/HEADLESS.md#very-large-worlds), the same model also supports 24× with 25,344 starting organisms and experimental 32× with 45,056. Both sizes need substantial memory.
 
-Select a creature and compare **Inherited** with **Living**. A narrow chain can bend at its joints. Each segment carries an ordinary organ, such as a swimmer, eye or light collector. A mutation can copy a segment, change its proportions, change its function or remove a tip. A creature can also add or lose cells during life. Its offspring inherit the plan, including any new mutations.
+In **Find an organism**, choose **Growing a branch**, **Gripping a rock** or another observation. Check the region box to search the area at the center of the camera. The arrow button cycles through living matches. Pause to keep them from changing, then click **Follow**. An organism can appear in multiple searches. Muscle tension means a loaded muscle at 5% activation or more. Inherited learning means that some learned weights transferred, with no guarantee the changes help.
+
+Select a creature and compare **Inherited** with **Living**. White rings mark cells added during life. A mint arc shows a bud's progress through its growth time. An obstacle can prevent the next bud from emerging. A narrow chain can bend at its joints. Each segment carries an ordinary organ, such as a swimmer, eye or light collector. A mutation can copy a segment, change its proportions, change its function or remove a tip. A creature can also add or lose cells during life. Its offspring inherit the plan, including any new mutations.
 
 Coral connections in a selected body are [muscles](docs/CONTRACTILE-SPRINGS.md). They brighten and thicken with activation. Choose a row under **Muscles** to follow the creature and highlight the same connection in the water and the two drawings. Choose it again to clear the highlight. A muscle can spend energy holding tension without shortening. The inspector reports those two costs separately.
 

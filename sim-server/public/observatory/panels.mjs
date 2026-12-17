@@ -1,3 +1,4 @@
+import { observeLife } from './activity.mjs';
 import { branchName, nodeNames, pigment, habitats } from './world.mjs';
 import { icon } from './icons.mjs';
 import { bodyComparison, developmentPanel, inspectDevelopment, musclePanel, tissueColor } from './development.mjs';
@@ -49,7 +50,7 @@ function historyChart(w) {
 }
 
 /** Update only the active pane, at a lower frequency than the physical world. */
-export function overview(w, view) {
+export function overview(w, view, advance = false) {
   historyChart(w);
   for (const [id, n] of Object.entries({
     count: w.population.length,
@@ -59,18 +60,7 @@ export function overview(w, view) {
   }))
     el(id).textContent = n;
   const mixes = new Set();
-  let learners = 0,
-    grips = 0,
-    transmitted = 0,
-    sampled = null;
-  for (const body of w.population) {
-    mixes.add(body.observation.cellMix);
-    const nd = body.brain?.brainNode?.neuronData;
-    if (nd?.learningUpdates) learners++;
-    if (nd?.inheritedLearning > 0) transmitted++;
-    if (body.reefGrips) grips++;
-    if (!sampled || body.generation > sampled.generation) sampled = body;
-  }
+  for (const body of w.population) mixes.add(body.observation.cellMix);
   el('mixes').textContent = mixes.size + (mixes.size === 1 ? ' cell mix' : ' cell mixes');
   const d = w.divergence;
   el('diversity').textContent = d?.contrasts == null
@@ -99,13 +89,26 @@ export function overview(w, view) {
         `<button class="specimen" data-region="${a.id}">${dot(a === here ? '#66ebcb' : '#7494b1')}<div class="barbox">${a.name} · ${a.population.toLocaleString()}<small>${quantity(a.births, 'birth')} · ${quantity(a.arrivals.bodies, 'arrival')} · ${quantity(a.arrivals.seeds, 'incoming seed')}</small></div>${icon('right')}</button>`,
     )
     .join('');
+  const sample = el('specimen');
+  const region = el('nearby').checked ? here.id : null;
+  const key = el('findTrait').value;
+  const last = sample.dataset.body;
+  const {learners,grips,transmitted,count,body} = observeLife(w, key, region,
+    last == null ? null : Number(last), advance);
+  el('nearbyLabel').textContent = here.name + ' only';
+  el('matches').textContent = quantity(count, 'match', 'matches');
+  el('another').disabled = count < 2;
+  el('noMatch').hidden = !!body;
+  sample.hidden = !body;
+  if (body) {
+    sample.dataset.body = body.id;
+    const area = w.regions.areas[body.observation.regionId];
+    sample.innerHTML = `${portrait(body)}<div class="barbox">Follow #${body.id}
+      <small>${area.name} · Gen ${body.generation} · ${quantity(body.massPoints.length, 'cell')}</small></div>${icon('right')}`;
+  } else delete sample.dataset.body;
   el('learners').textContent = learners.toLocaleString() + ' learning';
   const ds = w.dispersal.stats;
-  el('activity').innerHTML =
-    (sampled
-      ? `<button class="specimen" data-body="${sampled.id}">${portrait(sampled)}
-      <div class="barbox">Organism #${sampled.id}<small>Generation ${sampled.generation} · ${sampled.massPoints.length} cells</small></div>${icon('right')}</button>`
-      : '') +
+  el('lifeStats').innerHTML =
     `<div class="metrics">${metric('Gripping', grips)}${metric('Pollinated', ds.pollinated)}${metric('Sprouted', ds.germinated)}</div>` +
     reading('Carrying learned changes', transmitted);
   el('events').innerHTML =

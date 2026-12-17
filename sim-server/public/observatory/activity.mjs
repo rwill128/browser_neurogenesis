@@ -1,0 +1,81 @@
+// Snapshot observations for the viewer. No queries, commands or random
+// draws go back into the simulation. One organism can match many filters.
+const GROWING = 1,
+  BRANCH = 2,
+  TENSION = 4;
+
+export function activityFlags(body) {
+  const point = body.maturation?.active?.point;
+  let flags = point ? GROWING : 0;
+  if (point?.branchDepth) flags |= BRANCH;
+  if (body.muscles)
+    for (const spring of body.muscles) {
+      // Reject the vanishing tail of relaxation. Passive stretch and
+      // excitation without a load do not qualify as active tension.
+      if (spring.activation >= 0.05 && spring.muscleTension > 0) {
+        flags |= TENSION;
+        break;
+      }
+    }
+  return flags;
+}
+
+export const filters = [
+  ['all', 'All organisms'],
+  ['growing', 'Growing a cell'],
+  ['branch', 'Growing a branch'],
+  ['muscle', 'Tensing a muscle'],
+  ['grip', 'Gripping a rock'],
+  ['meal', 'Fed in the last second'],
+  ['hybrid', 'Two parents'],
+  ['transfer', 'Inherited learning'],
+];
+
+function matched(body, flags, filter, tick) {
+  switch (filter) {
+    case 'growing':
+      return flags & GROWING;
+    case 'branch':
+      return flags & BRANCH;
+    case 'muscle':
+      return flags & TENSION;
+    case 'grip':
+      return body.reefGrips > 0;
+    case 'meal':
+      return body.observation.lastMeal >= 0 && tick - body.observation.lastMeal < 60;
+    case 'hybrid':
+      return body.pollenParentId != null;
+    case 'transfer':
+      return body.brain?.brainNode?.neuronData?.inheritedLearning > 0;
+    default:
+      return true;
+  }
+}
+
+// Walk the same population once for summary metrics and a stable result.
+// An ID can be zero. No reliance on scratch-array order, sort or full
+// candidate list. If a match disappears, continue to the next living ID.
+export function observeLife(world, filter = 'all', region = null, current = null, advance = false) {
+  let learners = 0,
+    grips = 0,
+    transmitted = 0,
+    count = 0,
+    first = null,
+    next = null,
+    latest = null;
+  for (const b of world.population) {
+    const nd = b.brain?.brainNode?.neuronData;
+    if (nd?.learningUpdates) learners++;
+    if (nd?.inheritedLearning > 0) transmitted++;
+    if (b.reefGrips) grips++;
+    if (region != null && b.observation.regionId !== region) continue;
+    const flags = b.activityFlags ?? activityFlags(b);
+    if (!matched(b, flags, filter, world.tick)) continue;
+    count++;
+    if (!first || b.id < first.id) first = b;
+    if (!latest || b.generation > latest.generation) latest = b;
+    if (current != null && (b.id > current || (!advance && b.id === current)) && (!next || b.id < next.id))
+      next = b;
+  }
+  return { learners, grips, transmitted, count, body: current == null ? latest : (next ?? first) };
+}

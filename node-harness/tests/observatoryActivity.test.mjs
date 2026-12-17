@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { observeLife, activityFlags, filters } from '../../sim-server/public/observatory/activity.mjs';
+import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { packView, unpackView, geometryBytes } from '../../sim-server/public/observatory/viewPacket.mjs';
+const make = (id, regionId = 0) => ({ id, generation: 1, observation: { regionId, lastMeal: -100 } });
+const active = { point: { branchDepth: 1 } };
+test('filtering uses independent observations, with meals expiring after a simulated second', () => {
+  const b = make(0);
+  const world = { tick: 60, population: [b] };
+  const count = (name) => observeLife(world, name).count;
+  for (const [key] of filters) assert.equal(count(key), key === 'all' ? 1 : 0);
+  b.pollenParentId = 0;
+  b.reefGrips = 1;
+  b.maturation = { active };
+  b.observation.lastMeal = 1;
+  b.brain = { brainNode: { neuronData: { inheritedLearning: 0.03, learningUpdates: 0 } } };
+  b.muscles = [{ activation: 0.8, muscleTension: 4 }];
+  for (const [key] of filters) assert.equal(count(key), 1, key);
+  assert.equal(observeLife(world).learners, 0);
+  world.tick++;
+  assert.equal(count('meal'), 0);
+  b.maturation.active = { point: {} };
+  assert.equal(count('growing'), 1);
+  assert.equal(count('branch'), 0);
+  b.maturation.active = null;
+  assert.equal(count('growing'), 0);
+  b.muscles[0].muscleTension = 0;
+  assert.equal(count('muscle'), 0);
+  b.muscles[0] = { activation: 0.001, muscleTension: 1 };
+  assert.equal(count('muscle'), 0);
+});
+
+test('cycle across live matches in both directions of the ID wrap and handle an empty region', () => {
+  const world = { tick: 10, population: [make(35, 1), make(13), make(20), make(0)] };
+  const match = (id, next = false, r = 0) => observeLife(world, 'all', r, id, next).body?.id;
+  assert.equal(match(0), 0);
+  assert.equal(match(0, true), 13);
+  assert.equal(match(13, true), 20);
+  assert.equal(match(20, true), 0);
+  assert.equal(match(13, true, null), 20);
+  assert.equal(match(20, true, null), 35);
+  assert.equal(match(35, true, 1), 35);
+  assert.equal(match(null, false, 2), undefined);
+  world.population.splice(1, 1);
+  assert.equal(match(13), 20);
+  world.population.reverse();
+  assert.equal(match(0, true), 20);
+});
+
+test('observation bits follow live frames through transfer, reuse, load and loss without sending a body plan', async (t) => {
+  const w = await createBasin({ seed: 1321, scale: 1, rules: 19, gpu: false });
+  t.after(() => w.dispose());
+  const b = w.population[0],
+    p = b.massPoints.at(-1);
+  const send = (old, legacy = false) => {
+    const { packet, transfer } = packView(w, null, old?.buffers, { exactGeometry: true });
+    const before = geometryBytes(packet.counts);
+    if (legacy) {
+      delete packet.counts.activities;
+      assert.equal(before - geometryBytes(packet.counts), w.population.length);
+    }
+    return unpackView(structuredClone(packet, { transfer }), old);
+  };
+  p.branchDepth = 1;
+  b.maturation = { active: { point: p } };
+  b.muscles = [{ activation: 0.3, muscleTension: 0.1 }];
+  let v = send();
+  const seen = v.living.get(b.id);
+  assert.equal(v.development, null);
+  assert.ok(!('maturation' in seen));
+  assert.ok(!('muscles' in seen));
+  assert.equal(seen.activityFlags, activityFlags(b));
+  for (const [key] of filters) assert.equal(observeLife(v, key).count, observeLife(w, key).count, key);
+  v = send(v, true);
+  assert.equal(v.living.get(b.id).activityFlags, 0);
+  v = send(v);
+  assert.equal(observeLife(v, 'branch').body.id, b.id);
+  b.maturation = null;
+  b.muscles = null;
+  v = send(v);
+  assert.equal(v.living.get(b.id), seen);
+  assert.equal(seen.activityFlags, 0);
+  assert.equal(observeLife(v, 'branch').count, 0);
+});

@@ -49,6 +49,18 @@ try {
   await page.locator('#sources b').first().waitFor({ state: 'visible', timeout: 3000 });
   assert.match(await text('#sources'), /%/);
   await click('#chartMode');
+  const match = page.locator('#specimen');
+  const initial = await match.getAttribute('data-body');
+  await click('#another');
+  assert.notEqual(await match.getAttribute('data-body'), initial);
+  await click('#nearby');
+  assert.match(await text('#matches'), /^[1-9]/);
+  assert.ok((await match.innerText()).includes((await text('#nearbyLabel')).replace(/ only$/, '')));
+  await click('#nearby');
+  await page.locator('#findTrait').selectOption('growing');
+  assert.ok(await match.isVisible() || await page.locator('#noMatch').isVisible());
+  await page.locator('#findTrait').selectOption('all');
+  assert.equal(await page.locator('#clock').getAttribute('data-tick'), paused);
   await click('#activity .specimen');
   await page.locator('#follow').waitFor({ state: 'visible', timeout: 3000 });
   assert.match(await text('#details'), /Generation/);

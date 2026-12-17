@@ -15,6 +15,7 @@ import { stepWorld } from '../full-sim/js/engine/stepWorld.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { createFlow } from './flow.mjs';
 import { createDescent } from './descent.mjs';
+import { drawNutrients, nutrientFootprint } from './nutrients.mjs';
 import { createRegions } from './regions.mjs';
 import { createReefs } from './reefs.mjs';
 import { createDispersal } from './dispersal.mjs';
@@ -253,6 +254,7 @@ export async function createBasin({
   } else initializeEnvironmentMaps(state, { config, rng });
   const regions = createRegions({ state, config, rng, snapshot: resume?.regions });
   const baseNutrients = state.nutrientField.slice();
+  const uptake = nutrientFootprint(fluid, rules);
   const baseLight = state.lightField.slice();
   fluid.setViscosityField(state.viscosityField);
   if (!resume) initializeParticles(state, { config, rng, ParticleClass: Particle, count: size.particles });
@@ -471,27 +473,9 @@ export async function createBasin({
         state.nutrientField[i] += (baseNutrients[i] - state.nutrientField[i]) * 0.026;
         state.lightField[i] += (baseLight[i] - state.lightField[i]) * 0.012;
       }
+      for (const b of population)
+        drawNutrients(state.nutrientField, fluid, uptake, b.getAveragePosition(), b.massPoints.length);
     }
-
-    // A local resource budget favors dispersal. All cells draw from a
-    // regenerating patch, with depletion strongest at the body center.
-    if (world.tick % 12 === 0)
-      for (const b of population) {
-        const pos = b.getAveragePosition();
-        const cx = Math.floor(pos.x / fluid.scaleX),
-          cy = Math.floor(pos.y / fluid.scaleY);
-        for (let y = -4; y <= 4; y++)
-          for (let x = -4; x <= 4; x++) {
-            const weight = 1 - (x * x + y * y) / 17;
-            if (weight <= 0 || cx + x < 0 || cx + x >= fluid.size || cy + y < 0 || cy + y >= fluid.size)
-              continue;
-            const index = fluid.IX(cx + x, cy + y);
-            state.nutrientField[index] = Math.max(
-              0.12,
-              state.nutrientField[index] - 0.0015 * b.massPoints.length * weight,
-            );
-          }
-      }
     // Preserve the last location before senescence removes the final cell.
     for (const b of population)
       if (b.absoluteAgeTicks >= config.NODE_MAX_AGE_TICKS_MIN - 1) {

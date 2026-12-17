@@ -3535,10 +3535,12 @@ export class SoftBody {
             this._applyFallbackBehaviors(dt, fluidFieldRef);
         }
 
-        this._updateEnergyBudget(dt, fluidFieldRef, this.nutrientField, this.lightField); // nutrientField and lightField are class properties
+        // Energy changes do not move the mesh or emit fluid. Both phases
+        // therefore see the same sample until physical integration begins.
+        const dyeState = this._updateEnergyBudget(dt, fluidFieldRef, this.nutrientField, this.lightField);
         if (this.isUnstable) return; // Death from energy budget check
 
-        this._performPhysicalUpdates(dt, fluidFieldRef);
+        this._performPhysicalUpdates(dt, fluidFieldRef, dyeState);
         if (this.isUnstable) return; // Instability from physical updates
 
         this._finalizeUpdateAndCheckStability(dt); // dt might be needed for some interaction logic if it moves here
@@ -3757,16 +3759,6 @@ export class SoftBody {
         const scaleY = hasFluidField ? fluidFieldRef.scaleY : 0;
 
         for (const point of this.massPoints) {
-            // --- Red Dye Poison Effect (Moved inside main loop) ---
-            if (hasFluidField && config.RED_DYE_POISON_STRENGTH > 0) {
-                // const fluidGridX = Math.floor(point.pos.x / scaleX); // gx already calculated below
-                // const fluidGridY = Math.floor(point.pos.y / scaleY); // gy already calculated below
-                // let tempMapIdxForPoison = fluidFieldRef.IX(fluidGridX, fluidGridY); // mapIdx used below is the same
-                // const redDensity = (fluidFieldRef.densityR[tempMapIdxForPoison] || 0) / 255;
-                // Calculation will use mapIdx determined below if hasFluidField
-            }
-            // --- End of Moved Red Dye Poison Effect ---
-
             let costMultiplier = 1.0;
             let mapIdx = -1;
 
@@ -3924,11 +3916,11 @@ export class SoftBody {
         if (this.creatureEnergy <= 0) {
             this._markUnstable('energy_depleted');
         }
+        return dyeState;
     }
 
-    _performPhysicalUpdates(dt, fluidFieldRef) {
+    _performPhysicalUpdates(dt, fluidFieldRef, dyeState = this._getDyeEcologyStateAtBodyCenter()) {
         const restitution = 0.4; // Local constant for boundary collision restitution
-        const dyeState = this._getDyeEcologyStateAtBodyCenter();
         const swimmerDyeScale = this._resolveDyeEffectScale(dyeState, {
             affinityKey: 'SWIMMER',
             weight: Math.max(0, Number(config.DYE_SWIMMER_EFFECT_WEIGHT) || 0.35)
@@ -4004,20 +3996,26 @@ export class SoftBody {
                 return Math.max(-cap, Math.min(cap, n));
             };
 
+            // Callers accumulate only the applied impulse magnitude. Keep
+            // the capped vector local and reuse its norm when unchanged.
             const addFluidVelocitySafe = (gx, gy, amountX, amountY, cap = baseImpulseCap) => {
-                if (!Number.isFinite(Number(gx)) || !Number.isFinite(Number(gy))) return { x: 0, y: 0 };
+                if (!Number.isFinite(Number(gx)) || !Number.isFinite(Number(gy))) return 0;
                 let safeX = clampImpulseComponent(amountX, cap);
                 let safeY = clampImpulseComponent(amountY, cap);
-                const safeMag = Math.hypot(safeX, safeY);
-                if (capImpulseVectorMagnitude && safeMag > cap && safeMag > 1e-12) {
-                    const scale = cap / safeMag;
+                let magnitude = Math.hypot(safeX, safeY);
+                if (capImpulseVectorMagnitude && magnitude > cap && magnitude > 1e-12) {
+                    const scale = cap / magnitude;
                     safeX *= scale;
                     safeY *= scale;
+                    magnitude = Math.hypot(safeX, safeY);
                 }
-                if (Math.abs(safeX) + Math.abs(safeY) < minImpulseEpsilon) return { x: 0, y: 0 };
+                if (Math.abs(safeX) + Math.abs(safeY) < minImpulseEpsilon) return 0;
                 fluidFieldRef.addVelocity(gx, gy, safeX, safeY);
-                return { x: safeX, y: safeY };
+                return magnitude;
             };
+            const rawCarryCap = Number(config.BODY_FLUID_CARRY_MAX_DISPLACEMENT_PER_STEP);
+            const carryCapPerStep = Number.isFinite(rawCarryCap) && rawCarryCap > 0 ? rawCarryCap : null;
+            const safeDt = Math.max(dt, 1e-6);
 
             let carryDisplacementAccum = 0;
             let softCarryDisplacementAccum = 0;
@@ -4073,7 +4071,7 @@ export class SoftBody {
                         const swimImpulseY = -Math.sin(angle) * magnitude * swimmerFeedback;
                         // Active swimmer impulse pushes fluid in the opposite direction.
                         const swimImpulse = addFluidVelocitySafe(fluidGridX, fluidGridY, swimImpulseX, swimImpulseY, swimmerImpulseCap);
-                        swimToFluidImpulseAccum += Math.hypot(swimImpulse.x, swimImpulse.y);
+                        swimToFluidImpulseAccum += swimImpulse;
                     }
                 }
 
@@ -4092,18 +4090,13 @@ export class SoftBody {
                         .mulInPlace(this.fluidCurrentStrength)
                         .mulInPlace(this.fluidEntrainment)
                         .mulInPlace(carryGate * rigidCarryGain);
-                    const carryCapPerStepRaw = Number(config.BODY_FLUID_CARRY_MAX_DISPLACEMENT_PER_STEP);
-                    const carryCapPerStep = Number.isFinite(carryCapPerStepRaw) && carryCapPerStepRaw > 0
-                        ? carryCapPerStepRaw
-                        : null;
-                    const carryMag = Math.hypot(this._tempVec2.x, this._tempVec2.y);
-                    if (carryCapPerStep !== null && carryMag > carryCapPerStep) {
-                        const carryScale = carryCapPerStep / Math.max(1e-12, carryMag);
-                        this._tempVec2.mulInPlace(carryScale);
+                    let appliedCarryMag = Math.hypot(this._tempVec2.x, this._tempVec2.y);
+                    if (carryCapPerStep !== null && appliedCarryMag > carryCapPerStep) {
+                        this._tempVec2.mulInPlace(carryCapPerStep / Math.max(1e-12, appliedCarryMag));
+                        appliedCarryMag = Math.hypot(this._tempVec2.x, this._tempVec2.y);
                     }
                     this._tempVec1.addInPlace(this._tempVec2);
                     point.prevPos.copyFrom(point.pos).subInPlace(this._tempVec1);
-                    const appliedCarryMag = Math.hypot(this._tempVec2.x, this._tempVec2.y);
                     carryDisplacementAccum += appliedCarryMag;
                     softCarryDisplacementAccum += appliedCarryMag * (1 - rigidMix);
                     rigidCarryDisplacementAccum += appliedCarryMag * rigidMix;
@@ -4112,8 +4105,8 @@ export class SoftBody {
                 const dragCoeff = softDrag + (rigidDrag - softDrag) * rigidMix;
                 const feedbackCoeff = softFeedback + (rigidFeedback - softFeedback) * rigidMix;
 
-                const bodyVx = (point.pos.x - point.prevPos.x) / Math.max(dt, 1e-6);
-                const bodyVy = (point.pos.y - point.prevPos.y) / Math.max(dt, 1e-6);
+                const bodyVx = (point.pos.x - point.prevPos.x) / safeDt;
+                const bodyVy = (point.pos.y - point.prevPos.y) / safeDt;
                 const fluidWorldVx = fluidVel.vx * safeScaleX;
                 const fluidWorldVy = fluidVel.vy * safeScaleY;
                 let relVx = bodyVx - fluidWorldVx;
@@ -4147,14 +4140,13 @@ export class SoftBody {
                 const rawFeedbackY = relVy * feedbackCoeff / safeScaleY;
                 const feedbackX = Number.isFinite(rawFeedbackX) ? rawFeedbackX : 0;
                 const feedbackY = Number.isFinite(rawFeedbackY) ? rawFeedbackY : 0;
-                const feedbackImpulse = addFluidVelocitySafe(
+                const feedbackMag = addFluidVelocitySafe(
                     fluidGridX,
                     fluidGridY,
                     feedbackX,
                     feedbackY,
                     baseImpulseCap
                 );
-                const feedbackMag = Math.hypot(feedbackImpulse.x, feedbackImpulse.y);
                 bodyToFluidImpulseAccum += feedbackMag;
                 softFeedbackImpulseAccum += feedbackMag * (1 - rigidMix);
                 rigidFeedbackImpulseAccum += feedbackMag * rigidMix;
@@ -5269,7 +5261,11 @@ export class SoftBody {
     getAveragePosition() {
         if (this.massPoints.length === 0) return new Vec2(config.WORLD_WIDTH/2, config.WORLD_HEIGHT/2);
         let sumX = 0, sumY = 0;
-        this.massPoints.forEach(p => { sumX += p.pos.x; sumY += p.pos.y; });
+        for (let i = 0; i < this.massPoints.length; i++) {
+            const pos = this.massPoints[i].pos;
+            sumX += pos.x;
+            sumY += pos.y;
+        }
         return new Vec2(sumX / this.massPoints.length, sumY / this.massPoints.length);
     }
 

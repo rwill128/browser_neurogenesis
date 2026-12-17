@@ -1,7 +1,7 @@
 import {NodeType, RLRewardStrategy} from "./constants.js";
 import config from '../config.js';
 import { EFFECTOR_ROLES, initializeAdaptivePolicy } from './neuralInheritance.mjs';
-import { ORGAN_INPUTS, ORGAN_LABELS, bodyHeading, sampleOrganSenses } from './organSenses.mjs';
+import { ORGAN_INPUTS, ORGAN_LABELS, bodyHeading, sampleBodySenses } from './organSenses.mjs';
 import {
     addVectors,
     initializeMatrix,
@@ -316,10 +316,11 @@ export class Brain {
         const energySecondDerivative = currentEnergyChange - (nd.previousEnergyChangeForNN || 0);
         const normalizedEnergySecondDerivative = Math.tanh(energySecondDerivative / (softBody.currentMaxEnergy * 0.05 || 1));
 
+        let brainIdx;
         if (fluidFieldRef) {
             const brainGx = Math.floor(this.brainNode.pos.x / fluidFieldRef.scaleX);
             const brainGy = Math.floor(this.brainNode.pos.y / fluidFieldRef.scaleY);
-            const brainIdx = fluidFieldRef.IX(brainGx, brainGy);
+            brainIdx = fluidFieldRef.IX(brainGx, brainGy);
             const valR = (fluidFieldRef.densityR[brainIdx] || 0) / 255;
             const valG = (fluidFieldRef.densityG[brainIdx] || 0) / 255;
             const valB = (fluidFieldRef.densityB[brainIdx] || 0) / 255;
@@ -346,8 +347,8 @@ export class Brain {
         const relComPosY = (comPos.y - this.brainNode.pos.y) / config.WORLD_HEIGHT;
         inputVector[cursor++] = Math.tanh(relComPosX);
         inputVector[cursor++] = Math.tanh(relComPosY);
-        if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Relative CoM Pos X', value: Math.tanh(relComPosX) });
-        if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Relative CoM Pos Y', value: Math.tanh(relComPosY) });
+        if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Relative CoM Pos X', value: inputVector[cursor - 2] });
+        if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Relative CoM Pos Y', value: inputVector[cursor - 1] });
 
         const comVel = softBody.getAverageVelocity();
         const normComVelX = Math.tanh(comVel.x / config.MAX_PIXELS_PER_FRAME_DISPLACEMENT);
@@ -358,10 +359,7 @@ export class Brain {
         if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'CoM Vel Y', value: normComVelY });
 
         if (nutrientField && fluidFieldRef) {
-            const brainGx = Math.floor(this.brainNode.pos.x / fluidFieldRef.scaleX);
-            const brainGy = Math.floor(this.brainNode.pos.y / fluidFieldRef.scaleY);
-            const nutrientIdx = fluidFieldRef.IX(brainGx, brainGy);
-            const currentNutrient = nutrientField[nutrientIdx] !== undefined ? nutrientField[nutrientIdx] : 1.0;
+            const currentNutrient = nutrientField[brainIdx] !== undefined ? nutrientField[brainIdx] : 1.0;
             const normalizedNutrient = (currentNutrient - config.MIN_NUTRIENT_VALUE) / (config.MAX_NUTRIENT_VALUE - config.MIN_NUTRIENT_VALUE);
             const finalNutrientVal = Math.max(0, Math.min(1, normalizedNutrient));
             inputVector[cursor++] = finalNutrientVal;
@@ -413,15 +411,17 @@ export class Brain {
         }
 
         if (hasOrganSenses()) {
+            // Preserve the inspector buffer and its checkpoint field order.
             const readings = this.organReadings ??= [];
-            const heading = this.heading = bodyHeading(softBody);
-            for (let i = 0; i < softBody.massPoints.length; i++) {
-                const offset = cursor;
-                cursor += ORGAN_INPUTS;
-                sampleOrganSenses(softBody, softBody.massPoints[i], fluidFieldRef, lightField, inputVector, offset, heading);
-                if (labels) for (let j = 0; j < ORGAN_INPUTS; j++) {
-                    const reading = readings[i * ORGAN_INPUTS + j] ??= { label: `P${i} ${ORGAN_LABELS[j]}`, value: 0 };
-                    reading.value = inputVector[offset + j];
+            const heading = this.heading = bodyHeading(softBody, comPos);
+            const start = cursor;
+            cursor = sampleBodySenses(softBody, fluidFieldRef, lightField, inputVector, cursor, heading);
+            if (labels) {
+                for (let i = 0; i < cursor - start; i++) {
+                    const reading = readings[i] ??= {
+                        label: `P${Math.floor(i / ORGAN_INPUTS)} ${ORGAN_LABELS[i % ORGAN_INPUTS]}`, value: 0
+                    };
+                    reading.value = inputVector[start + i];
                     nd.currentFrameInputVectorWithLabels.push(reading);
                 }
             }

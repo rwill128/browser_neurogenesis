@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import config from '../../sim-server/public/full-sim/js/config.js';
+import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { bodyHeading, ORGAN_INPUTS, sampleBodySenses } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
+
+// The original per-organ equations. Keep the independent reductions and signs
+// of zero because these numbers enter recurrent state and saved trajectories.
+function scalar(body, p, f, light, heading) {
+  const i = f.IX(Math.floor(p.pos.x / f.scaleX), Math.floor(p.pos.y / f.scaleY));
+  const target = p.eyeDyeIndex ?? -1;
+  const t = p.seesTarget ? p.eyeTransmission ?? 0 : 0;
+  const angle = (p.nearestTargetDirection || 0) - heading;
+  const c = Math.cos(heading), s = Math.sin(heading);
+  const x = (f.Vx[i] || 0) * f.scaleX, y = (f.Vy[i] || 0) * f.scaleY;
+  const scale = (f.scaleX + f.scaleY) * 0.5;
+  const energy = body.creatureEnergy;
+  const previous = body.brain?.brainNode?.neuronData?.previousEnergyForReward ?? energy;
+  return [
+    (f.densityR[i] || 0) / 255, (f.densityG[i] || 0) / 255, (f.densityB[i] || 0) / 255,
+    (f.densityR[target] || 0) * t / 255, (f.densityG[target] || 0) * t / 255,
+    (f.densityB[target] || 0) * t / 255, p.reefContact ? 1 : 0,
+    Math.tanh((x * c + y * s) / scale), Math.tanh((y * c - x * s) / scale),
+    p.reefContact?.pressure ?? 0,
+    Math.min(1, Math.max(0, (light[i] || 0) * (config.globalLightMultiplier ?? 1))),
+    t * Math.cos(angle), t * Math.sin(angle), t,
+    Math.tanh((energy - previous) / Math.max(1, (body.currentMaxEnergy || 0) * 0.01)),
+    t * (1 - (p.nearestTargetMagnitude || 0)),
+  ];
+}
+
+test('batched organ inputs preserve every scalar after motion, including signed zero and occlusion', async t => {
+  const w = await createBasin({ seed: 77, gpu: false });
+  t.after(() => w.dispose());
+  for (let i = 0; i < 8; i++) w.step();
+  const { fluid: f, state: { lightField: light } } = w;
+  for (const b of w.population) {
+    const [p, q] = b.massPoints;
+    Object.assign(p, { seesTarget: false, eyeDyeIndex: -1, nearestTargetDirection: 0 });
+    Object.assign(q, { seesTarget: true, eyeDyeIndex: 2, eyeTransmission: 0.37,
+      nearestTargetDirection: 2.1, nearestTargetMagnitude: 0.2, reefContact: { pressure: 0.43 } });
+    const center = b.getAveragePosition();
+    const h = bodyHeading(b, center);
+    assert.equal(h, bodyHeading(b));
+    for (const heading of [h, 0, -0, Math.PI, -Math.PI]) {
+      const expected = b.massPoints.flatMap(point => scalar(b, point, f, light, heading));
+      const out = new Float64Array(2 + b.massPoints.length * ORGAN_INPUTS).fill(12345);
+      const end = sampleBodySenses(b, f, light, out, 1, heading);
+      assert.equal(end, out.length - 1);
+      assert.deepEqual([...out], [12345, ...expected, 12345]);
+    }
+  }
+});

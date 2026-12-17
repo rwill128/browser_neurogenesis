@@ -13,8 +13,7 @@ const DETECTION_THRESHOLD = 0.03;
 
 /** Shared sensory and motor frame. Skip central nodes whose radial vector
  * is too short to define a stable heading. */
-export function bodyHeading(body) {
-  const center = body.getAveragePosition();
+export function bodyHeading(body, center = body.getAveragePosition()) {
   for (const p of body.massPoints) {
     const dx = p.pos.x - center.x, dy = p.pos.y - center.y;
     if (dx * dx + dy * dy > Math.max(1e-8, (p.radius || 0) ** 2 * 0.25)) {
@@ -77,34 +76,57 @@ export function sightCandidate(eye, target, fluid, rocks) {
  * has no emitter identity. Contact and pressure come from the last completed
  * reef collision solve, energy change from the last completed action. */
 export function sampleOrganSenses(body, point, fluid, lightField, out = [], offset = 0, heading = bodyHeading(body)) {
-  const local = fieldCell(fluid, point.pos);
-  const transmission = point.seesTarget ? point.eyeTransmission ?? 0 : 0;
-  const target = point.eyeDyeIndex ?? -1;
+  sampleBodySenses(body, fluid, lightField, out, offset, heading, point);
+  return out;
+}
+
+/** The controller requests a whole body. Standalone inspection can use the
+ * same path for one point. Nothing computed here survives the current sample. */
+export function sampleBodySenses(body, fluid, lightField, out, offset, heading, single = null) {
   const cos = Math.cos(heading), sin = Math.sin(heading);
-  // Convert the two grid velocity components to world units before rotation.
+  // Preserve the signed zeros from 0 * cos(0 - heading) and 0 * sin(0 - heading).
+  const blankForward = 0 * cos, blankLateral = 0 * (0 - sin);
   const sx = fluid?.scaleX || 1, sy = fluid?.scaleY || 1;
-  const vx = (fluid?.Vx?.[local] || 0) * sx;
-  const vy = (fluid?.Vy?.[local] || 0) * sy;
   const scale = (sx + sy) * 0.5;
-  const bearing = (point.nearestTargetDirection || 0) - heading;
   const energy = body.creatureEnergy ?? 0;
   const previous = body.brain?.brainNode?.neuronData?.previousEnergyForReward ?? energy;
+  const change = Math.tanh((energy - previous) / Math.max(1, (body.currentMaxEnergy || 0) * 0.01));
+  const light = config.globalLightMultiplier ?? 1;
+  const red = fluid?.densityR, green = fluid?.densityG, blue = fluid?.densityB;
+  const count = single ? 1 : body.massPoints.length;
+  for (let i = 0; i < count; i++, offset += ORGAN_INPUTS) {
+    const point = single ?? body.massPoints[i];
+    const local = fieldCell(fluid, point.pos);
+    // Convert both grid components to world units before rotation.
+    const vx = (fluid?.Vx?.[local] || 0) * sx;
+    const vy = (fluid?.Vy?.[local] || 0) * sy;
+    out[offset] = (red?.[local] || 0) / 255;
+    out[offset + 1] = (green?.[local] || 0) / 255;
+    out[offset + 2] = (blue?.[local] || 0) / 255;
+    out[offset + 6] = point.reefContact ? 1 : 0;
+    out[offset + 7] = Math.tanh((vx * cos + vy * sin) / scale);
+    out[offset + 8] = Math.tanh((vy * cos - vx * sin) / scale);
+    out[offset + 9] = point.reefContact?.pressure ?? 0;
+    out[offset + 10] = clamp01((lightField?.[local] || 0) * light);
+    out[offset + 14] = change;
 
-  out[offset] = (fluid?.densityR?.[local] || 0) / 255;
-  out[offset + 1] = (fluid?.densityG?.[local] || 0) / 255;
-  out[offset + 2] = (fluid?.densityB?.[local] || 0) / 255;
-  out[offset + 3] = (fluid?.densityR?.[target] || 0) * transmission / 255;
-  out[offset + 4] = (fluid?.densityG?.[target] || 0) * transmission / 255;
-  out[offset + 5] = (fluid?.densityB?.[target] || 0) * transmission / 255;
-  out[offset + 6] = point.reefContact ? 1 : 0;
-  out[offset + 7] = Math.tanh((vx * cos + vy * sin) / scale);
-  out[offset + 8] = Math.tanh((vy * cos - vx * sin) / scale);
-  out[offset + 9] = point.reefContact?.pressure ?? 0;
-  out[offset + 10] = clamp01((lightField?.[local] || 0) * (config.globalLightMultiplier ?? 1));
-  out[offset + 11] = transmission * Math.cos(bearing);
-  out[offset + 12] = transmission * Math.sin(bearing);
-  out[offset + 13] = transmission;
-  out[offset + 14] = Math.tanh((energy - previous) / Math.max(1, (body.currentMaxEnergy || 0) * 0.01));
-  out[offset + 15] = transmission * (1 - (point.nearestTargetMagnitude || 0));
-  return out;
+    const target = point.eyeDyeIndex ?? -1;
+    const direction = point.nearestTargetDirection || 0;
+    const transmission = point.seesTarget ? point.eyeTransmission ?? 0 : 0;
+    if (!point.seesTarget && target < 0 && direction === 0) {
+      out[offset + 3] = out[offset + 4] = out[offset + 5] = 0;
+      out[offset + 11] = blankForward;
+      out[offset + 12] = blankLateral;
+    } else {
+      const bearing = direction - heading;
+      out[offset + 3] = (red?.[target] || 0) * transmission / 255;
+      out[offset + 4] = (green?.[target] || 0) * transmission / 255;
+      out[offset + 5] = (blue?.[target] || 0) * transmission / 255;
+      out[offset + 11] = transmission * Math.cos(bearing);
+      out[offset + 12] = transmission * Math.sin(bearing);
+    }
+    out[offset + 13] = transmission;
+    out[offset + 15] = transmission * (1 - (point.nearestTargetMagnitude || 0));
+  }
+  return offset;
 }

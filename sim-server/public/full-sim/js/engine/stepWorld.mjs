@@ -507,14 +507,24 @@ function buildInstabilityRemovalEvent(state, body, telemetry, captureRemovalDeta
 // References still point at the live objects as each creature integrates.
 const gridScratch = new WeakMap();
 
-// Interleaved Float64 records avoid rounding a bound inward at contact.
-function includeContactPoint(bounds, k, point) {
-  const x = point.pos.x, y = point.pos.y;
+// Keep exact coordinates next to the grid references. A candidate search
+// can reject distant points without visiting each animal's mesh. The
+// references still supply live state such as energy and mortality.
+function includeContactPoint(bounds, k, entry, first = false) {
+  const point = entry.pointRef;
+  const x = entry.x = point.pos.x, y = entry.y = point.pos.y;
+  entry.radius = point.radius;
+  if (first) {
+    bounds[k] = bounds[k + 1] = x;
+    bounds[k + 2] = bounds[k + 3] = y;
+    bounds[k + 4] = entry.radius;
+    return;
+  }
   if (x < bounds[k]) bounds[k] = x;
   if (x > bounds[k + 1]) bounds[k + 1] = x;
   if (y < bounds[k + 2]) bounds[k + 2] = y;
   if (y > bounds[k + 3]) bounds[k + 3] = y;
-  if (point.radius > bounds[k + 4]) bounds[k + 4] = point.radius;
+  if (entry.radius > bounds[k + 4]) bounds[k + 4] = entry.radius;
 }
 
 // A bucket retains its original members for an entire creature pass. After
@@ -523,7 +533,7 @@ function includeContactPoint(bounds, k, point) {
 function expandContactBounds(scratch, slot) {
   const { points, starts, cells, bounds } = scratch;
   for (let i = starts[slot], end = starts[slot + 1]; i < end; i++) {
-    includeContactPoint(bounds, cells[i], points[i].pointRef);
+    includeContactPoint(bounds, cells[i], points[i]);
   }
 }
 
@@ -567,19 +577,18 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
         const bucket = spatialGrid[index];
         const slot = used[index]++;
         if (!slot) next.push(index);
-        if (bounds) {
-          const k = index * 5;
-          scratch.cells[nPoints] = k;
-          if (!slot) {
-            bounds[k] = bounds[k + 1] = point.pos.x;
-            bounds[k + 2] = bounds[k + 3] = point.pos.y;
-            bounds[k + 4] = point.radius;
-          } else includeContactPoint(bounds, k, point);
-        }
-        const entry = points[nPoints++] ??= { type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0 };
+        const entry = points[nPoints] ??= {
+          type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0, x: 0, y: 0, radius: 0,
+        };
         entry.pointRef = point;
         entry.bodyRef = body;
         entry.originalIndex = i;
+        if (bounds) {
+          const k = index * 5;
+          scratch.cells[nPoints] = k;
+          includeContactPoint(bounds, k, entry, slot === 0);
+        }
+        nPoints++;
         bucket[slot] = entry;
         split[index] = slot + 1;
       }
@@ -601,8 +610,12 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
       const bucket = spatialGrid[index];
       const slot = used[index]++;
       if (!slot) next.push(index);
-      const entry = food[nFood++] ??= { type: 'particle', particleRef: null };
+      const entry = food[nFood++] ??= { type: 'particle', particleRef: null, x: 0, y: 0 };
       entry.particleRef = particle;
+      if (bounds) {
+        entry.x = particle.pos.x;
+        entry.y = particle.pos.y;
+      }
       bucket[slot] = entry;
     }
   }

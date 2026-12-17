@@ -3677,11 +3677,12 @@ export class SoftBody {
             const right = Math.min(cols - 1, Math.floor((x + radius) / size));
             const top = Math.max(0, Math.floor((y - radius) / size));
             const bottom = Math.min(config.GRID_ROWS - 1, Math.floor((y + radius) / size));
-            // Food stays in its indexed cell while organisms integrate. A
-            // target strictly closer than one cell width must lie in the
-            // surrounding 3x3 cells. Mobile body points always use the full
-            // original stencil, since an earlier body can already have moved.
-            let local = food && split && grid.stationaryFoodCellSize === size && radius > size;
+            // Try one cell width first. Stationary food within that distance
+            // must be in the surrounding 3x3 cells. For moving bodies we
+            // keep the entire stencil and prune only by the expanded bounds.
+            // A miss or blocked ray reopens the full range in original order.
+            let limited = radius > size && (food ? split && grid.stationaryFoodCellSize === size : !!bounds);
+            let local = limited && food;
             let trace = false, closestSq, nearest, rocks;
             for (;;) {
                 const cx = local ? Math.floor(x / size) : 0;
@@ -3690,7 +3691,7 @@ export class SoftBody {
                 const x1 = local ? Math.min(right, cx + 1) : right;
                 const y0 = local ? Math.max(top, cy - 1) : top;
                 const y1 = local ? Math.min(bottom, cy + 1) : bottom;
-                closestSq = local ? size * size : radius * radius;
+                closestSq = limited ? size * size : radius * radius;
                 nearest = null;
                 for (let gy = y0; gy <= y1; gy++) {
                     const row = gy * cols;
@@ -3702,10 +3703,10 @@ export class SoftBody {
                                 const item = bucket[k];
                                 if (!split && item.type !== 'particle') continue;
                                 const candidate = item.particleRef;
-                                if (candidate.life <= 0) continue;
-                                const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
+                                const pos = bounds ? item : candidate.pos;
+                                const dx = x - pos.x, dy = y - pos.y;
                                 const distSq = dx * dx + dy * dy;
-                                if (!(distSq < closestSq)) continue;
+                                if (!(distSq < closestSq) || candidate.life <= 0) continue;
                                 if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks, lightField)) continue;
                                 closestSq = distSq;
                                 nearest = candidate;
@@ -3730,11 +3731,12 @@ export class SoftBody {
                             for (let k = 0; k < end; k++) {
                                 const item = bucket[k];
                                 if (!split && item.type !== 'softbody_point') continue;
-                                if (item.bodyRef === this || item.bodyRef.isUnstable) continue;
+                                if (item.bodyRef === this) continue;
                                 const candidate = item.pointRef;
-                                const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
+                                const pos = bounds ? item : candidate.pos;
+                                const dx = x - pos.x, dy = y - pos.y;
                                 const distSq = dx * dx + dy * dy;
-                                if (!(distSq < closestSq)) continue;
+                                if (!(distSq < closestSq) || item.bodyRef.isUnstable) continue;
                                 if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks, lightField)) continue;
                                 closestSq = distSq;
                                 nearest = candidate;
@@ -3742,8 +3744,8 @@ export class SoftBody {
                         }
                     }
                 }
-                if (local && !nearest) {
-                    local = false;
+                if (limited && !nearest) {
+                    limited = local = false;
                     continue;
                 }
                 if (!optical || !nearest || trace) break;
@@ -3751,7 +3753,7 @@ export class SoftBody {
                 if (sightCandidate(point, nearest, fluidFieldRef, rocks, lightField)) break;
                 // The nearest ray was blocked. Search the entire stencil in
                 // row and insertion order, including farther visible objects.
-                local = false;
+                limited = local = false;
                 trace = true;
             }
             if (nearest) {
@@ -4701,11 +4703,12 @@ export class SoftBody {
                         for (let k = 0; k < end; k++) {
                             const item = bucket[k];
                             if (!split && item.type !== 'softbody_point') continue;
-                            if (item.bodyRef === this || item.bodyRef.isUnstable) continue;
+                            if (item.bodyRef === this) continue;
                             const candidate = item.pointRef;
-                            const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
+                            const pos = bounds ? item : candidate.pos;
+                            const dx = x - pos.x, dy = y - pos.y;
                             const distSq = dx * dx + dy * dy;
-                            if (distSq < min_dist_sq) {
+                            if (distSq < min_dist_sq && !item.bodyRef.isUnstable) {
                                 min_dist_sq = distSq;
                                 nearestForeignPoint = candidate;
                             }
@@ -4765,9 +4768,10 @@ export class SoftBody {
                         if (!split && item.type !== 'softbody_point') continue;
                         if (item.bodyRef === this) continue;
                         const p2 = item.pointRef;
-                        const dx = x - p2.pos.x, dy = y - p2.pos.y;
+                        const pos = bounds ? item : p2.pos;
+                        const dx = x - pos.x, dy = y - pos.y;
                         const distSq = dx * dx + dy * dy;
-                        const reach = (p1.radius + p2.radius) * config.BODY_REPULSION_RADIUS_FACTOR;
+                        const reach = (p1.radius + (bounds ? item.radius : p2.radius)) * config.BODY_REPULSION_RADIUS_FACTOR;
                         const touching = distSq < reach * reach;
                         const feeding = distSq < predationRadiusSq;
                         if ((!touching && !feeding) || p2.isFixed) continue;

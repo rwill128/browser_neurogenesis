@@ -8,7 +8,8 @@ function makeIndex(width, height) {
   const side = 48;
   const cols = Math.ceil(width / side),
     rows = Math.ceil(height / side);
-  const buckets = [],
+  // Keep empty bucket lookups dense, especially for short optical rays.
+  const buckets = new Array(cols * rows).fill(null),
     occupied = [],
     result = [];
   const col = (x) => clamp(Math.floor(x / side), 0, cols - 1);

@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { gzipSync, gunzipSync } from 'node:zlib';
+import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
+import { createCensus, censusStream } from '../ecosystemCensus.mjs';
+
+const points = (...types) => types.map((nodeType) => ({ nodeType }));
+const area = (id) => ({ id, arrivals: { bodies: id, pollen: 1, seeds: 0 } });
+const base = {
+  lineageRootId: 0,
+  generation: 0,
+  massPoints: points(2),
+  blueprintPoints: points(2, 3),
+  springs: [],
+  absoluteAgeTicks: 1200,
+  energyGainedFromPhotosynthesis: 3,
+  energyGainedFromEating: 0,
+  energyGainedFromPredation: 0,
+  observation: { tick: 0, regionId: 0, cellMix: '2,3', descent: { ancestry: [0, 1] } },
+};
+
+test('separates present organs, inherited roles, realized intake, mating and shared ancestry', () => {
+  const census = createCensus({
+    world: { tick: 1200 },
+    bodies: 3,
+    motes: 2,
+    divergence: { tick: 1080, pairedBirths: 1 },
+    regions: { areas: [area(0), area(1), area(2)] },
+    state: { globalEnergyGains: { photosynthesis: 1, eating: 2, predation: 3 } },
+  });
+  census.body(base);
+  census.body({
+    ...base,
+    generation: 1,
+    lineageRootId: 1,
+    parentBodyId: 1,
+    pollenParentId: 0,
+    pollenRootId: 0,
+    blueprintPoints: points(2),
+    absoluteAgeTicks: 10,
+    massPoints: points(2, 3),
+    brain: { brainNode: { neuronData: { isBrain: true, learningUpdates: 1 } } },
+    observation: { tick: 1190, regionId: 1, cellMix: '2', descent: { ancestry: [1, 0.5, 0, 0.5] } },
+  });
+  census.body({
+    ...base,
+    generation: 2,
+    parentBodyId: 0,
+    blueprintPoints: points(2, 0),
+    absoluteAgeTicks: 120,
+    energyGainedFromPredation: 1,
+    observation: {
+      tick: 1080,
+      regionId: 1,
+      cellMix: '0,2',
+      descent: { ancestry: [0, 0.75] },
+    },
+  });
+  census.mote({ kind: 'pollen' });
+  census.mote({ kind: 'seed', landed: true });
+  const r = census.finish();
+  assert.equal(r.lightOnlyPlan, 2);
+  assert.equal(r.lightOnlyBody, 3);
+  assert.equal(r.lightOnlyIntake, 2);
+  assert.equal(r.noNeuronPlan, 2);
+  assert.equal(r.bothPlans, 1);
+  assert.equal(r.noBrainDespiteNeuronPlan, 1);
+  assert.equal(r.brainWithoutNeuronPlan, 1);
+  assert.equal(r.trained, 1);
+  assert.equal(r.distinctRootsPaired, 1);
+  assert.equal(r.mixed, 1);
+  assert.equal(r.recentBirthSurvivors120Ticks.living, 1);
+  assert.equal(r.ageTicks.median, 120);
+  assert.equal(r.descentSample.tick, 1080);
+  assert.equal(r.maternalRoots.effective, 9 / 5);
+  assert.equal(r.pedigreeFounders.effective, 2.75 ** 2 / (2.25 ** 2 + 0.5 ** 2));
+  assert.equal(r.pedigreeFounders.unresolvedShare, 1 - 2.75 / 3);
+  assert.equal(r.pedigreeFounders.leader, 0);
+  assert.equal(r.geography.privateMaternalResidents, 1);
+  assert.equal(r.geography.privatePedigreeShare, 0.5 / 3);
+  assert.equal(r.geography.areas[2].ageTicks.max, null);
+  assert.equal(r.geography.areas[2].residentLifetimeIntake.lightShare, null);
+  assert.equal(r.dispersal.landedSeeds, 1);
+  assert.equal(r.residentLifetimeIntake.lightShare, 9 / 10);
+  assert.equal(r.totalIntake.lightShare, 10 / 16);
+});
+
+test('streams real specimens, skips dormant embryos and rejects truncation or trailing data', async (t) => {
+  const w = await createBasin({ scale: 1, gpu: false, seed: 1321 });
+  t.after(() => w.dispose());
+  for (let i = 0; i < 120; i++) w.step();
+  const data = Buffer.from(await new Response(saveStream(w)).arrayBuffer());
+  const r = await censusStream(Readable.from([data]));
+  assert.equal(r.living, w.population.length);
+  assert.equal(
+    r.points,
+    w.population.reduce((n, b) => n + b.massPoints.length, 0),
+  );
+  assert.equal(r.pedigreeFounders.effective, w.divergence.effectiveFounders);
+  assert.equal(
+    r.trained,
+    w.population.filter((b) => b.brain.brainNode?.neuronData?.learningUpdates > 0).length,
+  );
+  assert.equal(
+    r.geography.areas.reduce((n, a) => n + a.living, 0),
+    w.population.length,
+  );
+  assert.equal(r.dispersal.seeds, w.dispersal.motes.filter((m) => m.kind === 'seed').length);
+  assert.ok(r.dispersal.seeds > 0);
+  assert.equal(r.dispersal.pollen + r.dispersal.seeds, w.dispersal.motes.length);
+  const raw = gunzipSync(data);
+  // Reframe the same specimens with the ten public WebGPU planes. Reading
+  // this layout should never require bringing up a GPU or a second world.
+  const end = 4 + raw.readUInt32LE();
+  const header = JSON.parse(raw.subarray(4, end));
+  const gpuHeader = Buffer.from(JSON.stringify({ ...header, backend: 'WebGPU' }));
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(gpuHeader.length);
+  const plane = 4 + raw.readUInt32LE(end);
+  const gpu = gzipSync(
+    Buffer.concat([size, gpuHeader, raw.subarray(end, end + 10 * plane), raw.subarray(end + 15 * plane)]),
+  );
+  const gpuResult = await censusStream(Readable.from([gpu]));
+  assert.deepEqual(gpuResult, { ...r, backend: 'WebGPU' });
+  for (const bad of [
+    data.subarray(0, -10),
+    gzipSync(raw.subarray(0, -1)),
+    gzipSync(Buffer.concat([raw, Buffer.of(1)])),
+  ]) {
+    await assert.rejects(censusStream(Readable.from([bad])));
+  }
+  assert.equal(w.tick, 120);
+});

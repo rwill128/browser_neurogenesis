@@ -1,0 +1,500 @@
+/**
+ * A display frame owns two transferable buffers. Never transfer the simulation's
+ * arrays. Keep the current view's buffers attached until the next view is
+ * installed, then return the retired buffers to the worker for reuse.
+ * Pass no previous view when opening a different world (body IDs can repeat).
+ */
+const BODY = 22,
+  POINT = 6,
+  ROCK = 6,
+  MOTE = 7,
+  FOOD = 4;
+
+// Geometry grows with the population. The two RGBA textures and the survey
+// labels have a fixed size for the life of a world.
+function storage(counts, reusable) {
+  const { bodies, points, springs, rocks, motes, particles, cells } = counts;
+  const bytes =
+    bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD);
+  const old = reusable?.[1];
+  const maps = reusable?.[0]?.byteLength === cells * 10 ? reusable[0] : new ArrayBuffer(cells * 10);
+  const geometry = old?.byteLength >= bytes ? old : new ArrayBuffer(Math.ceil((bytes * 1.2) / 4096) * 4096);
+  return [maps, geometry];
+}
+
+function planes([maps], cells) {
+  return {
+    field: new Uint8ClampedArray(maps, 0, cells * 4),
+    chemistry: new Uint8ClampedArray(maps, cells * 4, cells * 4),
+    labels: new Uint16Array(maps, cells * 8, cells),
+  };
+}
+
+function geometry([, buffer], counts) {
+  let offset = 0;
+  const take = (Type, length) => {
+    const a = new Type(buffer, offset, length);
+    offset += a.byteLength;
+    return a;
+  };
+  return {
+    // Preserve integer IDs, counters and the intake comparisons in JS precision.
+    bodies: take(Float64Array, counts.bodies * BODY),
+    points: take(Float32Array, counts.points * POINT),
+    links: take(Uint32Array, counts.springs * 2),
+    rocks: take(Float32Array, counts.rocks * ROCK),
+    motes: take(Float32Array, counts.motes * MOTE),
+    particles: take(Float32Array, counts.particles * FOOD),
+  };
+}
+
+// Depth is fixed by createRegions for one basin. A new basin (or a
+// restored basin) gets its own depth array. Keep only its display bytes.
+// Caching the alpha plane with zero RGB makes clearing recycled dye cheap.
+const cachedDepth = new WeakMap();
+function writeFields(world, { field, chemistry, labels }) {
+  const { lightField, nutrientField, depthField } = world.state;
+  const { densityR, densityG, densityB, Vx, Vy } = world.fluid;
+  const light = world.controls.light;
+  labels.set(world.regions.labels);
+  const n = lightField.length;
+  const source = depthField ?? world;
+  let depth = cachedDepth.get(source);
+  if (!depth) {
+    depth = new Uint8ClampedArray(4 * n);
+    for (let i = 0; i < n; i++) depth[i * 4 + 3] = (depthField?.[i] ?? 0.5) * 255;
+    cachedDepth.set(source, depth);
+  }
+  // Keep dye and speed in separate passes. The second pass is branch-free,
+  // and both preserve WebGL's original Uint8ClampedArray rounding.
+  chemistry.set(depth);
+  field.fill(0);
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    const r = densityR[i],
+      g = densityG[i],
+      b = densityB[i];
+    if (r !== 0 || g !== 0 || b !== 0) {
+      chemistry[j] = r;
+      chemistry[j + 1] = g;
+      chemistry[j + 2] = b;
+      field[j + 2] = r + g + b;
+    }
+  }
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    field[j] = (lightField[i] * 255 * light) / 100;
+    field[j + 1] = nutrientField[i] * 155;
+    field[j + 3] = Math.sqrt(Vx[i] ** 2 + Vy[i] ** 2) * 430;
+  }
+}
+
+function writeBodies(population, { bodies, points, links }) {
+  const mixes = [],
+    index = new Map();
+  let j = 0,
+    k = 0,
+    l = 0;
+  for (const b of population) {
+    const o = b.observation;
+    let mix = index.get(o.cellMix);
+    if (mix === undefined) {
+      mix = mixes.length;
+      index.set(o.cellMix, mix);
+      mixes.push(o.cellMix);
+    }
+    const nd = b.brain?.brainNode?.neuronData;
+    bodies[j++] = b.id;
+    bodies[j++] = b.lineageRootId;
+    bodies[j++] = b.parentBodyId ?? -1;
+    bodies[j++] = b.pollenParentId ?? -1;
+    bodies[j++] = b.generation;
+    bodies[j++] = b.absoluteAgeTicks;
+    bodies[j++] = b.massPoints.length;
+    bodies[j++] = b.springs.length;
+    bodies[j++] = o.regionId;
+    bodies[j++] = mix;
+    bodies[j++] = o.offspring;
+    bodies[j++] = o.lastMeal;
+    bodies[j++] = b.creatureEnergy;
+    bodies[j++] = b.currentMaxEnergy;
+    bodies[j++] = b.reproductionEnergyThreshold;
+    bodies[j++] = b.energyGainedFromPhotosynthesis;
+    bodies[j++] = b.energyGainedFromEating;
+    bodies[j++] = b.energyGainedFromPredation;
+    bodies[j++] = b.growthEventsCompleted ?? 0;
+    bodies[j++] = b.reefGrips ?? 0;
+    bodies[j++] = nd ? (nd.learningUpdates ?? 0) : -1;
+    bodies[j++] = nd?.inheritedLearning ?? 0;
+
+    const nodes = b.massPoints;
+    for (let i = 0; i < nodes.length; i++) {
+      const p = nodes[i],
+        type = p.nodeType;
+      points[k++] = p.pos.x;
+      points[k++] = p.pos.y;
+      points[k++] = p.radius;
+      points[k++] = type * 4 + (p.neuronData?.isBrain ? 2 : 0) + (p.reefContact?.gripped ? 1 : 0);
+      points[k++] = (type === 5 ? p.swimmerActuation?.angle : type === 7 ? p.jetData?.currentAngle : 0) || 0;
+      points[k++] = p.currentExertionLevel;
+    }
+    // Links index the small, current body-local point array. Rebuild them
+    // from real endpoints even when a rewiring leaves the counts unchanged.
+    for (let i = 0; i < b.springs.length; i++) {
+      const s = b.springs[i];
+      links[l++] = nodes.indexOf(s.p1);
+      links[l++] = nodes.indexOf(s.p2);
+    }
+  }
+  return mixes;
+}
+
+function writeObjects(world, { rocks, motes, particles }) {
+  let j = 0;
+  for (const r of world.rocks) {
+    rocks[j++] = r.x;
+    rocks[j++] = r.y;
+    rocks[j++] = r.radius;
+    rocks[j++] = r.fixed ? 1 : 0;
+    rocks[j++] = r.id;
+    rocks[j++] = r.grips;
+  }
+  j = 0;
+  for (const m of world.dispersal.motes) {
+    motes[j++] = m.x;
+    motes[j++] = m.y;
+    motes[j++] = m.vx;
+    motes[j++] = m.vy;
+    motes[j++] = m.life;
+    motes[j++] = m.kind === 'seed' ? 1 : 0;
+    motes[j++] = m.landed ? 1 : 0;
+  }
+  j = 0;
+  for (const p of world.state.particles) {
+    particles[j++] = p.pos.x;
+    particles[j++] = p.pos.y;
+    particles[j++] = p.size;
+    particles[j++] = p.life;
+  }
+}
+
+function inspect(world, id) {
+  const b = world.living.get(id);
+  if (!b) return null;
+  const { change, ancestors, descent } = b.observation;
+  const nd = b.brain?.brainNode?.neuronData;
+  return {
+    id,
+    observation: { change, ancestors, descent: { axes: descent.axes, depth: descent.depth } },
+    ancestry: world.descent.inspect(id),
+    neural: nd && {
+      inputVectorSize: nd.inputVectorSize,
+      hiddenLayerSize: nd.hiddenLayerSize,
+      outputVectorSize: nd.outputVectorSize,
+      memoryStrength: nd.memoryStrength,
+      lastReward: nd.lastReward,
+    },
+  };
+}
+
+/** Call between completed ticks, then postMessage(packet, transfer). */
+export function packView(world, selectedId = null, reusableBuffers) {
+  const { population, fluid, state } = world;
+  const counts = {
+    bodies: population.length,
+    points: 0,
+    springs: 0,
+    rocks: world.rocks.length,
+    motes: world.dispersal.motes.length,
+    particles: state.particles.length,
+    cells: fluid.size ** 2,
+  };
+  for (const b of population) {
+    counts.points += b.massPoints.length;
+    counts.springs += b.springs.length;
+  }
+  const buffers = storage(counts, reusableBuffers);
+  const arrays = geometry(buffers, counts);
+  writeFields(world, planes(buffers, counts.cells));
+  const mixes = writeBodies(population, arrays);
+  writeObjects(world, arrays);
+
+  // Small immutable histories and reports are cloned by postMessage. Include
+  // no body references, genomes, experience buffers or motes' payloads.
+  const packet = {
+    buffers,
+    counts,
+    mixes,
+    detail: inspect(world, selectedId),
+    meta: {
+      width: world.width,
+      height: world.height,
+      scale: world.scale,
+      area: world.area,
+      seed: world.seed,
+      habitat: world.habitat,
+      founders: world.founders,
+      fieldSize: fluid.size,
+      tick: world.tick,
+      paintVersion: world.paintVersion,
+      births: world.births,
+      deaths: world.deaths,
+      maxGeneration: world.maxGeneration,
+      changed: world.changed,
+      history: world.history.slice(),
+      events: world.events.slice(),
+      ripples: world.ripples.slice(),
+      divergence: world.divergence,
+    },
+    controls: { ...world.controls },
+    fluid: {
+      size: fluid.size,
+      scaleX: fluid.scaleX,
+      scaleY: fluid.scaleY,
+      backend: fluid.backend,
+      published: fluid.solver?.published,
+    },
+    areas: world.regions.areas.map((a) => ({
+      ...a,
+      arrivals: { ...a.arrivals },
+      departures: { ...a.departures },
+    })),
+    stats: { ...world.dispersal.stats },
+    deaths: (state.instabilityTelemetry?.recentDeaths ?? []).map(
+      ({ bodyId, unstableReason, absoluteAgeTicks, creatureEnergy }) => ({
+        bodyId,
+        unstableReason,
+        absoluteAgeTicks,
+        creatureEnergy,
+      }),
+    ),
+  };
+  return { packet, transfer: buffers };
+}
+
+const gripped = Object.freeze({ gripped: true });
+const activeBrain = Object.freeze({ isBrain: true });
+
+class BodyView {
+  constructor(id) {
+    this.id = id;
+    this.massPoints = [];
+    this.springs = [];
+    this.observation = { ancestors: [] };
+    this.center = { x: 0, y: 0 };
+    this.bounds = { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 };
+  }
+  getAveragePosition() {
+    return this.center;
+  }
+  getBoundingBox() {
+    return this.bounds;
+  }
+}
+
+function readBodies(view, packet, { bodies, points, links }) {
+  const { population, living } = view;
+  const version = ++view.version;
+  let j = 0,
+    k = 0,
+    l = 0;
+  for (let i = 0; i < packet.counts.bodies; i++) {
+    const id = bodies[j++];
+    let b = living.get(id);
+    if (!b) {
+      b = new BodyView(id);
+      living.set(id, b);
+    }
+    population[i] = b;
+    b.version = version;
+    const o = b.observation;
+    b.lineageRootId = bodies[j++];
+    const parent = bodies[j++],
+      donor = bodies[j++];
+    b.parentBodyId = o.parent = parent < 0 ? null : parent;
+    b.pollenParentId = o.donor = donor < 0 ? null : donor;
+    b.generation = bodies[j++];
+    b.absoluteAgeTicks = bodies[j++];
+    const cellCount = bodies[j++],
+      springCount = bodies[j++];
+    o.regionId = bodies[j++];
+    o.cellMix = packet.mixes[bodies[j++]];
+    o.offspring = bodies[j++];
+    o.lastMeal = bodies[j++];
+    b.creatureEnergy = bodies[j++];
+    b.currentMaxEnergy = bodies[j++];
+    b.reproductionEnergyThreshold = bodies[j++];
+    b.energyGainedFromPhotosynthesis = bodies[j++];
+    b.energyGainedFromEating = bodies[j++];
+    b.energyGainedFromPredation = bodies[j++];
+    b.growthEventsCompleted = bodies[j++];
+    b.reefGrips = bodies[j++];
+    const updates = bodies[j++],
+      inherited = bodies[j++];
+    if (updates >= 0) {
+      b.brain ??= { brainNode: { neuronData: {} } };
+      const nd = b.brain.brainNode.neuronData;
+      nd.learningUpdates = updates;
+      nd.inheritedLearning = inherited;
+    } else b.brain = null;
+
+    let sx = 0,
+      sy = 0,
+      x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (let n = 0; n < cellCount; n++) {
+      const p = (b.massPoints[n] ??= { pos: {} });
+      const x = (p.pos.x = points[k++]),
+        y = (p.pos.y = points[k++]),
+        r = (p.radius = points[k++]);
+      const flags = points[k++],
+        angle = points[k++];
+      p.currentExertionLevel = points[k++];
+      p.nodeType = flags >> 2;
+      p.neuronData = flags & 2 ? activeBrain : null;
+      p.reefContact = flags & 1 ? gripped : null;
+      if (p.nodeType === 5) (p.swimmerActuation ??= {}).angle = angle;
+      if (p.nodeType === 7) (p.jetData ??= {}).currentAngle = angle;
+      sx += x;
+      sy += y;
+      x0 = Math.min(x0, x - r);
+      y0 = Math.min(y0, y - r);
+      x1 = Math.max(x1, x + r);
+      y1 = Math.max(y1, y + r);
+    }
+    b.massPoints.length = cellCount;
+    b.center.x = cellCount ? sx / cellCount : view.width / 2;
+    b.center.y = cellCount ? sy / cellCount : view.height / 2;
+    const bounds = b.bounds;
+    bounds.minX = cellCount ? x0 : 0;
+    bounds.minY = cellCount ? y0 : 0;
+    bounds.maxX = cellCount ? x1 : 0;
+    bounds.maxY = cellCount ? y1 : 0;
+    bounds.width = bounds.maxX - bounds.minX;
+    bounds.height = bounds.maxY - bounds.minY;
+    for (let s = 0; s < springCount; s++) {
+      const spring = (b.springs[s] ??= {});
+      spring.p1 = b.massPoints[links[l++]];
+      spring.p2 = b.massPoints[links[l++]];
+    }
+    b.springs.length = springCount;
+  }
+  population.length = packet.counts.bodies;
+  // Never recycle a dead body's object as a new animal. The inspector may
+  // still hold a reference to its last view.
+  if (living.size !== population.length) {
+    for (const death of packet.deaths) {
+      const b = living.get(death.bodyId);
+      if (!b || b.version === version) continue;
+      b.unstableReason = death.unstableReason;
+      b.absoluteAgeTicks = death.absoluteAgeTicks ?? b.absoluteAgeTicks;
+      b.creatureEnergy = death.creatureEnergy ?? b.creatureEnergy;
+    }
+    for (const [id, b] of living) if (b.version !== version) living.delete(id);
+  }
+  const detail = packet.detail;
+  view.selectedId = detail?.id ?? null;
+  view.descent.selected = detail?.ancestry ?? null;
+  if (detail) {
+    const b = living.get(detail.id);
+    Object.assign(b.observation, detail.observation);
+    if (detail.neural) Object.assign(b.brain.brainNode.neuronData, detail.neural);
+  }
+}
+
+function readObjects(view, counts, { rocks, motes, particles }) {
+  let j = 0;
+  for (let i = 0; i < counts.rocks; i++) {
+    const r = (view.rocks[i] ??= {});
+    r.x = rocks[j++];
+    r.y = rocks[j++];
+    r.radius = rocks[j++];
+    r.fixed = !!rocks[j++];
+    r.id = rocks[j++];
+    r.grips = rocks[j++];
+  }
+  view.rocks.length = counts.rocks;
+  j = 0;
+  for (let i = 0; i < counts.motes; i++) {
+    const m = (view.dispersal.motes[i] ??= {});
+    m.x = motes[j++];
+    m.y = motes[j++];
+    m.vx = motes[j++];
+    m.vy = motes[j++];
+    m.life = motes[j++];
+    m.kind = motes[j++] ? 'seed' : 'pollen';
+    m.landed = !!motes[j++];
+  }
+  view.dispersal.motes.length = counts.motes;
+  j = 0;
+  for (let i = 0; i < counts.particles; i++) {
+    const p = (view.state.particles[i] ??= { pos: {} });
+    p.pos.x = particles[j++];
+    p.pos.y = particles[j++];
+    p.size = particles[j++];
+    p.life = particles[j++];
+  }
+  view.state.particles.length = counts.particles;
+}
+
+function createView() {
+  const rocks = [],
+    visible = [],
+    population = [],
+    fluid = {};
+  return {
+    version: 0,
+    controls: {},
+    fluid,
+    population,
+    living: new Map(),
+    state: { particles: [], softBodyPopulation: population, fluidField: fluid },
+    dispersal: { motes: [] },
+    descent: {
+      inspect(id) {
+        return this.selected?.id === id ? this.selected : null;
+      },
+    },
+    rocks,
+    reefs: {
+      rocks,
+      visible(left, top, right, bottom) {
+        visible.length = 0;
+        for (const r of rocks)
+          if (
+            r.x + r.radius >= left &&
+            r.x - r.radius <= right &&
+            r.y + r.radius >= top &&
+            r.y - r.radius <= bottom
+          )
+            visible.push(r);
+        return visible;
+      },
+    },
+    regions: {
+      regionAt(x, y) {
+        const n = fluid.size;
+        const gx = Math.max(0, Math.min(n - 1, Math.floor(x / fluid.scaleX)));
+        const gy = Math.max(0, Math.min(n - 1, Math.floor(y / fluid.scaleY)));
+        return this.areas[this.labels[gy * n + gx]];
+      },
+    },
+  };
+}
+
+/** Reuse proxies only within one world. The returned view never steps or saves. */
+export function unpackView(packet, previousView) {
+  const view = previousView ?? createView();
+  Object.assign(view, packet.meta);
+  Object.assign(view.controls, packet.controls);
+  Object.assign(view.fluid, packet.fluid);
+  view.buffers = packet.buffers;
+  view.textures = planes(packet.buffers, packet.counts.cells);
+  view.regions.labels = view.textures.labels;
+  view.regions.areas = packet.areas;
+  view.dispersal.stats = packet.stats;
+  const arrays = geometry(packet.buffers, packet.counts);
+  readBodies(view, packet, arrays);
+  readObjects(view, packet.counts, arrays);
+  return view;
+}

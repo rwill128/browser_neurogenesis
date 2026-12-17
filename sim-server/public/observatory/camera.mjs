@@ -63,14 +63,23 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
   function nearest(x, y) {
     let min = Infinity,
       result = null;
-    for (const b of actions.world().population)
+    const reach = Math.max(2, 9 / view.z);
+    for (const b of actions.world().population) {
+      // Packet bounds already include one radius on every side. Reject
+      // whole bodies outside the cursor before computing point distances.
+      if (b.bounds) {
+        const box = b.bounds;
+        const pad = reach + Math.max(box.width, box.height) * 0.3;
+        if (x < box.minX - pad || x > box.maxX + pad || y < box.minY - pad || y > box.maxY + pad) continue;
+      }
       for (const p of b.massPoints) {
         const d = Math.hypot(p.pos.x - x, p.pos.y - y) - p.radius * 1.6;
-        if (d < min && d < Math.max(2, 9 / view.z)) {
+        if (d < min && d < reach) {
           min = d;
           result = b;
         }
       }
+    }
     return result;
   }
   function brush(p, dx = 0, dy = 0) {

@@ -1,6 +1,6 @@
 # Browser Neurogenesis
 
-Watch a population of soft-bodied organisms evolve in moving water. Follow a family, change the light over a colony and see whether the descendants live on sunlight, drifting food or other organisms.
+Watch a population of soft-bodied organisms evolve in moving water. Follow a drifting seed into a new region, change the light over a colony and see which descendants can make a living there.
 
 ![Tidal Basin in the Observatory, captured in Chrome](docs/images/observatory.jpg)
 
@@ -18,14 +18,28 @@ The simulator runs in the browser. Chrome with hardware acceleration supports th
 
 ## Try this first
 
-1. Click a family in **Top lineages** to follow a living member. Look at its energy sources, inherited changes and recent ancestors. A ring marks a birth. A flash marks a meal.
+1. Choose a region in **Ecosystem**. Select an organism in the water or under **Life in the water** to follow it. Inspect its energy sources, sensory network, inherited changes and recent ancestors. A ring marks a birth. A flash marks a meal.
 2. Return to **Ecosystem**. Choose **Light** from the **Natural** menu and paint **Shade** across a colony. Use **Feed** to add food elsewhere, then **Stir** to move it.
 3. Click **Population** to see how the energy mix changes. Switch the map to **Diet** to see what each survivor has lived on. The chart covers recent intake across the ecosystem. The map uses each individual's lifetime intake.
 4. Open the habitat menu to try **Twilight Reef** or **Fast Channel**. Restarting replaces the population. Choose **Repeatable CPU run** for comparisons with the same seed and inputs.
 
 Drag to pan, scroll or pinch to zoom, and press **0** to fit the basin. **Space** pauses, **.** steps one tick and **1–4** select Inspect, Stir, Feed and Shade.
 
-Every world starts with 58 founders. Reproduction, mutation and death determine what happens next. A lineage counts descendants of one founder. A cell mix counts inherited cell roles regardless of shape. One family can contain many mixes. Extinction is possible.
+| Size | Connected water | Initial organisms | Initial particles | Fluid grid |
+| --- | --- | ---: | ---: | ---: |
+| 8× | 4,800 × 3,520 | 3,712 | 29,760 | 768 × 768 |
+| 12× | 7,200 × 5,280 | 8,352 | 66,960 | 1,152 × 1,152 |
+| 16× | 9,600 × 7,040 | 14,848 | 119,040 | 1,536 × 1,536 |
+
+**Evolutionary branches** tracks inherited differences that persist across generations. An established split needs continuing reproduction on both sides. It can happen repeatedly among descendants of a single survivor. The observations include both parents after pollination. A cell mix describes inherited cell roles and ignores shape. Neither measure proves reproductive isolation. No new organisms are added to rescue an extinct population.
+
+## Keep a world running
+
+Use **Worlds → Save current world** to create a compressed `.ngz` checkpoint. **Load a world** restores the physical state, brains, learning histories, random stream and drifting offspring, then pauses for inspection. A CPU save can also run in Node. A WebGPU save requires a browser with compatible WebGPU support. A save can be hundreds of megabytes. Allow extra memory for both worlds when loading.
+
+The simulation worker advances every body, even out of view. The camera can move between completed ticks. The lower corner reports actual simulation ticks per wall-clock second. A simulated second always takes 60 ticks. Speed buttons set an upper bound when computation is fast enough. The browser or operating system can suspend a background tab.
+
+For long experiments, use the [headless runner](docs/HEADLESS.md) with automatic checkpoints. The runner accepts changes to the environment at specific ticks, including changes supplied during execution. The [recording script](scripts/record-basin.mjs) captures a seeded browser run at a chosen playback cadence.
 
 ## Project map
 
@@ -40,16 +54,16 @@ Use Node.js 22.12 or newer. These checks need no installed packages.
 
 ```sh
 node --test node-harness/tests/*.test.mjs
-node node-harness/replayBasin.mjs --seed 1321 --steps 1200
-node node-harness/replayBasin.mjs --seed 1321 --steps 1200 --light 24
+node --max-old-space-size=12288 scripts/run-world.mjs --out ./runs --scale 8 --seed 1321 --ticks 1200
 ```
 
-Each replay runs twice and compares checkpoints. For browser checks, install Chrome and the server package's development dependencies. The static Pages build replaces only the contents of `dist/labs`.
+The run writes progress and a resumable checkpoint under its own subdirectory. The test suite also compares short deterministic continuations. For browser checks, install Chrome and the server package's development dependencies. The static Pages build replaces only the contents of `dist/labs`.
 
 ```sh
 npm ci --prefix sim-server --ignore-scripts
 node scripts/build-lab-pages.mjs
 node scripts/check-observatory.mjs
+node scripts/bench-viewer.mjs --scale 8 --ticks 36
 node scripts/bench-flow.mjs
 node scripts/bench-world.mjs
 ```

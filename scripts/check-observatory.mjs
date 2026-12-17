@@ -41,7 +41,9 @@ try {
   await page.waitForFunction(() => Number(document.querySelector('#clock')?.dataset.tick) >= 15);
   assert.equal(page.url(), prefix + 'observatory/');
   await click('#play');
-  const paused = await text('#clock');
+  await page.waitForFunction(() => document.querySelector('#engine').textContent.includes('Paused'));
+  assert.equal(page.workers().length, 1);
+  const paused = await page.locator('#clock').getAttribute('data-tick');
   assert.match(await text('#mixes'), /^[1-9]\d* cell mix/);
   await click('#chartMode');
   await page.locator('#sources b').first().waitFor({ state: 'visible', timeout: 3000 });
@@ -73,11 +75,12 @@ try {
   await click('#minus');
   await click('#guide');
   await click('#help .close');
-  assert.equal(await text('#clock'), paused);
+  assert.equal(await page.locator('#clock').getAttribute('data-tick'), paused);
   await click('#advance');
+  await page.waitForFunction(previous => Number(document.querySelector('#clock').dataset.tick) === Number(previous) + 1, paused);
   await click('#play');
   await click('#speed button:last-child');
-  await page.waitForFunction((previous) => document.querySelector('#clock').textContent !== previous, paused, {timeout: 90000});
+  await page.waitForFunction((previous) => Number(document.querySelector('#clock').dataset.tick) >= Number(previous) + 5, paused, {timeout: 90000});
   console.log('Desktop controls passed.', await text('#engine'));
   const hardwareFlow = (await text('#engine')).includes('WebGPU');
   await click('#habitat');

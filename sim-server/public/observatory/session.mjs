@@ -1,0 +1,116 @@
+import { unpackView } from './viewPacket.mjs';
+import { installSimulationWorker } from './simulation-worker.mjs';
+
+// The downloadable edition includes both entry points in one self-contained
+// script. The hosted app loads its worker as a regular relative ES module.
+function startPort(source) {
+  if (typeof Worker === 'function') {
+    const url = source
+      ? URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+      : new URL('./app.mjs', document.baseURI);
+    try {
+      const worker = new Worker(url, { type: source ? 'classic' : 'module', name: 'Neurogenesis physics' });
+      if (source) {
+        // A module fetch can begin after the constructor returns.
+        const release = () => URL.revokeObjectURL(url);
+        worker.addEventListener('message', release, { once: true });
+        worker.addEventListener('error', release, { once: true });
+      }
+      return worker;
+    } catch (e) {
+      if (source) URL.revokeObjectURL(url);
+      console.warn('Worker unavailable, using the local simulation loop.', e);
+    }
+  }
+  const { port1, port2 } = new MessageChannel();
+  installSimulationWorker(port2);
+  return port1;
+}
+
+export function openSession(source, onFrame, onError) {
+  const port = startPort(source);
+  const work = new Map();
+  let view,
+    nonce = 0,
+    failed;
+  const visible = [];
+  const send = (msg, transfer = []) => port.postMessage(msg, transfer);
+  function request(msg, progress, transfer) {
+    if (failed) return Promise.reject(failed);
+    return new Promise((resolve, reject) => {
+      const id = ++nonce;
+      send({ ...msg, id }, transfer);
+      work.set(id, { resolve, reject, progress });
+    });
+  }
+  function fail(error) {
+    failed = error;
+    for (const job of work.values()) job.reject(error);
+    work.clear();
+    for (const job of visible.splice(0)) job.reject(error);
+    onError(error);
+  }
+  port.onerror = (e) => fail(new Error(e.message || 'The simulation worker stopped.'));
+  port.onmessageerror = () => fail(new Error('Could not read the simulation update.'));
+  port.onmessage = ({ data }) => {
+    const { packet, reset, id, error, value, fraction } = data;
+    if (packet) {
+      const buffers = view?.buffers ?? [];
+      view = unpackView(packet, reset ? undefined : view);
+      if (reset) {
+        view.brush = (...args) => send({ op: 'brush', args });
+        view.setControls = (patch) => send({ op: 'controls', patch });
+      }
+      send({ op: 'recycle', buffers }, buffers);
+      onFrame(view, reset);
+      for (let i = visible.length - 1; i >= 0; i--) {
+        const { tick, resolve } = visible[i];
+        if (reset || tick <= view.tick) {
+          visible.splice(i, 1);
+          resolve();
+        }
+      }
+    } else if (id) {
+      const job = work.get(id);
+      if (!job) return;
+      if (fraction !== undefined) return job.progress?.(fraction);
+      work.delete(id);
+      if (error) job.reject(new Error(error));
+      else job.resolve(value);
+    } else if (error) fail(new Error(error));
+  };
+
+  return {
+    close() {
+      if (port.terminate) port.terminate();
+      else port.close();
+    },
+    start: (options) => request({ op: 'start', options }),
+    async clock(playing, speed) {
+      const tick = await request({ op: 'clock', playing, speed });
+      if (!playing && view.tick < tick)
+        await new Promise((resolve, reject) => visible.push({ tick, resolve, reject }));
+    },
+    step: () => send({ op: 'step' }),
+    display: (visible) => send({ op: 'display', visible }),
+    inspect: (body) => send({ op: 'inspect', body }),
+    load: (file, progress) => request({ op: 'load', file }, progress),
+    async save(progress, destination) {
+      // Transfer a standard stream across the worker boundary. Keep file
+      // handles on the main thread. Some browsers only support cloned Blobs.
+      const { readable, writable } = new TransformStream();
+      let writing;
+      try {
+        writing = request({ op: 'save', destination: writable }, progress, [writable]);
+        if (!writable.locked) await writing;
+      } catch (e) {
+        if (e.name !== 'DataCloneError') throw e;
+        const blob = await request({ op: 'save' }, progress);
+        return destination ? blob.stream().pipeTo(destination) : blob;
+      }
+      const collect = destination ? readable.pipeTo(destination) : new Response(readable).blob();
+      const [, result] = await Promise.all([writing, collect]);
+      return result;
+    },
+  };
+}

@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+// Exercise the running app, including camera changes, worker transport,
+// rendering and field readback. Compare equivalent source trees in order.
+import { createRequire } from 'node:module';
+import { parseArgs } from 'node:util';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    scale: { type: 'string', default: '8' },
+    ticks: { type: 'string', default: '30' },
+    cpu: { type: 'boolean' },
+  },
+});
+const scale = Number(values.scale),
+  ticks = Number(values.ticks);
+if (![8, 12, 16].includes(scale) || !Number.isSafeInteger(ticks) || ticks < 3)
+  throw new Error('Use --scale 8, 12 or 16, --ticks N (at least three), [--cpu] [repo roots…]');
+const browser = await chromium.launch({ channel: 'chrome' });
+try {
+  for (const directory of positionals.length ? positionals : ['.']) {
+    const page = await browser.newPage({ viewport: { width: 1500, height: 940 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const root = resolve(directory, 'sim-server/public');
+    await page.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== 'http://localhost') return route.abort();
+      const name = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname;
+      const contentType = {
+        js: 'text/javascript',
+        mjs: 'text/javascript',
+        css: 'text/css',
+        html: 'text/html',
+        svg: 'image/svg+xml',
+      }[name.split('.').at(-1)];
+      if (!contentType) return route.abort();
+      return route.fulfill({ contentType, body: await readFile(resolve(root, '.' + name)) });
+    });
+    await page.goto(
+      'http://localhost/observatory/?seed=1321&size=' + scale + (values.cpu ? '&flow=cpu' : ''),
+    );
+    await page.waitForFunction(() => Number(document.querySelector('#clock').dataset.tick) >= 6, null, {
+      timeout: 90000,
+    });
+    const result = await page.evaluate(async (ticks) => {
+      const el = (id) => document.getElementById(id);
+      const frame = () => new Promise(requestAnimationFrame);
+      const tick = () => Number(el('clock').dataset.tick);
+      const backend = el('engine').textContent.split(' · ')[0];
+      const initial = tick(),
+        gaps = [],
+        start = performance.now();
+      let last = start;
+      while (tick() < initial + ticks) {
+        if (performance.now() - start > 180000) throw new Error('Stalled viewer');
+        // A real gesture on every animation frame exercises redraw as well as
+        // input handling. Alternate direction to keep the same area visible.
+        el(gaps.length % 2 ? 'minus' : 'plus').click();
+        await frame();
+        const now = performance.now();
+        gaps.push(now - last);
+        last = now;
+      }
+      const final = tick(),
+        ms = last - start;
+      el('play').click();
+      while (el('engine').dataset.state === 'pending') await frame();
+      const pauseMs = performance.now() - last;
+      gaps.sort((a, b) => a - b);
+      const round = (x) => Math.round(x * 100) / 100;
+      const quantile = (q) => round(gaps[Math.ceil(q * gaps.length) - 1]);
+      return {
+        backend,
+        initial,
+        final,
+        elapsedMs: round(ms),
+        ticksPerSecond: round(((final - initial) * 1000) / ms),
+        frames: gaps.length,
+        framesPerSecond: round((gaps.length * 1000) / ms),
+        p50FrameMs: quantile(0.5),
+        p95FrameMs: quantile(0.95),
+        maxFrameMs: quantile(1),
+        gapsOver100ms: gaps.filter((x) => x > 100).length,
+        pauseMs: round(pauseMs),
+      };
+    }, ticks);
+    if (errors.length) throw new Error(errors.join('\n'));
+    console.log(JSON.stringify({ directory, scale, chrome: browser.version(), ...result }));
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}

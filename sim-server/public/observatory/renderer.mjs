@@ -75,7 +75,7 @@ export function makeRenderer(canvas) {
     rows = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)),
     cells = new Float32Array(stride * rows * 4);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, stride, rows, 0, gl.RGBA, gl.FLOAT, null);
-  let field, chemistry, lastField;
+  let field, chemistry, lastField, lastWorld, lastSize;
   function quad(kind, x, y, w, h, col, alpha = 1, angle = 0, a = 0, b = 0) {
     if (offset + 12 > batch.length) {
       const expanded = new Float32Array(batch.length * 2);
@@ -107,34 +107,58 @@ export function makeRenderer(canvas) {
     gl.uniform1f(time, tick / 60);
     gl.uniform1i(mode, layer);
     gl.activeTexture(gl.TEXTURE0);
-    if (field?.length !== fluid.size ** 2 * 4) {
-      field = new Uint8ClampedArray(fluid.size ** 2 * 4);
-      chemistry = new Uint8ClampedArray(field.length);
+    if (lastSize !== fluid.size) {
+      lastSize = fluid.size;
+      if (!world.textures) {
+        field = new Uint8ClampedArray(fluid.size ** 2 * 4);
+        chemistry = new Uint8ClampedArray(field.length);
+      }
       gl.activeTexture(gl.TEXTURE2);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fluid.size, fluid.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.activeTexture(gl.TEXTURE0);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fluid.size, fluid.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     }
     // Paused camera changes never repack the entire ocean.
-    const fieldKey = [world.tick, world.paintVersion, world.controls.light, fluid.solver?.published].join(
-      '/',
-    );
-    if (lastField !== fieldKey || field.world !== world) {
-      field.world = world;
+    const fieldKey =
+      world.version ??
+      [world.tick, world.paintVersion, world.controls.light, fluid.solver?.published].join('/');
+    if (lastField !== fieldKey || lastWorld !== world) {
+      lastWorld = world;
       lastField = fieldKey;
-      for (let i = 0, j = 0; i < state.lightField.length; i++) {
-        chemistry[j] = fluid.densityR[i];
-        chemistry[j + 1] = fluid.densityG[i];
-        chemistry[j + 2] = fluid.densityB[i];
-        chemistry[j + 3] = (state.depthField?.[i] ?? 0.5) * 255;
-        field[j++] = (state.lightField[i] * 255 * world.controls.light) / 100;
-        field[j++] = state.nutrientField[i] * 155;
-        field[j++] = fluid.densityR[i] + fluid.densityG[i] + fluid.densityB[i];
-        field[j++] = Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430;
-      }
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, fluid.size, fluid.size, gl.RGBA, gl.UNSIGNED_BYTE, field);
+      if (!world.textures)
+        for (let i = 0, j = 0; i < state.lightField.length; i++) {
+          chemistry[j] = fluid.densityR[i];
+          chemistry[j + 1] = fluid.densityG[i];
+          chemistry[j + 2] = fluid.densityB[i];
+          chemistry[j + 3] = (state.depthField?.[i] ?? 0.5) * 255;
+          field[j++] = (state.lightField[i] * 255 * world.controls.light) / 100;
+          field[j++] = state.nutrientField[i] * 155;
+          field[j++] = fluid.densityR[i] + fluid.densityG[i] + fluid.densityB[i];
+          field[j++] = Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430;
+        }
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        fluid.size,
+        fluid.size,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        world.textures?.field ?? field,
+      );
       gl.activeTexture(gl.TEXTURE2);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, fluid.size, fluid.size, gl.RGBA, gl.UNSIGNED_BYTE, chemistry);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        fluid.size,
+        fluid.size,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        world.textures?.chemistry ?? chemistry,
+      );
     }
     offset = 0;
     quad(0, x, y, hw + 1, hh + 1, white);
@@ -261,8 +285,14 @@ function simpleRenderer(canvas) {
     ctx.translate(-x, -y);
     if (layer > 0 && layer < 4)
       for (let i = 0; i < fluid.size ** 2; i++) {
-        const v =
-          layer === 1
+        const packed = world.textures?.field;
+        const v = packed
+          ? layer === 1
+            ? packed[i * 4] / 255
+            : layer === 2
+              ? packed[i * 4 + 1] / 310
+              : packed[i * 4 + 3] / 430
+          : layer === 1
             ? (state.lightField[i] * world.controls.light) / 100
             : layer === 2
               ? state.nutrientField[i] / 2

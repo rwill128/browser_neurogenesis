@@ -122,6 +122,13 @@ export function details(w, body, follow) {
       '<section class="block"><h2>Inspect an organism</h2><p>Select a glowing cluster in the water to see how it feeds, moves and reproduces.</p><button class="secondary" id="pick">Find an organism</button></section>';
     return;
   }
+  if (w.buffers && w.living.has(body.id) && w.selectedId !== body.id) {
+    pane.innerHTML =
+      '<section class="block"><h2>Organism #' +
+      body.id +
+      '</h2><p>Reading the next complete observation…</p></section>';
+    return;
+  }
   const { observation: obs, lineageRootId: root, id } = body;
   const alive = w.living.has(id),
     parent = w.living.get(body.parentBodyId);
@@ -143,7 +150,7 @@ export function details(w, body, follow) {
   pane.innerHTML = `<section class="block profile">
     ${body.massPoints.length ? portrait(body) : ''}
     <h2 style="color:${pigment(root)}">Organism #${id}</h2>
-    <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
+    <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     </section>
@@ -175,7 +182,7 @@ export function details(w, body, follow) {
     }
     ${obs.descent?.axes ? reading('Variant carried for', obs.descent.depth + ' generations') : ''}
     ${obs.donor != null ? reading('Pollen parent', '#' + obs.donor) : ''}
-    <p>${obs.parent === null ? 'Initial population' : 'Parent #' + obs.parent + ' · ' + (parent ? 'living' : 'deceased') + '<br>' + obs.change}</p>
+    <p>${obs.parent === null ? 'Initial population' : 'Parent #' + obs.parent + ' · ' + (parent ? 'living' : 'deceased') + '<br>' + (obs.change ?? '')}</p>
     ${reading('Living siblings', relatives.length)}
     ${reading('Living offspring', descendants.length)}
     ${reading('Others with this cell mix', w.population.filter((b) => b !== body && b.observation.cellMix === obs.cellMix).length)}
@@ -224,10 +231,12 @@ export function tune(world) {
   el('settings').oninput = ({ target }) => {
     const key = target.dataset.setting;
     world.controls[key] = Number(target.value);
+    world.setControls?.({ [key]: Number(target.value) });
     el(key + 'Value').textContent = target.value + '%';
   };
   el('resetSettings').onclick = () => {
     Object.assign(world.controls, habitats[world.habitat]);
+    world.setControls?.(habitats[world.habitat]);
     tune(world);
   };
 }

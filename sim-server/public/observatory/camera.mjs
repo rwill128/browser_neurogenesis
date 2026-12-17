@@ -1,7 +1,7 @@
-import { WIDTH, HEIGHT, family } from './world.mjs';
+import { WIDTH as UNIT_WIDTH, HEIGHT as UNIT_HEIGHT, family } from './world.mjs';
 
 /** Shared CSS-pixel transform for WebGL, hit testing, panning and pinch zoom. */
-export function createCamera(canvas, actions) {
+export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) {
   const view = { x: WIDTH / 2, y: HEIGHT / 2, z: 1, w: 1, h: 1 };
   const pointers = new Map();
   const scale = document.querySelector('#scale'),
@@ -16,7 +16,7 @@ export function createCamera(canvas, actions) {
       dy = Math.max(0, (HEIGHT - view.h / view.z) / 2);
     view.x = WIDTH / 2 + Math.min(dx, Math.max(-dx, view.x - WIDTH / 2));
     view.y = HEIGHT / 2 + Math.min(dy, Math.max(-dy, view.y - HEIGHT / 2));
-    scale.textContent = Math.round((100 * view.z) / base) + '%';
+    scale.textContent = Math.max(1, Math.round((100 * view.z) / base)) + '%';
   }
   function resize() {
     const ratio = view.z / base;
@@ -26,7 +26,7 @@ export function createCamera(canvas, actions) {
     canvas.width = Math.round(view.w * dpr);
     canvas.height = Math.round(view.h * dpr);
     fit = Math.min(view.w / WIDTH, view.h / HEIGHT);
-    base = Math.max(view.w / WIDTH, view.h / HEIGHT) * 1.45;
+    base = Math.max(view.w / UNIT_WIDTH, view.h / UNIT_HEIGHT) * 1.18;
     view.z = Math.max(fit, base * ratio);
     clamp();
   }

@@ -5,15 +5,22 @@ import { flowKernels } from './flow-kernels.mjs';
 // transform of the existing dye, so repeated pulls compose in emission order.
 export class FlowInputs {
   constructor(cells) {
-    this.slots = new Int32Array(cells).fill(-1);
-    this.data = new Float32Array(8 * cells);
+    // Zero means unused. The dense index is cheap, while actual deposits
+    // grow with occupied cells, not the full area of a large world.
+    this.slots = new Int32Array(cells);
+    this.data = new Float32Array(8 * Math.min(cells, 2048));
     this.count = 0;
   }
 
   offset(cell) {
-    if (this.slots[cell] >= 0) return this.slots[cell];
+    if (this.slots[cell]) return this.slots[cell] - 1;
+    if (this.count * 8 === this.data.length) {
+      const next = new Float32Array(Math.min(this.slots.length * 8, this.data.length * 2));
+      next.set(this.data);
+      this.data = next;
+    }
     const offset = 8 * this.count++;
-    this.slots[cell] = offset;
+    this.slots[cell] = offset + 1;
     this.data.fill(0, offset, offset + 8);
     this.data[offset] = cell;
     this.data[offset + 3] = 1;
@@ -35,7 +42,7 @@ export class FlowInputs {
   }
 
   reset() {
-    for (let i = 0; i < this.count * 8; i += 8) this.slots[this.data[i]] = -1;
+    for (let i = 0; i < this.count * 8; i += 8) this.slots[this.data[i]] = 0;
     this.count = 0;
   }
 }
@@ -46,8 +53,7 @@ class Flow extends FluidField {
   constructor(config) {
     const n = Math.round(config.FLUID_GRID_SIZE_CONTROL);
     super(n, config.FLUID_DIFFUSION, config.FLUID_VISCOSITY, 1 / 60,
-      config.WORLD_WIDTH / n, config.WORLD_HEIGHT / n);
-    this.config = config;
+      config.WORLD_WIDTH / n, config.WORLD_HEIGHT / n, config);
     this.useWrapping = config.IS_WORLD_WRAPPING;
     this.maxVelComponent = config.MAX_FLUID_VELOCITY_COMPONENT;
     this.solver = null;
@@ -136,21 +142,28 @@ class ComputeFlow {
       this.uniform = buffer('Flow parameters', 32, UNIFORM | COPY_DST),
       this.state = buffer('Flow velocity + RGB', 5 * bytes, STORAGE | COPY_SRC | COPY_DST),
       buffer('Diffusion scratch', 5 * bytes, STORAGE),
-      buffer('Divergence + pressure pair', 3 * bytes, STORAGE),
-      this.injections = buffer('Splat batch', 8 * bytes, STORAGE | COPY_DST),
+      this.injections = buffer('Splat batch', this.inputs.data.byteLength, STORAGE | COPY_DST),
       this.viscosityMap = buffer('Viscosity', bytes, STORAGE | COPY_DST),
     ];
     this.free = [0, 1].map(() => buffer('Flow readback', 5 * bytes, COPY_DST | MAP_READ));
     this.setViscosity(this.field.viscosityField);
 
-    const types = ['uniform', 'storage', 'storage', 'storage', 'read-only-storage', 'read-only-storage'];
+    const types = ['uniform', 'storage', 'storage', 'read-only-storage', 'read-only-storage'];
     const layout = device.createBindGroupLayout({
       entries: types.map((type, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type } })),
     });
-    this.group = device.createBindGroup({
+    this.bind = () => device.createBindGroup({
       layout,
       entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })),
     });
+    this.group = this.bind();
+    this.resizeInputs = () => {
+      const old = this.injections;
+      this.injections = buffer('Splat batch', this.inputs.data.byteLength, STORAGE | COPY_DST);
+      buffers[3] = this.injections;
+      this.group = this.bind();
+      old.destroy();
+    };
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
     const module = device.createShaderModule({ label: 'Observatory flow', code: flowKernels });
     const names = ['inject', 'diffuse', 'advect', 'divergence', 'even', 'odd', 'project'];
@@ -187,17 +200,20 @@ class ComputeFlow {
     if (!this.free.length || this.elapsed <= 0) return;
     const { device, field, inputs, params, header, pipelines } = this;
     const n = field.size;
-    const scale = this.elapsed * (n - 2) ** 2;
+    // The reference size fixes the distance moved per step in cell units.
+    // Larger worlds add area, never longer backtraces or faster diffusion.
+    const scale = this.elapsed * (field.referenceSize - 2) ** 2;
     header[0] = n;
     header[1] = inputs.count;
     header[2] = field.useWrapping ? 1 : 0;
     params[3] = field.maxVelComponent;
-    params[4] = this.elapsed * n;
+    params[4] = this.elapsed * field.referenceSize;
     params[5] = scale * field.viscosity;
     params[6] = scale * field.diffusion;
     params[7] = this.elapsed * field.config.FLUID_FADE_RATE * 255;
     this.elapsed = 0;
     device.queue.writeBuffer(this.uniform, 0, params);
+    if (inputs.data.byteLength > this.injections.size) this.resizeInputs();
     if (inputs.count) device.queue.writeBuffer(this.injections, 0, inputs.data, 0, 8 * inputs.count);
 
     const encoder = device.createCommandEncoder();

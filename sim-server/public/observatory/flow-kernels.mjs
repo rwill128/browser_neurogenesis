@@ -12,9 +12,8 @@ struct Splat {
 @group(0) @binding(0) var<uniform> cfg: Params;
 @group(0) @binding(1) var<storage, read_write> field: array<f32>;
 @group(0) @binding(2) var<storage, read_write> temp: array<f32>;
-@group(0) @binding(3) var<storage, read_write> pressure: array<f32>;
-@group(0) @binding(4) var<storage, read> splats: array<Splat>;
-@group(0) @binding(5) var<storage, read> viscosityMap: array<f32>;
+@group(0) @binding(3) var<storage, read> splats: array<Splat>;
+@group(0) @binding(4) var<storage, read> viscosityMap: array<f32>;
 
 fn index(p: vec2i) -> u32 {
   let n = i32(cfg.size);
@@ -65,9 +64,11 @@ fn advect(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= vec2u(cfg.size))) { return; }
   let i = index(vec2i(id.xy));
   let m = cfg.size * cfg.size;
-  let origin = vec2f(id.xy) - vec2f(temp[i], temp[m+i]) * cfg.travel;
-  let p = vec2i(floor(origin));
-  let f = fract(origin);
+  // Split the displacement before adding the large integer coordinate.
+  // Small currents retain the same precision near and far from the origin.
+  let shift = -vec2f(temp[i], temp[m+i]) * cfg.travel;
+  let p = vec2i(id.xy) + vec2i(floor(shift));
+  let f = fract(shift);
   let taps = vec4u(index(p), index(p + vec2i(1, 0)), index(p + vec2i(0, 1)), index(p + vec2i(1)));
   for (var plane = 0u; plane < 5u; plane++) {
     let k = taps + plane*m;
@@ -76,8 +77,9 @@ fn advect(@builtin(global_invocation_id) id: vec3u) {
   }
 }
 
-// Pressure is expressed in grid units. Keep divergence and both Jacobi
-// iterates in separate planes so no workgroup depends on dispatch ordering.
+// Pressure is in cell units. The divergence scale and its inverse in the
+// gradient cancel. Advection has finished using temp, so its first three
+// planes can hold divergence and both Jacobi iterates without aliasing.
 @compute @workgroup_size(8, 8)
 fn divergence(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= vec2u(cfg.size))) { return; }
@@ -85,14 +87,14 @@ fn divergence(@builtin(global_invocation_id) id: vec3u) {
   let i = index(p);
   let k = neighbors(p);
   let m = cfg.size * cfg.size;
-  pressure[i] = -0.5 * (field[k.y] - field[k.x] + field[m+k.w] - field[m+k.z]);
-  pressure[m+i] = 0.0;
+  temp[i] = -0.5 * (field[k.y] - field[k.x] + field[m+k.w] - field[m+k.z]);
+  temp[m+i] = 0.0;
 }
 
 fn relax(p: vec2i, src: u32, dst: u32) {
   let i = index(p);
   let k = neighbors(p) + src;
-  pressure[dst+i] = 0.25 * (pressure[i] + pressure[k.x] + pressure[k.y] + pressure[k.z] + pressure[k.w]);
+  temp[dst+i] = 0.25 * (temp[i] + temp[k.x] + temp[k.y] + temp[k.z] + temp[k.w]);
 }
 
 @compute @workgroup_size(8, 8)
@@ -116,7 +118,7 @@ fn project(@builtin(global_invocation_id) id: vec3u) {
   let i = index(p);
   let m = cfg.size * cfg.size;
   let k = neighbors(p) + m;
-  let grad = vec2f(pressure[k.y] - pressure[k.x], pressure[k.w] - pressure[k.z]);
+  let grad = vec2f(temp[k.y] - temp[k.x], temp[k.w] - temp[k.z]);
   var v = vec2f(field[i], field[m+i]) - grad * 0.5;
   if (cfg.wrap == 0u) {
     // Impermeable walls remove the normal velocity and preserve tangential flow.

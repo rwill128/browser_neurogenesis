@@ -1,28 +1,34 @@
 import config from '../config.js';
 
 export class FluidField {
-    constructor(size, diffusion, viscosity, dt, scaleX, scaleY) {
+    constructor(size, diffusion, viscosity, dt, scaleX, scaleY, settings = config) {
+        this.config = settings;
         this.size = Math.round(size);
+        // A larger ocean may have more cells at the same physical spacing.
+        // Only the reference grid determines transport coefficients. The array
+        // stride, boundaries and computational domain always use the real size.
+        const reference = Number(settings.FLUID_REFERENCE_SIZE);
+        this.referenceSize = Number.isFinite(reference) && reference > 2 ? reference : this.size;
         this.dt = dt;
         this.diffusion = diffusion;
         this.viscosity = viscosity;
         this.scaleX = scaleX; 
         this.scaleY = scaleY; 
         this.useWrapping = false;
-        this.maxVelComponent = config.MAX_FLUID_VELOCITY_COMPONENT;
+        this.maxVelComponent = this.config.MAX_FLUID_VELOCITY_COMPONENT;
         this.viscosityField = null;
 
-        this.densityR = new Float32Array(this.size * this.size).fill(0);
-        this.densityG = new Float32Array(this.size * this.size).fill(0);
-        this.densityB = new Float32Array(this.size * this.size).fill(0);
-        this.densityR0 = new Float32Array(this.size * this.size).fill(0);
-        this.densityG0 = new Float32Array(this.size * this.size).fill(0);
-        this.densityB0 = new Float32Array(this.size * this.size).fill(0);
+        this.densityR = new Float32Array(this.size * this.size);
+        this.densityG = new Float32Array(this.size * this.size);
+        this.densityB = new Float32Array(this.size * this.size);
+        this.densityR0 = new Float32Array(this.size * this.size);
+        this.densityG0 = new Float32Array(this.size * this.size);
+        this.densityB0 = new Float32Array(this.size * this.size);
 
-        this.Vx = new Float32Array(this.size * this.size).fill(0);
-        this.Vy = new Float32Array(this.size * this.size).fill(0);
-        this.Vx0 = new Float32Array(this.size * this.size).fill(0);
-        this.Vy0 = new Float32Array(this.size * this.size).fill(0);
+        this.Vx = new Float32Array(this.size * this.size);
+        this.Vy = new Float32Array(this.size * this.size);
+        this.Vx0 = new Float32Array(this.size * this.size);
+        this.Vy0 = new Float32Array(this.size * this.size);
 
         // Scratch coefficient buffers for variable-viscosity solver path (reused to avoid per-step allocation).
         this._linSolveEffectiveA = new Float32Array(this.size * this.size);
@@ -36,9 +42,9 @@ export class FluidField {
          * This does not yet restrict solver compute to active tiles; it tracks spatial activity so
          * we can quantify sparsity and progressively migrate solver work to active regions.
          */
-        this.activeTileSize = Math.max(1, Math.floor(Number(config.FLUID_ACTIVE_TILE_SIZE_CELLS) || 32));
-        this.activeTileHalo = Math.max(0, Math.floor(Number(config.FLUID_ACTIVE_TILE_HALO_TILES) || 1));
-        this.activeTileTtlMax = Math.max(1, Math.floor(Number(config.FLUID_ACTIVE_TILE_TTL_STEPS) || 12));
+        this.activeTileSize = Math.max(1, Math.floor(Number(this.config.FLUID_ACTIVE_TILE_SIZE_CELLS) || 32));
+        this.activeTileHalo = Math.max(0, Math.floor(Number(this.config.FLUID_ACTIVE_TILE_HALO_TILES) || 1));
+        this.activeTileTtlMax = Math.max(1, Math.floor(Number(this.config.FLUID_ACTIVE_TILE_TTL_STEPS) || 12));
         this.activeTileCols = Math.max(1, Math.ceil(this.size / this.activeTileSize));
         this.activeTileRows = Math.max(1, Math.ceil(this.size / this.activeTileSize));
         this.totalActiveTiles = this.activeTileCols * this.activeTileRows;
@@ -205,7 +211,7 @@ export class FluidField {
      * even when no fresh addVelocity() impulse happened this tick.
      */
     seedMomentumTilesFromVelocityField() {
-        const threshold = Math.max(0, Number(config.FLUID_MOMENTUM_ACTIVITY_SPEED_THRESHOLD) || 0);
+        const threshold = Math.max(0, Number(this.config.FLUID_MOMENTUM_ACTIVITY_SPEED_THRESHOLD) || 0);
         if (threshold <= 0) return;
         const thresholdSq = threshold * threshold;
         const N = this.size;
@@ -352,7 +358,7 @@ export class FluidField {
     addDensity(x, y, emitterR, emitterG, emitterB, emissionStrength) {
         const idx = this.IX(x, y);
         this.markCarrierCell(x, y);
-        const normalizedEmissionEffect = (emissionStrength / 50.0) * config.DYE_PULL_RATE;
+        const normalizedEmissionEffect = (emissionStrength / 50.0) * this.config.DYE_PULL_RATE;
         this.densityR[idx] = Math.max(0, Math.min(255, this.densityR[idx] + (emitterR - this.densityR[idx]) * normalizedEmissionEffect));
         this.densityG[idx] = Math.max(0, Math.min(255, this.densityG[idx] + (emitterG - this.densityG[idx]) * normalizedEmissionEffect));
         this.densityB[idx] = Math.max(0, Math.min(255, this.densityB[idx] + (emitterB - this.densityB[idx]) * normalizedEmissionEffect));
@@ -399,13 +405,13 @@ export class FluidField {
         const fallback = Math.max(1, Math.floor(Number(this.iterations) || 4));
 
         if (field_type === 'velX' || field_type === 'velY') {
-            return Math.max(1, Math.floor(Number(config.FLUID_SOLVER_ITERATIONS_VELOCITY) || fallback));
+            return Math.max(1, Math.floor(Number(this.config.FLUID_SOLVER_ITERATIONS_VELOCITY) || fallback));
         }
         if (field_type === 'pressure') {
-            return Math.max(1, Math.floor(Number(config.FLUID_SOLVER_ITERATIONS_PRESSURE) || fallback));
+            return Math.max(1, Math.floor(Number(this.config.FLUID_SOLVER_ITERATIONS_PRESSURE) || fallback));
         }
         if (field_type === 'density') {
-            return Math.max(1, Math.floor(Number(config.FLUID_SOLVER_ITERATIONS_DENSITY) || fallback));
+            return Math.max(1, Math.floor(Number(this.config.FLUID_SOLVER_ITERATIONS_DENSITY) || fallback));
         }
         return fallback;
     }
@@ -472,9 +478,9 @@ export class FluidField {
             return;
         }
 
-        const minVisc = Number(config.MIN_VISCOSITY_MULTIPLIER);
-        const maxVisc = Number(config.MAX_VISCOSITY_MULTIPLIER);
-        const gridFactor = (N - 2) * (N - 2);
+        const minVisc = Number(this.config.MIN_VISCOSITY_MULTIPLIER);
+        const maxVisc = Number(this.config.MAX_VISCOSITY_MULTIPLIER);
+        const gridFactor = (this.referenceSize - 2) ** 2;
         const baseScale = dt_param * base_diff_rate * gridFactor;
 
         const effectiveAByIdx = this._linSolveEffectiveA;
@@ -521,7 +527,7 @@ export class FluidField {
     }
 
     diffuse(b, x_out, x_in, base_diff_rate, dt, field_type = 'density', bounds = null) {
-        const a_global = dt * base_diff_rate * (this.size - 2) * (this.size - 2);
+        const a_global = dt * base_diff_rate * (this.referenceSize - 2) * (this.referenceSize - 2);
         this.lin_solve(b, x_out, x_in, a_global, 1 + 4 * a_global, field_type, base_diff_rate, dt, bounds);
     }
 
@@ -536,7 +542,7 @@ export class FluidField {
                 let idx = j * N + span[0];
                 const rowEnd = j * N + span[1] + 1;
                 while (idx < rowEnd) {
-                    div_temp[idx] = -0.5 * (velocX_in_out[idx + 1] - velocX_in_out[idx - 1] + velocY_in_out[idx + N] - velocY_in_out[idx - N]) / N;
+                    div_temp[idx] = -0.5 * (velocX_in_out[idx + 1] - velocX_in_out[idx - 1] + velocY_in_out[idx + N] - velocY_in_out[idx - N]) / this.referenceSize;
                     p_temp[idx] = 0;
                     idx++;
                 }
@@ -554,8 +560,8 @@ export class FluidField {
                 let idx = j * N + span[0];
                 const rowEnd = j * N + span[1] + 1;
                 while (idx < rowEnd) {
-                    velocX_in_out[idx] -= 0.5 * (p_temp[idx + 1] - p_temp[idx - 1]) * N;
-                    velocY_in_out[idx] -= 0.5 * (p_temp[idx + N] - p_temp[idx - N]) * N;
+                    velocX_in_out[idx] -= 0.5 * (p_temp[idx + 1] - p_temp[idx - 1]) * this.referenceSize;
+                    velocY_in_out[idx] -= 0.5 * (p_temp[idx + N] - p_temp[idx - N]) * this.referenceSize;
                     idx++;
                 }
             }
@@ -568,8 +574,8 @@ export class FluidField {
     advect(b, d_out, d_in, velocX_source, velocY_source, dt, bounds = null) {
         const N = this.size;
         const domain = this._compileDomain(bounds);
-        const dtx_scaled = dt * N;
-        const dty_scaled = dt * N;
+        const dtx_scaled = dt * this.referenceSize;
+        const dty_scaled = dt * this.referenceSize;
 
         for (let r = 0; r < domain._compiledRows.length; r++) {
             const [j_cell, spans] = domain._compiledRows[r];
@@ -624,8 +630,8 @@ export class FluidField {
     advectDensityRGB(bounds = null) {
         const N = this.size;
         const domain = this._compileDomain(bounds);
-        const dtx_scaled = this.dt * N;
-        const dty_scaled = this.dt * N;
+        const dtx_scaled = this.dt * this.referenceSize;
+        const dty_scaled = this.dt * this.referenceSize;
 
         const rOut = this.densityR;
         const gOut = this.densityG;
@@ -945,14 +951,14 @@ export class FluidField {
         this.seedMomentumTilesFromVelocityField();
         const seedMomentumMs = Date.now() - t0;
 
-        const forceFullDomain = config.FLUID_FORCE_FULL_DOMAIN === true;
+        const forceFullDomain = this.config.FLUID_FORCE_FULL_DOMAIN === true;
         let bounds = null;
 
         if (forceFullDomain) {
             bounds = this.fullDomain;
         } else {
-            const momentumEvery = Math.max(1, Math.floor(Number(config.FLUID_MOMENTUM_ONLY_STEP_EVERY_N_TICKS) || 10));
-            const emptyEvery = Math.max(1, Math.floor(Number(config.FLUID_EMPTY_STEP_EVERY_N_TICKS) || 24));
+            const momentumEvery = Math.max(1, Math.floor(Number(this.config.FLUID_MOMENTUM_ONLY_STEP_EVERY_N_TICKS) || 10));
+            const emptyEvery = Math.max(1, Math.floor(Number(this.config.FLUID_EMPTY_STEP_EVERY_N_TICKS) || 24));
             const tick = Math.max(0, Math.floor(Number(worldTick) || 0));
             const allowMomentumSolve = (tick % momentumEvery) === 0;
             const allowEmptySolve = (tick % emptyEvery) === 0;
@@ -1047,17 +1053,17 @@ export class FluidField {
                 let idx = y * this.size + xStart;
                 const rowEnd = y * this.size + xEnd + 1;
                 while (idx < rowEnd) {
-                    this.densityR[idx] = Math.max(0, this.densityR[idx] - config.FLUID_FADE_RATE * 255 * this.dt);
-                    this.densityG[idx] = Math.max(0, this.densityG[idx] - config.FLUID_FADE_RATE * 255 * this.dt);
-                    this.densityB[idx] = Math.max(0, this.densityB[idx] - config.FLUID_FADE_RATE * 255 * this.dt);
+                    this.densityR[idx] = Math.max(0, this.densityR[idx] - this.config.FLUID_FADE_RATE * 255 * this.dt);
+                    this.densityG[idx] = Math.max(0, this.densityG[idx] - this.config.FLUID_FADE_RATE * 255 * this.dt);
+                    this.densityB[idx] = Math.max(0, this.densityB[idx] - this.config.FLUID_FADE_RATE * 255 * this.dt);
                     idx++;
                 }
             });
         } else {
             for (let i = 0; i < this.densityR.length; i++) {
-                this.densityR[i] = Math.max(0, this.densityR[i] - config.FLUID_FADE_RATE * 255 * this.dt);
-                this.densityG[i] = Math.max(0, this.densityG[i] - config.FLUID_FADE_RATE * 255 * this.dt);
-                this.densityB[i] = Math.max(0, this.densityB[i] - config.FLUID_FADE_RATE * 255 * this.dt);
+                this.densityR[i] = Math.max(0, this.densityR[i] - this.config.FLUID_FADE_RATE * 255 * this.dt);
+                this.densityG[i] = Math.max(0, this.densityG[i] - this.config.FLUID_FADE_RATE * 255 * this.dt);
+                this.densityB[i] = Math.max(0, this.densityB[i] - this.config.FLUID_FADE_RATE * 255 * this.dt);
             }
         }
         const fadeMs = Date.now() - t0;
@@ -1084,8 +1090,8 @@ export class FluidField {
             return;
         }
 
-        const worldCellWidth = config.WORLD_WIDTH / N;
-        const worldCellHeight = config.WORLD_HEIGHT / N;
+        const worldCellWidth = this.config.WORLD_WIDTH / N;
+        const worldCellHeight = this.config.WORLD_HEIGHT / N;
 
         const viewportWorldWidth = viewportCanvasWidth / currentZoom;
         const viewportWorldHeight = viewportCanvasHeight / currentZoom;

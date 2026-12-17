@@ -17,6 +17,23 @@ import { Founder } from './founders.mjs';
 export const WIDTH = 600,
   HEIGHT = 440,
   DT = 1 / 60;
+// A basin is the unit of distance and density, not a separate simulated tile.
+// The small unit stays available to headless regression tests.
+export const worldScales = [8, 12, 16];
+export const DEFAULT_SCALE = 8;
+export function dimensions(scale) {
+  if (!Number.isSafeInteger(scale) || scale < 1 || scale > 16) throw new RangeError('Invalid world scale');
+  const area = scale ** 2;
+  return {
+    width: WIDTH * scale,
+    height: HEIGHT * scale,
+    scale,
+    area,
+    fieldSize: 96 * scale,
+    founders: 58 * area,
+    particles: 465 * area,
+  };
+}
 export const habitats = {
   basin: { name: 'Tidal Basin', light: 100, food: 100, current: 65, mutation: 80 },
   twilight: { name: 'Twilight Reef', light: 24, food: 165, current: 35, mutation: 80 },
@@ -147,7 +164,16 @@ const names = [
   'Clover',
 ];
 const epithets = ['minor', 'aurea', 'borealis', 'nova', 'luna'];
-export const family = (id) => names[id % names.length] + ' ' + epithets[Math.floor(id / names.length)];
+// Stable, distinct labels over large populations. A label is a pedigree lookup.
+export function family(id) {
+  const page = Math.floor(id / (names.length * epithets.length));
+  return (
+    names[id % names.length] +
+    ' ' +
+    epithets[Math.floor(id / names.length) % epithets.length] +
+    (page ? ' · ' + (page + 1) : '')
+  );
+}
 export const pigment = (id) => palette[id % palette.length];
 
 /** A cell mix counts inherited roles, independent of ordering, geometry and aging. */
@@ -179,9 +205,21 @@ export function compareTraits(parent, child) {
 }
 
 /** Maintain a finite history, plus a record for each living body and its immediate parent. */
-export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true } = {}) {
+export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, scale = 1 } = {}) {
+  const size = dimensions(scale);
+  const { width, height, area, fieldSize } = size;
   const controls = { ...habitats[habitat] };
   Object.assign(config, profile, {
+    WORLD_WIDTH: width,
+    WORLD_HEIGHT: height,
+    GRID_COLS: Math.ceil(width / profile.GRID_CELL_SIZE),
+    GRID_ROWS: Math.ceil(height / profile.GRID_CELL_SIZE),
+    CREATURE_POPULATION_FLOOR: size.founders,
+    CREATURE_POPULATION_CEILING: 144 * area,
+    PARTICLE_POPULATION_CEILING: 1200 * area,
+    FLUID_GRID_SIZE_CONTROL: fieldSize,
+    FLUID_REFERENCE_SIZE: 96,
+    NEWBORN_STIFFNESS_WORLD_REF_DIM: 1200 * scale,
     globalLightMultiplier: controls.light / 100,
     globalNutrientMultiplier: 1,
     GLOBAL_MUTATION_RATE_MODIFIER: controls.mutation / 100,
@@ -194,7 +232,7 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true }
   const baseNutrients = state.nutrientField.slice();
   const baseLight = state.lightField.slice();
   fluid.setViscosityField(state.viscosityField);
-  initializeParticles(state, { config, rng, ParticleClass: Particle, count: 465 });
+  initializeParticles(state, { config, rng, ParticleClass: Particle, count: size.particles });
   initializePopulation(state, { config, rng, SoftBodyClass: Founder, spawnMargin: 19, newbornDt: DT });
   syncRuntimeState({
     fluidField: fluid,
@@ -207,6 +245,7 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true }
     ripples = [],
     living = new Map();
   const world = {
+    ...size,
     state,
     fluid,
     seed,
@@ -316,8 +355,8 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true }
     for (let i = 0; i < count && state.particles.length < config.PARTICLE_POPULATION_CEILING; i++) {
       const a = rng() * Math.PI * 2,
         r = Math.sqrt(rng()) * spread;
-      const px = Math.max(2, Math.min(WIDTH - 2, x + r * Math.cos(a)));
-      const py = Math.max(2, Math.min(HEIGHT - 2, y + r * Math.sin(a)));
+      const px = Math.max(2, Math.min(width - 2, x + r * Math.cos(a)));
+      const py = Math.max(2, Math.min(height - 2, y + r * Math.sin(a)));
       state.particles.push(withRandomSource(rng, () => new Particle(px, py, fluid)));
     }
   }
@@ -350,16 +389,18 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true }
     config.globalLightMultiplier = controls.light / 100;
     // Competition for dissolved nutrients intensifies in crowded water.
     // Keep the safety ceiling separate from this smooth cost of density.
-    config.globalNutrientMultiplier = 1 / (1 + 0.0006 * Math.max(0, population.length - 88) ** 2);
+    config.globalNutrientMultiplier = 1 / (1 + 0.0006 * Math.max(0, population.length / area - 88) ** 2);
     config.GLOBAL_MUTATION_RATE_MODIFIER = controls.mutation / 100;
-    config.PARTICLES_PER_SECOND = (42 * controls.food) / 100;
-    // Six small oscillating jets continuously exchange water between patches.
-    for (let k = 0; k < 6; k++) {
+    config.PARTICLES_PER_SECOND = (42 * area * controls.food) / 100;
+    // Keep current sources per unit area constant. No internal grid boundaries.
+    for (let k = 0; k < 6 * area; k++) {
+      const j = k % 6,
+        patch = Math.floor(k / 6);
       const a = k * 2.4 + t * 0.17;
       const f = controls.current * 0.002;
       fluid.addVelocity(
-        Math.floor((0.2 + (k % 3) * 0.3) * fluid.size),
-        Math.floor((k < 3 ? 0.29 : 0.71) * fluid.size),
+        Math.floor(((patch % scale) + 0.2 + (j % 3) * 0.3) * 96),
+        Math.floor((Math.floor(patch / scale) + (j < 3 ? 0.29 : 0.71)) * 96),
         f * Math.cos(a),
         f * Math.sin(a),
       );

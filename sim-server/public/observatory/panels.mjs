@@ -89,6 +89,9 @@ export function overview(w) {
 export function details(w, body, follow) {
   const pane = el('details');
   if (!body) {
+    // The empty inspector has no live values. Keep its focus and hit target
+    // stable even when an expensive tick spans several display frames.
+    if (pane.querySelector('#pick')) return;
     pane.innerHTML =
       '<section class="block"><h2>Inspect an organism</h2><p>Select a glowing cluster in the water to see how it feeds, moves and reproduces.</p><button class="secondary" id="pick">Find an organism</button></section>';
     return;
@@ -150,7 +153,7 @@ export function details(w, body, follow) {
 const settings = {
   light: ['Sunlight', 'Energy available to chloroplasts.'],
   food: ['Food supply', 'Rate at which new food enters the water.'],
-  current: ['Current strength', 'Force of the six circulating jets.'],
+  current: ['Current strength', 'Strength of currents throughout the water.'],
   mutation: [
     'Anatomy variation',
     'Scales inherited changes to cell roles and shape. Other traits can still vary.',

@@ -1,4 +1,4 @@
-import { createBasin, habitats, family, DT } from './world.mjs';
+import { createBasin, habitats, family, DT, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
 import { makeRenderer } from './renderer.mjs';
 import { createCamera } from './camera.mjs';
 import { installIcons, icon } from './icons.mjs';
@@ -6,6 +6,8 @@ import { overview, details, tune, clock } from './panels.mjs';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
+const scale = worldScales.includes(Number(params.get('size'))) ? Number(params.get('size')) : DEFAULT_SCALE;
+const size = dimensions(scale);
 const narrow = matchMedia('(max-width:930px)');
 let world,
   renderer,
@@ -24,14 +26,18 @@ let previous = 0,
   fps = 0,
   meterStart = 0,
   dirty = true;
-const camera = createCamera($('water'), {
-  world: () => world,
-  tool: () => tool,
-  select,
-  unfollow: () => {
-    following = false;
+const camera = createCamera(
+  $('water'),
+  {
+    world: () => world,
+    tool: () => tool,
+    select,
+    unfollow: () => {
+      following = false;
+    },
   },
-});
+  size,
+);
 installIcons();
 
 // UI ownership stays outside the stepper. A paused world still supports
@@ -192,9 +198,26 @@ const descriptions = {
   twilight: 'Dim water favors organisms that can forage for food.',
   rapids: 'Strong currents carry organisms away from their feeding grounds.',
 };
+$('worldSize').innerHTML = worldScales
+  .map((n) => {
+    const d = dimensions(n);
+    return (
+      '<option value="' +
+      n +
+      '">' +
+      d.width.toLocaleString() +
+      ' × ' +
+      d.height.toLocaleString() +
+      ' · ' +
+      d.founders.toLocaleString() +
+      ' founders</option>'
+    );
+  })
+  .join('');
 function newDialog(randomize) {
   if (!world) return;
   $('seed').value = world.seed;
+  $('worldSize').value = scale;
   $('preset').value = world.habitat;
   $('repeat').checked = params.get('flow') === 'cpu';
   $('preset').onchange();
@@ -208,6 +231,7 @@ $('reseed').onclick = () => newDialog(true);
 $('newForm').onsubmit = (e) => {
   e.preventDefault();
   const url = new URL(location.href);
+  url.searchParams.set('size', $('worldSize').value);
   url.searchParams.set('habitat', $('preset').value);
   url.searchParams.set('seed', $('seed').value);
   if ($('repeat').checked) url.searchParams.set('flow', 'cpu');
@@ -272,9 +296,11 @@ function frame(timestamp) {
   const running = !paused && !document.querySelector('dialog[open]') && world.population.length;
   if (running) {
     elapsed = Math.min(8 * DT, elapsed + dt * speed);
+    const budgetEnd = performance.now() + 12;
     while (elapsed + 1e-9 >= DT && world.population.length) {
       world.step();
       elapsed -= DT;
+      if (performance.now() >= budgetEnd) break;
     }
   }
   if (!world.population.length) {
@@ -330,8 +356,21 @@ async function boot() {
   $('seedLabel').textContent = 'Seed ' + seed;
   $('habitatName').textContent = habitats[habitat].name;
   renderer = makeRenderer($('water'));
-  world = await createBasin({ seed, habitat, gpu: params.get('flow') !== 'cpu' });
+  notify(
+    'Growing ' +
+      size.founders.toLocaleString() +
+      ' organisms in ' +
+      size.width.toLocaleString() +
+      ' × ' +
+      size.height.toLocaleString() +
+      ' water…',
+    0,
+  );
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  world = await createBasin({ seed, habitat, scale, gpu: params.get('flow') !== 'cpu' });
   tune(world);
+  $('habitat').title = size.width + ' × ' + size.height + ' · Change habitat or world size';
+  if (params.get('paused') === '1') pause(true);
   $('status').hidden = true;
   meterStart = performance.now();
   requestAnimationFrame(frame);

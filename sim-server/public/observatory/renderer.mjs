@@ -1,5 +1,5 @@
 import { vertex, fragment } from './shaders.mjs';
-import { WIDTH, HEIGHT, palette, pigment } from './world.mjs';
+import { palette, pigment } from './world.mjs';
 
 const rgb = new Map(
   palette.map((hex) => [hex, [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)]),
@@ -47,7 +47,7 @@ export function makeRenderer(canvas) {
     screen = uniform('screen'),
     time = uniform('time'),
     mode = uniform('layer');
-  gl.uniform2f(uniform('tank'), WIDTH, HEIGHT);
+  const tank = uniform('tank');
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   const buffer = gl.createBuffer();
@@ -71,7 +71,7 @@ export function makeRenderer(canvas) {
   texture(0, 'ecology', gl.LINEAR);
   texture(1, 'cells', gl.NEAREST);
   const stride = 32,
-    rows = 160,
+    rows = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)),
     cells = new Float32Array(stride * rows * 4);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, stride, rows, 0, gl.RGBA, gl.FLOAT, null);
   let field;
@@ -100,6 +100,7 @@ export function makeRenderer(canvas) {
     const hw = w / (2 * z),
       hh = h / (2 * z);
     gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(tank, world.width, world.height);
     gl.uniform4f(camera, x, y, z, (z * canvas.width) / w);
     gl.uniform2f(screen, w, h);
     gl.uniform1f(time, tick / 60);
@@ -120,10 +121,18 @@ export function makeRenderer(canvas) {
     quad(0, x, y, hw + 1, hh + 1, white);
     for (const p of state.particles) {
       if (Math.abs(p.pos.x - x) > hw + 4 || Math.abs(p.pos.y - y) > hh + 4) continue;
-      const r = Math.max(2.1 / z, p.size * 1.28);
-      quad(1, p.pos.x, p.pos.y, r, r, food, 0.42 + 0.52 * p.life);
+      const r = Math.max(1.3 / z, p.size * 1.28);
+      quad(1, p.pos.x, p.pos.y, r, r, food, (0.42 + 0.52 * p.life) * Math.min(1, z * 1.3));
     }
     let row = 0;
+    // Draw complete batches. The device texture height never limits world population.
+    function flush() {
+      gl.activeTexture(gl.TEXTURE1);
+      if (row) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, stride, row, gl.RGBA, gl.FLOAT, cells);
+      gl.bufferData(gl.ARRAY_BUFFER, batch.subarray(0, offset), gl.DYNAMIC_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, offset / 12);
+      row = offset = 0;
+    }
     for (const b of world.population) {
       const box = b.getBoundingBox();
       if (
@@ -133,6 +142,7 @@ export function makeRenderer(canvas) {
         box.maxY < y - hh - 20
       )
         continue;
+      if (row === rows) flush();
       const tint = rgb.get(tintFor(b, layer));
       for (const p of b.massPoints) {
         if (p.nodeType !== 5 && p.nodeType !== 7) continue;
@@ -190,10 +200,7 @@ export function makeRenderer(canvas) {
         r = ring.birth ? 7 + 16 * f : 9 * (1 - f);
       quad(5, ring.x, ring.y, r + 1, r + 1, rgb.get(ring.color), 0.65 * (1 - f), 0, r);
     }
-    gl.activeTexture(gl.TEXTURE1);
-    if (row) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, stride, row, gl.RGBA, gl.FLOAT, cells);
-    gl.bufferData(gl.ARRAY_BUFFER, batch.subarray(0, offset), gl.DYNAMIC_DRAW);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, offset / 12);
+    flush();
   }
   return { backend: 'WebGL2', draw };
 }

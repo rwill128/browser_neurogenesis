@@ -23,10 +23,13 @@ export const WIDTH = 600,
   DT = 1 / 60;
 // A basin is the unit of distance and density, not a separate simulated tile.
 // The small unit stays available to headless regression tests.
+// Chrome may cap an isolate's heap near 4 GiB. Large worlds run in
+// Node while the same browser viewer receives transferable display data.
 export const worldScales = [8, 12, 16];
+export const headlessScales = [...worldScales, 24, 32];
 export const DEFAULT_SCALE = 8;
 export function dimensions(scale) {
-  if (!Number.isSafeInteger(scale) || scale < 1 || scale > 16) throw new RangeError('Invalid world scale');
+  if (!Number.isSafeInteger(scale) || scale < 1 || scale > headlessScales.at(-1)) throw new RangeError('Invalid world scale');
   const area = scale ** 2;
   return {
     width: WIDTH * scale,

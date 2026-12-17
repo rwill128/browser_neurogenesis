@@ -7,6 +7,7 @@
  * At 30 fps with two ticks per frame the film runs at 1× simulation speed.
  * At 60 fps choose one tick per frame. One tick at 30 fps is half speed.
  */
+import { worldScales } from '../sim-server/public/observatory/world.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -57,6 +58,8 @@ const options = {
   gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
+if (!values.resume && !worldScales.includes(options.scale))
+  throw new Error('Chrome recording supports --scale ' + worldScales.join(', ') + '.');
 if (!Number.isSafeInteger(frames) || frames < 1 || !Number.isFinite(options.span) || options.span <= 0 ||
     options.width % 2 || options.height % 2 || !['fit', 'follow', 'reveal'].includes(options.camera)) {
   throw new Error('Choose a positive duration and span, even dimensions, and a camera listed in --help');
@@ -91,7 +94,7 @@ try {
   // multi-hundred-megabyte world through the Playwright protocol.
   if (values.resume) await page.setInputFiles('input',resolve(values.resume));
   const info = await page.evaluate(async opts => {
-    const { createBasin, habitats, DT } = await import('/observatory/world.mjs');
+    const { createBasin, habitats, DT, worldScales } = await import('/observatory/world.mjs');
     const { makeRenderer } = await import('/observatory/renderer.mjs');
     if (!Object.hasOwn(habitats, opts.habitat)) throw new Error('Unknown habitat ' + opts.habitat);
     const { seed, habitat, scale, gpu, width: w, height: h } = opts;
@@ -105,7 +108,9 @@ try {
     const hardware = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     if (/swiftshader|llvmpipe|software/i.test(hardware)) throw new Error('Software renderer: ' + hardware);
     const world = opts.resumed
-      ? await (await import('/observatory/checkpoints.mjs')).loadStream(document.querySelector('input').files[0].stream())
+      ? await (await import('/observatory/checkpoints.mjs')).loadStream(
+          document.querySelector('input').files[0].stream(), undefined, { maxScale: worldScales.at(-1) },
+        )
       : await createBasin({ seed, habitat, scale, gpu });
     const originTick = world.tick;
     const backend = world.fluid.backend;

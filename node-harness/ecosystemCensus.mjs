@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { createGunzip } from 'node:zlib';
 import { NodeType as N } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { decodeBody } from '../sim-server/public/observatory/specimens.mjs';
+import { descentFrameCount } from '../sim-server/public/observatory/descent.mjs';
 
 const VERSION = 'Neurogenesis/1';
 const MB = 1024 ** 2;
@@ -326,7 +327,7 @@ async function inspect(chunks) {
   check(
     h.version === VERSION &&
       ['CPU', 'WebGPU'].includes(h.backend) &&
-      bounded(h.scale, 16) &&
+      bounded(h.scale, 32) &&
       h.scale > 0 &&
       bounded(h.bodies, 144 * area) &&
       bounded(h.particles, 1200 * area) &&
@@ -335,6 +336,7 @@ async function inspect(chunks) {
       h.state.simulationStep === h.world.tick &&
       h.bodies === 58 * area + h.world.births - h.world.deaths,
   );
+  const descentFrames = descentFrameCount(h.descent, h.bodies);
   const census = createCensus(h);
   for (let i = 0; i < (h.backend === 'CPU' ? 15 : 10); i++) await frame(true, bytes, bytes);
   await frame(true, bytes * 8);
@@ -349,7 +351,7 @@ async function inspect(chunks) {
       if (m.kind === 'seed') await frame(true);
     }
   }
-  await frame(true, 192 * MB);
+  for (let i = 0; i < descentFrames; i++) await frame(true, h.descent ? 16 * MB : 192 * MB);
   check((await frame(false, 128)).toString() === VERSION);
   check(!buffer.length && (await input.next()).done);
   return census.finish();

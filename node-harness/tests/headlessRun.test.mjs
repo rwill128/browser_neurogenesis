@@ -26,7 +26,7 @@ async function fixture(t) {
   return { w, directory };
 }
 
-test('headless options require an explicit output and duration, and enforce app scales', () => {
+test('headless options require an explicit output and duration, and enforce backend-specific scales', () => {
   const args = ['--out', 'my-worlds', '--ticks', '3'];
   assert.equal(parseOptions(args).scale, 8);
   assert.equal(parseOptions(args).webgpu, false);
@@ -35,7 +35,12 @@ test('headless options require an explicit output and duration, and enforce app 
   for (const level of [0, 1, 6, 9, 'browser']) {
     assert.equal(parseOptions([...args, '--gzip-level', String(level)]).gzipLevel, level);
   }
-  for (const scale of [8, 12, 16]) assert.equal(parseOptions([...args, '--scale', String(scale)]).scale, scale);
+  for (const scale of [8, 12, 16, 24, 32]) {
+    const flags = [...args, '--scale', String(scale)];
+    assert.equal(parseOptions(flags).scale, scale);
+    if (scale <= 16) assert.equal(parseOptions([...flags, '--webgpu']).scale, scale);
+    else assert.throws(() => parseOptions([...flags, '--webgpu']), /Choose --scale/);
+  }
   assert.equal(parseOptions(['--out', '.', '--forever']).ticks, Infinity);
   for (const bad of [['--forever'], ['--scale', '1'], ['--scale', '9'], ['--report-every', '0'],
     ['--gzip-level', '10'], ['--gzip-level', '-1'], ['--gzip-level', '1.5'], ['--gzip-level', ''],

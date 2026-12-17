@@ -1,4 +1,4 @@
-import { createBasin, DT } from './world.mjs';
+import { createBasin, DT, worldScales } from './world.mjs';
 import { loadStream, saveStream } from './checkpoints.mjs';
 import { packView } from './viewPacket.mjs';
 
@@ -59,10 +59,13 @@ export function installSimulationWorker(port) {
       case 'start':
       case 'load': {
         const prior = world;
+        const maxScale = worldScales.at(-1);
+        if (op === 'start' && message.options.scale > maxScale)
+          throw new Error('Start this size with the headless runner and attach the viewer.');
         world =
           op === 'start'
             ? await createBasin(message.options)
-            : await loadStream(message.file.stream(), progress(id));
+            : await loadStream(message.file.stream(), progress(id), { maxScale });
         playing = false;
         selected = null;
         dirty = true;

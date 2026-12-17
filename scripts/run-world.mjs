@@ -12,11 +12,11 @@ import { setImmediate, setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { constants, crc32, deflateRaw } from 'node:zlib';
-import { createBasin, DEFAULT_SCALE, DT, habitats, worldScales } from '../sim-server/public/observatory/world.mjs';
+import { createBasin, DEFAULT_SCALE, DT, habitats, headlessScales, worldScales } from '../sim-server/public/observatory/world.mjs';
 import { checkpointFrames, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
-         [--scale 8|12|16] [--seed 1321] [--habitat basin|twilight|rapids]
+         [--scale 8|12|16|24|32] [--seed 1321] [--habitat basin|twilight|rapids]
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
          [--keep 3] [--gzip-level 6] [--no-stdin] [--webgpu] [--viewer] [--paused]
 
@@ -24,7 +24,8 @@ Each invocation creates a new run directory. Ticks are additional steps after
 loading. Set the checkpoint interval to 0 for final saves only, or keep to 0
 to retain every save. SIGINT and SIGTERM save at a completed tick.
 Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
-Use --webgpu for hardware fluid simulation in headless Chrome (including resume).
+Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16.
+For 24 or 32, allow a large Node heap and check memory guidance in docs/HEADLESS.md.
 Use --viewer to attach the Observatory on localhost. Add --paused to wait at the first tick.
 Stdin accepts one JSON command per line, such as {"op":"set","light":50}.
 See docs/HEADLESS.md for interventions and interpretation of measurements.`;
@@ -58,7 +59,8 @@ export function parseOptions(args) {
     return n;
   }
   const scale = integer('scale', DEFAULT_SCALE), habitat = v.habitat ?? 'basin';
-  if (!worldScales.includes(scale)) throw new Error('Choose --scale ' + worldScales.join(', ') + '.');
+  const scales = v.webgpu ? worldScales : headlessScales;
+  if (!scales.includes(scale)) throw new Error('Choose --scale ' + scales.join(', ') + '.');
   if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
   return {
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
@@ -315,7 +317,8 @@ async function main() {
   try {
     if (options.webgpu) w = await openWebGPUWorld(options);
     else w = options.resume ? await readWorld(options.resume) : await createBasin({ ...options, gpu: false });
-    if (!worldScales.includes(w.scale)) throw new Error('Expected an 8×, 12× or 16× checkpoint.');
+    if (!(options.webgpu ? worldScales : headlessScales).includes(w.scale))
+      throw new Error('Unsupported checkpoint scale for this runner.');
     await mkdir(options.out, { recursive: true });
     options.directory = await mkdtemp(join(options.out, 'run-'));
     log = await open(join(options.directory, 'progress.jsonl'), 'wx', 0o600);

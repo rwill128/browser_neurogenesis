@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBasin, dimensions, worldScales, branchName } from '../../sim-server/public/observatory/world.mjs';
+import { createBasin, dimensions, headlessScales, worldScales, branchName } from '../../sim-server/public/observatory/world.mjs';
 import { SoftBody } from '../../sim-server/public/full-sim/js/classes/SoftBody.js';
 
 test('all playable sizes keep constant cell spacing, stocking density and unique branch labels', () => {
-  for (const n of worldScales) {
+  assert.deepEqual(worldScales, [8, 12, 16]);
+  assert.deepEqual(headlessScales, [8, 12, 16, 24, 32]);
+  for (const n of headlessScales) {
     const d = dimensions(n);
     assert.ok(d.width >= 4800 && d.height >= 3520);
     assert.equal(d.width / d.fieldSize, 600 / 96);
@@ -15,7 +17,7 @@ test('all playable sizes keep constant cell spacing, stocking density and unique
     assert.equal(new Set(names).size, d.founders);
     assert.ok(names.every((name) => !name.includes('undefined')));
   }
-  for (const n of [0, -1, 0.5, Infinity, NaN]) assert.throws(() => dimensions(n), RangeError);
+  for (const n of [0, -1, 0.5, 33, Infinity, NaN]) assert.throws(() => dimensions(n), RangeError);
 });
 
 test('distant bodies and fields step at full resolution in a connected large world', async (t) => {

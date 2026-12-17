@@ -14,7 +14,7 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | --- | --- | --- |
 | `--ticks N` or `--forever` | Required | Run a finite number of steps or continue until stopped. Zero steps saves the initial state. |
 | `--out DIR` | Required | Parent directory for an isolated run. Use a filesystem that supports hard links. |
-| `--scale` | 8 | 8, 12 or 16, starting with 3,712, 8,352 or 14,848 full bodies. |
+| `--scale` | 8 | 8, 12, 16, 24 or 32. The last two require the Node runner. Chrome can serve as a linked viewer at all sizes. |
 | `--habitat` | basin | basin, twilight or rapids |
 | `--seed` | 1321 | Nonnegative integer for a new run |
 | `--resume FILE.ngz` | None | Load instead of creating a world. Omit seed, habitat and scale. |
@@ -26,6 +26,24 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | `--viewer` | Off | Print a private Observatory link on standard error for this invocation. |
 | `--paused` | Off | With `--viewer`, wait at the initial or restored tick for Play or Step. |
 | `--no-stdin` | Off | Ignore input, useful for background jobs. |
+
+## Very large worlds
+
+Start these sizes on a machine with substantial free memory and disk. The heap options below are allowances in MiB, not limits on process memory. Array buffers, the viewer, native allocations and transient checkpoint data require additional headroom. The runner does not shrink the world to fit a memory budget.
+
+```sh
+node --max-old-space-size=24576 scripts/run-world.mjs --scale 24 --viewer --out ./runs --forever
+node --max-old-space-size=40960 scripts/run-world.mjs --scale 32 --viewer --out ./runs --forever
+```
+
+| Scale | Water extent | Starting bodies | Particles | Field | Occupied regions | Peak RSS in first 22 ticks |
+| --- | --- | ---: | ---: | --- | ---: | ---: |
+| 24× | 14,400 × 10,560 | 33,408 | 267,840 | 2,304² | 135 | 6.8 GiB |
+| 32× | 19,200 × 14,080 | 59,392 | 476,160 | 3,072² | 241 | 12.0 GiB |
+
+These are short CPU trials on a 64 GiB Mac with Node 24, seed 1321 in the basin. Tick 22 had 33,995 and 60,437 living organisms respectively. Mean time per tick over ticks 12–21 was 1.93 s and 3.74 s, with other work running. Long-run memory can grow substantially as animals reproduce and learn. **32× is experimental.** The 24× tick-one checkpoint at gzip level 1 occupied 1.28 GB. A separate process restored it and reproduced all 2,165,338,145 uncompressed bytes. Large saves split ancestry into bounded records. Old save files still load.
+
+Chrome's JavaScript heap can run out before a large simulation has even initialized. Load a 24× or 32× save using the Node command with `--resume FILE.ngz` in place of `--scale N`, and attach the viewer. The standalone browser, headless Chrome and browser recorder run through 16×. Watching uses additional memory and transfer time. An initial 32× display snapshot took about 137 MiB.
 
 ## Attach the Observatory
 

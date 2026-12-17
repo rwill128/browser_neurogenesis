@@ -31,6 +31,8 @@ Drag to pan, scroll or pinch to zoom, and press **0** to fit the basin. **Space*
 | 12× | 7,200 × 5,280 | 8,352 | 66,960 | 1,152 × 1,152 |
 | 16× | 9,600 × 7,040 | 14,848 | 119,040 | 1,536 × 1,536 |
 
+With the [Node runner and linked viewer](docs/HEADLESS.md#very-large-worlds), the same model also supports 24× with 33,408 starting organisms and experimental 32× with 59,392. Both sizes need substantial memory.
+
 **Evolutionary branches** tracks inherited differences that persist across generations. An established split needs continuing reproduction on both sides. It can happen repeatedly among descendants of a single survivor. The observations include both parents after pollination. A cell mix describes inherited cell roles and ignores shape. Neither measure proves reproductive isolation. No new organisms are added to rescue an extinct population.
 
 ## Keep a world running

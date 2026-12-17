@@ -4,6 +4,25 @@
 const DOMAINS = ['Mesh', 'Tissues', 'Development', 'Regulation'];
 const ANCESTORS = 8;
 const RETIRED = 512;
+const BATCH = 2048;
+const frameCount = ({ live, forms, recent }) =>
+  Math.ceil(live / BATCH) + Math.ceil(forms / BATCH) + Math.ceil(recent / BATCH);
+const valid = ok => {
+  if (!ok) throw new Error('Invalid descent checkpoint.');
+};
+
+// Older archives contain a single JSON snapshot. Check the counts before
+// allocating a basin or letting an offline census skip any segments.
+export function descentFrameCount(meta, bodies) {
+  if (meta === undefined) return 1;
+  const count = n => Number.isSafeInteger(n) && n >= 0;
+  valid(meta?.version === 1 && meta.live === bodies &&
+    count(meta.forms) && meta.forms <= bodies &&
+    count(meta.recent) && meta.recent <= RETIRED &&
+    count(meta.hybridBirths) && count(meta.pairedBirths) && meta.hybridBirths <= meta.pairedBirths &&
+    meta.frames === frameCount(meta));
+  return meta.frames;
+}
 const logRatio = (x, ratio) => x > 0 ? Math.log(x) / Math.log(ratio) : 0;
 
 // Scales define a reproducible effect-size screen, not fitted probabilities.
@@ -319,5 +338,53 @@ export function createDescent() {
     hybridBirths = saved.hybridBirths;
     pairedBirths = saved.pairedBirths;
   }
-  return { birth, death, sample, inspect, snapshot, restore };
+  // Only used while paused. Preserve Map iteration order without cloning
+  // the entire pedigree or constructing a single population-sized string.
+  function archive() {
+    const meta = { version: 1, live: live.size, forms: forms.size, recent: recent.size, hybridBirths, pairedBirths };
+    meta.frames = frameCount(meta);
+    function* batches() {
+      for (const table of [live, forms, recent]) {
+        let entries = [];
+        for (const entry of table) {
+          entries.push(entry);
+          if (entries.length === BATCH) {
+            yield entries;
+            entries = [];
+          }
+        }
+        if (entries.length) yield entries;
+      }
+    }
+    return { meta, batches };
+  }
+  async function restoreArchive(meta, read, living) {
+    descentFrameCount(meta, living.size);
+    async function table(size) {
+      const result = new Map();
+      while (result.size < size) {
+        const entries = await read();
+        valid(Array.isArray(entries) && entries.length === Math.min(BATCH, size - result.size));
+        for (const entry of entries) {
+          valid(Array.isArray(entry) && entry.length === 2);
+          const [id, value] = entry;
+          valid(Number.isSafeInteger(id) && id >= 0 && !result.has(id) && value && typeof value === 'object');
+          result.set(id, value);
+        }
+      }
+      return result;
+    }
+    const nextLive = await table(meta.live);
+    const nextForms = await table(meta.forms);
+    const nextRecent = await table(meta.recent);
+    for (const [id, token] of nextLive)
+      valid(living.has(id) && token.id === id && nextForms.has(token.form));
+    for (const id of nextRecent.keys()) valid(!nextForms.has(id));
+    live = nextLive;
+    forms = nextForms;
+    recent = nextRecent;
+    hybridBirths = meta.hybridBirths;
+    pairedBirths = meta.pairedBirths;
+  }
+  return { birth, death, sample, inspect, snapshot, restore, archive, restoreArchive };
 }

@@ -2,6 +2,7 @@ import { captureRngSnapshot, applyRngSnapshot } from '../full-sim/js/engine/rngS
 import config from '../full-sim/js/config.js';
 import { runtimeState, syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
 import { createBasin, dimensions, habitats } from './world.mjs';
+import { descentFrameCount } from './descent.mjs';
 import {
   encodeBody,
   decodeBody,
@@ -82,6 +83,10 @@ async function* records(w, onProgress) {
     donors: donors.size,
     motes: dispersal.motes.length,
   };
+  // At the largest scales the pedigree alone can exceed the original
+  // 192 MiB frame. Keep legacy worlds byte-compatible with existing saves.
+  const archive = w.scale > 16 ? w.descent.archive() : null;
+  if (archive) header.descent = archive.meta;
   yield json(header);
   for (const plane of planes(w)) yield raw(plane);
   yield raw(fluid.pendingInputs());
@@ -100,7 +105,9 @@ async function* records(w, onProgress) {
     for (const m of group) if (m.embryo) yield encodeBody(m.embryo);
   }
   onProgress(0.92);
-  yield json(w.descent.snapshot());
+  if (archive) {
+    for (const entries of archive.batches()) yield json(entries);
+  } else yield json(w.descent.snapshot());
   if (w.tick !== tick || w.paintVersion !== header.world.paintVersion)
     throw new Error('The world changed while saving. Pause before creating a checkpoint.');
   yield text.encode(VERSION);
@@ -170,7 +177,7 @@ function readerFor(stream) {
 
 /** Decode into a distinct world. On a bad file restore the live engine's shared
  * config and references, allowing the caller to continue the original run. */
-export async function loadStream(stream, onProgress = () => {}) {
+export async function loadStream(stream, onProgress = () => {}, { maxScale = Infinity } = {}) {
   const savedConfig = { ...config },
     savedState = { ...runtimeState },
     input = readerFor(stream);
@@ -178,6 +185,8 @@ export async function loadStream(stream, onProgress = () => {}) {
   try {
     const h = await input.record(32 * 1024 * 1024);
     check(h.version === VERSION && Object.hasOwn(habitats, h.habitat) && Number.isSafeInteger(h.seed));
+    if (h.scale > maxScale)
+      throw new Error('Open this large checkpoint with the headless runner and attach the viewer.');
     const { area, fieldSize } = dimensions(h.scale);
     const bounded = (n, limit) => Number.isSafeInteger(n) && n >= 0 && n <= limit;
     check(
@@ -194,6 +203,7 @@ export async function loadStream(stream, onProgress = () => {}) {
     );
     check(['CPU', 'WebGPU'].includes(h.backend) && h.world.tick === h.state.simulationStep);
     check(h.bodies === 58 * area + h.world.births - h.world.deaths);
+    descentFrameCount(h.descent, h.bodies);
     w = await createBasin({
       seed: h.seed,
       scale: h.scale,
@@ -262,7 +272,8 @@ export async function loadStream(stream, onProgress = () => {}) {
       }
     }
     onProgress(0.92);
-    w.descent.restore(await input.record(192 * 1024 * 1024));
+    if (h.descent !== undefined) await w.descent.restoreArchive(h.descent, input.record, w.living);
+    else w.descent.restore(await input.record(192 * 1024 * 1024));
     check(decode.decode(await input.frame(128)) === VERSION);
     await input.finish();
     onProgress(1);

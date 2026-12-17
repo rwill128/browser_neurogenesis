@@ -170,9 +170,11 @@ export async function startChrome({ resume, seed, habitat, scale }, { census, in
     const page = await browser.newPage();
     await page.goto(bridgeServer.url);
     const world = await page.evaluateHandle(async ({ resume, seed, habitat, scale }) => {
-      const { createBasin } = await import('./observatory/world.mjs');
+      const { createBasin, worldScales } = await import('./observatory/world.mjs');
+      const maxScale = worldScales.at(-1);
+      if (!resume && scale > maxScale) throw new Error('World exceeds the Chrome heap limit. Use the Node runner.');
       const { loadStream } = await import('./observatory/checkpoints.mjs');
-      const w = resume ? await loadStream((await fetch('resume')).body) :
+      const w = resume ? await loadStream((await fetch('resume')).body, undefined, { maxScale }) :
         await createBasin({ seed, habitat, scale, gpu: true });
       if (!w.fluid.solver) throw new Error(resume ?
         'Expected a WebGPU checkpoint. Omit --webgpu to open CPU saves.' : 'Hardware WebGPU is unavailable.');

@@ -439,15 +439,29 @@ export class Brain {
         const { weightsIH, biasesH, weightsHH, weightsHO, biasesO } = nd;
         const prior = nd.hiddenState;
         const hidden = new Array(weightsIH.length);
-        let sumSquares = 0;
-        for (let h = 0; h < hidden.length; h++) {
-            // Keep the separate reductions and bias in exactly this order.
-            // The wide rows can live in Float64 storage. Keep this loop
-            // separate from the shorter ordinary arrays below.
+        // Share each sensor read between two independent dot products.
+        // Each accumulator still visits its columns strictly left to right.
+        let h = 0;
+        for (; h + 1 < hidden.length; h += 2) {
+            const first = weightsIH[h], second = weightsIH[h + 1];
+            let a = 0, b = 0;
+            for (let i = 0; i < first.length; i++) {
+                const x = inputVector[i];
+                a += first[i] * x;
+                b += second[i] * x;
+            }
+            hidden[h] = a;
+            hidden[h + 1] = b;
+        }
+        if (h < hidden.length) {
             const row = weightsIH[h];
             let sum = 0;
             for (let i = 0; i < row.length; i++) sum += row[i] * inputVector[i];
-            const val = sum + biasesH[h];
+            hidden[h] = sum;
+        }
+        let sumSquares = 0;
+        for (let h = 0; h < hidden.length; h++) {
+            const val = hidden[h] + biasesH[h];
             if (weightsHH) {
                 const next = (1 - UPDATE) * prior[h] + UPDATE * Math.tanh(val + dot(weightsHH[h], prior));
                 hidden[h] = next;
@@ -710,20 +724,21 @@ export class Brain {
         // Updates run synchronously. Share one cleared scratch arena across all
         // bodies without storing gradients in any organism or its checkpoint.
         const I = nd.inputVectorSize, O = nd.outputVectorSize;
-        const length = H * (I + H + O + 3) + O;
+        const history = H * (I + H + O + 3) + O;
+        const length = history + n * H;
         if (gradScratch.length < length) gradScratch = new Float64Array(length * 2);
         const g = gradScratch;
-        g.fill(0, 0, length);
+        g.fill(0, 0, history);
         const bo = H, ih = bo + O, hh = ih + H * I, ho = hh + H * H;
         let dh = ho + O * H, earlier = dh + H;
-        let hasDecision = false;
+        let latest = -1;
         for (let t = n - 1; t >= 0; t--) {
-            const { state, prior, hidden, actionDetails } = batch[t];
+            const { prior, hidden, actionDetails } = batch[t];
             const advantage = returns[t] / (rms + 1e-6);
             for (let a = 0; a < actionDetails.length; a++) {
                 const action = actionDetails[a];
                 if (!action) continue;
-                hasDecision = true;
+                if (latest < 0) latest = t;
                 const { mean, sampledAction, stdDev, scaleClamped } = action;
                 const z = (sampledAction - mean) / stdDev;
                 const dm = advantage * z / stdDev;
@@ -741,15 +756,15 @@ export class Brain {
             }
             // Trailing idle ticks already contributed their rewards above.
             // Earlier idle ticks propagate gradients from later decisions.
-            if (!hasDecision) continue;
+            if (latest < 0) continue;
             g.fill(0, earlier, earlier+H);
             for (let h = 0; h < H; h++) {
                 const candidate = (hidden[h] - (1 - UPDATE) * prior[h]) / UPDATE;
                 const dz = g[dh+h] * UPDATE * Math.max(0, 1 - candidate * candidate);
                 g[h] += dz;
-                const inputs = ih + h * I, recurrent = hh + h * H;
+                g[history + t * H + h] = dz;
+                const recurrent = hh + h * H;
                 const row = nd.weightsHH[h];
-                for (let i = 0; i < state.length; i++) g[inputs+i] += dz * state[i];
                 g[earlier+h] += (1 - UPDATE) * g[dh+h];
                 for (let k = 0; k < H; k++) {
                     g[recurrent+k] += dz * prior[k];
@@ -761,9 +776,37 @@ export class Brain {
             earlier = tmp;
         }
 
+        if (latest < 0) return;
+        // The wide input gradient is independent of the hidden-state recursion.
+        // Accumulate five observations per write, in the original newest-first
+        // order. Short windows and idle tails use the same scalar remainder.
+        for (let h = 0; h < H; h++) {
+            const offset = ih + h * I;
+            let t = latest;
+            for (; t >= 4; t -= 5) {
+                const s0 = batch[t].state, s1 = batch[t - 1].state, s2 = batch[t - 2].state;
+                const s3 = batch[t - 3].state, s4 = batch[t - 4].state;
+                const p = history + t * H + h;
+                const d0 = g[p], d1 = g[p - H], d2 = g[p - 2 * H];
+                const d3 = g[p - 3 * H], d4 = g[p - 4 * H];
+                for (let i = 0; i < I; i++) {
+                    let sum = g[offset + i];
+                    sum += d0 * s0[i];
+                    sum += d1 * s1[i];
+                    sum += d2 * s2[i];
+                    sum += d3 * s3[i];
+                    sum += d4 * s4[i];
+                    g[offset + i] = sum;
+                }
+            }
+            for (; t >= 0; t--) {
+                const state = batch[t].state, dz = g[history + t * H + h];
+                for (let i = 0; i < I; i++) g[offset + i] += dz * state[i];
+            }
+        }
+
         // Clip the whole averaged gradient, preserving its direction. Project
         // recurrent rows into a contractive range to bound long-run sensitivity.
-        if (!hasDecision) return;
         let norm2 = 0;
         for (let i = 0; i < ho + H * O; i++) norm2 += g[i] * g[i];
         if (!(norm2 > 0 && Number.isFinite(norm2))) return;

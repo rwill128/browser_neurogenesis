@@ -78,3 +78,46 @@ test('all effectors keep their labeled Gaussian draws and rows across skipped no
   assert.equal(points[0].isGrabbing, undefined);
   assert.equal(points[1].currentExertionLevel, undefined);
 });
+
+test('blocked input gradients exactly match scalar reverse accumulation for short windows and idle tails', t => {
+  const { LEARNING_RATE, DISCOUNT_FACTOR_GAMMA } = config;
+  t.after(() => Object.assign(config, { LEARNING_RATE, DISCOUNT_FACTOR_GAMMA }));
+  Object.assign(config, { LEARNING_RATE: 0.01, DISCOUNT_FACTOR_GAMMA: 0.81 });
+  const brain = Object.create(Brain.prototype);
+  const H = 5, I = 17, means = [0.3, -0.5, 0.125, 0.4, -0.37];
+  const zeros = n => Array(n).fill(0);
+  for (const n of [2, 4, 5, 9, 10, 11, 17, 32]) for (const idle of [0, 1, n]) {
+    // Zero hidden states and a zero recurrence matrix isolate the leaky
+    // derivative. Small actions keep the global norm below the clipping limit.
+    const batch = Array.from({ length: n }, (_, i) => ({
+      state: Array.from({ length: I }, (_, j) => Math.sin(i * 2.25 + j)),
+      reward: i % 4 - 1.125,
+      prior: zeros(H), hidden: zeros(H),
+      actionDetails: [i >= n - idle || (i % 3 === 1 && i !== n - idle - 1) ? null :
+        { mean: 0, stdDev: 1, sampledAction: (i % 7 - 2.5) * 0.05, scaleClamped: true }],
+    }));
+    const d = {
+      hiddenLayerSize: H, inputVectorSize: I, outputVectorSize: 2, experienceBuffer: batch,
+      weightsHH: Array.from({ length: H }, () => zeros(H)), weightsHO: [means.slice(), zeros(H)],
+      weightsIH: Array.from({ length: H }, () => new Float64Array(I)),
+      biasesH: zeros(H), biasesO: zeros(2), rewardBaseline: 0, learningUpdates: 0,
+    };
+    const returns = brain.calculateDiscountedRewards(batch.map(step => step.reward), config.DISCOUNT_FACTOR_GAMMA);
+    const rms = Math.sqrt(returns.reduce((s, g) => s + g * g, 0) / n);
+    const expected = Array.from({ length: H }, () => new Float64Array(I));
+    const carry = zeros(H);
+    for (let i = n - 1; i >= 0; i--) {
+      const { state, actionDetails: [action] } = batch[i];
+      const dMean = action ? returns[i] / (rms + 1e-6) * action.sampledAction : 0;
+      for (let h = 0; h < H; h++) {
+        const gradient = carry[h] + dMean * means[h];
+        for (let j = 0; j < I; j++) expected[h][j] += gradient * 0.35 * state[j];
+        carry[h] = 0.65 * gradient;
+      }
+    }
+    for (const row of expected) for (let j = 0; j < I; j++) row[j] *= config.LEARNING_RATE / n;
+    brain._trainRecurrentPolicy(d);
+    assert.deepEqual(d.weightsIH, expected, 'window ' + n + ' idle tail ' + idle);
+    assert.equal(d.learningUpdates, idle === n ? 0 : 1);
+  }
+});

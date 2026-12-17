@@ -4619,6 +4619,7 @@ export class SoftBody {
         const tempDiffVec = this._tempVec1; 
         const tempForceVec = this._tempVec2;
         const grid = this.spatialGrid, split = grid?.pointCounts;
+        const bounds = grid?.contactBounds;
         const cols = config.GRID_COLS, rows = config.GRID_ROWS, size = config.GRID_CELL_SIZE;
 
         for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
@@ -4646,6 +4647,14 @@ export class SoftBody {
                     for (let cell = row + left; cell <= row + right; cell++) {
                         const end = split ? split[cell] : grid[cell]?.length;
                         if (!end) continue;
+                        // Only strictly nearer points can replace the first
+                        // match. The old bucket follows already moved points.
+                        if (bounds) {
+                            const k = cell * 5;
+                            const dx = Math.max(0, bounds[k] - x, x - bounds[k + 1]);
+                            const dy = Math.max(0, bounds[k + 2] - y, y - bounds[k + 3]);
+                            if (dx * dx + dy * dy >= min_dist_sq) continue;
+                        }
                         const bucket = grid[cell];
                         for (let k = 0; k < end; k++) {
                             const item = bucket[k];
@@ -4698,6 +4707,14 @@ export class SoftBody {
                 for (let cell = row + left; cell <= row + right; cell++) {
                     const end = split ? split[cell] : grid[cell]?.length;
                     if (!end) continue;
+                    // These bounds include every live endpoint in the original
+                    // bucket, even if an earlier body crossed a cell boundary.
+                    if (bounds) {
+                        const k = cell * 5;
+                        const radius = Math.max(predationRadius, (p1.radius + bounds[k + 4]) * config.BODY_REPULSION_RADIUS_FACTOR);
+                        if (bounds[k] - x > radius || x - bounds[k + 1] > radius ||
+                            bounds[k + 2] - y > radius || y - bounds[k + 3] > radius) continue;
+                    }
                     const bucket = grid[cell];
                     // A body's entries are contiguous in a freshly built bucket.
                     if (split && bucket[0].bodyRef === this && bucket[end - 1].bodyRef === this) continue;

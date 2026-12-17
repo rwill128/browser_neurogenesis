@@ -507,7 +507,27 @@ function buildInstabilityRemovalEvent(state, body, telemetry, captureRemovalDeta
 // References still point at the live objects as each creature integrates.
 const gridScratch = new WeakMap();
 
-function updateSpatialGrid(state, config, constants, beforeIntegration = false) {
+// Interleaved Float64 records avoid rounding a bound inward at contact.
+function includeContactPoint(bounds, k, point) {
+  const x = point.pos.x, y = point.pos.y;
+  if (x < bounds[k]) bounds[k] = x;
+  if (x > bounds[k + 1]) bounds[k + 1] = x;
+  if (y < bounds[k + 2]) bounds[k + 2] = y;
+  if (y > bounds[k + 3]) bounds[k + 3] = y;
+  if (point.radius > bounds[k + 4]) bounds[k + 4] = point.radius;
+}
+
+// A bucket retains its original members for an entire creature pass. After
+// each body integrates, expand the old buckets to include its new positions.
+// Reading the indexed references also covers cells pruned during this update.
+function expandContactBounds(scratch, slot) {
+  const { points, starts, cells, bounds } = scratch;
+  for (let i = starts[slot], end = starts[slot + 1]; i < end; i++) {
+    includeContactPoint(bounds, cells[i], points[i].pointRef);
+  }
+}
+
+function updateSpatialGrid(state, config, constants, beforeIntegration = false, trackContacts = false) {
   const { spatialGrid, softBodyPopulation, particles } = state;
   const gridCellSize = constants.GRID_CELL_SIZE ?? config.GRID_CELL_SIZE;
   if (!spatialGrid) return;
@@ -515,23 +535,28 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false) 
   let scratch = gridScratch.get(spatialGrid);
   if (!scratch || scratch.split.length !== spatialGrid.length) {
     scratch = {
-      active: [], next: [], points: [], food: [],
+      active: [], next: [], points: [], food: [], starts: [], cells: [],
       split: new Uint32Array(spatialGrid.length), used: new Uint32Array(spatialGrid.length)
     };
     gridScratch.set(spatialGrid, scratch);
     Object.defineProperty(spatialGrid, 'pointCounts', { value: scratch.split, configurable: true });
+    Object.defineProperty(spatialGrid, 'contactBounds', { value: null, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'stationaryFoodCellSize', { value: 0, writable: true, configurable: true });
     for (let i = 0; i < spatialGrid.length; i++) {
       if (!spatialGrid[i] || spatialGrid[i].length) spatialGrid[i] = [];
     }
   }
   const { active, next, split, used, points, food } = scratch;
+  const bounds = trackContacts ? (scratch.bounds ??= new Float64Array(spatialGrid.length * 5)) : null;
+  spatialGrid.contactBounds = bounds;
   used.fill(0);
   split.fill(0);
   let nPoints = 0, nFood = 0;
   const cols = config.GRID_COLS;
 
-  for (const body of softBodyPopulation) {
+  for (let b = 0; b < softBodyPopulation.length; b++) {
+    const body = softBodyPopulation[b];
+    if (bounds) scratch.starts[b] = nPoints;
     if (body.isUnstable) continue;
     for (let i = 0; i < body.massPoints.length; i++) {
       const point = body.massPoints[i];
@@ -542,6 +567,15 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false) 
         const bucket = spatialGrid[index];
         const slot = used[index]++;
         if (!slot) next.push(index);
+        if (bounds) {
+          const k = index * 5;
+          scratch.cells[nPoints] = k;
+          if (!slot) {
+            bounds[k] = bounds[k + 1] = point.pos.x;
+            bounds[k + 2] = bounds[k + 3] = point.pos.y;
+            bounds[k + 4] = point.radius;
+          } else includeContactPoint(bounds, k, point);
+        }
         const entry = points[nPoints++] ??= { type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0 };
         entry.pointRef = point;
         entry.bodyRef = body;
@@ -584,6 +618,8 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false) 
   // Do not keep departed organisms alive through a pool's unused tail.
   points.length = nPoints;
   food.length = nFood;
+  if (bounds) scratch.starts[softBodyPopulation.length] = nPoints;
+  return bounds ? scratch : null;
 }
 
 /**
@@ -1194,7 +1230,11 @@ export function stepWorld(state, dt, options = {}) {
   stepTiming.newbornStabilizeMs += (now() - t0);
 
   t0 = now();
-  updateSpatialGrid(state, runtimeConfig, constants, true);
+  // The default reverse order uses the population's own slots. Island modes
+  // reorder animals and retain the original unpruned scan.
+  const trackContacts = (options.useContactBounds ?? state.softBodyPopulation.length >= 128) &&
+    normalizeCreatureExecutionMode(creatureExecutionMode ?? runtimeConfig.CREATURE_EXECUTION_MODE) === 'legacy_reverse';
+  const contacts = updateSpatialGrid(state, runtimeConfig, constants, true, trackContacts);
   stepTiming.spatialGridMs += (now() - t0);
 
   t0 = now();
@@ -1292,6 +1332,7 @@ export function stepWorld(state, dt, options = {}) {
 
     const tUpdate = now();
     withRandomSource(rng, () => body.updateSelf(dt, state.fluidField));
+    if (contacts) expandContactBounds(contacts, slot);
     stepTiming.creatureUpdateMs += (now() - tUpdate);
     // Only this body has integrated. Other bodies may receive forces or
     // energy during contact, but their positions change on their own turn.
@@ -1376,6 +1417,7 @@ export function stepWorld(state, dt, options = {}) {
       reproductionTelemetry.suppressedByPlacementOrOther += 1;
     }
   }
+  if (contacts) state.spatialGrid.contactBounds = null;
   const creatureLoopMs = now() - creatureLoopStart;
   stepTiming.reproductionMs += Math.max(0, creatureLoopMs - stepTiming.creatureUpdateMs);
 

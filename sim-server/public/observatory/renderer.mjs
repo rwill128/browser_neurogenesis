@@ -69,12 +69,13 @@ export function makeRenderer(canvas) {
     gl.uniform1i(uniform(name), slot);
   }
   texture(0, 'ecology', gl.LINEAR);
+  texture(2, 'chemistry', gl.LINEAR);
   texture(1, 'cells', gl.NEAREST);
   const stride = 32,
     rows = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)),
     cells = new Float32Array(stride * rows * 4);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, stride, rows, 0, gl.RGBA, gl.FLOAT, null);
-  let field;
+  let field, chemistry, lastField;
   function quad(kind, x, y, w, h, col, alpha = 1, angle = 0, a = 0, b = 0) {
     if (offset + 12 > batch.length) {
       const expanded = new Float32Array(batch.length * 2);
@@ -106,19 +107,57 @@ export function makeRenderer(canvas) {
     gl.uniform1f(time, tick / 60);
     gl.uniform1i(mode, layer);
     gl.activeTexture(gl.TEXTURE0);
-    if (!field) {
+    if (field?.length !== fluid.size ** 2 * 4) {
       field = new Uint8ClampedArray(fluid.size ** 2 * 4);
+      chemistry = new Uint8ClampedArray(field.length);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fluid.size, fluid.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.activeTexture(gl.TEXTURE0);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fluid.size, fluid.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     }
-    for (let i = 0, j = 0; i < state.lightField.length; i++) {
-      field[j++] = (state.lightField[i] * 255 * world.controls.light) / 100;
-      field[j++] = state.nutrientField[i] * 155;
-      field[j++] = fluid.densityR[i] + fluid.densityG[i] + fluid.densityB[i];
-      field[j++] = Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430;
+    // Paused camera changes never repack the entire ocean.
+    const fieldKey = [world.tick, world.paintVersion, world.controls.light, fluid.solver?.published].join(
+      '/',
+    );
+    if (lastField !== fieldKey || field.world !== world) {
+      field.world = world;
+      lastField = fieldKey;
+      for (let i = 0, j = 0; i < state.lightField.length; i++) {
+        chemistry[j] = fluid.densityR[i];
+        chemistry[j + 1] = fluid.densityG[i];
+        chemistry[j + 2] = fluid.densityB[i];
+        chemistry[j + 3] = (state.depthField?.[i] ?? 0.5) * 255;
+        field[j++] = (state.lightField[i] * 255 * world.controls.light) / 100;
+        field[j++] = state.nutrientField[i] * 155;
+        field[j++] = fluid.densityR[i] + fluid.densityG[i] + fluid.densityB[i];
+        field[j++] = Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430;
+      }
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, fluid.size, fluid.size, gl.RGBA, gl.UNSIGNED_BYTE, field);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, fluid.size, fluid.size, gl.RGBA, gl.UNSIGNED_BYTE, chemistry);
     }
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, fluid.size, fluid.size, gl.RGBA, gl.UNSIGNED_BYTE, field);
     offset = 0;
     quad(0, x, y, hw + 1, hh + 1, white);
+    for (const r of world.reefs.visible(x - hw, y - hh, x + hw, y + hh)) {
+      const pad = r.radius * 1.28;
+      quad(6, r.x, r.y, pad, pad, r.fixed ? [0.26, 0.36, 0.43] : [0.3, 0.43, 0.47], 1, 0, r.id, r.grips);
+    }
+    for (const m of world.dispersal.motes) {
+      if (Math.abs(m.x - x) > hw + 4 || Math.abs(m.y - y) > hh + 4) continue;
+      const seed = m.kind === 'seed';
+      const r = seed ? 3.2 : 1.65;
+      quad(
+        seed ? 8 : 7,
+        m.x,
+        m.y,
+        r,
+        r,
+        seed ? [0.61, 1, 0.68] : [1, 0.61, 0.85],
+        Math.min(1, m.life),
+        Math.atan2(m.vy, m.vx),
+        Number(m.landed),
+      );
+    }
     for (const p of state.particles) {
       if (Math.abs(p.pos.x - x) > hw + 4 || Math.abs(p.pos.y - y) > hh + 4) continue;
       const r = Math.max(1.3 / z, p.size * 1.28);
@@ -145,6 +184,8 @@ export function makeRenderer(canvas) {
       if (row === rows) flush();
       const tint = rgb.get(tintFor(b, layer));
       for (const p of b.massPoints) {
+        if (p.reefContact?.gripped)
+          quad(5, p.pos.x, p.pos.y, p.radius + 1.5, p.radius + 1.5, white, 0.92, 0, p.radius * 1.35);
         if (p.nodeType !== 5 && p.nodeType !== 7) continue;
         const a = (p.nodeType === 5 ? p.swimmerActuation?.angle : p.jetData?.currentAngle) || 0;
         const len = p.radius * (2.1 + 1.9 * p.currentExertionLevel);
@@ -236,6 +277,15 @@ function simpleRenderer(canvas) {
         );
       }
     ctx.globalAlpha = 1;
+    function disk(item, r, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, r, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    for (const r of world.rocks) disk(r, r.radius, r.fixed ? '#304551' : '#4b656e');
+    for (const m of world.dispersal.motes)
+      disk(m, m.kind === 'seed' ? 2.2 : 0.8, m.kind === 'seed' ? '#98ffc2' : '#ffabe4');
     ctx.fillStyle = '#ffe19a';
     for (const p of state.particles) ctx.fillRect(p.pos.x, p.pos.y, 0.7, 0.7);
     for (const b of world.population) {

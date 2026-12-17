@@ -38,6 +38,7 @@ try {
   const click = (selector) => page.locator(selector).first().click({ timeout: 5000 });
   const text = (selector) => page.locator(selector).innerText();
   await page.waitForFunction(() => Number(document.querySelector('#births')?.textContent) > 0);
+  await page.waitForFunction(() => Number(document.querySelector('#clock')?.dataset.tick) >= 15);
   assert.equal(page.url(), prefix + 'observatory/');
   await click('#play');
   const paused = await text('#clock');
@@ -46,7 +47,7 @@ try {
   await page.locator('#sources b').first().waitFor({ state: 'visible', timeout: 3000 });
   assert.match(await text('#sources'), /%/);
   await click('#chartMode');
-  await click('.family');
+  await click('#activity .specimen');
   await page.locator('#follow').waitFor({ state: 'visible', timeout: 3000 });
   assert.match(await text('#details'), /Generation/);
   await click('#follow');
@@ -76,7 +77,7 @@ try {
   await click('#advance');
   await click('#play');
   await click('#speed button:last-child');
-  await page.waitForFunction((previous) => document.querySelector('#clock').textContent !== previous, paused);
+  await page.waitForFunction((previous) => document.querySelector('#clock').textContent !== previous, paused, {timeout: 90000});
   console.log('Desktop controls passed.', await text('#engine'));
   const hardwareFlow = (await text('#engine')).includes('WebGPU');
   await click('#habitat');

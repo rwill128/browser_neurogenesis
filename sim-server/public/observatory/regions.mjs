@@ -1,0 +1,326 @@
+import { createPerlinNoise } from '../full-sim/js/engine/environmentFields.js';
+import { mulberry32 } from '../full-sim/js/engine/random.mjs';
+
+const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+const mix = (a, b, t) => a + t * (b - a);
+const smooth = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
+const traffic = () => ({ bodies: 0, pollen: 0, seeds: 0 });
+const spacing = 1060; // world units between centres, independent of fluid resolution
+
+// Best-candidate sampling avoids both a repeated rectangular layout and tiny
+// clusters of nearly coincident sites. Centres measure geography, not barriers.
+function centres(width, height, rng) {
+  const count = Math.max(1, Math.round((width * height) / spacing ** 2));
+  const sites = [];
+  for (let id = 0; id < count; id++) {
+    let best = -1,
+      x,
+      y;
+    for (let j = 0; j < 24; j++) {
+      const px = width * rng(),
+        py = height * rng();
+      let gap = (2.1 * Math.min(px, width - px, py, height - py)) ** 2;
+      for (const c of sites) gap = Math.min(gap, (px - c.x) ** 2 + (py - c.y) ** 2);
+      if (gap > best) {
+        best = gap;
+        x = px;
+        y = py;
+      }
+    }
+    const depth = (id + rng()) / count,
+      fertility = rng(),
+      shelter = rng();
+    const heading = rng() * 2 * Math.PI;
+    sites.push({
+      id,
+      x,
+      y,
+      depth,
+      fertility,
+      shelter,
+      vx: Math.cos(heading),
+      vy: Math.sin(heading),
+      turn: (rng() - 0.5) * 0.24,
+    });
+  }
+  // The order of placement must not systematically make the centre shallow.
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [sites[i].depth, sites[j].depth] = [sites[j].depth, sites[i].depth];
+  }
+  return sites;
+}
+
+// Smooth overlapping basins. Channels darken and become nutrient-poor only
+// along some sections of the saddles, leaving passages even between extremes.
+function geography(x, y, sites, noise) {
+  const wx = x + 260 * noise(0.0014 * x + 5.4, 0.0014 * y + 9.3);
+  const wy = y + 260 * noise(0.0014 * x + 83.7, 0.0014 * y + 61.3);
+  let closest = Infinity,
+    second = Infinity,
+    id = 0;
+  let total = 0,
+    depth = 0,
+    fertility = 0,
+    shelter = 0;
+  let vx = 0,
+    vy = 0,
+    turn = 0;
+  for (const s of sites) {
+    const d2 = (wx - s.x) ** 2 + (wy - s.y) ** 2;
+    if (d2 < closest) {
+      second = closest;
+      closest = d2;
+      id = s.id;
+    } else if (d2 < second) second = d2;
+    const weight = Math.max(0, 1 - d2 / (1.26 * spacing) ** 2) ** 3;
+    total += weight;
+    depth += weight * s.depth;
+    fertility += weight * s.fertility;
+    shelter += weight * s.shelter;
+    vx += weight * s.vx;
+    vy += weight * s.vy;
+    turn += weight * s.turn;
+  }
+  const saddle = 1 - smooth((Math.sqrt(second) - Math.sqrt(closest)) / 240);
+  const cut = saddle * smooth(0.51 + noise(wx / 640 + 34.6, wy / 640 + 8.7) * 2.4);
+  const local = noise(wx / 440 + 11.3, wy / 440 + 31.2);
+  const near = sites[id];
+  return {
+    id,
+    wx,
+    wy,
+    depth: clamp(0.05 + 0.8 * (total ? depth / total : near.depth) + local * 0.22 + cut * 0.36),
+    nutrients: 0.73 + 0.69 * (total ? fertility / total : near.fertility) - cut * 0.77,
+    shelter: clamp((total ? shelter / total : near.shelter) - 0.5 * cut),
+    heading: total ? Math.atan2(vy, vx) : Math.atan2(near.vy, near.vx),
+    turn: total ? turn / total : near.turn,
+    cut,
+  };
+}
+
+/**
+ * Tune the initialized maps once, before making recovery copies. On restore,
+ * pass {state, config, snapshot} with the saved maps, observations and motes.
+ * The independent geography seed reconstructs depth, labels and currents
+ * without drawing from the evolving world's RNG or retuning depleted maps.
+ */
+export function createRegions({ state, config, rng, snapshot }) {
+  const seed = snapshot?.seed ?? Math.floor(rng() * 4294967296);
+  const random = mulberry32(seed);
+  const { noise } = createPerlinNoise(random);
+  const { WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
+  const { size: n, scaleX, scaleY } = state.fluidField;
+  const sites = centres(width, height, random);
+  const areas = snapshot
+    ? structuredClone(snapshot.areas)
+    : sites.map(({ id, x, y }) => ({
+        id,
+        x,
+        y,
+        sites: 0,
+        depth: 0,
+        light: 0,
+        nutrients: 0,
+        viscosity: 0,
+        population: 0,
+        births: 0,
+        seedBirths: 0,
+        deaths: 0,
+        roots: 0,
+        effectiveRoots: 0,
+        mixes: 0,
+        energy: 0,
+        arrivals: traffic(),
+        departures: traffic(),
+      }));
+  if (
+    areas.length !== sites.length ||
+    (snapshot && (snapshot.size !== n || snapshot.width !== width || snapshot.height !== height))
+  )
+    throw new RangeError('Region snapshot does not match this ocean');
+  const labels = new Uint16Array(n * n);
+  const depth = (state.depthField = new Float32Array(n * n));
+  const { lightField, nutrientField, viscosityField } = state;
+
+  // Only the broad environmental gradients are interpolated. Preserve the
+  // original fine-scale detail and every cell of the actual simulation grid.
+  const stride = 8;
+  const row = (y) =>
+    Array.from({ length: Math.ceil(n / stride) + 1 }, (_, x) =>
+      geography(x * stride * scaleX, y * scaleY, sites, noise),
+    );
+  let top = row(0);
+  for (let y = 0; y < n; y += stride) {
+    const bottom = row(y + stride);
+    for (let x = 0; x < n; x += stride) {
+      const k = x / stride,
+        a = top[k],
+        b = top[k + 1],
+        c = bottom[k],
+        d = bottom[k + 1];
+      const same = a.id === b.id && a.id === c.id && a.id === d.id;
+      const candidates = same ? null : [sites[a.id], sites[b.id], sites[c.id], sites[d.id]];
+      const interpolate = (key, u, v) => mix(mix(a[key], b[key], u), mix(c[key], d[key], u), v);
+      for (let j = y; j < Math.min(n, y + stride); j++) {
+        const v = (j + 0.5 - y) / stride;
+        for (let i = x; i < Math.min(n, x + stride); i++) {
+          const u = (i + 0.5 - x) / stride,
+            idx = j * n + i;
+          let id = a.id;
+          if (!same) {
+            const wx = interpolate('wx', u, v),
+              wy = interpolate('wy', u, v);
+            let best = Infinity;
+            for (const s of candidates) {
+              const distance = (wx - s.x) ** 2 + (wy - s.y) ** 2;
+              if (distance < best) {
+                best = distance;
+                id = s.id;
+              }
+            }
+          }
+          labels[idx] = id;
+          const z = (depth[idx] = interpolate('depth', u, v));
+          if (snapshot) continue;
+          lightField[idx] = clamp(0.98 - 0.9 * z + 0.55 * (lightField[idx] - 0.5), 0.025, 1);
+          nutrientField[idx] = clamp(
+            interpolate('nutrients', u, v) + 0.64 * (nutrientField[idx] - 1.05),
+            config.MIN_NUTRIENT_VALUE,
+            config.MAX_NUTRIENT_VALUE,
+          );
+          viscosityField[idx] = clamp(
+            0.35 + 6.8 * interpolate('shelter', u, v) + 0.26 * viscosityField[idx],
+            config.MIN_VISCOSITY_MULTIPLIER,
+            config.MAX_VISCOSITY_MULTIPLIER,
+          );
+          const area = areas[id];
+          area.sites++;
+          area.depth += z;
+          area.light += lightField[idx];
+          area.nutrients += nutrientField[idx];
+          area.viscosity += viscosityField[idx];
+        }
+      }
+    }
+    top = bottom;
+  }
+  if (!snapshot) {
+    for (const a of areas) {
+      for (const key of ['depth', 'light', 'nutrients', 'viscosity']) a[key] /= a.sites;
+      const terrain =
+        a.depth > 0.65
+          ? 'Deep basin'
+          : a.depth < 0.37
+            ? 'Sunlit shelf'
+            : a.viscosity > 5
+              ? 'Sheltered bay'
+              : 'Open channel';
+      a.name = terrain + ' ' + (a.id + 1);
+    }
+  }
+
+  function regionAt(x, y) {
+    const gx = clamp(Math.floor(x / scaleX), 0, n - 1);
+    const gy = clamp(Math.floor(y / scaleY), 0, n - 1);
+    return areas[labels[gy * n + gx]];
+  }
+
+  const currents = [];
+  const count = Math.round((6 * width * height) / (600 * 440));
+  for (let i = 0; i < count; i++) {
+    const gx = 1 + Math.floor(random() * (n - 2)),
+      gy = 1 + Math.floor(random() * (n - 2));
+    const x = (gx + 0.5) * scaleX,
+      y = (gy + 0.5) * scaleY;
+    const patch = geography(x, y, sites, noise);
+    currents.push({
+      gx,
+      gy,
+      strength: 0.21 + 1.45 * (1 - patch.shelter) + 0.68 * patch.cut,
+      phase: patch.heading + 2.8 * noise(x / 430 + 8, y / 430 + 9),
+      rate: patch.turn + 0.042 * noise(x / 530 + 14.5, y / 530 + 5.7),
+    });
+  }
+
+  // Membership travels with the object and therefore survives serialization.
+  // A crossing is one observed transition. Returning across the same boundary
+  // counts again. A new birth or a newly emitted grain is never an immigrant.
+  function move(record, area, kind) {
+    const previous = areas[record.regionId];
+    if (previous === area) return;
+    if (previous) {
+      previous.departures[kind]++;
+      area.arrivals[kind]++;
+      if (kind === 'bodies') previous.population--;
+    }
+    if (kind === 'bodies') area.population++;
+    record.regionId = area.id;
+  }
+
+  function track(body) {
+    const p = body.massPoints.length ? body.getAveragePosition() : body.observation.lastPosition;
+    if (p) move(body.observation, regionAt(p.x, p.y), 'bodies');
+  }
+
+  function register(body) {
+    if (body.observation.regionId != null) return;
+    track(body);
+    const area = areas[body.observation.regionId];
+    if (body.parentBodyId != null) {
+      area.births++;
+      if (body.pollenParentId != null) area.seedBirths++;
+    }
+  }
+
+  function remove(body) {
+    track(body);
+    const area = areas[body.observation.regionId];
+    area.deaths++;
+    area.population--;
+  }
+
+  function trackMote(mote) {
+    move(mote, regionAt(mote.x, mote.y), mote.kind === 'seed' ? 'seeds' : 'pollen');
+  }
+
+  function trackMotes(motes) {
+    for (const m of motes) trackMote(m);
+  }
+
+  function sample(population) {
+    const roots = areas.map(() => new Map()),
+      mixes = areas.map(() => new Set());
+    for (const a of areas) a.population = a.energy = 0;
+    for (const b of population) {
+      const id = b.observation.regionId,
+        area = areas[id];
+      area.population++;
+      area.energy += b.creatureEnergy;
+      const line = b.lineageRootId;
+      roots[id].set(line, (roots[id].get(line) ?? 0) + 1);
+      mixes[id].add(b.observation.cellMix);
+    }
+    for (const a of areas) {
+      a.roots = roots[a.id].size;
+      a.mixes = mixes[a.id].size;
+      let squares = 0;
+      for (const count of roots[a.id].values()) squares += count * count;
+      a.effectiveRoots = squares ? a.population ** 2 / squares : 0;
+    }
+    return areas;
+  }
+
+  return {
+    areas,
+    currents,
+    regionAt,
+    register,
+    track,
+    remove,
+    trackMote,
+    trackMotes,
+    sample,
+    snapshot: () => ({ seed, size: n, width, height, areas: structuredClone(areas) }),
+  };
+}

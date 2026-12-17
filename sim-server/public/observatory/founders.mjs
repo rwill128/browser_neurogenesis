@@ -1,48 +1,90 @@
-import { NodeType as N, MovementType as M, EyeTargetType as Eye } from '../full-sim/js/classes/constants.js';
+import {
+  NodeType as N,
+  MovementType as M,
+  EyeTargetType as Eye,
+  RLRewardStrategy,
+} from '../full-sim/js/classes/constants.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 
-/**
- * Start with a range of viable body plans. Only founders are assembled here.
- * All descendants are made by SoftBody.reproduce from their parent's genotype.
- * The layouts are real spring meshes, also used for sight, feeding and thrust.
- */
+// Seed the population with connected, load-bearing triangles. An open edge can
+// sprout another triangle on either side of the axis. Persistence, spread and
+// taper control the geometry independently of diet, sensing and actuation.
+function scaffold(count, random) {
+  const points = [
+    [0, 0],
+    [1, 0],
+  ];
+  const edges = [[0, 1]];
+  const front = [
+    [0, 1],
+    [1, 0],
+  ];
+  const persistence = random();
+  const taper = 0.65 + random() * 0.62;
+  const spread = 0.63 + random() * 0.61;
+  while (points.length < count && front.length) {
+    const slot = random() < persistence ? front.length - 1 : Math.floor(random() * front.length);
+    const [a, b] = front.splice(slot, 1)[0];
+    const [x, y] = points[a],
+      [u, v] = points[b];
+    const dx = u - x,
+      dy = v - y,
+      d = Math.hypot(dx, dy);
+    const h = spread * (0.78 + 0.42 * random()) * (1 + ((taper - 1) * points.length) / count);
+    const along = 0.18 + 0.64 * random();
+    const p = x + dx * along - (dy * h) / d,
+      q = y + dy * along + (dx * h) / d;
+    if (points.some(([px, py]) => (p - px) ** 2 + (q - py) ** 2 < 0.54 ** 2)) continue;
+    const i = points.push([p, q]) - 1;
+    edges.push([a, i], [i, b]);
+    const left = [a, i],
+      right = [i, b];
+    if (random() < 0.5) front.push(left, right);
+    else front.push(right, left);
+  }
+  return { points, edges };
+}
+
 export class Founder extends SoftBody {
   createShape(x, y) {
     const rand = Math.random;
-    const angle = rand() * Math.PI * 2;
-    const size = 4.5 + rand() * 3.5;
-    const variant = this.id % 5;
-    const hunter = this.id % 7 === 1;
-    const grazer = !hunter && this.id % 3 === 0;
-    const food = hunter ? N.PREDATOR : grazer ? N.EATER : N.PHOTOSYNTHETIC;
-    const eye = hunter ? Eye.FOREIGN_BODY_POINT : Eye.PARTICLE;
-    const count = 4 + Math.floor(rand() * 5);
-    const points = this.blueprintPoints;
-    const links = this.blueprintSprings;
-    const add = (u, v, nodeType, radius = 1) => {
-      points.push({
-        relX: (u * Math.cos(angle) - v * Math.sin(angle)) * size,
-        relY: (u * Math.sin(angle) + v * Math.cos(angle)) * size,
+    const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+    this.rewardStrategy = RLRewardStrategy.ENERGY_CHANGE;
+    const angle = rand() * 2 * Math.PI,
+      size = 4.7 + rand() * 2.8;
+    const count = 7 + Math.floor(rand() * 6);
+    const { points, edges } = scaffold(count, rand);
+    const cx = points.reduce((s, p) => s + p[0], 0) / points.length,
+      cy = points.reduce((s, p) => s + p[1], 0) / points.length;
+    // Independent distributions. Each founder can sense and spend energy
+    // on at least one actuator. No prescribed sensory-to-motor wiring.
+    const uptake = [N.PHOTOSYNTHETIC, N.PHOTOSYNTHETIC, N.EATER, N.PREDATOR];
+    const primary = pick(uptake);
+    const roles = [N.NEURON, N.EYE, pick([N.SWIMMER, N.JET]), primary, rand() < 0.7 ? primary : pick(uptake)];
+    const organs = [N.SWIMMER, N.EMITTER, N.EMITTER, N.REPULSOR, N.ATTRACTOR, N.JET, N.EYE, ...uptake];
+    while (roles.length < points.length) roles.push(rand() < 0.24 ? primary : pick(organs));
+    const pigment = [0, 1, 2].map(() => Math.floor(28 + rand() * 227));
+    for (const [u, v] of points) {
+      const nodeType = roles.splice(Math.floor(rand() * roles.length), 1)[0];
+      this.blueprintPoints.push({
+        relX: ((u - cx) * Math.cos(angle) - (v - cy) * Math.sin(angle)) * size,
+        relY: ((u - cx) * Math.sin(angle) + (v - cy) * Math.cos(angle)) * size,
         nodeType,
-        radius: radius * size * (0.27 + rand() * 0.08),
-        mass: 0.4 + rand() * 0.25,
+        radius: size * (0.205 + rand() * 0.117),
+        mass: 0.38 + rand() * 0.32,
         movementType: nodeType === N.SWIMMER ? M.NEUTRAL : M.FLOATING,
-        dyeColor: [
-          [55, 210, 170],
-          [92, 124, 250],
-          [238, 93, 102],
-        ][this.id % 3],
-        canBeGrabber: false,
-        neuronDataBlueprint: nodeType === N.NEURON ? { hiddenLayerSize: 8 } : null,
+        dyeColor: [...pigment],
+        canBeGrabber: rand() < 0.16,
+        neuronDataBlueprint: nodeType === N.NEURON ? { hiddenLayerSize: 7 + Math.floor(rand() * 10) } : null,
         activationIntervalGene: 1 + Math.floor(rand() * 4),
         predatorRadiusGene: 4 + 3 * rand(),
-        eyeTargetType: eye,
+        eyeTargetType: rand() < 0.5 ? Eye.PARTICLE : Eye.FOREIGN_BODY_POINT,
       });
-    };
-    const join = (a, b) => {
-      const p = points[a],
-        q = points[b];
-      links.push({
+    }
+    for (const [a, b] of edges) {
+      const p = this.blueprintPoints[a],
+        q = this.blueprintPoints[b];
+      this.blueprintSprings.push({
         p1Index: a,
         p2Index: b,
         restLength: Math.hypot(p.relX - q.relX, p.relY - q.relY),
@@ -51,58 +93,6 @@ export class Founder extends SoftBody {
         damping: 24,
         activationIntervalGene: 1,
       });
-    };
-    const accessory = () =>
-      [N.SWIMMER, N.EMITTER, N.REPULSOR, N.ATTRACTOR, N.JET, N.EATER][Math.floor(rand() * 6)];
-    // Radial rosettes, crescent fans and long zigzag ribbons share an edge-connected skeleton.
-    if (variant < 3) {
-      const fan = variant === 2;
-      add(0, 0, this.id % 6 === 2 ? N.NEURON : food, 1.35);
-      for (let i = 0; i < count; i++) {
-        const a = fan ? (i / (count - 1) - 0.5) * 3.8 : (i * 2 * Math.PI) / count;
-        const r = variant === 1 && i % 2 === 0 ? 1.52 : 1.02;
-        const role =
-          i === 0
-            ? N.SWIMMER
-            : i === 1
-              ? food
-              : i === 2 && (hunter || grazer)
-                ? N.EYE
-                : i % 3 === 0
-                  ? food
-                  : accessory();
-        add(r * Math.cos(a), r * Math.sin(a) * (fan ? 1.4 : 1), role, 0.9);
-        join(0, i + 1);
-        if (i) join(i, i + 1);
-      }
-      if (!fan) join(count, 1);
-    } else {
-      for (let i = 0; i < count; i++) {
-        const u = i * (variant === 3 ? 0.72 : 0.53);
-        const v = ((i % 2) - 0.5) * 0.93 + (variant === 4 ? Math.sin(u * 1.5) * 0.6 : 0);
-        add(
-          u,
-          v,
-          i === 0
-            ? N.SWIMMER
-            : i === count - 1
-              ? food
-              : i === count - 2
-                ? N.EYE
-                : i === 1
-                  ? food
-                  : accessory(),
-          i === 0 ? 0.8 : 1.04,
-        );
-        if (i) join(i, i - 1);
-        if (i > 1) join(i, i - 2);
-      }
-    }
-    const cx = points.reduce((s, p) => s + p.relX, 0) / points.length;
-    const cy = points.reduce((s, p) => s + p.relY, 0) / points.length;
-    for (const p of points) {
-      p.relX -= cx;
-      p.relY -= cy;
     }
     this.offspringSpawnRadius = 27 + rand() * 25;
     this.numOffspring = rand() < 0.8 ? 1 : 2;

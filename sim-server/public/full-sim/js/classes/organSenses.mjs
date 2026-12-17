@@ -1,0 +1,110 @@
+import config from '../config.js';
+
+// Stable slot order for inherited neural input columns and the inspector.
+export const ORGAN_LABELS = [
+  'Local R', 'Local G', 'Local B', 'Target R', 'Target G', 'Target B',
+  'Contact', 'Forward flow', 'Lateral flow', 'Contact pressure', 'Local light',
+  'Eye forward', 'Eye lateral', 'Transmittance', 'Energy change', 'Eye proximity',
+];
+export const ORGAN_INPUTS = ORGAN_LABELS.length;
+const clamp01 = value => Math.min(1, Math.max(0, value));
+const EXTINCTION = 0.135; // inverse world units in fully saturated dye
+const DETECTION_THRESHOLD = 0.03;
+
+/** Shared sensory and motor frame. Skip central nodes whose radial vector
+ * is too short to define a stable heading. */
+export function bodyHeading(body) {
+  const center = body.getAveragePosition();
+  for (const p of body.massPoints) {
+    const dx = p.pos.x - center.x, dy = p.pos.y - center.y;
+    if (dx * dx + dy * dy > Math.max(1e-8, (p.radius || 0) ** 2 * 0.25)) {
+      return Math.atan2(dy, dx);
+    }
+  }
+  return 0;
+}
+
+function fieldCell(fluid, pos) {
+  if (!fluid?.IX || !(fluid.scaleX > 0 && fluid.scaleY > 0)) return -1;
+  return fluid.IX(Math.floor(pos.x / fluid.scaleX), Math.floor(pos.y / fluid.scaleY));
+}
+
+/** Fraction of light reaching an eye along a finite world-space segment.
+ * Rocks are opaque. Dye is piecewise constant on fluid cells, so traverse
+ * the grid boundaries and integrate each crossed length, including the
+ * partial cells at both endpoints. No fixed sampling stride or ray buffer. */
+export function rayTransmittance(fluid, from, to, rocks = fluid?.reefs?.rocks) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const lengthSq = dx * dx + dy * dy;
+  if (!Number.isFinite(lengthSq)) return 0;
+  if (rocks) for (const rock of rocks) {
+    const x = rock.x - from.x, y = rock.y - from.y;
+    const t = lengthSq ? clamp01((x * dx + y * dy) / lengthSq) : 0;
+    if ((x - t * dx) ** 2 + (y - t * dy) ** 2 <= rock.radius ** 2) return 0;
+  }
+  if (!lengthSq || !fluid?.IX || !fluid.densityR) return 1;
+  const { scaleX: sx, scaleY: sy, densityR, densityG, densityB } = fluid;
+  if (!(sx > 0 && sy > 0)) return 1;
+  let col = Math.floor(from.x / sx), row = Math.floor(from.y / sy);
+  const stepX = Math.sign(dx), stepY = Math.sign(dy);
+  const dtX = dx ? sx / Math.abs(dx) : Infinity;
+  const dtY = dy ? sy / Math.abs(dy) : Infinity;
+  let nextX = dx ? ((col + (dx > 0 ? 1 : 0)) * sx - from.x) / dx : Infinity;
+  let nextY = dy ? ((row + (dy > 0 ? 1 : 0)) * sy - from.y) / dy : Infinity;
+  let t = 0, absorption = 0;
+  while (t < 1) {
+    const end = Math.min(1, nextX, nextY);
+    const k = fluid.IX(col, row);
+    const pigment = Math.max(0, densityR[k] || 0, densityG[k] || 0, densityB[k] || 0);
+    absorption += pigment * (end - t);
+    if (nextX <= end) { col += stepX; nextX += dtX; }
+    if (nextY <= end) { row += stepY; nextY += dtY; }
+    t = end;
+  }
+  return Math.exp(-EXTINCTION * Math.sqrt(lengthSq) * absorption / 255);
+}
+
+/** Only replace the previous visible candidate if this closer one is visible. */
+export function sightCandidate(eye, target, fluid, rocks) {
+  const transmission = rayTransmittance(fluid, eye.pos, target.pos, rocks);
+  if (transmission < DETECTION_THRESHOLD) return false;
+  eye.eyeTransmission = transmission;
+  eye.eyeDyeIndex = fieldCell(fluid, target.pos);
+  return true;
+}
+
+/** Sample the mixed dye at this point and at its visible target. The field
+ * has no emitter identity. Contact and pressure come from the last completed
+ * reef collision solve, energy change from the last completed action. */
+export function sampleOrganSenses(body, point, fluid, lightField, out = [], offset = 0, heading = bodyHeading(body)) {
+  const local = fieldCell(fluid, point.pos);
+  const transmission = point.seesTarget ? point.eyeTransmission ?? 0 : 0;
+  const target = point.eyeDyeIndex ?? -1;
+  const cos = Math.cos(heading), sin = Math.sin(heading);
+  // Convert the two grid velocity components to world units before rotation.
+  const sx = fluid?.scaleX || 1, sy = fluid?.scaleY || 1;
+  const vx = (fluid?.Vx?.[local] || 0) * sx;
+  const vy = (fluid?.Vy?.[local] || 0) * sy;
+  const scale = (sx + sy) * 0.5;
+  const bearing = (point.nearestTargetDirection || 0) - heading;
+  const energy = body.creatureEnergy ?? 0;
+  const previous = body.brain?.brainNode?.neuronData?.previousEnergyForReward ?? energy;
+
+  out[offset] = (fluid?.densityR?.[local] || 0) / 255;
+  out[offset + 1] = (fluid?.densityG?.[local] || 0) / 255;
+  out[offset + 2] = (fluid?.densityB?.[local] || 0) / 255;
+  out[offset + 3] = (fluid?.densityR?.[target] || 0) * transmission / 255;
+  out[offset + 4] = (fluid?.densityG?.[target] || 0) * transmission / 255;
+  out[offset + 5] = (fluid?.densityB?.[target] || 0) * transmission / 255;
+  out[offset + 6] = point.reefContact ? 1 : 0;
+  out[offset + 7] = Math.tanh((vx * cos + vy * sin) / scale);
+  out[offset + 8] = Math.tanh((vy * cos - vx * sin) / scale);
+  out[offset + 9] = point.reefContact?.pressure ?? 0;
+  out[offset + 10] = clamp01((lightField?.[local] || 0) * (config.globalLightMultiplier ?? 1));
+  out[offset + 11] = transmission * Math.cos(bearing);
+  out[offset + 12] = transmission * Math.sin(bearing);
+  out[offset + 13] = transmission;
+  out[offset + 14] = Math.tanh((energy - previous) / Math.max(1, (body.currentMaxEnergy || 0) * 0.01));
+  out[offset + 15] = transmission * (1 - (point.nearestTargetMagnitude || 0));
+  return out;
+}

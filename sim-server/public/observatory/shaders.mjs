@@ -34,6 +34,7 @@ flat in vec4 props;
 flat in vec2 bounds;
 out vec4 frag;
 uniform sampler2D ecology;
+uniform sampler2D chemistry;
 uniform sampler2D cells;
 uniform vec4 camera;
 uniform vec2 tank;
@@ -58,13 +59,18 @@ float grain(vec2 p, float radius) {
 vec3 water() {
   vec2 uv = pos/tank;
   vec4 field = texture(ecology, uv);
+  vec4 chemicals=texture(chemistry,uv);
   vec2 p=pos*.013;
   float n=noise(p + field.a*.46);
   float fog=.55*n+.30*noise(p*2.4+n)+.15*noise(p*5.2-n);
   vec3 col=vec3(.013,.031,.071)+vec3(.012,.076,.115)*fog;
   col+=vec3(.001,.067,.070)*field.r*field.g;
   col+=vec3(.037,.019,.081)*smoothstep(.3,.78,1.-field.r);
-  col+=vec3(.043,.27,.33)*field.b + vec3(.02,.062,.095)*field.a;
+  col+=vec3(.02,.062,.095)*field.a;
+  col += mix(vec3(.01,.128,.102),vec3(.008,.004,.043),chemicals.a);
+  col = mix(col,chemicals.rgb,clamp(field.b*.79,0.,.79));
+  if(layer==5) col = vec3(.025,.035,.072)+chemicals.rgb*.92;
+  if(layer==6) col = mix(vec3(.031,.27,.27),vec3(.028,.027,.11),chemicals.a);
   col+=vec3(.34,.63,.68)*(grain(pos*.073+time*.013,.065)*.42+grain(pos*.207,.115)*.21);
   col+=vec3(.22,.44,.55)*grain(pos*.041+sin(time*.145)*.065,.080)*.27;
   if(layer==1) col = mix(vec3(.032,.034,.11),vec3(.50,.36,.103),field.r);
@@ -137,7 +143,23 @@ void main() {
   if(kind==0){ frag=vec4(water(),1.); return; }
   if(kind==4){ frag=membrane(aa); return; }
   float d=length(local);
-  if(kind==1){
+  if(kind==6){
+    vec2 st=local/(bounds.x/1.28);
+    float f=length(st), rim=band(f-.97,.012,aa/bounds.x);
+    vec2 p=st*3.4+props.z*1.413;
+    float rock=.49*noise(p)+.31*noise(p*2.4)+.2*noise(p*5.8);
+    float relief=sqrt(max(0.,1.-f*f))*.36-(st.x+st.y)*.13;
+    float seam=band(fract(rock*3.5+f*.64)-.42,.018,.065);
+    vec3 basalt=color.rgb*(.25+.59*rock+relief-seam*.23);
+    basalt+=rim*(.09+min(1.,props.w)*.32)*vec3(.54,.94,.9);
+    float solid=1.-smoothstep(.98,1.+aa/bounds.x,f);
+    frag=vec4(mix(vec3(.006,.016,.034),basalt,solid),max(solid,.5*(1.-smoothstep(1.,1.27,f))));
+  } else if(kind==7 || kind==8){
+    float r=length(local/vec2(bounds.x,bounds.y*(kind==7?.93:.69)));
+    float shell=band(r-.64,.07,aa/bounds.x);
+    float core=1.-smoothstep(.17,.45,r);
+    frag=vec4(color.rgb+core*.24,color.a*max(core,shell*(.64+.34*props.z)));
+  } else if(kind==1){
     float q=d/bounds.x;
     frag=vec4(color.rgb + .2*(1.-smoothstep(.0,.23,q)), color.a*(.84*band(q,.12,.17)+.32*exp(-3.5*q)));
   } else if(kind==2) {

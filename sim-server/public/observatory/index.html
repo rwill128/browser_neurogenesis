@@ -60,7 +60,7 @@
         <div id="hover" hidden></div>
         <div id="readout">
           <span class="lamp"></span><span id="clock">00:00</span><span class="slash"></span
-          ><span id="seedLabel"></span>
+          ><span id="seedLabel"></span><span class="slash"></span><span id="regionHere"></span>
         </div>
         <button id="viewMode" class="float" aria-label="View layers">
           <i data-icon="layers"></i><span>Natural</span><i data-icon="down"></i>
@@ -158,10 +158,18 @@
             </section>
             <section class="block">
               <div class="sectionhead">
-                <h2>Founder families</h2>
+                <h2>Evolutionary branches</h2>
                 <small id="diversity"></small>
               </div>
-              <div id="families"></div>
+              <div id="branches"></div>
+            </section>
+            <section class="block">
+              <div class="sectionhead"><h2>Regions</h2><small id="regionCount"></small></div>
+              <div id="regional"></div>
+            </section>
+            <section class="block">
+              <div class="sectionhead"><h2>Life in the water</h2><small id="learners"></small></div>
+              <div id="activity"></div>
             </section>
             <section class="block">
               <div class="sectionhead">
@@ -231,21 +239,21 @@
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <h2>Field guide</h2>
       <p>
-        Each glowing cluster is one organism. Its cells work together to gather energy, move and reproduce. A
+        Each connected body is one organism. Its cells work together to gather energy, move and reproduce. A
         new ring marks a birth. A bright flash means a meal.
       </p>
       <div id="key"></div>
       <h3>Try an experiment</h3>
       <p>
-        Select a lineage and follow an individual. Switch to the light layer, then paint shade across a
+        Follow an individual and watch its descendants. Switch to the light layer, then paint shade across a
         colony. Compare its offspring with nearby grazers. Click Population to see what fraction of recent
         energy came from sunlight, food or predation.
       </p>
       <p>
-        Descendants inherit a body plan that can change cell roles, add a cell or lose a tip. Lineages track a
-        single founding ancestor. Related colors can recur across lineages. No new founders appear after
-        startup. Cell mixes count different combinations of inherited cell roles. Even a single family can
-        have many mixes.
+        Every animal starts with a body plan. Its offspring may inherit altered tissues, neural wiring
+        and developmental timing. Watch for differences that persist through several reproducing generations
+        alongside relatives of the earlier form. A single mutation tells us little about a possible split.
+        Pollen can connect distant branches and a dormant seed can outlive both parents.
       </p>
       <h3>Navigation</h3>
       <p>

@@ -1,4 +1,4 @@
-import { WIDTH as UNIT_WIDTH, HEIGHT as UNIT_HEIGHT, family } from './world.mjs';
+import { WIDTH as UNIT_WIDTH, HEIGHT as UNIT_HEIGHT } from './world.mjs';
 
 /** Shared CSS-pixel transform for WebGL, hit testing, panning and pinch zoom. */
 export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) {
@@ -116,7 +116,7 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
       hover.hidden = !body;
       canvas.style.cursor = body ? 'pointer' : actions.tool() === 'inspect' ? 'grab' : 'crosshair';
       if (body) {
-        hover.textContent = family(body.lineageRootId) + ' #' + body.id;
+        hover.textContent = 'Organism #' + body.id;
         hover.style.left = Math.max(4, Math.min(view.w - 165, p.x + 16)) + 'px';
         hover.style.top = Math.max(4, p.y - 32) + 'px';
       }
@@ -174,5 +174,10 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
   document.querySelector('#minus').onclick = () => zoom(1 / 1.3);
   document.querySelector('#fit').onclick = () => reset(true);
   scale.onclick = () => reset();
-  return { view, screenPos, reset, focus };
+  function visit(x,y) {
+    actions.unfollow();
+    Object.assign(view,{x,y,z:Math.max(fit,base*0.64)});
+    clamp();
+  }
+  return { view, screenPos, reset, focus, visit };
 }

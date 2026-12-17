@@ -12,6 +12,10 @@ import {
 import { stepWorld } from '../full-sim/js/engine/stepWorld.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { createFlow } from './flow.mjs';
+import { createDescent } from './descent.mjs';
+import { createRegions } from './regions.mjs';
+import { createReefs } from './reefs.mjs';
+import { createDispersal } from './dispersal.mjs';
 import { Founder } from './founders.mjs';
 
 export const WIDTH = 600,
@@ -80,7 +84,17 @@ const profile = {
   BODY_REPULSION_STRENGTH: 105,
   INTRA_BODY_REPULSION_SKIP_CONNECTED: false,
   INTRA_BODY_REPULSION_RADIUS_FACTOR: 0.95,
-  FORAGING_REFLEX_ENABLED: true,
+  FORAGING_REFLEX_ENABLED: false,
+  TRANSMIT_LEARNING: true,
+  RECURRENT_LEARNING: true,
+  SENSORY_CONTROL: true,
+  NUMERIC_POLICY_INPUTS: true,
+  RLRewardStrategy_MUTATION_CHANCE: 0,
+  LEARNING_RATE: 0.01,
+  GRABBING_NODE_ENERGY_COST: 0.75,
+  EYE_NODE_ENERGY_COST: 0.35,
+  ATTRACTOR_NODE_ENERGY_COST: 1.2,
+  REPULSOR_NODE_ENERGY_COST: 1.2,
   VARY_ANATOMY: true,
   EYE_DETECTION_RADIUS: 52,
   EATING_RADIUS_MULTIPLIER_BASE: 1.4,
@@ -89,9 +103,9 @@ const profile = {
   PREDATOR_SELF_DAMAGE_MAX_BONUS: 0.007,
   ENERGY_SAPPED_PER_PREDATION_BASE: 1.0,
   ENERGY_SAPPED_PER_PREDATION_MAX_BONUS: 1.7,
-  ENERGY_PER_PARTICLE: 21,
-  PHOTOSYNTHESIS_EFFICIENCY: 49,
-  BASE_NODE_EXISTENCE_COST: 1.75,
+  ENERGY_PER_PARTICLE: 62,
+  PHOTOSYNTHESIS_EFFICIENCY: 88,
+  BASE_NODE_EXISTENCE_COST: 1.05,
   SWIMMER_NODE_ENERGY_COST: 3,
   PREDATOR_NODE_ENERGY_COST: 1.8,
   EATER_NODE_ENERGY_COST: 0.85,
@@ -164,8 +178,8 @@ const names = [
   'Clover',
 ];
 const epithets = ['minor', 'aurea', 'borealis', 'nova', 'luna'];
-// Stable, distinct labels over large populations. A label is a pedigree lookup.
-export function family(id) {
+// Only established divergences receive a display name, keyed by the earliest shifted individual.
+export function branchName(id) {
   const page = Math.floor(id / (names.length * epithets.length));
   return (
     names[id % names.length] +
@@ -229,6 +243,7 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
   const state = createWorldState({ fluidField: fluid });
   initializeSpatialGrid(state, config);
   initializeEnvironmentMaps(state, { config, rng });
+  const regions = createRegions({ state, config, rng });
   const baseNutrients = state.nutrientField.slice();
   const baseLight = state.lightField.slice();
   fluid.setViscosityField(state.viscosityField);
@@ -240,12 +255,21 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
     mutationStats: state.mutationStats,
   });
   const population = state.softBodyPopulation;
+  const descent = createDescent();
+  const reefs = createReefs({ state, config, rng });
+  fluid.reefs = reefs;
+  const dispersal = createDispersal({ state, config, rng, regions });
   const history = [],
     events = [],
     ripples = [],
     living = new Map();
   const world = {
     ...size,
+    descent,
+    reefs,
+    rocks: reefs.rocks,
+    dispersal,
+    regions,
     state,
     fluid,
     seed,
@@ -267,6 +291,7 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
     dispose: () => fluid.dispose(),
   };
   const opts = {
+    dispersal,
     config,
     rng,
     ParticleClass: Particle,
@@ -280,7 +305,8 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
   };
 
   function register(b) {
-    const parent = living.get(b.parentBodyId);
+    const parent = living.get(b.parentBodyId) ?? b.seedParents?.[0];
+    const donor = living.get(b.pollenParentId) ?? b.seedParents?.[1];
     const traits = parent ? compareTraits(parent, b) : null;
     b.observation = {
       tick: world.tick,
@@ -291,6 +317,8 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
       prey: 0,
       change: traits?.description ?? 'Founder',
       parent: b.parentBodyId,
+      donor: b.pollenParentId ?? null,
+      donorRoot: b.pollenRootId ?? null,
       // Keep a short, immutable family record without retaining any dead bodies.
       ancestors: parent
         ? [
@@ -304,9 +332,12 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
           ]
         : [],
     };
+    b.observation.descent = descent.birth(b, world.tick);
+    regions.register(b);
     living.set(b.id, b);
     if (!parent) return;
-    parent.observation.offspring++;
+    if (living.has(parent.id)) parent.observation.offspring++;
+    if (donor && living.has(donor.id)) donor.observation.offspring++;
     world.maxGeneration = Math.max(world.maxGeneration, b.generation);
     if (traits.anatomyChanged) world.changed++;
     events.unshift({
@@ -333,6 +364,8 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
 
   let previousIntake = [0, 0, 0];
   function sample() {
+    regions.sample(population);
+    if (world.tick % 120 === 0) world.divergence = descent.sample(population, world.tick);
     const roots = new Set(population.map((b) => b.lineageRootId));
     // Removed bodies transfer their lifetime counters to the world. Differences
     // of these totals capture meals even when a predator dies between samples.
@@ -387,23 +420,15 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
     world.tick++;
     const t = world.tick * DT;
     config.globalLightMultiplier = controls.light / 100;
-    // Competition for dissolved nutrients intensifies in crowded water.
-    // Keep the safety ceiling separate from this smooth cost of density.
-    config.globalNutrientMultiplier = 1 / (1 + 0.0006 * Math.max(0, population.length / area - 88) ** 2);
+    // Resource competition stays local. A crowded coast must not starve
+    // communities thousands of units away.
+    config.globalNutrientMultiplier = 1;
     config.GLOBAL_MUTATION_RATE_MODIFIER = controls.mutation / 100;
     config.PARTICLES_PER_SECOND = (42 * area * controls.food) / 100;
-    // Keep current sources per unit area constant. No internal grid boundaries.
-    for (let k = 0; k < 6 * area; k++) {
-      const j = k % 6,
-        patch = Math.floor(k / 6);
-      const a = k * 2.4 + t * 0.17;
-      const f = controls.current * 0.002;
-      fluid.addVelocity(
-        Math.floor(((patch % scale) + 0.2 + (j % 3) * 0.3) * 96),
-        Math.floor((Math.floor(patch / scale) + (j < 3 ? 0.29 : 0.71)) * 96),
-        f * Math.cos(a),
-        f * Math.sin(a),
-      );
+    for (const { gx, gy, phase, rate, strength } of regions.currents) {
+      const a = phase + rate * t,
+        f = strength * controls.current * 0.002;
+      fluid.addVelocity(gx, gy, f * Math.cos(a), f * Math.sin(a));
     }
     if (world.tick % 12 === 0) {
       for (let i = 0; i < baseLight.length; i++) {
@@ -427,7 +452,7 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
             const index = fluid.IX(cx + x, cy + y);
             state.nutrientField[index] = Math.max(
               0.12,
-              state.nutrientField[index] - 0.0045 * b.massPoints.length * weight,
+              state.nutrientField[index] - 0.0015 * b.massPoints.length * weight,
             );
           }
       }
@@ -436,11 +461,13 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
       if (b.absoluteAgeTicks >= config.NODE_MAX_AGE_TICKS_MIN - 1) {
         b.observation.lastPosition = b.getAveragePosition();
       }
-    const result = stepWorld(state, DT, opts);
+    const result = withRandomSource(rng, () => stepWorld(state, DT, opts));
+    reefs.step(DT);
     world.births += result.spawnTelemetry.reproductionBirths;
     world.deaths += result.removedCount;
     for (const b of population) {
       if (!b.observation) register(b);
+      else regions.track(b);
       const obs = b.observation;
       if (b.energyGainedFromEating > obs.eaten || b.energyGainedFromPredation > obs.prey) {
         obs.lastMeal = world.tick;
@@ -456,6 +483,8 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
         feed(x, y, Math.min(5, b.blueprintPoints.length), 6);
         ripples.push({ x, y, color: pigment(b.lineageRootId), tick: world.tick, birth: false });
       }
+      descent.death(bodyId);
+      regions.remove(b);
       living.delete(bodyId);
     }
     while (ripples.length && world.tick - ripples[0].tick > 48) ripples.shift();

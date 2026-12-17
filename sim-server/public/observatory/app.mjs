@@ -1,4 +1,4 @@
-import { createBasin, habitats, family, DT, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
+import { createBasin, habitats, DT, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
 import { makeRenderer } from './renderer.mjs';
 import { createCamera } from './camera.mjs';
 import { installIcons, icon } from './icons.mjs';
@@ -100,7 +100,7 @@ function showSelection() {
   const ring = $('focus');
   ring.hidden = false;
   Object.assign(ring.style, { left: x + 'px', top: y + 'px', width: r * 2 + 'px', height: r * 2 + 'px' });
-  ring.firstElementChild.textContent = family(selected.lineageRootId) + ' #' + selected.id;
+  ring.firstElementChild.textContent = 'Organism #' + selected.id;
 }
 
 // Delegate actions so live charts can refresh without per-row listeners.
@@ -113,12 +113,22 @@ document.querySelector('aside').addEventListener('click', (e) => {
     if (following && narrow.matches) togglePanel(false);
     dirty = true;
   }
+  if (b.dataset.region != null) {
+    const r = world.regions.areas[Number(b.dataset.region)];
+    following = false;
+    camera.visit(r.x, r.y);
+    if (narrow.matches) togglePanel(false);
+  }
   if (b.id === 'pick') select(world.population.at(-1), true);
   if (b.dataset.body !== undefined || b.dataset.root !== undefined) {
     const target = world.living.get(Number(b.dataset.body));
-    const latest = target || world.population.findLast((c) => c.lineageRootId === Number(b.dataset.root));
-    if (!latest) return notify('This lineage has died out.');
-    if (!target && b.dataset.body !== undefined) notify('This organism died. Showing a living relative.');
+    const latest =
+      target ||
+      world.population.findLast(
+        (c) => c.parentBodyId === Number(b.dataset.body) || c.pollenParentId === Number(b.dataset.body),
+      );
+    if (!latest) return notify('This organism has died.');
+    if (!target && b.dataset.body !== undefined) notify('This organism died. Showing a living offspring.');
     select(latest, true);
   }
 });
@@ -137,7 +147,7 @@ function pause(value) {
 $('play').onclick = () => pause(!paused);
 $('advance').onclick = () => {
   pause(true);
-  if (world?.population.length) world.step();
+  if (world && viable()) world.step();
 };
 for (const b of $('speed').children)
   b.onclick = () => {
@@ -166,7 +176,7 @@ $('chartMode').onclick = () => {
   $('chartMode').querySelector('span').textContent = energy ? 'Energy intake' : 'Population';
   dirty = true;
 };
-const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet'];
+const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet', 'Dye', 'Depth'];
 $('layers').innerHTML = modes
   .map((name, i) => '<button aria-pressed="' + (i === 0) + '">' + name + '</button>')
   .join('');
@@ -186,6 +196,8 @@ $('viewMode').onclick = () => ($('layers').hidden = !$('layers').hidden);
             'Teal marks richer water.',
             'Blue marks faster flow.',
             'Dominant intake · green for light, gold for food, red for prey, gray for none.',
+            'Secreted pigments absorb light between eyes and targets.',
+            'Deep water is indigo. Teal marks the shallows.',
           ][i],
         );
     }),
@@ -239,6 +251,9 @@ $('newForm').onsubmit = (e) => {
   location.assign(url.href);
 };
 $('key').innerHTML = [
+  ['#90a9b4', 'Stone · a surface for grasping organs'],
+  ['#ffa0d9', 'Pink grain · drifting pollen'],
+  ['#99ffbc', 'Green capsule · dormant seed'],
   ['#bde978', 'Green rosette · absorbs sunlight'],
   ['#ffd376', 'Gold ring · eats drifting food'],
   ['#ff8d78', 'Red fang · drains energy on contact'],
@@ -290,20 +305,23 @@ window.addEventListener('keydown', (e) => {
 
 /** Fixed simulation clock with a bounded catch-up window. Tab suspension must
  * not trigger a storm of stale physics and GPU work on resume. */
+function viable() {
+  return world.population.length || world.dispersal.motes.some((m) => m.kind === 'seed');
+}
 function frame(timestamp) {
   const dt = previous ? Math.min(0.1, (timestamp - previous) / 1000) : 0;
   previous = timestamp;
-  const running = !paused && !document.querySelector('dialog[open]') && world.population.length;
+  const running = !paused && !document.querySelector('dialog[open]') && viable();
   if (running) {
     elapsed = Math.min(8 * DT, elapsed + dt * speed);
     const budgetEnd = performance.now() + 12;
-    while (elapsed + 1e-9 >= DT && world.population.length) {
+    while (elapsed + 1e-9 >= DT && viable()) {
       world.step();
       elapsed -= DT;
       if (performance.now() >= budgetEnd) break;
     }
   }
-  if (!world.population.length) {
+  if (!viable()) {
     if (!paused) pause(true);
     $('extinct').hidden = false;
   }
@@ -335,13 +353,16 @@ function frame(timestamp) {
   }
   if (dirty || timestamp - lastPaint > 260) {
     $('clock').textContent = clock(world.tick);
+    $('clock').dataset.tick = world.tick;
+    $('clock').title = 'Tick '+world.tick.toLocaleString()+' · 60 ticks per simulated second';
+    $('regionHere').textContent = world.regions.regionAt(camera.view.x, camera.view.y).name;
     $('engine').textContent =
       world.fluid.backend + ' · ' + (paused ? 'Paused' : fps ? fps + ' fps' : 'Running');
     if (
       !document.body.classList.contains('hide-panel') &&
       (dirty || (!paused && !document.querySelector('aside :active, .scroll button:focus-visible')))
     ) {
-      if (page === 'overview') overview(world);
+      if (page === 'overview') overview(world, camera.view);
       if (page === 'details') details(world, selected, following);
     }
     lastPaint = timestamp;

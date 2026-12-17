@@ -1,0 +1,159 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import config from '../../js/config.js';
+import { SoftBody } from '../../js/classes/SoftBody.js';
+import { NodeType as N, MovementType, RLRewardStrategy } from '../../js/classes/constants.js';
+import { mulberry32 } from '../../js/engine/random.mjs';
+import { withRandomSource } from '../../js/engine/randomScope.mjs';
+import { ORGAN_INPUTS } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
+
+class Triangle extends SoftBody {
+  createShape(x, y) {
+    this.blueprintPoints = [N.NEURON, N.SWIMMER, N.EATER].map((nodeType, i) => ({
+      nodeType, relX: [0, 6, 3][i], relY: i === 2 ? 5 : 0, mass: 1, radius: 1,
+      neuronDataBlueprint: i === 0 ? { hiddenLayerSize: 5 } : null,
+      movementType: MovementType.NEUTRAL, canBeGrabber: i === 2, dyeColor: [0, 0, 0],
+      activationIntervalGene: 1, predatorRadiusGene: 2,
+    }));
+    this.blueprintSprings = [0, 1, 2].map(i => ({
+      p1Index: i, p2Index: (i + 1) % 3, restLength: 6, activationIntervalGene: 1,
+    }));
+    this._instantiatePhenotypeFromBlueprint(x, y);
+    this._calculateBlueprintRadius();
+  }
+}
+
+function trial(t, run, overrides = {}) {
+  const settings = {
+    TRANSMIT_LEARNING: true, RECURRENT_LEARNING: true, SENSORY_CONTROL: true,
+    GLOBAL_MUTATION_RATE_MODIFIER: 0, VARY_ANATOMY: false, RLRewardStrategy_MUTATION_CHANCE: 0,
+    TRAINING_INTERVAL_FRAMES: 4, LEARNING_RATE: 0.01, DISCOUNT_FACTOR_GAMMA: 0.95, ...overrides,
+  };
+  const saved = Object.fromEntries(Object.keys(settings).map(k => [k, config[k]]));
+  Object.assign(config, settings);
+  t.after(() => Object.assign(config, saved));
+  withRandomSource(mulberry32(971), () => {
+    const b = new Triangle(1, 100, 100);
+    b.rewardStrategy = RLRewardStrategy.ENERGY_CHANGE;
+    run(b, b.brain.brainNode.neuronData, () => b.brain.process(1 / 60, null, null, null));
+  });
+}
+
+test('an organ observation affects a later decision after the stimulus has disappeared', t => {
+  trial(t, (body, nd, step) => {
+    const tip = body.massPoints[2];
+    tip.reefContact = { id: 1, pressure: 0.9, nx: 1, ny: 0, fixed: true, gripped: false };
+    step();
+    assert.equal(nd.pendingState.length, nd.policyLayout.inputs.length);
+    assert.equal(nd.pendingState.length, config.NEURAL_INPUT_SIZE_BASE + 3 + 2 + 3 * ORGAN_INPUTS);
+    const contact = nd.policyLayout.inputs.findLastIndex(key => key.endsWith('/Contact'));
+    assert.ok(nd.pendingState[contact] > 0);
+    const withContact = nd.pendingState.slice();
+    tip.reefContact = null;
+    step();
+    assert.equal(nd.pendingState[contact], 0);
+    const result = nd.rawOutputs.slice();
+    // Replay the same inputs without the earlier contact, using identical weights.
+    nd.hiddenState.fill(0);
+    withContact[contact] = 0;
+    body.brain._propagateBrainOutputs(withContact);
+    body.brain._propagateBrainOutputs(nd.pendingState);
+    assert.ok(result.some((v, i) => Math.abs(v - nd.rawOutputs[i]) > 1e-7));
+    assert.ok(nd.memoryStrength > 0 && nd.memoryStrength <= 1);
+  });
+});
+
+test('backpropagation through idle context agrees with finite differences of the final action likelihood', t => {
+  trial(t, (body, nd) => {
+    const brain = body.brain;
+    const states = Array.from({ length: 4 }, () => Array(nd.inputVectorSize).fill(0));
+    states[0][0] = 0.8; // Only the first tick carries this cue. Only the last takes an action.
+    const steps = states.map(state => {
+      brain._propagateBrainOutputs(state);
+      return { state, prior: nd.previousHiddenState, hidden: nd.hiddenState, actionDetails: [], reward: 0 };
+    });
+    const mean = nd.rawOutputs[0], stdDev = Math.exp(nd.rawOutputs[1]) + 1e-6;
+    const sampledAction = mean + 0.42 * stdDev;
+    steps[3].reward = 1;
+    steps[3].actionDetails[0] = { mean, stdDev, sampledAction };
+    const objective = () => {
+      nd.hiddenState = Array(nd.hiddenLayerSize).fill(0);
+      for (const x of states) brain._propagateBrainOutputs(x);
+      const sigma = Math.exp(nd.rawOutputs[1]) + 1e-6;
+      const z = (sampledAction - nd.rawOutputs[0]) / sigma;
+      return (-Math.log(sigma) - z * z / 2) / (4 * (0.5 + 1e-6));
+    };
+    const checks = [[nd.weightsIH[0], 0], [nd.weightsHH[0], 1], [nd.weightsHO[0], 0], [nd.biasesO, 1]];
+    const expected = checks.map(([row, i]) => {
+      const initial = row[i], eps = 1e-5;
+      row[i] = initial + eps;
+      const plus = objective();
+      row[i] = initial - eps;
+      const minus = objective();
+      row[i] = initial;
+      return { initial, slope: (plus - minus) / (2 * eps) };
+    });
+    nd.experienceBuffer = steps;
+    brain.updateBrainPolicy();
+    assert.equal(nd.learningUpdates, 1);
+    checks.forEach(([row, i], j) => {
+      const { initial, slope } = expected[j];
+      assert.ok(Math.abs(slope) > 1e-8);
+      assert.ok(Math.abs((row[i] - initial) / config.LEARNING_RATE - slope) < 1e-7);
+    });
+  }, { DISCOUNT_FACTOR_GAMMA: 0 });
+});
+
+test('a later energy gain reinforces the preceding decision through cooldown and ignores a transfer to offspring', t => {
+  trial(t, (body, nd, step) => {
+    step();
+    const decision = nd.currentFrameActionDetails[0], before = nd.biasesO[decision.outputIndex];
+    for (const p of body.massPoints) p.actuationCooldownByChannel = { node: 20, grabber: 20 };
+    body.energyTransferredToOffspring = 20;
+    body.creatureEnergy -= 20;
+    step();
+    assert.equal(nd.lastReward, 0);
+    step();
+    step();
+    body.energyGainedFromPhotosynthesisThisTick = 3;
+    body.creatureEnergy += 3;
+    step();
+    assert.equal(nd.lastReward, 3);
+    assert.equal(nd.currentFrameActionDetails.length, 0);
+    assert.ok((nd.biasesO[decision.outputIndex] - before) * (decision.sampledAction - decision.mean) > 0);
+  });
+});
+
+test('recurrent weights transfer partially while memory and reward history reset at birth and after organ loss', t => {
+  trial(t, (body, nd, step) => {
+    for (let i = 0; i < 101; i++) {
+      body.creatureEnergy += Math.sin(i);
+      step();
+      assert.ok(nd.hiddenState.every(h => Number.isFinite(h) && Math.abs(h) <= 1));
+    }
+    assert.ok(nd.learningUpdates >= 20);
+    assert.ok(nd.weightsHH.every(row => row.reduce((s, w) => s + Math.abs(w), 0) <= 0.9800001));
+    const child = new SoftBody(2, 120, 150, body);
+    const cn = child.brain.brainNode.neuronData;
+    assert.notDeepEqual(nd.weightsHH, nd.innatePolicy.weightsHH);
+    for (let h = 0; h < nd.hiddenLayerSize; h++) {
+      nd.weightsHH[h].forEach((value, j) => {
+        const initial = nd.innatePolicy.weightsHH[h][j];
+        assert.equal(cn.weightsHH[h][j], initial + (value - initial) * 0.25);
+      });
+    }
+    assert.ok(cn.hiddenState.every(h => h === 0));
+    assert.equal(cn.previousHiddenState, null);
+    assert.equal(cn.rewardBaseline, 0);
+    assert.equal(cn.pendingState, null);
+    const end = nd.weightsIH[0].slice(-ORGAN_INPUTS);
+    body.massPoints[1].maxAgeTicks = 1;
+    body._applyNodeAgingAndSenescence();
+    body._recountNodeTypeCaches();
+    body.initializeBrain();
+    assert.deepEqual(nd.weightsIH[0].slice(-ORGAN_INPUTS), end);
+    assert.equal(nd.pendingState, null);
+    assert.equal(nd.memoryStrength, 0);
+    assert.ok(nd.hiddenState.every(h => h === 0));
+  });
+});

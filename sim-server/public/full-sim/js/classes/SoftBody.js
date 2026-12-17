@@ -5,6 +5,7 @@ import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementTyp
 import {MassPoint} from "./MassPoint.js";
 import {Spring} from "./Spring.js";
 import {Brain} from "./Brain.js";
+import { sightCandidate } from './organSenses.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
 import {
     computeGrowthPopulationThrottle,
@@ -3516,11 +3517,20 @@ export class SoftBody {
             fluidFieldRef,
             this.nutrientField,
             this.lightField,
-            { applyDefaultActivations: !brainNode }
+            { applyDefaultActivations: !brainNode && !config.SENSORY_CONTROL }
         ); // Removed particles argument
 
         if (brainNode) {
             this._processBrain(brainNode, dt, fluidFieldRef, this.nutrientField, this.lightField); // Removed particles argument
+        } else if (config.SENSORY_CONTROL) {
+            // Loss of neural tissue removes voluntary action. Clear held
+            // motor commands, while passive exchange and metabolism continue.
+            for (const point of this.massPoints) {
+                point.currentExertionLevel = 0;
+                point.isGrabbing = false;
+                if (point.swimmerActuation) point.swimmerActuation.magnitude = 0;
+                if (point.jetData) point.jetData.currentMagnitude = 0;
+            }
         } else {
             this._applyFallbackBehaviors(dt, fluidFieldRef);
         }
@@ -3543,7 +3553,7 @@ export class SoftBody {
         if (applyDefaultActivations) {
             this._applyDefaultActivationPatterns();
         }
-        this._updateEyeNodes(); // Removed particles argument
+        this._updateEyeNodes(fluidFieldRef);
         this._updateJetAndSwimmerFluidSensor(fluidFieldRef);
     }
 
@@ -3605,78 +3615,66 @@ export class SoftBody {
         });
     }
 
-    _updateEyeNodes() { // Removed particles argument
-        this.massPoints.forEach(point => {
-            if (point.nodeType === NodeType.EYE) {
-                point.seesTarget = false; // Reset first
-                point.nearestTargetMagnitude = 0;
-                point.nearestTargetDirection = 0;
-                let closestDistSq = config.EYE_DETECTION_RADIUS * config.EYE_DETECTION_RADIUS;
+    _updateEyeNodes(fluidFieldRef = runtimeState.fluidField) {
+        const grid = this.spatialGrid, split = grid?.pointCounts;
+        const radius = config.EYE_DETECTION_RADIUS, optical = config.SENSORY_CONTROL;
+        const size = config.GRID_CELL_SIZE, cols = config.GRID_COLS;
+        for (const point of this.massPoints) {
+            if (point.nodeType !== NodeType.EYE) continue;
+            point.seesTarget = false;
+            point.nearestTargetMagnitude = 0;
+            point.nearestTargetDirection = 0;
+            if (optical) {
+                point.eyeTransmission = 0;
+                point.eyeDyeIndex = -1;
+            }
+            const food = point.eyeTargetType === EyeTargetType.PARTICLE;
+            if (!food && point.eyeTargetType !== EyeTargetType.FOREIGN_BODY_POINT) continue;
 
-                // Determine the grid cell range to check based on config.EYE_DETECTION_RADIUS
-                const eyeGxMin = Math.max(0, Math.floor((point.pos.x - config.EYE_DETECTION_RADIUS) / config.GRID_CELL_SIZE));
-                const eyeGxMax = Math.min(config.GRID_COLS - 1, Math.floor((point.pos.x + config.EYE_DETECTION_RADIUS) / config.GRID_CELL_SIZE));
-                const eyeGyMin = Math.max(0, Math.floor((point.pos.y - config.EYE_DETECTION_RADIUS) / config.GRID_CELL_SIZE));
-                const eyeGyMax = Math.min(config.GRID_ROWS - 1, Math.floor((point.pos.y + config.EYE_DETECTION_RADIUS) / config.GRID_CELL_SIZE));
-
-                if (point.eyeTargetType === EyeTargetType.PARTICLE) {
-                    let nearestParticleFound = null;
-                    for (let gy = eyeGyMin; gy <= eyeGyMax; gy++) {
-                        for (let gx = eyeGxMin; gx <= eyeGxMax; gx++) {
-                            const cellIndex = gx + gy * config.GRID_COLS;
-                            if (this.spatialGrid[cellIndex] && this.spatialGrid[cellIndex].length > 0) {
-                                const cellBucket = this.spatialGrid[cellIndex];
-                                for (const item of cellBucket) {
-                                    if (item.type === 'particle') {
-                                        const particle = item.particleRef;
-                                        if (particle.life <= 0) continue;
-
-                                        const distSq = point.pos.sub(particle.pos).magSq();
-                                        if (distSq < closestDistSq) {
-                                            closestDistSq = distSq;
-                                            nearestParticleFound = particle;
-                                        }
-                                    }
-                                }
-                            }
+            const x = point.pos.x, y = point.pos.y;
+            const left = Math.max(0, Math.floor((x - radius) / size));
+            const right = Math.min(cols - 1, Math.floor((x + radius) / size));
+            const top = Math.max(0, Math.floor((y - radius) / size));
+            const bottom = Math.min(config.GRID_ROWS - 1, Math.floor((y + radius) / size));
+            let closestSq = radius * radius, nearest = null, rocks;
+            for (let gy = top; gy <= bottom; gy++) {
+                const row = gy * cols;
+                for (let index = row + left; index <= row + right; index++) {
+                    const bucket = grid[index];
+                    if (!bucket?.length) continue;
+                    // Imported and manually assembled grids can interleave types.
+                    const start = food && split ? split[index] : 0;
+                    const end = !food && split ? split[index] : bucket.length;
+                    for (let k = start; k < end; k++) {
+                        const item = bucket[k];
+                        let candidate;
+                        if (food) {
+                            if (!split && item.type !== 'particle') continue;
+                            candidate = item.particleRef;
+                            if (candidate.life <= 0) continue;
+                        } else {
+                            if (!split && item.type !== 'softbody_point') continue;
+                            if (item.bodyRef === this || item.bodyRef.isUnstable) continue;
+                            candidate = item.pointRef;
                         }
-                    }
-                    if (nearestParticleFound) {
-                        point.seesTarget = true;
-                        const vecToTarget = nearestParticleFound.pos.sub(point.pos);
-                        point.nearestTargetMagnitude = vecToTarget.mag() / config.EYE_DETECTION_RADIUS; 
-                        point.nearestTargetDirection = Math.atan2(vecToTarget.y, vecToTarget.x);
-                    }
-                } else if (point.eyeTargetType === EyeTargetType.FOREIGN_BODY_POINT) {
-                    let nearestForeignPointFound = null;
-                    for (let gy = eyeGyMin; gy <= eyeGyMax; gy++) {
-                        for (let gx = eyeGxMin; gx <= eyeGxMax; gx++) {
-                            const cellIndex = gx + gy * config.GRID_COLS;
-                            if (this.spatialGrid[cellIndex] && this.spatialGrid[cellIndex].length > 0) {
-                                const cellBucket = this.spatialGrid[cellIndex];
-                                for (const item of cellBucket) {
-                                    // Check for softbody_point, ensure it's not from the current body, and body is not unstable
-                                    if (item.type === 'softbody_point' && item.bodyRef !== this && !item.bodyRef.isUnstable) {
-                                        const foreignPoint = item.pointRef;
-                                        const distSq = point.pos.sub(foreignPoint.pos).magSq();
-                                        if (distSq < closestDistSq) {
-                                            closestDistSq = distSq;
-                                            nearestForeignPointFound = foreignPoint;
-                                        }
-                                    }
-                                }
-                            }
+                        const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
+                        const distSq = dx * dx + dy * dy;
+                        if (!(distSq < closestSq)) continue;
+                        if (optical) {
+                            rocks ??= fluidFieldRef?.reefs?.visible?.(x - radius, y - radius, x + radius, y + radius);
+                            if (!sightCandidate(point, candidate, fluidFieldRef, rocks)) continue;
                         }
-                    }
-                    if (nearestForeignPointFound) {
-                        point.seesTarget = true;
-                        const vecToTarget = nearestForeignPointFound.pos.sub(point.pos);
-                        point.nearestTargetMagnitude = vecToTarget.mag() / config.EYE_DETECTION_RADIUS;
-                        point.nearestTargetDirection = Math.atan2(vecToTarget.y, vecToTarget.x);
+                        closestSq = distSq;
+                        nearest = candidate;
                     }
                 }
             }
-        });
+            if (nearest) {
+                point.seesTarget = true;
+                point.nearestTargetMagnitude = Math.sqrt(closestSq) / radius;
+                point.nearestTargetDirection = Math.atan2(nearest.pos.y - y, nearest.pos.x - x);
+            }
+        }
     }
 
     _processBrain(brainNode, dt, fluidFieldRef, nutrientField, lightField) {
@@ -4569,7 +4567,8 @@ export class SoftBody {
     }
 
     _finalizeUpdateAndCheckStability(dt) { 
-        this.preyPredatedThisTick = new Set(); // Keyed by "predatorPointIndex:preyBodyId" for this body's current tick
+        if (!(this.preyPredatedThisTick instanceof Set)) this.preyPredatedThisTick = new Set();
+        this.preyPredatedThisTick.clear(); // Keyed by "predatorPointIndex:preyBodyId" for this body's current tick
         if (this.isUnstable) return; 
 
         const dyeState = this._getDyeEcologyStateAtBodyCenter();
@@ -4586,9 +4585,14 @@ export class SoftBody {
         // Use this._tempVec1 for diff, and this._tempVec2 for forceDir/repulsionForce
         const tempDiffVec = this._tempVec1; 
         const tempForceVec = this._tempVec2;
+        const grid = this.spatialGrid, split = grid?.pointCounts;
+        const cols = config.GRID_COLS, rows = config.GRID_ROWS, size = config.GRID_CELL_SIZE;
 
         for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
             const p1 = this.massPoints[i_p1];
+            const x = p1.pos.x, y = p1.pos.y;
+            const p1Gx = Math.max(0, Math.min(cols - 1, Math.floor(x / size)));
+            const p1Gy = Math.max(0, Math.min(rows - 1, Math.floor(y / size)));
 
             // Attractor/Repulsor logic: find nearest foreign point and apply force
             if ((p1.nodeType === NodeType.ATTRACTOR || p1.nodeType === NodeType.REPULSOR) && (p1.currentExertionLevel || 0) > 0.01) {
@@ -4596,36 +4600,30 @@ export class SoftBody {
                 const isAttractor = p1.nodeType === NodeType.ATTRACTOR;
                 const p1Exertion = p1.currentExertionLevel;
 
-                const radiusMultiplierConfig = isAttractor ?
-                    { base: config.ATTRACTION_RADIUS_MULTIPLIER_BASE, bonus: config.ATTRACTION_RADIUS_MULTIPLIER_MAX_BONUS } :
-                    { base: config.REPULSION_RADIUS_MULTIPLIER_BASE, bonus: config.REPULSION_RADIUS_MULTIPLIER_MAX_BONUS };
-                const radiusMultiplier = radiusMultiplierConfig.base + (radiusMultiplierConfig.bonus * p1Exertion);
+                const radiusMultiplier = isAttractor
+                    ? config.ATTRACTION_RADIUS_MULTIPLIER_BASE + config.ATTRACTION_RADIUS_MULTIPLIER_MAX_BONUS * p1Exertion
+                    : config.REPULSION_RADIUS_MULTIPLIER_BASE + config.REPULSION_RADIUS_MULTIPLIER_MAX_BONUS * p1Exertion;
                 const interactionRadius = p1.radius * radiusMultiplier;
-                let min_dist_sq = interactionRadius * interactionRadius; // Start search radius at max interaction radius
-
-                const p1Gx_force = Math.max(0, Math.min(config.GRID_COLS - 1, Math.floor(p1.pos.x / config.GRID_CELL_SIZE)));
-                const p1Gy_force = Math.max(0, Math.min(config.GRID_ROWS - 1, Math.floor(p1.pos.y / config.GRID_CELL_SIZE)));
-                const searchRadiusInCells = Math.ceil(interactionRadius / config.GRID_CELL_SIZE);
-
-                for (let dy = -searchRadiusInCells; dy <= searchRadiusInCells; dy++) {
-                    for (let dx = -searchRadiusInCells; dx <= searchRadiusInCells; dx++) {
-                        const checkGx = p1Gx_force + dx;
-                        const checkGy = p1Gy_force + dy;
-                        if (checkGx >= 0 && checkGx < config.GRID_COLS && checkGy >= 0 && checkGy < config.GRID_ROWS) {
-                            const cellIndex = checkGx + checkGy * config.GRID_COLS;
-                            if (Array.isArray(this.spatialGrid[cellIndex])) {
-                                const cellBucket = this.spatialGrid[cellIndex];
-                                for (const otherItem of cellBucket) {
-                                    if (otherItem.type === 'softbody_point' && otherItem.bodyRef !== this && !otherItem.bodyRef.isUnstable) {
-                                        const p2_candidate = otherItem.pointRef;
-                                        tempDiffVec.copyFrom(p1.pos).subInPlace(p2_candidate.pos);
-                                        const distSq = tempDiffVec.magSq();
-                                        if (distSq < min_dist_sq) {
-                                            min_dist_sq = distSq;
-                                            nearestForeignPoint = p2_candidate;
-                                        }
-                                    }
-                                }
+                let min_dist_sq = interactionRadius * interactionRadius;
+                const reach = Math.ceil(interactionRadius / size);
+                const left = Math.max(0, p1Gx - reach), right = Math.min(cols - 1, p1Gx + reach);
+                const top = Math.max(0, p1Gy - reach), bottom = Math.min(rows - 1, p1Gy + reach);
+                for (let gy = top; gy <= bottom; gy++) {
+                    const row = gy * cols;
+                    for (let cell = row + left; cell <= row + right; cell++) {
+                        const end = split ? split[cell] : grid[cell]?.length;
+                        if (!end) continue;
+                        const bucket = grid[cell];
+                        for (let k = 0; k < end; k++) {
+                            const item = bucket[k];
+                            if (!split && item.type !== 'softbody_point') continue;
+                            if (item.bodyRef === this || item.bodyRef.isUnstable) continue;
+                            const candidate = item.pointRef;
+                            const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
+                            const distSq = dx * dx + dy * dy;
+                            if (distSq < min_dist_sq) {
+                                min_dist_sq = distSq;
+                                nearestForeignPoint = candidate;
                             }
                         }
                     }
@@ -4653,69 +4651,61 @@ export class SoftBody {
 
             const p1ExertionClamped = Math.max(0, Math.min(1, Number(p1.currentExertionLevel) || 0));
             const eaterPenaltyArmed = p1.nodeType === NodeType.EATER && p1ExertionClamped > 0.01;
-            const eaterTouchedForeignPoints = eaterPenaltyArmed ? new Set() : null;
+            let foreignTouches = 0, eaterTouchedForeignPoints = null;
+            const predationRadius = p1.nodeType === NodeType.PREDATOR ? this._computePredatorRadius(p1) : 0;
+            const predationRadiusSq = predationRadius * predationRadius;
 
-            const p1Gx = Math.max(0, Math.min(config.GRID_COLS - 1, Math.floor(p1.pos.x / config.GRID_CELL_SIZE)));
-            const p1Gy = Math.max(0, Math.min(config.GRID_ROWS - 1, Math.floor(p1.pos.y / config.GRID_CELL_SIZE)));
+            // Keep the original nine-cell stencil, row and insertion order.
+            // Only membership is fixed at grid build: read the live positions
+            // since earlier bodies may already have moved during this pass.
+            const left = Math.max(0, p1Gx - 1), right = Math.min(cols - 1, p1Gx + 1);
+            const top = Math.max(0, p1Gy - 1), bottom = Math.min(rows - 1, p1Gy + 1);
+            for (let gy = top; gy <= bottom; gy++) {
+                const row = gy * cols;
+                for (let cell = row + left; cell <= row + right; cell++) {
+                    const end = split ? split[cell] : grid[cell]?.length;
+                    if (!end) continue;
+                    const bucket = grid[cell];
+                    // A body's entries are contiguous in a freshly built bucket.
+                    if (split && bucket[0].bodyRef === this && bucket[end - 1].bodyRef === this) continue;
+                    for (let k = 0; k < end; k++) {
+                        const item = bucket[k];
+                        if (!split && item.type !== 'softbody_point') continue;
+                        if (item.bodyRef === this) continue;
+                        const p2 = item.pointRef;
+                        const dx = x - p2.pos.x, dy = y - p2.pos.y;
+                        const distSq = dx * dx + dy * dy;
+                        const reach = (p1.radius + p2.radius) * config.BODY_REPULSION_RADIUS_FACTOR;
+                        const touching = distSq < reach * reach;
+                        const feeding = distSq < predationRadiusSq;
+                        if ((!touching && !feeding) || p2.isFixed) continue;
 
-            for (let dy = -1; dy <= 1; dy++) {
-                for (let dx = -1; dx <= 1; dx++) {
-                    const checkGx = p1Gx + dx;
-                    const checkGy = p1Gy + dy;
-
-                    if (checkGx >= 0 && checkGx < config.GRID_COLS && checkGy >= 0 && checkGy < config.GRID_ROWS) {
-                        const cellIndex = checkGx + checkGy * config.GRID_COLS;
-                        if (Array.isArray(this.spatialGrid[cellIndex])) {
-                            const cellBucket = this.spatialGrid[cellIndex];
-                            for (const otherItem of cellBucket) {
-                                if (otherItem.type === 'softbody_point') {
-                                    if (otherItem.bodyRef === this) continue;
-                                    const p2 = otherItem.pointRef;
-                                    if (p2.isFixed) continue;
-
-                                    // const diff = p1.pos.sub(p2.pos);
-                                    tempDiffVec.copyFrom(p1.pos).subInPlace(p2.pos);
-                                    const distSq = tempDiffVec.magSq();
-                                    const interactionRadius = (p1.radius + p2.radius) * config.BODY_REPULSION_RADIUS_FACTOR;
-
-                                    if (distSq < interactionRadius * interactionRadius && distSq > 0.0001) {
-                                        const dist = Math.sqrt(distSq);
-                                        const overlap = interactionRadius - dist;
-                                        // const forceDir = diff.normalize();
-                                        // const repulsionForce = forceDir.mul(repulsionForceMag);
-                                        // p1.applyForce(repulsionForce);
-
-                                        tempForceVec.copyFrom(tempDiffVec).normalizeInPlace();
-                                        const repulsionForceMag = config.BODY_REPULSION_STRENGTH * overlap * 0.5;
-                                        tempForceVec.mulInPlace(repulsionForceMag);
-                                        p1.applyForce(tempForceVec);
-                                    }
-
-                                    if (eaterPenaltyArmed && distSq < interactionRadius * interactionRadius) {
-                                        eaterTouchedForeignPoints.add(p2);
-                                    }
-
-                                    if (p1.nodeType === NodeType.PREDATOR) {
-                                        const p1Exertion = Math.max(0, Math.min(1, Number(p1.currentExertionLevel) || 0));
-                                        const predationRadius = this._computePredatorRadius(p1);
-                                        if (predationRadius <= 0) continue;
-
-                                        if (distSq < predationRadius * predationRadius) {
-                                            // Allow multi-node predation pressure: each predator node may sap a given prey once per tick.
-                                            const predationKey = `${i_p1}:${otherItem.bodyRef.id}`;
-                                            if (!this.preyPredatedThisTick.has(predationKey)) {
-                                                const effectiveEnergySapped = (config.ENERGY_SAPPED_PER_PREDATION_BASE + (config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS * p1Exertion)) * predatorDyeScale;
-                                                const energyToSap = Math.min(otherItem.bodyRef.creatureEnergy, effectiveEnergySapped); 
-                                                if (energyToSap > 0) {
-                                                    otherItem.bodyRef.creatureEnergy -= energyToSap;
-                                                    this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energyToSap); 
-                                                    this.energyGainedFromPredation += energyToSap;
-                                                    this.preyPredatedThisTick.add(predationKey);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                        if (touching && distSq > 0.0001) {
+                            const dist = Math.sqrt(distSq);
+                            const magnitude = config.BODY_REPULSION_STRENGTH * (reach - dist) * 0.5;
+                            tempForceVec.x = dx / dist * magnitude;
+                            tempForceVec.y = dy / dist * magnitude;
+                            p1.applyForce(tempForceVec);
+                        }
+                        if (touching && eaterPenaltyArmed) {
+                            // Each indexed point occurs once. Hand-built grids
+                            // retain the original deduplication for repeated refs.
+                            if (split) foreignTouches++;
+                            else (eaterTouchedForeignPoints ??= new Set()).add(p2);
+                        }
+                        if (feeding) {
+                            // Each predator organ may draw from each prey once per tick.
+                            const prey = item.bodyRef;
+                            const key = `${i_p1}:${prey.id}`;
+                            if (this.preyPredatedThisTick.has(key)) continue;
+                            const sap = (config.ENERGY_SAPPED_PER_PREDATION_BASE +
+                                config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS * p1ExertionClamped) * predatorDyeScale;
+                            const energy = Math.min(prey.creatureEnergy, sap);
+                            if (energy > 0) {
+                                prey.creatureEnergy -= energy;
+                                this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energy);
+                                this.energyGainedFromPredation += energy;
+                                this.preyPredatedThisTick.add(key);
                             }
                         }
                     }
@@ -4723,9 +4713,7 @@ export class SoftBody {
             }
 
             if (p1.nodeType === NodeType.PREDATOR) {
-                const predationRadius = this._computePredatorRadius(p1);
                 if (predationRadius > 0) {
-                    const predationRadiusSq = predationRadius * predationRadius;
                     let selfOverlaps = 0;
                     for (let selfIdx = 0; selfIdx < this.massPoints.length; selfIdx++) {
                         if (selfIdx === i_p1) continue;
@@ -4767,7 +4755,7 @@ export class SoftBody {
                     }
                 }
 
-                const foreignTouches = eaterTouchedForeignPoints ? eaterTouchedForeignPoints.size : 0;
+                if (eaterTouchedForeignPoints) foreignTouches = eaterTouchedForeignPoints.size;
                 const totalTouches = eaterSelfTouches + foreignTouches;
                 if (totalTouches > 0) {
                     const maxOverlaps = Math.max(1, Math.floor(Number(config.PREDATOR_SELF_DAMAGE_MAX_OVERLAPS_PER_TICK) || 1));
@@ -4800,14 +4788,15 @@ export class SoftBody {
                 for (let gy = eaterGyMin; gy <= eaterGyMax; gy++) {
                     for (let gx = eaterGxMin; gx <= eaterGxMax; gx++) {
                         const cellIndex = gx + gy * config.GRID_COLS;
-                        if (Array.isArray(this.spatialGrid[cellIndex])) {
-                            const cellBucket = this.spatialGrid[cellIndex];
-                            for (let k = cellBucket.length - 1; k >= 0; k--) { 
+                        const cellBucket = grid[cellIndex];
+                        if (cellBucket?.length) {
+                            const start = split ? split[cellIndex] : 0;
+                            for (let k = cellBucket.length - 1; k >= start; k--) {
                                 const item = cellBucket[k];
-                                if (item.type === 'particle') {
+                                if (split || item.type === 'particle') {
                                     const particle = item.particleRef;
                                     if (particle.life > 0 && !particle.isEaten) {
-                                        // const distSq = point.pos.sub(particle.pos).magSq();
+                                        // Squared distance avoids a square root in the particle loop.
                                         this._tempVec1.copyFrom(point.pos).subInPlace(particle.pos);
                                         const distSq = this._tempVec1.magSq();
                                         if (distSq < eatingRadiusSq) {
@@ -4881,6 +4870,7 @@ export class SoftBody {
         const agedOutNodes = this._applyNodeAgingAndSenescence();
         if (agedOutNodes > 0) {
             this._recountNodeTypeCaches();
+            if (config.SENSORY_CONTROL) this.initializeBrain();
             this.calculateCurrentMaxEnergy();
             if (this.massPoints.length <= 0) {
                 this._markUnstable('node_old_age_exhaustion');
@@ -5163,6 +5153,8 @@ export class SoftBody {
 
                 if (isSpotClear) {
                     this.creatureEnergy -= energyForOneOffspring;
+                    if (config.RECURRENT_LEARNING) this.energyTransferredToOffspring =
+                        (this.energyTransferredToOffspring || 0) + energyForOneOffspring;
                     this._applyReproductionResourceDebitAt(spawnX, spawnY);
 
                     // Optimization: tempChild becomes the finalChild

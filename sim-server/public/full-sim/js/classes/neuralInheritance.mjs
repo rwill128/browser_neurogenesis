@@ -1,19 +1,22 @@
 import { NodeType as N } from './constants.js';
 import config from '../config.js';
 import { initializeMatrix, initializeVector } from '../utils.js';
+import { ORGAN_LABELS } from './organSenses.mjs';
 
 export const LEARNING_TRANSFER = 0.25;
 
 // Order must follow Brain._gatherBrainInputs and _applyBrainActionsToPoints.
 // Blueprint coordinates survive translation, motion, and renumbering after tip
 // loss. Developmental additions have no matching blueprint in the next body.
-function layout(body) {
+function layout(body, growing) {
   const inputs = Array.from({ length: config.NEURAL_INPUT_SIZE_BASE }, (_, i) => 'body/' + i);
   const outputs = [];
   const points = body.massPoints;
   const ids = new Map(points.map((p, i) => {
-    const bp = body.blueprintPoints?.[i];
-    const origin = bp ? `born/${bp.relX}/${bp.relY}` : 'grown/' + i;
+    const bp = growing ? null : body.blueprintPoints?.[i];
+    // Keep this identity on the point when an older neighbour dies and
+    // massPoints is compacted. The marker is serialized with the phenotype.
+    const origin = p.policyOrigin ??= bp ? `born/${bp.relX}/${bp.relY}` : `grown/${body.absoluteAgeTicks}/${i}`;
     return [p, `${origin}/${p.nodeType}`];
   }));
   for (const { p1, p2 } of body.springs) {
@@ -28,6 +31,12 @@ function layout(body) {
     if (p.nodeType === N.EYE) {
       const eye = ids.get(p) + '/' + p.eyeTargetType;
       inputs.push('seen/' + eye, 'distance/' + eye, 'angle/' + eye);
+    }
+  }
+  if (config.SENSORY_CONTROL) {
+    for (const p of points) {
+      const id = p.nodeType === N.EYE ? ids.get(p) + '/' + p.eyeTargetType : ids.get(p);
+      for (const name of ORGAN_LABELS) inputs.push(`organ/${id}/${name}`);
     }
   }
   for (const role of ['EMITTER', 'SWIMMER', 'EATER', 'PREDATOR', 'JET', 'ATTRACTOR', 'REPULSOR', 'GRABBER_TOGGLE']) {
@@ -47,18 +56,25 @@ function layout(body) {
  * across untrained generations. Histories, rewards and actions never transfer.
  */
 export function initializeAdaptivePolicy(body, nd, parent) {
-  const next = layout(body);
   const growing = Boolean(nd.policyLayout);
+  const next = layout(body, growing);
   const source = growing ? nd : parent;
   const hidden = nd.hiddenLayerSize;
-  const weightsIH = initializeMatrix(hidden, nd.inputVectorSize);
-  const biasesH = initializeVector(hidden);
-  const weightsHO = initializeMatrix(nd.outputVectorSize, hidden);
-  const biasesO = initializeVector(nd.outputVectorSize);
+  const recurrent = Boolean(config.RECURRENT_LEARNING);
+  // Fan-aware initialization prevents a wide sensory array saturating tanh.
+  const weightsIH = initializeMatrix(hidden, nd.inputVectorSize,
+    recurrent ? Math.sqrt(6 / (hidden + nd.inputVectorSize)) : 1);
+  const biasesH = initializeVector(hidden, recurrent ? 0.1 : 1);
+  const weightsHO = initializeMatrix(nd.outputVectorSize, hidden,
+    recurrent ? Math.sqrt(6 / (hidden + nd.outputVectorSize)) : 1);
+  const biasesO = initializeVector(nd.outputVectorSize, recurrent ? 0.1 : 1);
+  const weightsHH = recurrent ? initializeMatrix(hidden, hidden, 0.35 / hidden) : null;
+  if (recurrent) for (let i = 0; i < hidden; i++) weightsHH[i][i] += 0.45;
   const innate = {
     weightsIH: weightsIH.map(row => row.slice()), biasesH: biasesH.slice(),
     weightsHO: weightsHO.map(row => row.slice()), biasesO: biasesO.slice(),
   };
+  if (recurrent) innate.weightsHH = weightsHH.map(row => row.slice());
 
   let count = 0, squareSum = 0, changed = false;
   function transfer(dst, base, i, value, initial) {
@@ -78,10 +94,15 @@ export function initializeAdaptivePolicy(body, nd, parent) {
       if (from.length !== to.length || remap.some((j, i) => j !== i)) changed = true;
       return remap;
     };
-    changed = hidden !== source.biasesH.length;
+    changed = hidden !== source.biasesH.length || recurrent !== Boolean(source.weightsHH);
     const inputs = match(old.inputs, next.inputs);
     for (let h = 0; h < common; h++) {
       transfer(biasesH, innate.biasesH, h, source.biasesH[h], baseline.biasesH[h]);
+      if (recurrent && source.weightsHH && baseline.weightsHH) {
+        for (let j = 0; j < common; j++) {
+          transfer(weightsHH[h], innate.weightsHH[h], j, source.weightsHH[h][j], baseline.weightsHH[h][j]);
+        }
+      }
       inputs.forEach((j, i) => {
         if (j != null) transfer(weightsIH[h], innate.weightsIH[h], i, source.weightsIH[h][j], baseline.weightsIH[h][j]);
       });
@@ -95,6 +116,19 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     });
   }
   Object.assign(nd, { weightsIH, biasesH, weightsHO, biasesO, policyLayout: next, innatePolicy: innate });
+  if (recurrent) {
+    nd.weightsHH = weightsHH;
+    if (!growing || changed) {
+      nd.hiddenState = Array(hidden).fill(0);
+      nd.previousHiddenState = null;
+      nd.memoryStrength = 0;
+      nd.rewardBaseline = 0;
+    }
+  } else if (nd.weightsHH) {
+    delete nd.weightsHH;
+    delete nd.hiddenState;
+    delete nd.previousHiddenState;
+  }
   if (!growing) {
     nd.learningUpdates = 0;
     nd.lastReward = 0;

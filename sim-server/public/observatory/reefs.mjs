@@ -1,0 +1,308 @@
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const inverseMass = (r) => (r.fixed ? 0 : 1 / r.mass);
+
+// One bucket per center. A swept query expands by the largest rock radius
+// plus travel since the last step, so a moving obstacle cannot skip a cell.
+// Reuse the buckets and result buffer throughout the contact pass.
+function makeIndex(width, height) {
+  const side = 48;
+  const cols = Math.ceil(width / side),
+    rows = Math.ceil(height / side);
+  const buckets = [],
+    occupied = [],
+    result = [];
+  const col = (x) => clamp(Math.floor(x / side), 0, cols - 1);
+  const row = (y) => clamp(Math.floor(y / side), 0, rows - 1);
+  let range = 0;
+  function add(r) {
+    const bucket = (buckets[col(r.x) + row(r.y) * cols] ??= []);
+    if (!bucket.length) occupied.push(bucket);
+    bucket.push(r);
+    const travel = Math.max(Math.abs(r.x - (r.prevX ?? r.x)), Math.abs(r.y - (r.prevY ?? r.y)));
+    range = Math.max(range, r.radius + travel);
+  }
+  function rebuild(rocks) {
+    for (const bucket of occupied) bucket.length = 0;
+    occupied.length = range = 0;
+    for (const r of rocks) add(r);
+  }
+  function query(x0, y0, x1, y1, radius) {
+    const margin = range + radius;
+    const l = col(Math.min(x0, x1) - margin),
+      h = col(Math.max(x0, x1) + margin);
+    const t = row(Math.min(y0, y1) - margin),
+      b = row(Math.max(y0, y1) + margin);
+    result.length = 0;
+    for (let j = t; j <= b; j++)
+      for (let i = l; i <= h; i++) {
+        const bucket = buckets[i + j * cols];
+        if (bucket) for (const r of bucket) result.push(r);
+      }
+    return result;
+  }
+  return { add, rebuild, query };
+}
+
+// Sweep in the rock's moving frame. Project onto the first impact plane
+// so a fast pass through a circle cannot exit on its far side.
+function collision(r, x0, y0, x, y, radius) {
+  const a = x0 - r.prevX,
+    b = y0 - r.prevY;
+  const u = x - r.x,
+    v = y - r.y;
+  const reach = r.radius + radius;
+  if (
+    (a > reach && u > reach) ||
+    (a < -reach && u < -reach) ||
+    (b > reach && v > reach) ||
+    (b < -reach && v < -reach)
+  )
+    return null;
+  const dx = u - a,
+    dy = v - b;
+  const c = a * a + b * b - reach * reach;
+  let nx = a,
+    ny = b;
+  if (c > 1e-7) {
+    const d = dx * dx + dy * dy,
+      dot = a * dx + b * dy;
+    const disc = dot * dot - d * c;
+    if (d === 0 || dot >= 0 || disc < 0) return null;
+    const t = (-dot - Math.sqrt(disc)) / d;
+    if (t > 1) return null;
+    nx += t * dx;
+    ny += t * dy;
+  } else if (u * u + v * v > reach * reach && a * dx + b * dy >= 0) {
+    return null; // separating
+  }
+  const len = Math.hypot(nx, ny);
+  if (len > 1e-8) {
+    nx /= len;
+    ny /= len;
+  } else {
+    nx = 1;
+    ny = 0;
+  }
+  const depth = reach - nx * u - ny * v;
+  return depth >= -1e-7 ? { nx, ny, depth: Math.max(0, depth) } : null;
+}
+
+// Perfectly inelastic when clasped. Otherwise retain sliding motion, with
+// a small normal rebound. Return the velocity change of the touching object.
+function exchange(r, mass, vx, vy, nx, ny, grip) {
+  const x = vx - r.vx,
+    y = vy - r.vy;
+  const normal = Math.min(0, x * nx + y * ny);
+  const share = 1 / (1 + mass * inverseMass(r));
+  const dx = -share * (grip ? x : 1.12 * normal * nx);
+  const dy = -share * (grip ? y : 1.12 * normal * ny);
+  r.vx -= dx * mass * inverseMass(r);
+  r.vy -= dy * mass * inverseMass(r);
+  return { dx, dy };
+}
+
+// In a reef, isGrabbing is a motor command. Free water cannot anchor it.
+// A data flag keeps the same mass-point prototype in every contact query.
+function prepare(p) {
+  p.reefGripOnly = true;
+  p.reefContact = null;
+}
+
+function resolveBody(body, nearby, dt) {
+  const points = body.massPoints;
+  let mass = 0,
+    vx = 0,
+    vy = 0;
+  for (const p of points) {
+    mass += p.mass;
+    vx += p.mass * (p.pos.x - p.prevPos.x);
+    vy += p.mass * (p.pos.y - p.prevPos.y);
+  }
+  body.reefContacts = body.reefGrips = 0;
+  if (mass <= 0) return;
+  // Exchange translational momentum. Using a single vibrating tip's velocity
+  // for the whole mesh could turn internal spring motion into kinetic energy.
+  vx /= mass * dt;
+  vy /= mass * dt;
+  for (const p of points) {
+    const prior = p.reefContact;
+    prepare(p);
+    for (const r of nearby(p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) {
+      const hold = prior?.gripped && prior.id === r.id && p.canBeGrabber && p.isGrabbing;
+      const hit = hold ? prior : collision(r, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius);
+      if (!hit) continue;
+      const { nx, ny } = hit;
+      const gripped = Boolean(p.canBeGrabber && p.isGrabbing);
+      const { dx, dy } = exchange(r, mass, vx, vy, nx, ny, gripped);
+      vx += dx;
+      vy += dy;
+      const sx = hold ? r.x + nx * (r.radius + p.radius) - p.pos.x : nx * hit.depth;
+      const sy = hold ? r.y + ny * (r.radius + p.radius) - p.pos.y : ny * hit.depth;
+      // Shift the mesh as a unit. Apply the impulse separately to Verlet
+      // history so projection adds neither spring stretch nor launch speed.
+      for (const q of points) {
+        q.pos.x += sx;
+        q.pos.y += sy;
+        q.prevPos.x += sx - dx * dt;
+        q.prevPos.y += sy - dy * dt;
+      }
+      p.reefContact = {
+        id: r.id,
+        nx,
+        ny,
+        gripped,
+        fixed: r.fixed,
+        pressure: Math.tanh(Math.hypot(dx, dy) / 30),
+      };
+      body.reefContacts++;
+      if (gripped) {
+        r.grips++;
+        body.reefGrips++;
+      }
+      break;
+    }
+  }
+}
+
+function resolveFood(p, nearby, dt) {
+  if (p.isEaten || p.life <= 0) return;
+  // Particle.update integrates pos += vel * 100 * dt.
+  const radius = p.radius ?? p.size;
+  const x0 = p.pos.x - p.vel.x * 100 * dt,
+    y0 = p.pos.y - p.vel.y * 100 * dt;
+  for (const r of nearby(x0, y0, p.pos.x, p.pos.y, radius)) {
+    const x = p.pos.x,
+      y = p.pos.y;
+    const vx = p.vel.x * 100,
+      vy = p.vel.y * 100;
+    const hit = collision(r, x - vx * dt, y - vy * dt, x, y, radius);
+    if (!hit) continue;
+    const { nx, ny, depth } = hit;
+    const { dx, dy } = exchange(r, 0.005 * radius ** 2, vx, vy, nx, ny, false);
+    p.pos.x += nx * depth;
+    p.pos.y += ny * depth;
+    p.vel.x += dx / 100;
+    p.vel.y += dy / 100;
+  }
+}
+
+function advanceRock(r, flow, dt) {
+  r.prevX = r.x;
+  r.prevY = r.y;
+  r.grips = 0;
+  const sx = flow?.scaleX ?? 1,
+    sy = flow?.scaleY ?? 1;
+  const gx = Math.floor(r.x / sx),
+    gy = Math.floor(r.y / sy);
+  const k = flow?.IX(gx, gy);
+  const dx = (flow?.Vx[k] ?? 0) * sx * 4 - r.vx;
+  const dy = (flow?.Vy[k] ?? 0) * sy * 4 - r.vy;
+  const drag = -Math.expm1(-1.8 * dt);
+  if (r.fixed) {
+    r.vx = r.vy = 0;
+  } else {
+    r.vx += dx * drag;
+    r.vy += dy * drag;
+    // A single update can travel at most half a radius before the pair pass.
+    const limit = Math.min(1, (0.5 * r.radius) / Math.max(1e-9, Math.hypot(r.vx, r.vy) * dt));
+    r.vx *= limit;
+    r.vy *= limit;
+    r.x += r.vx * dt;
+    r.y += r.vy * dt;
+  }
+  // The same deposit path works with the CPU field and queued GPU splats.
+  const wake = r.fixed ? -Math.expm1(-7 * dt) : drag;
+  if (dx || dy) flow?.addVelocity(gx, gy, (-dx / (4 * sx)) * wake, (-dy / (4 * sy)) * wake);
+}
+
+function separate(a, b) {
+  const invA = inverseMass(a),
+    invB = inverseMass(b);
+  if (!invA && !invB) return;
+  const x = a.x - b.x,
+    y = a.y - b.y,
+    reach = a.radius + b.radius;
+  const d = Math.hypot(x, y);
+  if (d >= reach) return;
+  const nx = d ? x / d : 1,
+    ny = d ? y / d : 0;
+  const shift = (reach - d) / (invA + invB);
+  a.x += nx * invA * shift;
+  a.y += ny * invA * shift;
+  b.x -= nx * invB * shift;
+  b.y -= ny * invB * shift;
+  const speed = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+  const impulse = (-1.16 * Math.min(speed, 0)) / (invA + invB);
+  a.vx += nx * invA * impulse;
+  a.vy += ny * invA * impulse;
+  b.vx -= nx * invB * impulse;
+  b.vy -= ny * invB * impulse;
+}
+
+/**
+ * Opt in once after population initialization. Call step(dtSeconds) after
+ * stepWorld. Expose rocks to the renderer (x, y, radius in world units,
+ * vx, vy per second). Contacts on mass points are available next brain tick:
+ * {id, nx, ny, pressure: 0..1, fixed, gripped} or null. No rock references
+ * are retained by a creature, and no motor commands are supplied here.
+ * Use visible(left, top, right, bottom) for viewport culling in world units.
+ */
+export function createReefs({ state, config, rng }) {
+  const { WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
+  const rocks = [];
+  const index = makeIndex(width, height);
+  const scale = Math.min(1, Math.min(width, height) / 440);
+  const count = Math.max(10, Math.round((width * height) / 26400));
+  for (const body of state.softBodyPopulation)
+    for (const p of body.massPoints) {
+      prepare(p);
+      index.add({ x: p.pos.x, y: p.pos.y, radius: p.radius, cell: true });
+    }
+  for (let id = 1; id <= count; id++) {
+    const fixed = id <= Math.round(0.4 * count);
+    const radius = (fixed ? 13 + rng() * 9 : 6 + rng() * 5) * scale;
+    for (let trial = 0; trial < 50; trial++) {
+      const x = radius * 2 + rng() * (width - 4 * radius);
+      const y = radius * 2 + rng() * (height - 4 * radius);
+      const neighbors = index.query(x, y, x, y, radius + 16 * scale);
+      if (neighbors.some((r) => Math.hypot(x - r.x, y - r.y) < r.radius + radius + (r.cell ? 2 : 16) * scale))
+        continue;
+      const rock = { id, x, y, radius, fixed, mass: 1 + radius ** 2 * 0.06, vx: 0, vy: 0, grips: 0 };
+      rocks.push(rock);
+      index.add(rock);
+      break;
+    }
+  }
+  index.rebuild(rocks);
+  function visible(left, top, right, bottom) {
+    return index
+      .query(left, top, right, bottom, 0)
+      .filter(
+        (r) =>
+          r.x + r.radius >= left &&
+          r.x - r.radius <= right &&
+          r.y + r.radius >= top &&
+          r.y - r.radius <= bottom,
+      );
+  }
+  function step(dt) {
+    if (!(dt > 0 && Number.isFinite(dt))) return;
+    for (const r of rocks) advanceRock(r, state.fluidField, dt);
+    index.rebuild(rocks);
+    for (const r of rocks) {
+      for (const other of index.query(r.x, r.y, r.x, r.y, r.radius)) {
+        if (other.id > r.id) separate(r, other);
+      }
+      const x = clamp(r.x, r.radius, width - r.radius);
+      const y = clamp(r.y, r.radius, height - r.radius);
+      if (r.x !== x) r.vx *= -0.24;
+      if (r.y !== y) r.vy *= -0.24;
+      r.x = x;
+      r.y = y;
+    }
+    index.rebuild(rocks);
+    for (const b of state.softBodyPopulation) resolveBody(b, index.query, dt);
+    for (const p of state.particles) resolveFood(p, index.query, dt);
+  }
+  return { rocks, step, visible };
+}

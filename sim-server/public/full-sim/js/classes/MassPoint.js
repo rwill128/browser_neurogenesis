@@ -18,6 +18,8 @@ export class MassPoint {
         this.neuronData = null;
         this.currentExertionLevel = 0; // New: For dynamic energy costs
         this.predatorRadiusGene = Number(config.PREDATOR_RADIUS_GENE_MIN) || 0.2;
+        this.reefGripOnly = Boolean(config.SENSORY_CONTROL);
+        this.reefContact = null;
         this.isGrabbing = false; // New: For NN-controlled grabbing state
         this.isDesignatedEye = false; // New: To identify the creature's primary eye point
         this.canBeGrabber = false; // New: Gene, false by default
@@ -42,7 +44,7 @@ export class MassPoint {
     } // Use addInPlace
 
     get isFixed() { // Getter for convenience, based on movementType OR if grabbing
-        return this.movementType === MovementType.FIXED || this.isGrabbing;
+        return this.movementType === MovementType.FIXED || (!this.reefGripOnly && this.isGrabbing);
     }
 
     update(dt) {

@@ -79,10 +79,15 @@ export async function runBasin({ seed, habitat, steps, light }) {
         // A parent can die on the birth tick, so consult the prior population.
         for (const b of world.population) {
           if (previous.has(b.id)) continue;
-          const parent = previous.get(b.parentBodyId);
+          const parent = previous.get(b.parentBodyId) ?? b.seedParents?.[0];
           assert.ok(parent, `orphaned child ${b.id} at tick ${i}`);
           assert.equal(b.lineageRootId, parent.lineageRootId);
-          assert.equal(b.generation, parent.generation + 1);
+          const donor = b.seedParents?.[1];
+          if (donor) {
+            assert.equal(donor.id,b.pollenParentId);
+            assert.equal(donor.lineageRootId,b.pollenRootId);
+          }
+          assert.equal(b.generation, Math.max(parent.generation,donor?.generation ?? 0) + 1);
         }
         previous = new Map(world.living);
       }

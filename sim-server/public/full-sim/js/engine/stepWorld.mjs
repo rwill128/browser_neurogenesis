@@ -502,26 +502,31 @@ function buildInstabilityRemovalEvent(state, body, telemetry, captureRemovalDeta
   };
 }
 
-// Each world owns its grid. Only buckets occupied last tick need clearing.
-const occupiedBuckets = new WeakMap();
+// The public bucket order remains body points followed by food. A private
+// split offset avoids testing every particle for contact and vice versa.
+// References still point at the live objects as each creature integrates.
+const gridScratch = new WeakMap();
 
-/** Rebuild the broad phase without allocating a fresh array per empty cell. */
 function updateSpatialGrid(state, config, constants) {
   const { spatialGrid, softBodyPopulation, particles } = state;
   const gridCellSize = constants.GRID_CELL_SIZE ?? config.GRID_CELL_SIZE;
   if (!spatialGrid) return;
 
-  let active = occupiedBuckets.get(spatialGrid);
-  if (!active) {
-    active = [];
-    occupiedBuckets.set(spatialGrid, active);
+  let scratch = gridScratch.get(spatialGrid);
+  if (!scratch || scratch.split.length !== spatialGrid.length) {
+    scratch = { active: [], split: new Uint32Array(spatialGrid.length), points: [], food: [] };
+    gridScratch.set(spatialGrid, scratch);
+    Object.defineProperty(spatialGrid, 'pointCounts', { value: scratch.split, configurable: true });
     for (let i = 0; i < spatialGrid.length; i++) {
       if (!spatialGrid[i] || spatialGrid[i].length) spatialGrid[i] = [];
     }
-  } else {
-    for (const bucket of active) bucket.length = 0;
-    active.length = 0;
   }
+  const { active, split, points, food } = scratch;
+  for (const bucket of active) bucket.length = 0;
+  active.length = 0;
+  split.fill(0);
+  let nPoints = 0, nFood = 0;
+  const cols = config.GRID_COLS;
 
   for (const body of softBodyPopulation) {
     if (body.isUnstable) continue;
@@ -529,16 +534,15 @@ function updateSpatialGrid(state, config, constants) {
       const point = body.massPoints[i];
       const gx = Math.floor(point.pos.x / gridCellSize);
       const gy = Math.floor(point.pos.y / gridCellSize);
-      const index = gx + gy * config.GRID_COLS;
+      const index = gx + gy * cols;
       if (index >= 0 && index < spatialGrid.length) {
         const bucket = spatialGrid[index];
         if (!bucket.length) active.push(bucket);
-        bucket.push({
-          type: 'softbody_point',
-          pointRef: point,
-          bodyRef: body,
-          originalIndex: i
-        });
+        const entry = points[nPoints++] ??= { type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0 };
+        entry.pointRef = point;
+        entry.bodyRef = body;
+        entry.originalIndex = i;
+        split[index] = bucket.push(entry);
       }
     }
   }
@@ -547,16 +551,18 @@ function updateSpatialGrid(state, config, constants) {
     if (particle.life <= 0) continue;
     const gx = Math.floor(particle.pos.x / gridCellSize);
     const gy = Math.floor(particle.pos.y / gridCellSize);
-    const index = gx + gy * config.GRID_COLS;
+    const index = gx + gy * cols;
     if (index >= 0 && index < spatialGrid.length) {
       const bucket = spatialGrid[index];
       if (!bucket.length) active.push(bucket);
-      bucket.push({
-        type: 'particle',
-        particleRef: particle
-      });
+      const entry = food[nFood++] ??= { type: 'particle', particleRef: null };
+      entry.particleRef = particle;
+      bucket.push(entry);
     }
   }
+  // Do not keep departed organisms alive through a pool's unused tail.
+  points.length = nPoints;
+  food.length = nFood;
 }
 
 /**
@@ -1105,6 +1111,7 @@ export function stepWorld(state, dt, options = {}) {
     SoftBodyClass = null,
     ParticleClass = null,
     allowReproduction = true,
+    dispersal = null,
     maintainCreatureFloor = true,
     maintainParticleFloor = true,
     applyEmitters = true,
@@ -1222,15 +1229,17 @@ export function stepWorld(state, dt, options = {}) {
 
   const creatureCeiling = runtimeConfig.CREATURE_POPULATION_CEILING;
   const canCreaturesReproduceGlobally = allowReproduction && state.softBodyPopulation.length < creatureCeiling;
-  const newOffspring = [];
-  let reproductionBirths = 0;
+  // Dormant offspring enter the same admission queue as direct births.
+  const newOffspring = allowReproduction && dispersal
+    ? dispersal.step(dt, Math.max(0, creatureCeiling - state.softBodyPopulation.length)) : [];
+  let reproductionBirths = newOffspring.length;
   let floorSpawns = 0;
   let currentAnyUnstable = false;
   const reproductionTelemetry = {
     consideredBodies: 0,
     attemptedParents: 0,
     successfulParents: 0,
-    successfulBirths: 0,
+    successfulBirths: newOffspring.length,
     attemptsWithoutBirths: 0,
     suppressedByGlobalDisabled: 0,
     suppressedByGlobalCeiling: 0,
@@ -1329,6 +1338,7 @@ export function stepWorld(state, dt, options = {}) {
       reproductionBirths += offspring.length;
       reproductionTelemetry.successfulParents += 1;
       reproductionTelemetry.successfulBirths += offspring.length;
+      if (dispersal) for (const child of offspring) dispersal.inherit(child, body);
       newOffspring.push(...offspring);
       continue;
     }

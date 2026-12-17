@@ -38,3 +38,9 @@ For each work session, check the live goal, latest user direction, repository st
 ## Minimum playable scale
 
 Every habitat runs in one large connected physical world in the same app. There is no separate ocean demo. Small, fast fixtures are useful for engineering tests only. The minimum ecological test is enough room for distinct regional ecosystems to persist with little interchange over long intervals. Measure local births, survival, generations, habitat conditions, lineage composition, transport and exchange of organisms, pollen and seeds. Observe extended periods of isolation, occasional crossings and the fate of immigrants. Don't tune for population alone or assume widely separated regions differ just because their backgrounds look different.
+
+## Engineering requirements from observing the larger world
+
+Remove founder rankings from the main view. Keep stable names for inferred persistent branches that can form repeatedly within the last surviving population. Record both parents, living contrasts, the age and scale of the change, and uncertainty about isolation. A long run that has lost every initial population but one should still be scientifically interesting.
+
+A high-fidelity run may take hours. World time, recording cadence and viewer refresh are separate. Keep inspection and interventions responsive while computation advances slowly. Support resumable checkpoints and time-indexed viewing, including neural history, local resources, suspended development, drift, RNG and reproductive queues. Use wall-clock benchmarks on complete large worlds to prioritize engineering. Compare exact seeded outputs for speed-only changes. Measure the cost of solver synchronization, spatial queries and allocation. Preserve learning, physical detail, remote updates and opportunities for unexpected behavior even when those are expensive.

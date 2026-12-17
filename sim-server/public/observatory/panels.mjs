@@ -1,4 +1,4 @@
-import { family, nodeNames, pigment, habitats } from './world.mjs';
+import { branchName, nodeNames, pigment, habitats } from './world.mjs';
 import { icon } from './icons.mjs';
 
 const el = (id) => document.getElementById(id);
@@ -47,7 +47,7 @@ function historyChart(w) {
 }
 
 /** Update only the active pane, at a lower frequency than the physical world. */
-export function overview(w) {
+export function overview(w, view) {
   historyChart(w);
   for (const [id, n] of Object.entries({
     count: w.population.length,
@@ -56,32 +56,58 @@ export function overview(w) {
     generation: w.maxGeneration,
   }))
     el(id).textContent = n;
-  const families = new Map();
   const mixes = new Set();
+  let learners = 0,
+    grips = 0,
+    transmitted = 0,
+    sampled = null;
   for (const body of w.population) {
     mixes.add(body.observation.cellMix);
-    const root = body.lineageRootId;
-    if (!families.has(root)) families.set(root, { root, count: 0, body });
-    const line = families.get(root);
-    line.count++;
-    if (line.body.generation < body.generation) line.body = body;
+    const nd = body.brain?.brainNode?.neuronData;
+    if (nd?.learningUpdates) learners++;
+    if (nd?.inheritedLearning > 0) transmitted++;
+    if (body.reefGrips) grips++;
+    if (!sampled || body.generation > sampled.generation) sampled = body;
   }
-  el('diversity').textContent = families.size + ' living';
   el('mixes').textContent = mixes.size + (mixes.size === 1 ? ' cell mix' : ' cell mixes');
-  const top = [...families.values()].sort((a, b) => b.count - a.count || a.root - b.root).slice(0, 5);
-  el('families').innerHTML = top
+  const d = w.divergence;
+  el('diversity').textContent = (d?.branches ?? 0) + ' established';
+  const lines = (d?.evidence ?? []).filter((e) => w.living.has(e.id)).slice(0, 4);
+  el('branches').innerHTML = lines.length
+    ? lines
+        .map((e) => {
+          const body = w.living.get(e.id);
+          return `<button class="specimen" data-body="${body.id}" title="${e.uncertainty}">
+    ${portrait(body)}<div class="barbox">${e.status === 'branch' ? branchName(e.form) : e.status === 'candidate' ? 'Possible shift' : 'Replacement'} · ${e.living} living
+    <small>${e.generations} generations · ${e.crossings} crosses<br>${e.shifts.slice(0, 2).join(' · ')}</small></div>${icon('right')}</button>`;
+        })
+        .join('')
+    : '<p>Watching for inherited differences that persist across generations while related populations continue to reproduce.</p>';
+  const areas = w.regions.areas,
+    here = w.regions.regionAt(view.x, view.y);
+  el('regionCount').textContent = areas.length + ' surveyed';
+  const ranked = areas.slice().sort((a, b) => a.depth - b.depth);
+  el('regional').innerHTML = [...new Set([here, ranked[0], ranked.at(-1)])]
     .map(
-      ({ root, count, body }) =>
-        `<button class="family" data-root="${root}" title="Inspect ${family(root)} · ${count} living">
-      ${portrait(body)}<div class="barbox">${family(root)}${bar((100 * count) / top[0].count, pigment(root))}</div><b>${count}</b>${icon('right')}</button>`,
+      (a) =>
+        `<button class="specimen" data-region="${a.id}">${dot(a === here ? '#66ebcb' : '#7494b1')}<div class="barbox">${a.name} · ${a.population.toLocaleString()}<small>${a.births} births · ${a.arrivals.bodies} arrivals · ${a.arrivals.seeds} incoming seeds</small></div>${icon('right')}</button>`,
     )
     .join('');
+  el('learners').textContent = learners.toLocaleString() + ' learning';
+  const ds = w.dispersal.stats;
+  el('activity').innerHTML =
+    (sampled
+      ? `<button class="specimen" data-body="${sampled.id}">${portrait(sampled)}
+      <div class="barbox">Organism #${sampled.id}<small>Generation ${sampled.generation} · ${sampled.massPoints.length} cells</small></div>${icon('right')}</button>`
+      : '') +
+    `<div class="metrics">${metric('Gripping', grips)}${metric('Pollinated', ds.pollinated)}${metric('Sprouted', ds.germinated)}</div>` +
+    reading('Carrying learned changes', transmitted);
   el('events').innerHTML =
     w.events
       .slice(0, 4)
       .map(
         (e) =>
-          `<button class="log" data-body="${e.id}" data-root="${e.root}">${dot(pigment(e.root))}<span><strong>${family(e.root)} #${e.id}</strong>${e.text}</span><time>${clock(e.tick)}</time></button>`,
+          `<button class="log" data-body="${e.id}" data-root="${e.root}">${dot(pigment(e.root))}<span><strong>Organism #${e.id}</strong>${e.text}</span><time>${clock(e.tick)}</time></button>`,
       )
       .join('') || '<p>The first birth will appear here.</p>';
 }
@@ -99,8 +125,13 @@ export function details(w, body, follow) {
   const { observation: obs, lineageRootId: root, id } = body;
   const alive = w.living.has(id),
     parent = w.living.get(body.parentBodyId);
-  const descendants = w.population.filter((b) => b.parentBodyId === id);
-  const relatives = w.population.filter((b) => b.lineageRootId === root && b.id !== id);
+  const nd = body.brain?.brainNode?.neuronData;
+  const evidence = w.descent.inspect(body.id)?.evidence;
+  const descendants = w.population.filter((b) => b.parentBodyId === id || b.pollenParentId === id);
+  const relatives = w.population.filter(
+    (b) =>
+      b.id !== id && obs.parent != null && (b.parentBodyId === obs.parent || b.pollenParentId === obs.parent),
+  );
   const sources = [
     ['Light', body.energyGainedFromPhotosynthesis, '#bde978'],
     ['Food', body.energyGainedFromEating, '#ffd376'],
@@ -111,8 +142,8 @@ export function details(w, body, follow) {
   for (const p of body.massPoints) counts.set(p.nodeType, (counts.get(p.nodeType) || 0) + 1);
   pane.innerHTML = `<section class="block profile">
     ${body.massPoints.length ? portrait(body) : ''}
-    <h2 style="color:${pigment(root)}">${family(root)} #${id}</h2>
-    <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'Reflex control') : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
+    <h2 style="color:${pigment(root)}">Organism #${id}</h2>
+    <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     </section>
@@ -121,9 +152,31 @@ export function details(w, body, follow) {
     <p>${alive ? 'Reproduction threshold · ' + Math.round(body.reproductionEnergyThreshold) + ' energy' : 'Lifetime intake'}</p>
     ${sum ? sources.map(([s, v, c]) => reading(dot(c) + s, Math.round((v * 100) / sum) + '%')).join('') : '<small>No energy collected yet.</small>'}
     </section>
+    ${
+      nd
+        ? `<section class="block"><h2>Neural activity</h2>
+    ${reading('Inputs · hidden units · outputs', nd.inputVectorSize + ' · ' + nd.hiddenLayerSize + ' · ' + nd.outputVectorSize / 2)}
+    ${reading('Learning updates', nd.learningUpdates ?? 0)}
+    ${reading('Memory activity', (nd.memoryStrength || 0).toFixed(3))}
+    ${reading('Last energy feedback', (nd.lastReward || 0).toFixed(3))}
+    ${reading('Inherited weight shift', (nd.inheritedLearning || 0).toPrecision(3))}
+    <p>Memory resets at birth. Matching connections receive a quarter of the parent’s learned change.</p></section>`
+        : ''
+    }
     <section class="block"><h2>Inheritance</h2>
-    <p>${obs.parent === null ? 'Founding organism' : 'Parent #' + obs.parent + ' · ' + (parent ? 'living' : 'deceased') + '<br>' + obs.change}</p>
-    ${reading('Living relatives', relatives.length)}
+    ${reading('Region', w.regions.areas[obs.regionId].name)}
+    ${
+      evidence
+        ? `<h3>${evidence.status === 'branch' ? branchName(evidence.form) : 'Evidence of change'}</h3>
+      <p>${evidence.shifts.join(' · ')}<br>${evidence.uncertainty}</p>
+      ${reading('Births in this branch', evidence.births)}${reading('Crosses', evidence.crossings)}
+      ${evidence.comparison && w.living.has(evidence.comparison.id) ? `<button class="secondary" data-body="${evidence.comparison.id}">Compare with #${evidence.comparison.id} ${icon('right')}</button>` : ''}`
+        : ''
+    }
+    ${obs.descent?.axes ? reading('Variant carried for', obs.descent.depth + ' generations') : ''}
+    ${obs.donor != null ? reading('Pollen parent', '#' + obs.donor) : ''}
+    <p>${obs.parent === null ? 'Initial population' : 'Parent #' + obs.parent + ' · ' + (parent ? 'living' : 'deceased') + '<br>' + obs.change}</p>
+    ${reading('Living siblings', relatives.length)}
     ${reading('Living offspring', descendants.length)}
     ${reading('Others with this cell mix', w.population.filter((b) => b !== body && b.observation.cellMix === obs.cellMix).length)}
     ${reading('Growth events', body.growthEventsCompleted || 0)}
@@ -132,7 +185,7 @@ export function details(w, body, follow) {
       descendants.length
         ? `<button class="secondary" data-body="${descendants.at(-1).id}">View youngest offspring ${icon('right')}</button>`
         : relatives.length
-          ? `<button class="secondary" data-body="${relatives[0].id}">View a relative ${icon('right')}</button>`
+          ? `<button class="secondary" data-body="${relatives[0].id}">View a sibling ${icon('right')}</button>`
           : ''
     }
     ${

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBasin, dimensions, worldScales, family } from '../../sim-server/public/observatory/world.mjs';
+import { createBasin, dimensions, worldScales, branchName } from '../../sim-server/public/observatory/world.mjs';
 import { SoftBody } from '../../sim-server/public/full-sim/js/classes/SoftBody.js';
 
-test('all playable sizes keep constant cell spacing, stocking density and unique family labels', () => {
+test('all playable sizes keep constant cell spacing, stocking density and unique branch labels', () => {
   for (const n of worldScales) {
     const d = dimensions(n);
     assert.ok(d.width >= 4800 && d.height >= 3520);
@@ -11,7 +11,7 @@ test('all playable sizes keep constant cell spacing, stocking density and unique
     assert.equal(d.height / d.fieldSize, 440 / 96);
     assert.equal(d.founders / d.area, 58);
     assert.equal(d.particles / d.area, 465);
-    const names = Array.from({ length: d.founders }, (_, id) => family(id));
+    const names = Array.from({ length: d.founders }, (_, id) => branchName(id));
     assert.equal(new Set(names).size, d.founders);
     assert.ok(names.every((name) => !name.includes('undefined')));
   }

@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+/**
+ * Render the live spring simulation to H.264 without a wall-clock screencast.
+ * Requires Chrome, playwright-core (sim-server dev dependency), and ffmpeg.
+ * node scripts/record-basin.mjs --scale 8 --seconds 12 --camera reveal \
+ *   --out artifacts/basin.mp4 --metadata artifacts/basin.json
+ * At 30 fps with two ticks per frame the film runs at 1× simulation speed.
+ * At 60 fps choose one tick per frame. One tick at 30 fps is half speed.
+ */
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { pipeline } from 'node:stream/promises';
+
+const defaults = {
+  out: 'artifacts/basin.mp4', camera: 'reveal', scale: '8', seed: '1321', habitat: 'basin',
+  width: '1440', height: '1056', seconds: '12', fps: '30', start: '0', span: '150',
+};
+const { values } = parseArgs({
+  options: {
+    ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
+    'ticks-per-frame': { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
+    ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
+  },
+});
+if (values.help) {
+  console.log(`Usage: node scripts/record-basin.mjs [options]
+  --out FILE.mp4    --metadata FILE.json    --ffmpeg PATH    --quiet
+  --scale 8         --habitat basin          --seed 1321      --cpu (fluid)
+  --seconds 12      --fps 30                 --ticks-per-frame 2
+  --width 1440      --height 1056            --start 0 (warm-up ticks)
+  --camera reveal|fit|follow                 --follow ID     --span 150 (close view, world units)
+One simulation tick is 1/60 s. Default cadence is real time.`);
+  process.exit(0);
+}
+const integer = (name, min = 1) => {
+  const n = Number(values[name]);
+  if (!Number.isSafeInteger(n) || n < min) throw new Error('Invalid --' + name);
+  return n;
+};
+const fps = integer('fps');
+const ticksPerFrame = values['ticks-per-frame'] ? integer('ticks-per-frame') : 60 / fps;
+if (!Number.isInteger(ticksPerFrame)) throw new Error('For this frame rate, supply an integer --ticks-per-frame');
+const frames = Math.round(Number(values.seconds) * fps);
+const options = {
+  fps, frames, ticksPerFrame, camera: values.camera, seed: integer('seed', 0), habitat: values.habitat,
+  gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), span: Number(values.span),
+  width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
+};
+if (!Number.isSafeInteger(frames) || frames < 1 || !Number.isFinite(options.span) || options.span <= 0 ||
+    options.width % 2 || options.height % 2 || !['fit', 'follow', 'reveal'].includes(options.camera)) {
+  throw new Error('Choose a positive duration and span, even dimensions, and a camera listed in --help');
+}
+
+const out = resolve(values.out);
+const temp = out + '.' + process.pid + '.partial.mp4';
+if (!out.endsWith('.mp4') || (values.metadata && resolve(values.metadata) === out)) {
+  throw new Error('Use an .mp4 output path and a separate metadata path');
+}
+await mkdir(dirname(out), { recursive: true });
+const bundled = new URL('../artifacts/python/imageio_ffmpeg/binaries/', import.meta.url);
+const binary = (await readdir(bundled).catch(() => [])).find(name => name.startsWith('ffmpeg-'));
+const ffmpeg = values.ffmpeg || process.env.FFMPEG_PATH || (binary ? fileURLToPath(new URL(binary, bundled)) : 'ffmpeg');
+const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-gpu'] });
+let encoder;
+try {
+  const page = await browser.newPage();
+  const root = new URL('../sim-server/public/', import.meta.url);
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== 'http://localhost') return route.abort();
+    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' });
+    if (!/\.(m?js)$/.test(url.pathname)) return route.abort();
+    const file = new URL('.' + url.pathname, root);
+    if (!file.href.startsWith(root.href)) return route.abort();
+    await route.fulfill({ contentType: 'text/javascript', body: await readFile(file) });
+  });
+  await page.goto('http://localhost/');
+  const info = await page.evaluate(async opts => {
+    const { createBasin, habitats, DT } = await import('/observatory/world.mjs');
+    const { makeRenderer } = await import('/observatory/renderer.mjs');
+    if (!Object.hasOwn(habitats, opts.habitat)) throw new Error('Unknown habitat ' + opts.habitat);
+    const { seed, habitat, scale, gpu, width: w, height: h } = opts;
+    const canvas = document.querySelector('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const renderer = makeRenderer(canvas);
+    const gl = canvas.getContext('webgl2');
+    if (!gl) throw new Error('Hardware WebGL2 required');
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    const hardware = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    if (/swiftshader|llvmpipe|software/i.test(hardware)) throw new Error('Software renderer: ' + hardware);
+    const world = await createBasin({ seed, habitat, scale, gpu });
+    const backend = world.fluid.backend;
+    if (gpu && backend !== 'WebGPU') throw new Error('WebGPU unavailable. Use --cpu to request CPU water.');
+    if (world.scale !== scale) throw new Error('The requested physical world scale was not initialized');
+    const fit = Math.min(w / world.width, h / world.height);
+    const close = Math.max(fit, Math.min(w, h) / opts.span);
+    const center = { x: world.width / 2, y: world.height / 2 };
+    const focus = { ...center };
+    let subject = null;
+    function choose(previous) {
+      // Prefer a surviving relative. Otherwise switch to a nearby living body.
+      let best = null, score = Infinity;
+      for (const b of world.population) {
+        const p = b.getAveragePosition();
+        const family = previous && b.lineageRootId === previous.lineageRootId;
+        const cost = Math.hypot(p.x - focus.x, p.y - focus.y) - b.massPoints.length * 5
+                   - (family ? opts.span : 0);
+        if (cost < score) { score = cost; best = b; }
+      }
+      return best;
+    }
+    function camera(i) {
+      if (opts.camera === 'fit') return { ...center, w, h, z: fit };
+      if (!i && opts.follow !== null) {
+        subject = world.living.get(opts.follow);
+        if (!subject) throw new Error('Requested body is absent at the start tick');
+      }
+      if (!subject || !world.living.has(subject.id)) subject = choose(subject);
+      if (subject) {
+        const p = subject.getAveragePosition();
+        const ease = i === 0 ? 1 : 1 - Math.exp(-6 / opts.fps);
+        focus.x += (p.x - focus.x) * ease;
+        focus.y += (p.y - focus.y) * ease;
+      }
+      // Ease logarithmic zoom so each doubling of area has time to register.
+      const t = Math.min(1, Math.max(0, (i / Math.max(1, opts.frames - 1) - 0.22) / 0.68));
+      const f = opts.camera === 'reveal' ? t ** 3 * (10 - 15 * t + 6 * t ** 2) : 0;
+      const z = close * (fit / close) ** f;
+      const limit = (p, mid, pixels) => {
+        const extent = Math.max(0, mid - pixels / (2 * z));
+        return mid + Math.max(-extent, Math.min(extent, (p - mid) * (1 - f)));
+      };
+      return { x: limit(focus.x, center.x, w), y: limit(focus.y, center.y, h), z, w, h };
+    }
+    window.captureFrame = async i => {
+      const target = opts.start + i * opts.ticksPerFrame;
+      while (world.tick < target) {
+        world.step();
+        // Every physics tick consumes the completed previous water field.
+        // Fast or slow encoding never changes the number of solver passes.
+        if (gpu) await world.fluid.settled();
+      }
+      if (world.tick !== target || world.fluid.backend !== backend) throw new Error('Tick or backend changed');
+      const view = camera(i);
+      renderer.draw(world, view, 0);
+      if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
+      // Read while this exact draw is still the current WebGL drawing buffer.
+      const image = canvas.toDataURL('image/png').split(',')[1];
+      if (!image) throw new Error('Frame capture failed');
+      const sample = i % opts.fps === 0 || i === opts.frames - 1 ? {
+        frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
+        births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
+        dispersal: world.dispersal?.stats,
+      } : null;
+      return { image, sample };
+    };
+    return { hardware, backend, dt: DT, worldWidth: world.width, worldHeight: world.height,
+      grid: world.fluid.size, founders: world.population.length };
+  }, options);
+
+  const log = (...args) => { if (!values.quiet) console.log(...args); };
+  const report = { ...options, ...info, chrome: browser.version(), seconds: frames / fps,
+    playbackRate: ticksPerFrame * fps * info.dt, samples: [] };
+  log(`${info.worldWidth}×${info.worldHeight}, ${info.founders} founders, ${info.backend}, ${report.playbackRate}× playback`);
+  encoder = spawn(ffmpeg, [
+    '-loglevel', 'error', '-y', '-framerate', String(fps), '-f', 'image2pipe', '-c:v', 'png', '-i', 'pipe:0',
+    '-an', '-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-pix_fmt', 'yuv420p',
+    '-vf', 'scale=out_color_matrix=bt709', '-colorspace', 'bt709', '-color_primaries', 'bt709',
+    '-color_trc', 'bt709', '-movflags', '+faststart', temp,
+  ], { stdio: ['pipe', 'ignore', 'inherit'] });
+  async function* capture() {
+    for (let i = 0; i < frames; i++) {
+      const { image, sample } = await page.evaluate(index => window.captureFrame(index), i);
+      if (sample) {
+        report.samples.push(sample);
+        log(`Frame ${i + 1}/${frames}, tick ${sample.tick}, ${sample.population} alive`);
+      }
+      yield Buffer.from(image, 'base64');
+    }
+  }
+  // Stream with backpressure; long recordings never retain all rasters.
+  const [[code]] = await Promise.all([once(encoder, 'close'), pipeline(capture(), encoder.stdin)]);
+  if (code !== 0) throw new Error('ffmpeg failed with exit code ' + code);
+  await rename(temp, out);
+  if (values.metadata) {
+    await mkdir(dirname(resolve(values.metadata)), { recursive: true });
+    await writeFile(values.metadata, JSON.stringify(report, null, 2) + '\n');
+  }
+  log(out);
+} finally {
+  if (encoder && encoder.exitCode === null) encoder.kill();
+  await browser.close();
+  await rm(temp, { force: true });
+}

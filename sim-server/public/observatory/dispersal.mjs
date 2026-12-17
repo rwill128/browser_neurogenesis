@@ -1,0 +1,374 @@
+import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
+import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
+import { applyReproductionResourceDebit } from '../full-sim/js/engine/reproductionControls.mjs';
+
+const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
+const blend = (a, b, weight) => a + (b - a) * weight;
+const hueDelta = (a, b) => ((b - a + 1.5) % 1) - 0.5;
+
+// Affinity is circular. A pollen grain has one recognition threshold for its
+// whole life, so lingering at one cell cannot brute-force an incompatible match.
+export function compatibility(a, b) {
+  const distance = hueDelta(a.affinity, b.affinity);
+  const width = (a.tolerance + b.tolerance) / 2;
+  return Math.max(0, 1 - (distance / width) ** 2);
+}
+
+// Pollen must survive the donor. Keep its inherited program but no live body,
+// world references, learned weights or recursively expanding family tree.
+function captureGamete(body) {
+  const genome = structuredClone(body.exportBlueprint());
+  genome.shapeType = body.shapeType;
+  const record = {
+    id: body.id,
+    lineageRootId: body.lineageRootId,
+    descent: body.observation?.descent,
+    generation: body.generation,
+    reproductionCooldownGene: body.reproductionCooldownGene,
+    blueprintPoints: genome.blueprintPoints.map(({ nodeType }) => ({ nodeType })),
+    observation: {
+      ancestors: structuredClone(body.observation?.ancestors.slice(-3) ?? []),
+      change: body.observation?.change ?? 'Founder',
+    },
+  };
+  return { genome, record, genes: { ...body.dispersalGenes } };
+}
+
+// Recombine connected structures as units. One parent contributes a complete
+// spring graph and the other its developmental program. Quantitative traits
+// blend before the ordinary SoftBody constructor mutates and validates them.
+function cross(mother, father, rng) {
+  const [frame, program] = rng() < 0.5 ? [mother, father] : [father, mother];
+  const hybrid = {
+    ...frame.genome,
+    growthGenome: program.genome.growthGenome,
+    id: mother.record.id,
+    lineageRootId: mother.record.lineageRootId,
+    generation: Math.max(mother.record.generation, father.record.generation),
+  };
+  for (const name of [
+    'motorImpulseMagnitudeCap',
+    'springDamping',
+    'offspringSpawnRadius',
+    'pointAddChance',
+    'reproductionCooldownGene',
+    'defaultActivationLevel',
+    'jetMaxVelocityGene',
+    'dyeResponseGain',
+  ]) {
+    hybrid[name] = blend(mother.genome[name], father.genome[name], 0.25 + rng() * 0.5);
+  }
+  return hybrid;
+}
+
+/**
+ * Optional basin life cycle. Call step after grid/flow updates and before the
+ * normal reproduction loop. Its return value initializes the same admission
+ * queue as direct offspring, so the engine alone assigns IDs and stabilizes
+ * newborns. Call inherit once per direct offspring before admitting it.
+ *
+ * Motes are separate from edible particles and brushes. Velocities use the
+ * Particle convention (one flow unit = 100 world units/s). Age, remaining
+ * life and settling time use seconds. A settled seed waits at its landing site.
+ */
+export function createDispersal({ state, config, rng, regions }) {
+  const motes = [];
+  const stats = { released: 0, pollinated: 0, germinated: 0, expiredPollen: 0, expiredSeeds: 0 };
+  // Gametes from the same parent can share an immutable germline snapshot.
+  // A WeakMap lets the body die even with its pollen still in circulation.
+  const snapshots = new WeakMap();
+  function gamete(body) {
+    if (!snapshots.has(body)) snapshots.set(body, captureGamete(body));
+    return snapshots.get(body);
+  }
+  const fluid = state.fluidField;
+  const index = (m) => fluid.IX(Math.floor(m.x / fluid.scaleX), Math.floor(m.y / fluid.scaleY));
+  const maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING);
+  for (const body of state.softBodyPopulation) {
+    body.dispersalGenes ??= {
+      allocation: 0.12 + 0.76 * rng(), // pollen investment vs seed provisioning
+      affinity: rng(),
+      tolerance: 0.13 + 0.3 * rng(),
+      dormancy: rng(),
+    };
+  }
+
+  function inherit(child, parent, donor = null) {
+    const a = parent.dispersalGenes;
+    const b = donor?.dispersalGenes ?? a;
+    const mutate = () => (rng() - rng()) * 0.09 * config.GLOBAL_MUTATION_RATE_MODIFIER;
+    const trait = (key) => blend(a[key], b[key], 0.25 + 0.5 * rng()) + mutate();
+    child.dispersalGenes = {
+      allocation: clamp(trait('allocation')),
+      affinity: (a.affinity + hueDelta(a.affinity, b.affinity) * (0.25 + 0.5 * rng()) + mutate() + 1) % 1,
+      tolerance: clamp(trait('tolerance'), 0.025, 0.5),
+      dormancy: clamp(trait('dormancy')),
+    };
+  }
+
+  function launch(kind, body, point, life) {
+    const center = body.getAveragePosition();
+    const { x, y } = point.pos;
+    const angle = Math.atan2(y - center.y, x - center.x) + (rng() - 0.5) * Math.PI;
+    // In still water the inherited dispersal radius sets the range of the
+    // initial impulse. Both pollen and floating seeds then entrain in the flow.
+    const speed = ((0.7 + 0.6 * rng()) * body.offspringSpawnRadius) / 70;
+    return {
+      kind,
+      x,
+      y,
+      vx: speed * Math.cos(angle),
+      vy: speed * Math.sin(angle),
+      age: 0,
+      life,
+      landed: false,
+    };
+  }
+
+  function advect(m, dt) {
+    const i = index(m);
+    const drag = 1 - Math.exp(-dt / 0.7);
+    m.vx = blend(m.vx, fluid.Vx[i], drag);
+    m.vy = blend(m.vy, fluid.Vy[i], drag);
+    m.x = clamp(m.x + m.vx * 100 * dt, 0, config.WORLD_WIDTH - 0.001);
+    m.y = clamp(m.y + m.vy * 100 * dt, 0, config.WORLD_HEIGHT - 0.001);
+  }
+
+  function release(body, dt) {
+    if (body.isUnstable || !body.massPoints.length || body.canReproduce) return;
+    const { allocation } = body.dispersalGenes;
+    const maturity = body.ticksSinceBirth / body.effectiveReproductionCooldown;
+    if (maturity < 0.3 || maturity > 0.85 || body.creatureEnergy < 0.52 * body.currentMaxEnergy) return;
+    if (rng() >= 1 - Math.exp(-dt * 1.8 * allocation)) return;
+    const point = body.massPoints[Math.floor(rng() * body.massPoints.length)];
+    const cost = body.currentMaxEnergy * (0.008 + 0.018 * allocation);
+    body.creatureEnergy -= cost;
+    motes.push({
+      ...launch('pollen', body, point, 6 + 4 * allocation),
+      donor: gamete(body),
+      energy: cost * 0.5,
+      threshold: rng(),
+    });
+    regions?.trackMote(motes.at(-1));
+    stats.released++;
+  }
+
+  // Each receptive point contributes to the bins touched by its contact
+  // disk. This costs one pass over receptive tissues, then one bin per grain.
+  // Recycle occupied bins only. Empty ocean costs no time or storage.
+  const receivers = new Map(),
+    unused = [];
+  function indexReceivers() {
+    for (const bin of receivers.values()) {
+      bin.length = 0;
+      unused.push(bin);
+    }
+    receivers.clear();
+    const size = config.GRID_CELL_SIZE;
+    for (const body of state.softBodyPopulation) {
+      if (body.isUnstable) continue;
+      const a = body.dispersalGenes.allocation;
+      if (body.ticksSinceBirth < body.effectiveReproductionCooldown * (0.48 + 0.49 * a)) continue;
+      if (body.creatureEnergy < body.currentMaxEnergy * (0.54 + 0.32 * a)) continue;
+      for (const p of body.massPoints) {
+        const r = p.radius + 2.2;
+        const x0 = Math.max(0, Math.floor((p.pos.x - r) / size));
+        const x1 = Math.min(config.GRID_COLS - 1, Math.floor((p.pos.x + r) / size));
+        const y0 = Math.max(0, Math.floor((p.pos.y - r) / size));
+        const y1 = Math.min(config.GRID_ROWS - 1, Math.floor((p.pos.y + r) / size));
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            const k = y * config.GRID_COLS + x;
+            let bin = receivers.get(k);
+            if (!bin) receivers.set(k, (bin = unused.pop() ?? []));
+            bin.push(body, p);
+          }
+        }
+      }
+    }
+  }
+
+  function contact(m) {
+    const x = Math.floor(m.x / config.GRID_CELL_SIZE);
+    const y = Math.floor(m.y / config.GRID_CELL_SIZE);
+    const bin = receivers.get(y * config.GRID_COLS + x);
+    if (!bin) return null;
+    let nearest = 2.2;
+    let match = null;
+    for (let i = 0; i < bin.length; i += 2) {
+      const body = bin[i],
+        p = bin[i + 1];
+      // A successful contact resets this clock immediately, even within the same tick.
+      if (!body.ticksSinceBirth || body.id === m.donor.record.id) continue;
+      const dx = p.pos.x - m.x,
+        dy = p.pos.y - m.y;
+      const gap = Math.sqrt(dx * dx + dy * dy) - p.radius;
+      if (gap >= nearest) continue;
+      const g = body.dispersalGenes;
+      if (m.threshold >= compatibility(m.donor.genes, g) * (1 - g.allocation)) continue;
+      nearest = gap;
+      match = { body, point: p };
+    }
+    return match;
+  }
+
+  function fertilize(pollen, { body, point }) {
+    const mother = gamete(body);
+    const donor = pollen.donor;
+    const hybrid = cross(mother, donor, rng);
+    // Fix the genotype at fertilization, not each time germination is retried.
+    const child = withRandomSource(rng, () => new SoftBody(-1, point.pos.x, point.pos.y, hybrid));
+    if (!child._evaluateBlueprintViability().ok) return null;
+    inherit(child, body, { dispersalGenes: donor.genes });
+    child.pollenParentId = donor.record.id;
+    child.pollenRootId = donor.record.lineageRootId;
+    child.seedParents = [mother.record, donor.record];
+
+    const share = config.OFFSPRING_INITIAL_ENERGY_SHARE * (1.1 - 0.35 * mother.genes.allocation);
+    const reserve = share * body.currentMaxEnergy;
+    const cost = reserve * (1 + config.REPRODUCTION_ADDITIONAL_COST_FACTOR);
+    if (body.creatureEnergy <= cost) return null;
+    body.creatureEnergy -= cost;
+    body.energyTransferredToOffspring = (body.energyTransferredToOffspring || 0) + reserve;
+    body.ticksSinceBirth = 0;
+    body.canReproduce = false;
+    body.justReproduced = true;
+    body.reproductionEventsCompleted++;
+    body.ticksSinceLastReproduction = 0;
+    child.creatureEnergy = Math.min(child.currentMaxEnergy, reserve + pollen.energy);
+    const delay = child.dispersalGenes.dormancy;
+    stats.pollinated++;
+    return {
+      ...launch('seed', body, point, 11 + 14 * delay),
+      embryo: child,
+      settleAt: 1.1 + 1.6 * delay,
+      readyAt: 1.8 + 4.8 * delay,
+    };
+  }
+
+  // Lazily index the same exclusion circles used by direct reproduction.
+  // A circle may cover multiple bins. Querying its full bounding rectangle
+  // avoids relying on a constant maximum radius for evolved body plans.
+  const bins = new Map();
+  const binSize = Math.max(48, config.GRID_CELL_SIZE);
+  const columns = Math.ceil(config.WORLD_WIDTH / binSize);
+  function occupied(x, y, radius, reserve = false) {
+    const circle = reserve ? { x, y, radius } : null;
+    const x0 = Math.max(0, Math.floor((x - radius) / binSize));
+    const x1 = Math.min(columns - 1, Math.floor((x + radius) / binSize));
+    const y0 = Math.max(0, Math.floor((y - radius) / binSize));
+    const y1 = Math.floor((y + radius) / binSize);
+    for (let j = y0; j <= y1; j++) {
+      for (let i = x0; i <= x1; i++) {
+        const id = j * columns + i;
+        const bucket = bins.get(id);
+        if (reserve) {
+          if (bucket) bucket.push(circle);
+          else bins.set(id, [circle]);
+        } else if (bucket) {
+          for (const b of bucket) {
+            if ((x - b.x) ** 2 + (y - b.y) ** 2 < (radius + b.radius) ** 2) return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  function germinate(m, queue) {
+    const child = m.embryo;
+    const i = index(m);
+    const light = state.lightField[i] * config.globalLightMultiplier;
+    const nutrient = state.nutrientField[i] * config.globalNutrientMultiplier;
+    if (light < 0.08 + 0.16 * child.dispersalGenes.dormancy || nutrient < config.REPRO_RESOURCE_MIN_NUTRIENT)
+      return false;
+    const r = child.blueprintRadius;
+    // Occupied substrate cannot accept a dormant seed.
+    if (
+      fluid.reefs
+        ?.visible(m.x - r, m.y - r, m.x + r, m.y + r)
+        .some((rock) => (rock.x - m.x) ** 2 + (rock.y - m.y) ** 2 < (r + rock.radius) ** 2)
+    )
+      return false;
+    if (m.x < r || m.y < r || m.x + r > config.WORLD_WIDTH || m.y + r > config.WORLD_HEIGHT) return false;
+    if (!bins.size) {
+      for (const body of state.softBodyPopulation) {
+        if (body.isUnstable) continue;
+        const pos = body.getAveragePosition();
+        occupied(pos.x, pos.y, body.blueprintRadius, true);
+      }
+    }
+    if (occupied(m.x, m.y, r + config.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS)) return false;
+    occupied(m.x, m.y, r, true); // Reserve immediately for other seeds this tick.
+
+    const center = child.getAveragePosition();
+    child.translateBody(m.x - center.x, m.y - center.y);
+    child.setNutrientField(state.nutrientField);
+    child.setLightField(state.lightField);
+    child.setSpatialGrid(state.spatialGrid);
+    child.setParticles(state.particles);
+    applyReproductionResourceDebit({
+      nutrientField: state.nutrientField,
+      lightField: state.lightField,
+      index: i,
+      nutrientDebit: config.REPRO_RESOURCE_NUTRIENT_DEBIT_PER_OFFSPRING,
+      lightDebit: config.REPRO_RESOURCE_LIGHT_DEBIT_PER_OFFSPRING,
+    });
+    queue.push(child);
+    stats.germinated++;
+    return true;
+  }
+
+  function step(dt, slots) {
+    const queue = [];
+    bins.clear();
+    const enabled = config.canCreaturesReproduceGlobally;
+    if (enabled && motes.length) indexReceivers();
+    // Compact in place to retain the renderer's reference and bound memory.
+    let keep = 0;
+    for (let i = 0; i < motes.length; i++) {
+      const m = motes[i];
+      m.age += dt;
+      m.life -= dt;
+      if (m.life <= 0) {
+        if (m.kind === 'seed') stats.expiredSeeds++;
+        else stats.expiredPollen++;
+        continue;
+      }
+      if (!m.landed) advect(m, dt);
+      regions?.trackMote(m);
+      if (m.kind === 'pollen') {
+        const recipient = enabled && contact(m);
+        if (recipient) {
+          const seed = fertilize(m, recipient);
+          if (seed) {
+            regions?.trackMote(seed);
+            motes[keep++] = seed;
+          } else stats.expiredPollen++;
+          continue;
+        }
+      } else {
+        // Passive respiration consumes the finite parental energy reserve.
+        m.embryo.creatureEnergy *= Math.exp(-0.018 * dt);
+        if (!m.landed && m.age >= m.settleAt) {
+          m.landed = true;
+          m.vx = m.vy = 0;
+        }
+        if (enabled && queue.length < slots && m.landed && m.age >= m.readyAt) {
+          if (germinate(m, queue)) continue;
+          m.readyAt = m.age + 0.25;
+        }
+      }
+      motes[keep++] = m;
+    }
+    motes.length = keep;
+    if (enabled) {
+      for (const body of state.softBodyPopulation) {
+        if (motes.length >= maxMotes) break;
+        release(body, dt);
+      }
+    }
+    return queue;
+  }
+  return { motes, stats, step, inherit };
+}

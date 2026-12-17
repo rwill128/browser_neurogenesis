@@ -14,7 +14,7 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | --- | --- | --- |
 | `--ticks N` or `--forever` | Required | Run a finite number of steps or continue until stopped. Zero steps saves the initial state. |
 | `--out DIR` | Required | Parent directory for an isolated run. Use a filesystem that supports hard links. |
-| `--scale` | 8 | 8, 12, 16, 24 or 32. The last two require the Node runner. Chrome can serve as a linked viewer at all sizes. |
+| `--scale` | 8 | 4, 8, 12, 16, 24 or 32. The last two require the Node runner. Chrome can serve as a linked viewer at all sizes. |
 | `--habitat` | basin | basin, twilight or rapids |
 | `--seed` | 1321 | Nonnegative integer for a new run |
 | `--resume FILE.ngz` | None | Load instead of creating a world. Omit seed, habitat and scale. |
@@ -37,12 +37,14 @@ node --max-old-space-size=24576 scripts/run-world.mjs --scale 24 --viewer --out 
 node --max-old-space-size=40960 scripts/run-world.mjs --scale 32 --viewer --out ./runs --forever
 ```
 
+The table below records earlier trials with the original population density. New 24× worlds begin with 25,344 organisms and 32× with 45,056. See the [browser size table](../README.md#try-this-first) for the smaller scales.
+
 | Scale | Water extent | Starting bodies | Particles | Field | Occupied regions | Peak RSS in first 22 ticks |
 | --- | --- | ---: | ---: | --- | ---: | ---: |
 | 24× | 14,400 × 10,560 | 33,408 | 267,840 | 2,304² | 135 | 6.8 GiB |
 | 32× | 19,200 × 14,080 | 59,392 | 476,160 | 3,072² | 241 | 12.0 GiB |
 
-These are short CPU trials on a 64 GiB Mac with Node 24, seed 1321 in the basin. Tick 22 had 33,995 and 60,437 living organisms respectively. Mean time per tick over ticks 12–21 was 1.93 s and 3.74 s, with other work running. Long-run memory can grow substantially as animals reproduce and learn. **32× is experimental.** The 24× tick-one checkpoint at gzip level 1 occupied 1.28 GB. A separate process restored it and reproduced all 2,165,338,145 uncompressed bytes. Large saves split ancestry into bounded records. Old save files still load.
+These are historical, higher-density CPU trials on a 64 GiB Mac with Node 24, seed 1321 in the basin. Tick 22 had 33,995 and 60,437 living organisms respectively. Mean time per tick over ticks 12–21 was 1.93 s and 3.74 s, with other work running. Long-run memory can grow substantially as animals reproduce and learn. **32× is experimental.** The 24× tick-one checkpoint at gzip level 1 occupied 1.28 GB. A separate process restored it and reproduced all 2,165,338,145 uncompressed bytes. Large saves split ancestry into bounded records. Old save files still load.
 
 For large native runs with ample free RAM, Node 24.24.0 also accepts `--external-memory-accounted-in-global-limit` before the script name. Check `node --v8-options` on your installation. Across four short [32× replay trials](LARGE-WORLDS.md#full-32-native-gpu-replay), it roughly halved restore time while adding about 6 GB of peak resident memory. Leave it off if RAM is scarce. Neither the heap ceiling nor this flag limits total memory use.
 

@@ -18,36 +18,10 @@ import { createReefs } from './reefs.mjs';
 import { createDispersal } from './dispersal.mjs';
 import { Founder } from './founders.mjs';
 
-export const WIDTH = 600,
-  HEIGHT = 440,
-  DT = 1 / 60;
-// A basin is the unit of distance and density, not a separate simulated tile.
-// The small unit stays available to headless regression tests.
-// Chrome may cap an isolate's heap near 4 GiB. Large worlds run in
-// Node while the same browser viewer receives transferable display data.
-export const worldScales = [8, 12, 16];
-export const headlessScales = [...worldScales, 24, 32];
-export const DEFAULT_SCALE = 8;
-// A rule change can consume different random draws. A world keeps the
-// rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 5;
-export function validateRules(rules) {
-  if (!Number.isSafeInteger(rules) || rules < 1 || rules > CURRENT_RULES)
-    throw new Error('Unsupported simulation rules. Open this world in a compatible version.');
-}
-export function dimensions(scale) {
-  if (!Number.isSafeInteger(scale) || scale < 1 || scale > headlessScales.at(-1)) throw new RangeError('Invalid world scale');
-  const area = scale ** 2;
-  return {
-    width: WIDTH * scale,
-    height: HEIGHT * scale,
-    scale,
-    area,
-    fieldSize: 96 * scale,
-    founders: 58 * area,
-    particles: 465 * area,
-  };
-}
+import { WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, dimensions, validateRules } from './dimensions.mjs';
+export * from './dimensions.mjs';
+export const DT = 1 / 60;
+
 export const habitats = {
   basin: { name: 'Tidal Basin', light: 100, food: 100, current: 65, mutation: 80 },
   twilight: { name: 'Twilight Reef', light: 24, food: 165, current: 35, mutation: 80 },
@@ -62,7 +36,6 @@ const profile = {
   GRID_CELL_SIZE: 24,
   GRID_COLS: Math.ceil(WIDTH / 24),
   GRID_ROWS: Math.ceil(HEIGHT / 24),
-  CREATURE_POPULATION_FLOOR: 58,
   CREATURE_POPULATION_CEILING: 144,
   PARTICLE_POPULATION_FLOOR: 0,
   PARTICLE_POPULATION_CEILING: 1200,
@@ -238,7 +211,7 @@ export async function createBasin({
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
 } = {}) {
   validateRules(rules);
-  const size = dimensions(scale);
+  const size = dimensions(scale, rules);
   const { width, height, area, fieldSize } = size;
   const controls = { ...habitats[habitat] };
   Object.assign(config, profile, {
@@ -247,7 +220,9 @@ export async function createBasin({
     WORLD_HEIGHT: height,
     GRID_COLS: Math.ceil(width / profile.GRID_CELL_SIZE),
     GRID_ROWS: Math.ceil(height / profile.GRID_CELL_SIZE),
-    CREATURE_POPULATION_FLOOR: size.founders,
+    // The engine also uses this reference in growth and fertility controls.
+    // The starting count is independent. Automatic replacement is disabled.
+    CREATURE_POPULATION_FLOOR: POPULATION_REFERENCE * area,
     CREATURE_POPULATION_CEILING: 144 * area,
     PARTICLE_POPULATION_CEILING: 1200 * area,
     FLUID_GRID_SIZE_CONTROL: fieldSize,
@@ -273,7 +248,9 @@ export async function createBasin({
   fluid.setViscosityField(state.viscosityField);
   if (!resume) initializeParticles(state, { config, rng, ParticleClass: Particle, count: size.particles });
   if (!resume)
-    initializePopulation(state, { config, rng, SoftBodyClass: Founder, spawnMargin: 19, newbornDt: DT });
+    initializePopulation(state, {
+      config, rng, SoftBodyClass: Founder, count: size.founders, spawnMargin: 19, newbornDt: DT,
+    });
   syncRuntimeState({
     fluidField: fluid,
     softBodyPopulation: state.softBodyPopulation,

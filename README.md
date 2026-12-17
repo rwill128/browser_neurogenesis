@@ -25,15 +25,18 @@ The simulator runs in the browser. Chrome with hardware acceleration supports th
 
 Drag to pan, scroll or pinch to zoom, and press **0** to fit the basin. **Space** pauses, **.** steps one tick and **1–4** select Inspect, Stir, Feed and Shade.
 
+Choose **4×** under **World size** for faster browser experiments, or open [the 4× basin](http://127.0.0.1:8000/observatory/?size=4) with the server above. The default remains **8×**. All sizes use the same biology and physical resolution. Rules 6 start each habitat with about 24% fewer organisms. Food supply and room for reproduction stay the same, so the population may grow denser and take longer to simulate. Older saves continue with their original populations.
+
 | Size | Connected water | Initial organisms | Initial particles | Fluid grid |
 | --- | --- | ---: | ---: | ---: |
-| 8× | 4,800 × 3,520 | 3,712 | 29,760 | 768 × 768 |
-| 12× | 7,200 × 5,280 | 8,352 | 66,960 | 1,152 × 1,152 |
-| 16× | 9,600 × 7,040 | 14,848 | 119,040 | 1,536 × 1,536 |
+| 4× | 2,400 × 1,760 | 704 | 7,440 | 384 × 384 |
+| 8× | 4,800 × 3,520 | 2,816 | 29,760 | 768 × 768 |
+| 12× | 7,200 × 5,280 | 6,336 | 66,960 | 1,152 × 1,152 |
+| 16× | 9,600 × 7,040 | 11,264 | 119,040 | 1,536 × 1,536 |
 
-With the [Node runner and linked viewer](docs/HEADLESS.md#very-large-worlds), the same model also supports 24× with 33,408 starting organisms and experimental 32× with 59,392. Both sizes need substantial memory.
+With the [Node runner and linked viewer](docs/HEADLESS.md#very-large-worlds), the same model also supports 24× with 25,344 starting organisms and experimental 32× with 45,056. Both sizes need substantial memory.
 
-**Evolutionary branches** tracks inherited differences that persist across generations. An established split needs continuing reproduction on both sides. It can happen repeatedly among descendants of a single survivor. The observations include both parents after pollination. A cell mix describes inherited cell roles and ignores shape. Neither measure proves reproductive isolation. No new organisms are added to rescue an extinct population.
+**Diverging forms** tracks inherited differences that persist across generations. An established split needs continuing reproduction on both sides. Each pair counts once even when both forms have diverged from an earlier one. New pairs can arise repeatedly among descendants of a single survivor. See [the branch audit](docs/BRANCH-EVIDENCE.md). The observations include both parents after pollination. A cell mix describes inherited cell roles and ignores shape. Neither measure proves reproductive isolation. No new organisms are added to rescue an extinct population.
 
 ## Keep a world running
 

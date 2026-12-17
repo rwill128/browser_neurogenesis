@@ -38,7 +38,7 @@ test('headless options require an explicit output and duration, and enforce back
   for (const level of [0, 1, 6, 9, 'browser']) {
     assert.equal(parseOptions([...args, '--gzip-level', String(level)]).gzipLevel, level);
   }
-  for (const scale of [8, 12, 16, 24, 32]) {
+  for (const scale of [4, 8, 12, 16, 24, 32]) {
     const flags = [...args, '--scale', String(scale)];
     assert.equal(parseOptions(flags).scale, scale);
     if (scale <= 16) assert.equal(parseOptions([...flags, '--webgpu']).scale, scale);

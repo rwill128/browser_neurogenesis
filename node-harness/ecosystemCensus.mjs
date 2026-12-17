@@ -8,6 +8,7 @@
 // Regions describe current residents, not where all of their meals occurred.
 // totalIntake also includes animals that died, counting predation as a gain
 // to the recipient. It is gross intake, not new energy entering the basin.
+import { dimensions } from '../sim-server/public/observatory/dimensions.mjs';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
@@ -342,7 +343,7 @@ async function inspect(chunks) {
       bounded(h.motes, 576 * area) &&
       bounded(h.donors, h.motes + h.bodies) &&
       h.state.simulationStep === h.world.tick &&
-      h.bodies === 58 * area + h.world.births - h.world.deaths,
+      h.bodies === dimensions(h.scale, h.rules ?? 1).founders + h.world.births - h.world.deaths,
   );
   check(h.rules >= 3 ? bounded(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
   const descentFrames = descentFrameCount(h.descent, h.bodies);

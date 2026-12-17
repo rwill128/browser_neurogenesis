@@ -248,7 +248,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     if (Object.hasOwn(h, 'rules')) validateRules(h.rules);
     if (h.scale > maxScale)
       throw new Error('Open this large checkpoint with the headless runner and attach the viewer.');
-    const { area, fieldSize } = dimensions(h.scale);
+    const { area, fieldSize, founders } = dimensions(h.scale, h.rules ?? 1);
     const bounded = (n, limit) => Number.isSafeInteger(n) && n >= 0 && n <= limit;
     check(
       bounded(h.bodies, 144 * area) &&
@@ -264,7 +264,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     );
     check(['CPU', 'WebGPU'].includes(h.backend) && h.world.tick === h.state.simulationStep);
     if (gpu?.strict && h.backend !== 'WebGPU') throw new Error('Use CPU mode to open CPU saves.');
-    check(h.bodies === 58 * area + h.world.births - h.world.deaths);
+    check(h.bodies === founders + h.world.births - h.world.deaths);
     check(h.rules >= 3 ? bounded(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
     descentFrameCount(h.descent, h.bodies);
     w = await createBasin({

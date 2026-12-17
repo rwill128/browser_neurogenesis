@@ -30,10 +30,10 @@ function originalGzip(raw, level) {
   return Buffer.concat([...chunks, end]);
 }
 
-async function fixture(t) {
+async function fixture(t, scale = 1) {
   const directory = await mkdtemp(join(tmpdir(), 'basin-blocks-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const world = await createBasin({ seed: 1321, scale: 1, gpu: false });
+  const world = await createBasin({ seed: 1321, scale, gpu: false });
   t.after(() => world.dispose());
   return { world, directory };
 }
@@ -53,7 +53,8 @@ test('retained frames and independent blocks agree even when a length prefix is 
 });
 
 test('simultaneous saves of a living world match the original gzip bytes and never overwrite one another', async (t) => {
-  const { world, directory } = await fixture(t);
+  // The sparse starting population still needs to fill the compressor pool.
+  const { world, directory } = await fixture(t, 2);
   for (let i = 0; i < 30; i++) world.step();
   const other = await createBasin({ seed: 23, scale: 1, gpu: false });
   t.after(() => other.dispose());

@@ -16,7 +16,7 @@ import { createBasin, DEFAULT_SCALE, DT, habitats, headlessScales, worldScales }
 import { checkpointBlocks, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
-         [--scale 8|12|16|24|32] [--seed 1321] [--habitat basin|twilight|rapids]
+         [--scale 4|8|12|16|24|32] [--seed 1321] [--habitat basin|twilight|rapids]
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
          [--keep 3] [--gzip-level 6] [--no-stdin] [--webgpu | --native-gpu] [--viewer] [--paused]
 

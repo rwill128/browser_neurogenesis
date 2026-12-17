@@ -1,5 +1,6 @@
 // Read-only audit of the observations stored in Neurogenesis/1 archives.
 // Run in tick order. No engine imports, stepping, or mutable world state.
+import { dimensions } from '../sim-server/public/observatory/dimensions.mjs';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
@@ -42,7 +43,7 @@ async function readArchive(chunks) {
     count(h.scale, 32) && h.scale > 0 && count(h.bodies, 144 * area) &&
     count(h.particles, 1200 * area) && count(h.motes, 576 * area) &&
     count(h.donors, h.motes + h.bodies) && count(h.world.tick) &&
-    h.state.simulationStep === h.world.tick && h.bodies === 58 * area + h.world.births - h.world.deaths);
+    h.state.simulationStep === h.world.tick && h.bodies === dimensions(h.scale, h.rules ?? 1).founders + h.world.births - h.world.deaths);
   check(h.rules >= 3 ? count(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
   check(h.divergence.tick === h.world.tick && h.divergence.living === h.bodies,
     'Choose a checkpoint at the observation tick (every 120 ticks).');

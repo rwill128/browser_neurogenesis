@@ -4,6 +4,7 @@
 // node scripts/bench-flow-boundary.mjs [--scale 16] [--ticks 36]
 // Optional --reference DIR loads prior flow.mjs and flow-kernels.mjs from
 // that directory and compares identical inputs in alternating solver order.
+import { worldScales } from '../sim-server/public/observatory/dimensions.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -13,8 +14,8 @@ const { values } = parseArgs({ options: {
 } });
 const scales = values.scale?.map(Number) ?? [8, 16];
 const ticks = Number(values.ticks);
-if (!Number.isSafeInteger(ticks) || ticks < 2 || scales.some(x => ![8, 12, 16].includes(x))) {
-  throw new Error('Use --scale 8, 12 or 16 and --ticks N (at least two).');
+if (!Number.isSafeInteger(ticks) || ticks < 2 || scales.some(x => !worldScales.includes(x))) {
+  throw new Error('Use --scale 4, 8, 12 or 16 and --ticks N (at least two).');
 }
 const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
 const browser = await chromium.launch({ channel: 'chrome', args: ['--js-flags=--max-old-space-size=8192'] });

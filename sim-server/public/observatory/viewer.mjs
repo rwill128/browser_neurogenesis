@@ -300,12 +300,13 @@ export function mountViewer(source) {
         '<option value="' +
         n +
         '">' +
+        n + '×  ·  ' +
         d.width.toLocaleString() +
         ' × ' +
         d.height.toLocaleString() +
         ' · ' +
         d.founders.toLocaleString() +
-        ' founders</option>'
+        ' organisms</option>'
       );
     })
     .join('');

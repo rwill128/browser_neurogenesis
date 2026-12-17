@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Use one fresh process per measurement. The old and new implementations can
 // be run directly from separate git archives without editing either tree.
+import { headlessScales } from '../sim-server/public/observatory/dimensions.mjs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -28,7 +29,7 @@ const interval = Number(values['check-every']),
   warmup = Number(values.warmup);
 if (
   positionals.length > 1 ||
-  ![8, 12, 16, 24, 32].includes(scale) ||
+  !headlessScales.includes(scale) ||
   !Number.isSafeInteger(seed) ||
   !Number.isSafeInteger(ticks) ||
   ticks < 1 ||
@@ -38,7 +39,7 @@ if (
   warmup < 0
 )
   throw new Error(
-    'Use [--scale 8|12|16|24|32] [--seed N] [--resume FILE.ngz] [--native-gpu] [--warmup N] [--ticks N] [--check-every N] [source directory]',
+    'Use [--scale 4|8|12|16|24|32] [--seed N] [--resume FILE.ngz] [--native-gpu] [--warmup N] [--ticks N] [--check-every N] [source directory]',
   );
 const { createBasin } = await import(pathToFileURL(resolve(root, 'sim-server/public/observatory/world.mjs')));
 const init = performance.now();

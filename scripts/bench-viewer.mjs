@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Exercise the running app, including camera changes, worker transport,
 // rendering and field readback. Compare equivalent source trees in order.
+import { worldScales } from '../sim-server/public/observatory/dimensions.mjs';
 import { createRequire } from 'node:module';
 import { parseArgs } from 'node:util';
 import { readFile } from 'node:fs/promises';
@@ -16,8 +17,8 @@ const { values, positionals } = parseArgs({
 });
 const scale = Number(values.scale),
   ticks = Number(values.ticks);
-if (![8, 12, 16].includes(scale) || !Number.isSafeInteger(ticks) || ticks < 3)
-  throw new Error('Use --scale 8, 12 or 16, --ticks N (at least three), [--cpu] [repo roots…]');
+if (!worldScales.includes(scale) || !Number.isSafeInteger(ticks) || ticks < 3)
+  throw new Error('Use --scale 4, 8, 12 or 16, --ticks N (at least three), [--cpu] [repo roots…]');
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
   for (const directory of positionals.length ? positionals : ['.']) {

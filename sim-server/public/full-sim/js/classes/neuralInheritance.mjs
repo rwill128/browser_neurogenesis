@@ -9,6 +9,31 @@ export const EFFECTOR_ROLES = Object.freeze([
   'EMITTER', 'SWIMMER', 'EATER', 'PREDATOR', 'JET', 'ATTRACTOR', 'REPULSOR', 'GRABBER_TOGGLE',
 ]);
 
+// The widest matrix is input → hidden. Keep both copies in one private
+// allocation, with disjoint row views and the same row-major RNG sequence.
+// The classic JSON exporter still sees an ordinary numeric list.
+export class PolicyRow extends Float64Array {
+  toJSON() { return Array.from(this); }
+}
+
+export function packedPolicyEnabled() {
+  return config.TRANSMIT_LEARNING && config.RECURRENT_LEARNING && config.NUMERIC_POLICY_INPUTS;
+}
+
+function inputMatrices(rows, cols, range) {
+  const count = rows * cols;
+  const values = new Float64Array(2 * count);
+  for (let i = 0; i < count; i++) values[i] = (Math.random() * 2 - 1) * range;
+  values.copyWithin(count, 0, count);
+  const live = new Array(rows), innate = new Array(rows);
+  const stride = cols * Float64Array.BYTES_PER_ELEMENT;
+  for (let h = 0; h < rows; h++) {
+    live[h] = new PolicyRow(values.buffer, h * stride, cols);
+    innate[h] = new PolicyRow(values.buffer, (rows + h) * stride, cols);
+  }
+  return { live, innate };
+}
+
 // Order must follow Brain._gatherBrainInputs and _applyBrainActionsToPoints.
 // Blueprint coordinates survive translation, motion, and renumbering after tip
 // loss. Developmental additions have no matching blueprint in the next body.
@@ -67,8 +92,9 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   const hidden = nd.hiddenLayerSize;
   const recurrent = Boolean(config.RECURRENT_LEARNING);
   // Fan-aware initialization prevents a wide sensory array saturating tanh.
-  const weightsIH = initializeMatrix(hidden, nd.inputVectorSize,
-    recurrent ? Math.sqrt(6 / (hidden + nd.inputVectorSize)) : 1);
+  const range = recurrent ? Math.sqrt(6 / (hidden + nd.inputVectorSize)) : 1;
+  const packed = packedPolicyEnabled() ? inputMatrices(hidden, nd.inputVectorSize, range) : null;
+  const weightsIH = packed?.live ?? initializeMatrix(hidden, nd.inputVectorSize, range);
   const biasesH = initializeVector(hidden, recurrent ? 0.1 : 1);
   const weightsHO = initializeMatrix(nd.outputVectorSize, hidden,
     recurrent ? Math.sqrt(6 / (hidden + nd.outputVectorSize)) : 1);
@@ -76,7 +102,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   const weightsHH = recurrent ? initializeMatrix(hidden, hidden, 0.35 / hidden) : null;
   if (recurrent) for (let i = 0; i < hidden; i++) weightsHH[i][i] += 0.45;
   const innate = {
-    weightsIH: weightsIH.map(row => row.slice()), biasesH: biasesH.slice(),
+    weightsIH: packed?.innate ?? weightsIH.map(row => row.slice()), biasesH: biasesH.slice(),
     weightsHO: weightsHO.map(row => row.slice()), biasesO: biasesO.slice(),
   };
   if (recurrent) innate.weightsHH = weightsHH.map(row => row.slice());

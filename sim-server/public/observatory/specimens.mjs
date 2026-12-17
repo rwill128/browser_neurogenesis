@@ -1,6 +1,7 @@
 import { Vec2 } from '../full-sim/js/utils.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { Brain } from '../full-sim/js/classes/Brain.js';
+import { packedPolicyEnabled, PolicyRow } from '../full-sim/js/classes/neuralInheritance.mjs';
 import { MassPoint } from '../full-sim/js/classes/MassPoint.js';
 import { Spring } from '../full-sim/js/classes/Spring.js';
 import { Particle } from '../full-sim/js/classes/Particle.js';
@@ -150,7 +151,8 @@ function encode(root, kind) {
       return uint(ref);
     }
     refs.set(v, refs.size);
-    if (Array.isArray(v)) {
+    // Preserve the version-one number and patch tags byte for byte.
+    if (Array.isArray(v) || v instanceof Float64Array) {
       const base = pairs.get(v);
       if (base && refs.has(base)) {
         byte(PATCH);
@@ -276,7 +278,8 @@ function decode(bytes, state, kind) {
     slots += size;
     check(slots <= MAX_SLOTS && minimumBytes <= bytes.length - cursor);
   }
-  function read(depth) {
+  const packWeights = kind === BODY && packedPolicyEnabled();
+  function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
     if (tag >= INTEGER) return tag - INTEGER;
@@ -305,12 +308,12 @@ function decode(bytes, state, kind) {
     }
     if (tag === PATCH) {
       const base = refs[uint()];
-      check(Array.isArray(base));
+      check(Array.isArray(base) || base instanceof Float64Array);
       const size = Math.ceil(base.length / 8),
         start = cursor;
       count(base.length, size);
       cursor += size;
-      const v = new Array(base.length);
+      const v = inputRow ? new PolicyRow(base.length) : new Array(base.length);
       refs.push(v);
       for (let i = 0; i < v.length; i++) {
         check(typeof base[i] === 'number');
@@ -323,12 +326,12 @@ function decode(bytes, state, kind) {
       count(n);
       if (depth === 0) check(kind === PARTICLES && n <= 2048);
       if (tag === NUMBERS) check(cursor + 8 * n <= bytes.length);
-      const v = new Array(n);
+      const v = inputRow && tag === NUMBERS ? new PolicyRow(n) : new Array(n);
       refs.push(v);
       if (tag === NUMBERS) {
         for (let i = 0; i < n; i++, cursor += 8) v[i] = view.getFloat64(cursor, true);
       } else {
-        for (let i = 0; i < n; i++) v[i] = read(depth + 1);
+        for (let i = 0; i < n; i++) v[i] = read(depth + 1, false, inputMatrix);
       }
       return v;
     }
@@ -374,7 +377,7 @@ function decode(bytes, state, kind) {
         check(link === WORLD || link === NIL || link === UNDEF);
         v[field] = link === WORLD ? state[field] : link === NIL ? null : undefined;
       } else {
-        v[field] = read(depth + 1);
+        v[field] = read(depth + 1, packWeights && field === 'weightsIH');
       }
     }
     if (flags & 1)

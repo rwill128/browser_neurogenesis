@@ -16,6 +16,7 @@ const UPDATE = 0.35;
 let gradScratch = new Float64Array(0);
 let returnScratch = new Float64Array(0);
 const hasOrganSenses = () => config.TRANSMIT_LEARNING && config.SENSORY_CONTROL;
+const isPolicyRow = row => Array.isArray(row) || row instanceof Float64Array;
 
 function dot(row, vector) {
     let sum = 0;
@@ -159,7 +160,7 @@ export class Brain {
         }
 
         const prevHidden = Array.isArray(nd.weightsIH) ? nd.weightsIH.length : 0;
-        const prevInput = (Array.isArray(nd.weightsIH) && nd.weightsIH.length > 0 && Array.isArray(nd.weightsIH[0])) ? nd.weightsIH[0].length : 0;
+        const prevInput = isPolicyRow(nd.weightsIH?.[0]) ? nd.weightsIH[0].length : 0;
         const prevOutput = Array.isArray(nd.weightsHO) ? nd.weightsHO.length : 0;
 
         nd.weightsIH = this._resizeMatrixPreserve(nd.weightsIH, nd.hiddenLayerSize, nd.inputVectorSize);
@@ -211,7 +212,7 @@ export class Brain {
 
         const rowsToCopy = Math.min(targetRows, existingMatrix.length);
         for (let r = 0; r < rowsToCopy; r++) {
-            const oldRow = Array.isArray(existingMatrix[r]) ? existingMatrix[r] : [];
+            const oldRow = isPolicyRow(existingMatrix[r]) ? existingMatrix[r] : [];
             const colsToCopy = Math.min(targetCols, oldRow.length);
             for (let c = 0; c < colsToCopy; c++) {
                 const oldVal = Number(oldRow[c]);
@@ -441,7 +442,12 @@ export class Brain {
         let sumSquares = 0;
         for (let h = 0; h < hidden.length; h++) {
             // Keep the separate reductions and bias in exactly this order.
-            const val = dot(weightsIH[h], inputVector) + biasesH[h];
+            // The wide rows can live in Float64 storage. Keep this loop
+            // separate from the shorter ordinary arrays below.
+            const row = weightsIH[h];
+            let sum = 0;
+            for (let i = 0; i < row.length; i++) sum += row[i] * inputVector[i];
+            const val = sum + biasesH[h];
             if (weightsHH) {
                 const next = (1 - UPDATE) * prior[h] + UPDATE * Math.tanh(val + dot(weightsHH[h], prior));
                 hidden[h] = next;
@@ -764,7 +770,10 @@ export class Brain {
         const step = config.LEARNING_RATE / Math.max(n, Math.sqrt(norm2) / 5);
         updateRow(nd.biasesH, g, 0, step);
         updateRow(nd.biasesO, g, bo, step);
-        for (let h = 0; h < H; h++) updateRow(nd.weightsIH[h], g, ih + h * I, step);
+        for (let h = 0; h < H; h++) {
+            const row = nd.weightsIH[h], start = ih + h * I;
+            for (let i = 0; i < row.length; i++) row[i] += step * g[start + i];
+        }
         for (let h = 0; h < H; h++) updateRow(nd.weightsHH[h], g, hh + h * H, step);
         for (let j = 0; j < O; j++) updateRow(nd.weightsHO[j], g, ho + j * H, step);
         for (const row of nd.weightsHH) {

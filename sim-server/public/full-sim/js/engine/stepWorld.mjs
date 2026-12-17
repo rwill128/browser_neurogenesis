@@ -952,6 +952,9 @@ function accumulateRemovedBodyEnergy(state, body) {
   state.globalEnergyCosts.jetNodes += body.energyCostFromJetNodes || 0;
   state.globalEnergyCosts.attractorNodes += body.energyCostFromAttractorNodes || 0;
   state.globalEnergyCosts.repulsorNodes += body.energyCostFromRepulsorNodes || 0;
+  if (body.energyLostToShedding) {
+    state.globalEnergyCosts.tissueShedding = (state.globalEnergyCosts.tissueShedding || 0) + body.energyLostToShedding;
+  }
 }
 
 // Mark removals during the reverse pass. Slide the survivors down once,
@@ -1365,6 +1368,19 @@ export function stepWorld(state, dt, options = {}) {
   });
   state.lastComputeTelemetry = creatureExecutionPlan.telemetry;
 
+  // Called within the body's seeded RNG scope. The food grid was already
+  // built, so newly shed tissue first becomes edible on the following tick.
+  const scatter = runtimeConfig.EVOLUTION_RULES >= 9 && ParticleClass && state.fluidField
+    ? (point, energy) => {
+        if (state.particles.length >= runtimeConfig.PARTICLE_POPULATION_CEILING) return;
+        const particle = new ParticleClass(point.pos.x, point.pos.y, state.fluidField);
+        particle.detritusEnergy = energy;
+        // Particle.update converts velocity to displacement using dt * 100.
+        particle.vel.x = dt > 0 ? (point.pos.x - point.prevPos.x) / (dt * 100) : 0;
+        particle.vel.y = dt > 0 ? (point.pos.y - point.prevPos.y) / (dt * 100) : 0;
+        state.particles.push(particle);
+      }
+    : null;
   const creatureLoopStart = now();
   const { order, reverse } = creatureExecutionPlan;
   const indexBirths = options.useReproductionIndex ?? (order.length >= 128);
@@ -1374,7 +1390,7 @@ export function stepWorld(state, dt, options = {}) {
     if (!body || body.isUnstable) continue;
 
     const tUpdate = now();
-    withRandomSource(rng, () => body.updateSelf(dt, state.fluidField));
+    withRandomSource(rng, () => body.updateSelf(dt, state.fluidField, scatter));
     if (contacts) expandContactBounds(contacts, slot);
     stepTiming.creatureUpdateMs += (now() - tUpdate);
     // Only this body has integrated. Other bodies may receive forces or

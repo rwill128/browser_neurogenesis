@@ -8,6 +8,7 @@ import {Spring} from "./Spring.js";
 import {Brain} from "./Brain.js";
 import { ensurePolicyOrigin } from './neuralInheritance.mjs';
 import { sightCandidate } from './organSenses.mjs';
+import { shedDisconnected } from './connectivity.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
 import {
     computeGrowthPopulationThrottle,
@@ -2521,7 +2522,7 @@ export class SoftBody {
     /**
      * Per-node aging: remove nodes that reach max age, and drop attached springs.
      */
-    _applyNodeAgingAndSenescence() {
+    _applyNodeAgingAndSenescence(scatter) {
         if (!Array.isArray(this.massPoints) || this.massPoints.length === 0) return 0;
 
         // Most ticks have no senescent nodes. Allocate only on a removal.
@@ -2542,6 +2543,13 @@ export class SoftBody {
 
         if (!toRemove) return 0;
 
+        if (config.EVOLUTION_RULES >= 9) {
+            shedDisconnected(this, toRemove, config.ENERGY_PER_MASS_POINT_BONUS, scatter);
+            // Tick-start spatial buckets outlive point removal. A later animal
+            // must not sense or feed on this body through an absent endpoint.
+            for (const point of toRemove) point.detached = true;
+        }
+
         if (this.primaryEyePoint && toRemove.has(this.primaryEyePoint)) {
             this.primaryEyePoint = null;
         }
@@ -2553,7 +2561,17 @@ export class SoftBody {
                 if (!toRemove.has(this.massPoints[i])) ensurePolicyOrigin(this, i, false);
             }
         }
-        this.massPoints = this.massPoints.filter((p) => !toRemove.has(p));
+        const original = this.massPoints;
+        this.massPoints = original.filter((p) => !toRemove.has(p));
+        if (config.EVOLUTION_RULES >= 9) {
+            // Older point-index links can occur alongside the policy layout.
+            // A missing organ becomes unbound, never the next organ in its slot.
+            for (const p of this.massPoints) {
+                const nd = p.neuronData;
+                if (nd?.sensorPointIndex >= 0) nd.sensorPointIndex = this.massPoints.indexOf(original[nd.sensorPointIndex]);
+                if (nd?.effectorPointIndex >= 0) nd.effectorPointIndex = this.massPoints.indexOf(original[nd.effectorPointIndex]);
+            }
+        }
         this.springs = this.springs.filter((s) => !toRemove.has(s.p1) && !toRemove.has(s.p2));
 
         if (!this.primaryEyePoint) {
@@ -3592,7 +3610,7 @@ export class SoftBody {
     }
 
     // --- Main Update Method ---
-    updateSelf(dt, fluidFieldRef) {
+    updateSelf(dt, fluidFieldRef, scatter) {
         if (this.isUnstable) return;
 
         this._enforcePhotosyntheticPhenotypeConstraints();
@@ -3629,7 +3647,7 @@ export class SoftBody {
         this._performPhysicalUpdates(dt, fluidFieldRef, dyeState);
         if (this.isUnstable) return; // Instability from physical updates
 
-        this._finalizeUpdateAndCheckStability(dt); // dt might be needed for some interaction logic if it moves here
+        this._finalizeUpdateAndCheckStability(dt, scatter);
         if (this.isUnstable) return;
 
         // Developmental growth pass (new): may add genetically guided nodes/edges.
@@ -3785,7 +3803,7 @@ export class SoftBody {
                                 const pos = bounds ? item : candidate.pos;
                                 const dx = x - pos.x, dy = y - pos.y;
                                 const distSq = dx * dx + dy * dy;
-                                if (!(distSq < closestSq) || item.bodyRef.isUnstable) continue;
+                                if (!(distSq < closestSq) || item.bodyRef.isUnstable || candidate.detached) continue;
                                 if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks, lightField)) continue;
                                 closestSq = distSq;
                                 nearest = candidate;
@@ -4694,7 +4712,7 @@ export class SoftBody {
         return { clamped, totalCorrection, maxRatioBefore };
     }
 
-    _finalizeUpdateAndCheckStability(dt) { 
+    _finalizeUpdateAndCheckStability(dt, scatter) {
         if (!(this.preyPredatedThisTick instanceof Set)) this.preyPredatedThisTick = new Set();
         this.preyPredatedThisTick.clear(); // Keyed by "predatorPointIndex:preyBodyId" for this body's current tick
         if (this.isUnstable) return; 
@@ -4759,7 +4777,7 @@ export class SoftBody {
                             const pos = bounds ? item : candidate.pos;
                             const dx = x - pos.x, dy = y - pos.y;
                             const distSq = dx * dx + dy * dy;
-                            if (distSq < min_dist_sq && !item.bodyRef.isUnstable) {
+                            if (distSq < min_dist_sq && !item.bodyRef.isUnstable && !candidate.detached) {
                                 min_dist_sq = distSq;
                                 nearestForeignPoint = candidate;
                             }
@@ -4825,7 +4843,7 @@ export class SoftBody {
                         const reach = (p1.radius + (bounds ? item.radius : p2.radius)) * config.BODY_REPULSION_RADIUS_FACTOR;
                         const touching = distSq < reach * reach;
                         const feeding = distSq < predationRadiusSq;
-                        if ((!touching && !feeding) || p2.isFixed) continue;
+                        if ((!touching && !feeding) || p2.isFixed || p2.detached) continue;
 
                         if (touching && distSq > 0.0001) {
                             const dist = Math.sqrt(distSq);
@@ -4960,6 +4978,9 @@ export class SoftBody {
                                                 energyGain *= Math.max(config.MIN_NUTRIENT_VALUE, effectiveNutrientAtParticle);
                                             }
                                             energyGain *= eaterDyeScale;
+                                            if (config.EVOLUTION_RULES >= 9 && particle.detritusEnergy !== undefined) {
+                                                energyGain = Math.min(energyGain, Math.max(0, particle.detritusEnergy));
+                                            }
                                             this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energyGain); // Use currentMaxEnergy
                                             this.energyGainedFromEating += energyGain;
                                         }
@@ -5014,7 +5035,7 @@ export class SoftBody {
             this.ticksSinceLastReproduction = Math.max(0, Math.floor(Number(this.ticksSinceLastReproduction) + 1));
         }
 
-        const agedOutNodes = this._applyNodeAgingAndSenescence();
+        const agedOutNodes = this._applyNodeAgingAndSenescence(scatter);
         if (agedOutNodes > 0) {
             this._recountNodeTypeCaches();
             if (config.SENSORY_CONTROL) this.initializeBrain();

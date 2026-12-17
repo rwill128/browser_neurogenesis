@@ -252,6 +252,9 @@ export function createDispersal({ state, config, rng, regions }) {
   const bins = new Map();
   const binSize = Math.max(48, config.GRID_CELL_SIZE);
   const columns = Math.ceil(config.WORLD_WIDTH / binSize);
+  // Match the clipping of occupied() even if a whole body has passed a
+  // boundary. The direct-birth index also retains circles outside this grid.
+  const touchesGrid = (x, y, r) => x + r >= 0 && y + r >= 0 && Math.floor((x - r) / binSize) < columns;
   function occupied(x, y, radius, reserve = false) {
     const circle = reserve ? { x, y, radius } : null;
     const x0 = Math.max(0, Math.floor((x - radius) / binSize));
@@ -275,7 +278,7 @@ export function createDispersal({ state, config, rng, regions }) {
     return false;
   }
 
-  function germinate(m, queue) {
+  function germinate(m, queue, centers) {
     const child = m.embryo;
     const i = index(m);
     const light = state.lightField[i] * config.globalLightMultiplier;
@@ -291,14 +294,18 @@ export function createDispersal({ state, config, rng, regions }) {
     )
       return false;
     if (m.x < r || m.y < r || m.x + r > config.WORLD_WIDTH || m.y + r > config.WORLD_HEIGHT) return false;
-    if (!bins.size) {
+    const clearance = r + config.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS;
+    if (centers) {
+      if (!centers.isSpotClear(null, m.x, m.y, clearance, 0, touchesGrid)) return false;
+    } else if (!bins.size) {
       for (const body of state.softBodyPopulation) {
         if (body.isUnstable) continue;
         const pos = body.getAveragePosition();
         occupied(pos.x, pos.y, body.blueprintRadius, true);
       }
     }
-    if (occupied(m.x, m.y, r + config.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS)) return false;
+    // Pending seeds exclude each other but don't enter the live body index.
+    if (occupied(m.x, m.y, clearance)) return false;
     occupied(m.x, m.y, r, true); // Reserve immediately for other seeds this tick.
 
     const center = child.getAveragePosition();
@@ -319,7 +326,19 @@ export function createDispersal({ state, config, rng, regions }) {
     return true;
   }
 
-  function step(dt, slots) {
+  // This preflight only decides whether to prepare the shared index. The
+  // live step below still resolves every landing in order against local
+  // resources, reefs, and seeds admitted earlier in that same step.
+  function hasReadySeed(dt) {
+    if (!config.canCreaturesReproduceGlobally) return false;
+    for (const m of motes) {
+      if (m.kind === 'seed' && m.life > dt && m.age + dt >= m.readyAt &&
+          (m.landed || m.age + dt >= m.settleAt)) return true;
+    }
+    return false;
+  }
+
+  function step(dt, slots, centers = null) {
     const queue = [];
     bins.clear();
     const enabled = config.canCreaturesReproduceGlobally;
@@ -355,7 +374,7 @@ export function createDispersal({ state, config, rng, regions }) {
           m.vx = m.vy = 0;
         }
         if (enabled && queue.length < slots && m.landed && m.age >= m.readyAt) {
-          if (germinate(m, queue)) continue;
+          if (germinate(m, queue, centers)) continue;
           m.readyAt = m.age + 0.25;
         }
       }
@@ -374,6 +393,7 @@ export function createDispersal({ state, config, rng, regions }) {
     motes,
     stats,
     step,
+    hasReadySeed,
     inherit,
     cachedGamete: (body) => snapshots.get(body),
     restoreGamete: (body, gamete) => snapshots.set(body, gamete),

@@ -5,7 +5,7 @@
  * center after integration and growth, without touching the physics grid.
  */
 class ReproductionIndex {
-  rebuild(population, order, config) {
+  reset(population, order, config) {
     this.population = population;
     this.order = order;
     this.maxRadius = 0;
@@ -30,7 +30,6 @@ class ReproductionIndex {
       this.next = new Int32Array(capacity);
     }
     this.cell.fill(-1, 0, order.length);
-    for (let i = 0; i < order.length; i++) this.refresh(i);
   }
 
   // Clip buckets, never physical coordinates. Even out-of-world placements
@@ -73,13 +72,13 @@ class ReproductionIndex {
     return this.query(parent, center.x, center.y, radius, false, 0);
   }
 
-  isSpotClear(parent, x, y, childRadius, clearance) {
-    return this.query(parent, x, y, childRadius, true, clearance) === 0;
+  isSpotClear(parent, x, y, childRadius, clearance, include = null) {
+    return this.query(parent, x, y, childRadius, true, clearance, include) === 0;
   }
 
   // A count is order independent. Placement can short-circuit on any exact
   // overlap. The guard widens only the broad phase at a rounded cell boundary.
-  query(parent, x, y, radius, placement, clearance) {
+  query(parent, x, y, radius, placement, clearance, include) {
     const reach = placement ? Math.abs(radius) + this.maxRadius + Math.abs(clearance) : radius;
     const bound = reach + 4 * Number.EPSILON * Math.max(1, Math.abs(x), Math.abs(y), reach);
     const left = this.bucket(x - bound, this.cols), right = this.bucket(x + bound, this.cols);
@@ -94,7 +93,8 @@ class ReproductionIndex {
           const distanceSq = dx * dx + dy * dy;
           if (placement) {
             const combined = radius + other.blueprintRadius + clearance;
-            if (distanceSq < combined * combined) return 1;
+            if (distanceSq < combined * combined &&
+                (!include || include(this.x[i], this.y[i], other.blueprintRadius))) return 1;
           } else if (distanceSq <= radius * radius) count++;
         }
       }
@@ -104,15 +104,22 @@ class ReproductionIndex {
 }
 
 // Scratch survives across ticks but is neither serialized nor shared between
-// populations. Every use starts with a fresh scan of the current world.
+// populations. The grid pass can fill the slots as it visits each body.
+// Refresh every live slot before querying the returned empty index.
 const scratch = new WeakMap();
 
-export function buildReproductionIndex(population, order, config) {
+export function prepareReproductionIndex(population, order, config) {
   let index = scratch.get(population);
   if (!index) {
     index = new ReproductionIndex();
     scratch.set(population, index);
   }
-  index.rebuild(population, order, config);
+  index.reset(population, order, config);
+  return index;
+}
+
+export function buildReproductionIndex(population, order, config) {
+  const index = prepareReproductionIndex(population, order, config);
+  for (let i = 0; i < order.length; i++) index.refresh(i);
   return index;
 }

@@ -8,7 +8,7 @@
 import { withRandomSource } from './randomScope.mjs';
 import { resolveConfigViews } from './configViews.mjs';
 import { stabilizeNewbornBody } from './newbornStability.mjs';
-import { buildReproductionIndex } from './reproductionIndex.mjs';
+import { buildReproductionIndex, prepareReproductionIndex } from './reproductionIndex.mjs';
 import {
   buildCreatureInteractionIslands,
   computeIslandNeighborRadiusCells
@@ -527,7 +527,7 @@ function expandContactBounds(scratch, slot) {
   }
 }
 
-function updateSpatialGrid(state, config, constants, beforeIntegration = false, trackContacts = false) {
+function updateSpatialGrid(state, config, constants, beforeIntegration = false, trackContacts = false, centers = null) {
   const { spatialGrid, softBodyPopulation, particles } = state;
   const gridCellSize = constants.GRID_CELL_SIZE ?? config.GRID_CELL_SIZE;
   if (!spatialGrid) return;
@@ -584,6 +584,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
         split[index] = slot + 1;
       }
     }
+    if (centers) centers.refresh(b);
   }
 
   // During the creature pass, food can be eaten but does not move. A
@@ -1252,7 +1253,15 @@ export function stepWorld(state, dt, options = {}) {
   // reorder animals and retain the original unpruned scan.
   const trackContacts = (options.useContactBounds ?? state.softBodyPopulation.length >= 128) &&
     normalizeCreatureExecutionMode(creatureExecutionMode ?? runtimeConfig.CREATURE_EXECUTION_MODE) === 'legacy_reverse';
-  const contacts = updateSpatialGrid(state, runtimeConfig, constants, true, trackContacts);
+  // A seed can need the living centers before any creature integrates. Fill
+  // the same index while each body's points are hot. Only the default order
+  // shares these slots. Otherwise direct births still build lazily below.
+  const population = state.softBodyPopulation;
+  const shareCenters = trackContacts && state.spatialGrid && allowReproduction &&
+    (options.useReproductionIndex ?? population.length >= 128) &&
+    population.length < runtimeConfig.CREATURE_POPULATION_CEILING && dispersal?.hasReadySeed?.(dt);
+  let reproductionIndex = shareCenters ? prepareReproductionIndex(population, population, runtimeConfig) : null;
+  const contacts = updateSpatialGrid(state, runtimeConfig, constants, true, trackContacts, reproductionIndex);
   stepTiming.spatialGridMs += (now() - t0);
 
   t0 = now();
@@ -1310,7 +1319,7 @@ export function stepWorld(state, dt, options = {}) {
   const canCreaturesReproduceGlobally = allowReproduction && state.softBodyPopulation.length < creatureCeiling;
   // Dormant offspring enter the same admission queue as direct births.
   const newOffspring = allowReproduction && dispersal
-    ? dispersal.step(dt, Math.max(0, creatureCeiling - state.softBodyPopulation.length)) : [];
+    ? dispersal.step(dt, Math.max(0, creatureCeiling - state.softBodyPopulation.length), reproductionIndex) : [];
   let reproductionBirths = newOffspring.length;
   let floorSpawns = 0;
   let currentAnyUnstable = false;
@@ -1342,7 +1351,6 @@ export function stepWorld(state, dt, options = {}) {
   const creatureLoopStart = now();
   const { order, reverse } = creatureExecutionPlan;
   const indexBirths = options.useReproductionIndex ?? (order.length >= 128);
-  let reproductionIndex = null;
   for (let i = 0, count = order.length; i < count; i++) {
     const slot = reverse ? count - 1 - i : i;
     const body = order[slot];
@@ -1390,7 +1398,7 @@ export function stepWorld(state, dt, options = {}) {
     const dyeBefore = Number(body.reproductionSuppressedByDye) || 0;
 
     reproductionTelemetry.attemptedParents += 1;
-    // Build only if someone can attempt a birth. Pending children are absent
+    // Build on the first attempt if seeds did not need it. Pending children are absent
     // until admission after the pass, exactly as in the linear reference.
     if (indexBirths && !reproductionIndex && cooldownBefore <= 0 && body._countNearbyCreatures) {
       reproductionIndex = buildReproductionIndex(state.softBodyPopulation, order, runtimeConfig);

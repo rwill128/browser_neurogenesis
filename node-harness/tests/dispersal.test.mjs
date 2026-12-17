@@ -1,4 +1,7 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
+import { buildReproductionIndex } from '../../sim-server/public/full-sim/js/engine/reproductionIndex.mjs';
+import { checkpointFrames, loadStream, saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import assert from 'node:assert/strict';
 import config from '../../sim-server/public/full-sim/js/config.js';
 import { SoftBody } from '../../sim-server/public/full-sim/js/classes/SoftBody.js';
@@ -199,4 +202,90 @@ test('simultaneous compatible contacts can spend a receiver’s reproductive bud
   assert.equal(system.motes.filter(m => m.kind === 'pollen').length, 1);
   assert.equal(mother.reproductionEventsCompleted, 1);
   assert.deepEqual(mother.reproduce({ maxOffspring: 1 }), []);
+});
+
+test('a seed index excludes clipped-out circles exactly like the original placement bins', async (t) => {
+  const fixture = await pair(t);
+  const { system, mother, population } = fixture;
+  const seed = pollinate(fixture);
+  assert.equal(system.hasReadySeed(DT), false);
+  Object.assign(seed, { x: seed.embryo.blueprintRadius, y: 200, landed: true, readyAt: seed.age + DT });
+  assert.equal(system.hasReadySeed(DT), true);
+  function stepAt(centerX) {
+    const center = mother.getAveragePosition();
+    mother.translateBody(centerX - center.x, seed.y - center.y);
+    const index = buildReproductionIndex(population, population, config);
+    return system.step(DT, 1, index);
+  }
+  assert.deepEqual(stepAt(1 - mother.blueprintRadius), [], 'the body still overlaps the first column');
+  assert.equal(system.hasReadySeed(DT), false, 'a failed landing waits before retrying');
+  seed.readyAt = seed.age;
+  const [admitted] = stepAt(-1 - mother.blueprintRadius);
+  assert.equal(admitted, seed.embryo, 'a body wholly outside the indexed columns is absent');
+});
+
+test('seeds and direct births share live centers without changing a seeded checkpoint', async (t) => {
+  // Keep a real pair of independently fertilized embryos for matched trials.
+  const start = await createBasin({ seed: 1321, scale: 2, gpu: false });
+  t.after(() => start.dispose());
+  for (let i = 0; i < 300 && start.dispersal.stats.pollinated < 2; i++) start.step();
+  const embryos = start.dispersal.motes.filter((m) => m.kind === 'seed').slice(0, 2);
+  assert.equal(embryos.length, 2);
+  const radius = Math.max(...embryos.map((m) => m.embryo.blueprintRadius)) + 8;
+  const circles = start.population.map((b) => ({ ...b.getAveragePosition(), radius: b.blueprintRadius }));
+  circles.push(...start.rocks);
+  let site;
+  for (let y = 50; !site && y < start.height - 50; y += 50)
+    for (let x = 50; !site && x < start.width - 50; x += 50)
+      if (circles.every((c) => Math.hypot(x - c.x, y - c.y) > radius + c.radius)) site = { x, y };
+  assert.ok(site);
+  for (const m of embryos) Object.assign(m, site, { landed: true, readyAt: m.age + 1.5 * DT });
+  start.state.lightField.fill(1);
+  start.state.nutrientField.fill(1);
+  const file = await new Response(saveStream(start)).blob();
+  async function replay(shared) {
+    const w = await loadStream(file.stream(), undefined, { gpu: false });
+    const previousMode = config.CREATURE_EXECUTION_MODE;
+    try {
+      const lifecycle = w.dispersal.step;
+      const indexes = [], hashes = [];
+      if (!shared) delete w.dispersal.hasReadySeed;
+      w.dispersal.step = (dt, slots, centers) => {
+        indexes.push(Boolean(centers));
+        return lifecycle(dt, slots, centers);
+      };
+      for (let i = 0; i < 6; i++) {
+        if (i === 1) {
+          // Ensure a direct birth attempt in the same pass as the two seeds.
+          for (const b of w.population) {
+            b.creatureEnergy = b.currentMaxEnergy;
+            b.ticksSinceBirth = b.effectiveReproductionCooldown + 1;
+            b.failedReproductionCooldown = 0;
+          }
+        }
+        if (i === 4) {
+          // A shuffled island plan cannot reuse the pre-integration slots.
+          config.CREATURE_EXECUTION_MODE = 'islands_shuffled';
+          const retry = w.dispersal.motes.find((m) => m.kind === 'seed' && m.landed);
+          retry.readyAt = retry.age;
+          assert.ok(!shared || w.dispersal.hasReadySeed(DT));
+        }
+        const before = w.births;
+        w.step();
+        if (i === 1) assert.ok(w.births > before + 1, 'the shared pass includes direct births');
+        if ([0, 1, 5].includes(i)) {
+          const h = createHash('sha256');
+          for await (const frame of checkpointFrames(w)) h.update(frame);
+          hashes.push(h.digest('hex'));
+        }
+      }
+      assert.equal(w.dispersal.stats.germinated, 1, 'a reserved site admits only the first seed');
+      assert.deepEqual(indexes, [false, shared, false, false, false, false]);
+      return hashes;
+    } finally {
+      config.CREATURE_EXECUTION_MODE = previousMode;
+      w.dispose();
+    }
+  }
+  assert.deepEqual(await replay(true), await replay(false));
 });

@@ -3619,6 +3619,7 @@ export class SoftBody {
 
     _updateEyeNodes(fluidFieldRef = runtimeState.fluidField) {
         const grid = this.spatialGrid, split = grid?.pointCounts;
+        const bounds = grid?.contactBounds;
         const radius = config.EYE_DETECTION_RADIUS, optical = config.SENSORY_CONTROL;
         const size = config.GRID_CELL_SIZE, cols = config.GRID_COLS;
         for (const point of this.massPoints) {
@@ -3674,6 +3675,17 @@ export class SoftBody {
                         } else {
                             const end = split ? split[index] : grid[index]?.length;
                             if (!end) continue;
+                            // The contact pass expands each original bucket after
+                            // a body moves, including endpoints pruned from its
+                            // mesh. Use those live bounds, never grid coordinates.
+                            // Only a strictly closer target can replace the first
+                            // match. The optical retry resets closestSq above.
+                            if (bounds) {
+                                const k = index * 5;
+                                const dx = Math.max(0, bounds[k] - x, x - bounds[k + 1]);
+                                const dy = Math.max(0, bounds[k + 2] - y, y - bounds[k + 3]);
+                                if (dx * dx + dy * dy >= closestSq) continue;
+                            }
                             const bucket = grid[index];
                             // A body's points occupy a contiguous run in a split bucket.
                             if (split && bucket[0].bodyRef === this && bucket[end - 1].bodyRef === this) continue;

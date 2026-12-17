@@ -50,6 +50,18 @@ function randomGrowthTarget() {
 
 const DYE_AFFINITY_KEYS = ['EATER', 'PREDATOR', 'PHOTOSYNTHETIC', 'SWIMMER', 'JET', 'EMITTER'];
 
+// Only the chance is needed until the growth roll succeeds.
+function instructionGrowthChance(profile, patch) {
+    const chance = patch
+        ? Number(profile.growthChancePerTick || 0) * Math.max(0.1, Math.min(4, Number(patch.chanceScale) || 1))
+        : profile.growthChancePerTick;
+    return Math.max(0, Math.min(1, chance));
+}
+
+function validGrowthRegister(value) {
+    return Number.isInteger(value) && value >= -100000 && value <= 100000 && !Object.is(value, -0);
+}
+
 function clampNumber(value, lo, hi) {
     const n = Number(value);
     if (!Number.isFinite(n)) return lo;
@@ -1553,9 +1565,15 @@ export class SoftBody {
         this.growthProgramState.waitRemaining = Math.max(0, Math.floor(Number(this.growthProgramState.waitRemaining) || 0));
         this.growthProgramState.backwardsJumpsInWindow = Math.max(0, Math.floor(Number(this.growthProgramState.backwardsJumpsInWindow) || 0));
         if (!this.growthProgramState.opCounts || typeof this.growthProgramState.opCounts !== 'object') this.growthProgramState.opCounts = {};
-        if (!Array.isArray(this.growthProgramState.regs)) this.growthProgramState.regs = [0, 0, 0, 0];
-        this.growthProgramState.regs = this.growthProgramState.regs.slice(0, 4).map((v) => Math.max(-100000, Math.min(100000, Math.floor(Number(v) || 0))));
-        while (this.growthProgramState.regs.length < 4) this.growthProgramState.regs.push(0);
+        // Most instructions only read the registers. INC and DEC copy
+        // before writing, preserving any previously held register values.
+        const regs = this.growthProgramState.regs;
+        if (!Array.isArray(regs)) this.growthProgramState.regs = [0, 0, 0, 0];
+        else if (regs.length !== 4 || !regs.every(validGrowthRegister)) {
+            const values = regs.slice(0, 4).map((v) => Math.max(-100000, Math.min(100000, Math.floor(Number(v) || 0))));
+            while (values.length < 4) values.push(0);
+            this.growthProgramState.regs = values;
+        }
         return this.growthProgramState;
     }
 
@@ -1590,7 +1608,7 @@ export class SoftBody {
             }));
         }
 
-        out.growthChancePerTick = Math.max(0, Math.min(1, Number(out.growthChancePerTick || 0) * Math.max(0.1, Math.min(4, Number(patch.chanceScale) || 1))));
+        out.growthChancePerTick = instructionGrowthChance(profile, patch);
         out.growthCooldownTicks = Math.max(1, Math.floor(Number(out.growthCooldownTicks || 1) * Math.max(0.2, Math.min(4, Number(patch.cooldownScale) || 1))));
         return out;
     }
@@ -1656,12 +1674,14 @@ export class SoftBody {
         }
         if (op === 'INC') {
             const reg = Math.max(0, Math.min(3, Math.floor(Number(instr.reg) || 0)));
+            state.regs = state.regs.slice();
             state.regs[reg] = Math.max(-100000, Math.min(100000, (Number(state.regs[reg]) || 0) + 1));
             state.ip = Math.min(program.length - 1, state.ip + 1);
             return { allowGrowth: false, reason: 'inc' };
         }
         if (op === 'DEC') {
             const reg = Math.max(0, Math.min(3, Math.floor(Number(instr.reg) || 0)));
+            state.regs = state.regs.slice();
             state.regs[reg] = Math.max(-100000, Math.min(100000, (Number(state.regs[reg]) || 0) - 1));
             state.ip = Math.min(program.length - 1, state.ip + 1);
             return { allowGrowth: false, reason: 'dec' };
@@ -2584,19 +2604,14 @@ export class SoftBody {
             genome = this._sanitizeGrowthGenome(genome || this._createRandomGrowthGenome());
             this.growthGenome = genome;
         }
-        const baseGrowthProfile = this._resolveGrowthProfileForAge(genome, this.absoluteAgeTicks);
-        const growthPlan = genome.growthPlan && typeof genome.growthPlan === 'object'
-            ? genome.growthPlan
-            : { symmetryMode: 'none', symmetryCoupling: 0.9, appendageBias: 0, branchDepthCap: 2 };
 
         const energyRatio = this.currentMaxEnergy > 0 ? this.creatureEnergy / this.currentMaxEnergy : 0;
         const programStep = this._executeGrowthProgramStep(genome, energyRatio);
         if (!programStep.allowGrowth) {
             return false;
         }
-        const growthProfile = this._applyGrowthInstructionPatch(baseGrowthProfile, programStep.growPatch);
-
-        if (energyRatio < growthProfile.minEnergyRatioToGrow) {
+        const baseGrowthProfile = this._resolveGrowthProfileForAge(genome, this.absoluteAgeTicks);
+        if (energyRatio < baseGrowthProfile.minEnergyRatioToGrow) {
             this.growthSuppressedByEnergy += 1;
             return false;
         }
@@ -2625,7 +2640,7 @@ export class SoftBody {
         }
 
         const dtScale = Math.max(0.1, dt * 60);
-        const baseChance = Math.max(0, Math.min(1, growthProfile.growthChancePerTick));
+        const baseChance = instructionGrowthChance(baseGrowthProfile, programStep.growPatch);
         const dyeState = this._getDyeEcologyStateAtBodyCenter();
         const dyeGrowthScale = this._resolveDyeEffectScale(dyeState, {
             weight: Math.max(0, Number(config.DYE_GROWTH_EFFECT_WEIGHT) || 0.7)
@@ -2637,6 +2652,12 @@ export class SoftBody {
             return false;
         }
 
+        // The instruction has already run. Only a successful roll needs
+        // the patched node, edge and distance distributions for placement.
+        const growthProfile = this._applyGrowthInstructionPatch(baseGrowthProfile, programStep.growPatch);
+        const growthPlan = genome.growthPlan && typeof genome.growthPlan === 'object'
+            ? genome.growthPlan
+            : { symmetryMode: 'none', symmetryCoupling: 0.9, appendageBias: 0, branchDepthCap: 2 };
         const nodesPlan = this._sampleWeightedEntry(growthProfile.nodesPerGrowthWeights, { count: 1 });
         const maxNodesByPlan = Math.max(1, Math.floor(nodesPlan?.count || 1));
         const maxNodesByCapacity = Math.max(0, config.GROWTH_MAX_POINTS_PER_CREATURE - this.massPoints.length);

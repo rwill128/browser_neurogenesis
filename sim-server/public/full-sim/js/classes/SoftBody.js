@@ -32,6 +32,22 @@ const DEFAULT_GROWTH_NODE_TYPES = [
     NodeType.REPULSOR
 ];
 
+// Older archives coerced null to 0, favoring fangs even for an untargeted GROW.
+function growthTarget(value) {
+    if (config.EVOLUTION_RULES >= 7) {
+        return DEFAULT_GROWTH_NODE_TYPES.includes(value) ? value : null;
+    }
+    return Number.isFinite(Number(value)) ? Math.floor(Number(value)) : null;
+}
+
+function randomGrowthTarget() {
+    if (Math.random() >= 0.5) return null;
+    if (config.EVOLUTION_RULES >= 7) {
+        return DEFAULT_GROWTH_NODE_TYPES[Math.floor(Math.random() * DEFAULT_GROWTH_NODE_TYPES.length)];
+    }
+    return Math.floor(Math.random() * 11);
+}
+
 const DYE_AFFINITY_KEYS = ['EATER', 'PREDATOR', 'PHOTOSYNTHETIC', 'SWIMMER', 'JET', 'EMITTER'];
 
 function clampNumber(value, lo, hi) {
@@ -1044,7 +1060,11 @@ export class SoftBody {
         const stageMin = Math.max(1, Math.floor(Number(config.GROWTH_STAGE_COUNT_MIN) || 1));
         const stageMax = Math.max(stageMin, Math.floor(Number(config.GROWTH_STAGE_COUNT_MAX) || stageMin));
         const stageCount = stageMin + Math.floor(Math.random() * Math.max(1, stageMax - stageMin + 1));
-        const maxAgeTicks = Math.max(60, Math.floor(Number(config.MAX_CREATURE_AGE_TICKS) || 10000));
+        // Only seed the initial schedule here. Descendants inherit and mutate
+        // the actual boundaries. The base profile applies outside those windows.
+        const maxAgeTicks = config.EVOLUTION_RULES >= 7
+            ? Math.floor((config.NODE_MAX_AGE_TICKS_MIN + config.NODE_MAX_AGE_TICKS_MAX) / 2)
+            : Math.max(60, Math.floor(Number(config.MAX_CREATURE_AGE_TICKS) || 10000));
 
         const growthStages = [];
         const stageSpan = Math.max(1, Math.floor(maxAgeTicks / stageCount));
@@ -1186,8 +1206,8 @@ export class SoftBody {
                     const distanceKeyRaw = rawInstr.distanceKey == null ? null : String(rawInstr.distanceKey).toLowerCase();
                     out.push({
                         op: 'GROW',
-                        newNodeType: Number.isFinite(Number(rawInstr.newNodeType)) ? Math.floor(Number(rawInstr.newNodeType)) : null,
-                        anchorNodeType: Number.isFinite(Number(rawInstr.anchorNodeType)) ? Math.floor(Number(rawInstr.anchorNodeType)) : null,
+                        newNodeType: growthTarget(rawInstr.newNodeType),
+                        anchorNodeType: growthTarget(rawInstr.anchorNodeType),
                         edgeType: rawInstr.edgeType === 'rigid' ? 'rigid' : (rawInstr.edgeType === 'soft' ? 'soft' : null),
                         distanceKey: distanceKeyRaw && distanceKeyRaw.length > 0 ? distanceKeyRaw : null,
                         chanceScale: clamp(Number(rawInstr.chanceScale) || 1, 0.1, 4),
@@ -1464,8 +1484,8 @@ export class SoftBody {
             } else {
                 program[idx] = {
                     op: 'GROW',
-                    newNodeType: Math.random() < 0.5 ? Math.floor(Math.random() * 11) : null,
-                    anchorNodeType: Math.random() < 0.5 ? Math.floor(Math.random() * 11) : null,
+                    newNodeType: randomGrowthTarget(),
+                    anchorNodeType: randomGrowthTarget(),
                     edgeType: Math.random() < 0.33 ? 'soft' : (Math.random() < 0.5 ? 'rigid' : null),
                     distanceKey: Math.random() < 0.4 ? (['near', 'mid', 'far'][Math.floor(Math.random() * 3)]) : null,
                     chanceScale: Math.max(0.1, Math.min(4, 1 + (Math.random() - 0.5) * 2 * mutationMagnitude * 2)),
@@ -1481,8 +1501,8 @@ export class SoftBody {
                 ? { op: 'GOTO', line: Math.floor(Math.random() * Math.max(1, program.length + 1)) }
                 : {
                     op: 'GROW',
-                    newNodeType: Math.random() < 0.5 ? Math.floor(Math.random() * 11) : null,
-                    anchorNodeType: Math.random() < 0.5 ? Math.floor(Math.random() * 11) : null,
+                    newNodeType: randomGrowthTarget(),
+                    anchorNodeType: randomGrowthTarget(),
                     edgeType: Math.random() < 0.33 ? 'soft' : (Math.random() < 0.5 ? 'rigid' : null),
                     distanceKey: Math.random() < 0.4 ? (['near', 'mid', 'far'][Math.floor(Math.random() * 3)]) : null,
                     chanceScale: Math.max(0.1, Math.min(4, 0.8 + Math.random() * 1.6)),
@@ -1551,13 +1571,13 @@ export class SoftBody {
             distanceRangeWeights: Array.isArray(profile.distanceRangeWeights) ? profile.distanceRangeWeights.map((e) => ({ ...e })) : []
         };
 
-        if (Number.isFinite(Number(patch.newNodeType))) {
-            const target = Math.floor(Number(patch.newNodeType));
-            out.newNodeTypeWeights = out.newNodeTypeWeights.map((e) => ({ ...e, weight: (e.nodeType === target ? e.weight * 3 : e.weight * 0.6) }));
+        const newNodeType = growthTarget(patch.newNodeType);
+        if (newNodeType !== null) {
+            out.newNodeTypeWeights = out.newNodeTypeWeights.map((e) => ({ ...e, weight: (e.nodeType === newNodeType ? e.weight * 3 : e.weight * 0.6) }));
         }
-        if (Number.isFinite(Number(patch.anchorNodeType))) {
-            const target = Math.floor(Number(patch.anchorNodeType));
-            out.anchorNodeTypeWeights = out.anchorNodeTypeWeights.map((e) => ({ ...e, weight: (e.nodeType === target ? e.weight * 3 : e.weight * 0.6) }));
+        const anchorNodeType = growthTarget(patch.anchorNodeType);
+        if (anchorNodeType !== null) {
+            out.anchorNodeTypeWeights = out.anchorNodeTypeWeights.map((e) => ({ ...e, weight: (e.nodeType === anchorNodeType ? e.weight * 3 : e.weight * 0.6) }));
         }
         if (patch.edgeType === 'rigid' || patch.edgeType === 'soft') {
             out.edgeTypeWeights = out.edgeTypeWeights.map((e) => ({ ...e, weight: (e.type === patch.edgeType ? e.weight * 4 : e.weight * 0.25) }));
@@ -1658,8 +1678,8 @@ export class SoftBody {
             allowGrowth: true,
             reason: 'grow',
             growPatch: {
-                newNodeType: Number.isFinite(Number(instr.newNodeType)) ? Math.floor(Number(instr.newNodeType)) : null,
-                anchorNodeType: Number.isFinite(Number(instr.anchorNodeType)) ? Math.floor(Number(instr.anchorNodeType)) : null,
+                newNodeType: growthTarget(instr.newNodeType),
+                anchorNodeType: growthTarget(instr.anchorNodeType),
                 edgeType: instr.edgeType === 'rigid' ? 'rigid' : (instr.edgeType === 'soft' ? 'soft' : null),
                 distanceKey: instr.distanceKey == null ? null : String(instr.distanceKey).toLowerCase(),
                 chanceScale: Math.max(0.1, Math.min(4, Number(instr.chanceScale) || 1)),
@@ -2581,21 +2601,27 @@ export class SoftBody {
             return false;
         }
 
-        const population = Array.isArray(runtimeState.softBodyPopulation)
-            ? runtimeState.softBodyPopulation.length
-            : config.CREATURE_POPULATION_FLOOR;
-        const popThrottle = computeGrowthPopulationThrottle({
-            population,
-            floor: config.CREATURE_POPULATION_FLOOR,
-            ceiling: config.CREATURE_POPULATION_CEILING,
-            softLimitMultiplier: config.GROWTH_POP_SOFT_LIMIT_MULTIPLIER,
-            hardLimitMultiplier: config.GROWTH_POP_HARD_LIMIT_MULTIPLIER,
-            minThrottleScale: config.GROWTH_MIN_THROTTLE_SCALE
-        });
+        // The world-wide allocation limit governs births. Developing a
+        // tissue depends on this animal's resources, geometry and signals.
+        let growthScale = 1;
+        if (!(config.EVOLUTION_RULES >= 7)) {
+            const population = Array.isArray(runtimeState.softBodyPopulation)
+                ? runtimeState.softBodyPopulation.length
+                : config.CREATURE_POPULATION_FLOOR;
+            const popThrottle = computeGrowthPopulationThrottle({
+                population,
+                floor: config.CREATURE_POPULATION_FLOOR,
+                ceiling: config.CREATURE_POPULATION_CEILING,
+                softLimitMultiplier: config.GROWTH_POP_SOFT_LIMIT_MULTIPLIER,
+                hardLimitMultiplier: config.GROWTH_POP_HARD_LIMIT_MULTIPLIER,
+                minThrottleScale: config.GROWTH_MIN_THROTTLE_SCALE
+            });
 
-        if (!popThrottle.allowGrowth) {
-            this.growthSuppressedByPopulation += 1;
-            return false;
+            if (!popThrottle.allowGrowth) {
+                this.growthSuppressedByPopulation += 1;
+                return false;
+            }
+            growthScale = popThrottle.scale;
         }
 
         const dtScale = Math.max(0.1, dt * 60);
@@ -2604,7 +2630,7 @@ export class SoftBody {
         const dyeGrowthScale = this._resolveDyeEffectScale(dyeState, {
             weight: Math.max(0, Number(config.DYE_GROWTH_EFFECT_WEIGHT) || 0.7)
         });
-        const growthChance = (1 - Math.pow(1 - baseChance, dtScale)) * popThrottle.scale * dyeGrowthScale;
+        const growthChance = (1 - Math.pow(1 - baseChance, dtScale)) * growthScale * dyeGrowthScale;
         if (Math.random() >= growthChance) {
             this.growthSuppressedByChanceRoll += 1;
             if (dyeGrowthScale < 1) this.growthSuppressedByDye += 1;
@@ -2674,6 +2700,8 @@ export class SoftBody {
         };
 
         for (let i = 0; i < targetNodeAdds; i++) {
+            // A bilateral placement can spend two slots in one iteration.
+            if (config.EVOLUTION_RULES >= 7 && nodesAdded >= targetNodeAdds) break;
             let placed = false;
 
             for (let attempt = 0; attempt < config.GROWTH_PLACEMENT_ATTEMPTS_PER_NODE; attempt++) {
@@ -3960,8 +3988,10 @@ export class SoftBody {
         }
 
         this.creatureEnergy += currentFrameEnergyGain; // Gains are already dt-scaled
-        // Program novelty pressure: small energy bonus for diverse, executed growth programs.
-        this.creatureEnergy += Math.max(0, Math.min(1, Number(this.growthProgramNoveltyScore) || 0)) * 0.6 * dt;
+        // Keep the historical instruction-count subsidy only for old saves.
+        if (!(config.EVOLUTION_RULES >= 7)) {
+            this.creatureEnergy += Math.max(0, Math.min(1, Number(this.growthProgramNoveltyScore) || 0)) * 0.6 * dt;
+        }
         this.creatureEnergy -= currentFrameEnergyCost * dt; // Costs are per-frame, so scale by dt here
         this.creatureEnergy = Math.min(this.currentMaxEnergy, Math.max(0, this.creatureEnergy));
 

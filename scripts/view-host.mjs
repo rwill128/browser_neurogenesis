@@ -11,6 +11,7 @@ export async function startViewer({ paused = false } = {}) {
   const queue = [];
   let spare,
     revision = 0;
+  const baseFor = (tick) => [tick, revision].join('/');
   worker.on('message', (msg) => {
     if (msg.recycle) spare = msg.recycle;
     else queue.push(msg);
@@ -31,6 +32,7 @@ export async function startViewer({ paused = false } = {}) {
       for (let i = 0; i < count; i++) {
         const { id, command: c } = queue.shift();
         const frame = c.op === 'frame';
+        const guarded = c.op === 'stepIfUnchanged';
         const respond = (result, status = 200, buffers) =>
           worker.postMessage({ id, result, status, buffers, frame }, buffers ?? []);
         try {
@@ -38,7 +40,7 @@ export async function startViewer({ paused = false } = {}) {
             const selected = c.selected ?? null;
             if (selected !== null && (!Number.isSafeInteger(selected) || selected < 0))
               throw new Error('Invalid selection');
-            const base = [w.tick, revision].join('/');
+            const base = baseFor(w.tick);
             const version = [base, selected, paused].join('/');
             if (c.version === version) {
               respond(null, 204);
@@ -64,10 +66,16 @@ export async function startViewer({ paused = false } = {}) {
           }
           let file;
           if (c.op === 'clock' && typeof c.paused === 'boolean') paused = c.paused;
-          else if (c.op === 'step') {
+          else if (c.op === 'step' || guarded) {
+            // Check at the mutation boundary. Another viewer, scheduled
+            // intervention or tick may have overtaken the recorder.
+            if (guarded && (!paused || c.base !== baseFor(w.tick))) {
+              respond({ error: 'Runner changed before capture.' }, 409);
+              continue;
+            }
             paused = true;
             await advance();
-            respond({ tick: w.tick, paused });
+            respond({ tick: w.tick, paused, base: guarded ? baseFor(w.tick) : undefined });
             return;
           } else if (c.op === 'save') file = basename(await save());
           else if (['stir', 'shade', 'feed', 'set'].includes(c.op) && !Object.hasOwn(c, 'at')) {
@@ -85,7 +93,7 @@ export async function startViewer({ paused = false } = {}) {
             continue;
           }
           respond({ error: e.message }, 400);
-          if (c.op === 'step') throw e;
+          if (c.op === 'step' || guarded) throw e;
         }
       }
     },

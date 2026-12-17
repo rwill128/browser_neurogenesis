@@ -46,7 +46,7 @@ These are short CPU trials on a 64 GiB Mac with Node 24, seed 1321 in the basin.
 
 For large native runs with ample free RAM, Node 24.24.0 also accepts `--external-memory-accounted-in-global-limit` before the script name. Check `node --v8-options` on your installation. Across four short [32× replay trials](LARGE-WORLDS.md#full-32-native-gpu-replay), it roughly halved restore time while adding about 6 GB of peak resident memory. Leave it off if RAM is scarce. Neither the heap ceiling nor this flag limits total memory use.
 
-Chrome's JavaScript heap can run out before a large simulation has even initialized. Load a 24× or 32× save using the Node command with `--resume FILE.ngz` in place of `--scale N`, and attach the viewer. The standalone browser, headless Chrome and browser recorder run through 16×. Watching uses additional memory and transfer time. An initial 32× display snapshot took about 137 MiB.
+Chrome's JavaScript heap can run out before a large simulation has even initialized. Load a 24× or 32× save using the Node command with `--resume FILE.ngz` in place of `--scale N`, and attach the viewer. The standalone browser, headless Chrome and direct browser restore run through 16×. For recordings at 24× or 32×, [record from a paused Node viewer](LARGE-WORLDS.md#record-a-linked-world). Watching uses additional memory and transfer time. An initial 32× display snapshot took about 137 MiB.
 
 ## Attach the Observatory
 

@@ -8,7 +8,7 @@ export function watchToken(location) {
 }
 
 const decode = new TextDecoder('utf-8', { fatal: true });
-function readFrame(bytes, previous) {
+function readFrame(bytes, previous, validate) {
   const sizes = new DataView(bytes);
   const json = sizes.getUint32(0, true),
     maps = sizes.getUint32(4, true),
@@ -23,6 +23,7 @@ function readFrame(bytes, previous) {
     (frame.omitLabels && previous?.buffers[0].byteLength !== counts.cells * 10) ||
     geometry < geometryBytes(counts)
   ) throw new Error('Incomplete runner buffers.');
+  validate?.(frame);
   // Copy only after the entire response arrives. No asynchronous work between
   // reusing this frame's display buffers and publishing its updated proxies.
   let offset = 12 + json;
@@ -36,6 +37,83 @@ function readFrame(bytes, previous) {
     return buffer;
   });
   return frame;
+}
+
+async function post(token, message) {
+  const response = await fetch('/live', {
+    method: 'POST',
+    cache: 'no-store',
+    mode: 'same-origin',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(message),
+  });
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403)
+      throw new Error('This watch link has expired. Use the current link from the runner.');
+    if (response.status === 409) throw new Error('Runner changed during capture.');
+    if (response.status === 500 && message.op === 'save') {
+      throw new Error('Checkpoint failed. Runner paused. Check the terminal and retry.');
+    }
+    throw new Error('The local runner returned HTTP ' + response.status + '.');
+  }
+  return response;
+}
+
+// The recorder owns no simulation state and never sets the runner's clock.
+// An ordinary viewer can still inspect the world between recorded frames.
+export async function openRecording(token) {
+  let view, counts, base = null;
+  async function receive(expectedTick, expectedBase) {
+    const deadline = performance.now() + 10000;
+    let response;
+    do {
+      response = await post(token, { op: 'frame', selected: null, version: null, base });
+      if (response.status !== 204) break;
+      // Another viewer can hold the outgoing buffer. Only retry reads.
+      if (performance.now() > deadline) throw new Error('Timed out waiting for a runner frame.');
+      await new Promise((done) => setTimeout(done, 50));
+    } while (true);
+    if (!response.headers.get('content-type')?.startsWith('application/octet-stream'))
+      throw new Error('Expected a complete runner frame.');
+    const frame = readFrame(await response.arrayBuffer(), view, (incoming) => {
+      if (!incoming.paused) throw new Error('Recording requires an already paused runner.');
+      const { meta, fluid } = incoming.packet;
+      if (!Number.isSafeInteger(meta.tick) || typeof incoming.base !== 'string')
+        throw new Error('Invalid runner frame.');
+      if (!view) return;
+      if (meta.tick !== expectedTick || incoming.base !== expectedBase || fluid.backend !== view.fluid.backend)
+        throw new Error('Runner changed during capture.');
+      // After a restart the GPU publication serial begins at zero again.
+      if (view.fluid.published != null && fluid.published !== view.fluid.published + (meta.tick - view.tick))
+        throw new Error('Incomplete water snapshot at tick ' + meta.tick);
+    });
+    base = frame.base;
+    counts = frame.packet.counts;
+    view = unpackView(frame.packet, view);
+  }
+  await receive();
+  return {
+    view,
+    get counts() { return counts; },
+    async advanceTo(target) {
+      if (!Number.isSafeInteger(target) || target < view.tick) throw new Error('Invalid recording tick.');
+      if (target === view.tick) return;
+      // Warm-up may span multiple ticks. An ambiguous failure must abort
+      // without replaying a step the runner might already have completed.
+      let expected = base;
+      for (let tick = view.tick + 1; tick <= target; tick++) {
+        const reply = await post(token, { op: 'stepIfUnchanged', base: expected });
+        const ack = await reply.json();
+        if (!ack.paused || ack.tick !== tick || typeof ack.base !== 'string')
+          throw new Error('Runner did not acknowledge the requested tick.');
+        expected = ack.base;
+      }
+      await receive(target, expected);
+    },
+  };
 }
 
 export function openRemoteSession(token, onFrame, onClock, onConnection, onError) {
@@ -52,27 +130,6 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     queued = 0;
   let commands = Promise.resolve(),
     ready;
-  async function post(message) {
-    const response = await fetch('/live', {
-      method: 'POST',
-      cache: 'no-store',
-      mode: 'same-origin',
-      credentials: 'omit',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(message),
-    });
-    if (!response.ok) {
-      if (response.status === 401 || response.status === 403)
-        throw new Error('This watch link has expired. Use the current link from the runner.');
-      if (response.status === 500 && message.op === 'save') {
-        throw new Error('Checkpoint failed. Runner paused. Check the terminal and retry.');
-      }
-      throw new Error('The local runner returned HTTP ' + response.status + '.');
-    }
-    return response;
-  }
 
   // The runner owns time. Visibility, inspection and polling never send clock
   // commands. A slow frame cannot overtake a more recent command or selection.
@@ -87,7 +144,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     nextPoll = performance.now() + 500;
     const started = revision;
     try {
-      const response = await post({ op: 'frame', selected, version, base });
+      const response = await post(token, { op: 'frame', selected, version, base });
       const detailOnly = response.headers.get('content-type')?.startsWith('application/json');
       const data = response.status === 204 ? null : await (detailOnly ? response.json() : response.arrayBuffer());
       // Do not overwrite shared display buffers until we know this is still
@@ -142,7 +199,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     revision++;
     queued++;
     const job = commands.then(async () => {
-      const result = await (await post(message)).json();
+      const result = await (await post(token, message)).json();
       // A command can finish a tick ahead of the last frame. Acknowledge
       // the pause only after that exact state is available for inspection.
       if (message.op === 'clock' || message.op === 'step') {

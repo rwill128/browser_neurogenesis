@@ -7,6 +7,8 @@
  * At 30 fps with two ticks per frame the film runs at 1× simulation speed.
  * At 60 fps choose one tick per frame. One tick at 30 fps is half speed.
  */
+import { watchToken } from '../sim-server/public/observatory/remote-session.mjs';
+import { createHash } from 'node:crypto';
 import { worldScales } from '../sim-server/public/observatory/world.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -21,24 +23,42 @@ const defaults = {
   out: 'artifacts/basin.mp4', camera: 'reveal', scale: '8', seed: '1321', habitat: 'basin',
   width: '1440', height: '1056', seconds: '12', fps: '30', start: '0', span: '150',
 };
+// Keep the capability out of argv, logs, output metadata and child environments.
+if (process.argv.slice(2).some(value => value.includes('#watch=')))
+  throw new Error('Use --watch and supply the link through BASIN_WATCH_URL.');
 const { values, tokens } = parseArgs({
   tokens: true,
   options: {
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
     'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
-    ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
+    watch: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
 if (values.help) {
   console.log(`Usage: node scripts/record-basin.mjs [options]
   --out FILE.mp4    --metadata FILE.json    --ffmpeg PATH    --quiet
   --scale 8         --habitat basin          --seed 1321      --cpu (fluid)
-  --resume FILE.ngz   Use a saved world instead of the four initialization options above.
+  --watch           Read BASIN_WATCH_URL for a paused --viewer --forever runner.
+                    Capture every tick and leave it paused. Use --fps 60 for real time.
+  --resume FILE.ngz   Open a saved world instead of specifying --seed, --scale, --habitat or --cpu.
   --seconds 12      --fps 30                 --ticks-per-frame 2
   --width 1440      --height 1056            --start 0 (warm-up ticks)
   --camera reveal|fit|follow                 --follow ID     --span 150 (close view, world units)
-One simulation tick is 1/60 s. Default cadence is real time.`);
+One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
+}
+let origin = 'http://localhost', token;
+if (values.watch) {
+  let link;
+  try { link = new URL(process.env.BASIN_WATCH_URL); }
+  catch { throw new Error('Provide BASIN_WATCH_URL for a paused runner.'); }
+  delete process.env.BASIN_WATCH_URL;
+  token = watchToken(link);
+  if (!token || link.username || link.password || !link.port || link.pathname !== '/observatory/' || link.search)
+    throw new Error('Expected a loopback Observatory watch link.');
+  origin = link.origin;
+  if (tokens.some(t => ['resume', 'seed', 'habitat', 'scale', 'cpu'].includes(t.name)))
+    throw new Error('The running world already defines the seed, habitat, size and solver.');
 }
 if (values.resume && tokens.some(t => ['seed','habitat','scale','cpu'].includes(t.name)))
   throw new Error('A saved world already defines the seed, habitat, size and solver.');
@@ -50,15 +70,17 @@ const integer = (name, min = 1) => {
   return n;
 };
 const fps = integer('fps');
-const ticksPerFrame = values['ticks-per-frame'] ? integer('ticks-per-frame') : 60 / fps;
+const ticksPerFrame = values['ticks-per-frame'] ? integer('ticks-per-frame') : values.watch ? 1 : 60 / fps;
+if (values.watch && ticksPerFrame !== 1) throw new Error('Linked recording captures one frame per tick.');
 if (!Number.isInteger(ticksPerFrame)) throw new Error('For this frame rate, supply an integer --ticks-per-frame');
 const frames = Math.round(Number(values.seconds) * fps);
 const options = {
-  fps, frames, ticksPerFrame, resumed: Boolean(values.resume), camera: values.camera, seed: integer('seed', 0), habitat: values.habitat,
+  fps, frames, ticksPerFrame, linked: values.watch, resumed: values.watch ? undefined : Boolean(values.resume),
+  camera: values.camera, seed: integer('seed', 0), habitat: values.habitat,
   gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
-if (!values.resume && !worldScales.includes(options.scale))
+if (!values.watch && !values.resume && !worldScales.includes(options.scale))
   throw new Error('Chrome recording supports --scale ' + worldScales.join(', ') + '.');
 if (!Number.isSafeInteger(frames) || frames < 1 || !Number.isFinite(options.span) || options.span <= 0 ||
     options.width % 2 || options.height % 2 || !['fit', 'follow', 'reveal'].includes(options.camera)) {
@@ -82,14 +104,15 @@ try {
   const root = new URL('../sim-server/public/', import.meta.url);
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'http://localhost') return route.abort();
+    if (url.origin !== origin) return route.abort();
+    if (values.watch && url.pathname === '/live' && route.request().method() === 'POST') return route.continue();
     if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<input type="file" hidden><canvas></canvas>' });
     if (!/\.(m?js)$/.test(url.pathname)) return route.abort();
     const file = new URL('.' + url.pathname, root);
     if (!file.href.startsWith(root.href)) return route.abort();
     await route.fulfill({ contentType: 'text/javascript', body: await readFile(file) });
   });
-  await page.goto('http://localhost/');
+  await page.goto(origin + '/');
   // A browser file input reads in bounded chunks. Never base64-encode a
   // multi-hundred-megabyte world through the Playwright protocol.
   if (values.resume) await page.setInputFiles('input',resolve(values.resume));
@@ -107,15 +130,18 @@ try {
     const debug = gl.getExtension('WEBGL_debug_renderer_info');
     const hardware = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     if (/swiftshader|llvmpipe|software/i.test(hardware)) throw new Error('Software renderer: ' + hardware);
-    const world = opts.resumed
+    const remote = opts.linked
+      ? await (await import('/observatory/remote-session.mjs')).openRecording(opts.token)
+      : null;
+    const world = remote ? remote.view : opts.resumed
       ? await (await import('/observatory/checkpoints.mjs')).loadStream(
           document.querySelector('input').files[0].stream(), undefined, { maxScale: worldScales.at(-1) },
         )
       : await createBasin({ seed, habitat, scale, gpu });
     const originTick = world.tick;
     const backend = world.fluid.backend;
-    if (!opts.resumed && gpu && backend !== 'WebGPU') throw new Error('WebGPU unavailable. Use --cpu to request CPU water.');
-    if (!opts.resumed && world.scale !== scale) throw new Error('The requested physical world scale was not initialized');
+    if (!remote && !opts.resumed && gpu && backend !== 'WebGPU') throw new Error('WebGPU unavailable. Use --cpu to request CPU water.');
+    if (!remote && !opts.resumed && world.scale !== scale) throw new Error('The requested physical world scale was not initialized');
     const fit = Math.min(w / world.width, h / world.height);
     const close = Math.max(fit, Math.min(w, h) / opts.span);
     const center = { x: world.width / 2, y: world.height / 2 };
@@ -162,7 +188,8 @@ try {
     }
     window.captureFrame = async i => {
       const target = originTick + opts.start + i * opts.ticksPerFrame;
-      while (world.tick < target) {
+      if (remote) await remote.advanceTo(target);
+      else while (world.tick < target) {
         world.step();
         // Every physics tick consumes the completed previous water field.
         // Fast or slow encoding never changes the number of solver passes.
@@ -175,7 +202,8 @@ try {
       // Read while this exact draw is still the current WebGL drawing buffer.
       const image = canvas.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
-      const sample = i % opts.fps === 0 || i === opts.frames - 1 ? {
+      const sample = remote || i % opts.fps === 0 || i === opts.frames - 1 ? {
+        counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
         dispersal: world.dispersal?.stats, branches: world.divergence?.branches,
@@ -187,7 +215,7 @@ try {
     return { hardware, backend, dt: DT, worldWidth: world.width, worldHeight: world.height,
       grid: world.fluid.size, founders: world.founders, initialPopulation: world.population.length,
       seed: world.seed, habitat: world.habitat, scale: world.scale, gpu: backend === 'WebGPU', originTick };
-  }, options);
+  }, { ...options, token });
 
   const log = (...args) => { if (!values.quiet) console.log(...args); };
   const report = { ...options, ...info, chrome: browser.version(), seconds: frames / fps,
@@ -202,11 +230,13 @@ try {
   async function* capture() {
     for (let i = 0; i < frames; i++) {
       const { image, sample } = await page.evaluate(index => window.captureFrame(index), i);
+      const png = Buffer.from(image, 'base64');
       if (sample) {
-        report.samples.push(sample);
+        if (values.watch && values.metadata) sample.pngSHA256 = createHash('sha256').update(png).digest('hex');
+        if (values.metadata) report.samples.push(sample);
         log(`Frame ${i + 1}/${frames}, tick ${sample.tick}, ${sample.population} alive`);
       }
-      yield Buffer.from(image, 'base64');
+      yield png;
     }
   }
   // Stream with backpressure; long recordings never retain all rasters.

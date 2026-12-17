@@ -77,3 +77,24 @@ node --max-old-space-size=40960 --external-memory-accounted-in-global-limit node
 ```
 
 The writer also matters for long experiments. At 8× tick 2,400 the original writer took 6.89 and 6.75 seconds. A pooled block writer took 4.31 and 4.46 seconds in the middle two trials. All gzip level 1 outputs matched. The original 32× save took 577 seconds. Reopening that save and writing the identical compressed bytes took 140 seconds with the pooled writer. The initial and restored processes had different memory histories, so the last two times are illustrative.
+
+## Record a linked world
+
+Run `node scripts/run-world.mjs --out runs --viewer --paused --forever --native-gpu --scale 8`. Use the ordinary runner’s heap, scale, CPU or resume options for your world. The same recording protocol works with the larger Node-only sizes. Both commands must use a version with guarded stepping.
+
+In another terminal, copy the local watch link from the first terminal and paste it at the hidden prompt. These commands work in bash and zsh.
+
+```sh
+read -rs BASIN_WATCH_URL
+BASIN_WATCH_URL="$BASIN_WATCH_URL" node scripts/record-basin.mjs --watch \
+  --camera reveal --seconds 8 --fps 30 --out movie.mp4 --metadata movie.json
+unset BASIN_WATCH_URL
+```
+
+Keep the watch link private. The recorder accepts it through the environment and contacts only the loopback runner. Chrome uses the Observatory’s real WebGL renderer and display precision. The runner keeps all physics, controllers and full-precision save data. Chrome, playwright-core and ffmpeg are required.
+
+Each frame shows one completed tick, starting at the current paused tick plus any `--start` warm-up. Eight seconds at 30 fps records 240 frames and advances 239 ticks after warm-up. Thirty fps is half speed. Use 60 fps to play back at one simulated second per second. The recorder leaves the world paused at the last captured tick. Avoid a finite --ticks limit that would stop the runner before its final frame is fetched. Save or stop the runner separately when finished.
+
+Use `--camera fit`, `--camera follow --follow ID --span 150` or `--camera reveal`. Omit seed, scale, habitat, CPU and checkpoint options from the recorder. The optional JSON report stores every frame’s tick, camera, actual counts, lineage and reproduction metrics, GPU publication number where available, and a hash of the original PNG before lossy MP4 encoding. After a resume, GPU publication starts at zero independently of world tick.
+
+Other viewers can inspect the simulation. Editing it, advancing a tick, or starting playback during recording invalidates the recording. A conflicting recorder step is rejected without mutating the run. A network failure aborts the movie and cannot rewind any step the runner has already accepted. A busy recording can take much longer than the movie’s playback duration.

@@ -35,3 +35,48 @@ After 1,200 ticks, the learned and frozen parameters are tested on fresh bodies 
 | Relaxation reaches light | 69.46 ± 2.64 | 96/96 | 25.02 ± 1.85 | 96/96 |
 
 The adult changes in mean activation were +0.050 and −0.307 respectively. The easier direction combines better lighting with lower effort. Each environment stays fixed during training. A stable preference can solve this test. It leaves open whether a creature can respond to a changing cue, coordinate several actuators, or gain a reproductive advantage in open water.
+
+## Can the response change when the light switches?
+
+The same rooted collector now experiences irregular changes in which side of the boundary is lit. It gets the ordinary light readings of its three cells, with no clock, side label, reference trajectory or instruction about how to move. Contraction moves the tip toward the fixed organs. Relaxation lets it return. A successful response in one phase can leave the tip on the wrong side after a switch.
+
+The scripts use the original rules 14 experiment even when new worlds use later rules.
+
+```sh
+node --test node-harness/tests/muscleReversal.test.mjs
+node node-harness/muscleReversal.mjs > reversals.json
+node node-harness/muscleReversal.mjs --start 4001 > replication.json
+node node-harness/muscleSpeed.mjs > speeds.json
+```
+
+The first cohort uses seeds 3001 through 3064. Each adult trains for 2,400 ticks. Evaluation uses fresh bodies, frozen weights, a new offset and new random draws. Each 720-tick lighting schedule has a complementary partner with the same action noise and exactly the opposite lighting at every tick. A creature following the same path in the two tests would get half its time in light. Each seed contributes one paired result. The uncertainty below is one standard error across seeds.
+
+| Condition | Time in light | Mean net energy |
+| --- | ---: | ---: |
+| Trained with switches | 62.47% | +24.70 |
+| Weights frozen throughout | 49.79% | −3.54 |
+| Trained only with near light | 52.55% | +1.07 |
+| Trained only with far light | 52.96% | +13.31 |
+| Light readings masked at the two fixed cells during evaluation | 50.22% | −1.44 |
+| Light reading masked at the moving tip during evaluation | 62.41% | +24.62 |
+| Hidden state cleared before each decision | 52.73% | +4.00 |
+| Offspring of trained adults | 52.88% | +3.40 |
+| Offspring of frozen adults | 49.79% | −3.54 |
+
+The two fixed cells always see the same lighting and supply a particularly informative cue. Masking substitutes 0.5 in the relevant neural inputs while retaining the real light for photosynthesis and reward. Resetting hidden state also alters how strongly the network responds, so it cannot separate memory from response strength. These trials establish a reactive use of local sensory information. They leave anticipation and open-water fitness untested.
+
+In the second 64-seed cohort, the trained adults spent 62.45% of the test in light. They gained 32.99 ± 2.68 more energy than frozen controls. Offspring of trained adults gained 7.27 ± 1.15 over offspring of frozen adults.
+
+### Response delay
+
+The speed experiment keeps each controller's weights fixed and changes how often light switches during evaluation. Each test lasts 720 ticks. After an ordinary switch in the first cohort, the mean fraction lit rose from 33.2% immediately to 51.7% after nine ticks and 67.1% after twenty.
+
+| Mean ticks between switches | Time in light | Adult gain over frozen | Offspring gain over innate |
+| ---: | ---: | ---: | ---: |
+| 180 | 66.50% | +37.37 ± 3.19 | +9.33 ± 1.07 |
+| 60 | 62.47% | +28.24 ± 2.36 | +6.94 ± 0.84 |
+| 30 | 56.57% | +15.29 ± 1.51 | +3.79 ± 0.55 |
+| 15 | 48.29% | −2.74 ± 0.90 | −0.73 ± 0.37 |
+| 10 | 44.56% | −10.76 ± 1.33 | −2.28 ± 0.72 |
+
+At the two highest switching rates, the inherited change became costly. The experiment uses the same training for every row. Training in a faster environment could produce a different response.

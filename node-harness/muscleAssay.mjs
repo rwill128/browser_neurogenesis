@@ -48,7 +48,7 @@ const cell = (nodeType, relX, relY, movementType = M.FLOATING) => ({
 });
 
 export async function prepare() {
-  const world = await createBasin({ seed: 1321, gpu: false, scale: 1 });
+  const world = await createBasin({ seed: 1321, gpu: false, scale: 1, rules: 14 });
   world.dispose();
   // Keep the basin's force, drag, coupling, nutritional and learning constants.
   // Remove confounds of reproduction, growth, old age and energy saturation.

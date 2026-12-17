@@ -85,7 +85,7 @@ In 4× WebGPU pilot runs with seed 1321 and the same initial population, there w
 
 ## Neural control of shape
 
-Rules 14 introduce reversible contraction genes on flexible springs. Read [the controlled muscle experiments](docs/CONTRACTILE-SPRINGS.md) for the mechanics, costs, comparisons with frozen weights and evidence of transfer to offspring. Test changing light and blind controls next. Measure expression, cost, persistence and learned coordination in the connected worlds. An increase in muscle count is not a success criterion.
+Rules 14 introduce reversible contraction genes on flexible springs. Read [the controlled muscle experiments](docs/CONTRACTILE-SPRINGS.md) for the mechanics, costs, comparisons with frozen weights and evidence of transfer to offspring. The changing-light experiment now includes masked inputs and tests where the inherited response costs energy. Measure expression, cost, persistence and learned coordination in the connected worlds. An increase in muscle count is not a success criterion.
 
 ## Energy after death
 

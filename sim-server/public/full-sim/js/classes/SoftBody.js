@@ -3636,45 +3636,71 @@ export class SoftBody {
             const right = Math.min(cols - 1, Math.floor((x + radius) / size));
             const top = Math.max(0, Math.floor((y - radius) / size));
             const bottom = Math.min(config.GRID_ROWS - 1, Math.floor((y + radius) / size));
-            // Typically only the geometric nearest needs an optical trace.
-            // If it is blocked, redo the same ordered scan with occlusion
-            // checks so a farther or exactly tied visible target still wins.
-            let closestSq, nearest, rocks;
-            for (let occluded = 0; occluded <= 1; occluded++) {
-                closestSq = radius * radius;
+            // Food stays in its indexed cell while organisms integrate. A
+            // target strictly closer than one cell width must lie in the
+            // surrounding 3x3 cells. Mobile body points always use the full
+            // original stencil, since an earlier body can already have moved.
+            let local = food && split && grid.stationaryFoodCellSize === size && radius > size;
+            let trace = false, closestSq, nearest, rocks;
+            for (;;) {
+                const cx = local ? Math.floor(x / size) : 0;
+                const cy = local ? Math.floor(y / size) : 0;
+                const x0 = local ? Math.max(left, cx - 1) : left;
+                const x1 = local ? Math.min(right, cx + 1) : right;
+                const y0 = local ? Math.max(top, cy - 1) : top;
+                const y1 = local ? Math.min(bottom, cy + 1) : bottom;
+                closestSq = local ? size * size : radius * radius;
                 nearest = null;
-                for (let gy = top; gy <= bottom; gy++) {
+                for (let gy = y0; gy <= y1; gy++) {
                     const row = gy * cols;
-                    for (let index = row + left; index <= row + right; index++) {
-                        const bucket = grid[index];
-                        if (!bucket?.length) continue;
-                        // Imported and manually assembled grids can interleave types.
-                        const start = food && split ? split[index] : 0;
-                        const end = !food && split ? split[index] : bucket.length;
-                        for (let k = start; k < end; k++) {
-                            const item = bucket[k];
-                            let candidate;
-                            if (food) {
+                    for (let index = row + x0; index <= row + x1; index++) {
+                        if (food) {
+                            const bucket = grid[index];
+                            if (!bucket?.length) continue;
+                            for (let k = split ? split[index] : 0; k < bucket.length; k++) {
+                                const item = bucket[k];
                                 if (!split && item.type !== 'particle') continue;
-                                candidate = item.particleRef;
+                                const candidate = item.particleRef;
                                 if (candidate.life <= 0) continue;
-                            } else {
+                                const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
+                                const distSq = dx * dx + dy * dy;
+                                if (!(distSq < closestSq)) continue;
+                                if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks)) continue;
+                                closestSq = distSq;
+                                nearest = candidate;
+                            }
+                        } else {
+                            const end = split ? split[index] : grid[index]?.length;
+                            if (!end) continue;
+                            const bucket = grid[index];
+                            // A body's points occupy a contiguous run in a split bucket.
+                            if (split && bucket[0].bodyRef === this && bucket[end - 1].bodyRef === this) continue;
+                            for (let k = 0; k < end; k++) {
+                                const item = bucket[k];
                                 if (!split && item.type !== 'softbody_point') continue;
                                 if (item.bodyRef === this || item.bodyRef.isUnstable) continue;
-                                candidate = item.pointRef;
+                                const candidate = item.pointRef;
+                                const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
+                                const distSq = dx * dx + dy * dy;
+                                if (!(distSq < closestSq)) continue;
+                                if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks)) continue;
+                                closestSq = distSq;
+                                nearest = candidate;
                             }
-                            const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
-                            const distSq = dx * dx + dy * dy;
-                            if (!(distSq < closestSq)) continue;
-                            if (occluded && !sightCandidate(point, candidate, fluidFieldRef, rocks)) continue;
-                            closestSq = distSq;
-                            nearest = candidate;
                         }
                     }
                 }
-                if (!optical || !nearest || occluded) break;
+                if (local && !nearest) {
+                    local = false;
+                    continue;
+                }
+                if (!optical || !nearest || trace) break;
                 rocks = fluidFieldRef?.reefs?.visible?.(x - radius, y - radius, x + radius, y + radius);
                 if (sightCandidate(point, nearest, fluidFieldRef, rocks)) break;
+                // The nearest ray was blocked. Search the entire stencil in
+                // row and insertion order, including farther visible objects.
+                local = false;
+                trace = true;
             }
             if (nearest) {
                 point.seesTarget = true;

@@ -507,7 +507,7 @@ function buildInstabilityRemovalEvent(state, body, telemetry, captureRemovalDeta
 // References still point at the live objects as each creature integrates.
 const gridScratch = new WeakMap();
 
-function updateSpatialGrid(state, config, constants) {
+function updateSpatialGrid(state, config, constants, beforeIntegration = false) {
   const { spatialGrid, softBodyPopulation, particles } = state;
   const gridCellSize = constants.GRID_CELL_SIZE ?? config.GRID_CELL_SIZE;
   if (!spatialGrid) return;
@@ -520,6 +520,7 @@ function updateSpatialGrid(state, config, constants) {
     };
     gridScratch.set(spatialGrid, scratch);
     Object.defineProperty(spatialGrid, 'pointCounts', { value: scratch.split, configurable: true });
+    Object.defineProperty(spatialGrid, 'stationaryFoodCellSize', { value: 0, writable: true, configurable: true });
     for (let i = 0; i < spatialGrid.length; i++) {
       if (!spatialGrid[i] || spatialGrid[i].length) spatialGrid[i] = [];
     }
@@ -551,9 +552,14 @@ function updateSpatialGrid(state, config, constants) {
     }
   }
 
+  // During the creature pass, food can be eaten but does not move. A
+  // particle outside the grid can alias a neighboring row in the legacy
+  // linear index, so disable geometric pruning for that unusual tick.
+  let alignedFood = beforeIntegration;
   for (const particle of particles) {
     if (particle.life <= 0) continue;
     const gx = Math.floor(particle.pos.x / gridCellSize);
+    if (gx < 0 || gx >= cols) alignedFood = false;
     const gy = Math.floor(particle.pos.y / gridCellSize);
     const index = gx + gy * cols;
     if (index >= 0 && index < spatialGrid.length) {
@@ -565,6 +571,7 @@ function updateSpatialGrid(state, config, constants) {
       bucket[slot] = entry;
     }
   }
+  spatialGrid.stationaryFoodCellSize = alignedFood ? gridCellSize : 0;
   // Overwrite in place, then truncate only buckets that shrank. Clearing
   // thousands of populated arrays first would discard their backing stores.
   for (const index of active) {
@@ -1187,7 +1194,7 @@ export function stepWorld(state, dt, options = {}) {
   stepTiming.newbornStabilizeMs += (now() - t0);
 
   t0 = now();
-  updateSpatialGrid(state, runtimeConfig, constants);
+  updateSpatialGrid(state, runtimeConfig, constants, true);
   stepTiming.spatialGridMs += (now() - t0);
 
   t0 = now();
@@ -1391,6 +1398,7 @@ export function stepWorld(state, dt, options = {}) {
   stepTiming.telemetryMs += (now() - t0);
 
   t0 = now();
+  if (state.spatialGrid) state.spatialGrid.stationaryFoodCellSize = 0;
   removeDeadParticles(state, dt, rng);
 
   if (currentAnyUnstable && !runtimeConfig.isAnySoftBodyUnstable) {

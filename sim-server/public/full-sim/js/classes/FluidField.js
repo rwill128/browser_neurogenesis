@@ -215,6 +215,30 @@ export class FluidField {
         if (threshold <= 0) return;
         const thresholdSq = threshold * threshold;
         const N = this.size;
+        // A hit refreshes a complete tile and halo. Subsequent hits in this
+        // tile have no effect. Preserve raster order of the first hit so tile
+        // activation, expiry, and replay diagnostics remain identical.
+        if (this.config.FLUID_FORCE_FULL_DOMAIN === true && this.activeTileSize > 1) {
+            const step = this.activeTileSize;
+            const seen = this._momentumRow ??= new Int32Array(this.activeTileCols);
+            seen.fill(-1);
+            const vx = this.Vx, vy = this.Vy;
+            for (let y = 1; y < N - 1; y++) {
+                const ty = Math.floor(y / step), row = y * N;
+                for (let tx = 0; tx < seen.length; tx++) {
+                    if (seen[tx] === ty) continue;
+                    const end = row + Math.min(N - 1, (tx + 1) * step);
+                    for (let i = row + Math.max(1, tx * step); i < end; i++) {
+                        if (vx[i] * vx[i] + vy[i] * vy[i] >= thresholdSq) {
+                            this.markMomentumCell(i - row, y);
+                            seen[tx] = ty;
+                            break;
+                        }
+                    }
+                }
+            }
+            return;
+        }
         const NMinus1 = N - 1;
         for (let y = 1; y < NMinus1; y++) {
             let idx = y * N + 1;
@@ -531,6 +555,102 @@ export class FluidField {
         this.lin_solve(b, x_out, x_in, a_global, 1 + 4 * a_global, field_type, base_diff_rate, dt, bounds);
     }
 
+    // Independent planes can advance together without changing the
+    // Gauss-Seidel order within any plane. Keep the west neighbour in a
+    // register. fround is essential: the scalar loop reads a Float32 store.
+    _diffuseVelocityFull() {
+        const n = this.size, vx = this.Vx0, vy = this.Vy0, sx = this.Vx, sy = this.Vy;
+        const a = this._linSolveEffectiveA, c = this._linSolveEffectiveCRecip;
+        const viscosity = this.viscosityField;
+        const min = Number(this.config.MIN_VISCOSITY_MULTIPLIER);
+        const max = Number(this.config.MAX_VISCOSITY_MULTIPLIER);
+        const scale = this.dt * this.viscosity * (this.referenceSize - 2) ** 2;
+        // The two components share this tick's viscosity, including any
+        // local edits. Compute both rounded coefficients once per cell.
+        for (let row = n; row < n * (n - 1); row += n) {
+            for (let i = row + 1; i < row + n - 1; i++) {
+                let v = viscosity[i];
+                if (!Number.isFinite(v)) v = 1;
+                if (v < min) v = min;
+                else if (v > max) v = max;
+                const weight = scale * v;
+                a[i] = weight;
+                c[i] = 1 / (1 + 4 * weight);
+            }
+        }
+        const count = this._getSolverIterationsForField('velX');
+        for (let k = 0; k < count; k++) {
+            for (let row = n; row < n * (n - 1); row += n) {
+                let wx = vx[row], wy = vy[row];
+                for (let i = row + 1; i < row + n - 1; i++) {
+                    const w = a[i], inv = c[i];
+                    wx = Math.fround((sx[i] + w * (vx[i + 1] + wx + vx[i + n] + vx[i - n])) * inv);
+                    wy = Math.fround((sy[i] + w * (vy[i + 1] + wy + vy[i + n] + vy[i - n])) * inv);
+                    vx[i] = wx;
+                    vy[i] = wy;
+                }
+            }
+            this.set_bnd(1, vx);
+            this.set_bnd(2, vy);
+        }
+    }
+
+    _diffuseDyeFull() {
+        const n = this.size, r = this.densityR0, g = this.densityG0, b = this.densityB0;
+        const sr = this.densityR, sg = this.densityG, sb = this.densityB;
+        const a = this.dt * this.diffusion * (this.referenceSize - 2) * (this.referenceSize - 2);
+        const inv = 1 / (1 + 4 * a);
+        const count = this._getSolverIterationsForField('density');
+        for (let k = 0; k < count; k++) {
+            for (let row = n; row < n * (n - 1); row += n) {
+                let wr = r[row], wg = g[row], wb = b[row];
+                for (let i = row + 1; i < row + n - 1; i++) {
+                    wr = Math.fround((sr[i] + a * (r[i + 1] + wr + r[i + n] + r[i - n])) * inv);
+                    wg = Math.fround((sg[i] + a * (g[i + 1] + wg + g[i + n] + g[i - n])) * inv);
+                    wb = Math.fround((sb[i] + a * (b[i + 1] + wb + b[i + n] + b[i - n])) * inv);
+                    r[i] = wr;
+                    g[i] = wg;
+                    b[i] = wb;
+                }
+            }
+            this.set_bnd(0, r);
+            this.set_bnd(0, g);
+            this.set_bnd(0, b);
+        }
+    }
+
+    _solvePressureFull(p, div) {
+        const n = this.size, count = this._getSolverIterationsForField('pressure');
+        for (let k = 0; k < count; k++) {
+            let row = n;
+            // Traverse adjacent rows on a diagonal. East and south must still
+            // be old, west and north already rounded to this iteration.
+            for (; row < n * (n - 2); row += 2 * n) {
+                let upper = Math.fround((div[row + 1] + (p[row + 2] + p[row] + p[row + n + 1] + p[row - n + 1])) * 0.25);
+                p[row + 1] = upper;
+                let lower = p[row + n];
+                for (let i = row + 2; i < row + n - 1; i++) {
+                    const j = i + n - 1;
+                    const oldUpper = upper;
+                    upper = Math.fround((div[i] + (p[i + 1] + upper + p[i + n] + p[i - n])) * 0.25);
+                    lower = Math.fround((div[j] + (p[j + 1] + lower + p[j + n] + oldUpper)) * 0.25);
+                    p[i] = upper;
+                    p[j] = lower;
+                }
+                const end = row + 2 * n - 2;
+                p[end] = (div[end] + (p[end + 1] + lower + p[end + n] + upper)) * 0.25;
+            }
+            if (row < n * (n - 1)) {
+                let west = p[row];
+                for (let i = row + 1; i < row + n - 1; i++) {
+                    west = Math.fround((div[i] + (p[i + 1] + west + p[i + n] + p[i - n])) * 0.25);
+                    p[i] = west;
+                }
+            }
+            this.set_bnd(0, p);
+        }
+    }
+
     project(velocX_in_out, velocY_in_out, p_temp, div_temp, bounds = null) {
         const N = this.size;
         const domain = this._compileDomain(bounds);
@@ -551,7 +671,8 @@ export class FluidField {
 
         this.set_bnd(0, div_temp);
         this.set_bnd(0, p_temp);
-        this.lin_solve(0, p_temp, div_temp, 1, 4, 'pressure', 0, 0, bounds);
+        if (domain === this.fullDomain) this._solvePressureFull(p_temp, div_temp);
+        else this.lin_solve(0, p_temp, div_temp, 1, 4, 'pressure', 0, 0, bounds);
 
         for (let r = 0; r < domain._compiledRows.length; r++) {
             const [j, spans] = domain._compiledRows[r];
@@ -571,7 +692,8 @@ export class FluidField {
         this.set_bnd(2, velocY_in_out);
     }
 
-    advect(b, d_out, d_in, velocX_source, velocY_source, dt, bounds = null) {
+    // For a paired velocity pass, d_in is the X source and pairedY is the Y destination.
+    advect(b, d_out, d_in, velocX_source, velocY_source, dt, bounds = null, pairedY = null) {
         const N = this.size;
         const domain = this._compileDomain(bounds);
         const dtx_scaled = dt * this.referenceSize;
@@ -585,46 +707,52 @@ export class FluidField {
                 const rowEnd = j_cell * N + span[1] + 1;
 
                 for (let i_cell = span[0]; current_idx < rowEnd; i_cell++, current_idx++) {
-                let x = i_cell - (dtx_scaled * velocX_source[current_idx]);
-                let y = j_cell - (dty_scaled * velocY_source[current_idx]);
+                    let x = i_cell - (dtx_scaled * velocX_source[current_idx]);
+                    let y = j_cell - (dty_scaled * velocY_source[current_idx]);
 
-                let i0, i1, j0, j1;
-                if (this.useWrapping) {
-                    x = (x % N + N) % N;
-                    y = (y % N + N) % N;
-                    i0 = Math.floor(x);
-                    j0 = Math.floor(y);
-                    i1 = (i0 + 1) % N;
-                    j1 = (j0 + 1) % N;
-                } else {
-                    if (x < 0.5) x = 0.5;
-                    else if (x > N - 1.5) x = N - 1.5;
-                    i0 = Math.floor(x);
-                    i1 = i0 + 1;
+                    let i0, i1, j0, j1;
+                    if (this.useWrapping) {
+                        x = (x % N + N) % N;
+                        y = (y % N + N) % N;
+                        i0 = Math.floor(x);
+                        j0 = Math.floor(y);
+                        i1 = (i0 + 1) % N;
+                        j1 = (j0 + 1) % N;
+                    } else {
+                        if (x < 0.5) x = 0.5;
+                        else if (x > N - 1.5) x = N - 1.5;
+                        i0 = Math.floor(x);
+                        i1 = i0 + 1;
 
-                    if (y < 0.5) y = 0.5;
-                    else if (y > N - 1.5) y = N - 1.5;
-                    j0 = Math.floor(y);
-                    j1 = j0 + 1;
-                }
+                        if (y < 0.5) y = 0.5;
+                        else if (y > N - 1.5) y = N - 1.5;
+                        j0 = Math.floor(y);
+                        j1 = j0 + 1;
+                    }
 
-                const s1 = x - i0;
-                const s0 = 1.0 - s1;
-                const t1 = y - j0;
-                const t0 = 1.0 - t1;
+                    const s1 = x - i0;
+                    const s0 = 1.0 - s1;
+                    const t1 = y - j0;
+                    const t0 = 1.0 - t1;
 
-                const idx00 = i0 + j0 * N;
-                const idx01 = i0 + j1 * N;
-                const idx10 = i1 + j0 * N;
-                const idx11 = i1 + j1 * N;
+                    const idx00 = i0 + j0 * N;
+                    const idx01 = i0 + j1 * N;
+                    const idx10 = i1 + j0 * N;
+                    const idx11 = i1 + j1 * N;
 
                     d_out[current_idx] = s0 * (t0 * d_in[idx00] + t1 * d_in[idx01]) +
                                          s1 * (t0 * d_in[idx10] + t1 * d_in[idx11]);
+                    // Both velocity components follow the same trajectory.
+                    if (pairedY) {
+                        pairedY[current_idx] = s0 * (t0 * velocY_source[idx00] + t1 * velocY_source[idx01]) +
+                                               s1 * (t0 * velocY_source[idx10] + t1 * velocY_source[idx11]);
+                    }
                 }
             }
         }
 
         this.set_bnd(b, d_out);
+        if (pairedY) this.set_bnd(2, pairedY);
     }
 
     advectDensityRGB(bounds = null) {
@@ -1010,10 +1138,14 @@ export class FluidField {
         }
 
         bounds = this._compileDomain(bounds);
+        const dense = bounds === this.fullDomain;
 
         t0 = Date.now();
-        this.diffuse(1, this.Vx0, this.Vx, this.viscosity, this.dt, 'velX', bounds);
-        this.diffuse(2, this.Vy0, this.Vy, this.viscosity, this.dt, 'velY', bounds);
+        if (dense && this.viscosityField) this._diffuseVelocityFull();
+        else {
+            this.diffuse(1, this.Vx0, this.Vx, this.viscosity, this.dt, 'velX', bounds);
+            this.diffuse(2, this.Vy0, this.Vy, this.viscosity, this.dt, 'velY', bounds);
+        }
         const diffuseVelMs = Date.now() - t0;
 
         this.clampVelocityComponents(this.Vx0);
@@ -1024,8 +1156,8 @@ export class FluidField {
         let projectMs = Date.now() - t0;
 
         t0 = Date.now();
-        this.advect(1, this.Vx, this.Vx0, this.Vx0, this.Vy0, this.dt, bounds);
-        this.advect(2, this.Vy, this.Vy0, this.Vx0, this.Vy0, this.dt, bounds);
+        this.advect(1, this.Vx, this.Vx0, this.Vx0, this.Vy0, this.dt, bounds, dense ? this.Vy : null);
+        if (!dense) this.advect(2, this.Vy, this.Vy0, this.Vx0, this.Vy0, this.dt, bounds);
         const advectVelMs = Date.now() - t0;
 
         // Project the advected velocity. Before advection Vx/Vy still contain
@@ -1038,9 +1170,12 @@ export class FluidField {
         this.clampVelocityComponents(this.Vy);
 
         t0 = Date.now();
-        this.diffuse(0, this.densityR0, this.densityR, this.diffusion, this.dt, 'density', bounds);
-        this.diffuse(0, this.densityG0, this.densityG, this.diffusion, this.dt, 'density', bounds);
-        this.diffuse(0, this.densityB0, this.densityB, this.diffusion, this.dt, 'density', bounds);
+        if (dense) this._diffuseDyeFull();
+        else {
+            this.diffuse(0, this.densityR0, this.densityR, this.diffusion, this.dt, 'density', bounds);
+            this.diffuse(0, this.densityG0, this.densityG, this.diffusion, this.dt, 'density', bounds);
+            this.diffuse(0, this.densityB0, this.densityB, this.diffusion, this.dt, 'density', bounds);
+        }
         const diffuseDensityMs = Date.now() - t0;
 
         t0 = Date.now();

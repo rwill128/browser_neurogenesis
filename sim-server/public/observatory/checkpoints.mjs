@@ -302,9 +302,34 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       check(batch.length === Math.min(chunk, h.particles - i));
       state.particles.push(...batch);
     }
+    // Related cells inherit many identical channel names. Restore that
+    // sharing for immutable strings only. Keep every layout array private.
+    // Bound both the dictionary and its keys for arbitrarily large archives.
+    const labels = new Map();
+    function shareLabels(layout) {
+      if (!layout) return;
+      for (const list of [layout.inputs, layout.outputs]) {
+        if (!Array.isArray(list)) continue;
+        for (let i = 0; i < list.length; i++) {
+          const name = list[i];
+          if (typeof name !== 'string' || name.length > 256) continue;
+          const existing = labels.get(name);
+          if (existing !== undefined) list[i] = existing;
+          else {
+            if (labels.size >= 524288) labels.clear();
+            labels.set(name, name);
+          }
+        }
+      }
+    }
+    function specimen(bytes) {
+      const b = decodeBody(bytes, state);
+      shareLabels(b.brain.brainNode?.neuronData?.policyLayout);
+      return b;
+    }
     for (let i = 0; i < h.bodies; i++) {
       if (i % 128 === 0) onProgress(0.1 + (0.68 * i) / h.bodies);
-      const b = decodeBody(await input.frame(), state);
+      const b = specimen(await input.frame());
       check(bounded(b.id, state.nextSoftBodyId - 1) && !w.living.has(b.id));
       check(typeof b.observation?.change === 'string' && !b.observation.change.includes('<'));
       w.population.push(b);
@@ -330,6 +355,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     }
     for (let i = 0; i < (h.policyTemplates ?? 0); i++) {
       const layout = await input.record();
+      shareLabels(layout);
       templates.push({ ...layout, innate: await parameters(policySize(layout)) });
     }
     for (let i = 0; i < h.motes; i += chunk) {
@@ -343,7 +369,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
           const ref = templates[template];
           m.policy = { template: ref, live: await parameters(ref.innate.length) };
         }
-        if (m.kind === 'seed') m.embryo = decodeBody(await input.frame(), state);
+        if (m.kind === 'seed') m.embryo = specimen(await input.frame());
         else {
           check(m.kind === 'pollen' && donors.has(source));
           m.donor = donors.get(source);

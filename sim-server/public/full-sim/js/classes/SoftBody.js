@@ -4956,9 +4956,10 @@ export class SoftBody {
     /**
      * Count nearby living creatures around a point for local density pressure.
      */
-    _countNearbyCreatures(center, radius) {
+    _countNearbyCreatures(center, radius, reproductionIndex = null) {
         const crowd = Array.isArray(runtimeState.softBodyPopulation) ? runtimeState.softBodyPopulation : [];
         const r = Math.max(1, Number(radius) || 1);
+        if (reproductionIndex) return reproductionIndex.countNearby(this, center, r);
         const rSq = r * r;
         let count = 0;
 
@@ -5016,7 +5017,7 @@ export class SoftBody {
     /**
      * Attempt reproduction with density-dependent fertility and local resource coupling.
      */
-    reproduce({ maxOffspring = null } = {}) {
+    reproduce({ maxOffspring = null, reproductionIndex = null } = {}) {
         if (this.failedReproductionCooldown > 0) {
             this.failedReproductionCooldown--;
             return []; // On cooldown from a previous failed attempt
@@ -5024,8 +5025,10 @@ export class SoftBody {
 
         if (this.isUnstable || !this.canReproduce || !config.canCreaturesReproduceGlobally) return []; // Check global flag
 
+        // Direct calls and mismatched runtime contexts retain the reference scan.
+        if (reproductionIndex?.population !== runtimeState.softBodyPopulation) reproductionIndex = null;
         const parentAvgPos = this.getAveragePosition();
-        const nearbyCreatures = this._countNearbyCreatures(parentAvgPos, config.REPRO_LOCAL_DENSITY_RADIUS);
+        const nearbyCreatures = this._countNearbyCreatures(parentAvgPos, config.REPRO_LOCAL_DENSITY_RADIUS, reproductionIndex);
         const densityScale = computeDensityFertilityScale({
             population: Array.isArray(runtimeState.softBodyPopulation) ? runtimeState.softBodyPopulation.length : 0,
             floor: config.CREATURE_POPULATION_FLOOR,
@@ -5081,14 +5084,16 @@ export class SoftBody {
         let successfullyPlacedOffspring = 0;
         const offspring = [];
 
-        // Pre-calculate spatial info for existing bodies to optimize collision checks
-        const existingBodiesSpatialInfo = [];
-        for (const body of runtimeState.softBodyPopulation) {
-            if (body !== this && !body.isUnstable) { // Don't include self or unstable bodies
-                existingBodiesSpatialInfo.push({
-                    center: body.getAveragePosition(),
-                    radius: body.blueprintRadius
-                });
+        // In the reference path, snapshot other centers once per parent.
+        const existingBodiesSpatialInfo = reproductionIndex ? null : [];
+        if (!reproductionIndex) {
+            for (const body of runtimeState.softBodyPopulation) {
+                if (body !== this && !body.isUnstable) {
+                    existingBodiesSpatialInfo.push({
+                        center: body.getAveragePosition(),
+                        radius: body.blueprintRadius
+                    });
+                }
             }
         }
 
@@ -5128,14 +5133,19 @@ export class SoftBody {
                 }
 
                 let isSpotClear = true;
-                // Check against existing population using blueprintRadius and cached positions
-                for (const otherBodyInfo of existingBodiesSpatialInfo) {
-                    const distSq = (spawnX - otherBodyInfo.center.x)**2 + (spawnY - otherBodyInfo.center.y)**2;
-                    // Use the sum of blueprint radii plus a clearance value for the check
-                    const combinedRadii = potentialChild.blueprintRadius + otherBodyInfo.radius + config.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS;
-                    if (distSq < combinedRadii * combinedRadii) {
-                        isSpotClear = false;
-                        break;
+                // Even rejected attempts must construct and mutate the child
+                // before checking clearance to preserve random draw order.
+                if (reproductionIndex) {
+                    isSpotClear = reproductionIndex.isSpotClear(this, spawnX, spawnY,
+                        potentialChild.blueprintRadius, config.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS);
+                } else {
+                    for (const otherBodyInfo of existingBodiesSpatialInfo) {
+                        const distSq = (spawnX - otherBodyInfo.center.x)**2 + (spawnY - otherBodyInfo.center.y)**2;
+                        const combinedRadii = potentialChild.blueprintRadius + otherBodyInfo.radius + config.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS;
+                        if (distSq < combinedRadii * combinedRadii) {
+                            isSpotClear = false;
+                            break;
+                        }
                     }
                 }
                 // Check against already spawned new offspring in this cycle

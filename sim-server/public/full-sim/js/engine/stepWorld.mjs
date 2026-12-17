@@ -8,6 +8,7 @@
 import { withRandomSource } from './randomScope.mjs';
 import { resolveConfigViews } from './configViews.mjs';
 import { stabilizeNewbornBody } from './newbornStability.mjs';
+import { buildReproductionIndex } from './reproductionIndex.mjs';
 import {
   buildCreatureInteractionIslands,
   computeIslandNeighborRadiusCells
@@ -1091,6 +1092,7 @@ function disabledClock() { return 0; }
  * @param {object} options - Runtime controls and injectable classes.
  * @param {boolean} [options.captureStepTiming=true] - Set false to skip phase and per-creature clock reads.
  * @param {boolean} [options.captureRemovalDetails=true] - Set false to omit deep diagnostic snapshots on death.
+ * @param {boolean} [options.useReproductionIndex] - Force center indexing or linear reference scans. Automatic for large worlds.
  * @returns {{removedCount:number,removedBodies:object[],currentAnyUnstable:boolean,spawnTelemetry:object,reproductionTelemetry:object,computeTelemetry:object,populations:{creatures:number,particles:number}}}
  */
 export function stepWorld(state, dt, options = {}) {
@@ -1251,13 +1253,19 @@ export function stepWorld(state, dt, options = {}) {
 
   const creatureLoopStart = now();
   const { order, reverse } = creatureExecutionPlan;
+  const indexBirths = options.useReproductionIndex ?? (order.length >= 128);
+  let reproductionIndex = null;
   for (let i = 0, count = order.length; i < count; i++) {
-    const body = order[reverse ? count - 1 - i : i];
+    const slot = reverse ? count - 1 - i : i;
+    const body = order[slot];
     if (!body || body.isUnstable) continue;
 
     const tUpdate = now();
     withRandomSource(rng, () => body.updateSelf(dt, state.fluidField));
     stepTiming.creatureUpdateMs += (now() - tUpdate);
+    // Only this body has integrated. Other bodies may receive forces or
+    // energy during contact, but their positions change on their own turn.
+    if (reproductionIndex) reproductionIndex.refresh(slot);
     if (body.isUnstable) {
       currentAnyUnstable = true;
       continue;
@@ -1293,7 +1301,15 @@ export function stepWorld(state, dt, options = {}) {
     const dyeBefore = Number(body.reproductionSuppressedByDye) || 0;
 
     reproductionTelemetry.attemptedParents += 1;
-    const offspring = withRandomSource(rng, () => body.reproduce({ maxOffspring: remainingCreatureSlots }));
+    // Build only if someone can attempt a birth. Pending children are absent
+    // until admission after the pass, exactly as in the linear reference.
+    if (indexBirths && !reproductionIndex && cooldownBefore <= 0 && body._countNearbyCreatures) {
+      reproductionIndex = buildReproductionIndex(state.softBodyPopulation, order, runtimeConfig);
+    }
+    const offspring = withRandomSource(rng, () => body.reproduce({
+      maxOffspring: remainingCreatureSlots,
+      reproductionIndex
+    }));
 
     const densityDelta = Math.max(0, (Number(body.reproductionSuppressedByDensity) || 0) - densityBefore);
     const resourcesDelta = Math.max(0, (Number(body.reproductionSuppressedByResources) || 0) - resourcesBefore);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Full physical CPU simulation. See docs/HEADLESS.md for the JSONL protocol. */
+/** Full physical simulation. See docs/HEADLESS.md for the JSONL protocol. */
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createReadStream, writeFileSync } from 'node:fs';
@@ -18,12 +18,13 @@ import { checkpointFrames, loadStream, saveStream } from '../sim-server/public/o
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
          [--scale 8|12|16] [--seed 1321] [--habitat basin|twilight|rapids]
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
-         [--keep 3] [--gzip-level 6] [--no-stdin]
+         [--keep 3] [--gzip-level 6] [--no-stdin] [--webgpu]
 
 Each invocation creates a new run directory. Ticks are additional steps after
 loading. Set the checkpoint interval to 0 for final saves only, or keep to 0
 to retain every save. SIGINT and SIGTERM save at a completed tick.
 Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
+Use --webgpu for hardware fluid simulation in headless Chrome (including resume).
 Stdin accepts one JSON command per line, such as {"op":"set","light":50}.
 See docs/HEADLESS.md for interventions and interpretation of measurements.`;
 
@@ -38,6 +39,7 @@ export function parseOptions(args) {
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
     forever: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-stdin': { type: 'boolean' },
+    webgpu: { type: 'boolean' },
   } });
   if (v.help) return { help: true };
   if (!v.out) throw new Error('Supply --out DIR for the progress log and checkpoints.');
@@ -60,7 +62,7 @@ export function parseOptions(args) {
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
     reportEvery: integer('report-every', 120, 1), checkpointEvery: integer('checkpoint-every', 1200),
-    keep: integer('keep', 3), gzipLevel: parseGzipLevel(v['gzip-level']),
+    keep: integer('keep', 3), gzipLevel: parseGzipLevel(v['gzip-level']), webgpu: Boolean(v.webgpu),
   };
 }
 
@@ -121,7 +123,7 @@ export async function* parallelGzip(frames, level) {
 
 // A hard link publishes the complete temporary file atomically and fails if
 // the name is taken. Rotation only touches inodes published by this invocation.
-export function checkpointWriter(directory, keep, gzipLevel = 6) {
+export function checkpointWriter(directory, keep, gzipLevel = 6, stream) {
   const owned = [];
   let serial = 0;
   return async (world, onProgress) => {
@@ -130,9 +132,10 @@ export function checkpointWriter(directory, keep, gzipLevel = 6) {
     const handle = await open(temp, 'wx', 0o600);
     try {
       const output = handle.createWriteStream({ flush: true });
-      const source = gzipLevel === 'browser' ? saveStream(world, onProgress) :
-        parallelGzip(checkpointFrames(world, onProgress), gzipLevel);
-      await pipeline(source, output);
+      const compressed = gzipLevel === 'browser';
+      const source = stream ? stream(compressed) :
+        (compressed ? saveStream : checkpointFrames)(world, onProgress);
+      await pipeline(compressed ? source : parallelGzip(source, gzipLevel), output);
       const { dev, ino, size, mtimeNs } = await lstat(temp, { bigint: true });
       await link(temp, file);
       if (keep) {
@@ -170,21 +173,24 @@ function command(line, w) {
   return { ...c, at };
 }
 
-function measurements(w, start, count, times) {
+// These two functions also run in Chrome via JSHandle.evaluate. They must
+// only use their arguments, with no references to Node or module globals.
+function intervene(w, c) {
+  if (c.op === 'set') {
+    for (const k of Object.keys(w.controls)) if (k in c) w.controls[k] = c[k];
+  } else w.brush(c.op, c.x, c.y, c.dx, c.dy);
+}
+
+function census(w) {
   let points = 0, springs = 0, trained = 0;
   for (const b of w.population) {
     points += b.massPoints.length;
     springs += b.springs.length;
     if (b.brain?.brainNode?.neuronData?.learningUpdates) trained++;
   }
-  const seconds = (performance.now() - start) / 1000;
-  const ordered = times.slice().sort((a, b) => a - b);
-  const percentile = q => ordered[Math.ceil(q * ordered.length) - 1] ?? null;
   // Use the engine's census cadence. Extra observations here could change a
   // divergence window and make reporting frequency affect the next save.
   return {
-    simulatedSeconds: w.tick * DT, elapsedSeconds: seconds, ticksPerSecond: count / Math.max(seconds, 1e-9),
-    p50ms: percentile(0.50), p95ms: percentile(0.95), rssBytes: process.memoryUsage().rss,
     bodies: w.population.length, points, springs, trained, particles: w.state.particles.length,
     fieldCells: w.fluid.size ** 2, rocks: w.rocks.length, motes: w.dispersal.motes.length,
     births: w.births, deaths: w.deaths, maxGeneration: w.maxGeneration, controls: w.controls,
@@ -193,14 +199,32 @@ function measurements(w, start, count, times) {
   };
 }
 
+export async function openWebGPUWorld(options) {
+  const { startChrome } = await import('./webgpu-world.mjs');
+  return startChrome(options, { census, intervene });
+}
+
 /** The only mutation boundary is between completed ticks. Signals and stdin
  * can arrive during a long save, but may never touch a serializing world. */
 export async function runWorld(w, options, inbox, emit) {
-  const write = checkpointWriter(options.directory, options.keep, options.gzipLevel);
+  const driver = options.webgpu ? w : {
+    backend: w.fluid.backend, step: () => w.step(), census: () => census(w), intervene: c => intervene(w, c),
+  };
+  const write = checkpointWriter(options.directory, options.keep, options.gzipLevel, driver.stream);
   const start = performance.now(), initial = w.tick, times = [], pending = [];
   let dirty = true, checkpoint;
   const log = (event, fields) => emit({ event, tick: w.tick, ...fields });
-  const report = (event, fields) => log(event, { ...measurements(w, start, w.tick - initial, times), ...fields });
+  async function report(event, fields) {
+    const data = await driver.census();
+    const seconds = (performance.now() - start) / 1000;
+    const ordered = times.slice().sort((a, b) => a - b);
+    const percentile = q => ordered[Math.ceil(q * ordered.length) - 1] ?? null;
+    await log(event, {
+      simulatedSeconds: w.tick * DT, elapsedSeconds: seconds, ticksPerSecond: (w.tick - initial) / Math.max(seconds, 1e-9),
+      p50ms: percentile(0.50), p95ms: percentile(0.95), rssBytes: process.memoryUsage().rss,
+      ...data, ...fields,
+    });
+  }
   async function save() {
     if (!dirty) return;
     await log('saving');
@@ -210,7 +234,7 @@ export async function runWorld(w, options, inbox, emit) {
     await log('checkpoint', result);
   }
   await report('ready', { directory: options.directory, resume: options.resume, seed: w.seed,
-    habitat: w.habitat, scale: w.scale, width: w.width, height: w.height, backend: w.fluid.backend });
+    habitat: w.habitat, scale: w.scale, width: w.width, height: w.height, backend: driver.backend, adapter: driver.adapter });
   while (true) {
     await setImmediate();
     if (inbox.lines.length) {
@@ -228,9 +252,7 @@ export async function runWorld(w, options, inbox, emit) {
       else if (c.op === 'status') await report('progress');
       else if (c.op === 'save') await save();
       else {
-        if (c.op === 'set') {
-          for (const k of controls) if (k in c) w.controls[k] = c[k];
-        } else w.brush(c.op, c.x, c.y, c.dx, c.dy);
+        await driver.intervene(c);
         dirty = true;
       }
     }
@@ -241,7 +263,7 @@ export async function runWorld(w, options, inbox, emit) {
     }
     if (inbox.lines.length) continue;
     const begin = performance.now();
-    w.step();
+    await driver.step();
     dirty = true;
     times[(w.tick - initial - 1) % 120] = performance.now() - begin;
     if ((w.tick - initial) % options.reportEvery === 0) await report('progress');
@@ -264,8 +286,9 @@ async function main() {
   if (input) input.on('line', line => inbox.lines.push(line));
   let w, log;
   try {
-    w = options.resume ? await readWorld(options.resume) : await createBasin({ ...options, gpu: false });
-    if (!worldScales.includes(w.scale) || w.fluid.backend !== 'CPU') throw new Error('Expected an 8×, 12× or 16× CPU checkpoint.');
+    if (options.webgpu) w = await openWebGPUWorld(options);
+    else w = options.resume ? await readWorld(options.resume) : await createBasin({ ...options, gpu: false });
+    if (!worldScales.includes(w.scale)) throw new Error('Expected an 8×, 12× or 16× checkpoint.');
     await mkdir(options.out, { recursive: true });
     options.directory = await mkdtemp(join(options.out, 'run-'));
     log = await open(join(options.directory, 'progress.jsonl'), 'wx', 0o600);
@@ -281,7 +304,7 @@ async function main() {
     });
   } finally {
     if (input) input.close();
-    w?.dispose();
+    await w?.dispose();
     await log?.close();
   }
 }

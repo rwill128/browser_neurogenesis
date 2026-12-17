@@ -1,6 +1,6 @@
-# Long runs without a browser
+# Long runs without a display
 
-Run from the repository root with Node 22.12 or newer. The command uses the app’s continuous physical world and CPU fluid solver. Every body, spring, brain, particle, rock and reproductive carrier runs at every tick. There are 60 ticks per simulated second. Large runs can take much longer than simulated time.
+Run from the repository root with Node 22.12 or newer. The command uses the app’s continuous physical world with CPU water by default or WebGPU water in headless Chrome. Every body, spring, brain, particle, rock and reproductive carrier runs at every tick. There are 60 ticks per simulated second. Large runs can take much longer than simulated time.
 
 ```sh
 node scripts/run-world.mjs --out ./runs --ticks 3600 --seed 1321
@@ -8,7 +8,7 @@ node scripts/run-world.mjs --out ./runs --forever --checkpoint-every 600 --keep 
 node scripts/run-world.mjs --out ./runs --resume ./runs/run-XXXXXX/tick-000000000600-1.ngz --ticks 1200
 ```
 
-Use the exact `file` path from a checkpoint event in the last command. Each invocation makes its own `run-…` directory under `--out`, including when resuming. A resumed run restores the habitat, scale, controls, observations, random stream and learned state. `--ticks` counts **additional** steps, so 1,200 steps from tick 600 end at tick 1,800. The CLI can reopen CPU checkpoints from the app. WebGPU checkpoints require the browser and a compatible GPU.
+Use the exact `file` path from a checkpoint event in the last command. Each invocation makes its own `run-…` directory under `--out`, including when resuming. A resumed run restores the habitat, scale, controls, observations, random stream and learned state. `--ticks` counts **additional** steps, so 1,200 steps from tick 600 end at tick 1,800. Match the solver in the saved world when resuming, including checkpoints from the app.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -18,11 +18,32 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | `--habitat` | basin | basin, twilight or rapids |
 | `--seed` | 1321 | Nonnegative integer for a new run |
 | `--resume FILE.ngz` | None | Load instead of creating a world. Omit seed, habitat and scale. |
+| `--webgpu` | Off | Run hardware-accelerated water in headless Chrome. Required for WebGPU saves. |
 | `--report-every N` | 120 | Progress interval in completed steps since launch or resume |
 | `--checkpoint-every N` | 1200 | Save interval in completed steps. Zero disables automatic intermediate saves. |
 | `--keep N` | 3 | Number of recent checkpoints kept from this invocation. Zero retains all. |
 | `--gzip-level N` | 6 | Parallel gzip at level 0–9. Use `browser` for the app’s serial writer. |
 | `--no-stdin` | Off | Ignore input, useful for background jobs. |
+
+## Hardware water simulation
+
+Install Google Chrome and the development dependencies in `sim-server` including `playwright-core`. Use the same flag for new and resumed WebGPU worlds.
+
+```sh
+node scripts/run-world.mjs --webgpu --out ./runs --scale 8 --ticks 3600
+node scripts/run-world.mjs --webgpu --out ./runs --resume FILE.ngz --forever
+```
+
+Chrome advances the full world without drawing frames or building display packets. Each step waits for the GPU water field before the next body update. The `ready` event identifies the adapter. A missing or lost hardware device stops the run. The CPU and GPU solvers use different numerical methods, so matched seeds can diverge. For exact continuation use the same solver, hardware and software versions.
+
+The command opens a temporary server on an ephemeral port on `127.0.0.1` with a random path. Chrome streams the selected save from this local address and sends new checkpoints back in blocks of at most 2 MiB. Controls, stopping, compression and retention work the same way on both backends. In WebGPU mode `rssBytes` covers only the Node coordinator. `chromeHeapBytes` estimates the page’s JavaScript heap and excludes some native allocations and GPU buffers.
+
+Short runs on one Apple Metal 3 adapter with Node 24 and Chrome 159 gave the measurements below. Both runs at each scale started from seed 1321 in the basin, with default compression. Step throughput excludes launch and saving. Wall time includes launch, final save and shutdown. These are startup measurements. Mature populations, hardware and system load can change the results substantially.
+
+| Scale and ticks | CPU ticks/s | WebGPU ticks/s | CPU wall time | WebGPU wall time |
+| --- | ---: | ---: | ---: | ---: |
+| 8×, 60 | 5.42 | 9.87 | 14.79 s | 9.23 s |
+| 16×, 16 | 1.30 | 2.18 | 28.44 s | 19.08 s |
 
 ## Stopping and recovery
 
@@ -67,4 +88,4 @@ Standard output and `progress.jsonl` contain one event per line. The `ready`, `p
 
 Regional population changes, births, deaths and crossings update as they happen. Energy and maternal-line counts use the most recent regional census, every 15 ticks. The divergence report carries its own observation tick, every 120 ticks. Requesting more frequent progress never advances either census. Effective founder counts use inverse Simpson diversity of retained equal-parent pedigree weights. The observer retains up to eight contributions per body and reports unresolved mass separately. Divergence evidence distinguishes provisional changes, contemporaneous reproductive branches and replacement. Those observations alone cannot establish reproductive isolation.
 
-Run `node --test node-harness/tests/headlessRun.test.mjs` for checkpoint continuation, command timing, failed writes and rotation tests.
+Run `node --test node-harness/tests/headlessRun.test.mjs` for checkpoint continuation, command timing, failed writes and rotation tests. Set `BASIN_TEST_WEBGPU=1` to include the Chrome integration test, which checks the decoded bytes of a resumed world against an uninterrupted run.

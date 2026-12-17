@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { createGunzip, gunzipSync } from 'node:zlib';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
-import { checkpointWriter, parallelGzip, parseOptions, readWorld, runWorld } from '../../scripts/run-world.mjs';
+import { checkpointWriter, openWebGPUWorld, parallelGzip, parseOptions, readWorld, runWorld } from '../../scripts/run-world.mjs';
 
 async function digest(file) {
   const hash = createHash('sha256');
@@ -29,6 +29,8 @@ async function fixture(t) {
 test('headless options require an explicit output and duration, and enforce app scales', () => {
   const args = ['--out', 'my-worlds', '--ticks', '3'];
   assert.equal(parseOptions(args).scale, 8);
+  assert.equal(parseOptions(args).webgpu, false);
+  assert.equal(parseOptions([...args, '--webgpu']).webgpu, true);
   assert.equal(parseOptions(args).gzipLevel, 6);
   for (const level of [0, 1, 6, 9, 'browser']) {
     assert.equal(parseOptions([...args, '--gzip-level', String(level)]).gzipLevel, level);
@@ -42,6 +44,47 @@ test('headless options require an explicit output and duration, and enforce app 
   }
   assert.throws(() => parseOptions(['--out', '.']));
   assert.throws(() => parseOptions(['--ticks', '1']));
+});
+
+test('headless Chrome resumes a hardware world and preserves exact actions and water', {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 on a machine with hardware WebGPU and Chrome.',
+}, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'neurogenesis-webgpu-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const options = {
+    directory, webgpu: true, scale: 1, seed: 1321, habitat: 'basin',
+    ticks: 18, keep: 2, checkpointEvery: 9, reportEvery: 6,
+  };
+  const events = [];
+  async function simulate(opts, lines) {
+    const world = await openWebGPUWorld(opts);
+    try {
+      assert.equal(world.backend, 'WebGPU');
+      return await runWorld(world, opts, { lines }, e => events.push(e));
+    } finally {
+      await world.dispose();
+    }
+  }
+  const commands = [
+    '{"op":"feed","at":2,"x":25,"y":100}',
+    '{"op":"set","at":4,"light":53,"current":0}',
+    '{"op":"stir","at":9,"x":372,"y":140,"dx":4,"dy":3}',
+    '{"op":"shade","at":10,"x":130,"y":82}',
+  ];
+  const final = await simulate(options, commands.slice());
+  const first = events.find(e => e.event === 'checkpoint');
+  assert.equal(first.tick, 9);
+  assert.equal(events.at(-1).tick, 18);
+  assert.equal(events.at(-1).controls.light, 53);
+  assert.equal(events.at(-1).regionalCensusTick, 15);
+  await assert.rejects(readWorld(first.file), /WebGPU/);
+  const restored = await simulate({
+    ...options, resume: first.file, ticks: Infinity, gzipLevel: 'browser',
+    directory: await mkdtemp(join(directory, 'resume-')),
+  }, [commands[3], '{"op":"stop","at":18}']);
+  assert.equal(events.at(-1).reason, 'stop');
+  assert.equal(events.at(-1).tick, 18);
+  assert.equal(await digest(restored), await digest(final));
 });
 
 test('parallel gzip preserves empty, aligned, fragmented and incompressible data in order', async () => {

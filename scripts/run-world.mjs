@@ -18,13 +18,14 @@ import { checkpointFrames, loadStream, saveStream } from '../sim-server/public/o
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
          [--scale 8|12|16|24|32] [--seed 1321] [--habitat basin|twilight|rapids]
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
-         [--keep 3] [--gzip-level 6] [--no-stdin] [--webgpu] [--viewer] [--paused]
+         [--keep 3] [--gzip-level 6] [--no-stdin] [--webgpu | --native-gpu] [--viewer] [--paused]
 
 Each invocation creates a new run directory. Ticks are additional steps after
 loading. Set the checkpoint interval to 0 for final saves only, or keep to 0
 to retain every save. SIGINT and SIGTERM save at a completed tick.
 Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
 Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16.
+Use --native-gpu for hardware water in Node with optional Dawn bindings, up to scale 32.
 For 24 or 32, allow a large Node heap and check memory guidance in docs/HEADLESS.md.
 Use --viewer to attach the Observatory on localhost. Add --paused to wait at the first tick.
 Stdin accepts one JSON command per line, such as {"op":"set","light":50}.
@@ -41,9 +42,10 @@ export function parseOptions(args) {
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
     forever: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-stdin': { type: 'boolean' },
-    webgpu: { type: 'boolean' }, viewer: { type: 'boolean' }, paused: { type: 'boolean' },
+    webgpu: { type: 'boolean' }, 'native-gpu': { type: 'boolean' }, viewer: { type: 'boolean' }, paused: { type: 'boolean' },
   } });
   if (v.help) return { help: true };
+  if (v.webgpu && v['native-gpu']) throw new Error('Choose either --webgpu or --native-gpu.');
   if (v.paused && !v.viewer) throw new Error('--paused requires --viewer.');
   if (!v.out) throw new Error('Supply --out DIR for the progress log and checkpoints.');
   if (Boolean(v.forever) === (v.ticks !== undefined)) throw new Error('Choose --ticks N or --forever.');
@@ -66,16 +68,16 @@ export function parseOptions(args) {
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
     reportEvery: integer('report-every', 120, 1), checkpointEvery: integer('checkpoint-every', 1200),
-    keep: integer('keep', 3), gzipLevel: parseGzipLevel(v['gzip-level']), webgpu: Boolean(v.webgpu),
+    keep: integer('keep', 3), gzipLevel: parseGzipLevel(v['gzip-level']), webgpu: Boolean(v.webgpu), nativeGpu: Boolean(v['native-gpu']),
     viewer: Boolean(v.viewer), paused: Boolean(v.paused),
   };
 }
 
-export async function readWorld(path, onProgress) {
+export async function readWorld(path, onProgress, options) {
   // Limit the bridge in chunks, not 65,536 queued stream chunks.
   const stream = Readable.toWeb(createReadStream(path), { strategy: { highWaterMark: 2 } });
   try {
-    return await loadStream(stream, onProgress);
+    return await loadStream(stream, onProgress, options);
   } catch (error) {
     // Node's DecompressionStream can wrap zlib errors in a blank TypeError.
     if (error.message) throw error;
@@ -213,7 +215,7 @@ export async function openWebGPUWorld(options) {
  * can arrive during a long save, but may never touch a serializing world. */
 export async function runWorld(w, options, inbox, emit) {
   const driver = options.webgpu ? w : {
-    backend: w.fluid.backend, step: () => w.step(), census: () => census(w), intervene: c => intervene(w, c),
+    backend: w.fluid.backend, adapter: w.adapter, step: () => w.step(), census: () => census(w), intervene: c => intervene(w, c),
   };
   const write = checkpointWriter(options.directory, options.keep, options.gzipLevel, driver.stream);
   const start = performance.now(), initial = w.tick, times = [], pending = [];
@@ -316,7 +318,10 @@ async function main() {
   let w, log;
   try {
     if (options.webgpu) w = await openWebGPUWorld(options);
-    else w = options.resume ? await readWorld(options.resume) : await createBasin({ ...options, gpu: false });
+    else if (options.nativeGpu) {
+      const { openNativeWorld } = await import('./native-flow.mjs');
+      w = await openNativeWorld(options, readWorld);
+    } else w = options.resume ? await readWorld(options.resume) : await createBasin({ ...options, gpu: false });
     if (!(options.webgpu ? worldScales : headlessScales).includes(w.scale))
       throw new Error('Unsupported checkpoint scale for this runner.');
     await mkdir(options.out, { recursive: true });

@@ -31,6 +31,9 @@ test('headless options require an explicit output and duration, and enforce back
   assert.equal(parseOptions(args).scale, 8);
   assert.equal(parseOptions(args).webgpu, false);
   assert.equal(parseOptions([...args, '--webgpu']).webgpu, true);
+  assert.equal(parseOptions(args).nativeGpu, false);
+  assert.equal(parseOptions([...args, '--native-gpu', '--scale', '32']).nativeGpu, true);
+  assert.throws(() => parseOptions([...args, '--webgpu', '--native-gpu']), /Choose either/);
   assert.equal(parseOptions(args).gzipLevel, 6);
   for (const level of [0, 1, 6, 9, 'browser']) {
     assert.equal(parseOptions([...args, '--gzip-level', String(level)]).gzipLevel, level);

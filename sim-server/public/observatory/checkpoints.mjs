@@ -177,7 +177,7 @@ function readerFor(stream) {
 
 /** Decode into a distinct world. On a bad file restore the live engine's shared
  * config and references, allowing the caller to continue the original run. */
-export async function loadStream(stream, onProgress = () => {}, { maxScale = Infinity } = {}) {
+export async function loadStream(stream, onProgress = () => {}, { maxScale = Infinity, gpu = true } = {}) {
   const savedConfig = { ...config },
     savedState = { ...runtimeState },
     input = readerFor(stream);
@@ -202,13 +202,14 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
         h.history.length <= 121,
     );
     check(['CPU', 'WebGPU'].includes(h.backend) && h.world.tick === h.state.simulationStep);
+    if (gpu?.strict && h.backend !== 'WebGPU') throw new Error('Use CPU mode to open CPU saves.');
     check(h.bodies === 58 * area + h.world.births - h.world.deaths);
     descentFrameCount(h.descent, h.bodies);
     w = await createBasin({
       seed: h.seed,
       scale: h.scale,
       habitat: h.habitat,
-      gpu: h.backend === 'WebGPU',
+      gpu: h.backend === 'WebGPU' && gpu,
       resume: h,
     });
     if (w.fluid.backend !== h.backend) throw new Error('Reopening this world requires a WebGPU device.');

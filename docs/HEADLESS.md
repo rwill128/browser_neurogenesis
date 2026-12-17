@@ -1,6 +1,6 @@
 # Long runs without a display
 
-Run from the repository root with Node 22.12 or newer. The command uses the app’s continuous physical world with CPU water by default or WebGPU water in headless Chrome. Every body, spring, brain, particle, rock and reproductive carrier runs at every tick. There are 60 ticks per simulated second. Large runs can take much longer than simulated time.
+Run from the repository root with Node 22.12 or newer. The command uses the app’s continuous physical world with CPU water by default or WebGPU water in Node or headless Chrome. Every body, spring, brain, particle, rock and reproductive carrier runs at every tick. There are 60 ticks per simulated second. Large runs can take much longer than simulated time.
 
 ```sh
 node scripts/run-world.mjs --out ./runs --ticks 3600 --seed 1321
@@ -18,7 +18,8 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | `--habitat` | basin | basin, twilight or rapids |
 | `--seed` | 1321 | Nonnegative integer for a new run |
 | `--resume FILE.ngz` | None | Load instead of creating a world. Omit seed, habitat and scale. |
-| `--webgpu` | Off | Run hardware-accelerated water in headless Chrome. Required for WebGPU saves. |
+| `--webgpu` | Off | Run WebGPU water in headless Chrome, up to 16×. |
+| `--native-gpu` | Off | Use optional Dawn bindings in Node for WebGPU water up to 32×. Choose one GPU mode. |
 | `--report-every N` | 120 | Progress interval in completed steps since launch or resume |
 | `--checkpoint-every N` | 1200 | Save interval in completed steps. Zero disables automatic intermediate saves. |
 | `--keep N` | 3 | Number of recent checkpoints kept from this invocation. Zero retains all. |
@@ -59,16 +60,33 @@ Brushes, environment settings and clock changes take effect at completed ticks. 
 
 ## Hardware water simulation
 
-Install Google Chrome and the development dependencies in `sim-server` including `playwright-core`. Use the same flag for new and resumed WebGPU worlds.
+Both GPU modes use the same shaders, fine grid, water inputs, and synchronization before each new tick. Sensory decisions, learning, body mechanics and reproduction currently run on the CPU. The runner requires a hardware adapter for either GPU flag. A device failure stops that run. The CPU and GPU solvers differ numerically, so matched seeds can diverge. For exact continuation keep the same solver, hardware and software versions.
+
+### Node with Dawn
+
+This optional path keeps the whole world and the GPU device in one process. Install the native binary on a supported host. The CPU path has no dependency on it. The example below installs it into a separate directory and sets the module search path for this shell.
+
+```sh
+npm install --prefix ./artifacts/dawn --no-save --package-lock=false webgpu@0.6.2
+export NODE_PATH="$PWD/artifacts/dawn/node_modules${NODE_PATH:+:$NODE_PATH}"
+node --max-old-space-size=24576 scripts/run-world.mjs --native-gpu --out ./runs --scale 24 --forever --viewer
+node --max-old-space-size=24576 scripts/run-world.mjs --native-gpu --out ./runs --resume FILE.ngz --forever --viewer
+```
+
+The `ready` event reports the adapter and runtime. GPU memory is additional to Node's heap. At 32× a dense input buffer can reach 288 MiB. The runner checks the adapter's limits before creating the device. A test on Apple Metal 3 injected 4,194,305 sites into a 3,072² grid in a single step, including the first site past the old dispatch limit. In a separate test, Node and Chrome each loaded and re-saved the other's WebGPU checkpoint with identical uncompressed contents. Cross-device replay can still diverge.
+
+### Headless Chrome
+
+Install Google Chrome and the development dependencies in `sim-server` including `playwright-core`.
 
 ```sh
 node scripts/run-world.mjs --webgpu --out ./runs --scale 8 --ticks 3600
 node scripts/run-world.mjs --webgpu --out ./runs --resume FILE.ngz --forever
 ```
 
-Chrome advances the full world without drawing frames or building display packets. Each step waits for the GPU water field before the next body update. The `ready` event identifies the adapter. A missing or lost hardware device stops the run. The CPU and GPU solvers use different numerical methods, so matched seeds can diverge. For exact continuation use the same solver, hardware and software versions.
+Chrome only builds a display packet when a linked viewer requests one.
 
-The command opens a temporary server on an ephemeral port on `127.0.0.1` with a random path. Chrome streams the selected save from this local address and sends new checkpoints back in blocks of at most 2 MiB. Controls, stopping, compression and retention work the same way on both backends. In WebGPU mode `rssBytes` covers only the Node coordinator. `chromeHeapBytes` estimates the page’s JavaScript heap and excludes some native allocations and GPU buffers.
+The command opens a temporary server on an ephemeral port on `127.0.0.1` with a random path. Chrome streams the selected save from this local address and sends new checkpoints back in blocks of at most 2 MiB. Controls, stopping, compression and retention work the same way on both backends. With `--webgpu`, `rssBytes` covers only the Node coordinator. `chromeHeapBytes` estimates the page’s JavaScript heap and excludes some native allocations and GPU buffers.
 
 Short runs on one Apple Metal 3 adapter with Node 24 and Chrome 159 gave the measurements below. Both runs at each scale started from seed 1321 in the basin, with default compression. Step throughput excludes launch and saving. Wall time includes launch, final save and shutdown. These are startup measurements. Mature populations, hardware and system load can change the results substantially.
 

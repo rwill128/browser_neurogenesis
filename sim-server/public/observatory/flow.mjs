@@ -101,6 +101,7 @@ class Flow extends FluidField {
   }
 
   step(tick) {
+    if (this.failure) throw this.failure;
     if (!this.solver) return super.step(tick);
     this.solver.advance(this.dt);
   }
@@ -114,6 +115,7 @@ class Flow extends FluidField {
   // synchronous barrier to the normal frame loop.
   async settled() {
     while (this.solver?.pending.size) await Promise.all(this.solver.pending);
+    if (this.failure) throw this.failure;
   }
 
   // Finish the last dispatched tick before saving. Forces and secretion
@@ -142,9 +144,10 @@ class Flow extends FluidField {
   // with the same arrays, marking the last visible dye for the sparse CPU pass.
   dispose() {
     if (!this.solver) return;
-    const { device } = this.solver;
+    const { device, provider } = this.solver;
     this.solver = null;
     device.destroy();
+    if (provider.strict) return;
     for (let i = 0; i < this.densityR.length; i++) {
       if (this.densityR[i] || this.densityG[i] || this.densityB[i]) {
         this.markCarrierCell(i % this.size, Math.floor(i / this.size));
@@ -157,9 +160,10 @@ class Flow extends FluidField {
 // still in flight, combine further impulses and elapsed time rather than
 // letting fast-forward create an unbounded queue of GPU work or JS promises.
 class ComputeFlow {
-  constructor(field, device) {
+  constructor(field, device, provider) {
     this.field = field;
     this.device = device;
+    this.provider = provider;
     this.cells = field.size ** 2;
     this.inputs = new FlowInputs(this.cells);
     this.params = new Float32Array(8);
@@ -173,6 +177,7 @@ class ComputeFlow {
 
   async initialize() {
     const { device, cells } = this;
+    const { GPUBufferUsage, GPUShaderStage } = this.provider.globals;
     const { STORAGE, UNIFORM, COPY_DST, COPY_SRC, MAP_READ } = GPUBufferUsage;
     const buffer = (label, size, usage) => device.createBuffer({ label, size, usage });
     const bytes = cells * 4;
@@ -268,7 +273,10 @@ class ComputeFlow {
     pass.setBindGroup(0, this.group);
     if (inputs.count) {
       pass.setPipeline(pipelines.inject);
-      pass.dispatchWorkgroups(Math.ceil(inputs.count / 64));
+      // A dense 32× batch exceeds the per-dimension dispatch limit.
+      const count = Math.ceil(inputs.count / 64);
+      const rows = Math.ceil(count / device.limits.maxComputeWorkgroupsPerDimension);
+      pass.dispatchWorkgroups(Math.ceil(count / rows), rows);
       inputs.reset();
     }
     const groups = Math.ceil(n / 8);
@@ -299,7 +307,7 @@ class ComputeFlow {
   // resetting the world or losing the device.
   async read(target, serial) {
     try {
-      await target.mapAsync(GPUMapMode.READ);
+      await target.mapAsync(this.provider.globals.GPUMapMode.READ);
       if (this.field.solver === this && serial > this.published) {
         const data = target.getMappedRange();
         for (let p = 0; p < this.planes.length; p++) {
@@ -317,21 +325,42 @@ class ComputeFlow {
 
   fallback(reason) {
     if (this.field.solver !== this) return;
-    console.warn('Flow switched to the CPU solver.', reason);
+    if (this.provider.strict) this.field.failure = new Error('WebGPU flow stopped: ' + (reason?.message ?? reason));
+    else console.warn('Flow switched to the CPU solver.', reason);
     this.field.dispose();
   }
 }
 
-/** Build the field before initializing organisms. Force CPU for seeded replays. */
+// Storage buffers normally get 128 MiB per binding and 256 MiB total each.
+// The largest possible buffer is an eight-float splat for every field cell.
+// Request extra capacity only where needed. Actual input storage stays sparse.
+function deviceLimits(adapter, cells) {
+  const bytes = cells * 32;
+  const requiredLimits = {};
+  if (bytes > 128 * 1024 ** 2) requiredLimits.maxStorageBufferBindingSize = bytes;
+  if (bytes > 256 * 1024 ** 2) requiredLimits.maxBufferSize = bytes;
+  for (const [name, minimum] of Object.entries(requiredLimits)) {
+    if (adapter.limits[name] < minimum) throw new Error(`WebGPU ${name} must be at least ${minimum} bytes.`);
+  }
+  return requiredLimits;
+}
+
+/** gpu can be false, true for browser WebGPU, or an injected Node provider. */
 export async function createFlow(config, { gpu = true } = {}) {
   const field = new Flow(config);
-  if (!gpu || !globalThis.navigator?.gpu) return field;
+  if (!gpu) return field;
+  const provider = gpu === true ? { api: globalThis.navigator?.gpu, globals: globalThis } : gpu;
+  if (!provider.api && !provider.strict) return field;
   let device;
   try {
-    const adapter = await navigator.gpu.requestAdapter();
-    if (!adapter || adapter.info?.isFallbackAdapter) return field;
-    device = await adapter.requestDevice();
-    const solver = new ComputeFlow(field, device);
+    const adapter = await provider.api.requestAdapter();
+    if (!adapter || adapter.info?.isFallbackAdapter || adapter.isFallbackAdapter ||
+        /swiftshader|llvmpipe|software/i.test(adapter.info?.description)) {
+      if (provider.strict) throw new Error('A hardware WebGPU adapter is required.');
+      return field;
+    }
+    device = await adapter.requestDevice({ requiredLimits: deviceLimits(adapter, field.size ** 2) });
+    const solver = new ComputeFlow(field, device, provider);
     device.pushErrorScope('validation');
     await solver.initialize();
     const error = await device.popErrorScope();
@@ -341,6 +370,7 @@ export async function createFlow(config, { gpu = true } = {}) {
     device.addEventListener('uncapturederror', (event) => solver.fallback(event.error));
   } catch (error) {
     device?.destroy();
+    if (provider.strict) throw error;
     console.warn('Could not start WebGPU flow. Using the CPU solver.', error);
   }
   return field;

@@ -40,9 +40,10 @@ fn neighbors(p: vec2i) -> vec4u {
 
 // The host coalesces overlapping emitters so each cell has at most one writer.
 @compute @workgroup_size(64)
-fn inject(@builtin(global_invocation_id) id: vec3u) {
-  if (id.x >= cfg.count) { return; }
-  let s = splats[id.x];
+fn inject(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) groups: vec3u) {
+  let slot = id.x + id.y * groups.x * 64u;
+  if (slot >= cfg.count) { return; }
+  let s = splats[slot];
   let i = u32(s.index);
   let m = cfg.size * cfg.size;
   field[i] = clamp(field[i] + s.vx, -cfg.limit, cfg.limit);

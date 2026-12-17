@@ -37,7 +37,7 @@ With the [Node runner and linked viewer](docs/HEADLESS.md#very-large-worlds), th
 
 ## Keep a world running
 
-Use **Worlds → Save current world** to create a compressed `.ngz` checkpoint. **Load a world** restores the physical state, brains, learning histories, random stream and drifting offspring, then pauses for inspection. A CPU save can also run in Node. A WebGPU save requires a browser with compatible WebGPU support. A save can be hundreds of megabytes. Allow extra memory for both worlds when loading.
+Use **Worlds → Save current world** to create a compressed `.ngz` checkpoint. **Load a world** restores the physical state, brains, learning histories, random stream and drifting offspring, then pauses for inspection. A CPU save can also run in Node. A WebGPU save requires a compatible browser or the optional native WebGPU runner. A save can be hundreds of megabytes. Allow extra memory for both worlds when loading.
 
 The simulation worker advances every body, even out of view. The camera can move between completed ticks. The lower corner reports actual simulation ticks per wall-clock second. A simulated second always takes 60 ticks. Speed buttons set an upper bound when computation is fast enough. The browser or operating system can suspend a background tab.
 

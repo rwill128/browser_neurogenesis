@@ -156,7 +156,7 @@ class Flow extends FluidField {
   }
 }
 
-// One persistent GPU state and a pair of staging buffers. If both copies are
+// One persistent GPU state and two readback slots. If both copies are
 // still in flight, combine further impulses and elapsed time rather than
 // letting fast-forward create an unbounded queue of GPU work or JS promises.
 class ComputeFlow {
@@ -188,7 +188,19 @@ class ComputeFlow {
       (this.injections = buffer('Splat batch', this.inputs.data.byteLength, STORAGE | COPY_DST)),
       (this.viscosityMap = buffer('Viscosity', bytes, STORAGE | COPY_DST)),
     ];
-    this.free = [0, 1].map(() => buffer('Flow readback', 5 * bytes, COPY_DST | MAP_READ));
+    // Dawn counts the mapped range as external V8 memory until unmap().
+    // A single 180 MiB range can trigger a major collection on every tick.
+    // Give large native snapshots one buffer per plane. CPU solver scratch
+    // is idle here and lets us commit all five planes only on success.
+    if (this.provider.strict && 5 * bytes > 64 * 1024 ** 2) {
+      const f = this.field;
+      this.staging = [f.Vx0, f.Vy0, f.densityR0, f.densityG0, f.densityB0];
+    }
+    this.free = [0, 1].map(() =>
+      this.staging
+        ? this.staging.map(() => buffer('Flow readback plane', bytes, COPY_DST | MAP_READ))
+        : buffer('Flow readback', 5 * bytes, COPY_DST | MAP_READ),
+    );
     this.setViscosity(this.field.viscosityField);
 
     const types = ['uniform', 'storage', 'storage', 'read-only-storage', 'read-only-storage'];
@@ -296,7 +308,12 @@ class ComputeFlow {
     run(pipelines.project);
     pass.end();
     const target = this.free.pop();
-    encoder.copyBufferToBuffer(this.state, 0, target, 0, target.size);
+    if (this.staging) {
+      for (let i = 0; i < target.length; i++) {
+        const part = target[i];
+        encoder.copyBufferToBuffer(this.state, i * part.size, part, 0, part.size);
+      }
+    } else encoder.copyBufferToBuffer(this.state, 0, target, 0, target.size);
     device.queue.submit([encoder.finish()]);
     const work = this.read(target, ++this.serial);
     this.pending.add(work);
@@ -307,18 +324,39 @@ class ComputeFlow {
   // resetting the world or losing the device.
   async read(target, serial) {
     try {
-      await target.mapAsync(this.provider.globals.GPUMapMode.READ);
-      if (this.field.solver === this && serial > this.published) {
-        const data = target.getMappedRange();
-        for (let p = 0; p < this.planes.length; p++) {
-          this.planes[p].set(new Float32Array(data, p * this.cells * 4, this.cells));
+      const mode = this.provider.globals.GPUMapMode.READ;
+      if (this.staging) {
+        // Let every native map finish before destroying a failed slot.
+        // A rejected plane can have siblings with outstanding callbacks.
+        const results = await Promise.allSettled(target.map(async (part) => part.mapAsync(mode)));
+        const failure = results.find((result) => result.status === 'rejected');
+        if (failure) throw failure.reason;
+      } else await target.mapAsync(mode);
+      const publish = this.field.solver === this && serial > this.published;
+      if (this.staging) {
+        // No await during staging or publication. Unmap each plane before
+        // exposing another range, keeping the external memory peak bounded.
+        for (let i = 0; i < target.length; i++) {
+          const part = target[i];
+          if (publish) this.staging[i].set(new Float32Array(part.getMappedRange(), 0, this.cells));
+          part.unmap();
         }
-        this.published = serial;
+        if (publish) for (let i = 0; i < this.planes.length; i++) this.planes[i].set(this.staging[i]);
+      } else {
+        if (publish) {
+          const data = target.getMappedRange();
+          for (let p = 0; p < this.planes.length; p++) {
+            this.planes[p].set(new Float32Array(data, p * this.cells * 4, this.cells));
+          }
+        }
+        target.unmap();
       }
-      target.unmap();
+      if (publish) this.published = serial;
       this.free.push(target);
       if (this.field.solver === this && this.elapsed > 0) this.advance(0);
     } catch (error) {
+      // Release all mapped siblings, even if a range read or unmap failed.
+      if (this.staging) for (const part of target) part.destroy();
       this.fallback(error);
     }
   }

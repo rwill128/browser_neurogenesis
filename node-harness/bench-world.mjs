@@ -15,6 +15,7 @@ const { values, positionals } = parseArgs({
     seed: { type: 'string', default: '1321' },
     ticks: { type: 'string', default: '42' },
     resume: { type: 'string' },
+    'native-gpu': { type: 'boolean' },
     warmup: { type: 'string', default: '0' },
     'check-every': { type: 'string', default: '0' },
   },
@@ -27,7 +28,7 @@ const interval = Number(values['check-every']),
   warmup = Number(values.warmup);
 if (
   positionals.length > 1 ||
-  ![8, 12, 16].includes(scale) ||
+  ![8, 12, 16, 24, 32].includes(scale) ||
   !Number.isSafeInteger(seed) ||
   !Number.isSafeInteger(ticks) ||
   ticks < 1 ||
@@ -37,17 +38,24 @@ if (
   warmup < 0
 )
   throw new Error(
-    'Use [--scale 8|12|16] [--seed N] [--resume FILE.ngz] [--warmup N] [--ticks N] [--check-every N] [source directory]',
+    'Use [--scale 8|12|16|24|32] [--seed N] [--resume FILE.ngz] [--native-gpu] [--warmup N] [--ticks N] [--check-every N] [source directory]',
   );
 const { createBasin } = await import(pathToFileURL(resolve(root, 'sim-server/public/observatory/world.mjs')));
 const init = performance.now();
-async function restore(file) {
+async function restore(file, onProgress, options) {
   const { loadStream } = await import(
     pathToFileURL(resolve(root, 'sim-server/public/observatory/checkpoints.mjs'))
   );
-  return loadStream(Readable.toWeb(createReadStream(file)));
+  return loadStream(Readable.toWeb(createReadStream(file)), onProgress, options);
 }
-const w = values.resume ? await restore(values.resume) : await createBasin({ scale, seed, gpu: false });
+async function openWorld() {
+  if (values['native-gpu']) {
+    const { openNativeWorld } = await import(pathToFileURL(resolve(root, 'scripts/native-flow.mjs')));
+    return openNativeWorld({ scale, seed, habitat: 'basin', resume: values.resume }, restore);
+  }
+  return values.resume ? restore(values.resume) : createBasin({ scale, seed, gpu: false });
+}
+const w = await openWorld();
 const setupMs = performance.now() - init;
 const ms = [];
 const round = (x) => Math.round(x * 100) / 100;
@@ -96,6 +104,9 @@ function report() {
     JSON.stringify({
       root,
       node: process.version,
+      backend: w.fluid.backend,
+      rules: w.rules ?? 1,
+      peakRssKiB: process.resourceUsage().maxRSS,
       scale: w.scale,
       seed: w.seed,
       setupMs: round(setupMs),
@@ -120,10 +131,10 @@ function report() {
   );
 }
 try {
-  for (let i = 0; i < warmup; i++) w.step();
+  for (let i = 0; i < warmup; i++) await w.step();
   for (let i = 1; i <= ticks; i++) {
     const start = performance.now();
-    w.step();
+    await w.step();
     ms.push(performance.now() - start);
     if (i === ticks || (interval && i % interval === 0)) report();
   }

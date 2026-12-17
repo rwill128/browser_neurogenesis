@@ -44,6 +44,8 @@ node --max-old-space-size=40960 scripts/run-world.mjs --scale 32 --viewer --out 
 
 These are short CPU trials on a 64 GiB Mac with Node 24, seed 1321 in the basin. Tick 22 had 33,995 and 60,437 living organisms respectively. Mean time per tick over ticks 12–21 was 1.93 s and 3.74 s, with other work running. Long-run memory can grow substantially as animals reproduce and learn. **32× is experimental.** The 24× tick-one checkpoint at gzip level 1 occupied 1.28 GB. A separate process restored it and reproduced all 2,165,338,145 uncompressed bytes. Large saves split ancestry into bounded records. Old save files still load.
 
+For large native runs with ample free RAM, Node 24.24.0 also accepts `--external-memory-accounted-in-global-limit` before the script name. Check `node --v8-options` on your installation. Across four short [32× replay trials](LARGE-WORLDS.md#full-32-native-gpu-replay), it roughly halved restore time while adding about 6 GB of peak resident memory. Leave it off if RAM is scarce. Neither the heap ceiling nor this flag limits total memory use.
+
 Chrome's JavaScript heap can run out before a large simulation has even initialized. Load a 24× or 32× save using the Node command with `--resume FILE.ngz` in place of `--scale N`, and attach the viewer. The standalone browser, headless Chrome and browser recorder run through 16×. Watching uses additional memory and transfer time. An initial 32× display snapshot took about 137 MiB.
 
 ## Attach the Observatory

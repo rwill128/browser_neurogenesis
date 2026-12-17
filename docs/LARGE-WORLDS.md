@@ -55,3 +55,25 @@ node scripts/record-basin.mjs --resume FILE.ngz --camera reveal --seconds 5 --fp
 The first frame uses the checkpoint tick plus any `--start` warm-up. Supply `--follow ID` to track a specific living organism. The camera favors a surviving parent or offspring after death. At the default cadence two full steps separate consecutive frames. This reconstructs a continuation from the checkpoint. Later manual interventions are not stored in the earlier checkpoint.
 
 A test recording followed organism 5898 from tick 1,200 through 1,498. It held a rock at ticks 1,200, 1,260 and 1,320, released by 1,380, held again at 1,440 and was free at 1,498. Its learning update count grew from 72 to 102. A causal claim about learning would require a controlled comparison with the same policy frozen.
+
+## Full 32× native GPU replay
+
+A 19,200 × 14,080 basin began with 59,392 organisms, 476,160 food particles, 10,240 rocks and 241 populated survey regions. The solver used the 3,072² grid and a hardware Dawn adapter on Apple Metal. A tick-30 checkpoint held 60,903 living bodies, 579,005 points, 975,301 springs and 14,270 pollen grains or seeds. At tick 42 the restored world had 61,594 bodies, 986,822 springs, 19,931 carriers and 239,197 accumulated learning updates on living neural controllers. This is an early engineering trial. It says little about how a mature 32× ecosystem will fit in memory.
+
+Four fresh Node 24.24.0 processes reopened the same 3,479,683,532-byte rules-1 file from the [checkpoint 36 engine](https://github.com/rwill128/browser_neurogenesis/commit/854ffb4) with a 40 GiB heap limit. One mode accounted for external buffers against V8's global limit. Trial order was enabled, default, default, enabled. Times below include the first step after restore and exclude the state digest. Peak memory here is the largest resident set sampled at step and load boundaries.
+
+| External accounting | Restore, seconds | Mean seconds per step | Major collections during load | Peak sampled RSS, GB |
+| --- | ---: | ---: | ---: | ---: |
+| Default | 83.57, 76.17 | 4.66, 4.53 | 103, 99 | 14.44, 14.46 |
+| Global | 33.95, 37.42 | 3.33, 3.56 | 6, 7 | 20.51, 20.83 |
+
+The four final samples agreed on organism IDs and energies, age counters, point positions and exertion, hidden states, biases, update counts and seven physical fields. These timings preceded the split readback change. A 32× readback now exposes at most one 36 MiB plane to JavaScript at a time, down from 180 MiB. All five planes must arrive intact before they can replace the previous sensor state. Smaller snapshots up to 64 MiB and browser readbacks keep the previous path.
+
+To compare two revisions, use the same save, Node options, driver and hardware. Supply an unpacked source directory as the final argument to benchmark another checkout. The standard benchmark also hashes particle and carrier positions. The timing below waits for each GPU step to finish.
+
+```sh
+node --max-old-space-size=40960 node-harness/bench-world.mjs --native-gpu --resume FILE.ngz --ticks 12
+node --max-old-space-size=40960 --external-memory-accounted-in-global-limit node-harness/bench-world.mjs --native-gpu --resume FILE.ngz --ticks 12
+```
+
+The writer also matters for long experiments. At 8× tick 2,400 the original writer took 6.89 and 6.75 seconds. A pooled block writer took 4.31 and 4.46 seconds in the middle two trials. All gzip level 1 outputs matched. The original 32× save took 577 seconds. Reopening that save and writing the identical compressed bytes took 140 seconds with the pooled writer. The initial and restored processes had different memory histories, so the last two times are illustrative.

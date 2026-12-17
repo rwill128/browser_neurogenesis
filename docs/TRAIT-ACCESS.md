@@ -12,6 +12,8 @@ node node-harness/traitAccess.mjs --seed 817 --ticks 1550
 
 For a short check, use seed 1321 and 40 ticks. The command prints JSON. Each tissue gets the first tick its role appeared in a birth blueprint. The separate `first` records identify individual observations. A missing event or a null value means the run ended without observing it.
 
+Supply `--rules 1` to replay the original experiment. Without the option, the diagnostic uses the current rules.
+
 ## What the experiment changes
 
 The harness intercepts founder construction in its own process and keeps just the first triangle of each scaffold. Each of the 58 founders starts with two photosynthetic cells and a swimmer. There are no neurons, learned weights, eyes, target preferences, grip flags, pollen or embryos. The fixture removes the neuron choice from every developmental stage and the base growth profile. This closes the usual route of growing a neuron during life. It sets pollen allocation to zero before the first step, leaving direct reproduction available. The founder hook is restored before stepping.
@@ -45,3 +47,12 @@ These limits follow from the active inheritance code at the reference revision. 
 1. **Grip capability.** Role changes preserve `canBeGrabber`, and extrusion copies it from an endpoint. Once every inheritable copy is false, neither operation can set it. A newly grown point still has a 15% chance of grip capability. One appeared at tick 35. Such growth changes the living body without adding that point to its birth blueprint.
 2. **Eye target.** When all inherited foreign-body target preferences are gone, an eye created by role substitution defaults to particle sensing. Extrusion copies the source preference. The configured target mutation chance is unused on this path. Eyes added during life can still sense foreign bodies. A surviving parental or stored gamete preference could also reintroduce the allele.
 3. **Reproduction cooldown.** At the default mutation setting, the constructor multiplies the gene by a factor in `[0.984, 1.016)`, rounds down and clamps at 50. An integer gene of 62 can fall to 61 but cannot rise to 63. At 50 it cannot move at all. Blending two equally low parental values cannot restore a higher range. This concerns the inherited gene. Effective cooldown also changes with body size, and the multiplier range depends on the mutation control.
+
+
+## Making lost traits reachable
+
+Worlds created with rules 2 use the configured per-organ grip and eye-target mutation chances in both directions. A neural organ can gain or lose one hidden unit within the existing bounds. The metabolic charge already depends on this width. Rounding the inherited reproduction interval probabilistically preserves its expected value before the biological limits apply. No mutation depends on scarcity, success, population size or the presence of other traits. At mutation zero these changes to organ genes are disabled.
+
+On seed 1321 with rules 2, an inherited grip appeared at tick 77, a neural birth at tick 120 and an inherited eye targeting other bodies at tick 1,505. Training changed weights by tick 131. This is evidence that the paths exist. The different rules consume different random draws, so subtracting these first-arrival times would not estimate an effect on fitness.
+
+Saves with no rule marker retain the original rules and draw order when reopened. A newer, unrecognized version is rejected before allocating a world.

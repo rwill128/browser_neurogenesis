@@ -258,7 +258,7 @@ export async function runWorld(w, options, inbox, emit) {
     },
   };
   await report('ready', { directory: options.directory, resume: options.resume, seed: w.seed,
-    habitat: w.habitat, scale: w.scale, width: w.width, height: w.height, backend: driver.backend, adapter: driver.adapter });
+    habitat: w.habitat, rules: w.rules, scale: w.scale, width: w.width, height: w.height, backend: driver.backend, adapter: driver.adapter });
   while (true) {
     await setImmediate();
     if (inbox.lines.length) {

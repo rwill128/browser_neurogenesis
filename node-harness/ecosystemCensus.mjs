@@ -270,6 +270,7 @@ export function createCensus(header) {
       habitat,
       scale,
       backend,
+      rules: header.rules ?? 1,
       controls,
       ...world,
       ...summary(all),

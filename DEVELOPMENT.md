@@ -23,6 +23,8 @@ Measure successful reproduction over many cohorts, divergence and coexistence af
 
 Allow long periods of simple life. Abundant photosynthesis or a decline in inherited neural tissue can be entirely plausible, especially when useful neural control depends on several complementary structures and many generations of learning and selection. Set no target proportions for complexity, neurons, diets or body plans. Keep observations separate from diagnoses. Measure when a heritable capability first appears, how often it is lost and regained, and the survival and reproductive consequences in different environments. Distinguish developmental potential from injury, aging and expressed anatomy. Test that evolution can reach a capability before interpreting a long wait for it. Do not subsidize the outcome.
 
+Use the [trait accessibility experiment](docs/TRAIT-ACCESS.md) to distinguish slow evolution from an unreachable trait. Preserve old saves with their original simulation rules when changing the model. Label deliberately reduced experimental fixtures and confirm ecology in full worlds.
+
 Explore emitters as physical organs whose secretions move with the fluid and can change chemical exposure, visibility, signaling and the emitter's own surroundings. Feed sensed conditions, proprioception, contact and feedback into the controller. Test for acquired reactions to these signals with matched controls. Do not assign fixed meanings like danger or food to a color. Look for interactions between mechanisms, including shelter that changes both visibility and the settling of seeds.
 
 ## Fidelity takes precedence over real time

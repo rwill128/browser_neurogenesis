@@ -90,7 +90,12 @@ test('separates present organs, inherited roles, realized intake, mating and sha
 test('streams real specimens, skips dormant embryos and rejects truncation or trailing data', async (t) => {
   const w = await createBasin({ scale: 1, gpu: false, seed: 1321 });
   t.after(() => w.dispose());
-  for (let i = 0; i < 120; i++) w.step();
+  // Compare a census and its pedigree at the same observation boundary.
+  for (let i = 0; i < 10; i++) {
+    for (let step = 0; step < 120; step++) w.step();
+    if (w.dispersal.motes.some(m => m.kind === 'seed')) break;
+  }
+  const savedTick = w.tick;
   const data = Buffer.from(await new Response(saveStream(w)).arrayBuffer());
   const r = await censusStream(Readable.from([data]));
   assert.equal(r.living, w.population.length);
@@ -131,5 +136,5 @@ test('streams real specimens, skips dormant embryos and rejects truncation or tr
   ]) {
     await assert.rejects(censusStream(Readable.from([bad])));
   }
-  assert.equal(w.tick, 120);
+  assert.equal(w.tick, savedTick);
 });

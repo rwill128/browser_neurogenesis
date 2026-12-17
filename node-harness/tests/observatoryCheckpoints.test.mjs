@@ -15,7 +15,14 @@ async function digest(w) {
 test('a live checkpoint continues the same sampled actions, training windows, water and dormant embryos', async (t) => {
   const before = await createBasin({ seed: 1321, gpu: false });
   t.after(() => before.dispose());
-  for (let i = 0; i < 117; i++) before.step();
+  // Save during actual overlap. Changes to mutation draws can shift the
+  // first fertilization even when checkpoint semantics stay identical.
+  for (let i = 0; i < 600; i++) {
+    before.step();
+    if (before.tick >= 100 && before.dispersal.motes.some(m => m.kind === 'seed') &&
+        before.dispersal.motes.some(m => m.kind === 'pollen')) break;
+  }
+  const savedTick = before.tick;
   before.brush('feed', 214, 220);
   before.brush('stir', 277, 236, 1.7, 3);
   before.controls.light = 84;
@@ -33,7 +40,8 @@ test('a live checkpoint continues the same sampled actions, training windows, wa
   await run(before, expected);
   const restored = await loadStream(file.stream());
   t.after(() => restored.dispose());
-  assert.equal(restored.tick, 117);
+  assert.equal(restored.tick, savedTick);
+  assert.equal(restored.rules, before.rules);
   assert.equal(restored.controls.light, 84);
   const actual = [];
   await run(restored, actual);

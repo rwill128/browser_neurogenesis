@@ -11,7 +11,7 @@ import { EyeTargetType, NodeType as N } from '../sim-server/public/full-sim/js/c
 const roles = Object.fromEntries(Object.entries(N).map(([key, value]) => [value, key]));
 const profiles = b => [b.growthGenome, ...b.growthGenome.growthStages.map(s => s.profile)];
 
-async function fixture(seed) {
+async function fixture(seed, rules) {
   // Only this CLI's founder construction is intercepted. Keep the first
   // triangle of each normal scaffold, before its controller is initialized.
   const original = Founder.prototype.createShape;
@@ -32,7 +32,7 @@ async function fixture(seed) {
     this._calculateBlueprintRadius();
   };
   try {
-    const w = await createBasin({ seed, scale: 1, gpu: false });
+    const w = await createBasin({ seed, scale: 1, gpu: false, rules });
     assert.equal(w.dispersal.motes.length, 0);
     for (const b of w.population) {
       b.dispersalGenes.allocation = 0;
@@ -71,11 +71,11 @@ function fingerprint(nd) {
   return hash.digest('hex').slice(0, 16);
 }
 
-async function run(seed, ticks) {
-  const w = await fixture(seed);
+async function run(seed, ticks, rules) {
+  const w = await fixture(seed, rules);
   const first = { inheritedGrip: null, inheritedForeignEye: null, liveGrip: null, liveForeignEye: null };
   const tissues = {}, observed = new WeakSet(), probes = new WeakMap();
-  const report = { fixture: 'reduced laboratory triangle', seed, ticks, founders: w.founders,
+  const report = { fixture: 'reduced laboratory triangle', rules: w.rules, seed, ticks, founders: w.founders,
     neuralBirths: 0, trained: 0, tissues, first };
   const mark = (key, b, data) => {
     first[key] ??= { tick: w.tick, id: b.id, generation: b.generation, ...data };
@@ -141,9 +141,9 @@ async function run(seed, ticks) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: {
-    seed: { type: 'string', default: '1321' }, ticks: { type: 'string', default: '5800' },
+    rules: { type: 'string' }, seed: { type: 'string', default: '1321' }, ticks: { type: 'string', default: '5800' },
   } });
   const seed = Number(values.seed), ticks = Number(values.ticks);
   assert(Number.isSafeInteger(seed) && Number.isSafeInteger(ticks) && ticks >= 0, 'Use an integer seed and nonnegative ticks.');
-  await run(seed, ticks);
+  await run(seed, ticks, values.rules === undefined ? undefined : Number(values.rules));
 }

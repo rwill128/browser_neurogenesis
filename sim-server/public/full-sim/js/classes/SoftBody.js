@@ -1,4 +1,5 @@
 import config from '../config.js';
+import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
 import { forage, varyAnatomy } from '../engine/foraging.mjs';
 import {convexHull, Vec2} from '../utils.js';
 import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementType } from './constants.js';
@@ -369,7 +370,9 @@ export class SoftBody {
 
                 // Inherit and mutate reproductionCooldownGene
                 this.reproductionCooldownGene = parentBody.reproductionCooldownGene * (1 + (Math.random() - 0.5) * 2 * (config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER * 0.2));
-                this.reproductionCooldownGene = Math.max(50, Math.min(Math.floor(this.reproductionCooldownGene), 20000)); // Clamp
+                this.reproductionCooldownGene = config.EVOLUTION_RULES >= 2
+                    ? roundCooldown(this.reproductionCooldownGene)
+                    : Math.max(50, Math.min(Math.floor(this.reproductionCooldownGene), 20000));
                 if (this.reproductionCooldownGene !== parentBody.reproductionCooldownGene) {
                     runtimeState.mutationStats.reproductionCooldownGene = (runtimeState.mutationStats.reproductionCooldownGene || 0) + 1;
                 }
@@ -3076,6 +3079,8 @@ export class SoftBody {
             if (Math.random() < extrusionChance) {
                 this._attemptTriangleBoundaryExtrusionMutation();
             }
+
+            if (config.EVOLUTION_RULES >= 2) varyOrganGenes(this, config);
 
             // Finalize and validate mutated blueprint before instantiation.
             this._sanitizeBlueprintDataInPlace();

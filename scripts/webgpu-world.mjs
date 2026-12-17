@@ -187,7 +187,7 @@ export async function startChrome({ resume, seed, habitat, scale }, { census, in
     const info = await world.evaluate(w => {
       const { tick, seed, habitat, scale, width, height } = w;
       const { vendor, architecture, description } = w.fluid.solver.device.adapterInfo;
-      return { tick, seed, habitat, scale, width, height, backend: w.fluid.backend,
+      return { tick, seed, habitat, scale, width, height, rules: w.rules, backend: w.fluid.backend,
         adapter: { vendor, architecture, description } };
     });
     return {

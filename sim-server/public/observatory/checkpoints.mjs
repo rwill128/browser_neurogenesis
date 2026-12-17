@@ -61,6 +61,7 @@ async function* records(w, onProgress) {
   for (const m of dispersal.motes) if (m.donor) donors.set(m.donor.record.id, m.donor);
   const header = {
     version: VERSION,
+    ...(w.rules > 1 ? { rules: w.rules } : {}),
     seed: w.seed,
     habitat: w.habitat,
     scale: w.scale,
@@ -185,6 +186,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
   try {
     const h = await input.record(32 * 1024 * 1024);
     check(h.version === VERSION && Object.hasOwn(habitats, h.habitat) && Number.isSafeInteger(h.seed));
+    if (Object.hasOwn(h, 'rules')) check(Number.isSafeInteger(h.rules));
     if (h.scale > maxScale)
       throw new Error('Open this large checkpoint with the headless runner and attach the viewer.');
     const { area, fieldSize } = dimensions(h.scale);

@@ -1124,9 +1124,14 @@ export class SoftBody {
             const out = [];
             let total = 0;
             for (const e of entries || []) {
-                const key = this._getGrowthEdgePairKey(e?.nodeTypeA, e?.nodeTypeB);
-                if (!key) continue;
-                const [nodeTypeA, nodeTypeB] = key.split(':').map((v) => Number(v));
+                // Match _getGrowthEdgePairKey numerically, including its
+                // conversion of -0 to +0. Repeated pairs keep their own
+                // weights and mutation draws in the original entry order.
+                const a = Math.floor(Number(e?.nodeTypeA));
+                const b = Math.floor(Number(e?.nodeTypeB));
+                if (!Number.isInteger(a) || !Number.isInteger(b)) continue;
+                const nodeTypeA = Math.min(a, b) || 0;
+                const nodeTypeB = Math.max(a, b) || 0;
                 const weight = Math.max(0, Number(e?.weight) || 0);
                 out.push({ nodeTypeA, nodeTypeB, weight });
                 total += weight;

@@ -4,7 +4,14 @@ import {EyeTargetType, MovementType, NodeType} from "./constants.js";
 
 // --- MassPoint Class (Soft Body with Verlet Integration) ---
 export class MassPoint {
+    // The reader supplies every field. Skip defaults and random draws.
+    static #restore = Symbol();
+    static forRestore() {
+        return new MassPoint(MassPoint.#restore);
+    }
+
     constructor(x, y, mass = 0.5, radius = 5, color = 'rgba(0,150,255,0.8)') {
+        if (x === MassPoint.#restore) return;
         this.pos = new Vec2(x, y);
         this.prevPos = new Vec2(x, y);
         this.force = new Vec2(); // Initialized as a Vec2 object

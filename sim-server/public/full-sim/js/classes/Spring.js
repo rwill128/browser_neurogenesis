@@ -6,7 +6,14 @@ import {Vec2} from "../utils.js";
 const force = new Vec2();
 
 export class Spring {
+    // The reader supplies every field. Skip defaults and random draws.
+    static #restore = Symbol();
+    static forRestore() {
+        return new Spring(Spring.#restore);
+    }
+
     constructor(p1, p2, stiffness, dampingFactor, restLength = null, isRigid = false) {
+        if (p1 === Spring.#restore) return;
         this.p1 = p1;
         this.p2 = p2;
         this.isRigid = isRigid;

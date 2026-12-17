@@ -3,7 +3,14 @@ import {Vec2} from "../utils.js";
 
 // --- Particle Class (for fluid visualization) ---
 export class Particle {
+    // The reader supplies every field. Skip defaults and random draws.
+    static #restore = Symbol();
+    static forRestore() {
+        return new Particle(Particle.#restore);
+    }
+
     constructor(x, y, fluidFieldRef) {
+        if (x === Particle.#restore) return;
         this.pos = new Vec2(x, y);
         this.vel = new Vec2(Math.random() * 0.2 - 0.1, Math.random() * 0.2 - 0.1);
         this.fluidField = fluidFieldRef;

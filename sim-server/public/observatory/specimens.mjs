@@ -288,8 +288,15 @@ function encode(root, kind, scratch = independent) {
 
 const emptyField = { value: undefined, writable: true, enumerable: true, configurable: true };
 function allocateRecord(proto, fields) {
+  // Start hot mesh and particle records with the same storage layout as
+  // fresh instances. The blank instances skip defaults and RNG.
+  // Only explicit local classes are eligible, never a saved constructor.
+  if (proto === MassPoint.prototype) return MassPoint.forRestore();
+  if (proto === Spring.prototype) return Spring.forRestore();
+  if (proto === Particle.prototype) return Particle.forRestore();
+
   const value = Object.create(proto);
-  // Dynamic assignment of large records can put hot bodies, mass points and
+  // Dynamic assignment of large records can put hot bodies and
   // controllers into dictionary storage indefinitely after a restore. Define
   // all validated own fields as ordinary data properties before linking any
   // references. Keep the same prototype, insertion order and descriptors.
@@ -356,10 +363,8 @@ function decode(bytes, state, kind) {
       return refs[id];
     }
     if (tag === VECTOR) {
-      const v = Object.create(Vec2.prototype);
+      const v = new Vec2(number(), number());
       refs.push(v);
-      v.x = number();
-      v.y = number();
       return v;
     }
     if (tag === PATCH) {

@@ -120,3 +120,9 @@ Only blocked starting positions are drawn again. The retries run on an independe
 A mature 8× checkpoint at tick 3,000 contained 3,152,617 neural channel labels, of which 429,003 had distinct text. A dictionary local to restoration lets equivalent labels reuse the same immutable string. Every organism and gamete retains its own private arrays, learned weights and neural history. The temporary dictionary clears at 524,288 entries and ignores labels longer than 256 characters.
 
 On the same Node WebGPU run, post-collection heap fell from 1,992 to 1,778 MB just after restore and from 1,949 to 1,744 MB after 42 ticks. Restoring took 14.61 seconds versus 12.58 seconds. Tick throughput showed no clear change. All 1,214,389,588 uncompressed bytes of the resulting state matched, with SHA-256 `881a3114ac69b7a1dea152fbb4521aea41d5d694cb07a714051ecfb57c0611ba`. Counts and gains come from an older archive with coordinate-based labels. More recent worlds use shorter organ identifiers.
+
+### Running a mature world after loading
+
+Checkpoint 62 restores points, springs, particles and vectors using the same local classes as newly created physics records. The loader supplies the saved fields to empty instances without drawing random numbers or adding newer defaults. Files and simulation rules are unchanged.
+
+On a 4× WebGPU world in Chrome, seed 1321, rules 14, starting at tick 3,600, the median time per tick after loading fell from 53.13 and 53.01 ms to 48.21 and 48.25 ms in two pairs run in opposite order. Each arm warmed up for 60 ticks, then measured 200. All four decoded tick 3,860 files matched byte for byte (203,203,156 bytes). A denser pair starting at tick 8,400 with 2,254 organisms took 64.03 and 57.75 ms with identical final files. These measurements describe stepping restored worlds on one machine. Fresh worlds, file loading time and other browsers can differ.

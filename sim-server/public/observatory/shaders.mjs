@@ -70,9 +70,18 @@ vec3 water() {
   col += mix(vec3(.01,.128,.102),vec3(.008,.004,.043),chemicals.a);
   col = mix(col,chemicals.rgb,clamp(field.b*.79,0.,.79));
   if(layer==5) col = vec3(.025,.035,.072)+chemicals.rgb*.92;
-  if(layer==6) col = mix(vec3(.031,.27,.27),vec3(.028,.027,.11),chemicals.a);
   col+=vec3(.34,.63,.68)*(grain(pos*.073+time*.013,.065)*.42+grain(pos*.207,.115)*.21);
   col+=vec3(.22,.44,.55)*grain(pos*.041+sin(time*.145)*.065,.080)*.27;
+  if(layer==6) {
+    col = mix(vec3(.031,.27,.27),vec3(.028,.027,.11),chemicals.a);
+    // Isobaths spaced by one tenth of relative depth. Suppress unresolved
+    // bands on steep slopes and quantized plateaus at very high zoom.
+    float level=chemicals.a*10.;
+    float change=fwidth(level);
+    float contour=abs(fract(level+.5)-.5);
+    col+=vec3(.075,.19,.22)*(1.-smoothstep(.025,.026+change,contour))
+        *smoothstep(.001,.016,change)*(1.-smoothstep(.25,.65,change));
+  }
   if(layer==1) col = mix(vec3(.032,.034,.11),vec3(.50,.36,.103),field.r);
   if(layer==2) col = mix(vec3(.03,.014,.08),vec3(.021,.35,.29),field.g);
   if(layer==3) col = mix(vec3(.02,.03,.076),vec3(.18,.47,.79),field.a);
@@ -105,6 +114,10 @@ vec4 membrane(float aa) {
   vec3 ink=color.rgb;
   float rim=band(d,.095,aa*1.2);
   float glass=1.-smoothstep(-aa,aa,d);
+  // Preserve the true membrane silhouette when the structures inside it
+  // are subpixel. Bright organ highlights otherwise overwhelm the map key.
+  float detail=smoothstep(.14,.65,camera.z);
+  if(detail==0.) return vec4(ink,glass);
   float light=clamp(.5-(nearest.x+nearest.y)*.28,0.,1.);
   vec3 c=ink*(.22+.17*light+.17*exp(-abs(d)*1.5));
   c+=ink*(.13*band(d+.55,.045,aa*.73)+.06*noise(pos*4.));
@@ -135,15 +148,17 @@ vec4 membrane(float aa) {
   c+=vec3(.69,.9,.94)*edge*.55+vec3(.72)*band(length(nearest+vec2(.28,.31)),.09,ar*.65);
   float g=exp(-max(0.,d)*.63);
   c+=ink*.11*g+vec3(.27)*color.a*glass;
-  return vec4(c,max(glass*.88+rim*.1, g*.36));
+  if(layer==4) detail*=.65;
+  return mix(vec4(ink,glass),vec4(c,max(glass*.88+rim*.1, g*.36)),detail);
 }
 void main() {
   float aa=.88/camera.w;
   int kind=int(props.x);
   if(kind==0){ frag=vec4(water(),1.); return; }
-  if(kind==4){ frag=membrane(aa); return; }
   float d=length(local);
-  if(kind==6){
+  if(kind==4) {
+    frag=membrane(aa);
+  } else if(kind==6){
     vec2 st=local/(bounds.x/1.28);
     float f=length(st), rim=band(f-.97,.012,aa/bounds.x);
     vec2 p=st*3.4+props.z*1.413;
@@ -176,4 +191,5 @@ void main() {
   } else {
     frag=vec4(color.rgb,band(d-props.z,.12,aa)*color.a);
   }
+  if(layer!=0 && layer!=4) frag.a*=mix(.34,1.,smoothstep(.15,.85,camera.z));
 }`;

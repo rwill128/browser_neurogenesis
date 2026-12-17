@@ -61,8 +61,22 @@ try {
   await click('#resetSettings');
   assert.equal(await text('#lightValue'), '100%');
   await click('#environment');
+  const map = async (name) => {
+    await click('#viewMode');
+    assert.equal(await page.isVisible('#layerKey'), false);
+    await page.locator('#layers').getByRole('button', { name, exact: true }).click();
+    assert.equal(await page.getAttribute('#viewMode', 'aria-expanded'), 'false');
+    assert.equal(await page.isVisible('#layerKey'), name !== 'Natural');
+  };
+  await map('Diet');
+  assert.deepEqual(await page.locator('.dietKey span').allTextContents(), ['Light','Food','Prey','None yet']);
+  await map('Depth');
+  assert.deepEqual(await page.locator('#layerKey span').allTextContents(), ['Shallow','Deep']);
   await click('#viewMode');
-  await click('#layers button:nth-child(2)');
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isVisible('#layerKey'));
+  await map('Natural');
+  await map('Light');
   for (const tool of ['stir', 'feed', 'shade', 'inspect']) {
     await click('[data-tool=' + tool + ']');
     await page.mouse.move(420, 380);
@@ -94,6 +108,11 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('aside').waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await map('Diet');
+  const keyBox = await page.locator('#layerKey').boundingBox();
+  const habitatBox = await page.locator('#habitat').boundingBox();
+  assert.ok(keyBox.x >= habitatBox.x + habitatBox.width && keyBox.x + keyBox.width <= 390);
+  await map('Natural');
   await click('#panel');
   await click('[data-page=details]');
   await click('#pick');

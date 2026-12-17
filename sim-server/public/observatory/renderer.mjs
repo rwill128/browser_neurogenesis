@@ -1,8 +1,12 @@
 import { vertex, fragment } from './shaders.mjs';
 import { palette, pigment } from './world.mjs';
 
+const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const rgb = new Map(
-  palette.map((hex) => [hex, [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)]),
+  [...palette, ...Object.values(diet)].map((hex) => [
+    hex,
+    [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
+  ]),
 );
 const white = [0.7, 0.96, 1],
   food = [0.96, 0.82, 0.47];
@@ -10,13 +14,17 @@ const white = [0.7, 0.96, 1],
 /** Group by measured lifetime intake even after a single founding line dominates. */
 function tintFor(body, layer) {
   if (layer !== 4) return pigment(body.lineageRootId);
-  const light = body.energyGainedFromPhotosynthesis,
-    food = body.energyGainedFromEating,
-    prey = body.energyGainedFromPredation;
-  if (!light && !food && !prey) return '#9ba9bf';
-  return light >= food && light >= prey ? '#bde978' : food >= prey ? '#ffd376' : '#ff8d78';
+  const light = body.energyGainedFromPhotosynthesis ?? 0,
+    food = body.energyGainedFromEating ?? 0,
+    prey = body.energyGainedFromPredation ?? 0;
+  if (!light && !food && !prey) return diet.unknown;
+  return light >= food && light >= prey ? diet.light : food >= prey ? diet.food : diet.prey;
 }
-rgb.set('#9ba9bf', [0.61, 0.66, 0.75]);
+
+function fieldVersion(world) {
+  return world.version ??
+    [world.tick, world.paintVersion, world.controls.light, world.fluid.solver?.published].join('/');
+}
 
 /** One persistent instance stream for the background, plankton, springs,
  * flagella, organisms and birth rings. Coordinates stay in world units. */
@@ -107,21 +115,19 @@ export function makeRenderer(canvas) {
     gl.uniform1f(time, tick / 60);
     gl.uniform1i(mode, layer);
     gl.activeTexture(gl.TEXTURE0);
+    if (!world.textures && field?.length !== fluid.size ** 2 * 4) {
+      field = new Uint8ClampedArray(fluid.size ** 2 * 4);
+      chemistry = new Uint8ClampedArray(field.length);
+    }
     if (lastSize !== fluid.size) {
       lastSize = fluid.size;
-      if (!world.textures) {
-        field = new Uint8ClampedArray(fluid.size ** 2 * 4);
-        chemistry = new Uint8ClampedArray(field.length);
-      }
       gl.activeTexture(gl.TEXTURE2);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fluid.size, fluid.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.activeTexture(gl.TEXTURE0);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fluid.size, fluid.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     }
     // Paused camera changes never repack the entire ocean.
-    const fieldKey =
-      world.version ??
-      [world.tick, world.paintVersion, world.controls.light, fluid.solver?.published].join('/');
+    const fieldKey = fieldVersion(world);
     if (lastField !== fieldKey || lastWorld !== world) {
       lastWorld = world;
       lastField = fieldKey;
@@ -270,11 +276,72 @@ export function makeRenderer(canvas) {
   return { backend: 'WebGL2', draw };
 }
 
+// RGB endpoints of the diagnostic ramps in shaders.mjs. The fourth byte
+// of chemistry stores bathymetry, never the opacity of the rendered dye.
+const ramps = {
+  1: [8, 9, 28, 128, 92, 26],
+  2: [8, 4, 20, 5, 89, 74],
+  3: [5, 8, 19, 46, 120, 201],
+  6: [8, 69, 69, 7, 7, 28],
+};
+const dye = (value) => Math.max(0, Math.min(255, value)) * 0.92;
+function paintMap(world, layer, pixels) {
+  const { fluid, state, textures } = world;
+  const chemistry = textures?.chemistry;
+  if (layer === 5) {
+    for (let i = 0, j = 0; j < pixels.length; i++, j += 4) {
+      pixels[j] = 6 + dye(chemistry ? chemistry[j] : fluid.densityR[i]);
+      pixels[j + 1] = 9 + dye(chemistry ? chemistry[j + 1] : fluid.densityG[i]);
+      pixels[j + 2] = 18 + dye(chemistry ? chemistry[j + 2] : fluid.densityB[i]);
+      pixels[j + 3] = 255;
+    }
+    return;
+  }
+  const [r, g, b, endR, endG, endB] = ramps[layer];
+  const packed = layer === 6 ? chemistry : textures?.field;
+  const channel = layer === 1 ? 0 : layer === 2 ? 1 : 3;
+  for (let i = 0, j = 0; j < pixels.length; i++, j += 4) {
+    let v;
+    if (packed) v = packed[j + channel] / 255;
+    else if (layer === 1) v = (state.lightField[i] * world.controls.light) / 100;
+    else if (layer === 2) v = (state.nutrientField[i] * 155) / 255;
+    else if (layer === 3) v = (Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430) / 255;
+    else v = state.depthField?.[i] ?? 0.5;
+    v = Math.max(0, Math.min(1, v));
+    pixels[j] = r + (endR - r) * v;
+    pixels[j + 1] = g + (endG - g) * v;
+    pixels[j + 2] = b + (endB - b) * v;
+    pixels[j + 3] = 255;
+  }
+}
+
 /** Emergency display for browsers with hardware acceleration disabled. */
 function simpleRenderer(canvas) {
   const ctx = canvas.getContext('2d');
+  let map, surface, image, lastWorld, lastLayer, lastVersion;
+  function drawMap(world, layer) {
+    const n = world.fluid.size;
+    if (!map || map.width !== n) {
+      map = canvas.ownerDocument?.createElement('canvas') ?? new OffscreenCanvas(n, n);
+      map.width = map.height = n;
+      surface = map.getContext('2d', { alpha: false });
+      image = surface.createImageData(n, n);
+      lastWorld = null;
+    }
+    // A basin's depth is fixed. Pan and zoom resample the existing raster,
+    // without issuing a canvas draw for every cell of a giant world.
+    const version = layer === 6 ? 0 : fieldVersion(world);
+    if (world !== lastWorld || layer !== lastLayer || version !== lastVersion) {
+      paintMap(world, layer, image.data);
+      surface.putImageData(image, 0, 0);
+      lastWorld = world;
+      lastLayer = layer;
+      lastVersion = version;
+    }
+    ctx.drawImage(map, 0, 0, world.width, world.height);
+  }
   function draw(world, view, layer) {
-    const { fluid, state } = world;
+    const { state } = world;
     const { x, y, z, w, h } = view;
     const d = canvas.width / w;
     ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -283,30 +350,8 @@ function simpleRenderer(canvas) {
     ctx.translate(w / 2, h / 2);
     ctx.scale(z, z);
     ctx.translate(-x, -y);
-    if (layer > 0 && layer < 4)
-      for (let i = 0; i < fluid.size ** 2; i++) {
-        const packed = world.textures?.field;
-        const v = packed
-          ? layer === 1
-            ? packed[i * 4] / 255
-            : layer === 2
-              ? packed[i * 4 + 1] / 310
-              : packed[i * 4 + 3] / 430
-          : layer === 1
-            ? (state.lightField[i] * world.controls.light) / 100
-            : layer === 2
-              ? state.nutrientField[i] / 2
-              : Math.hypot(fluid.Vx[i], fluid.Vy[i]);
-        ctx.fillStyle = ['', '#ffc155', '#5efcd1', '#73a5ff'][layer];
-        ctx.globalAlpha = Math.min(0.5, v * 0.45);
-        ctx.fillRect(
-          (i % fluid.size) * fluid.scaleX,
-          Math.floor(i / fluid.size) * fluid.scaleY,
-          fluid.scaleX + 0.2,
-          fluid.scaleY + 0.2,
-        );
-      }
-    ctx.globalAlpha = 1;
+    if (layer === 5 || ramps[layer]) drawMap(world, layer);
+    else lastWorld = null;
     function disk(item, r, color) {
       ctx.fillStyle = color;
       ctx.beginPath();

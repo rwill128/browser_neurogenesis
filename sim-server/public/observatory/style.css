@@ -304,6 +304,40 @@ main {
   padding: 5px;
   z-index: 3;
 }
+#layerKey {
+  right: 20px;
+  top: 61px;
+  gap: 8px;
+  padding: 8px 11px;
+  font-size: 12px;
+  border-radius: 9px;
+  pointer-events: none;
+}
+#layerKey i {
+  width: 64px;
+  height: 8px;
+  border-radius: 5px;
+  outline: 1px solid #859db859;
+}
+.dietKey {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 15px;
+}
+.dietKey strong {
+  grid-column: 1 / -1;
+  font-weight: 550;
+  color: var(--ink);
+}
+.dietKey span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: var(--dot);
+}
 .popover button {
   width: 100%;
   justify-content: flex-start;
@@ -915,6 +949,18 @@ dialog select,
     right: 13px;
     top: 13px;
     font-size: 12px;
+  }
+  #layers,
+  #layerKey {
+    top: 57px;
+    right: 13px;
+  }
+  #layerKey {
+    font-size: 11px;
+    padding: 6px 9px;
+  }
+  #layerKey i {
+    width: 45px;
   }
   #restart {
     display: none;

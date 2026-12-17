@@ -66,10 +66,11 @@
           <span class="lamp"></span><span id="clock">00:00</span><span class="slash"></span
           ><span id="seedLabel"></span><span class="slash"></span><span id="regionHere"></span>
         </div>
-        <button id="viewMode" class="float" aria-label="View layers">
+        <button id="viewMode" class="float" aria-label="View layers" aria-controls="layers" aria-expanded="false">
           <i data-icon="layers"></i><span>Natural</span><i data-icon="down"></i>
         </button>
         <div id="layers" class="popover" hidden></div>
+        <div id="layerKey" class="float" role="status" hidden></div>
         <div id="zoom" class="float">
           <button class="icon" id="minus" title="Zoom out" aria-label="Zoom out">
             <i data-icon="minus"></i>
@@ -258,6 +259,17 @@
         new ring marks a birth. A bright flash means a meal.
       </p>
       <div id="key"></div>
+      <h3>Reading the maps</h3>
+      <p>
+        Depth shows the basin floor. Shallows usually receive more sunlight than deep water.
+        The floor stays fixed while the Light map shows current conditions. Organisms move across
+        this landscape in two dimensions.
+      </p>
+      <p>
+        Diet colors each organism by its largest lifetime source of energy. A grazer that starts hunting
+        stays gold until prey supplies more energy than food particles. Select it for the full breakdown.
+        Changing the map leaves the world untouched.
+      </p>
       <h3>Try an experiment</h3>
       <p>
         Follow an individual and watch its descendants. Switch to the light layer, then paint shade across a

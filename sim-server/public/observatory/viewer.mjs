@@ -253,30 +253,40 @@ export function mountViewer(source) {
   $('layers').innerHTML = modes
     .map((name, i) => '<button aria-pressed="' + (i === 0) + '">' + name + '</button>')
     .join('');
-  $('viewMode').onclick = () => ($('layers').hidden = !$('layers').hidden);
+  // Keys use the same endpoints as the field shader. Diet aggregates each
+  // organism's lifetime, independently of the rolling population chart.
+  const ramp = (low, high, start, end) =>
+    `<span>${low}</span><i style="background:linear-gradient(to right,${start},${end})"></i><span>${high}</span>`;
+  const keys = [
+    '',
+    ramp('Dim', 'Bright', '#08091c', '#805c1a'),
+    ramp('Scarce', 'Rich', '#080414', '#05594a'),
+    ramp('Still', 'Fast', '#050813', '#2e78c9'),
+    `<div class="dietKey"><strong>Top lifetime source</strong>
+      <span style="--dot:#bde978">Light</span><span style="--dot:#ffd376">Food</span>
+      <span style="--dot:#ff8d78">Prey</span><span style="--dot:#9ba9bf">None yet</span></div>`,
+    'Dye clouds obscure vision',
+    ramp('Shallow', 'Deep', '#084545', '#07071c'),
+  ];
+  function showLayers(open) {
+    $('layers').hidden = !open;
+    $('viewMode').setAttribute('aria-expanded', String(open));
+    $('layerKey').hidden = open || layer === 0;
+  }
+  $('viewMode').onclick = () => showLayers($('layers').hidden);
   [...$('layers').children].forEach(
     (b, i) =>
       (b.onclick = () => {
         layer = i;
-        $('layers').hidden = true;
+        $('layerKey').innerHTML = keys[i];
         $('viewMode').querySelector('span').textContent = modes[i];
         for (const other of $('layers').children) other.setAttribute('aria-pressed', String(other === b));
-        if (i)
-          notify(
-            [
-              '',
-              'Gold marks brighter water.',
-              'Teal marks richer water.',
-              'Blue marks faster flow.',
-              'Dominant intake · green for light, gold for food, red for prey, gray for none.',
-              'Secreted pigments absorb light between eyes and targets.',
-              'Deep water is indigo. Teal marks the shallows.',
-            ][i],
-          );
+        showLayers(false);
+        $('viewMode').focus({ preventScroll: true });
       }),
   );
   document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('#viewMode,#layers')) $('layers').hidden = true;
+    if (!$('layers').hidden && !e.target.closest('#viewMode,#layers')) showLayers(false);
   });
   const descriptions = {
     basin: 'Balanced sunlight and floating food, with gentle currents.',
@@ -379,8 +389,10 @@ export function mountViewer(source) {
     if (e.key === '.') $('advance').click();
     if (e.key === '0') camera.reset(true);
     if (e.key === 'Escape') {
-      $('layers').hidden = true;
-      select(null);
+      if (!$('layers').hidden) {
+        showLayers(false);
+        $('viewMode').focus({ preventScroll: true });
+      } else select(null);
     }
     if (/^[1-4]$/.test(e.key)) $('tools').children[Number(e.key) - 1].click();
   });

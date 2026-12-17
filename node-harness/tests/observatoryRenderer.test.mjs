@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createBasin, pigment } from '../../sim-server/public/observatory/world.mjs';
+import { makeRenderer } from '../../sim-server/public/observatory/renderer.mjs';
+import { packView, unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
+
+// Capture the raster passed to Canvas, before scaling and organism overlays.
+// This keeps pixel-level checks available without a browser or native canvas.
+function canvasProbe() {
+  const maps = [], tints = [], draws = [];
+  const surface = {
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData: ({ data }) => maps.push(data.slice()),
+  };
+  const context = {
+    setTransform() {}, translate() {}, scale() {}, beginPath() {}, arc() {},
+    fill() {}, fillRect() {}, moveTo() {}, lineTo() {},
+    stroke() { tints.push(this.strokeStyle); },
+    drawImage(map, x, y, width, height) { draws.push([map.width, map.height, x, y, width, height]); },
+  };
+  const renderer = makeRenderer({
+    width: 600, height: 440,
+    getContext: (kind) => kind === '2d' ? context : null,
+    ownerDocument: { createElement: () => ({ getContext: () => surface }) },
+  });
+  assert.equal(renderer.backend, 'Canvas 2D');
+  return { maps, tints, draws, draw: renderer.draw };
+}
+const camera = { x: 300, y: 220, w: 600, h: 440, z: 1 };
+
+test('Canvas diagnostics use live and packed field channels, including opaque depth and RGB dye', async t => {
+  const w = await createBasin({ seed: 1321, gpu: false });
+  t.after(() => w.dispose());
+  w.state.lightField.set([0, 1]);
+  w.state.nutrientField.set([0, 2]);
+  w.state.depthField.set([0, 1]);
+  w.fluid.Vx.set([0, 0]);
+  w.fluid.Vy.set([0, 2]);
+  w.fluid.densityR.set([300, 0]);
+  w.fluid.densityG.set([0, 255]);
+  w.fluid.densityB.set([255, 0]);
+  const { maps, draws, draw } = canvasProbe();
+  const packed = unpackView(packView(w).packet);
+  for (const world of [w, packed]) {
+    for (const [layer, expected] of [
+      [1, [8, 9, 28, 255, 128, 92, 26, 255]],
+      [2, [8, 4, 20, 255, 5, 89, 74, 255]],
+      [3, [5, 8, 19, 255, 46, 120, 201, 255]],
+      [5, [241, 9, 253, 255, 6, 244, 18, 255]],
+      [6, [8, 69, 69, 255, 7, 7, 28, 255]],
+    ]) {
+      draw(world, camera, layer);
+      assert.deepEqual([...maps.at(-1).subarray(0, 8)], expected, 'layer ' + layer);
+      assert.deepEqual(draws.at(-1), [w.fluid.size, w.fluid.size, 0, 0, w.width, w.height]);
+    }
+  }
+  assert.equal(maps.length, 10);
+  // Pan and a new tick with the same geography reuse the existing depth map.
+  w.step();
+  unpackView(packView(w).packet, packed);
+  draw(packed, { ...camera, x: 100, z: 2 }, 6);
+  assert.equal(maps.length, 10);
+  draw(packed, camera, 5);
+  draw(packed, { ...camera, y: 120 }, 5);
+  assert.equal(maps.length, 11);
+  w.fluid.densityR[0] = 212;
+  unpackView(packView(w).packet, packed);
+  draw(packed, camera, 5);
+  assert.equal(maps.length, 12);
+  assert.equal(maps.at(-1)[0], 201);
+});
+
+test('diet colors follow lifetime intake and stay independent of ancestry and the active map', async t => {
+  const w = await createBasin({ seed: 1321, gpu: false });
+  t.after(() => w.dispose());
+  const meals = [[0, 0, 0], [4, 3, 2], [2, 4, 3], [2, 3, 4]];
+  meals.forEach(([light, food, prey], i) => {
+    const b = w.population[i];
+    b.energyGainedFromPhotosynthesis = light;
+    b.energyGainedFromEating = food;
+    b.energyGainedFromPredation = prey;
+  });
+  for (const world of [w, unpackView(packView(w).packet)]) {
+    const { draw, tints, maps } = canvasProbe();
+    draw(world, camera, 4);
+    assert.deepEqual(tints.slice(0, 4), ['#9ba9bf', '#bde978', '#ffd376', '#ff8d78']);
+    assert.equal(maps.length, 0);
+    draw(world, camera, 0);
+    assert.deepEqual(tints.slice(world.population.length), world.population.map(b => pigment(b.lineageRootId)));
+  }
+});

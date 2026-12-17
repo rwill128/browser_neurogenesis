@@ -26,6 +26,7 @@ export function inspectDevelopment(body) {
   const current = stages.findIndex((s) => age >= s.startAgeTicks && age <= s.endAgeTicks);
   const profile = stages[current]?.profile ?? genome;
   const added = Number(body.growthNodesAdded) || 0;
+  const active = body.maturation?.active;
   return {
     points: body.blueprintPoints.map((p) => [
       Number(p.relX),
@@ -48,6 +49,11 @@ export function inspectDevelopment(body) {
     // All cells age at the end of integration, before the growth pass.
     // A younger cell was therefore added during this organism's lifetime.
     ages: body.massPoints.map((p) => p.ageTicks ?? age),
+    growth: body.maturation ? {
+      index: active ? body.massPoints.indexOf(active.point) : -1,
+      fraction: active ? active.elapsed / active.seconds : 0,
+      pending: body.maturation.pending.length,
+    } : null,
     added,
     lost: body.blueprintPoints.length + added - body.massPoints.length,
     energy: Number(body.totalGrowthEnergySpent) || 0,
@@ -117,9 +123,13 @@ export function bodyComparison(body, data, names, alive, pin = null) {
       .map(([x, y, r, role], i) => {
         const grown = ages && ages[i] < body.absoluteAgeTicks;
         const color = tissueColor(role);
+        const extending = ages && data.growth?.index === i;
+        const arc = extending
+          ? `<circle r="${Math.max(r * 1.85, 1.25)}" fill="none" stroke="#6df4c3" stroke-width=".5" pathLength="1" stroke-dasharray="${data.growth.fraction} 1" transform="rotate(-90)"/>`
+          : '';
         const ring = grown ? `<circle r="${r * 1.45}" fill="none" stroke="#f3fcff" stroke-width=".35"/>` : '';
-        return `<g transform="translate(${x} ${y})"><title>${names[role]}${grown ? ' · grew after birth' : ''}</title>
-        ${ring}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
+        return `<g transform="translate(${x} ${y})"><title>${names[role]}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
+        ${arc}${ring}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
         <circle r="${r * 0.67}" fill="${color}"/></g>`;
       })
       .join('');
@@ -130,8 +140,13 @@ export function bodyComparison(body, data, names, alive, pin = null) {
   for (const m of data.muscles ?? []) links[m.edge]?.push(m.capacity, m.activation, m.key);
   const hasMuscles = data.muscles?.length || data.links.some(([, , capacity]) => capacity > 0);
   const grown = data.ages.filter((t) => t < body.absoluteAgeTicks).length;
+  const growth = alive && data.growth;
+  const detail = growth && (growth.index < 0
+    ? 'Waiting for space to grow'
+    : names[live[growth.index][3]] + ' growing · ' + Math.floor(growth.fraction * 100) + '%');
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
+    ${detail ? `<small class="growth-now">${detail}</small>` : ''}
     ${hasMuscles ? '<small class="muscle-key">Coral links brighten as muscles activate</small>' : ''}
     ${grown ? '<small class="grown-key">White rings mark cells grown after birth</small>' : ''}`;
 }
@@ -178,6 +193,7 @@ export function developmentPanel(body, data, reading) {
     ${schedule ? `<div class="growth-timeline" aria-hidden="true">${schedule}<b style="left:${(100 * age) / last}%"></b></div>` : ''}
     <small>${progress}</small>
     ${reading('Cells added · lost', data.added + ' · ' + data.lost)}
+    ${data.growth?.pending ? reading('Buds yet to emerge', data.growth.pending) : ''}
     ${reading('Growth events', body.growthEventsCompleted || 0)}
     ${reading('Energy spent growing', data.energy.toFixed(1))}
     ${data.halted ? '' : reading('Minimum energy to grow', Math.round(100 * data.minEnergy) + '%')}

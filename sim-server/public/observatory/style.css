@@ -1203,6 +1203,11 @@ dialog select,
   font: 12px var(--mono);
   color: #ffb29b;
 }
+.growth-now {
+  color: var(--mint);
+  margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
 .grown-key {
   margin: -6px 0 5px;
 }

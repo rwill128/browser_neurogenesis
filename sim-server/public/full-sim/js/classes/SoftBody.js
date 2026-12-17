@@ -1,6 +1,7 @@
 import { buildTissue } from './tissue.mjs';
 import config from '../config.js';
 import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
+import { advanceMaturation, startMaturation } from '../engine/maturation.mjs';
 import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
 import { branchGenes, duplicateBranch, mutateBranchGenes } from '../engine/branches.mjs';
 import { forage, varyAnatomy } from '../engine/foraging.mjs';
@@ -2621,6 +2622,14 @@ export class SoftBody {
     _attemptGrowthStep(dt, fluidFieldRef = runtimeState.fluidField) {
         if (!config.GROWTH_ENABLED || this.isUnstable || this.massPoints.length === 0) return false;
 
+        if (this.maturation && config.EVOLUTION_RULES >= 19) {
+            const before = this.massPoints.length;
+            if (this.growthCooldownRemaining > 0) this.growthCooldownRemaining--;
+            if (!advanceMaturation(this, dt, config, fluidFieldRef?.reefs)) return false;
+            this._registerGrowth(before);
+            return true;
+        }
+
         // Telemetry: distinguish hard point-cap suppression from other non-growth outcomes.
         if (this.massPoints.length >= config.GROWTH_MAX_POINTS_PER_CREATURE) {
             this.growthSuppressedByMaxPoints += 1;
@@ -3148,13 +3157,25 @@ export class SoftBody {
             return false;
         }
 
+        if (config.EVOLUTION_RULES >= 19) {
+            if (!startMaturation(this, startPointCount, startSpringCount, growthCost, config, fluidFieldRef?.reefs)) {
+                this.growthSuppressedByPlacement++;
+                return false;
+            }
+        } else if (config.EVOLUTION_RULES >= 15) {
+            buildTissue(this.massPoints, growthCost, startPointCount);
+        }
         this.creatureEnergy -= growthCost;
-        if (localGrowth) this.spatialGrid?.growthSpace?.reserve(this, startPointCount);
         this.totalGrowthEnergySpent += growthCost;
-        if (config.EVOLUTION_RULES >= 15) buildTissue(this.massPoints, growthCost, startPointCount);
         this.growthCooldownRemaining = Math.max(1, Math.floor(growthProfile.growthCooldownTicks));
         this.growthEventsCompleted += 1;
-        this.growthNodesAdded += nodesAdded;
+        this._registerGrowth(startPointCount);
+        return true;
+    }
+
+    _registerGrowth(startPointCount) {
+        if (config.EVOLUTION_RULES >= 17) this.spatialGrid?.growthSpace?.reserve(this, startPointCount);
+        this.growthNodesAdded += this.massPoints.length - startPointCount;
 
         // A successful addition can occupy a former blueprint index,
         // including when this growth event creates the first controller.
@@ -3167,8 +3188,6 @@ export class SoftBody {
         this._recountNodeTypeCaches();
         this.initializeBrain();
         this._updateBlueprintRadiusFromCurrentPhenotype();
-
-        return true;
     }
 
     createShape(startX, startY, parentBody = null) {

@@ -1,0 +1,177 @@
+// A growth instruction buys its whole construction budget once. Place only
+// living tissue in the solver. The rest stays as a local developmental plan
+// with no mass, senses, motor outputs, energy capacity or contact footprint.
+import { carryBud, clearGrowthSite } from './growthSites.mjs';
+import { buildTissue } from '../classes/tissue.mjs';
+
+// World units per simulated second. Longer rods and larger cells take
+// longer to build. The actual endpoint moves only through spring forces,
+// constraint projection, contacts and advection after its initial placement.
+const ELONGATION = 6,
+  RADIAL_GROWTH = 1.75,
+  MIN_SECONDS = 0.25;
+const length = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y);
+
+function reference(links, anchor) {
+  for (let i = links.length - 1; i >= 0; i--) {
+    const s = links[i];
+    if (s.p1 === anchor) return s.p2;
+    if (s.p2 === anchor) return s.p1;
+  }
+  return null;
+}
+
+// Preserve a direction in material coordinates, not a reserved location
+// in the water. The reference can itself be an earlier bud in this event.
+function describe(point, links, axis) {
+  const anchor = links[0].p1;
+  const d = axis && length(axis, anchor);
+  if (!(d > 1e-6)) return null;
+  const ux = (axis.pos.x - anchor.pos.x) / d,
+    uy = (axis.pos.y - anchor.pos.y) / d;
+  const x = point.pos.x - anchor.pos.x,
+    y = point.pos.y - anchor.pos.y;
+  return { point, links, axis, along: x * ux + y * uy, across: y * ux - x * uy };
+}
+
+function placement(item) {
+  const { point, links, axis, along, across } = item;
+  const a = links[0].p1,
+    d = length(a, axis);
+  if (!(d > 1e-6)) return null;
+  const ux = (axis.pos.x - a.pos.x) / d,
+    uy = (axis.pos.y - a.pos.y) / d;
+  const radius = Math.min(point.radius, Math.max(0.3, point.radius * 0.35));
+  let x = along,
+    y = across;
+  if (links.length === 2) {
+    // Intersect the two circles with the original side lengths. A
+    // stretched base can temporarily make a planned brace impossible.
+    const r = links[0].restLength,
+      s = links[1].restLength;
+    x = (r * r - s * s + d * d) / (2 * d);
+    if (!(x * x < r * r)) return null;
+    y = Math.sign(across) * Math.sqrt(r * r - x * x);
+  }
+  const targetX = a.pos.x + ux * x - uy * y,
+    targetY = a.pos.y + uy * x + ux * y;
+  if (links.length === 1) {
+    const span = Math.hypot(x, y);
+    const factor = Math.min(1, Math.max(0.28, (a.radius + radius + 0.15) / span));
+    x *= factor;
+    y *= factor;
+  } else {
+    // Start above the base, keeping the chosen side of the brace.
+    y = Math.sign(y) * Math.min(Math.abs(y), Math.max(radius + 0.1, Math.abs(y) * 0.35));
+  }
+  return { x: a.pos.x + ux * x - uy * y, y: a.pos.y + uy * x + ux * y, radius, targetX, targetY };
+}
+
+function fits(body, anchors, x, y, radius, config, reefs) {
+  for (const p of body.massPoints) {
+    if ((p.pos.x - x) ** 2 + (p.pos.y - y) ** 2 < (p.radius + radius) ** 2) return false;
+  }
+  return clearGrowthSite(body, anchors, x, y, radius, config, reefs);
+}
+
+function emerge(body, program, config, reefs) {
+  const item = program.pending[0];
+  const { point, links } = item;
+  const site = placement(item);
+  if (!site) return false;
+  const { x, y, radius, targetX, targetY } = site;
+  const anchors = links.map((s) => s.p1);
+  // Recheck the actual site and planned reach. Nothing in the environment
+  // was reserved while the preceding tissue was maturing.
+  if (
+    !fits(body, anchors, x, y, radius, config, reefs) ||
+    !fits(body, anchors, targetX, targetY, point.radius, config, reefs)
+  )
+    return false;
+  const grownRadius = point.radius,
+    grownMass = point.mass;
+  point.pos.x = x;
+  point.pos.y = y;
+  carryBud(point, anchors[0]);
+  const startMass = Math.min(grownMass, Math.max(0.1, grownMass * (radius / grownRadius) ** 2));
+  point.radius = radius;
+  point.mass = startMass;
+  point.invMass = 1 / startMass;
+  let seconds = Math.max(MIN_SECONDS, (grownRadius - radius) / RADIAL_GROWTH);
+  const rods = links.map((s) => {
+    const end = s.restLength;
+    const start = (s.restLength = length(point, s.p1));
+    seconds = Math.max(seconds, Math.abs(end - start) / ELONGATION);
+    return { s, start, end };
+  });
+  buildTissue([point], program.perCell);
+  body.massPoints.push(point);
+  body.springs.push(...links);
+  program.active = { point, rods, radius, grownRadius, startMass, grownMass, seconds, elapsed: 0 };
+  program.pending.shift();
+  return true;
+}
+
+// Called only after the complete proposal fits and passes the energy gate.
+// If the initial bud will not fit, the proposal leaves no living endpoints.
+export function startMaturation(body, first, edge, cost, config, reefs) {
+  const allLinks = body.springs;
+  const planned = body.massPoints.splice(first);
+  const pending = [];
+  let cursor = edge;
+  for (const point of planned) {
+    const start = cursor;
+    while (cursor < allLinks.length && allLinks[cursor].p2 === point) cursor++;
+    const links = allLinks.slice(start, cursor);
+    if (!links.length) continue;
+    const axis = links[1]?.p1 ?? reference(allLinks.slice(0, start), links[0].p1);
+    const item = describe(point, links, axis);
+    if (item) pending.push(item);
+  }
+  allLinks.length = edge;
+  const program = { pending, active: null, perCell: cost / planned.length, waiting: 0 };
+  if (!pending.length || !emerge(body, program, config, reefs)) return false;
+  body.maturation = program;
+  return true;
+}
+
+// Return true only when a new cell has joined the physical mesh. Merely
+// extending an existing spring never reinitializes a controller.
+export function advanceMaturation(body, dt, config, reefs) {
+  const program = body.maturation;
+  const a = program.active;
+  if (a) {
+    if (!a.point.detached) {
+      a.elapsed = Math.min(a.seconds, a.elapsed + dt);
+      const t = a.elapsed / a.seconds;
+      const f = t * t * (3 - 2 * t);
+      // Finish exactly at the purchased mass, radius and unloaded lengths.
+      a.point.radius = t === 1 ? a.grownRadius : a.radius + (a.grownRadius - a.radius) * f;
+      a.point.mass = t === 1 ? a.grownMass : a.startMass + (a.grownMass - a.startMass) * f;
+      a.point.invMass = 1 / a.point.mass;
+      for (const { s, start, end } of a.rods) {
+        if (!s.p1.detached) s.restLength = t === 1 ? end : start + (end - start) * f;
+      }
+      body._updateBlueprintRadiusFromCurrentPhenotype();
+      if (t < 1) return false;
+    }
+    program.active = null;
+  }
+  while (program.pending.length) {
+    const { axis, links } = program.pending[0];
+    if (body.massPoints.includes(axis) && links.every((s) => body.massPoints.includes(s.p1))) {
+      if (emerge(body, program, config, reefs)) {
+        program.waiting = 0;
+        return true;
+      }
+      // A passing obstacle can move away. A permanently blocked site
+      // expires, dissipating its paid share without feeding a scavenger.
+      program.waiting += dt;
+      if (program.waiting < 1) return false;
+    }
+    program.pending.shift();
+    program.waiting = 0;
+  }
+  body.maturation = null;
+  return false;
+}

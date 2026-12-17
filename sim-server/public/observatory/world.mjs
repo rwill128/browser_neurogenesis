@@ -1,5 +1,6 @@
 import config from '../full-sim/js/config.js';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
+import { seedBranches } from '../full-sim/js/engine/branches.mjs';
 import { spaceInitialPopulation } from '../full-sim/js/engine/birthSpace.mjs';
 import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
 import { createWorldState } from '../full-sim/js/engine/worldState.mjs';
@@ -114,7 +115,7 @@ const profile = {
   REPRO_FERTILITY_GLOBAL_SOFT_MULTIPLIER: 1.25,
   GROWTH_BASE_CHANCE_MIN: 0.0007,
   GROWTH_BASE_CHANCE_MAX: 0.004,
-  GROWTH_MAX_POINTS_PER_CREATURE: 14,
+  GROWTH_SIZE_COST_REFERENCE: 14,
   GROWTH_DISTANCE_MIN: 4,
   GROWTH_DISTANCE_MAX: 9,
   GROWTH_ENERGY_COST_SCALAR: 0.55,
@@ -217,6 +218,7 @@ export async function createBasin({
   const controls = { ...habitats[habitat] };
   Object.assign(config, profile, {
     EVOLUTION_RULES: rules,
+    GROWTH_MAX_POINTS_PER_CREATURE: rules >= 12 ? 24 : 14,
     // Validate connected physical structures. A mutation can leave an
     // organism sessile, uniform, or dependent on a future growth event.
     OFFSPRING_MIN_SPRING_TO_POINT_RATIO: rules >= 10 ? 0 : 1,
@@ -259,6 +261,7 @@ export async function createBasin({
     initializePopulation(state, {
       config, rng, SoftBodyClass: Founder, count: size.founders, spawnMargin, newbornDt: DT,
     });
+    if (rules >= 12) seedBranches(state.softBodyPopulation, mulberry32(seed ^ 0x54d7995d));
     if (rules >= 8) {
       spaceInitialPopulation(state.softBodyPopulation, config, mulberry32(seed ^ 0x67d04ab1), spawnMargin);
     }

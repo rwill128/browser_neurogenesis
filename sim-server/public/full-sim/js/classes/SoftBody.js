@@ -1,5 +1,6 @@
 import config from '../config.js';
 import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
+import { branchGenes, duplicateBranch, mutateBranchGenes } from '../engine/branches.mjs';
 import { forage, varyAnatomy } from '../engine/foraging.mjs';
 import {convexHull, Vec2} from '../utils.js';
 import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementType } from './constants.js';
@@ -1203,6 +1204,7 @@ export class SoftBody {
             const symmetryMode = ['none', 'bilateral', 'radial3'].includes(symmetryRaw) ? symmetryRaw : 'none';
             return {
                 symmetryMode,
+                ...(config.EVOLUTION_RULES >= 12 ? branchGenes(plan) : {}),
                 symmetryCoupling: clamp(Number(plan.symmetryCoupling) || 0.9, 0, 1),
                 appendageBias: clamp(Number(plan.appendageBias) || 0, -1, 1),
                 branchDepthCap: Math.max(1, Math.min(8, Math.floor(Number(plan.branchDepthCap) || 2)))
@@ -1462,6 +1464,9 @@ export class SoftBody {
             const old = Math.floor(Number(growthPlan.branchDepthCap) || 2);
             growthPlan.branchDepthCap = Math.max(1, Math.min(8, old + delta));
             didMutate = didMutate || growthPlan.branchDepthCap !== old;
+        }
+        if (config.EVOLUTION_RULES >= 12 && mutateBranchGenes(growthPlan, mutationChance, mutationMagnitude, Math.random)) {
+            didMutate = true;
         }
         genome.growthPlan = growthPlan;
 
@@ -3076,7 +3081,8 @@ export class SoftBody {
         const edgesAdded = this.springs.length - startSpringCount;
         const sizeCostMultiplier = computeGrowthSizeCostMultiplier({
             currentPoints: this.massPoints.length,
-            maxPoints: config.GROWTH_MAX_POINTS_PER_CREATURE,
+            // Raising the safety ceiling must not discount existing tissue.
+            maxPoints: config.GROWTH_SIZE_COST_REFERENCE ?? config.GROWTH_MAX_POINTS_PER_CREATURE,
             exponent: config.GROWTH_SIZE_COST_EXPONENT,
             maxMultiplier: config.GROWTH_SIZE_COST_MAX_MULTIPLIER
         });
@@ -3162,10 +3168,9 @@ export class SoftBody {
             this.blueprintSprings = JSON.parse(JSON.stringify(parentBody.blueprintSprings));
             const parentBlueprintSnapshot = this._cloneBlueprintSnapshot(this.blueprintPoints, this.blueprintSprings);
 
-            // The classic experiment uses only outward triangle extrusion.
-            // The basin also permits role substitutions and loss of a tip.
-            if (config.VARY_ANATOMY) varyAnatomy(this, config.GLOBAL_MUTATION_RATE_MODIFIER);
-            this._bumpMutationStat('mutationTriangleSiloApplied');
+            const branching = config.EVOLUTION_RULES >= 12;
+            if (config.VARY_ANATOMY) varyAnatomy(this, config.GLOBAL_MUTATION_RATE_MODIFIER, branching);
+            if (!branching) this._bumpMutationStat('mutationTriangleSiloApplied');
             const extrusionChance = Math.max(
                 0,
                 Math.min(
@@ -3176,10 +3181,26 @@ export class SoftBody {
                 )
             );
             if (Math.random() < extrusionChance) {
-                this._attemptTriangleBoundaryExtrusionMutation();
+                if (branching && Math.random() < (1 + this.growthGenome.growthPlan.appendageBias) / 2) {
+                    const added = duplicateBranch(this, config, Math.random);
+                    this._bumpMutationStat(added ? 'branchExtended' : 'branchBlocked');
+                } else {
+                    this._attemptTriangleBoundaryExtrusionMutation();
+                }
             }
 
             if (config.EVOLUTION_RULES >= 2) varyOrganGenes(this, config);
+            // Structural changes can shift the centroid. Keep the placement
+            // radius centered on the actual child. Loci survive translation.
+            if (branching && (this.blueprintPoints.length !== parentBody.blueprintPoints.length ||
+                this.blueprintPoints.some(p => p.policyLocus == null))) {
+                let x = 0, y = 0;
+                for (const p of this.blueprintPoints) { x += p.relX; y += p.relY; }
+                for (const p of this.blueprintPoints) {
+                    p.relX -= x / this.blueprintPoints.length;
+                    p.relY -= y / this.blueprintPoints.length;
+                }
+            }
 
             // Finalize and validate mutated blueprint before instantiation.
             this._sanitizeBlueprintDataInPlace();

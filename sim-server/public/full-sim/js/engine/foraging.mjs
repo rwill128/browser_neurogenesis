@@ -32,10 +32,10 @@ export function forage(body) {
 }
 
 /**
- * Vary a functional gene or shed a terminal triangle. The caller subsequently
- * validates the complete blueprint, including its harvester and actuator.
+ * Vary a functional gene or shed a terminal cell. The caller subsequently
+ * validates the complete blueprint under the current world's rules.
  */
-export function varyAnatomy(body, rate) {
+export function varyAnatomy(body, rate, allowLeaves = false) {
   const points = body.blueprintPoints;
   const links = body.blueprintSprings;
   if (Math.random() < Math.min(0.8, rate * 0.35)) {
@@ -46,15 +46,14 @@ export function varyAnatomy(body, rate) {
     body._bumpMutationStat('functionalChange');
   }
   if (points.length <= 3 || Math.random() >= rate * 0.18) return;
-  // The opposite edge must survive. Otherwise deleting this tip could split a body.
+  // A single tether or a triangle with an intact opposite edge can
+  // be pruned without disconnecting the rest of the organism.
   const index = Math.floor(Math.random() * points.length);
   const incident = (e) => e.p1Index === index || e.p2Index === index;
   const adjacent = links.filter(incident).map((e) => (e.p1Index === index ? e.p2Index : e.p1Index));
-  if (
-    adjacent.length !== 2 ||
-    !links.some((e) => adjacent.includes(e.p1Index) && adjacent.includes(e.p2Index))
-  )
-    return;
+  const triangle = adjacent.length === 2 &&
+    links.some((e) => adjacent.includes(e.p1Index) && adjacent.includes(e.p2Index));
+  if (!triangle && !(allowLeaves && adjacent.length === 1)) return;
   points.splice(index, 1);
   body.blueprintSprings = links.filter((e) => !incident(e));
   for (const e of body.blueprintSprings) {

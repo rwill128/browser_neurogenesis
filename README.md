@@ -36,6 +36,8 @@ Choose **4×** under **World size** for faster browser experiments, or open [the
 
 With the [Node runner and linked viewer](docs/HEADLESS.md#very-large-worlds), the same model also supports 24× with 25,344 starting organisms and experimental 32× with 45,056. Both sizes need substantial memory.
 
+Select a creature and compare **Inherited** with **Living**. A narrow chain can bend at its joints. Each segment carries an ordinary organ, such as a swimmer, eye or light collector. A mutation can copy a segment, change its proportions, change its function or remove a tip. A creature can also add or lose cells during life. Its offspring inherit the plan, including any new mutations.
+
 **Diverging forms** tracks inherited differences that persist across generations. An established split needs continuing reproduction on both sides. Each pair counts once even when both forms have diverged from an earlier one. New pairs can arise repeatedly among descendants of a single survivor. See [the branch audit](docs/BRANCH-EVIDENCE.md). The observations include both parents after pollination. A cell mix describes inherited cell roles and ignores shape. Neither measure proves reproductive isolation. No new organisms are added to rescue an extinct population.
 
 ## Keep a world running

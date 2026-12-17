@@ -14,24 +14,25 @@ const blockBytes = 2 * 1024 * 1024;
 const root = new URL('../sim-server/public/', import.meta.url);
 
 // Loopback only, with an unguessable path per invocation. The page cannot
-// select a path on disk. Its only upload target is the current writer.
+// select a path on disk. Only active writers and requested views accept data.
 async function bridge(resume) {
   const prefix = '/' + randomUUID() + '/';
-  let sink, origin;
+  const receivers = new Map();
+  let origin;
   const server = createServer(async (req, res) => {
     const reject = () => res.writeHead(404).end();
     const path = req.url.slice(prefix.length);
     if (!req.url.startsWith(prefix) || 'http://' + req.headers.host !== origin) return reject();
     try {
-      if (req.method === 'POST' && path === 'save' && req.headers.origin === origin && sink) {
-        const target = sink;
+      if (req.method === 'POST' && req.headers.origin === origin && receivers.has(path)) {
+        const receive = receivers.get(path);
         const length = Number(req.headers['content-length']);
         if (!(length > 0 && length <= blockBytes)) return reject();
         const block = await buffer(req);
-        if (block.length !== length || sink !== target) return reject();
+        if (block.length !== length || receivers.get(path) !== receive) return reject();
         // Acknowledge only after the output stream accepts the block. The
         // sender never has more than one HTTP request outstanding.
-        target.write(block, error => res.writeHead(error ? 500 : 204).end());
+        receive(block, error => res.writeHead(error ? 500 : 204).end());
         return;
       }
       if (req.method !== 'GET') return reject();
@@ -58,22 +59,68 @@ async function bridge(resume) {
     url: origin + prefix,
     async *stream(world, compressed) {
       const target = new PassThrough({ highWaterMark: blockBytes });
-      sink = target;
+      receivers.set('save', (block, done) => target.write(block, done));
       world.evaluate(sendCheckpoint, { compressed, blockBytes }).then(
         () => target.end(), error => target.destroy(error),
       );
       try {
         yield* target;
       } finally {
-        sink = null;
+        receivers.delete('save');
         target.destroy();
       }
     },
+    snapshot: (world, selectedId) => snapshot(world, selectedId, receivers),
     close() {
       server.close();
       server.closeAllConnections();
     },
   };
+}
+
+// Only an active viewer pays the packing cost. Freeze the small metadata
+// together with the geometry, so later steps cannot change an in-flight view.
+async function snapshot(world, selectedId, receivers) {
+  const frame = await world.evaluateHandle(async (w, id) => {
+    const { packView } = await import('./observatory/viewPacket.mjs');
+    await w.fluid.settled();
+    if (!w.fluid.solver) throw new Error('WebGPU device lost before snapshot.');
+    const { packet, transfer } = packView(w, id);
+    return structuredClone(packet, { transfer });
+  }, selectedId);
+  const path = 'view/' + randomUUID();
+  try {
+    const packet = await frame.evaluate(({ buffers, ...data }) => ({
+      ...data, buffers: buffers.map(b => b.byteLength),
+    }));
+    packet.buffers = packet.buffers.map(length => new ArrayBuffer(length));
+    let index = 0, offset = 0;
+    receivers.set(path, (block, done) => {
+      const dest = packet.buffers[index];
+      if (!dest || offset + block.length > dest.byteLength) return done(new Error('Invalid view size.'));
+      new Uint8Array(dest, offset, block.length).set(block);
+      offset += block.length;
+      if (offset === dest.byteLength) {
+        index++;
+        offset = 0;
+      }
+      done();
+    });
+    await frame.evaluate(async ({ buffers }, { path, blockBytes }) => {
+      for (const b of buffers) {
+        for (let offset = 0; offset < b.byteLength; offset += blockBytes) {
+          const block = new Uint8Array(b, offset, Math.min(blockBytes, b.byteLength - offset));
+          const response = await fetch(path, { method: 'POST', body: new Blob([block]) });
+          if (!response.ok) throw new Error('View transfer failed.');
+        }
+      }
+    }, { path, blockBytes });
+    if (index !== packet.buffers.length) throw new Error('Incomplete view.');
+    return packet;
+  } finally {
+    receivers.delete(path);
+    await frame.dispose();
+  }
 }
 
 // Chrome requires HTTP/2 for streaming request bodies. Send bounded POSTs
@@ -159,6 +206,7 @@ export async function startChrome({ resume, seed, habitat, scale }, { census, in
       },
       intervene: command => world.evaluate(intervene, command),
       stream: compressed => bridgeServer.stream(world, compressed),
+      snapshot: selectedId => bridgeServer.snapshot(world, selectedId),
     };
   } catch (error) {
     await dispose();

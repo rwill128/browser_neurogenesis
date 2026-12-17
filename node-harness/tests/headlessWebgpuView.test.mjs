@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { openWebGPUWorld, checkpointWriter } from '../../scripts/run-world.mjs';
+import { unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
+
+const chrome = {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+};
+
+test('a headless view transports both buffers and selected details independently of the next tick', chrome, async t => {
+  // The map alone crosses the 2 MiB transport boundary at this fixture size.
+  const w = await openWebGPUWorld({ seed: 1321, habitat: 'basin', scale: 5 });
+  t.after(() => w.dispose());
+  await w.step();
+  const before = await w.census();
+  const [a, b] = await Promise.all([w.snapshot(0), w.snapshot(1)]);
+  assert.equal(a.buffers.length, 2);
+  assert.ok(a.buffers.every(buffer => buffer instanceof ArrayBuffer));
+  assert.ok(a.buffers[0].byteLength > 2 * 1024 * 1024);
+  assert.equal(a.buffers[0].byteLength, 10 * before.fieldCells);
+  assert.deepEqual(a.buffers, b.buffers);
+  assert.equal(a.detail.id, 0);
+  assert.equal(b.detail.id, 1);
+  assert.equal(a.meta.tick, w.tick);
+  assert.equal(a.fluid.backend, 'WebGPU');
+  assert.equal(a.counts.points, before.points);
+  assert.equal(a.counts.springs, before.springs);
+  const first = unpackView(a);
+  assert.equal(first.population.length, before.bodies);
+  assert.equal(first.regions.areas.length, before.regions.length);
+  assert.equal(first.living.get(0).brain.brainNode.neuronData.hiddenLayerSize, a.detail.neural.hiddenLayerSize);
+  assert.deepEqual(first.descent.inspect(0), a.detail.ancestry);
+
+  const oldByte = first.textures.field[0];
+  first.textures.field[0] ^= 255;
+  assert.equal(new Uint8Array(b.buffers[0])[0], oldByte);
+  const c = await w.snapshot(null);
+  assert.equal(c.detail, null);
+  assert.deepEqual(c.buffers, b.buffers);
+  await w.step();
+  const next = unpackView(await w.snapshot(0));
+  assert.equal(first.tick, 1);
+  assert.equal(next.tick, 2);
+  assert.equal(first.living.get(0).absoluteAgeTicks + 1, next.living.get(0).absoluteAgeTicks);
+});
+
+test('a simultaneous WebGPU save and inspection stay separate and resume with identical geometry', chrome, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'neurogenesis-view-'));
+  t.after(() => rm(directory, { force: true, recursive: true }));
+  const w = await openWebGPUWorld({ seed: 1321, habitat: 'basin', scale: 1 });
+  t.after(() => w.dispose());
+  for (let i = 0; i < 5; i++) await w.step();
+  const save = checkpointWriter(directory, 1, 6, w.stream);
+  const [{ file }, frame] = await Promise.all([save(w), w.snapshot(0)]);
+  const restored = await openWebGPUWorld({ resume: file });
+  t.after(() => restored.dispose());
+  const copy = await restored.snapshot(0);
+  assert.deepEqual(copy.buffers, frame.buffers);
+  assert.deepEqual(copy.counts, frame.counts);
+  assert.deepEqual(copy.detail, frame.detail);
+  assert.deepEqual(copy.meta, frame.meta);
+  assert.deepEqual(copy.areas, frame.areas);
+});

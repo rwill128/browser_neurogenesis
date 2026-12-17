@@ -23,7 +23,21 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | `--checkpoint-every N` | 1200 | Save interval in completed steps. Zero disables automatic intermediate saves. |
 | `--keep N` | 3 | Number of recent checkpoints kept from this invocation. Zero retains all. |
 | `--gzip-level N` | 6 | Parallel gzip at level 0–9. Use `browser` for the app’s serial writer. |
+| `--viewer` | Off | Print a private Observatory link on standard error for this invocation. |
+| `--paused` | Off | With `--viewer`, wait at the initial or restored tick for Play or Step. |
 | `--no-stdin` | Off | Ignore input, useful for background jobs. |
+
+## Attach the Observatory
+
+```sh
+node --max-old-space-size=12288 scripts/run-world.mjs --out ./runs --scale 8 --forever --viewer --paused
+```
+
+Open the link printed by the runner on this computer. Keep it private. Anyone with the link on the machine can inspect, intervene, pause, step and save. The server listens only on `127.0.0.1`, checks the request origin and requires the random token in the link. The link expires when the process ends. It is omitted from the progress log and saves. There is no network service without `--viewer`.
+
+The browser renders snapshots of the running world. Only an open, visible viewer requests frames, at most twice a second per tab. A large frame can take longer. The runner keeps simulating at full fidelity between snapshots and spends no time preparing frames with no requests. Panning and inspecting leave time alone. Closing the tab preserves the current clock state, so press Play before leaving a paused run unattended. Reopen the same link to return.
+
+Brushes, environment settings and clock changes take effect at completed ticks. The runner logs applied environmental interventions for replay. Save writes a checkpoint in the current run directory subject to its retention setting. To resume, launch another invocation with `--resume` and the matching solver. A viewer cannot open files, reset the world or choose an output path. Use Ctrl+C in the terminal for a final save and shutdown.
 
 ## Hardware water simulation
 

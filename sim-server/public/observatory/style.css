@@ -141,6 +141,27 @@ h1 {
   left: 50%;
   transform: translateX(-50%);
 }
+#runner {
+  padding: 5px 10px;
+  color: var(--mint);
+  background: #7ce9c811;
+  border: 1px solid #7ce9c830;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 550;
+}
+#runner.offline {
+  color: #ffc580;
+  background: #ffc5800c;
+  border-color: #ffc58030;
+}
+#habitat:disabled {
+  cursor: default;
+  background: none;
+}
+#habitat:disabled svg {
+  display: none;
+}
 #play {
   background: var(--mint);
   color: #0a2324;
@@ -855,6 +876,9 @@ dialog select,
   #advance {
     display: none;
   }
+  #runner:not([hidden]) ~ #advance {
+    display: inline-flex;
+  }
 }
 @media (max-width: 710px) {
   header {
@@ -943,6 +967,10 @@ dialog select,
   }
 }
 @media (max-width: 450px) {
+  #runner {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
   h1 {
     font-size: 14px;
   }
@@ -1049,3 +1077,9 @@ dialog select,
 @media (max-width:1100px){#archive span{display:none}}
 @media (max-width:710px){#archive {padding:2px}}
 @media (max-width:430px){.identity h1 {display:none}}
+
+@media (max-width: 359px) {
+  body.linked h1 {
+    display: none;
+  }
+}

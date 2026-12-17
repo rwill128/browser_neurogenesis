@@ -39,7 +39,7 @@ Use **Worlds → Save current world** to create a compressed `.ngz` checkpoint. 
 
 The simulation worker advances every body, even out of view. The camera can move between completed ticks. The lower corner reports actual simulation ticks per wall-clock second. A simulated second always takes 60 ticks. Speed buttons set an upper bound when computation is fast enough. The browser or operating system can suspend a background tab.
 
-For long experiments, use the [headless runner](docs/HEADLESS.md) with automatic checkpoints. The runner accepts changes to the environment at specific ticks, including changes supplied during execution. The [recording script](scripts/record-basin.mjs) captures a fresh run or continues from a save. See [large-world performance and observations](docs/LARGE-WORLDS.md) for measured results and reproduction commands.
+For long experiments, use the [headless runner](docs/HEADLESS.md) with automatic checkpoints. Add `--viewer` to open the same running world from a private local link. You can close the tab and reattach later. The runner accepts changes to the environment at specific ticks, including changes supplied during execution. The [recording script](scripts/record-basin.mjs) captures a fresh run or continues from a save. See [large-world performance and observations](docs/LARGE-WORLDS.md) for measured results and reproduction commands.
 
 ## Project map
 

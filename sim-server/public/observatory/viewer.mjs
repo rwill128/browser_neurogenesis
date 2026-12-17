@@ -1,5 +1,6 @@
 import { habitats, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
 import { openSession } from './session.mjs';
+import { openRemoteSession, watchToken } from './remote-session.mjs';
 import { makeRenderer } from './renderer.mjs';
 import { createCamera } from './camera.mjs';
 import { installIcons, icon } from './icons.mjs';
@@ -8,6 +9,7 @@ import { overview, details, tune, clock } from './panels.mjs';
 export function mountViewer(source) {
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
+  const token = watchToken(location);
   const scale = worldScales.includes(Number(params.get('size'))) ? Number(params.get('size')) : DEFAULT_SCALE;
   const size = dimensions(scale);
   const narrow = matchMedia('(max-width:930px)');
@@ -33,10 +35,11 @@ export function mountViewer(source) {
     syncing;
   function reportError(error) {
     console.error(error);
-    notify('Simulation stopped. ' + error.message, 0);
+    if (token) notify('Runner request failed. ' + error.message, 5000);
+    else notify('Simulation stopped. ' + error.message, 0);
   }
   function syncClock() {
-    if (!session || !world) return;
+    if (token || !session || !world) return;
     const playing = !paused && !document.querySelector('dialog[open]');
     const request = playing ? speed : 0;
     if (lastRequest === request) return syncing;
@@ -165,9 +168,8 @@ export function mountViewer(source) {
     }
   });
 
-  function pause(value) {
+  function showClock(value) {
     paused = value;
-    syncClock();
     dirty = true;
     const label = paused ? 'Play' : 'Pause';
     $('play').setAttribute('aria-label', label);
@@ -175,8 +177,47 @@ export function mountViewer(source) {
     $('play').innerHTML = icon(paused ? 'play' : 'pause');
     document.body.classList.toggle('paused', paused);
   }
-  $('play').onclick = () => pause(!paused);
+  function pause(value) {
+    showClock(value);
+    syncClock();
+  }
+  let connected = false,
+    clockBusy = false;
+  function linkStatus(online) {
+    $('play').disabled = $('advance').disabled = !online || clockBusy;
+    $('archive').disabled = !online;
+    if (connected === online) return;
+    connected = online;
+    $('runner').textContent = online ? 'Linked' : 'Offline';
+    $('runner').classList.toggle('offline', !online);
+    if (!online) notify('Connection lost. Showing the last snapshot while reconnecting.', 0);
+    else if (world) $('status').hidden = true;
+    dirty = true;
+  }
+  function runnerClock(value, pending = false) {
+    const state = pending ? 'pending' : value ? 'paused' : 'running';
+    if (value === paused && $('engine').dataset.state === state) return;
+    meterStart = performance.now();
+    meterTick = world.tick;
+    rate = undefined;
+    $('engine').dataset.state = state;
+    showClock(value);
+  }
+  async function runnerAction(action) {
+    clockBusy = true;
+    linkStatus(connected);
+    try {
+      await action();
+    } catch (e) {
+      reportError(e);
+    } finally {
+      clockBusy = false;
+      linkStatus(connected);
+    }
+  }
+  $('play').onclick = () => (token ? runnerAction(() => session.clock(paused)) : pause(!paused));
   $('advance').onclick = () => {
+    if (token) return runnerAction(() => session.step());
     pause(true);
     if (world && viable()) session.step();
   };
@@ -259,7 +300,7 @@ export function mountViewer(source) {
     })
     .join('');
   function newDialog(randomize) {
-    if (!world) return;
+    if (token || !world) return;
     $('seed').value = world.seed;
     $('worldSize').value = world.scale;
     $('preset').value = world.habitat;
@@ -333,7 +374,7 @@ export function mountViewer(source) {
       return;
     if (e.key === ' ') {
       e.preventDefault();
-      pause(!paused);
+      if (!e.repeat) $('play').click();
     }
     if (e.key === '.') $('advance').click();
     if (e.key === '0') camera.reset(true);
@@ -351,7 +392,7 @@ export function mountViewer(source) {
   }
   function frame(timestamp) {
     if (!viable()) {
-      if (!paused) pause(true);
+      if (!token && !paused) pause(true);
       $('extinct').hidden = false;
     }
     showSelection();
@@ -382,13 +423,15 @@ export function mountViewer(source) {
       $('engine').textContent =
         world.fluid.backend +
         ' · ' +
-        (paused
-          ? $('engine').dataset.state === 'pending'
-            ? 'Pausing…'
-            : 'Paused'
-          : rate !== undefined
-            ? rate.toFixed(1) + ' ticks/s'
-            : 'Running');
+        (token && !connected
+          ? 'Disconnected'
+          : paused
+            ? $('engine').dataset.state === 'pending'
+              ? 'Pausing…'
+              : 'Paused'
+            : rate !== undefined
+              ? rate.toFixed(1) + ' ticks/s'
+              : 'Running');
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
@@ -428,7 +471,7 @@ export function mountViewer(source) {
     await syncClock();
     fileSummary();
     $('writeWorld').disabled = false;
-    $('openWorld').disabled = false;
+    $('openWorld').disabled = !!token;
   };
   async function fileJob(label, action) {
     const d = $('files'),
@@ -440,6 +483,7 @@ export function mountViewer(source) {
     for (const b of controls) b.disabled = true;
     status.textContent = label + '…';
     meter.value = 0;
+    if (token) meter.removeAttribute('value');
     meter.hidden = false;
     try {
       await action((v) => {
@@ -451,11 +495,17 @@ export function mountViewer(source) {
     } finally {
       delete d.dataset.busy;
       for (const b of controls) b.disabled = false;
+      if (token) $('openWorld').disabled = true;
       meter.hidden = true;
     }
   }
   $('writeWorld').onclick = () =>
     fileJob('Saving', async (progress) => {
+      if (token) {
+        const { tick, file } = await session.save();
+        $('fileStatus').textContent = 'Saved tick ' + tick.toLocaleString() + ' as ' + file;
+        return;
+      }
       const name = 'neurogenesis-' + world.seed + '-tick-' + world.tick + '.ngz';
       if (window.showSaveFilePicker) {
         const handle = await window.showSaveFilePicker({
@@ -476,6 +526,7 @@ export function mountViewer(source) {
     });
   $('openWorld').onclick = () => $('loadFile').click();
   $('loadFile').onchange = () => {
+    if (token) return;
     const file = $('loadFile').files[0];
     $('loadFile').value = '';
     if (!file) return;
@@ -496,46 +547,87 @@ export function mountViewer(source) {
     });
   };
 
+  function receiveFrame(next, reset) {
+    world = next;
+    pendingPanel = true;
+    if (reset || paused) dirty = true;
+    if (reset) frame.drawn = undefined;
+    if (token && !reset) {
+      // Another viewer can change the environment. Keep the active slider
+      // under the user's pointer and update the other values in place.
+      for (const input of $('settings').querySelectorAll('input[data-setting]')) {
+        const key = input.dataset.setting;
+        if (input.matches(':active') || +input.value === world.controls[key]) continue;
+        input.value = world.controls[key];
+        $(key + 'Value').textContent = input.value + '%';
+      }
+    }
+  }
+  function prepareLink() {
+    document.body.classList.add('linked');
+    for (const id of ['speed', 'restart', 'reseed', 'openWorld', 'research']) if ($(id)) $(id).hidden = true;
+    $('habitat').disabled = true;
+    $('runner').hidden = false;
+    $('runner').title = 'Linked to a local runner. Closing this tab leaves its clock unchanged.';
+    $('archive').querySelector('span').textContent = 'Save';
+    $('archive').title = 'Save a checkpoint in the local run folder';
+    $('archive').setAttribute('aria-label', $('archive').title);
+    $('writeWorld').textContent = 'Save in run folder';
+    $('fileHelp').textContent =
+      'The local runner writes a checkpoint to its run folder. Opening this window leaves the simulation clock unchanged.';
+    $('habitatName').textContent = 'Local runner';
+    $('habitat').title = '';
+    linkStatus(false);
+  }
+
   async function boot() {
     const seed = params.has('seed') ? Number(params.get('seed')) >>> 0 : 1321;
     const habitat = Object.hasOwn(habitats, params.get('habitat')) ? params.get('habitat') : 'basin';
     $('seedLabel').textContent = 'Seed ' + seed;
     $('habitatName').textContent = habitats[habitat].name;
+    if (token) prepareLink();
     renderer = makeRenderer($('water'));
     notify(
-      'Growing ' +
-        size.founders.toLocaleString() +
-        ' organisms in ' +
-        size.width.toLocaleString() +
-        ' × ' +
-        size.height.toLocaleString() +
-        ' water…',
+      token
+        ? 'Connecting to the local runner…'
+        : 'Growing ' +
+            size.founders.toLocaleString() +
+            ' organisms in ' +
+            size.width.toLocaleString() +
+            ' × ' +
+            size.height.toLocaleString() +
+            ' water…',
       0,
     );
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    session = openSession(
-      source,
-      (next, reset) => {
-        world = next;
-        pendingPanel = true;
-        if (reset || paused) dirty = true;
-        if (reset) frame.drawn = undefined;
-      },
-      reportError,
-    );
-    await session.start({ seed, habitat, scale, gpu: params.get('flow') !== 'cpu' });
+    session = token
+      ? openRemoteSession(token, receiveFrame, runnerClock, linkStatus, reportError)
+      : openSession(source, receiveFrame, reportError);
     const visibility = () => session.display(!document.hidden);
     document.addEventListener('visibilitychange', visibility);
+    if (token) {
+      await session.start();
+      camera.setWorld(world);
+      $('seedLabel').textContent = 'Seed ' + world.seed;
+      $('habitatName').textContent = habitats[world.habitat].name;
+      $('habitat').title = world.width + ' × ' + world.height + ' · Local runner';
+    } else {
+      await session.start({ seed, habitat, scale, gpu: params.get('flow') !== 'cpu' });
+      $('habitat').title = size.width + ' × ' + size.height + ' · Change habitat or world size';
+      pause(params.get('paused') === '1');
+    }
     visibility();
     tune(world);
-    $('habitat').title = size.width + ' × ' + size.height + ' · Change habitat or world size';
-    pause(params.get('paused') === '1');
     $('status').hidden = true;
     meterStart = performance.now();
     requestAnimationFrame(frame);
   }
   boot().catch((e) => {
     console.error(e);
-    notify('Could not start the simulator. ' + e.message, 0);
+    if (token) {
+      $('runner').textContent = 'Offline';
+      $('runner').classList.add('offline');
+      notify('Could not connect to the local runner. ' + e.message, 0);
+    } else notify('Could not start the simulator. ' + e.message, 0);
   });
 }

@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { setImmediate } from 'node:timers/promises';
+import { setImmediate, setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { constants, crc32, deflateRaw } from 'node:zlib';
@@ -18,13 +18,14 @@ import { checkpointFrames, loadStream, saveStream } from '../sim-server/public/o
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
          [--scale 8|12|16] [--seed 1321] [--habitat basin|twilight|rapids]
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
-         [--keep 3] [--gzip-level 6] [--no-stdin] [--webgpu]
+         [--keep 3] [--gzip-level 6] [--no-stdin] [--webgpu] [--viewer] [--paused]
 
 Each invocation creates a new run directory. Ticks are additional steps after
 loading. Set the checkpoint interval to 0 for final saves only, or keep to 0
 to retain every save. SIGINT and SIGTERM save at a completed tick.
 Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
 Use --webgpu for hardware fluid simulation in headless Chrome (including resume).
+Use --viewer to attach the Observatory on localhost. Add --paused to wait at the first tick.
 Stdin accepts one JSON command per line, such as {"op":"set","light":50}.
 See docs/HEADLESS.md for interventions and interpretation of measurements.`;
 
@@ -39,9 +40,10 @@ export function parseOptions(args) {
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
     forever: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-stdin': { type: 'boolean' },
-    webgpu: { type: 'boolean' },
+    webgpu: { type: 'boolean' }, viewer: { type: 'boolean' }, paused: { type: 'boolean' },
   } });
   if (v.help) return { help: true };
+  if (v.paused && !v.viewer) throw new Error('--paused requires --viewer.');
   if (!v.out) throw new Error('Supply --out DIR for the progress log and checkpoints.');
   if (Boolean(v.forever) === (v.ticks !== undefined)) throw new Error('Choose --ticks N or --forever.');
   if (v.resume !== undefined && (!v.resume || ['seed', 'scale', 'habitat'].some(k => v[k] !== undefined))) {
@@ -63,6 +65,7 @@ export function parseOptions(args) {
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
     reportEvery: integer('report-every', 120, 1), checkpointEvery: integer('checkpoint-every', 1200),
     keep: integer('keep', 3), gzipLevel: parseGzipLevel(v['gzip-level']), webgpu: Boolean(v.webgpu),
+    viewer: Boolean(v.viewer), paused: Boolean(v.paused),
   };
 }
 
@@ -226,13 +229,30 @@ export async function runWorld(w, options, inbox, emit) {
     });
   }
   async function save() {
-    if (!dirty) return;
+    if (!dirty) return checkpoint;
     await log('saving');
     const result = await write(w);
     checkpoint = result.file;
     dirty = false;
     await log('checkpoint', result);
+    return checkpoint;
   }
+  async function advance() {
+    const begin = performance.now();
+    await driver.step();
+    dirty = true;
+    times[(w.tick - initial - 1) % 120] = performance.now() - begin;
+    if ((w.tick - initial) % options.reportEvery === 0) await report('progress');
+  }
+  const actions = {
+    advance, save,
+    async apply(request) {
+      const c = command(JSON.stringify(request), w);
+      await log('command', { command: c, source: 'viewer' });
+      await driver.intervene(c);
+      dirty = true;
+    },
+  };
   await report('ready', { directory: options.directory, resume: options.resume, seed: w.seed,
     habitat: w.habitat, scale: w.scale, width: w.width, height: w.height, backend: driver.backend, adapter: driver.adapter });
   while (true) {
@@ -253,6 +273,7 @@ export async function runWorld(w, options, inbox, emit) {
       else if (c.op === 'save') await save();
       else {
         await driver.intervene(c);
+        inbox.viewer?.changed();
         dirty = true;
       }
     }
@@ -262,11 +283,17 @@ export async function runWorld(w, options, inbox, emit) {
       continue; // Check for commands received while the stream was being written.
     }
     if (inbox.lines.length) continue;
-    const begin = performance.now();
-    await driver.step();
-    dirty = true;
-    times[(w.tick - initial - 1) % 120] = performance.now() - begin;
-    if ((w.tick - initial) % options.reportEvery === 0) await report('progress');
+    if (inbox.viewer) {
+      const tick = w.tick;
+      await inbox.viewer.service(w, actions);
+      // A manual step must return through the same schedule and save checks.
+      if (w.tick !== tick || inbox.lines.length || inbox.stop) continue;
+      if (inbox.viewer.paused) {
+        await delay(30);
+        continue;
+      }
+    }
+    await advance();
   }
   await save();
   await report('stopped', { reason: inbox.stop || 'ticks', checkpoint, unapplied: pending.length + inbox.lines.length });
@@ -293,6 +320,12 @@ async function main() {
     options.directory = await mkdtemp(join(options.out, 'run-'));
     log = await open(join(options.directory, 'progress.jsonl'), 'wx', 0o600);
     process.stdout.on('error', e => { if (e.code !== 'EPIPE') throw e; });
+    if (options.viewer) {
+      const { startViewer } = await import('./view-host.mjs');
+      inbox.viewer = await startViewer({ paused: options.paused });
+      // The capability URL stays out of progress.jsonl and all world files.
+      console.error('Open Observatory at ' + inbox.viewer.url);
+    }
     await runWorld(w, options, inbox, async record => {
       const line = JSON.stringify(record) + '\n';
       writeFileSync(log.fd, line);
@@ -304,6 +337,7 @@ async function main() {
     });
   } finally {
     if (input) input.close();
+    await inbox.viewer?.close();
     await w?.dispose();
     await log?.close();
   }

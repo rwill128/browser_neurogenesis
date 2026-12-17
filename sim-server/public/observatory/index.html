@@ -25,6 +25,7 @@
         <button id="play" class="icon" title="Pause (space)" aria-label="Pause">
           <i data-icon="pause"></i>
         </button>
+        <span id="runner" role="status" hidden>Linking…</span>
         <div id="speed" class="segments" aria-label="Simulation speed">
           <button aria-pressed="true">1×</button><button>2×</button><button>4×</button>
         </div>
@@ -212,7 +213,7 @@
       <button id="writeWorld" class="primary">Save current world</button>
       <button id="openWorld" class="secondary">Load a world…</button>
       <input id="loadFile" type="file" accept=".ngz,application/gzip" hidden />
-      <p>Resume with the same organisms, memories, water and dormant seeds. A checkpoint can be several hundred megabytes. Loading a file replaces this world and starts paused.</p>
+      <p id="fileHelp">Resume with the same organisms, memories, water and dormant seeds. A checkpoint can be several hundred megabytes. Loading a file replaces this world and starts paused.</p>
       <progress id="fileProgress" max="1" hidden></progress>
       <div role="status" id="fileStatus"></div>
     </dialog>

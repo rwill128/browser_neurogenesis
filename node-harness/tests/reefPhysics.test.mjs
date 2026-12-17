@@ -112,3 +112,45 @@ test('current advects a loose rock and edible particles bounce off the moving su
   assert.ok(food.pos.x <= r.x - 11 + 1e-8 && food.vel.x < 0);
   assert.equal(food.life, 1);
 });
+
+test('short sweeps near tile edges agree with the ordered rock query for moving and stationary reefs', () => {
+  const fast = fixture(2), reference = fixture(2);
+  const random = mulberry32(32463);
+  const populate = (f, forceQuery) => {
+    for (const [i, rock] of f.rocks.entries()) {
+      if (!rock.fixed) {
+        rock.vx = (i % 2 ? 1 : -1) * 260;
+        rock.vy = (i % 3 ? 1 : -1) * 215;
+      }
+    }
+    for (const {x,y,x0,y0,r} of probes) {
+      const p = new MassPoint(x, y, 1, r);
+      p.prevPos.x = x0;
+      p.prevPos.y = y0;
+      // A stale clasp forces the complete scan. Its ID cannot match a rock.
+      if (forceQuery) p.reefContact = {gripped:true,id:-1};
+      f.state.softBodyPopulation.push({massPoints:[p]});
+    }
+  };
+  const probes = [];
+  for (let i=0;i<3000;i++) {
+    const rock=fast.rocks[i%fast.rocks.length], r=0.1+random()*8;
+    const angle = random()*2*Math.PI, dist=rock.radius+r+random()*18-9;
+    let x=rock.x+Math.cos(angle)*dist, y=rock.y+Math.sin(angle)*dist;
+    if (i%4===0) x=Math.round(x/16)*16;
+    if (i%6===0) y=Math.round(y/16)*16;
+    const travel = i%10===0 ? 8-r : random()*(8-r);
+    probes.push({x,y,x0:x+(i%2?1:-1)*travel,y0:y+(i%3?1:-1)*travel,r});
+  }
+  populate(fast, false);
+  populate(reference, true);
+  fast.step(dt);
+  reference.step(dt);
+  assert.deepEqual(fast.rocks,reference.rocks);
+  assert.ok(fast.state.softBodyPopulation.some(b=>b.reefContacts>0));
+  for(let i=0;i<probes.length;i++){
+    const a=fast.state.softBodyPopulation[i].massPoints[0];
+    const b=reference.state.softBodyPopulation[i].massPoints[0];
+    assert.deepEqual([a.reefContact, a.pos, a.prevPos], [b.reefContact, b.pos, b.prevPos]);
+  }
+});

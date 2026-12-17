@@ -43,6 +43,44 @@ function makeIndex(width, height) {
   return { add, rebuild, query };
 }
 
+// Mark every tile touched by the swept bounds of a rock with an extra
+// eight units on each side. A short point or food trajectory whose radius
+// and travel fit that margin can reject empty water with one array read.
+// Long sweeps and active clasps always use the complete ordered query.
+function makeContactMask(width, height, query) {
+  const stride = 16,
+    pad = 8;
+  const cols = Math.ceil(width / stride),
+    rows = Math.ceil(height / stride);
+  const cells = new Uint8Array(cols * rows);
+  const empty = [];
+  function rebuild(rocks) {
+    cells.fill(0);
+    for (const r of rocks) {
+      const m = r.radius + pad;
+      const left = Math.max(0, Math.floor((Math.min(r.prevX, r.x) - m) / stride));
+      const right = Math.min(cols, Math.floor((Math.max(r.prevX, r.x) + m) / stride) + 1);
+      const top = Math.max(0, Math.floor((Math.min(r.prevY, r.y) - m) / stride));
+      const bottom = Math.min(rows, Math.floor((Math.max(r.prevY, r.y) + m) / stride) + 1);
+      for (let j = top; j < bottom; j++) cells.fill(1, j * cols + left, j * cols + right);
+    }
+  }
+  function nearby(x0, y0, x, y, radius, held) {
+    if (
+      !held &&
+      Math.max(Math.abs(x - x0), Math.abs(y - y0)) + radius < pad &&
+      x >= 0 &&
+      y >= 0 &&
+      x < width &&
+      y < height &&
+      cells[Math.floor(y / stride) * cols + Math.floor(x / stride)] === 0
+    )
+      return empty;
+    return query(x0, y0, x, y, radius);
+  }
+  return { rebuild, nearby };
+}
+
 // Sweep in the rock's moving frame. Project onto the first impact plane
 // so a fast pass through a circle cannot exit on its far side.
 function collision(r, x0, y0, x, y, radius) {
@@ -127,7 +165,7 @@ function resolveBody(body, nearby, dt) {
   for (const p of points) {
     const prior = p.reefContact;
     prepare(p);
-    for (const r of nearby(p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) {
+    for (const r of nearby(p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius, prior?.gripped)) {
       const hold = prior?.gripped && prior.id === r.id && p.canBeGrabber && p.isGrabbing;
       const hit = hold ? prior : collision(r, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius);
       if (!hit) continue;
@@ -251,6 +289,7 @@ export function createReefs({ state, config, rng, snapshot }) {
   const { WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
   const rocks = snapshot ?? [];
   const index = makeIndex(width, height);
+  const mask = makeContactMask(width, height, index.query);
   const scale = Math.min(1, Math.min(width, height) / 440);
   const count = snapshot ? 0 : Math.max(10, Math.round((width * height) / 26400));
   for (const body of state.softBodyPopulation)
@@ -301,8 +340,9 @@ export function createReefs({ state, config, rng, snapshot }) {
       r.y = y;
     }
     index.rebuild(rocks);
-    for (const b of state.softBodyPopulation) resolveBody(b, index.query, dt);
-    for (const p of state.particles) resolveFood(p, index.query, dt);
+    mask.rebuild(rocks);
+    for (const b of state.softBodyPopulation) resolveBody(b, mask.nearby, dt);
+    for (const p of state.particles) resolveFood(p, mask.nearby, dt);
   }
   return { rocks, step, visible };
 }

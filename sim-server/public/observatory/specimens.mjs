@@ -228,6 +228,18 @@ function encode(root, kind) {
   return bytes.slice(0, cursor);
 }
 
+const emptyField = { value: undefined, writable: true, enumerable: true, configurable: true };
+function allocateRecord(proto, fields) {
+  const value = Object.create(proto);
+  // Dynamic assignment of large records can put hot bodies, mass points and
+  // controllers into dictionary storage indefinitely after a restore. Define
+  // all validated own fields as ordinary data properties before linking any
+  // references. Keep the same prototype, insertion order and descriptors.
+  if (fields.length >= 16 && proto !== null)
+    for (const field of fields) Object.defineProperty(value, field, emptyField);
+  return value;
+}
+
 function decode(bytes, state, kind) {
   check(bytes instanceof Uint8Array && bytes.length <= MAX_BYTES);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -354,7 +366,7 @@ function decode(bytes, state, kind) {
     }
     const { proto, fields, flags } = schema;
     count(fields.length);
-    const v = Object.create(proto);
+    const v = allocateRecord(proto, fields);
     refs.push(v);
     for (const field of fields) {
       if (external(proto, field)) {

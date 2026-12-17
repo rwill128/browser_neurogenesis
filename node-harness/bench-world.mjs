@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { createReadStream } from 'node:fs';
+import { Readable } from 'node:stream';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -12,6 +14,8 @@ const { values, positionals } = parseArgs({
     scale: { type: 'string', default: '8' },
     seed: { type: 'string', default: '1321' },
     ticks: { type: 'string', default: '42' },
+    resume: { type: 'string' },
+    warmup: { type: 'string', default: '0' },
     'check-every': { type: 'string', default: '0' },
   },
 });
@@ -19,7 +23,8 @@ const [root = '.'] = positionals;
 const scale = Number(values.scale),
   seed = Number(values.seed),
   ticks = Number(values.ticks);
-const interval = Number(values['check-every']);
+const interval = Number(values['check-every']),
+  warmup = Number(values.warmup);
 if (
   positionals.length > 1 ||
   ![8, 12, 16].includes(scale) ||
@@ -27,11 +32,23 @@ if (
   !Number.isSafeInteger(ticks) ||
   ticks < 1 ||
   !Number.isSafeInteger(interval) ||
-  interval < 0
+  interval < 0 ||
+  !Number.isSafeInteger(warmup) ||
+  warmup < 0
 )
-  throw new Error('Use [--scale 8|12|16] [--seed N] [--ticks N] [--check-every N] [source directory]');
+  throw new Error(
+    'Use [--scale 8|12|16] [--seed N] [--resume FILE.ngz] [--warmup N] [--ticks N] [--check-every N] [source directory]',
+  );
 const { createBasin } = await import(pathToFileURL(resolve(root, 'sim-server/public/observatory/world.mjs')));
-const w = await createBasin({ scale, seed, gpu: false });
+const init = performance.now();
+async function restore(file) {
+  const { loadStream } = await import(
+    pathToFileURL(resolve(root, 'sim-server/public/observatory/checkpoints.mjs'))
+  );
+  return loadStream(Readable.toWeb(createReadStream(file)));
+}
+const w = values.resume ? await restore(values.resume) : await createBasin({ scale, seed, gpu: false });
+const setupMs = performance.now() - init;
 const ms = [];
 const round = (x) => Math.round(x * 100) / 100;
 function report() {
@@ -79,8 +96,11 @@ function report() {
     JSON.stringify({
       root,
       node: process.version,
-      scale,
-      seed,
+      scale: w.scale,
+      seed: w.seed,
+      setupMs: round(setupMs),
+      warmup,
+      measured: ms.length,
       tick: w.tick,
       bodies: w.population.length,
       points,
@@ -92,7 +112,7 @@ function report() {
       motes: w.dispersal.motes.length,
       fieldCells: w.fluid.size ** 2,
       elapsedMs: round(duration),
-      ticksPerSecond: round((w.tick * 1000) / duration),
+      ticksPerSecond: round((ms.length * 1000) / duration),
       p50ms: q(0.5),
       p95ms: q(0.95),
       sampledStateSHA256: hash.digest('hex'),
@@ -100,6 +120,7 @@ function report() {
   );
 }
 try {
+  for (let i = 0; i < warmup; i++) w.step();
   for (let i = 1; i <= ticks; i++) {
     const start = performance.now();
     w.step();

@@ -107,7 +107,8 @@ async function* records(w, onProgress) {
   onProgress(1);
 }
 
-export function saveStream(world, onProgress = () => {}) {
+// Both gzip writers consume this same length-prefixed byte stream.
+export function checkpointFrames(world, onProgress = () => {}) {
   const frames = records(world, onProgress);
   return new ReadableStream({
     async pull(controller) {
@@ -121,7 +122,11 @@ export function saveStream(world, onProgress = () => {}) {
     cancel() {
       return frames.return();
     },
-  }).pipeThrough(new CompressionStream('gzip'));
+  });
+}
+
+export function saveStream(world, onProgress) {
+  return checkpointFrames(world, onProgress).pipeThrough(new CompressionStream('gzip'));
 }
 
 function readerFor(stream) {

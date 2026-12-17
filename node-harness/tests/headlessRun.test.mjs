@@ -5,12 +5,14 @@ import { createReadStream } from 'node:fs';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { buffer } from 'node:stream/consumers';
+import { createGunzip, gunzipSync } from 'node:zlib';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
-import { checkpointWriter, parseOptions, readWorld, runWorld } from '../../scripts/run-world.mjs';
+import { checkpointWriter, parallelGzip, parseOptions, readWorld, runWorld } from '../../scripts/run-world.mjs';
 
 async function digest(file) {
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  for await (const chunk of createReadStream(file).pipe(createGunzip())) hash.update(chunk);
   return hash.digest('hex');
 }
 
@@ -27,14 +29,41 @@ async function fixture(t) {
 test('headless options require an explicit output and duration, and enforce app scales', () => {
   const args = ['--out', 'my-worlds', '--ticks', '3'];
   assert.equal(parseOptions(args).scale, 8);
+  assert.equal(parseOptions(args).gzipLevel, 6);
+  for (const level of [0, 1, 6, 9, 'browser']) {
+    assert.equal(parseOptions([...args, '--gzip-level', String(level)]).gzipLevel, level);
+  }
   for (const scale of [8, 12, 16]) assert.equal(parseOptions([...args, '--scale', String(scale)]).scale, scale);
   assert.equal(parseOptions(['--out', '.', '--forever']).ticks, Infinity);
   for (const bad of [['--forever'], ['--scale', '1'], ['--scale', '9'], ['--report-every', '0'],
+    ['--gzip-level', '10'], ['--gzip-level', '-1'], ['--gzip-level', '1.5'], ['--gzip-level', ''],
     ['--keep', '-1'], ['--resume', 'save.ngz', '--seed', '0'], ['--habitat', 'constructor']]) {
     assert.throws(() => parseOptions([...args, ...bad]));
   }
   assert.throws(() => parseOptions(['--out', '.']));
   assert.throws(() => parseOptions(['--ticks', '1']));
+});
+
+test('parallel gzip preserves empty, aligned, fragmented and incompressible data in order', async () => {
+  const size = 1024 * 1024;
+  const bytes = Buffer.alloc(6 * size + 17);
+  // Alternate costly random chunks with easy zeroes so jobs finish out of order.
+  let state = 1321;
+  for (let i = 0; i < bytes.length; i++) {
+    if ((i & size) === 0) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      bytes[i] = state >>> 24;
+    }
+  }
+  assert.equal(gunzipSync(await buffer(parallelGzip([], 6))).length, 0);
+  const aligned = bytes.subarray(0, size);
+  assert.ok(gunzipSync(await buffer(parallelGzip([aligned], 6))).equals(aligned));
+  for (const level of [0, 1, 6, 9]) {
+    const frames = [bytes.subarray(0, size - 1), bytes.subarray(size - 1, size + 3), bytes.subarray(size + 3)];
+    const archive = await buffer(parallelGzip(frames, level));
+    assert.ok(gunzipSync(archive).equals(bytes));
+    assert.throws(() => gunzipSync(archive.subarray(0, -1)));
+  }
 });
 
 test('scheduled commands and periodic saves preserve the complete resumed world byte for byte', async t => {
@@ -53,6 +82,7 @@ test('scheduled commands and periodic saves preserve the complete resumed world 
   const final = await runWorld(w, options, inbox, e => events.push(structuredClone(e)));
   const first = events.find(e => e.event === 'checkpoint');
   assert.equal(first.tick, 9);
+  assert.equal(first.gzipLevel, 6);
   assert.equal(events.at(-1).tick, 18);
   assert.deepEqual(events.filter(e => e.event === 'command').map(e => e.tick), [0, 2, 3, 3]);
   assert.equal(events.filter(e => e.event === 'rejected').length, 3);
@@ -67,10 +97,13 @@ test('scheduled commands and periodic saves preserve the complete resumed world 
   assert.equal(resumed.controls.current, 0);
   assert.equal(resumed.paintVersion, 3);
   const nextDir = await mkdtemp(join(directory, 'restart-'));
-  const restored = await runWorld(resumed, { ...options, directory: nextDir, ticks: 9, reportEvery: 1 },
+  const restored = await runWorld(resumed, { ...options, directory: nextDir, ticks: 9, reportEvery: 1, gzipLevel: 'browser' },
     { lines: [] }, () => {});
   assert.equal(resumed.tick, 18);
   assert.equal(await digest(restored), await digest(final));
+  const browserCopy = await readWorld(restored);
+  assert.equal(browserCopy.tick, 18);
+  browserCopy.dispose();
 });
 
 test('an indefinite run applies stop at a tick boundary, including a request during a save', async t => {
@@ -86,6 +119,17 @@ test('an indefinite run applies stop at a tick boundary, including a request dur
   const copy = await readWorld(final);
   t.after(() => copy.dispose());
   assert.equal(copy.tick, 2);
+});
+
+test('corrupt and truncated gzip saves fail with a diagnostic', async t => {
+  const { w, directory } = await fixture(t);
+  const { file } = await checkpointWriter(directory, 1)(w);
+  const bytes = await readFile(file);
+  const broken = join(directory, 'broken.ngz');
+  for (const data of [Buffer.from('not gzip'), bytes.subarray(0, -8)]) {
+    await writeFile(broken, data);
+    await assert.rejects(readWorld(broken), e => Boolean(e.message?.trim()));
+  }
 });
 
 test('failed streams and collisions leave no partial or replaced file, rotation excludes unrelated saves', async t => {

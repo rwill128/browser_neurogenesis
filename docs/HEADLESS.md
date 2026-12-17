@@ -21,6 +21,7 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | `--report-every N` | 120 | Progress interval in completed steps since launch or resume |
 | `--checkpoint-every N` | 1200 | Save interval in completed steps. Zero disables automatic intermediate saves. |
 | `--keep N` | 3 | Number of recent checkpoints kept from this invocation. Zero retains all. |
+| `--gzip-level N` | 6 | Parallel gzip at level 0–9. Use `browser` for the app’s serial writer. |
 | `--no-stdin` | Off | Ignore input, useful for background jobs. |
 
 ## Stopping and recovery
@@ -28,6 +29,19 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 Press Ctrl+C or send SIGTERM. Wait for the `stopped` record with the final checkpoint path. The runner finishes the current tick or stream before exiting. Saving pauses the world, flushes a temporary file, and publishes the completed `.ngz` without replacing an existing name. Only then can an older save rotate out. The runner never scans previous runs for files to delete. A forced kill, disk error or memory exhaustion can interrupt a save. Reopen the latest complete `.ngz` and ignore any hidden `.partial` file.
 
 Allow room for the retained files and an additional save. A four-tick 8× test with seed 1321 produced a 155 MB checkpoint. Later populations and trained networks can be larger. Watch `rssBytes` and available disk space. On a machine with sufficient RAM the Node option `--max-old-space-size=12288` before the script name raises the heap limit to 12 GiB. It does not limit total process memory.
+
+## Checkpoint compression
+
+The runner compresses up to four 1 MiB blocks at once while the simulation is paused. The output is a single standard gzip member. Earlier readers of the same `.ngz` format can open it without any changes. Compression changes the file bytes but preserves the exact decoded frames, including all neural weights. Level 0 stores the data with no compression and can use substantially more space. Use `--gzip-level browser` to reduce CPU and memory pressure during saves.
+
+In one Node 24 test of a tick-1,200, 8× world with 7,084 bodies, parallel level 6 saved in 6.12 seconds versus 13.27 seconds for the browser writer. The files were 423.97 MB and 423.72 MB respectively. Total CPU time was 30.65 versus 15.02 seconds across threads, and peak process memory was 2.65 versus 2.13 GB. Results depend on hardware, system load and the population.
+
+Compare both writers on a CPU checkpoint with the commands below. Each loads the world, re-saves to a temporary directory, verifies frame identity with SHA-256 and removes the temporary save. Neither run advances the simulation. Add `--frames` to time the body encoder separately.
+
+```sh
+node --max-old-space-size=8192 --expose-gc scripts/bench-checkpoint.mjs FILE.ngz
+node --max-old-space-size=8192 --expose-gc scripts/bench-checkpoint.mjs FILE.ngz --gzip-level browser
+```
 
 ## Interventions
 

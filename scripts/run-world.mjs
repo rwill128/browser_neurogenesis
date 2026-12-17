@@ -10,23 +10,31 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setImmediate } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
+import { constants, crc32, deflateRaw } from 'node:zlib';
 import { createBasin, DEFAULT_SCALE, DT, habitats, worldScales } from '../sim-server/public/observatory/world.mjs';
-import { loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
+import { checkpointFrames, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
          [--scale 8|12|16] [--seed 1321] [--habitat basin|twilight|rapids]
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
-         [--keep 3] [--no-stdin]
+         [--keep 3] [--gzip-level 6] [--no-stdin]
 
 Each invocation creates a new run directory. Ticks are additional steps after
 loading. Set the checkpoint interval to 0 for final saves only, or keep to 0
 to retain every save. SIGINT and SIGTERM save at a completed tick.
+Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
 Stdin accepts one JSON command per line, such as {"op":"set","light":50}.
 See docs/HEADLESS.md for interventions and interpretation of measurements.`;
 
+export function parseGzipLevel(value = '6') {
+  if (value === 'browser') return value;
+  if (!/^[0-9]$/.test(value)) throw new Error('--gzip-level must be 0 through 9 or browser.');
+  return Number(value);
+}
+
 export function parseOptions(args) {
-  const strings = ['out', 'ticks', 'scale', 'seed', 'habitat', 'resume', 'report-every', 'checkpoint-every', 'keep'];
+  const strings = ['out', 'ticks', 'scale', 'seed', 'habitat', 'resume', 'report-every', 'checkpoint-every', 'keep', 'gzip-level'];
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
     forever: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-stdin': { type: 'boolean' },
@@ -52,19 +60,68 @@ export function parseOptions(args) {
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
     reportEvery: integer('report-every', 120, 1), checkpointEvery: integer('checkpoint-every', 1200),
-    keep: integer('keep', 3),
+    keep: integer('keep', 3), gzipLevel: parseGzipLevel(v['gzip-level']),
   };
 }
 
-export async function readWorld(path) {
+export async function readWorld(path, onProgress) {
   // Limit the bridge in chunks, not 65,536 queued stream chunks.
   const stream = Readable.toWeb(createReadStream(path), { strategy: { highWaterMark: 2 } });
-  return loadStream(stream);
+  try {
+    return await loadStream(stream, onProgress);
+  } catch (error) {
+    // Node's DecompressionStream can wrap zlib errors in a blank TypeError.
+    if (error.message) throw error;
+    const reason = error.cause?.message || error.code || 'Invalid checkpoint';
+    throw new Error(`Cannot read ${path} (${reason}).`, { cause: error });
+  }
+}
+
+// Pack arbitrary frame fragments into bounded blocks. A large fluid plane
+// can span many blocks, and a short length prefix can straddle two of them.
+async function* blocks(frames) {
+  const size = 1024 * 1024;
+  let block = Buffer.allocUnsafe(size), used = 0;
+  for await (const bytes of frames) {
+    let offset = 0;
+    while (offset < bytes.length) {
+      const count = Math.min(size - used, bytes.length - offset);
+      block.set(bytes.subarray(offset, offset + count), used);
+      offset += count;
+      used += count;
+      if (used === size) {
+        yield block;
+        block = Buffer.allocUnsafe(size);
+        used = 0;
+      }
+    }
+  }
+  if (used) yield block.subarray(0, used);
+}
+
+const compress = promisify(deflateRaw);
+
+// One RFC 1952 member. Z_SYNC_FLUSH ends each independent raw DEFLATE
+// block on a byte boundary without asserting BFINAL. Readable.map runs a
+// bounded number of zlib jobs and emits their results in input order.
+export async function* parallelGzip(frames, level) {
+  yield Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255]);
+  let checksum = 0, size = 0;
+  yield* Readable.from(blocks(frames)).map(block => {
+    checksum = crc32(block, checksum);
+    size = (size + block.length) >>> 0;
+    return compress(block, { level, chunkSize: 128 * 1024, finishFlush: constants.Z_SYNC_FLUSH });
+  }, { concurrency: 4, highWaterMark: 1 });
+  // A final empty fixed-Huffman block (BFINAL=1), CRC32 and ISIZE.
+  const end = Buffer.from([3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  end.writeUInt32LE(checksum, 2);
+  end.writeUInt32LE(size, 6);
+  yield end;
 }
 
 // A hard link publishes the complete temporary file atomically and fails if
 // the name is taken. Rotation only touches inodes published by this invocation.
-export function checkpointWriter(directory, keep) {
+export function checkpointWriter(directory, keep, gzipLevel = 6) {
   const owned = [];
   let serial = 0;
   return async (world, onProgress) => {
@@ -73,7 +130,9 @@ export function checkpointWriter(directory, keep) {
     const handle = await open(temp, 'wx', 0o600);
     try {
       const output = handle.createWriteStream({ flush: true });
-      await pipeline(saveStream(world, onProgress), output);
+      const source = gzipLevel === 'browser' ? saveStream(world, onProgress) :
+        parallelGzip(checkpointFrames(world, onProgress), gzipLevel);
+      await pipeline(source, output);
       const { dev, ino, size, mtimeNs } = await lstat(temp, { bigint: true });
       await link(temp, file);
       if (keep) {
@@ -87,7 +146,7 @@ export function checkpointWriter(directory, keep) {
               stat.mtimeNs === old.mtimeNs) await unlink(old.file);
         }
       }
-      return { file, bytes: output.bytesWritten };
+      return { file, bytes: output.bytesWritten, gzipLevel };
     } finally {
       await handle.close();
       await unlink(temp);
@@ -137,7 +196,7 @@ function measurements(w, start, count, times) {
 /** The only mutation boundary is between completed ticks. Signals and stdin
  * can arrive during a long save, but may never touch a serializing world. */
 export async function runWorld(w, options, inbox, emit) {
-  const write = checkpointWriter(options.directory, options.keep);
+  const write = checkpointWriter(options.directory, options.keep, options.gzipLevel);
   const start = performance.now(), initial = w.tick, times = [], pending = [];
   let dirty = true, checkpoint;
   const log = (event, fields) => emit({ event, tick: w.tick, ...fields });

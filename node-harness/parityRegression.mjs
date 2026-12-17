@@ -1,8 +1,5 @@
 #!/usr/bin/env node
-import config from '../js/config.js';
-import { SoftBody } from '../js/classes/SoftBody.js';
-import { Particle } from '../js/classes/Particle.js';
-import { stepWorld } from '../js/engine/stepWorld.mjs';
+import { BrowserLikeWorld, browserStepBehavior } from './browserLikeWorld.mjs';
 import { getScenario } from './scenarios.mjs';
 import { RealWorld } from './realWorld.mjs';
 
@@ -21,31 +18,6 @@ function toNumber(value, fallback) {
   if (value === null || value === undefined || value === '') return fallback;
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
-}
-
-class BrowserLikeWorld extends RealWorld {
-  step(dt) {
-    this.tick += 1;
-    this.time += dt;
-
-    this._applyEvents();
-
-    stepWorld(this.worldState, dt, {
-      configViews: this.configViews,
-      config,
-      rng: this.rand,
-      SoftBodyClass: SoftBody,
-      ParticleClass: Particle,
-      allowReproduction: true,
-      maintainCreatureFloor: true,
-      maintainParticleFloor: true,
-      applyEmitters: true,
-      applySelectedPointPush: false,
-      creatureSpawnMargin: 50
-    });
-
-    this._syncAliasesFromWorldState();
-  }
 }
 
 function summarizeInvariants(world) {
@@ -152,6 +124,8 @@ const checkpointEvery = Math.max(1, Math.floor(toNumber(arg('checkpointEvery', '
 const scenario = getScenario(scenarioName);
 const runtimeScenario = {
   ...scenario,
+  // Match reproduction, initial spawn margin, emitters, and floors on both paths.
+  stepBehavior: browserStepBehavior,
   dt: dtOverride ?? scenario.dt
 };
 

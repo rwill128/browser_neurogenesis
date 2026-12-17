@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
-const sourcePath = resolve(process.cwd(), 'sim-server/public/runtime-solvers/stepSoftMembranePressureGpuOnly.js');
+const sourcePath = new URL('../../sim-server/public/runtime-solvers/stepSoftMembranePressureGpuOnly.js', import.meta.url);
 const source = readFileSync(sourcePath, 'utf8');
 
-const gpuLabPath = resolve(process.cwd(), 'sim-server/public/gpu-lab.js');
+const gpuLabPath = new URL('../../sim-server/public/gpu-lab.js', import.meta.url);
 const gpuLabSource = readFileSync(gpuLabPath, 'utf8');
 
 test('soft membrane pressure gpu-only module publishes deterministic WGSL prep layout ownership', () => {

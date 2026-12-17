@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+/** Browser smoke test against the actual Pages bundle at a nested URL.
+ * Run node scripts/build-lab-pages.mjs first. Requires Chrome + playwright-core.
+ */
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+
+const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const errors = [];
+const root = new URL('../dist/labs/', import.meta.url);
+const prefix = 'http://localhost/browser_neurogenesis/';
+const mime = {
+  js: 'text/javascript',
+  mjs: 'text/javascript',
+  html: 'text/html',
+  css: 'text/css',
+  svg: 'image/svg+xml',
+  json: 'application/json',
+  wasm: 'application/wasm',
+};
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' || /pending map|outstanding map|already mapped/i.test(m.text())) errors.push(m.text());
+  });
+  await page.route('**/*', async (route) => {
+    const url = route.request().url();
+    if (!url.startsWith(prefix)) return route.abort();
+    let name = url.slice(prefix.length).split('?')[0];
+    if (!name || name.endsWith('/')) name += 'index.html';
+    const body = await readFile(new URL(name, root));
+    return route.fulfill({ body, contentType: mime[name.split('.').at(-1)] });
+  });
+  await page.goto(prefix);
+  const click = (selector) => page.locator(selector).first().click({ timeout: 5000 });
+  const text = (selector) => page.locator(selector).innerText();
+  await page.waitForFunction(() => Number(document.querySelector('#births')?.textContent) > 0);
+  assert.equal(page.url(), prefix + 'observatory/');
+  await click('#play');
+  const paused = await text('#clock');
+  assert.match(await text('#mixes'), /^[1-9]\d* cell mix/);
+  await click('#chartMode');
+  await page.locator('#sources b').first().waitFor({ state: 'visible', timeout: 3000 });
+  assert.match(await text('#sources'), /%/);
+  await click('#chartMode');
+  await click('.family');
+  await page.locator('#follow').waitFor({ state: 'visible', timeout: 3000 });
+  assert.match(await text('#details'), /Generation/);
+  await click('#follow');
+  await click('[data-page=overview]');
+  await click('#environment');
+  const slider = page.getByRole('slider', { name: 'Sunlight' });
+  await slider.press('Home');
+  assert.equal(await text('#lightValue'), '0%');
+  await click('#resetSettings');
+  assert.equal(await text('#lightValue'), '100%');
+  await click('#environment');
+  await click('#viewMode');
+  await click('#layers button:nth-child(2)');
+  for (const tool of ['stir', 'feed', 'shade', 'inspect']) {
+    await click('[data-tool=' + tool + ']');
+    await page.mouse.move(420, 380);
+    await page.mouse.down();
+    await page.mouse.move(540, 460, { steps: 10 });
+    await page.mouse.up();
+  }
+  await click('#fit');
+  await click('#plus');
+  await click('#minus');
+  await click('#guide');
+  await click('#help .close');
+  assert.equal(await text('#clock'), paused);
+  await click('#advance');
+  await click('#play');
+  await click('#speed button:last-child');
+  await page.waitForFunction((previous) => document.querySelector('#clock').textContent !== previous, paused);
+  console.log('Desktop controls passed.', await text('#engine'));
+  const hardwareFlow = (await text('#engine')).includes('WebGPU');
+  await click('#habitat');
+  await page.locator('#preset').selectOption('twilight');
+  await page.locator('#seed').fill('77');
+  await page.locator('#repeat').check();
+  await click('#newForm .primary');
+  await page.waitForURL(/seed=77/);
+  await page.waitForFunction(() => document.querySelector('#engine').textContent.includes('CPU'));
+  assert.equal(await text('#habitatName'), 'Twilight Reef');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('aside').waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await click('#panel');
+  await click('[data-page=details]');
+  await click('#pick');
+  await page.locator('#follow').waitFor({ state: 'visible' });
+  await click('#panel');
+  await click('#habitat');
+  await click('#newWorld .close');
+  assert.deepEqual(errors, []);
+  console.log('Seeded CPU restart and mobile inspection passed.');
+
+  // Rapid preset resets previously let an old animation loop map the new
+  // wind tunnel's staging buffers twice. Exercise the real WebGPU iframe.
+  if (hardwareFlow) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(prefix + 'interaction-lab.html');
+    await page.locator('#windFrame').scrollIntoViewIfNeeded();
+    const active = () => {
+      const lab = document.getElementById('windFrame').contentWindow.__gpuLabApi;
+      const status = lab?.getStatus();
+      return status?.running && status.frame > 10;
+    };
+    await page.waitForFunction(active);
+    await page.evaluate(() => {
+      for (let i = 0; i < 4; i++) document.getElementById('applyBtn').click();
+    });
+    await page.waitForFunction(() => {
+      const lab = document.getElementById('windFrame').contentWindow.__gpuLabApi;
+      const status = lab?.getStatus();
+      return status?.running && status.frame > 60;
+    });
+    assert.deepEqual(errors, []);
+    console.log('Interaction Lab continued after overlapping WebGPU resets.');
+  }
+} finally {
+  await browser.close();
+}

@@ -7,8 +7,6 @@ const config = {
     ZOOM_SENSITIVITY: 0.02,
     MIN_ZOOM: 0.1,
     MAX_ZOOM: 8.0,
-    isRightDragging: false,
-
     // Spatial Grid for optimization
     GRID_CELL_SIZE: 100,
 
@@ -224,6 +222,9 @@ const config = {
     CREATURE_ISLAND_NEIGHBOR_RADIUS_CELLS: null,
     CREATURE_SHUFFLE_WITHIN_ISLAND: false,
 
+    // The Observatory opts into these extensions. Classic scenarios keep their original rules.
+    FORAGING_REFLEX_ENABLED: false,
+    VARY_ANATOMY: false,
     MUTATION_RATE_PERCENT: 0.1,
     MUTATION_CHANCE_BOOL: 0.05,
     // Mutation strategy: triangle-stable topology with outward boundary-edge extrusion.

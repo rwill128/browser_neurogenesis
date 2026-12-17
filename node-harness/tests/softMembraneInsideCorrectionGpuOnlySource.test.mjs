@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
-const ROOT = '/Users/richardwilliams/browser_neurogenesis';
-const source = readFileSync(resolve(ROOT, 'sim-server/public/runtime-solvers/stepSoftMembraneInsideCorrectionGpuOnly.js'), 'utf8');
+const source = readFileSync(new URL('../../sim-server/public/runtime-solvers/stepSoftMembraneInsideCorrectionGpuOnly.js', import.meta.url), 'utf8');
 
 test('soft membrane inside-correction gpu-only path stages deterministic WGSL layout metadata and authoritative WGSL proposal replay path', () => {
   assert.match(

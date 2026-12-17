@@ -1,8 +1,5 @@
 #!/usr/bin/env node
-import config from '../js/config.js';
-import { SoftBody } from '../js/classes/SoftBody.js';
-import { Particle } from '../js/classes/Particle.js';
-import { stepWorld } from '../js/engine/stepWorld.mjs';
+import { BrowserLikeWorld } from './browserLikeWorld.mjs';
 import { getScenario } from './scenarios.mjs';
 import { RealWorld } from './realWorld.mjs';
 
@@ -21,31 +18,6 @@ function toNumber(value, fallback) {
 function round(v, digits = 6) {
   const p = 10 ** digits;
   return Math.round((Number(v) || 0) * p) / p;
-}
-
-class BrowserLikeWorld extends RealWorld {
-  step(dt) {
-    this.tick += 1;
-    this.time += dt;
-
-    this._applyEvents();
-
-    stepWorld(this.worldState, dt, {
-      configViews: this.configViews,
-      config,
-      rng: this.rand,
-      SoftBodyClass: SoftBody,
-      ParticleClass: Particle,
-      allowReproduction: true,
-      maintainCreatureFloor: true,
-      maintainParticleFloor: true,
-      applyEmitters: true,
-      applySelectedPointPush: false,
-      creatureSpawnMargin: 50
-    });
-
-    this._syncAliasesFromWorldState();
-  }
 }
 
 function summarizeInvariants(world) {

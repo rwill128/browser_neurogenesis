@@ -1,32 +1,14 @@
 // --- Neural Network Math Helpers ---
 import {EyeTargetType, MovementType, NodeType, RLRewardStrategy} from "./classes/constants.js";
+import { sampleStandardNormal } from './engine/rngState.mjs';
 
 function sigmoid(x) {
     return 1 / (1 + Math.exp(-x));
 }
 
-// Box-Muller transform to get a normally distributed random number (mean 0, stdDev 1)
-// Returns one sample. Call twice if you need two independent samples (or cache the second one).
-let _z1_gauss = null; // Cache for the second sample from Box-Muller
-function sampleGaussianBoxMuller() {
-    if (_z1_gauss !== null) {
-        const z1 = _z1_gauss;
-        _z1_gauss = null;
-        return z1;
-    }
-    let u1 = 0, u2 = 0;
-    while (u1 === 0) u1 = Math.random(); //Working with [0,1)
-    while (u2 === 0) u2 = Math.random();
-    const R = Math.sqrt(-2.0 * Math.log(u1));
-    const Theta = 2.0 * Math.PI * u2;
-    const z0 = R * Math.cos(Theta);
-    _z1_gauss = R * Math.sin(Theta); // Cache the second sample
-    return z0;
-}
-
+// Use the current world's seeded source for both halves of the Box–Muller pair.
 function sampleGaussian(mean, stdDev) {
-    const z0 = sampleGaussianBoxMuller();
-    return z0 * stdDev + mean;
+    return sampleStandardNormal(Math.random) * stdDev + mean;
 }
 
 function logPdfGaussian(x, mean, stdDev) {

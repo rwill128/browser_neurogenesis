@@ -1,19 +1,4 @@
-import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { runTrack } from './test-track.mjs';
 
-const all = readdirSync('node-harness/tests').filter((f) => f.endsWith('.test.mjs'));
-const gpuSet = new Set([
-  'creatureSpec.test.mjs',
-  'fieldToStructureCompiler.test.mjs',
-]);
-const legacyTests = all
-  .filter((f) => !gpuSet.has(f))
-  .map((f) => `node-harness/tests/${f}`)
-  .sort();
-
-const result = spawnSync(process.execPath, ['--test', ...legacyTests], {
-  stdio: 'inherit',
-  cwd: process.cwd(),
-});
-
-process.exit(result.status ?? 1);
+// Preserve the existing CLI name for the full simulation and shared engine.
+runTrack(false);

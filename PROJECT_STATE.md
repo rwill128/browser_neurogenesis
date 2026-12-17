@@ -1,5 +1,7 @@
 # PROJECT_STATE.md
 
+> Historical snapshot from February 2026. See the [README](README.md) for the current simulator and [WORKSTREAMS](WORKSTREAMS.md) for the source map.
+
 Last updated: 2026-02-11
 
 ## Current Baseline

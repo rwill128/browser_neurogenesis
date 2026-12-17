@@ -1,0 +1,251 @@
+import { vertex, fragment } from './shaders.mjs';
+import { WIDTH, HEIGHT, palette, pigment } from './world.mjs';
+
+const rgb = new Map(
+  palette.map((hex) => [hex, [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)]),
+);
+const white = [0.7, 0.96, 1],
+  food = [0.96, 0.82, 0.47];
+
+/** Group by measured lifetime intake even after a single founding line dominates. */
+function tintFor(body, layer) {
+  if (layer !== 4) return pigment(body.lineageRootId);
+  const light = body.energyGainedFromPhotosynthesis,
+    food = body.energyGainedFromEating,
+    prey = body.energyGainedFromPredation;
+  if (!light && !food && !prey) return '#9ba9bf';
+  return light >= food && light >= prey ? '#bde978' : food >= prey ? '#ffd376' : '#ff8d78';
+}
+rgb.set('#9ba9bf', [0.61, 0.66, 0.75]);
+
+/** One persistent instance stream for the background, plankton, springs,
+ * flagella, organisms and birth rings. Coordinates stay in world units. */
+export function makeRenderer(canvas) {
+  const gl = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: false,
+    powerPreference: 'high-performance',
+  });
+  if (!gl) return simpleRenderer(canvas);
+  const program = gl.createProgram();
+  for (const [type, src] of [
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, src);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const uniform = (key) => gl.getUniformLocation(program, key);
+  const camera = uniform('camera'),
+    screen = uniform('screen'),
+    time = uniform('time'),
+    mode = uniform('layer');
+  gl.uniform2f(uniform('tank'), WIDTH, HEIGHT);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  let batch = new Float32Array(12 * 8192),
+    offset = 0;
+  for (let i = 0; i < 3; i++) {
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 48, i * 16);
+    gl.vertexAttribDivisor(i, 1);
+  }
+  function texture(slot, name, filter) {
+    gl.activeTexture(gl.TEXTURE0 + slot);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.uniform1i(uniform(name), slot);
+  }
+  texture(0, 'ecology', gl.LINEAR);
+  texture(1, 'cells', gl.NEAREST);
+  const stride = 32,
+    rows = 160,
+    cells = new Float32Array(stride * rows * 4);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, stride, rows, 0, gl.RGBA, gl.FLOAT, null);
+  let field;
+  function quad(kind, x, y, w, h, col, alpha = 1, angle = 0, a = 0, b = 0) {
+    if (offset + 12 > batch.length) {
+      const expanded = new Float32Array(batch.length * 2);
+      expanded.set(batch);
+      batch = expanded;
+    }
+    batch[offset++] = x;
+    batch[offset++] = y;
+    batch[offset++] = w;
+    batch[offset++] = h;
+    batch[offset++] = col[0];
+    batch[offset++] = col[1];
+    batch[offset++] = col[2];
+    batch[offset++] = alpha;
+    batch[offset++] = kind;
+    batch[offset++] = angle;
+    batch[offset++] = a;
+    batch[offset++] = b;
+  }
+  function draw(world, view, layer) {
+    const { x, y, z, w, h } = view,
+      { fluid, state, tick } = world;
+    const hw = w / (2 * z),
+      hh = h / (2 * z);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform4f(camera, x, y, z, (z * canvas.width) / w);
+    gl.uniform2f(screen, w, h);
+    gl.uniform1f(time, tick / 60);
+    gl.uniform1i(mode, layer);
+    gl.activeTexture(gl.TEXTURE0);
+    if (!field) {
+      field = new Uint8ClampedArray(fluid.size ** 2 * 4);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fluid.size, fluid.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
+    for (let i = 0, j = 0; i < state.lightField.length; i++) {
+      field[j++] = (state.lightField[i] * 255 * world.controls.light) / 100;
+      field[j++] = state.nutrientField[i] * 155;
+      field[j++] = fluid.densityR[i] + fluid.densityG[i] + fluid.densityB[i];
+      field[j++] = Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430;
+    }
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, fluid.size, fluid.size, gl.RGBA, gl.UNSIGNED_BYTE, field);
+    offset = 0;
+    quad(0, x, y, hw + 1, hh + 1, white);
+    for (const p of state.particles) {
+      if (Math.abs(p.pos.x - x) > hw + 4 || Math.abs(p.pos.y - y) > hh + 4) continue;
+      const r = Math.max(2.1 / z, p.size * 1.28);
+      quad(1, p.pos.x, p.pos.y, r, r, food, 0.42 + 0.52 * p.life);
+    }
+    let row = 0;
+    for (const b of world.population) {
+      const box = b.getBoundingBox();
+      if (
+        box.minX > x + hw + 20 ||
+        box.maxX < x - hw - 20 ||
+        box.minY > y + hh + 20 ||
+        box.maxY < y - hh - 20
+      )
+        continue;
+      const tint = rgb.get(tintFor(b, layer));
+      for (const p of b.massPoints) {
+        if (p.nodeType !== 5 && p.nodeType !== 7) continue;
+        const a = (p.nodeType === 5 ? p.swimmerActuation?.angle : p.jetData?.currentAngle) || 0;
+        const len = p.radius * (2.1 + 1.9 * p.currentExertionLevel);
+        quad(
+          2,
+          p.pos.x - Math.cos(a) * len,
+          p.pos.y - Math.sin(a) * len,
+          len,
+          3.2,
+          tint,
+          0.84,
+          a + Math.PI,
+          b.id * 1.37,
+        );
+      }
+      for (const s of b.springs) {
+        const p = s.p1.pos,
+          q = s.p2.pos;
+        quad(
+          3,
+          (p.x + q.x) / 2,
+          (p.y + q.y) / 2,
+          Math.hypot(p.x - q.x, p.y - q.y) / 2,
+          1.5,
+          tint,
+          0.9,
+          Math.atan2(p.y - q.y, p.x - q.x),
+        );
+      }
+      let i = row * stride * 4;
+      for (const p of b.massPoints) {
+        cells[i++] = p.pos.x;
+        cells[i++] = p.pos.y;
+        cells[i++] = p.radius * 1.11;
+        cells[i++] = p.nodeType;
+      }
+      const flash = Math.max(0, 1 - (tick - b.observation.lastMeal) / 14);
+      quad(
+        4,
+        (box.minX + box.maxX) / 2,
+        (box.minY + box.maxY) / 2,
+        box.width / 2 + 9,
+        box.height / 2 + 9,
+        tint,
+        flash,
+        0,
+        row++,
+        b.massPoints.length,
+      );
+    }
+    for (const ring of world.ripples) {
+      const f = (tick - ring.tick) / 48,
+        r = ring.birth ? 7 + 16 * f : 9 * (1 - f);
+      quad(5, ring.x, ring.y, r + 1, r + 1, rgb.get(ring.color), 0.65 * (1 - f), 0, r);
+    }
+    gl.activeTexture(gl.TEXTURE1);
+    if (row) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, stride, row, gl.RGBA, gl.FLOAT, cells);
+    gl.bufferData(gl.ARRAY_BUFFER, batch.subarray(0, offset), gl.DYNAMIC_DRAW);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, offset / 12);
+  }
+  return { backend: 'WebGL2', draw };
+}
+
+/** Emergency display for browsers with hardware acceleration disabled. */
+function simpleRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
+  function draw(world, view, layer) {
+    const { fluid, state } = world;
+    const { x, y, z, w, h } = view;
+    const d = canvas.width / w;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.fillStyle = '#091521';
+    ctx.fillRect(0, 0, w, h);
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(z, z);
+    ctx.translate(-x, -y);
+    if (layer > 0 && layer < 4)
+      for (let i = 0; i < fluid.size ** 2; i++) {
+        const v =
+          layer === 1
+            ? (state.lightField[i] * world.controls.light) / 100
+            : layer === 2
+              ? state.nutrientField[i] / 2
+              : Math.hypot(fluid.Vx[i], fluid.Vy[i]);
+        ctx.fillStyle = ['', '#ffc155', '#5efcd1', '#73a5ff'][layer];
+        ctx.globalAlpha = Math.min(0.5, v * 0.45);
+        ctx.fillRect(
+          (i % fluid.size) * fluid.scaleX,
+          Math.floor(i / fluid.size) * fluid.scaleY,
+          fluid.scaleX + 0.2,
+          fluid.scaleY + 0.2,
+        );
+      }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffe19a';
+    for (const p of state.particles) ctx.fillRect(p.pos.x, p.pos.y, 0.7, 0.7);
+    for (const b of world.population) {
+      ctx.strokeStyle = ctx.fillStyle = tintFor(b, layer);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (const s of b.springs) {
+        ctx.moveTo(s.p1.pos.x, s.p1.pos.y);
+        ctx.lineTo(s.p2.pos.x, s.p2.pos.y);
+      }
+      ctx.stroke();
+      for (const p of b.massPoints) {
+        ctx.beginPath();
+        ctx.arc(p.pos.x, p.pos.y, p.radius * 1.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  return { backend: 'Canvas 2D', draw };
+}

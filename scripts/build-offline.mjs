@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// Pipe the bundled Observatory app to stdin. See README for the esbuild command.
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+
+const source = new URL('../sim-server/public/observatory/', import.meta.url);
+const read = (file, encoding = 'utf8') => readFileSync(new URL(file, source), encoding);
+const bundle = readFileSync(0, 'utf8').trim();
+if (!bundle) throw new Error('Expected a bundled application on stdin');
+const out = new URL('../dist/', import.meta.url);
+const html = read('index.html')
+  // The separate research apps require the web root and are not bundled.
+  .replace(/<section id="research">[\s\S]*?<\/section>/, '')
+  .replaceAll('./mark.svg', 'data:image/svg+xml;base64,' + read('mark.svg', 'base64'))
+  .replace('<link rel="stylesheet" href="./style.css" />', () => '<style>' + read('style.css') + '</style>')
+  .replace(
+    '<script type="module" src="./app.mjs"></script>',
+    () => '<script>' + bundle.replace(/<\/script/gi, '<\\/script') + '</script>',
+  );
+if (/(?:src|href)="\.\.?\//.test(html)) throw new Error('The offline page still references local files');
+mkdirSync(out, { recursive: true });
+writeFileSync(new URL('Neurogenesis.html', out), html);
+console.log('Built dist/Neurogenesis.html');

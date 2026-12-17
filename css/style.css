@@ -1,1 +1,2 @@
-/* Legacy CSS moved to /Users/richardwilliams/browser_neurogenesis_legacy_code/css */
+/* Retain the old stylesheet URL while sharing the published simulation styles. */
+@import url('../sim-server/public/full-sim/css/style.css');

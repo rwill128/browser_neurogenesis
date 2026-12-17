@@ -87,7 +87,9 @@ export function evaluateResourceCoupling({
   const minL = Math.max(0.000001, Number(minLight) || 0.000001);
 
   const nutrientRatio = Number.isFinite(nutrient) ? nutrient / minN : 1;
-  const lightRatio = Number.isFinite(light) ? light / minL : 1;
+  // An explicit zero disables the light gate for habitats where energy
+  // harvesting already accounts for illumination.
+  const lightRatio = minLight !== 0 && Number.isFinite(light) ? light / minL : 1;
   const fertilityScale = clamp(Math.min(nutrientRatio, lightRatio), 0, 1);
 
   return {

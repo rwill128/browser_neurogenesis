@@ -1,0 +1,342 @@
+import { createBasin, habitats, family, DT } from './world.mjs';
+import { makeRenderer } from './renderer.mjs';
+import { createCamera } from './camera.mjs';
+import { installIcons, icon } from './icons.mjs';
+import { overview, details, tune, clock } from './panels.mjs';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const narrow = matchMedia('(max-width:930px)');
+let world,
+  renderer,
+  selected = null,
+  following = false,
+  speed = 1,
+  paused = false;
+let tool = 'inspect',
+  page = 'overview',
+  layer = 0,
+  statusTimer,
+  lastPaint = 0;
+let previous = 0,
+  elapsed = 0,
+  frames = 0,
+  fps = 0,
+  meterStart = 0,
+  dirty = true;
+const camera = createCamera($('water'), {
+  world: () => world,
+  tool: () => tool,
+  select,
+  unfollow: () => {
+    following = false;
+  },
+});
+installIcons();
+
+// UI ownership stays outside the stepper. A paused world still supports
+// inspection, zoom and painting without advancing its clock.
+function notify(message, timeout = 2300) {
+  clearTimeout(statusTimer);
+  $('status').textContent = message;
+  $('status').hidden = false;
+  if (timeout) statusTimer = setTimeout(() => ($('status').hidden = true), timeout);
+}
+function togglePanel(open) {
+  document.body.classList.toggle('hide-panel', !open);
+  $('panel').setAttribute('aria-pressed', String(open));
+  dirty = true;
+}
+togglePanel(!narrow.matches);
+narrow.onchange = () => togglePanel(!narrow.matches);
+$('panel').onclick = () => togglePanel(document.body.classList.contains('hide-panel'));
+
+function setPage(name) {
+  if (name === 'overview' && page === 'details' && following) camera.reset();
+  if (name === 'overview') {
+    following = false;
+    selected = null;
+  }
+  page = name;
+  for (const target of ['details', 'overview', 'tune']) $(target).hidden = target !== page;
+  document
+    .querySelectorAll('[data-page]')
+    .forEach((btn) => btn.classList.toggle('active', btn.dataset.page === page));
+  document.querySelector('.scroll').scrollTop = 0;
+  $('environment').querySelector('span').textContent = name === 'tune' ? 'Back to ecosystem' : 'Environment';
+  dirty = true;
+}
+document.querySelectorAll('[data-page]').forEach((b) => (b.onclick = () => setPage(b.dataset.page)));
+$('environment').onclick = () => setPage(page === 'tune' ? 'overview' : 'tune');
+
+function select(b, follow = false) {
+  selected = b;
+  following = !!b && follow;
+  if (b) {
+    if (follow) camera.focus(b, true);
+    setPage('details');
+    togglePanel(true);
+  } else {
+    setPage('overview');
+    if (narrow.matches) togglePanel(false);
+  }
+}
+function showSelection() {
+  if (!selected || !world.living.has(selected.id)) {
+    $('focus').hidden = true;
+    following = false;
+    return;
+  }
+  if (following) camera.focus(selected);
+  const { x, y } = camera.screenPos(selected.getAveragePosition()),
+    box = selected.getBoundingBox();
+  const r = Math.max(18, Math.max(box.width, box.height) * 0.71 * camera.view.z + 7);
+  const ring = $('focus');
+  ring.hidden = false;
+  Object.assign(ring.style, { left: x + 'px', top: y + 'px', width: r * 2 + 'px', height: r * 2 + 'px' });
+  ring.firstElementChild.textContent = family(selected.lineageRootId) + ' #' + selected.id;
+}
+
+// Delegate actions so live charts can refresh without per-row listeners.
+document.querySelector('aside').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || !world) return;
+  if (b.id === 'follow') {
+    following = !following;
+    if (following) camera.focus(selected, true);
+    if (following && narrow.matches) togglePanel(false);
+    dirty = true;
+  }
+  if (b.id === 'pick') select(world.population.at(-1), true);
+  if (b.dataset.body !== undefined || b.dataset.root !== undefined) {
+    const target = world.living.get(Number(b.dataset.body));
+    const latest = target || world.population.findLast((c) => c.lineageRootId === Number(b.dataset.root));
+    if (!latest) return notify('This lineage has died out.');
+    if (!target && b.dataset.body !== undefined) notify('This organism died. Showing a living relative.');
+    select(latest, true);
+  }
+});
+
+function pause(value) {
+  paused = value;
+  elapsed = 0;
+  previous = 0;
+  dirty = true;
+  const label = paused ? 'Play' : 'Pause';
+  $('play').setAttribute('aria-label', label);
+  $('play').title = label + ' (space)';
+  $('play').innerHTML = icon(paused ? 'play' : 'pause');
+  document.body.classList.toggle('paused', paused);
+}
+$('play').onclick = () => pause(!paused);
+$('advance').onclick = () => {
+  pause(true);
+  if (world?.population.length) world.step();
+};
+for (const b of $('speed').children)
+  b.onclick = () => {
+    speed = parseInt(b.textContent, 10);
+    for (const other of $('speed').children) other.setAttribute('aria-pressed', String(other === b));
+  };
+const hints = {
+  inspect: 'Select a body to inspect it. Drag to pan.',
+  stir: 'Drag to create a current.',
+  feed: 'Paint golden food particles into the water.',
+  shade: 'Paint a patch of shade. Light returns gradually.',
+};
+for (const b of $('tools').children)
+  b.onclick = () => {
+    tool = b.dataset.tool;
+    $('brush').hidden = true;
+    for (const other of $('tools').children) other.setAttribute('aria-pressed', String(other === b));
+    notify(hints[tool]);
+  };
+$('chartMode').onclick = () => {
+  const energy = !$('chart').hasAttribute('hidden');
+  $('chart').toggleAttribute('hidden', energy);
+  $('dietChart').toggleAttribute('hidden', !energy);
+  $('sources').hidden = !energy;
+  $('countrow').hidden = energy;
+  $('chartMode').querySelector('span').textContent = energy ? 'Energy intake' : 'Population';
+  dirty = true;
+};
+const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet'];
+$('layers').innerHTML = modes
+  .map((name, i) => '<button aria-pressed="' + (i === 0) + '">' + name + '</button>')
+  .join('');
+$('viewMode').onclick = () => ($('layers').hidden = !$('layers').hidden);
+[...$('layers').children].forEach(
+  (b, i) =>
+    (b.onclick = () => {
+      layer = i;
+      $('layers').hidden = true;
+      $('viewMode').querySelector('span').textContent = modes[i];
+      for (const other of $('layers').children) other.setAttribute('aria-pressed', String(other === b));
+      if (i)
+        notify(
+          [
+            '',
+            'Gold marks brighter water.',
+            'Teal marks richer water.',
+            'Blue marks faster flow.',
+            'Dominant intake · green for light, gold for food, red for prey, gray for none.',
+          ][i],
+        );
+    }),
+);
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('#viewMode,#layers')) $('layers').hidden = true;
+});
+const descriptions = {
+  basin: 'Balanced sunlight and floating food, with gentle currents.',
+  twilight: 'Dim water favors organisms that can forage for food.',
+  rapids: 'Strong currents carry organisms away from their feeding grounds.',
+};
+function newDialog(randomize) {
+  if (!world) return;
+  $('seed').value = world.seed;
+  $('preset').value = world.habitat;
+  $('repeat').checked = params.get('flow') === 'cpu';
+  $('preset').onchange();
+  if (randomize) $('shuffle').click();
+  $('newWorld').showModal();
+}
+$('preset').onchange = () => ($('presetText').textContent = descriptions[$('preset').value]);
+$('shuffle').onclick = () => ($('seed').value = crypto.getRandomValues(new Uint32Array(1))[0]);
+$('habitat').onclick = $('restart').onclick = () => newDialog(false);
+$('reseed').onclick = () => newDialog(true);
+$('newForm').onsubmit = (e) => {
+  e.preventDefault();
+  const url = new URL(location.href);
+  url.searchParams.set('habitat', $('preset').value);
+  url.searchParams.set('seed', $('seed').value);
+  if ($('repeat').checked) url.searchParams.set('flow', 'cpu');
+  else url.searchParams.delete('flow');
+  location.assign(url.href);
+};
+$('key').innerHTML = [
+  ['#bde978', 'Green rosette · absorbs sunlight'],
+  ['#ffd376', 'Gold ring · eats drifting food'],
+  ['#ff8d78', 'Red fang · drains energy on contact'],
+  ['#e0ffff', 'Dark pupil · senses food or other bodies'],
+  ['#a18bff', 'Purple core · controls a neural network'],
+  ['#62e3f1', 'Waving thread · pushes on the water'],
+]
+  .map(([c, name]) => '<div class="swatch" style="--tone:' + c + '"><i></i>' + name + '</div>')
+  .join('');
+$('guide').onclick = () => {
+  $('system').textContent = world
+    ? 'Flow · ' +
+      world.fluid.backend +
+      '   /   Display · ' +
+      renderer.backend +
+      '   /   60 ticks per simulated second'
+    : 'Starting…';
+  $('help').showModal();
+};
+document.querySelectorAll('dialog').forEach((d) => {
+  d.querySelector('.close').onclick = () => d.close();
+  d.onclick = (e) => {
+    if (e.target !== d) return;
+    const r = d.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+  };
+});
+window.addEventListener('keydown', (e) => {
+  if (
+    document.querySelector('dialog[open]') ||
+    e.target.matches('input,select,textarea') ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey
+  )
+    return;
+  if (e.key === ' ') {
+    e.preventDefault();
+    pause(!paused);
+  }
+  if (e.key === '.') $('advance').click();
+  if (e.key === '0') camera.reset(true);
+  if (e.key === 'Escape') {
+    $('layers').hidden = true;
+    select(null);
+  }
+  if (/^[1-4]$/.test(e.key)) $('tools').children[Number(e.key) - 1].click();
+});
+
+/** Fixed simulation clock with a bounded catch-up window. Tab suspension must
+ * not trigger a storm of stale physics and GPU work on resume. */
+function frame(timestamp) {
+  const dt = previous ? Math.min(0.1, (timestamp - previous) / 1000) : 0;
+  previous = timestamp;
+  const running = !paused && !document.querySelector('dialog[open]') && world.population.length;
+  if (running) {
+    elapsed = Math.min(8 * DT, elapsed + dt * speed);
+    while (elapsed + 1e-9 >= DT && world.population.length) {
+      world.step();
+      elapsed -= DT;
+    }
+  }
+  if (!world.population.length) {
+    if (!paused) pause(true);
+    $('extinct').hidden = false;
+  }
+  showSelection();
+  // Idle frames need no draw call unless the camera, fields or layer changed.
+  const key = running
+    ? world.tick
+    : [
+        world.tick,
+        camera.view.x,
+        camera.view.y,
+        camera.view.z,
+        camera.view.w,
+        camera.view.h,
+        layer,
+        world.state.particles.length,
+        world.controls.light,
+        world.paintVersion,
+      ].join();
+  if (dirty || frame.drawn !== key) {
+    renderer.draw(world, camera.view, layer);
+    frame.drawn = key;
+  }
+  frames++;
+  if (timestamp - meterStart >= 1000) {
+    fps = Math.round((frames * 1000) / (timestamp - meterStart));
+    meterStart = timestamp;
+    frames = 0;
+  }
+  if (dirty || timestamp - lastPaint > 260) {
+    $('clock').textContent = clock(world.tick);
+    $('engine').textContent =
+      world.fluid.backend + ' · ' + (paused ? 'Paused' : fps ? fps + ' fps' : 'Running');
+    if (
+      !document.body.classList.contains('hide-panel') &&
+      (dirty || (!paused && !document.querySelector('aside :active, .scroll button:focus-visible')))
+    ) {
+      if (page === 'overview') overview(world);
+      if (page === 'details') details(world, selected, following);
+    }
+    lastPaint = timestamp;
+    dirty = false;
+  }
+  requestAnimationFrame(frame);
+}
+
+async function boot() {
+  const seed = params.has('seed') ? Number(params.get('seed')) >>> 0 : 1321;
+  const habitat = Object.hasOwn(habitats, params.get('habitat')) ? params.get('habitat') : 'basin';
+  $('seedLabel').textContent = 'Seed ' + seed;
+  $('habitatName').textContent = habitats[habitat].name;
+  renderer = makeRenderer($('water'));
+  world = await createBasin({ seed, habitat, gpu: params.get('flow') !== 'cpu' });
+  tune(world);
+  $('status').hidden = true;
+  meterStart = performance.now();
+  requestAnimationFrame(frame);
+}
+boot().catch((e) => {
+  console.error(e);
+  notify('Could not start the simulator. ' + e.message, 0);
+});

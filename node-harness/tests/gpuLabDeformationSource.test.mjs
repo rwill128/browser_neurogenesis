@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
-const ROOT = '/Users/richardwilliams/browser_neurogenesis';
-const source = readFileSync(resolve(ROOT, 'sim-server/public/gpu-lab.js'), 'utf8');
+const source = readFileSync(new URL('../../sim-server/public/gpu-lab.js', import.meta.url), 'utf8');
 
 test('gpu-lab deformation stabilization is gated by collapse risk, not pose-only severity', () => {
   assert.match(

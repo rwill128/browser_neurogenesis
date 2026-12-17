@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0a101b" />
+    <meta
+      name="description"
+      content="Watch soft-bodied organisms evolve in a living fluid world. Change the currents, trace a family and see how anatomy shapes survival."
+    />
+    <title>Neurogenesis · Evolution simulator</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="identity">
+        <img src="./mark.svg" width="34" alt="" />
+        <h1>Neurogenesis</h1>
+      </div>
+      <button id="habitat" class="subtle" title="Choose a habitat or replay a seed">
+        <span id="habitatName">Tidal Basin</span><i data-icon="down"></i>
+      </button>
+      <div class="transport">
+        <button id="play" class="icon" title="Pause (space)" aria-label="Pause">
+          <i data-icon="pause"></i>
+        </button>
+        <div id="speed" class="segments" aria-label="Simulation speed">
+          <button aria-pressed="true">1×</button><button>2×</button><button>4×</button>
+        </div>
+        <button id="advance" class="icon" title="Pause and step one tick (.)" aria-label="Step one tick">
+          <i data-icon="step"></i>
+        </button>
+        <button id="restart" class="icon" title="Restart world" aria-label="Restart world">
+          <i data-icon="restart"></i>
+        </button>
+      </div>
+      <div class="actions">
+        <button id="guide" class="subtle" title="Field guide" aria-label="Field guide">
+          <i data-icon="book"></i><span>Field guide</span>
+        </button>
+        <button
+          id="panel"
+          class="icon"
+          title="Toggle information panel"
+          aria-label="Toggle information panel"
+        >
+          <i data-icon="panel"></i>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section id="ocean" aria-label="Living world">
+        <canvas
+          id="water"
+          aria-label="Evolution simulation. Select an organism to inspect it, drag to move, scroll to zoom."
+        ></canvas>
+        <div id="focus" hidden><span></span></div>
+        <div id="brush" hidden></div>
+        <div id="hover" hidden></div>
+        <div id="readout">
+          <span class="lamp"></span><span id="clock">00:00</span><span class="slash"></span
+          ><span id="seedLabel"></span>
+        </div>
+        <button id="viewMode" class="float" aria-label="View layers">
+          <i data-icon="layers"></i><span>Natural</span><i data-icon="down"></i>
+        </button>
+        <div id="layers" class="popover" hidden></div>
+        <div id="zoom" class="float">
+          <button class="icon" id="minus" title="Zoom out" aria-label="Zoom out">
+            <i data-icon="minus"></i>
+          </button>
+          <button id="scale" title="Reset zoom">100%</button>
+          <button class="icon" id="plus" title="Zoom in" aria-label="Zoom in">
+            <i data-icon="plus"></i>
+          </button>
+          <span class="slash"></span
+          ><button class="icon" id="fit" title="View entire world (0)" aria-label="Fit world">
+            <i data-icon="fit"></i>
+          </button>
+        </div>
+        <div id="tools" class="float" aria-label="World tools">
+          <button data-tool="inspect" aria-pressed="true" title="Inspect an organism or drag to pan (1)">
+            <i data-icon="cursor"></i>Inspect
+          </button>
+          <button data-tool="stir" title="Drag to stir the water (2)"><i data-icon="waves"></i>Stir</button>
+          <button data-tool="feed" title="Add edible particles (3)"><i data-icon="food"></i>Feed</button>
+          <button data-tool="shade" title="Brush away light temporarily (4)">
+            <i data-icon="moon"></i>Shade
+          </button>
+        </div>
+        <div id="engine"></div>
+        <div id="status" role="status">Seeding the basin…</div>
+        <div id="extinct" class="popover" hidden>
+          <h2>Extinction</h2>
+          <p>No living organisms remain in this world.</p>
+          <button class="primary" id="reseed">Start another world</button>
+        </div>
+      </section>
+      <aside>
+        <nav>
+          <button data-page="overview" class="active">Ecosystem</button
+          ><button data-page="details">Organism</button
+          ><button data-page="tune" aria-label="Environment settings" title="Environment settings">
+            <i data-icon="sliders"></i>
+          </button>
+        </nav>
+        <div class="scroll">
+          <div id="overview">
+            <section class="block">
+              <div class="sectionhead">
+                <h2>
+                  <button id="chartMode" aria-label="Switch between population and energy intake">
+                    <span>Population</span><i data-icon="down"></i>
+                  </button>
+                </h2>
+                <small id="span">0s</small>
+              </div>
+              <div id="countrow">
+                <strong id="count">58</strong><span>organisms</span>
+                <small
+                  id="mixes"
+                  title="Distinct combinations of inherited cell roles among living organisms"
+                ></small>
+              </div>
+              <div id="sources" hidden></div>
+              <svg
+                id="chart"
+                viewBox="0 0 275 83"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label="Recent population history"
+              >
+                <defs>
+                  <linearGradient id="wash" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#60e4bc" stop-opacity=".27" />
+                    <stop offset="1" stop-color="#60e4bc" stop-opacity="0" />
+                  </linearGradient>
+                </defs>
+                <path d="M0 12H275M0 42H275M0 72H275" stroke="#273341" stroke-dasharray="3 4" />
+                <path id="area" fill="url(#wash)" />
+                <path id="line" fill="none" stroke="#77eacb" stroke-linejoin="round" stroke-width="1.8" />
+                <circle id="tip" r="3.2" fill="#9bffe2" />
+              </svg>
+              <svg
+                id="dietChart"
+                viewBox="0 0 275 83"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label="Share of energy intake over time"
+                hidden
+              ></svg>
+              <div id="vitals" class="metrics">
+                <div>Births<b id="births"></b></div>
+                <div>Deaths<b id="deaths"></b></div>
+                <div>Max gen<b id="generation"></b></div>
+              </div>
+            </section>
+            <section class="block">
+              <div class="sectionhead">
+                <h2>Top lineages</h2>
+                <small id="diversity"></small>
+              </div>
+              <div id="families"></div>
+            </section>
+            <section class="block">
+              <div class="sectionhead">
+                <h2>Recent births</h2>
+                <i data-icon="pulse"></i>
+              </div>
+              <div id="events"></div>
+            </section>
+          </div>
+          <div id="details" hidden></div>
+          <div id="tune" class="block" hidden>
+            <h2>Environment</h2>
+            <p>Change the conditions for every living lineage. The effects accumulate over time.</p>
+            <div id="settings"></div>
+            <button id="resetSettings" class="secondary">Restore habitat settings</button>
+            <section id="research">
+              <h3>Research tools</h3>
+              <p>Open the original experiments in a separate tab. Your current world stays here.</p>
+              <div class="links">
+                <a target="_blank" href="../full-sim/?mode=default">Classic simulation ↗</a
+                ><a target="_blank" href="../gpu-lab.html">GPU lab ↗</a
+                ><a target="_blank" href="../mesh-lab.html">Mesh lab ↗</a
+                ><a target="_blank" href="../interaction-lab.html">Interaction lab ↗</a>
+              </div>
+            </section>
+          </div>
+        </div>
+        <button id="environment" class="secondary">
+          <i data-icon="sliders"></i><span>Environment</span><i data-icon="right"></i>
+        </button>
+      </aside>
+    </main>
+    <dialog id="newWorld">
+      <form id="newForm">
+        <button type="button" class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+        <h2>Start a world</h2>
+        <p>Choose the starting conditions. This will replace the current population.</p>
+        <label
+          >Habitat<select id="preset">
+            <option value="basin">Tidal Basin</option>
+            <option value="twilight">Twilight Reef</option>
+            <option value="rapids">Fast Channel</option>
+          </select></label
+        >
+        <p id="presetText"></p>
+        <label
+          >World seed
+          <div class="inputrow">
+            <input type="number" id="seed" required min="0" max="4294967295" step="1" /><button
+              type="button"
+              id="shuffle"
+              class="secondary"
+              title="Random seed"
+              aria-label="Random seed"
+            >
+              <i data-icon="shuffle"></i>
+            </button></div
+        ></label>
+        <label class="check"><input type="checkbox" id="repeat" /> Repeatable CPU run</label>
+        <p>WebGPU runs faster. For repeatable experiments, use CPU mode with the same seed and settings.</p>
+        <button class="primary" type="submit">Start simulation</button>
+      </form>
+    </dialog>
+    <dialog id="help">
+      <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <h2>Field guide</h2>
+      <p>
+        Each glowing cluster is one organism. Its cells work together to gather energy, move and reproduce. A
+        new ring marks a birth. A bright flash means a meal.
+      </p>
+      <div id="key"></div>
+      <h3>Try an experiment</h3>
+      <p>
+        Select a lineage and follow an individual. Switch to the light layer, then paint shade across a
+        colony. Compare its offspring with nearby grazers. Click Population to see what fraction of recent
+        energy came from sunlight, food or predation.
+      </p>
+      <p>
+        Descendants inherit a body plan that can change cell roles, add a cell or lose a tip. Lineages track a
+        single founding ancestor. Related colors can recur across lineages. No new founders appear after
+        startup. Cell mixes count different combinations of inherited cell roles. Even a single family can
+        have many mixes.
+      </p>
+      <h3>Navigation</h3>
+      <p>
+        Drag to pan, scroll or pinch to zoom. Right-drag pans with any tool. Space pauses, a period advances
+        one tick and 0 fits the world. Keys 1–4 select tools.
+      </p>
+      <p id="system"></p>
+    </dialog>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

@@ -175,11 +175,7 @@ export class RealWorld {
 
     this._syncAliasesFromWorldState();
 
-    syncRuntimeState({
-      fluidField: this.fluidField,
-      softBodyPopulation: this.softBodyPopulation,
-      mutationStats: {}
-    });
+    this._activateRuntime();
 
     initializeSharedEnvironmentMaps(this.worldState, {
       configViews: this.configViews,
@@ -208,6 +204,16 @@ export class RealWorld {
     });
 
     this._syncAliasesFromWorldState();
+    this._activateRuntime();
+  }
+
+  /** Class methods still read runtimeState. Rebind it when stepping interleaved worlds. */
+  _activateRuntime() {
+    syncRuntimeState({
+      fluidField: this.worldState.fluidField,
+      softBodyPopulation: this.worldState.softBodyPopulation,
+      mutationStats: this.worldState.mutationStats
+    });
   }
 
   _syncAliasesFromWorldState() {
@@ -334,6 +340,7 @@ export class RealWorld {
   }
 
   step(dt) {
+    this._activateRuntime();
     this.tick += 1;
     this.time += dt;
 
@@ -398,11 +405,7 @@ export class RealWorld {
     this.time = Number(loadInfo?.meta?.time) || 0;
     this._syncAliasesFromWorldState();
 
-    syncRuntimeState({
-      fluidField: this.fluidField,
-      softBodyPopulation: this.softBodyPopulation,
-      mutationStats: this.worldState.mutationStats || {}
-    });
+    this._activateRuntime();
 
     return loadInfo;
   }

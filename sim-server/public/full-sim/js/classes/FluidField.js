@@ -233,11 +233,14 @@ export class FluidField {
             const ttl = tileTracker.ttl[tileId];
             if (ttl <= 1) {
                 tileTracker.ttl[tileId] = 0;
-                tileTracker.index[tileId] = -1;
                 const lastIdx = tileTracker.count - 1;
                 const lastTileId = tileTracker.active[lastIdx];
                 tileTracker.active[i] = lastTileId;
                 tileTracker.index[lastTileId] = i;
+                // Clear after the swap so the last tile can wake again even
+                // when it was its own swap partner.
+                tileTracker.index[tileId] = -1;
+                tileTracker.touched[tileId] = 0;
                 tileTracker.count = lastIdx;
                 sleeping += 1;
                 continue;
@@ -1012,13 +1015,18 @@ export class FluidField {
 
         t0 = Date.now();
         this.project(this.Vx0, this.Vy0, this.Vx, this.Vy, bounds);
-        this.project(this.Vx, this.Vy, this.Vx0, this.Vy0, bounds);
-        const projectMs = Date.now() - t0;
+        let projectMs = Date.now() - t0;
 
         t0 = Date.now();
         this.advect(1, this.Vx, this.Vx0, this.Vx0, this.Vy0, this.dt, bounds);
         this.advect(2, this.Vy, this.Vy0, this.Vx0, this.Vy0, this.dt, bounds);
         const advectVelMs = Date.now() - t0;
+
+        // Project the advected velocity. Before advection Vx/Vy still contain
+        // pressure and divergence, and using Vx0/Vy0 as scratch erases the flow.
+        t0 = Date.now();
+        this.project(this.Vx, this.Vy, this.Vx0, this.Vy0, bounds);
+        projectMs += Date.now() - t0;
 
         this.clampVelocityComponents(this.Vx);
         this.clampVelocityComponents(this.Vy);

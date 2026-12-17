@@ -1,0 +1,178 @@
+import { WIDTH, HEIGHT, family } from './world.mjs';
+
+/** Shared CSS-pixel transform for WebGL, hit testing, panning and pinch zoom. */
+export function createCamera(canvas, actions) {
+  const view = { x: WIDTH / 2, y: HEIGHT / 2, z: 1, w: 1, h: 1 };
+  const pointers = new Map();
+  const scale = document.querySelector('#scale'),
+    hover = document.querySelector('#hover');
+  let panned = false,
+    start,
+    lastBrush = -Infinity,
+    base = 1,
+    fit = 1;
+  function clamp() {
+    const dx = Math.max(0, (WIDTH - view.w / view.z) / 2),
+      dy = Math.max(0, (HEIGHT - view.h / view.z) / 2);
+    view.x = WIDTH / 2 + Math.min(dx, Math.max(-dx, view.x - WIDTH / 2));
+    view.y = HEIGHT / 2 + Math.min(dy, Math.max(-dy, view.y - HEIGHT / 2));
+    scale.textContent = Math.round((100 * view.z) / base) + '%';
+  }
+  function resize() {
+    const ratio = view.z / base;
+    view.w = canvas.clientWidth;
+    view.h = canvas.clientHeight;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    canvas.width = Math.round(view.w * dpr);
+    canvas.height = Math.round(view.h * dpr);
+    fit = Math.min(view.w / WIDTH, view.h / HEIGHT);
+    base = Math.max(view.w / WIDTH, view.h / HEIGHT) * 1.45;
+    view.z = Math.max(fit, base * ratio);
+    clamp();
+  }
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+  const worldPos = (x, y) => ({
+    x: view.x + (x - view.w / 2) / view.z,
+    y: view.y + (y - view.h / 2) / view.z,
+  });
+  const screenPos = ({ x, y }) => ({
+    x: (x - view.x) * view.z + view.w / 2,
+    y: (y - view.y) * view.z + view.h / 2,
+  });
+  function zoom(factor, x = view.w / 2, y = view.h / 2) {
+    const p = worldPos(x, y);
+    view.z = Math.max(fit, Math.min(base * 6, view.z * factor));
+    const q = worldPos(x, y);
+    view.x += p.x - q.x;
+    view.y += p.y - q.y;
+    clamp();
+  }
+  function reset(all = false) {
+    actions.unfollow();
+    Object.assign(view, { x: WIDTH / 2, y: HEIGHT / 2, z: all ? fit : base });
+    clamp();
+  }
+  function focus(body, close = false) {
+    const pos = body.getAveragePosition();
+    view.x = pos.x;
+    view.y = pos.y;
+    if (close) view.z = Math.max(view.z, base * 2.05);
+    clamp();
+  }
+  function nearest(x, y) {
+    let min = Infinity,
+      result = null;
+    for (const b of actions.world().population)
+      for (const p of b.massPoints) {
+        const d = Math.hypot(p.pos.x - x, p.pos.y - y) - p.radius * 1.6;
+        if (d < min && d < Math.max(2, 9 / view.z)) {
+          min = d;
+          result = b;
+        }
+      }
+    return result;
+  }
+  function brush(p, dx = 0, dy = 0) {
+    const pt = worldPos(p.x, p.y);
+    if (pt.x < 0 || pt.y < 0 || pt.x > WIDTH || pt.y > HEIGHT) return;
+    const now = performance.now();
+    if ((dx || dy) && now - lastBrush < (actions.tool() === 'feed' ? 65 : 12)) return;
+    actions.world().brush(actions.tool(), pt.x, pt.y, dx / view.z, dy / view.z);
+    lastBrush = now;
+  }
+  const point = (e) => ({ x: e.offsetX, y: e.offsetY, button: e.button });
+  const distance = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
+  canvas.onpointerdown = (e) => {
+    if (!actions.world()) return;
+    canvas.setPointerCapture(e.pointerId);
+    hover.hidden = true;
+    const p = point(e);
+    pointers.set(e.pointerId, p);
+    start = p;
+    panned = pointers.size > 1;
+    if (!panned && e.button === 0 && actions.tool() !== 'inspect') brush(p);
+  };
+  canvas.onpointermove = (e) => {
+    if (!actions.world()) return;
+    const p = point(e),
+      old = pointers.get(e.pointerId);
+    const tool = actions.tool(),
+      cursor = document.getElementById('brush');
+    cursor.hidden = tool === 'inspect' || e.pointerType === 'touch';
+    if (!cursor.hidden) {
+      const flow = actions.world().fluid,
+        rad = tool === 'shade' ? 9 : 4;
+      Object.assign(cursor.style, {
+        left: p.x + 'px',
+        top: p.y + 'px',
+        width: (tool === 'feed' ? 34 : 2 * rad * flow.scaleX) * view.z + 'px',
+        height: (tool === 'feed' ? 34 : 2 * rad * flow.scaleY) * view.z + 'px',
+      });
+    }
+    if (!old) {
+      const pt = worldPos(p.x, p.y);
+      const body = actions.tool() === 'inspect' && nearest(pt.x, pt.y);
+      hover.hidden = !body;
+      canvas.style.cursor = body ? 'pointer' : actions.tool() === 'inspect' ? 'grab' : 'crosshair';
+      if (body) {
+        hover.textContent = family(body.lineageRootId) + ' #' + body.id;
+        hover.style.left = Math.max(4, Math.min(view.w - 165, p.x + 16)) + 'px';
+        hover.style.top = Math.max(4, p.y - 32) + 'px';
+      }
+      return;
+    }
+    const prev = [...pointers.values()];
+    pointers.set(e.pointerId, p);
+    if (pointers.size > 1) {
+      const pair = [...pointers.values()];
+      actions.unfollow();
+      zoom(
+        distance(pair) / Math.max(1, distance(prev)),
+        (pair[0].x + pair[1].x) / 2,
+        (pair[0].y + pair[1].y) / 2,
+      );
+      return;
+    }
+    const dx = p.x - old.x,
+      dy = p.y - old.y;
+    if (Math.hypot(p.x - start.x, p.y - start.y) > 4) panned = true;
+    if (start.button === 0 && actions.tool() !== 'inspect') brush(p, dx, dy);
+    else if (panned) {
+      actions.unfollow();
+      view.x -= dx / view.z;
+      view.y -= dy / view.z;
+      clamp();
+      canvas.style.cursor = 'grabbing';
+    }
+  };
+  canvas.onpointerup = (e) => {
+    if (!pointers.delete(e.pointerId)) return;
+    if (!panned && e.button === 0 && actions.tool() === 'inspect') {
+      const pt = worldPos(e.offsetX, e.offsetY);
+      actions.select(nearest(pt.x, pt.y));
+    }
+  };
+  canvas.onpointercancel = (e) => {
+    pointers.delete(e.pointerId);
+    panned = true;
+  };
+  canvas.onpointerleave = () => {
+    hover.hidden = true;
+    document.getElementById('brush').hidden = true;
+  };
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      zoom(Math.exp(-Math.min(240, Math.max(-240, e.deltaY)) * 0.0028), e.offsetX, e.offsetY);
+    },
+    { passive: false },
+  );
+  document.querySelector('#plus').onclick = () => zoom(1.3);
+  document.querySelector('#minus').onclick = () => zoom(1 / 1.3);
+  document.querySelector('#fit').onclick = () => reset(true);
+  scale.onclick = () => reset();
+  return { view, screenPos, reset, focus };
+}

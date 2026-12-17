@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import config from '../../js/config.js';
 import { SoftBody } from '../../js/classes/SoftBody.js';
 import { runtimeState } from '../../js/engine/runtimeState.js';
+import { createSeededRandom, withRandom } from '../seededRandomScope.mjs';
 
 function withConfigPatch(patch, fn) {
   const backup = {};
@@ -16,7 +17,9 @@ function withConfigPatch(patch, fn) {
   try {
     Object.assign(config, patch);
     runtimeState.mutationStats = {};
-    return fn();
+    // The first draw sequence selects an unextended primitive. Subsequent
+    // bodies exercise the random shared-edge extrusions added by the engine.
+    return withRandom(createSeededRandom(619), fn);
   } finally {
     Object.assign(config, backup);
     runtimeState.mutationStats = runtimeBackup;
@@ -28,8 +31,13 @@ function classifyTriTemplate(body) {
   const springCount = body.blueprintSprings.length;
 
   if (pointCount === 3 && springCount === 3) return 'triangle';
-  if (pointCount === 4 && springCount === 5) return 'diamond';
+  if (pointCount === 4 && springCount === 5) {
+    const anchors = body.blueprintSprings.filter(s => s.p2Index === 3).map(s => s.p1Index);
+    if (anchors.includes(1) && anchors.includes(2)) return 'diamond';
+  }
   if (pointCount === 7 && springCount === 12) return 'hexagon';
+  if (pointCount >= 4 && pointCount <= 7 && springCount === 2 * pointCount - 3) return 'extended';
+  if (pointCount >= 8 && pointCount <= 9 && springCount === 2 * pointCount - 2) return 'extended';
   return 'unknown';
 }
 
@@ -81,6 +89,21 @@ function assertTriangleEdgeBudget(body, kind) {
     assert.ok(ab + bc + 1e-9 >= ca);
     assert.ok(ab + ca + 1e-9 >= bc);
     assert.ok(bc + ca + 1e-9 >= ab);
+  }
+}
+
+// Each extrusion introduces exactly two springs ending on an existing edge.
+// A seven-point central fan has one more spring than a chain of triangles.
+function assertExtrusions(body) {
+  const points = body.blueprintPoints.length;
+  const edges = body.blueprintSprings;
+  const baseSize = edges.length === points * 2 - 2 ? 7 : 3;
+  assertTriangleEdgeBudget(body, baseSize === 7 ? 'hexagon' : 'triangle');
+  for (let i = baseSize; i < points; i++) {
+    const anchors = edges.filter(s => Math.max(s.p1Index, s.p2Index) === i)
+      .map(s => Math.min(s.p1Index, s.p2Index));
+    assert.equal(anchors.length, 2);
+    assert.ok(edges.some(s => anchors.includes(s.p1Index) && anchors.includes(s.p2Index)));
   }
 }
 
@@ -146,7 +169,7 @@ test('initial creature creation uses stable shared-edge triangle primitives and 
       INITIAL_TRI_TEMPLATE_WEIGHT_HEXAGON: 0.4
     },
     () => {
-      const counts = { triangle: 0, diamond: 0, hexagon: 0, unknown: 0 };
+      const counts = { triangle: 0, diamond: 0, hexagon: 0, extended: 0, unknown: 0 };
       const total = 60;
 
       for (let i = 0; i < total; i++) {
@@ -154,15 +177,17 @@ test('initial creature creation uses stable shared-edge triangle primitives and 
         const kind = classifyTriTemplate(body);
         counts[kind] = (counts[kind] || 0) + 1;
         assertSharedEdgePrimitiveInvariants(body);
-        if (kind !== 'unknown') assertTriangleEdgeBudget(body, kind);
+        if (kind === 'extended') assertExtrusions(body);
+        else assertTriangleEdgeBudget(body, kind);
       }
 
       assert.equal(counts.unknown, 0);
+      assert.ok(counts.extended > 0, 'expected at least one edge extrusion');
       assert.ok(counts.triangle > 0, `expected at least one triangle, got ${JSON.stringify(counts)}`);
       assert.ok(counts.diamond > 0, `expected at least one diamond, got ${JSON.stringify(counts)}`);
       assert.ok(counts.hexagon > 0, `expected at least one hexagon, got ${JSON.stringify(counts)}`);
 
-      const maxShare = Math.max(counts.triangle, counts.diamond, counts.hexagon) / total;
+      const maxShare = Math.max(...Object.values(counts)) / total;
       assert.ok(maxShare < 0.9, `unexpected homogeneity: ${JSON.stringify(counts)}`);
     }
   );

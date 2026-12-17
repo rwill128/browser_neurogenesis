@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 test('pressure solve shader samples vertical neighbors with dy (non-square-safe projection)', () => {
-  const sourcePath = resolve(process.cwd(), 'js/gpuFluidField.js');
+  const sourcePath = new URL('../../sim-server/public/full-sim/js/gpuFluidField.js', import.meta.url);
   const src = readFileSync(sourcePath, 'utf8');
 
   const start = src.indexOf('this.pressureSolveFragmentShaderSource = `');

@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
-const ROOT = '/Users/richardwilliams/browser_neurogenesis';
-const source = readFileSync(resolve(ROOT, 'sim-server/public/runtime-solvers/stepSoftDeformationGpuOnly.js'), 'utf8');
+const source = readFileSync(new URL('../../sim-server/public/runtime-solvers/stepSoftDeformationGpuOnly.js', import.meta.url), 'utf8');
 
 test('soft deformation gpu-only stage refreshes collapse classification from WGSL spring metrics', () => {
   assert.match(

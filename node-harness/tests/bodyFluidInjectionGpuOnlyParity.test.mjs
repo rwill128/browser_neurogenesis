@@ -83,6 +83,8 @@ test('body-fluid injection parity: gpu-only CPU-authoritative path matches with/
 
   const stubOffload = {
     enabled: true,
+    // Explicitly exercise WGSL preparation. The default profile stays on CPU.
+    modeProfile: 'gpu-only-validated',
     // missing device intentionally -> no WGSL execution, CPU path must remain identical.
     state: {},
   };

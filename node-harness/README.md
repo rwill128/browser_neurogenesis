@@ -1,6 +1,19 @@
 # Node Harness
 
-Node tools for deterministic scenario runs, artifact rendering, and interactive stepping.
+The harness runs the [shared simulation engine](../sim-server/public/full-sim/js/) directly. Use Node.js 22 or newer from the repository root. The unit suite and scenario runner need no installed packages. FFmpeg is optional for video export.
+
+The command-line scenarios use the preset's Node configuration. They can differ from the classic browser's startup configuration and from Observatory habitats. Compare runs with the same scenario, seed, time step and settings.
+
+## Replay an Observatory habitat
+
+```bash
+node node-harness/replayBasin.mjs --habitat basin --seed 1321 --steps 1200
+node node-harness/replayBasin.mjs --habitat basin --seed 1321 --steps 1200 --light 24
+```
+
+Choose `basin`, `twilight` or `rapids`. This runs the actual habitat twice on the CPU. It checks population accounting every tick, then compares lineage, cell positions, energy, food, light and fluid at checkpoints. Extinction can be a valid outcome. WebGPU readbacks depend on frame timing, so this command deliberately uses the synchronous solver.
+
+The `roots` column counts surviving founding lines. The `mixes` column counts distinct inherited cell-role combinations, ignoring geometry and order. The optional `--light` setting overrides sunlight from the first tick (0–200 percent). Compare those two commands to isolate light while holding food supply and currents constant. The intake column gives the cumulative percentages of energy from light, food and prey, including organisms that have since died. The in-app graph shows recent intake instead.
 
 ## 1) Batch run a scenario to timeline JSON
 
@@ -94,8 +107,7 @@ node node-harness/parityRegression.mjs \
   --checkpointEvery 10
 ```
 
-The script compares invariant checkpoints (population counts, structural counts, energy/fluid aggregates)
-across a browser-like shared-core runner and the existing headless real runner.
+The script compares population, structural counts, energy and fluid aggregates at checkpoints. One path calls the real browser step adapter with inert DOM callbacks. The second uses the headless step function. Both use the same spawn margin, ecology options and CPU fluid field. This check does not exercise WebGPU.
 
 ## 5) Save/load regression (headless + browser-like real paths)
 
@@ -156,21 +168,28 @@ Run everything:
 node --test node-harness/tests/*.test.mjs
 ```
 
-Run GPU track only (mesh/gpu-lab contract tests):
+Run the solver, GPU Lab, Mesh Lab and interaction tests.
 ```bash
 node node-harness/test-gpu-track.mjs
 ```
 
-Run legacy track only:
+Run the shared engine, Observatory and classic UI tests using the historical command name.
 ```bash
 node node-harness/test-legacy-track.mjs
 ```
 
-## Current status
+The two track commands discover complementary sets using [test-track.mjs](test-track.mjs). The regression suite runs the mini scenario watchdog with `--no-write` to avoid changing the published scenario list or local report history.
 
-- ✅ Deterministic seeded runs
-- ✅ Timeline JSON + frame/video artifact pipeline
-- ✅ Always-real path using real simulation classes
-- ✅ Interactive CLI control/query loop
-- ✅ Cross-runtime save/load state snapshots (real engine path)
-- 🚧 Still in-progress toward full browser/headless parity
+## 8) Fluid reference captures
+
+The two JSON baselines in [fixtures](fixtures/) record the browser's CPU shadow field, including damped boundaries and capped body-to-fluid impulses. The regular tests replay those scenarios in Node with the same tolerances as the original references. These fixtures do not test graphics hardware.
+
+To inspect a fresh capture, serve the repository root over HTTP, open the `node-harness/fixtures/` directory in a browser and run this in the browser console. Review changes before replacing any baseline.
+
+```js
+const { runFluidReference } = await import('./fluidBodyScenarios.mjs');
+for (const filename of ['gpuFluidBodyCoupling.browserRef.json', 'gpuFluidBodyCoupling.scaledBoundary.browserRef.json']) {
+  const fixture = await (await fetch(filename)).json();
+  console.log(filename, JSON.stringify({ ...fixture, ...runFluidReference(fixture) }, null, 2));
+}
+```

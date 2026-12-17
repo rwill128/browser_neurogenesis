@@ -1,62 +1,63 @@
 # Browser Neurogenesis
 
-Browser Neurogenesis is a research project exploring the building blocks of browser-based artificial life: real-time fluid dynamics, physical embodiment, deformable structures, and morphology authoring.
+Watch a population of soft-bodied organisms evolve in moving water. Follow a family, change the light over a colony and see whether the descendants live on sunlight, drifting food or other organisms.
 
-**[Launch the Full Simulation](https://rwill128.github.io/browser_neurogenesis/full-sim/?mode=default)**
+![Tidal Basin in the Observatory, captured in Chrome](docs/images/observatory.jpg)
 
-The full simulation runs directly in a desktop browser and starts with the default large world. The focused GPU experiments remain available separately.
+## Start a world
 
-## What You Can Explore
+On macOS with Python 3, double-click **Start Neurogenesis.command**. Leave its Terminal window open while you play. Press Control-C there to stop the server.
 
-- WebGPU fluid simulation with tunable viscosity, flow, and obstacle fields
-- Rigid and deformable soft bodies coupled to the fluid environment
-- Adjustable body-fluid momentum and rotational coupling
-- Deterministic scenarios for comparing runtime behavior
-- Multiple collision, stabilization, and solver configurations
-- Runtime telemetry for performance, stability, and fallback behavior
-- CreatureSpec import/export for moving structures between tools
+From any platform with Python 3, run this from the repository root and open [the Observatory](http://127.0.0.1:8000/observatory/).
 
-## Live Experiments
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory sim-server/public
+```
 
-- **[Full Simulation](https://rwill128.github.io/browser_neurogenesis/full-sim/?mode=default)** - Run the full-size evolving world with creatures, environmental fields, configurable dynamics, and inspection tools.
-- **[GPU Lab](https://rwill128.github.io/browser_neurogenesis/gpu-lab.html)** - Experiment with body shapes, dimensions, fluid coupling, collision behavior, and solver settings.
-- **[Mesh Lab](https://rwill128.github.io/browser_neurogenesis/mesh-lab.html)** - Design and inspect creature geometry.
-- **[Interaction Lab](https://rwill128.github.io/browser_neurogenesis/interaction-lab.html)** - Exercise focused body and environment interaction scenarios.
+The simulator runs in the browser. Chrome with hardware acceleration supports the tested WebGPU and WebGL2 paths. The field guide shows the active backends. CPU fluid and a simpler Canvas display are available when hardware acceleration is unavailable.
 
-## How It Works
+## Try this first
 
-The runtime combines a grid-based fluid field with rigid-body and soft-body solvers. Creature structures are physical geometry rather than animated sprites: their shape, material behavior, constraints, and solver configuration determine how they move and deform.
+1. Click a family in **Top lineages** to follow a living member. Look at its energy sources, inherited changes and recent ancestors. A ring marks a birth. A flash marks a meal.
+2. Return to **Ecosystem**. Choose **Light** from the **Natural** menu and paint **Shade** across a colony. Use **Feed** to add food elsewhere, then **Stir** to move it.
+3. Click **Population** to see how the energy mix changes. Switch the map to **Diet** to see what each survivor has lived on. The chart covers recent intake across the ecosystem. The map uses each individual's lifetime intake.
+4. Open the habitat menu to try **Twilight Reef** or **Fast Channel**. Restarting replaces the population. Choose **Repeatable CPU run** for comparisons with the same seed and inputs.
 
-The project includes JavaScript reference implementations, WebGPU solver paths, selected WebAssembly acceleration, deterministic scenarios, and a Node-based regression harness. The browser UI exposes solver choices and instrumentation so behavior can be compared rather than treated as a black box.
+Drag to pan, scroll or pinch to zoom, and press **0** to fit the basin. **Space** pauses, **.** steps one tick and **1–4** select Inspect, Stir, Feed and Shade.
 
-## Repository Map
+Every world starts with 58 founders. Reproduction, mutation and death determine what happens next. A lineage counts descendants of one founder. A cell mix counts inherited cell roles regardless of shape. One family can contain many mixes. Extinction is possible.
 
-- `sim-server/public/` - Static browser labs and runtime modules
-- `sim-server/public/full-sim/` - Published snapshot of the full artificial-life simulation
-- `sim-server/public/runtime-solvers/` - GPU-only runtime solver stages
-- `sim-server/public/wasm/` - WebAssembly acceleration modules
-- `node-harness/` - Deterministic simulations, fixtures, benchmarks, and regression tests
-- `native-core/` - Native physics experiments and WebAssembly source
-- `docs/` - Design notes, profiling results, and technical specifications
-- `scripts/build-lab-pages.mjs` - GitHub Pages bundle builder
+## Project map
 
-## Local Development
+- [Observatory](sim-server/public/observatory/) contains the habitats, rendering, WebGPU fluid solver, instruments and controls.
+- [Shared engine](sim-server/public/full-sim/js/) contains the organism classes, neural control, reproduction, physics and world stepping used by both browser views and the [Node harness](node-harness/README.md).
+- **Environment → Research tools** opens the classic simulation, GPU lab, mesh lab and interaction lab. The [optional simulation server](sim-server/) is separate from the browser-only Observatory.
+- [Design, comparisons and measurements](docs/OBSERVATORY.md) explains the model and its limits. [Workstreams](WORKSTREAMS.md) maps changes to source files and tests.
 
-The hosted labs are static and do not require the simulation server.
+## Reproduce a run
 
-```bash
+Use Node.js 22.12 or newer. These checks need no installed packages.
+
+```sh
+node --test node-harness/tests/*.test.mjs
+node node-harness/replayBasin.mjs --seed 1321 --steps 1200
+node node-harness/replayBasin.mjs --seed 1321 --steps 1200 --light 24
+```
+
+Each replay runs twice and compares checkpoints. For browser checks, install Chrome and the server package's development dependencies. The static Pages build replaces only the contents of `dist/labs`.
+
+```sh
+npm ci --prefix sim-server --ignore-scripts
 node scripts/build-lab-pages.mjs
-npx serve dist/labs
+node scripts/check-observatory.mjs
+node scripts/bench-flow.mjs
+node scripts/bench-world.mjs
 ```
 
-Run the standalone CreatureSpec contract tests with:
+## Build one offline file
 
-```bash
-node --test node-harness/tests/creatureSpecV2Contract.test.mjs
+This optional build inlines the simulator, styles and artwork in `dist/Neurogenesis.html`. Open it directly in a browser. The separate research apps are available in the server and Pages versions.
+
+```sh
+npx --yes esbuild@0.25.12 sim-server/public/observatory/app.mjs --bundle --target=es2022 --format=iife | node scripts/build-offline.mjs
 ```
-
-The GitHub Pages workflow rebuilds and deploys the static bundle when relevant files are pushed to `main`.
-
-## Current Focus
-
-This is an active research project rather than a finished game. Current work focuses on stable fluid-body coupling, deterministic evaluation, and morphology representations that can support future evolution experiments while remaining observable and debuggable.

@@ -1,0 +1,424 @@
+import config from '../full-sim/js/config.js';
+import { mulberry32 } from '../full-sim/js/engine/random.mjs';
+import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
+import { createWorldState } from '../full-sim/js/engine/worldState.mjs';
+import { syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
+import {
+  initializeSpatialGrid,
+  initializeEnvironmentMaps,
+  initializeParticles,
+  initializePopulation,
+} from '../full-sim/js/engine/initWorld.mjs';
+import { stepWorld } from '../full-sim/js/engine/stepWorld.mjs';
+import { Particle } from '../full-sim/js/classes/Particle.js';
+import { createFlow } from './flow.mjs';
+import { Founder } from './founders.mjs';
+
+export const WIDTH = 600,
+  HEIGHT = 440,
+  DT = 1 / 60;
+export const habitats = {
+  basin: { name: 'Tidal Basin', light: 100, food: 100, current: 65, mutation: 80 },
+  twilight: { name: 'Twilight Reef', light: 24, food: 165, current: 35, mutation: 80 },
+  rapids: { name: 'Fast Channel', light: 85, food: 85, current: 175, mutation: 125 },
+};
+
+// The legacy engine imports this singleton from its classes. Install the basin
+// profile only in this entry point. The original full-sim retains its defaults.
+const profile = {
+  WORLD_WIDTH: WIDTH,
+  WORLD_HEIGHT: HEIGHT,
+  GRID_CELL_SIZE: 24,
+  GRID_COLS: Math.ceil(WIDTH / 24),
+  GRID_ROWS: Math.ceil(HEIGHT / 24),
+  CREATURE_POPULATION_FLOOR: 58,
+  CREATURE_POPULATION_CEILING: 144,
+  PARTICLE_POPULATION_FLOOR: 0,
+  PARTICLE_POPULATION_CEILING: 1200,
+  PARTICLE_BASE_LIFE_DECAY: 0.0005,
+  PARTICLE_LIFE_DECAY_RANDOM_FACTOR: 0.0014,
+  PARTICLE_FLUID_INFLUENCE: 0.26,
+  PARTICLES_PER_SECOND: 0,
+  particleEmissionDebt: 0,
+  FLUID_GRID_SIZE_CONTROL: 96,
+  FLUID_ACTIVE_TILE_SIZE_CELLS: 8,
+  FLUID_FORCE_FULL_DOMAIN: true,
+  MAX_FLUID_VELOCITY_COMPONENT: 1.5,
+  BODY_FLUID_ENTRAINMENT_FACTOR: 0.18,
+  FLUID_CURRENT_STRENGTH_ON_BODY: 5.5,
+  BODY_FLUID_CARRY_MAX_DISPLACEMENT_PER_STEP: 0.4,
+  BODY_TO_FLUID_FEEDBACK_RIGID: 0.007,
+  BODY_TO_FLUID_FEEDBACK_SOFT: 0.004,
+  SWIMMER_TO_FLUID_FEEDBACK: 0.018,
+  MAX_SWIMMER_OUTPUT_MAGNITUDE: 6,
+  MAX_JET_OUTPUT_MAGNITUDE: 0.18,
+  RED_DYE_POISON_STRENGTH: 0.03,
+  FORCE_ALL_SPRINGS_RIGID: false,
+  RIGID_SPRING_STIFFNESS: 260,
+  RIGID_CONSTRAINT_PROJECTION_ITERATIONS: 3,
+  NEW_EDGE_STIFFNESS_MIN: 120,
+  NEW_EDGE_STIFFNESS_MAX: 270,
+  NEWBORN_NON_RIGID_STIFFNESS_BASE_CAP: 450,
+  BODY_REPULSION_RADIUS_FACTOR: 1.65,
+  BODY_REPULSION_STRENGTH: 105,
+  INTRA_BODY_REPULSION_SKIP_CONNECTED: false,
+  INTRA_BODY_REPULSION_RADIUS_FACTOR: 0.95,
+  FORAGING_REFLEX_ENABLED: true,
+  VARY_ANATOMY: true,
+  EYE_DETECTION_RADIUS: 52,
+  EATING_RADIUS_MULTIPLIER_BASE: 1.4,
+  EATING_RADIUS_MULTIPLIER_MAX_BONUS: 2.6,
+  PREDATOR_SELF_DAMAGE_BASE: 0.003,
+  PREDATOR_SELF_DAMAGE_MAX_BONUS: 0.007,
+  ENERGY_SAPPED_PER_PREDATION_BASE: 1.0,
+  ENERGY_SAPPED_PER_PREDATION_MAX_BONUS: 1.7,
+  ENERGY_PER_PARTICLE: 21,
+  PHOTOSYNTHESIS_EFFICIENCY: 49,
+  BASE_NODE_EXISTENCE_COST: 1.75,
+  SWIMMER_NODE_ENERGY_COST: 3,
+  PREDATOR_NODE_ENERGY_COST: 1.8,
+  EATER_NODE_ENERGY_COST: 0.85,
+  NEURON_NODE_ENERGY_COST: 0.8,
+  JET_NODE_ENERGY_COST: 2,
+  EMITTER_NODE_ENERGY_COST: 0.45,
+  INITIAL_REPRODUCTION_COOLDOWN_GENE_MIN: 94,
+  INITIAL_REPRODUCTION_COOLDOWN_GENE_MAX: 220,
+  NODE_MAX_AGE_TICKS_MIN: 1160,
+  NODE_MAX_AGE_TICKS_MAX: 1610,
+  OFFSPRING_PLACEMENT_CLEARANCE_RADIUS: 3,
+  OFFSPRING_PLACEMENT_ATTEMPTS: 3,
+  OFFSPRING_INITIAL_ENERGY_SHARE: 0.39,
+  FAILED_REPRODUCTION_COOLDOWN_TICKS: 45,
+  // Let light act through photosynthetic intake. Grazers can breed in darkness.
+  REPRO_RESOURCE_MIN_NUTRIENT: 0.58,
+  REPRO_RESOURCE_MIN_LIGHT: 0,
+  REPRO_RESOURCE_NUTRIENT_DEBIT_PER_OFFSPRING: 0.28,
+  REPRO_LOCAL_DENSITY_RADIUS: 45,
+  REPRO_FERTILITY_LOCAL_SOFT_NEIGHBORS: 2,
+  REPRO_FERTILITY_LOCAL_HARD_NEIGHBORS: 7,
+  REPRO_FERTILITY_GLOBAL_SOFT_MULTIPLIER: 1.25,
+  GROWTH_BASE_CHANCE_MIN: 0.0007,
+  GROWTH_BASE_CHANCE_MAX: 0.004,
+  GROWTH_MAX_POINTS_PER_CREATURE: 14,
+  GROWTH_DISTANCE_MIN: 4,
+  GROWTH_DISTANCE_MAX: 9,
+  GROWTH_ENERGY_COST_SCALAR: 0.55,
+  EDGE_LENGTH_TELEMETRY_ENABLED: false,
+};
+
+export const nodeNames = [
+  'Fang',
+  'Mouth',
+  'Chloroplast',
+  'Neuron',
+  'Emitter',
+  'Swimmer',
+  'Eye',
+  'Jet',
+  'Attractor',
+  'Repulsor',
+];
+export const palette = [
+  '#65f4cf',
+  '#ff8d78',
+  '#b398ff',
+  '#ffd376',
+  '#66c5ff',
+  '#ff8ac1',
+  '#bde978',
+  '#85a5ff',
+  '#f3a469',
+  '#59e3ea',
+  '#e493ff',
+  '#92e9bc',
+];
+const names = [
+  'Aster',
+  'Calyx',
+  'Mira',
+  'Sol',
+  'Nori',
+  'Lyra',
+  'Fern',
+  'Iris',
+  'Ember',
+  'Nacre',
+  'Viola',
+  'Clover',
+];
+const epithets = ['minor', 'aurea', 'borealis', 'nova', 'luna'];
+export const family = (id) => names[id % names.length] + ' ' + epithets[Math.floor(id / names.length)];
+export const pigment = (id) => palette[id % palette.length];
+
+/** A cell mix counts inherited roles, independent of ordering, geometry and aging. */
+export function cellMix(body) {
+  return body.blueprintPoints
+    .map((p) => p.nodeType)
+    .sort((a, b) => a - b)
+    .join(',');
+}
+
+/** Compare inherited points, distinct from changes due to aging and development. */
+export function compareTraits(parent, child) {
+  const a = parent.blueprintPoints,
+    b = child.blueprintPoints;
+  const changes = [];
+  if (a.length !== b.length)
+    changes.push((b.length > a.length ? '+' : '−') + Math.abs(b.length - a.length) + ' inherited cell');
+  const before = new Int32Array(nodeNames.length);
+  for (const p of a) before[p.nodeType]--;
+  for (const p of b) before[p.nodeType]++;
+  before.forEach((n, i) => {
+    if (n) changes.push((n > 0 ? 'Gained ' : 'Lost ') + nodeNames[i].toLowerCase());
+  });
+  const anatomyChanged = changes.length > 0;
+  if (!anatomyChanged && parent.reproductionCooldownGene !== child.reproductionCooldownGene) {
+    changes.push('Maturity gene ' + parent.reproductionCooldownGene + ' → ' + child.reproductionCooldownGene);
+  }
+  return { anatomyChanged, description: changes.join(' · ') || 'Same cell mix and maturity gene' };
+}
+
+/** Maintain a finite history, plus a record for each living body and its immediate parent. */
+export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true } = {}) {
+  const controls = { ...habitats[habitat] };
+  Object.assign(config, profile, {
+    globalLightMultiplier: controls.light / 100,
+    globalNutrientMultiplier: 1,
+    GLOBAL_MUTATION_RATE_MODIFIER: controls.mutation / 100,
+  });
+  const rng = mulberry32(seed);
+  const fluid = await createFlow(config, { gpu });
+  const state = createWorldState({ fluidField: fluid });
+  initializeSpatialGrid(state, config);
+  initializeEnvironmentMaps(state, { config, rng });
+  const baseNutrients = state.nutrientField.slice();
+  const baseLight = state.lightField.slice();
+  fluid.setViscosityField(state.viscosityField);
+  initializeParticles(state, { config, rng, ParticleClass: Particle, count: 465 });
+  initializePopulation(state, { config, rng, SoftBodyClass: Founder, spawnMargin: 19, newbornDt: DT });
+  syncRuntimeState({
+    fluidField: fluid,
+    softBodyPopulation: state.softBodyPopulation,
+    mutationStats: state.mutationStats,
+  });
+  const population = state.softBodyPopulation;
+  const history = [],
+    events = [],
+    ripples = [],
+    living = new Map();
+  const world = {
+    state,
+    fluid,
+    seed,
+    habitat,
+    controls,
+    population,
+    living,
+    history,
+    events,
+    ripples,
+    paintVersion: 0,
+    tick: 0,
+    births: 0,
+    deaths: 0,
+    maxGeneration: 0,
+    changed: 0,
+    step,
+    brush,
+    dispose: () => fluid.dispose(),
+  };
+  const opts = {
+    config,
+    rng,
+    ParticleClass: Particle,
+    maintainCreatureFloor: false,
+    maintainParticleFloor: false,
+    applySelectedPointPush: false,
+    applyEmitters: false,
+    captureStepTiming: false,
+    captureRemovalDetails: false,
+    maxRecentInstabilityDeaths: 16,
+  };
+
+  function register(b) {
+    const parent = living.get(b.parentBodyId);
+    const traits = parent ? compareTraits(parent, b) : null;
+    b.observation = {
+      tick: world.tick,
+      cellMix: cellMix(b),
+      offspring: 0,
+      lastMeal: -100,
+      eaten: 0,
+      prey: 0,
+      change: traits?.description ?? 'Founder',
+      parent: b.parentBodyId,
+      // Keep a short, immutable family record without retaining any dead bodies.
+      ancestors: parent
+        ? [
+            ...parent.observation.ancestors.slice(-3),
+            {
+              id: parent.id,
+              generation: parent.generation,
+              change: parent.observation.change,
+              cells: parent.blueprintPoints.length,
+            },
+          ]
+        : [],
+    };
+    living.set(b.id, b);
+    if (!parent) return;
+    parent.observation.offspring++;
+    world.maxGeneration = Math.max(world.maxGeneration, b.generation);
+    if (traits.anatomyChanged) world.changed++;
+    events.unshift({
+      tick: world.tick,
+      root: b.lineageRootId,
+      id: b.id,
+      text: traits.anatomyChanged ? traits.description : 'Born · Generation ' + b.generation,
+    });
+    if (events.length > 36) events.pop();
+    ripples.push({
+      ...b.getAveragePosition(),
+      color: pigment(b.lineageRootId),
+      tick: world.tick,
+      birth: true,
+    });
+  }
+
+  for (const b of population) {
+    b.creatureEnergy = b.currentMaxEnergy * (0.56 + rng() * 0.38);
+    // Stagger founders' reproductive clocks so their first births are asynchronous.
+    b.ticksSinceBirth = Math.floor(rng() * b.effectiveReproductionCooldown);
+    register(b);
+  }
+
+  let previousIntake = [0, 0, 0];
+  function sample() {
+    const roots = new Set(population.map((b) => b.lineageRootId));
+    // Removed bodies transfer their lifetime counters to the world. Differences
+    // of these totals capture meals even when a predator dies between samples.
+    const { photosynthesis, eating, predation } = state.globalEnergyGains;
+    const total = [photosynthesis, eating, predation];
+    for (const b of population) {
+      total[0] += b.energyGainedFromPhotosynthesis;
+      total[1] += b.energyGainedFromEating;
+      total[2] += b.energyGainedFromPredation;
+    }
+    const intake = total.map((v, i) => Math.max(0, v - previousIntake[i]));
+    previousIntake = total;
+    history.push({ tick: world.tick, count: population.length, roots: roots.size, intake });
+    if (history.length > 121) history.shift();
+  }
+  sample();
+
+  // Passive inflow feeds the detritus cycle. Dead bodies return a few edible particles.
+  function feed(x, y, count, spread) {
+    for (let i = 0; i < count && state.particles.length < config.PARTICLE_POPULATION_CEILING; i++) {
+      const a = rng() * Math.PI * 2,
+        r = Math.sqrt(rng()) * spread;
+      const px = Math.max(2, Math.min(WIDTH - 2, x + r * Math.cos(a)));
+      const py = Math.max(2, Math.min(HEIGHT - 2, y + r * Math.sin(a)));
+      state.particles.push(withRandomSource(rng, () => new Particle(px, py, fluid)));
+    }
+  }
+
+  /** Local interventions affect the same fields sampled by SoftBody. */
+  function brush(tool, x, y, dx = 0, dy = 0) {
+    world.paintVersion++;
+    if (tool === 'feed') return feed(x, y, 15, 17);
+    const cx = Math.floor(x / fluid.scaleX),
+      cy = Math.floor(y / fluid.scaleY);
+    const radius = tool === 'shade' ? 9 : 4;
+    for (let j = -radius; j <= radius; j++)
+      for (let i = -radius; i <= radius; i++) {
+        const weight = 1 - (i * i + j * j) / (radius * radius);
+        const gx = cx + i,
+          gy = cy + j;
+        if (weight <= 0 || gx < 0 || gy < 0 || gx >= fluid.size || gy >= fluid.size) continue;
+        const index = fluid.IX(gx, gy);
+        if (tool === 'shade') state.lightField[index] *= 1 - weight * 0.98;
+        if (tool === 'stir') {
+          fluid.addVelocity(gx, gy, (dx * 0.14 - j * 0.42) * weight, (dy * 0.14 + i * 0.42) * weight);
+          fluid.addDensity(gx, gy, 63, 175, 249, weight * 360);
+        }
+      }
+  }
+
+  function step() {
+    world.tick++;
+    const t = world.tick * DT;
+    config.globalLightMultiplier = controls.light / 100;
+    // Competition for dissolved nutrients intensifies in crowded water.
+    // Keep the safety ceiling separate from this smooth cost of density.
+    config.globalNutrientMultiplier = 1 / (1 + 0.0006 * Math.max(0, population.length - 88) ** 2);
+    config.GLOBAL_MUTATION_RATE_MODIFIER = controls.mutation / 100;
+    config.PARTICLES_PER_SECOND = (42 * controls.food) / 100;
+    // Six small oscillating jets continuously exchange water between patches.
+    for (let k = 0; k < 6; k++) {
+      const a = k * 2.4 + t * 0.17;
+      const f = controls.current * 0.002;
+      fluid.addVelocity(
+        Math.floor((0.2 + (k % 3) * 0.3) * fluid.size),
+        Math.floor((k < 3 ? 0.29 : 0.71) * fluid.size),
+        f * Math.cos(a),
+        f * Math.sin(a),
+      );
+    }
+    if (world.tick % 12 === 0) {
+      for (let i = 0; i < baseLight.length; i++) {
+        state.nutrientField[i] += (baseNutrients[i] - state.nutrientField[i]) * 0.026;
+        state.lightField[i] += (baseLight[i] - state.lightField[i]) * 0.012;
+      }
+    }
+
+    // A local resource budget favors dispersal. All cells draw from a
+    // regenerating patch, with depletion strongest at the body center.
+    if (world.tick % 12 === 0)
+      for (const b of population) {
+        const pos = b.getAveragePosition();
+        const cx = Math.floor(pos.x / fluid.scaleX),
+          cy = Math.floor(pos.y / fluid.scaleY);
+        for (let y = -4; y <= 4; y++)
+          for (let x = -4; x <= 4; x++) {
+            const weight = 1 - (x * x + y * y) / 17;
+            if (weight <= 0 || cx + x < 0 || cx + x >= fluid.size || cy + y < 0 || cy + y >= fluid.size)
+              continue;
+            const index = fluid.IX(cx + x, cy + y);
+            state.nutrientField[index] = Math.max(
+              0.12,
+              state.nutrientField[index] - 0.0045 * b.massPoints.length * weight,
+            );
+          }
+      }
+    // Preserve the last location before senescence removes the final cell.
+    for (const b of population)
+      if (b.absoluteAgeTicks >= config.NODE_MAX_AGE_TICKS_MIN - 1) {
+        b.observation.lastPosition = b.getAveragePosition();
+      }
+    const result = stepWorld(state, DT, opts);
+    world.births += result.spawnTelemetry.reproductionBirths;
+    world.deaths += result.removedCount;
+    for (const b of population) {
+      if (!b.observation) register(b);
+      const obs = b.observation;
+      if (b.energyGainedFromEating > obs.eaten || b.energyGainedFromPredation > obs.prey) {
+        obs.lastMeal = world.tick;
+        obs.eaten = b.energyGainedFromEating;
+        obs.prey = b.energyGainedFromPredation;
+      }
+    }
+    for (const { bodyId } of result.removedBodies) {
+      const b = living.get(bodyId);
+      if (!b) continue;
+      const { x, y } = b.massPoints.length ? b.getAveragePosition() : (b.observation.lastPosition ?? {});
+      if (Number.isFinite(x + y)) {
+        feed(x, y, Math.min(5, b.blueprintPoints.length), 6);
+        ripples.push({ x, y, color: pigment(b.lineageRootId), tick: world.tick, birth: false });
+      }
+      living.delete(bodyId);
+    }
+    while (ripples.length && world.tick - ripples[0].tick > 48) ripples.shift();
+    if (world.tick % 15 === 0) sample();
+  }
+  return world;
+}

@@ -1,17 +1,8 @@
-# Legacy code location
+# Shared engine location
 
-Legacy app paths were moved out of this repo tree to:
+The editable source lives in [the full simulation](sim-server/public/full-sim/).
+Both the classic browser view and the [Observatory](sim-server/public/observatory/) use its physics, organism classes and world lifecycle.
 
-- `/Users/richardwilliams/browser_neurogenesis_legacy_code/`
+The root `js/` modules forward the prior import paths to that same source. They keep Node harness tools, the simulation server and older imports working from a fresh clone. The root stylesheet also forwards to the classic UI. There is no separate checkout or symlink to maintain.
 
-Moved items:
-- `js/`
-- `css/`
-- `index.html`
-- `edit_creature.html`
-
-Compatibility strategy (no symlinks):
-- `js/` now contains lightweight bridge modules that re-export from the external legacy directory.
-- `index.html` and `edit_creature.html` are lightweight pointer pages.
-- `css/style.css` is a lightweight pointer placeholder.
-- `sim-server/public/full-sim/` contains the static publication snapshot used by GitHub Pages; the external directory remains the editable source of truth.
+When changing the engine, edit `sim-server/public/full-sim/js/` and test with `node --test node-harness/tests/*.test.mjs`. Keep browser imports within `sim-server/public/` so the deployed bundle is self-contained. See [Workstreams](WORKSTREAMS.md) for the other entry points.

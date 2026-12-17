@@ -58,14 +58,15 @@ function normalizeBirthOrigin(value) {
 function summarizeLifecycleForRemoval(body) {
   const birthOrigin = normalizeBirthOrigin(body?.birthOrigin);
   const reproductionEventsCompleted = Math.max(0, Math.floor(Number(body?.reproductionEventsCompleted) || 0));
-  const ticksSinceLastReproduction = Number.isFinite(Number(body?.ticksSinceLastReproduction))
+  const ticksSinceLastReproduction = body?.ticksSinceLastReproduction != null && Number.isFinite(Number(body.ticksSinceLastReproduction))
     ? Math.max(0, Math.floor(Number(body.ticksSinceLastReproduction)))
     : null;
   const absoluteAgeTicks = Number.isFinite(Number(body?.absoluteAgeTicks))
     ? Math.max(0, Math.floor(Number(body.absoluteAgeTicks)))
     : null;
-  const parentBodyId = Number.isFinite(Number(body?.parentBodyId)) ? Number(body.parentBodyId) : null;
-  const lineageRootId = Number.isFinite(Number(body?.lineageRootId)) ? Number(body.lineageRootId) : null;
+  // Founder 0 is a valid ancestor. An absent parent must stay absent.
+  const parentBodyId = body?.parentBodyId != null && Number.isFinite(Number(body.parentBodyId)) ? Number(body.parentBodyId) : null;
+  const lineageRootId = body?.lineageRootId != null && Number.isFinite(Number(body.lineageRootId)) ? Number(body.lineageRootId) : null;
   const generation = Number.isFinite(Number(body?.generation)) ? Math.max(0, Math.floor(Number(body.generation))) : null;
 
   const isPostReproductionParent = reproductionEventsCompleted > 0;
@@ -120,7 +121,7 @@ function ensureInstabilityTelemetryState(state, maxRecentDeaths = 1000) {
   t.recentDeaths = Array.isArray(t.recentDeaths) ? t.recentDeaths : [];
   t.sampledDiagnostics = Array.isArray(t.sampledDiagnostics) ? t.sampledDiagnostics : [];
   t.lastDeathSeq = Number(t.lastDeathSeq) || 0;
-  t.maxRecentDeaths = Math.max(10, Math.floor(Number(t.maxRecentDeaths) || maxRecentDeaths));
+  t.maxRecentDeaths = Math.max(1, Math.floor(Number(maxRecentDeaths) || 1000));
   t.maxSampledDiagnostics = Math.max(5, Math.floor(Number(t.maxSampledDiagnostics) || 50));
   return t;
 }
@@ -464,11 +465,11 @@ function summarizeDecisionState(body) {
   };
 }
 
-function buildInstabilityRemovalEvent(state, body) {
+/** Keep cheap lifecycle events in the viewer without cloning full neural data. */
+function buildInstabilityRemovalEvent(state, body, telemetry, captureRemovalDetails) {
   const reason = String(body?.unstableReason || 'unknown');
   const classification = classifyInstabilityReason(reason);
   const lifecycle = summarizeLifecycleForRemoval(body);
-  const telemetry = ensureInstabilityTelemetryState(state);
   const deathSeq = (telemetry.lastDeathSeq || 0) + 1;
   telemetry.lastDeathSeq = deathSeq;
 
@@ -477,7 +478,7 @@ function buildInstabilityRemovalEvent(state, body) {
     simulationStep: Number(state.simulationStep) || 0,
     bodyId: Number.isFinite(Number(body?.id)) ? Number(body.id) : null,
     unstableReason: reason,
-    unstableReasonDetails: deepClone(body?.unstableReasonDetails || null),
+    unstableReasonDetails: captureRemovalDetails ? deepClone(body?.unstableReasonDetails || null) : null,
     unstableClass: classification.unstableClass,
     unstablePhysicsKind: classification.unstablePhysicsKind,
     physicsStabilityDeath: classification.unstableClass === 'physics',
@@ -493,23 +494,32 @@ function buildInstabilityRemovalEvent(state, body) {
     generation: lifecycle.generation,
     creatureEnergy: round(body?.creatureEnergy, 6),
     currentMaxEnergy: round(body?.currentMaxEnergy, 6),
-    hereditaryBlueprint: summarizeHereditaryBlueprint(body),
-    physiology: summarizePhenotype(body),
-    heritableParameters: summarizeHeritableParameters(body),
-    decisionSnapshot: summarizeDecisionState(body)
+    hereditaryBlueprint: captureRemovalDetails ? summarizeHereditaryBlueprint(body) : null,
+    physiology: captureRemovalDetails ? summarizePhenotype(body) : null,
+    heritableParameters: captureRemovalDetails ? summarizeHeritableParameters(body) : null,
+    decisionSnapshot: captureRemovalDetails ? summarizeDecisionState(body) : null
   };
 }
 
-/**
- * Rebuild broad-phase occupancy for body points and particles.
- */
+// Each world owns its grid. Only buckets occupied last tick need clearing.
+const occupiedBuckets = new WeakMap();
+
+/** Rebuild the broad phase without allocating a fresh array per empty cell. */
 function updateSpatialGrid(state, config, constants) {
   const { spatialGrid, softBodyPopulation, particles } = state;
   const gridCellSize = constants.GRID_CELL_SIZE ?? config.GRID_CELL_SIZE;
   if (!spatialGrid) return;
 
-  for (let i = 0; i < spatialGrid.length; i++) {
-    spatialGrid[i] = [];
+  let active = occupiedBuckets.get(spatialGrid);
+  if (!active) {
+    active = [];
+    occupiedBuckets.set(spatialGrid, active);
+    for (let i = 0; i < spatialGrid.length; i++) {
+      if (!spatialGrid[i] || spatialGrid[i].length) spatialGrid[i] = [];
+    }
+  } else {
+    for (const bucket of active) bucket.length = 0;
+    active.length = 0;
   }
 
   for (const body of softBodyPopulation) {
@@ -520,7 +530,9 @@ function updateSpatialGrid(state, config, constants) {
       const gy = Math.floor(point.pos.y / gridCellSize);
       const index = gx + gy * config.GRID_COLS;
       if (index >= 0 && index < spatialGrid.length) {
-        spatialGrid[index].push({
+        const bucket = spatialGrid[index];
+        if (!bucket.length) active.push(bucket);
+        bucket.push({
           type: 'softbody_point',
           pointRef: point,
           bodyRef: body,
@@ -536,7 +548,9 @@ function updateSpatialGrid(state, config, constants) {
     const gy = Math.floor(particle.pos.y / gridCellSize);
     const index = gx + gy * config.GRID_COLS;
     if (index >= 0 && index < spatialGrid.length) {
-      spatialGrid[index].push({
+      const bucket = spatialGrid[index];
+      if (!bucket.length) active.push(bucket);
+      bucket.push({
         type: 'particle',
         particleRef: particle
       });
@@ -815,7 +829,7 @@ function spawnCreature(state, config, SoftBodyClass, rng, dt, margin = 50) {
   body.birthOrigin = 'floor_spawn';
   body.parentBodyId = null;
   body.generation = Number.isFinite(Number(body.generation)) ? Math.max(0, Math.floor(Number(body.generation))) : 0;
-  body.lineageRootId = Number.isFinite(Number(body.lineageRootId)) ? Number(body.lineageRootId) : body.id;
+  body.lineageRootId = body.id;
   body.absoluteAgeTicks = 0;
   body.reproductionEventsCompleted = Number.isFinite(Number(body.reproductionEventsCompleted))
     ? Math.max(0, Math.floor(Number(body.reproductionEventsCompleted)))
@@ -865,13 +879,15 @@ function accumulateRemovedBodyEnergy(state, body) {
  * Advance particles and cull expired entries.
  */
 function removeDeadParticles(state, dt, rng) {
-  for (let i = state.particles.length - 1; i >= 0; i--) {
-    const particle = state.particles[i];
-    withRandomSource(rng, () => particle.update(dt));
-    if (particle.life <= 0) {
-      state.particles.splice(i, 1);
+  if (!state.particles.length) return;
+  // One RNG scope for the whole pass preserves reverse update and draw order.
+  withRandomSource(rng, () => {
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const particle = state.particles[i];
+      particle.update(dt);
+      if (particle.life <= 0) state.particles.splice(i, 1);
     }
-  }
+  });
 }
 
 function shuffleArrayInPlace(items, rng = Math.random) {
@@ -910,12 +926,11 @@ function resolveCreatureExecutionPlan(state, runtimeConfig, constants, rng, {
   );
 
   if (mode === 'legacy_reverse') {
-    const order = [];
-    for (let i = state.softBodyPopulation.length - 1; i >= 0; i--) {
-      order.push(state.softBodyPopulation[i]);
-    }
+    // Children are admitted after this pass, so a reversed copy is unnecessary.
+    const order = state.softBodyPopulation;
     return {
       order,
+      reverse: true,
       telemetry: {
         mode,
         islandCount: 0,
@@ -1018,6 +1033,7 @@ function maybeLogInstabilityDiagnostic(telemetry, removalEvent, {
  */
 function removeUnstableBodies(state, {
   captureInstabilityTelemetry = true,
+  captureRemovalDetails = true,
   maxRecentDeaths = 1000,
   diagnosticEveryN = 100,
   diagnosticReasons = null
@@ -1030,7 +1046,7 @@ function removeUnstableBodies(state, {
     const body = state.softBodyPopulation[i];
     if (!body.isUnstable) continue;
 
-    const removalEvent = buildInstabilityRemovalEvent(state, body);
+    const removalEvent = buildInstabilityRemovalEvent(state, body, telemetry, captureRemovalDetails);
 
     if (captureInstabilityTelemetry) {
       telemetry.totalRemoved += 1;
@@ -1064,16 +1080,22 @@ function removeUnstableBodies(state, {
   return { removedCount, removedBodies };
 }
 
+/** Match the timing result shape without consulting the wall clock. */
+function disabledClock() { return 0; }
+
 /**
  * Execute one simulation tick using the shared real-engine update path.
  *
  * @param {object} state - Mutable world state (bodies, particles, fields, grid).
  * @param {number} dt - Delta time in seconds.
  * @param {object} options - Runtime controls and injectable classes.
+ * @param {boolean} [options.captureStepTiming=true] - Set false to skip phase and per-creature clock reads.
+ * @param {boolean} [options.captureRemovalDetails=true] - Set false to omit deep diagnostic snapshots on death.
  * @returns {{removedCount:number,removedBodies:object[],currentAnyUnstable:boolean,spawnTelemetry:object,reproductionTelemetry:object,computeTelemetry:object,populations:{creatures:number,particles:number}}}
  */
 export function stepWorld(state, dt, options = {}) {
-  const tStep0 = Date.now();
+  const now = options.captureStepTiming === false ? disabledClock : Date.now;
+  const tStep0 = now();
   const {
     config,
     configViews = null,
@@ -1090,7 +1112,8 @@ export function stepWorld(state, dt, options = {}) {
     creatureIslandNeighborRadiusCells = null,
     creatureShuffleWithinIsland = false,
     captureInstabilityTelemetry = true,
-    maxRecentInstabilityDeaths = 1000,
+    captureRemovalDetails = true,
+    maxRecentInstabilityDeaths = state.instabilityTelemetry?.maxRecentDeaths ?? 1000,
     instabilityDiagnosticEveryN = null,
     instabilityDiagnosticReasons = null
   } = options;
@@ -1115,12 +1138,15 @@ export function stepWorld(state, dt, options = {}) {
   };
 
   state.simulationStep = (Number(state.simulationStep) || 0) + 1;
-  ensureInstabilityTelemetryState(state, maxRecentInstabilityDeaths);
 
   // One-time newborn stabilization pass for already-present creatures (initial population,
   // freshly loaded worlds, or externally inserted bodies).
-  let t0 = Date.now();
+  let t0 = now();
+  // External scenarios can inject bodies without updating the allocator.
+  // Fold the high-water mark into the existing scan, including dying parents.
+  let nextId = Number.isSafeInteger(state.nextSoftBodyId) ? Math.max(0, state.nextSoftBodyId) : 0;
   for (const body of state.softBodyPopulation) {
+    if (body && body.id >= nextId && Number.isSafeInteger(body.id)) nextId = body.id + 1;
     if (!body || body.isUnstable || body.__newbornStabilityApplied) continue;
     if (Number.isFinite(Number(body.ticksSinceBirth)) && Number(body.ticksSinceBirth) > 1) {
       body.__newbornStabilityApplied = true;
@@ -1134,19 +1160,20 @@ export function stepWorld(state, dt, options = {}) {
     body.__newbornStabilityApplied = true;
   }
 
-  stepTiming.newbornStabilizeMs += (Date.now() - t0);
+  state.nextSoftBodyId = nextId;
+  stepTiming.newbornStabilizeMs += (now() - t0);
 
-  t0 = Date.now();
+  t0 = now();
   updateSpatialGrid(state, runtimeConfig, constants);
-  stepTiming.spatialGridMs += (Date.now() - t0);
+  stepTiming.spatialGridMs += (now() - t0);
 
-  t0 = Date.now();
+  t0 = now();
   if (applyEmitters) {
     applyVelocityEmitters(state, runtimeConfig);
   }
-  stepTiming.emittersMs += (Date.now() - t0);
+  stepTiming.emittersMs += (now() - t0);
 
-  t0 = Date.now();
+  t0 = now();
   if (ParticleClass && state.fluidField) {
     if (maintainParticleFloor && state.particles.length < runtimeConfig.PARTICLE_POPULATION_FLOOR) {
       let particlesToSpawnToFloor = runtimeConfig.PARTICLE_POPULATION_FLOOR - state.particles.length;
@@ -1166,9 +1193,9 @@ export function stepWorld(state, dt, options = {}) {
       }
     }
   }
-  stepTiming.particlesMs += (Date.now() - t0);
+  stepTiming.particlesMs += (now() - t0);
 
-  t0 = Date.now();
+  t0 = now();
   if (applySelectedPointPush) {
     maybeApplySelectedPointFluidPush(state, runtimeConfig);
   }
@@ -1181,13 +1208,15 @@ export function stepWorld(state, dt, options = {}) {
       state.fluidField.seedCarrierTilesFromBodies(state.softBodyPopulation);
     }
     const fluidStepEvery = Math.max(1, Math.floor(Number(runtimeConfig.FLUID_STEP_EVERY_N_TICKS) || 1));
-    const worldTick = Math.max(0, Math.floor(Number(state.tick) || 0));
+    // The shared world stores a one-based simulationStep. Without this fallback
+    // the browser and Node both ran every fluid pass as if it were tick zero.
+    const worldTick = Math.max(0, Math.floor(Number(state.tick ?? (state.simulationStep - 1)) || 0));
     if ((worldTick % fluidStepEvery) === 0) {
       state.fluidField.dt = dt * fluidStepEvery;
       state.fluidField.step(worldTick);
     }
   }
-  stepTiming.fluidMs += (Date.now() - t0);
+  stepTiming.fluidMs += (now() - t0);
 
   const creatureCeiling = runtimeConfig.CREATURE_POPULATION_CEILING;
   const canCreaturesReproduceGlobally = allowReproduction && state.softBodyPopulation.length < creatureCeiling;
@@ -1220,13 +1249,15 @@ export function stepWorld(state, dt, options = {}) {
   });
   state.lastComputeTelemetry = creatureExecutionPlan.telemetry;
 
-  const creatureLoopStart = Date.now();
-  for (const body of creatureExecutionPlan.order) {
+  const creatureLoopStart = now();
+  const { order, reverse } = creatureExecutionPlan;
+  for (let i = 0, count = order.length; i < count; i++) {
+    const body = order[reverse ? count - 1 - i : i];
     if (!body || body.isUnstable) continue;
 
-    let tUpdate = Date.now();
+    const tUpdate = now();
     withRandomSource(rng, () => body.updateSelf(dt, state.fluidField));
-    stepTiming.creatureUpdateMs += (Date.now() - tUpdate);
+    stepTiming.creatureUpdateMs += (now() - tUpdate);
     if (body.isUnstable) {
       currentAnyUnstable = true;
       continue;
@@ -1298,12 +1329,15 @@ export function stepWorld(state, dt, options = {}) {
       reproductionTelemetry.suppressedByPlacementOrOther += 1;
     }
   }
-  const creatureLoopMs = Date.now() - creatureLoopStart;
+  const creatureLoopMs = now() - creatureLoopStart;
   stepTiming.reproductionMs += Math.max(0, creatureLoopMs - stepTiming.creatureUpdateMs);
 
-  t0 = Date.now();
+  t0 = now();
   if (newOffspring.length) {
     for (const child of newOffspring) {
+      // SoftBody supplies only a placement-time ID, which can equal the parent's.
+      // Reproduction and immigration must draw from the same world sequence.
+      child.id = state.nextSoftBodyId++;
       stabilizeNewbornBody(child, {
         config: runtimeConfig,
         dt
@@ -1314,9 +1348,9 @@ export function stepWorld(state, dt, options = {}) {
   }
 
   updateEdgeLengthTelemetry(state, runtimeConfig);
-  stepTiming.telemetryMs += (Date.now() - t0);
+  stepTiming.telemetryMs += (now() - t0);
 
-  t0 = Date.now();
+  t0 = now();
   removeDeadParticles(state, dt, rng);
 
   if (currentAnyUnstable && !runtimeConfig.isAnySoftBodyUnstable) {
@@ -1327,15 +1361,16 @@ export function stepWorld(state, dt, options = {}) {
 
   const removal = removeUnstableBodies(state, {
     captureInstabilityTelemetry,
+    captureRemovalDetails,
     maxRecentDeaths: maxRecentInstabilityDeaths,
     diagnosticEveryN: instabilityDiagnosticEveryN ?? runtimeConfig.INSTABILITY_DIAGNOSTIC_EVERY_N ?? 100,
     diagnosticReasons: instabilityDiagnosticReasons ?? runtimeConfig.INSTABILITY_DIAGNOSTIC_REASONS ?? null
   });
-  stepTiming.cleanupMs += (Date.now() - t0);
+  stepTiming.cleanupMs += (now() - t0);
   const removedCount = removal.removedCount;
   const removedBodies = removal.removedBodies;
 
-  t0 = Date.now();
+  t0 = now();
   if (maintainCreatureFloor && SoftBodyClass) {
     const neededToMaintainFloor = runtimeConfig.CREATURE_POPULATION_FLOOR - state.softBodyPopulation.length;
     if (neededToMaintainFloor > 0) {
@@ -1346,8 +1381,8 @@ export function stepWorld(state, dt, options = {}) {
       }
     }
   }
-  stepTiming.floorMs += (Date.now() - t0);
-  stepTiming.totalMs = Date.now() - tStep0;
+  stepTiming.floorMs += (now() - t0);
+  stepTiming.totalMs = now() - tStep0;
 
   return {
     removedCount,

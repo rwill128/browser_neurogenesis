@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const WATCHDOG_PATH = path.resolve('node-harness/miniScenarioWatchdog.mjs');
+const WATCHDOG_PATH = fileURLToPath(new URL('../miniScenarioWatchdog.mjs', import.meta.url));
 
 function runWatchdog(seed) {
-  const out = execFileSync(process.execPath, [WATCHDOG_PATH, '--seed', String(seed)], {
+  const out = execFileSync(process.execPath, [WATCHDOG_PATH, '--no-write', '--seed', String(seed)], {
     encoding: 'utf8',
   });
   return JSON.parse(out);

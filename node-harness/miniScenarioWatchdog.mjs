@@ -923,9 +923,12 @@ async function main() {
     sampledTelemetry: result.sampledTelemetry,
   };
 
-  const catalog = await loadCatalog();
-  await writeCatalog(catalog, scenario);
-  await writeReport(report);
+  // Regression runs must leave the lab catalog and saved watchdog history alone.
+  if (!process.argv.includes('--no-write')) {
+    const catalog = await loadCatalog();
+    await writeCatalog(catalog, scenario);
+    await writeReport(report);
+  }
 
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   if (!result.pass) process.exitCode = 1;

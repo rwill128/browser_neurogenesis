@@ -284,6 +284,9 @@ function serializeSoftBody(body) {
 
   return {
     id: body.id,
+    // JSON omits this non-enumerable marker. Re-normalizing the weights a
+    // second time on the next growth attempt would change inherited traits.
+    growthGenomeSanitized: body.growthGenome?.__growthGenomeSanitized === true,
     blueprint: reproductiveBlueprint,
     phenotypeBlueprint: buildPhenotypeBlueprint(body, pointsIndex),
     state: captureSerializableOwnProps(body, BODY_EXCLUDE_KEYS),
@@ -293,9 +296,44 @@ function serializeSoftBody(body) {
   };
 }
 
+/** Distinguish the first founder (0) from an absent ID in older saves. */
+function readBodyId(value) {
+  const id = Number(value);
+  return value != null && Number.isSafeInteger(id) && id >= 0 ? id : null;
+}
+
 /**
- * Rehydrate one SoftBody from snapshot data and reconnect world references.
+ * Earlier versions reused parent and sibling IDs. Reserve all known IDs first,
+ * then repair collisions without guessing between indistinguishable parents.
+ * A dead parent's ID remains meaningful even when its body no longer exists.
  */
+function restoreLineageIds(bodies, savedNextId) {
+  let nextId = readBodyId(savedNextId) ?? 0;
+  const ancestors = new Map();
+  const used = new Set();
+  for (const body of bodies) {
+    nextId = Math.max(nextId, body.id + 1, (body.lineageRootId ?? -1) + 1, (body.parentBodyId ?? -1) + 1);
+    const key = `${body.lineageRootId}/${body.generation}/${body.id}`;
+    ancestors.set(key, ancestors.has(key) ? null : body);
+  }
+  for (const body of bodies) {
+    if (body.id == null || used.has(body.id) || body.id === body.parentBodyId ||
+        (body.generation > 0 && body.id === body.lineageRootId)) {
+      body.id = nextId++;
+      if (body.generation === 0) body.lineageRootId = body.id;
+    }
+    used.add(body.id);
+  }
+  for (const body of bodies) {
+    if (body.parentBodyId == null) continue;
+    const key = `${body.lineageRootId}/${body.generation - 1}/${body.parentBodyId}`;
+    if (ancestors.has(key)) body.parentBodyId = ancestors.get(key)?.id ?? null;
+    else if (used.has(body.parentBodyId)) body.parentBodyId = null; // ID belongs to another family.
+  }
+  return nextId;
+}
+
+/** Rehydrate one SoftBody from snapshot data and reconnect world references. */
 function restoreSoftBody(bodySnapshot, { SoftBodyClass, SpringClass, worldState }) {
   const firstPoint = bodySnapshot.massPoints?.[0];
   const initialX = Number(firstPoint?.pos?.x) || 0;
@@ -329,19 +367,25 @@ function restoreSoftBody(bodySnapshot, { SoftBodyClass, SpringClass, worldState 
   for (const [key, value] of Object.entries(bodySnapshot.state || {})) {
     body[key] = deepClone(value);
   }
+  if (bodySnapshot.growthGenomeSanitized === true && body.growthGenome && typeof body.growthGenome === 'object') {
+    Object.defineProperty(body.growthGenome, '__growthGenomeSanitized', {
+      value: true, writable: true, configurable: true, enumerable: false
+    });
+  }
 
   const hasStoredBirthOrigin = Object.prototype.hasOwnProperty.call(bodySnapshot.state || {}, 'birthOrigin');
   if (!hasStoredBirthOrigin || !body.birthOrigin || body.birthOrigin === 'unknown' || body.birthOrigin === 'imported_blueprint') {
     body.birthOrigin = 'restored_checkpoint';
   }
-  body.parentBodyId = Number.isFinite(Number(body.parentBodyId)) ? Number(body.parentBodyId) : null;
+  body.id = readBodyId(bodySnapshot.id ?? bodySnapshot.state?.id);
   body.generation = Number.isFinite(Number(body.generation)) ? Math.max(0, Math.floor(Number(body.generation))) : 0;
-  body.lineageRootId = Number.isFinite(Number(body.lineageRootId)) ? Number(body.lineageRootId) : body.id;
+  body.parentBodyId = body.generation === 0 ? null : readBodyId(body.parentBodyId);
+  body.lineageRootId = readBodyId(body.lineageRootId) ?? body.id;
   body.absoluteAgeTicks = Number.isFinite(Number(body.absoluteAgeTicks)) ? Math.max(0, Math.floor(Number(body.absoluteAgeTicks))) : 0;
   body.reproductionEventsCompleted = Number.isFinite(Number(body.reproductionEventsCompleted))
     ? Math.max(0, Math.floor(Number(body.reproductionEventsCompleted)))
     : 0;
-  body.ticksSinceLastReproduction = Number.isFinite(Number(body.ticksSinceLastReproduction))
+  body.ticksSinceLastReproduction = body.ticksSinceLastReproduction != null && Number.isFinite(Number(body.ticksSinceLastReproduction))
     ? Math.max(0, Math.floor(Number(body.ticksSinceLastReproduction)))
     : null;
 
@@ -431,9 +475,32 @@ function restoreParticle(particleSnapshot, { ParticleClass, fluidField }) {
   return p;
 }
 
-/**
- * Serialize CPU fluid field buffers for deterministic restore.
- */
+/** Preserve sparse solver activity, including tile order and decay between solves. */
+function saveActiveTiles(tracker) {
+  if (!tracker) return [];
+  return Array.from(tracker.active.subarray(0, tracker.count), id =>
+    [id, tracker.ttl[id], tracker.touched[id]]);
+}
+
+/** Rebuild tracker indexes from valid entries, leaving old saves at defaults. */
+function restoreActiveTiles(tracker, entries) {
+  if (!tracker || !Array.isArray(entries)) return;
+  for (const entry of entries) {
+    if (!Array.isArray(entry)) continue;
+    const [id, ttl, touched] = entry;
+    if (!Number.isInteger(id) || id < 0 || id >= tracker.ttl.length || tracker.index[id] >= 0) continue;
+    if (!Number.isInteger(ttl) || ttl <= 0 || ttl > 65535) continue;
+    tracker.ttl[id] = ttl;
+    tracker.index[id] = tracker.count;
+    tracker.active[tracker.count++] = id;
+    if (touched) {
+      tracker.touched[id] = 1;
+      tracker.touchedCount++;
+    }
+  }
+}
+
+/** Serialize CPU fluid field buffers for deterministic restore. */
 function serializeFluidField(fluidField) {
   if (!fluidField) return null;
 
@@ -454,6 +521,8 @@ function serializeFluidField(fluidField) {
     useWrapping: Boolean(fluidField.useWrapping),
     maxVelComponent: Number(fluidField.maxVelComponent) || 0,
     iterations: Number(fluidField.iterations) || 0,
+    carrierTiles: saveActiveTiles(fluidField.carrierTiles),
+    momentumTiles: saveActiveTiles(fluidField.momentumTiles),
     densityR: Array.from(fluidField.densityR),
     densityG: Array.from(fluidField.densityG),
     densityB: Array.from(fluidField.densityB),
@@ -498,6 +567,8 @@ function restoreFluidField(fluidSnapshot, { FluidFieldClass }) {
   overwriteFloatArray(fluidField.Vy, fluidSnapshot.Vy);
   overwriteFloatArray(fluidField.Vx0, fluidSnapshot.Vx0);
   overwriteFloatArray(fluidField.Vy0, fluidSnapshot.Vy0);
+  restoreActiveTiles(fluidField.carrierTiles, fluidSnapshot.carrierTiles);
+  restoreActiveTiles(fluidField.momentumTiles, fluidSnapshot.momentumTiles);
 
   return fluidField;
 }
@@ -553,6 +624,9 @@ export function saveWorldStateSnapshot({
     world: {
       nextSoftBodyId: Number(worldState.nextSoftBodyId) || 0,
       simulationStep: Number(worldState.simulationStep) || 0,
+      // Re-sampling these on resume changes the habitat and consumes the offspring RNG.
+      landscapeDyeEmitters: deepClone(worldState.landscapeDyeEmitters || []),
+      landscapeVelocityEmitters: deepClone(worldState.landscapeVelocityEmitters || []),
       nutrientField: Array.from(worldState.nutrientField || []),
       lightField: Array.from(worldState.lightField || []),
       viscosityField: Array.from(worldState.viscosityField || []),
@@ -609,14 +683,20 @@ export function loadWorldStateSnapshot(snapshot, {
     restoreParticle(p, { ParticleClass, fluidField: worldState.fluidField })
   );
 
+  // Bodies retain the grid reference passed to setSpatialGrid during restore.
+  // Allocate it before rehydrating them so they see all subsequent updates.
+  const totalCells = Math.max(1, runtime.GRID_COLS * runtime.GRID_ROWS);
+  worldState.spatialGrid = new Array(totalCells);
   worldState.softBodyPopulation = [];
   for (const bodySnapshot of snapshot.world?.softBodies || []) {
     const body = restoreSoftBody(bodySnapshot, { SoftBodyClass, SpringClass, worldState });
     worldState.softBodyPopulation.push(body);
   }
 
-  worldState.nextSoftBodyId = Number(snapshot.world?.nextSoftBodyId) || worldState.softBodyPopulation.length;
-  worldState.simulationStep = Number(snapshot.world?.simulationStep) || worldState.simulationStep || 0;
+  worldState.nextSoftBodyId = restoreLineageIds(worldState.softBodyPopulation, snapshot.world?.nextSoftBodyId);
+  worldState.simulationStep = Number(snapshot.world?.simulationStep ?? worldState.simulationStep) || 0;
+  worldState.landscapeDyeEmitters = deepClone(snapshot.world?.landscapeDyeEmitters || []);
+  worldState.landscapeVelocityEmitters = deepClone(snapshot.world?.landscapeVelocityEmitters || []);
   worldState.mutationStats = deepClone(snapshot.world?.mutationStats || worldState.mutationStats || {});
   worldState.globalEnergyGains = deepClone(snapshot.world?.globalEnergyGains || worldState.globalEnergyGains || {});
   worldState.globalEnergyCosts = deepClone(snapshot.world?.globalEnergyCosts || worldState.globalEnergyCosts || {});
@@ -632,9 +712,6 @@ export function loadWorldStateSnapshot(snapshot, {
     lastDeathSeq: 0
   });
 
-  const totalCells = Math.max(1, runtime.GRID_COLS * runtime.GRID_ROWS);
-  worldState.spatialGrid = new Array(totalCells);
-  for (let i = 0; i < totalCells; i++) worldState.spatialGrid[i] = [];
   rebuildSpatialGrid(worldState, runtime);
 
   const selection = snapshot.selection || {};

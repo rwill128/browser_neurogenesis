@@ -1,4 +1,5 @@
 import config from '../config.js';
+import { forage, varyAnatomy } from '../engine/foraging.mjs';
 import {convexHull, Vec2} from '../utils.js';
 import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementType } from './constants.js';
 import {MassPoint} from "./MassPoint.js";
@@ -2458,7 +2459,8 @@ export class SoftBody {
     _applyNodeAgingAndSenescence() {
         if (!Array.isArray(this.massPoints) || this.massPoints.length === 0) return 0;
 
-        const toRemove = new Set();
+        // Most ticks have no senescent nodes. Allocate only on a removal.
+        let toRemove = null;
         for (const p of this.massPoints) {
             if (!p || typeof p !== 'object') continue;
             p.ageTicks = Math.max(0, Math.floor(Number(p.ageTicks) || 0) + 1);
@@ -2470,10 +2472,10 @@ export class SoftBody {
                 const t = Math.max(0, Math.min(1, (lifeRatio - 0.8) / 0.2));
                 p.senescenceScale = Math.max(0.2, 1 - (0.8 * t));
             }
-            if (p.ageTicks >= maxAge) toRemove.add(p);
+            if (p.ageTicks >= maxAge) (toRemove ??= new Set()).add(p);
         }
 
-        if (toRemove.size === 0) return 0;
+        if (!toRemove) return 0;
 
         if (this.primaryEyePoint && toRemove.has(this.primaryEyePoint)) {
             this.primaryEyePoint = null;
@@ -3051,15 +3053,16 @@ export class SoftBody {
             this.blueprintSprings = JSON.parse(JSON.stringify(parentBody.blueprintSprings));
             const parentBlueprintSnapshot = this._cloneBlueprintSnapshot(this.blueprintPoints, this.blueprintSprings);
 
-            // Triangle-silo mutation paradigm (default/only path):
-            // allow only outward boundary-edge triangle extrusion.
+            // The classic experiment uses only outward triangle extrusion.
+            // The basin also permits role substitutions and loss of a tip.
+            if (config.VARY_ANATOMY) varyAnatomy(this, config.GLOBAL_MUTATION_RATE_MODIFIER);
             this._bumpMutationStat('mutationTriangleSiloApplied');
             const extrusionChance = Math.max(
                 0,
                 Math.min(
                     1,
                     (Number(this.pointAddChance) || 0)
-                    * (Number(config.GLOBAL_MUTATION_RATE_MODIFIER) || 1)
+                    * (Number(config.GLOBAL_MUTATION_RATE_MODIFIER ?? 1))
                     * (Number(config.TRIANGLE_EXTRUSION_MUTATION_CHANCE_MULTIPLIER) || 1)
                 )
             );
@@ -3567,6 +3570,10 @@ export class SoftBody {
 
     _applyDefaultActivationPatterns() {
         this.massPoints.forEach(point => {
+            // Reflex effectors have their own cooldown channel and hold the
+            // previous command between scheduled activations.
+            if (config.FORAGING_REFLEX_ENABLED && (point.nodeType === NodeType.EATER ||
+                point.nodeType === NodeType.PREDATOR || point.nodeType === NodeType.SWIMMER)) return;
             // If the point is an EATER or PREDATOR, default-pattern fallback keeps exertion at zero.
             if (point.nodeType === NodeType.EATER || point.nodeType === NodeType.PREDATOR) {
                 point.currentExertionLevel = 0;
@@ -3677,6 +3684,8 @@ export class SoftBody {
     }
 
     _applyFallbackBehaviors(dt, fluidFieldRef) {
+        // Optional eye-to-swimmer reflex used by the basin experiments.
+        if (config.FORAGING_REFLEX_ENABLED) forage(this);
         // This is called if brainNode is null or has incomplete data.
         // Apply default activation patterns (already done in _updateSensoryInputsAndDefaultActivations)
         // Apply random motor impulses for non-NN controlled movement
@@ -3921,15 +3930,19 @@ export class SoftBody {
                 return { vx: 0, vy: 0 };
             };
 
-            const rigidSpringCount = new Map();
-            const springCount = new Map();
+            // Scratch counts live on the points. Rebuild after every topology
+            // change without allocating two Maps per body per simulation step.
+            for (const point of this.massPoints) {
+                point.linkCount = 0;
+                point.rigidLinkCount = 0;
+            }
             for (const spring of this.springs) {
-                if (!spring || !spring.p1 || !spring.p2) continue;
-                springCount.set(spring.p1, (springCount.get(spring.p1) || 0) + 1);
-                springCount.set(spring.p2, (springCount.get(spring.p2) || 0) + 1);
+                if (!spring?.p1 || !spring.p2) continue;
+                spring.p1.linkCount++;
+                spring.p2.linkCount++;
                 if (spring.isRigid) {
-                    rigidSpringCount.set(spring.p1, (rigidSpringCount.get(spring.p1) || 0) + 1);
-                    rigidSpringCount.set(spring.p2, (rigidSpringCount.get(spring.p2) || 0) + 1);
+                    spring.p1.rigidLinkCount++;
+                    spring.p2.rigidLinkCount++;
                 }
             }
 
@@ -3994,8 +4007,8 @@ export class SoftBody {
                 const idx = hasIX ? fluidFieldRef.IX(fluidGridX, fluidGridY) : null;
                 const fluidVel = getFluidVelocityAt(point, idx);
 
-                const totalSprings = springCount.get(point) || 0;
-                const rigidMix = totalSprings > 0 ? Math.min(1, (rigidSpringCount.get(point) || 0) / totalSprings) : 0;
+                const totalSprings = point.linkCount;
+                const rigidMix = totalSprings > 0 ? Math.min(1, point.rigidLinkCount / totalSprings) : 0;
 
                 // --- Fluid Interactions (should occur even if fixed) ---
                 if (point.nodeType === NodeType.EMITTER) {
@@ -4860,7 +4873,7 @@ export class SoftBody {
 
         this.ticksSinceBirth++;
         this.absoluteAgeTicks = Math.max(0, Math.floor(Number(this.absoluteAgeTicks) || 0) + 1);
-        if (Number.isFinite(Number(this.ticksSinceLastReproduction))) {
+        if (this.ticksSinceLastReproduction != null && Number.isFinite(Number(this.ticksSinceLastReproduction))) {
             this.ticksSinceLastReproduction = Math.max(0, Math.floor(Number(this.ticksSinceLastReproduction) + 1));
         }
 
@@ -5142,7 +5155,7 @@ export class SoftBody {
                     this._applyReproductionResourceDebitAt(spawnX, spawnY);
 
                     // Optimization: tempChild becomes the finalChild
-                    potentialChild.id = this.id + successfullyPlacedOffspring; // Assign final ID and increment global counter
+                    // The world allocates a unique ID when admitting this offspring.
                     potentialChild.birthOrigin = 'reproduction_offspring';
                     potentialChild.parentBodyId = Number.isFinite(Number(this.id)) ? Number(this.id) : null;
                     potentialChild.lineageRootId = Number.isFinite(Number(this.lineageRootId))

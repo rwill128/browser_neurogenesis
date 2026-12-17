@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
-const ROOT = '/Users/richardwilliams/browser_neurogenesis';
-const gpuLabSource = readFileSync(resolve(ROOT, 'sim-server/public/gpu-lab.js'), 'utf8');
-const areaSource = readFileSync(resolve(ROOT, 'sim-server/public/runtime-solvers/stepSoftAreaXpbdGpuOnly.js'), 'utf8');
+const gpuLabSource = readFileSync(new URL('../../sim-server/public/gpu-lab.js', import.meta.url), 'utf8');
+const areaSource = readFileSync(new URL('../../sim-server/public/runtime-solvers/stepSoftAreaXpbdGpuOnly.js', import.meta.url), 'utf8');
 
 test('gpu-lab routes soft area XPBD gpu-only pass with WGSL offload state wiring', () => {
   assert.match(

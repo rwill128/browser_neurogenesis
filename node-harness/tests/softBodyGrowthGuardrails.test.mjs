@@ -289,6 +289,8 @@ test('triangulated growth attaches a new node to both endpoints of an existing e
     body.creatureEnergy = body.currentMaxEnergy;
     body.growthCooldownRemaining = 0;
     body.growthGenome = {
+      // Allow peripheral anchors so a zero RNG draw tests edge selection, not rejection.
+      growthPlan: { branchDepthCap: 8, symmetryMode: 'none' },
       growthChancePerTick: 1,
       minEnergyRatioToGrow: 0,
       growthCooldownTicks: 1,
@@ -434,6 +436,8 @@ test('triangulated growth can prefer specific anchor-edge node pairs', () => {
     body.creatureEnergy = body.currentMaxEnergy;
     body.growthCooldownRemaining = 0;
     body.growthGenome = {
+      // Allow peripheral anchors so a zero RNG draw tests edge selection, not rejection.
+      growthPlan: { branchDepthCap: 8, symmetryMode: 'none' },
       growthChancePerTick: 1,
       minEnergyRatioToGrow: 0,
       growthCooldownTicks: 1,

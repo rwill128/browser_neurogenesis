@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
-const ROOT = '/Users/richardwilliams/browser_neurogenesis';
-const source = readFileSync(resolve(ROOT, 'sim-server/public/runtime-solvers/stepSoftFluidCouplingGpuOnly.js'), 'utf8');
+const source = readFileSync(new URL('../../sim-server/public/runtime-solvers/stepSoftFluidCouplingGpuOnly.js', import.meta.url), 'utf8');
 
 test('soft fluid-coupling gpu-only publishes deterministic WGSL prep layout for next-stage offload', () => {
   assert.match(

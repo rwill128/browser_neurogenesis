@@ -10,6 +10,8 @@ export class Particle {
         this.life = 1.0;
         this.lifeDecay = config.PARTICLE_BASE_LIFE_DECAY + Math.random() * config.PARTICLE_LIFE_DECAY_RANDOM_FACTOR;
         this.size = Math.random() * 1.5 + 0.5;
+        // Boundary tests use the same radius as the visible particle.
+        this.radius = this.size;
         this.isEaten = false;
     }
 

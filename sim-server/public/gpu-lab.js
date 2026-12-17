@@ -1317,6 +1317,9 @@ async function createPipeline(device, code) {
 
 let running = false;
 let sim = null;
+// A reset may arrive while the old frame is awaiting a readback. Each request
+// owns one animation loop, including callbacks queued before a subsequent reset.
+let labRun = 0;
 let pendingImportedSpecs = [];
 let painting = false;
 let panning = false;
@@ -6857,7 +6860,13 @@ async function resetEmbedWindTunnelFromSpec(specInput, options = {}) {
   });
 
   running = false;
-  sim = await initSim();
+  const run = ++labRun;
+  const next = await initSim();
+  if (run !== labRun) {
+    next.device.destroy();
+    return { ok: false, superseded: true };
+  }
+  sim = next;
   // Wind-tunnel embed should use only the explicit configured emitter.
   sim.disableDefaultInject = true;
   sim.controls.runtimeSolverPath = selectedSolverPath;
@@ -6914,10 +6923,7 @@ async function resetEmbedWindTunnelFromSpec(specInput, options = {}) {
   sim.softDeformReferenceState = null;
 
   running = true;
-  stepAndRender().catch((e) => {
-    running = false;
-    log({ ok: false, error: String(e) });
-  });
+  runLabFrame(run);
 
   return {
     ok: true,
@@ -7504,7 +7510,17 @@ async function readFastFluidHealthStats(sim) {
   };
 }
 
-async function stepAndRender() {
+/** Keep old resets from submitting work against a newer run's mapped buffers. */
+function runLabFrame(run) {
+  if (run !== labRun || !running) return;
+  stepAndRender(run).catch((e) => {
+    if (run !== labRun) return;
+    running = false;
+    log({ ok: false, error: String(e) });
+  });
+}
+
+async function stepAndRender(run) {
   if (!running || !sim) return;
   const s = sim;
   ensureFramePipelineTiming(s);
@@ -7754,7 +7770,7 @@ async function stepAndRender() {
     recordPipelineTiming(s, 'frame.abort.noFields', 0, { reason: 'no-fields-after-readback-decision' });
     finalizeFramePipelineTiming(s);
     s.frame += 1;
-    if (running) requestAnimationFrame(() => stepAndRender());
+    if (running && run === labRun) requestAnimationFrame(() => runLabFrame(run));
     return;
   }
 
@@ -7833,6 +7849,7 @@ async function stepAndRender() {
       });
     }
 
+    if (!running || run !== labRun) return;
     const renderStageStartMs = performance.now();
     const n = s.controls.n;
     const img = ctx.createImageData(n, n);
@@ -7963,11 +7980,12 @@ async function stepAndRender() {
     finalizeFramePipelineTiming(s);
 
   s.frame += 1;
-  if (running) requestAnimationFrame(() => stepAndRender());
+  if (running && run === labRun) requestAnimationFrame(() => runLabFrame(run));
 }
 
 async function start() {
   if (running) return;
+  const run = ++labRun;
   running = true;
   if (fpsHud) fpsHud.textContent = 'FPS: --';
 
@@ -7978,7 +7996,13 @@ async function start() {
   }
   ensureMiniScenarioGridSelection(selectedPreset);
 
-  sim = await initSim();
+  if (run !== labRun) return;
+  const next = await initSim();
+  if (run !== labRun) {
+    next.device.destroy();
+    return;
+  }
+  sim = next;
   applyScenarioPreset(sim, selectedPreset);
   if (pendingImportedSpecs.length) {
     let lastImported = null;
@@ -7995,20 +8019,21 @@ async function start() {
     pendingImportedSpecs = [];
   }
   log('starting live GPU fluid sim...');
-  stepAndRender().catch((e) => {
-    running = false;
-    log({ ok: false, error: String(e) });
-  });
+  runLabFrame(run);
 }
 
 function startWithErrorHandling() {
-  return start().catch((e) => {
+  const pending = start();
+  const run = labRun;
+  return pending.catch((e) => {
+    if (run !== labRun) return;
     running = false;
     log({ ok: false, error: String(e) });
   });
 }
 
 function stop() {
+  labRun++;
   running = false;
   if (fpsHud) fpsHud.textContent = 'FPS: --';
   log('stopped');
@@ -8836,6 +8861,7 @@ if (EMBED_MODE) {
 
     try {
       const result = await resetEmbedWindTunnelFromSpec(data.spec, data.options || {});
+      if (result?.superseded) return;
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({ type: 'gpuLabEmbedResetAck', ok: true, result }, window.location.origin);
       }

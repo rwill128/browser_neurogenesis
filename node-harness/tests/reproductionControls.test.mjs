@@ -75,3 +75,9 @@ test('resource debit applies bounded subtraction to both fields', () => {
   assert.equal(Number(out.nutrientAfter.toFixed(6)), 0.8);
   assert.equal(Number(out.lightAfter.toFixed(6)), 0.55);
 });
+
+test('no light requirement permits dark foraging while preserving the nutrient floor', () => {
+  const dark = { lightValue: 0, minLight: 0, minNutrient: 0.5 };
+  assert.equal(evaluateResourceCoupling({ ...dark, nutrientValue: 0.7 }).allow, true);
+  assert.equal(evaluateResourceCoupling({ ...dark, nutrientValue: 0.2 }).allow, false);
+});

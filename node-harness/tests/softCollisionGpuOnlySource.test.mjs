@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
 
-const file = path.resolve('sim-server/public/runtime-solvers/stepSoftCollisionGpuOnly.js');
+const file = new URL('../../sim-server/public/runtime-solvers/stepSoftCollisionGpuOnly.js', import.meta.url);
 const src = fs.readFileSync(file, 'utf8');
 
 test('soft collision gpu-only source includes WGSL node-node authoritative path and fallback routes', () => {

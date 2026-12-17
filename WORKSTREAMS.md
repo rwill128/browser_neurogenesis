@@ -1,72 +1,19 @@
-# Workstream Split: Legacy vs GPU Track
+# Where to work
 
-This repository now has two explicit tracks.
+The static web root is [sim-server/public](sim-server/public/). Use the root [README](README.md) for the launch instructions. The optional simulation server has a separate package manifest.
 
-## 1) Legacy simulation track
+| Change | Editable source | First check |
+| --- | --- | --- |
+| Observatory habitats, founders, observations and presentation | [observatory](sim-server/public/observatory/) | `node --test node-harness/tests/observatory*.test.mjs` |
+| Shared world updates, initialization, snapshots and randomness | [full-sim/js/engine](sim-server/public/full-sim/js/engine/) | `node node-harness/test-legacy-track.mjs` |
+| Creature physiology, brain, springs, CPU fluid and particles | [full-sim/js/classes](sim-server/public/full-sim/js/classes/) | `node node-harness/test-legacy-track.mjs` |
+| Classic launcher and controls | [full-sim](sim-server/public/full-sim/) | `node --test node-harness/tests/uiDomBindings.test.mjs` |
+| Standalone GPU, mesh and interaction experiments | [gpu-lab.js](sim-server/public/gpu-lab.js), [mesh-lab.js](sim-server/public/mesh-lab.js), [interaction-lab.js](sim-server/public/interaction-lab.js), [runtime-solvers](sim-server/public/runtime-solvers/) | `node node-harness/test-gpu-track.mjs` |
+| Shape compiler and exchange format | [field-to-structure-core.js](sim-server/public/field-to-structure-core.js), [creature-spec.js](sim-server/public/creature-spec.js) | `node --test node-harness/tests/creatureSpec*.test.mjs node-harness/tests/fieldToStructureCompiler.test.mjs` |
 
-Purpose: existing browser/main-sim runtime and compatibility behavior.
+## Boundaries
 
-Primary paths:
-- `js/`
-- `js/classes/`
-- `js/engine/`
-- `index.html`
-- legacy-oriented harness tests under `node-harness/tests/*` (mostly `softBody*`, ecology, world-step, etc.)
-
-## 2) GPU track (new project)
-
-Purpose: GPU-first experimentation + authoring loop.
-
-### 2a) GPU Lab submodule
-Runtime fluid/body sandbox for rigid+soft+fluid interactions.
-
-Primary paths:
-- `sim-server/public/gpu-lab.html`
-- `sim-server/public/gpu-lab.js`
-
-### 2b) Mesh Lab submodule
-Field-to-structure authoring + compiler + export/import contract.
-
-Primary paths:
-- `sim-server/public/mesh-lab.html`
-- `sim-server/public/mesh-lab.js`
-- `sim-server/public/field-to-structure-core.js`
-- `sim-server/public/creature-spec.js`
-
-## 3) Shared + test boundaries
-
-Shared contract:
-- `sim-server/public/creature-spec.js`
-
-GPU-track tests (authoring/import/compiler focused):
-- `node-harness/tests/creatureSpec.test.mjs`
-- `node-harness/tests/fieldToStructureCompiler.test.mjs`
-
-Legacy-focused tests remain in `node-harness/tests/*` and are run separately.
-
-## 4) Command conventions
-
-Run only GPU-track tests:
-```bash
-node node-harness/test-gpu-track.mjs
-```
-
-Run only legacy-track tests:
-```bash
-node node-harness/test-legacy-track.mjs
-```
-
-Run all tests:
-```bash
-node --test node-harness/tests/*.test.mjs
-```
-
-## 5) Guardrail for implementation sessions
-
-When task scope says “GPU-lab work”, code edits should stay in:
-- `sim-server/public/gpu-lab*`
-- `sim-server/public/mesh-lab*`
-- `sim-server/public/field-to-structure-core.js`
-- `sim-server/public/creature-spec.js`
-
-Avoid `js/classes/*` changes unless explicitly requested.
+- The classic view and Observatory share the same engine. Each entry point sets its own runtime configuration. The root [js](js/) tree preserves older imports via [relative re-exports](LEGACY_CODE_LOCATION.md).
+- The standalone labs have their own solver and geometry formats. A passing lab test alone says nothing about an evolving population or the browser's graphics driver.
+- The [Node harness](node-harness/README.md) runs seeded scenarios. The app and lab test commands discover complementary file sets. Run both with `node --test node-harness/tests/*.test.mjs` from the repository root.
+- [scripts/build-lab-pages.mjs](scripts/build-lab-pages.mjs) creates `dist/labs` for static hosting. Each build replaces the contents of `dist/labs`.

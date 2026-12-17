@@ -62,11 +62,11 @@ writeFileSync(
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Browser Neurogenesis: an interactive artificial-life and evolution simulation running in the browser." />
-  <meta http-equiv="refresh" content="0; url=./full-sim/?mode=default" />
+  <meta http-equiv="refresh" content="0; url=./observatory/" />
   <title>Browser Neurogenesis</title>
 </head>
 <body>
-  <p><a href="./full-sim/?mode=default">Open Browser Neurogenesis</a></p>
+  <p><a href="./observatory/">Open Browser Neurogenesis</a></p>
 </body>
 </html>
 `,

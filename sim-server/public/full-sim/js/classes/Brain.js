@@ -1,6 +1,6 @@
 import {NodeType, RLRewardStrategy} from "./constants.js";
 import config from '../config.js';
-import { initializeAdaptivePolicy } from './neuralInheritance.mjs';
+import { EFFECTOR_ROLES, initializeAdaptivePolicy } from './neuralInheritance.mjs';
 import { ORGAN_INPUTS, ORGAN_LABELS, bodyHeading, sampleOrganSenses } from './organSenses.mjs';
 import {
     addVectors,
@@ -14,7 +14,44 @@ import {
 // A leaky tanh state keeps a bounded memory of recent sensory input.
 const UPDATE = 0.35;
 let gradScratch = new Float64Array(0);
+let returnScratch = new Float64Array(0);
 const hasOrganSenses = () => config.TRANSMIT_LEARNING && config.SENSORY_CONTROL;
+
+function dot(row, vector) {
+    let sum = 0;
+    for (let i = 0; i < row.length; i++) sum += row[i] * vector[i];
+    return sum;
+}
+
+function updateRow(row, gradient, offset, step) {
+    for (let i = 0; i < row.length; i++) row[i] += step * gradient[offset + i];
+}
+
+// Inspector labels vary only by role and point index. Share the text, never
+// the sampled values or the mutable action objects kept by a training window.
+const actuators = EFFECTOR_ROLES.map(role => {
+    const grab = role === 'GRABBER_TOGGLE';
+    const type = NodeType[role];
+    const name = grab ? 'Grabber' : role[0] + role.slice(1).toLowerCase();
+    const fields = grab ? ['Toggle'] : type === NodeType.EMITTER ? ['Red', 'Green', 'Blue', 'Exertion'] :
+        type === NodeType.SWIMMER || type === NodeType.JET ? ['Magnitude', 'Direction'] : ['Exertion'];
+    return { grab, type, width: 'NEURAL_OUTPUTS_PER_' + role, labels: [],
+        makeLabels: i => fields.map(field => name + ' @P' + i + ' ' + field) };
+});
+
+function sampleAction(nd, outputIndex, label) {
+    const mean = nd.rawOutputs[outputIndex];
+    const raw = nd.rawOutputs[outputIndex + 1];
+    const adaptive = config.TRANSMIT_LEARNING;
+    const logScale = adaptive ? Math.max(-3, Math.min(1, raw)) : raw;
+    const stdDev = Math.exp(logScale) + 1e-6;
+    const sampledAction = sampleGaussian(mean, stdDev);
+    const logProb = logPdfGaussian(sampledAction, mean, stdDev);
+    nd.currentFrameActionDetails.push(adaptive
+        ? { mean, stdDev, sampledAction, logProb, outputIndex, scaleClamped: logScale !== raw, label }
+        : { mean, stdDev, sampledAction, logProb, label });
+    return sampledAction;
+}
 
 export class Brain {
     constructor(softBody, parentPolicy = null) {
@@ -267,11 +304,12 @@ export class Brain {
     _gatherBrainInputs(fluidFieldRef, nutrientField, lightField) {
         const nd = this.brainNode.neuronData;
         const softBody = this.softBody;
-        const inputVector = [];
+        const inputVector = new Array(nd.inputVectorSize);
+        let cursor = 0;
         // Only diagnostic views and label-based legacy rewards need hundreds of
         // named objects per animal. Numeric samples always train the controller.
         const labels = !config.NUMERIC_POLICY_INPUTS || softBody.rewardStrategy !== RLRewardStrategy.ENERGY_CHANGE;
-        nd.currentFrameInputVectorWithLabels = [];
+        if (labels || nd.currentFrameInputVectorWithLabels?.length !== 0) nd.currentFrameInputVectorWithLabels = [];
 
         const currentEnergyChange = softBody.creatureEnergy - (nd.previousEnergyForReward || softBody.creatureEnergy);
         const energySecondDerivative = currentEnergyChange - (nd.previousEnergyChangeForNN || 0);
@@ -284,33 +322,37 @@ export class Brain {
             const valR = (fluidFieldRef.densityR[brainIdx] || 0) / 255;
             const valG = (fluidFieldRef.densityG[brainIdx] || 0) / 255;
             const valB = (fluidFieldRef.densityB[brainIdx] || 0) / 255;
-            inputVector.push(valR, valG, valB);
+            inputVector[cursor++] = valR;
+            inputVector[cursor++] = valG;
+            inputVector[cursor++] = valB;
             if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Sensed Dye (R) @Brain', value: valR });
             if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Sensed Dye (G) @Brain', value: valG });
             if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Sensed Dye (B) @Brain', value: valB });
         } else {
-            inputVector.push(0, 0, 0);
+            inputVector[cursor++] = 0;
+            inputVector[cursor++] = 0;
+            inputVector[cursor++] = 0;
             if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Sensed Dye (R) @Brain', value: 0 });
             if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Sensed Dye (G) @Brain', value: 0 });
             if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Sensed Dye (B) @Brain', value: 0 });
         }
         const energyRatio = softBody.creatureEnergy / softBody.currentMaxEnergy;
-        inputVector.push(energyRatio);
+        inputVector[cursor++] = energyRatio;
         if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Energy Ratio', value: energyRatio });
 
         const comPos = softBody.getAveragePosition();
         const relComPosX = (comPos.x - this.brainNode.pos.x) / config.WORLD_WIDTH;
         const relComPosY = (comPos.y - this.brainNode.pos.y) / config.WORLD_HEIGHT;
-        inputVector.push(Math.tanh(relComPosX));
-        inputVector.push(Math.tanh(relComPosY));
+        inputVector[cursor++] = Math.tanh(relComPosX);
+        inputVector[cursor++] = Math.tanh(relComPosY);
         if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Relative CoM Pos X', value: Math.tanh(relComPosX) });
         if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Relative CoM Pos Y', value: Math.tanh(relComPosY) });
 
         const comVel = softBody.getAverageVelocity();
         const normComVelX = Math.tanh(comVel.x / config.MAX_PIXELS_PER_FRAME_DISPLACEMENT);
         const normComVelY = Math.tanh(comVel.y / config.MAX_PIXELS_PER_FRAME_DISPLACEMENT);
-        inputVector.push(normComVelX);
-        inputVector.push(normComVelY);
+        inputVector[cursor++] = normComVelX;
+        inputVector[cursor++] = normComVelY;
         if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'CoM Vel X', value: normComVelX });
         if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'CoM Vel Y', value: normComVelY });
 
@@ -321,53 +363,60 @@ export class Brain {
             const currentNutrient = nutrientField[nutrientIdx] !== undefined ? nutrientField[nutrientIdx] : 1.0;
             const normalizedNutrient = (currentNutrient - config.MIN_NUTRIENT_VALUE) / (config.MAX_NUTRIENT_VALUE - config.MIN_NUTRIENT_VALUE);
             const finalNutrientVal = Math.max(0, Math.min(1, normalizedNutrient));
-            inputVector.push(finalNutrientVal);
+            inputVector[cursor++] = finalNutrientVal;
             if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Nutrient @Brain', value: finalNutrientVal });
         } else {
-            inputVector.push(0.5);
+            inputVector[cursor++] = 0.5;
             if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Nutrient @Brain', value: 0.5 });
         }
 
-        inputVector.push(normalizedEnergySecondDerivative);
+        inputVector[cursor++] = normalizedEnergySecondDerivative;
         if (labels) nd.currentFrameInputVectorWithLabels.push({ label: 'Energy Δ-Rate', value: normalizedEnergySecondDerivative });
 
-        softBody.springs.forEach((spring, i) => {
+        for (let i = 0; i < softBody.springs.length; i++) {
+            const spring = softBody.springs[i];
             const dx = spring.p1.pos.x - spring.p2.pos.x;
             const dy = spring.p1.pos.y - spring.p2.pos.y;
             const currentLength = Math.sqrt(dx*dx + dy*dy);
             const normalizedLength = Math.tanh((currentLength / spring.restLength) - 1.0);
-            inputVector.push(normalizedLength);
+            inputVector[cursor++] = normalizedLength;
             if (labels) nd.currentFrameInputVectorWithLabels.push({ label: `Spring ${i} Length`, value: normalizedLength });
-        });
+        }
 
-        softBody.massPoints.forEach((point, pointIndex) => {
+        for (let pointIndex = 0; pointIndex < softBody.massPoints.length; pointIndex++) {
+            const point = softBody.massPoints[pointIndex];
             if (point.nodeType === NodeType.SWIMMER || point.nodeType === NodeType.JET) {
                 const typeStr = point.nodeType === NodeType.SWIMMER ? 'Swimmer' : 'Jet';
                 const sensedVx = Math.tanh(point.sensedFluidVelocity.x);
                 const sensedVy = Math.tanh(point.sensedFluidVelocity.y);
-                inputVector.push(sensedVx, sensedVy);
+                inputVector[cursor++] = sensedVx;
+                inputVector[cursor++] = sensedVy;
                 if (labels) nd.currentFrameInputVectorWithLabels.push({ label: `Fluid Vel X @${typeStr} P${pointIndex}`, value: sensedVx });
                 if (labels) nd.currentFrameInputVectorWithLabels.push({ label: `Fluid Vel Y @${typeStr} P${pointIndex}`, value: sensedVy });
             }
-        });
+        }
 
-        softBody.massPoints.forEach((point, pointIndex) => {
+        for (let pointIndex = 0; pointIndex < softBody.massPoints.length; pointIndex++) {
+            const point = softBody.massPoints[pointIndex];
             if (point.nodeType === NodeType.EYE) {
                 const seesTargetVal = point.seesTarget ? 1 : 0;
                 const targetMagVal = point.nearestTargetMagnitude;
                 const targetDirVal = (point.nearestTargetDirection / (Math.PI * 2)) + 0.5;
-                inputVector.push(seesTargetVal, targetMagVal, targetDirVal);
+                inputVector[cursor++] = seesTargetVal;
+                inputVector[cursor++] = targetMagVal;
+                inputVector[cursor++] = targetDirVal;
                 if (labels) nd.currentFrameInputVectorWithLabels.push({ label: `Eye @P${pointIndex} Sees Target`, value: seesTargetVal });
                 if (labels) nd.currentFrameInputVectorWithLabels.push({ label: `Eye @P${pointIndex} Target Dist`, value: targetMagVal });
                 if (labels) nd.currentFrameInputVectorWithLabels.push({ label: `Eye @P${pointIndex} Target Dir`, value: targetDirVal });
             }
-        });
+        }
 
         if (hasOrganSenses()) {
             const readings = this.organReadings ??= [];
             const heading = this.heading = bodyHeading(softBody);
             for (let i = 0; i < softBody.massPoints.length; i++) {
-                const offset = inputVector.length;
+                const offset = cursor;
+                cursor += ORGAN_INPUTS;
                 sampleOrganSenses(softBody, softBody.massPoints[i], fluidFieldRef, lightField, inputVector, offset, heading);
                 if (labels) for (let j = 0; j < ORGAN_INPUTS; j++) {
                     const reading = readings[i * ORGAN_INPUTS + j] ??= { label: `P${i} ${ORGAN_LABELS[j]}`, value: 0 };
@@ -376,8 +425,8 @@ export class Brain {
                 }
             }
         }
-        while(inputVector.length < nd.inputVectorSize) { inputVector.push(0); }
-        if(inputVector.length > nd.inputVectorSize) { inputVector.splice(nd.inputVectorSize); }
+        while (cursor < nd.inputVectorSize) inputVector[cursor++] = 0;
+        if (cursor > nd.inputVectorSize) inputVector.length = nd.inputVectorSize;
 
         nd.previousEnergyChangeForNN = currentEnergyChange;
 
@@ -386,25 +435,29 @@ export class Brain {
 
     _propagateBrainOutputs(inputVector) {
         const nd = this.brainNode.neuronData;
-        const hiddenLayerInputs = multiplyMatrixVector(nd.weightsIH, inputVector);
-        const hiddenLayerBiasedInputs = addVectors(hiddenLayerInputs, nd.biasesH);
-        let hiddenLayerActivations;
-        if (nd.weightsHH) {
-            const prior = nd.previousHiddenState = nd.hiddenState;
-            const recurrence = multiplyMatrixVector(nd.weightsHH, prior);
-            let sumSquares = 0;
-            hiddenLayerActivations = nd.hiddenState = hiddenLayerBiasedInputs.map((val, i) => {
-                const h = (1 - UPDATE) * prior[i] + UPDATE * Math.tanh(val + recurrence[i]);
-                sumSquares += h * h;
-                return h;
-            });
-            nd.memoryStrength = Math.sqrt(sumSquares / nd.hiddenLayerSize);
-        } else {
-            hiddenLayerActivations = hiddenLayerBiasedInputs.map(val => Math.tanh(val));
+        const { weightsIH, biasesH, weightsHH, weightsHO, biasesO } = nd;
+        const prior = nd.hiddenState;
+        const hidden = new Array(weightsIH.length);
+        let sumSquares = 0;
+        for (let h = 0; h < hidden.length; h++) {
+            // Keep the separate reductions and bias in exactly this order.
+            const val = dot(weightsIH[h], inputVector) + biasesH[h];
+            if (weightsHH) {
+                const next = (1 - UPDATE) * prior[h] + UPDATE * Math.tanh(val + dot(weightsHH[h], prior));
+                hidden[h] = next;
+                sumSquares += next * next;
+            } else {
+                hidden[h] = Math.tanh(val);
+            }
         }
-        const outputLayerInputs = multiplyMatrixVector(nd.weightsHO, hiddenLayerActivations);
-        const rawOutputs = addVectors(outputLayerInputs, nd.biasesO);
-        nd.rawOutputs = rawOutputs;
+        if (weightsHH) {
+            nd.previousHiddenState = prior;
+            nd.hiddenState = hidden;
+            nd.memoryStrength = Math.sqrt(sumSquares / nd.hiddenLayerSize);
+        }
+        const outputs = new Array(weightsHO.length);
+        for (let j = 0; j < outputs.length; j++) outputs[j] = dot(weightsHO[j], hidden) + biasesO[j];
+        nd.rawOutputs = outputs;
     }
 
     /**
@@ -412,214 +465,47 @@ export class Brain {
      */
     _applyBrainActionsToPoints(dt) {
         const nd = this.brainNode.neuronData;
-        const softBody = this.softBody;
-
-        let currentRawOutputIndex = 0;
+        const body = this.softBody;
+        const points = body.massPoints;
         nd.currentFrameActionDetails = [];
-
-        function sampleAndLogAction(outputIndex) {
-            const mean = nd.rawOutputs[outputIndex];
-            const raw = nd.rawOutputs[outputIndex + 1];
-            // Bound exploration and its inverse-variance gradient for long runs.
-            const logScale = config.TRANSMIT_LEARNING ? Math.max(-3, Math.min(1, raw)) : raw;
-            const stdDev = Math.exp(logScale) + 1e-6;
-            const sampledActionValue = sampleGaussian(mean, stdDev);
-            const logProb = logPdfGaussian(sampledActionValue, mean, stdDev);
-            const detail = { mean, stdDev, sampledAction: sampledActionValue, logProb };
-            if (config.TRANSMIT_LEARNING) {
-                detail.outputIndex = outputIndex;
-                detail.scaleClamped = logScale !== raw;
+        let cursor = 0;
+        for (const actuator of actuators) {
+            const { type, grab } = actuator;
+            const width = config[actuator.width];
+            for (let i = 0; i < points.length; i++) {
+                const p = points[i];
+                if (grab ? !p.canBeGrabber : p.nodeType !== type) continue;
+                // A cooling actuator keeps its old command but owns its rows.
+                const start = cursor;
+                cursor += width;
+                if (!nd.rawOutputs || nd.rawOutputs.length < cursor) continue;
+                if (typeof body._shouldEvaluatePointActuation === 'function' &&
+                    !body._shouldEvaluatePointActuation(p, grab ? 'grabber' : 'node')) continue;
+                const labels = actuator.labels[i] ??= actuator.makeLabels(i);
+                if (grab) {
+                    p.isGrabbing = sigmoid(sampleAction(nd, start, labels[0])) > 0.5;
+                } else if (type === NodeType.EMITTER) {
+                    for (let j = 0; j < 3; j++) {
+                        p.dyeColor[j] = sigmoid(sampleAction(nd, start + 2 * j, labels[j])) * 255;
+                    }
+                    p.currentExertionLevel = sigmoid(sampleAction(nd, start + 6, labels[3]));
+                } else if (type === NodeType.SWIMMER || type === NodeType.JET) {
+                    const magnitude = sampleAction(nd, start, labels[0]);
+                    const angle = sampleAction(nd, start + 2, labels[1]) + (hasOrganSenses() ? this.heading : 0);
+                    p.currentExertionLevel = sigmoid(magnitude);
+                    if (type === NodeType.SWIMMER) {
+                        if (!p.swimmerActuation) p.swimmerActuation = { magnitude: 0, angle: 0 };
+                        p.swimmerActuation.magnitude = p.currentExertionLevel * config.MAX_SWIMMER_OUTPUT_MAGNITUDE;
+                        p.swimmerActuation.angle = angle;
+                    } else {
+                        p.jetData.currentMagnitude = p.currentExertionLevel * config.MAX_JET_OUTPUT_MAGNITUDE;
+                        p.jetData.currentAngle = angle;
+                    }
+                } else {
+                    p.currentExertionLevel = sigmoid(sampleAction(nd, start, labels[0]));
+                }
             }
-            return { detail, value: sampledActionValue };
         }
-
-        const shouldEvaluateActuation = (point, channel = 'node') => {
-            if (typeof softBody._shouldEvaluatePointActuation !== 'function') return true;
-            return softBody._shouldEvaluatePointActuation(point, channel);
-        };
-
-        softBody.massPoints.forEach((point, pointIndex) => {
-            if (point.nodeType === NodeType.EMITTER) {
-                const outputStartRawIdx = currentRawOutputIndex;
-                if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_EMITTER) {
-                    if (shouldEvaluateActuation(point, 'node')) {
-                        const detailsForThisEmitter = [];
-                        for (let i = 0; i < 3; i++) {
-                            const res = sampleAndLogAction(outputStartRawIdx + 2 * i);
-                            const channel = ['Red', 'Green', 'Blue'][i];
-                            res.detail.label = `Emitter @P${pointIndex} ${channel}`;
-                            detailsForThisEmitter.push(res.detail);
-                            point.dyeColor[i] = sigmoid(res.value) * 255;
-                        }
-                        const exertionRes = sampleAndLogAction(outputStartRawIdx + 6);
-                        exertionRes.detail.label = `Emitter @P${pointIndex} Exertion`;
-                        detailsForThisEmitter.push(exertionRes.detail);
-                        point.currentExertionLevel = sigmoid(exertionRes.value);
-                        nd.currentFrameActionDetails.push(...detailsForThisEmitter);
-                    }
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_EMITTER;
-                } else {
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_EMITTER;
-                }
-            }
-        });
-
-        softBody.massPoints.forEach((point, pointIndex) => {
-            if (point.nodeType === NodeType.SWIMMER) {
-                const outputStartRawIdx = currentRawOutputIndex;
-                if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_SWIMMER) {
-                    if (shouldEvaluateActuation(point, 'node')) {
-                        const detailsForThisSwimmer = [];
-
-                        const magnitudeResult = sampleAndLogAction(outputStartRawIdx);
-                        magnitudeResult.detail.label = `Swimmer @P${pointIndex} Magnitude`;
-                        detailsForThisSwimmer.push(magnitudeResult.detail);
-                        const rawMagnitude = magnitudeResult.value;
-
-                        const directionResult = sampleAndLogAction(outputStartRawIdx + 2);
-                        directionResult.detail.label = `Swimmer @P${pointIndex} Direction`;
-                        detailsForThisSwimmer.push(directionResult.detail);
-                        const angle = directionResult.value + (hasOrganSenses() ? this.heading : 0);
-
-                        point.currentExertionLevel = sigmoid(rawMagnitude);
-                        if (!point.swimmerActuation) point.swimmerActuation = { magnitude: 0, angle: 0 };
-                        point.swimmerActuation.magnitude = point.currentExertionLevel * config.MAX_SWIMMER_OUTPUT_MAGNITUDE;
-                        point.swimmerActuation.angle = angle;
-
-                        nd.currentFrameActionDetails.push(...detailsForThisSwimmer);
-                    }
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_SWIMMER;
-                } else {
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_SWIMMER;
-                }
-            }
-        });
-
-        softBody.massPoints.forEach((point, pointIndex) => {
-            if (point.nodeType === NodeType.EATER) {
-                const outputStartRawIdx = currentRawOutputIndex;
-                if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_EATER) {
-                    if (shouldEvaluateActuation(point, 'node')) {
-                        const details = [];
-                        const exertionRes = sampleAndLogAction(outputStartRawIdx);
-                        exertionRes.detail.label = `Eater @P${pointIndex} Exertion`;
-                        details.push(exertionRes.detail);
-                        point.currentExertionLevel = sigmoid(exertionRes.value);
-                        nd.currentFrameActionDetails.push(...details);
-                    }
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_EATER;
-                } else {
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_EATER;
-                }
-            }
-        });
-
-        softBody.massPoints.forEach((point, pointIndex) => {
-            if (point.nodeType === NodeType.PREDATOR) {
-                const outputStartRawIdx = currentRawOutputIndex;
-                if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_PREDATOR) {
-                    if (shouldEvaluateActuation(point, 'node')) {
-                        const details = [];
-                        const exertionRes = sampleAndLogAction(outputStartRawIdx);
-                        exertionRes.detail.label = `Predator @P${pointIndex} Exertion`;
-                        details.push(exertionRes.detail);
-                        point.currentExertionLevel = sigmoid(exertionRes.value);
-                        nd.currentFrameActionDetails.push(...details);
-                    }
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_PREDATOR;
-                } else {
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_PREDATOR;
-                }
-            }
-        });
-
-        softBody.massPoints.forEach((point, pointIndex) => {
-            if (point.nodeType === NodeType.JET) {
-                const outputStartRawIdx = currentRawOutputIndex;
-                if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_JET) {
-                    if (shouldEvaluateActuation(point, 'node')) {
-                        const detailsForThisJet = [];
-
-                        const magnitudeResult = sampleAndLogAction(outputStartRawIdx);
-                        magnitudeResult.detail.label = `Jet @P${pointIndex} Magnitude`;
-                        detailsForThisJet.push(magnitudeResult.detail);
-                        const rawMagnitude = magnitudeResult.value;
-
-                        const directionResult = sampleAndLogAction(outputStartRawIdx + 2);
-                        directionResult.detail.label = `Jet @P${pointIndex} Direction`;
-                        detailsForThisJet.push(directionResult.detail);
-                        const angle = directionResult.value + (hasOrganSenses() ? this.heading : 0);
-
-                        point.currentExertionLevel = sigmoid(rawMagnitude);
-                        point.jetData.currentMagnitude = point.currentExertionLevel * config.MAX_JET_OUTPUT_MAGNITUDE;
-                        point.jetData.currentAngle = angle;
-
-                        nd.currentFrameActionDetails.push(...detailsForThisJet);
-                    }
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_JET;
-                } else {
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_JET;
-                }
-            }
-        });
-
-        softBody.massPoints.forEach((point, pointIndex) => {
-            if (point.nodeType === NodeType.ATTRACTOR) {
-                const outputStartRawIdx = currentRawOutputIndex;
-                if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_ATTRACTOR) {
-                    if (shouldEvaluateActuation(point, 'node')) {
-                        const details = [];
-                        const exertionRes = sampleAndLogAction(outputStartRawIdx);
-                        exertionRes.detail.label = `Attractor @P${pointIndex} Exertion`;
-                        details.push(exertionRes.detail);
-                        point.currentExertionLevel = sigmoid(exertionRes.value);
-                        nd.currentFrameActionDetails.push(...details);
-                    }
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_ATTRACTOR;
-                } else {
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_ATTRACTOR;
-                }
-            }
-        });
-
-        softBody.massPoints.forEach((point, pointIndex) => {
-            if (point.nodeType === NodeType.REPULSOR) {
-                const outputStartRawIdx = currentRawOutputIndex;
-                if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_REPULSOR) {
-                    if (shouldEvaluateActuation(point, 'node')) {
-                        const details = [];
-                        const exertionRes = sampleAndLogAction(outputStartRawIdx);
-                        exertionRes.detail.label = `Repulsor @P${pointIndex} Exertion`;
-                        details.push(exertionRes.detail);
-                        point.currentExertionLevel = sigmoid(exertionRes.value);
-                        nd.currentFrameActionDetails.push(...details);
-                    }
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_REPULSOR;
-                } else {
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_REPULSOR;
-                }
-            }
-        });
-
-        softBody.massPoints.forEach((point, pointIndex) => {
-            if (point.canBeGrabber) {
-                const outputStartRawIdx = currentRawOutputIndex;
-                if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_GRABBER_TOGGLE) {
-                    if (shouldEvaluateActuation(point, 'grabber')) {
-                        const detailsForThisGrab = [];
-                        const grabToggleResult = sampleAndLogAction(outputStartRawIdx);
-                        grabToggleResult.detail.label = `Grabber @P${pointIndex} Toggle`;
-                        detailsForThisGrab.push(grabToggleResult.detail);
-                        point.isGrabbing = sigmoid(grabToggleResult.value) > 0.5;
-
-                        nd.currentFrameActionDetails.push(...detailsForThisGrab);
-                    }
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_GRABBER_TOGGLE;
-                } else {
-                    currentRawOutputIndex += config.NEURAL_OUTPUTS_PER_GRABBER_TOGGLE;
-                }
-            }
-        });
     }
 
     /**
@@ -794,14 +680,25 @@ export class Brain {
     _trainRecurrentPolicy(nd) {
         const batch = nd.experienceBuffer;
         const n = batch.length, H = nd.hiddenLayerSize;
-        const rewards = batch.map(step => step.reward);
         // Use only prior windows for the baseline. Centering the current
         // trajectory can punish the early action that produced a late gain.
         const baseline = nd.rewardBaseline;
-        const returns = this.calculateDiscountedRewards(rewards.map(r => r - baseline), config.DISCOUNT_FACTOR_GAMMA);
-        const rms = Math.sqrt(returns.reduce((sum, g) => sum + g * g, 0) / n);
-        nd.rewardBaseline += 0.1 * (rewards.reduce((sum, r) => sum + r, 0) / n - baseline);
-        nd.lastAvgNormalizedReward = returns.reduce((sum, g) => sum + g, 0) / n;
+        if (returnScratch.length < n) returnScratch = new Float64Array(n);
+        const returns = returnScratch;
+        let running = 0;
+        for (let t = n - 1; t >= 0; t--) {
+            running = (batch[t].reward - baseline) + config.DISCOUNT_FACTOR_GAMMA * running;
+            returns[t] = running;
+        }
+        let sumSquares = 0, sumRewards = 0, sumReturns = 0;
+        for (let t = 0; t < n; t++) {
+            sumSquares += returns[t] * returns[t];
+            sumRewards += batch[t].reward;
+            sumReturns += returns[t];
+        }
+        const rms = Math.sqrt(sumSquares / n);
+        nd.rewardBaseline += 0.1 * (sumRewards / n - baseline);
+        nd.lastAvgNormalizedReward = sumReturns / n;
         if (!(rms > 0 && config.LEARNING_RATE > 0)) return;
 
         // Updates run synchronously. Share one cleared scratch arena across all
@@ -813,12 +710,14 @@ export class Brain {
         g.fill(0, 0, length);
         const bo = H, ih = bo + O, hh = ih + H * I, ho = hh + H * H;
         let dh = ho + O * H, earlier = dh + H;
+        let hasDecision = false;
         for (let t = n - 1; t >= 0; t--) {
             const { state, prior, hidden, actionDetails } = batch[t];
             const advantage = returns[t] / (rms + 1e-6);
             for (let a = 0; a < actionDetails.length; a++) {
                 const action = actionDetails[a];
                 if (!action) continue;
+                hasDecision = true;
                 const { mean, sampledAction, stdDev, scaleClamped } = action;
                 const z = (sampledAction - mean) / stdDev;
                 const dm = advantage * z / stdDev;
@@ -826,22 +725,29 @@ export class Brain {
                 const j = 2 * a;
                 g[bo+j] += dm;
                 g[bo+j+1] += ds;
+                const meanRow = nd.weightsHO[j], scaleRow = nd.weightsHO[j + 1];
+                const offset = ho + j * H;
                 for (let h = 0; h < H; h++) {
-                    g[ho+j*H+h] += dm * hidden[h];
-                    g[ho+(j+1)*H+h] += ds * hidden[h];
-                    g[dh+h] += dm * nd.weightsHO[j][h] + ds * nd.weightsHO[j + 1][h];
+                    g[offset+h] += dm * hidden[h];
+                    g[offset+H+h] += ds * hidden[h];
+                    g[dh+h] += dm * meanRow[h] + ds * scaleRow[h];
                 }
             }
+            // Trailing idle ticks already contributed their rewards above.
+            // Earlier idle ticks propagate gradients from later decisions.
+            if (!hasDecision) continue;
             g.fill(0, earlier, earlier+H);
             for (let h = 0; h < H; h++) {
                 const candidate = (hidden[h] - (1 - UPDATE) * prior[h]) / UPDATE;
                 const dz = g[dh+h] * UPDATE * Math.max(0, 1 - candidate * candidate);
                 g[h] += dz;
-                for (let i = 0; i < state.length; i++) g[ih+h*I+i] += dz * state[i];
+                const inputs = ih + h * I, recurrent = hh + h * H;
+                const row = nd.weightsHH[h];
+                for (let i = 0; i < state.length; i++) g[inputs+i] += dz * state[i];
                 g[earlier+h] += (1 - UPDATE) * g[dh+h];
                 for (let k = 0; k < H; k++) {
-                    g[hh+h*H+k] += dz * prior[k];
-                    g[earlier+k] += dz * nd.weightsHH[h][k];
+                    g[recurrent+k] += dz * prior[k];
+                    g[earlier+k] += dz * row[k];
                 }
             }
             const tmp = dh;
@@ -851,15 +757,16 @@ export class Brain {
 
         // Clip the whole averaged gradient, preserving its direction. Project
         // recurrent rows into a contractive range to bound long-run sensitivity.
-        const params = [nd.biasesH, nd.biasesO, ...nd.weightsIH, ...nd.weightsHH, ...nd.weightsHO];
+        if (!hasDecision) return;
         let norm2 = 0;
         for (let i = 0; i < ho + H * O; i++) norm2 += g[i] * g[i];
         if (!(norm2 > 0 && Number.isFinite(norm2))) return;
         const step = config.LEARNING_RATE / Math.max(n, Math.sqrt(norm2) / 5);
-        let cursor = 0;
-        for (const values of params) {
-            for (let i = 0; i < values.length; i++) values[i] += step * g[cursor++];
-        }
+        updateRow(nd.biasesH, g, 0, step);
+        updateRow(nd.biasesO, g, bo, step);
+        for (let h = 0; h < H; h++) updateRow(nd.weightsIH[h], g, ih + h * I, step);
+        for (let h = 0; h < H; h++) updateRow(nd.weightsHH[h], g, hh + h * H, step);
+        for (let j = 0; j < O; j++) updateRow(nd.weightsHO[j], g, ho + j * H, step);
         for (const row of nd.weightsHH) {
             let sum = 0;
             for (const w of row) sum += Math.abs(w);

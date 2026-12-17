@@ -4,6 +4,10 @@ import { initializeMatrix, initializeVector } from '../utils.js';
 import { ORGAN_LABELS } from './organSenses.mjs';
 
 export const LEARNING_TRANSFER = 0.25;
+// Output row pairs and the sampler must traverse exactly the same effectors.
+export const EFFECTOR_ROLES = Object.freeze([
+  'EMITTER', 'SWIMMER', 'EATER', 'PREDATOR', 'JET', 'ATTRACTOR', 'REPULSOR', 'GRABBER_TOGGLE',
+]);
 
 // Order must follow Brain._gatherBrainInputs and _applyBrainActionsToPoints.
 // Blueprint coordinates survive translation, motion, and renumbering after tip
@@ -36,15 +40,16 @@ function layout(body, growing) {
   if (config.SENSORY_CONTROL) {
     for (const p of points) {
       const id = p.nodeType === N.EYE ? ids.get(p) + '/' + p.eyeTargetType : ids.get(p);
-      for (const name of ORGAN_LABELS) inputs.push(`organ/${id}/${name}`);
+      // Share the long coordinate prefix between all channels on each point.
+      const prefix = 'organ/' + id + '/';
+      for (const name of ORGAN_LABELS) inputs.push(prefix + name);
     }
   }
-  for (const role of ['EMITTER', 'SWIMMER', 'EATER', 'PREDATOR', 'JET', 'ATTRACTOR', 'REPULSOR', 'GRABBER_TOGGLE']) {
+  for (const role of EFFECTOR_ROLES) {
     for (const p of points) {
       if (role === 'GRABBER_TOGGLE' ? !p.canBeGrabber : p.nodeType !== N[role]) continue;
-      for (let j = 0; j < config['NEURAL_OUTPUTS_PER_' + role]; j++) {
-        outputs.push(`${ids.get(p)}/${role}/${j}`);
-      }
+      const prefix = ids.get(p) + '/' + role + '/';
+      for (let j = 0; j < config['NEURAL_OUTPUTS_PER_' + role]; j++) outputs.push(prefix + j);
     }
   }
   return { inputs, outputs };
@@ -89,9 +94,17 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     const old = source.policyLayout, baseline = source.innatePolicy;
     const common = Math.min(hidden, source.biasesH.length);
     const match = (from, to) => {
-      const indices = new Map(from.map((key, i) => [key, i]));
-      const remap = to.map(key => indices.get(key));
-      if (from.length !== to.length || remap.some((j, i) => j !== i)) changed = true;
+      const indices = new Map();
+      for (let j = 0; j < from.length; j++) indices.set(from[j], j);
+      const remap = new Array(to.length);
+      if (from.length !== to.length) changed = true;
+      for (let i = 0; i < to.length; i++) {
+        const j = indices.get(to[i]);
+        remap[i] = j;
+        if (j !== i) changed = true;
+        // Strings are immutable. The layout arrays and weights stay private.
+        if (j !== undefined) to[i] = from[j];
+      }
       return remap;
     };
     changed = hidden !== source.biasesH.length || recurrent !== Boolean(source.weightsHH);

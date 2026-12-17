@@ -1,5 +1,6 @@
 import config from '../full-sim/js/config.js';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
+import { spaceInitialPopulation } from '../full-sim/js/engine/birthSpace.mjs';
 import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
 import { createWorldState } from '../full-sim/js/engine/worldState.mjs';
 import { syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
@@ -247,10 +248,15 @@ export async function createBasin({
   const baseLight = state.lightField.slice();
   fluid.setViscosityField(state.viscosityField);
   if (!resume) initializeParticles(state, { config, rng, ParticleClass: Particle, count: size.particles });
-  if (!resume)
+  if (!resume) {
+    const spawnMargin = 19;
     initializePopulation(state, {
-      config, rng, SoftBodyClass: Founder, count: size.founders, spawnMargin: 19, newbornDt: DT,
+      config, rng, SoftBodyClass: Founder, count: size.founders, spawnMargin, newbornDt: DT,
     });
+    if (rules >= 8) {
+      spaceInitialPopulation(state.softBodyPopulation, config, mulberry32(seed ^ 0x67d04ab1), spawnMargin);
+    }
+  }
   syncRuntimeState({
     fluidField: fluid,
     softBodyPopulation: state.softBodyPopulation,

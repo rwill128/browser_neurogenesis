@@ -5154,7 +5154,7 @@ export class SoftBody {
     /**
      * Attempt reproduction with density-dependent fertility and local resource coupling.
      */
-    reproduce({ maxOffspring = null, reproductionIndex = null } = {}) {
+    reproduce({ maxOffspring = null, reproductionIndex = null, birthSpace = null } = {}) {
         if (this.failedReproductionCooldown > 0) {
             this.failedReproductionCooldown--;
             return []; // On cooldown from a previous failed attempt
@@ -5285,6 +5285,9 @@ export class SoftBody {
                         }
                     }
                 }
+                // The adult center index omits this parent and all pending
+                // offspring. Allow close fits while excluding occupied tissue.
+                if (isSpotClear && birthSpace) isSpotClear = birthSpace.clear(potentialChild, this);
                 // Check against already spawned new offspring in this cycle
                 if (isSpotClear) {
                     for (const newBorn of offspring) { // offspring contains fully created children
@@ -5317,6 +5320,7 @@ export class SoftBody {
                     potentialChild.ticksSinceLastReproduction = null;
                     potentialChild.creatureEnergy = energyForOneOffspring;
                     offspring.push(potentialChild);
+                    if (birthSpace) birthSpace.reserve(potentialChild);
 
                     successfullyPlacedOffspring++;
                     placedThisOffspring = true;

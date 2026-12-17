@@ -9,6 +9,7 @@ import { withRandomSource } from './randomScope.mjs';
 import { resolveConfigViews } from './configViews.mjs';
 import { stabilizeNewbornBody } from './newbornStability.mjs';
 import { buildReproductionIndex, prepareReproductionIndex } from './reproductionIndex.mjs';
+import { createBirthSpace } from './birthSpace.mjs';
 import {
   buildCreatureInteractionIslands,
   computeIslandNeighborRadiusCells
@@ -1333,6 +1334,9 @@ export function stepWorld(state, dt, options = {}) {
   // Dormant offspring enter the same admission queue as direct births.
   const newOffspring = allowReproduction && dispersal
     ? dispersal.step(dt, Math.max(0, creatureCeiling - state.softBodyPopulation.length), reproductionIndex) : [];
+  const birthSpace = runtimeConfig.EVOLUTION_RULES >= 8 && canCreaturesReproduceGlobally
+    ? createBirthSpace(runtimeConfig, state.fluidField?.reefs) : null;
+  if (birthSpace) for (const seedling of newOffspring) birthSpace.reserve(seedling);
   let reproductionBirths = newOffspring.length;
   let floorSpawns = 0;
   let currentAnyUnstable = false;
@@ -1411,14 +1415,15 @@ export function stepWorld(state, dt, options = {}) {
     const dyeBefore = Number(body.reproductionSuppressedByDye) || 0;
 
     reproductionTelemetry.attemptedParents += 1;
-    // Build on the first attempt if seeds did not need it. Pending children are absent
-    // until admission after the pass, exactly as in the linear reference.
+    // Count only living adults and juveniles for fertility. The separate
+    // placement check also accounts for children awaiting admission.
     if (indexBirths && !reproductionIndex && cooldownBefore <= 0 && body._countNearbyCreatures) {
       reproductionIndex = buildReproductionIndex(state.softBodyPopulation, order, runtimeConfig);
     }
     const offspring = withRandomSource(rng, () => body.reproduce({
       maxOffspring: remainingCreatureSlots,
-      reproductionIndex
+      reproductionIndex,
+      birthSpace
     }));
 
     const densityDelta = Math.max(0, (Number(body.reproductionSuppressedByDensity) || 0) - densityBefore);

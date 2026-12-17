@@ -2,6 +2,41 @@ import config from '../config.js';
 import {Vec2} from "../utils.js";
 import {EyeTargetType, MovementType, NodeType} from "./constants.js";
 
+// Fresh points reserve the same slots regardless of their role. A sparse
+// record loaded from a checkpoint keeps its original keys and insertion order.
+const originAfter = Symbol();
+const optional = new Set([
+    'activationIntervalGene', 'actuationCooldownByChannel', 'swimmerActuation',
+    'branchDepth', 'policyOrigin', 'tissueEnergy', '__actuationEvaluatedThisTick',
+    'eyeTransmission', 'eyeDyeIndex', 'linkCount', 'rigidLinkCount',
+]);
+
+export function assignOrigin(point, value) {
+    if (point[originAfter] === null && point.policyOrigin === undefined) {
+        if (point.rigidLinkCount !== undefined) point[originAfter] = 'rigidLinkCount';
+        else if (point.tissueEnergy !== undefined) point[originAfter] = 'tissueEnergy';
+    }
+    point.policyOrigin = value;
+}
+
+// Preserve the original wire order for points first named on admission
+// (after construction) or during later development (after integration).
+export function pointFields(point) {
+    const fields = Object.keys(point);
+    const after = point[originAfter];
+    if (after === undefined) return fields;
+    let used = 0;
+    for (let i = 0; i < fields.length; i++) {
+        const key = fields[i];
+        if (after && key === 'policyOrigin') continue;
+        if (point[key] === undefined && optional.has(key)) continue;
+        fields[used++] = key;
+        if (key === after) fields[used++] = 'policyOrigin';
+    }
+    fields.length = used;
+    return fields;
+}
+
 // --- MassPoint Class (Soft Body with Verlet Integration) ---
 export class MassPoint {
     // The reader supplies every field. Skip defaults and random draws.
@@ -44,6 +79,18 @@ export class MassPoint {
         const maxNodeAge = Math.max(minNodeAge, Math.floor(Number(config.NODE_MAX_AGE_TICKS_MAX) || minNodeAge));
         this.maxAgeTicks = minNodeAge + Math.floor(Math.random() * Math.max(1, (maxNodeAge - minNodeAge + 1)));
         this.senescenceScale = 1;
+        this[originAfter] = null;
+        this.activationIntervalGene = undefined;
+        this.actuationCooldownByChannel = undefined;
+        this.swimmerActuation = undefined;
+        this.branchDepth = undefined;
+        this.policyOrigin = undefined;
+        this.tissueEnergy = undefined;
+        this.__actuationEvaluatedThisTick = undefined;
+        this.eyeTransmission = undefined;
+        this.eyeDyeIndex = undefined;
+        this.linkCount = undefined;
+        this.rigidLinkCount = undefined;
     }
 
     applyForce(f) {

@@ -1,3 +1,4 @@
+import { assignOrigin } from './MassPoint.js';
 import { NodeType as N } from './constants.js';
 import config from '../config.js';
 import { initializeMatrix, initializeVector } from '../utils.js';
@@ -60,7 +61,7 @@ export function setOrganLoci(body, admitted = false) {
     }
     bp.policyLocus = body.id < 0 ? null : 'locus/' + body.id + '/' + i;
     if (admitted) {
-      body.massPoints[i].policyOrigin = bp.policyLocus;
+      assignOrigin(body.massPoints[i], bp.policyLocus);
       renamed = true;
     }
   }
@@ -77,8 +78,8 @@ export function ensurePolicyOrigin(body, i, grown) {
   const p = body.massPoints[i];
   if (p.policyOrigin != null) return p.policyOrigin;
   const bp = grown ? null : body.blueprintPoints?.[i];
-  if (bp && config.EVOLUTION_RULES >= 11) p.policyOrigin = bp.policyLocus ?? 'embryo/' + i;
-  else p.policyOrigin = bp ? `born/${bp.relX}/${bp.relY}` : `grown/${body.absoluteAgeTicks}/${i}`;
+  if (bp && config.EVOLUTION_RULES >= 11) assignOrigin(p, bp.policyLocus ?? 'embryo/' + i);
+  else assignOrigin(p, bp ? `born/${bp.relX}/${bp.relY}` : `grown/${body.absoluteAgeTicks}/${i}`);
   return p.policyOrigin;
 }
 

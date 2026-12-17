@@ -2,7 +2,7 @@ import { Vec2 } from '../full-sim/js/utils.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { Brain } from '../full-sim/js/classes/Brain.js';
 import { packedPolicyEnabled, PolicyRow } from '../full-sim/js/classes/neuralInheritance.mjs';
-import { MassPoint } from '../full-sim/js/classes/MassPoint.js';
+import { MassPoint, pointFields } from '../full-sim/js/classes/MassPoint.js';
 import { Spring } from '../full-sim/js/classes/Spring.js';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { Founder } from './founders.mjs';
@@ -230,7 +230,7 @@ function encode(root, kind, scratch = independent) {
     const proto = Object.getPrototypeOf(v),
       type = prototypes.indexOf(proto);
     check(type >= 0);
-    const fields = Object.keys(v);
+    const fields = proto === MassPoint.prototype ? pointFields(v) : Object.keys(v);
     const flags = v.__growthGenomeSanitized === true ? 1 : 0;
     // A slot only holds keys of this exact length, prototype and flags.
     const slot = (fields.length * prototypes.length + type) * 2 + flags;

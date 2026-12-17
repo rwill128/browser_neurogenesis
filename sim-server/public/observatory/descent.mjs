@@ -312,6 +312,28 @@ export function createDescent() {
     return report;
   }
 
+  // A and B can both be shifted forms. If they are each other's best
+  // comparison, keep both histories but display the pair only once.
+  // Use the complete records, since the example list is capped at twelve.
+  function survey(report, tick) {
+    if (!report || report.contrasts !== undefined || report.tick !== tick) return report;
+    if (!report.branches) return { ...report, contrasts: 0 };
+    const pairs = new Map();
+    for (const { evidence: e, window } of forms.values()) {
+      if (e?.status !== 'branch') continue;
+      const a = e.form, b = window.mode;
+      const key = a < b ? a + '/' + b : b + '/' + a;
+      const previous = pairs.get(key);
+      if (!previous || compareEvidence(e, previous) < 0) pairs.set(key, e);
+    }
+    const evidence = [...pairs.values()].sort(compareEvidence).slice(0, 12);
+    for (const e of report.evidence) {
+      if (evidence.length === 12) break;
+      if (e.status !== 'branch') evidence.push(e);
+    }
+    return { ...report, contrasts: pairs.size, evidence };
+  }
+
   function inspect(id) {
     const t = live.get(id);
     if (!t) return null;
@@ -386,5 +408,5 @@ export function createDescent() {
     hybridBirths = meta.hybridBirths;
     pairedBirths = meta.pairedBirths;
   }
-  return { birth, death, sample, inspect, snapshot, restore, archive, restoreArchive };
+  return { birth, death, sample, survey, inspect, snapshot, restore, archive, restoreArchive };
 }

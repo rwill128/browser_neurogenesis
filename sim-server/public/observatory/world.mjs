@@ -309,6 +309,12 @@ export async function createBasin({
     // Recovery maps and the exact PRNG cursor belong to this world.
     checkpoint: {
       rng,
+      // Earlier rules stored directional examples. Preserve that record for
+      // exact replays, and derive the paired view only at a survey boundary.
+      setSurvey(report) {
+        world.divergence = descent.survey(report, world.tick);
+        this.divergence = rules < 5 ? report : world.divergence;
+      },
       baseNutrients,
       baseLight,
       previousIntake: [0, 0, 0],
@@ -403,7 +409,7 @@ export async function createBasin({
 
   function sample() {
     regions.sample(population);
-    if (world.tick % 120 === 0) world.divergence = descent.sample(population, world.tick);
+    if (world.tick % 120 === 0) world.checkpoint.setSurvey(descent.sample(population, world.tick));
     const roots = new Set(population.map((b) => b.lineageRootId));
     // Removed bodies transfer their lifetime counters to the world. Differences
     // of these totals capture meals even when a predator dies between samples.

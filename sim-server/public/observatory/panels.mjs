@@ -72,15 +72,19 @@ export function overview(w, view) {
   }
   el('mixes').textContent = mixes.size + (mixes.size === 1 ? ' cell mix' : ' cell mixes');
   const d = w.divergence;
-  el('diversity').textContent = (d?.branches ?? 0) + ' established';
+  el('diversity').textContent = d?.contrasts == null
+    ? quantity(d?.branches ?? 0, 'form') : quantity(d.contrasts, 'pair');
+  el('diversity').title = 'Last survey at tick ' + (d?.tick ?? 0).toLocaleString() +
+    (d?.contrasts == null ? '. Pair count available at the next survey.' :
+      '. Each pair counts once. A form can differ from several others.');
   const lines = (d?.evidence ?? []).filter((e) => w.living.has(e.id)).slice(0, 4);
   el('branches').innerHTML = lines.length
     ? lines
         .map((e) => {
           const body = w.living.get(e.id);
           return `<button class="specimen" data-body="${body.id}" title="${e.uncertainty}">
-    ${portrait(body)}<div class="barbox">${e.status === 'branch' ? branchName(e.form) : e.status === 'candidate' ? 'Possible shift' : 'Replacement'} · ${e.living} living
-    <small>${quantity(e.generations, 'generation')} · ${quantity(e.crossings, 'cross', 'crosses')}<br>${e.shifts.slice(0, 2).join(' · ')}</small></div>${icon('right')}</button>`;
+    ${portrait(body)}<div class="barbox">${e.status === 'branch' ? branchName(e.form) : e.status === 'candidate' ? 'Possible shift' : 'Replacement'}
+    <small>${e.status === 'branch' ? e.living + ' vs ' + e.relatives + ' living' : e.living + ' living'} · ${quantity(e.generations, 'generation')}<br>${e.shifts.slice(0, 2).join(' · ')}</small></div>${icon('right')}</button>`;
         })
         .join('')
     : '<p>Watching for inherited differences that persist across generations while related populations continue to reproduce.</p>';

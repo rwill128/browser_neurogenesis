@@ -269,7 +269,7 @@ export function createCensus(header) {
       const living = [...roots.values()].reduce((a, b) => a + b, 0);
       strategies[key] = { living, maternalRoots: diversity(roots, living) };
     }
-    const { tick, pairedBirths, hybridBirths, branches, replacements, candidates } = divergence;
+    const { tick, pairedBirths, hybridBirths, branches, contrasts, replacements, candidates } = divergence;
     const removed = header.state.globalEnergyGains;
     return {
       seed,
@@ -290,7 +290,7 @@ export function createCensus(header) {
       strategies,
       dispersal: { ...dispersion, ...motes },
       neuralTransfer,
-      descentSample: { tick, pairedBirths, hybridBirths, branches, replacements, candidates },
+      descentSample: { tick, pairedBirths, hybridBirths, branches, contrasts, replacements, candidates },
       geography: {
         crossings: traffic,
         privateMaternalRoots: privateRoots,

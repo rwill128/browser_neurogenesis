@@ -79,7 +79,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     events: w.events,
     ripples: w.ripples,
     dispersion: dispersal.stats,
-    divergence: w.divergence,
+    divergence: w.checkpoint.divergence,
     bodies: w.population.length,
     particles: state.particles.length,
     donors: donors.size,
@@ -286,7 +286,6 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     w.history.push(...h.history);
     w.events.push(...h.events);
     for (const ripple of h.ripples) w.ripples.push(ripple);
-    w.divergence = h.divergence;
     check(applyRngSnapshot(checkpoint.rng, h.cursor));
     checkpoint.emissionDebt = h.emissionDebt;
     checkpoint.previousIntake = h.previousIntake;
@@ -355,6 +354,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     onProgress(0.92);
     if (h.descent !== undefined) await w.descent.restoreArchive(h.descent, input.record, w.living);
     else w.descent.restore(await input.record(192 * 1024 * 1024));
+    checkpoint.setSurvey(h.divergence);
     check(decode.decode(await input.frame(128)) === VERSION);
     await input.finish();
     onProgress(1);

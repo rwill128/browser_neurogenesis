@@ -222,3 +222,40 @@ test('15,000 founder census needs no position lookup or pairwise body comparison
   assert.equal(report.mixed, 0);
   assert.equal(report.topFounderShare, 1 / 15000);
 });
+
+test('two reproducing variants after extinction of the original form count as one pair in either direction', () => {
+  const { observer, add, remove, sample } = trial();
+  add(organism(0));
+  const fork = (id, parent, second) => {
+    const b = organism(id, parent, true);
+    if (second) {
+      b.blueprintPoints.forEach(p => { p.nodeType = 3; });
+      b.growthGenome.growthChancePerTick = 0.00025;
+    }
+    add(b);
+  };
+  fork(1, 0, false);
+  fork(2, 0, true);
+  remove(0);
+  for (let i = 3; i <= 6; i++) fork(i, i - 2, i % 2 === 0);
+  const initial = sample(10);
+  assert.equal(observer.survey(initial, 10).contrasts, 0);
+  fork(7, 5, false);
+  fork(8, 6, true);
+  const raw = sample(20);
+  const state = observer.snapshot();
+  const paired = observer.survey(raw, 20);
+  assert.equal(paired.branches, 2);
+  assert.equal(paired.contrasts, 1);
+  assert.equal(paired.evidence.length, 1);
+  assert.equal(paired.evidence[0].living, 4);
+  assert.equal(paired.evidence[0].relatives, 4);
+  assert.equal(raw.evidence.length, 2);
+  assert.equal(observer.inspect(7).evidence.comparison.id, 8);
+  assert.equal(observer.inspect(8).evidence.comparison.id, 7);
+  assert.equal(observer.survey(raw, 21), raw, 'do not infer missing pairs between observation ticks');
+  assert.deepEqual(observer.snapshot(), state);
+  const restored = createDescent();
+  restored.restore(state);
+  assert.deepEqual(restored.survey(raw, 20), paired);
+});

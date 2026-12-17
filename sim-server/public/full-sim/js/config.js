@@ -224,6 +224,8 @@ const config = {
 
     // The Observatory opts into these extensions. Classic scenarios keep their original rules.
     FORAGING_REFLEX_ENABLED: false,
+    // Preserve legacy worlds. Physical habitats opt into acquired policy transfer.
+    TRANSMIT_LEARNING: false,
     VARY_ANATOMY: false,
     MUTATION_RATE_PERCENT: 0.1,
     MUTATION_CHANCE_BOOL: 0.05,

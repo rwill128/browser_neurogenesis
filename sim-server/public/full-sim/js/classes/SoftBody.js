@@ -538,7 +538,8 @@ export class SoftBody {
             // If still null, the NN input for eye will be default/neutral.
         }
 
-        this.brain = new Brain(this); 
+        const parentBrain = !isBlueprint && config.TRANSMIT_LEARNING ? creationData?.brain : null;
+        this.brain = new Brain(this, parentBrain?.brainNode?.neuronData);
 
         // Temporary vectors for calculations to reduce allocations
         this._tempVec1 = new Vec2();

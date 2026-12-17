@@ -1,5 +1,6 @@
 import {NodeType, RLRewardStrategy} from "./constants.js";
 import config from '../config.js';
+import { initializeAdaptivePolicy } from './neuralInheritance.mjs';
 import {
     addVectors,
     initializeMatrix,
@@ -10,18 +11,18 @@ import {
 } from "../utils.js";
 
 export class Brain {
-    constructor(softBody) {
+    constructor(softBody, parentPolicy = null) {
         this.softBody = softBody;
         this.brainNode = null;
-        this.initialize();
+        this.initialize(parentPolicy);
     }
 
-    initialize() {
+    initialize(parentPolicy = null) {
         this.brainNode = this._findOrCreateBrainNode();
 
         if (this.brainNode && this.brainNode.neuronData && this.brainNode.neuronData.isBrain) {
             this._calculateBrainVectorSizes();
-            const topologyChanged = this._initializeBrainWeightsAndBiases();
+            const topologyChanged = this._initializeBrainWeightsAndBiases(parentPolicy);
             this._initializeBrainRLComponents();
 
             // If topology changed, clear stale on-policy experience from old action/state shape.
@@ -103,10 +104,14 @@ export class Brain {
      *
      * @returns {boolean} true when topology dimensions changed.
      */
-    _initializeBrainWeightsAndBiases() {
+    _initializeBrainWeightsAndBiases(parentPolicy) {
         const nd = this.brainNode.neuronData;
         if (typeof nd.hiddenLayerSize !== 'number' || nd.hiddenLayerSize < config.DEFAULT_HIDDEN_LAYER_SIZE_MIN || nd.hiddenLayerSize > config.DEFAULT_HIDDEN_LAYER_SIZE_MAX) {
             nd.hiddenLayerSize = config.DEFAULT_HIDDEN_LAYER_SIZE_MIN + Math.floor(Math.random() * (config.DEFAULT_HIDDEN_LAYER_SIZE_MAX - config.DEFAULT_HIDDEN_LAYER_SIZE_MIN + 1));
+        }
+
+        if (config.TRANSMIT_LEARNING) {
+            return initializeAdaptivePolicy(this.softBody, nd, parentPolicy);
         }
 
         const prevHidden = Array.isArray(nd.weightsIH) ? nd.weightsIH.length : 0;
@@ -139,6 +144,7 @@ export class Brain {
         if (!nd) return;
 
         nd.experienceBuffer = [];
+        if (config.TRANSMIT_LEARNING) nd.pendingState = null;
         nd.framesSinceLastTrain = 0;
         nd.currentFrameInputVectorWithLabels = [];
         nd.currentFrameActionDetails = [];
@@ -219,11 +225,25 @@ export class Brain {
             return;
         }
 
+        const delayed = config.TRANSMIT_LEARNING;
+        // The first tick may start with an energy allocation made after construction.
+        if (delayed && !nd.pendingState) nd.previousEnergyForReward = this.softBody.creatureEnergy;
+        const previousChange = nd.previousEnergyChangeForNN;
         const inputVector = this._gatherBrainInputs(fluidFieldRef, nutrientField, lightField);
+        if (delayed && nd.pendingState) {
+            // The world has only now applied the previous action's energy costs,
+            // feeding, movement and reproduction. Finish it before sampling again.
+            this._updateBrainTrainingBuffer(nd.pendingState, previousChange);
+            this._triggerBrainPolicyUpdateIfNeeded();
+        }
         this._propagateBrainOutputs(inputVector);
         this._applyBrainActionsToPoints(dt);
-        this._updateBrainTrainingBuffer(inputVector);
-        this._triggerBrainPolicyUpdateIfNeeded();
+        if (delayed) {
+            nd.pendingState = inputVector;
+        } else {
+            this._updateBrainTrainingBuffer(inputVector);
+            this._triggerBrainPolicyUpdateIfNeeded();
+        }
     }
 
     /**
@@ -387,12 +407,20 @@ export class Brain {
         let currentRawOutputIndex = 0;
         nd.currentFrameActionDetails = [];
 
-        function sampleAndLogAction(rawMean, rawStdDev) {
-            const mean = rawMean;
-            const stdDev = Math.exp(rawStdDev) + 1e-6;
+        function sampleAndLogAction(outputIndex) {
+            const mean = nd.rawOutputs[outputIndex];
+            const raw = nd.rawOutputs[outputIndex + 1];
+            // Bound exploration and its inverse-variance gradient for long runs.
+            const logScale = config.TRANSMIT_LEARNING ? Math.max(-3, Math.min(1, raw)) : raw;
+            const stdDev = Math.exp(logScale) + 1e-6;
             const sampledActionValue = sampleGaussian(mean, stdDev);
             const logProb = logPdfGaussian(sampledActionValue, mean, stdDev);
-            return { detail: { mean, stdDev, sampledAction: sampledActionValue, logProb }, value: sampledActionValue };
+            const detail = { mean, stdDev, sampledAction: sampledActionValue, logProb };
+            if (config.TRANSMIT_LEARNING) {
+                detail.outputIndex = outputIndex;
+                detail.scaleClamped = logScale !== raw;
+            }
+            return { detail, value: sampledActionValue };
         }
 
         const shouldEvaluateActuation = (point, channel = 'node') => {
@@ -406,15 +434,14 @@ export class Brain {
                 if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_EMITTER) {
                     if (shouldEvaluateActuation(point, 'node')) {
                         const detailsForThisEmitter = [];
-                        let localPairIdx = 0;
                         for (let i = 0; i < 3; i++) {
-                            const res = sampleAndLogAction(nd.rawOutputs[outputStartRawIdx + localPairIdx++], nd.rawOutputs[outputStartRawIdx + localPairIdx++]);
+                            const res = sampleAndLogAction(outputStartRawIdx + 2 * i);
                             const channel = ['Red', 'Green', 'Blue'][i];
                             res.detail.label = `Emitter @P${pointIndex} ${channel}`;
                             detailsForThisEmitter.push(res.detail);
                             point.dyeColor[i] = sigmoid(res.value) * 255;
                         }
-                        const exertionRes = sampleAndLogAction(nd.rawOutputs[outputStartRawIdx + localPairIdx++], nd.rawOutputs[outputStartRawIdx + localPairIdx++]);
+                        const exertionRes = sampleAndLogAction(outputStartRawIdx + 6);
                         exertionRes.detail.label = `Emitter @P${pointIndex} Exertion`;
                         detailsForThisEmitter.push(exertionRes.detail);
                         point.currentExertionLevel = sigmoid(exertionRes.value);
@@ -433,14 +460,13 @@ export class Brain {
                 if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_SWIMMER) {
                     if (shouldEvaluateActuation(point, 'node')) {
                         const detailsForThisSwimmer = [];
-                        let localPairIdx = 0;
 
-                        const magnitudeResult = sampleAndLogAction(nd.rawOutputs[outputStartRawIdx + localPairIdx++], nd.rawOutputs[outputStartRawIdx + localPairIdx++]);
+                        const magnitudeResult = sampleAndLogAction(outputStartRawIdx);
                         magnitudeResult.detail.label = `Swimmer @P${pointIndex} Magnitude`;
                         detailsForThisSwimmer.push(magnitudeResult.detail);
                         const rawMagnitude = magnitudeResult.value;
 
-                        const directionResult = sampleAndLogAction(nd.rawOutputs[outputStartRawIdx + localPairIdx++], nd.rawOutputs[outputStartRawIdx + localPairIdx++]);
+                        const directionResult = sampleAndLogAction(outputStartRawIdx + 2);
                         directionResult.detail.label = `Swimmer @P${pointIndex} Direction`;
                         detailsForThisSwimmer.push(directionResult.detail);
                         const angle = directionResult.value;
@@ -465,7 +491,7 @@ export class Brain {
                 if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_EATER) {
                     if (shouldEvaluateActuation(point, 'node')) {
                         const details = [];
-                        const exertionRes = sampleAndLogAction(nd.rawOutputs[outputStartRawIdx], nd.rawOutputs[outputStartRawIdx + 1]);
+                        const exertionRes = sampleAndLogAction(outputStartRawIdx);
                         exertionRes.detail.label = `Eater @P${pointIndex} Exertion`;
                         details.push(exertionRes.detail);
                         point.currentExertionLevel = sigmoid(exertionRes.value);
@@ -484,7 +510,7 @@ export class Brain {
                 if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_PREDATOR) {
                     if (shouldEvaluateActuation(point, 'node')) {
                         const details = [];
-                        const exertionRes = sampleAndLogAction(nd.rawOutputs[outputStartRawIdx], nd.rawOutputs[outputStartRawIdx + 1]);
+                        const exertionRes = sampleAndLogAction(outputStartRawIdx);
                         exertionRes.detail.label = `Predator @P${pointIndex} Exertion`;
                         details.push(exertionRes.detail);
                         point.currentExertionLevel = sigmoid(exertionRes.value);
@@ -503,14 +529,13 @@ export class Brain {
                 if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_JET) {
                     if (shouldEvaluateActuation(point, 'node')) {
                         const detailsForThisJet = [];
-                        let localPairIdx = 0;
 
-                        const magnitudeResult = sampleAndLogAction(nd.rawOutputs[outputStartRawIdx + localPairIdx++], nd.rawOutputs[outputStartRawIdx + localPairIdx++]);
+                        const magnitudeResult = sampleAndLogAction(outputStartRawIdx);
                         magnitudeResult.detail.label = `Jet @P${pointIndex} Magnitude`;
                         detailsForThisJet.push(magnitudeResult.detail);
                         const rawMagnitude = magnitudeResult.value;
 
-                        const directionResult = sampleAndLogAction(nd.rawOutputs[outputStartRawIdx + localPairIdx++], nd.rawOutputs[outputStartRawIdx + localPairIdx++]);
+                        const directionResult = sampleAndLogAction(outputStartRawIdx + 2);
                         directionResult.detail.label = `Jet @P${pointIndex} Direction`;
                         detailsForThisJet.push(directionResult.detail);
                         const angle = directionResult.value;
@@ -534,7 +559,7 @@ export class Brain {
                 if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_ATTRACTOR) {
                     if (shouldEvaluateActuation(point, 'node')) {
                         const details = [];
-                        const exertionRes = sampleAndLogAction(nd.rawOutputs[outputStartRawIdx], nd.rawOutputs[outputStartRawIdx + 1]);
+                        const exertionRes = sampleAndLogAction(outputStartRawIdx);
                         exertionRes.detail.label = `Attractor @P${pointIndex} Exertion`;
                         details.push(exertionRes.detail);
                         point.currentExertionLevel = sigmoid(exertionRes.value);
@@ -553,7 +578,7 @@ export class Brain {
                 if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_REPULSOR) {
                     if (shouldEvaluateActuation(point, 'node')) {
                         const details = [];
-                        const exertionRes = sampleAndLogAction(nd.rawOutputs[outputStartRawIdx], nd.rawOutputs[outputStartRawIdx + 1]);
+                        const exertionRes = sampleAndLogAction(outputStartRawIdx);
                         exertionRes.detail.label = `Repulsor @P${pointIndex} Exertion`;
                         details.push(exertionRes.detail);
                         point.currentExertionLevel = sigmoid(exertionRes.value);
@@ -572,7 +597,7 @@ export class Brain {
                 if (nd.rawOutputs && nd.rawOutputs.length >= outputStartRawIdx + config.NEURAL_OUTPUTS_PER_GRABBER_TOGGLE) {
                     if (shouldEvaluateActuation(point, 'grabber')) {
                         const detailsForThisGrab = [];
-                        const grabToggleResult = sampleAndLogAction(nd.rawOutputs[outputStartRawIdx], nd.rawOutputs[outputStartRawIdx + 1]);
+                        const grabToggleResult = sampleAndLogAction(outputStartRawIdx);
                         grabToggleResult.detail.label = `Grabber @P${pointIndex} Toggle`;
                         detailsForThisGrab.push(grabToggleResult.detail);
                         point.isGrabbing = sigmoid(grabToggleResult.value) > 0.5;
@@ -590,11 +615,14 @@ export class Brain {
     /**
      * Append one on-policy transition into the rolling experience buffer.
      */
-    _updateBrainTrainingBuffer(inputVector) {
+    _updateBrainTrainingBuffer(inputVector, previousChange) {
         const nd = this.brainNode.neuronData;
         const softBody = this.softBody;
 
-        if (nd.currentFrameActionDetails && nd.currentFrameActionDetails.length > 0) {
+        // A cooling-down effector still acts on its last command. Empty time
+        // steps retain those delayed rewards in the return of earlier actions.
+        const adaptive = config.TRANSMIT_LEARNING;
+        if (adaptive ? nd.outputVectorSize > 0 : nd.currentFrameActionDetails?.length > 0) {
             let reward = 0;
 
             const findInputValue = (label) => {
@@ -639,7 +667,7 @@ export class Brain {
                     break;
                 case RLRewardStrategy.ENERGY_SECOND_DERIVATIVE:
                     const currentEnergyChangeForReward = softBody.creatureEnergy - (nd.previousEnergyForReward || softBody.creatureEnergy);
-                    const energySecondDerivativeForReward = currentEnergyChangeForReward - (nd.previousEnergyChangeForNN || 0);
+                    const energySecondDerivativeForReward = currentEnergyChangeForReward - (previousChange ?? nd.previousEnergyChangeForNN ?? 0);
                     reward = energySecondDerivativeForReward * config.ENERGY_SECOND_DERIVATIVE_REWARD_SCALE;
                     break;
 
@@ -691,11 +719,22 @@ export class Brain {
                     reward = (softBody.creatureEnergy - nd.previousEnergyForReward) - softBody.energyGainedFromPhotosynthesisThisTick; // Fallback
             }
 
-            nd.experienceBuffer.push({
-                state: [...inputVector],
-                actionDetails: JSON.parse(JSON.stringify(nd.currentFrameActionDetails)),
-                reward: reward
-            });
+            if (adaptive) {
+                // Action details are compact for the inspector. Restore the
+                // original output pairs for both layers of backpropagation.
+                const actionDetails = Array(nd.outputVectorSize / 2).fill(null);
+                for (const detail of nd.currentFrameActionDetails) {
+                    actionDetails[detail.outputIndex / 2] = detail;
+                }
+                nd.lastReward = reward;
+                nd.experienceBuffer.push({ state: inputVector, actionDetails, reward });
+            } else {
+                nd.experienceBuffer.push({
+                    state: [...inputVector],
+                    actionDetails: JSON.parse(JSON.stringify(nd.currentFrameActionDetails)),
+                    reward: reward
+                });
+            }
             if (nd.experienceBuffer.length > nd.maxExperienceBufferSize) {
                 nd.experienceBuffer.shift();
             }
@@ -758,10 +797,16 @@ export class Brain {
 
         nd.lastAvgNormalizedReward = meanDiscountedReward;
 
-        const gradWeightsHO_acc = initializeMatrix(nd.outputVectorSize, nd.hiddenLayerSize, 0);
-        const gradBiasesO_acc = initializeVector(nd.outputVectorSize, 0);
-        const gradWeightsIH_acc = initializeMatrix(nd.hiddenLayerSize, nd.inputVectorSize, 0);
-        const gradBiasesH_acc = initializeVector(nd.hiddenLayerSize, 0);
+        // The legacy initializers draw from the simulation RNG even at zero
+        // range. New worlds need no random numbers to allocate gradients.
+        const matrix = config.TRANSMIT_LEARNING
+            ? (rows, cols) => Array.from({ length: rows }, () => new Float64Array(cols))
+            : initializeMatrix;
+        const vector = config.TRANSMIT_LEARNING ? size => new Float64Array(size) : initializeVector;
+        const gradWeightsHO_acc = matrix(nd.outputVectorSize, nd.hiddenLayerSize, 0);
+        const gradBiasesO_acc = vector(nd.outputVectorSize, 0);
+        const gradWeightsIH_acc = matrix(nd.hiddenLayerSize, nd.inputVectorSize, 0);
+        const gradBiasesH_acc = vector(nd.hiddenLayerSize, 0);
 
         for (let t = 0; t < nd.experienceBuffer.length; t++) {
             const state_t = states[t];
@@ -790,7 +835,7 @@ export class Brain {
                 const grad_logProb_d_stdDev_output = (((sampledAction - mean) ** 2) - (stdDev * stdDev)) / (stdDev * stdDev * stdDev + 1e-9);
 
                 const error_mean = G_t_normalized * grad_logProb_d_mean;
-                const error_stdDev = G_t_normalized * grad_logProb_d_stdDev_output * (stdDev - 1e-6);
+                const error_stdDev = ad.scaleClamped ? 0 : G_t_normalized * grad_logProb_d_stdDev_output * (stdDev - 1e-6);
 
                 for (let k = 0; k < nd.hiddenLayerSize; k++) {
                     gradWeightsHO_acc[meanOutputIdx][k] += error_mean * hiddenActivations_t[k];
@@ -810,7 +855,7 @@ export class Brain {
                     }
 
                     const currentActionDetail = actionDetails_t[actionDetailIndex];
-                    if (!currentActionDetail) {
+                    if (!currentActionDetail || (j % 2 === 1 && currentActionDetail.scaleClamped)) {
                         continue;
                     }
 
@@ -842,6 +887,10 @@ export class Brain {
             nd.biasesH[h] += config.LEARNING_RATE * gradBiasesH_acc[h] / batchSize;
         }
 
+        if (config.TRANSMIT_LEARNING && config.LEARNING_RATE > 0 && (
+            gradBiasesO_acc.some(Boolean) || gradBiasesH_acc.some(Boolean) ||
+            gradWeightsHO_acc.some(row => row.some(Boolean)) || gradWeightsIH_acc.some(row => row.some(Boolean))
+        )) nd.learningUpdates++;
         nd.experienceBuffer = [];
         nd.framesSinceLastTrain = 0;
     }

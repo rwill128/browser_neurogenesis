@@ -6,6 +6,7 @@
  */
 
 import { withRandomSource } from './randomScope.mjs';
+import { setOrganLoci } from '../classes/neuralInheritance.mjs';
 import { resolveConfigViews } from './configViews.mjs';
 import { stabilizeNewbornBody } from './newbornStability.mjs';
 import { buildReproductionIndex, prepareReproductionIndex } from './reproductionIndex.mjs';
@@ -1487,6 +1488,7 @@ export function stepWorld(state, dt, options = {}) {
       // SoftBody supplies only a placement-time ID, which can equal the parent's.
       // Reproduction and immigration must draw from the same world sequence.
       child.id = state.nextSoftBodyId++;
+      if (runtimeConfig.EVOLUTION_RULES >= 11) setOrganLoci(child, true);
       stabilizeNewbornBody(child, {
         config: runtimeConfig,
         dt

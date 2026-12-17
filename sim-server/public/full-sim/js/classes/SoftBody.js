@@ -6,7 +6,7 @@ import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementTyp
 import {MassPoint} from "./MassPoint.js";
 import {Spring} from "./Spring.js";
 import {Brain} from "./Brain.js";
-import { ensurePolicyOrigin } from './neuralInheritance.mjs';
+import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
 import { sightCandidate } from './organSenses.mjs';
 import { shedDisconnected } from './connectivity.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
@@ -1755,6 +1755,7 @@ export class SoftBody {
             }
 
             sanitizedPoints.push({
+                ...(config.EVOLUTION_RULES >= 11 ? { policyLocus: rawPoint.policyLocus } : {}),
                 relX: Number(rawPoint.relX) || 0,
                 relY: Number(rawPoint.relY) || 0,
                 radius: Math.max(0.5, Math.min(12, Number(rawPoint.radius) || 1)),
@@ -3537,6 +3538,7 @@ export class SoftBody {
     }
 
     _instantiatePhenotypeFromBlueprint(spawnX, spawnY) {
+        if (config.EVOLUTION_RULES >= 11) setOrganLoci(this);
         this.massPoints = [];
         this.springs = [];
 

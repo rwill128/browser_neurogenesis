@@ -34,14 +34,51 @@ function inputMatrices(rows, cols, range) {
   return { live, innate };
 }
 
+// Call on the private blueprint copy of a duplicated or grafted organ.
+// Keep this field on a surviving organ even if its blueprint coordinates move.
+export function newOrganLocus(point) {
+  delete point.policyLocus;
+  return point;
+}
+
+// A germline locus identifies the body and slot where this organ first arose.
+// Organ roles, array positions and coordinates can subsequently change. A
+// dormant embryo has no world ID yet, so its new organs have provisional keys.
+// They cannot match an admitted parent's inputs or outputs.
+export function setOrganLoci(body, admitted = false) {
+  const points = body.blueprintPoints;
+  if (!points?.length) return;
+  const seen = admitted ? null : new Set();
+  let renamed = false;
+  for (let i = 0; i < points.length; i++) {
+    const bp = points[i];
+    const locus = bp.policyLocus;
+    // For accidental duplicate copies keep the first occurrence only.
+    if (typeof locus === 'string' && locus.startsWith('locus/') && !seen?.has(locus)) {
+      seen?.add(locus);
+      continue;
+    }
+    bp.policyLocus = body.id < 0 ? null : 'locus/' + body.id + '/' + i;
+    if (admitted) {
+      body.massPoints[i].policyOrigin = bp.policyLocus;
+      renamed = true;
+    }
+  }
+  // Finalize names only. Channel order and initialized parameters are fixed
+  // at conception. No second inheritance, experience reset or random draws.
+  const nd = renamed && body.brain?.brainNode?.neuronData;
+  if (nd?.policyLayout) nd.policyLayout = layout(body, false);
+}
+
 // Save the physical origin separately from the current role and eye target.
-// A body may lose cells before it ever grows a neuron. Capture coordinates
+// A body may lose cells before it ever grows a neuron. Capture origins
 // while the original point order is still available, even without a policy.
 export function ensurePolicyOrigin(body, i, grown) {
   const p = body.massPoints[i];
   if (p.policyOrigin != null) return p.policyOrigin;
   const bp = grown ? null : body.blueprintPoints?.[i];
-  p.policyOrigin = bp ? `born/${bp.relX}/${bp.relY}` : `grown/${body.absoluteAgeTicks}/${i}`;
+  if (bp && config.EVOLUTION_RULES >= 11) p.policyOrigin = bp.policyLocus ?? 'embryo/' + i;
+  else p.policyOrigin = bp ? `born/${bp.relX}/${bp.relY}` : `grown/${body.absoluteAgeTicks}/${i}`;
   return p.policyOrigin;
 }
 
@@ -128,6 +165,11 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     const match = (from, to) => {
       const indices = new Map();
       for (let j = 0; j < from.length; j++) indices.set(from[j], j);
+      // Ambiguous sources cannot identify a particular organ. Normal layouts
+      // are unique. A malformed or external imprint must not redirect siblings.
+      if (config.EVOLUTION_RULES >= 11 && indices.size !== from.length) {
+        for (let j = 0; j < from.length; j++) if (indices.get(from[j]) !== j) indices.delete(from[j]);
+      }
       const remap = new Array(to.length);
       if (from.length !== to.length) changed = true;
       for (let i = 0; i < to.length; i++) {

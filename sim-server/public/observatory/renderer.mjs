@@ -1,3 +1,4 @@
+import { inspectMuscles } from './development.mjs';
 import { vertex, fragment } from './shaders.mjs';
 import { palette, pigment } from './world.mjs';
 
@@ -21,9 +22,41 @@ function tintFor(body, layer) {
   return light >= food && light >= prey ? diet.light : food >= prey ? diet.food : diet.prey;
 }
 
+// Keep the full-world spring buffer unchanged. Draw just the exposed
+// portion of each muscle on the selected organism, between the two cells.
+function showMuscles(world, focus, zoom, pin, stroke) {
+  if (!focus || (zoom < 1.5 && !pin)) return;
+  const muscles = world.buffers
+    ? world.selectedId === focus.id && world.development?.muscles
+    : inspectMuscles(focus);
+  if (!muscles) return;
+  for (const { edge, activation, key } of muscles) {
+    const link = focus.springs[edge];
+    if (!link) continue;
+    const { p1, p2 } = link;
+    const dx = p2.pos.x - p1.pos.x,
+      dy = p2.pos.y - p1.pos.y;
+    const length = Math.hypot(dx, dy);
+    const a = p1.radius * 1.04,
+      b = p2.radius * 1.04;
+    const pinned = !!pin && key === pin;
+    if (pinned) stroke(p1.pos.x, p1.pos.y, p2.pos.x, p2.pos.y, activation, link);
+    if (pinned || length <= a + b) continue;
+    stroke(
+      p1.pos.x + (dx * a) / length,
+      p1.pos.y + (dy * a) / length,
+      p2.pos.x - (dx * b) / length,
+      p2.pos.y - (dy * b) / length,
+      activation,
+    );
+  }
+}
+
 function fieldVersion(world) {
-  return world.version ??
-    [world.tick, world.paintVersion, world.controls.light, world.fluid.solver?.published].join('/');
+  return (
+    world.version ??
+    [world.tick, world.paintVersion, world.controls.light, world.fluid.solver?.published].join('/')
+  );
 }
 
 /** One persistent instance stream for the background, plankton, springs,
@@ -103,7 +136,7 @@ export function makeRenderer(canvas) {
     batch[offset++] = a;
     batch[offset++] = b;
   }
-  function draw(world, view, layer, focus = null) {
+  function draw(world, view, layer, focus = null, pin = null) {
     const { x, y, z, w, h } = view,
       { fluid, state, tick } = world;
     const hw = w / (2 * z),
@@ -272,6 +305,27 @@ export function makeRenderer(canvas) {
         b.massPoints.length,
       );
     }
+    showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {
+      if (pinned) {
+        for (const p of [pinned.p1, pinned.p2]) {
+          const radius = p.radius * 1.48 + 0.25;
+          quad(5, p.pos.x, p.pos.y, radius + 1, radius + 1, [1, 0.98, 0.8], 0.95, 0, radius);
+        }
+      }
+      const dx = x2 - x1,
+        dy = y2 - y1;
+      quad(
+        11,
+        (x1 + x2) / 2,
+        (y1 + y2) / 2,
+        Math.hypot(dx, dy) / 2,
+        1.05,
+        pinned ? [1, 0.985, 0.78] : [1, 0.46, 0.36],
+        pinned ? 1 : 0.65 + activation * 0.35,
+        Math.atan2(dy, dx),
+        activation,
+      );
+    });
     for (const ring of world.ripples) {
       const f = (tick - ring.tick) / 48,
         r = ring.birth ? 7 + 16 * f : 9 * (1 - f);
@@ -346,7 +400,7 @@ function simpleRenderer(canvas) {
     }
     ctx.drawImage(map, 0, 0, world.width, world.height);
   }
-  function draw(world, view, layer, focus = null) {
+  function draw(world, view, layer, focus = null, pin = null) {
     const { state } = world;
     const { x, y, z, w, h } = view;
     const d = canvas.width / w;
@@ -395,6 +449,23 @@ function simpleRenderer(canvas) {
         }
       }
     }
+    showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {
+      if (pinned) {
+        ctx.lineWidth = 1.6 / z;
+        ctx.strokeStyle = '#fff7cf';
+        for (const p of [pinned.p1, pinned.p2]) {
+          ctx.beginPath();
+          ctx.arc(p.pos.x, p.pos.y, p.radius * 1.48 + 0.25, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.lineWidth = 0.55 + activation * 0.8;
+      ctx.strokeStyle = pinned ? '#fff7cf' : 'rgba(255, 139, 110, ' + (0.62 + activation * 0.38) + ')';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    });
   }
   return { backend: 'Canvas 2D', draw };
 }

@@ -1,6 +1,6 @@
 import { branchName, nodeNames, pigment, habitats } from './world.mjs';
 import { icon } from './icons.mjs';
-import { bodyComparison, developmentPanel, inspectDevelopment, tissueColor } from './development.mjs';
+import { bodyComparison, developmentPanel, inspectDevelopment, musclePanel, tissueColor } from './development.mjs';
 
 const el = (id) => document.getElementById(id);
 const quantity = (n, noun, plural = noun + 's') => n.toLocaleString() + ' ' + (n === 1 ? noun : plural);
@@ -118,7 +118,7 @@ export function overview(w, view) {
       .join('') || '<p>The first birth will appear here.</p>';
 }
 
-export function details(w, body, follow) {
+export function details(w, body, follow, pin = null) {
   const pane = el('details');
   if (!body) {
     // The empty inspector has no live values. Keep its focus and hit target
@@ -156,7 +156,7 @@ export function details(w, body, follow) {
   const counts = new Map();
   for (const p of body.massPoints) counts.set(p.nodeType, (counts.get(p.nodeType) || 0) + 1);
   pane.innerHTML = `<section class="block profile">
-    ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive) : portrait(body)) : ''}
+    ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive, pin) : portrait(body)) : ''}
     <h2 style="color:${pigment(root)}">Organism #${id}</h2>
     <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
@@ -179,6 +179,7 @@ export function details(w, body, follow) {
     <p>Memory resets at birth. Matching connections can carry a quarter of a parent’s learned change.</p></section>`
         : ''
     }
+    ${development ? musclePanel(body, development, nodeNames, reading, pin) : ''}
     ${development ? developmentPanel(body, development, reading) : ''}
     <section class="block"><h2>Inheritance</h2>
     ${reading('Region', w.regions.areas[obs.regionId].name)}

@@ -16,6 +16,7 @@ export function mountViewer(source) {
   let world,
     renderer,
     selected = null,
+    pinnedMuscle = null,
     following = false,
     speed = 1,
     paused = false;
@@ -94,6 +95,7 @@ export function mountViewer(source) {
     if (name === 'overview') {
       following = false;
       selected = null;
+      pinnedMuscle = null;
       session?.inspect(null);
     }
     page = name;
@@ -111,6 +113,7 @@ export function mountViewer(source) {
 
   function select(b, follow = false) {
     selected = b;
+    pinnedMuscle = null;
     following = !!b && follow;
     if (b) {
       session.inspect(b.id);
@@ -132,7 +135,9 @@ export function mountViewer(source) {
     const box = selected.getBoundingBox();
     const { x, y } = camera.screenPos({ x: box.minX + box.width / 2, y: box.minY + box.height / 2 });
     const span = Math.max(box.width, box.height) * camera.view.z;
-    const close = span >= 54 && camera.view.z >= 1 &&
+    if (pinnedMuscle && world.selectedId === selected.id &&
+        !world.development?.muscles?.some(m => m.key === pinnedMuscle)) pinnedMuscle = null;
+    const close = (span >= 54 || pinnedMuscle) && camera.view.z >= 1 &&
       x >= 0 && y >= 0 && x <= camera.view.w && y <= camera.view.h;
     const r = close ? box.height * camera.view.z / 2 + 10 : Math.max(18, span * 0.71 + 7);
     const ring = $('focus');
@@ -147,6 +152,18 @@ export function mountViewer(source) {
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
+    if (b.dataset.muscle && selected && world.living.has(selected.id)) {
+      pinnedMuscle = pinnedMuscle === b.dataset.muscle ? null : b.dataset.muscle;
+      // Endpoint identities survive the loss of cells elsewhere in the body.
+      if (pinnedMuscle) {
+        following = true;
+        camera.focus(selected, true);
+        if (narrow.matches) togglePanel(false);
+      }
+      for (const row of $('details').querySelectorAll('[data-muscle]'))
+        row.setAttribute('aria-pressed', row.dataset.muscle === pinnedMuscle);
+      dirty = true;
+    }
     if (b.id === 'follow') {
       following = !following;
       if (following) camera.focus(selected, true);
@@ -418,6 +435,7 @@ export function mountViewer(source) {
     const key = [
       world.version,
       focus?.id,
+      pinnedMuscle,
       camera.view.x,
       camera.view.y,
       camera.view.z,
@@ -426,7 +444,7 @@ export function mountViewer(source) {
       layer,
     ].join();
     if (dirty || frame.drawn !== key) {
-      renderer.draw(world, camera.view, layer, focus);
+      renderer.draw(world, camera.view, layer, focus, pinnedMuscle);
       frame.drawn = key;
     }
     if (timestamp - meterStart >= 1200) {
@@ -458,7 +476,7 @@ export function mountViewer(source) {
       ) {
         pendingPanel = false;
         if (page === 'overview') overview(world, camera.view);
-        if (page === 'details') details(world, selected, following);
+        if (page === 'details') details(world, selected, following, pinnedMuscle);
       }
       lastPaint = timestamp;
       dirty = false;

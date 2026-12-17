@@ -1158,6 +1158,51 @@ dialog select,
   font-size: 12px;
   margin-top: 5px;
 }
+.muscle-key {
+  margin: -4px 0 5px;
+  color: #ffae95;
+}
+.muscle-sample {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  padding: 8px 5px;
+  grid-template-columns: minmax(0, 2.2fr) minmax(38px, 1fr) 34px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  color: #c4d0de;
+  font-size: 12px;
+}
+.muscle-sample em {
+  font: 11px var(--mono);
+  color: #adbdcc;
+  margin-right: 8px;
+}
+.muscle-sample[aria-pressed="true"] {
+  background: #403639;
+  color: #fff7cf;
+}
+.muscle-sample[aria-pressed="true"] b {
+  background: #fff7cf;
+}
+.muscle-sample i {
+  background: #372e38;
+  border-radius: 5px;
+  height: 5px;
+}
+.muscle-sample b {
+  display: block;
+  background: #ff977f;
+  height: 100%;
+  border-radius: inherit;
+}
+.muscle-sample strong {
+  text-align: right;
+  font: 12px var(--mono);
+  color: #ffb29b;
+}
 .grown-key {
   margin: -6px 0 5px;
 }

@@ -38,6 +38,8 @@ With the [Node runner and linked viewer](docs/HEADLESS.md#very-large-worlds), th
 
 Select a creature and compare **Inherited** with **Living**. A narrow chain can bend at its joints. Each segment carries an ordinary organ, such as a swimmer, eye or light collector. A mutation can copy a segment, change its proportions, change its function or remove a tip. A creature can also add or lose cells during life. Its offspring inherit the plan, including any new mutations.
 
+Coral connections in a selected body are [muscles](docs/CONTRACTILE-SPRINGS.md). They brighten and thicken with activation. Choose a row under **Muscles** to follow the creature and highlight the same connection in the water and the two drawings. Choose it again to clear the highlight. A muscle can spend energy holding tension without shortening. The inspector reports those two costs separately.
+
 **Diverging forms** tracks inherited differences that persist across generations. An established split needs continuing reproduction on both sides. Each pair counts once even when both forms have diverged from an earlier one. New pairs can arise repeatedly among descendants of a single survivor. See [the branch audit](docs/BRANCH-EVIDENCE.md). The observations include both parents after pollination. A cell mix describes inherited cell roles and ignores shape. Neither measure proves reproductive isolation. No new organisms are added to rescue an extinct population.
 
 ## Keep a world running

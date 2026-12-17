@@ -191,6 +191,17 @@ void main() {
     float width=.34*(1.-u)+.04;
     float alpha=band(v,width,aa)*.94+band(v+u*1.45,width*.34,aa)*.4;
     frag=vec4(color.rgb,(1.-u*u)*alpha*color.a);
+  } else if(kind==11) {
+    // Muscle fibers thicken with measured activation. Striations follow
+    // the same material coordinates as the spring changes length.
+    float u=local.x/bounds.x;
+    float belly=sqrt(max(0.,1.-u*u));
+    float width=.15+(.18+.31*props.z)*belly;
+    float alpha=1.-smoothstep(width-aa,width+aa,abs(local.y));
+    float fibers=.5+.5*cos(15.708*u);
+    float glint=band(local.y+width*.28,.04,aa)*.23;
+    vec3 tint=mix(color.rgb,vec3(1.,.83,.58),.75*props.z);
+    frag=vec4(tint+glint-.13*fibers*belly,alpha*color.a);
   } else if(kind==3) {
     float y=abs(local.y);
     float t=y/bounds.y;

@@ -1,3 +1,22 @@
+// The two loci survive movement, reordering, growth and the loss of
+// unrelated cells. Only a selected body needs these display keys.
+function linkKey(a, b) {
+  return encodeURIComponent(JSON.stringify([a, b].sort()));
+}
+
+// The live endpoint order is identical in the worker and the view packet.
+// Use indices so a lost muscle cannot remain attached to a recycled view.
+export function inspectMuscles(body) {
+  if (!body.muscles?.length) return [];
+  return body.muscles.map((s) => ({
+    edge: body.springs.indexOf(s),
+    key: linkKey(s.p1.policyOrigin, s.p2.policyOrigin),
+    activation: s.activation,
+    capacity: s.contractility,
+    tension: s.muscleTension,
+  }));
+}
+
 // Only the selected organism sends a plan. No controller, genotype object,
 // live point reference or whole-population history crosses the worker boundary.
 export function inspectDevelopment(body) {
@@ -14,7 +33,18 @@ export function inspectDevelopment(body) {
       Number(p.radius),
       Number(p.nodeType),
     ]),
-    links: body.blueprintSprings.map((s) => [Number(s.p1Index), Number(s.p2Index)]),
+    links: body.blueprintSprings.map((s) => [
+      Number(s.p1Index),
+      Number(s.p2Index),
+      s.contractility || 0,
+      0,
+      s.contractility
+        ? linkKey(body.blueprintPoints[s.p1Index].policyLocus, body.blueprintPoints[s.p2Index].policyLocus)
+        : null,
+    ]),
+    muscles: inspectMuscles(body),
+    holdCost: body.energyCostFromMuscleTension || 0,
+    workCost: body.energyCostFromMuscleWork || 0,
     // All cells age at the end of integration, before the growth pass.
     // A younger cell was therefore added during this organism's lifetime.
     ages: body.massPoints.map((p) => p.ageTicks ?? age),
@@ -61,7 +91,7 @@ function bounds(points) {
 
 // Same spatial scale in both drawings. The inherited plan stays in its own
 // frame while the live springs rotate and deform with the animal.
-export function bodyComparison(body, data, names, alive) {
+export function bodyComparison(body, data, names, alive, pin = null) {
   const live = body.massPoints.map((p) => [p.pos.x, p.pos.y, p.radius, p.nodeType]);
   const links = body.springs.map((s) => [body.massPoints.indexOf(s.p1), body.massPoints.indexOf(s.p2)]);
   const a = bounds(data.points),
@@ -70,6 +100,18 @@ export function bodyComparison(body, data, names, alive) {
   const draw = (label, points, edges, center, ages) => {
     const path = edges
       .map(([i, j]) => 'M' + points[i][0] + ' ' + points[i][1] + 'L' + points[j][0] + ' ' + points[j][1])
+      .join('');
+    const fibers = edges
+      .map(([i, j, capacity, activation = 0, key]) => {
+        if (!capacity) return '';
+        const [x, y] = points[i],
+          [u, v] = points[j];
+        const pinned = !!pin && pin === key;
+        const note = ages
+          ? Math.round(activation * 100) + '% activation'
+          : Math.round(capacity * 100) + '% shortening capacity';
+        return `<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="${pinned ? '#fff7cf' : '#ff977f'}" stroke-width="${pinned ? 1.8 : 1 + activation * 0.75}" opacity="${pinned ? 1 : ages ? 0.6 + 0.4 * activation : 0.94}"><title>Muscle · ${note}</title></line>`;
+      })
       .join('');
     const nodes = points
       .map(([x, y, r, role], i) => {
@@ -82,13 +124,36 @@ export function bodyComparison(body, data, names, alive) {
       })
       .join('');
     return `<figure><svg aria-hidden="true" viewBox="${center.x - side / 2} ${center.y - side / 2} ${side} ${side}">
-      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${nodes}
+      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${fibers}${nodes}
       </svg><figcaption>${label} · ${points.length}</figcaption></figure>`;
   };
+  for (const m of data.muscles ?? []) links[m.edge]?.push(m.capacity, m.activation, m.key);
+  const hasMuscles = data.muscles?.length || data.links.some(([, , capacity]) => capacity > 0);
   const grown = data.ages.filter((t) => t < body.absoluteAgeTicks).length;
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
+    ${hasMuscles ? '<small class="muscle-key">Coral links brighten as muscles activate</small>' : ''}
     ${grown ? '<small class="grown-key">White rings mark cells grown after birth</small>' : ''}`;
+}
+
+export function musclePanel(body, data, names, reading, pin = null) {
+  if (!data.muscles?.length && !data.holdCost && !data.workCost) return '';
+  const rows = (data.muscles ?? [])
+    .map((m, i) => {
+      const s = body.springs[m.edge];
+      if (!s) return '';
+      const label = names[s.p1.nodeType] + ' – ' + names[s.p2.nodeType];
+      const pct = Math.round(m.activation * 100);
+      return `<button data-muscle="${m.key}" class="muscle-sample" aria-pressed="${pin === m.key}" title="Shortening capacity ${Math.round(m.capacity * 100)}% · tension ${m.tension.toFixed(1)}">
+      <span><em>${i + 1}</em>${label}</span><i><b style="width:${pct}%"></b></i><strong>${pct}%</strong></button>`;
+    })
+    .join('');
+  return `<section class="block muscles"><div class="sectionhead"><h2>Muscles</h2><small>${data.muscles?.length ? 'Activation' : 'No muscles left'}</small></div>
+    ${rows ? '<small>Choose a row to locate the muscle in the water.</small>' : ''}
+    ${rows}
+    ${reading('Energy spent holding tension', data.holdCost.toFixed(2))}
+    ${reading('Energy spent shortening', data.workCost.toFixed(2))}
+    </section>`;
 }
 
 export function developmentPanel(body, data, reading) {

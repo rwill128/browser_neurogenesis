@@ -939,18 +939,33 @@ function accumulateRemovedBodyEnergy(state, body) {
   state.globalEnergyCosts.repulsorNodes += body.energyCostFromRepulsorNodes || 0;
 }
 
-/**
- * Advance particles and cull expired entries.
- */
+// Mark removals during the reverse pass. Slide the survivors down once,
+// preserving reference identity, order and any untouched prefix. Repeated
+// splices otherwise move the same live suffix for every concurrent death.
+function closeGaps(items, first) {
+  if (first === items.length) return;
+  let write = first;
+  for (let read = first + 1; read < items.length; read++) {
+    const item = items[read];
+    if (item !== null) items[write++] = item;
+  }
+  items.length = write;
+}
+
 function removeDeadParticles(state, dt, rng) {
-  if (!state.particles.length) return;
-  // One RNG scope for the whole pass preserves reverse update and draw order.
+  const items = state.particles;
+  if (!items.length) return;
   withRandomSource(rng, () => {
-    for (let i = state.particles.length - 1; i >= 0; i--) {
-      const particle = state.particles[i];
+    let first = items.length;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const particle = items[i];
       particle.update(dt);
-      if (particle.life <= 0) state.particles.splice(i, 1);
+      if (particle.life <= 0) {
+        items[i] = null;
+        first = i;
+      }
     }
+    closeGaps(items, first);
   });
 }
 
@@ -1106,7 +1121,8 @@ function removeUnstableBodies(state, {
   const removedBodies = [];
   const telemetry = ensureInstabilityTelemetryState(state, maxRecentDeaths);
 
-  for (let i = state.softBodyPopulation.length - 1; i >= 0; i--) {
+  let first = state.softBodyPopulation.length;
+  for (let i = first - 1; i >= 0; i--) {
     const body = state.softBodyPopulation[i];
     if (!body.isUnstable) continue;
 
@@ -1137,10 +1153,12 @@ function removeUnstableBodies(state, {
 
     removedBodies.push(removalEvent);
     accumulateRemovedBodyEnergy(state, body);
-    state.softBodyPopulation.splice(i, 1);
+    state.softBodyPopulation[i] = null;
+    first = i;
     removedCount++;
   }
 
+  closeGaps(state.softBodyPopulation, first);
   return { removedCount, removedBodies };
 }
 

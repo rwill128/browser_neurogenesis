@@ -832,3 +832,46 @@ test('stepWorld samples edge-length telemetry (mean/median/mode + huge outliers)
   assert.equal(Array.isArray(state.edgeLengthTelemetry.latest.hugeOutliersTop), true);
   assert.equal(state.edgeLengthTelemetry.samplesCollected >= 1, true);
 });
+
+test('simultaneous deaths preserve survivor order, array identity, random draws and reverse death records', () => {
+  for (const mask of [0, 1, 128, 255, 170, 58, 231]) {
+    const runtime = createRuntimeConfig();
+    const dead = i => (mask & (1 << i)) !== 0;
+    const ids = Array.from({ length: 8 }, (_, i) => i);
+    let draw = 0;
+    const visits = [];
+    const particles = ids.map(id => {
+      const p = new FakeParticle(10 + id, 18);
+      p.update = () => {
+        visits.push([id, Math.random()]);
+        if (dead(id)) p.life = id % 2 ? -0.5 : 0;
+      };
+      return p;
+    });
+    const bodies = ids.map(id => {
+      const b = new FakeSoftBody(id, 20 + id, 45);
+      b.isUnstable = dead(id);
+      b.__newbornStabilityApplied = true;
+      b.setParticles(particles);
+      return b;
+    });
+    const survivors = ids.filter(i => !dead(i));
+    const liveParticles = survivors.map(i => particles[i]);
+    const liveBodies = survivors.map(i => bodies[i]);
+    const state = createWorldState({ runtime, softBodies: bodies, particles, fluidField: new FakeFluidField() });
+    const result = stepWorld(state, 1 / 60, {
+      config: runtime, rng: () => draw++ / 16, allowReproduction: false, captureRemovalDetails: false
+    });
+    assert.equal(state.particles, particles);
+    assert.equal(state.softBodyPopulation, bodies);
+    assert.deepEqual(visits, ids.slice().reverse().map((id, k) => [id, k / 16]));
+    assert.deepEqual(result.removedBodies.map(e => e.bodyId), ids.filter(dead).reverse());
+    assert.equal(particles.length, survivors.length);
+    assert.equal(bodies.length, survivors.length);
+    for (let i = 0; i < survivors.length; i++) {
+      assert.equal(bodies[i], liveBodies[i]);
+      assert.equal(particles[i], liveParticles[i]);
+      assert.equal(bodies[i].particles, particles);
+    }
+  }
+});

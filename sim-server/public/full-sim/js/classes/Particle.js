@@ -38,7 +38,10 @@ export class Particle {
         this.vel.x += (Math.random() - 0.5) * 0.05;
         this.vel.y += (Math.random() - 0.5) * 0.05;
 
-        this.pos = this.pos.add(this.vel.mul(dt * 100));
+        // Preserve the previous position for any observer holding it while
+        // avoiding a second, temporary Vec2 for every displacement.
+        const step = dt * 100;
+        this.pos = new Vec2(this.pos.x + this.vel.x * step, this.pos.y + this.vel.y * step);
 
         if (config.IS_WORLD_WRAPPING) {
             if (this.pos.x < 0) this.pos.x += config.WORLD_WIDTH;

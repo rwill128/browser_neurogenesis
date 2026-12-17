@@ -3636,38 +3636,45 @@ export class SoftBody {
             const right = Math.min(cols - 1, Math.floor((x + radius) / size));
             const top = Math.max(0, Math.floor((y - radius) / size));
             const bottom = Math.min(config.GRID_ROWS - 1, Math.floor((y + radius) / size));
-            let closestSq = radius * radius, nearest = null, rocks;
-            for (let gy = top; gy <= bottom; gy++) {
-                const row = gy * cols;
-                for (let index = row + left; index <= row + right; index++) {
-                    const bucket = grid[index];
-                    if (!bucket?.length) continue;
-                    // Imported and manually assembled grids can interleave types.
-                    const start = food && split ? split[index] : 0;
-                    const end = !food && split ? split[index] : bucket.length;
-                    for (let k = start; k < end; k++) {
-                        const item = bucket[k];
-                        let candidate;
-                        if (food) {
-                            if (!split && item.type !== 'particle') continue;
-                            candidate = item.particleRef;
-                            if (candidate.life <= 0) continue;
-                        } else {
-                            if (!split && item.type !== 'softbody_point') continue;
-                            if (item.bodyRef === this || item.bodyRef.isUnstable) continue;
-                            candidate = item.pointRef;
+            // Typically only the geometric nearest needs an optical trace.
+            // If it is blocked, redo the same ordered scan with occlusion
+            // checks so a farther or exactly tied visible target still wins.
+            let closestSq, nearest, rocks;
+            for (let occluded = 0; occluded <= 1; occluded++) {
+                closestSq = radius * radius;
+                nearest = null;
+                for (let gy = top; gy <= bottom; gy++) {
+                    const row = gy * cols;
+                    for (let index = row + left; index <= row + right; index++) {
+                        const bucket = grid[index];
+                        if (!bucket?.length) continue;
+                        // Imported and manually assembled grids can interleave types.
+                        const start = food && split ? split[index] : 0;
+                        const end = !food && split ? split[index] : bucket.length;
+                        for (let k = start; k < end; k++) {
+                            const item = bucket[k];
+                            let candidate;
+                            if (food) {
+                                if (!split && item.type !== 'particle') continue;
+                                candidate = item.particleRef;
+                                if (candidate.life <= 0) continue;
+                            } else {
+                                if (!split && item.type !== 'softbody_point') continue;
+                                if (item.bodyRef === this || item.bodyRef.isUnstable) continue;
+                                candidate = item.pointRef;
+                            }
+                            const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
+                            const distSq = dx * dx + dy * dy;
+                            if (!(distSq < closestSq)) continue;
+                            if (occluded && !sightCandidate(point, candidate, fluidFieldRef, rocks)) continue;
+                            closestSq = distSq;
+                            nearest = candidate;
                         }
-                        const dx = x - candidate.pos.x, dy = y - candidate.pos.y;
-                        const distSq = dx * dx + dy * dy;
-                        if (!(distSq < closestSq)) continue;
-                        if (optical) {
-                            rocks ??= fluidFieldRef?.reefs?.visible?.(x - radius, y - radius, x + radius, y + radius);
-                            if (!sightCandidate(point, candidate, fluidFieldRef, rocks)) continue;
-                        }
-                        closestSq = distSq;
-                        nearest = candidate;
                     }
                 }
+                if (!optical || !nearest || occluded) break;
+                rocks = fluidFieldRef?.reefs?.visible?.(x - radius, y - radius, x + radius, y + radius);
+                if (sightCandidate(point, nearest, fluidFieldRef, rocks)) break;
             }
             if (nearest) {
                 point.seesTarget = true;

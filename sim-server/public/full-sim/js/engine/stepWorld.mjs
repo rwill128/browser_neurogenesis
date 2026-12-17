@@ -514,16 +514,18 @@ function updateSpatialGrid(state, config, constants) {
 
   let scratch = gridScratch.get(spatialGrid);
   if (!scratch || scratch.split.length !== spatialGrid.length) {
-    scratch = { active: [], split: new Uint32Array(spatialGrid.length), points: [], food: [] };
+    scratch = {
+      active: [], next: [], points: [], food: [],
+      split: new Uint32Array(spatialGrid.length), used: new Uint32Array(spatialGrid.length)
+    };
     gridScratch.set(spatialGrid, scratch);
     Object.defineProperty(spatialGrid, 'pointCounts', { value: scratch.split, configurable: true });
     for (let i = 0; i < spatialGrid.length; i++) {
       if (!spatialGrid[i] || spatialGrid[i].length) spatialGrid[i] = [];
     }
   }
-  const { active, split, points, food } = scratch;
-  for (const bucket of active) bucket.length = 0;
-  active.length = 0;
+  const { active, next, split, used, points, food } = scratch;
+  used.fill(0);
   split.fill(0);
   let nPoints = 0, nFood = 0;
   const cols = config.GRID_COLS;
@@ -537,12 +539,14 @@ function updateSpatialGrid(state, config, constants) {
       const index = gx + gy * cols;
       if (index >= 0 && index < spatialGrid.length) {
         const bucket = spatialGrid[index];
-        if (!bucket.length) active.push(bucket);
+        const slot = used[index]++;
+        if (!slot) next.push(index);
         const entry = points[nPoints++] ??= { type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0 };
         entry.pointRef = point;
         entry.bodyRef = body;
         entry.originalIndex = i;
-        split[index] = bucket.push(entry);
+        bucket[slot] = entry;
+        split[index] = slot + 1;
       }
     }
   }
@@ -554,12 +558,22 @@ function updateSpatialGrid(state, config, constants) {
     const index = gx + gy * cols;
     if (index >= 0 && index < spatialGrid.length) {
       const bucket = spatialGrid[index];
-      if (!bucket.length) active.push(bucket);
+      const slot = used[index]++;
+      if (!slot) next.push(index);
       const entry = food[nFood++] ??= { type: 'particle', particleRef: null };
       entry.particleRef = particle;
-      bucket.push(entry);
+      bucket[slot] = entry;
     }
   }
+  // Overwrite in place, then truncate only buckets that shrank. Clearing
+  // thousands of populated arrays first would discard their backing stores.
+  for (const index of active) {
+    const bucket = spatialGrid[index];
+    if (bucket.length > used[index]) bucket.length = used[index];
+  }
+  active.length = 0;
+  scratch.next = active;
+  scratch.active = next;
   // Do not keep departed organisms alive through a pool's unused tail.
   points.length = nPoints;
   food.length = nFood;

@@ -25,18 +25,20 @@ function logPdfGaussian(x, mean, stdDev) {
 }
 
 function initializeMatrix(rows, cols, randomRange = 1) {
-    const matrix = [];
+    // Allocate exact row lengths. Growing each row incrementally leaves spare
+    // capacity in every live policy for the rest of the organism's lifetime.
+    const matrix = new Array(rows);
     for (let i = 0; i < rows; i++) {
-        matrix[i] = [];
+        const row = matrix[i] = new Array(cols);
         for (let j = 0; j < cols; j++) {
-            matrix[i][j] = (Math.random() * 2 - 1) * randomRange;
+            row[j] = (Math.random() * 2 - 1) * randomRange;
         }
     }
     return matrix;
 }
 
 function initializeVector(size, randomRange = 1) {
-    const vector = [];
+    const vector = new Array(size);
     for (let i = 0; i < size; i++) {
         vector[i] = (Math.random() * 2 - 1) * randomRange;
     }
@@ -266,4 +268,4 @@ export class Vec2 {
     clone() { return new Vec2(this.x, this.y); }
 }
 
-export { perlin, getNodeTypeString, getRewardStrategyString, getEyeTargetTypeString, getMovementTypeString, sampleGaussian, logPdfGaussian, sigmoid, initializeMatrix, initializeVector, multiplyMatrixVector, addVectors, convexHull }; 
+export { perlin, getNodeTypeString, getRewardStrategyString, getEyeTargetTypeString, getMovementTypeString, sampleGaussian, logPdfGaussian, sigmoid, initializeMatrix, initializeVector, multiplyMatrixVector, addVectors, convexHull };

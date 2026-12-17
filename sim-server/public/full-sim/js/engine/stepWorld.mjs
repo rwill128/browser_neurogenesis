@@ -953,6 +953,10 @@ function accumulateRemovedBodyEnergy(state, body) {
   state.globalEnergyCosts.jetNodes += body.energyCostFromJetNodes || 0;
   state.globalEnergyCosts.attractorNodes += body.energyCostFromAttractorNodes || 0;
   state.globalEnergyCosts.repulsorNodes += body.energyCostFromRepulsorNodes || 0;
+  if (body.energyCostFromMuscleTension || body.energyCostFromMuscleWork) {
+    state.globalEnergyCosts.muscleTension = (state.globalEnergyCosts.muscleTension || 0) + (body.energyCostFromMuscleTension || 0);
+    state.globalEnergyCosts.muscleWork = (state.globalEnergyCosts.muscleWork || 0) + (body.energyCostFromMuscleWork || 0);
+  }
   if (body.energyLostToShedding) {
     state.globalEnergyCosts.tissueShedding = (state.globalEnergyCosts.tissueShedding || 0) + body.energyLostToShedding;
   }

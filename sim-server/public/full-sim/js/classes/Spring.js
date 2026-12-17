@@ -24,13 +24,16 @@ export class Spring {
         const dx = p1.pos.x - p2.pos.x;
         const dy = p1.pos.y - p2.pos.y;
         const length = Math.sqrt(dx * dx + dy * dy);
+        const active = config.CONTRACTILE_SPRINGS && !this.isRigid && this.muscleTension > 0;
+        if (active) this.lengthAtActivation = length;
         if (length === 0) return;
 
         const nx = dx / length;
         const ny = dy / length;
         const vx = (p1.pos.x - p1.prevPos.x) - (p2.pos.x - p2.prevPos.x);
         const vy = (p1.pos.y - p1.prevPos.y) - (p2.pos.y - p2.prevPos.y);
-        const tension = -this.stiffness * (length - this.restLength);
+        let tension = -this.stiffness * (length - this.restLength);
+        if (active) tension -= this.muscleTension;
         const damping = -this.dampingFactor * (vx * nx + vy * ny);
 
         // Keep the two products separate to preserve the original rounding.

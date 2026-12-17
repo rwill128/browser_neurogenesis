@@ -10,6 +10,7 @@ import {Brain} from "./Brain.js";
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
 import { sightCandidate } from './organSenses.mjs';
 import { shedDisconnected } from './connectivity.mjs';
+import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
 import {
     computeGrowthPopulationThrottle,
@@ -888,6 +889,7 @@ export class SoftBody {
 
     _getActuationTelemetryKey(point, channel = 'node') {
         if (channel === 'grabber') return 'grabber';
+        if (channel === 'edge') return 'muscle';
         if (channel === 'default_pattern') return 'default_pattern';
         return `node_${Number.isFinite(Number(point?.nodeType)) ? Number(point.nodeType) : -1}`;
     }
@@ -1802,6 +1804,7 @@ export class SoftBody {
             const geometricLength = Math.sqrt(dx * dx + dy * dy);
 
             sanitizedSprings.push({
+                ...(config.CONTRACTILE_SPRINGS && rawSpring.contractility > 0 ? { contractility: capacity(rawSpring.contractility) } : {}),
                 p1Index,
                 p2Index,
                 restLength: Math.max(1, Number(rawSpring?.restLength) || geometricLength || 1),
@@ -3190,6 +3193,7 @@ export class SoftBody {
             }
 
             if (config.EVOLUTION_RULES >= 2) varyOrganGenes(this, config);
+            if (config.CONTRACTILE_SPRINGS) varyMuscles(this.blueprintSprings, config);
             // Structural changes can shift the centroid. Keep the placement
             // radius centered on the actual child. Loci survive translation.
             if (branching && (this.blueprintPoints.length !== parentBody.blueprintPoints.length ||
@@ -3619,6 +3623,9 @@ export class SoftBody {
                     bs.activationIntervalGene ?? this._randomActivationIntervalGene()
                 );
                 spring.actuationCooldownByChannel = { edge: 0 };
+                if (config.CONTRACTILE_SPRINGS && capacity(bs.contractility) > 0 && !spring.isRigid) {
+                    spring.contractility = capacity(bs.contractility);
+                }
                 this.springs.push(spring);
             } else {
                 console.warn(`Body ${this.id}: Invalid spring blueprint indices ${bs.p1Index}, ${bs.p2Index} for ${this.massPoints.length} points.`);
@@ -3673,6 +3680,10 @@ export class SoftBody {
 
         this._performPhysicalUpdates(dt, fluidFieldRef, dyeState);
         if (this.isUnstable) return; // Instability from physical updates
+        if (config.CONTRACTILE_SPRINGS && this.muscles) {
+            debitMuscleWork(this);
+            if (this.isUnstable) return;
+        }
 
         this._finalizeUpdateAndCheckStability(dt, scatter);
         if (this.isUnstable) return;
@@ -4038,6 +4049,8 @@ export class SoftBody {
                  this.energyCostFromEyeNodes += eyeCostThisFrame * dt;
             }
         }
+
+        if (config.CONTRACTILE_SPRINGS && this.muscles) currentFrameEnergyCost += activateMuscles(this, dt);
 
         // Apply poison damage after the loop, before other adjustments
         if (poisonDamageThisFrame > 0) {

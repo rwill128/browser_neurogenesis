@@ -226,6 +226,7 @@ const config = {
     FORAGING_REFLEX_ENABLED: false,
     // Preserve legacy worlds. Physical habitats opt into acquired policy transfer.
     TRANSMIT_LEARNING: false,
+    CONTRACTILE_SPRINGS: false,
     SENSORY_CONTROL: false,
     NUMERIC_POLICY_INPUTS: false,
     RECURRENT_LEARNING: false,

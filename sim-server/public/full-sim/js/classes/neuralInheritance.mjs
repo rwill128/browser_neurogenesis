@@ -120,6 +120,12 @@ function layout(body, growing) {
       for (let j = 0; j < config['NEURAL_OUTPUTS_PER_' + role]; j++) outputs.push(prefix + j);
     }
   }
+  if (config.CONTRACTILE_SPRINGS && body.muscles) {
+    for (const s of body.muscles) {
+      const key = 'muscle/' + [ids.get(s.p1), ids.get(s.p2)].sort().join(':');
+      outputs.push(key + '/mean', key + '/scale');
+    }
+  }
   return { inputs, outputs };
 }
 

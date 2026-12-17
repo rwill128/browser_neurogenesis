@@ -219,6 +219,7 @@ export async function createBasin({
   const controls = { ...habitats[habitat] };
   Object.assign(config, profile, {
     EVOLUTION_RULES: rules,
+    CONTRACTILE_SPRINGS: rules >= 14,
     GROWTH_MAX_POINTS_PER_CREATURE: rules >= 12 ? 24 : 14,
     // Validate connected physical structures. A mutation can leave an
     // organism sessile, uniform, or dependent on a future growth event.

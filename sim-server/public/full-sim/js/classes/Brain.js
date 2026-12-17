@@ -1,5 +1,6 @@
 import {NodeType, RLRewardStrategy} from "./constants.js";
 import config from '../config.js';
+import { bindMuscles } from './muscles.mjs';
 import { EFFECTOR_ROLES, initializeAdaptivePolicy } from './neuralInheritance.mjs';
 import { ORGAN_INPUTS, ORGAN_LABELS, bodyHeading, sampleBodySenses } from './organSenses.mjs';
 import {
@@ -62,7 +63,9 @@ export class Brain {
     }
 
     initialize(parentPolicy = null) {
+        const previous = this.brainNode;
         this.brainNode = this._findOrCreateBrainNode();
+        if (config.CONTRACTILE_SPRINGS) bindMuscles(this.softBody, previous !== this.brainNode);
 
         if (this.brainNode && this.brainNode.neuronData && this.brainNode.neuronData.isBrain) {
             this._calculateBrainVectorSizes();
@@ -139,6 +142,7 @@ export class Brain {
                               (numPotentialGrabberPoints * config.NEURAL_OUTPUTS_PER_GRABBER_TOGGLE) +
                               (numAttractorPoints * config.NEURAL_OUTPUTS_PER_ATTRACTOR) +
                               (numRepulsorPoints * config.NEURAL_OUTPUTS_PER_REPULSOR);
+        if (config.CONTRACTILE_SPRINGS && softBody.muscles) nd.outputVectorSize += 2 * softBody.muscles.length;
     }
 
     /**
@@ -539,6 +543,16 @@ export class Brain {
                 } else {
                     p.currentExertionLevel = sigmoid(sampleAction(nd, start, labels[0]));
                 }
+            }
+        }
+        if (config.CONTRACTILE_SPRINGS && body.muscles) {
+            for (const s of body.muscles) {
+                const j = cursor;
+                cursor += 2;
+                s.__actuationEvaluatedThisTick = false;
+                if (!body._shouldEvaluatePointActuation(s, 'edge')) continue;
+                const command = sampleAction(nd, j, 'Contraction');
+                s.excitation = Math.max(0, Math.tanh(command));
             }
         }
     }

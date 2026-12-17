@@ -1,0 +1,47 @@
+# Can a lineage regain neural control?
+
+**Controlled laboratory fixture only.** The opt-in diagnostic uses a deliberately reduced 1× CPU basin. It is unavailable in the playable Observatory. The numbers below describe an imposed starting condition, with no evidence that a wild population passed through it.
+
+Run from the repository root with Node 22.12 or newer.
+
+```sh
+node node-harness/traitAccess.mjs --seed 1321 --ticks 5800
+node node-harness/traitAccess.mjs --seed 23 --ticks 1550
+node node-harness/traitAccess.mjs --seed 817 --ticks 1550
+```
+
+For a short check, use seed 1321 and 40 ticks. The command prints JSON. Each tissue gets the first tick its role appeared in a birth blueprint. The separate `first` records identify individual observations. A missing event or a null value means the run ended without observing it.
+
+## What the experiment changes
+
+The harness intercepts founder construction in its own process and keeps just the first triangle of each scaffold. Each of the 58 founders starts with two photosynthetic cells and a swimmer. There are no neurons, learned weights, eyes, target preferences, grip flags, pollen or embryos. The fixture removes the neuron choice from every developmental stage and the base growth profile. This closes the usual route of growing a neuron during life. It sets pollen allocation to zero before the first step, leaving direct reproduction available. The founder hook is restored before stepping.
+
+The ordinary Tidal Basin then runs with CPU fluid, the default 80% mutation setting, normal birth and viability checks, and no interventions. Founders retain their other variable genes. The setup keeps passive photosynthesis available to fund reproduction after voluntary action is lost. A population that cannot produce viable children has no opportunity for a birth mutation.
+
+## Observed recovery
+
+The reference run used engine revision `81cddd9` and Node 24.24.0. To reproduce that revision, copy the current [diagnostic](../node-harness/traitAccess.mjs) into its `node-harness/` directory. The diagnostic was added after the original experiment.
+
+| Seed | Ticks run | First neural birth | First nonzero organ input and swimmer command | First weight change after training |
+|---|---:|---:|---:|---:|
+| 1321 | 5,800 | 23 | 24 | 34 |
+| 23 | 1,550 | 278 | 279 | 289 |
+| 817 | 1,550 | 160 | 161 | 171 |
+
+In seed 1321, body 70 was born with 63 inputs, eight hidden units, four outputs and zero inherited learning. Nine organ channels were nonzero one tick later. After its first training window the SHA-256 prefix of its three weight matrices changed from `96f6d49b16ff6c59` to `66d504993e9685ac`. The comparison requires the same input matrix object, excluding a replacement caused by resizing. A second-generation child showed nonzero learned transfer at tick 200.
+
+The run reached generation 13 with 529 births, 443 deaths and 144 survivors. All 72 individuals born with neurons recorded a training update. These are cumulative observations across the run. They establish access to sensory input, motor commands, training and transmission. Whether learning improves survival, foraging or reproduction requires a controlled comparison, such as the [paired foraging assay](../node-harness/neuralAssay.mjs).
+
+## How traits returned
+
+- **Neurons and other tissues.** [Role substitution](../sim-server/public/full-sim/js/engine/foraging.mjs) attempts a change on 28% of constructed offspring at this setting. It chooses one point and one of the nine other roles. A new neuron receives eight hidden units. The [body constructor](../sim-server/public/full-sim/js/classes/SoftBody.js) can revert a change that removes the last harvester or required actuator. A surviving neuron initializes a fresh recurrent policy. All ten roles appeared in birth blueprints by tick 1,708. An eye on a neural animal detected a target at tick 3,178.
+- **Branching.** Boundary extrusion can add a triangle and tip loss can remove one. Body 300, generation five, had a central triangle with a different neighboring triangle on each edge at tick 2,944. The test checks those three faces explicitly. These operations preserve a triangulated scaffold with a 14-point cap. They do not generate arbitrary graphs.
+- **Reproduction.** [Dispersal inheritance](../sim-server/public/observatory/dispersal.mjs) adds a signed mutation even to a parental allocation of zero. Positive allocation appeared at tick 9. The first two-parent seed germinated at tick 3,889. In total, 94 pollen grains were released, 29 fertilizations occurred and four seeds germinated.
+
+## Three asymmetric mutation paths
+
+These limits follow from the active inheritance code at the reference revision. The absence of an event in a finite run alone cannot establish that it is impossible.
+
+1. **Grip capability.** Role changes preserve `canBeGrabber`, and extrusion copies it from an endpoint. Once every inheritable copy is false, neither operation can set it. A newly grown point still has a 15% chance of grip capability. One appeared at tick 35. Such growth changes the living body without adding that point to its birth blueprint.
+2. **Eye target.** When all inherited foreign-body target preferences are gone, an eye created by role substitution defaults to particle sensing. Extrusion copies the source preference. The configured target mutation chance is unused on this path. Eyes added during life can still sense foreign bodies. A surviving parental or stored gamete preference could also reintroduce the allele.
+3. **Reproduction cooldown.** At the default mutation setting, the constructor multiplies the gene by a factor in `[0.984, 1.016)`, rounds down and clamps at 50. An integer gene of 62 can fall to 61 but cannot rise to 63. At 50 it cannot move at all. Blending two equally low parental values cannot restore a higher range. This concerns the inherited gene. Effective cooldown also changes with body size, and the multiplier range depends on the mutation control.

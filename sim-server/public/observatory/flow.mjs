@@ -52,8 +52,15 @@ export class FlowInputs {
 class Flow extends FluidField {
   constructor(config) {
     const n = Math.round(config.FLUID_GRID_SIZE_CONTROL);
-    super(n, config.FLUID_DIFFUSION, config.FLUID_VISCOSITY, 1 / 60,
-      config.WORLD_WIDTH / n, config.WORLD_HEIGHT / n, config);
+    super(
+      n,
+      config.FLUID_DIFFUSION,
+      config.FLUID_VISCOSITY,
+      1 / 60,
+      config.WORLD_WIDTH / n,
+      config.WORLD_HEIGHT / n,
+      config,
+    );
     this.useWrapping = config.IS_WORLD_WRAPPING;
     this.maxVelComponent = config.MAX_FLUID_VELOCITY_COMPONENT;
     this.solver = null;
@@ -70,13 +77,17 @@ class Flow extends FluidField {
   addVelocity(x, y, vx, vy) {
     if (!this.solver) return super.addVelocity(x, y, vx, vy);
     if (!Number.isFinite(x + y)) return;
-    this.solver.inputs.push(this.IX(x, y), this._clampVelocityComponent(vx), this._clampVelocityComponent(vy));
+    this.solver.inputs.push(
+      this.IX(x, y),
+      this._clampVelocityComponent(vx),
+      this._clampVelocityComponent(vy),
+    );
   }
 
   addDensity(x, y, r, g, b, strength) {
     if (!this.solver) return super.addDensity(x, y, r, g, b, strength);
     if (!Number.isFinite(x + y + r + g + b + strength) || strength <= 0) return;
-    this.solver.inputs.dye(this.IX(x, y), r, g, b, Math.min(1, strength / 50 * this.config.DYE_PULL_RATE));
+    this.solver.inputs.dye(this.IX(x, y), r, g, b, Math.min(1, (strength / 50) * this.config.DYE_PULL_RATE));
   }
 
   setViscosityField(field) {
@@ -98,6 +109,28 @@ class Flow extends FluidField {
   // synchronous barrier to the normal frame loop.
   async settled() {
     while (this.solver?.pending.size) await Promise.all(this.solver.pending);
+  }
+
+  // Finish the last dispatched tick before saving. Forces and secretion
+  // deposited by the body pass are still waiting for the next fluid tick.
+  pendingInputs() {
+    const q = this.solver?.inputs;
+    return q ? q.data.slice(0, q.count * 8) : new Float32Array(0);
+  }
+
+  restoreInputs(values) {
+    if (!this.solver) {
+      if (values.length) throw new Error('Saved water state needs WebGPU.');
+      return;
+    }
+    const { device, state, planes, inputs, cells } = this.solver;
+    planes.forEach((plane, i) => device.queue.writeBuffer(state, i * cells * 4, plane));
+    for (let i = 0; i < values.length; i += 8) {
+      const k = values[i];
+      if (!Number.isInteger(k) || k < 0 || k >= cells) throw new Error('Invalid fluid input location');
+      const index = inputs.offset(k);
+      inputs.data.set(values.subarray(i, i + 8), index);
+    }
   }
 
   // Losing a device must not invalidate any of the world's references. Resume
@@ -139,23 +172,28 @@ class ComputeFlow {
     const buffer = (label, size, usage) => device.createBuffer({ label, size, usage });
     const bytes = cells * 4;
     const buffers = [
-      this.uniform = buffer('Flow parameters', 32, UNIFORM | COPY_DST),
-      this.state = buffer('Flow velocity + RGB', 5 * bytes, STORAGE | COPY_SRC | COPY_DST),
+      (this.uniform = buffer('Flow parameters', 32, UNIFORM | COPY_DST)),
+      (this.state = buffer('Flow velocity + RGB', 5 * bytes, STORAGE | COPY_SRC | COPY_DST)),
       buffer('Diffusion scratch', 5 * bytes, STORAGE),
-      this.injections = buffer('Splat batch', this.inputs.data.byteLength, STORAGE | COPY_DST),
-      this.viscosityMap = buffer('Viscosity', bytes, STORAGE | COPY_DST),
+      (this.injections = buffer('Splat batch', this.inputs.data.byteLength, STORAGE | COPY_DST)),
+      (this.viscosityMap = buffer('Viscosity', bytes, STORAGE | COPY_DST)),
     ];
     this.free = [0, 1].map(() => buffer('Flow readback', 5 * bytes, COPY_DST | MAP_READ));
     this.setViscosity(this.field.viscosityField);
 
     const types = ['uniform', 'storage', 'storage', 'read-only-storage', 'read-only-storage'];
     const layout = device.createBindGroupLayout({
-      entries: types.map((type, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type } })),
+      entries: types.map((type, binding) => ({
+        binding,
+        visibility: GPUShaderStage.COMPUTE,
+        buffer: { type },
+      })),
     });
-    this.bind = () => device.createBindGroup({
-      layout,
-      entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })),
-    });
+    this.bind = () =>
+      device.createBindGroup({
+        layout,
+        entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })),
+      });
     this.group = this.bind();
     this.resizeInputs = () => {
       const old = this.injections;
@@ -168,11 +206,15 @@ class ComputeFlow {
     const module = device.createShaderModule({ label: 'Observatory flow', code: flowKernels });
     const names = ['inject', 'diffuse', 'advect', 'divergence', 'even', 'odd', 'project'];
     this.pipelines = {};
-    await Promise.all(names.map(async entryPoint => {
-      this.pipelines[entryPoint] = await device.createComputePipelineAsync({
-        label: entryPoint, layout: pipelineLayout, compute: { module, entryPoint },
-      });
-    }));
+    await Promise.all(
+      names.map(async (entryPoint) => {
+        this.pipelines[entryPoint] = await device.createComputePipelineAsync({
+          label: entryPoint,
+          layout: pipelineLayout,
+          compute: { module, entryPoint },
+        });
+      }),
+    );
   }
 
   setViscosity(field) {
@@ -225,7 +267,7 @@ class ComputeFlow {
       inputs.reset();
     }
     const groups = Math.ceil(n / 8);
-    const run = pipeline => {
+    const run = (pipeline) => {
       pass.setPipeline(pipeline);
       pass.dispatchWorkgroups(groups, groups);
     };
@@ -289,8 +331,8 @@ export async function createFlow(config, { gpu = true } = {}) {
     const error = await device.popErrorScope();
     if (error) throw error;
     field.solver = solver;
-    device.lost.then(info => solver.fallback(info.message));
-    device.addEventListener('uncapturederror', event => solver.fallback(event.error));
+    device.lost.then((info) => solver.fallback(info.message));
+    device.addEventListener('uncapturederror', (event) => solver.fallback(event.error));
   } catch (error) {
     device?.destroy();
     console.warn('Could not start WebGPU flow. Using the CPU solver.', error);

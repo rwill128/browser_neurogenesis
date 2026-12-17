@@ -1,0 +1,272 @@
+import { captureRngSnapshot, applyRngSnapshot } from '../full-sim/js/engine/rngState.mjs';
+import config from '../full-sim/js/config.js';
+import { runtimeState, syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
+import { createBasin, dimensions, habitats } from './world.mjs';
+import {
+  encodeBody,
+  decodeBody,
+  encodeParticles,
+  decodeParticles,
+  encodeGamete,
+  decodeGamete,
+} from './specimens.mjs';
+
+// A gzip member of length-prefixed binary frames. Each specimen owns its
+// reference graph. No whole-world JSON, cloned population or float rounding.
+const VERSION = 'Neurogenesis/1';
+const text = new TextEncoder(),
+  decode = new TextDecoder('utf-8', { fatal: true });
+const json = (data) => text.encode(JSON.stringify(data));
+const raw = (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+const scalars = ['tick', 'births', 'deaths', 'changed', 'maxGeneration', 'paintVersion'];
+const fields = [
+  'simulationStep',
+  'nextSoftBodyId',
+  'mutationStats',
+  'instabilityTelemetry',
+  'globalEnergyCosts',
+  'globalEnergyGains',
+];
+const select = (obj, keys) => Object.fromEntries(keys.map((k) => [k, obj[k]]));
+const chunk = 2048;
+const check = (ok) => {
+  if (!ok) throw new Error('Invalid or incompatible Neurogenesis checkpoint.');
+};
+function planes({ state, fluid, checkpoint }) {
+  return [
+    state.nutrientField,
+    state.lightField,
+    state.viscosityField,
+    checkpoint.baseNutrients,
+    checkpoint.baseLight,
+    fluid.Vx,
+    fluid.Vy,
+    fluid.densityR,
+    fluid.densityG,
+    fluid.densityB,
+    ...(fluid.solver ? [] : [fluid.Vx0, fluid.Vy0, fluid.densityR0, fluid.densityG0, fluid.densityB0]),
+  ];
+}
+
+async function* records(w, onProgress) {
+  const tick = w.tick,
+    { state, fluid, checkpoint, dispersal } = w;
+  await fluid.settled();
+  const donors = new Map();
+  for (const b of w.population) {
+    const genome = dispersal.cachedGamete(b);
+    if (genome) donors.set(b.id, genome);
+  }
+  for (const m of dispersal.motes) if (m.donor) donors.set(m.donor.record.id, m.donor);
+  const header = {
+    version: VERSION,
+    seed: w.seed,
+    habitat: w.habitat,
+    scale: w.scale,
+    backend: fluid.backend,
+    controls: w.controls,
+    cursor: captureRngSnapshot(checkpoint.rng),
+    emissionDebt: checkpoint.emissionDebt,
+    previousIntake: checkpoint.previousIntake,
+    regions: w.regions.snapshot(),
+    rocks: w.rocks,
+    world: select(w, scalars),
+    state: select(state, fields),
+    history: w.history,
+    events: w.events,
+    ripples: w.ripples,
+    dispersion: dispersal.stats,
+    divergence: w.divergence,
+    bodies: w.population.length,
+    particles: state.particles.length,
+    donors: donors.size,
+    motes: dispersal.motes.length,
+  };
+  yield json(header);
+  for (const plane of planes(w)) yield raw(plane);
+  yield raw(fluid.pendingInputs());
+  for (let i = 0; i < header.particles; i += chunk)
+    yield encodeParticles(state.particles.slice(i, i + chunk));
+  for (let i = 0; i < header.bodies; i++) {
+    if (i % 128 === 0) onProgress(0.1 + (0.68 * i) / header.bodies);
+    yield encodeBody(w.population[i]);
+  }
+  onProgress(0.8);
+  // Gametes are shared by all grains from a single donor, even after its death.
+  for (const donor of donors.values()) yield encodeGamete(donor);
+  for (let i = 0; i < header.motes; i += chunk) {
+    const group = dispersal.motes.slice(i, i + chunk);
+    yield json(group.map(({ donor, embryo, ...m }) => ({ ...m, source: donor?.record.id })));
+    for (const m of group) if (m.embryo) yield encodeBody(m.embryo);
+  }
+  onProgress(0.92);
+  yield json(w.descent.snapshot());
+  if (w.tick !== tick || w.paintVersion !== header.world.paintVersion)
+    throw new Error('The world changed while saving. Pause before creating a checkpoint.');
+  yield text.encode(VERSION);
+  onProgress(1);
+}
+
+export function saveStream(world, onProgress = () => {}) {
+  const frames = records(world, onProgress);
+  return new ReadableStream({
+    async pull(controller) {
+      const { value, done } = await frames.next();
+      if (done) return controller.close();
+      const length = new Uint8Array(4);
+      new DataView(length.buffer).setUint32(0, value.length, true);
+      controller.enqueue(length);
+      if (value.length) controller.enqueue(value);
+    },
+    cancel() {
+      return frames.return();
+    },
+  }).pipeThrough(new CompressionStream('gzip'));
+}
+
+function readerFor(stream) {
+  const reader = stream.pipeThrough(new DecompressionStream('gzip')).getReader();
+  let available = new Uint8Array(0);
+  async function exact(length, target = new Uint8Array(length)) {
+    let i = 0;
+    while (i < length) {
+      if (!available.length) {
+        const next = await reader.read();
+        check(!next.done);
+        available = next.value;
+      }
+      const used = Math.min(length - i, available.length);
+      target.set(available.subarray(0, used), i);
+      i += used;
+      available = available.subarray(used);
+    }
+    return target;
+  }
+  async function frame(max = 16 * 1024 * 1024, target) {
+    const length = new DataView((await exact(4)).buffer).getUint32(0, true);
+    check(length <= max && (!target || length === target.length));
+    return exact(length, target);
+  }
+  async function record(max) {
+    const data = decode.decode(await frame(max));
+    return JSON.parse(data, (key, value) => {
+      check(key !== '__proto__' && key !== 'constructor' && key !== 'prototype');
+      if (typeof value === 'string') check(!value.includes('<') && !value.includes('"'));
+      return value;
+    });
+  }
+  return {
+    frame,
+    record,
+    finish: async () => check(!available.length && (await reader.read()).done),
+    cancel: () => reader.cancel(),
+  };
+}
+
+/** Decode into a distinct world. On a bad file restore the live engine's shared
+ * config and references, allowing the caller to continue the original run. */
+export async function loadStream(stream, onProgress = () => {}) {
+  const savedConfig = { ...config },
+    savedState = { ...runtimeState },
+    input = readerFor(stream);
+  let w;
+  try {
+    const h = await input.record(32 * 1024 * 1024);
+    check(h.version === VERSION && Object.hasOwn(habitats, h.habitat) && Number.isSafeInteger(h.seed));
+    const { area, fieldSize } = dimensions(h.scale);
+    const bounded = (n, limit) => Number.isSafeInteger(n) && n >= 0 && n <= limit;
+    check(
+      bounded(h.bodies, 144 * area) &&
+        bounded(h.particles, 1200 * area) &&
+        bounded(h.motes, 576 * area) &&
+        bounded(h.donors, h.bodies + h.motes),
+    );
+    check(
+      Array.isArray(h.rocks) &&
+        h.rocks.length <= 10 * area &&
+        h.history?.length > 0 &&
+        h.history.length <= 121,
+    );
+    check(['CPU', 'WebGPU'].includes(h.backend) && h.world.tick === h.state.simulationStep);
+    check(h.bodies === 58 * area + h.world.births - h.world.deaths);
+    w = await createBasin({
+      seed: h.seed,
+      scale: h.scale,
+      habitat: h.habitat,
+      gpu: h.backend === 'WebGPU',
+      resume: h,
+    });
+    if (w.fluid.backend !== h.backend) throw new Error('Reopening this world requires a WebGPU device.');
+    const { state, fluid, checkpoint, dispersal } = w;
+    Object.assign(w, select(h.world, scalars));
+    Object.assign(state, select(h.state, fields));
+    syncRuntimeState({ mutationStats: state.mutationStats });
+    for (const k of ['light', 'current', 'food', 'mutation']) {
+      check(Number.isFinite(h.controls[k]) && h.controls[k] >= 0 && h.controls[k] <= 200);
+      w.controls[k] = h.controls[k];
+    }
+    w.history.push(...h.history);
+    w.events.push(...h.events);
+    for (const ripple of h.ripples) w.ripples.push(ripple);
+    w.divergence = h.divergence;
+    check(applyRngSnapshot(checkpoint.rng, h.cursor));
+    checkpoint.emissionDebt = h.emissionDebt;
+    checkpoint.previousIntake = h.previousIntake;
+    for (const plane of planes(w)) {
+      await input.frame(plane.byteLength, raw(plane));
+      check(plane.every(Number.isFinite));
+    }
+    fluid.setViscosityField(state.viscosityField);
+    const pending = await input.frame(fieldSize ** 2 * 32);
+    check(pending.byteLength % 32 === 0);
+    fluid.restoreInputs(new Float32Array(pending.buffer));
+    for (let i = 0; i < h.particles; i += chunk) {
+      const batch = decodeParticles(await input.frame(), state);
+      check(batch.length === Math.min(chunk, h.particles - i));
+      state.particles.push(...batch);
+    }
+    for (let i = 0; i < h.bodies; i++) {
+      if (i % 128 === 0) onProgress(0.1 + (0.68 * i) / h.bodies);
+      const b = decodeBody(await input.frame(), state);
+      check(bounded(b.id, state.nextSoftBodyId - 1) && !w.living.has(b.id));
+      check(typeof b.observation?.change === 'string' && !b.observation.change.includes('<'));
+      w.population.push(b);
+      w.living.set(b.id, b);
+    }
+    onProgress(0.8);
+    Object.assign(dispersal.stats, h.dispersion);
+    const donors = new Map();
+    for (let i = 0; i < h.donors; i++) {
+      const donor = decodeGamete(await input.frame());
+      const id = donor.record.id;
+      check(!donors.has(id));
+      donors.set(id, donor);
+      const living = w.living.get(id);
+      if (living) dispersal.restoreGamete(living, donor);
+    }
+    for (let i = 0; i < h.motes; i += chunk) {
+      const batch = await input.record();
+      check(batch.length === Math.min(chunk, h.motes - i));
+      for (const { source, ...m } of batch) {
+        if (m.kind === 'seed') m.embryo = decodeBody(await input.frame(), state);
+        else {
+          check(m.kind === 'pollen' && donors.has(source));
+          m.donor = donors.get(source);
+        }
+        dispersal.motes.push(m);
+      }
+    }
+    onProgress(0.92);
+    w.descent.restore(await input.record(192 * 1024 * 1024));
+    check(decode.decode(await input.frame(128)) === VERSION);
+    await input.finish();
+    onProgress(1);
+    return w;
+  } catch (error) {
+    w?.dispose();
+    Object.assign(config, savedConfig);
+    syncRuntimeState(savedState);
+    await input.cancel().catch(() => {});
+    throw error;
+  }
+}

@@ -174,10 +174,16 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
   document.querySelector('#minus').onclick = () => zoom(1 / 1.3);
   document.querySelector('#fit').onclick = () => reset(true);
   scale.onclick = () => reset();
-  function visit(x,y) {
+  function visit(x, y) {
     actions.unfollow();
-    Object.assign(view,{x,y,z:Math.max(fit,base*0.64)});
+    Object.assign(view, { x, y, z: Math.max(fit, base * 0.64) });
     clamp();
   }
-  return { view, screenPos, reset, focus, visit };
+  function setWorld(world) {
+    WIDTH = world.width;
+    HEIGHT = world.height;
+    resize();
+    reset();
+  }
+  return { view, screenPos, reset, focus, visit, setWorld };
 }

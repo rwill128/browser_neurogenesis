@@ -312,6 +312,7 @@ export function createRegions({ state, config, rng, snapshot }) {
   }
 
   return {
+    labels,
     areas,
     currents,
     regionAt,

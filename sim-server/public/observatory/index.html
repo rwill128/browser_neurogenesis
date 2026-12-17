@@ -36,6 +36,9 @@
         </button>
       </div>
       <div class="actions">
+        <button id="archive" class="subtle" title="Save or load a world" aria-label="Save or load a world">
+          <i data-icon="folder"></i><span>Worlds</span>
+        </button>
         <button id="guide" class="subtle" title="Field guide" aria-label="Field guide">
           <i data-icon="book"></i><span>Field guide</span>
         </button>
@@ -202,6 +205,17 @@
         </button>
       </aside>
     </main>
+    <dialog id="files">
+      <button type="button" class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <h2>World checkpoints</h2>
+      <p id="fileSummary"></p>
+      <button id="writeWorld" class="primary">Save current world</button>
+      <button id="openWorld" class="secondary">Load a world…</button>
+      <input id="loadFile" type="file" accept=".ngz,application/gzip" hidden />
+      <p>Resume with the same organisms, memories, water and dormant seeds. A checkpoint can be several hundred megabytes. Loading a file replaces this world and starts paused.</p>
+      <progress id="fileProgress" max="1" hidden></progress>
+      <div role="status" id="fileStatus"></div>
+    </dialog>
     <dialog id="newWorld">
       <form id="newForm">
         <button type="button" class="close icon" aria-label="Close"><i data-icon="close"></i></button>

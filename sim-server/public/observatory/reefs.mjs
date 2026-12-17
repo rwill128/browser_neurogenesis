@@ -247,12 +247,12 @@ function separate(a, b) {
  * are retained by a creature, and no motor commands are supplied here.
  * Use visible(left, top, right, bottom) for viewport culling in world units.
  */
-export function createReefs({ state, config, rng }) {
+export function createReefs({ state, config, rng, snapshot }) {
   const { WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
-  const rocks = [];
+  const rocks = snapshot ?? [];
   const index = makeIndex(width, height);
   const scale = Math.min(1, Math.min(width, height) / 440);
-  const count = Math.max(10, Math.round((width * height) / 26400));
+  const count = snapshot ? 0 : Math.max(10, Math.round((width * height) / 26400));
   for (const body of state.softBodyPopulation)
     for (const p of body.massPoints) {
       prepare(p);

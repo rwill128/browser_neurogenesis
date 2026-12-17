@@ -1,4 +1,5 @@
 import { createBasin, habitats, DT, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
+import { saveStream, loadStream } from './checkpoints.mjs';
 import { makeRenderer } from './renderer.mjs';
 import { createCamera } from './camera.mjs';
 import { installIcons, icon } from './icons.mjs';
@@ -229,9 +230,9 @@ $('worldSize').innerHTML = worldScales
 function newDialog(randomize) {
   if (!world) return;
   $('seed').value = world.seed;
-  $('worldSize').value = scale;
+  $('worldSize').value = world.scale;
   $('preset').value = world.habitat;
-  $('repeat').checked = params.get('flow') === 'cpu';
+  $('repeat').checked = world.fluid.backend === 'CPU';
   $('preset').onchange();
   if (randomize) $('shuffle').click();
   $('newWorld').showModal();
@@ -243,6 +244,7 @@ $('reseed').onclick = () => newDialog(true);
 $('newForm').onsubmit = (e) => {
   e.preventDefault();
   const url = new URL(location.href);
+  url.searchParams.delete('paused');
   url.searchParams.set('size', $('worldSize').value);
   url.searchParams.set('habitat', $('preset').value);
   url.searchParams.set('seed', $('seed').value);
@@ -274,9 +276,14 @@ $('guide').onclick = () => {
   $('help').showModal();
 };
 document.querySelectorAll('dialog').forEach((d) => {
-  d.querySelector('.close').onclick = () => d.close();
+  d.oncancel = (e) => {
+    if (d.dataset.busy) e.preventDefault();
+  };
+  d.querySelector('.close').onclick = () => {
+    if (!d.dataset.busy) d.close();
+  };
   d.onclick = (e) => {
-    if (e.target !== d) return;
+    if (e.target !== d || d.dataset.busy) return;
     const r = d.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
   };
@@ -354,7 +361,7 @@ function frame(timestamp) {
   if (dirty || timestamp - lastPaint > 260) {
     $('clock').textContent = clock(world.tick);
     $('clock').dataset.tick = world.tick;
-    $('clock').title = 'Tick '+world.tick.toLocaleString()+' · 60 ticks per simulated second';
+    $('clock').title = 'Tick ' + world.tick.toLocaleString() + ' · 60 ticks per simulated second';
     $('regionHere').textContent = world.regions.regionAt(camera.view.x, camera.view.y).name;
     $('engine').textContent =
       world.fluid.backend + ' · ' + (paused ? 'Paused' : fps ? fps + ' fps' : 'Running');
@@ -370,6 +377,95 @@ function frame(timestamp) {
   }
   requestAnimationFrame(frame);
 }
+
+function fileSummary() {
+  $('fileSummary').textContent =
+    habitats[world.habitat].name +
+    ' · ' +
+    world.width +
+    ' × ' +
+    world.height +
+    ' · ' +
+    world.population.length.toLocaleString() +
+    ' living · tick ' +
+    world.tick.toLocaleString() +
+    ' · ' +
+    world.fluid.backend;
+}
+$('archive').onclick = () => {
+  if (!world) return;
+  fileSummary();
+  $('fileStatus').textContent = '';
+  $('files').showModal();
+};
+async function fileJob(label, action) {
+  const d = $('files'),
+    status = $('fileStatus'),
+    meter = $('fileProgress');
+  if (d.dataset.busy) return;
+  d.dataset.busy = 'true';
+  const controls = [...d.querySelectorAll('button')];
+  for (const b of controls) b.disabled = true;
+  status.textContent = label + '…';
+  meter.value = 0;
+  meter.hidden = false;
+  try {
+    await action((v) => {
+      meter.value = v;
+      status.textContent = label + ' · ' + Math.round(v * 100) + '%';
+    });
+  } catch (e) {
+    status.textContent = e.name === 'AbortError' ? 'Cancelled.' : e.message;
+  } finally {
+    delete d.dataset.busy;
+    for (const b of controls) b.disabled = false;
+    meter.hidden = true;
+  }
+}
+$('writeWorld').onclick = () =>
+  fileJob('Saving', async (progress) => {
+    const name = 'neurogenesis-' + world.seed + '-tick-' + world.tick + '.ngz';
+    if (window.showSaveFilePicker) {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: 'Neurogenesis checkpoint', accept: { 'application/gzip': ['.ngz'] } }],
+      });
+      await saveStream(world, progress).pipeTo(await handle.createWritable());
+      $('fileStatus').textContent = 'Saved ' + handle.name;
+    } else {
+      const file = await new Response(saveStream(world, progress)).blob();
+      const a = document.createElement('a');
+      a.download = name;
+      a.href = URL.createObjectURL(file);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      $('fileStatus').textContent = 'Download started for ' + name;
+    }
+  });
+$('openWorld').onclick = () => $('loadFile').click();
+$('loadFile').onchange = () => {
+  const file = $('loadFile').files[0];
+  $('loadFile').value = '';
+  if (!file) return;
+  fileJob('Loading', async (progress) => {
+    const next = await loadStream(file.stream(), progress);
+    const prior = world;
+    world = next;
+    selected = null;
+    following = false;
+    camera.setWorld(world);
+    $('seedLabel').textContent = 'Seed ' + world.seed;
+    $('habitatName').textContent = habitats[world.habitat].name;
+    $('habitat').title = world.width + ' × ' + world.height + ' · Change habitat or world size';
+    $('extinct').hidden = true;
+    setPage('overview');
+    tune(world);
+    pause(true);
+    prior.dispose();
+    $('files').close();
+    notify('Restored tick ' + world.tick.toLocaleString() + ' · paused');
+  });
+};
 
 async function boot() {
   const seed = params.has('seed') ? Number(params.get('seed')) >>> 0 : 1321;

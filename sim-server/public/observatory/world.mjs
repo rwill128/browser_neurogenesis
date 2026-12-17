@@ -219,7 +219,13 @@ export function compareTraits(parent, child) {
 }
 
 /** Maintain a finite history, plus a record for each living body and its immediate parent. */
-export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, scale = 1 } = {}) {
+export async function createBasin({
+  seed = 1321,
+  habitat = 'basin',
+  gpu = true,
+  scale = 1,
+  resume = null,
+} = {}) {
   const size = dimensions(scale);
   const { width, height, area, fieldSize } = size;
   const controls = { ...habitats[habitat] };
@@ -242,13 +248,19 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
   const fluid = await createFlow(config, { gpu });
   const state = createWorldState({ fluidField: fluid });
   initializeSpatialGrid(state, config);
-  initializeEnvironmentMaps(state, { config, rng });
-  const regions = createRegions({ state, config, rng });
+  if (resume) {
+    // Allocate only the field storage. Restoration consumes no organism
+    // constructors, initial population or random draws.
+    for (const name of ['lightField', 'nutrientField', 'viscosityField'])
+      state[name] = new Float32Array(fieldSize ** 2);
+  } else initializeEnvironmentMaps(state, { config, rng });
+  const regions = createRegions({ state, config, rng, snapshot: resume?.regions });
   const baseNutrients = state.nutrientField.slice();
   const baseLight = state.lightField.slice();
   fluid.setViscosityField(state.viscosityField);
-  initializeParticles(state, { config, rng, ParticleClass: Particle, count: size.particles });
-  initializePopulation(state, { config, rng, SoftBodyClass: Founder, spawnMargin: 19, newbornDt: DT });
+  if (!resume) initializeParticles(state, { config, rng, ParticleClass: Particle, count: size.particles });
+  if (!resume)
+    initializePopulation(state, { config, rng, SoftBodyClass: Founder, spawnMargin: 19, newbornDt: DT });
   syncRuntimeState({
     fluidField: fluid,
     softBodyPopulation: state.softBodyPopulation,
@@ -256,7 +268,7 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
   });
   const population = state.softBodyPopulation;
   const descent = createDescent();
-  const reefs = createReefs({ state, config, rng });
+  const reefs = createReefs({ state, config, rng, snapshot: resume?.rocks });
   fluid.reefs = reefs;
   const dispersal = createDispersal({ state, config, rng, regions });
   const history = [],
@@ -280,6 +292,19 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
     history,
     events,
     ripples,
+    // Recovery maps and the exact PRNG cursor belong to this world.
+    checkpoint: {
+      rng,
+      baseNutrients,
+      baseLight,
+      previousIntake: [0, 0, 0],
+      get emissionDebt() {
+        return config.particleEmissionDebt;
+      },
+      set emissionDebt(n) {
+        config.particleEmissionDebt = n;
+      },
+    },
     paintVersion: 0,
     tick: 0,
     births: 0,
@@ -362,7 +387,6 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
     register(b);
   }
 
-  let previousIntake = [0, 0, 0];
   function sample() {
     regions.sample(population);
     if (world.tick % 120 === 0) world.divergence = descent.sample(population, world.tick);
@@ -376,12 +400,12 @@ export async function createBasin({ seed = 1321, habitat = 'basin', gpu = true, 
       total[1] += b.energyGainedFromEating;
       total[2] += b.energyGainedFromPredation;
     }
-    const intake = total.map((v, i) => Math.max(0, v - previousIntake[i]));
-    previousIntake = total;
+    const intake = total.map((v, i) => Math.max(0, v - world.checkpoint.previousIntake[i]));
+    world.checkpoint.previousIntake = total;
     history.push({ tick: world.tick, count: population.length, roots: roots.size, intake });
     if (history.length > 121) history.shift();
   }
-  sample();
+  if (!resume) sample();
 
   // Passive inflow feeds the detritus cycle. Dead bodies return a few edible particles.
   function feed(x, y, count, spread) {

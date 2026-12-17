@@ -1,5 +1,6 @@
 // Shared monochrome SVG controls. Labels are provided by the parent buttons.
 const icons = {
+  folder: 'M2.5 5h7l2.5 3h9.5v12h-19ZM2.5 11h19',
   pause: 'M8 5v14M16 5v14',
   play: 'M6 4l13 8-13 8Z',
   step: 'M5 5l10 7-10 7ZM19 5v14',

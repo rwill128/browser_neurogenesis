@@ -133,9 +133,12 @@ try {
       const t = Math.min(1, Math.max(0, (i / Math.max(1, opts.frames - 1) - 0.22) / 0.68));
       const f = opts.camera === 'reveal' ? t ** 3 * (10 - 15 * t + 6 * t ** 2) : 0;
       const z = close * (fit / close) ** f;
+      // Pan in proportion to the visible extent. Panning by the logarithmic
+      // zoom fraction would push off-centre subjects out of the shot early.
+      const pan = close > fit ? (close / z - 1) / (close / fit - 1) : 1;
       const limit = (p, mid, pixels) => {
         const extent = Math.max(0, mid - pixels / (2 * z));
-        return mid + Math.max(-extent, Math.min(extent, (p - mid) * (1 - f)));
+        return mid + Math.max(-extent, Math.min(extent, (p - mid) * (1 - pan)));
       };
       return { x: limit(focus.x, center.x, w), y: limit(focus.y, center.y, h), z, w, h };
     }

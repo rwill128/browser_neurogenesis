@@ -1,0 +1,438 @@
+import { Vec2 } from '../full-sim/js/utils.js';
+import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
+import { Brain } from '../full-sim/js/classes/Brain.js';
+import { MassPoint } from '../full-sim/js/classes/MassPoint.js';
+import { Spring } from '../full-sim/js/classes/Spring.js';
+import { Particle } from '../full-sim/js/classes/Particle.js';
+import { Founder } from './founders.mjs';
+
+// Independent little-endian frames. Each owns its reference table and record
+// schemas, so streaming an ocean never retains earlier specimens. Type numbers
+// are part of the format. No input string is resolved to a constructor.
+const BODY = 1,
+  PARTICLES = 2,
+  VERSION = 1;
+const MAX_BYTES = 16 * 1024 * 1024,
+  MAX_SLOTS = 1_000_000,
+  MAX_DEPTH = 96;
+const prototypes = [
+  Object.prototype,
+  null,
+  SoftBody.prototype,
+  Founder.prototype,
+  MassPoint.prototype,
+  Spring.prototype,
+  Brain.prototype,
+  Particle.prototype,
+];
+const worldKeys = new Set(['nutrientField', 'lightField', 'spatialGrid', 'particles']);
+const encoder = new TextEncoder(),
+  decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const NIL = 0,
+  UNDEF = 1,
+  FALSE = 2,
+  TRUE = 3,
+  NUMBER = 4,
+  TEXT = 5,
+  REF = 6,
+  LIST = 7,
+  NUMBERS = 8,
+  SET = 9,
+  MAP = 10,
+  VECTOR = 11,
+  SCHEMA = 12,
+  RECORD = 13,
+  WORLD = 14,
+  PATCH = 15,
+  INTEGER = 16;
+
+function check(ok) {
+  if (!ok) throw new Error('Invalid or oversized specimen frame');
+}
+
+function safeKey(key, proto) {
+  return (
+    key !== '__proto__' &&
+    key !== 'prototype' &&
+    key !== 'constructor' &&
+    !key.includes('\0') &&
+    !(proto && key in proto)
+  );
+}
+
+function external(proto, key) {
+  if (proto === Particle.prototype) return key === 'fluidField';
+  return (proto === SoftBody.prototype || proto === Founder.prototype) && worldKeys.has(key);
+}
+
+function encode(root, kind) {
+  let bytes = new Uint8Array(4096),
+    view = new DataView(bytes.buffer),
+    cursor = 0;
+  const refs = new Map(),
+    schemas = new Map(),
+    pairs = new Map();
+  // A new policy and its innate baseline are identical. Even after training,
+  // unused input columns and dormant effectors often remain unchanged.
+  const nd = root.brain?.brainNode?.neuronData;
+  if (nd?.innatePolicy) {
+    const pair = (a, b) => {
+      if (a && b && a !== b && a.length === b.length) {
+        pairs.set(a, b);
+        pairs.set(b, a);
+      }
+    };
+    for (const key of ['weightsIH', 'weightsHH', 'weightsHO']) {
+      nd[key]?.forEach((row, i) => pair(row, nd.innatePolicy[key]?.[i]));
+    }
+    pair(nd.biasesO, nd.innatePolicy.biasesO);
+    pair(nd.biasesH, nd.innatePolicy.biasesH);
+  }
+  function reserve(n) {
+    if (cursor + n <= bytes.length) return;
+    check(cursor + n <= MAX_BYTES);
+    const bigger = new Uint8Array(Math.min(MAX_BYTES, Math.max(2 * bytes.length, cursor + n)));
+    bigger.set(bytes);
+    bytes = bigger;
+    view = new DataView(bytes.buffer);
+  }
+  function byte(n) {
+    reserve(1);
+    bytes[cursor++] = n;
+  }
+  function uint(n) {
+    while (n >= 128) {
+      byte(128 | (n & 127));
+      n >>>= 7;
+    }
+    byte(n);
+  }
+  function number(n) {
+    reserve(8);
+    view.setFloat64(cursor, n, true);
+    cursor += 8;
+  }
+  function string(s) {
+    // Most labels, keys and sensor ids are ASCII. Write directly into the
+    // frame to avoid creating a short-lived Uint8Array for every field.
+    check(s.length <= MAX_BYTES);
+    for (let i = 0; i < s.length; i++) {
+      if (s.charCodeAt(i) < 128) continue;
+      const utf8 = encoder.encode(s);
+      uint(utf8.length);
+      reserve(utf8.length);
+      bytes.set(utf8, cursor);
+      cursor += utf8.length;
+      return;
+    }
+    uint(s.length);
+    reserve(s.length);
+    for (let i = 0; i < s.length; i++) bytes[cursor++] = s.charCodeAt(i);
+  }
+  function write(v, depth) {
+    check(depth <= MAX_DEPTH);
+    if (v === null) return byte(NIL);
+    if (v === undefined) return byte(UNDEF);
+    if (typeof v === 'boolean') return byte(v ? TRUE : FALSE);
+    if (typeof v === 'number') {
+      if (Number.isInteger(v) && v >= 0 && v < 256 - INTEGER && !Object.is(v, -0)) return byte(INTEGER + v);
+      byte(NUMBER);
+      return number(v);
+    }
+    if (typeof v === 'string') {
+      byte(TEXT);
+      return string(v);
+    }
+    check(typeof v === 'object');
+    const ref = refs.get(v);
+    if (ref !== undefined) {
+      byte(REF);
+      return uint(ref);
+    }
+    refs.set(v, refs.size);
+    if (Array.isArray(v)) {
+      const base = pairs.get(v);
+      if (base && refs.has(base)) {
+        byte(PATCH);
+        uint(refs.get(base));
+        const start = cursor,
+          size = Math.ceil(v.length / 8);
+        reserve(size);
+        cursor += size;
+        for (let i = 0; i < v.length; i++) {
+          if (Object.is(v[i], base[i])) continue;
+          bytes[start + (i >> 3)] |= 1 << (i & 7);
+          number(v[i]);
+        }
+        return;
+      }
+      let numeric = v.length >= 8;
+      for (let i = 0; numeric && i < v.length; i++) numeric = typeof v[i] === 'number';
+      byte(numeric ? NUMBERS : LIST);
+      uint(v.length);
+      if (numeric) {
+        reserve(v.length * 8);
+        for (let i = 0; i < v.length; i++, cursor += 8) view.setFloat64(cursor, v[i], true);
+      } else {
+        for (const item of v) write(item, depth + 1);
+      }
+      return;
+    }
+    if (v instanceof Vec2) {
+      byte(VECTOR);
+      number(v.x);
+      number(v.y);
+      return;
+    }
+    if (v instanceof Set || v instanceof Map) {
+      byte(v instanceof Set ? SET : MAP);
+      uint(v.size);
+      if (v instanceof Set) for (const x of v) write(x, depth + 1);
+      else
+        for (const [k, x] of v) {
+          write(k, depth + 1);
+          write(x, depth + 1);
+        }
+      return;
+    }
+    const proto = Object.getPrototypeOf(v),
+      type = prototypes.indexOf(proto);
+    check(type >= 0);
+    const fields = Object.keys(v);
+    const flags = v.__growthGenomeSanitized === true ? 1 : 0;
+    const signature = type + ':' + flags + ':' + fields.join('\0');
+    let schema = schemas.get(signature);
+    if (schema === undefined) {
+      schema = schemas.size;
+      schemas.set(signature, schema);
+      byte(SCHEMA);
+      byte(type);
+      byte(flags);
+      uint(fields.length);
+      for (const field of fields) {
+        check(safeKey(field, proto));
+        string(field);
+      }
+    } else {
+      byte(RECORD);
+      uint(schema);
+    }
+    for (const field of fields) {
+      if (external(proto, field) && v[field] != null) byte(WORLD);
+      else write(v[field], depth + 1);
+    }
+  }
+  byte(VERSION);
+  byte(kind);
+  write(root, 0);
+  return bytes.slice(0, cursor);
+}
+
+function decode(bytes, state, kind) {
+  check(bytes instanceof Uint8Array && bytes.length <= MAX_BYTES);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const refs = [],
+    schemas = [];
+  let cursor = 0,
+    slots = 0;
+  function byte() {
+    check(cursor < bytes.length);
+    return bytes[cursor++];
+  }
+  function uint() {
+    let n = 0;
+    for (let factor = 1; factor <= 128 ** 3; factor *= 128) {
+      const b = byte();
+      n += (b & 127) * factor;
+      if (b < 128) return n;
+    }
+    check(false);
+  }
+  function number() {
+    check(cursor + 8 <= bytes.length);
+    const value = view.getFloat64(cursor, true);
+    cursor += 8;
+    return value;
+  }
+  function string() {
+    const size = uint();
+    check(cursor + size <= bytes.length);
+    cursor += size;
+    return decoder.decode(bytes.subarray(cursor - size, cursor));
+  }
+  function count(size, minimumBytes = size) {
+    slots += size;
+    check(slots <= MAX_SLOTS && minimumBytes <= bytes.length - cursor);
+  }
+  function read(depth) {
+    check(depth <= MAX_DEPTH);
+    const tag = byte();
+    if (tag >= INTEGER) return tag - INTEGER;
+    if (tag === NIL) return null;
+    if (tag === UNDEF) return undefined;
+    if (tag === TRUE || tag === FALSE) return tag === TRUE;
+    if (tag === NUMBER) return number();
+    if (tag === TEXT) {
+      const value = string();
+      // The saved simulation contains generated labels only. Reject markup
+      // delimiters before these strings reach portraits or the history list.
+      check(!/[<"]/.test(value));
+      return value;
+    }
+    if (tag === REF) {
+      const id = uint();
+      check(id < refs.length);
+      return refs[id];
+    }
+    if (tag === VECTOR) {
+      const v = Object.create(Vec2.prototype);
+      refs.push(v);
+      v.x = number();
+      v.y = number();
+      return v;
+    }
+    if (tag === PATCH) {
+      const base = refs[uint()];
+      check(Array.isArray(base));
+      const size = Math.ceil(base.length / 8),
+        start = cursor;
+      count(base.length, size);
+      cursor += size;
+      const v = new Array(base.length);
+      refs.push(v);
+      for (let i = 0; i < v.length; i++) {
+        check(typeof base[i] === 'number');
+        v[i] = bytes[start + (i >> 3)] & (1 << (i & 7)) ? number() : base[i];
+      }
+      return v;
+    }
+    if (tag === LIST || tag === NUMBERS) {
+      const n = uint();
+      count(n);
+      if (depth === 0) check(kind === PARTICLES && n <= 2048);
+      if (tag === NUMBERS) check(cursor + 8 * n <= bytes.length);
+      const v = new Array(n);
+      refs.push(v);
+      if (tag === NUMBERS) {
+        for (let i = 0; i < n; i++, cursor += 8) v[i] = view.getFloat64(cursor, true);
+      } else {
+        for (let i = 0; i < n; i++) v[i] = read(depth + 1);
+      }
+      return v;
+    }
+    if (tag === SET || tag === MAP) {
+      const n = uint();
+      count(tag === SET ? n : 2 * n);
+      const v = tag === SET ? new Set() : new Map();
+      refs.push(v);
+      for (let i = 0; i < n; i++) {
+        if (tag === SET) v.add(read(depth + 1));
+        else v.set(read(depth + 1), read(depth + 1));
+      }
+      return v;
+    }
+    let schema;
+    if (tag === SCHEMA) {
+      const type = byte(),
+        flags = byte(),
+        n = uint();
+      check(type < prototypes.length && n <= 4096 && flags <= 1);
+      const proto = prototypes[type],
+        fields = [];
+      for (let i = 0; i < n; i++) {
+        const key = string();
+        check(safeKey(key, proto));
+        fields.push(key);
+      }
+      check(new Set(fields).size === n);
+      schema = { proto, flags, fields };
+      schemas.push(schema);
+    } else {
+      check(tag === RECORD);
+      schema = schemas[uint()];
+      check(schema);
+    }
+    const { proto, fields, flags } = schema;
+    count(fields.length);
+    const v = Object.create(proto);
+    refs.push(v);
+    for (const field of fields) {
+      if (external(proto, field)) {
+        const link = byte();
+        check(link === WORLD || link === NIL || link === UNDEF);
+        v[field] = link === WORLD ? state[field] : link === NIL ? null : undefined;
+      } else {
+        v[field] = read(depth + 1);
+      }
+    }
+    if (flags & 1)
+      Object.defineProperty(v, '__growthGenomeSanitized', {
+        value: true,
+        configurable: true,
+        writable: true,
+      });
+    return v;
+  }
+  check(byte() === VERSION && byte() === kind);
+  const root = read(0);
+  check(cursor === bytes.length);
+  return root;
+}
+
+// Allocate world arrays before decoding. Fill particles in place so restored
+// bodies retain their world links. Dormant embryos retain null links until
+// germination. A seed mote's embryo uses a body frame, its metadata stays
+// with the outer world. A body's seedParents and observation are local data.
+export function encodeBody(body) {
+  check(body instanceof SoftBody);
+  return encode(body, BODY);
+}
+
+export function decodeBody(bytes, state) {
+  const b = decode(bytes, state, BODY);
+  check(b instanceof SoftBody && b.brain instanceof Brain && b.brain.softBody === b);
+  check(Array.isArray(b.massPoints) && Array.isArray(b.springs));
+  const points = new Set(b.massPoints);
+  check(
+    b.massPoints.every(
+      (p) =>
+        p instanceof MassPoint &&
+        p.pos instanceof Vec2 &&
+        p.prevPos instanceof Vec2 &&
+        p.force instanceof Vec2,
+    ),
+  );
+  check(b.springs.every((s) => s instanceof Spring && points.has(s.p1) && points.has(s.p2)));
+  check(!b.brain.brainNode || points.has(b.brain.brainNode));
+  check(!b.primaryEyePoint || points.has(b.primaryEyePoint));
+  return b;
+}
+
+export function encodeParticles(particles) {
+  check(
+    Array.isArray(particles) && particles.length <= 2048 && particles.every((p) => p instanceof Particle),
+  );
+  return encode(particles, PARTICLES);
+}
+
+export function decodeParticles(bytes, state) {
+  const particles = decode(bytes, state, PARTICLES);
+  check(
+    Array.isArray(particles) &&
+      particles.length <= 2048 &&
+      particles.every((p) => p instanceof Particle && p.pos instanceof Vec2 && p.vel instanceof Vec2),
+  );
+  return particles;
+}
+
+// Donor records keep shared immutable trait vectors. Preserve aliases so
+// embryos fertilized after a restart have the same graph as a continuous run.
+const GAMETE = 3;
+export function encodeGamete(gamete) {
+  return encode(gamete, GAMETE);
+}
+export function decodeGamete(bytes) {
+  const donor = decode(bytes, {}, GAMETE);
+  check(Number.isSafeInteger(donor?.record?.id) && Array.isArray(donor.genome?.blueprintPoints));
+  return donor;
+}

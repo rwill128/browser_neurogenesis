@@ -370,5 +370,12 @@ export function createDispersal({ state, config, rng, regions }) {
     }
     return queue;
   }
-  return { motes, stats, step, inherit };
+  return {
+    motes,
+    stats,
+    step,
+    inherit,
+    cachedGamete: (body) => snapshots.get(body),
+    restoreGamete: (body, gamete) => snapshots.set(body, gamete),
+  };
 }

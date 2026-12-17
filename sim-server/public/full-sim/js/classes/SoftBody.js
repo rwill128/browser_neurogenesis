@@ -2217,6 +2217,10 @@ export class SoftBody {
             reasons.structure = true;
         }
 
+        if (!config.OFFSPRING_REQUIRE_HARVESTER_NODE && !config.OFFSPRING_REQUIRE_ACTUATOR_NODE &&
+            config.OFFSPRING_MIN_NODE_TYPE_DIVERSITY <= 1) {
+            return { ok: !reasons.structure, reasons };
+        }
         const nodeTypeSet = new Set(points.map((p) => p?.nodeType));
         const minDiversity = Math.max(1, Math.floor(Number(config.OFFSPRING_MIN_NODE_TYPE_DIVERSITY) || 1));
         if (nodeTypeSet.size < minDiversity) {
@@ -5255,13 +5259,14 @@ export class SoftBody {
             }
         }
 
-        const maxOffspringInt = Number.isFinite(Number(maxOffspring)) ? Math.max(0, Math.floor(Number(maxOffspring))) : null;
+        const maxOffspringInt = maxOffspring != null && Number.isFinite(Number(maxOffspring)) ? Math.max(0, Math.floor(Number(maxOffspring))) : null;
         const targetOffspring = (maxOffspringInt === null) ? this.numOffspring : Math.min(this.numOffspring, maxOffspringInt);
 
         for (let i = 0; i < targetOffspring; i++) {
             if (this.creatureEnergy < energyForOneOffspring) break; // Not enough energy for this one
 
             let placedThisOffspring = false;
+            let potentialChild = null, lastX = 0, lastY = 0;
             for (let attempt = 0; attempt < config.OFFSPRING_PLACEMENT_ATTEMPTS; attempt++) {
                 const angle = Math.random() * Math.PI * 2;
                 const radiusOffset = this.offspringSpawnRadius * (0.5 + Math.random() * 0.5); // offspringSpawnRadius is a gene
@@ -5271,28 +5276,37 @@ export class SoftBody {
                 const spawnX = parentAvgPos.x + offsetX;
                 const spawnY = parentAvgPos.y + offsetY;
 
-                // Create the potential child. Its blueprintRadius will be calculated in its constructor.
-                // We will assign a proper ID only if placement is successful.
-                const potentialChild = new SoftBody(-1, spawnX, spawnY, this); // Use -1 or a temporary ID marker
-                potentialChild.setNutrientField(this.nutrientField);
-                potentialChild.setLightField(this.lightField);
-                potentialChild.setParticles(this.particles);
-                potentialChild.setSpatialGrid(this.spatialGrid);
+                // One embryo per intended sibling. Trying a second site only
+                // translates its current and previous positions. Earlier worlds
+                // drew a new genotype and initialized a brain on every retry.
+                if (potentialChild && config.EVOLUTION_RULES >= 10) {
+                    potentialChild.translateBody(spawnX - lastX, spawnY - lastY);
+                } else {
+                    potentialChild = new SoftBody(-1, spawnX, spawnY, this);
+                    potentialChild.setNutrientField(this.nutrientField);
+                    potentialChild.setLightField(this.lightField);
+                    potentialChild.setParticles(this.particles);
+                    potentialChild.setSpatialGrid(this.spatialGrid);
 
-                if (potentialChild.massPoints.length === 0 || potentialChild.blueprintRadius === 0) continue;
+                    if (potentialChild.massPoints.length === 0 || potentialChild.blueprintRadius === 0) {
+                        if (config.EVOLUTION_RULES >= 10) break;
+                        continue;
+                    }
 
-                const childViability = potentialChild._evaluateBlueprintViability();
-                if (!childViability.ok) {
-                    if (childViability.reasons.structure) this._bumpMutationStat('offspringViabilityRejectedStructure');
-                    if (childViability.reasons.diversity) this._bumpMutationStat('offspringViabilityRejectedDiversity');
-                    if (childViability.reasons.harvest) this._bumpMutationStat('offspringViabilityRejectedHarvest');
-                    if (childViability.reasons.actuator) this._bumpMutationStat('offspringViabilityRejectedActuator');
-                    continue;
+                    const childViability = potentialChild._evaluateBlueprintViability();
+                    if (!childViability.ok) {
+                        if (childViability.reasons.structure) this._bumpMutationStat('offspringViabilityRejectedStructure');
+                        if (childViability.reasons.diversity) this._bumpMutationStat('offspringViabilityRejectedDiversity');
+                        if (childViability.reasons.harvest) this._bumpMutationStat('offspringViabilityRejectedHarvest');
+                        if (childViability.reasons.actuator) this._bumpMutationStat('offspringViabilityRejectedActuator');
+                        if (config.EVOLUTION_RULES >= 10) break;
+                        continue;
+                    }
                 }
+                lastX = spawnX;
+                lastY = spawnY;
 
                 let isSpotClear = true;
-                // Even rejected attempts must construct and mutate the child
-                // before checking clearance to preserve random draw order.
                 if (reproductionIndex) {
                     isSpotClear = reproductionIndex.isSpotClear(this, spawnX, spawnY,
                         potentialChild.blueprintRadius, config.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS);

@@ -96,3 +96,11 @@ node node-harness/neuralAssay.mjs --rules 5 --start 6001 --seeds 128
 | 6001–6128 | 31.85 | 9.55 | 7.30 ± 1.54 | 1.90 ± 0.70 |
 
 The last two columns give paired mean differences and standard errors. Disabling vision removes only part of the measured gain. General changes in effort can also improve energy intake. These results concern a controlled, stationary feeding task. They cannot establish learned pursuit, a wild advantage, or an advantage specifically from the pollen route.
+
+## Which bodies are allowed to be born?
+
+Rules 1–9 reject mutations that leave fewer than two tissue types, no harvester, no actuator or fewer springs than points. A failed viability check can silently replace the mutated structure with a copy of the parent. The seed 1321 rules 7 WebGPU run at 4× registered 27 such substitutions by tick 1,200. Of these, 26 involved a missing actuator and one involved a missing harvester. These are constructor counts, including attempts at blocked sites.
+
+Rules 10 keep the checks for a connected, finite body of at least three cells and allow a tree with one fewer spring than cells. The offspring can be uniform, sessile or born without a feeding organ. Developing additional tissue requires sufficient energy and a viable plan. A failed mutation can now lead to starvation. This removes a barrier to an outcome. It does not establish that the outcome will persist.
+
+Previously direct reproduction also created a different genome and initialized a different controller on every placement attempt. Under rules 10 a parent creates one embryo per intended sibling within that reproductive attempt. An occupied site only changes where it tries to place that embryo. The original displacement of each mass point is preserved. A failed attempt does not cause a birth or debit the landing site. A future reproductive attempt can create a different embryo. A dormant seed retains its own existing genotype and can drift between attempts.

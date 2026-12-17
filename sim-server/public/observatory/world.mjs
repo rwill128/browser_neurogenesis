@@ -217,6 +217,12 @@ export async function createBasin({
   const controls = { ...habitats[habitat] };
   Object.assign(config, profile, {
     EVOLUTION_RULES: rules,
+    // Validate connected physical structures. A mutation can leave an
+    // organism sessile, uniform, or dependent on a future growth event.
+    OFFSPRING_MIN_SPRING_TO_POINT_RATIO: rules >= 10 ? 0 : 1,
+    OFFSPRING_MIN_NODE_TYPE_DIVERSITY: rules >= 10 ? 1 : 2,
+    OFFSPRING_REQUIRE_HARVESTER_NODE: rules < 10,
+    OFFSPRING_REQUIRE_ACTUATOR_NODE: rules < 10,
     WORLD_WIDTH: width,
     WORLD_HEIGHT: height,
     GRID_COLS: Math.ceil(width / profile.GRID_CELL_SIZE),

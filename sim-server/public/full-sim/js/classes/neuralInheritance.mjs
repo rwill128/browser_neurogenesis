@@ -34,18 +34,24 @@ function inputMatrices(rows, cols, range) {
   return { live, innate };
 }
 
+// Save the physical origin separately from the current role and eye target.
+// A body may lose cells before it ever grows a neuron. Capture coordinates
+// while the original point order is still available, even without a policy.
+export function ensurePolicyOrigin(body, i, grown) {
+  const p = body.massPoints[i];
+  if (p.policyOrigin != null) return p.policyOrigin;
+  const bp = grown ? null : body.blueprintPoints?.[i];
+  p.policyOrigin = bp ? `born/${bp.relX}/${bp.relY}` : `grown/${body.absoluteAgeTicks}/${i}`;
+  return p.policyOrigin;
+}
+
 // Order must follow Brain._gatherBrainInputs and _applyBrainActionsToPoints.
-// Blueprint coordinates survive translation, motion, and renumbering after tip
-// loss. Developmental additions have no matching blueprint in the next body.
 function layout(body, growing) {
   const inputs = Array.from({ length: config.NEURAL_INPUT_SIZE_BASE }, (_, i) => 'body/' + i);
   const outputs = [];
   const points = body.massPoints;
   const ids = new Map(points.map((p, i) => {
-    const bp = growing ? null : body.blueprintPoints?.[i];
-    // Keep this identity on the point when an older neighbour dies and
-    // massPoints is compacted. The marker is serialized with the phenotype.
-    const origin = p.policyOrigin ??= bp ? `born/${bp.relX}/${bp.relY}` : `grown/${body.absoluteAgeTicks}/${i}`;
+    const origin = ensurePolicyOrigin(body, i, growing);
     return [p, `${origin}/${p.nodeType}`];
   }));
   for (const { p1, p2 } of body.springs) {

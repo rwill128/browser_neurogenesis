@@ -67,3 +67,14 @@ At fertilization, matching inputs and motor outputs inherit the corresponding in
 The organism panel identifies the contributing parent when the child received matching parameters. An inherited weight shift is the RMS distance from the inherited baseline. The offline census counts living two-parent descendants with a nonzero shift and a current brain by source. It also counts grains carrying a controller, including those with no learned displacement. Tests verify separate releases, contributions after donor death, changes learned up to fertilization by the recipient, a full save and restart mid-drift, and later fertilization. These checks establish a physical route for transmission. A useful advantage in a new body or habitat requires separate behavioral experiments.
 
 An imprint adds a Float64 copy of live parameters per transmitting grain. Grains from the same donor and neural topology share the innate baseline and channel names. The checkpoint saves each distinct donor template once. Earlier rule sets remain available on resume, including pollen without imprints.
+
+## Pigment dose and late neural growth
+
+Rules 4 correct two ways the engine could supply a signal without its physical source.
+
+* A hue-sensitive receptor now responds in proportion to the difference between the highest and lowest pigment channels, divided by 255. Clear water and equal mixtures have no hue-specific effect. Bright red has the original full effect. As red dissipates, the response fades continuously. Dense gray pigment can still obscure an eye, inhibit emission or cause overexposure. A receptor's preferred hue, response sign, gain and tissue affinities still vary between organisms.
+* If a body develops its first controller after losing cells, that controller now identifies its surviving sensors by their original places in the body plan. Growth after a loss no longer gives a new organ the identity of the missing one. Organ function and eye target still participate in matching.
+
+To reproduce the controls, run `node --test node-harness/tests/dyeResponse.test.mjs node-harness/tests/lateController.test.mjs`. The tests cover an unwired animal losing one eye, passing through serialization and growing a neural cell. They check both the original and corrected identities. The same suite verifies dilution, optical attenuation, the separate effects of total dose and the former clear-water response on rules 1–3.
+
+In the original 8× CPU basin at tick 4,800, 3,131 of 9,213 organism centers sampled zero pigment. Of the 3,004 at those centers with photosynthetic tissue, 1,349 had a computed photosynthetic multiplier above 1.2 and 436 below 0.8, solely from the response to an undefined hue. The potential scale is distinct from energy actually harvested. The correction makes the hue multiplier exactly 1 in clear water, without imposing a target diet. Reopening that archive preserves the original behavior.

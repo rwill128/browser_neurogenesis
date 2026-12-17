@@ -6,6 +6,7 @@ import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementTyp
 import {MassPoint} from "./MassPoint.js";
 import {Spring} from "./Spring.js";
 import {Brain} from "./Brain.js";
+import { ensurePolicyOrigin } from './neuralInheritance.mjs';
 import { sightCandidate } from './organSenses.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
 import {
@@ -750,9 +751,20 @@ export class SoftBody {
         }
 
         const sample = this._sampleLocalDyeAt(worldX, worldY);
-        const hueDist = circularHueDistance(sample.hue, this.dyePreferredHue);
-        const tol = Math.max(0.005, Number(this.dyeHueTolerance) || 0.1);
-        const match = Math.exp(-(hueDist * hueDist) / Math.max(1e-6, 2 * tol * tol));
+        // Hue alone stays constant even as a plume fades to zero. Weight its
+        // effect by absolute chroma, so clear water and gray mixtures produce
+        // no hue-specific response. Total pigment still affects exposure,
+        // emitter inhibition and optical transmission independently.
+        const chroma = config.EVOLUTION_RULES >= 4
+            ? (Math.max(sample.r, sample.g, sample.b) - Math.min(sample.r, sample.g, sample.b)) / 255
+            : 1;
+        let match = 0.5;
+        if (chroma > 0) {
+            const hueDist = circularHueDistance(sample.hue, this.dyePreferredHue);
+            const tol = Math.max(0.005, Number(this.dyeHueTolerance) || 0.1);
+            const affinity = Math.exp(-(hueDist * hueDist) / Math.max(1e-6, 2 * tol * tol));
+            match = chroma >= 1 ? affinity : 0.5 + (affinity - 0.5) * chroma;
+        }
         const preferredMatch = this.dyeResponseSign >= 0 ? match : (1 - match);
         const centered = (preferredMatch - 0.5) * 2;
         const response = centered * (Number(this.dyeResponseGain) || 1);
@@ -2494,6 +2506,13 @@ export class SoftBody {
             this.primaryEyePoint = null;
         }
 
+        // Unwired bodies have no policy layout yet. Preserve birth slots
+        // before compaction without adding a pass over every newborn.
+        if (config.EVOLUTION_RULES >= 4) {
+            for (let i = 0; i < this.massPoints.length; i++) {
+                if (!toRemove.has(this.massPoints[i])) ensurePolicyOrigin(this, i, false);
+            }
+        }
         this.massPoints = this.massPoints.filter((p) => !toRemove.has(p));
         this.springs = this.springs.filter((s) => !toRemove.has(s.p1) && !toRemove.has(s.p2));
 
@@ -3009,6 +3028,11 @@ export class SoftBody {
         this.growthEventsCompleted += 1;
         this.growthNodesAdded += nodesAdded;
 
+        // A successful addition can occupy a former blueprint index,
+        // including when this growth event creates the first controller.
+        if (config.EVOLUTION_RULES >= 4) {
+            for (let i = startPointCount; i < this.massPoints.length; i++) ensurePolicyOrigin(this, i, true);
+        }
         this._enforcePhotosyntheticPhenotypeConstraints();
         this.calculateCurrentMaxEnergy();
         this.effectiveReproductionCooldown = Math.floor(this.reproductionCooldownGene * (1 + (0.2 * Math.max(0, this.massPoints.length - 1))));

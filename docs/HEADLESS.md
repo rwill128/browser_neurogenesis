@@ -136,6 +136,8 @@ JSON
 
 ## Reading the measurements
 
+For long saves or restores the terminal reports progress on standard error after five seconds and then about every ten seconds. Elapsed time and compressed bytes are actual measurements. Percentages estimate codec progress, so a slow final write or validation can take extra time. Chrome restores show elapsed time only. Wait for the checkpoint event before copying a new file.
+
 Standard output and `progress.jsonl` contain one event per line. The `ready`, `progress` and `stopped` events include instantaneous body, point, spring, particle and field counts. Throughput includes saving since launch, excluding initial creation or loading. Median and 95th-percentile step durations cover the latest 120 steps and exclude saving. The trained count means at least one policy update and makes no claim about behavioral improvement.
 
 Regional population changes, births, deaths and crossings update as they happen. Energy and maternal-line counts use the most recent regional census, every 15 ticks. The divergence report carries its own observation tick, every 120 ticks. Requesting more frequent progress never advances either census. Effective founder counts use inverse Simpson diversity of retained equal-parent pedigree weights. The observer retains up to eight contributions per body and reports unresolved mass separately. Divergence evidence distinguishes provisional changes, contemporaneous reproductive branches and replacement. Those observations alone cannot establish reproductive isolation.

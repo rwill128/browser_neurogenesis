@@ -73,9 +73,48 @@ export function parseOptions(args) {
   };
 }
 
-export async function readWorld(path, onProgress, options) {
+// The codec reports weighted phases, not a fraction of the final file size.
+// The file stream supplies actual compressed bytes, including Chrome saves.
+// Only the CLI supplies a reporter, keeping library and benchmark calls quiet.
+export async function checkpointProgress(label, report, operation) {
+  if (!report) return operation();
+  const start = performance.now();
+  let stream, fraction, pulses = 0;
+  function show(result) {
+    const parts = [label];
+    if (result) parts.push(result);
+    else if (fraction === 1) parts.push('finalizing');
+    else if (fraction !== undefined) parts.push(`~${Math.floor(fraction * 100)}%`);
+    if (stream) {
+      const bytes = stream.bytesWritten ?? stream.bytesRead;
+      const direction = stream.bytesWritten === undefined ? 'read' : 'written';
+      parts.push(`${(bytes / 1048576).toFixed(1)} MiB ${direction}`);
+    }
+    parts.push(`${((performance.now() - start) / 1000).toFixed(1)}s elapsed`);
+    report(parts.join(' · '));
+  }
+  // Skip short operations. A slow flush or Chrome restore can have no
+  // codec callbacks at all, so keep the timer independent of those updates.
+  const timer = setInterval(() => {
+    if (pulses++ % 2 === 0) show();
+  }, 5000);
+  timer.unref();
+  let complete = false;
+  try {
+    const result = await operation(value => { fraction = value; }, source => { stream = source; });
+    complete = true; // The reader validated the trailer or the writer published the file.
+    return result;
+  } finally {
+    clearInterval(timer);
+    if (pulses) show(complete ? 'complete' : 'failed');
+  }
+}
+
+export async function readWorld(path, onProgress, options, observe) {
   // Limit the bridge in chunks, not 65,536 queued stream chunks.
-  const stream = Readable.toWeb(createReadStream(path), { strategy: { highWaterMark: 2 } });
+  const source = createReadStream(path);
+  observe?.(source);
+  const stream = Readable.toWeb(source, { strategy: { highWaterMark: 2 } });
   try {
     return await loadStream(stream, onProgress, options);
   } catch (error) {
@@ -161,12 +200,13 @@ function compressedCheckpoint(world, onProgress, level) {
 export function checkpointWriter(directory, keep, gzipLevel = 6, stream) {
   const owned = [];
   let serial = 0;
-  return async (world, onProgress) => {
+  return async (world, onProgress, observe) => {
     const file = join(directory, `tick-${String(world.tick).padStart(12, '0')}-${++serial}.ngz`);
     const temp = join(directory, '.' + randomUUID() + '.partial');
     const handle = await open(temp, 'wx', 0o600);
     try {
       const output = handle.createWriteStream({ flush: true });
+      observe?.(output);
       const compressed = gzipLevel === 'browser';
       if (stream) {
         const source = stream(compressed);
@@ -245,7 +285,7 @@ export async function openWebGPUWorld(options) {
 
 /** The only mutation boundary is between completed ticks. Signals and stdin
  * can arrive during a long save, but may never touch a serializing world. */
-export async function runWorld(w, options, inbox, emit) {
+export async function runWorld(w, options, inbox, emit, status) {
   const driver = options.webgpu ? w : {
     backend: w.fluid.backend, adapter: w.adapter, step: () => w.step(), census: () => census(w), intervene: c => intervene(w, c),
   };
@@ -267,7 +307,8 @@ export async function runWorld(w, options, inbox, emit) {
   async function save() {
     if (!dirty) return checkpoint;
     await log('saving');
-    const result = await write(w);
+    const result = await checkpointProgress(`Saving tick ${w.tick}`, status,
+      (progress, observe) => write(w, progress, observe));
     checkpoint = result.file;
     dirty = false;
     await log('checkpoint', result);
@@ -336,6 +377,16 @@ export async function runWorld(w, options, inbox, emit) {
   return checkpoint;
 }
 
+async function openWorld(options, onProgress, observe) {
+  if (options.webgpu) return openWebGPUWorld(options);
+  if (options.nativeGpu) {
+    const { openNativeWorld } = await import('./native-flow.mjs');
+    return openNativeWorld(options, readWorld, onProgress, observe);
+  }
+  return options.resume ? readWorld(options.resume, onProgress, undefined, observe) :
+    createBasin({ ...options, gpu: false });
+}
+
 async function main() {
   const options = parseOptions(process.argv.slice(2));
   if (options.help) return console.log(help);
@@ -349,11 +400,10 @@ async function main() {
   if (input) input.on('line', line => inbox.lines.push(line));
   let w, log;
   try {
-    if (options.webgpu) w = await openWebGPUWorld(options);
-    else if (options.nativeGpu) {
-      const { openNativeWorld } = await import('./native-flow.mjs');
-      w = await openNativeWorld(options, readWorld);
-    } else w = options.resume ? await readWorld(options.resume) : await createBasin({ ...options, gpu: false });
+    w = options.resume
+      ? await checkpointProgress('Restoring checkpoint', console.error, (progress, observe) =>
+        openWorld(options, progress, observe))
+      : await openWorld(options);
     if (!(options.webgpu ? worldScales : headlessScales).includes(w.scale))
       throw new Error('Unsupported checkpoint scale for this runner.');
     await mkdir(options.out, { recursive: true });
@@ -374,7 +424,7 @@ async function main() {
           if (error.code !== 'EPIPE' && error.name !== 'AbortError') throw error;
         });
       }
-    });
+    }, console.error);
   } finally {
     if (input) input.close();
     await inbox.viewer?.close();

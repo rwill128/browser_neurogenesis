@@ -18,7 +18,7 @@ function position(body, x, y) {
 
 // Two actual spring bodies with a controlled affinity and reproductive clock.
 // Hold body positions fixed to isolate water transport and substrate effects.
-async function pair(t) {
+async function pair(t, streamSeed = 97, beforeRelease) {
   const world = await createBasin({ seed: 1321, gpu: false });
   t.after(() => world.dispose());
   const { population, state, fluid } = world;
@@ -29,7 +29,7 @@ async function pair(t) {
   fluid.reefs = null; // isolate the reproductive gate from rock occupancy
 
   const [father, mother] = population;
-  const system = createDispersal({ state, config, rng: mulberry32(97) });
+  const system = createDispersal({ state, config, rng: mulberry32(streamSeed) });
   config.GLOBAL_MUTATION_RATE_MODIFIER = 0;
   for (const body of population) {
     assert.ok(body.massPoints.every(p => p.nodeType !== NodeType.PHOTOSYNTHETIC));
@@ -50,6 +50,7 @@ async function pair(t) {
   state.lightField.fill(1);
   fluid.Vx.fill(0);
   fluid.Vy.fill(0);
+  beforeRelease?.(father, mother);
   const initial = father.creatureEnergy;
   for (let t = 0; t < 600 && !system.motes.length; t++) system.step(DT, 1);
   assert.equal(system.stats.released, 1);
@@ -288,4 +289,46 @@ test('seeds and direct births share live centers without changing a seeded check
     }
   }
   assert.deepEqual(await replay(true), await replay(false));
+});
+
+test('pollen and recipient can each transmit learned connections, with no memories or access to a dead donor', async t => {
+  const sources = new Set();
+  for (let stream = 1; stream <= 12 && sources.size < 2; stream++) {
+    const fixture = await pair(t, stream, (father, mother) => {
+      const d = father.brain.brainNode.neuronData;
+      // Controlled displacements test the exact amount of transfer, separately
+      // from the question whether a trained policy is useful.
+      d.biasesH[0] += 0.5;
+      d.weightsIH[0][0] -= 0.25;
+      d.weightsHH[0][0] += 0.125;
+      d.hiddenState[0] = 0.75;
+      mother.brain.brainNode.neuronData.biasesH[0] -= 1;
+    });
+    const { father, mother, pollen } = fixture;
+    const donor = father.brain.brainNode.neuronData;
+    const receiver = mother.brain.brainNode.neuronData;
+    const expected = pollen.passesPolicy ? donor.innatePolicy : receiver.innatePolicy;
+    sources.add(pollen.passesPolicy);
+    // The release snapshot cannot change while the grain drifts, and the
+    // recipient's contribution must reflect learning up to fertilization.
+    donor.biasesH[0] += 8;
+    donor.weightsIH[0][0] = 42;
+    donor.weightsHH[0][0] = 14;
+    receiver.biasesH[0] -= 1;
+    const child = pollinate(fixture).embryo;
+    const nd = child.brain.brainNode.neuronData;
+    assert.equal(child.policyParentId, pollen.passesPolicy ? father.id : mother.id);
+    assert.ok(nd.inheritedLearning > 0);
+    assert.ok(nd.inheritedParameters > 0);
+    assert.equal(nd.innatePolicy.biasesH[0], expected.biasesH[0]);
+    const difference = (value, base, change) => assert.ok(Math.abs(value - base - change) < 1e-12);
+    difference(nd.biasesH[0], expected.biasesH[0], pollen.passesPolicy ? 0.125 : -0.5);
+    difference(nd.weightsIH[0][0], expected.weightsIH[0][0], pollen.passesPolicy ? -0.0625 : 0);
+    difference(nd.weightsHH[0][0], expected.weightsHH[0][0], pollen.passesPolicy ? 0.03125 : 0);
+    assert.ok(nd.hiddenState.every(v => v === 0));
+    assert.equal(nd.learningUpdates, 0);
+    assert.equal(nd.pendingState, null);
+    assert.deepEqual(nd.experienceBuffer, []);
+  }
+  assert.equal(sources.size, 2);
 });

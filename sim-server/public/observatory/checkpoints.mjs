@@ -1,8 +1,9 @@
 import { captureRngSnapshot, applyRngSnapshot } from '../full-sim/js/engine/rngState.mjs';
 import config from '../full-sim/js/config.js';
 import { runtimeState, syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
-import { createBasin, dimensions, habitats } from './world.mjs';
+import { createBasin, dimensions, habitats, validateRules } from './world.mjs';
 import { descentFrameCount } from './descent.mjs';
+import { policySize, policyTable } from './pollen-policy.mjs';
 import {
   encodeBody,
   decodeBody,
@@ -58,6 +59,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     if (genome) donors.set(b.id, genome);
   }
   for (const m of dispersal.motes) if (m.donor) donors.set(m.donor.record.id, m.donor);
+  const policies = w.rules >= 3 ? policyTable(dispersal.motes) : null;
   const header = {
     version: VERSION,
     ...(w.rules > 1 ? { rules: w.rules } : {}),
@@ -81,6 +83,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     bodies: w.population.length,
     particles: state.particles.length,
     donors: donors.size,
+    ...(policies ? { policyTemplates: policies.rows.length } : {}),
     motes: dispersal.motes.length,
   };
   // At the largest scales the pedigree alone can exceed the original
@@ -99,10 +102,21 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   onProgress(0.8);
   // Gametes are shared by all grains from a single donor, even after its death.
   for (const donor of donors.values()) yield encodeGamete(donor);
+  if (policies) {
+    for (const { inputs, outputs, hidden, innate } of policies.rows) {
+      yield json({ inputs, outputs, hidden });
+      yield raw(innate);
+    }
+  }
   for (let i = 0; i < header.motes; i += chunk) {
     const group = dispersal.motes.slice(i, i + chunk);
-    yield json(group.map(({ donor, embryo, ...m }) => ({ ...m, source: donor?.record.id })));
-    for (const m of group) if (m.embryo) yield encodeBody(m.embryo);
+    yield json(group.map(({ donor, embryo, policy, ...m }) => ({
+      ...m, source: donor?.record.id, template: policy ? policies.ids.get(policy.template) : undefined,
+    })));
+    for (const m of group) {
+      if (m.embryo) yield encodeBody(m.embryo);
+      else if (m.policy) yield raw(m.policy.live);
+    }
   }
   onProgress(0.92);
   if (archive) {
@@ -231,7 +245,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
   try {
     const h = await input.record(32 * 1024 * 1024);
     check(h.version === VERSION && Object.hasOwn(habitats, h.habitat) && Number.isSafeInteger(h.seed));
-    if (Object.hasOwn(h, 'rules')) check(Number.isSafeInteger(h.rules));
+    if (Object.hasOwn(h, 'rules')) validateRules(h.rules);
     if (h.scale > maxScale)
       throw new Error('Open this large checkpoint with the headless runner and attach the viewer.');
     const { area, fieldSize } = dimensions(h.scale);
@@ -251,6 +265,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     check(['CPU', 'WebGPU'].includes(h.backend) && h.world.tick === h.state.simulationStep);
     if (gpu?.strict && h.backend !== 'WebGPU') throw new Error('Use CPU mode to open CPU saves.');
     check(h.bodies === 58 * area + h.world.births - h.world.deaths);
+    check(h.rules >= 3 ? bounded(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
     descentFrameCount(h.descent, h.bodies);
     w = await createBasin({
       seed: h.seed,
@@ -307,10 +322,28 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       const living = w.living.get(id);
       if (living) dispersal.restoreGamete(living, donor);
     }
+    const templates = [];
+    async function parameters(count) {
+      const data = new Float64Array(count);
+      await input.frame(8 * count, raw(data));
+      check(data.every(Number.isFinite));
+      return data;
+    }
+    for (let i = 0; i < (h.policyTemplates ?? 0); i++) {
+      const layout = await input.record();
+      templates.push({ ...layout, innate: await parameters(policySize(layout)) });
+    }
     for (let i = 0; i < h.motes; i += chunk) {
       const batch = await input.record();
       check(batch.length === Math.min(chunk, h.motes - i));
-      for (const { source, ...m } of batch) {
+      for (const { source, template, ...m } of batch) {
+        check(!Object.hasOwn(m, 'policy'));
+        if (h.rules >= 3 && m.kind === 'pollen') check(typeof m.passesPolicy === 'boolean');
+        if (template !== undefined) {
+          check(m.kind === 'pollen' && m.passesPolicy === true && bounded(template, templates.length - 1));
+          const ref = templates[template];
+          m.policy = { template: ref, live: await parameters(ref.innate.length) };
+        }
         if (m.kind === 'seed') m.embryo = decodeBody(await input.frame(), state);
         else {
           check(m.kind === 'pollen' && donors.has(source));

@@ -131,6 +131,7 @@ export function details(w, body, follow) {
     return;
   }
   const { observation: obs, lineageRootId: root, id } = body;
+  const policySource = body.policyParentId ?? obs.policyParentId;
   const alive = w.living.has(id),
     parent = w.living.get(body.parentBodyId);
   const nd = body.brain?.brainNode?.neuronData;
@@ -168,7 +169,8 @@ export function details(w, body, follow) {
     ${reading('Memory activity', (nd.memoryStrength || 0).toFixed(3))}
     ${reading('Last energy feedback', (nd.lastReward || 0).toFixed(3))}
     ${reading('Inherited weight shift', (nd.inheritedLearning || 0).toPrecision(3))}
-    <p>Memory resets at birth. Matching connections receive a quarter of the parent’s learned change.</p></section>`
+    ${Number.isSafeInteger(policySource) ? reading('Neural inheritance', (policySource === obs.donor ? 'Pollen' : 'Recipient') + ' #' + policySource) : ''}
+    <p>Memory resets at birth. Matching connections can carry a quarter of a parent’s learned change.</p></section>`
         : ''
     }
     <section class="block"><h2>Inheritance</h2>

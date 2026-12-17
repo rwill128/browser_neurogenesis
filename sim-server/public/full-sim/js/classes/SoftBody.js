@@ -66,7 +66,7 @@ function circularHueDistance(a, b) {
 
 // --- SoftBody Class ---
 export class SoftBody {
-    constructor(id, initialX, initialY, creationData = null, isBlueprint = false) {
+    constructor(id, initialX, initialY, creationData = null, isBlueprint = false, inheritedPolicy = undefined) {
         this.id = id;
         this.massPoints = [];
         this.springs = [];
@@ -542,8 +542,11 @@ export class SoftBody {
             // If still null, the NN input for eye will be default/neutral.
         }
 
-        const parentBrain = !isBlueprint && config.TRANSMIT_LEARNING ? creationData?.brain : null;
-        this.brain = new Brain(this, parentBrain?.brainNode?.neuronData);
+        // A seed can inherit neural parameters from either parent. For
+        // direct reproduction the single parent's live policy is available.
+        const parentPolicy = inheritedPolicy === undefined
+            ? creationData?.brain?.brainNode?.neuronData : inheritedPolicy;
+        this.brain = new Brain(this, !isBlueprint && config.TRANSMIT_LEARNING ? parentPolicy : null);
 
         // Temporary vectors for calculations to reduce allocations
         this._tempVec1 = new Vec2();

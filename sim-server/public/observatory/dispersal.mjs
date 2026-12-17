@@ -1,3 +1,4 @@
+import { snapshotPolicy, unpackPolicy } from './pollen-policy.mjs';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
 import { applyReproductionResourceDebit } from '../full-sim/js/engine/reproductionControls.mjs';
@@ -74,7 +75,8 @@ function cross(mother, father, rng) {
 export function createDispersal({ state, config, rng, regions }) {
   const motes = [];
   const stats = { released: 0, pollinated: 0, germinated: 0, expiredPollen: 0, expiredSeeds: 0 };
-  // Gametes from the same parent can share an immutable germline snapshot.
+  // Gametes share a germline snapshot. A neural imprint belongs to one
+  // release, since learning can continue after a grain has drifted away.
   // A WeakMap lets the body die even with its pollen still in circulation.
   const snapshots = new WeakMap();
   function gamete(body) {
@@ -149,7 +151,18 @@ export function createDispersal({ state, config, rng, regions }) {
       energy: cost * 0.5,
       threshold: rng(),
     });
-    regions?.trackMote(motes.at(-1));
+    const grain = motes.at(-1);
+    if (config.EVOLUTION_RULES >= 3 && config.TRANSMIT_LEARNING) {
+      // An independent segregation draw keeps the recurrent controller
+      // together. It does not depend on the scaffold or either parent's
+      // behavior. A parent without a brain passes no neural information.
+      grain.passesPolicy = rng() < 0.5;
+      if (grain.passesPolicy) {
+        const captured = snapshotPolicy(body.brain?.brainNode?.neuronData);
+        if (captured) grain.policy = captured;
+      }
+    }
+    regions?.trackMote(grain);
     stats.released++;
   }
 
@@ -217,7 +230,13 @@ export function createDispersal({ state, config, rng, regions }) {
     const donor = pollen.donor;
     const hybrid = cross(mother, donor, rng);
     // Fix the genotype at fertilization, not each time germination is retried.
-    const child = withRandomSource(rng, () => new SoftBody(-1, point.pos.x, point.pos.y, hybrid));
+    const transmit = config.EVOLUTION_RULES >= 3 && config.TRANSMIT_LEARNING;
+    const policy = !transmit ? null : pollen.passesPolicy
+      ? unpackPolicy(pollen.policy) : body.brain?.brainNode?.neuronData ?? null;
+    const child = withRandomSource(rng, () => new SoftBody(-1, point.pos.x, point.pos.y, hybrid, false, policy));
+    if (policy && child.brain?.brainNode?.neuronData?.inheritedParameters > 0) {
+      child.policyParentId = pollen.passesPolicy ? donor.record.id : body.id;
+    }
     if (!child._evaluateBlueprintViability().ok) return null;
     inherit(child, body, { dispersalGenes: donor.genes });
     child.pollenParentId = donor.record.id;

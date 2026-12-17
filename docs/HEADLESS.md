@@ -8,7 +8,7 @@ node scripts/run-world.mjs --out ./runs --forever --checkpoint-every 600 --keep 
 node scripts/run-world.mjs --out ./runs --resume ./runs/run-XXXXXX/tick-000000000600-1.ngz --ticks 1200
 ```
 
-Use the exact `file` path from a checkpoint event in the last command. Each invocation makes its own `run-…` directory under `--out`, including when resuming. A resumed run restores the habitat, scale, controls, observations, random stream and learned state. `--ticks` counts **additional** steps, so 1,200 steps from tick 600 end at tick 1,800. Match the solver in the saved world when resuming, including checkpoints from the app. The `ready` event and offline census report `rules`. Older saves continue with their original mutation rules. Fresh runs use the [updated inheritance rules](TRAIT-ACCESS.md#making-lost-traits-reachable).
+Use the exact `file` path from a checkpoint event in the last command. Each invocation makes its own `run-…` directory under `--out`, including when resuming. A resumed run restores the habitat, scale, controls, observations, random stream and learned state. `--ticks` counts **additional** steps, so 1,200 steps from tick 600 end at tick 1,800. Match the solver in the saved world when resuming, including checkpoints from the app. The `ready` event and offline census report `rules`. Older saves continue with their original mutation rules. Fresh runs use the [updated inheritance rules](TRAIT-ACCESS.md#making-lost-traits-reachable), including [neural transmission through pollination](TRAIT-ACCESS.md#neural-transmission-through-pollination).
 
 | Option | Default | Meaning |
 | --- | --- | --- |

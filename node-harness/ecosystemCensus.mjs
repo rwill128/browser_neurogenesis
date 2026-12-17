@@ -178,10 +178,15 @@ export function createCensus(header) {
     byGeneration = new Map(),
     byStrategy = new Map();
   const motes = { pollen: 0, seeds: 0, landedSeeds: 0 };
+  const neuralTransfer = { inFlight: 0, fromPollen: 0, fromRecipient: 0 };
   function body(b) {
     const plan = anatomy(b.blueprintPoints),
       actual = anatomy(b.massPoints);
     const brain = b.brain?.brainNode?.neuronData;
+    if (b.pollenParentId != null && b.policyParentId != null && brain?.inheritedLearning > 0) {
+      if (b.policyParentId === b.pollenParentId) neuralTransfer.fromPollen++;
+      else if (b.policyParentId === b.parentBodyId) neuralTransfer.fromRecipient++;
+    }
     const region = local[b.observation.regionId];
     check(region && Number.isSafeInteger(b.generation));
     observe(all, b, plan, actual, brain);
@@ -201,6 +206,7 @@ export function createCensus(header) {
     } else {
       check(m.kind === 'pollen');
       motes.pollen++;
+      if (m.template !== undefined || m.policy) neuralTransfer.inFlight++;
     }
   }
 
@@ -283,6 +289,7 @@ export function createCensus(header) {
       byGeneration: Object.fromEntries(byGeneration),
       strategies,
       dispersal: { ...dispersion, ...motes },
+      neuralTransfer,
       descentSample: { tick, pairedBirths, hybridBirths, branches, replacements, candidates },
       geography: {
         crossings: traffic,
@@ -337,6 +344,7 @@ async function inspect(chunks) {
       h.state.simulationStep === h.world.tick &&
       h.bodies === 58 * area + h.world.births - h.world.deaths,
   );
+  check(h.rules >= 3 ? bounded(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
   const descentFrames = descentFrameCount(h.descent, h.bodies);
   const census = createCensus(h);
   for (let i = 0; i < (h.backend === 'CPU' ? 15 : 10); i++) await frame(true, bytes, bytes);
@@ -344,12 +352,20 @@ async function inspect(chunks) {
   for (let i = 0; i < h.particles; i += 2048) await frame(true);
   for (let i = 0; i < h.bodies; i++) census.body(decodeBody(await frame(), {}));
   for (let i = 0; i < h.donors; i++) await frame(true);
+  for (let i = 0; i < (h.policyTemplates ?? 0); i++) {
+    await frame(true);
+    await frame(true);
+  }
   for (let i = 0; i < h.motes; i += 2048) {
     const batch = JSON.parse(await frame());
     check(batch.length === Math.min(2048, h.motes - i));
     for (const m of batch) {
       census.mote(m);
       if (m.kind === 'seed') await frame(true);
+      else if (m.template !== undefined) {
+        check(m.passesPolicy === true && bounded(m.template, h.policyTemplates - 1));
+        await frame(true);
+      }
     }
   }
   for (let i = 0; i < descentFrames; i++) await frame(true, h.descent ? 16 * MB : 192 * MB);

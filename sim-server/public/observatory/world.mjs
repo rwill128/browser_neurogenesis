@@ -30,7 +30,11 @@ export const headlessScales = [...worldScales, 24, 32];
 export const DEFAULT_SCALE = 8;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 2;
+export const CURRENT_RULES = 3;
+export function validateRules(rules) {
+  if (!Number.isSafeInteger(rules) || rules < 1 || rules > CURRENT_RULES)
+    throw new Error('Unsupported simulation rules. Open this world in a compatible version.');
+}
 export function dimensions(scale) {
   if (!Number.isSafeInteger(scale) || scale < 1 || scale > headlessScales.at(-1)) throw new RangeError('Invalid world scale');
   const area = scale ** 2;
@@ -233,8 +237,7 @@ export async function createBasin({
   resume = null,
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
 } = {}) {
-  if (!Number.isSafeInteger(rules) || rules < 1 || rules > CURRENT_RULES)
-    throw new Error('Unsupported simulation rules. Open this world in a compatible version.');
+  validateRules(rules);
   const size = dimensions(scale);
   const { width, height, area, fieldSize } = size;
   const controls = { ...habitats[habitat] };

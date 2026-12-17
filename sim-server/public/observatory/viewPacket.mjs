@@ -190,7 +190,7 @@ export function inspectView(world, id) {
   const nd = b.brain?.brainNode?.neuronData;
   return {
     id,
-    observation: { change, ancestors, descent: { axes: descent.axes, depth: descent.depth } },
+    observation: { change, ancestors, policyParentId: b.policyParentId ?? null, descent: { axes: descent.axes, depth: descent.depth } },
     ancestry: world.descent.inspect(id),
     neural: nd && {
       inputVectorSize: nd.inputVectorSize,

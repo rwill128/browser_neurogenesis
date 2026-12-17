@@ -101,9 +101,11 @@ test('texture uploads preserve all four channels, survey boundaries and traffic'
   const field = new Uint8ClampedArray(f.size ** 2 * 4);
   const chemistry = new Uint8ClampedArray(field.length);
   for (let i = 0; i < f.size ** 2; i++) {
+    const transmission = w.reefs.light?.transmission(
+      (i % f.size + 0.5) * f.scaleX, (Math.floor(i / f.size) + 0.5) * f.scaleY) ?? 1;
     field.set(
       [
-        (s.lightField[i] * 255 * w.controls.light) / 100,
+        (s.lightField[i] * 255 * w.controls.light) / 100 * transmission,
         s.nutrientField[i] * 155,
         f.densityR[i] + f.densityG[i] + f.densityB[i],
         Math.sqrt(f.Vx[i] ** 2 + f.Vy[i] ** 2) * 430,

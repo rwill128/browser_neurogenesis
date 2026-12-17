@@ -126,3 +126,11 @@ On the same Node WebGPU run, post-collection heap fell from 1,992 to 1,778 MB ju
 Checkpoint 62 restores points, springs, particles and vectors using the same local classes as newly created physics records. The loader supplies the saved fields to empty instances without drawing random numbers or adding newer defaults. Files and simulation rules are unchanged.
 
 On a 4× WebGPU world in Chrome, seed 1321, rules 14, starting at tick 3,600, the median time per tick after loading fell from 53.13 and 53.01 ms to 48.21 and 48.25 ms in two pairs run in opposite order. Each arm warmed up for 60 ticks, then measured 200. All four decoded tick 3,860 files matched byte for byte (203,203,156 bytes). A denser pair starting at tick 8,400 with 2,254 organisms took 64.03 and 57.75 ms with identical final files. These measurements describe stepping restored worlds on one machine. Fresh worlds, file loading time and other browsers can differ.
+
+### Moving shade
+
+Rules 18 model a distant light source 45° above the upper left of the map. Each fixed or drifting rock projects an ellipse onto the plane occupied by organisms. The transition runs from 80% to 120% of the ellipse radius. Diffuse light supplies 20% of the unshaded local value even in full shadow. Where projections overlap, the strongest obstruction wins. These are modeling choices. The simulation still resolves one plane, with no vertical migration or shadows from tissue.
+
+Eyes use both the illumination of their target and the clarity of the path to it. The same incident light reaches receptors, photosynthetic cells, reproductive resource checks and dormant seeds. A moving rock reveals the current underlying light, including any local brush edits. The Light map samples the center of each grid cell. A receptor near a shadow boundary can read a different value within that cell. Depth and the initial survey remain fixed.
+
+Each tick recreates the index from physical rock positions. Only affected texture cells need extra work. On one Apple Silicon run the prototype rebuilt its index for 640 rocks and replayed 36,546 sampled 8× light queries in 0.136 ms median. That figure excludes rendering and the rest of the simulation. The index is derived again when loading a world. Older saves retain their original lighting.

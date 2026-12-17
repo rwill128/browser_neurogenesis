@@ -10,7 +10,7 @@ import {MassPoint} from "./MassPoint.js";
 import {Spring} from "./Spring.js";
 import {Brain} from "./Brain.js";
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
-import { sightCandidate } from './organSenses.mjs';
+import { incidentLight, sightCandidate } from './organSenses.mjs';
 import { shedDisconnected } from './connectivity.mjs';
 import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
@@ -4045,7 +4045,8 @@ export class SoftBody {
 
                     if (hasLightField && hasFluidField && mapIdx !== -1) { // mapIdx would have been calculated if hasFluidField
                         const baseLightValue = this.lightField[mapIdx] !== undefined ? this.lightField[mapIdx] : 0.0;
-                        const effectiveLightValue = baseLightValue * config.globalLightMultiplier;
+                        const effectiveLightValue = incidentLight(fluidFieldRef, baseLightValue,
+                            point.pos.x, point.pos.y) * config.globalLightMultiplier;
                         const energyGainThisPoint = effectiveLightValue * config.PHOTOSYNTHESIS_EFFICIENCY * (point.radius / 5) * dt * photosynthesisDyeScale;
                         currentFrameEnergyGain += energyGainThisPoint;
                         this.energyGainedFromPhotosynthesis += energyGainThisPoint; // Lifetime total
@@ -5233,7 +5234,7 @@ export class SoftBody {
             ? (this.nutrientField[idx] * config.globalNutrientMultiplier)
             : null;
         const light = this.lightField && idx >= 0 && idx < this.lightField.length
-            ? (this.lightField[idx] * config.globalLightMultiplier)
+            ? (incidentLight(fluid, this.lightField[idx], worldX, worldY) * config.globalLightMultiplier)
             : null;
 
         return { idx, nutrient, light };

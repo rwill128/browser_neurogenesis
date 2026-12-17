@@ -8,6 +8,7 @@ import { bodyHeading, ORGAN_INPUTS, sampleBodySenses } from '../../sim-server/pu
 // of zero because these numbers enter recurrent state and saved trajectories.
 function scalar(body, p, f, light, heading) {
   const i = f.IX(Math.floor(p.pos.x / f.scaleX), Math.floor(p.pos.y / f.scaleY));
+  const transmission = f.reefs?.light?.transmission(p.pos.x, p.pos.y) ?? 1;
   const target = p.eyeDyeIndex ?? -1;
   const t = p.seesTarget ? p.eyeTransmission ?? 0 : 0;
   const angle = (p.nearestTargetDirection || 0) - heading;
@@ -22,7 +23,7 @@ function scalar(body, p, f, light, heading) {
     (f.densityB[target] || 0) * t / 255, p.reefContact ? 1 : 0,
     Math.tanh((x * c + y * s) / scale), Math.tanh((y * c - x * s) / scale),
     p.reefContact?.pressure ?? 0,
-    Math.min(1, Math.max(0, (light[i] || 0) * (config.globalLightMultiplier ?? 1))),
+    Math.min(1, Math.max(0, (light[i] || 0) * transmission * (config.globalLightMultiplier ?? 1))),
     t * Math.cos(angle), t * Math.sin(angle), t,
     Math.tanh((energy - previous) / Math.max(1, (body.currentMaxEnergy || 0) * 0.01)),
     t * (1 - (p.nearestTargetMagnitude || 0)),

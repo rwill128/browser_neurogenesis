@@ -63,6 +63,13 @@ export function rayTransmittance(fluid, from, to, rocks = fluid?.reefs?.rocks) {
   return Math.exp(-EXTINCTION * Math.sqrt(lengthSq) * absorption / 255);
 }
 
+// Source shading and line-of-sight extinction are separate paths. Sample
+// the same local irradiance for a receptor, a visible target and metabolism.
+export function incidentLight(fluid, base, x, y) {
+  const shade = fluid?.reefs?.light;
+  return shade ? base * shade.transmission(x, y) : base;
+}
+
 /** Only replace the previous candidate when enough light reaches the eye.
  * The saved eyeTransmission slot is the received signal from rules 5 on.
  * rayTransmittance remains the optical contribution of the path alone. */
@@ -72,7 +79,7 @@ export function sightCandidate(eye, target, fluid, rocks, lightField) {
   if (config.EVOLUTION_RULES >= 5) {
     // Geometry-only probes without a fluid grid use uniform illumination.
     // A real grid must supply the light at the target, including local shade.
-    const light = fluid?.IX ? lightField?.[cell] ?? 0 : 1;
+    const light = fluid?.IX ? incidentLight(fluid, lightField?.[cell] ?? 0, target.pos.x, target.pos.y) : 1;
     signal = clamp01(light * (config.globalLightMultiplier ?? 1)) * clamp01(eye.senescenceScale ?? 1);
     if (!(signal >= DETECTION_THRESHOLD)) return false;
   }
@@ -118,7 +125,7 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     out[offset + 7] = Math.tanh((vx * cos + vy * sin) / scale);
     out[offset + 8] = Math.tanh((vy * cos - vx * sin) / scale);
     out[offset + 9] = point.reefContact?.pressure ?? 0;
-    out[offset + 10] = clamp01((lightField?.[local] || 0) * light);
+    out[offset + 10] = clamp01(incidentLight(fluid, lightField?.[local] || 0, point.pos.x, point.pos.y) * light);
     out[offset + 14] = change;
 
     const target = point.eyeDyeIndex ?? -1;

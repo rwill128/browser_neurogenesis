@@ -94,6 +94,7 @@ function writeFields(world, { field, chemistry, labels }) {
     field[j + 1] = nutrientField[i] * 155;
     field[j + 3] = Math.sqrt(Vx[i] ** 2 + Vy[i] ** 2) * 430;
   }
+  world.reefs?.light?.shadeTexture(field, lightField, light, world.fluid);
 }
 
 function writeBodies(population, { bodies, points, links }) {

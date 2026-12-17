@@ -1,3 +1,5 @@
+import { createReefLight } from './reefLight.mjs';
+
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const inverseMass = (r) => (r.fixed ? 0 : 1 / r.mass);
 
@@ -314,6 +316,7 @@ export function createReefs({ state, config, rng, snapshot }) {
     }
   }
   index.rebuild(rocks);
+  const light = config.EVOLUTION_RULES >= 18 ? createReefLight(rocks, width, height) : null;
   function visible(left, top, right, bottom) {
     return index
       .query(left, top, right, bottom, 0)
@@ -342,8 +345,9 @@ export function createReefs({ state, config, rng, snapshot }) {
     }
     index.rebuild(rocks);
     mask.rebuild(rocks);
+    light?.rebuild();
     for (const b of state.softBodyPopulation) resolveBody(b, mask.nearby, dt);
     for (const p of state.particles) resolveFood(p, mask.nearby, dt);
   }
-  return { rocks, step, visible };
+  return { rocks, step, visible, light };
 }

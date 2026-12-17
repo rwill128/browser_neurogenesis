@@ -3,6 +3,7 @@ import { snapshotPolicy, unpackPolicy } from './pollen-policy.mjs';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
 import { applyReproductionResourceDebit } from '../full-sim/js/engine/reproductionControls.mjs';
+import { incidentLight } from '../full-sim/js/classes/organSenses.mjs';
 
 const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
 const blend = (a, b, weight) => a + (b - a) * weight;
@@ -305,7 +306,7 @@ export function createDispersal({ state, config, rng, regions }) {
   function germinate(m, queue, centers) {
     const child = m.embryo;
     const i = index(m);
-    const light = state.lightField[i] * config.globalLightMultiplier;
+    const light = incidentLight(fluid, state.lightField[i], m.x, m.y) * config.globalLightMultiplier;
     const nutrient = state.nutrientField[i] * config.globalNutrientMultiplier;
     if (light < 0.08 + 0.16 * child.dispersalGenes.dormancy || nutrient < config.REPRO_RESOURCE_MIN_NUTRIENT)
       return false;

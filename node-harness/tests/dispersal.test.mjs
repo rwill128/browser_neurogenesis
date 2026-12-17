@@ -229,7 +229,12 @@ test('seeds and direct births share live centers without changing a seeded check
   // Keep a real pair of independently fertilized embryos for matched trials.
   const start = await createBasin({ seed: 1321, scale: 2, gpu: false });
   t.after(() => start.dispose());
-  for (let i = 0; i < 300 && start.dispersal.stats.pollinated < 2; i++) start.step();
+  // A first embryo can already have sprouted when a second is fertilized.
+  // Hold the actual embryos dormant until both can enter the same pass.
+  for (let i = 0; i < 600 && start.dispersal.stats.pollinated < 2; i++) {
+    start.step();
+    for (const m of start.dispersal.motes) if (m.kind === 'seed') m.readyAt = m.age + 1;
+  }
   const embryos = start.dispersal.motes.filter((m) => m.kind === 'seed').slice(0, 2);
   assert.equal(embryos.length, 2);
   const radius = Math.max(...embryos.map((m) => m.embryo.blueprintRadius)) + 8;

@@ -164,7 +164,7 @@ export function makeRenderer(canvas) {
     if (lastField !== fieldKey || lastWorld !== world) {
       lastWorld = world;
       lastField = fieldKey;
-      if (!world.textures)
+      if (!world.textures) {
         for (let i = 0, j = 0; i < state.lightField.length; i++) {
           chemistry[j] = fluid.densityR[i];
           chemistry[j + 1] = fluid.densityG[i];
@@ -175,6 +175,8 @@ export function makeRenderer(canvas) {
           field[j++] = fluid.densityR[i] + fluid.densityG[i] + fluid.densityB[i];
           field[j++] = Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430;
         }
+        world.reefs?.light?.shadeTexture(field, state.lightField, world.controls.light, fluid);
+      }
       gl.texSubImage2D(
         gl.TEXTURE_2D,
         0,
@@ -363,8 +365,12 @@ function paintMap(world, layer, pixels) {
   for (let i = 0, j = 0; j < pixels.length; i++, j += 4) {
     let v;
     if (packed) v = packed[j + channel] / 255;
-    else if (layer === 1) v = (state.lightField[i] * world.controls.light) / 100;
-    else if (layer === 2) v = (state.nutrientField[i] * 155) / 255;
+    else if (layer === 1) {
+      v = (state.lightField[i] * world.controls.light) / 100;
+      if (world.reefs?.light)
+        v *= world.reefs.light.transmission(
+          (i % fluid.size + 0.5) * fluid.scaleX, (Math.floor(i / fluid.size) + 0.5) * fluid.scaleY);
+    } else if (layer === 2) v = (state.nutrientField[i] * 155) / 255;
     else if (layer === 3) v = (Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430) / 255;
     else v = state.depthField?.[i] ?? 0.5;
     v = Math.max(0, Math.min(1, v));

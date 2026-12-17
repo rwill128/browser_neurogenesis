@@ -66,10 +66,38 @@ function external(proto, key) {
   return (proto === SoftBody.prototype || proto === Founder.prototype) && worldKeys.has(key);
 }
 
+// Only a synchronous writer borrows this buffer. Encoded frames own their
+// output and can outlive any number of subsequent calls. A nested encoder
+// starts from its own scratch space.
+let spare;
+
+// Across specimens keep only bounded, immutable field layouts and their
+// schema header bytes. A frame assigns its own schema IDs in encounter order,
+// so cache eviction (or a nested encode) can never change the wire format.
+const headers = new Map();
+let cachedBytes = 0;
+function sameKeys(a, b) {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+function remember(slot, fields, prefix) {
+  if (cachedBytes + prefix.length > 512 * 1024 || headers.size >= 512) {
+    headers.clear();
+    cachedBytes = 0;
+  }
+  let bucket = headers.get(slot);
+  if (!bucket) headers.set(slot, (bucket = []));
+  if (bucket.length === 12) bucket.pop();
+  bucket.unshift({ fields, prefix });
+  cachedBytes += prefix.length;
+}
+
 function encode(root, kind) {
-  let bytes = new Uint8Array(4096),
+  let bytes = spare ?? new Uint8Array(4096),
     view = new DataView(bytes.buffer),
     cursor = 0;
+  spare = undefined;
+  let schemaCount = 0;
   const refs = new Map(),
     schemas = new Map(),
     pairs = new Map();
@@ -114,21 +142,23 @@ function encode(root, kind) {
     cursor += 8;
   }
   function string(s) {
-    // Most labels, keys and sensor ids are ASCII. Write directly into the
-    // frame to avoid creating a short-lived Uint8Array for every field.
     check(s.length <= MAX_BYTES);
-    for (let i = 0; i < s.length; i++) {
-      if (s.charCodeAt(i) < 128) continue;
-      const utf8 = encoder.encode(s);
-      uint(utf8.length);
-      reserve(utf8.length);
-      bytes.set(utf8, cursor);
-      cursor += utf8.length;
-      return;
-    }
+    const start = cursor;
     uint(s.length);
     reserve(s.length);
-    for (let i = 0; i < s.length; i++) bytes[cursor++] = s.charCodeAt(i);
+    for (let i = 0; i < s.length; i++) {
+      const code = s.charCodeAt(i);
+      if (code >= 128) {
+        cursor = start;
+        const utf8 = encoder.encode(s);
+        uint(utf8.length);
+        reserve(utf8.length);
+        bytes.set(utf8, cursor);
+        cursor += utf8.length;
+        return;
+      }
+      bytes[cursor++] = code;
+    }
   }
   function write(v, depth) {
     check(depth <= MAX_DEPTH);
@@ -160,6 +190,7 @@ function encode(root, kind) {
         const start = cursor,
           size = Math.ceil(v.length / 8);
         reserve(size);
+        bytes.fill(0, cursor, cursor + size);
         cursor += size;
         for (let i = 0; i < v.length; i++) {
           if (Object.is(v[i], base[i])) continue;
@@ -169,7 +200,7 @@ function encode(root, kind) {
         return;
       }
       let numeric = v.length >= 8;
-      for (let i = 0; numeric && i < v.length; i++) numeric = typeof v[i] === 'number';
+      if (Array.isArray(v)) for (let i = 0; numeric && i < v.length; i++) numeric = typeof v[i] === 'number';
       byte(numeric ? NUMBERS : LIST);
       uint(v.length);
       if (numeric) {
@@ -202,32 +233,59 @@ function encode(root, kind) {
     check(type >= 0);
     const fields = Object.keys(v);
     const flags = v.__growthGenomeSanitized === true ? 1 : 0;
-    const signature = type + ':' + flags + ':' + fields.join('\0');
-    let schema = schemas.get(signature);
-    if (schema === undefined) {
-      schema = schemas.size;
-      schemas.set(signature, schema);
-      byte(SCHEMA);
-      byte(type);
-      byte(flags);
-      uint(fields.length);
-      for (const field of fields) {
-        check(safeKey(field, proto));
-        string(field);
+    // A slot only holds keys of this exact length, prototype and flags.
+    const slot = (fields.length * prototypes.length + type) * 2 + flags;
+    const first = schemas.get(slot);
+    let schema = first;
+    while (schema && !sameKeys(schema.fields, fields)) schema = schema.next;
+    if (!schema) {
+      const bucket = headers.get(slot);
+      let header;
+      if (bucket)
+        for (const candidate of bucket) {
+          if (sameKeys(candidate.fields, fields)) {
+            header = candidate;
+            break;
+          }
+        }
+      if (header) {
+        // A class prototype can gain a method since its header was cached.
+        if (proto) for (const field of fields) check(!(field in proto));
+        reserve(header.prefix.length);
+        bytes.set(header.prefix, cursor);
+        cursor += header.prefix.length;
+      } else {
+        const start = cursor;
+        byte(SCHEMA);
+        byte(type);
+        byte(flags);
+        uint(fields.length);
+        for (const field of fields) {
+          check(safeKey(field, proto));
+          string(field);
+        }
+        if (cursor - start <= 65536) remember(slot, fields, bytes.slice(start, cursor));
       }
+      schemas.set(slot, { fields, id: schemaCount++, next: first });
     } else {
       byte(RECORD);
-      uint(schema);
+      uint(schema.id);
     }
-    for (const field of fields) {
-      if (external(proto, field) && v[field] != null) byte(WORLD);
-      else write(v[field], depth + 1);
+    if (proto === SoftBody.prototype || proto === Founder.prototype || proto === Particle.prototype) {
+      for (const field of fields) {
+        if (external(proto, field) && v[field] != null) byte(WORLD);
+        else write(v[field], depth + 1);
+      }
+    } else {
+      for (let i = 0; i < fields.length; i++) write(v[fields[i]], depth + 1);
     }
   }
   byte(VERSION);
   byte(kind);
   write(root, 0);
-  return bytes.slice(0, cursor);
+  const output = bytes.slice(0, cursor);
+  if (bytes.length <= 1024 * 1024) spare = bytes;
+  return output;
 }
 
 const emptyField = { value: undefined, writable: true, enumerable: true, configurable: true };

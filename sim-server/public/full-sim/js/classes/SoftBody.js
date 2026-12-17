@@ -1,3 +1,4 @@
+import { buildTissue } from './tissue.mjs';
 import config from '../config.js';
 import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
 import { branchGenes, duplicateBranch, mutateBranchGenes } from '../engine/branches.mjs';
@@ -2557,7 +2558,7 @@ export class SoftBody {
         if (!toRemove) return 0;
 
         if (config.EVOLUTION_RULES >= 9) {
-            shedDisconnected(this, toRemove, config.ENERGY_PER_MASS_POINT_BONUS, scatter);
+            shedDisconnected(this, toRemove, config.ENERGY_PER_MASS_POINT_BONUS, scatter, config.EVOLUTION_RULES >= 15);
             // Tick-start spatial buckets outlive point removal. A later animal
             // must not sense or feed on this body through an absent endpoint.
             for (const point of toRemove) point.detached = true;
@@ -2576,6 +2577,7 @@ export class SoftBody {
         }
         const original = this.massPoints;
         this.massPoints = original.filter((p) => !toRemove.has(p));
+        if (config.EVOLUTION_RULES >= 15 && !this.massPoints.length) this.lastCells = original;
         if (config.EVOLUTION_RULES >= 9) {
             // Older point-index links can occur alongside the policy layout.
             // A missing organ becomes unbound, never the next organ in its slot.
@@ -3105,6 +3107,7 @@ export class SoftBody {
 
         this.creatureEnergy -= growthCost;
         this.totalGrowthEnergySpent += growthCost;
+        if (config.EVOLUTION_RULES >= 15) buildTissue(this.massPoints, growthCost, startPointCount);
         this.growthCooldownRemaining = Math.max(1, Math.floor(growthProfile.growthCooldownTicks));
         this.growthEventsCompleted += 1;
         this.growthNodesAdded += nodesAdded;
@@ -5404,8 +5407,13 @@ export class SoftBody {
         }
 
         if (successfullyPlacedOffspring > 0) {
+            const beforeCost = this.creatureEnergy;
             this.creatureEnergy *= (1 - config.REPRODUCTION_ADDITIONAL_COST_FACTOR);
             if (this.creatureEnergy < 0) this.creatureEnergy = 0;
+            if (config.EVOLUTION_RULES >= 15) {
+                const overhead = (beforeCost - this.creatureEnergy) / offspring.length;
+                for (const child of offspring) buildTissue(child.massPoints, overhead);
+            }
             this.ticksSinceBirth = 0;
             this.reproductionEventsCompleted = Math.max(0, Math.floor(Number(this.reproductionEventsCompleted) || 0) + 1);
             this.ticksSinceLastReproduction = 0;

@@ -1,6 +1,8 @@
+import { takeTissue } from './tissue.mjs';
+
 // Growth attaches to an existing point. Only removal can split a viable mesh,
 // so pay for a graph traversal only on ticks when at least one organ expires.
-export function shedDisconnected(body, removed, capacityPerCell, scatter) {
+export function shedDisconnected(body, removed, capacityPerCell, scatter, paidTissue = false) {
   const live = body.massPoints.length - removed.size;
   if (live < 2) return;
 
@@ -34,6 +36,7 @@ export function shedDisconnected(body, removed, capacityPerCell, scatter) {
   for (const [point, group] of groups) {
     if (group === keep) continue;
     removed.add(point);
-    if (share > 0) scatter?.(point, share);
+    const food = share + (paidTissue ? takeTissue(point) : 0);
+    if (food > 0) scatter?.(point, food);
   }
 }

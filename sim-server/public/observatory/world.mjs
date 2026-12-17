@@ -12,6 +12,7 @@ import {
   initializePopulation,
 } from '../full-sim/js/engine/initWorld.mjs';
 import { stepWorld } from '../full-sim/js/engine/stepWorld.mjs';
+import { recycle } from './recycling.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { createFlow } from './flow.mjs';
 import { createDescent } from './descent.mjs';
@@ -501,7 +502,8 @@ export async function createBasin({
       if (!b) continue;
       const { x, y } = b.massPoints.length ? b.getAveragePosition() : (b.observation.lastPosition ?? {});
       if (Number.isFinite(x + y)) {
-        feed(x, y, Math.min(5, b.blueprintPoints.length), 6);
+        if (rules >= 15) recycle(b, state, config, rng, DT);
+        else feed(x, y, Math.min(5, b.blueprintPoints.length), 6);
         ripples.push({ x, y, color: pigment(b.lineageRootId), tick: world.tick, birth: false });
       }
       descent.death(bodyId);

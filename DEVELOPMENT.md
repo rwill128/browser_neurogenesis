@@ -86,3 +86,11 @@ In 4× WebGPU pilot runs with seed 1321 and the same initial population, there w
 ## Neural control of shape
 
 Rules 14 introduce reversible contraction genes on flexible springs. Read [the controlled muscle experiments](docs/CONTRACTILE-SPRINGS.md) for the mechanics, costs, comparisons with frozen weights and evidence of transfer to offspring. Test changing light and blind controls next. Measure expression, cost, persistence and learned coordination in the connected worlds. An increase in muscle count is not a success criterion.
+
+## Energy after death
+
+On rules 15, the edible energy released by a dying body is limited by its remaining reserve and a share of its paid construction costs. A cell stores half of the energy spent on its construction. That fraction is a modeling choice. A direct brood shares the actual overhead debit, a fertilized embryo retains part of its own overhead, and growing cells draw on the paid growth cost. Initial tissue has no credit. Neither inherited drawings nor learned weights carry energy.
+
+The final cells supply positions and drift velocities for the particles. A detached fragment can release its own paid tissue even with an empty reserve. Each release consumes that claim once. Partial age loss can dissipate tissue, as can particle limits, expiry and unused food. Ambient food, light and manual feeding remain external supplies.
+
+In a paired 4× seed 1321 trial with rules 13 uptake, the old payouts put 46,351 units into scavengers by tick 3,600. Of those, 35,754 exceeded the entire reserves and traced tissue of their respective sources. The bounded trial transferred 7,296 with no measured overdraw. All regions reproduced. Overall abundance was 1,830 versus 2,006. Alternate approaches to recycling consume different random draws and create different local cues, so the population difference does not isolate an effect of energy. These trials preceded the muscle change and an extra test for detached cells with empty reserves.

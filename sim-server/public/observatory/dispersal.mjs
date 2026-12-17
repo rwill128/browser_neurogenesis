@@ -1,3 +1,4 @@
+import { buildTissue } from '../full-sim/js/classes/tissue.mjs';
 import { snapshotPolicy, unpackPolicy } from './pollen-policy.mjs';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
@@ -258,6 +259,7 @@ export function createDispersal({ state, config, rng, regions }) {
     body.reproductionEventsCompleted++;
     body.ticksSinceLastReproduction = 0;
     child.creatureEnergy = Math.min(child.currentMaxEnergy, reserve + pollen.energy);
+    if (config.EVOLUTION_RULES >= 15) buildTissue(child.massPoints, cost - reserve);
     const delay = child.dispersalGenes.dormancy;
     stats.pollinated++;
     return {

@@ -1,4 +1,4 @@
-import { unpackView } from './viewPacket.mjs';
+import { applyViewDetail, geometryBytes, geometryCapacity, unpackView } from './viewPacket.mjs';
 
 // A watch link is a capability for one loopback runner. Keep it in the URL
 // fragment, never put it in the request URL or follow redirects with it.
@@ -17,12 +17,20 @@ function readFrame(bytes, previous) {
   const frame = JSON.parse(decode.decode(new Uint8Array(bytes, 12, json)));
   if (typeof frame.version !== 'string' || typeof frame.paused !== 'boolean')
     throw new Error('Invalid runner frame.');
+  const { counts } = frame.packet;
+  if (
+    maps !== counts.cells * (frame.omitLabels ? 8 : 10) ||
+    (frame.omitLabels && previous?.buffers[0].byteLength !== counts.cells * 10) ||
+    geometry < geometryBytes(counts)
+  ) throw new Error('Incomplete runner buffers.');
   // Copy only after the entire response arrives. No asynchronous work between
   // reusing this frame's display buffers and publishing its updated proxies.
   let offset = 12 + json;
   frame.packet.buffers = [maps, geometry].map((length, i) => {
     const old = previous?.buffers[i];
-    const buffer = old?.byteLength >= length ? old : new ArrayBuffer(length);
+    // Omitted region labels stay in the last two bytes per cell at the
+    // end of the maps buffer. Spare geometry capacity never crosses HTTP.
+    const buffer = old?.byteLength >= length ? old : new ArrayBuffer(i ? geometryCapacity(length) : length);
     new Uint8Array(buffer).set(new Uint8Array(bytes, offset, length));
     offset += length;
     return buffer;
@@ -38,6 +46,8 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     nextPoll = 0;
   let selected = null,
     version = null,
+    base = null,
+    paused = false,
     revision = 0,
     queued = 0;
   let commands = Promise.resolve(),
@@ -77,13 +87,22 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     nextPoll = performance.now() + 500;
     const started = revision;
     try {
-      const response = await post({ op: 'frame', selected, version });
-      const bytes = response.status === 204 ? null : await response.arrayBuffer();
+      const response = await post({ op: 'frame', selected, version, base });
+      const detailOnly = response.headers.get('content-type')?.startsWith('application/json');
+      const data = response.status === 204 ? null : await (detailOnly ? response.json() : response.arrayBuffer());
+      // Do not overwrite shared display buffers until we know this is still
+      // the latest selection and no command has overtaken the request.
       if (started !== revision) return;
-      if (bytes) {
-        const frame = readFrame(bytes, view);
+      if (data) {
+        const frame = detailOnly ? data : readFrame(data, view);
         const reset = !view;
-        view = unpackView(frame.packet, view);
+        if (detailOnly) {
+          if (!view || !base || frame.base !== base || typeof frame.version !== 'string' ||
+            typeof frame.paused !== 'boolean' ||
+            (frame.detail?.id ?? null) !== (view.living.has(selected) ? selected : null))
+            throw new Error('Out-of-date runner inspection.');
+          applyViewDetail(view, frame.detail);
+        } else view = unpackView(frame.packet, view);
         if (reset) {
           view.brush = (op, x, y, dx, dy) =>
             command(op === 'stir' ? { op, x, y, dx, dy } : { op, x, y }).catch(onError);
@@ -92,8 +111,10 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
             command({ op: 'set', light, food, mutation, current }).catch(onError);
         }
         version = frame.version;
+        base = frame.base ?? null;
+        paused = frame.paused;
         onFrame(view, reset);
-        onClock(frame.paused);
+        onClock(paused);
       }
       // The runner can answer 204 while serving a different viewer. Wait
       // for our first complete frame before enabling any controls.
@@ -102,13 +123,14 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
       ready?.resolve();
       ready = null;
     } catch (error) {
+      if (started !== revision) return;
       onConnection(false);
       if (!view) {
         visible = false;
         ready?.reject(error);
       } else {
         // A reconnect must see a full snapshot, even if the clock is paused.
-        version = null;
+        version = base = null;
         nextPoll = performance.now() + 2000;
       }
     } finally {
@@ -123,8 +145,10 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
       const result = await (await post(message)).json();
       // A command can finish a tick ahead of the last frame. Acknowledge
       // the pause only after that exact state is available for inspection.
-      if (message.op === 'clock' || message.op === 'step')
+      if (message.op === 'clock' || message.op === 'step') {
+        paused = result.paused;
         onClock(result.paused, result.paused && view?.tick !== result.tick);
+      }
       return result;
     });
     // Failed actions are never replayed. A following request can still succeed.
@@ -154,6 +178,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
       selected = id;
       revision++;
       version = null;
+      if (paused) nextPoll = 0;
       schedule();
     },
     clock: (playing) => command({ op: 'clock', paused: !playing }),

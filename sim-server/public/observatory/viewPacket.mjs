@@ -12,13 +12,20 @@ const BODY = 22,
 
 // Geometry grows with the population. The two RGBA textures and the survey
 // labels have a fixed size for the life of a world.
-function storage(counts, reusable) {
-  const { bodies, points, springs, rocks, motes, particles, cells } = counts;
-  const bytes =
-    bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD);
+export function geometryBytes({ bodies, points, springs, rocks, motes, particles }) {
+  return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD);
+}
+
+export function geometryCapacity(bytes) {
+  return Math.ceil((bytes * 1.2) / 4096) * 4096;
+}
+
+function storage(counts, reusable, exact) {
+  const { cells } = counts;
+  const bytes = geometryBytes(counts);
   const old = reusable?.[1];
   const maps = reusable?.[0]?.byteLength === cells * 10 ? reusable[0] : new ArrayBuffer(cells * 10);
-  const geometry = old?.byteLength >= bytes ? old : new ArrayBuffer(Math.ceil((bytes * 1.2) / 4096) * 4096);
+  const geometry = old?.byteLength >= bytes ? old : new ArrayBuffer(exact ? bytes : geometryCapacity(bytes));
   return [maps, geometry];
 }
 
@@ -176,7 +183,7 @@ function writeObjects(world, { rocks, motes, particles }) {
   }
 }
 
-function inspect(world, id) {
+export function inspectView(world, id) {
   const b = world.living.get(id);
   if (!b) return null;
   const { change, ancestors, descent } = b.observation;
@@ -196,7 +203,7 @@ function inspect(world, id) {
 }
 
 /** Call between completed ticks, then postMessage(packet, transfer). */
-export function packView(world, selectedId = null, reusableBuffers) {
+export function packView(world, selectedId = null, reusableBuffers, { exactGeometry = false } = {}) {
   const { population, fluid, state } = world;
   const counts = {
     bodies: population.length,
@@ -211,7 +218,7 @@ export function packView(world, selectedId = null, reusableBuffers) {
     counts.points += b.massPoints.length;
     counts.springs += b.springs.length;
   }
-  const buffers = storage(counts, reusableBuffers);
+  const buffers = storage(counts, reusableBuffers, exactGeometry);
   const arrays = geometry(buffers, counts);
   writeFields(world, planes(buffers, counts.cells));
   const mixes = writeBodies(population, arrays);
@@ -223,7 +230,7 @@ export function packView(world, selectedId = null, reusableBuffers) {
     buffers,
     counts,
     mixes,
-    detail: inspect(world, selectedId),
+    detail: inspectView(world, selectedId),
     meta: {
       width: world.width,
       height: world.height,
@@ -392,11 +399,16 @@ function readBodies(view, packet, { bodies, points, links }) {
     }
     for (const [id, b] of living) if (b.version !== version) living.delete(id);
   }
-  const detail = packet.detail;
+  applyViewDetail(view, packet.detail);
+}
+
+// A selection at an unchanged tick and revision needs no geometry updates.
+// Keep view.version stable so that the renderer can reuse both field textures.
+export function applyViewDetail(view, detail) {
   view.selectedId = detail?.id ?? null;
   view.descent.selected = detail?.ancestry ?? null;
   if (detail) {
-    const b = living.get(detail.id);
+    const b = view.living.get(detail.id);
     Object.assign(b.observation, detail.observation);
     if (detail.neural) Object.assign(b.brain.brainNode.neuronData, detail.neural);
   }

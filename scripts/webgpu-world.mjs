@@ -85,7 +85,9 @@ async function snapshot(world, selectedId, receivers) {
     const { packView } = await import('./observatory/viewPacket.mjs');
     await w.fluid.settled();
     if (!w.fluid.solver) throw new Error('WebGPU device lost before snapshot.');
-    const { packet, transfer } = packView(w, id);
+    // Bridge buffers are single-use. Avoid uploading capacity reserved for
+    // future births across both loopback connections.
+    const { packet, transfer } = packView(w, id, undefined, { exactGeometry: true });
     return structuredClone(packet, { transfer });
   }, selectedId);
   const path = 'view/' + randomUUID();
@@ -209,6 +211,11 @@ export async function startChrome({ resume, seed, habitat, scale }, { census, in
       intervene: command => world.evaluate(intervene, command),
       stream: compressed => bridgeServer.stream(world, compressed),
       snapshot: selectedId => bridgeServer.snapshot(world, selectedId),
+      inspectView: selectedId => world.evaluate(async (w, id) => {
+        if (!w.fluid.solver) throw new Error('WebGPU device lost before inspection.');
+        const { inspectView } = await import('./observatory/viewPacket.mjs');
+        return inspectView(w, id);
+      }, selectedId),
     };
   } catch (error) {
     await dispose();

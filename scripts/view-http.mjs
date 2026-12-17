@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { geometryBytes } from '../sim-server/public/observatory/viewPacket.mjs';
 
 const root = new URL('../sim-server/public/', import.meta.url);
 const token = randomUUID();
@@ -89,20 +90,24 @@ parentPort.on('message', ({ id, result, status, buffers, frame }) => {
     parentPort.postMessage({ recycle: buffers }, buffers);
   }
   if (res.destroyed) return release();
+  // Keep allocation headroom local. Buffer.from with offset and length
+  // borrows the used prefix until the socket releases the transferables.
+  const maps = result.omitLabels ? result.packet.counts.cells * 8 : buffers[0].byteLength;
+  const geometry = geometryBytes(result.packet.counts);
   const meta = Buffer.from(JSON.stringify(result));
   const header = Buffer.alloc(12);
   header.writeUInt32LE(meta.length, 0);
-  header.writeUInt32LE(buffers[0].byteLength, 4);
-  header.writeUInt32LE(buffers[1].byteLength, 8);
+  header.writeUInt32LE(maps, 4);
+  header.writeUInt32LE(geometry, 8);
   res.on('close', release);
   res.writeHead(200, {
     'Content-Type': 'application/octet-stream',
-    'Content-Length': 12 + meta.length + buffers[0].byteLength + buffers[1].byteLength,
+    'Content-Length': 12 + meta.length + maps + geometry,
   });
   res.write(header);
   res.write(meta);
-  res.write(Buffer.from(buffers[0]));
-  res.end(Buffer.from(buffers[1]), release);
+  res.write(Buffer.from(buffers[0], 0, maps));
+  res.end(Buffer.from(buffers[1], 0, geometry), release);
 });
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');

@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import { once } from 'node:events';
 import { basename } from 'node:path';
-import { packView } from '../sim-server/public/observatory/viewPacket.mjs';
+import { inspectView, packView } from '../sim-server/public/observatory/viewPacket.mjs';
 
 // Only the runner calls service(), at a completed tick, outside checkpoint
 // writes. No attached viewer means no packing, cloning or display work.
@@ -38,16 +38,28 @@ export async function startViewer({ paused = false } = {}) {
             const selected = c.selected ?? null;
             if (selected !== null && (!Number.isSafeInteger(selected) || selected < 0))
               throw new Error('Invalid selection');
-            const version = [w.tick, revision, selected, paused].join('/');
+            const base = [w.tick, revision].join('/');
+            const version = [base, selected, paused].join('/');
             if (c.version === version) {
               respond(null, 204);
+              continue;
+            }
+            // Only an explicit acknowledgement of the displayed state permits
+            // a detail-only reply. A brush or step changes the base for everyone.
+            if (c.base === base) {
+              const detail = selected === null ? null :
+                w.inspectView ? await w.inspectView(selected) : inspectView(w, selected);
+              respond({ version, base, paused, detail });
               continue;
             }
             const { buffers, ...packet } = w.snapshot
               ? await w.snapshot(selected)
               : packView(w, selected, spare).packet;
             spare = undefined;
-            respond({ version, paused, packet }, 200, buffers);
+            // Each capability serves one world. Its region labels never change.
+            // Older clients and reconnects omit the base and get all three planes.
+            const omitLabels = typeof c.base === 'string';
+            respond({ version, base, paused, packet, omitLabels }, 200, buffers);
             continue;
           }
           let file;

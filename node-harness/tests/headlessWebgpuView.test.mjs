@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openWebGPUWorld, checkpointWriter } from '../../scripts/run-world.mjs';
-import { unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
+import { geometryBytes, unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
 
 const chrome = {
   skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
@@ -21,9 +21,12 @@ test('a headless view transports both buffers and selected details independently
   assert.ok(a.buffers.every(buffer => buffer instanceof ArrayBuffer));
   assert.ok(a.buffers[0].byteLength > 2 * 1024 * 1024);
   assert.equal(a.buffers[0].byteLength, 10 * before.fieldCells);
+  assert.equal(a.buffers[1].byteLength, geometryBytes(a.counts));
   assert.deepEqual(a.buffers, b.buffers);
   assert.equal(a.detail.id, 0);
   assert.equal(b.detail.id, 1);
+  assert.deepEqual(await w.inspectView(1), b.detail);
+  assert.equal(await w.inspectView(Number.MAX_SAFE_INTEGER), null);
   assert.equal(a.meta.tick, w.tick);
   assert.equal(a.fluid.backend, 'WebGPU');
   assert.equal(a.counts.points, before.points);

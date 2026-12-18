@@ -322,6 +322,7 @@ export function settleTemporal(s, actions, surprise, gamma) {
     gradient[i] += surprise * trace[i];
   }
   for (const a of actions) {
+    if (!a) continue; // Sparse motor rows share the same omissions as the recurrent learner.
     const row = (a.outputIndex / 2) * n;
     const residual = a.sampledAction - a.mean;
     for (let j = 0; j < n; j++) {

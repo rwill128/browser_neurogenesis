@@ -738,11 +738,26 @@ export class Brain {
                 for (const detail of nd.currentFrameActionDetails) {
                     actionDetails[detail.outputIndex / 2] = detail;
                 }
+                // Zero thrust makes the sampled direction physically invisible.
+                // Keep the signed effort and the inspector's original pair. Both
+                // learners must still settle credit from earlier active strokes.
+                let samples = nd.currentFrameActionDetails;
+                if (nd.restingThrust && config.EVOLUTION_RULES >= 64) {
+                    const keys = nd.policyLayout.outputs;
+                    for (const detail of nd.currentFrameActionDetails) {
+                        if (detail.sampledAction > 0) continue;
+                        const key = keys[detail.outputIndex];
+                        if (key.endsWith('/JET/0') || key.endsWith('/SWIMMER/0')) {
+                            actionDetails[detail.outputIndex / 2 + 1] = null;
+                            samples = actionDetails;
+                        }
+                    }
+                }
                 nd.lastReward = reward;
                 // Resolve the previous action before updating the receptor
                 // history. No future reading may enter its action score.
                 if (nd.temporal && config.LEARNING_RATE > 0) {
-                    settleTemporal(nd.temporal, nd.currentFrameActionDetails,
+                    settleTemporal(nd.temporal, samples,
                         reward - nd.rewardBaseline, config.DISCOUNT_FACTOR_GAMMA);
                 }
                 const step = { state: inputVector, actionDetails, reward };

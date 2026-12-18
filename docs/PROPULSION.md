@@ -17,6 +17,10 @@ From rules 63, swimmers and jets can use zero effort. Each fresh decision still 
 
 The learner sees the signed samples. Its next decision gets a copy of the physical command, with both components equal to zero for an idle motor. The **Neural command** comparison uses the same random draws to show what the inherited genetic connections and the living connections would each have commanded. Only active commands have a bearing. Rules up to 62 keep their sigmoid response and original random sequences.
 
+Starting in rules 64, an idle motor contributes its signed effort sample to learning and leaves its unused direction out. The previous stroke can still receive delayed credit while the motor rests. Both original draws remain available for inspection. This matters because the same draw with different neural connections can put an idle motor back in motion.
+
+To test this, reflect the random angular deviation around the mean only on idle samples. This leaves every force, sensory observation and energy change identical through the first ten ticks. In three 2× CPU basins, 471 animals had the same history and observations entering the next decision across the test arms. Under rules 63, reflecting those unused angles changed 109 of 382 fresh motor vectors by at least 1% of maximum thrust. Excluding idle directions from both learning pathways eliminated that sensitivity. This tests noise in the update, independently of foraging performance.
+
 In three 4× CPU basins (seeds 7319, 1321 and 42), 1,686 of 3,369 opening motor commands were idle. Over the first 120 ticks, all motors on a body rested together on 101,016 of 270,893 body ticks with known commands. The mass center still moved an average of 7.0 world units per second during those ticks. Currents, contacts, stored momentum and muscle work can all move a coasting body.
 
 Reinterpreting the same 435,932 motor ticks from rules 62 at their original local energy prices reduced the immediate motor bill by 28.9%. Effort above 90% became more frequent, rising from 3.6% to 9.8%. These estimates hold draws, cooldowns and world state fixed. They measure the effect of the control curve and do not establish that the animals learned when to rest.
@@ -47,5 +51,5 @@ The same intervention in a living basin kept the rest of the motors, water, lear
 Run the deterministic controls with Node.
 
 ```sh
-node --test node-harness/tests/glide.test.mjs node-harness/tests/projectedStroke.test.mjs node-harness/tests/dispersal.test.mjs node-harness/tests/restingThrust.test.mjs
+node --test node-harness/tests/glide.test.mjs node-harness/tests/projectedStroke.test.mjs node-harness/tests/dispersal.test.mjs node-harness/tests/restingThrust.test.mjs node-harness/tests/idleDirection.test.mjs
 ```

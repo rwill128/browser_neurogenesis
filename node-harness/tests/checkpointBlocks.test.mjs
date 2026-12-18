@@ -55,10 +55,11 @@ test('retained frames and independent blocks agree even when a length prefix is 
 test('simultaneous saves of a living world match the original gzip bytes and never overwrite one another', async (t) => {
   // The sparse starting population still needs to fill the compressor pool.
   const { world, directory } = await fixture(t, 2);
-  for (let i = 0; i < 30; i++) world.step();
+  for (let i = 0; i < 31; i++) world.step();
+  const raw = await buffer(checkpointFrames(world));
   const other = await createBasin({ seed: 23, scale: 1, gpu: false });
   t.after(() => other.dispose());
-  const raw = await buffer(checkpointFrames(world));
+  assert.notEqual(world.checkpoint.emissionDebt, other.checkpoint.emissionDebt);
   assert.ok(raw.length > 5 * blockSize, 'use enough blocks to recycle buffers');
   const save = checkpointWriter(directory, 0, 1);
   const otherRaw = await buffer(checkpointFrames(other));

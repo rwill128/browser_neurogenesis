@@ -359,7 +359,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       Object.assign(w.admissions, select(a, ['delayedTicks', 'parentTicks', 'seedTicks']));
     }
     Object.assign(state, select(h.state, fields));
-    syncRuntimeState({ mutationStats: state.mutationStats });
+    // A parallel restore can have bound another basin while this one
+    // awaited creation. Never install this ledger on its population.
+    if (runtimeState.fluidField === fluid) syncRuntimeState({ mutationStats: state.mutationStats });
     for (const k of ['light', 'current', 'food', 'mutation']) {
       check(Number.isFinite(h.controls[k]) && h.controls[k] >= 0 && h.controls[k] <= 200);
       w.controls[k] = h.controls[k];

@@ -54,8 +54,7 @@ test('a full birth tick can overshoot the stop and resume byte-identically witho
   assert.equal(events.at(-1).unapplied, 1);
   assert.equal(events.at(-1).checkpoint, file);
   assert.match(events.at(-1).resumeHint, /omit --stop-at-bodies/);
-  // Run the reference to completion before restoring. The engine shares
-  // configuration (including particle emission debt) within one isolate.
+  // Compare both the stopping boundary and the uninterrupted continuation.
   const control = await createBasin(config);
   t.after(() => control.dispose());
   for (let i = 0; i < 4; i++) await control.step();

@@ -207,10 +207,7 @@ export async function createBasin({
   const size = dimensions(scale, rules);
   const { width, height, area, fieldSize } = size;
   const controls = { ...habitats[habitat] };
-  // Define the full profile, including grid and solver fields added here.
-  // Assigning new keys one by one can demote the large, shared config to a
-  // dictionary in V8, slowing down every subsequent sensor and solver read.
-  Object.defineProperties(config, Object.getOwnPropertyDescriptors({
+  const settings = {
     ...profile,
     EVOLUTION_RULES: rules,
     EXPLORATION_SEED: seed >>> 0,
@@ -245,10 +242,17 @@ export async function createBasin({
     globalLightMultiplier: controls.light / 100,
     globalNutrientMultiplier: 1,
     GLOBAL_MUTATION_RATE_MODIFIER: controls.mutation / 100,
-  }));
+  };
   const rng = mulberry32(seed);
-  const fluid = await createFlow(config, { gpu });
+  // Adapter setup can yield while another basin is running. Give the water
+  // solver its own dimensions and constants before waiting for a device.
+  const fluid = await createFlow({ ...config, ...settings }, { gpu });
   const state = createWorldState({ fluidField: fluid });
+
+  // Legacy body methods read the active profile and runtime bindings. Only
+  // touch these between synchronous operations, never across an await.
+  // Define new keys together to keep config on V8's fast property path.
+  Object.defineProperties(config, Object.getOwnPropertyDescriptors(settings));
   initializeSpatialGrid(state, config);
   if (resume) {
     // Allocate only the field storage. Restoration consumes no organism
@@ -276,12 +280,18 @@ export async function createBasin({
       spaceInitialPopulation(state.softBodyPopulation, config, mulberry32(seed ^ 0x67d04ab1), spawnMargin);
     }
   }
-  syncRuntimeState({
-    fluidField: fluid,
-    softBodyPopulation: state.softBodyPopulation,
-    mutationStats: state.mutationStats,
-  });
   const population = state.softBodyPopulation;
+  function bindState() {
+    syncRuntimeState({ fluidField: fluid, softBodyPopulation: population, mutationStats: state.mutationStats });
+  }
+  // initializePopulation installs a new population array. Wait for it before
+  // binding. A restored population can also receive a new mutation ledger.
+  bindState();
+  function activate() {
+    if (runtimeState.fluidField === fluid && runtimeState.mutationStats === state.mutationStats) return;
+    Object.assign(config, settings);
+    bindState();
+  }
   const descent = createDescent({ rules });
   const reefs = createReefs({ state, config, rng, snapshot: resume?.rocks });
   fluid.reefs = reefs;
@@ -338,12 +348,8 @@ export async function createBasin({
       baseNutrients,
       baseLight,
       previousIntake: [0, 0, 0],
-      get emissionDebt() {
-        return config.particleEmissionDebt;
-      },
-      set emissionDebt(n) {
-        config.particleEmissionDebt = n;
-      },
+      // Another world may be active when this one is saved or restored.
+      emissionDebt: 0,
     },
     paintVersion: 0,
     tick: 0,
@@ -470,6 +476,7 @@ export async function createBasin({
 
   /** Local interventions affect the same fields sampled by SoftBody. */
   function brush(tool, x, y, dx = 0, dy = 0) {
+    activate();
     world.paintVersion++;
     if (tool === 'feed') {
       if (rules < 36) return feed(x, y, 15, 17);
@@ -499,6 +506,8 @@ export async function createBasin({
   }
 
   function step() {
+    activate();
+    config.particleEmissionDebt = world.checkpoint.emissionDebt;
     world.tick++;
     const t = world.tick * DT;
     config.EXPLORATION_SEED = seed >>> 0;
@@ -528,6 +537,7 @@ export async function createBasin({
       }
     const delayedBefore = admissions && admissions.parentTicks + admissions.seedTicks;
     const result = withRandomSource(rng, () => stepWorld(state, DT, opts));
+    world.checkpoint.emissionDebt = config.particleEmissionDebt;
     if (admissions && admissions.parentTicks + admissions.seedTicks > delayedBefore) admissions.delayedTicks++;
     reefs.step(DT);
     world.births += result.spawnTelemetry.reproductionBirths;

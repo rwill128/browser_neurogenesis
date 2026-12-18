@@ -6,6 +6,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createGunzip } from 'node:zlib';
+import { checkpointFrames } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
 import config from '../../sim-server/public/full-sim/js/config.js';
 import { createFlow } from '../../sim-server/public/observatory/flow.mjs';
@@ -128,4 +129,35 @@ test('the 32× field injects beyond 65,535 workgroups and a 128 MiB binding', {
   assert.ok(f.densityR[0] > 0);
   assert.ok(f.densityR[last] > 100);
   assert.ok(f.densityR[last] > f.densityR[last - 1]);
+});
+
+test('overlapping native worlds publish the same water and body state as their solo runs', {
+  skip: !native && 'Set BASIN_TEST_NATIVE_GPU=1 with webgpu installed and hardware available.',
+}, async t => {
+  async function state(w) {
+    const hash = createHash('sha256');
+    for await (const block of checkpointFrames(w)) hash.update(block);
+    return hash.digest('hex');
+  }
+  const options = [
+    { scale: 2, seed: 7319, habitat: 'basin' },
+    { scale: 1, seed: 1321, habitat: 'rapids' },
+  ];
+  const expected = [];
+  for (const settings of options) {
+    const w = await openNativeWorld(settings);
+    try {
+      for (let i = 0; i < 12; i++) await w.step();
+      expected.push(await state(w));
+    } finally {
+      w.dispose();
+    }
+  }
+  const worlds = await Promise.all(options.map(async settings => {
+    const w = await openNativeWorld(settings);
+    t.after(() => w.dispose());
+    return w;
+  }));
+  for (let i = 0; i < 12; i++) await Promise.all(worlds.map(w => w.step()));
+  assert.deepEqual(await Promise.all(worlds.map(state)), expected);
 });

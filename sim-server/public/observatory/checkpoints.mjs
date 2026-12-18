@@ -417,6 +417,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       await input.frame(plane.byteLength, raw(plane));
       check(plane.every(Number.isFinite));
     }
+    // Restore targets from the original planes. Never overwrite the live
+    // fields here, which include depletion and lingering shade.
+    w.terrain?.refresh(w, true);
     fluid.setViscosityField(state.viscosityField);
     const pending = await input.frame(fieldSize ** 2 * 32);
     check(pending.byteLength % 32 === 0);

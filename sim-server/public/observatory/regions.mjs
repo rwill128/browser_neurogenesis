@@ -1,3 +1,5 @@
+import { buildSeabed } from './geology.mjs';
+import { TERRAIN_RULES } from './terrainEpoch.mjs';
 import { createPerlinNoise } from '../full-sim/js/engine/environmentFields.js';
 import { createShelves } from './archipelago.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
@@ -195,12 +197,14 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
 
   // Only the broad environmental gradients are interpolated. Preserve the
   // original fine-scale detail and every cell of the actual simulation grid.
-  const shelves = archipelago ? createShelves(sites, noise, random, scattered) : null;
   const stride = archipelago ? 4 : 8;
+  const seabed = archipelago && config.EVOLUTION_RULES >= TERRAIN_RULES ? buildSeabed(seed, n, stride) : null;
+  const shelves = archipelago ? createShelves(sites, noise, random, scattered, seabed) : null;
+  let corner = 0;
   const row = (y) =>
     Array.from({ length: Math.ceil(n / stride) + 1 }, (_, x) => {
       const patch = geography(x * stride * scaleX, y * scaleY, sites, noise, support2, nearby);
-      return shelves ? shelves(patch) : patch;
+      return shelves ? shelves(patch, corner++) : patch;
     });
   let top = row(0);
   for (let y = 0; y < n; y += stride) {
@@ -367,6 +371,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
 
   return {
     labels,
+    seabed: seabed?.finish(depth),
     areas,
     currents,
     regionAt,

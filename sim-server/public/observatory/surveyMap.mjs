@@ -1,9 +1,20 @@
-// One small fixed background per open world. Use the actual region labels
-// and depth, including in restored archives with irregular coastlines.
+import { terrainEpoch } from './terrainEpoch.mjs';
+
+// Labels and contours survive changes in depth. Refresh only the small
+// background raster when an open panel crosses an epoch in either direction.
+const epochs = new WeakMap();
 export function geography(world, areas) {
   const canvas = document.createElement('canvas');
-  const w = (canvas.width = 810);
-  const h = (canvas.height = Math.round((w * world.height) / world.width));
+  canvas.width = 810;
+  canvas.height = Math.round((canvas.width * world.height) / world.width);
+  refreshGeography(world, canvas, areas);
+  return canvas;
+}
+
+export function refreshGeography(world, canvas, areas) {
+  const epoch = terrainEpoch(world);
+  if (epochs.get(canvas) === epoch) return false;
+  const { width: w, height: h } = canvas;
   const ctx = canvas.getContext('2d');
   const pixels = ctx.createImageData(w, h);
   const field = world.textures.chemistry,
@@ -32,5 +43,6 @@ export function geography(world, areas) {
     }
   }
   ctx.putImageData(pixels, 0, 0);
-  return canvas;
+  epochs.set(canvas, epoch);
+  return true;
 }

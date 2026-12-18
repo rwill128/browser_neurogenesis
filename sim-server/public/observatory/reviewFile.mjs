@@ -1,3 +1,5 @@
+import { validRelief } from './seabedPanel.mjs';
+import { TERRAIN_RULES } from './terrainEpoch.mjs';
 import { expand } from './reviewInflate.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
@@ -83,6 +85,7 @@ function validate(packet, frame) {
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));
   const d = dimensions(meta.scale, meta.rules, meta.habitat);
+  if (packet.relief !== undefined) check(meta.rules >= TERRAIN_RULES && meta.habitat === 'archipelago' && validRelief(packet.relief, d.fieldSize));
   check(
     meta.tick === frame.tick &&
       meta.width === d.width &&
@@ -234,6 +237,13 @@ export async function openRecordings(files) {
       // leaking into a different frame when the user seeks backwards.
       const view = unpackRecording(packet);
       view.hasPositionSources = tissueField(view.rules) === 'tissueV2' && packet.tissueV2 !== undefined;
+      if (packet.relief) {
+        const encoded = new Uint8ClampedArray(1);
+        for (const spot of packet.relief) if (spot) {
+          encoded[0] = spot[2] * 255;
+          check(encoded[0] === view.textures.chemistry[spot[0] * 4 + 3]);
+        }
+      }
       const positions = new Map();
       for (let i = 0; i < view.population.length; i++) positions.set(view.population[i].id, i);
       check(positions.size === view.population.length);

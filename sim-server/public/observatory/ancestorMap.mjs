@@ -1,3 +1,4 @@
+import { terrainEpoch } from './terrainEpoch.mjs';
 import { nodeNames, tissueColor } from './tissues.mjs';
 
 // Scale the actual points and springs as a single unit. No role or body
@@ -78,7 +79,7 @@ export function mapWindow(spots, width, height, aspect, whole) {
   return { x: start(left, right, w, width), y: start(top, bottom, h, height), w, h };
 }
 
-// Depth and survey areas are fixed for this recording. Only sightings
+// Use relief from the frame being viewed. Only the actual sightings
 // are overlaid. A segment joining two centers would imply a route that
 // the recording never observed.
 export function ancestorMap(canvas, select) {
@@ -246,9 +247,10 @@ export function ancestorMap(canvas, select) {
     context.stroke();
   };
   function draw(world, line, selected, whole) {
-    if (previous?.line !== line || previous.whole !== whole) {
+    const epoch = terrainEpoch(world);
+    if (previous?.line !== line || previous.whole !== whole || previous.epoch !== epoch) {
       build(world, line, whole);
-      previous = { line, whole };
+      previous = { line, whole, epoch };
     }
     context.clearRect(0, 0, W, H);
     context.drawImage(base, 0, 0);

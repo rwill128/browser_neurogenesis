@@ -1,5 +1,5 @@
 import { regionalSurvey, regionalChange } from './regionalSurvey.mjs';
-import { geography } from './surveyMap.mjs';
+import { geography, refreshGeography } from './surveyMap.mjs';
 import { regionContours } from './censusMap.mjs';
 
 const colors = ['#ffbd63', '#54e6d5'];
@@ -32,6 +32,7 @@ export function regionalPanel(getWorld, getCamera) {
     pick = [el('placeA'), el('placeB')],
     mark = el('markPlace');
   let base,
+    contours,
     areasOnMap,
     survey,
     reference,
@@ -54,7 +55,8 @@ export function regionalPanel(getWorld, getCamera) {
     ctx.scale(base.width / world.width, base.height / world.height);
     ctx.strokeStyle = '#b1d1e36e';
     ctx.lineWidth = (world.width / base.width) * 1.8;
-    ctx.stroke(regionContours(world));
+    contours = regionContours(world);
+    ctx.stroke(contours);
   }
   function paint(world, ids) {
     el('placeHint').textContent = 'Each dot is one organism. Tap to set ' + (next ? 'B' : 'A') + '.';
@@ -94,6 +96,7 @@ export function regionalPanel(getWorld, getCamera) {
     const world = getWorld();
     if (!world || !panel.open || panel.hidden) return;
     if (!base) init(world);
+    else if (refreshGeography(world, base)) base.getContext('2d').stroke(contours);
     if (survey?.tick !== world.tick) survey = regionalSurvey(world);
     const ids = pick.map((p) => Number(p.value));
     const rows = ids.map((id) => survey.rows[id]);
@@ -202,7 +205,7 @@ export function regionalPanel(getWorld, getCamera) {
   return {
     refresh,
     reset() {
-      base = areasOnMap = reference = survey = lastPaint = null;
+      base = contours = areasOnMap = reference = survey = lastPaint = null;
       panel.open = false;
       for (const picker of pick) picker.replaceChildren();
       for (const id of ['placeTick', 'placeHint', 'placeCounts', 'placeDiet']) el(id).replaceChildren();

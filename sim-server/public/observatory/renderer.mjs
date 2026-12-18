@@ -1,3 +1,4 @@
+import { terrainEpoch } from './terrainEpoch.mjs';
 import { makeContactSkin } from './contactSkin.mjs';
 import { showImpacts } from './impactView.mjs';
 import { gains } from './dyeField.mjs';
@@ -182,7 +183,7 @@ export function makeRenderer(canvas, fallbackSurface) {
     rows = Math.min(2048, limit),
     cells = new Float32Array(stride * rows * 4);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, stride, rows, 0, gl.RGBA, gl.FLOAT, null);
-  let field, chemistry, lastField, lastWorld, lastSize;
+  let field, chemistry, lastField, lastTerrain, lastWorld, lastSize;
   function quad(kind, x, y, w, h, col, alpha = 1, angle = 0, a = 0, b = 0) {
     if (offset + 12 > batch.length) {
       const expanded = new Float32Array(batch.length * 2);
@@ -220,21 +221,27 @@ export function makeRenderer(canvas, fallbackSurface) {
     lastSize = n;
     return true;
   }
-  function uploadWater(world, fluid, state) {
+  function uploadWater(world, fluid, state, depthOnly) {
     gl.activeTexture(gl.TEXTURE0);
     if (!world.textures && field?.length !== fluid.size ** 2 * 4) {
       field = new Uint8ClampedArray(fluid.size ** 2 * 4);
       chemistry = new Uint8ClampedArray(field.length);
     }
-    // Linked static layers use only the fixed depth byte. A fresh world
-    // or GL context still needs its initial upload.
-    if (world.waterOmitted && lastWorld === world) return;
+    // Abundance can skip water uploads for many frames. Compare with the
+    // last epoch actually on the device, not the latest packet received.
+    const epoch = terrainEpoch(world);
+    if (depthOnly && lastWorld === world && lastTerrain === epoch) return;
     // Paused camera changes never repack the entire ocean.
     const fieldKey = fieldVersion(world);
-    if (lastField !== fieldKey || lastWorld !== world) {
+    if (lastField !== fieldKey || lastWorld !== world || lastTerrain !== epoch) {
       lastWorld = world;
-      lastField = fieldKey;
-      if (!world.textures) {
+      lastTerrain = epoch;
+      // A depth upload alone cannot satisfy a later request for live water.
+      lastField = depthOnly ? undefined : fieldKey;
+      if (!world.textures && depthOnly) {
+        for (let i = 0, j = 3; j < chemistry.length; i++, j += 4)
+          chemistry[j] = (state.depthField?.[i] ?? 0.5) * 255;
+      } else if (!world.textures) {
         for (let i = 0, j = 0; i < state.lightField.length; i++) {
           chemistry[j] = fluid.densityR[i];
           chemistry[j + 1] = fluid.densityG[i];
@@ -247,7 +254,7 @@ export function makeRenderer(canvas, fallbackSurface) {
         }
         world.reefs?.light?.shadeTexture(field, state.lightField, world.controls.light, fluid);
       }
-      gl.texSubImage2D(
+      if (!depthOnly) gl.texSubImage2D(
         gl.TEXTURE_2D,
         0,
         0,
@@ -318,7 +325,7 @@ export function makeRenderer(canvas, fallbackSurface) {
         lastMap = map;
         mapVersion = map.version;
       }
-    } else uploadWater(world, fluid, state);
+    } else uploadWater(world, fluid, state, layer === 6 || layer === CENSUS_LAYER);
     const close = skin.begin(canvas, view, layer);
     let row = 0, pending;
     offset = 0;
@@ -611,9 +618,8 @@ function simpleRenderer(canvas) {
       image = surface.createImageData(n, h);
       lastWorld = null;
     }
-    // A basin's depth is fixed. Pan and zoom resample the existing raster,
-    // without issuing a canvas draw for every cell of a giant world.
-    const version = layer === 6 ? 0 : heat?.version ?? fieldVersion(world);
+    // Pan and zoom reuse the raster between changes of relief.
+    const version = layer === 6 ? terrainEpoch(world) : heat?.version ?? fieldVersion(world);
     if (world !== lastWorld || layer !== lastLayer || version !== lastVersion || group !== lastGroup || boost !== lastBoost) {
       if (heat) paintAbundance(heat, group, image.data);
       else paintMap(world, layer, image.data, boost);

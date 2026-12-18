@@ -1,6 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import { once } from 'node:events';
 import { basename } from 'node:path';
+import { terrainEpoch } from '../sim-server/public/observatory/terrainEpoch.mjs';
 import { inspectView, packView } from '../sim-server/public/observatory/viewPacket.mjs';
 
 // Only the runner calls service(), at a completed tick, outside checkpoint
@@ -64,12 +65,17 @@ export async function startViewer({ paused = false } = {}) {
               respond({ ...header, detail });
               continue;
             }
-            // Only linked viewers with a previous complete geography can
-            // request this. Chrome's remote snapshot bridge always sends water.
-            const omitWater = c.omitWater === true && typeof c.base === 'string' && !w.snapshot;
+            // Only a viewer acknowledging its displayed terrain can receive
+            // a depth-only update. Old clients get normal water after a change.
+            // Chrome's snapshot bridge always supplies the full textures.
+            const epoch = terrainEpoch(w);
+            const supportsDepth = Number.isSafeInteger(c.terrainEpoch) && c.terrainEpoch >= 0;
+            const omitWater = c.omitWater === true && typeof c.base === 'string' && !w.snapshot &&
+              (epoch === 0 || supportsDepth);
+            const depthOnly = omitWater && supportsDepth && epoch !== c.terrainEpoch;
             const { buffers, ...packet } = w.snapshot
               ? await w.snapshot(selected)
-              : packView(w, selected, spare, { omitWater }).packet;
+              : packView(w, selected, spare, { omitWater, depthOnly }).packet;
             spare = undefined;
             if (!census) {
               // The optional bytes come last. The HTTP writer sends only
@@ -83,7 +89,8 @@ export async function startViewer({ paused = false } = {}) {
             // Each capability serves one world. Its region labels never change.
             // Older clients and reconnects omit the base and get all three planes.
             const omitLabels = typeof c.base === 'string';
-            respond({ ...header, packet, omitLabels, omitWater: omitWater || undefined }, 200, buffers);
+            respond({ ...header, packet, omitLabels, omitWater: omitWater || undefined,
+              depthOnly: depthOnly || undefined }, 200, buffers);
             continue;
           }
           let file;

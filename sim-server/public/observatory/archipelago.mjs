@@ -8,8 +8,8 @@ const smooth = (x) => {
 
 // Only nearby banks can share a submerged ridge. Skip pairs separated by a
 // third bank and leave some gaps even between close neighbours. This geometry
-// sets the supply fields once. No routes or habitat classes exist on a body.
-export function createShelves(sites, noise, rng, scattered = false) {
+// sets the initial supply fields. No routes or habitat classes exist on a body.
+export function createShelves(sites, noise, rng, scattered = false, seabed) {
   const banks = sites.map((s) => {
     const regional = noise(s.x / 2480 + 11.7, s.y / 2480 + 40.2);
     // Limit a bank's footprint by the distance to its closest neighbour.
@@ -59,23 +59,27 @@ export function createShelves(sites, noise, rng, scattered = false) {
       if (rng() < (scattered ? 0.41 : 0.46)) continue;
       const width = scattered ? 56 + 90 * rng() : 67 + 122 * rng();
       const ridge = scattered ? 0.23 + 0.31 * rng() : 0.33 + 0.37 * rng();
+      const cap = Math.min(1, a.relief + 0.09, b.relief + 0.09);
       index(x, y, Math.sqrt(d2) / 2 + width, {
         a,
         dx,
         dy,
         d2,
         width,
-        relief: ridge * Math.min(1, a.relief + 0.09, b.relief + 0.09),
+        relief: ridge * cap,
+        motion: seabed?.ridge(ridge * cap, cap),
       });
     }
   }
 
-  return (p) => {
+  return (p, corner) => {
     // Distort banks and connecting ridges together, including at their joins.
     const x = p.wx + 87 * noise(p.wx / 228 + 14.2, p.wy / 228 + 11.5);
     const y = p.wy + 87 * noise(p.wx / 228 + 91.7, p.wy / 228 + 45.7);
     const features = buckets.get(key(bucket(x), bucket(y)));
-    let relief = 0;
+    let relief = 0,
+      bank = 0,
+      parts;
     if (features)
       for (const f of features) {
         if (f.a) {
@@ -83,12 +87,19 @@ export function createShelves(sites, noise, rng, scattered = false) {
             v = y - f.a.y;
           const t = clamp((u * f.dx + v * f.dy) / f.d2);
           const r2 = ((u - t * f.dx) ** 2 + (v - t * f.dy) ** 2) / (f.width * f.width);
-          if (r2 < 1) relief = Math.max(relief, f.relief * smooth(1 - r2));
+          if (r2 < 1) {
+            const weight = smooth(1 - r2);
+            relief = Math.max(relief, f.relief * weight);
+            if (f.motion) (parts ??= []).push([f.motion, weight]);
+          }
         } else {
           const u = x - f.x,
             v = y - f.y;
           const r2 = ((u * f.vx + v * f.vy) / f.reach) ** 2 + ((u * f.vy - v * f.vx) / f.minor) ** 2;
-          if (r2 < 1) relief = Math.max(relief, f.relief * smooth(1.3 * (1 - r2)));
+          if (r2 < 1) {
+            bank = Math.max(bank, f.relief * smooth(1.3 * (1 - r2)));
+            relief = Math.max(relief, bank);
+          }
         }
       }
     const outcrop = noise(x / 340 + 58.4, y / 340 + 20.7);
@@ -97,6 +108,7 @@ export function createShelves(sites, noise, rng, scattered = false) {
     // Independent nutrient variation includes fertile, dim flanks and
     // sunlit but nutrient-poor shoals. Very deep water gets little of either input.
     p.depth = 1 - height;
+    seabed?.record(corner, p.depth, bank, 0.96 + 0.35 * outcrop, 0.15 * outcrop, parts);
     p.nutrients = 0.13 + height * (0.89 + 0.58 * p.nutrients) + (0.21 + 1.42 * Math.sqrt(height)) * supply;
     return p;
   };

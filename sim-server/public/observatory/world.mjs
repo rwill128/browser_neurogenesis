@@ -1,3 +1,4 @@
+import { TERRAIN_INTERVAL } from './terrainEpoch.mjs';
 import { STROKE_RULES, seedStrokes } from '../full-sim/js/engine/growthStroke.mjs';
 import { nodeNames } from './tissues.mjs';
 export { nodeNames } from './tissues.mjs';
@@ -276,7 +277,13 @@ export async function createBasin({
   const nutrientRecovery = rules >= 23 ? 0.02275 : 0.026;
   const uptake = nutrientFootprint(fluid, rules);
   const baseLight = state.lightField.slice();
-  if (archipelago) state.ambientFood = planktonSource(fluid, baseLight, baseNutrients);
+  // Keep the starting maps intact for geographic comparisons and exact
+  // reconstruction. Plankton and local recovery follow the same new slopes.
+  const terrain = regions.seabed?.attach(
+    baseLight, baseNutrients, config.MIN_NUTRIENT_VALUE, config.MAX_NUTRIENT_VALUE,
+  );
+  const targetLight = terrain?.light ?? baseLight, targetNutrients = terrain?.nutrients ?? baseNutrients;
+  if (archipelago) state.ambientFood = planktonSource(fluid, targetLight, targetNutrients);
   fluid.setViscosityField(state.viscosityField);
   if (!resume) initializeParticles(state, { config, rng, ParticleClass: Particle, count: size.particles });
   if (!resume) {
@@ -338,6 +345,7 @@ export async function createBasin({
     rocks: reefs.rocks,
     dispersal,
     regions,
+    terrain,
     state,
     fluid,
     seed,
@@ -559,10 +567,11 @@ export async function createBasin({
         !config.LANDSCAPE_DYE_EMITTERS_ENABLED &&
         !config.LANDSCAPE_VELOCITY_EMITTERS_ENABLED && config.FLUID_STEP_EVERY_N_TICKS === 1)
       fluid.overlap.launch(DT);
+    if (terrain && world.tick % TERRAIN_INTERVAL === 0) terrain.refresh(world);
     if (world.tick % 12 === 0) {
       for (let i = 0; i < baseLight.length; i++) {
-        state.nutrientField[i] += (baseNutrients[i] - state.nutrientField[i]) * nutrientRecovery;
-        state.lightField[i] += (baseLight[i] - state.lightField[i]) * 0.012;
+        state.nutrientField[i] += (targetNutrients[i] - state.nutrientField[i]) * nutrientRecovery;
+        state.lightField[i] += (targetLight[i] - state.lightField[i]) * 0.012;
       }
       for (const b of population)
         drawNutrients(state.nutrientField, fluid, uptake, b.getAveragePosition(), b.massPoints.length);

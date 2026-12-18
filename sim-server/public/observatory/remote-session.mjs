@@ -1,3 +1,4 @@
+import { terrainEpoch } from './terrainEpoch.mjs';
 import { applyViewDetail, geometryBytes, geometryCapacity, unpackDisplay } from './viewPacket.mjs';
 
 // A watch link is a capability for one loopback runner. Keep it in the URL
@@ -20,8 +21,10 @@ function readFrame(bytes, previous, validate, allowOmission = false) {
     throw new Error('Invalid runner frame.');
   const { counts } = frame.packet;
   if (
-    (frame.omitWater && (!allowOmission || frame.omitWater !== true || !frame.omitLabels)) ||
-    maps !== (frame.omitWater ? 0 : counts.cells * (frame.omitLabels ? 8 : 10)) ||
+    (frame.depthOnly !== undefined && (frame.depthOnly !== true || !frame.omitWater)) ||
+    (frame.omitWater && (!allowOmission || !previous || frame.omitWater !== true || !frame.omitLabels ||
+      !!frame.depthOnly !== (terrainEpoch(previous) !== terrainEpoch(frame.packet.meta)))) ||
+    maps !== (frame.depthOnly ? counts.cells : frame.omitWater ? 0 : counts.cells * (frame.omitLabels ? 8 : 10)) ||
     (frame.omitLabels && previous?.buffers[0].byteLength !== counts.cells * 10) ||
     (counts.ancestry !== undefined && counts.ancestry !== counts.bodies) ||
     (counts.ranges !== undefined && counts.ranges !== counts.bodies) ||
@@ -36,7 +39,13 @@ function readFrame(bytes, previous, validate, allowOmission = false) {
     // Omitted region labels stay in the last two bytes per cell at the
     // end of the maps buffer. Spare geometry capacity never crosses HTTP.
     const buffer = old?.byteLength >= length ? old : new ArrayBuffer(i ? geometryCapacity(length) : length);
-    new Uint8Array(buffer).set(new Uint8Array(bytes, offset, length));
+    const incoming = new Uint8Array(bytes, offset, length);
+    if (i === 0 && frame.depthOnly) {
+      // Retain the immutable labels and leave RGB untouched. All other
+      // water channels remain unavailable until a full refresh.
+      const chemistry = new Uint8Array(buffer, counts.cells * 4, counts.cells * 4);
+      for (let k = 0, j = 3; k < length; k++, j += 4) chemistry[j] = incoming[k];
+    } else new Uint8Array(buffer).set(incoming);
     offset += length;
     return buffer;
   });
@@ -151,12 +160,14 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     const started = revision;
     try {
       const request = { op: 'frame', selected, version, base, ancestryRevision };
-      // Acknowledge the geometry alone only while the active layer uses
-      // immutable geography. Withdraw both acknowledgements when switching
-      // back, including at the same tick while paused.
+      // Acknowledge only the geography actually installed in this view.
+      // Returning to live water requires all channels even while paused.
       const refresh = !staticLayer && view?.waterOmitted;
       if (refresh) request.base = request.version = null;
-      else if (staticLayer && base) request.omitWater = true;
+      else if (staticLayer && base) {
+        request.omitWater = true;
+        request.terrainEpoch = terrainEpoch(view);
+      }
       const response = await post(token, request);
       const detailOnly = response.headers.get('content-type')?.startsWith('application/json');
       const data = response.status === 204 ? null : await (detailOnly ? response.json() : response.arrayBuffer());

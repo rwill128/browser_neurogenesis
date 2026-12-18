@@ -1,4 +1,4 @@
-import { geography } from './surveyMap.mjs';
+import { geography, refreshGeography } from './surveyMap.mjs';
 import { rangeMixView } from './rangeMixView.mjs';
 import { regionContours } from './censusMap.mjs';
 import { rangeCamera, nearestDot } from './rangeCamera.mjs';
@@ -135,7 +135,7 @@ export function rangePanel(follow, track) {
       contours = regionContours(world);
       canvas.width = base.width;
       canvas.height = base.height;
-    }
+    } else refreshGeography(world, base);
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#0a1724';
     ctx.fillRect(0, 0, base.width, base.height);

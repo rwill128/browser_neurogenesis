@@ -92,7 +92,8 @@ parentPort.on('message', ({ id, result, status, buffers, frame }) => {
   if (res.destroyed) return release();
   // Keep allocation headroom local. Buffer.from with offset and length
   // borrows the used prefix until the socket releases the transferables.
-  const maps = result.omitWater ? 0 : result.omitLabels ? result.packet.counts.cells * 8 : buffers[0].byteLength;
+  const { cells } = result.packet.counts;
+  const maps = result.depthOnly ? cells : result.omitWater ? 0 : result.omitLabels ? cells * 8 : buffers[0].byteLength;
   const geometry = geometryBytes(result.packet.counts);
   const meta = Buffer.from(JSON.stringify(result));
   const header = Buffer.alloc(12);

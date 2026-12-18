@@ -2,6 +2,18 @@
 
 New browser and runner sessions open an **8× Archipelago**. For a quicker run, choose **4×** in the habitat menu. The seed and water dimensions fix the initial terrain. For a 40× world, use the [linked viewer](HEADLESS.md#very-large-worlds). The camera opens wide. Scroll in, choose a body, and press **0** to return to the whole sea. To return to the earlier build, use [stable checkpoint 214](https://github.com/rwill128/browser_neurogenesis/tree/stable-2026-12-18-observatory-214).
 
+## Passages that open and close
+
+In a new Archipelago from rules 80 onward, go to **Ecosystem → Regions → Seabed change**. Each button visits a place whose depth differs most from the start. The white mark is the original depth, the colored dot is the current depth and the shallow end is on the right. The locations can change as different ridges rise and subside. **Depth** shows the floor. **Light** and **Nutrients** show the actual conditions organisms encounter.
+
+![The western passage opens and closes before the eastern one opens on the same 4× map](images/changing-passages.png)
+
+At 4×, seed 1321, banks 1 and 3 have a continuous supply route at every sampled tick from 36,000 through 84,000. It is absent at 96,000. The eastern route between 2 and 4 opens later, by 240,000. In this figure the numbers mark fixed points inside the initial large banks. A gold path requires nutrients of at least 0.58 and light times nutrients of at least 0.067 at each step, with four-neighbor connectivity. The charts show the strongest bottleneck obtainable at that nutrient floor. Samples are 12,000 ticks apart. These are undepleted supply fields. They show a potential route, without measuring traffic or guaranteeing that a particular organism can survive it.
+
+Each ridge has its own sequence of heights and a time between successive targets of 40,000–96,000 ticks. The slope eases into and out of each change. Every 240 ticks the engine updates the affected tiles. A bank surface remains in place under a receding ridge. The new depth changes sunlight, nutrient recovery and ambient plankton production. Consumed nutrients and player shade persist and recover gradually. Water viscosity, current sources, region boundaries and survey names stay fixed. Bodies, pollen and seeds still encounter the full physical simulation everywhere.
+
+This is a model of gradual changes in relief. It has no sediment transport or tectonic solver. The geography seed and tick determine the terrain independently of the organisms. A save retains the starting supply maps and actual local conditions. On load the engine reconstructs the current relief and recovery targets. Earlier worlds and other habitats retain fixed terrain.
+
 ## A smaller world with separate colonies
 
 Rules 78 place more, smaller banks in the same area. Each bank’s long radius is limited to 52% of the distance to its closest neighbour before warping. Submerged ridges are narrower and lower. Currents, plankton, light and nutrient availability act across the whole world. No bank boundary stops a swimmer or determines whether a child can be born.

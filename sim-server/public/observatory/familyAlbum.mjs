@@ -1,3 +1,4 @@
+import { TERRAIN_RULES } from './terrainEpoch.mjs';
 import { ancestorLine } from './ancestorLine.mjs';
 import { ancestorMap, portrait } from './ancestorMap.mjs';
 import { nodeNames, tissueColor } from './tissues.mjs';
@@ -111,6 +112,8 @@ export function familyAlbum({ player, current, pause, visit, refresh }) {
     el('lineNote').textContent = missing
       ? '#' + line.missing + ' is absent from these samples. This path ends here.'
       : 'Dots show recorded positions. The list shows each body at its first sighting. Movement between samples is unknown.';
+    if (current().rules >= TERRAIN_RULES && current().habitat === 'archipelago')
+      el('lineNote').textContent += ' The seabed shows the open frame at tick ' + current().tick.toLocaleString() + '.';
     paint();
   }
   function populate(focus) {

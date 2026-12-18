@@ -1,3 +1,4 @@
+import { reliefLocation } from './seabedPanel.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { DYE_LAYER } from './dyeField.mjs';
 import { dyeKey } from './dyeKey.mjs';
@@ -339,6 +340,16 @@ export function mountViewer(source) {
       if (following && narrow.matches) togglePanel(false);
       dirty = true;
     }
+    if (b.dataset.relief != null) {
+      const spot = reliefLocation(world, Number(b.dataset.relief));
+      if (!spot) return;
+      pair.stop();
+      following = false;
+      camera.visit(spot.x, spot.y, true);
+      showLayer(6);
+      if (narrow.matches) togglePanel(false);
+      return;
+    }
     if (b.dataset.region != null) {
       const r = world.regions.areas[Number(b.dataset.region)];
       following = false;
@@ -590,7 +601,7 @@ export function mountViewer(source) {
     const descent = i === ROUTES_LAYER;
     if (descent && !routes.trace) return;
     const heat = i === ABUNDANCE_LAYER;
-    // Abundance, Ancestry and Depth need only the fixed geography.
+    // These layers can reuse the latest relief between terrain updates.
     if (token && !session?.layerReady(heat || ancestry || i === 6, () => showLayer(i, fromPanel))) {
       // Keep rendering and sampling the previous layer until the new maps arrive.
       showLayers(false);
@@ -694,7 +705,7 @@ export function mountViewer(source) {
   });
   const descriptions = {
     basin: 'Dense starting population. Broad sunlit water and gentle currents can support one large, crowded community.',
-    archipelago: 'Small sunlit banks separated by deep water. Narrow ridges can connect colonies. Compare Light and Nutrients to look for crossings.',
+    archipelago: 'Sunlit banks separated by deep water. Ridges rise and sink over many generations, opening and closing passages.',
     twilight: 'Dim water favors organisms that can forage for food.',
     rapids: 'Strong currents carry organisms away from their feeding grounds.',
   };

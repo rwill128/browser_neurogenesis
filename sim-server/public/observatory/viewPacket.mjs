@@ -5,6 +5,7 @@ import { crossedRegion, JOURNEY_RULES } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask, TRACTS } from './alleleSource.mjs';
 import { snapshotBites } from './biteHistory.mjs';
+import { terrainEpoch } from './terrainEpoch.mjs';
 import { nodeNames } from './tissues.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
 import { hasJoinedBuilds } from './buildConnections.mjs';
@@ -37,13 +38,14 @@ export function geometryCapacity(bytes) {
   return Math.ceil((bytes * 1.2) / 4096) * 4096;
 }
 
-function storage(counts, reusable, exact, omitWater) {
-  const { cells } = counts;
+function storage(counts, reusable, exact, mapBytes) {
   const bytes = geometryBytes(counts);
   const old = reusable?.[1];
-  // A linked viewer can keep its immutable geography for a map-only
-  // layer. Keep any spare map allocation for its next normal frame.
-  const maps = reusable?.[0]?.byteLength === cells * 10 ? reusable[0] : new ArrayBuffer(omitWater ? 0 : cells * 10);
+  // A linked viewer reuses its full map buffer between terrain updates.
+  // Retain the spare, but only send its populated prefix over HTTP.
+  const spare = reusable?.[0];
+  const maps = spare?.byteLength === counts.cells * 10 || spare?.byteLength === mapBytes
+    ? spare : new ArrayBuffer(mapBytes);
   const geometry = old?.byteLength >= bytes ? old : new ArrayBuffer(exact ? bytes : geometryCapacity(bytes));
   return [maps, geometry];
 }
@@ -182,9 +184,14 @@ export function validateReviewGeometry({buffers, counts, areas, mixes, meta}) {
        !validCellFlags(points[i+3], nodeNames.length, meta?.rules)) throw new Error('Invalid cell in recording.');
 }
 
-// Depth is fixed by createRegions for one basin. A new basin (or a
-// restored basin) gets its own depth array. Keep only its display bytes.
-// Caching the alpha plane with zero RGB makes clearing recycled dye cheap.
+// A linked terrain update uses the same clamped bytes as chemistry alpha.
+function writeDepth(depth, bytes, stride) {
+  for (let i = 0, j = stride - 1; j < bytes.length; i++, j += stride)
+    bytes[j] = (depth?.[i] ?? 0.5) * 255;
+}
+
+// Cache the zero-RGB template for clearing recycled dye. Refresh its alpha
+// in place, including when a viewer skips more than one change of relief.
 const cachedDepth = new WeakMap();
 function writeFields(world, { field, chemistry, labels }) {
   const { lightField, nutrientField, depthField } = world.state;
@@ -195,13 +202,17 @@ function writeFields(world, { field, chemistry, labels }) {
   const source = depthField ?? world;
   let depth = cachedDepth.get(source);
   if (!depth) {
-    depth = new Uint8ClampedArray(4 * n);
-    for (let i = 0; i < n; i++) depth[i * 4 + 3] = (depthField?.[i] ?? 0.5) * 255;
+    depth = { bytes: new Uint8ClampedArray(4 * n) };
     cachedDepth.set(source, depth);
+  }
+  const epoch = terrainEpoch(world);
+  if (depth.epoch !== epoch) {
+    writeDepth(depthField, depth.bytes, 4);
+    depth.epoch = epoch;
   }
   // Keep dye and speed in separate passes. The second pass is branch-free,
   // and both preserve WebGL's original Uint8ClampedArray rounding.
-  chemistry.set(depth);
+  chemistry.set(depth.bytes);
   field.fill(0);
   for (let i = 0, j = 0; i < n; i++, j += 4) {
     const r = densityR[i],
@@ -443,7 +454,9 @@ function pairsFor(world) {
   return comparisons.get(report);
 }
 
-export function packView(world, selectedId = null, reusableBuffers, { exactGeometry = false, omitWater = false } = {}) {
+export function packView(world, selectedId = null, reusableBuffers, {
+  exactGeometry = false, omitWater = false, depthOnly = false,
+} = {}) {
   // A simulation without a viewer or recorder need not keep contact history.
   startExchanges(world);
   const { population, fluid, state } = world;
@@ -467,9 +480,11 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
     counts.points += b.massPoints.length;
     counts.springs += b.springs.length;
   }
-  const buffers = storage(counts, reusableBuffers, exactGeometry, omitWater);
+  const mapBytes = depthOnly ? counts.cells : omitWater ? 0 : counts.cells * 10;
+  const buffers = storage(counts, reusableBuffers, exactGeometry, mapBytes);
   const arrays = geometry(buffers, counts);
-  if (!omitWater) writeFields(world, planes(buffers, counts.cells));
+  if (depthOnly) writeDepth(state.depthField, new Uint8ClampedArray(buffers[0], 0, counts.cells), 1);
+  else if (!omitWater) writeFields(world, planes(buffers, counts.cells));
   const { mixes, motorStep } = writeBodies(population, arrays, world.ancestralRegions, world.regions);
   writeObjects(world, arrays);
 
@@ -480,6 +495,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
     counts,
     mixes,
     bites: snapshotBites(world),
+    ...(world.terrain ? { relief: world.terrain.relief } : {}),
     detail: inspectView(world, selectedId),
     meta: {
       motorVectors: true,
@@ -774,6 +790,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.ancestryTick = packet.meta.ancestryTick ?? null;
   view.rangePairs = packet.meta.rangePairs ?? null;
   view.bites = packet.bites ?? null;
+  view.relief = packet.relief ?? null;
   view.hasStrokes = view.rules >= STROKE_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, STROKE_RULES);
   view.hasBuildLinks = view.rules >= 67 && packet.counts.activities >= activityBytes(packet.counts.bodies, 67);
   view.hasDormantData = view.rules >= 58 && packet.counts.activities >= activityBytes(packet.counts.bodies, 58);

@@ -1,3 +1,4 @@
+import { showRelief } from './seabedPanel.mjs';
 import { impactLabel } from './impactView.mjs';
 import { exchangePanel } from './exchangePanel.mjs';
 import { feedingRows } from './feedingWatch.mjs';
@@ -118,6 +119,7 @@ export function overview(w, view, advance = false) {
         `<button class="specimen" data-region="${a.id}">${dot(a === here ? '#66ebcb' : '#7494b1')}<div class="barbox">${a.name} · ${a.population.toLocaleString()}<small>${quantity(a.births, 'birth')} · ${quantity(a.arrivals.bodies, 'arrival')} · ${quantity(a.arrivals.seeds, 'incoming seed')}</small></div>${icon('right')}</button>`,
     )
     .join('');
+  showRelief(el('seabed'), w);
   const sample = el('specimen');
   const region = el('nearby').checked ? here.id : null;
   const key = el('findTrait').value;

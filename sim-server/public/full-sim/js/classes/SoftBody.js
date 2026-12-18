@@ -1,3 +1,4 @@
+import { compactGrowth, growthPairs, copyProfile } from './growthPairs.mjs';
 import { attempts, planGrowCopy, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
 import { temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
@@ -622,6 +623,7 @@ export class SoftBody {
 
         this.growthGenome = this._sanitizeGrowthGenome(this.growthGenome || this._createRandomGrowthGenome());
 
+        if (config.NUMERIC_POLICY_INPUTS) this.growthGenome = compactGrowth(this.growthGenome);
         this.primaryEyePoint = null; // New: For the creature's main eye
         if (this.massPoints.length > 0) {
             // Attempt to find an existing EYE node to designate as primary
@@ -1388,7 +1390,7 @@ export class SoftBody {
                     if (!Number.isInteger(nodeType)) return null;
                     return { nodeType, weight: Number(e?.weight) || 0 };
                 }),
-                anchorEdgeNodePairWeights: normalizePairWeights(profile.anchorEdgeNodePairWeights),
+                anchorEdgeNodePairWeights: normalizePairWeights(growthPairs(profile)),
                 distanceRangeWeights: normalizeWeights(profile.distanceRangeWeights, (e) => {
                     let min = Number(e?.min);
                     let max = Number(e?.max);
@@ -1721,7 +1723,7 @@ export class SoftBody {
         if (!patch) return profile;
 
         const out = {
-            ...profile,
+            ...copyProfile(profile),
             newNodeTypeWeights: Array.isArray(profile.newNodeTypeWeights) ? profile.newNodeTypeWeights.map((e) => ({ ...e })) : [],
             anchorNodeTypeWeights: Array.isArray(profile.anchorNodeTypeWeights) ? profile.anchorNodeTypeWeights.map((e) => ({ ...e })) : [],
             edgeTypeWeights: Array.isArray(profile.edgeTypeWeights) ? profile.edgeTypeWeights.map((e) => ({ ...e })) : [],
@@ -2871,7 +2873,7 @@ export class SoftBody {
         const movementChoices = localGrowth ? [MovementType.FLOATING, MovementType.NEUTRAL]
             : [MovementType.FIXED, MovementType.FLOATING, MovementType.NEUTRAL];
         const useTriangulatedGrowth = config.GROWTH_TRIANGULATED_PRIMITIVES_ENABLED !== false;
-        const edgePairWeightMap = this._buildGrowthEdgePairWeightMap(growthProfile.anchorEdgeNodePairWeights);
+        const edgePairWeightMap = this._buildGrowthEdgePairWeightMap(growthPairs(growthProfile));
 
         const bodyCenter = this.getAveragePosition();
         const centerX = Number(bodyCenter?.x) || 0;

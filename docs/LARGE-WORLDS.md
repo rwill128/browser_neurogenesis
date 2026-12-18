@@ -774,3 +774,25 @@ At conception each shared core unit has a 4% chance at the default settings to p
 The same increment goes to the genetic weight and the child's starting weight, leaving the received learning separate. A feedback proposal is rejected if the joint incoming strength of the core and local neural tissue would exceed the existing 0.98 bound. No neighboring weight is rescaled to fit a mutation. Growth and loading never reroll a change. Older worlds retain their own inheritance rules.
 
 By tick 1,200 the new 4× CPU world with seed 7319 had recorded 692 changes to expressed inputs, 15 to deferred inputs, 5 to core biases and 80 to recurrent connections. These counts include conceptions whose seeds may never sprout. They do not measure how often a signal was present, how a command changed or how long the change persisted.
+
+### Two decisions before the first learning update
+
+Two direct offspring in the 4× rules 56 run illustrate paths from an inherited change to a command. Starting from tick 1,200, capture the donor, embryo and child's pre-training history. Replay the original sensory inputs, starting activations and motor draws. Repeat with the single changed weight restored to its pre-mutation value, keeping the received learning on that link.
+
+* At tick 1,332, #1575 had offspring #1724. The recurrent input from unit 7 into unit 3 changed by −0.1, counting units from zero. By tick 1,342 the jet command differed in direction by 1.492° across the two replays. All 45 motor samples across the original ten decisions reproduced exactly.
+* Offspring #1719 of #1283 received a −0.1 change to an energy-change input. Its jet direction at tick 1,333 differed by 1.032°.
+
+Muting the relevant source each step eliminated the difference in each pair. Neither offspring had trained, and the jet output weights had no independent genetic change. These cases were selected for a measurable effect. This is a test of the commands on recorded observations, with no estimate of fitness or typical impact.
+
+## Compact growth profiles
+
+A standard profile assigns its own weight to each of the 55 unordered cell-type pairs. Their order is fixed. The simulator keeps those 55 weights at full precision and shares the order. Reading or editing the list through the public property materializes a private mutable copy. Unusual lists, extra fields, shared objects and old archives keep their existing behavior. The checkpoint writer emits the same records and reference numbers directly for compact profiles.
+
+Four fresh Node processes replayed the same 8× rules 56 CPU archive in original, compact, compact, original order. Seed 7319 had 3,976 residents, 37,675 points and 15,779 profiles at tick 1,200. Each process took five explicit collections before each retained-memory reading. Values below are means of two runs per build. Array buffers are counted separately from V8 heap.
+
+| Time | Original heap | Compact heap | Array buffers, both builds |
+| --- | ---: | ---: | ---: |
+| Loaded at tick 1,200 | 425.8 MiB | 366.5 MiB | 372.5 MiB |
+| Saved again at tick 1,255 | 447.3 MiB | 388.2 MiB | 364.0 MiB |
+
+All four full uncompressed checkpoint hashes matched at each endpoint. All 15,750 profiles remained compact at the second save. The reduction was about 59 MiB in this world. Mean wall time across ticks 11–55 ranged from 172.0 to 184.2 ms in the original build and 170.4 to 184.0 ms in the compact build. The measurements do not establish a throughput improvement or the reduction in peak memory on a larger world.

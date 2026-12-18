@@ -1,3 +1,4 @@
+import { compactGrowth, writePackedPairs } from '../full-sim/js/classes/growthPairs.mjs';
 import { validBrace } from '../full-sim/js/engine/braces.mjs';
 import { validBends } from '../full-sim/js/engine/bending.mjs';
 import { restoreTemporal } from '../full-sim/js/classes/temporal.mjs';
@@ -102,7 +103,7 @@ function encode(root, kind, scratch = independent, observations, dormant) {
     view = new DataView(bytes.buffer),
     cursor = 0;
   scratch.spare = undefined;
-  let schemaCount = 0;
+  let schemaCount = 0, nextRef = 0;
   const refs = new Map(),
     schemas = new Map(),
     pairs = new Map();
@@ -165,6 +166,23 @@ function encode(root, kind, scratch = independent, observations, dormant) {
       bytes[cursor++] = code;
     }
   }
+  // The canonical list and every row are unique by construction. Their
+  // reference numbers still occupy their original slots. Let the general
+  // writer register or reuse the first row's exact schema for this graph.
+  function writePairList(order, values, depth) {
+    byte(LIST);
+    uint(order.length);
+    nextRef++;
+    const id = write({ ...order[0], weight: values[0] }, depth + 1);
+    nextRef += order.length - 1;
+    for (let i = 1; i < order.length; i++) {
+      byte(RECORD);
+      uint(id);
+      byte(INTEGER + order[i].nodeTypeA);
+      byte(INTEGER + order[i].nodeTypeB);
+      write(values[i], depth + 2);
+    }
+  }
   function write(v, depth) {
     check(depth <= MAX_DEPTH);
     if (v === null) return byte(NIL);
@@ -185,7 +203,7 @@ function encode(root, kind, scratch = independent, observations, dormant) {
       byte(REF);
       return uint(ref);
     }
-    refs.set(v, refs.size);
+    refs.set(v, nextRef++);
     // The archive can include the last display readings without mutating
     // the live observation or changing how its graph references resolve.
     if (observations && v === root.observation) v = observations;
@@ -280,7 +298,8 @@ function encode(root, kind, scratch = independent, observations, dormant) {
         }
         if (cursor - start <= 65536) remember(slot, fields, bytes.slice(start, cursor));
       }
-      schemas.set(slot, { fields, id: schemaCount++, next: first });
+      schema = { fields, id: schemaCount++, next: first };
+      schemas.set(slot, schema);
     } else {
       byte(RECORD);
       uint(schema.id);
@@ -292,8 +311,13 @@ function encode(root, kind, scratch = independent, observations, dormant) {
         else write(v[field], depth + 1);
       }
     } else {
-      for (let i = 0; i < fields.length; i++) write(v[fields[i]], depth + 1);
+      for (let i = 0; i < fields.length; i++) {
+        const k = fields[i];
+        if (k === 'anchorEdgeNodePairWeights' && writePackedPairs(v, writePairList, depth + 1)) continue;
+        write(v[k], depth + 1);
+      }
     }
+    return schema.id;
   }
   byte(VERSION);
   byte(kind);
@@ -378,6 +402,7 @@ function decode(bytes, state, kind) {
     return true;
   }
   const packWeights = kind === BODY && packedPolicyEnabled();
+  const shared = new Set();
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
@@ -396,7 +421,9 @@ function decode(bytes, state, kind) {
     if (tag === REF) {
       const id = uint();
       check(id < refs.length);
-      return refs[id];
+      const v = refs[id];
+      if (packWeights) shared.add(v);
+      return v;
     }
     if (tag === VECTOR) {
       const v = new Vec2(number(), number());
@@ -505,6 +532,7 @@ function decode(bytes, state, kind) {
   check(byte() === VERSION && byte() === kind);
   const root = read(0);
   check(cursor === bytes.length);
+  if (packWeights && root?.growthGenome) root.growthGenome = compactGrowth(root.growthGenome, shared);
   return root;
 }
 

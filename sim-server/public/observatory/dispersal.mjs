@@ -1,3 +1,4 @@
+import { copyProfile } from '../full-sim/js/classes/growthPairs.mjs';
 import { donorState } from './donor-state.mjs';
 import { donorForCross, restDonor } from './dormant-donor.mjs';
 import { pollenDraws, tractDraws } from './pollenDraws.mjs';
@@ -35,7 +36,7 @@ function captureGamete(body, rules) {
   // marker without copying thousands of scalar profile fields twice.
   const genome = body.exportBlueprint();
   if (genome.growthGenome?.__growthGenomeSanitized)
-    genome.growthGenome = { ...genome.growthGenome };
+    genome.growthGenome = copyProfile(genome.growthGenome);
   genome.shapeType = body.shapeType;
   const record = {
     id: body.id,

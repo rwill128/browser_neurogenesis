@@ -5,8 +5,7 @@ import { checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { validPendingTemporal } from '../full-sim/js/classes/deferredPolicy.mjs';
 import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { captureRngSnapshot, applyRngSnapshot } from '../full-sim/js/engine/rngState.mjs';
-import config from '../full-sim/js/config.js';
-import { runtimeState, syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
+import { suspendBindings, releaseBindings, restoreLedger } from './basinBindings.mjs';
 import { createBasin, dimensions, habitats, validateRules, populationLimit, dispersalLimit, MOTES_PER_AREA } from './world.mjs';
 import { descentFrameCount } from './descent.mjs';
 import { ancestralRegionFrameCount, restoreAncestralRegions } from './ancestralRegions.mjs';
@@ -290,8 +289,8 @@ function readerFor(stream) {
   };
 }
 
-/** Decode into a distinct world. On a bad file restore the live engine's shared
- * config and references, allowing the caller to continue the original run. */
+/** Decode into a distinct world. A failed read restores the live basin it
+ * displaced unless a newer operation has already taken over the engine. */
 export async function loadStream(stream, onProgress, options) {
   return loadFrames(stream.pipeThrough(new DecompressionStream('gzip')), onProgress, options);
 }
@@ -299,10 +298,17 @@ export async function loadStream(stream, onProgress, options) {
 // The Node runner inflates with the same strict gzip decoder ahead of
 // parsing. Keep all frame, specimen and world checks in this one reader.
 export async function loadFrames(stream, onProgress = () => {}, { maxScale = Infinity, gpu = true, captureReview } = {}) {
-  const savedConfig = { ...config },
-    savedState = { ...runtimeState },
-    input = readerFor(stream);
-  let w;
+  const input = readerFor(stream);
+  let w, incoming, rollback;
+  function discard() {
+    rollback?.();
+    if (w) w.dispose();
+    else if (incoming) {
+      // Construction can reject after allocating a device and changing config.
+      releaseBindings(incoming);
+      incoming.dispose();
+    }
+  }
   try {
     if (captureReview !== undefined) check(typeof captureReview === 'function');
     const h = await input.record(32 * 1024 * 1024);
@@ -346,6 +352,10 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       habitat: h.habitat,
       gpu: h.backend === 'WebGPU' && gpu,
       resume: h,
+      beforeBind(fluid) {
+        incoming = fluid;
+        rollback = suspendBindings(fluid);
+      },
     });
     if (w.fluid.backend !== h.backend) throw new Error('Reopening this world requires a WebGPU device.');
     const { state, fluid, checkpoint, dispersal } = w;
@@ -359,9 +369,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       Object.assign(w.admissions, select(a, ['delayedTicks', 'parentTicks', 'seedTicks']));
     }
     Object.assign(state, select(h.state, fields));
-    // A parallel restore can have bound another basin while this one
-    // awaited creation. Never install this ledger on its population.
-    if (runtimeState.fluidField === fluid) syncRuntimeState({ mutationStats: state.mutationStats });
+    restoreLedger(fluid, state.mutationStats);
     for (const k of ['light', 'current', 'food', 'mutation']) {
       check(Number.isFinite(h.controls[k]) && h.controls[k] >= 0 && h.controls[k] <= 200);
       w.controls[k] = h.controls[k];
@@ -539,16 +547,12 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       // after the capture, and failure still takes the cleanup path below.
       w.step = w.checkpoint = undefined;
       const result = await captureReview(w);
-      w.dispose();
-      Object.assign(config, savedConfig);
-      syncRuntimeState(savedState);
+      discard();
       return result;
     }
     return w;
   } catch (error) {
-    w?.dispose();
-    Object.assign(config, savedConfig);
-    syncRuntimeState(savedState);
+    discard();
     await input.cancel().catch(() => {});
     throw error;
   }

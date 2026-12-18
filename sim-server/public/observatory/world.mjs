@@ -22,6 +22,7 @@ import { stepWorld } from '../full-sim/js/engine/stepWorld.mjs';
 import { recycle } from './recycling.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { createFlow } from './flow.mjs';
+import { releaseBindings } from './basinBindings.mjs';
 import { createDescent } from './descent.mjs';
 import { pinAncestralRegions } from './ancestralRegions.mjs';
 import { drawNutrients, nutrientFootprint } from './nutrients.mjs';
@@ -202,6 +203,7 @@ export async function createBasin({
   gpu = true,
   scale = 1,
   resume = null,
+  beforeBind,
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
 } = {}) {
   validateRules(rules);
@@ -249,6 +251,7 @@ export async function createBasin({
   // solver its own dimensions and constants before waiting for a device.
   const fluid = await createFlow({ ...config, ...settings }, { gpu });
   const state = createWorldState({ fluidField: fluid });
+  beforeBind?.(fluid);
 
   // Legacy body methods read the active profile and runtime bindings. Only
   // touch these between synchronous operations, never across an await.
@@ -364,6 +367,7 @@ export async function createBasin({
     step,
     brush,
     dispose() {
+      releaseBindings(fluid);
       fluid.dispose();
       // A subsequent restore snapshots these legacy bindings for rollback.
       // Release only the references this basin still owns.

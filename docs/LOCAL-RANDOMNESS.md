@@ -81,3 +81,9 @@ These are within-world interventions. Each row has its own history. In the secon
 Run `node --test node-harness/tests/organismDraws.test.mjs node-harness/tests/fertilizationLocality.test.mjs`. The first test file also checks that turning off external food during 450 ticks leaves the world random cursor and Gaussian spare untouched through deaths, direct births, pollination and germination.
 
 This isolates draws for existing identities. A changed birth sequence can assign different IDs to future organisms. The physics also remain connected through water, light, food, physical encounters and migrating organisms. No region has a population target or an imposed boundary.
+
+### Overlapping loads
+
+A reader now saves the active bindings just before it installs its own solver, after header validation and any wait for a GPU adapter. A rejected archive or temporary recording capture restores only the state it displaced, and only while it still owns those bindings. Disposing a suspended basin drops its population, water and mutation counters from outstanding readers. A chain of rejected reads can unwind past other discarded readers to the previous live basin.
+
+Run `node --test node-harness/tests/basinRollback.test.mjs` for malformed headers, overlapping failures, recording cancellation and disposal. These comparisons cover Observatory basins using their normal controls. The separate legacy RealWorld harness changes other global configuration fields. Run that harness in a separate process from an Observatory experiment.

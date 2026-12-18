@@ -149,13 +149,14 @@ export class MassPoint {
             return;
         }
 
-        const acceleration = this.force.mul(this.invMass);
+        const ax = this.force.x * this.invMass;
+        const ay = this.force.y * this.invMass;
 
         const tempX = this.pos.x;
         const tempY = this.pos.y;
 
-        this.pos.x = 2 * this.pos.x - this.prevPos.x + acceleration.x * dt * dt;
-        this.pos.y = 2 * this.pos.y - this.prevPos.y + acceleration.y * dt * dt;
+        this.pos.x = 2 * this.pos.x - this.prevPos.x + ax * dt * dt;
+        this.pos.y = 2 * this.pos.y - this.prevPos.y + ay * dt * dt;
 
         this.prevPos.x = tempX;
         this.prevPos.y = tempY;

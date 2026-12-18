@@ -57,7 +57,7 @@ function makeContactMask(width, height, query) {
   const cols = Math.ceil(width / stride),
     rows = Math.ceil(height / stride);
   const cells = new Uint8Array(cols * rows);
-  const empty = [];
+
   function rebuild(rocks) {
     cells.fill(0);
     for (const r of rocks) {
@@ -69,20 +69,15 @@ function makeContactMask(width, height, query) {
       for (let j = top; j < bottom; j++) cells.fill(1, j * cols + left, j * cols + right);
     }
   }
-  function nearby(x0, y0, x, y, radius, held) {
-    if (
-      !held &&
-      Math.max(Math.abs(x - x0), Math.abs(y - y0)) + radius < pad &&
-      x >= 0 &&
-      y >= 0 &&
-      x < width &&
-      y < height &&
-      cells[Math.floor(y / stride) * cols + Math.floor(x / stride)] === 0
-    )
-      return empty;
-    return query(x0, y0, x, y, radius);
-  }
-  return { rebuild, nearby };
+  return { rebuild, query, cols, width, height, cells, stride, pad };
+}
+
+// Reject open water before calling the full query or building its iterator.
+function openWater(mask, x0, y0, x, y, radius) {
+  const { width, height, cols, cells, stride, pad } = mask;
+  return Math.max(Math.abs(x - x0), Math.abs(y - y0)) + radius < pad &&
+    x >= 0 && y >= 0 && x < width && y < height &&
+    cells[Math.floor(y / stride) * cols + Math.floor(x / stride)] === 0;
 }
 
 // Sweep in the rock's moving frame. Project onto the first impact plane
@@ -150,29 +145,30 @@ function prepare(p) {
   p.reefContact = null;
 }
 
-function resolveBody(body, nearby, dt) {
+function resolveBody(body, mask, dt) {
   const points = body.massPoints;
-  let mass = 0,
-    vx = 0,
-    vy = 0;
-  for (const p of points) {
-    mass += p.mass;
-    vx += p.mass * (p.pos.x - p.prevPos.x);
-    vy += p.mass * (p.pos.y - p.prevPos.y);
-  }
+  let mass = 0, vx = 0, vy = 0;
+  for (const p of points) mass += p.mass;
   body.reefContacts = body.reefGrips = 0;
   if (mass <= 0) return;
-  // Exchange translational momentum. Using a single vibrating tip's velocity
-  // for the whole mesh could turn internal spring motion into kinetic energy.
-  vx /= mass * dt;
-  vy /= mass * dt;
   for (const p of points) {
     const prior = p.reefContact;
     prepare(p);
-    for (const r of nearby(p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius, prior?.gripped)) {
+    if (!prior?.gripped && openWater(mask, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) continue;
+    for (const r of mask.query(p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) {
       const hold = prior?.gripped && prior.id === r.id && p.canBeGrabber && p.isGrabbing;
       const hit = hold ? prior : collision(r, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius);
       if (!hit) continue;
+      // No point has moved until this first impact. Exchange the
+      // translational momentum of the whole mesh, only when needed.
+      if (!body.reefContacts) {
+        for (const q of points) {
+          vx += q.mass * (q.pos.x - q.prevPos.x);
+          vy += q.mass * (q.pos.y - q.prevPos.y);
+        }
+        vx /= mass * dt;
+        vy /= mass * dt;
+      }
       const { nx, ny } = hit;
       const gripped = Boolean(p.canBeGrabber && p.isGrabbing);
       const { dx, dy } = exchange(r, mass, vx, vy, nx, ny, gripped);
@@ -244,13 +240,14 @@ function boundReefContact(p, width, height, query) {
   }
 }
 
-function resolveFood(p, nearby, dt) {
+function resolveFood(p, mask, dt) {
   if (p.isEaten || p.life <= 0) return;
   // Particle.update integrates pos += vel * 100 * dt.
   const radius = p.radius ?? p.size;
   const x0 = p.pos.x - p.vel.x * 100 * dt,
     y0 = p.pos.y - p.vel.y * 100 * dt;
-  for (const r of nearby(x0, y0, p.pos.x, p.pos.y, radius)) {
+  if (openWater(mask, x0, y0, p.pos.x, p.pos.y, radius)) return;
+  for (const r of mask.query(x0, y0, p.pos.x, p.pos.y, radius)) {
     const x = p.pos.x,
       y = p.pos.y;
     const vx = p.vel.x * 100,
@@ -387,14 +384,14 @@ export function createReefs({ state, config, rng, snapshot }) {
     light?.rebuild();
     const walls = config.EVOLUTION_RULES >= 20 && !config.IS_WORLD_WRAPPING && !config.KILL_ON_OUT_OF_BOUNDS;
     for (const b of state.softBodyPopulation) {
-      resolveBody(b, mask.nearby, dt);
+      resolveBody(b, mask, dt);
       // Reef projection happens after integration. A mesh next to a wall
       // can have a point pressed outward even if its contact was elsewhere.
       if (walls && b.reefContacts) {
         for (const p of b.massPoints) if (!p.isFixed) boundReefContact(p, width, height, index.query);
       }
     }
-    for (const p of state.particles) resolveFood(p, mask.nearby, dt);
+    for (const p of state.particles) resolveFood(p, mask, dt);
   }
   return { rocks, step, visible, light };
 }

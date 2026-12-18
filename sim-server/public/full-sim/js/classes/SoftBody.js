@@ -819,7 +819,8 @@ export class SoftBody {
         const emitterInhibitionScale = Math.max(0.1, 1 - inhibNorm * inhibStrength);
 
         return {
-            ...sample,
+            r: sample.r, g: sample.g, b: sample.b,
+            intensity: sample.intensity, hue: sample.hue, saturation: sample.saturation,
             match,
             preferredMatch,
             response,
@@ -4015,6 +4016,17 @@ export class SoftBody {
         const scaleX = hasFluidField ? fluidFieldRef.scaleX : 0;
         const scaleY = hasFluidField ? fluidFieldRef.scaleY : 0;
 
+        const upkeepFraction = Math.max(0, Math.min(1, Number(config.ACTUATION_UPKEEP_COST_FRACTION) || 0));
+        const activationMultiplier = Math.max(0, Number(config.ACTUATION_ACTIVATION_COST_MULTIPLIER) || 0);
+
+        const splitActuationCost = (baseCost, evaluated) => {
+            const upkeepCost = baseCost * upkeepFraction;
+            const activationCost = evaluated ? (baseCost * activationMultiplier) : 0;
+            this.energyCostFromActuationUpkeep += upkeepCost * dt;
+            this.energyCostFromActuationEvents += activationCost * dt;
+            return upkeepCost + activationCost;
+        };
+
         for (const point of this.massPoints) {
             let costMultiplier = 1.0;
             let mapIdx = -1;
@@ -4048,45 +4060,34 @@ export class SoftBody {
             const exertion = (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point);
             const exertionSq = exertion * exertion; // Calculate once if used multiple times
             const wasActuationEvaluated = point.__actuationEvaluatedThisTick === true;
-            const upkeepFraction = Math.max(0, Math.min(1, Number(config.ACTUATION_UPKEEP_COST_FRACTION) || 0));
-            const activationMultiplier = Math.max(0, Number(config.ACTUATION_ACTIVATION_COST_MULTIPLIER) || 0);
-
-            const splitActuationCost = (baseCost) => {
-                const upkeepCost = baseCost * upkeepFraction;
-                const activationCost = wasActuationEvaluated ? (baseCost * activationMultiplier) : 0;
-                this.energyCostFromActuationUpkeep += upkeepCost * dt;
-                this.energyCostFromActuationEvents += activationCost * dt;
-                return upkeepCost + activationCost;
-            };
-
             // NodeType specific costs
             switch (point.nodeType) {
                 case NodeType.EMITTER: {
-                    const emitterCostThisFrame = splitActuationCost(config.EMITTER_NODE_ENERGY_COST * exertionSq * costMultiplier);
+                    const emitterCostThisFrame = splitActuationCost(config.EMITTER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
                     currentFrameEnergyCost += emitterCostThisFrame;
                     this.energyCostFromEmitterNodes += emitterCostThisFrame * dt;
                     break;
                 }
                 case NodeType.SWIMMER: {
-                    const swimmerCostThisFrame = splitActuationCost(config.SWIMMER_NODE_ENERGY_COST * exertionSq * costMultiplier);
+                    const swimmerCostThisFrame = splitActuationCost(config.SWIMMER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
                     currentFrameEnergyCost += swimmerCostThisFrame;
                     this.energyCostFromSwimmerNodes += swimmerCostThisFrame * dt;
                     break;
                 }
                 case NodeType.JET: {
-                    const jetCostThisFrame = splitActuationCost(config.JET_NODE_ENERGY_COST * exertionSq * costMultiplier);
+                    const jetCostThisFrame = splitActuationCost(config.JET_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
                     currentFrameEnergyCost += jetCostThisFrame;
                     this.energyCostFromJetNodes += jetCostThisFrame * dt;
                     break;
                 }
                 case NodeType.EATER: {
-                    const eaterCostThisFrame = splitActuationCost(config.EATER_NODE_ENERGY_COST * exertionSq * costMultiplier);
+                    const eaterCostThisFrame = splitActuationCost(config.EATER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
                     currentFrameEnergyCost += eaterCostThisFrame;
                     this.energyCostFromEaterNodes += eaterCostThisFrame * dt;
                     break;
                 }
                 case NodeType.PREDATOR: {
-                    const predatorCostThisFrame = splitActuationCost(config.PREDATOR_NODE_ENERGY_COST * exertionSq * costMultiplier);
+                    const predatorCostThisFrame = splitActuationCost(config.PREDATOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
                     currentFrameEnergyCost += predatorCostThisFrame;
                     this.energyCostFromPredatorNodes += predatorCostThisFrame * dt;
                     break;
@@ -4108,13 +4109,13 @@ export class SoftBody {
                     break;
                 }
                 case NodeType.ATTRACTOR: {
-                    const attractorCostThisFrame = splitActuationCost(config.ATTRACTOR_NODE_ENERGY_COST * exertionSq * costMultiplier);
+                    const attractorCostThisFrame = splitActuationCost(config.ATTRACTOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
                     currentFrameEnergyCost += attractorCostThisFrame;
                     this.energyCostFromAttractorNodes += attractorCostThisFrame * dt;
                     break;
                 }
                 case NodeType.REPULSOR: {
-                    const repulsorCostThisFrame = splitActuationCost(config.REPULSOR_NODE_ENERGY_COST * exertionSq * costMultiplier);
+                    const repulsorCostThisFrame = splitActuationCost(config.REPULSOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
                     currentFrameEnergyCost += repulsorCostThisFrame;
                     this.energyCostFromRepulsorNodes += repulsorCostThisFrame * dt;
                     break;
@@ -4141,7 +4142,7 @@ export class SoftBody {
 
             // Grabbing cost (independent of NodeType, depends on isGrabbing state)
             if (point.isGrabbing) {
-                const grabbingCostThisFrame = splitActuationCost(config.GRABBING_NODE_ENERGY_COST * costMultiplier);
+                const grabbingCostThisFrame = splitActuationCost(config.GRABBING_NODE_ENERGY_COST * costMultiplier, wasActuationEvaluated);
                 currentFrameEnergyCost += grabbingCostThisFrame;
                 this.energyCostFromGrabbingNodes += grabbingCostThisFrame * dt;
             }
@@ -4204,21 +4205,6 @@ export class SoftBody {
             const safeScaleX = Math.max(1e-6, Number(fluidFieldRef.scaleX) || 1);
             const safeScaleY = Math.max(1e-6, Number(fluidFieldRef.scaleY) || 1);
             const hasIX = typeof fluidFieldRef.IX === 'function';
-            const getFluidVelocityAt = (point, idx) => {
-                if (Number.isInteger(idx) && fluidFieldRef.Vx && fluidFieldRef.Vy && idx >= 0 && idx < fluidFieldRef.Vx.length) {
-                    const vx = Number(fluidFieldRef.Vx[idx]);
-                    const vy = Number(fluidFieldRef.Vy[idx]);
-                    return { vx: Number.isFinite(vx) ? vx : 0, vy: Number.isFinite(vy) ? vy : 0 };
-                }
-                if (typeof fluidFieldRef.getVelocityAtWorld === 'function') {
-                    const sampled = fluidFieldRef.getVelocityAtWorld(point.pos.x, point.pos.y);
-                    const vx = Number(sampled?.vx);
-                    const vy = Number(sampled?.vy);
-                    return { vx: Number.isFinite(vx) ? vx : 0, vy: Number.isFinite(vy) ? vy : 0 };
-                }
-                return { vx: 0, vy: 0 };
-            };
-
             // Scratch counts live on the points. Rebuild after every topology
             // change without allocating two Maps per body per simulation step.
             for (const point of this.massPoints) {
@@ -4300,7 +4286,17 @@ export class SoftBody {
                 if (!isFinite(fluidGridX) || !isFinite(fluidGridY)) continue;
 
                 const idx = hasIX ? fluidFieldRef.IX(fluidGridX, fluidGridY) : null;
-                const fluidVel = getFluidVelocityAt(point, idx);
+                let fluidVx = 0, fluidVy = 0;
+                if (Number.isInteger(idx) && fluidFieldRef.Vx && fluidFieldRef.Vy && idx >= 0 && idx < fluidFieldRef.Vx.length) {
+                    fluidVx = Number(fluidFieldRef.Vx[idx]);
+                    fluidVy = Number(fluidFieldRef.Vy[idx]);
+                } else if (typeof fluidFieldRef.getVelocityAtWorld === 'function') {
+                    const sampled = fluidFieldRef.getVelocityAtWorld(point.pos.x, point.pos.y);
+                    fluidVx = Number(sampled?.vx);
+                    fluidVy = Number(sampled?.vy);
+                }
+                if (!Number.isFinite(fluidVx)) fluidVx = 0;
+                if (!Number.isFinite(fluidVy)) fluidVy = 0;
 
                 const totalSprings = point.linkCount;
                 const rigidMix = totalSprings > 0 ? Math.min(1, point.rigidLinkCount / totalSprings) : 0;
@@ -4314,7 +4310,7 @@ export class SoftBody {
                 if (point.nodeType === NodeType.JET) {
                     const exertion = (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point);
                     if (exertion > 0.01) {
-                        const currentFluidSpeedSq = fluidVel.vx ** 2 + fluidVel.vy ** 2;
+                        const currentFluidSpeedSq = fluidVx ** 2 + fluidVy ** 2;
                         if (currentFluidSpeedSq < point.maxEffectiveJetVelocity ** 2) {
                             const finalMagnitude = point.jetData.currentMagnitude * jetDyeScale;
                             const angle = point.jetData.currentAngle;
@@ -4349,8 +4345,8 @@ export class SoftBody {
                 if (carryGate > 0) {
                     const rigidCarryGain = 1 + (rigidMix * rigidCarryBoost);
                     this._tempVec1.copyFrom(point.pos).subInPlace(point.prevPos).mulInPlace(1.0 - this.fluidEntrainment);
-                    this._tempVec2.x = fluidVel.vx * safeScaleX * dt;
-                    this._tempVec2.y = fluidVel.vy * safeScaleY * dt;
+                    this._tempVec2.x = fluidVx * safeScaleX * dt;
+                    this._tempVec2.y = fluidVy * safeScaleY * dt;
                     this._tempVec2
                         .mulInPlace(this.fluidCurrentStrength)
                         .mulInPlace(this.fluidEntrainment)
@@ -4372,8 +4368,8 @@ export class SoftBody {
 
                 const bodyVx = (point.pos.x - point.prevPos.x) / safeDt;
                 const bodyVy = (point.pos.y - point.prevPos.y) / safeDt;
-                const fluidWorldVx = fluidVel.vx * safeScaleX;
-                const fluidWorldVy = fluidVel.vy * safeScaleY;
+                const fluidWorldVx = fluidVx * safeScaleX;
+                const fluidWorldVy = fluidVy * safeScaleY;
                 let relVx = bodyVx - fluidWorldVx;
                 let relVy = bodyVy - fluidWorldVy;
                 if (!Number.isFinite(relVx) || !Number.isFinite(relVy)) {
@@ -4462,8 +4458,9 @@ export class SoftBody {
             const skipConnected = config.INTRA_BODY_REPULSION_SKIP_CONNECTED !== false;
 
             if (repulsionStrength > 0 && repulsionRadiusFactor > 0) {
-                const connectedPairs = new Set();
+                let connectedPairs;
                 if (skipConnected) {
+                    connectedPairs = new Set();
                     const pointToIndex = new Map();
                     for (let i = 0; i < this.massPoints.length; i++) {
                         pointToIndex.set(this.massPoints[i], i);

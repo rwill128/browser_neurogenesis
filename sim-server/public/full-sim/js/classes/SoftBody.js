@@ -46,6 +46,11 @@ import {
 const nodeKeys = [];
 for (const type of Object.values(NodeType)) nodeKeys[type] = `node_${type}`;
 
+// A cell can run two independent clocks. Keep both decisions in the
+// existing per-tick slot. In older rules the shared boolean is 0 or 1
+// under a bit test and either clock can trigger both charges.
+const NODE_EVALUATED = 1, GRIP_EVALUATED = 2;
+
 const DEFAULT_GROWTH_NODE_TYPES = [
     NodeType.PREDATOR,
     NodeType.EATER,
@@ -1053,7 +1058,11 @@ export class SoftBody {
         const remaining = clocks[key];
         const evaluated = !Number.isFinite(remaining) || remaining <= 0;
         clocks[key] = evaluated ? Math.max(0, effectiveInterval - 1) : remaining - 1;
-        if (evaluated) point.__actuationEvaluatedThisTick = true;
+        if (evaluated) {
+            if (config.EVOLUTION_RULES >= 59 && channel !== 'edge') {
+                point.__actuationEvaluatedThisTick |= channel === 'grabber' ? GRIP_EVALUATED : NODE_EVALUATED;
+            } else point.__actuationEvaluatedThisTick = true;
+        }
         this._recordActuationDecision(point, channel, evaluated, effectiveInterval);
         return evaluated;
     }
@@ -4232,7 +4241,7 @@ export class SoftBody {
 
             const exertion = (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point);
             const exertionSq = exertion * exertion; // Calculate once if used multiple times
-            const wasActuationEvaluated = point.__actuationEvaluatedThisTick === true;
+            const wasActuationEvaluated = (point.__actuationEvaluatedThisTick & NODE_EVALUATED) !== 0;
             // NodeType specific costs
             switch (point.nodeType) {
                 case NodeType.EMITTER: {
@@ -4322,7 +4331,9 @@ export class SoftBody {
 
             // Grabbing cost (independent of NodeType, depends on isGrabbing state)
             if (point.isGrabbing) {
-                const grabbingCostThisFrame = splitActuationCost(config.GRABBING_NODE_ENERGY_COST * costMultiplier, wasActuationEvaluated);
+                const gripEvaluated = config.EVOLUTION_RULES >= 59
+                    ? (point.__actuationEvaluatedThisTick & GRIP_EVALUATED) !== 0 : wasActuationEvaluated;
+                const grabbingCostThisFrame = splitActuationCost(config.GRABBING_NODE_ENERGY_COST * costMultiplier, gripEvaluated);
                 currentFrameEnergyCost += grabbingCostThisFrame;
                 this.energyCostFromGrabbingNodes += grabbingCostThisFrame * dt;
             }
@@ -5151,7 +5162,7 @@ export class SoftBody {
             const predationRadiusSq = predationRadius * predationRadius;
             // A viewer may compare a fresh bite against the same indexed
             // targets before this fang draws energy. No observer in batch runs.
-            const finishBite = p1.nodeType === NodeType.PREDATOR && p1.__actuationEvaluatedThisTick &&
+            const finishBite = p1.nodeType === NodeType.PREDATOR && (p1.__actuationEvaluatedThisTick & NODE_EVALUATED) &&
                 grid?.observeBite?.(this, p1, i_p1, predationRadius, p1Gx, p1Gy, cols, rows);
 
             // Walk the sorted subset in the same row and insertion order.

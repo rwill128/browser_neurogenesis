@@ -9,8 +9,8 @@ import config from '../../js/config.js';
 
 const dt = 1 / 60;
 
-test('separate activation and upkeep costs follow each point through a shared energy pass', async t => {
-  const w = await createBasin({ gpu: false, scale: 1, seed: 1321 });
+test('rules 58 preserve the shared activation flag and distinct upkeep charges', async t => {
+  const w = await createBasin({ gpu: false, scale: 1, seed: 1321, rules: 58 });
   t.after(() => w.dispose());
   const b = w.population.find(b => b.massPoints.length >= 3);
   b.muscles = null;
@@ -31,6 +31,47 @@ test('separate activation and upkeep costs follow each point through a shared en
   assert.equal(b.energyCostFromActuationUpkeep, upkeep);
   assert.equal(b.energyCostFromActuationEvents, events);
 });
+
+for (const rules of [58, 59]) {
+  test(`rules ${rules} charge a jet and grip through a full cycle of both clocks and a restore`, async t => {
+    const w = await createBasin({ gpu: false, scale: 1, seed: 1321, rules });
+    t.after(() => w.dispose());
+    const jetWithGrip = p => p.nodeType === NodeType.JET && p.canBeGrabber;
+    let b = w.population.find(body => body.massPoints.some(jetWithGrip));
+    b.muscles = null;
+    for (const p of b.massPoints) {
+      p.currentExertionLevel = 0;
+      p.isGrabbing = false;
+    }
+    Object.assign(b.massPoints.find(jetWithGrip), {
+      isGrabbing: true,
+      activationIntervalGene: 2, actuationCooldownByChannel: { node: 0, grabber: 0 },
+      currentExertionLevel: .5, senescenceScale: 1,
+    });
+    const jet = config.JET_NODE_ENERGY_COST * .25, grip = config.GRABBING_NODE_ENERGY_COST;
+    const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} vs ${b}`);
+    for (let i = 0; i <= 6; i++) {
+      if (i === 3) b = decodeBody(encodeBody(b), w.state);
+      const p = b.massPoints.find(jetWithGrip);
+      b._prepareActuationStateForTick();
+      const nodeDue = i % 2 === 0, gripDue = i % 3 === 0;
+      for (const ch of i % 2 ? ['node', 'grabber'] : ['grabber', 'node'])
+        assert.equal(b._shouldEvaluatePointActuation(p, ch), ch === 'node' ? nodeDue : gripDue);
+      const old = rules < 59 && (nodeDue || gripDue);
+      const event = config.ACTUATION_ACTIVATION_COST_MULTIPLIER;
+      const upkeep = config.ACTUATION_UPKEEP_COST_FRACTION;
+      const j = b.energyCostFromJetNodes, g = b.energyCostFromGrabbingNodes;
+      const paid = b.energyCostFromActuationEvents, held = b.energyCostFromActuationUpkeep;
+      b._updateEnergyBudget(dt, null);
+      const jetEvent = nodeDue || old ? jet * event : 0;
+      const gripEvent = gripDue || old ? grip * event : 0;
+      close(b.energyCostFromJetNodes - j, (jet * upkeep + jetEvent) * dt);
+      close(b.energyCostFromGrabbingNodes - g, (grip * upkeep + gripEvent) * dt);
+      close(b.energyCostFromActuationEvents - paid, (jetEvent + gripEvent) * dt);
+      close(b.energyCostFromActuationUpkeep - held, (jet + grip) * upkeep * dt);
+    }
+  });
+}
 
 test('direct velocity cells and world samplers agree with nonfinite and signed zero components', async t => {
   const w = await createBasin({ gpu: false, scale: 1, seed: 1321 });

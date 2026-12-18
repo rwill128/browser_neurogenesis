@@ -58,3 +58,15 @@ node --test node-harness/tests/{creditGradients,eligibility,remodelMemory,contro
 ```
 
 The numerical tests compare all 189 parameters of a small controller with finite differences of a locally preconditioned objective. Other checks cover two saturated scales, unpaid actions, overlapping windows, changing anatomy, dormant columns, resumed partial windows and an independent scalar calculation.
+
+## When two actions share a cell
+
+A grip and a jet can occupy the same cell, with separate clocks. In rules 58 and earlier either clock could trigger both activation charges. For example a jet could receive a new command while a closed grip continued to hold. The animal would pay to reactivate the grip as well. This changed the energy feedback available to its controller.
+
+Rules 59 charge the activation part of each cost only when that channel takes a new command. A working jet and closed grip still pay their usual upkeep while held. If both are due they both pay. The clocks, commands, physical effects and reward calculation are unchanged. The bite observer also checks for an actual fang decision. Earlier saves retain the shared charge.
+
+In a 4× CPU basin under rules 58, seed 7319, ticks 1,201–1,320, 370 of 1,127 animals encountered at least one extra charge. There were 6,630 extra grip charges and 6,002 extra charges to other organs. Together they accounted for 228.86 of 3,583.55 energy units spent on activation events (6.4%). The denominator excludes upkeep and other metabolic costs.
+
+For a separate check, we recorded each clock decision and computed the expected activation cost from the sampled channels, exertion, senescence and local nutrient multiplier. Across 426,294 body updates in new 4× CPU worlds through tick 180, seeds 7319, 1321 and 2015, each measured event debit agreed within 1e-9 energy units. This verifies the charges. Whether the change affects which combinations of organs persist requires longer observations.
+
+Run `node --test node-harness/tests/bodyTurnCosts.test.mjs` to exercise a jet acting every two ticks and a grip acting every three, including a save and restore between commands.

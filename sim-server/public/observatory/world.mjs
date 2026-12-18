@@ -285,7 +285,10 @@ export async function createBasin({
   const descent = createDescent({ rules });
   const reefs = createReefs({ state, config, rng, snapshot: resume?.rocks });
   fluid.reefs = reefs;
-  const dispersal = createDispersal({ state, config, rng, regions, maxMotes: dispersalLimit(area, rules) });
+  const dispersal = createDispersal({
+    state, config, rng, regions, maxMotes: dispersalLimit(area, rules),
+    pollenSeed: rules >= 48 ? seed : undefined,
+  });
   const admissions = rules >= 22 && rules < 26
     ? { limit: config.CREATURE_POPULATION_CEILING, delayedTicks: 0, parentTicks: 0, seedTicks: 0 }
     : undefined;

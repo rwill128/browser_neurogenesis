@@ -1,3 +1,4 @@
+import { pollenDraws } from './pollenDraws.mjs';
 import { compactRelease } from './drifting-policy.mjs';
 import { seedState } from './seed-state.mjs';
 import { restSeed } from './dormant-seed.mjs';
@@ -83,8 +84,9 @@ function cross(mother, father, rng) {
  * life and settling time use seconds. A settled seed waits at its landing site.
  */
 export function createDispersal({
-  state, config, rng, regions, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
+  state, config, rng, regions, pollenSeed, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
 }) {
+  const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const motes = [];
   const stats = { released: 0, pollinated: 0, germinated: 0, expiredPollen: 0, expiredSeeds: 0 };
   // Gametes share a germline snapshot. A neural imprint belongs to one
@@ -124,13 +126,13 @@ export function createDispersal({
     };
   }
 
-  function launch(kind, body, point, life) {
+  function launch(kind, body, point, life, draw = rng) {
     const center = body.getAveragePosition();
     const { x, y } = point.pos;
-    const angle = Math.atan2(y - center.y, x - center.x) + (rng() - 0.5) * Math.PI;
+    const angle = Math.atan2(y - center.y, x - center.x) + (draw() - 0.5) * Math.PI;
     // In still water the inherited dispersal radius sets the range of the
     // initial impulse. Both pollen and floating seeds then entrain in the flow.
-    const speed = ((0.7 + 0.6 * rng()) * body.offspringSpawnRadius) / 70;
+    const speed = ((0.7 + 0.6 * draw()) * body.offspringSpawnRadius) / 70;
     // Use the same field order as restored motes. Region, optional
     // learned policy and parent references follow the motion data.
     const mote = {};
@@ -159,21 +161,24 @@ export function createDispersal({
     const { allocation } = body.dispersalGenes;
     const maturity = body.ticksSinceBirth / body.effectiveReproductionCooldown;
     if (maturity < 0.3 || maturity > 0.85 || body.creatureEnergy < 0.52 * body.currentMaxEnergy) return;
-    if (rng() >= 1 - Math.exp(-dt * 1.8 * allocation)) return;
-    const point = body.massPoints[Math.floor(rng() * body.massPoints.length)];
+    // Keep both the release gate and all properties of a successful
+    // grain local to this organism, even if earlier donors are ineligible.
+    const draw = releaseAt ? releaseAt(body.id, state.simulationStep) : rng;
+    if (draw() >= 1 - Math.exp(-dt * 1.8 * allocation)) return;
+    const point = body.massPoints[Math.floor(draw() * body.massPoints.length)];
     const cost = body.currentMaxEnergy * (0.008 + 0.018 * allocation);
     body.creatureEnergy -= cost;
-    const grain = launch('pollen', body, point, 6 + 4 * allocation);
+    const grain = launch('pollen', body, point, 6 + 4 * allocation, draw);
     const donor = gamete(body);
     grain.energy = cost * 0.5;
-    grain.threshold = rng();
+    grain.threshold = draw();
     motes.push(grain);
     let policy;
     if (config.EVOLUTION_RULES >= 3 && config.TRANSMIT_LEARNING) {
       // An independent segregation draw keeps the recurrent controller
       // together. It does not depend on the scaffold or either parent's
       // behavior. A parent without a brain passes no neural information.
-      grain.passesPolicy = rng() < 0.5;
+      grain.passesPolicy = draw() < 0.5;
       if (grain.passesPolicy) {
         const captured = snapshotPolicy(body.brain?.brainNode?.neuronData);
         if (captured) policy = compactRelease(captured);

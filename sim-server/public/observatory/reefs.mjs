@@ -1,3 +1,4 @@
+import { relieve } from './reefRelief.mjs';
 import { SEED_RADIUS } from './seedTravel.mjs';
 import { reflectAtWalls } from '../full-sim/js/engine/arenaWalls.mjs';
 import { crossesDuringShift } from '../full-sim/js/engine/meshClearance.mjs';
@@ -329,7 +330,7 @@ function resolveBody(body, mask, dt, rules) {
   const points = body.massPoints;
   let mass = 0, vx = 0, vy = 0;
   for (const p of points) mass += p.mass;
-  let support;
+  let support, previous, dxTotal = 0, dyTotal = 0, budget = 0;
   body.reefContacts = body.reefGrips = 0;
   if (mass <= 0) return;
   for (const p of points) {
@@ -345,6 +346,10 @@ function resolveBody(body, mask, dt, rules) {
       // translational momentum of the whole mesh, only when needed.
       if (!body.reefContacts) {
         support = actual(r);
+        if (rules >= 89) {
+          previous = (mask.previous ??= new Map());
+          previous.clear();
+        }
         for (const q of points) {
           vx += q.mass * (q.pos.x - q.prevPos.x);
           vy += q.mass * (q.pos.y - q.prevPos.y);
@@ -364,6 +369,15 @@ function resolveBody(body, mask, dt, rules) {
       const turned = (rules >= 73 || (rules >= 71 && body.reefContacts)) && support === actual(r) &&
         !body.reefGrips && !gripped && hit.depth > 0 &&
         turnAtReef(body, mass, p, hit, dx * dt, dy * dt, mask, body.reefContacts ? null : support);
+      if (previous) {
+        if (turned) previous = null;
+        else {
+          if (prior) previous.set(p, prior);
+          dxTotal += sx;
+          dyTotal += sy;
+          budget += Math.hypot(sx, sy);
+        }
+      }
       if (!turned) {
         // Shift the mesh as a unit. Apply the impulse separately to Verlet
         // history so projection adds neither spring stretch nor launch speed.
@@ -389,6 +403,9 @@ function resolveBody(body, mask, dt, rules) {
       }
       break;
     }
+  }
+  if (previous && body.reefContacts > 1 && budget > 0) {
+    relieve(body, mask, mass, previous, dxTotal, dyTotal, budget, actual);
   }
 }
 
@@ -721,6 +738,7 @@ export function createReefs({ state, config, rng, snapshot }) {
     mask.rebuild(rocks);
     light?.rebuild();
     const walls = config.EVOLUTION_RULES >= 20 && !config.IS_WORLD_WRAPPING && !config.KILL_ON_OUT_OF_BOUNDS;
+    if (config.EVOLUTION_RULES >= 89) mask.population = state.softBodyPopulation;
     for (const b of state.softBodyPopulation) {
       resolveBody(b, mask, dt, config.EVOLUTION_RULES);
       // Reef projection happens after integration. A mesh next to a wall
@@ -735,6 +753,7 @@ export function createReefs({ state, config, rng, snapshot }) {
     if (mask.contacts?.follow && observeBody)
       for (const b of state.softBodyPopulation) observeBody(b);
     mask.contacts?.clear();
+    mask.previous?.clear();
     for (const p of state.particles) resolveFood(p, mask, dt);
     if (carriers && motes) {
       // The carrier starts and ends this leg at the same coordinates. Both

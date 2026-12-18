@@ -73,3 +73,27 @@ export function budClear(foreign, anchors, x, y, radius, spacing = 1) {
   }
   return true;
 }
+
+// Translation of a finite segment sweeps a parallelogram. A new
+// intersection can appear when either endpoint crosses the other link,
+// even if the moving segment finishes entirely on the far side. Test in
+// both rest frames. A pair already intersecting is free to disentangle.
+export function crossesDuringShift(body, other, dx, dy) {
+  if (!dx && !dy) return false;
+  for (const { p1, p2 } of body.springs) {
+    const a = p1.pos, b = p2.pos;
+    const ax = a.x + dx, ay = a.y + dy, bx = b.x + dx, by = b.y + dy;
+    for (const link of other.springs) {
+      const u = link.p1.pos, v = link.p2.pos;
+      if (crossed(a.x, a.y, b.x, b.y, u.x, u.y, v.x, v.y)) continue;
+      if (
+        crossed(ax, ay, bx, by, u.x, u.y, v.x, v.y) ||
+        crossed(a.x, a.y, ax, ay, u.x, u.y, v.x, v.y) ||
+        crossed(b.x, b.y, bx, by, u.x, u.y, v.x, v.y) ||
+        crossed(u.x, u.y, u.x - dx, u.y - dy, a.x, a.y, b.x, b.y) ||
+        crossed(v.x, v.y, v.x - dx, v.y - dy, a.x, a.y, b.x, b.y)
+      ) return true;
+    }
+  }
+  return false;
+}

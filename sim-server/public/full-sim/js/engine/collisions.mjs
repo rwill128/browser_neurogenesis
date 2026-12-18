@@ -235,7 +235,7 @@ export class CollisionPass {
     this.used.push(b);
     return b;
   }
-  finish(population, config) {
+  finish(population, config, recordPair) {
     this.hits = 0;
     visitSweeps(
       this.boxes,
@@ -250,9 +250,11 @@ export class CollisionPass {
 
         const na = shortlist(a, b, this.first);
         const nb = shortlist(b, a, this.second);
+        const prior = this.hits;
         if (na && nb) cells(this, a, b, na, nb);
         if (na) edges(this, a, b, this.first, na);
         if (nb) edges(this, b, a, this.second, nb);
+        if (this.hits > prior) recordPair?.(a.body, b.body);
       },
       config.GRID_CELL_SIZE,
     );

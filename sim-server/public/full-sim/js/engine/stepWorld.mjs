@@ -1590,7 +1590,7 @@ export function stepWorld(state, dt, options = {}) {
     const start = now();
     // All surviving bodies have now moved. Dispersed and direct offspring
     // enter the population below and take their first physical step next tick.
-    impacts.finish(population, runtimeConfig);
+    impacts.finish(population, runtimeConfig, state.fluidField?.reefs?.recordPair);
     stepTiming.creatureUpdateMs += now() - start;
   }
   if (runtimeConfig.EVOLUTION_RULES >= 17 && state.spatialGrid) state.spatialGrid.growthSpace = null;

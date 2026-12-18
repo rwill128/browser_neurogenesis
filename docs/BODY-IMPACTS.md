@@ -170,3 +170,20 @@ A second example exposed a limit of waiting for the second hit. In a 4× run of 
 From rules 73 a free body can turn on the first hit as well. A turn may leave one existing overlap for the immediately following cell only if it improves on both the starting pose and straight translation. The solver checks that this cell will actually hit the same rock first and that even its fallback translation would leave the whole body clear of local rocks and walls. Otherwise it rejects the proposed turn. This extra check is local to an animal already touching a rock.
 
 Replaying ticks 901–1042 from the same save with just the reef pass changed eliminated the 35 crossed pair-ticks. Deep disk overlaps dropped from four to zero, while total disk overlaps rose from 2,231 to 2,242. In a separate stress test with 31,861 synthetic poses, all 7,398 contacts deferred to the next cell were handled without a skipped cell or a residual local correction. Tight gaps can still compress a mesh.
+
+## When the old grip no longer fits
+
+An animal can remain attached at the same point on a moving rock while a neighbor approaches from the other side. Returning the whole animal to the remembered hold after resolving its collisions could drag its links through the neighbor.
+
+From rules 75, the contact pass records each touching partner of an animal carrying a grip. When the motor still requests that hold, the reef pass checks the current links against those neighbors. It tests the proposed endpoint pose and the path of each tip in the opposite link's frame. Existing intersections can still separate. A blocked hold lapses. The regular swept contact can attach the animal again where it actually touches the rock. No motor output is changed. These lists expire at the end of the reef pass.
+
+Two native 8× replays of seed 1321 start from rules 72 saves with only this grip check enabled. The incoming positions and previous positions of both animals matched exactly on the first tick of each comparison.
+
+| Animals | Rock | Ticks | Ticks with crossed links, original → revised | Closest cell surface gap on first tick |
+| --- | --- | --- | ---: | ---: |
+| #8025 and #10323 | Fixed #70 | 2122–2145 | 24 → 0 | −2.310 → +0.040 |
+| #9500 and #14787 | Drifting #566 | 2390–2410 | 3 → 0 | −0.580 → +0.172 |
+
+The second gripper caught the rock again at tick 2390, held through 2392, stayed in passive contact for three ticks and gripped again from 2396 through 2410. Negative gaps mean compression. Other pairs still crossed in these windows, including a tangle that predated each save. The check covers animals in actual contact earlier in that tick. It cannot catch a new neighbor first encountered during a rock correction.
+
+Four separate 8× geometry replays used saved poses extrapolated by one velocity step. The grip check used five to nine link tests between pairs of bodies per replay. The checks together took about 0.013–0.032 ms on the test machine. Timing fluctuations in the full pass exceeded that difference. This measures the extra work in isolation.

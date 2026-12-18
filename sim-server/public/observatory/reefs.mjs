@@ -1,4 +1,5 @@
 import { reflectAtWalls } from '../full-sim/js/engine/arenaWalls.mjs';
+import { crossesDuringShift } from '../full-sim/js/engine/meshClearance.mjs';
 import { createReefLight } from './reefLight.mjs';
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -148,7 +149,8 @@ function prepare(p) {
 // A remembered grip can only pin the whole mesh if it still fits
 // outside the rock. Otherwise let the ordinary moving contact decide
 // whether the gripper can reattach at its actual position.
-function compatiblePin(points, p, r, prior) {
+function compatiblePin(body, p, r, prior, neighbors) {
+  const points = body.massPoints;
   const sx = r.x + prior.nx * (r.radius + p.radius) - p.pos.x;
   const sy = r.y + prior.ny * (r.radius + p.radius) - p.pos.y;
   for (const q of points) {
@@ -156,6 +158,11 @@ function compatiblePin(points, p, r, prior) {
     const x = q.pos.x + sx - r.x, y = q.pos.y + sy - r.y;
     const reach = q.radius + r.radius - 1e-7;
     if (x * x + y * y < reach * reach) return false;
+  }
+  // A moving rock can pull a limb through an animal already touching it.
+  // Use live links here, after any tissue loss and earlier rock responses.
+  if (neighbors) for (const other of neighbors) {
+    if (!other.isUnstable && crossesDuringShift(body, other, sx, sy)) return false;
   }
   return true;
 }
@@ -263,7 +270,7 @@ function resolveBody(body, mask, dt, rules) {
     if (!prior?.gripped && openWater(mask, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) continue;
     for (const r of mask.query(p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) {
       const hold = prior?.gripped && prior.id === r.id && p.canBeGrabber && p.isGrabbing &&
-        (!(rules >= 69) || compatiblePin(points, p, r, prior));
+        (!(rules >= 69) || compatiblePin(body, p, r, prior, mask.grips?.get(body)));
       const hit = hold ? prior : collision(r, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius);
       if (!hit) continue;
       // No point has moved until this first impact. Exchange the
@@ -547,6 +554,21 @@ export function createReefs({ state, config, rng, snapshot }) {
   const rocks = snapshot ?? [];
   const index = makeIndex(width, height);
   const mask = makeContactMask(width, height, index.query);
+  // CollisionPass visits each real contact pair once. Only retain the
+  // neighbors of a body carrying a grip from the previous physical step.
+  // The contact pass consumes this map before the next step or save.
+  const grips = config.EVOLUTION_RULES >= 75 ? new Map() : null;
+  mask.grips = grips;
+  function remember(body, other) {
+    if (!body.reefGrips) return;
+    const list = grips.get(body);
+    if (list) list.push(other);
+    else grips.set(body, [other]);
+  }
+  const recordPair = grips ? (a, b) => {
+    remember(a, b);
+    remember(b, a);
+  } : undefined;
   const scale = Math.min(1, Math.min(width, height) / 440);
   const count = snapshot ? 0 : Math.max(10, Math.round((width * height) / 26400));
   for (const body of state.softBodyPopulation)
@@ -617,6 +639,7 @@ export function createReefs({ state, config, rng, snapshot }) {
       // All corrections to this mesh are complete. Keep observations in population order.
       observeBody?.(b);
     }
+    if (grips?.size) grips.clear();
     for (const p of state.particles) resolveFood(p, mask, dt);
     if (carriers && motes) {
       for (const m of motes) {
@@ -624,5 +647,5 @@ export function createReefs({ state, config, rng, snapshot }) {
       }
     }
   }
-  return { rocks, step, visible, light, deflect: carriers ? deflect : null };
+  return { rocks, step, visible, light, recordPair, deflect: carriers ? deflect : null };
 }

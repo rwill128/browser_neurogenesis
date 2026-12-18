@@ -1,3 +1,4 @@
+import { crossedRegion, JOURNEY_RULES } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask, TRACTS } from './alleleSource.mjs';
 import { snapshotBites } from './biteHistory.mjs';
@@ -191,23 +192,23 @@ function activityOffsets(n) {
   const multisite = received + step;
   const largeBuild = multisite + step;
   const crossed = largeBuild + step, combined = crossed + step;
-  const unequal = combined + step, turns = unequal + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns };
+  const unequal = combined + step, turns = unequal + step, dispersed = turns + step;
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed };
 }
 
 export function activityBytes(n, rules) {
-  const planes = rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
+  const planes = rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
     : rules >= 34 ? 4 : rules >= 33 ? 3 : rules >= 31 ? 2 : rules >= 28 ? 1 : 0;
   return n + planes * Math.ceil(n / 8);
 }
 
-function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census) {
+function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census, regions) {
   let slot = 0, motorStep = false;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns } = activityOffsets(n);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed } = activityOffsets(n);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -236,6 +237,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
     if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > responses && changedCommand(b)) activities[responses + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > received && inheritedCommand(b)) activities[received + (slot >>> 3)] |= 1 << (slot & 7);
+    if (activities.length > dispersed && crossedRegion(o.journey, regions)) activities[dispersed + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > turns && hasVariedTurns(b)) activities[turns + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > unequal && hasUnequalBrace(b)) activities[unequal + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > largeBuild && hasLargeBuild(b)) activities[largeBuild + (slot >>> 3)] |= 1 << (slot & 7);
@@ -344,6 +346,7 @@ export function inspectView(world, id) {
     id,
     observation: {
       change, ancestors, backcrossChild: backcrossChild(b, world.living),
+      ...(b.observation.journey && { journey: b.observation.journey.slice() }),
       policyParentId: b.policyParentId ?? null, descent: { axes: descent.axes, depth: descent.depth },
     },
     ancestry: world.descent.inspect(id),
@@ -404,7 +407,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
   const buffers = storage(counts, reusableBuffers, exactGeometry);
   const arrays = geometry(buffers, counts);
   writeFields(world, planes(buffers, counts.cells));
-  const { mixes, motorStep } = writeBodies(population, arrays, world.ancestralRegions);
+  const { mixes, motorStep } = writeBodies(population, arrays, world.ancestralRegions, world.regions);
   writeObjects(world, arrays);
 
   // Small immutable histories and reports are cloned by postMessage. Include
@@ -472,7 +475,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   const source = recording ? { points, links, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns } = activityOffsets(packet.counts.bodies);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed } = activityOffsets(packet.counts.bodies);
   let j = 0,
     k = 0,
     l = 0;
@@ -490,6 +493,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const bit = 1 << (i & 7);
     b.importedRole = !!(activities[crossed + (i >>> 3)] & bit);
     b.combinedRoles = !!(activities[combined + (i >>> 3)] & bit);
+    b.dispersed = !!(activities[dispersed + (i >>> 3)] & bit);
     b.variedTurns = !!(activities[turns + (i >>> 3)] & bit);
     b.unequalBrace = !!(activities[unequal + (i >>> 3)] & bit);
     b.largeBuild = !!(activities[largeBuild + (i >>> 3)] & bit);
@@ -514,6 +518,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.absoluteAgeTicks = bodies[j++];
     const cellCount = bodies[j++],
       springCount = bodies[j++];
+    if (o.journey) delete o.journey;
     o.regionId = bodies[j++];
     o.cellMix = packet.mixes[bodies[j++]];
     o.offspring = bodies[j++];
@@ -693,6 +698,7 @@ function readFrame(packet, view, recording) {
   view.ancestryTick = packet.meta.ancestryTick ?? null;
   view.rangePairs = packet.meta.rangePairs ?? null;
   view.bites = packet.bites ?? null;
+  view.hasJourneyData = view.rules >= JOURNEY_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, JOURNEY_RULES);
   view.hasTurnData = view.rules >= 53 && packet.counts.activities >= activityBytes(packet.counts.bodies, 53);
   view.hasBraceData = view.rules >= 52 && packet.counts.activities >= activityBytes(packet.counts.bodies, 52);
   view.hasFormIds = packet.counts.ranges === packet.counts.bodies;

@@ -1,3 +1,4 @@
+import { journeyPanel } from './journeyView.mjs';
 import { crossPanel } from './crossView.mjs';
 import { routeProfile } from './recordedRoutes.mjs';
 import { jointPanel } from './hingeTrace.mjs';
@@ -197,6 +198,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     </section>
+    ${alive ? journeyPanel(w, body, pin) : ''}
     ${crossPanel(body, development, policySource, alive && w.hasPositionSources)}
     ${alive ? routeProfile(w, id, pin) : ''}
     ${alive ? jointPanel(development?.joints, pin, development?.sites) : ''}

@@ -420,6 +420,10 @@ export async function createBasin({
           ]
         : [],
     };
+    if (donor) {
+      const journey = dispersal.takeJourney(b);
+      if (journey) b.observation.journey = journey;
+    }
     b.observation.descent = descent.birth(b, world.tick);
     regions.register(b);
     world.ancestralRegions?.admit(b);

@@ -1,3 +1,4 @@
+import { crossedRegion } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask } from './alleleSource.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
@@ -54,6 +55,7 @@ export const filters = [
   ['reshaped', 'Reshaped at birth'],
   ['reshapedLearned', 'Reshaped with inherited learning'],
   ['hybrid', 'Two parents'],
+  ['dispersed', 'Pollen or seed crossed regions'],
   ['importedRole', 'Organ role from the other parent'],
   ['combinedRoles', 'Role choices from both parents'],
   ['bothLiving', 'Both parents alive'],
@@ -67,7 +69,7 @@ function received(nd, flags) {
   return nd?.inheritedLearning > 0 || (flags & INHERITED_AT_GROWTH);
 }
 
-function matched(body, flags, filter, tick, living) {
+function matched(body, flags, filter, tick, living, regions) {
   switch (filter) {
     case 'response':
       return body.changedCommand ?? changedCommand(body);
@@ -119,6 +121,8 @@ function matched(body, flags, filter, tick, living) {
       return body.importedRole ?? !!(roleMask(body) & 1);
     case 'combinedRoles':
       return body.combinedRoles ?? (roleMask(body) === 3);
+    case 'dispersed':
+      return body.dispersed ?? crossedRegion(body.observation?.journey, regions);
     case 'hybrid':
       return body.pollenParentId != null;
     case 'bothLiving':
@@ -189,7 +193,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (received(nd, flags)) transmitted++;
     if (b.reefGrips) grips++;
     if (region != null && b.observation.regionId !== region) continue;
-    if (!matched(b, flags, filter, world.tick, world.living)) continue;
+    if (!matched(b, flags, filter, world.tick, world.living, world.regions)) continue;
     count++;
     if (!first || b.id < first.id) first = b;
     if (!latest || b.generation > latest.generation) latest = b;

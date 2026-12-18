@@ -92,6 +92,16 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
     view.z = Math.max(fit, Math.min(start ? base * 4.4 : view.z, fitPair));
     clamp();
   }
+  function frameSites(sites) {
+    actions.unfollow();
+    const xs = sites.map(p => p.x), ys = sites.map(p => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    view.x = (x0 + x1) / 2;
+    view.y = (y0 + y1) / 2;
+    view.z = Math.max(fit, Math.min(base * 5, 0.58 * view.w / Math.max(1, x1 - x0),
+      0.51 * view.h / Math.max(1, y1 - y0)));
+    clamp();
+  }
   function nearest(x, y) {
     let min = Infinity,
       result = null;
@@ -233,5 +243,5 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
     resize();
     reset();
   }
-  return { view, screenPos, reset, focus, framePair, visit, setWorld };
+  return { view, screenPos, reset, focus, framePair, frameSites, visit, setWorld };
 }

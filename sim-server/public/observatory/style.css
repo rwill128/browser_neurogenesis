@@ -2084,3 +2084,18 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .brace-pair strong { grid-column: 1 / -1; color: #f2f9fe; font-weight: 550; }
 .brace-pair svg { display: block; width: 100%; max-width: 114px; margin: 0 auto; }
 .brace-pair span { font: 11px var(--mono); }
+
+.journey-events { position:relative; margin:12px 0; }
+.journey-events::before { content:''; position:absolute; left:55px; top:9px; bottom:27px; border-left:1px dashed #486477; }
+.journey-event { position:relative; display:grid; grid-template-columns:43px 1fr; gap:25px; align-items:start; padding:5px 0; font-size:12px; }
+.journey-event::before { content:''; position:absolute; left:51px; top:9px; border-radius:50%; width:7px; height:7px; background:var(--tone); border:1px solid #172835; }
+.journey-event b { color:var(--tone); font-weight:600; }
+.journey-event small { display:block; margin-top:3px; }
+.journey-event time { color:#b9ced8; font:11px/16px ui-monospace,monospace; text-align:right; }
+.journey-dist { display:flex; justify-content:space-between; font-size:12px; color:#b4c6d5; padding:10px 12px; background:#122331; border-radius:7px; }
+.journey-dist b { font-variant-numeric:tabular-nums; color:#e7f6ff; margin-left:3px; }
+.journey .secondary { width:100%; }
+#journeyPlot { position:absolute; inset:0; pointer-events:none; z-index:1; }
+#journeyPlot svg { width:100%; height:100%; filter:drop-shadow(0 1px 3px #07101f); font:600 11px ui-monospace,monospace; }
+#closeJourney { pointer-events:auto; position:absolute; top:14px; left:50%; transform:translateX(-50%); background:#071926ed; color:#80ecc7; border:1px solid #426459; font-size:12px; padding:9px 13px; border-radius:8px; white-space:nowrap; }
+@media (max-width:1200px) { #closeJourney { top:58px; } }

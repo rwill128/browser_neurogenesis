@@ -1,3 +1,4 @@
+import { validJourney } from './seedJourney.mjs';
 import { retainMotorChoices } from './motorChoice.mjs';
 import { validSource } from './alleleSource.mjs';
 import { donorState } from './donor-state.mjs';
@@ -461,6 +462,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const b = specimen(await input.frame());
       check(bounded(b.id, state.nextSoftBodyId - 1) && !w.living.has(b.id));
       check(typeof b.observation?.change === 'string' && !b.observation.change.includes('<'));
+      if (b.observation.journey !== undefined) check(validJourney(b.observation.journey, w.tick));
       if (checkpoint.motorSamples) restoreMotorSamples(b);
       // Offline recordings inspect each body but never advance it. Release
       // training-only allocations *after* the same validation as a resume.
@@ -518,6 +520,11 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(batch.length === Math.min(chunk, h.motes - i));
       for (const { source, template, temporalSize, ...m } of batch) {
         check(!Object.hasOwn(m, 'policy'));
+        if (m.releaseX !== undefined || m.releaseY !== undefined)
+          check(m.kind === 'pollen' && Number.isFinite(m.releaseX) && Number.isFinite(m.releaseY));
+        if (m.journey !== undefined)
+          check(m.kind === 'seed' && (validJourney(m.journey, w.tick, 8) ||
+            (m.landed && validJourney(m.journey, w.tick, 12))));
         if (h.rules >= 3 && m.kind === 'pollen') check(typeof m.passesPolicy === 'boolean');
         if (template !== undefined) {
           check(m.kind === 'pollen' && m.passesPolicy === true && bounded(template, templates.length - 1));

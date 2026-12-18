@@ -1,3 +1,4 @@
+import { journeyPlot, journeySites } from './journeyView.mjs';
 import { ABUNDANCE_LAYER, abundanceOverview, sampleAbundance } from './abundance.mjs';
 import { abundanceKey } from './abundanceKey.mjs';
 import { bitePanel } from './bitePanel.mjs';
@@ -25,6 +26,7 @@ import { overview, details, tune, clock } from './panels.mjs';
 
 export function mountViewer(source) {
   const $ = (id) => document.getElementById(id);
+  const plotJourney = journeyPlot($('journeyPlot'));
   const plotResponse = responsePlot($('responseTrace'));
   const plotSite = sitePlot($('siteTrace'));
   const plotHinge = hingePlot($('hingeTrace'));
@@ -206,6 +208,13 @@ export function mountViewer(source) {
       if (!review || reviewTarget == null) following = false;
       return;
     }
+    if (pinnedPart === 'journey') {
+      if (selected.observation.journey) {
+        $('focus').hidden = true;
+        return null;
+      }
+      pinnedPart = null;
+    }
     if (following) camera.focus(selected);
     const box = selected.getBoundingBox();
     const { x, y } = camera.screenPos({ x: box.minX + box.width / 2, y: box.minY + box.height / 2 });
@@ -239,9 +248,26 @@ export function mountViewer(source) {
   };
 
   // Delegate actions so live charts can refresh without per-row listeners.
+  function toggleJourney() {
+    if (!world || !selected || !world.living.has(selected.id)) return;
+    const sites = journeySites(world, selected);
+    if (!sites) return;
+    if (pinnedPart === 'journey') {
+      pinnedPart = null;
+      following = true;
+      camera.focus(selected, true);
+    } else {
+      pinnedPart = 'journey';
+      camera.frameSites(sites);
+      if (narrow.matches) togglePanel(false);
+    }
+    dirty = true;
+  }
+  $('closeJourney').onclick = toggleJourney;
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
+    if (b.dataset.journey != null) return toggleJourney();
     if (b.dataset.form != null || b.classList.contains('clearForm')) {
       const form = b.dataset.form == null ? null : Number(b.dataset.form);
       if (form !== null && (!selected || !world.living.has(selected.id) || selected.formId !== form))
@@ -272,6 +298,7 @@ export function mountViewer(source) {
       dirty = true;
     }
     if (b.id === 'follow') {
+      if (pinnedPart === 'journey') pinnedPart = null;
       following = !following;
       if (following) camera.focus(selected, true);
       if (following && narrow.matches) togglePanel(false);
@@ -756,6 +783,7 @@ export function mountViewer(source) {
     if (pair.active && !pair.update(world, camera))
       notify(review ? 'This sample does not contain both neighbors.' : 'Tracking ended when one of the neighbors died.');
     const focus = showSelection();
+    plotJourney(world, selected, camera, pinnedPart === 'journey' && world.living.has(selected?.id));
     // Idle frames need no draw call unless the camera, fields or layer changed.
     const key = [
       world.version,
@@ -1037,9 +1065,10 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   function installFrame(next, reset) {
-    if (reset || !world || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
+    if (reset || !world || next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       const picker = $('findTrait');
       for (const [key, available] of [
+        ['dispersed', next.hasJourneyData ?? next.rules >= 57],
         ['variedTurns', next.hasTurnData ?? next.rules >= 53],
         ['unequalBrace', next.hasBraceData ?? next.rules >= 52],
         ['received', next.rules >= 45], ['multisite', next.rules >= 46], ['largeBuild', next.rules >= 47],

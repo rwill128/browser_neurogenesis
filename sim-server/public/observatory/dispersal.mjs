@@ -1,3 +1,4 @@
+import { JOURNEY_RULES, seedJourney } from './seedJourney.mjs';
 import { copyProfile } from '../full-sim/js/classes/growthPairs.mjs';
 import { donorState } from './donor-state.mjs';
 import { donorForCross, restDonor } from './dormant-donor.mjs';
@@ -105,6 +106,9 @@ export function createDispersal({
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
   const motes = [];
+  // No population history or carrier IDs. The short-lived association
+  // bridges germination and the assignment of a real ID at registration.
+  const journeys = config.EVOLUTION_RULES >= JOURNEY_RULES ? new WeakMap() : null;
   const stats = { released: 0, pollinated: 0, germinated: 0, expiredPollen: 0, expiredSeeds: 0 };
   // Gametes share a germline snapshot. A neural imprint belongs to one
   // release, since learning can continue after a grain has drifted away.
@@ -192,6 +196,10 @@ export function createDispersal({
     const donor = gamete(body);
     grain.energy = cost * 0.5;
     grain.threshold = draw();
+    if (journeys) {
+      grain.releaseX = grain.x;
+      grain.releaseY = grain.y;
+    }
     motes.push(grain);
     let policy;
     if (config.EVOLUTION_RULES >= 3 && config.TRANSMIT_LEARNING) {
@@ -331,6 +339,7 @@ export function createDispersal({
     const seed = launch('seed', body, point, 11 + 14 * delay, draw);
     seed.settleAt = 1.1 + 1.6 * delay;
     seed.readyAt = 1.8 + 4.8 * delay;
+    if (journeys) seedJourney(pollen, seed, release, state.simulationStep);
     if (regions) seed.regionId = undefined;
     return restSeed(seed, child);
   }
@@ -408,6 +417,12 @@ export function createDispersal({
 
   function germinate(m, queue) {
     const child = m.embryo;
+    // An editor may place a seed directly on the bed. Without a measured
+    // first landing, never present a partial route as a complete one.
+    if (journeys && m.journey?.length === 12) {
+      m.journey.push(state.simulationStep, m.x, m.y);
+      journeys.set(child, m.journey);
+    }
     const i = index(m);
     const r = child.blueprintRadius;
     if (!nursery) occupied(m.x, m.y, r, true); // Reserve immediately for other seeds this tick.
@@ -475,11 +490,14 @@ export function createDispersal({
         // Passive respiration consumes the finite parental energy reserve.
         seedState(m).creatureEnergy *= Math.exp(-0.018 * dt);
         if (!m.landed && m.age >= m.settleAt) {
+          // A moving rock can still shift the seed after this first landing.
+          if (journeys && m.journey) m.journey.push(state.simulationStep, m.x, m.y, 0);
           m.landed = true;
           m.vx = m.vy = 0;
         }
         if (enabled && m.landed && m.age >= m.readyAt) {
           if (queue.length < slots) {
+            if (journeys && m.journey?.length === 12) m.journey[11]++;
             if (canGerminate(m, centers)) {
               germinate(m, queue);
               continue;
@@ -505,6 +523,11 @@ export function createDispersal({
     step,
     hasReadySeed,
     inherit,
+    takeJourney(body) {
+      const row = journeys?.get(body);
+      if (row) journeys.delete(body);
+      return row;
+    },
     cachedGamete: (body) => snapshots.get(body),
     restoreGamete: (body, gamete) => snapshots.set(body, gamete),
   };

@@ -796,3 +796,24 @@ Four fresh Node processes replayed the same 8× rules 56 CPU archive in original
 | Saved again at tick 1,255 | 447.3 MiB | 388.2 MiB | 364.0 MiB |
 
 All four full uncompressed checkpoint hashes matched at each endpoint. All 15,750 profiles remained compact at the second save. The reduction was about 59 MiB in this world. Mean wall time across ticks 11–55 ranged from 172.0 to 184.2 ms in the original build and 170.4 to 184.0 ms in the compact build. The measurements do not establish a throughput improvement or the reduction in peak memory on a larger world.
+
+## How pollen and seeds connect regions
+
+In new worlds, open **Ecosystem → Find an organism → Two parents**, select a living offspring and choose **Seed journey → Show sites in world**. The camera frames the historical sites over the water in the current sample. Return to organism resumes following the individual. The observations persist after either parent dies, through a save and in recordings made with the new viewer.
+
+Gold joins the pollen release point to the grain's position at fertilization. The seed launches at the receiving cell's center, which can be several units away. Mint connects this second starting point to the first landing. A moving rock may still displace the seed. The blue ring shows first landing and the mint dot marks germination, before any newborn stabilization. Distances are straight-line displacements between measurements. The display cannot reconstruct every turn in the current.
+
+Choose **Pollen or seed crossed regions** to find a living individual for which a grain's two sites, the floating seed's two sites, or first landing and germination occupy different regions. The search excludes the handoff between grain and recipient. A carrier can also cross and return between measurements. A regional filter applies to the offspring's current location. This search establishes neither lasting gene flow nor the successful formation of a colony.
+
+### Examples in a 4× Tidal Basin
+
+Rules 57 add observations only. In a CPU run with seed 7319, removing those observations and restoring the preceding rule label reproduced the entire rules 56 checkpoint at tick 1,200. All five positions, event ticks and placement counts of the first 64 sprouts matched an independent log at the points of release, fertilization, landing and admission. Five of those offspring had died by tick 1,200.
+
+| Offspring | Observation |
+| --- | --- |
+| #1223 | Pollen from #451 traveled a net 53.4 units to contact at tick 443. The seed from #542 settled 49.4 units from launch and sprouted at tick 622. |
+| #1278 | Neither parent was alive when the seed sprouted at tick 705. |
+| #1517 | After landing at tick 553, this seed required 25 placement attempts. It sprouted at tick 1,026. |
+| #2507 | Pollen from #2190 left Sunlit shelf 3 at tick 2,120 and reached #2077 in Open channel 1 at tick 2,204. The seed landed at 2,282 and sprouted in that channel at 2,347. |
+
+Forty samples spaced 60 ticks apart contained 309 distinct living offspring with recorded sites. At tick 2,400, 262 remained alive. Only #2507 met the region test across those samples. Organisms that lived entirely between samples could be absent. This frequency is specific to one run and observation period.

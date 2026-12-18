@@ -1,3 +1,4 @@
+import { rangeMixView } from './rangeMixView.mjs';
 import { regionContours } from './censusMap.mjs';
 import { rangeCamera, nearestDot } from './rangeCamera.mjs';
 import { compareRanges, NEIGHBOR_RADIUS } from './rangeStats.mjs';
@@ -76,6 +77,9 @@ export function rangePanel(follow, track) {
     next = el('nextRange');
   let world, base, contours, tick, survey, members, selection, view, observation;
   const extents = [...el('rangeZoom').querySelectorAll('button')];
+  const mix = rangeMixView(el('rangeMix'), () => {
+    if (world && members && observation) mix.update(world.living, members, observation.neighbors);
+  });
   let extent = 'world';
   for (const button of extents)
     button.onclick = () => {
@@ -246,7 +250,7 @@ export function rangePanel(follow, track) {
     selection = chooser.value;
     members = rangeMembers(world, selection);
     const { left, right, a, b } = members;
-    const result = (observation = compareRanges(a, b));
+    const result = (observation = compareRanges(a, b, true));
     const available = !!result && world.rangePairs.some(([l, r]) => l === left && r === right);
     el('rangeResult').hidden = !available;
     el('rangeMissing').hidden = available;
@@ -258,6 +262,7 @@ export function rangePanel(follow, track) {
     }
     const { overlap, nearA, nearB, nearest, sharedRegion } = result;
     paint(a, b, nearest);
+    mix.update(world.living, members, observation.neighbors);
     visit(visitA, left, a, nearest?.a);
     visit(visitB, right, b, nearest?.b);
     canvas.setAttribute(
@@ -327,6 +332,7 @@ export function rangePanel(follow, track) {
       extent = 'world';
       panel.open = false;
       panel.hidden = true;
+      mix.reset();
       chooser.replaceChildren();
       canvas.width = 0;
     },

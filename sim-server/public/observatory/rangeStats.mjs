@@ -126,15 +126,22 @@ function visit(points, node, p, best, found, lower) {
   return found;
 }
 
-function fractionNear(group, targets, best) {
+function fractionNear(group, targets, best, neighbors) {
   // In a dense patch one target can witness coverage of the whole group.
   // We still need the exact closest pair on the first pass.
   const covered = group.every((p) => distance2(p, targets[0]) <= radius2);
-  if (covered && !best) return 1;
+  if (covered && !best) {
+    if (neighbors) for (const p of group) neighbors.push(p);
+    return 1;
+  }
   const points = targets.slice();
   const root = index(points, 0, points.length);
   let n = 0;
-  for (const p of group) if (visit(points, root, p, best, covered, bound2(p, root))) n++;
+  for (const p of group) {
+    if (!visit(points, root, p, best, covered, bound2(p, root))) continue;
+    n++;
+    if (neighbors) neighbors.push(p);
+  }
   return n / group.length;
 }
 
@@ -144,12 +151,15 @@ function fractionNear(group, targets, best) {
  * closest pair within the inclusive radius breaks ties by A ID then B ID.
  * The region with the largest shared fraction breaks ties by region ID.
  */
-export function compareRanges(a, b) {
+export function compareRanges(a, b, collectNeighbors = false) {
   if (!a.length || !b.length) return null;
   const { overlap, sharedRegion } = compareRegions(a, b);
   const best = { d2: Infinity, a: null, b: null };
-  const nearA = fractionNear(a, b, best);
-  const nearB = nearA ? fractionNear(b, a, null) : 0;
+  // Only the open range panel needs these references. Preserve input order
+  // and count a body once however many opposite-form neighbors surround it.
+  const neighbors = collectNeighbors ? { a: [], b: [] } : null;
+  const nearA = fractionNear(a, b, best, neighbors?.a);
+  const nearB = nearA ? fractionNear(b, a, null, neighbors?.b) : 0;
   const nearest = nearA ? { a: best.a, b: best.b, distance: Math.sqrt(best.d2) } : null;
-  return { overlap, sharedRegion, nearA, nearB, nearest };
+  return { overlap, sharedRegion, nearA, nearB, nearest, ...(neighbors && { neighbors }) };
 }

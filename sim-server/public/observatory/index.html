@@ -257,6 +257,29 @@
                   <p id="rangeNote"></p>
                   <button id="visitPair" type="button" class="secondary">Follow both neighbors</button>
                   <small id="rangeTime"></small>
+                  <div id="rangeMix">
+                    <div id="mixMode" role="group" aria-label="Compare living members">
+                      <button type="button" aria-pressed="true">Energy sources</button>
+                      <button type="button" aria-pressed="false">Cell types</button>
+                    </div>
+                    <label class="mix-scope"><input id="mixNearby" type="checkbox" />Within 100 units of the other form</label>
+                    <p id="mixEmpty" hidden>No members of these forms are that close right now.</p>
+                    <p id="mixContext"></p>
+                    <table aria-label="Average shares and pair differences">
+                      <thead>
+                        <tr><th scope="col">Mean share</th><th scope="col" id="mixA"></th><th scope="col" id="mixB"></th></tr>
+                      </thead>
+                      <tbody></tbody>
+                      <tfoot>
+                        <tr><th scope="row">Counted</th><td id="mixCountA"></td><td id="mixCountB"></td></tr>
+                        <tr><th colspan="3" scope="rowgroup">Average difference between two members</th></tr>
+                        <tr><th scope="row">Same form</th><td id="mixWithinA"></td><td id="mixWithinB"></td></tr>
+                        <tr><th scope="row">Different forms</th><td id="mixAcross" colspan="2"></td></tr>
+                      </tfoot>
+                    </table>
+                    <p id="mixExcluded" hidden>Members with no recorded intake are omitted.</p>
+                    <small id="mixKey">0% means identical shares. 100% means no overlap. A dash means too few members.</small>
+                  </div>
                 </div>
               </details>
               <div id="branches"></div>
@@ -515,6 +538,23 @@
         Both forms fits their combined range. Neighbors shows the closest pair with a dashed
         100-unit circle around each. The percentages still cover both entire populations.
         Choose a dot or a form button to follow a living member.
+      </p>
+      <p>
+        Under the map, Energy sources compares each living member’s lifetime intake from light,
+        edible particles and prey. Particles include recycled tissue. The totals include energy that
+        exceeded storage capacity. Passive feeding counts too. Cell types compares the cells in each
+        body now. Both views give every contributing organism equal weight, regardless of age or size.
+      </p>
+      <p>
+        Check “Within 100 units of the other form” to include only individuals with at least one
+        neighbor of the other form nearby now. Each counts once, even in a dense cluster.
+        Intake still covers each organism’s entire life, including time spent elsewhere.
+      </p>
+      <p>
+        The difference between two organisms is the share they do not have in common. If light accounts
+        for 80% of one’s intake and 60% of the other’s, with the rest from particles, they differ by 20%.
+        Same form averages over pairs of distinct members within each form. Different forms compares
+        every member of one form with every member of the other. Age and surroundings can affect both measures.
       </p>
       <p>
         Pollen can connect distant branches and a dormant seed can outlive both parents.

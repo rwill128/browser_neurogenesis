@@ -1588,7 +1588,7 @@ dialog select,
 }
 #stopPair { top: 42px; left: 50%; }
 @media (max-width: 740px) { #stopPair { top: 74px; } }
-#rangeZoom {
+#rangeZoom, #mixMode {
   display: grid;
   grid-template-columns: .78fr 1fr 1.05fr;
   padding: 3px;
@@ -1596,8 +1596,42 @@ dialog select,
   border-radius: 7px;
   background: #09121e;
 }
-#rangeZoom button { font-size: 12px; padding: 6px 1px; border-radius: 5px; color: #afbdd0; }
-#rangeZoom button[aria-pressed="true"] { color: var(--mint); background: #1b3541; }
+#rangeZoom button, #mixMode button { font-size: 12px; padding: 6px 1px; border-radius: 5px; color: #afbdd0; }
+#rangeZoom button[aria-pressed="true"], #mixMode button[aria-pressed="true"] { color: var(--mint); background: #1b3541; }
+#mixMode { grid-template-columns: 1fr 1fr; }
+#rangeMix { margin-top: 12px; border-top: 1px solid var(--edge); padding-top: 3px; }
+#rangeMix .mix-scope {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 9px;
+  color: #d5e4eb;
+  font-size: 12px;
+  cursor: pointer;
+}
+.mix-scope input { margin: 0; accent-color: var(--mint); }
+#rangeMix #mixAcross { text-align: center; color: var(--ink); }
+#rangeMix table {
+  width: 100%;
+  margin: 9px 0 6px;
+  border-spacing: 0 3px;
+  table-layout: fixed;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#rangeMix th, #rangeMix td { text-align: right; font-weight: 500; padding: 2px 5px; overflow-wrap: anywhere; }
+#rangeMix th:first-child { text-align: left; padding-left: 0; color: #c0ccdb; }
+#rangeMix thead th:first-child { width: 40%; }
+#rangeMix :is(th, td):nth-child(2) { --tone: #ffbd63; }
+#rangeMix :is(th, td):nth-child(3) { --tone: #54e6d5; }
+#rangeMix :is(th, td):not(:first-child, [colspan]) { color: var(--tone); }
+#rangeMix tbody td {
+  background: linear-gradient(to left, color-mix(in srgb, var(--tone) 16%, transparent) var(--share), transparent var(--share));
+  border-right: 3px solid var(--panel);
+}
+#rangeMix tfoot th[colspan] { padding-top: 9px; border-top: 1px solid var(--edge); color: var(--ink); }
+#rangeMix tfoot tr:first-child > * { padding-bottom: 7px; }
+#rangeMix small { display: block; line-height: 1.45; }
 #rangeZoom button:disabled { opacity: .42; cursor: default; }
 #rangeScale { display: block; font-size: 11px; margin: -3px 0 8px; }
 

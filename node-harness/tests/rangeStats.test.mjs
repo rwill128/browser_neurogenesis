@@ -47,6 +47,12 @@ function check(a, b) {
   assert.ok(actual.overlap >= 0 && actual.overlap <= 1);
   assert.ok(Math.abs(actual.overlap - expected.overlap) < 1e-12);
   assert.deepEqual(actual, { ...expected, overlap: actual.overlap });
+  const { neighbors, ...rest } = compareRanges(a, b, true);
+  assert.deepEqual(rest, actual);
+  const subset = (group, targets) =>
+    group.filter((u) => targets.some((v) => (u.x - v.x) ** 2 + (u.y - v.y) ** 2 <= 100 ** 2));
+  assert.deepEqual(neighbors.a, subset(a, b));
+  assert.deepEqual(neighbors.b, subset(b, a));
 }
 
 test('empty groups have no comparison, and separation differs from missing data', () => {

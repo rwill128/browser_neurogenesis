@@ -91,3 +91,19 @@ The new form grew from five living members at 18,000 to 870 at 24,000. A recorde
 On Sunlit shelf 8, 213 of 928 residents of #88847 and 73 of 1,015 of #111726 took in food. These totals combine ten nonoverlapping 600-tick intervals from 18,000 to 24,000. Include residents under 600 ticks old at the start and recorded on the shelf at both ends. Count an increase of more than 0.01 in lifetime energy from particles, before reserve clipping.
 
 Match residents from the same starting census and 150-tick age band by nearest centers first, without reuse. Within 200 units, 62 versus 36 of 348 pairs gained food. Within 100 units, 27 versus 29 of 182 pairs did. Nearby residents are a selected subset. A shelf-wide difference alone does not demonstrate an advantage in the same local conditions.
+
+### Compare living members in the Observatory
+
+Open **Ecosystem → Compare ranges**, choose a pair and switch between **Energy sources** and **Cell types**. The first shows each organism’s lifetime gross energy intake from light, particles and predation. The second describes its cells now. Each contributor counts equally. Zero-intake organisms are excluded from the energy shares. **Counted** gives each denominator. A dash indicates that the contrast cannot be calculated.
+
+The average difference is the amount of two organisms’ shares that does not overlap, also called total variation distance. An organism getting 80% of its energy from light and 20% from particles differs by 20% from another getting 60% from light and 40% from particles. The panel compares distinct individuals within each form and across forms. Averages alone can conceal variation. A group of half pure light users and half pure particle feeders has the same mean as a group whose members each use both sources equally.
+
+**Within 100 units of the other form** includes a body if at least one member of the other form is currently that close. It counts the body once even if ten neighbors qualify. The threshold includes the boundary and can cross regional borders. The table compares all contributors in the resulting subsets, including cross-form pairs that are farther apart. The map zoom operates independently. Intake can predate an encounter or include meals taken elsewhere. This view does not match by age or pair individuals one to one like the earlier distance audit.
+
+In a 4× rules 34 save at tick 9,600, the 55 contributors in form #4999 averaged less than 1% from particles. The 12 in #9862 averaged 45%. The nearby subsets retained seven and six contributors respectively. Their mean particle shares were 0% and 41%. The same subsets had 0% and 28% mouths among their current cells, averaged per organism. Even a functioning mouth can capture particles passively, so neither measurement establishes an intentional action or an acquired feeding strategy.
+
+|Lifetime intake nearby|Living cells nearby|
+|---|---|
+|![Energy sources for seven and six nearby members](images/near-intake.png)|![Cell shares for those same individuals](images/near-cells.png)|
+
+The viewer reuses the existing spatial search and display data. Per-component sorted gaps count how many pairs span each difference without allocating a matrix of all pairs. Run `node --test node-harness/tests/rangeMix.test.mjs node-harness/tests/rangeStats.test.mjs` to compare against direct enumeration.

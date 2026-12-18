@@ -1,3 +1,4 @@
+import { considerBend, releaseBend } from './contactBend.mjs';
 import { reflectAtWalls } from './arenaWalls.mjs';
 import { crossed, STRUT_RADIUS } from './meshClearance.mjs';
 import { alreadyCrossed } from './sweepOrigins.mjs';
@@ -15,6 +16,8 @@ function loadMotion(b) {
     vx = 0,
     vy = 0;
   b.fixed = false;
+  b.bent = false;
+  b.bestGap = 1;
   for (let h = 0; h < b.body.massPoints.length; h++) {
     const p = b.body.massPoints[h];
 
@@ -162,9 +165,8 @@ function protectSpan(c) {
   const along = px * ex + py * ey,
     length2 = ex * ex + ey * ey;
   if (!(length2 > 1e-14)) return;
-  // An anchored body was corrected locally. Its link can turn even
-  // though the whole body has no rotation.
-  if (B.fixed) {
+  // A pinned or articulated rod can turn relative to the body.
+  if (B.fixed || B.bent) {
     const scale = b.orientation / Math.sqrt(length2);
     nx = -ey * scale;
     ny = ex * scale;
@@ -236,11 +238,12 @@ function protectTip(c, first, px, py, ex, ey, ca, sa, cb, sb) {
   }
 }
 
-function bounce(c, sense) {
+function bounce(c, sense, articulated) {
   const { a, b, nx, ny, p, q, r, t } = c;
   if (!a.b.active) loadMotion(a.b);
   if (!b.b.active) loadMotion(b.b);
-  if (b.b.fixed && r) b.orientation = (r.pos.x - q.pos.x) * ny > (r.pos.y - q.pos.y) * nx ? 1 : -1;
+  if (r && (b.b.fixed || articulated))
+    b.orientation = (r.pos.x - q.pos.x) * ny > (r.pos.y - q.pos.y) * nx ? 1 : -1;
   side(a.b, p, null, 0, nx, ny, a);
   side(b.b, q, r, t, nx, ny, b);
   const approaching = b.velocity - a.velocity;
@@ -253,6 +256,7 @@ function bounce(c, sense) {
     strike(a, nx, ny, j);
     strike(b, nx, ny, -j);
   }
+  if (articulated && r) considerBend(c);
   if (sense) {
     // Each side feels its own change in normal speed. Share a strut's
     // reading between its two ends at the material point of impact. A
@@ -286,7 +290,23 @@ function apply(b, config) {
 // a row of contacts can support its neighbors without repeated bounces.
 export function resolveImpacts(contacts, count, items, config) {
   const sense = config.EVOLUTION_RULES >= 70;
-  for (let i = 0; i < count; i++) bounce(contacts[i], sense);
+  const articulated = config.EVOLUTION_RULES >= 74;
+  for (let i = 0; i < count; i++) bounce(contacts[i], sense, articulated);
+  if (articulated) {
+    let bent = false;
+    for (const b of items)
+      if (b.active && b.bend) {
+        releaseBend(b, config);
+        if (b.bent) bent = true;
+      }
+    // Refresh the projection geometry only after an actual change of shape.
+    if (bent)
+      for (let i = 0; i < count; i++) {
+        const { a, b, p, q, r, t, nx, ny } = contacts[i];
+        if (a.b.bent) side(a.b, p, null, 0, nx, ny, a);
+        if (b.b.bent) side(b.b, q, r, t, nx, ny, b);
+      }
+  }
   for (let pass = 0; pass < PASSES; pass++) {
     for (let j = 0; j < count; j++) project(contacts[pass % 2 ? count - 1 - j : j]);
   }

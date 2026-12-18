@@ -16,6 +16,27 @@ In the magnified Natural view, WebGL adds one smooth distance field per visible 
 
 This is a visual approximation. The field describes cells and rocks. It omits struts, and at a three-way junction neighboring contributions can add up. Use the selected cell's measured contact and pressure to tell when physical contact occurred. To check for tangles, examine the actual links. In the same 8× run, #8032 and #7340 first developed three crossed links at tick 1932. That tangle persisted until #8032 died at tick 2083.
 
+## When a fork closes
+
+![The same fork at tick 1950 opened to 45 degrees in the original replay and 69 degrees when the joint could yield.](images/yielding-fork.jpg)
+
+A single shove can clear one side of a fork by driving the other side through the trapped animal. From rules 74 a loaded terminal rod can yield at its attachment during contact. The solver follows a chain back toward the hub, considers the deepest eligible pressure relative to the combined contact radii and allows one branch per animal to turn. Both animals must be free of fixed or remembered rock support. A free chain can pivot. Where elastic joints exist, none of their bending energies, *k* × (1 − cos angular error), may increase. Each turn is limited to 0.1 radians and the arc at the farthest branch point to 40% of the smaller endpoint radius.
+
+Recentring the mass and removing the best fitting rigid rotation leave the shove and spin to the ordinary impact calculation. The shape change preserves rod lengths and adds no second kick or touch signal. A fixture from this encounter checks the joint energies, the moving cell paths and 65 spring orders including the original.
+
+Both images show #8032 in teal and #7340 in gold, extracted from full 8× native WebGPU runs of seed 1321. Replaying the rules 72 save from tick 1931 with only this joint response enabled gave identical incoming positions and velocities at tick 1932. Each run then proceeded independently. Here a crossing means that the interiors of two finite links intersect at the end of the tick. The opening is the angle at the indicated fork, measured toward its two arms.
+
+| Ticks 1932–2082, this pair | Original | Joint can yield |
+| --- | ---: | ---: |
+| Ticks with mechanical contact | 151 | 126 |
+| Ticks with crossed links | 151 | 0 |
+| Deepest disk overlap as a fraction of combined radii | 84% | 19% |
+| Opening at tick 2082 | 28.7° | 67.3° |
+
+A separate pair at a rock still crossed at tick 2082. Starting at tick 1800 instead gave zero crossed pairs anywhere in this basin across 285 completed ticks, compared with 155 pair-ticks in the original. Those two starts share the same history and cannot establish a general rate.
+
+In an independent 4× CPU replay from tick 900, the original pair #312 and #1099 stayed clear, but two other animals crossed for seven ticks through tick 1240. Neither had used the new joint response. The world total went **up** from three to seven crossed pair-ticks. Changes to one encounter can change which animals meet later. The test of the fork isolates a specific failure. Other contacts can still tangle.
+
 ## Where the old force went
 
 Formerly, an animal finished integrating before it searched for other animals. It left a small force on a touched cell for the **next** integration. Its neighbor could see a different geometry on its own turn. A cell could also fit between two neighboring disks without meeting any resistance from the link.
@@ -28,7 +49,7 @@ The grid still serves sensing, food and [passive feeding](CONTACT-FEEDING.md). T
 2. Cover each swept body box with tiles. Enumerate each overlapping pair once. An unusually large envelope checks all possible partners directly instead of occupying thousands of tiles. No animals are culled by the display or distance from the viewer.
 3. For disks, solve for the first impact along the relative motion, including a complete pass through a neighbor in one tick. For a cell against a moving strut, check the closest point on the finite span and solve for the material point where a change of side occurred. The strut radius is 32% of the smaller endpoint radius. Its two ends share loads in proportion to their distance from contact.
 4. Split the response into translation, rotation and deformation. Keep 9% of the deformation component. The same projection measures the approach speed and distributes the impulse. Effective inverse mass includes the **square** of that fraction. For freely moving bodies the impulses are equal and opposite. The normal coefficient of restitution is 0.43 above 0.035 world units per tick. Slower contacts dissipate their incoming normal speed without a bounce. A fixed support absorbs its reaction.
-5. Resolve velocity once. Four alternating passes reduce penetration, closing 88% of the outstanding linearized gap per visit. Move and turn a free mesh without stretching its springs. Update both Verlet coordinates so movement to clear space adds no speed. Recheck the walls before the ordinary reef pass. New offspring first take part on their next physical tick.
+5. Resolve velocity once. Allow a loaded branch to yield where its joints permit. Four alternating passes reduce penetration, closing 88% of the outstanding linearized gap per visit. Move and turn a free mesh without stretching its springs. Update both Verlet coordinates so movement to clear space adds no speed. Recheck the walls before the ordinary reef pass. New offspring first take part on their next physical tick.
 
 ## When a body changes shape
 

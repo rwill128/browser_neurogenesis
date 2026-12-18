@@ -33,6 +33,10 @@ async function fixture(t) {
 test('headless options require an explicit output and duration, and enforce backend-specific scales', () => {
   const args = ['--out', 'my-worlds', '--ticks', '3'];
   assert.equal(parseOptions(args).scale, 8);
+  assert.equal(parseOptions(args).parallelWater, false);
+  assert.equal(parseOptions([...args, '--parallel-water']).parallelWater, true);
+  for (const mode of ['--webgpu', '--native-gpu'])
+    assert.throws(() => parseOptions([...args, '--parallel-water', mode]), /requires CPU/);
   assert.equal(parseOptions(args).webgpu, false);
   assert.equal(parseOptions([...args, '--webgpu']).webgpu, true);
   assert.equal(parseOptions(args).nativeGpu, false);
@@ -56,6 +60,36 @@ test('headless options require an explicit output and duration, and enforce back
   }
   assert.throws(() => parseOptions(['--out', '.']));
   assert.throws(() => parseOptions(['--ticks', '1']));
+});
+
+test('parallel CPU water on the CLI records a full frame and resumes on a single thread', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'neurogenesis-parallel-water-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const main = fileURLToPath(new URL('../../scripts/run-world.mjs', import.meta.url));
+  async function launch(...args) {
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      main, '--no-stdin', '--out', dir, '--gzip-level', '1', '--report-every', '13', ...args,
+    ], { maxBuffer: 1024 * 1024 });
+    return stdout.trim().split('\n').map(line => JSON.parse(line));
+  }
+  const start = ['--scale', '4', '--seed', '7319'];
+  const parallel = await launch(...start, '--ticks', '13', '--parallel-water',
+    '--review-every', '13', '--checkpoint-every', '7');
+  assert.equal(parallel[0].parallelWater, true);
+  const review = await openReview(new Blob([await readFile(parallel.find(e => e.event === 'recording').file)]));
+  assert.deepEqual(review.ticks, [0, 13]);
+  const frame = await review.frame(1);
+  assert.equal(frame.view.fluid.backend, 'CPU');
+  assert.equal((await frame.detail(0)).id, 0);
+  const checkpoint = rows => rows.findLast(e => e.event === 'checkpoint').file;
+  const prior = parallel.find(e => e.event === 'checkpoint');
+  assert.equal(prior.tick, 7);
+  const resumed = await launch('--ticks', '6', '--resume', prior.file);
+  assert.equal(resumed[0].parallelWater, undefined);
+  const serial = await launch(...start, '--ticks', '13');
+  const expected = await digest(checkpoint(serial));
+  assert.equal(await digest(checkpoint(parallel)), expected);
+  assert.equal(await digest(checkpoint(resumed)), expected);
 });
 
 test('headless Chrome resumes a hardware world and preserves exact actions and water', {

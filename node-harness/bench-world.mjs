@@ -17,6 +17,8 @@ const { values, positionals } = parseArgs({
     ticks: { type: 'string', default: '42' },
     resume: { type: 'string' },
     'native-gpu': { type: 'boolean' },
+    'parallel-water': { type: 'boolean' },
+    'hash-checkpoint': { type: 'boolean' },
     warmup: { type: 'string', default: '0' },
     'check-every': { type: 'string', default: '0' },
   },
@@ -29,6 +31,7 @@ const interval = Number(values['check-every']),
   warmup = Number(values.warmup);
 if (
   positionals.length > 1 ||
+  (values['native-gpu'] && values['parallel-water']) ||
   !headlessScales.includes(scale) ||
   !Number.isSafeInteger(seed) ||
   !Number.isSafeInteger(ticks) ||
@@ -39,7 +42,7 @@ if (
   warmup < 0
 )
   throw new Error(
-    'Use [--scale 4|8|12|16|24|32] [--seed N] [--resume FILE.ngz] [--native-gpu] [--warmup N] [--ticks N] [--check-every N] [source directory]',
+    'Use [--scale 4|8|12|16|24|32] [--seed N] [--resume FILE.ngz] [--native-gpu | --parallel-water] [--warmup N] [--ticks N] [--check-every N] [--hash-checkpoint] [source directory]',
   );
 const { createBasin } = await import(pathToFileURL(resolve(root, 'sim-server/public/observatory/world.mjs')));
 const init = performance.now();
@@ -54,13 +57,35 @@ async function openWorld() {
     const { openNativeWorld } = await import(pathToFileURL(resolve(root, 'scripts/native-flow.mjs')));
     return openNativeWorld({ scale, seed, habitat: 'basin', resume: values.resume }, restore);
   }
-  return values.resume ? restore(values.resume) : createBasin({ scale, seed, gpu: false });
+  const w = values.resume ? await restore(values.resume) : await createBasin({ scale, seed, gpu: false });
+  if (values['parallel-water']) {
+    try {
+      const { enableParallelWater } = await import(pathToFileURL(resolve(root, 'scripts/parallel-water.mjs')));
+      await enableParallelWater(w);
+    } catch (error) {
+      w.dispose();
+      throw error;
+    }
+  }
+  return w;
 }
 const w = await openWorld();
 const setupMs = performance.now() - init;
 const ms = [];
 const round = (x) => Math.round(x * 100) / 100;
-function report() {
+async function checkpointDigest() {
+  const { checkpointBlocks } = await import(
+    pathToFileURL(resolve(root, 'sim-server/public/observatory/checkpoints.mjs'))
+  );
+  const hash = createHash('sha256');
+  let bytes = 0;
+  for await (const block of checkpointBlocks(w)) {
+    bytes += block.byteLength;
+    hash.update(block);
+  }
+  return { checkpointBytes: bytes, checkpointSHA256: hash.digest('hex') };
+}
+function report(checkpoint) {
   const hash = createHash('sha256');
   let points = 0,
     springs = 0,
@@ -106,6 +131,7 @@ function report() {
       root,
       node: process.version,
       backend: w.fluid.backend,
+      ...(w.fluid.overlap && { parallelWater: true }),
       rules: w.rules ?? 1,
       peakRssKiB: process.resourceUsage().maxRSS,
       scale: w.scale,
@@ -124,10 +150,12 @@ function report() {
       motes: w.dispersal.motes.length,
       fieldCells: w.fluid.size ** 2,
       elapsedMs: round(duration),
+      meanMs: round(duration / ms.length),
       ticksPerSecond: round((ms.length * 1000) / duration),
       p50ms: q(0.5),
       p95ms: q(0.95),
       sampledStateSHA256: hash.digest('hex'),
+      ...checkpoint,
     }),
   );
 }
@@ -137,7 +165,8 @@ try {
     const start = performance.now();
     await w.step();
     ms.push(performance.now() - start);
-    if (i === ticks || (interval && i % interval === 0)) report();
+    if (i === ticks || (interval && i % interval === 0))
+      report(i === ticks && values['hash-checkpoint'] ? await checkpointDigest() : undefined);
   }
 } finally {
   w.dispose();

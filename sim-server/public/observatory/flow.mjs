@@ -113,6 +113,7 @@ class Flow extends FluidField {
 
   step(tick) {
     if (this.failure) throw this.failure;
+    if (this.overlap?.pending) return this.overlap.finish();
     if (!this.solver) return super.step(tick);
     this.solver.advance(this.dt);
   }
@@ -125,6 +126,7 @@ class Flow extends FluidField {
   // Benchmarks can include GPU execution and readback without adding a
   // synchronous barrier to the normal frame loop.
   async settled() {
+    if (this.overlap?.pending) throw new Error('Cannot save an incomplete CPU water step.');
     while (this.solver?.pending.size) await Promise.all(this.solver.pending);
     if (this.failure) throw this.failure;
   }
@@ -154,6 +156,7 @@ class Flow extends FluidField {
   // Losing a device must not invalidate any of the world's references. Resume
   // with the same arrays, marking the last visible dye for the sparse CPU pass.
   dispose() {
+    this.overlap?.close();
     if (!this.solver) return;
     const { device, provider, onError } = this.solver;
     this.solver = null;

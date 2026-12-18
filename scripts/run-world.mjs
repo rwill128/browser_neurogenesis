@@ -22,7 +22,7 @@ const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever
          [--scale 4|8|12|16|24|32] [--seed 1321] [--habitat basin|twilight|rapids]
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
          [--keep 3] [--gzip-level 6] [--stop-at-bodies N] [--no-stdin]
-         [--webgpu | --native-gpu] [--viewer] [--paused]
+         [--webgpu | --native-gpu | --parallel-water] [--viewer] [--paused]
          [--review-every N [--review-samples 24] [--review-keep 3]]
 
 Each invocation creates a new run directory. Ticks are additional steps after
@@ -30,6 +30,7 @@ loading. Set the checkpoint interval to 0 for final saves only, or keep to 0
 to retain every save. SIGINT and SIGTERM save at a completed tick.
 Use --stop-at-bodies N to save and exit at the first boundary with N or more living bodies.
 Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
+Use --parallel-water to overlap CPU water and spatial indexing on two cores.
 Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16.
 Use --native-gpu for hardware water in Node with optional Dawn bindings, up to scale 32.
 For 24 or 32, allow a large Node heap and check memory guidance in docs/HEADLESS.md.
@@ -51,10 +52,11 @@ export function parseOptions(args) {
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
     forever: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-stdin': { type: 'boolean' },
-    webgpu: { type: 'boolean' }, 'native-gpu': { type: 'boolean' }, viewer: { type: 'boolean' }, paused: { type: 'boolean' },
+    'parallel-water': { type: 'boolean' }, webgpu: { type: 'boolean' }, 'native-gpu': { type: 'boolean' }, viewer: { type: 'boolean' }, paused: { type: 'boolean' },
   } });
   if (v.help) return { help: true };
   if (v.webgpu && v['native-gpu']) throw new Error('Choose either --webgpu or --native-gpu.');
+  if (v['parallel-water'] && (v.webgpu || v['native-gpu'])) throw new Error('--parallel-water requires CPU water.');
   if (v.paused && !v.viewer) throw new Error('--paused requires --viewer.');
   if (v['review-every'] === undefined && (v['review-samples'] !== undefined || v['review-keep'] !== undefined))
     throw new Error('Supply --review-every N to enable recording.');
@@ -76,6 +78,7 @@ export function parseOptions(args) {
   if (!scales.includes(scale)) throw new Error('Choose --scale ' + scales.join(', ') + '.');
   if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
   return {
+    parallelWater: Boolean(v['parallel-water']),
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
     reportEvery: integer('report-every', 120, 1), checkpointEvery: integer('checkpoint-every', 1200),
@@ -379,6 +382,7 @@ async function runLoop(w, options, inbox, emit, status, memory, review) {
     },
   };
   await report('ready', { directory: options.directory, resume: options.resume, seed: w.seed, stopAtBodies: options.stopAtBodies,
+    parallelWater: w.fluid?.overlap ? true : undefined,
     habitat: w.habitat, rules: w.rules, scale: w.scale, width: w.width, height: w.height, backend: driver.backend, adapter: driver.adapter });
   while (true) {
     await setImmediate();
@@ -477,6 +481,10 @@ async function main() {
       : await openWorld(options);
     if (!(options.webgpu ? worldScales : headlessScales).includes(w.scale))
       throw new Error('Unsupported checkpoint scale for this runner.');
+    if (options.parallelWater) {
+      const { enableParallelWater } = await import('./parallel-water.mjs');
+      await enableParallelWater(w);
+    }
     await mkdir(options.out, { recursive: true });
     options.directory = await mkdtemp(join(options.out, 'run-'));
     log = await open(join(options.directory, 'progress.jsonl'), 'wx', 0o600);

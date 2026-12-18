@@ -213,7 +213,9 @@ export function checkpointFrames(world, onProgress = () => {}) {
       const length = new Uint8Array(4);
       new DataView(length.buffer).setUint32(0, value.length, true);
       controller.enqueue(length);
-      if (value.length) controller.enqueue(value);
+      // CompressionStream rejects views backed by SharedArrayBuffer.
+      // The block writer below already copies into private output buffers.
+      if (value.length) controller.enqueue(value.buffer instanceof ArrayBuffer ? value : Uint8Array.from(value));
     },
     cancel() {
       return frames.return();

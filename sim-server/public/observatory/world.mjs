@@ -547,6 +547,12 @@ export async function createBasin({
         f = strength * controls.current * 0.002;
       fluid.addVelocity(gx, gy, f * Math.cos(a), f * Math.sin(a));
     }
+    // With emitters off, the remaining setup up to Flow.step reads only
+    // field geometry. No organism samples the new state until that join.
+    if (fluid.overlap && !opts.applyEmitters && !opts.applySelectedPointPush &&
+        !config.LANDSCAPE_DYE_EMITTERS_ENABLED &&
+        !config.LANDSCAPE_VELOCITY_EMITTERS_ENABLED && config.FLUID_STEP_EVERY_N_TICKS === 1)
+      fluid.overlap.launch(DT);
     if (world.tick % 12 === 0) {
       for (let i = 0; i < baseLight.length; i++) {
         state.nutrientField[i] += (baseNutrients[i] - state.nutrientField[i]) * nutrientRecovery;

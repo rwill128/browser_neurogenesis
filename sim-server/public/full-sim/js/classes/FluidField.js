@@ -1226,10 +1226,17 @@ export class FluidField {
             return;
         }
 
+        this._solveDomain(bounds, tStart, seedMomentumMs);
+        this._finalizeActiveTileTelemetry();
+    }
+
+    // Only the scalar settings, domain and numerical planes belong to the
+    // solver. Tile lifetimes stay with the step that owns the body index.
+    _solveDomain(bounds, tStart, seedMomentumMs) {
         bounds = this._compileDomain(bounds);
         const dense = bounds === this.fullDomain;
 
-        t0 = Date.now();
+        let t0 = Date.now();
         if (dense && this.viscosityField) this._diffuseVelocityFull();
         else {
             this.diffuse(1, this.Vx0, this.Vx, this.viscosity, this.dt, 'velX', bounds);
@@ -1303,8 +1310,6 @@ export class FluidField {
             advectDensityMs,
             fadeMs
         };
-
-        this._finalizeActiveTileTelemetry();
     }
 
     draw(ctxToDrawOn, viewportCanvasWidth, viewportCanvasHeight, viewOffsetXWorld, viewOffsetYWorld, currentZoom) {

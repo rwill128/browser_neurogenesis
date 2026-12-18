@@ -18,6 +18,7 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | `--habitat` | basin | basin, twilight or rapids |
 | `--seed` | 1321 | Nonnegative integer for a new run |
 | `--resume FILE.ngz` | None | Load instead of creating a world. Omit seed, habitat and scale. |
+| `--parallel-water` | Off | Run the CPU solver on a helper thread while the main thread builds the spatial index. |
 | `--webgpu` | Off | Run WebGPU water in headless Chrome, up to 16×. |
 | `--native-gpu` | Off | Use optional Dawn bindings in Node for WebGPU water up to 32×. Choose one GPU mode. |
 | `--report-every N` | 120 | Progress interval in completed steps since launch or resume |
@@ -124,6 +125,12 @@ On a linked CPU or native GPU run, **Depth**, **Ancestry** and **Abundance** reu
 At 24× this saves 42,467,328 bytes per changed frame on those three layers. At tick 540 of a 36,426-organism run that reduced the binary payload from 72.18 to 29.71 MB. In alternating same-tick Chrome trials with Canvas 2D, median request through draw submission fell from 9.05 to 7.50 ms at 4× (30 pairs) and 16.6 to 12.6 ms at 6× (36 pairs). Pixels and geometry matched throughout. A small 2× software WebGL trial showed no measurable gain. These timings exclude the poll interval. They measure viewer work only. The remaining cost at high populations is worth measuring separately, especially packing and rebuilding the geometry.
 
 Brushes, environment settings and clock changes take effect at completed ticks. The runner logs applied environmental interventions for replay. Save writes a checkpoint in the current run directory subject to its retention setting. To resume, launch another invocation with `--resume` and the matching solver. A viewer cannot open files, reset the world or choose an output path. Use Ctrl+C in the terminal for a final save and shutdown.
+
+## Parallel CPU water
+
+If you have a spare CPU core, try `--parallel-water` on a crowded world. The runner advances the same full grid, then waits for it before dispersal and movement. The extra thread can slow down small or CPU-constrained jobs. Startup copies the water planes once into shared storage. At 32× the copy can temporarily require another 468 MiB plus worker overhead.
+
+CPU checkpoints resume with or without the flag. The initial `ready` event includes `parallelWater` when enabled. GPU archives still require a GPU mode. If a water step fails, resume the last completed checkpoint without the option.
 
 ## Hardware water simulation
 

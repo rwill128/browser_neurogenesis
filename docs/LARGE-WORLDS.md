@@ -438,6 +438,26 @@ A comparison on Apple Silicon against checkpoint 98 measured median milliseconds
 
 The 4× continuation ran from tick 30 to 88, the 8× continuation from 1,200 to 1,231. Both matched the original checkpoint digest. In a separate native WebGPU test, the 8× water step with readback had a median cost of 1.15 ms. The CPU fallback optimization is useful for machines without WebGPU and for replaying CPU archives.
 
+### Overlapping water and spatial indexing
+
+With [parallel CPU water](HEADLESS.md#parallel-cpu-water), the runner gives the same full grid to a second thread while the first indexes bodies, food and terrain. Velocity and dye are available before carriers move or a body senses the water. No delayed readings, missing regions or coarser grid are involved. GPU runs already overlap water with other work.
+
+On Apple silicon with Node 24.24.0, four separate processes per save ran in serial, parallel, parallel, serial order. These are averages per complete tick, after warmup. Process CPU time includes all threads. Other large worlds were running on the machine.
+
+| CPU world at restore | Living | Warmup + measured ticks | Elapsed ms | Process CPU ms |
+| --- | ---: | ---: | ---: | ---: |
+| 4× rules 66, tick 2,400 | 2,075 | 36 + 96 | 80.25 → 72.77 | 95.78 → 94.05 |
+| 8× rules 52, tick 18,000 | 14,308 | 25 + 48 | 255.43 → 217.15 | 285.23 → 270.59 |
+
+A fifth process switched paths within each run, balancing both over the nutrient cycle. Elapsed time fell from 80.73 to 72.47 ms and from 267.82 to 239.16 ms. All five runs per scale agreed on tile activity throughout and on every byte of the final save (312,239,559 and 708,613,619 bytes). Timing depends on spare cores, load and population. The CPU differences are too variable to infer a general reduction in total work.
+
+To try it on a CPU archive, run each command in both orders. Compare `meanMs`, `p95ms` and `checkpointSHA256`. The optional final hash reads the complete uncompressed save outside the timed loop, without writing another file. The regular `sampledStateSHA256` covers selected values only.
+
+```sh
+node node-harness/bench-world.mjs --resume FILE.ngz --warmup 25 --ticks 48 --hash-checkpoint
+node node-harness/bench-world.mjs --resume FILE.ngz --warmup 25 --ticks 48 --hash-checkpoint --parallel-water
+```
+
 ### Memory while seeds and pollen drift
 
 Seeds have a full genome and unexpressed neural connections at fertilization. During dormancy the simulator needs their placement disks, ancestry, timing and changing energy reserve. It now stores the remaining body in its ordinary lossless checkpoint representation. Respiration continues every tick. Admission or a direct request for the embryo expands a private, mutable body. Saving can copy its frame and patch the current energy using an offset recorded by the writer. Values that change the encoding length use the ordinary writer instead.
@@ -533,6 +553,20 @@ The measurement below used Node 24.24.0 on Apple silicon and the native WebGPU r
 | `--max-semi-space-size=256` | 217.06 | 211.91 | 257.18 | 48 | 2,844 MiB |
 
 Mean step time fell by 8.2% in one order and 4.4% in the other. The same four runs also compared the full uncompressed tick 4,880 checkpoints. Each contained 1,040,596,566 bytes with SHA-256 `bbc40b44370dcb793f1ae7cb05e4ce43593e81af7f18458309d933e525269b74`. A separate trial during heavier concurrent work gave mixed timing results. These short repeats cover one trajectory, and the resident memory samples exclude possible peaks. Keep the default if memory is tight or a local comparison shows no gain.
+
+### Comparing Node inlining limits
+
+For long Node runs, you can test whether a larger compiler budget helps the simulation thread. These optional V8 flags worked in Node 24.24.0 on Apple Silicon. Check `node --v8-options` first. They may change between releases, increase compilation or memory costs, or slow a different workload.
+
+```sh
+node --max-inlined-bytecode-size=1280 \
+  --max-inlined-bytecode-size-cumulative=3600 \
+  --max-inlined-bytecode-size-small=96 \
+  --max-inlined-bytecode-size-absolute=12000 \
+  node-harness/bench-world.mjs --native-gpu --resume FILE.ngz --warmup 21 --ticks 45
+```
+
+Compare with the same command omitting those four flags. Use the same build, device and archive, reverse the order for the second pair and run one process at a time. The benchmark reports a fingerprint of selected state. A separate comparison of full checkpoint bytes on rules 63 found identical results within each backend. Mean step times fell 5.5% on an established 4× CPU world and 4.2% on a fresh 4× native WebGPU world. On a busy machine the two established 8× WebGPU pairs varied from 2.7% to 17.5% less elapsed time, and main-thread CPU time rose slightly in the second pair. Test on the actual workload before adopting a setting.
 
 ### Dormant pollen genomes
 

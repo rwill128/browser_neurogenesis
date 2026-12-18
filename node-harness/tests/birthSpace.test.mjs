@@ -56,7 +56,7 @@ test('before reef projection, direct newborns clear the parent, rocks and other 
   t.after(() => w.dispose());
   let checked = 0;
   const advance = w.reefs.step;
-  w.reefs.step = dt => {
+  w.reefs.step = (...args) => {
     const babies = w.population.filter(b => !b.observation);
     assert.equal(collisions(babies, 1), 0);
     for (const b of babies) {
@@ -68,7 +68,8 @@ test('before reef projection, direct newborns clear the parent, rocks and other 
       }
       checked++;
     }
-    advance(dt);
+    advance(...args);
+    for (const b of babies) assert.equal(w.living.get(b.id), b);
   };
   for (let i = 0; i < 240; i++) await w.step();
   assert.ok(checked > 0);

@@ -859,3 +859,11 @@ Checkpoint 180 reuses centers computed immediately before the water pass. This i
 In an 8× CPU save at tick 18,000 (rules 52, seed 7319), the engine had 14,308 bodies and 57,263 mass points. After 25 warm-up ticks, alternating implementations across 24 adjacent pairs reduced mean carrier marking from 11.04 to 0.41 ms. All 24 pairs favored reuse for this phase. Whole ticks averaged 249.59 and 239.17 ms in that comparison. Separate process runs gave mixed results, from 4.4% slower in one order to 8.3% faster in the reverse order. The phase saving is reproducible. The end-to-end effect will depend on the run.
 
 The full 708,613,619-byte checkpoint at tick 18,073 matched across variants (SHA-256 `df2577a3b9ff6b0dfbc0fcd9a34c4a64027bb7cfca9e535094c0ff21c0192480`). A separate hash of the carrier and momentum trackers and their telemetry over all 73 steps also matched. These transient arrays are absent from the checkpoint.
+
+### Observing bodies at their final positions
+
+Checkpoint 181 registers births and records regional movement and meals as each body finishes its last reef and wall correction. The engine visits every animal in the original order. It saves a second pass through the population. The particle and seed passes that follow cannot move an animal. A pre-projection observer can still inspect clearance at birth, provided it forwards all arguments to the reef step.
+
+In two live 4× WebGPU archives, the combined reef and observation work averaged 5.22 → 3.88 ms at tick 20,400 (rules 26) and 4.11 → 3.02 ms at tick 9,000 (rules 34). Both comparisons used 72 pairs of adjacent ticks with randomized order. Whole ticks averaged 52.02 → 49.79 and 51.57 → 50.59 ms. Full checkpoints matched their respective controls. The CPU run above also reproduced both hashes through tick 18,073.
+
+A separate measurement used the fixed geometry of an 8× world at tick 30,000 with 29,096 residents, 94,958 points and 640 rocks. The reef and region work on the bodies alone took 21.59 → 11.79 ms of thread CPU. All 32 pairs favored the combined pass and its results matched. This figure excludes fluid, particle, seed and body integration.

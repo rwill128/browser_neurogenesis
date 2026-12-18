@@ -517,6 +517,17 @@ export async function createBasin({
       }
   }
 
+  function observeBody(b) {
+    if (!b.observation) register(b);
+    else regions.track(b);
+    const obs = b.observation;
+    if (b.energyGainedFromEating > obs.eaten || b.energyGainedFromPredation > obs.prey) {
+      obs.lastMeal = world.tick;
+      obs.eaten = b.energyGainedFromEating;
+      obs.prey = b.energyGainedFromPredation;
+    }
+  }
+
   function step() {
     activate();
     config.particleEmissionDebt = world.checkpoint.emissionDebt;
@@ -551,19 +562,9 @@ export async function createBasin({
     const result = withRandomSource(rng, () => stepWorld(state, DT, opts));
     world.checkpoint.emissionDebt = config.particleEmissionDebt;
     if (admissions && admissions.parentTicks + admissions.seedTicks > delayedBefore) admissions.delayedTicks++;
-    reefs.step(DT, dispersal.motes, regions);
+    reefs.step(DT, dispersal.motes, regions, observeBody);
     world.births += result.spawnTelemetry.reproductionBirths;
     world.deaths += result.removedCount;
-    for (const b of population) {
-      if (!b.observation) register(b);
-      else regions.track(b);
-      const obs = b.observation;
-      if (b.energyGainedFromEating > obs.eaten || b.energyGainedFromPredation > obs.prey) {
-        obs.lastMeal = world.tick;
-        obs.eaten = b.energyGainedFromEating;
-        obs.prey = b.energyGainedFromPredation;
-      }
-    }
     for (const { bodyId } of result.removedBodies) {
       const b = living.get(bodyId);
       if (!b) continue;

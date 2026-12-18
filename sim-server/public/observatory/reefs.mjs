@@ -472,7 +472,7 @@ export function createReefs({ state, config, rng, snapshot }) {
           r.y - r.radius <= bottom,
       );
   }
-  function step(dt, motes, regions) {
+  function step(dt, motes, regions, observeBody) {
     if (!(dt > 0 && Number.isFinite(dt))) return;
     for (const r of rocks) advanceRock(r, state.fluidField, dt);
     index.rebuild(rocks);
@@ -498,6 +498,9 @@ export function createReefs({ state, config, rng, snapshot }) {
       if (walls && b.reefContacts) {
         for (const p of b.massPoints) if (!p.isFixed) boundReefContact(p, width, height, index.query);
       }
+      // The rest of this pass touches only later animals, particles and motes.
+      // All corrections to this mesh are complete. Keep observations in population order.
+      observeBody?.(b);
     }
     for (const p of state.particles) resolveFood(p, mask, dt);
     if (carriers && motes) {

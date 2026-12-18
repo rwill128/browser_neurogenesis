@@ -1,3 +1,4 @@
+import { validAxis, validRestAxis } from '../full-sim/js/classes/materialAxis.mjs';
 import { validFrame } from '../full-sim/js/engine/embryonicStroke.mjs';
 import {
   MAX_BYTES, MAX_SLOTS, MAX_DEPTH, check, smallInteger,
@@ -652,6 +653,7 @@ export function decodeBody(bytes, state, rules) {
   check(b instanceof SoftBody && b.brain instanceof Brain && b.brain.softBody === b);
   check(Array.isArray(b.massPoints) && Array.isArray(b.springs));
   check(validFrame(b, rules));
+  check(validAxis(b, rules));
   const points = new Set(b.massPoints);
   check(
     b.massPoints.every(
@@ -747,6 +749,7 @@ export function decodeGamete(bytes, rules) {
   const donor = decode(bytes, {}, GAMETE);
   check(Number.isSafeInteger(donor?.record?.id) && Array.isArray(donor.genome?.blueprintPoints));
   check(validFrame(donor.genome, rules));
+  check(validRestAxis(donor.genome.restAxis, rules));
   return donor;
 }
 

@@ -21,7 +21,7 @@ Preserve every surviving embryo and its inherited neural state through long wait
 
 ## Developmental genetics and body plans
 
-Rules 91 preserve [matching learned responses through birth](docs/REPEATED-FRAMES.md#when-new-tissue-changes-the-wiring-at-birth) when tissue receives permanent addresses. Keep exact material identity separate from provisional wiring rank. The small change in #770’s jet at tick 106 survives a same-noise replay and disappears when only its 33 recovered coefficients are muted. Look next at whether a controller can interpret its own motion consistently as the body bends, grows or sheds tissue.
+Rules 91 preserve [matching learned responses through birth](docs/REPEATED-FRAMES.md#when-new-tissue-changes-the-wiring-at-birth) when tissue receives permanent addresses. Keep exact material identity separate from provisional wiring rank. The small change in #770’s jet at tick 106 survives a same-noise replay and disappears when only its 33 recovered coefficients are muted. Rules 92 give sensory and motor decisions [a shared direction tied to surviving tissue](docs/PROPULSION.md#how-a-body-keeps-its-bearings). Check a learned response before and after tissue turnover. A stable reference makes that comparison possible, but does not show that learning was beneficial.
 
 Rules 88 allow [a repeated arm to arise in an unmarked body](docs/REPEATED-FRAMES.md#where-a-new-pattern-can-come-from) through one local duplication. Continue tracing what happens to each copy through reproduction, body deformation, independent changes in organ role and the acquisition of motor control. Check both the material address and organ identity. A position can persist after its function changes.
 

@@ -1,4 +1,5 @@
 import config from '../config.js';
+import { materialHeading } from './materialAxis.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from './seedPigment.mjs';
 
 // Stable slot order for inherited neural input columns and the inspector.
@@ -14,9 +15,11 @@ const clamp01 = value => Math.min(1, Math.max(0, value));
 const EXTINCTION = 0.135; // inverse world units in fully saturated dye
 const DETECTION_THRESHOLD = 0.03;
 
-/** Shared sensory and motor frame. Skip central nodes whose radial vector
- * is too short to define a stable heading. */
-export function bodyHeading(body, center = body.getAveragePosition()) {
+// The sensory and motor frames must agree. Only a neural observation may
+// establish a replacement frame. Inspection is always a pure read.
+export function bodyHeading(body, center = body.getAveragePosition(), observe = false) {
+  if (body.restAxis !== undefined) return materialHeading(body, observe);
+  // Historical worlds use the first sufficiently eccentric cell.
   for (const p of body.massPoints) {
     const dx = p.pos.x - center.x, dy = p.pos.y - center.y;
     if (dx * dx + dy * dy > Math.max(1e-8, (p.radius || 0) ** 2 * 0.25)) {

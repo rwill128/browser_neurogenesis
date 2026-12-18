@@ -2447,6 +2447,18 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .movement strong { display: block; color: var(--mint); font: 21px var(--mono); margin-top: 3px; }
 .movement strong small { font: 12px var(--mono); color: #b5c3d4; }
 .movement .reading, .movement p { grid-column: 1 / -1; }
+.bearing-key {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 6px 0 3px;
+  color: #c0cfe2;
+  font-size: 11px;
+}
+.bearing-key span { display: flex; align-items: center; gap: 5px; }
+.bearing-key i { color: var(--mint); font: bold 16px/1 var(--mono); }
+.bearing-key span:last-child i { color: #ffd08a; }
 .motion-senses {
   grid-column: 1 / -1;
   border-top: 1px solid #2c4151;

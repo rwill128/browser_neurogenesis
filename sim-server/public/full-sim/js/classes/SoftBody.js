@@ -1,3 +1,4 @@
+import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading, anchorSurvivors } from './materialAxis.mjs';
 import { duplicateArm } from '../engine/duplicateArm.mjs';
 import { FRAME_RULES, DUPLICATION_RULES, frameSite } from '../engine/embryonicStroke.mjs';
 import { nearJoin, seamSight } from './periodicSenses.mjs';
@@ -709,6 +710,9 @@ export class SoftBody {
                 preparedHeaders.set(new.target, end);
             }
             reserveBody(this, fields, end);
+        }
+        if (config.EVOLUTION_RULES >= MATERIAL_AXIS_RULES) {
+            this.restAxis = inheritedHeading(creationData, this.blueprintPoints);
         }
         if (config.EVOLUTION_RULES >= 62) {
             const rate = isBlueprint ? 0 : config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER;
@@ -2749,6 +2753,7 @@ export class SoftBody {
         }
 
         if (!toRemove) return 0;
+        const bearing = this.restAxis === undefined ? undefined : materialHeading(this);
 
         if (config.EVOLUTION_RULES >= 9) {
             shedDisconnected(this, toRemove, config.ENERGY_PER_MASS_POINT_BONUS, scatter, config.EVOLUTION_RULES >= 15);
@@ -2770,6 +2775,7 @@ export class SoftBody {
         }
         const original = this.massPoints;
         this.massPoints = original.filter((p) => !toRemove.has(p));
+        if (bearing !== undefined) anchorSurvivors(this, bearing);
         if (config.EVOLUTION_RULES >= 15 && !this.massPoints.length) this.lastCells = original;
         if (config.EVOLUTION_RULES >= 9) {
             // Older point-index links can occur alongside the policy layout.
@@ -6410,6 +6416,7 @@ export class SoftBody {
             motorImpulseInterval: this.motorImpulseInterval,
             motorImpulseMagnitudeCap: this.motorImpulseMagnitudeCap,
             ...(this.waterCoupling !== undefined && { waterCoupling: this.waterCoupling }),
+            ...(this.restAxis !== undefined && { restAxis: this.restAxis }),
             emitterStrength: this.emitterStrength,
             emitterDirection: { x: this.emitterDirection.x, y: this.emitterDirection.y },
             numOffspring: this.numOffspring,

@@ -437,7 +437,7 @@ export class Brain {
 
         const organInputs = hasOrganSenses();
         const relativeVision = organInputs && config.EVOLUTION_RULES >= 5;
-        const heading = organInputs ? bodyHeading(softBody, comPos) : 0;
+        const heading = organInputs ? bodyHeading(softBody, comPos, true) : 0;
         for (let pointIndex = 0; pointIndex < softBody.massPoints.length; pointIndex++) {
             const point = softBody.massPoints[pointIndex];
             if (point.nodeType === NodeType.EYE) {

@@ -33,6 +33,8 @@ export function inspectMotion(body) {
     vx: 60 * dx / m, vy: 60 * dy / m, coupling: body.waterCoupling,
     share: strokeShare(body.motorImpulseMagnitudeCap),
     ...(sensed ? { sensed } : {}),
+    ...(sensed && body.restAxis !== undefined && Number.isFinite(body.brain.heading)
+      ? { forward: body.brain.heading } : {}),
   };
 }
 
@@ -62,15 +64,25 @@ export function motionPanel(motion) {
   const direction = speed < .005 ? 'At rest' : Math.round(bearing) % 360 + ' degrees clockwise from right';
   const arrow = speed < .005 ? '' :
     '<path transform="rotate(' + bearing + ' 32 32)" d="M32 32H53M45 25L53 32L45 39"/>';
+  const forward = Number.isFinite(motion.forward) && Math.abs(motion.forward) <= Math.PI
+    ? (360 + motion.forward * 180 / Math.PI) % 360 : null;
+  const axis = forward === null ? '' :
+    '<path transform="rotate(' + forward + ' 32 32)" d="M63 32L54 27L54 37Z" fill="#ffd08a" stroke="#102634"/>';
+  const label = forward === null ? direction :
+    'Travel now, ' + direction + '. Forward at last decision, ' + Math.round(forward) % 360 + ' degrees clockwise from right';
   return `<section class="block movement">
     <div><h2>Body motion</h2><strong>${speed.toFixed(2)} <small>units/s</small></strong>
     <small>Center of mass</small></div>
-    <svg role="img" aria-label="${direction}" viewBox="0 0 64 64">
+    <svg role="img" aria-label="${label}" viewBox="0 0 64 64">
       <circle cx="32" cy="32" r="29" fill="#102634" stroke="#35526b"/>
       <path d="M3 32H61M32 3V61" stroke="#365367" stroke-dasharray="2 3"/>
       <g fill="none" stroke="#80efcf" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5">${arrow}</g>
-      <circle cx="32" cy="32" r="2.6" fill="#d7fff4"/>
+      ${axis}<circle cx="32" cy="32" r="2.6" fill="#d7fff4"/>
     </svg>
+    ${forward === null ? '' : `<div class="bearing-key">
+      <span><i aria-hidden="true">→</i>Travel now</span>
+      <span><i aria-hidden="true">▸</i>Forward at last decision</span>
+    </div>`}
     <div class="reading"><span>Water coupling</span><b>${(coupling * 100).toFixed(1)}%</b></div>
     <div class="reading"><span>Thrust shared across body</span><b>${(share * 100).toFixed(1)}%</b></div>
     <p>Lower coupling means less drift with the current and a longer glide after a push.</p>

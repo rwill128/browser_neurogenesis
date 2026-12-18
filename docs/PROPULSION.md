@@ -47,6 +47,29 @@ Divide the two translation components by the same square root of 0.35² plus squ
 
 In a 4× CPU basin with seed 7319, repeat every freshly sampled jet and swimmer decision for the 16 ticks after 600, 1,200 and 1,800. Keep the prior recurrent state, all other inputs and the same standard Gaussian draws. A control with unmodified inputs exactly reproduced all 54,357 commands. Setting just the three current motion inputs to zero moved 1,762 vectors by at least 1% of full thrust. Across all the decisions, 18 commands fired only with the signals and 21 rested only with them. Removing just turn moved 801 vectors by at least 1%. These are immediate influences at the sampled decisions. They say nothing about whether moving that way improved survival.
 
+## How a body keeps its bearings
+
+In worlds from rules 92 the motion dial on **Organism** shows a mint arrow for current travel and a gold triangle for the direction the brain treated as forward at its last decision. An animal can drift sideways, recoil or turn between the two readings. The triangle does not show an intended destination. An older recording, an organism without a neural reading or a brain awaiting its first observation has no stored marker.
+
+Through rules 91, the first cell beyond half its radius from the body's center set the direction. A tiny shift could swap this role between two cells. In one recorded 4× Archipelago, #2107 turned about 0.59° over a step but its reference turned −102°. The central cell had crossed the cutoff. In a detached test, moving that cell one millionth of a unit to either side of the threshold changed forward by 110.78°.
+
+New bodies have a resting direction in the blueprint. When a child inherits a frame, shared material positions align the old and new plans. The direction comes from the parent that supplied the frame, including through pollen. It carries no parent's instantaneous pose. A novel plan without enough common tissue uses its own geometry. When sensing, a least-squares rotation fits the surviving material to the reference, removing translation from both sets of points. New buds cannot rotate that reference by shifting the center alone. Attached organs can still bend the body and change the fitted angle through real forces.
+
+Before shedding, the body measures its heading. The survivors take their current relative positions as a new reference at that same angle. A body reduced to one site holds the angle until another site can define a turn. The replacement shape belongs only to the living animal, persists through a save and never enters pollen or a child's blueprint. A degenerate pose with no unique rotation can bridge a step using the measured turn. This avoids continually integrating angular velocity through repeated deformation or contact corrections.
+
+The shared direction applies to body-relative sight, flow, motion and newly commanded thrust. It leaves the older world-coordinate inputs in place. A held thrust keeps its original world direction until another command. No target or swimming strategy is supplied.
+
+### Comparing the readings on identical poses
+
+The two columns below refer to the same consecutive observations in new native WebGPU worlds. Only the new direction controlled the animals. An observer also computed what the earlier rule would have reported for each pose. Gaps between observations were excluded.
+
+| World | Paired observations | Old shifts over 90° | New shifts over 90° | Largest new shift |
+| --- | ---: | ---: | ---: | ---: |
+| 4× Tidal Basin, seed 1321 to tick 3,000 | 3,013,867 | 3,155 | 0 | 14.94° |
+| 8× Archipelago, seed 7319 to tick 2,750 | 1,814,917 | 1,787 | 0 | 14.36° |
+
+Run `node scripts/audit-body-heading.mjs basin` and `node scripts/audit-body-heading.mjs archipelago` to repeat the measurements. The largest shifts are observations, with no angular limit in the model. A real turn can still exceed 90°. These measurements test continuity. They do not measure navigation success or the survival value of a learned response.
+
 ## Mechanics
 
 Every mobile cell has a mass and an implicit velocity given by the difference between its current and previous position divided by the time step. At each step, project those displacements onto translation of the mass center and spin about it. Apply reduced entrainment to those two components. The residual flexing and vibration still receive the original entrainment damping. Stretch, bending, self contact, grips, rock and body collisions continue to act on the individual cells.

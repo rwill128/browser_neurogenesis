@@ -60,6 +60,8 @@ The Node recorder now compresses separate parts of a frame concurrently while ke
 
 On a paused 8× native WebGPU basin at tick 1,800 (rules 44, seed 1321, 6,111 bodies), seven paired trials under Node 24 reduced mean time per one-frame file from 529 to 322 ms. Each trial included inspection, compression, writing, sync and publication. Each complete file matched the serial output byte for byte. This saves time when recording a running simulation. It leaves the physics step unchanged. Converting a checkpoint still required about nine seconds to restore that world before capture.
 
+The Chrome WebGPU runner checks each group of inspectors in the browser and sends the encoded JSON straight to the recording writer. The interactive viewer still receives arrays. In a paused 12× Archipelago at tick 7,800 (rules 88, seed 7319, 7,053 bodies), mean time for a one-frame recording fell from 1,741 to 1,515 ms. Eight captures alternated the original array path and the direct path in ABBA and BAAB order. They included geometry, inspector generation, transfer, compression and publication, excluding the initial world restore. All eight files were identical at 18,705,517 bytes. This measurement covers recording pauses, not simulation speed.
+
 ### Build a recording from existing checkpoints
 
 Select consecutive saves from one run in increasing tick order. Use the actual checkpoint paths printed in the log. For example, after a CPU run with `--checkpoint-every 600 --keep 0`, set `run` to its output directory.

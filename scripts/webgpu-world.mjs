@@ -1,6 +1,7 @@
 // Headless hardware fluid driver. Chrome owns the entire world. Playwright
 // carries only small commands, counters and census results, never a save.
 import { randomUUID } from 'node:crypto';
+import { chromeInspectors } from './inspection-groups.mjs';
 import { once } from 'node:events';
 import { createReadStream } from 'node:fs';
 import { access } from 'node:fs/promises';
@@ -233,13 +234,7 @@ export async function startChrome({ resume, seed, habitat, scale }, { census, in
           binary += String.fromCharCode(...data.subarray(i, i + 32768));
         return btoa(binary);
       }),
-      // Send a bounded range of inspectors in one protocol round trip.
-      // Avoid the per-property Playwright envelope for thousands of rows.
-      inspectGroup: async (start, end) => JSON.parse(await world.evaluate(async (w, [start, end]) => {
-        if (!w.fluid.solver) throw new Error('WebGPU device lost before inspection.');
-        const { inspectView } = await import('./observatory/viewPacket.mjs');
-        return JSON.stringify(w.population.slice(start, end).map(b => inspectView(w, b.id)));
-      }, [start, end])),
+      inspectGroup: chromeInspectors(world),
       inspectView: selectedId => world.evaluate(async (w, id) => {
         if (!w.fluid.solver) throw new Error('WebGPU device lost before inspection.');
         const { inspectView } = await import('./observatory/viewPacket.mjs');

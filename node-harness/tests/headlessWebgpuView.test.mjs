@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { chromeGroupEncoder } from '../../scripts/inspection-groups.mjs';
+import { startChrome } from '../../scripts/webgpu-world.mjs';
+import { openReviewWriter } from '../../scripts/review-writer.mjs';
 import { openWebGPUWorld, checkpointWriter } from '../../scripts/run-world.mjs';
 import { geometryBytes, unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
 
@@ -69,4 +72,43 @@ test('a simultaneous WebGPU save and inspection stay separate and resume with id
   assert.deepEqual(copy.detail, frame.detail);
   assert.deepEqual(copy.meta, frame.meta);
   assert.deepEqual(copy.areas, frame.areas);
+});
+
+test('Chrome recording preserves every inspector byte and rejects short or missing groups', chrome, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ng-chrome-inspectors-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const w = await startChrome({ seed: 1321, habitat: 'basin', scale: 1 }, {
+    intervene: (world, drop) => {
+      const body = world.population[0];
+      if (drop) world.living.delete(body.id);
+      else body.observation.change = 'π · 🐚 \n\t\u2028 \ud800';
+    },
+  });
+  t.after(() => w.dispose());
+  await w.step();
+  await w.intervene(false);
+  const packet = await w.snapshot(null);
+  async function capture(name, runner) {
+    const path = join(dir, name + '.ngv');
+    const writer = await openReviewWriter(path);
+    try {
+      await writer.capture(runner);
+      await writer.finish();
+      return await readFile(path);
+    } finally {
+      await writer.abort();
+    }
+  }
+  const encoded = { ...w, snapshot: async () => packet };
+  const array = { ...encoded, inspectGroup: (i, j) => w.inspectGroup(i, j) };
+  assert.ok(chromeGroupEncoder(encoded.inspectGroup));
+  assert.equal(chromeGroupEncoder(array.inspectGroup), undefined);
+  assert.deepEqual(await capture('encoded', encoded), await capture('array', array));
+  const short = { ...packet, counts: { ...packet.counts, bodies: packet.counts.bodies + 1 } };
+  await assert.rejects(capture('short', { ...w, snapshot: async () => short }), /Missing organism/);
+  await w.intervene(true);
+  assert.deepEqual(await w.inspectGroup(0, 1), [null]);
+  await assert.rejects(capture('missing', encoded), /Missing organism/);
+  await assert.rejects(capture('missing-array', array), /Missing organism/);
+  assert.deepEqual((await readdir(dir)).sort(), ['array.ngv', 'encoded.ngv']);
 });

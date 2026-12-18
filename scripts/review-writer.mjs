@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { chromeGroupEncoder } from './inspection-groups.mjs';
 import { open, link, unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { gzip } from 'node:zlib';
@@ -101,6 +102,12 @@ export async function openReviewWriter(destination, publish = link) {
       await batch.member(Buffer.from(buffers[1]), limits.geometry);
       for (let i = 0; i < packet.counts.bodies; i += groupSize) {
         const end = Math.min(packet.counts.bodies, i + groupSize);
+        const encode = world.snapshot && chromeGroupEncoder(world.inspectGroup);
+        if (encode) {
+          // Chrome has checked and serialized the complete group already.
+          await batch.member(Buffer.from(await encode(i, end)), limits.group);
+          continue;
+        }
         const group = [];
         if (world.snapshot) {
           if (!world.inspectGroup) throw new Error('This runner cannot export groups of inspectors.');

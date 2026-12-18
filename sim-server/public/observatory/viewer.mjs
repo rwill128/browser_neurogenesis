@@ -226,6 +226,10 @@ export function mountViewer(source) {
       }
       pinnedPart = null;
     }
+    if (pair.active) {
+      $('focus').hidden = true;
+      return null;
+    }
     if (following) camera.focus(selected);
     const box = selected.getBoundingBox();
     const { x, y } = camera.screenPos({ x: box.minX + box.width / 2, y: box.minY + box.height / 2 });
@@ -279,6 +283,18 @@ export function mountViewer(source) {
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
+    if (b.dataset.exchange != null) {
+      const a = Number(b.dataset.owner), other = Number(b.dataset.exchange);
+      if (selected?.id !== a || !world.living.has(a) || !world.living.has(other))
+        return notify('Both animals must be present at this tick.');
+      pinnedPart = null;
+      following = false;
+      showLayer(0);
+      pair.start(a, other);
+      if (narrow.matches) togglePanel(false);
+      dirty = true;
+      return;
+    }
     if (b.dataset.journey != null) return toggleJourney();
     if (b.dataset.form != null || b.classList.contains('clearForm')) {
       const form = b.dataset.form == null ? null : Number(b.dataset.form);
@@ -297,6 +313,7 @@ export function mountViewer(source) {
     }
     const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor ?? b.dataset.hinge ?? b.dataset.response ?? b.dataset.feed ?? b.dataset.site;
     if (part && selected && world.living.has(selected.id)) {
+      pair.stop();
       const parentSite = b.dataset.site?.includes('/') ? part.split('/')[0] : null;
       pinnedPart = pinnedPart === part ? parentSite : part;
       // Endpoint identities survive the loss of cells elsewhere in the body.
@@ -310,6 +327,7 @@ export function mountViewer(source) {
       dirty = true;
     }
     if (b.id === 'follow') {
+      pair.stop();
       if (pinnedPart === 'journey') pinnedPart = null;
       following = !following;
       if (following) camera.focus(selected, true);

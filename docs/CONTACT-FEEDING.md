@@ -39,3 +39,11 @@ node --test node-harness/tests/contactFeeding.test.mjs node-harness/tests/contac
 ```
 
 The recording samples every 120 ticks. For a one-tick event, reopen the preceding save and step to the tick of interest. A later rule set can produce different individuals from that seed. Use a rules 61 save or the matching code checkpoint to reproduce this run.
+
+## How much did the encounter leave each animal?
+
+Under Energy, **Fang exchanges** shows energy received, energy taken by other animals, and the difference for the selected individual. All starts at birth or at the first observed frame, whichever came later. A second row identifies the largest recent exchange by total traffic in both directions. The rows can cover different intervals. Track both follows the same two IDs until one disappears. A pair's balance excludes all other animals, light, particle meals, costs and reproduction.
+
+The observer begins on the first view or recording frame in rules 66 or later. It reads actual positive transfers on every subsequent tick, including ticks between samples. A weak map associates totals and a bounded history with each participant. Up to 64 distinct partner and tick combinations are retained. The recent interval covers at most 60 ticks and drops the entire oldest tick if any of its records have been lost. Session totals continue across evictions. The camera sends only the selected animal's summary. Recordings keep that summary for each participant. Raw checkpoints and controllers contain no observer state. Loading a checkpoint restarts observation.
+
+For a measured example, replay rules 66, 4×, seed 7319, starting from tick 600. At tick 900, #26 was down 44.63 from all fang transfers since load. Across ticks 841 through 900 it gained 193.67 from offspring #1518 and lost 173.22 to that same animal. Both received energy on every tick in this interval. Net gain against this one animal was 20.45. The two intervals answer different questions.

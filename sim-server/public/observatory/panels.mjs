@@ -1,3 +1,4 @@
+import { exchangePanel } from './exchangePanel.mjs';
 import { feedingRows } from './feedingWatch.mjs';
 import { journeyPanel } from './journeyView.mjs';
 import { crossPanel } from './crossView.mjs';
@@ -210,6 +211,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     <p>${alive ? 'Reproduction threshold · ' + Math.round(body.reproductionEnergyThreshold) + ' energy' : 'Lifetime intake'}</p>
     ${sum ? sources.map(([s, v, c]) => reading(dot(c) + s, Math.round((v * 100) / sum) + '%')).join('') : '<small>No energy collected yet.</small>'}
     ${alive ? feedingRows(w, body, development?.ages, pin) : ''}
+    ${alive ? exchangePanel(w, body) : ''}
     </section>
     ${
       nd

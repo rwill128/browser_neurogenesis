@@ -5295,6 +5295,7 @@ export class SoftBody {
                                 prey.creatureEnergy -= energy;
                                 this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energy);
                                 this.energyGainedFromPredation += energy;
+                                if (limited) grid.observeExchange?.(this, prey, energy);
                                 this.preyPredatedThisTick.add(key);
                                 if (contactFang) p1.fedLastTick = true;
                             }

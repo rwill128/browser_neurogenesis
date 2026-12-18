@@ -14,6 +14,7 @@ import { formColorIndex } from './pigment.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { activityFlags } from './activity.mjs';
 import { inspectDevelopment } from './development.mjs';
+import { startExchanges, exchangeDetail } from './exchanges.mjs';
 
 /**
  * A display frame owns two transferable buffers. Never transfer the simulation's
@@ -390,8 +391,10 @@ export function inspectView(world, id) {
   if (!b) return null;
   const { change, ancestors, descent } = b.observation;
   const nd = b.brain?.brainNode?.neuronData;
+  const exchanges = exchangeDetail(world, id);
   return {
     id,
+    ...(exchanges && { exchanges }),
     observation: {
       change, ancestors, backcrossChild: backcrossChild(b, world.living),
       ...(b.observation.journey && { journey: b.observation.journey.slice() }),
@@ -432,6 +435,8 @@ function pairsFor(world) {
 }
 
 export function packView(world, selectedId = null, reusableBuffers, { exactGeometry = false, omitWater = false } = {}) {
+  // A simulation without a viewer or recorder need not keep contact history.
+  startExchanges(world);
   const { population, fluid, state } = world;
   const counts = {
     bodies: population.length,
@@ -662,6 +667,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
 // Keep view.version stable so that the renderer can reuse both field textures.
 export function applyViewDetail(view, detail) {
   view.selectedId = detail?.id ?? null;
+  view.exchanges = detail?.exchanges ?? null;
   view.development = detail?.development ?? null;
   view.anchors = detail?.anchors ?? null;
   view.censusDetail = detail?.census ?? null;

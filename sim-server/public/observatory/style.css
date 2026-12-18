@@ -1533,6 +1533,18 @@ dialog select,
   color: #ffe39a;
   background: #333034;
 }
+.exchanges { margin-top: 16px; }
+.exchanges h3 { margin: 0; }
+.exchanges table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; width: 100%; margin: 7px 0; }
+.exchanges :is(th,td) { text-align: right; padding: 4px 0; }
+.exchanges th:first-child { text-align: left; }
+.exchanges th { font-weight: 500; color: var(--dim); }
+.exchanges tbody tr { border-top: 1px solid var(--edge); }
+.exchanges th small { display: block; font-size: 10px; font-weight: 400; }
+.exchanges .surplus { color: #7ce9c8; }
+.exchanges .loss { color: #ff9f87; }
+.exchanges p { margin: 6px 0; }
+.exchanges button { width: 100%; }
 .feeding-watch { margin-top: 16px; }
 .feeding-watch h3 { margin: 0; }
 .feeding-watch > small { display: block; margin-top: 7px; }

@@ -1,7 +1,7 @@
 import { recoveryCycle } from './recoveryCycle.mjs';
 import { createBasin, DT, maxBrowserScale } from './world.mjs';
 import { loadStream, saveStream } from './checkpoints.mjs';
-import { packView } from './viewPacket.mjs';
+import { inspectView, packView } from './viewPacket.mjs';
 
 // All mutations, including brushes, checkpoints and single steps, are
 // serialized at complete tick boundaries. The display can fall behind without
@@ -14,6 +14,7 @@ export function installSimulationWorker(port, recoveryOptions) {
     speed = 1;
   let inFlight = false,
     dirty = false,
+    snapshot = 0,
     spare,
     timer,
     deadline = 0,
@@ -46,7 +47,9 @@ export function installSimulationWorker(port, recoveryOptions) {
     dirty = false;
     inFlight = true;
     const supportsAncestry = typeof world.pinAncestry === 'function' && typeof world.clearAncestry === 'function';
-    port.postMessage({ packet, reset, supportsAncestry }, transfer);
+    // Never reset this identity. Two worlds, brush edits or censuses can
+    // have the same tick and still require a complete replacement.
+    port.postMessage({ packet, reset, supportsAncestry, snapshot: ++snapshot }, transfer);
   }
 
   function schedule() {
@@ -162,7 +165,12 @@ export function installSimulationWorker(port, recoveryOptions) {
       case 'inspect':
         if (selected !== message.body) {
           selected = message.body;
-          dirty = true;
+          // An unchanged paused frame already owns every cell, spring and
+          // field. Avoid repacking them for each new inspector or deselection.
+          // A pending edit or an older viewer must take the full packet path.
+          if (!playing && !dirty && snapshot && message.snapshot === snapshot)
+            port.postMessage({ snapshot, inspection: inspectView(world, selected) });
+          else dirty = true;
         }
         break;
       case 'pinAncestry':

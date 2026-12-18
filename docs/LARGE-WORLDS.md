@@ -926,3 +926,11 @@ Measure the live viewer separately. Run from the repository root with Playwright
 node scripts/bench-viewer.mjs --scale 4 --speed 1 --steady --ticks 180 .
 node scripts/bench-viewer.mjs --scale 4 --speed 4 --steady --ticks 180 .
 ```
+
+### Inspecting a paused population
+
+Each full local display packet has a sequence number that keeps advancing across restarts. Selecting an animal on an unchanged, paused frame can return just the inspection record. This keeps the existing geometry, maps and GPU textures. A pending brush stroke, change to a census or other edit still requires a full packet, even if the tick has stayed the same. During play the first response for a new selection can refresh the panel immediately. Subsequent updates keep the ordinary panel cadence.
+
+In Chrome on WebGPU, at tick zero of Tidal Basin, seed 1321, the median time from requesting inspection to receiving a decoded view fell from 1.6, 6.7 and 27.3 ms at sizes 4×, 8× and 16× respectively to about 0.1 ms at each size. Each measurement used 19 selections after warm-up, excluding deselections. The selected observations, development data and grip anchors matched at each scale. This measures the worker round trip and decoding, before painting.
+
+In a separate test on a running 4× Tidal Basin, two control runs of ten successive selections each had median delays of 273 ms from clicking a match to the organism panel filling in. The two updated runs measured 39 and 41 ms. These are interaction times. The physical timestep and the time needed to complete a tick are unchanged.

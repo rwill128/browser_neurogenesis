@@ -1,4 +1,4 @@
-import { unpackDisplay } from './viewPacket.mjs';
+import { applyViewDetail, unpackDisplay } from './viewPacket.mjs';
 import { installSimulationWorker } from './simulation-worker.mjs';
 
 // The downloadable edition includes both entry points in one self-contained
@@ -31,6 +31,7 @@ export function openSession(source, onFrame, onError, onRecovery) {
   const port = startPort(source);
   const work = new Map();
   let view,
+    snapshot,
     supportsAncestry = false,
     nonce = 0,
     failed;
@@ -59,10 +60,19 @@ export function openSession(source, onFrame, onError, onRecovery) {
   port.onmessageerror = () => fail(new Error('Could not read the simulation update.'));
   port.onmessage = ({ data }) => {
     if (data.recovery) return onRecovery?.(data.recovery);
+    if ('inspection' in data) {
+      // A late detail must never be applied to a same-tick replacement.
+      // The geometry and both transferred buffers stay owned by this view.
+      if (!view || snapshot !== data.snapshot) return;
+      applyViewDetail(view, data.inspection);
+      onFrame(view, false);
+      return;
+    }
     const { packet, reset, id, error, value, fraction } = data;
     if (packet) {
       const buffers = view?.buffers ?? [];
       view = unpackDisplay(packet, reset ? undefined : view);
+      snapshot = data.snapshot;
       if (reset) {
         supportsAncestry = data.supportsAncestry === true;
         view.brush = (...args) => send({ op: 'brush', args });
@@ -103,7 +113,7 @@ export function openSession(source, onFrame, onError, onRecovery) {
     },
     step: () => send({ op: 'step' }),
     display: (visible) => send({ op: 'display', visible }),
-    inspect: (body) => send({ op: 'inspect', body }),
+    inspect: (body) => send({ op: 'inspect', body, snapshot }),
     get supportsAncestry() { return supportsAncestry; },
     pinAncestry: () => census('pinAncestry'),
     clearAncestry: () => census('clearAncestry'),

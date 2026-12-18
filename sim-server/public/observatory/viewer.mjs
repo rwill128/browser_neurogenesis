@@ -163,7 +163,9 @@ export function mountViewer(source) {
   // Keep just the route through the inspector. A new world or a fresh
   // selection clears it. Never hold on to a dead body or its neural state.
   const trail = [];
+  let awaitingInspector = null;
   function inspect(id) {
+    awaitingInspector = review ? null : id;
     if (review) {
       reviewTarget = id;
       review.inspect(id);
@@ -1151,6 +1153,15 @@ export function mountViewer(source) {
     showCensusState(reset);
     pendingPanel = true;
     if (reset || paused) dirty = true;
+    // The selection click may already have painted the waiting message.
+    // Let the first matching answer through the panel's 260 ms throttle,
+    // retaining the normal focus guard and cadence for later updates.
+    if (reset) awaitingInspector = null;
+    if (awaitingInspector != null &&
+        (next.selectedId === awaitingInspector || !next.living.has(awaitingInspector))) {
+      awaitingInspector = null;
+      dirty = true;
+    }
     if (reset) {
       frame.drawn = undefined;
       dye.clear();

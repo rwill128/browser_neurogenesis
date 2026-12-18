@@ -1,6 +1,6 @@
 import { attachTissue } from './recordedTissue.mjs';
 import { dimensions } from './dimensions.mjs';
-import { geometryBytes, recordedParents, unpackView, validateReviewGeometry } from './viewPacket.mjs';
+import { activityBytes, geometryBytes, recordedParents, unpackView, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
 // Each frame has independent gzip members for its description, two typed
@@ -113,7 +113,7 @@ function validate(packet, frame) {
   for (const k of ['bodies', 'points', 'springs', 'rocks', 'motes', 'particles', 'activities'])
     check(natural(c[k]));
   check([c.ancestry, c.ranges].every((n) => n === undefined || n === c.bodies));
-  check(c.activities >= c.bodies && c.activities <= c.bodies + (meta.rules >= 45 ? 8 : 7) * Math.ceil(c.bodies / 8));
+  check(c.activities >= c.bodies && c.activities <= activityBytes(c.bodies, Math.max(meta.rules, 41)));
   check(
     Array.isArray(packet.mixes) &&
       Array.isArray(areas) &&

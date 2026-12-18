@@ -16,7 +16,22 @@ export function cycleActivity(body) {
 }
 
 export const phaseColors = ['#ffd378', '#90dffa', '#d4aaff'];
+export const siteColors = ['#ffd378', '#64e3ff', '#deabff', '#8bf1ab', '#ff96a6', '#aab6ff'];
+const siteHue = (row) => siteColors[(row.number - 1) % siteColors.length];
 const phases = ['A', 'B', 'C'];
+
+// Skip the program and material scan for the vast majority of bodies.
+// A second payment can remain in the ledger after the last cell is lost.
+export function hasMultipleSites(body) {
+  if (!(body.growthProgramState?.siteUses?.size >= 2)) return false;
+  let found = false;
+  for (const row of inspectSites(body)) {
+    if (!row.built || !row.cells.length) continue;
+    if (found) return true;
+    found = true;
+  }
+  return false;
+}
 
 // Keep paid builds separate from what survives today. Never fill in missing
 // slots from the pattern or from another generation's cells.
@@ -32,6 +47,7 @@ function cycleCells(body, cells, prefix, built) {
 }
 
 export function siteColor(row, index) {
+  if (row.comparison) return siteHue(row.comparison.find((site) => site.cells.includes(index)));
   const cell = row.pattern?.find((entry) => entry[3] === index);
   return cell ? phaseColors[cell[0] % row.period] : phaseColors[0];
 }
@@ -60,6 +76,7 @@ export function inspectSites(body) {
     const built = Number(state?.siteUses?.get(id)) || 0;
     rows.push({
       key: 'growth-' + id,
+      ...(op.site.copiedFrom ? { source: 'growth-' + op.site.copiedFrom } : {}),
       number: rows.length + 1,
       limit: terminal ? 0 : (op.attempts ?? 1),
       left: active && !terminal ? (state.growRemaining ?? 0) : 0,
@@ -78,6 +95,8 @@ export function inspectSites(body) {
 // Keep the pin even if all traceable cells from that build are shed.
 export function selectSite(rows, pin) {
   if (!pin?.startsWith('growth-')) return null;
+  if (pin === 'growth-compare' && rows?.length > 1)
+    return { key: pin, comparison: rows, cells: rows.flatMap((row) => row.cells) };
   const [key, number, rest] = pin.split('/');
   const row = rows?.find((row) => row.key === key);
   if (!row || rest !== undefined) return null;
@@ -134,22 +153,69 @@ function cyclePanel(row, selected) {
     <small>Ring colors show the phase. Tissues can vary within a phase.</small></div>`;
 }
 
-export function sitePanel(rows, pin) {
+function livingRoles(row, body) {
+  const counts = new Map();
+  for (const i of row.cells) {
+    const role = nodeNames[body?.massPoints[i]?.nodeType] ?? 'Cell';
+    counts.set(role, (counts.get(role) ?? 0) + 1);
+  }
+  return [...counts].map(([name, n]) => (n > 1 ? name + ' × ' + n : name)).join(' · ');
+}
+
+// Count direct physical links between the cells on screen. A shared
+// scaffold or a reference buried inside an origin string is insufficient.
+function siteLinks(rows, body) {
+  if (!body?.springs?.length) return '';
+  const owner = new Map();
+  for (const row of rows) for (const i of row.cells) owner.set(body.massPoints[i], row);
+  const links = new Map();
+  for (const { p1, p2 } of body.springs) {
+    const a = owner.get(p1),
+      b = owner.get(p2);
+    if (!a || !b || a === b) continue;
+    const cell = (r, p) =>
+      `<b style="color:${siteHue(r)}">Site ${r.number} · ${nodeNames[p.nodeType] ?? 'Cell'}</b>`;
+    const name = (a.number < b.number ? [cell(a, p1), cell(b, p2)] : [cell(b, p2), cell(a, p1)]).join(' ↔ ');
+    links.set(name, (links.get(name) ?? 0) + 1);
+  }
+  return links.size
+    ? '<div class="site-links">Direct connections' +
+        [...links].map(([key, n]) => '<div>' + key + (n > 1 ? ' × ' + n : '') + '</div>').join('') +
+        '</div>'
+    : '';
+}
+
+export function sitePanel(rows, pin, body) {
   if (!rows?.length || (rows.length === 1 && rows[0].limit <= 1 && !rows[0].built && !rows[0].period))
     return '';
   const selected = selectSite(rows, pin);
+  const multi = rows.length > 1;
+  const comparing = !!selected?.comparison;
   return (
-    '<div class="growth-sites"><h3>Growth sites</h3>' +
+    '<div class="growth-sites"><div class="sectionhead"><h3>Growth sites</h3>' +
+    (multi
+      ? `<button class="site-compare" data-site="growth-compare" aria-pressed="${comparing}">${comparing ? 'Stop comparing' : 'Compare sites'}</button>`
+      : '') +
+    '</div>' +
     rows
       .map((row) => {
         const pressed = selected?.key === row.key;
+        const source = row.source && rows.find((r) => r.key === row.source);
+        const origin = source ? ' · Copy of site ' + source.number : row.source ? ' · Copy' : '';
+        const roles = livingRoles(row, body) || (row.built ? 'No traced cells left' : 'No cells built yet');
         return `<button data-site="${row.key}" aria-pressed="${pressed}" class="site-choice">
-        <span><b>Site ${row.number}</b><em>${duration(row)}</em></span>
+        <span><b${comparing ? ' style="color:' + siteHue(row) + '"' : ''}>Site ${row.number}${origin}</b><em>${duration(row)}</em></span>
+        ${multi ? '<span class="site-roles">' + roles + '</span>' : ''}
         <span><i>${events(row)}${row.period ? ' · ' + row.period + '-build cycle' : ''}</i><strong>${!pressed ? 'Track' : selected.build ? 'All builds' : 'Unpin'}</strong></span>
       </button>${pressed && row.period ? cyclePanel(row, selected) : ''}`;
       })
       .join('') +
-    (selected?.period ? '' : '<small>Track a site to mark its living cells in the water.</small>') +
+    (comparing ? siteLinks(rows, body) : '') +
+    (comparing
+      ? '<small>Ring colors match the site that built each living cell.</small>'
+      : selected?.period
+        ? ''
+        : '<small>Track a site to mark its living cells in the water.</small>') +
     '</div>'
   );
 }
@@ -165,6 +231,17 @@ export function sitePlot(root) {
     const row = pinnedSite(world, body, pin);
     root.hidden = !row;
     if (!row) return;
+    if (bar.parentElement) bar.parentElement.hidden = !!row.comparison;
+    if (row.comparison) {
+      label.textContent = 'Growth sites';
+      value.textContent = row.cells.length + (row.cells.length === 1 ? ' cell' : ' cells');
+      note.textContent =
+        row.comparison
+          .filter((r) => r.cells.length)
+          .map((r) => 'Site ' + r.number + ' · ' + livingRoles(r, body))
+          .join('\n') || 'No living cells traced yet';
+      return;
+    }
     label.textContent = 'Site ' + row.number;
     value.textContent = row.build
       ? 'Build ' + row.build + ' · ' + phases[(row.build - 1) % row.period]

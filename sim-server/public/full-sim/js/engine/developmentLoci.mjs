@@ -16,6 +16,12 @@ export function cleanSite(gene) {
     id: typeof gene.id === 'string' && valid.test(gene.id) ? gene.id : null,
     seed: gene.seed,
     fidelity: clamp(gene.fidelity),
+    ...(config.EVOLUTION_RULES >= 46 &&
+    typeof gene.copiedFrom === 'string' &&
+    gene.copiedFrom !== gene.id &&
+    valid.test(gene.copiedFrom)
+      ? { copiedFrom: gene.copiedFrom }
+      : {}),
   };
 }
 export function markSites(body, rng = Math.random) {
@@ -110,7 +116,8 @@ export function expression(body, site, period = 0) {
     // Lanes 2–4 select anchor type, distance and side. They, and choose(),
     // remain local to this visit and retry. Lanes 0–1 specify construction
     // size and style. Lanes 5–11 differentiate and connect the material slots.
-    if (repeat && (lane < 2 || (lane >= 5 && lane <= 11))) return (mix(signature ^ mix(lane + 1)) + 0.5) / 4294967296;
+    if (repeat && (lane < 2 || (lane >= 5 && lane <= 11)))
+      return (mix(signature ^ mix(lane + 1)) + 0.5) / 4294967296;
     return patterned ? (mix(proposal ^ mix(lane + 1)) + 0.5) / 4294967296 : Math.random();
   }
   function choose(list, weighted = false) {

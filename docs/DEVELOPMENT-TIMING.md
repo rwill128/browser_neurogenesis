@@ -76,3 +76,21 @@ Choose **Built from a cyclic plan** in the organism finder. This requires paymen
 On native WebGPU at 8×, seed 1321, rules 37, 231 of 4,255 living organisms carried a cyclic instruction at tick 600. Thirty had paid for a build there and none had revisited a phase. At tick 1,200 those counts were 617 carriers, 141 with a build and 11 with a return among 5,588 living organisms. For #4593, three paid builds from a one-phase site still had both primary cells. The first and third were a repulsor followed by a chloroplast. The second was two chloroplasts. This is a repeat in slot order. It does not by itself imply two independent articulated branches, inherited coordination or a selective advantage.
 
 ![Second of three builds isolated on organism 4593](images/growth-cycle-4593.jpg)
+
+## When an instruction makes a copy
+
+In three late 8× snapshots, 2,596 of 12,058 residents aged 600–1,099 ticks carried multiple GROW instructions. Of those, 595 had spent energy growing at least once. Only 26 had built from two distinct sites. The 24-cell limit had blocked no growth attempts in these snapshots. The runs used seed 1321 at tick 7,800 under rules 43 and tick 10,800 under rules 41, and seed 7319 at tick 19,800 under rules 38. This is a description of those cohorts. There is no target fraction of organisms that should grow.
+
+A copy placed before a loop might run once. One placed after a backward jump might never run. From rules 46, half of the existing duplication interval puts the copy immediately after its source when the source has a successor. This can give both sites access to the same loop. A terminal source keeps the uniform insertion draw because it already loops on itself. Dispersed copies can still escape inactive code. Old jumps follow their original targets. Copying introduces no extra random draw, energy, time or chance of immediate construction.
+
+The new site records the source address and receives a distinct identity. The two can mutate independently. They do not share a counter, a tissue assignment or a claim on learned connections. **Compare sites** in Development marks the cells still present from each instruction. A direct connection means an actual spring joins the two sites' tissues. The finder **Cells from multiple growth sites** requires living cells from at least two paid sites. Old recordings lack that finder bit. The viewer never infers copying from similar tissues or seeds.
+
+### What changed in the trials
+
+Across 24,000 paired mutations of 44 starting genomes from seed 2015, both versions produced 895 programs with multiple GROW instructions. Of 332 apparent copies with an unchanged expression seed, the number where both sites ran more than ten times rose from 106 to 210. The interpreter got up to 840 steps with a fixed energy ratio of 0.8. This measures access to the instruction.
+
+Two pairs of full 4× CPU runs used seeds 1321 and 7319 through tick 1,800. Matching new copies by expression seed gave 30 candidate births under rules 45 and 28 under the new placement rule. Zero controls and two candidates paid for both sites. Both were from seed 7319. Overall, fewer offspring paid for any growth in the new runs (824 versus 848). The same-seed screen misses copies whose seed mutated. A second pass with source addresses confirmed both examples. The trials cannot establish a long-run fitness or diversity effect.
+
+![Organism 2000 has a physical connection from the gold-ringed fang to one cyan-ringed jet](images/growth-sites-2000.jpg)
+
+In that 4× Tidal Basin, #1656 passed both instructions to #2000 at tick 1,685, before building a jet at 1,719 and a mouth at 1,782. The child inherited a 19-try variant of the copy. At 2,100 its copy had built an attractor and three jets. At 2,191 the older site added a fang supported by one of those jets and an inherited cell. Inspect #2000 at tick 2,400 for the connection. These construction events alone tell us nothing about how well the animal could use those parts.

@@ -1,5 +1,5 @@
 import { nodeNames } from './tissues.mjs';
-import { cycleActivity } from './growthSites.mjs';
+import { cycleActivity, hasMultipleSites } from './growthSites.mjs';
 import { changedCommand, inheritedCommand } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow, setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -152,19 +152,34 @@ function writeFields(world, { field, chemistry, labels }) {
   world.reefs?.light?.shadeTexture(field, lightField, light, world.fluid);
 }
 
+// The leading byte per body and each successive bit plane keep their
+// original offsets in older saved recordings. Calculate these once per frame.
+function activityOffsets(n) {
+  const step = Math.ceil(n / 8);
+  const hinges = n + step;
+  const responses = hinges + step;
+  const visits = responses + step;
+  const cycles = visits + step;
+  const revisits = cycles + step;
+  const elastic = revisits + step;
+  const received = elastic + step;
+  const multisite = received + step;
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite };
+}
+
+export function activityBytes(n, rules) {
+  const planes = rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
+    : rules >= 34 ? 4 : rules >= 33 ? 3 : rules >= 31 ? 2 : rules >= 28 ? 1 : 0;
+  return n + planes * Math.ceil(n / 8);
+}
+
 function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census) {
   let slot = 0, motorStep = false;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
-  const hinges = n + Math.ceil(n / 8);
-  const responses = hinges + Math.ceil(n / 8);
-  const visits = responses + Math.ceil(n / 8);
-  const cycles = visits + Math.ceil(n / 8);
-  const revisits = cycles + Math.ceil(n / 8);
-  const elastic = revisits + Math.ceil(n / 8);
-  const received = elastic + Math.ceil(n / 8);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite } = activityOffsets(n);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -188,6 +203,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
     if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > responses && changedCommand(b)) activities[responses + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > received && inheritedCommand(b)) activities[received + (slot >>> 3)] |= 1 << (slot & 7);
+    if (activities.length > multisite && hasMultipleSites(b)) activities[multisite + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > visits && b.growthProgramState?.growRemaining > 0) activities[visits + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > elastic && b.bends?.length) activities[elastic + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > cycles) {
@@ -331,7 +347,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
   const { population, fluid, state } = world;
   const counts = {
     bodies: population.length,
-    activities: population.length + (world.rules >= 45 ? 8 : world.rules >= 41 ? 7 : world.rules >= 37 ? 6 : world.rules >= 34 ? 4 : world.rules >= 33 ? 3 : world.rules >= 31 ? 2 : world.rules >= 28 ? 1 : 0) * Math.ceil(population.length / 8),
+    activities: activityBytes(population.length, world.rules),
     points: 0,
     springs: 0,
     rocks: world.rocks.length,
@@ -438,6 +454,7 @@ class BodyView {
 function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges }) {
   const { population, living } = view;
   const version = ++view.version;
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite } = activityOffsets(packet.counts.bodies);
   let j = 0,
     k = 0,
     l = 0;
@@ -452,14 +469,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.version = version;
     const marker = activities[i] ?? 0;
     b.activityFlags = marker & 15;
-    const hinges = packet.counts.bodies + Math.ceil(packet.counts.bodies / 8);
-    const responses = hinges + Math.ceil(packet.counts.bodies / 8);
-    const visits = responses + Math.ceil(packet.counts.bodies / 8);
-    const cycles = visits + Math.ceil(packet.counts.bodies / 8);
-    const revisits = cycles + Math.ceil(packet.counts.bodies / 8);
-    const elastic = revisits + Math.ceil(packet.counts.bodies / 8);
-    const received = elastic + Math.ceil(packet.counts.bodies / 8);
     const bit = 1 << (i & 7);
+    b.multiSite = !!(activities[multisite + (i >>> 3)] & bit);
     b.inheritedCommand = !!(activities[received + (i >>> 3)] & bit);
     b.elastic = !!(activities[elastic + (i >>> 3)] & bit);
     b.cycleActivity = activities[revisits + (i >>> 3)] & bit ? 2 : activities[cycles + (i >>> 3)] & bit ? 1 : 0;

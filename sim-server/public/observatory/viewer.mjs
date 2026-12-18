@@ -950,9 +950,11 @@ export function mountViewer(source) {
   function installFrame(next, reset) {
     if (reset || !world) {
       const picker = $('findTrait');
-      const received = picker.querySelector('option[value="received"]');
-      received.hidden = received.disabled = !(next.rules >= 45);
-      if (received.disabled && picker.value === 'received') picker.value = 'all';
+      for (const [key, since] of [['received', 45], ['multisite', 46]]) {
+        const option = picker.querySelector(`option[value="${key}"]`);
+        option.hidden = option.disabled = !(next.rules >= since);
+        if (option.disabled && picker.value === key) picker.value = 'all';
+      }
     }
     world = next;
     showCensusState(reset);

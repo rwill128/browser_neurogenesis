@@ -1,5 +1,5 @@
 import { routeColors, routeTint } from './recordedRoutes.mjs';
-import { siteMarks, phaseColors } from './growthSites.mjs';
+import { siteMarks, phaseColors, siteColors } from './growthSites.mjs';
 import { responseMarks } from './responseView.mjs';
 import { CENSUS_LAYER, censusColors, censusGroup } from './censusMap.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -13,7 +13,7 @@ import { palette, formColor } from './pigment.mjs';
 const responseColor = { sensor: '#ffc26b', received: '#ff9382', muted: '#c7aff4', direct: '#87ccff', actual: '#75f1c3' };
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const rgb = new Map(
-  [...palette, ...phaseColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
+  [...palette, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
     hex,
     [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
   ]),

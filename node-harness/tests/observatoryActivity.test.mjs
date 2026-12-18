@@ -26,6 +26,7 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.inheritedCommand = true;
   b.growthGenome = { growthProgram: [{ op: 'GROW', site: { id: 'site-0-0' }, patternPeriod: 2 }] };
   b.growthProgramState = { growRemaining: 3, siteUses: new Map([['site-0-0', 3]]) };
+  b.multiSite = true;
   b.planChange = {scale:1.04};
   assert.equal(count('reshaped'),1);
   assert.equal(count('reshapedLearned'),0);

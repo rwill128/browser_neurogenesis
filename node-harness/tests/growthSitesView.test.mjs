@@ -214,3 +214,70 @@ test('a cyclic plan, a paid build and a return to the same phase are distinct in
     }
   }
 });
+
+test('comparing sites shows only surviving cells and labels copies by address after reordering', () => {
+  const b = animal();
+  const p = b.growthGenome.growthProgram;
+  p[0].site.copiedFrom = p[2].site.id;
+  b.massPoints[1].nodeType = 7;
+  b.massPoints[2].nodeType = 1;
+  b.springs = [{ p1: b.massPoints[1], p2: b.massPoints[2] }];
+  const pin = 'growth-compare';
+  const draw = () => {
+    const marks = [];
+    siteMarks({}, b, pin, (pos, _, color) => marks.push([pos.x, color]));
+    return marks;
+  };
+  const rows = inspectSites(b);
+  const html = sitePanel(rows, pin, b);
+  assert.match(html, /Site 1 · Copy of site 2.*Mouth.*Site 2.*Jet/s);
+  assert.match(html, /Direct connections.*Site 1 · Mouth.*↔.*Site 2 · Jet/s);
+  assert.match(html, /data-site="growth-compare" aria-pressed="true"/);
+  assert.deepEqual(draw(), [
+    [2, '#ffd378'],
+    [1, '#64e3ff'],
+  ]);
+  const fields = { span: {}, strong: {}, small: {}, i: { parentElement: {}, style: {} } };
+  const plot = sitePlot({ querySelector: (k) => fields[k] });
+  plot({}, b, pin);
+  assert.equal(fields.strong.textContent, '2 cells');
+  assert.equal(fields.small.textContent, 'Site 1 · Mouth\nSite 2 · Jet');
+  assert.equal(fields.i.parentElement.hidden, true);
+  plot({}, b, rows[0].key);
+  assert.equal(fields.i.parentElement.hidden, false);
+  p.reverse();
+  assert.match(sitePanel(inspectSites(b), pin, b), /Site 2 · Copy of site 1/);
+  b.massPoints.splice(2, 1);
+  assert.deepEqual(draw(), [[1, '#ffd378']]);
+  assert.match(sitePanel(inspectSites(b), pin, b), /No traced cells left/);
+  assert.doesNotMatch(sitePanel(inspectSites(b), pin, b), /Direct connections/);
+  p.shift();
+  assert.equal(pinnedSite({}, b, pin), null);
+  assert.doesNotMatch(sitePanel(inspectSites(b), pin, b), /Copy of site|Compare sites/);
+});
+
+test('the multiple site filter requires distinct surviving paid sites in raw and recycled views', async (t) => {
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 46 });
+  t.after(() => w.dispose());
+  const b = w.population[0],
+    specimen = animal();
+  b.growthGenome = specimen.growthGenome;
+  b.growthProgramState = specimen.growthProgramState;
+  b.massPoints[1].policyOrigin = specimen.massPoints[1].policyOrigin;
+  b.massPoints[2].policyOrigin = specimen.massPoints[2].policyOrigin;
+  let view;
+  const check = (n) => {
+    const { packet, transfer } = packView(w, b.id, view?.buffers);
+    const size = w.population.length;
+    assert.equal(packet.counts.activities, size + 9 * Math.ceil(size / 8));
+    view = unpackView(structuredClone(packet, { transfer }), view);
+    for (const world of [w, view]) assert.equal(observeLife(world, 'multisite').count, n);
+  };
+  check(1);
+  b.growthProgramState.siteUses.set('site-12-1', 0);
+  check(0);
+  b.growthProgramState.siteUses.set('site-12-1', 2);
+  check(1);
+  b.massPoints[2].policyOrigin = 'local/9';
+  check(0);
+});

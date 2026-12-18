@@ -304,6 +304,6 @@ export function developmentPanel(body, data, reading, pin = null, alive = true) 
     ${reading('Growth events', body.growthEventsCompleted || 0)}
     ${reading('Energy spent growing', data.energy.toFixed(1))}
     ${data.halted ? '' : reading('Minimum energy to grow', Math.round(100 * data.minEnergy) + '%')}
-    ${alive ? sitePanel(data.sites, pin) : ''}
+    ${alive ? sitePanel(data.sites, pin, body) : ''}
     </section>`;
 }

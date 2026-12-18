@@ -46,10 +46,24 @@ export function varyPeriods(program, chance, rng = Math.random) {
 // Only existing GROW insertions can be copies. The source keeps its
 // identity. Admission names the new instruction even if the copy came first.
 export function duplicateGrow(program, rng = Math.random) {
+  return planGrowCopy(program, 0, false, rng)?.instruction ?? null;
+}
+
+// A tandem copy shares the source's fallthrough path. Inserting after
+// the final GROW would steal its implicit self-loop, so keep the original
+// uniform draw in that case. Never redirect an existing jump to the copy.
+export function planGrowCopy(program, index, tandem, rng = Math.random) {
   const sites = program.filter((op) => op.op === 'GROW' && op.site);
   if (!sites.length) return null;
   const source = sites[Math.floor(rng() * sites.length)];
-  return { ...source, site: { ...source.site, id: null } };
+  if (tandem) {
+    const next = program.indexOf(source) + 1;
+    if (next < program.length) index = next;
+  }
+  const site = { ...source.site, id: null };
+  // An unnamed source has no reliable address. Never substitute its ancestor.
+  delete site.copiedFrom;
+  return { index, sourceId: source.site.id, instruction: { ...source, site } };
 }
 
 // Preserve the target instruction of every existing absolute jump. If the

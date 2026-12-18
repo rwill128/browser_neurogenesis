@@ -1,4 +1,4 @@
-import { attempts, duplicateGrow, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
+import { attempts, planGrowCopy, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
 import { temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
 import { bodyPrefix, reserveBody } from './bodySlots.mjs';
@@ -1630,8 +1630,12 @@ export class SoftBody {
             const insertAt = Math.floor(Math.random() * (program.length + 1));
             const roll = Math.random();
             const op = roll < 0.7 ? 'GROW' : 'GOTO';
-            const copy = config.EVOLUTION_RULES >= 34 && roll < 0.35 ? duplicateGrow(program) : null;
-            const instr = copy ?? (op === 'GOTO'
+            // Split the existing copy interval evenly without consuming a new draw.
+            const copy = config.EVOLUTION_RULES >= 34 && roll < 0.35
+                ? planGrowCopy(program, insertAt, config.EVOLUTION_RULES >= 46 && roll < 0.175)
+                : null;
+            if (config.EVOLUTION_RULES >= 46 && copy?.sourceId) copy.instruction.site.copiedFrom = copy.sourceId;
+            const instr = copy?.instruction ?? (op === 'GOTO'
                 ? { op: 'GOTO', line: Math.floor(Math.random() * Math.max(1, program.length + 1)) }
                 : {
                     op: 'GROW',
@@ -1642,7 +1646,7 @@ export class SoftBody {
                     chanceScale: Math.max(0.1, Math.min(4, 0.8 + Math.random() * 1.6)),
                     cooldownScale: Math.max(0.2, Math.min(4, 0.8 + Math.random() * 1.6))
                 });
-            if (config.EVOLUTION_RULES >= 34) editProgram(program, insertAt, instr);
+            if (config.EVOLUTION_RULES >= 34) editProgram(program, copy?.index ?? insertAt, instr);
             else program.splice(insertAt, 0, instr);
             didMutate = true;
         }

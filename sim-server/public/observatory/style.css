@@ -1699,6 +1699,21 @@ dialog select,
 #responseTrace b { font-weight: normal; }
 
 .growth-sites { margin-top: 14px; }
+.site-compare {
+  color: var(--mint);
+  background: #142b36;
+  border: 1px solid #37515f;
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+.site-compare:hover, .site-compare[aria-pressed="true"] { border-color: var(--mint); }
+.site-links { margin: 10px 0; color: #afc4cf; font-size: 12px; line-height: 1.65; }
+.site-links b { font-weight: 500; }
+.site-roles { font-weight: 500; line-height: 1.4; }
+#siteTrace small { white-space: pre-line; }
+#siteTrace p[hidden] + small { display: block; margin-top: 6px; }
+@media (max-height: 520px) { #siteTrace p[hidden] + small { display: none; } }
 .site-choice {
   display: block;
   width: 100%;

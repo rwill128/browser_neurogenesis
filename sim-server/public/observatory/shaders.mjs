@@ -44,6 +44,7 @@ uniform vec2 tank;
 uniform float time;
 uniform int layer;
 uniform bool detailMap;
+uniform bool archipelago;
 ${contactShader}
 ${abundanceShader}
 ${dyeShader}
@@ -85,6 +86,16 @@ vec3 water() {
   col+=vec3(.037,.019,.081)*smoothstep(.3,.78,1.-field.r);
   col+=vec3(.02,.062,.095)*field.a;
   col += mix(vec3(.01,.128,.102),vec3(.008,.004,.043),chemicals.a);
+  // At ocean scale read the relief first. Depth defines the shelf, while
+  // illumination and local nutrient depletion change its colour separately.
+  if(archipelago && layer==0) {
+    float shelf = 1.-chemicals.a;
+    vec3 deep = vec3(.013,.030,.094)+vec3(.011,.031,.051)*fog;
+    vec3 shoal = mix(vec3(.048,.26,.36),vec3(.080,.415,.407),field.g);
+    vec3 chart = mix(deep,shoal,smoothstep(.02,.88,shelf));
+    chart += vec3(.162,.077,.014)*field.r + vec3(.02,.055,.060)*field.a;
+    col = mix(chart,col,smoothstep(.16,.95,camera.z));
+  }
   col = mix(col,chemicals.rgb,clamp(field.b*.79,0.,.79));
   col+=vec3(.34,.63,.68)*(grain(pos*.073+time*.013,.065)*.42+grain(pos*.207,.115)*.21);
   col+=vec3(.22,.44,.55)*grain(pos*.041+sin(time*.145)*.065,.080)*.27;

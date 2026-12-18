@@ -347,9 +347,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     if (!Object.hasOwn(h, 'rules')) h.rules = 1;
     validateRules(h.rules);
     check(h.motorSamples === undefined || (h.motorSamples === true && h.rules >= 26));
-    if (h.scale > maxScale)
+    if (h.scale > (typeof maxScale === 'function' ? maxScale(h.habitat) : maxScale))
       throw new Error('Open this large checkpoint with the headless runner and attach the viewer.');
-    const { area, fieldSize, founders } = dimensions(h.scale, h.rules);
+    const { area, fieldSize, founders } = dimensions(h.scale, h.rules, h.habitat);
     const bounded = (n, limit) => Number.isSafeInteger(n) && n >= 0 && n <= limit;
     check(
       bounded(h.bodies, populationLimit(area, h.rules)) &&

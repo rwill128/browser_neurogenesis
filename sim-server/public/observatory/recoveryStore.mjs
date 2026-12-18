@@ -1,5 +1,5 @@
 import { loadStream, saveStream } from './checkpoints.mjs';
-import { worldScales } from './dimensions.mjs';
+import { maxBrowserScale } from './dimensions.mjs';
 
 // Never open storage at module import. The worker calls openRecoveryStore
 // only on request. In particular, some browsers share one IndexedDB across
@@ -328,7 +328,7 @@ export async function openRecoveryStore() {
     if (!release) throw new Error(busy);
     return own(id, storage, release).run;
   }
-  async function restore(id, onProgress, { maxScale = worldScales.at(-1), gpu = true } = {}) {
+  async function restore(id, onProgress, { maxScale = maxBrowserScale, gpu = true } = {}) {
     const existing = leases.get(id);
     const release = existing ? null : await acquire(id);
     if (!existing && !release) throw new Error(busy);

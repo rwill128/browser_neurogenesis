@@ -14,12 +14,12 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | --- | --- | --- |
 | `--ticks N` or `--forever` | Required | Run a finite number of steps or continue until stopped. Zero steps saves the initial state. |
 | `--out DIR` | Required | Parent directory for an isolated run. Use a filesystem that supports hard links. |
-| `--scale` | 8 | 4, 8, 12, 16, 24 or 32. The last two require the Node runner. Chrome can serve as a linked viewer at all sizes. |
-| `--habitat` | basin | basin, twilight or rapids |
+| `--scale` | 8 | 4, 8, 12, 16, 24 or 32. Browser hosting reaches 16× for the original habitats and 24× for Archipelago. Chrome can serve as a linked viewer at all sizes. |
+| `--habitat` | basin | basin, archipelago, twilight or rapids |
 | `--seed` | 1321 | Nonnegative integer for a new run |
 | `--resume FILE.ngz` | None | Load instead of creating a world. Omit seed, habitat and scale. |
 | `--parallel-water` | Off | Run the CPU solver on a helper thread while the main thread builds the spatial index. |
-| `--webgpu` | Off | Run WebGPU water in headless Chrome, up to 16×. |
+| `--webgpu` | Off | Run WebGPU water in headless Chrome, up to 24× for Archipelago and 16× otherwise. |
 | `--native-gpu` | Off | Use optional Dawn bindings in Node for WebGPU water up to 32×. Choose one GPU mode. |
 | `--audit-contacts` | Off | Check [link crossings and tissue overlap](#do-animals-pass-through-one-another) every completed step. |
 | `--report-every N` | 120 | Progress interval in completed steps since launch or resume |
@@ -96,7 +96,7 @@ node --max-old-space-size=24576 scripts/run-world.mjs --scale 24 --viewer --out 
 node --max-old-space-size=40960 scripts/run-world.mjs --scale 32 --viewer --out ./runs --forever
 ```
 
-The table below records earlier trials with the original population density. New 24× worlds begin with 25,344 organisms and 32× with 45,056. See the [browser size table](../README.md#try-this-first) for the smaller scales.
+The table below records earlier trials with the original population density. The original habitats start with 25,344 organisms at 24× and 45,056 at 32×. Use `--habitat archipelago` for [islands of productivity](ARCHIPELAGO.md) with 6,336 and 11,264 starting organisms respectively. See the [browser size table](../README.md#try-this-first) for the smaller scales.
 
 | Scale | Water extent | Starting bodies | Particles | Field | Occupied regions | Peak RSS in first 22 ticks |
 | --- | --- | ---: | ---: | --- | ---: | ---: |

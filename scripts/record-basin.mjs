@@ -9,7 +9,7 @@
  */
 import { watchToken } from '../sim-server/public/observatory/remote-session.mjs';
 import { createHash } from 'node:crypto';
-import { worldScales } from '../sim-server/public/observatory/world.mjs';
+import { browserScales } from '../sim-server/public/observatory/world.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -114,8 +114,8 @@ if (values.camera === 'fixed') {
 } else if (values.x != null || values.y != null) {
   throw new Error('Coordinates require --camera fixed.');
 }
-if (!values.watch && !values.resume && !worldScales.includes(options.scale))
-  throw new Error('Chrome recording supports --scale ' + worldScales.join(', ') + '.');
+if (!values.watch && !values.resume && !browserScales(options.habitat).includes(options.scale))
+  throw new Error('Chrome recording supports --scale ' + browserScales(options.habitat).join(', ') + '.');
 if (!Number.isSafeInteger(frames) || frames < 1 || !Number.isFinite(options.span) || options.span <= 0 ||
     options.width % 2 || options.height % 2 || !['fit', 'follow', 'reveal', 'fixed'].includes(options.camera)) {
   throw new Error('Choose a positive duration and span, even dimensions, and a camera listed in --help');
@@ -151,7 +151,7 @@ try {
   // multi-hundred-megabyte world through the Playwright protocol.
   if (values.resume) await page.setInputFiles('input',resolve(values.resume));
   const info = await page.evaluate(async opts => {
-    const { createBasin, habitats, DT, worldScales } = await import('/observatory/world.mjs');
+    const { createBasin, habitats, DT, maxBrowserScale } = await import('/observatory/world.mjs');
     const { makeRenderer } = await import('/observatory/renderer.mjs');
     if (!Object.hasOwn(habitats, opts.habitat)) throw new Error('Unknown habitat ' + opts.habitat);
     const { seed, habitat, scale, gpu, width: w, height: h } = opts;
@@ -176,7 +176,7 @@ try {
       : null;
     const world = remote ? remote.view : opts.resumed
       ? await (await import('/observatory/checkpoints.mjs')).loadStream(
-          document.querySelector('input').files[0].stream(), undefined, { maxScale: worldScales.at(-1) },
+          document.querySelector('input').files[0].stream(), undefined, { maxScale: maxBrowserScale },
         )
       : await createBasin({ seed, habitat, scale, gpu });
     const originTick = world.tick;

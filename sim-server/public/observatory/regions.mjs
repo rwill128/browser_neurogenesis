@@ -1,4 +1,5 @@
 import { createPerlinNoise } from '../full-sim/js/engine/environmentFields.js';
+import { createShelves } from './archipelago.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -110,7 +111,7 @@ function geography(x, y, sites, noise) {
  * The independent geography seed reconstructs depth, labels and currents
  * without drawing from the evolving world's RNG or retuning depleted maps.
  */
-export function createRegions({ state, config, rng, snapshot }) {
+export function createRegions({ state, config, rng, snapshot, archipelago = false }) {
   const seed = snapshot?.seed ?? Math.floor(rng() * 4294967296);
   const random = mulberry32(seed);
   const { noise } = createPerlinNoise(random);
@@ -150,11 +151,13 @@ export function createRegions({ state, config, rng, snapshot }) {
 
   // Only the broad environmental gradients are interpolated. Preserve the
   // original fine-scale detail and every cell of the actual simulation grid.
-  const stride = 8;
+  const shelves = archipelago ? createShelves(sites, noise, random) : null;
+  const stride = archipelago ? 4 : 8;
   const row = (y) =>
-    Array.from({ length: Math.ceil(n / stride) + 1 }, (_, x) =>
-      geography(x * stride * scaleX, y * scaleY, sites, noise),
-    );
+    Array.from({ length: Math.ceil(n / stride) + 1 }, (_, x) => {
+      const patch = geography(x * stride * scaleX, y * scaleY, sites, noise);
+      return shelves ? shelves(patch) : patch;
+    });
   let top = row(0);
   for (let y = 0; y < n; y += stride) {
     const bottom = row(y + stride);
@@ -187,9 +190,12 @@ export function createRegions({ state, config, rng, snapshot }) {
           labels[idx] = id;
           const z = (depth[idx] = blend(a.depth, b.depth, c.depth, d.depth, u, v));
           if (snapshot) continue;
-          lightField[idx] = clamp(0.98 - 0.9 * z + 0.55 * (lightField[idx] - 0.5), 0.025, 1);
+          lightField[idx] = archipelago
+            ? clamp(0.004 + (1 - z) ** 2 * (0.99 + 0.85 * (lightField[idx] - 0.5)))
+            : clamp(0.98 - 0.9 * z + 0.55 * (lightField[idx] - 0.5), 0.025, 1);
           nutrientField[idx] = clamp(
-            blend(a.nutrients, b.nutrients, c.nutrients, d.nutrients, u, v) + 0.64 * (nutrientField[idx] - 1.05),
+            blend(a.nutrients, b.nutrients, c.nutrients, d.nutrients, u, v) +
+              (archipelago ? 0.18 + 0.52 * (1 - z) : 0.64) * (nutrientField[idx] - 1.05),
             config.MIN_NUTRIENT_VALUE,
             config.MAX_NUTRIENT_VALUE,
           );

@@ -45,7 +45,7 @@ async function readArchive(chunks) {
     count(h.scale, 32) && h.scale > 0 && count(h.bodies, populationLimit(area, h.rules ?? 1)) &&
     count(h.particles, 1200 * area) && count(h.motes, dispersalLimit(area, h.rules ?? 1)) &&
     count(h.donors, h.motes + h.bodies) && count(h.world.tick) &&
-    h.state.simulationStep === h.world.tick && h.bodies === dimensions(h.scale, h.rules ?? 1).founders + h.world.births - h.world.deaths);
+    h.state.simulationStep === h.world.tick && h.bodies === dimensions(h.scale, h.rules ?? 1, h.habitat).founders + h.world.births - h.world.deaths);
   check(h.rules >= 3 ? count(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
   check(h.rules >= 58 ? count(h.dormantTemplates, h.policyTemplates) : h.dormantTemplates === undefined);
   const comparisonFrames = ancestralRegionFrameCount(h.ancestralRegions, h.bodies, h.motes, h);

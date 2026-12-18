@@ -27,6 +27,7 @@ import { releaseBindings } from './basinBindings.mjs';
 import { createDescent } from './descent.mjs';
 import { pinAncestralRegions } from './ancestralRegions.mjs';
 import { drawNutrients, nutrientFootprint } from './nutrients.mjs';
+import { planktonSource } from './archipelago.mjs';
 import { createRegions } from './regions.mjs';
 import { createReefs } from './reefs.mjs';
 import { createDispersal } from './dispersal.mjs';
@@ -39,6 +40,7 @@ export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
 
 export const habitats = {
   basin: { name: 'Tidal Basin', light: 100, food: 100, current: 65, mutation: 80 },
+  archipelago: { name: 'Archipelago', light: 100, food: 100, current: 65, mutation: 80 },
   twilight: { name: 'Twilight Reef', light: 24, food: 165, current: 35, mutation: 80 },
   rapids: { name: 'Fast Channel', light: 85, food: 85, current: 175, mutation: 125 },
 };
@@ -208,7 +210,8 @@ export async function createBasin({
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
 } = {}) {
   validateRules(rules);
-  const size = dimensions(scale, rules);
+  const size = dimensions(scale, rules, habitat);
+  const archipelago = habitat === 'archipelago';
   const { width, height, area, fieldSize } = size;
   const controls = { ...habitats[habitat] };
   const settings = {
@@ -265,13 +268,14 @@ export async function createBasin({
     for (const name of ['lightField', 'nutrientField', 'viscosityField'])
       state[name] = new Float32Array(fieldSize ** 2);
   } else initializeEnvironmentMaps(state, { config, rng });
-  const regions = createRegions({ state, config, rng, snapshot: resume?.regions });
+  const regions = createRegions({ state, config, rng, archipelago, snapshot: resume?.regions });
   const baseNutrients = state.nutrientField.slice();
   // Recover a fraction of the deficit every twelve ticks. Full patches
   // keep their local carrying value and distant bodies have no effect.
   const nutrientRecovery = rules >= 23 ? 0.02275 : 0.026;
   const uptake = nutrientFootprint(fluid, rules);
   const baseLight = state.lightField.slice();
+  if (archipelago) state.ambientFood = planktonSource(fluid, baseLight, baseNutrients);
   fluid.setViscosityField(state.viscosityField);
   if (!resume) initializeParticles(state, { config, rng, ParticleClass: Particle, count: size.particles });
   if (!resume) {

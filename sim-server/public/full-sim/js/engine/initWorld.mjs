@@ -67,6 +67,16 @@ export function initializePopulation(worldState, {
   return worldState.softBodyPopulation;
 }
 
+// Each attempt spends one unit of ambient supply, including proposals that
+// fall in unproductive water. Local recycling has its own source coordinates.
+export function spawnParticle(state, config, ParticleClass, rng) {
+  const x = rng() * config.WORLD_WIDTH;
+  const y = rng() * config.WORLD_HEIGHT;
+  if (state.ambientFood && !state.ambientFood(x, y, rng)) return;
+  const particle = withRandomSource(rng, () => new ParticleClass(x, y, state.fluidField));
+  state.particles.push(particle);
+}
+
 export function initializeParticles(worldState, {
   config,
   configViews = null,
@@ -79,16 +89,7 @@ export function initializeParticles(worldState, {
 
   if (ParticleClass && worldState.fluidField && count > 0) {
     for (let i = 0; i < count; i++) {
-      worldState.particles.push(
-        withRandomSource(
-          rng,
-          () => new ParticleClass(
-            rng() * runtimeConfig.WORLD_WIDTH,
-            rng() * runtimeConfig.WORLD_HEIGHT,
-            worldState.fluidField
-          )
-        )
-      );
+      spawnParticle(worldState, runtimeConfig, ParticleClass, rng);
     }
   }
 

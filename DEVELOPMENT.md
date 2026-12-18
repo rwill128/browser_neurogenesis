@@ -23,6 +23,10 @@ Keep [feeding on contact](docs/CONTACT-FEEDING.md) independent of neural control
 
 ## Interpreting the ecology
 
+[Checkpoint 214](https://github.com/rwill128/browser_neurogenesis/tree/stable-2026-12-18-observatory-214) is the December 18 stable reference for reproduction, inheritance, lifespan and the physical model. Preserve that playable world. Measure age, causes of death, offspring per event and lifetime success before considering changes to those mechanisms.
+
+Prioritize larger, sparser worlds with distinct ecosystems in continuous water. Vary actual light, nutrients and food production. Leave long stretches that a resident cannot sustain itself in, rich banks that can support dense populations, and occasional narrow routes between them. Determine which crossings, if any, lead to descendants on the other side. A map of resource supply alone cannot establish migration, isolation or mixing.
+
 Uneven abundance across regions is expected. A nearly empty channel and a dense reef can both be natural outcomes. Do not equalize regional headcounts, add migrants to balance a map, or favor a diet or brain type to produce a preferred distribution. Measure whether local resources, encounters, movement and heredity explain what happens. Test for artificial coupling when changing the population far away changes a local decision without any organism, substance or signal crossing the distance. Keep local sweeps, repeated adaptations, specialization and long intervals of isolation observable.
 
 ## Working method

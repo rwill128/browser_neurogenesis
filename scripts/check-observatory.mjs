@@ -341,6 +341,14 @@ try {
   await click('#habitat');
   assert.equal(await page.inputValue('#worldSize'), '8');
   assert.deepEqual(await page.locator('#worldSize option').evaluateAll(list => list.map(o => o.value)), ['4', '8', '12', '16']);
+  await page.locator('#preset').selectOption('archipelago');
+  assert.equal(await page.inputValue('#worldSize'), '8');
+  assert.match(await text('#worldSize option:checked'), /704 organisms/);
+  await page.locator('#worldSize').selectOption('24');
+  assert.match((await text('#worldSize option:checked')).replace(/[^0-9]/g, ''), /14400105606336$/);
+  await page.locator('#preset').selectOption('basin');
+  assert.equal(await page.inputValue('#worldSize'), '16');
+  assert.equal(await page.locator('#worldSize option[value="24"]').count(), 0);
   await page.locator('#worldSize').selectOption('4');
   await page.locator('#preset').selectOption('twilight');
   await page.locator('#seed').fill('77');

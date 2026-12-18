@@ -389,7 +389,7 @@ async function inspect(chunks) {
       bounded(h.motes, dispersalLimit(area, h.rules ?? 1)) &&
       bounded(h.donors, h.motes + h.bodies) &&
       h.state.simulationStep === h.world.tick &&
-      h.bodies === dimensions(h.scale, h.rules ?? 1).founders + h.world.births - h.world.deaths,
+      h.bodies === dimensions(h.scale, h.rules ?? 1, h.habitat).founders + h.world.births - h.world.deaths,
   );
   check(h.rules >= 3 ? bounded(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
   check(h.rules >= 58 ? bounded(h.dormantTemplates, h.policyTemplates) : h.dormantTemplates === undefined);

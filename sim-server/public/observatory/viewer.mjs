@@ -16,7 +16,7 @@ import { CENSUS_LAYER, censusGrid } from './censusMap.mjs';
 import { censusKey, refreshCensus } from './censusPanel.mjs';
 import { recoveryPanel } from './recoveryPanel.mjs';
 import { filters } from './activity.mjs';
-import { habitats, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
+import { habitats, browserScales, DEFAULT_SCALE, dimensions } from './world.mjs';
 import { ROUTES_LAYER, recordedRoutes, routeKey } from './recordedRoutes.mjs';
 import { openRecordings } from './reviewFile.mjs';
 import { reviewPlayer } from './reviewPlayer.mjs';
@@ -49,8 +49,10 @@ export function mountViewer(source) {
   const places = regionalPanel(() => world, () => camera.view);
   const params = new URLSearchParams(location.search);
   const token = watchToken(location);
-  const scale = worldScales.includes(Number(params.get('size'))) ? Number(params.get('size')) : DEFAULT_SCALE;
-  const size = dimensions(scale);
+  const habitat = Object.hasOwn(habitats, params.get('habitat')) ? params.get('habitat') : 'basin';
+  const requestedSize = Number(params.get('size'));
+  const scale = browserScales(habitat).includes(requestedSize) ? requestedSize : DEFAULT_SCALE;
+  const size = dimensions(scale, undefined, habitat);
   const narrow = matchMedia('(max-width:930px)');
   let world,
     renderer,
@@ -680,38 +682,33 @@ export function mountViewer(source) {
   });
   const descriptions = {
     basin: 'Balanced sunlight and floating food, with gentle currents.',
+    archipelago: 'Scattered shallows, dark water and narrow ridges. Starts with a quarter of the usual density. Explore the light and nutrient maps to trace possible crossings.',
     twilight: 'Dim water favors organisms that can forage for food.',
     rapids: 'Strong currents carry organisms away from their feeding grounds.',
   };
-  $('worldSize').innerHTML = worldScales
-    .map((n) => {
-      const d = dimensions(n);
-      return (
-        '<option value="' +
-        n +
-        '">' +
-        n + '×  ·  ' +
-        d.width.toLocaleString() +
-        ' × ' +
-        d.height.toLocaleString() +
-        ' · ' +
-        d.founders.toLocaleString() +
-        ' organisms</option>'
-      );
-    })
-    .join('');
+  function showSizes(selected) {
+    const preset = $('preset').value;
+    $('presetText').textContent = descriptions[preset];
+    const scales = browserScales(preset);
+    selected = Math.min(selected, scales.at(-1));
+    $('worldSize').replaceChildren(...scales.map((n) => {
+      const d = dimensions(n, undefined, preset);
+      const text = n + '×  ·  ' + d.width.toLocaleString() + ' × ' + d.height.toLocaleString() +
+        ' · ' + d.founders.toLocaleString() + ' organisms';
+      return new Option(text, String(n), false, n === selected);
+    }));
+  }
   function newDialog(randomize) {
     if (review || token || !world) return;
     $('seed').value = world.seed;
-    $('worldSize').value = world.scale;
     $('preset').value = world.habitat;
     $('repeat').checked = world.fluid.backend === 'CPU';
-    $('preset').onchange();
+    showSizes(world.scale);
     if (randomize) $('shuffle').click();
     $('newWorld').showModal();
     syncClock();
   }
-  $('preset').onchange = () => ($('presetText').textContent = descriptions[$('preset').value]);
+  $('preset').onchange = () => showSizes(Number($('worldSize').value));
   $('shuffle').onclick = () => ($('seed').value = crypto.getRandomValues(new Uint32Array(1))[0]);
   $('habitat').onclick = $('restart').onclick = () => newDialog(false);
   $('reseed').onclick = () => newDialog(true);
@@ -1105,6 +1102,7 @@ export function mountViewer(source) {
     selected = null;
     following = false;
     camera.setWorld(world);
+    if (world.habitat === 'archipelago') camera.reset(true);
     $('seedLabel').textContent = 'Seed ' + world.seed;
     $('habitatName').textContent = habitats[world.habitat].name;
     $('habitat').title = world.width + ' × ' + world.height + ' · Change habitat or world size';
@@ -1182,7 +1180,6 @@ export function mountViewer(source) {
 
   async function boot() {
     const seed = params.has('seed') ? Number(params.get('seed')) >>> 0 : 1321;
-    const habitat = Object.hasOwn(habitats, params.get('habitat')) ? params.get('habitat') : 'basin';
     $('seedLabel').textContent = 'Seed ' + seed;
     $('habitatName').textContent = habitats[habitat].name;
     if (token) prepareLink();
@@ -1216,6 +1213,7 @@ export function mountViewer(source) {
       $('habitat').title = size.width + ' × ' + size.height + ' · Change habitat or world size';
       pause(params.get('paused') === '1');
     }
+    if (world.habitat === 'archipelago') camera.reset(true);
     visibility();
     tune(world);
     $('status').hidden = true;

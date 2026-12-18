@@ -5,6 +5,7 @@
  * and spatial-grid rebuilds so both runtimes execute the same simulation path.
  */
 
+import { spawnParticle } from './initWorld.mjs';
 import { CollisionPass } from './collisions.mjs';
 import { withRandomSource } from './randomScope.mjs';
 import { setOrganLoci } from '../classes/neuralInheritance.mjs';
@@ -951,16 +952,6 @@ function maybeApplySelectedPointFluidPush(state, config) {
     );
     state.fluidField.addDensity(fluidGridX, fluidGridY, 60, 60, 80, 15);
   }
-}
-
-/**
- * Spawn one particle at a random world coordinate.
- */
-function spawnParticle(state, config, ParticleClass, rng) {
-  const x = rng() * config.WORLD_WIDTH;
-  const y = rng() * config.WORLD_HEIGHT;
-  const particle = withRandomSource(rng, () => new ParticleClass(x, y, state.fluidField));
-  state.particles.push(particle);
 }
 
 /**

@@ -80,7 +80,7 @@ function validate(packet, frame) {
   check(Object.keys(meta).every((k) => metaKeys.has(k)));
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));
-  const d = dimensions(meta.scale, meta.rules);
+  const d = dimensions(meta.scale, meta.rules, meta.habitat);
   check(
     meta.tick === frame.tick &&
       meta.width === d.width &&
@@ -92,7 +92,8 @@ function validate(packet, frame) {
       fluid.scaleX > 0 &&
       fluid.scaleY > 0 &&
       ['CPU', 'WebGPU'].includes(fluid.backend) &&
-      ['basin', 'twilight', 'rapids'].includes(meta.habitat),
+      ['basin', 'archipelago', 'twilight', 'rapids'].includes(meta.habitat) &&
+      (meta.rules < 77 || meta.founders === d.founders),
   );
   for (const k of ['bodies', 'points', 'springs', 'rocks', 'motes', 'particles', 'activities'])
     check(natural(c[k]));

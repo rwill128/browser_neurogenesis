@@ -13,13 +13,13 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { constants, crc32, deflateRaw } from 'node:zlib';
-import { createBasin, DEFAULT_SCALE, DT, habitats, headlessScales, worldScales } from '../sim-server/public/observatory/world.mjs';
+import { createBasin, DEFAULT_SCALE, DT, habitats, headlessScales, browserScales } from '../sim-server/public/observatory/world.mjs';
 import { checkpointBlocks, loadFrames, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 import { publishSeries } from './publish-series.mjs';
 import { watchRunnerMemory } from './runner-memory.mjs';
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
-         [--scale 4|8|12|16|24|32] [--seed 1321] [--habitat basin|twilight|rapids]
+         [--scale 4|8|12|16|24|32] [--seed 1321] [--habitat basin|archipelago|twilight|rapids]
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
          [--keep 3] [--gzip-level 6] [--stop-at-bodies N] [--no-stdin]
          [--webgpu | --native-gpu | --parallel-water] [--viewer] [--paused] [--audit-contacts]
@@ -31,7 +31,7 @@ to retain every save. SIGINT and SIGTERM save at a completed tick.
 Use --stop-at-bodies N to save and exit at the first boundary with N or more living bodies.
 Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
 Use --parallel-water to overlap CPU water and spatial indexing on two cores.
-Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16.
+Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16 (24 in Archipelago).
 Use --native-gpu for hardware water in Node with optional Dawn bindings, up to scale 32.
 For 24 or 32, allow a large Node heap and check memory guidance in docs/HEADLESS.md.
 Use --audit-contacts to measure crossed links and cell overlap after every completed step.
@@ -76,7 +76,7 @@ export function parseOptions(args) {
     return n;
   }
   const scale = integer('scale', DEFAULT_SCALE), habitat = v.habitat ?? 'basin';
-  const scales = v.webgpu ? worldScales : headlessScales;
+  const scales = v.webgpu ? browserScales(habitat) : headlessScales;
   if (!scales.includes(scale)) throw new Error('Choose --scale ' + scales.join(', ') + '.');
   if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
   return {
@@ -501,7 +501,7 @@ async function main() {
       ? await checkpointProgress('Restoring checkpoint', console.error, (progress, observe) =>
         openWorld(options, progress, observe))
       : await openWorld(options);
-    if (!(options.webgpu ? worldScales : headlessScales).includes(w.scale))
+    if (!(options.webgpu ? browserScales(w.habitat) : headlessScales).includes(w.scale))
       throw new Error('Unsupported checkpoint scale for this runner.');
     if (options.parallelWater) {
       const { enableParallelWater } = await import('./parallel-water.mjs');

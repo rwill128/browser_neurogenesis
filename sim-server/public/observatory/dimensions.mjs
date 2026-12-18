@@ -7,11 +7,16 @@ export const WIDTH = 600,
 // Node while the same browser viewer receives transferable display data.
 export const worldScales = [4, 8, 12, 16];
 export const headlessScales = [...worldScales, 24, 32];
+// Archipelago's lower stocking density keeps a 24× start below the
+// body count of an ordinary 16× world. Later population growth is uncapped.
+const sparseScales = [...worldScales, 24];
+export const browserScales = (habitat) => habitat === 'archipelago' ? sparseScales : worldScales;
+export const maxBrowserScale = (habitat) => browserScales(habitat).at(-1);
 export const DEFAULT_SCALE = 8;
 export const POPULATION_REFERENCE = 58;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 76;
+export const CURRENT_RULES = 77;
 
 // The number of drifting propagules is separate from active bodies.
 export const MOTES_PER_AREA = 576;
@@ -30,7 +35,8 @@ export function validateRules(rules) {
   if (!Number.isSafeInteger(rules) || rules < 1 || rules > CURRENT_RULES)
     throw new Error('Unsupported simulation rules. Open this world in a compatible version.');
 }
-export function dimensions(scale, rules = CURRENT_RULES) {
+export function dimensions(scale, rules = CURRENT_RULES, habitat = 'basin') {
+  if (habitat === 'archipelago' && rules < 77) throw new RangeError('Archipelago requires rules 77 or later');
   validateRules(rules);
   if (!Number.isSafeInteger(scale) || scale < 1 || scale > headlessScales.at(-1)) throw new RangeError('Invalid world scale');
   const area = scale ** 2;
@@ -42,7 +48,8 @@ export function dimensions(scale, rules = CURRENT_RULES) {
     fieldSize: 96 * scale,
     // Starting density only. Resources, reproductive limits and all physical
     // spacing stay unchanged. Prior archives retain their original count.
-    founders: (rules >= 6 ? 44 : POPULATION_REFERENCE) * area,
+    founders: (habitat === 'archipelago' ? 11 : rules >= 6 ? 44 : POPULATION_REFERENCE) * area,
+    // Ambient source proposals. Archipelago filters these by local supply.
     particles: 465 * area,
   };
 }

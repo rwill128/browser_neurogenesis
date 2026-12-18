@@ -1,5 +1,5 @@
 import { recoveryCycle } from './recoveryCycle.mjs';
-import { createBasin, DT, worldScales } from './world.mjs';
+import { createBasin, DT, maxBrowserScale } from './world.mjs';
 import { loadStream, saveStream } from './checkpoints.mjs';
 import { packView } from './viewPacket.mjs';
 
@@ -70,8 +70,8 @@ export function installSimulationWorker(port, recoveryOptions) {
       case 'recover':
       case 'load': {
         const prior = world;
-        const maxScale = worldScales.at(-1);
-        if (op === 'start' && message.options.scale > maxScale)
+        const maxScale = maxBrowserScale;
+        if (op === 'start' && message.options.scale > maxScale(message.options.habitat))
           throw new Error('Start this size with the headless runner and attach the viewer.');
         if (op === 'recover') {
           ({ world, result } = await recovery.restore(message.runId, progress(id), { maxScale }));

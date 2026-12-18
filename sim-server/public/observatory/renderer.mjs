@@ -148,7 +148,7 @@ export function makeRenderer(canvas) {
     time = uniform('time'),
     mode = uniform('layer'),
     enhance = uniform('enhanceDye');
-  const tank = uniform('tank');
+  const tank = uniform('tank'), archipelago = uniform('archipelago');
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   const buffer = gl.createBuffer();
@@ -273,6 +273,7 @@ export function makeRenderer(canvas) {
     gl.uniform2f(screen, w, h);
     gl.uniform1f(time, tick / 60);
     gl.uniform1i(mode, layer);
+    gl.uniform1i(archipelago, world.habitat === 'archipelago' ? 1 : 0);
     if (layer === 5) gl.uniform1i(enhance, boost ? 1 : 0);
     const overview = heat && abundanceOverview(world, view);
     if (heat) {
@@ -624,7 +625,8 @@ function simpleRenderer(canvas) {
         }
         return;
       }
-    } else if (layer === 5 || ramps[layer]) drawMap(world, layer, undefined, layer === 5 && boost);
+    } else if (layer === 0 && world.habitat === 'archipelago') drawMap(world, 6);
+    else if (layer === 5 || ramps[layer]) drawMap(world, layer, undefined, layer === 5 && boost);
     else lastWorld = null;
     function disk(item, r, color) {
       ctx.fillStyle = color;

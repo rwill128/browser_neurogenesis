@@ -1,3 +1,5 @@
+import { crossMarkers } from './crossView.mjs';
+import { inspectCross } from './alleleSource.mjs';
 import { retentionKeys } from '../full-sim/js/classes/retention.mjs';
 import { tissueColor } from './tissues.mjs';
 export { tissueColor } from './tissues.mjs';
@@ -44,6 +46,7 @@ export function inspectDevelopment(body) {
     .filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
   return {
     planChange: body.planChange ?? null,
+    ...(body.alleleSource ? { cross: inspectCross(body) } : {}),
     ...(body.temporalGene?.keepCore !== undefined
       ? { retention: retentionKeys.map((key) => body.temporalGene[key]) } : {}),
     ...(bend ? { bend } : {}),
@@ -240,7 +243,7 @@ export function bodyComparison(body, data, names, alive, pin = null) {
       })
       .join('');
     return `<figure><svg aria-hidden="true" viewBox="${center.x - side / 2} ${center.y - side / 2} ${side} ${side}">
-      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${fibers}${ages ? '' : marks}${nodes}
+      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${fibers}${ages ? '' : marks}${nodes}${ages ? '' : crossMarkers(data, side)}
       </svg><figcaption>${label} · ${points.length}</figcaption></figure>`;
   };
   for (const m of data.muscles ?? []) links[m.edge]?.push(m.capacity, m.activation, m.key);

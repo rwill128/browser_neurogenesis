@@ -23,7 +23,8 @@ The simulator runs in the browser. Chrome with hardware acceleration supports th
 3. Click **Population** to see how the energy mix changes. Switch the map to **Diet** to see what each survivor has lived on. The chart covers recent intake across the ecosystem. The map uses each individual's lifetime intake. To find sparse groups in a large ocean, switch to [**Abundance**](docs/LARGE-WORLDS.md#abundance), pick **Prey** and zoom in on a dot.
 4. In **Ancestry**, choose **Pin a census**. Let the world run for several generations. Mint marks descendants with an ancestor who was in a different region at that census. Choose a body to see which regions contributed. Try comparing an isolated patch and a busy channel in the [same basin](docs/LARGE-WORLDS.md#regional-ancestry).
 5. In **Ecosystem → Compare regions**, pick two places and choose **Mark this tick**. Run forward or seek in a recording to see how [births, deaths and crossings](docs/LARGE-WORLDS.md#compare-two-regions) changed the population in each.
-6. Open the habitat menu to try **Twilight Reef** or **Fast Channel**. Restarting replaces the population. Choose **Repeatable CPU run** for comparisons with the same seed and inputs.
+6. In new worlds, try **Role choices from both parents** in the organism finder. Compare [the same inherited positions](docs/LARGE-WORLDS.md#recombination-at-shared-organ-positions) in two parents and their offspring.
+7. Open the habitat menu to try **Twilight Reef** or **Fast Channel**. Restarting replaces the population. Choose **Repeatable CPU run** for comparisons with the same seed and inputs.
 
 Drag to pan, scroll or pinch to zoom, and press **0** to fit the basin. **Space** pauses, **.** steps one tick and **1–4** select Inspect, Stir, Feed and Shade.
 

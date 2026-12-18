@@ -1,5 +1,7 @@
 // A recording-only comparison of inherited feeding cells. The recording's
-// pedigree, tissueV1 and geometry are sufficient. No simulator state is read.
+// pedigree, tissue markers and geometry are sufficient. No simulator state is read.
+import { findLocus, recordedSources, sameReceipt } from './recordedTissue.mjs';
+
 const GRACE = 35 * 60 + 2; // maximum delay through pollen then seed, as in recordedTissue
 const ROLE_LIMIT = 65535; // saturate the *lower bound* on consecutive transmissions
 const EATER = 1;
@@ -10,24 +12,9 @@ const check = (ok) => {
   if (!ok) throw new Error('Inconsistent recording of feeding or ancestry.');
 };
 
-// A cell's identity is the pair (source body ID, slot). Its type can change
-// across births. The last bit says whether the cell is still on this body.
-function find(cells, origin, code) {
-  for (let j = 0; j < cells.length; j += 2)
-    if (cells[j] === origin && slot(cells[j + 1]) === slot(code)) return j;
-  return -1;
-}
-
-function possible(rec, row) {
-  if (!rec) return true; // an unobserved parent cannot be excluded
-  const { id, cells } = row;
-  for (let j = 0; j < cells.length; j += 2)
-    if (cells[j] !== id && find(rec.cells, cells[j], cells[j + 1]) < 0) return false;
-  return true;
-}
-
 // Each path lists (self, first frame), then ONLY ancestors required on every
-// compatible physical route. A cross takes the intersection of both paths.
+// compatible physical route. V1 intersects ambiguous routes. V2 has one
+// recorded frame parent even if some roles came from the other parent.
 // IDs decrease in the direction of ancestry. At their first common ID, the
 // remaining suffixes agree, up to truncation. We never retain parent objects.
 function common(a, b) {
@@ -41,21 +28,16 @@ function common(a, b) {
 }
 
 function birth(row, frame, known, depth) {
-  const { id, parent, donor, cells } = row;
+  const { id, parent, donor, cells, alleles } = row;
   // For each marker, store (number of path entries reached unchanged,
   // minimum unbroken births of this role including ambiguous crosses).
   const history = new Uint16Array(cells.length);
-  const rec = { id, parent, donor, cells, path: [id, frame], history, old: null, last: 0, until: null };
+  const rec = { id, parent, donor, cells, alleles, path: [id, frame], history, old: null, last: 0, until: null };
   if (parent === -1) return rec;
-  const sources = [];
-  for (const p of [parent, donor]) {
-    const candidate = known.get(p);
-    if (p >= 0 && possible(candidate, row)) sources.push(candidate);
-  }
-  check(sources.length);
-  if (sources.some((p) => !p)) return rec;
+  const { frames: sources, alternate } = recordedSources(row, known);
+  if (!alleles && sources.some((p) => !p)) return rec;
   const [a, b] = sources;
-  const match = b ? common(a.path, b.path) : [0, 0];
+  const match = !a ? null : b ? common(a.path, b.path) : [0, 0];
   if (match) {
     const [x, y] = match;
     const length = Math.min(depth * 2, a.path.length - x, b ? b.path.length - y : Infinity);
@@ -64,12 +46,23 @@ function birth(row, frame, known, depth) {
     rec.path[1] = frame;
     for (let k = 0; k < length; k++) rec.path[k + 2] = a.path[x + k];
   }
+  let next = 0;
   for (let i = 0; i < cells.length; i += 2) {
+    // An imported allele may extend the other parent's role run. It
+    // cannot witness an unchanged role along the physical frame path.
+    if (alleles?.imports[next] === i / 2) {
+      next++;
+      const j = alternate ? findLocus(alternate.cells, cells[i], cells[i + 1]) : -1;
+      if (j >= 0 && alternate.cells[j + 1] >> 1 === cells[i + 1] >> 1)
+        history[i + 1] = Math.min(ROLE_LIMIT, 1 + alternate.history[j + 1]);
+      continue;
+    }
+    if (!a) continue;
     let through = rec.path.length / 2 - 1,
       run = ROLE_LIMIT;
     for (let s = 0; s < sources.length; s++) {
       const p = sources[s],
-        j = find(p.cells, cells[i], cells[i + 1]);
+        j = findLocus(p.cells, cells[i], cells[i + 1]);
       if (j < 0 || p.cells[j + 1] >> 1 !== cells[i + 1] >> 1) {
         through = run = 0;
         break;
@@ -93,7 +86,7 @@ function witness(a, b, origin) {
   for (let i = 0; i < a.cells.length; i += 2) {
     const code = a.cells[i + 1];
     if (!(code & 1) || a.history[i] < x / 2) continue;
-    const j = find(b.cells, a.cells[i], code);
+    const j = findLocus(b.cells, a.cells[i], code);
     if (j >= 0 && code === b.cells[j + 1] && b.history[j] >= y / 2) {
       return {
         ancestor: a.path[x],
@@ -311,7 +304,8 @@ export function feedingFinder({ radius = 100, limit = 12, depth = 32, minBirths 
         known.set(p.id, rec);
       } else {
         check(
-          rec.old && rec.parent === p.parent && rec.donor === p.donor && rec.cells.length === p.cells.length,
+          rec.old && rec.parent === p.parent && rec.donor === p.donor && rec.cells.length === p.cells.length &&
+            sameReceipt(rec.alleles, p.alleles),
         );
         for (let j = 0; j < p.cells.length; j += 2)
           check(rec.cells[j] === p.cells[j] && rec.cells[j + 1] >> 1 === p.cells[j + 1] >> 1);

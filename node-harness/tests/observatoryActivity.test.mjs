@@ -19,6 +19,7 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.parentBodyId = 1;
   world.living = new Map([[1, { ...make(1), parentBodyId: 2 }], [2, make(2)]]);
   b.hinged = true;
+  b.importedRole = b.combinedRoles = true;
   assert.equal(count('elastic'), 0);
   b.elastic = true;
   b.changedCommand = true;

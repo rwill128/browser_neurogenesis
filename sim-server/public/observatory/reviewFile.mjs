@@ -1,5 +1,5 @@
 import { validBites } from './biteHistory.mjs';
-import { attachTissue } from './recordedTissue.mjs';
+import { attachTissue, tissueField } from './recordedTissue.mjs';
 import { dimensions } from './dimensions.mjs';
 import { attachFeeding, activityBytes, geometryBytes, recordedParents, unpackView, validateReviewGeometry } from './viewPacket.mjs';
 
@@ -218,13 +218,17 @@ export async function openRecordings(files) {
       const buffer = await member(2);
       const rows = recordedParents(buffer, packet.counts, packet.areas.length);
       if (feeding) attachFeeding(rows, buffer, packet);
-      if (packet.tissueV1 !== undefined) {
-        const s = packet.tissueV1;
+      // Optional on either version. Never interpret a missing V2 receipt
+      // as evidence that a new-rule cross inherited every role intact.
+      const field = tissueField(packet.meta.rules);
+      check((field === 'tissueV2' ? packet.tissueV1 : packet.tissueV2) === undefined);
+      const s = packet[field];
+      if (s !== undefined) {
         check(packet.meta.rules >= 24 && typeof s === 'string' && s.length % 4 === 0);
         const bytes = Uint8Array.fromBase64
           ? Uint8Array.fromBase64(s, { lastChunkHandling: 'strict' })
           : Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-        attachTissue(rows, bytes);
+        attachTissue(rows, bytes, packet.meta.rules);
       }
       accept(key);
       return rows;

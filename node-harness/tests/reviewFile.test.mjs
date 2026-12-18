@@ -20,7 +20,8 @@ let bytes;
 before(async () => {
   const dir = await temporary();
   const path = join(dir, 'run.ngv');
-  const world = await createBasin({ seed: 1321, scale: 2, gpu: false });
+  // This fixture also exercises missing and malformed legacy tissueV1 data.
+  const world = await createBasin({ seed: 1321, scale: 2, gpu: false, rules: 50 });
   const writer = await openReviewWriter(path);
   try {
     world.pinAncestry();

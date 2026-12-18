@@ -572,3 +572,34 @@ For a cold comparison, run the same harness against each checkout from separate 
 node --max-old-space-size=14336 --max-semi-space-size=256 node-harness/bench-startup.mjs --scale 24 --seed 7319
 node --max-old-space-size=14336 --max-semi-space-size=256 node-harness/bench-startup.mjs --scale 24 --seed 7319 --root ../prior-checkout
 ```
+
+## Recombination at shared organ positions
+
+At tick 2,024 in a repeatable CPU Tidal Basin, #2277 emerged from a seed. The two parents had an eye and a chloroplast at opposite positions. The offspring inherited both chloroplasts. Two other positions still carried eyes. The pollen parent #2034 supplied the frame. The seed parent #1825 supplied the neural parameters that matched the offspring's controller.
+
+![Numbered plan and parental alternatives for organism 2277](images/crossed-organs.jpg)
+
+In **Ecosystem → Find an organism**, choose **Role choices from both parents**. Each match has at least two positions where the parents differed. The offspring kept one parent's contribution at one position and the other parent's at another. **Organ role from the other parent** also includes cases where only the parent supplying the copied cells contributed a distinct role.
+
+The numbered cells in the inherited plan correspond to rows in **Where the parents differed**. Shading marks which parent supplied each allele. The last column shows the final plan, including subsequent mutation. A cell can later be lost, and a surviving cell can behave differently. These readings alone cannot establish a fitness advantage.
+
+### What the seed inherits
+
+In rules 51, one parent supplies the physical frame and the other supplies the growth program. The offspring can also receive a connected group of organ genes from the latter. The parents must share the same inherited cell positions. Two positions count as neighbors only if a spring joins them in both plans. Similar coordinates, cell types and ordering in a file are insufficient.
+
+Each proposal starts at a uniformly sampled shared position. Its requested length has probability 0.75 raised to k of reaching at least k cells, including a one-in-four chance of no transfer. Each new cell is chosen uniformly among the unvisited neighbors of the whole group. A proposal stops at the edge of the shared component. The sampler never checks whether the cells differ, work well together, or suit the inherited controller.
+
+The group carries cell roles, grip capability, eye target, neural width, pigment and organ timing and reach genes. The frame retains positions, mass, radii and connections before ordinary mutation and viability checks. The controller still comes from an independent choice at pollen release. Matching ports can inherit part of the parent's learned change. The offspring starts with fresh working memory. Crossover has its own random sequence so that simply visiting more positions does not use up mutation draws.
+
+A parent may die before germination. The seed stores the frame parent, the surviving copied positions and both alternatives where roles differed. New recordings use those per-position sources when tracing inherited tissue. A feeding comparison still needs evidence of a shared position along the physical frame path and can miss pairs linked solely by copied roles. Rules 1–50 retain their original reproduction and recording interpretation.
+
+### Repeat the observation
+
+Run this in the project directory with Node 24. Open the resulting recording, seek to the final sample and enter 2277 in the ID field.
+
+```sh
+node scripts/run-world.mjs --out artifacts/shared-roles --scale 4 --seed 7319 \
+  --ticks 2024 --review-every 2024 --checkpoint-every 0 --no-stdin
+```
+
+Through tick 2,400 in the same run, 365 seed-born offspring entered the water. Of those, 237 had parents with at least one shared position, 177 retained a copied position and 129 retained more than one. Only 24 retained a role that differed from the frame parent's at a copied position. Two showed distinct contributions from both parents, including #2277. Seven of the 24 had already become a parent of an admitted offspring. This short, single-seed observation establishes that the combinations can occur and reproduce. It cannot establish long-run coexistence or selection for any particular combination.

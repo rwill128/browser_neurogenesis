@@ -1,3 +1,4 @@
+import { crossPanel } from './crossView.mjs';
 import { routeProfile } from './recordedRoutes.mjs';
 import { jointPanel } from './hingeTrace.mjs';
 import { responsePanel } from './responseView.mjs';
@@ -195,6 +196,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     </section>
+    ${crossPanel(body, development, policySource)}
     ${alive ? routeProfile(w,id) : ''}
     ${alive ? jointPanel(development?.joints, pin) : ''}
     ${alive ? censusDetail(w, body) : ''}
@@ -246,6 +248,9 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${obs.descent?.axes ? reading('Variant carried for', quantity(obs.descent.depth, 'generation')) : ''}
     ${obs.parent == null ? '<p>Initial population</p>' : relation(obs.donor == null ? 'Parent' : 'Seed parent', obs.parent)}
     ${obs.donor == null ? '' : relation('Pollen parent', obs.donor)}
+    ${development?.cross && Number.isSafeInteger(development.cross.frame) && Number.isSafeInteger(development.cross.copied)
+      ? reading('Body frame', '#' + development.cross.frame) +
+        reading('Sites copied from other parent', development.cross.copied) : ''}
     ${youngerParent != null ? `<p class="backcross"><strong>Backcross</strong> · #${olderParent} is also a parent of #${youngerParent}. That makes #${youngerParent} both a parent and a half-sibling of #${id}.</p>` : ''}
     ${obs.parent != null && obs.change ? '<p>' + obs.change + '</p>' : ''}
     ${reading('Living siblings', kin.siblings)}

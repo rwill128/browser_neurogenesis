@@ -1,3 +1,5 @@
+import { TRACTS, validSource } from './alleleSource.mjs';
+
 // Observation only. Each row corresponds to one entry of recordedParents in
 // population order. Count followed by pairs (source body, slot*32 + role*2 +
 // presence), all unsigned base-128 integers. Never pack an ID into a bit field.
@@ -11,11 +13,20 @@ const check = (ok) => {
 const integer = (x) => Number.isSafeInteger(x) && x >= 0;
 const slot = (code) => code >>> 5;
 
-export function extractTissue(population) {
+// V2 gives each cross an explicit frame parent and flags inherited roles
+// copied from the other parent. Direct births and founders have no receipt.
+// Keep the original (origin, code) pairs in memory in both versions.
+export const tissueField = (rules) => rules >= TRACTS ? 'tissueV2' : 'tissueV1';
+const IMPORTED = LIMIT * 32;
+
+export function extractTissue(population, rules = 24) {
+  const v2 = rules >= TRACTS;
   let capacity = 0;
   for (const b of population) {
     check(integer(b.id) && b.blueprintPoints.length <= LIMIT);
-    capacity += 2 + 10 * b.blueprintPoints.length;
+    // A 53-bit origin takes up to eight bytes. The imported bit can take
+    // a descriptor from two bytes to three.
+    capacity += 2 + (v2 ? 11 : 10) * b.blueprintPoints.length;
   }
   const bytes = new Uint8Array(capacity);
   let pos = 0;
@@ -27,7 +38,11 @@ export function extractTissue(population) {
     bytes[pos++] = n;
   }
   for (const b of population) {
-    write(b.blueprintPoints.length);
+    check(validSource(b, rules));
+    const r = b.alleleSource;
+    const tag = r ? (r.frame === b.parentBodyId ? 1 : 2) : 0;
+    let next = 0;
+    write(v2 ? b.blueprintPoints.length * 4 + tag : b.blueprintPoints.length);
     const seen = new Set();
     for (const p of b.blueprintPoints) {
       const match = locus.exec(p.policyLocus);
@@ -37,8 +52,12 @@ export function extractTissue(population) {
         index = Number(match[2]);
       check(integer(origin) && origin <= b.id && index < LIMIT && integer(p.nodeType) && p.nodeType <= 9);
       const present = b.massPoints.some((q) => q.policyOrigin === p.policyLocus && q.nodeType === p.nodeType);
+      // A receipt lists surviving imports in final blueprint order. New
+      // positions created during mutation belong to this child alone.
+      const imported = r && r.loci[next] === p.policyLocus;
+      if (imported) next++;
       write(origin);
-      write(index * 32 + p.nodeType * 2 + Number(present));
+      write(index * 32 + p.nodeType * 2 + Number(present) + (imported ? IMPORTED : 0));
     }
   }
   return bytes.slice(0, pos);
@@ -46,7 +65,8 @@ export function extractTissue(population) {
 
 // Decode before sorting rows. Keep small independent arrays so a single
 // deceased pollen donor cannot keep its entire display packet in memory.
-export function attachTissue(rows, data) {
+export function attachTissue(rows, data, rules = 24) {
+  const v2 = rules >= TRACTS;
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   let offset = 0;
   function read() {
@@ -63,13 +83,25 @@ export function attachTissue(rows, data) {
     check(false);
   }
   for (const row of rows) {
-    const size = read();
+    const header = read(), tag = v2 ? header % 4 : 0;
+    const size = v2 ? Math.floor(header / 4) : header;
     check(size <= LIMIT && offset + size * 2 <= bytes.length);
+    if (v2) check(tag !== 3 && (row.donor >= 0) === (tag !== 0));
+    if (tag) {
+      check(row.parent >= 0 && row.donor !== row.parent);
+      row.alleles = { frame: tag === 1 ? row.parent : row.donor, imports: [] };
+    }
     const cells = [];
     for (let j = 0; j < size; j++) {
-      const origin = read(),
-        code = read();
-      check(origin <= row.id && code < LIMIT * 32 && (code & 31) < 20 && find(cells, origin, code) === -1);
+      const origin = read();
+      let code = read();
+      if (code >= IMPORTED) {
+        check(tag && origin <= Math.min(row.parent, row.donor));
+        row.alleles.imports.push(j);
+        code -= IMPORTED;
+      }
+      if (v2 && origin !== row.id) check(origin <= (row.alleles?.frame ?? row.parent));
+      check(origin <= row.id && code < IMPORTED && (code & 31) < 20 && findLocus(cells, origin, code) === -1);
       cells.push(origin, code);
     }
     row.cells = cells;
@@ -78,22 +110,50 @@ export function attachTissue(rows, data) {
   return rows;
 }
 
-function find(cells, origin, code) {
+export function findLocus(cells, origin, code) {
   for (let j = 0; j < cells.length; j += 2) {
     if (cells[j] === origin && slot(cells[j + 1]) === slot(code)) return j;
   }
   return -1;
 }
 
-// A cross chooses ONE complete graph before mutation. Birth can change
-// tissue type without changing the locus, so exclude a supplier only by
-// missing locus, never by type. A new cell's name starts with its own ID.
+// The frame supplies every inherited position, even one whose role came
+// from elsewhere. Mutation can change a role without changing the locus.
 // An unseen parent's complete blueprint is unknown and remains possible.
 function possible(parent, id, cells) {
   if (!parent) return true;
   for (let j = 0; j < cells.length; j += 2)
-    if (cells[j] !== id && find(parent.cells, cells[j], cells[j + 1]) < 0) return false;
+    if (cells[j] !== id && findLocus(parent.cells, cells[j], cells[j + 1]) < 0) return false;
   return true;
+}
+
+export function sameReceipt(a, b) {
+  return a === b || (a && b && a.frame === b.frame && a.imports.length === b.imports.length &&
+    a.imports.every((index, i) => index === b.imports[i]));
+}
+
+// V1 must consider every plausible frame. V2 names the frame and the
+// specific exceptions to it. A donor need only have the imported loci.
+export function recordedSources({ id, parent, donor, cells, alleles }, known) {
+  const a = known.get(parent), b = known.get(donor);
+  if (alleles) {
+    check(parent >= 0 && donor >= 0 && (alleles.frame === parent || alleles.frame === donor));
+    const [frame, alternate] = alleles.frame === parent ? [a, b] : [b, a];
+    check(possible(frame, id, cells));
+    let prior = -1;
+    for (const index of alleles.imports) {
+      const j = index * 2;
+      check(integer(index) && index > prior && j < cells.length && cells[j] <= Math.min(parent, donor));
+      check(!alternate || findLocus(alternate.cells, cells[j], cells[j + 1]) >= 0);
+      prior = index;
+    }
+    return { frames: [frame], alternate };
+  }
+  const frames = [];
+  if (possible(a, id, cells)) frames.push(a);
+  if (donor >= 0 && possible(b, id, cells)) frames.push(b);
+  check(frames.length);
+  return { frames };
 }
 
 function transmitted(parents, cells) {
@@ -103,12 +163,27 @@ function transmitted(parents, cells) {
   let marks;
   for (let j = 0; j < cells.length; j += 2) {
     const kept = parents.every((p) => {
-      const k = find(p.cells, cells[j], cells[j + 1]);
+      const k = findLocus(p.cells, cells[j], cells[j + 1]);
       return k >= 0 && p.marks[k / 2] && p.cells[k + 1] >> 1 === cells[j + 1] >> 1;
     });
     if (kept) (marks ??= new Uint8Array(cells.length / 2))[j / 2] = 1;
   }
   return marks;
+}
+
+function fromReceipt(rec, frame, alternate) {
+  const { cells, alleles } = rec;
+  let next = 0;
+  for (let j = 0; j < cells.length; j += 2) {
+    const imported = alleles.imports[next] === j / 2;
+    if (imported) next++;
+    const p = imported ? alternate : frame;
+    if (!p?.marks) continue;
+    const k = findLocus(p.cells, cells[j], cells[j + 1]);
+    if (k < 0 || !p.marks[k / 2] || p.cells[k + 1] >> 1 !== cells[j + 1] >> 1) continue;
+    (rec.marks ??= new Uint8Array(cells.length / 2))[j / 2] = 1;
+    rec.depth = rec.depth ? Math.min(rec.depth, 1 + p.depth) : 1 + p.depth;
+  }
 }
 
 // A released grain survives at most 10 seconds and a seed another 25 at
@@ -137,27 +212,26 @@ export function createTissueTrace(origin) {
       let rec = known.get(id);
       if (rec) {
         check(rec.seen === last && rec.parent === parent && rec.donor === donor);
-        check(rec.cells.length === cells.length);
+        check(rec.cells.length === cells.length && sameReceipt(rec.alleles, row.alleles));
         for (let j = 0; j < cells.length; j += 2)
           check(rec.cells[j] === cells[j] && rec.cells[j + 1] >> 1 === cells[j + 1] >> 1);
       } else {
-        rec = { parent, donor, cells, depth: 0, both: false };
+        rec = { parent, donor, cells, depth: 0, both: false, alleles: row.alleles };
+        const sources = row.alleles && recordedSources(row, known);
         known.set(id, rec);
         if (id === origin) {
           check(!found);
           found = true;
           rec.marks = new Uint8Array(cells.length / 2).fill(1);
         } else if (found && id > origin && parent >= 0) {
-          const a = known.get(parent),
-            b = known.get(donor);
-          const options = [];
-          if (possible(a, id, cells)) options.push(a);
-          if (donor >= 0 && possible(b, id, cells)) options.push(b);
-          check(options.length);
-          rec.marks = transmitted(options, cells);
-          if (rec.marks) {
-            rec.depth = 1 + Math.min(...options.map((p) => p.depth));
-            rec.both = options.length === 2;
+          if (sources) fromReceipt(rec, sources.frames[0], sources.alternate);
+          else {
+            const { frames } = recordedSources(row, known);
+            rec.marks = transmitted(frames, cells);
+            if (rec.marks) {
+              rec.depth = 1 + Math.min(...frames.map((p) => p.depth));
+              rec.both = frames.length === 2;
+            }
           }
         }
       }

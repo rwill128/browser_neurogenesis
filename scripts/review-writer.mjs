@@ -3,7 +3,7 @@ import { open, link, unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
-import { extractTissue } from '../sim-server/public/observatory/recordedTissue.mjs';
+import { extractTissue, tissueField } from '../sim-server/public/observatory/recordedTissue.mjs';
 import { packView, inspectView } from '../sim-server/public/observatory/viewPacket.mjs';
 import {
   identity,
@@ -80,17 +80,18 @@ export async function openReviewWriter(destination, publish = link) {
       throw new Error('Select snapshots from one run in strictly increasing tick order.');
     // A separate optional field keeps older readers and the live geometry
     // layout intact. Only recordings pay to collect blueprint provenance.
+    const field = tissueField(packet.meta.rules);
     if (packet.meta.rules >= 24) {
-      packet.tissueV1 = world.snapshot
+      packet[field] = world.snapshot
         ? await world.recordedTissue?.()
-        : Buffer.from(extractTissue(world.population)).toString('base64');
+        : Buffer.from(extractTissue(world.population, packet.meta.rules)).toString('base64');
     }
     const entry = [tick];
     let description = json(packet);
-    const skippedTissue = description.byteLength > limits.description && packet.tissueV1 !== undefined;
+    const skippedTissue = description.byteLength > limits.description && packet[field] !== undefined;
     if (skippedTissue) {
       // Preserve a large recording even if the optional assay cannot fit.
-      delete packet.tissueV1;
+      delete packet[field];
       description = json(packet);
     }
     const batch = frameQueue(entry, write);

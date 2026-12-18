@@ -10,7 +10,7 @@ const optional = new Set([
     'dispersalGenes', '__newbornStabilityApplied', 'reefGrips', 'reefContacts', 'observation',
     'energyCostFromMuscleTension', 'energyCostFromMuscleWork', 'preyPredatedThisTick',
     'maturation', 'rlBufferRemapsDueToTopology', 'energyTransferredToOffspring',
-    'energyLostToShedding', 'policyParentId', 'pollenParentId', 'pollenRootId', 'seedParents',
+    'energyLostToShedding', 'policyParentId', 'pollenParentId', 'pollenRootId', 'seedParents', 'alleleSource',
 ]);
 
 // A harness or editor may append an ordinary property between life events.

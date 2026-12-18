@@ -1,6 +1,8 @@
 import { donorState } from './donor-state.mjs';
 import { donorForCross, restDonor } from './dormant-donor.mjs';
-import { pollenDraws } from './pollenDraws.mjs';
+import { pollenDraws, tractDraws } from './pollenDraws.mjs';
+import { copyTract } from './tract.mjs';
+import { recordSource, TRACTS } from './alleleSource.mjs';
 import { compactRelease } from './drifting-policy.mjs';
 import { seedState } from './seed-state.mjs';
 import { restSeed } from './dormant-seed.mjs';
@@ -59,7 +61,7 @@ function captureGamete(body, rules) {
 // Recombine connected structures as units. One parent contributes a complete
 // spring graph and the other its developmental program. Quantitative traits
 // blend before the ordinary SoftBody constructor mutates and validates them.
-function cross(mother, father, rng) {
+function cross(mother, father, rng, assortment) {
   const [frame, program] = rng() < 0.5 ? [mother, father] : [father, mother];
   const hybrid = {
     ...frame.genome,
@@ -80,7 +82,10 @@ function cross(mother, father, rng) {
   ]) {
     hybrid[name] = blend(mother.genome[name], father.genome[name], 0.25 + rng() * 0.5);
   }
-  return hybrid;
+  if (!assortment) return { hybrid };
+  const { blueprintPoints, loci } = copyTract(frame.genome, program.genome, assortment);
+  hybrid.blueprintPoints = blueprintPoints;
+  return { hybrid, frame, program, loci };
 }
 
 /**
@@ -97,6 +102,7 @@ export function createDispersal({
   state, config, rng, regions, pollenSeed, organismDraws, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
 }) {
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
+  const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
   const motes = [];
   const stats = { released: 0, pollinated: 0, germinated: 0, expiredPollen: 0, expiredSeeds: 0 };
   // Gametes share a germline snapshot. A neural imprint belongs to one
@@ -280,10 +286,12 @@ export function createDispersal({
     // A donor releases at most once per tick and a grain is consumed on
     // first contact, including a failed fertilization. Its age already
     // includes this fixed step. Recover the release tick from saved data.
-    const draw = organismDraws
-      ? organismDraws.fertilize(donor.record.id, state.simulationStep - Math.round(pollen.age / dt))
-      : rng;
-    const hybrid = cross(mother, donor, draw);
+    const release = state.simulationStep - Math.round(pollen.age / dt);
+    const draw = organismDraws ? organismDraws.fertilize(donor.record.id, release) : rng;
+    const assortment = config.EVOLUTION_RULES >= TRACTS
+      ? tractAt?.(donor.record.id, release) ?? rng
+      : null;
+    const { hybrid, frame, program, loci } = cross(mother, donor, draw, assortment);
     // Fix the genotype at fertilization, not each time germination is retried.
     const transmit = config.EVOLUTION_RULES >= 3 && config.TRANSMIT_LEARNING;
     const policy = !transmit ? null : pollen.passesPolicy
@@ -302,6 +310,7 @@ export function createDispersal({
     child.pollenParentId = donor.record.id;
     child.pollenRootId = donor.record.lineageRootId;
     child.seedParents = [mother.record, donor.record];
+    if (loci) recordSource(child, frame, program, loci);
 
     const share = config.OFFSPRING_INITIAL_ENERGY_SHARE * (1.1 - 0.35 * mother.genes.allocation);
     const reserve = share * body.currentMaxEnergy;

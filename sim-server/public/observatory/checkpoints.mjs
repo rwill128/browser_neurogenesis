@@ -1,3 +1,4 @@
+import { validSource } from './alleleSource.mjs';
 import { donorState } from './donor-state.mjs';
 import { validProofs, validPointProof } from '../full-sim/js/engine/materialIdentity.mjs';
 import { validGrowthTiming } from '../full-sim/js/engine/developmentTiming.mjs';
@@ -433,6 +434,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     function specimen(bytes) {
       const b = decodeBody(bytes, state);
       germline(b);
+      check(validSource(b, h.rules));
       if (b.planChange?.brace !== undefined) check(h.rules >= 42);
       const nd = b.brain.brainNode?.neuronData;
       if (h.rules >= 38) {

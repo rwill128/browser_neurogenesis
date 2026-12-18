@@ -217,7 +217,7 @@ export async function startChrome({ resume, seed, habitat, scale }, { census, in
       snapshot: selectedId => bridgeServer.snapshot(world, selectedId),
       recordedTissue: () => world.evaluate(async w => {
         const { extractTissue } = await import('./observatory/recordedTissue.mjs');
-        const data = extractTissue(w.population);
+        const data = extractTissue(w.population, w.rules);
         if (data.toBase64) return data.toBase64();
         let binary = '';
         for (let i = 0; i < data.length; i += 32768)

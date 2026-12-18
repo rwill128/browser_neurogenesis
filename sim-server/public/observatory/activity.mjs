@@ -1,3 +1,4 @@
+import { roleMask } from './alleleSource.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
 import { changedCommand, inheritedCommand } from './responses.mjs';
 import { hasBend } from './jointAngle.mjs';
@@ -49,6 +50,8 @@ export const filters = [
   ['reshaped', 'Reshaped at birth'],
   ['reshapedLearned', 'Reshaped with inherited learning'],
   ['hybrid', 'Two parents'],
+  ['importedRole', 'Organ role from the other parent'],
+  ['combinedRoles', 'Role choices from both parents'],
   ['bothLiving', 'Both parents alive'],
   ['backcross', 'Backcross with living parents'],
   ['transfer', 'Inherited learning'],
@@ -103,6 +106,10 @@ function matched(body, flags, filter, tick, living) {
       return body.reshaped ?? !!body.planChange;
     case 'reshapedLearned':
       return (body.reshaped ?? !!body.planChange) && received(body.brain?.brainNode?.neuronData, flags);
+    case 'importedRole':
+      return body.importedRole ?? !!(roleMask(body) & 1);
+    case 'combinedRoles':
+      return body.combinedRoles ?? (roleMask(body) === 3);
     case 'hybrid':
       return body.pollenParentId != null;
     case 'bothLiving':

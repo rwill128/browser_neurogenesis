@@ -2012,3 +2012,11 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
   .abundanceGroups { margin: 5px 0; }
   .abundanceRamp { margin-top: 4px; }
 }
+
+.parentChoices table { width: 100%; table-layout: fixed; margin: 10px 0 7px; font-size: 11px; border-spacing: 2px 4px; }
+.parentChoices th { font-weight: 500; color: #b3c4d9; line-height: 1.4; overflow-wrap: anywhere; }
+.parentChoices th:first-child { width: 18px; font: 12px var(--mono); color: #edf3fa; }
+.parentChoices td { text-align: center; padding: 7px 0; background: #172334; border-radius: 4px; color: #9cacbe; overflow-wrap: anywhere; }
+.parentChoices .supplier { background: #224340; box-shadow: inset 0 0 0 1px #62dbb75e; color: #bdffeb; }
+.parentChoices .result { font-weight: 600; background: transparent; }
+.parentChoices small { display: block; margin-top: 4px; line-height: 1.5; }

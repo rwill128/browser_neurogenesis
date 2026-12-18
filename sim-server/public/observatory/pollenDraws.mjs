@@ -26,3 +26,28 @@ export function pollenDraws(seed) {
     return next;
   };
 }
+
+// Each grain gets a separate crossover sequence at its original release
+// address. Borrow the next high ID bit (01), outside both the organism
+// streams (1x) and pollen release / motor noise (00). This lets a silent
+// crossover leave every mutation draw in the same place.
+export function tractDraws(seed) {
+  const words = new Uint32Array(4);
+  let id, tick, i;
+  function next() {
+    if (!(i & 3)) {
+      philox4x32(
+        id | 0, (id / WORD) | 0 | 0x40000000,
+        tick | 0, (tick / WORD) | 0 | ((i >>> 2) << 21),
+        seed | 0, 0x54524143 + Math.floor(i / 8192), words,
+      );
+    }
+    return words[i++ & 3] / WORD;
+  }
+  return (donor, step) => {
+    id = donor;
+    tick = step;
+    i = 0;
+    return next;
+  };
+}

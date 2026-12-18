@@ -1,3 +1,4 @@
+import { showCohorts } from './cohortPanel.mjs';
 import { experiencePanel } from './experience.mjs';
 import { islandLink } from './isletPanel.mjs';
 import { showRelief } from './seabedPanel.mjs';
@@ -95,6 +96,7 @@ export function overview(w, view, advance = false) {
     generation: w.maxGeneration,
   }))
     el(id).textContent = n;
+  showCohorts(el('birthHistory'), w);
   const mixes = new Set();
   for (const body of w.population) mixes.add(body.observation.cellMix);
   el('mixes').textContent = mixes.size + (mixes.size === 1 ? ' cell mix' : ' cell mixes');

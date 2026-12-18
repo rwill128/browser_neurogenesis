@@ -1,6 +1,7 @@
 import { FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
+import { validBasinCohorts } from './lifeCohorts.mjs';
 import { validPassages } from './passages.mjs';
 import { validRelief } from './seabedPanel.mjs';
 import { TERRAIN_RULES } from './terrainEpoch.mjs';
@@ -96,6 +97,8 @@ function validate(packet, frame) {
     check(meta.rules >= SEED_TRAVEL_RULES && natural(s?.afloat) && natural(s.resting) &&
       s.afloat + s.resting <= c.motes && Number.isFinite(s.oldest) && s.oldest >= 0);
   }
+  if (meta.rules >= 97 || packet.cohorts !== undefined)
+    check(meta.rules >= 97 && validBasinCohorts(packet.cohorts, meta.tick, meta.births));
   if (packet.passages !== undefined)
     check(meta.rules >= 78 && meta.habitat === 'archipelago' && validPassages(packet.passages, meta.tick, packet.stats));
   if (packet.relief !== undefined) check(meta.rules >= TERRAIN_RULES && meta.habitat === 'archipelago' && validRelief(packet.relief, d.fieldSize));

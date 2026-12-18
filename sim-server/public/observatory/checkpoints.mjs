@@ -148,6 +148,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   if (archive) header.descent = archive.meta;
   const passages = w.passages;
   if (passages) header.passages = checkpoint.passageSnapshot();
+  if (w.rules >= 97) header.cohorts = checkpoint.cohortSnapshot();
   const observer = w.ancestralRegions, comparison = observer?.archive(w);
   if (comparison) header.ancestralRegions = comparison.meta;
   yield json(header);
@@ -597,6 +598,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         s.ruptureEnergy >= 0 && (s.ruptureEnergy > 0) === (s.ruptured > 0) &&
         Number.isFinite(s.buriedEnergy) && s.buriedEnergy >= 0 && s.buriedEnergy <= s.ruptureEnergy);
     }
+    if (h.rules >= 97) checkpoint.restoreCohorts(h.cohorts);
+    else check(h.cohorts === undefined);
     if (h.passages !== undefined) checkpoint.restorePassages(h.passages);
     else check(h.rules < PASSAGE_RULES || h.habitat !== 'archipelago');
     const donors = new Map();

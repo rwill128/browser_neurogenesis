@@ -599,6 +599,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
       departures: { ...a.departures },
     })),
     stats: { ...world.dispersal.stats },
+    ...(world.rules >= 97 && { cohorts: world.cohorts }),
     ...(stock && { stock }),
     ...(world.passages ? { passages: {
       ...world.passages, regions: { ...world.passages.regions }, bank: { ...world.passages.bank },
@@ -903,6 +904,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.dispersal.stats = packet.stats;
   view.dispersal.stock = packet.stock;
   view.passages = packet.passages;
+  view.cohorts = packet.cohorts;
   view.islets = readIslets(packet);
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);

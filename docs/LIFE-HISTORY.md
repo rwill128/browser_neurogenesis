@@ -7,6 +7,16 @@ Start a new world and select a living animal. **Organism → Life history** show
 - **Learning updates** count recurrent training steps with a nonzero gradient. The controller can collect ten feedback rows without an update. The lifetime count survives remodeling, loss of a controller and growth of a replacement. Neural activity reports the current brain’s count separately.
 - **At first child** means an actual direct birth or a seed sprouting for either living parent. The first admitted sibling supplies the link. Releasing pollen and provisioning an embryo are earlier, distinct events. A pollen donor may keep learning between release and germination. Its later changes cannot have traveled in the original grain.
 
+## Comparing newborns across generations
+
+Open **Ecosystem → Time to first child** in a new world. Select a bar to follow everyone born during those 600 ticks, including seedlings and animals that have since died. Starting organisms are excluded. Each individual gets up to 1,800 ticks **from its own birth**. The first child, death before having a child, or reaching that age without offspring closes the observation. Someone who first becomes a parent later still counts as childless at 1,800.
+
+The collapsed panel uses the most recent complete group with births. Look at the share still being tracked before comparing younger groups. Early parents can make an unfinished group look unusually fast. The three medians include only those who had a child during observation. Zero updates can mean a body lacked a working controller at the time. Even many updates cannot tell you whether learning helped it survive.
+
+In one 4× Archipelago run with seed 1321 on the CPU, 34 newborns entered from ticks 6,001 through 6,600. By tick 8,400, 22 had a child, five died before having one and seven reached age 1,800 without one. The 22 parents had a median age of 930 ticks, 853 decision ticks and 85.5 learning updates at first child. Four had no updates. At 30 ticks per wall second the median wait was 31 seconds. These numbers describe one group in one run.
+
+World saves keep unfinished observations and the latest six complete groups. Recordings retain the picture at each captured tick. Worlds and recordings created before this survey lack the birth histories needed to reconstruct it.
+
 ## A controller can come late
 
 Use **Repeatable CPU run**, Archipelago, 4×, seed 1321, rules 96. Leave the water and controls alone. Two direct descendants of #177 began with the same seven roles in order, including three photosynthetic cells, an eye and three propulsive cells. Neither had a neuron. Their geometry and surroundings differed.

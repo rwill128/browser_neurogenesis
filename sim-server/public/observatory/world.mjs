@@ -24,6 +24,7 @@ import {
   initializePopulation,
 } from '../full-sim/js/engine/initWorld.mjs';
 import { LIFE_RULES } from '../full-sim/js/engine/germline.mjs';
+import { lifeCohorts, validBasinCohorts } from './lifeCohorts.mjs';
 import { recordChild } from './experience.mjs';
 import { stepWorld } from '../full-sim/js/engine/stepWorld.mjs';
 import { recycle } from './recycling.mjs';
@@ -330,7 +331,7 @@ export async function createBasin({
   const reefs = createReefs({ state, config, rng, snapshot: resume?.rocks });
   fluid.reefs = reefs;
   const local = rules >= 49 ? organismDraws(seed) : null;
-  let survey;
+  let survey, cohorts;
   const living = new Map();
   const dispersal = createDispersal({
     archipelago,
@@ -353,6 +354,7 @@ export async function createBasin({
     // Optional observation only. Pin at a complete tick boundary, without
     // advancing the random stream, the clock or the intervention revision.
     get passages() { return survey?.report; },
+    get cohorts() { return cohorts?.report(); },
     get referenceBanks() { return survey?.banks; },
     get bankArrival() { return survey?.bankArrival; },
     startPassages() {
@@ -397,6 +399,12 @@ export async function createBasin({
       baseNutrients,
       baseLight,
       passageSnapshot: () => survey?.snapshot(),
+      cohortSnapshot: () => cohorts?.snapshot(),
+      restoreCohorts(saved) {
+        if (rules < 97 || cohorts || !validBasinCohorts(saved?.report, world.tick, world.births))
+          throw new Error('Invalid birth history in checkpoint.');
+        cohorts = lifeCohorts(world, saved);
+      },
       restorePassages(saved) {
         if (!archipelago || rules < 78 || survey) throw new Error('Invalid crossing survey in checkpoint.');
         survey = passageSurvey(world,saved);
@@ -441,6 +449,8 @@ export async function createBasin({
     maxRecentInstabilityDeaths: 16,
   };
 
+  if (rules >= 97 && !resume) cohorts = lifeCohorts(world);
+
   function register(b) {
     const parent = living.get(b.parentBodyId) ?? b.seedParents?.[0];
     const donor = living.get(b.pollenParentId) ?? b.seedParents?.[1];
@@ -484,6 +494,7 @@ export async function createBasin({
     survey?.birth(b);
     if (living.has(parent.id)) recordChild(parent, b.id, donor ? 'seed' : 'direct');
     if (donor && living.has(donor.id)) recordChild(donor, b.id, 'pollen');
+    cohorts?.admit(b);
     world.maxGeneration = Math.max(world.maxGeneration, b.generation);
     if (traits.anatomyChanged) world.changed++;
     events.unshift({
@@ -645,8 +656,10 @@ export async function createBasin({
       }
       descent.death(bodyId);
       regions.remove(b);
+      cohorts?.death(b);
       living.delete(bodyId);
     }
+    cohorts?.endTick();
     world.ancestralRegions?.settle(population, dispersal.motes);
     survey?.retire();
     while (ripples.length && world.tick - ripples[0].tick > 48) ripples.shift();

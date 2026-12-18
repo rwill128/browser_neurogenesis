@@ -297,6 +297,10 @@
                 <div>Deaths<b id="deaths"></b></div>
                 <div>Max gen<b id="generation"></b></div>
               </div>
+              <details id="birthHistory" hidden>
+                <summary>Time to first child <small></small></summary>
+                <div class="cohort-body"></div>
+              </details>
             </section>
             <section class="block" id="bitePanel" hidden>
               <details id="biteOpen">
@@ -872,6 +876,23 @@
         The offspring can receive part of what the parent learned and keep learning during
         its own life. An organ that grows later can receive both kinds of changes when
         the matching tissue appears.
+      </p>
+      <h3>How fast do new generations arrive?</h3>
+      <p>
+        In Ecosystem, open Time to first child below the population chart. Each bar groups all
+        direct births and sprouts in 600 ticks, left to right from oldest to newest. The height
+        of each color is its share of that group. Choose a bar to see the counts.
+      </p>
+      <p>
+        Each newborn has 1,800 ticks of observation. A first child during that time counts once,
+        even for twins or a parent that dies later. Blue means alive without a child at age 1,800.
+        Gray means still under observation. A seed counts when it sprouts while the parent is alive.
+        This observation period never limits lifespan or reproduction.
+      </p>
+      <p>
+        The three medians describe parents at the moment of their first child. Incomplete groups
+        may overrepresent fast reproduction. The closed panel uses the latest complete group with
+        births. Starting organisms are outside these counts.
       </p>
       <h3>How much time did it have to learn?</h3>
       <p>

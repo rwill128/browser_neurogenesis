@@ -1,4 +1,5 @@
 import { donorState } from './donor-state.mjs';
+import { captureDormant, dormantSize, sameDormant, validControllerOrigin } from '../full-sim/js/classes/dormantCore.mjs';
 import { sameRetention } from '../full-sim/js/classes/retention.mjs';
 import { validProofs } from '../full-sim/js/engine/materialIdentity.mjs';
 import { temporalSize, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
@@ -128,8 +129,12 @@ export function snapshotPolicy(nd) {
   const rows = nd.localMemory?.rows;
   if (nd.localMemory != null && (!Array.isArray(rows) || rows.length > maxRows))
     throw new Error('Invalid local policy rows.');
+  // Waiting channels can arrive or be pruned without replacing the core.
+  // A released grain must keep the exact dormant alleles it took away.
+  const dormant = captureDormant(nd);
   let template = templates.get(nd.innatePolicy);
-  if (!template || !sameGene(template.temporal, nd.temporal?.gene)) {
+  if (!template || template.controllerOrigin !== nd.controllerOrigin ||
+      !sameDormant(template.dormant, dormant) || !sameGene(template.temporal, nd.temporal?.gene)) {
     template = {
       inputs: nd.policyLayout.inputs.slice(),
       outputs: nd.policyLayout.outputs.slice(),
@@ -138,6 +143,8 @@ export function snapshotPolicy(nd) {
     if (nd.policyLayout.proofs) template.proofs = nd.policyLayout.proofs.slice();
     if (rows?.length) template.origins = rows.map(row => row?.origin);
     if (nd.temporal) template.temporal = checkedTemporalGene(nd.temporal.gene);
+    if (nd.controllerOrigin !== undefined) template.controllerOrigin = nd.controllerOrigin;
+    if (dormant !== undefined) template.dormant = dormant;
     template.innate = pack(nd.innatePolicy, template, rows, 'innate');
     templates.set(nd.innatePolicy, template);
   }
@@ -148,9 +155,9 @@ export function snapshotPolicy(nd) {
 // inheritance path copies matching channels and attenuates learned changes.
 export function unpackPolicy(snapshot) {
   if (!snapshot) return null;
-  const { inputs, outputs, hidden, innate, origins } = snapshot.template;
+  const { inputs, outputs, hidden, innate, origins, controllerOrigin, dormant } = snapshot.template;
   const gene = snapshot.template.temporal;
-  if ((origins !== undefined || gene !== undefined) &&
+  if ((origins !== undefined || gene !== undefined || controllerOrigin !== undefined || dormant !== undefined) &&
       (policySize(snapshot.template) !== innate.length || (gene === undefined && snapshot.live.length !== innate.length)))
     throw new Error('Inconsistent pollen policy dimensions.');
   function arrays(values) {
@@ -174,6 +181,11 @@ export function unpackPolicy(snapshot) {
     ...arrays(snapshot.live),
   };
   if (snapshot.template.proofs) policy.policyLayout.proofs = snapshot.template.proofs.slice();
+  if (controllerOrigin !== undefined) policy.controllerOrigin = controllerOrigin;
+  if (dormant !== undefined) {
+    if (!dormant.values) throw new Error('Missing dormant pollen weights.');
+    policy.dormantExport = dormant;
+  }
   if (origins?.length) {
     const width = localWidth(hidden);
     let cursor = innate.length - origins.length * width;
@@ -209,6 +221,18 @@ export function policySize(layout) {
   if (!Number.isSafeInteger(layout?.hidden) || layout.hidden < 1 || layout.hidden > 128 ||
       !valid(layout.inputs) || !valid(layout.outputs))
     throw new Error('Invalid pollen policy layout.');
+  const { controllerOrigin, dormant } = layout;
+  if (controllerOrigin !== undefined && !validControllerOrigin(controllerOrigin))
+    throw new Error('Invalid pollen controller origin.');
+  if (dormant !== undefined) {
+    if (!controllerOrigin || dormant?.origin !== controllerOrigin || dormant.width !== layout.hidden)
+      throw new Error('Inconsistent dormant pollen controller.');
+    dormantSize(dormant);
+    for (const key of ['inputs', 'outputs']) {
+      const active = new Set(layout[key]);
+      if (dormant[key].some(name => active.has(name))) throw new Error('Active channel in dormant pollen.');
+    }
+  }
   const prefix = sizeOf(layout), suffix = linkCount(layout);
   if (prefix + suffix > maxValues) throw new Error('Invalid pollen policy layout.');
   if (layout.temporal !== undefined) widths.set(layout, suffix);
@@ -220,7 +244,8 @@ export function policySize(layout) {
 // across a save cannot change template IDs or the next file's bytes.
 function sameTemplate(a, b) {
   const same = (x, y) => x === y || (x && y && x.length === y.length && x.every((value, i) => Object.is(value, y[i])));
-  return a.hidden === b.hidden && same(a.inputs, b.inputs) && same(a.outputs, b.outputs) &&
+  return a.hidden === b.hidden && a.controllerOrigin === b.controllerOrigin && sameDormant(a.dormant, b.dormant) &&
+    same(a.inputs, b.inputs) && same(a.outputs, b.outputs) &&
     same(a.proofs, b.proofs) && same(a.origins, b.origins) && sameGene(a.temporal, b.temporal) && same(a.innate, b.innate);
 }
 

@@ -1,3 +1,4 @@
+import { inheritDormant, validControllerOrigin } from './dormantCore.mjs';
 import { varyCoreInputs } from './coreInheritance.mjs';
 import { varyMotorReadouts } from './motorInheritance.mjs';
 import { initialGene, createTemporal } from './temporal.mjs';
@@ -83,6 +84,8 @@ export function setOrganLoci(body, admitted = false) {
   if (nd?.policyLayout) {
     const previous = nd.policyLayout;
     nd.policyLayout = layout(body, false);
+    const origin = body.brain.brainNode.policyOrigin;
+    if (config.EVOLUTION_RULES >= 58 && validControllerOrigin(origin)) nd.controllerOrigin = origin;
     // Provisional embryo names participate in the wiring rank. Once names
     // become permanent, retain weights only for identical physical products.
     if (nd.temporal?.products) {
@@ -332,5 +335,6 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     varyCoreInputs(nd, parent, fromInputs, config, Math.random.coreInputs ?? Math.random, (key) =>
       body._bumpMutationStat?.(key));
   }
+  if (config.EVOLUTION_RULES >= 58 && !growing && recurrent) inheritDormant(body, nd, parent);
   return remapped ? REMAPPED : growing && changed;
 }

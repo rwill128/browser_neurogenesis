@@ -1065,9 +1065,11 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   function installFrame(next, reset) {
-    if (reset || !world || next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
+    if (reset || !world || next.hasDormantData !== world.hasDormantData ||
+        next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       const picker = $('findTrait');
       for (const [key, available] of [
+        ['restoredCore', next.hasDormantData ?? next.rules >= 58],
         ['dispersed', next.hasJourneyData ?? next.rules >= 57],
         ['variedTurns', next.hasTurnData ?? next.rules >= 53],
         ['unequalBrace', next.hasBraceData ?? next.rules >= 52],

@@ -7,6 +7,7 @@ import { validGrowthTiming } from '../full-sim/js/engine/developmentTiming.mjs';
 import { sameRetention } from '../full-sim/js/classes/retention.mjs';
 import { checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { validPendingTemporal } from '../full-sim/js/classes/deferredPolicy.mjs';
+import { dormantSize, validDormantController } from '../full-sim/js/classes/dormantCore.mjs';
 import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { captureRngSnapshot, applyRngSnapshot } from '../full-sim/js/engine/rngState.mjs';
 import { suspendBindings, releaseBindings, restoreLedger } from './basinBindings.mjs';
@@ -128,6 +129,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     particles: state.particles.length,
     donors: donors.size,
     ...(policies ? { policyTemplates: policies.rows.length } : {}),
+    ...(w.rules >= 58 ? { dormantTemplates: policies.rows.reduce((n, p) => n + Number(p.dormant !== undefined), 0) } : {}),
     motes: dispersal.motes.length,
   };
   // At the largest scales the pedigree alone can exceed the original
@@ -150,10 +152,17 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   // Gametes are shared by all grains from a single donor, even after its death.
   for (const donor of donors.values()) yield donorFrame(donor, encodeGamete, !!reusable);
   if (policies) {
-    for (const { inputs, outputs, hidden, origins, temporal, proofs, innate } of policies.rows) {
-      // Absent origins leave the original layout record byte-for-byte intact.
-      yield json({ inputs, outputs, hidden, origins, temporal, proofs });
+    for (const { inputs, outputs, hidden, origins, temporal, proofs, innate, controllerOrigin, dormant } of policies.rows) {
+      // Old templates retain their exact bytes. Waiting innate links have
+      // a separate raw frame, never a JSON number or part of a live suffix.
+      const layout = { inputs, outputs, hidden, origins, temporal, proofs, controllerOrigin };
+      if (dormant !== undefined) {
+        const { origin, width, inputs, outputs, proofs } = dormant;
+        layout.dormant = { origin, width, inputs, outputs, proofs };
+      }
+      yield json(layout);
       yield raw(innate);
+      if (dormant !== undefined) yield raw(dormant.values);
     }
   }
   for (let i = 0; i < header.motes; i += chunk) {
@@ -359,6 +368,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         h.state.nextSoftBodyId >= h.bodies);
     }
     check(h.rules >= 3 ? bounded(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
+    check(h.rules >= 58 ? bounded(h.dormantTemplates, h.policyTemplates) : h.dormantTemplates === undefined);
     descentFrameCount(h.descent, h.bodies);
     ancestralRegionFrameCount(h.ancestralRegions, h.bodies, h.motes, h);
     w = await createBasin({
@@ -449,6 +459,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(validSource(b, h.rules));
       if (b.planChange?.brace !== undefined) check(h.rules >= 42);
       const nd = b.brain.brainNode?.neuronData;
+      if (h.rules >= 58) check(validDormantController(nd, b.brain.brainNode));
+      else if (nd) check(!Object.hasOwn(nd, 'controllerOrigin') && !Object.hasOwn(nd, 'dormantCore') && !Object.hasOwn(nd, 'dormantExport') &&
+        !Object.hasOwn(nd, 'dormantTransfers') && !(nd.pendingGrowth && Object.hasOwn(nd.pendingGrowth, 'canRelay')));
       if (h.rules >= 38) {
         for (const p of b.massPoints) check(validPointProof(p));
         for (const item of b.maturation?.pending ?? []) check(validPointProof(item.point));
@@ -510,8 +523,11 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(data.every(Number.isFinite));
       return data;
     }
+    let dormantTemplates = 0;
     for (let i = 0; i < (h.policyTemplates ?? 0); i++) {
       const layout = await input.record();
+      check(h.rules >= 58 || (layout.controllerOrigin === undefined && layout.dormant === undefined));
+      check(layout.dormant?.values === undefined);
       check((layout.temporal !== undefined) === (h.rules >= 33));
       check(layout.proofs === undefined || h.rules >= 38);
       check(layout.temporal?.mix === undefined || h.rules >= 39);
@@ -519,12 +535,22 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const count = policySize(layout);
       const capacity = layout.temporal ? temporalCapacity(layout) : null;
       const innate = await parameters(count, !!captureReview);
+      if (layout.dormant !== undefined) {
+        dormantTemplates++;
+        check(dormantTemplates <= h.dormantTemplates);
+        const values = await parameters(dormantSize(layout.dormant), !!captureReview);
+        if (!captureReview) {
+          layout.dormant.values = values;
+          shareLabels(layout.dormant);
+        }
+      }
       if (!captureReview) shareLabels(layout);
       templates.push({
         count, capacity,
         template: captureReview ? null : { ...layout, innate },
       });
     }
+    check(dormantTemplates === (h.dormantTemplates ?? 0));
     for (let i = 0; i < h.motes; i += chunk) {
       const batch = await input.record();
       check(batch.length === Math.min(chunk, h.motes - i));

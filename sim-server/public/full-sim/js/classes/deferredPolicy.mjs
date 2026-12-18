@@ -1,4 +1,5 @@
 import { inheritedMaterial, matchesMaterial } from '../engine/materialIdentity.mjs';
+import { trimDormantProofs } from './pruneDeferred.mjs';
 import { temporalColumns } from './temporal.mjs';
 import { productCount, productNames, productPlan, sameProduct } from './sensoryProducts.mjs';
 
@@ -28,7 +29,7 @@ function unique(list) {
   for (let i = 0; i < list.length; i++) m.set(list[i], m.has(list[i]) ? -1 : i);
   return m;
 }
-function paired(keys, i) {
+export function paired(keys, i) {
   const a = keys[i & ~1],
     b = keys[i | 1];
   if (!a || !b) return false;
@@ -275,13 +276,21 @@ export function storeGrowthPolicy(source, nd, eligible, rate) {
   return pending;
 }
 export function applyGrowthPolicy(nd, old) {
-  const pending = nd.pendingGrowth;
+  const count = applyRows(nd, old, nd.pendingGrowth, false);
+  if (nd.dormantCore) applyRows(nd, old, nd.dormantCore, true);
+  return count;
+}
+
+function applyRows(nd, old, pending, dormant) {
   if (!pending) return 0;
-  if (!Number.isInteger(pending.width) || pending.width < 1 || pending.width > nd.biasesH.length) {
-    delete nd.pendingGrowth;
+  if (!Number.isInteger(pending.width) || pending.width < 1 || pending.width > nd.biasesH.length ||
+      (dormant && (pending.width !== nd.biasesH.length || pending.origin !== nd.controllerOrigin))) {
+    if (dormant) delete nd.dormantCore;
+    else delete nd.pendingGrowth;
     return 0;
   }
-  const delivered = pending.temporal ? new Set() : null;
+  const material = dormant ? { policyLayout: nd.policyLayout, pendingProofs: pending.proofs } : nd;
+  const delivered = !dormant && pending.temporal ? new Set() : null;
   let n = 0,
     changed = 0,
     motorChanges = 0;
@@ -289,12 +298,12 @@ export function applyGrowthPolicy(nd, old) {
     const before = new Set(old[name]),
       now = unique(nd.policyLayout[name]);
     const todo = [];
-    const size = 2 * (pending.width + Number(name === 'outputs'));
+    const size = (dormant ? 1 : 2) * (pending.width + Number(name === 'outputs'));
     const valid = (values) =>
       Array.isArray(values) && values.length === size && values.every(Number.isFinite);
     for (const [k, values] of pending[name]) {
       const j = now.get(k);
-      if (j == null || j < 0 || before.has(k) || !valid(values) || !matchesMaterial(nd, k)) continue;
+      if (j == null || j < 0 || before.has(k) || !valid(values) || !matchesMaterial(material, k)) continue;
       if (name === 'outputs') {
         const other = nd.policyLayout.outputs[j ^ 1];
         if (
@@ -311,7 +320,7 @@ export function applyGrowthPolicy(nd, old) {
       let cursor = 0;
       function apply(dst, base, index) {
         base[index] = values[cursor++];
-        dst[index] = values[cursor++];
+        dst[index] = dormant ? base[index] : values[cursor++];
         if (dst[index] !== base[index]) {
           changed++;
           if (name === 'outputs') motorChanges++;
@@ -327,6 +336,12 @@ export function applyGrowthPolicy(nd, old) {
       pending[name].delete(k);
       delivered?.add(k);
     }
+  }
+  if (dormant) {
+    if (!pending.inputs.size && !pending.outputs.size) delete nd.dormantCore;
+    else if (n) trimDormantProofs(pending);
+    if (n) nd.dormantTransfers = (nd.dormantTransfers ?? 0) + n;
+    return n;
   }
   if (delivered) {
     const extra = applyTemporal(nd, pending, delivered);

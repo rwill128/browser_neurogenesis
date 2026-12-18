@@ -116,6 +116,7 @@ function sample() {
     inheritedLearning: 0,
     inheritedAtGrowth: 0,
     inheritedMotorAtGrowth: 0,
+    dormantCore: { waiting: 0, expressed: 0, coefficients: 0 },
     lightOnlyIntake: 0,
     noIntake: 0,
     paired: 0,
@@ -168,6 +169,13 @@ function observe(s, b, plan, body, brain) {
   if (brain?.inheritedLearning > 0) s.inheritedLearning++;
   if (brain?.deferredChanges > 0) s.inheritedAtGrowth++;
   if (brain?.deferredMotorChanges > 0) s.inheritedMotorAtGrowth++;
+  // A controller can have already expressed some channels while others
+  // still wait. These are innate values and never count as learning.
+  if (brain?.dormantCore) s.dormantCore.waiting++;
+  if (brain?.dormantTransfers) {
+    s.dormantCore.expressed++;
+    s.dormantCore.coefficients += brain.dormantTransfers;
+  }
   if (b.pollenParentId != null) {
     s.paired++;
     if (b.pollenRootId != null && b.pollenRootId !== b.lineageRootId) s.distinctRootsPaired++;
@@ -384,6 +392,7 @@ async function inspect(chunks) {
       h.bodies === dimensions(h.scale, h.rules ?? 1).founders + h.world.births - h.world.deaths,
   );
   check(h.rules >= 3 ? bounded(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
+  check(h.rules >= 58 ? bounded(h.dormantTemplates, h.policyTemplates) : h.dormantTemplates === undefined);
   const descentFrames = descentFrameCount(h.descent, h.bodies);
   const comparisonFrames = ancestralRegionFrameCount(h.ancestralRegions, h.bodies, h.motes, h);
   const census = createCensus(h);
@@ -392,10 +401,8 @@ async function inspect(chunks) {
   for (let i = 0; i < h.particles; i += 2048) await frame(true);
   for (let i = 0; i < h.bodies; i++) census.body(decodeBody(await frame(), {}));
   for (let i = 0; i < h.donors; i++) await frame(true);
-  for (let i = 0; i < (h.policyTemplates ?? 0); i++) {
-    await frame(true);
-    await frame(true);
-  }
+  const policyFrames = 2 * (h.policyTemplates ?? 0) + (h.dormantTemplates ?? 0);
+  for (let i = 0; i < policyFrames; i++) await frame(true);
   for (let i = 0; i < h.motes; i += 2048) {
     const batch = JSON.parse(await frame());
     check(batch.length === Math.min(2048, h.motes - i));

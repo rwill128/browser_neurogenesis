@@ -32,6 +32,7 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.unequalBrace = true;
   b.variedTurns = true;
   b.dispersed = true;
+  b.restoredCore = true;
   b.planChange = {scale:1.04};
   assert.equal(count('reshaped'),1);
   assert.equal(count('reshapedLearned'),0);

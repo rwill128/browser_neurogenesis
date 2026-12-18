@@ -84,16 +84,35 @@ function pruneLinks(t, lost) {
   return true;
 }
 
+// Also retire witnesses when one of several cells matures mid-visit.
+// Other cells can still be waiting for their own paid construction.
+export function trimDormantProofs(d) {
+  if (!d.proofs) return;
+  const keep = referencedProofs(d.proofs, d.inputs.keys(), d.outputs.keys());
+  if (keep.length) d.proofs = keep;
+  else delete d.proofs;
+}
+
 // siteUses is charged when the first bud arrives. Later buds in the
 // same construction can still mature, wait for clearance, or be shed.
 export function pruneDeferred(body, nd = body.brain?.brainNode?.neuronData) {
-  if (body.maturation || !(nd?.pendingGrowth || nd?.pendingLocal)) return;
+  if (body.maturation || !(nd?.pendingGrowth || nd?.pendingLocal || nd?.dormantCore)) return;
   if (body.growthProgramState?.halted) {
     delete nd.pendingGrowth;
     delete nd.pendingLocal;
     delete nd.pendingProofs;
+    if (nd.dormantCore) delete nd.dormantCore;
     return;
   }
+  const d = nd.dormantCore;
+  if (d) {
+    const spent = unreachable(body, { policyLayout: nd.policyLayout, pendingProofs: d.proofs });
+    for (const list of [d.inputs, d.outputs])
+      for (const key of list.keys()) if (spent(key)) list.delete(key);
+    if (!d.inputs.size && !d.outputs.size) delete nd.dormantCore;
+    else trimDormantProofs(d);
+  }
+  if (!nd.pendingGrowth && !nd.pendingLocal) return;
   const expired = unreachable(body, nd);
   const p = nd.pendingGrowth,
     local = nd.pendingLocal;

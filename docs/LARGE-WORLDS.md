@@ -830,3 +830,22 @@ Four fresh Node 24 processes restored the 8× rules 57 CPU archive at tick 1,200
 | Revised | 3.10 and 3.23 | 6.26 and 6.45 | 367.7 MiB |
 
 Mean wall time fell from 3.92 to 3.17 seconds in this comparison. All four resulting world hashes matched. These are fresh processes with potentially warm filesystem caches. The speed difference need not carry over to a different world, machine or browser. To repeat a restore and verify the source against a re-save, run `node --expose-gc scripts/bench-checkpoint.mjs WORLD.ngz` from each checkout using the same CPU save.
+
+## When an organ skips a generation
+
+In a rules 55 world, #10810 grew a jet. Its child #12400 carried the matching connections but never grew that jet during the observations. The grandchild #13330 grew it again. The controller locus, width, growth site, material anchors and 23 channel identities matched across the relevant specimens. All 211 baseline values were present in the parent’s waiting rows. None matched the newly initialized values in the grandchild. This was an observation from 8× Tidal Basin, CPU seed 7319, at ticks 3,600 and 4,800.
+
+Rules 58 let those **innate connections** survive one additional birth while their tissue remains absent. The first child still receives the ordinary inherited baseline and a fraction of learned changes. Only the baseline of its still-pending sensory inputs and paired motor outputs can travel one birth further. This includes changes to the first child’s baseline at conception. Unexpressed copies get no additional mutation draw. They carry no learned offsets, activity, local units, rewards or history. A network that actually grows the tissue can train and transmit the expressed connections as usual.
+
+* All three controllers must share their original blueprint locus and full hidden width. The embryo must inherit the growth sites and scaffold anchors. An already active or directly inherited channel takes priority.
+* The selected neural parent supplies the values. A pollen grain gets a detached copy at release. The donor can subsequently develop, lose tissue or die. The receiving embryo can remain dormant before germination.
+* Only actual construction can release a value. The site visit, bud, direction, material witnesses, role and sense or action must match. Both endpoints of a spring must agree. Unused channels expire when the visit closes. Another birth without expression cannot forward a second-hand copy.
+* The copy is a subset of one ancestor’s matrix. There is no accumulation of earlier dormant packets. Pollen templates share byte-identical copies from the same donor and store the floats in a separate binary frame. Existing worlds retain their birth rules.
+
+Under **Find an organism**, choose **Wiring skipped a generation**. The count in **Neural activity** is the number of weights and biases restored during this controller’s lifetime. Subsequent training or tissue loss can change the currently active set. The offline census reports living controllers still waiting, those with at least one delivery and total coefficients delivered. Waiting and expression can overlap. The learned-transfer indicators exclude this path.
+
+### First expression in a matched pair
+
+In 4× Tidal Basin, CPU seed 7319, #445 grew a swimmer that #897 had not expressed when it produced #1096 at tick 446. Hashes of the complete living specimen frames in rules 57 and 58 matched at ticks 445, 446 and 722 after excluding the new bookkeeping. At tick 723 both versions of #1096 grew the same swimmer. Under rules 58, 20 input columns and four output rows on a 15-unit core supplied 364 coefficients. On the next tick its water impulse was (−0.03044, +0.00354), compared with (−0.01654, −0.01027) under rules 57. This is a change in movement with a common history up to construction. Neither impulse establishes better fitness.
+
+Across 3,600 ticks, 234 admitted organisms were observed with one or more dormant rows. Ten expressed at least one, all after direct reproduction. One of those ten still had the same living controller at the final census. Some unresolved carriers could still grow. The result measures one seed and observation window. Resuming from tick 1,200 reproduced the entire uncompressed tick 2,400 checkpoint byte for byte.

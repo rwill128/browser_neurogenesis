@@ -217,10 +217,12 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${reading('Last energy feedback', (nd.lastReward || 0).toFixed(3))}
     ${reading('Weight shift at birth', (nd.inheritedLearning || 0).toPrecision(3))}
     ${Number.isSafeInteger(policySource) ? reading('Neural inheritance', (policySource === obs.donor ? 'Pollen' : 'Recipient') + ' #' + policySource) : ''}
-    ${nd.deferredTransfers ? reading('Weights and biases set at growth', nd.deferredTransfers) +
+    ${nd.deferredTransfers ? reading(nd.dormantTransfers ? 'From parent at growth' : 'Weights and biases set at growth', nd.deferredTransfers) +
       reading('With learned changes', nd.deferredChanges ?? 0) +
       reading('Of those, motor controls', nd.deferredMotorChanges ?? 0) : ''}
     ${nd.deferredLocalChanges ? reading('Of those, local memory', nd.deferredLocalChanges) : ''}
+    ${nd.dormantTransfers ? reading('Wiring skipped a generation', nd.dormantTransfers) +
+      '<p>These weights and biases lay dormant in the parent. Matching tissue grew here and recovered the inherited values without the grandparent’s learned changes.</p>' : ''}
     <p>Working memory resets at birth.${development?.retention || w.rules >= 43 ? '' : ' Matching connections can carry a quarter of a parent’s learned change.'}${nd.deferredTransfers ? ' Counts include changes applied when new tissue grew, even if later learning changed them again.' : ''}</p></section>`
         : ''
     }

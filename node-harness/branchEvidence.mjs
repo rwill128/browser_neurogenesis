@@ -47,12 +47,14 @@ async function readArchive(chunks) {
     count(h.donors, h.motes + h.bodies) && count(h.world.tick) &&
     h.state.simulationStep === h.world.tick && h.bodies === dimensions(h.scale, h.rules ?? 1).founders + h.world.births - h.world.deaths);
   check(h.rules >= 3 ? count(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
+  check(h.rules >= 58 ? count(h.dormantTemplates, h.policyTemplates) : h.dormantTemplates === undefined);
   const comparisonFrames = ancestralRegionFrameCount(h.ancestralRegions, h.bodies, h.motes, h);
   check(h.divergence.tick === h.world.tick && h.divergence.living === h.bodies,
     'Choose a checkpoint at the observation tick (every 120 ticks).');
   for (let i = 0; i < (h.backend === 'CPU' ? 15 : 10); i++) await frame(true, plane, plane);
   await frame(true, 8 * plane);
-  const opaque = Math.ceil(h.particles / 2048) + h.bodies + h.donors + 2 * (h.policyTemplates ?? 0);
+  const opaque = Math.ceil(h.particles / 2048) + h.bodies + h.donors +
+    2 * (h.policyTemplates ?? 0) + (h.dormantTemplates ?? 0);
   for (let i = 0; i < opaque; i++) await frame(true);
   for (let i = 0; i < h.motes; i += 2048) {
     const batch = JSON.parse(await frame());

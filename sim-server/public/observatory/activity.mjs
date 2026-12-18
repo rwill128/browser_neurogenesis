@@ -62,6 +62,7 @@ export const filters = [
   ['backcross', 'Backcross with living parents'],
   ['transfer', 'Inherited learning'],
   ['developed', 'Learning inherited at growth'],
+  ['restoredCore', 'Wiring skipped a generation'],
   ['distributed', 'Local neural memory'],
 ];
 
@@ -133,6 +134,8 @@ function matched(body, flags, filter, tick, living, regions) {
       const nd = body.brain?.brainNode?.neuronData;
       return nd?.localUnitCount || nd?.localMemory?.rows.length;
     }
+    case 'restoredCore':
+      return body.restoredCore ?? (body.brain?.brainNode?.neuronData?.dormantTransfers > 0);
     case 'developed':
       return flags & INHERITED_AT_GROWTH;
     case 'transfer':

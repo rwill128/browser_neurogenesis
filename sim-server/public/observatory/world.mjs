@@ -258,6 +258,9 @@ export async function createBasin({
   } else initializeEnvironmentMaps(state, { config, rng });
   const regions = createRegions({ state, config, rng, snapshot: resume?.regions });
   const baseNutrients = state.nutrientField.slice();
+  // Recover a fraction of the deficit every twelve ticks. Full patches
+  // keep their local carrying value and distant bodies have no effect.
+  const nutrientRecovery = rules >= 23 ? 0.02275 : 0.026;
   const uptake = nutrientFootprint(fluid, rules);
   const baseLight = state.lightField.slice();
   fluid.setViscosityField(state.viscosityField);
@@ -479,7 +482,7 @@ export async function createBasin({
     }
     if (world.tick % 12 === 0) {
       for (let i = 0; i < baseLight.length; i++) {
-        state.nutrientField[i] += (baseNutrients[i] - state.nutrientField[i]) * 0.026;
+        state.nutrientField[i] += (baseNutrients[i] - state.nutrientField[i]) * nutrientRecovery;
         state.lightField[i] += (baseLight[i] - state.lightField[i]) * 0.012;
       }
       for (const b of population)

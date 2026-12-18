@@ -174,3 +174,9 @@ Three experimental continuations started from the same 4× WebGPU snapshot at ti
 | Local, 2,880 | 2,566 | 1,719 | 452 | 1,747 | 0 | 0 |
 
 In 10,902 blocked parent turns the world had space at the start of the tick and earlier births took the final slots. In 7,171 of those cases every prior admission was more than 600 units away. With one slot left, parents in the earlier half of the update order reached a roll 69.64% of the time, compared with 32.66% for the later half. That establishes a timing bias. Most parents eventually had a chance. The local run still had pronounced regional differences, ending with 1,116, 293, 409 and 748 residents. Natural differences in abundance are expected. No region has a quota.
+
+### Recovery after consumption
+
+Rules 23 restore 2.275% of each depleted patch's deficit every 12 ticks. The previous rate was 2.6%. In the absence of consumers, a patch now recovers half its deficit in 6.02 simulated seconds, up from 5.26. The starting field, local maximum, uptake radius and costs stay the same. A distant population has no effect on this rate.
+
+A fourth continuation of the same 4× snapshot used local fertility, a 2,880 limit and the slower recovery. Over 1,200 ticks, 1,571 direct births, 407 germinations and 1,767 deaths left 2,353 living organisms. No eligible parent or viable seed waited for a slot. Regional births were 857, 233, 318 and 570. The share of residents with another center within 15 units fell from 18.32% with local fertility alone to 15.30%. This measures proximity. It does not establish that tissues touched. The mean count of neighbors within 45 units fell from 5.77 to 5.22. The population still grew by 144 over the final 600 ticks. A single short continuation cannot demonstrate long-term stability or predict other seeds.

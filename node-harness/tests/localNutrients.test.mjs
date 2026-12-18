@@ -86,3 +86,25 @@ test('live tissue draws from the basin on the twelfth tick', async (t) => {
   assert.ok(field.some((v, i) => v < before[i]));
   assert.ok(field.every((v, i) => v <= before[i]));
 });
+
+test('only the local deficit recovers at the rate pinned by the saved rules', async (t) => {
+  for (const [rules, rate] of [[23, 0.02275], [22, 0.026], [23, 0.02275]]) {
+    const w = await createBasin({ gpu: false, scale: 1, seed: 1321, rules });
+    t.after(() => w.dispose());
+    for (const b of w.population) b.ticksSinceBirth = 0;
+    const field = w.state.nutrientField;
+    const full = w.checkpoint.baseNutrients.slice();
+    assert.deepEqual(field, full);
+    for (let i = 0; i < field.length; i += 2) field[i] *= 0.5;
+    const patch = field.slice();
+    for (let i = 0; i < 11; i++) w.step();
+    assert.deepEqual(field, patch);
+    const expected = patch.map((n, i) => n + rate * (full[i] - n));
+    const kernel = nutrientFootprint(w.fluid, rules);
+    for (const b of w.population)
+      drawNutrients(expected, w.fluid, kernel, b.getAveragePosition(), b.massPoints.length);
+    w.step();
+    assert.deepEqual(field, expected);
+    assert.deepEqual(w.checkpoint.baseNutrients, full);
+  }
+});

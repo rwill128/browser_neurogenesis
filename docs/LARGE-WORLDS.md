@@ -817,3 +817,16 @@ Rules 57 add observations only. In a CPU run with seed 7319, removing those obse
 | #2507 | Pollen from #2190 left Sunlit shelf 3 at tick 2,120 and reached #2077 in Open channel 1 at tick 2,204. The seed landed at 2,282 and sprouted in that channel at 2,347. |
 
 Forty samples spaced 60 ticks apart contained 309 distinct living offspring with recorded sites. At tick 2,400, 262 remained alive. Only #2507 met the region test across those samples. Organisms that lived entirely between samples could be absent. This frequency is specific to one run and observation period.
+
+## Restoring large worlds
+
+The body decoder recognizes repeated field lists by comparing all their original bytes, including the encoded lengths, against a bounded copy. Each matching list is checked against the current prototype again. The checkpoint reader also checks parsed JSON directly, avoiding a separate string conversion for every numeric array index. Both changes preserve the archive format and validation of decoded names and labels.
+
+Four fresh Node 24 processes restored the 8× rules 57 CPU archive at tick 1,200, seed 7319, in original, revised, revised, original order. The saved population included 3,976 living bodies and 7,683 pollen grains and seeds. Each process had a 2,600 MiB old-space limit, one V8 pool thread and one libuv pool thread. The timed interval covered the read, decompression, validation and world reconstruction. The separate verification pass hashed all 583,760,856 uncompressed bytes.
+
+| Build | Wall seconds | CPU seconds across threads | Retained JS heap |
+| --- | ---: | ---: | ---: |
+| Original | 3.77 and 4.07 | 6.92 and 7.25 | 367.5 MiB |
+| Revised | 3.10 and 3.23 | 6.26 and 6.45 | 367.7 MiB |
+
+Mean wall time fell from 3.92 to 3.17 seconds in this comparison. All four resulting world hashes matched. These are fresh processes with potentially warm filesystem caches. The speed difference need not carry over to a different world, machine or browser. To repeat a restore and verify the source against a re-save, run `node --expose-gc scripts/bench-checkpoint.mjs WORLD.ngz` from each checkout using the same CPU save.

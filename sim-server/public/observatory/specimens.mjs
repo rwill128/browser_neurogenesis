@@ -355,6 +355,43 @@ function allocateRecord(proto, fields) {
   return value;
 }
 
+// The same ordered field names occur on thousands of independent frames.
+// Compare the entire validated length-prefixed byte sequence. Neither keys
+// nor indices from a partial match can affect the next decoding pass.
+const nameLists = new Map();
+let nameBytes = 0;
+function matchNames(view, at, n) {
+  const bucket = nameLists.get(n);
+  if (!bucket) return;
+  candidate: for (const entry of bucket) {
+    const { raw } = entry;
+    const size = raw.byteLength;
+    if (at + size > view.byteLength) continue;
+    let i = 0;
+    for (; i + 4 <= size; i += 4)
+      if (view.getUint32(at + i) !== raw.getUint32(i)) continue candidate;
+    for (; i < size; i++)
+      if (view.getUint8(at + i) !== raw.getUint8(i)) continue candidate;
+    return entry;
+  }
+}
+
+function rememberNames(view, start, size, names) {
+  // Own a bounded copy. The caller may reuse or mutate a frame buffer.
+  if (size > 65536 || !(view.buffer instanceof ArrayBuffer)) return;
+  if (nameBytes + size > 512 * 1024 || nameLists.size >= 512) {
+    nameLists.clear();
+    nameBytes = 0;
+  }
+  const prefix = new Uint8Array(size);
+  prefix.set(new Uint8Array(view.buffer, view.byteOffset + start, size));
+  let bucket = nameLists.get(names.length);
+  if (!bucket) nameLists.set(names.length, bucket = []);
+  if (bucket.length === 12) bucket.pop();
+  bucket.unshift({ raw: new DataView(prefix.buffer), names });
+  nameBytes += size;
+}
+
 function decode(bytes, state, kind) {
   check(bytes instanceof Uint8Array && bytes.length <= MAX_BYTES);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -489,13 +526,24 @@ function decode(bytes, state, kind) {
         n = uint();
       check(type < prototypes.length && n <= 4096 && flags <= 1);
       const proto = prototypes[type],
+        start = cursor,
+        hit = matchNames(view, start, n);
+      let fields;
+      if (hit) {
+        fields = hit.names;
+        cursor += hit.raw.byteLength;
+        // Recheck every prototype, including methods added since validation.
+        if (proto) for (const key of fields) check(!(key in proto));
+      } else {
         fields = [];
-      for (let i = 0; i < n; i++) {
-        const key = string();
-        check(safeKey(key, proto));
-        fields.push(key);
+        for (let i = 0; i < n; i++) {
+          const key = string();
+          check(safeKey(key, proto));
+          fields.push(key);
+        }
+        check(new Set(fields).size === n);
+        rememberNames(view, start, cursor - start, fields);
       }
-      check(new Set(fields).size === n);
       schema = { proto, flags, fields };
       schemas.push(schema);
     } else {

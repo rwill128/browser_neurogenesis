@@ -278,13 +278,23 @@ function readerFor(stream) {
     check(length <= max && (!target || length === target.length));
     return exact(length, target);
   }
+  // JSON.parse revivers visit every array index as a string. Walk the
+  // parsed data directly to validate every key and decoded string instead.
+  function validate(value) {
+    if (typeof value === 'string') check(!value.includes('<') && !value.includes('"'));
+    else if (Array.isArray(value)) {
+      value.forEach(validate);
+    } else if (value && typeof value === 'object') {
+      for (const key of Object.keys(value)) {
+        check(key !== '__proto__' && key !== 'constructor' && key !== 'prototype');
+        validate(value[key]);
+      }
+    }
+  }
   async function record(max) {
-    const data = decode.decode(await frame(max));
-    return JSON.parse(data, (key, value) => {
-      check(key !== '__proto__' && key !== 'constructor' && key !== 'prototype');
-      if (typeof value === 'string') check(!value.includes('<') && !value.includes('"'));
-      return value;
-    });
+    const data = JSON.parse(decode.decode(await frame(max)));
+    validate(data);
+    return data;
   }
   return {
     frame,

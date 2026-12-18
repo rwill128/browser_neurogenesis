@@ -22,11 +22,14 @@ export async function buildReview(args, report = console.log) {
   const writer = await openReviewWriter(values.out);
   try {
     for (const path of positionals) {
-      const world = await readWorld(path, undefined, options);
+      let world = await readWorld(path, undefined, options);
       try {
         report(JSON.stringify(await writer.capture(world)));
       } finally {
         world.dispose();
+        // V8 can keep this async local alive through the next awaited
+        // restore. Drop the disposed population before reading more.
+        world = null;
       }
     }
     report(JSON.stringify(await writer.finish()));

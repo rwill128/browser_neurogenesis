@@ -597,7 +597,7 @@ export function encodeBody(body, observations) {
   return writeBody(body, undefined, observations);
 }
 
-// Dormant embryos respire. Every other encoded field remains fixed until
+// Before rules 83, dormant embryos respire. Other fields remain fixed until
 // access or admission. Capture offsets from our writer, never from a file.
 export function captureDormant(body, record) {
   check(body instanceof SoftBody);

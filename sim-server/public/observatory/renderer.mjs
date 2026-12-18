@@ -354,7 +354,7 @@ export function makeRenderer(canvas, fallbackSurface) {
         r,
         r,
         seed ? [0.61, 1, 0.68] : [1, 0.61, 0.85],
-        Math.min(1, m.life),
+        Math.min(1, m.life ?? 1),
         Math.atan2(m.vy, m.vx),
         Number(m.landed),
       );

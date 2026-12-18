@@ -1,3 +1,4 @@
+import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { impactBits, validCellFlags } from './impactView.mjs';
@@ -388,12 +389,19 @@ function writeObjects(world, { rocks, motes, particles }) {
     rocks[j++] = r.grips;
   }
   j = 0;
+  // Reuse the display pass. Inspecting the seed bank never wakes an embryo.
+  const stock = world.rules >= SEED_TRAVEL_RULES ? { afloat: 0, resting: 0, oldest: 0 } : null;
   for (const m of world.dispersal.motes) {
+    if (stock && m.kind === 'seed') {
+      if (m.landed) stock.resting++;
+      else stock.afloat++;
+      stock.oldest = Math.max(stock.oldest, m.age);
+    }
     motes[j++] = m.x;
     motes[j++] = m.y;
     motes[j++] = m.vx;
     motes[j++] = m.vy;
-    motes[j++] = m.life;
+    motes[j++] = m.life ?? 1; // A dormant seed never fades.
     motes[j++] = m.kind === 'seed' ? 1 : 0;
     motes[j++] = m.landed ? 1 : 0;
   }
@@ -404,6 +412,7 @@ function writeObjects(world, { rocks, motes, particles }) {
     particles[j++] = p.size;
     particles[j++] = p.life;
   }
+  return stock;
 }
 
 export function inspectView(world, id) {
@@ -486,7 +495,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   if (depthOnly) writeDepth(state.depthField, new Uint8ClampedArray(buffers[0], 0, counts.cells), 1);
   else if (!omitWater) writeFields(world, planes(buffers, counts.cells));
   const { mixes, motorStep } = writeBodies(population, arrays, world.ancestralRegions, world.regions);
-  writeObjects(world, arrays);
+  const stock = writeObjects(world, arrays);
 
   // Small immutable histories and reports are cloned by postMessage. Include
   // no body references, genomes, experience buffers or motes' payloads.
@@ -538,6 +547,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
       departures: { ...a.departures },
     })),
     stats: { ...world.dispersal.stats },
+    ...(stock && { stock }),
     ...(world.passages ? { passages: {
       ...world.passages, regions: { ...world.passages.regions }, bank: { ...world.passages.bank },
     } } : {}),
@@ -808,6 +818,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.regions.labels = view.textures.labels;
   view.regions.areas = packet.areas;
   view.dispersal.stats = packet.stats;
+  view.dispersal.stock = packet.stock;
   view.passages = packet.passages;
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);

@@ -1,3 +1,4 @@
+import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { validPassages } from './passages.mjs';
 import { validRelief } from './seabedPanel.mjs';
 import { TERRAIN_RULES } from './terrainEpoch.mjs';
@@ -86,6 +87,11 @@ function validate(packet, frame) {
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));
   const d = dimensions(meta.scale, meta.rules, meta.habitat);
+  if (packet.stock !== undefined) {
+    const s = packet.stock;
+    check(meta.rules >= SEED_TRAVEL_RULES && natural(s?.afloat) && natural(s.resting) &&
+      s.afloat + s.resting <= c.motes && Number.isFinite(s.oldest) && s.oldest >= 0);
+  }
   if (packet.passages !== undefined)
     check(meta.rules >= 78 && meta.habitat === 'archipelago' && validPassages(packet.passages, meta.tick, packet.stats));
   if (packet.relief !== undefined) check(meta.rules >= TERRAIN_RULES && meta.habitat === 'archipelago' && validRelief(packet.relief, d.fieldSize));

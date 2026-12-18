@@ -17,6 +17,45 @@ export function journeySites(world, body) {
     : undefined;
 }
 
+const seconds = (value) => Number(value.toFixed(value < 1 ? 2 : 1)) + ' s';
+const duration = (value) => {
+  if (!Number.isFinite(value) || value < 0) return '—';
+  const t = Math.round(value);
+  if (t < 60) return seconds(value);
+  return (t >= 3600 ? Math.floor(t / 3600) + ' h ' : '') +
+    Math.floor(t / 60) % 60 + ' min ' + (t % 60) + ' s';
+};
+const row = (label, text) => `<div class="reading"><span>${label}</span><b>${text}</b></div>`;
+
+export function seedStock({ stats, stock }) {
+  if (!stock) return '';
+  const { afloat, resting, oldest } = stock;
+  const count = afloat + resting;
+  if (!count && !stats.germinated) return '';
+  const pct = count ? 100 * afloat / count : 0;
+  return `<div class="seed-stock">
+    <h3>Dormant seeds</h3>
+    <div class="journey-dist"><span>Afloat <b>${afloat.toLocaleString()}</b></span>
+    <span>Resting <b>${resting.toLocaleString()}</b></span></div>
+    ${count ? `<div class="seed-share" aria-hidden="true"><i style="width:${pct}%"></i></div>` : ''}
+    ${count ? row('Oldest dormant seed', duration(oldest)) : ''}
+    ${stats.oldestAtSprout > 0 ? row('Longest wait to sprout', duration(stats.oldestAtSprout)) : ''}
+    <p>Stored energy lasts through drift and rest. The parents paid for it at formation.</p>
+  </div>`;
+}
+
+export function seedTraits(traits) {
+  if (!traits || ![traits.buoyant, traits.response, traits.ready, traits.light].every(Number.isFinite)) return '';
+  return `<section class="block seed-traits">
+    <div class="sectionhead"><h2>Seed traits</h2><small>Heritable</small></div>
+    ${row('Can float for up to', seconds(traits.buoyant))}
+    ${row('Halfway to current speed', seconds(traits.response * Math.LN2))}
+    ${row('Roots ready at', seconds(traits.ready))}
+    ${row('Minimum light', traits.light.toFixed(3))}
+    <p>Once ready, a seed can take root in passing. When it sinks, it can wait for light, nutrients and room.</p>
+  </section>`;
+}
+
 export function journeyPanel(world, body, pin) {
   const sites = journeySites(world, body);
   if (!sites) return '';
@@ -41,7 +80,8 @@ export function journeyPanel(world, body, pin) {
  ${event(sprout, 'Sprouted', mint, attempts === 1 ? 'First attempt' : attempts + ' attempts')}
  </div>
  <div class="journey-dist"><span>Pollen <b>${units(distance(release, contact))}</b></span><span>Seed <b>${units(distance(seed, land))}</b></span></div>
- <p>Straight-line displacement in world units. ${after ? 'After landing the seed shifted ' + units(after) + ' units before sprouting in ' + region(sprout) + '.' : 'It sprouted at the landing site ' + (sprout.tick - land.tick) + ' ticks later.'}</p>
+ <div class="journey-dist"><span>Afloat <b>${duration((land.tick - seed.tick) / 60)}</b></span><span>Resting <b>${duration((sprout.tick - land.tick) / 60)}</b></span></div>
+ <p>Straight-line displacement in world units. ${after ? 'After landing the seed shifted ' + units(after) + ' units before sprouting in ' + region(sprout) + '.' : sprout.tick === land.tick ? 'It took root on landing.' : 'It sprouted at the landing site.'}</p>
  <button class="secondary" type="button" data-journey aria-pressed="${pin === 'journey'}">${pin === 'journey' ? 'Return to organism' : 'Show sites in world'}</button></section>`;
 }
 

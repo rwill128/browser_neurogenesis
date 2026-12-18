@@ -1,4 +1,5 @@
 import { PASSAGE_RULES } from './passages.mjs';
+import { SEED_TRAVEL_RULES, validSeedGenes, responseTime } from './seedTravel.mjs';
 import { validJourney } from './seedJourney.mjs';
 import { retainMotorChoices } from './motorChoice.mjs';
 import { validSource } from './alleleSource.mjs';
@@ -481,6 +482,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     function specimen(bytes) {
       const b = decodeBody(bytes, state, h.rules);
       germline(b);
+      if (h.rules >= SEED_TRAVEL_RULES) check(validSeedGenes(b.dispersalGenes));
       if (h.rules >= 61) {
         for (const p of b.massPoints) {
           if (p.nodeType !== 0 && p.nodeType !== 1) continue;
@@ -538,6 +540,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     }
     onProgress(0.8);
     Object.assign(dispersal.stats, h.dispersion);
+    if (h.rules >= SEED_TRAVEL_RULES)
+      check(Number.isFinite(dispersal.stats.oldestAtSprout) && dispersal.stats.oldestAtSprout >= 0);
     if (h.passages !== undefined) checkpoint.restorePassages(h.passages);
     else check(h.rules < PASSAGE_RULES || h.habitat !== 'archipelago');
     const donors = new Map();
@@ -545,6 +549,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const donor = decodeGamete(await input.frame());
       const id = donor.record.id;
       germline(donor.genome);
+      if (h.rules >= SEED_TRAVEL_RULES) check(validSeedGenes(donor.genes));
       check(!donors.has(id));
       // A pinned census still needs IDs for parents of every dormant seed
       // or pollen grain, including parents absent from the living sample.
@@ -612,6 +617,17 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         } else check(temporalSize === undefined);
         if (m.kind === 'seed') {
           const child = specimen(await input.frame());
+          if (h.rules >= SEED_TRAVEL_RULES) {
+            check(Number.isFinite(m.age) && m.age >= 0 && Number.isFinite(m.readyAt) && m.readyAt >= 0);
+            check(typeof m.landed === 'boolean');
+            if (!m.landed || m.response !== undefined) {
+              check(Number.isFinite(m.settleAt) && m.settleAt >= 0);
+              // Preserve the saved value if two math libraries differ by a few ulps.
+              check(Number.isFinite(m.response) &&
+                Math.abs(m.response - responseTime(child.dispersalGenes.inertia)) < 1e-12);
+            }
+            m.life = null;
+          }
           if (captureReview) {
             const { seedParents, parentBodyId, pollenParentId } = child;
             m.embryo = { seedParents, parentBodyId, pollenParentId };

@@ -111,8 +111,8 @@ test('a paid pollen genome is detached from its donor and entrains in sampled wa
   assert.equal(system.motes.length, 0);
 });
 
-test('a fixed biparental embryo survives both parents, settles and spends local resources exactly once', async t => {
-  const fixture = await pair(t);
+test('rules 82 — a fixed biparental embryo survives both parents, settles and spends local resources exactly once', async t => {
+  const fixture = await pair(t, 97, undefined, 82);
   const { system, population, state, mother, pollen, fluid } = fixture;
   const initial = mother.creatureEnergy;
   const seed = pollinate(fixture);
@@ -167,8 +167,8 @@ test('a fixed biparental embryo survives both parents, settles and spends local 
   assert.equal(system.motes.length, 0);
 });
 
-test('a crowded landing expires without resource debit or artificial restocking', async t => {
-  const fixture = await pair(t);
+test('rules 82 — a crowded landing expires without resource debit or artificial restocking', async t => {
+  const fixture = await pair(t, 97, undefined, 82);
   const { system, mother, state, population } = fixture;
   const seed = pollinate(fixture);
   while (!seed.landed) system.step(DT, 1);
@@ -498,4 +498,111 @@ test('surface coupling crosses through dormant pollen and survives a dead donor'
   assert.ok(embryo.waterCoupling >= 0.08 - 1e-12 && embryo.waterCoupling <= 0.32 + 1e-12);
   assert.equal(decodeBody(encodeBody(embryo), {}).waterCoupling, embryo.waterCoupling);
   assert.equal(embryo.exportBlueprint().waterCoupling, embryo.waterCoupling);
+});
+
+test('a provisioned embryo can drift through poor water, then root before sinking', async (t) => {
+  const fixture = await pair(t, 97, (a, b) => {
+    for (const parent of [a, b]) Object.assign(parent.dispersalGenes, { buoyancy: 1, inertia: 0 });
+  });
+  const { system, population, fluid, state, mother, pollen } = fixture;
+  const before = mother.creatureEnergy;
+  const seed = pollinate(fixture);
+  const child = seed.embryo, energy = child.creatureEnergy;
+  assert.equal(seed.life, null);
+  assert.ok(energy > 0 && before - mother.creatureEnergy + pollen.energy > energy);
+  assert.equal(seed.settleAt, 256);
+  assert.equal(seed.response, 0.08);
+  assert.ok(seed.readyAt < 7);
+  population.length = 0;
+  rebuildSpatialGrid(state, config);
+  // Start with no launch impulse. A constant current alone carries it.
+  Object.assign(seed, { x: 100, y: 220, vx: 0, vy: 0 });
+  state.nutrientField.fill(0);
+  fluid.Vx.fill(0.01);
+  for (let i = 0; i < 60 * 40; i++) {
+    state.simulationStep++;
+    assert.equal(system.step(DT, 1).length, 0);
+  }
+  assert.equal(seed.landed, false);
+  assert.ok(seed.x > 339 && seed.x < 340);
+  assert.equal(seed.y, 220);
+  assert.equal(child.creatureEnergy, energy);
+  assert.equal(system.stats.expiredSeeds, 0);
+  assert.equal(seed.journey.length, 8);
+  state.nutrientField.fill(1);
+  let next;
+  for (let i = 0; i < 17 && !next; i++) {
+    state.simulationStep++;
+    const due = system.hasReadySeed(DT);
+    [next] = system.step(DT, 1);
+    assert.equal(!!next, due);
+  }
+  assert.equal(next, child);
+  assert.equal(next.creatureEnergy, energy);
+  assert.ok(seed.landed && seed.age < seed.settleAt);
+  const j = system.takeJourney(child);
+  assert.equal(j[8], j[12]);
+  assert.equal(j[11], 1);
+  assert.equal(system.stats.oldestAtSprout, seed.age);
+  assert.equal(system.motes.length, 0);
+});
+
+test('a landed seed keeps every unit of reserved energy through long shade and crowding', async (t) => {
+  const fixture = await pair(t, 97, (a, b) => {
+    for (const parent of [a, b]) Object.assign(parent.dispersalGenes, { buoyancy: 0, inertia: 1 });
+  });
+  const { system, population, state, mother, fluid } = fixture;
+  const seed = pollinate(fixture);
+  const energy = seed.embryo.creatureEnergy;
+  const ready = seed.readyAt;
+  state.lightField.fill(0);
+  seed.vx = seed.vy = 0;
+  const step = () => { state.simulationStep++; return system.step(DT, 1); };
+  for (let i = 0; i < 32; i++) assert.equal(step().length, 0);
+  assert.ok(seed.landed && seed.age < ready);
+  assert.equal(seed.response, 2.56);
+  const { x, y } = seed;
+  fluid.Vx.fill(0.4);
+  for (let i = 0; i < 60 * 300; i++) assert.equal(step().length, 0);
+  assert.equal(seed.x, x);
+  assert.equal(seed.y, y);
+  assert.equal(seed.embryo.creatureEnergy, energy);
+  assert.equal(system.stats.expiredSeeds, 0);
+  assert.ok(state.nutrientField.every(x => x === 1));
+  state.lightField.fill(1);
+  position(mother, x, y);
+  rebuildSpatialGrid(state, config);
+  for (let i = 0; i < 600; i++) assert.equal(step().length, 0);
+  assert.equal(seed.embryo.creatureEnergy, energy);
+  assert.ok(state.nutrientField.every(x => x === 1));
+  population.length = 0;
+  rebuildSpatialGrid(state, config);
+  let next;
+  for (let i = 0; i < 17 && !next; i++) [next] = step();
+  assert.equal(next, seed.embryo);
+  assert.equal(next.creatureEnergy, energy);
+  assert.equal(system.stats.germinated, 1);
+  assert.equal(system.stats.expiredSeeds, 0);
+  assert.ok(system.takeJourney(next)[11] > 1000);
+  assert.ok(state.nutrientField.some(x => x < 1));
+});
+
+test('a dead donor and the recipient independently pass flotation and inertia to the seed', async (t) => {
+  const outcomes = new Set();
+  for (const seed of [97, 98, 99, 100, 101, 102, 103, 104, 105, 106]) {
+    const f = await pair(t, seed, (a, b) => {
+      Object.assign(a.dispersalGenes, { buoyancy: 0.9, inertia: 0.1 });
+      Object.assign(b.dispersalGenes, { buoyancy: 0.2, inertia: 0.8 });
+    });
+    f.father.dispersalGenes.buoyancy = 0;
+    const m = pollinate(f);
+    const { buoyancy, inertia } = m.embryo.dispersalGenes;
+    assert.ok(buoyancy === 0.9 || buoyancy === 0.2);
+    assert.ok(inertia === 0.1 || inertia === 0.8);
+    outcomes.add([buoyancy, inertia].join('/'));
+    const direct = {};
+    f.system.inherit(direct, m.embryo);
+    assert.deepEqual(direct.dispersalGenes, m.embryo.dispersalGenes);
+  }
+  assert.equal(outcomes.size, 4);
 });

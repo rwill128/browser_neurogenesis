@@ -1,3 +1,4 @@
+import { SEED_RADIUS } from './seedTravel.mjs';
 import { reflectAtWalls } from '../full-sim/js/engine/arenaWalls.mjs';
 import { crossesDuringShift } from '../full-sim/js/engine/meshClearance.mjs';
 import { contactLists, followTurn } from './reefTransfer.mjs';
@@ -492,7 +493,7 @@ function clearPinch(m, mask, radius, x0, y0) {
 // rock motion sweep the other leg against surviving and newly launched
 // carriers. Never reuse the previous tick's rock displacement for both.
 function resolveCarrier(m, mask, x0, y0, moving) {
-  const radius = m.kind === 'seed' ? 2.2 : 0.8;
+  const radius = m.kind === 'seed' ? SEED_RADIUS : 0.8;
   if (openWater(mask, x0, y0, m.x, m.y, radius)) return false;
   let touched = false;
   for (const r of mask.query(x0, y0, m.x, m.y, radius)) {

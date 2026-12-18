@@ -1,3 +1,5 @@
+import { mulberry32 } from '../full-sim/js/engine/random.mjs';
+import { SEED_TRAVEL_RULES, inheritTravel, floatingTime, responseTime, rootingTime, rootingLight, entrainSeed, moveSeed } from './seedTravel.mjs';
 import { JOURNEY_RULES, seedJourney } from './seedJourney.mjs';
 import { copyProfile } from '../full-sim/js/classes/growthPairs.mjs';
 import { crossCoupling } from '../full-sim/js/classes/propulsion.mjs';
@@ -100,12 +102,14 @@ function cross(mother, father, rng, assortment) {
  * newborns. Call inherit once per direct offspring before admitting it.
  *
  * Motes are separate from edible particles and brushes. Velocities use the
- * Particle convention (one flow unit = 100 world units/s). Age, remaining
- * life and settling time use seconds. A settled seed waits at its landing site.
+ * Particle convention (one velocity unit = 100 world units/s). All clocks
+ * use seconds. Only pollen and legacy seeds have a remaining lifetime.
  */
 export function createDispersal({
   state, config, rng, regions, pollenSeed, organismDraws, onPollination, onLanding, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
 }) {
+  const persistent = config.EVOLUTION_RULES >= SEED_TRAVEL_RULES;
+  const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
   const motes = [];
@@ -113,6 +117,7 @@ export function createDispersal({
   // bridges germination and the assignment of a real ID at registration.
   const journeys = config.EVOLUTION_RULES >= JOURNEY_RULES ? new WeakMap() : null;
   const stats = { released: 0, pollinated: 0, germinated: 0, expiredPollen: 0, expiredSeeds: 0 };
+  if (persistent) stats.oldestAtSprout = 0;
   // Gametes share a germline snapshot. A neural imprint belongs to one
   // release, since learning can continue after a grain has drifted away.
   // A WeakMap lets the body die even with its pollen still in circulation.
@@ -130,6 +135,10 @@ export function createDispersal({
       tolerance: 0.13 + 0.3 * rng(),
       dormancy: rng(),
     };
+    if (persistent) {
+      body.dispersalGenes.buoyancy ??= founders();
+      body.dispersalGenes.inertia ??= founders();
+    }
   }
 
   function inherit(child, parent, donor = null, draw = rng) {
@@ -148,6 +157,7 @@ export function createDispersal({
       tolerance: clamp(trait('tolerance'), 0.025, 0.5),
       dormancy: clamp(trait('dormancy')),
     };
+    if (persistent) inheritTravel(child.dispersalGenes, a, b, config.GLOBAL_MUTATION_RATE_MODIFIER, draw.seedTravel ?? draw);
   }
 
   function launch(kind, body, point, life, draw = rng) {
@@ -174,12 +184,17 @@ export function createDispersal({
   const deflect = fluid.reefs?.deflect;
   function advect(m, dt) {
     const x0 = m.x, y0 = m.y;
-    const i = index(m);
-    const drag = 1 - Math.exp(-dt / 0.7);
-    m.vx = blend(m.vx, fluid.Vx[i], drag);
-    m.vy = blend(m.vy, fluid.Vy[i], drag);
-    m.x = clamp(m.x + m.vx * 100 * dt, 0, config.WORLD_WIDTH - 0.001);
-    m.y = clamp(m.y + m.vy * 100 * dt, 0, config.WORLD_HEIGHT - 0.001);
+    if (persistent && m.kind === 'seed') {
+      entrainSeed(m, fluid, dt);
+      moveSeed(m, config.WORLD_WIDTH, config.WORLD_HEIGHT, dt);
+    } else {
+      const i = index(m);
+      const drag = 1 - Math.exp(-dt / 0.7);
+      m.vx = blend(m.vx, fluid.Vx[i], drag);
+      m.vy = blend(m.vy, fluid.Vy[i], drag);
+      m.x = clamp(m.x + m.vx * 100 * dt, 0, config.WORLD_WIDTH - 0.001);
+      m.y = clamp(m.y + m.vy * 100 * dt, 0, config.WORLD_HEIGHT - 0.001);
+    }
     deflect?.(m, x0, y0);
   }
 
@@ -332,9 +347,11 @@ export function createDispersal({
     if (config.EVOLUTION_RULES >= 15) buildTissue(child.massPoints, cost - reserve);
     const delay = child.dispersalGenes.dormancy;
     stats.pollinated++;
-    const seed = launch('seed', body, point, 11 + 14 * delay, draw);
-    seed.settleAt = 1.1 + 1.6 * delay;
-    seed.readyAt = 1.8 + 4.8 * delay;
+    // Null is an absent countdown. Infinity would be lost on a JSON round trip.
+    const seed = launch('seed', body, point, persistent ? null : 11 + 14 * delay, draw);
+    seed.settleAt = persistent ? floatingTime(child.dispersalGenes.buoyancy) : 1.1 + 1.6 * delay;
+    seed.readyAt = rootingTime(delay);
+    if (persistent) seed.response = responseTime(child.dispersalGenes.inertia);
     if (journeys) seedJourney(pollen, seed, release, state.simulationStep);
     onPollination?.(seed.journey);
     if (regions) seed.regionId = undefined;
@@ -381,7 +398,7 @@ export function createDispersal({
     const i = index(m);
     const light = incidentLight(fluid, state.lightField[i], m.x, m.y) * config.globalLightMultiplier;
     const nutrient = state.nutrientField[i] * config.globalNutrientMultiplier;
-    if (light < 0.08 + 0.16 * child.dispersalGenes.dormancy || nutrient < config.REPRO_RESOURCE_MIN_NUTRIENT)
+    if (light < rootingLight(child.dispersalGenes.dormancy) || nutrient < config.REPRO_RESOURCE_MIN_NUTRIENT)
       return false;
     if (config.EVOLUTION_RULES >= 29) {
       const population = state.softBodyPopulation, center = child.getAveragePosition();
@@ -439,6 +456,7 @@ export function createDispersal({
       lightDebit: config.REPRO_RESOURCE_LIGHT_DEBIT_PER_OFFSPRING,
     });
     queue.push(child);
+    if (persistent) stats.oldestAtSprout = Math.max(stats.oldestAtSprout, m.age);
     stats.germinated++;
   }
 
@@ -448,10 +466,18 @@ export function createDispersal({
   function hasReadySeed(dt) {
     if (!config.canCreaturesReproduceGlobally) return false;
     for (const m of motes) {
-      if (m.kind === 'seed' && m.life > dt && m.age + dt >= m.readyAt &&
-          (m.landed || m.age + dt >= m.settleAt)) return true;
+      if (m.kind !== 'seed' || m.age + dt < m.readyAt) continue;
+      if (persistent || (m.life > dt && (m.landed || m.age + dt >= m.settleAt))) return true;
     }
     return false;
+  }
+
+  function land(m) {
+    // A drifting rock can still shift a seed after this first landing.
+    if (journeys && m.journey) m.journey.push(state.simulationStep, m.x, m.y, 0);
+    onLanding?.(m.journey);
+    m.landed = true;
+    m.vx = m.vy = 0;
   }
 
   function step(dt, slots, centers = null, admissions = null, prepared = null) {
@@ -471,14 +497,16 @@ export function createDispersal({
     for (let i = 0; i < motes.length; i++) {
       const m = motes[i];
       m.age += dt;
-      m.life -= dt;
-      if (m.life <= 0) {
-        if (m.kind === 'seed') stats.expiredSeeds++;
-        else stats.expiredPollen++;
-        continue;
+      if (!persistent || m.kind === 'pollen') {
+        m.life -= dt;
+        if (m.life <= 0) {
+          if (m.kind === 'seed') stats.expiredSeeds++;
+          else stats.expiredPollen++;
+          continue;
+        }
       }
       if (!m.landed) advect(m, dt);
-      regions?.trackMote(m);
+      if (!persistent || !m.landed) regions?.trackMote(m);
       if (m.kind === 'pollen') {
         const recipient = enabled && contact(m);
         if (recipient) {
@@ -490,19 +518,18 @@ export function createDispersal({
           continue;
         }
       } else {
-        // Passive respiration consumes the finite parental energy reserve.
-        seedState(m).creatureEnergy *= Math.exp(-0.018 * dt);
-        if (!m.landed && m.age >= m.settleAt) {
-          // A moving rock can still shift the seed after this first landing.
-          if (journeys && m.journey) m.journey.push(state.simulationStep, m.x, m.y, 0);
-          onLanding?.(m.journey);
-          m.landed = true;
-          m.vx = m.vy = 0;
-        }
-        if (enabled && m.landed && m.age >= m.readyAt) {
+        if (!persistent) seedState(m).creatureEnergy *= Math.exp(-0.018 * dt);
+        if (!m.landed && m.age >= m.settleAt) land(m);
+        // A root-ready seed can lodge while passing over a viable site.
+        // A failed probe in open water never anchors it. Once waterlogged
+        // it waits on the bed, with all its provisioning, for a later opening.
+        if (enabled && (persistent || m.landed) && m.age >= m.readyAt) {
           if (queue.length < slots) {
+            const fits = canGerminate(m, centers);
+            if (fits && !m.landed) land(m);
+            // The journey counts attempts at or after actual landing.
             if (journeys && m.journey?.length === 12) m.journey[11]++;
-            if (canGerminate(m, centers)) {
+            if (fits) {
               germinate(m, queue);
               continue;
             }

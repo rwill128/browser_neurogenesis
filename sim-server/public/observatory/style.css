@@ -2196,6 +2196,14 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .journey-dist { display:flex; justify-content:space-between; font-size:12px; color:#b4c6d5; padding:10px 12px; background:#122331; border-radius:7px; }
 .journey-dist b { font-variant-numeric:tabular-nums; color:#e7f6ff; margin-left:3px; }
 .journey .secondary { width:100%; }
+.journey-dist + .journey-dist { margin-top: 4px; }
+.seed-stock { margin-top: 16px; border-top: 1px solid var(--edge); padding-top: 12px; }
+.seed-stock h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
+.seed-stock .journey-dist { border-radius: 7px 7px 0 0; }
+.seed-share { height: 3px; background: #709abc; border-radius: 0 0 3px 3px; overflow: hidden; }
+.seed-share i { display: block; height: 100%; background: var(--mint); }
+.seed-stock p { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--dim); }
+.seed-traits .reading { margin-top: 9px; }
 #journeyPlot { position:absolute; inset:0; pointer-events:none; z-index:1; }
 #journeyPlot svg { width:100%; height:100%; filter:drop-shadow(0 1px 3px #07101f); font:600 11px ui-monospace,monospace; }
 #closeJourney { pointer-events:auto; position:absolute; top:14px; left:50%; transform:translateX(-50%); background:#071926ed; color:#80ecc7; border:1px solid #426459; font-size:12px; padding:9px 13px; border-radius:8px; white-space:nowrap; }

@@ -195,7 +195,7 @@ export function firstSeeds(id) {
         const j = m.journey;
         result.landed = j[8] ?? null;
         result.attempts = j[11] ?? 0;
-        result.status = j.length === 15 ? 'sprouted' : m.life <= 0 ? 'expired' : 'pending';
+        result.status = j.length === 15 ? 'sprouted' : m.life != null && m.life <= 0 ? 'expired' : 'pending';
         if (result.status !== 'pending') {
           result.resolved = tick;
           watching.delete(m);

@@ -16,6 +16,8 @@ This is a model of gradual changes in relief. It has no sediment transport or te
 
 ## Following pollen and seeds across the water
 
+From rules 83, [seed travel and dormancy](SEED-TRAVEL.md) have separate clocks. The inspector shows inherited seed traits and actual journeys. The Ecosystem panel distinguishes seeds afloat from those waiting on the bed.
+
 Open **Ecosystem → Life in the water → Pollen and seed crossings**. New Archipelago worlds from rules 81 start counting at tick zero. On a live save from rules 78–80, choose **Start tracking crossings**. The tick at the top marks the start of observation. The survey survives saving, loading and recording. A recording can only show events counted during its original run.
 
 Named regions cover the whole map. A boundary can pass through a dense colony. The second column of rates compares substantial banks on the initial supply map, defined below. It keeps those outlines fixed as the seabed rises and falls. Sites on connecting ridges and in open water may fall outside all banks. Each fraction shows its own denominator, which excludes unknown comparisons. The total at left includes every observed event of that kind.

@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Long dormancy and seed consumers
+
+The parent pays to make a seed. [A dormant seed](docs/SEED-TRAVEL.md) has effectively zero metabolic cost whether it is drifting or resting. Time alone must never consume its stored energy or end its viability. Evolve dispersal and germination traits separately. Watch for long journeys, quick local establishment, viable seeds that wait through changing conditions and populations that meet after generations apart. Keep actual contact, landing, germination and descendants in the receiving habitat distinct.
+
+Let organisms evolve the ability to eat particular seeds. Explore continuous variation in the coat a parent makes and the digestive capacity a consumer inherits. Test tradeoffs between breadth and efficiency. A single feeding adaptation should leave some coats inaccessible. Keep contact physical, retain ordinary feeding feedback, count energy actually taken, and account for any edible material left over. An incompatible encounter or a full animal must leave a viable seed intact. Measure predation separately from germination, and check whether local consumers respond to the seeds that persist there. Avoid an automatic cleanup rule or a target bank size.
+
+Preserve every surviving embryo and its inherited neural state through long waits, changes in habitat and saves. Measure memory outside the JavaScript heap, archive size and the time spent checking dormant seeds. Make long dormancy practical through storage and scheduling improvements.
+
 ## Developmental genetics and body plans
 
 Make it possible for one heritable change to alter an entire arrangement of tissues. Investigate the earlier drawing experiment where a mutation adds, moves or erases a stroke in a texture. The texture guides physical construction. Compare that approach with a repeated, locally oriented growth program and a field evaluated at potential sites. Test reflection, several orders of rotation, repeated segments, asymmetric variation and combinations of those transformations. Let a change to a shared instruction reach multiple sites while retaining a way for one copy to diverge.

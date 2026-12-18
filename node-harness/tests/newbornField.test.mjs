@@ -212,9 +212,11 @@ test('track formation, independent retries, pending seeds, sprouting and expirat
   });
   const a = make(20, 21),
     b = make(12, 20);
+  a.life = null; // From rules 83 a viable dormant seed has no countdown.
   tracker.sample(10, [make(11, 12), a, b, make(15, 20)]);
   assert.equal(tracker.results.pollen.seed, 12);
   assert.equal(tracker.results.seed.attempts, 0);
+  assert.equal(tracker.results.seed.status, 'pending');
   a.journey.push(12, 4, 5, 0);
   b.journey.push(12, 6, 7, 0);
   tracker.sample(12, []);

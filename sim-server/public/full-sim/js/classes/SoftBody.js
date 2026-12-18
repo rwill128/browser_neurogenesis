@@ -42,6 +42,7 @@ import { incidentLight, sightCandidate } from './organSenses.mjs';
 const contactRuns = [];
 import { shedDisconnected } from './connectivity.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
+import { AGING_JET_RULES, senescenceScale } from './senescence.mjs';
 import { Propulsion, varyCoupling } from './propulsion.mjs';
 import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
@@ -2743,13 +2744,7 @@ export class SoftBody {
             if (!p || typeof p !== 'object') continue;
             p.ageTicks = Math.max(0, Math.floor(Number(p.ageTicks) || 0) + 1);
             const maxAge = Math.max(1, Math.floor(Number(p.maxAgeTicks) || Number(config.NODE_MAX_AGE_TICKS_MIN) || 1));
-            const lifeRatio = Math.max(0, Math.min(1, p.ageTicks / maxAge));
-            // Built-in senescence phase: final 20% of node life linearly weakens actuation to 20%.
-            if (lifeRatio < 0.8) p.senescenceScale = 1;
-            else {
-                const t = Math.max(0, Math.min(1, (lifeRatio - 0.8) / 0.2));
-                p.senescenceScale = Math.max(0.2, 1 - (0.8 * t));
-            }
+            p.senescenceScale = senescenceScale(p.ageTicks, maxAge);
             if (p.ageTicks >= maxAge) (toRemove ??= new Set()).add(p);
         }
 
@@ -4632,7 +4627,8 @@ export class SoftBody {
                 }
 
                 if (point.nodeType === NodeType.JET) {
-                    const exertion = (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point);
+                    const ageScale = this._getNodeSenescenceScale(point);
+                    const exertion = (point.currentExertionLevel || 0) * ageScale;
                     if (exertion > 0.01) {
                         const currentFluidSpeedSq = fluidVx ** 2 + fluidVy ** 2;
                         if (currentFluidSpeedSq < point.maxEffectiveJetVelocity ** 2) {
@@ -4640,7 +4636,11 @@ export class SoftBody {
                                 affinityKey: 'JET',
                                 weight: Math.max(0, Number(config.DYE_JET_EFFECT_WEIGHT) || 0.35)
                             });
-                            const finalMagnitude = point.jetData.currentMagnitude * jetDyeScale;
+                            // The energy bill already uses age-adjusted effort. Scale before
+                            // clipping so the mesh recoils from the actual exhaust.
+                            const finalMagnitude = config.EVOLUTION_RULES >= AGING_JET_RULES
+                                ? point.jetData.currentMagnitude * ageScale * jetDyeScale
+                                : point.jetData.currentMagnitude * jetDyeScale;
                             const angle = point.jetData.currentAngle;
                             if (stroke) {
                                 stroke.prepare(point, finalMagnitude, angle, true);

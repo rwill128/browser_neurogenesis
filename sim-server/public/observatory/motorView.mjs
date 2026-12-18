@@ -1,6 +1,7 @@
 import { WIDTH, HEIGHT } from './dimensions.mjs';
 import { strokeShare } from '../full-sim/js/classes/propulsion.mjs';
 import { inspectChoice, choicePanel } from './motorChoice.mjs';
+import { AGING_JET_RULES, senescenceScale } from '../full-sim/js/classes/senescence.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 
 // The startup grid is square in cells and rectangular in world units.
@@ -85,8 +86,13 @@ export function inspectMotors(body) {
     if (p.nodeType !== 5 && p.nodeType !== 7) continue;
     const flow = motorFlow(p);
     const choice = inspectChoice(body, p);
+    // A motor fires before cell ages advance. Recover the scale for that
+    // exact impulse, including on a restored sample. Avoid a new save field.
+    const scale = flow && p.ageTicks > 0 && p.maxAgeTicks > 0
+      ? senescenceScale(p.ageTicks - 1, p.maxAgeTicks) : 1;
     rows.push({
       ...(choice === undefined ? {} : { choice }),
+      ...(scale < 1 ? { ageScale: scale } : {}),
       index,
       key: 'motor-' + encodeURIComponent(p.policyOrigin ?? index),
       jet: p.nodeType === 7,
@@ -104,6 +110,19 @@ export function pinnedMotor(world, body, pin) {
     : inspectMotors(body);
   const row = rows && rows.find((m) => m.key === pin);
   return row ? body.massPoints[row.index] : null;
+}
+
+function motorAge(row, rules) {
+  const k = row.ageScale;
+  if (!row.flow || !(rules >= AGING_JET_RULES) || !Number.isFinite(k) || k < 0.2 || k >= 1) return '';
+  const pct = value => (100 * value).toFixed(1) + '%';
+  const bar = (title, value) => `<div class="age-row"><span>${title}</span>
+    <div class="age-track"><i style="width:${pct(value)}"></i></div><b>${pct(value)}</b></div>`;
+  return `<div class="motor-age">
+    <h3>Effect of cell age</h3>
+    ${bar('Strength', k)}
+    ${bar('Effort cost', k * k)}
+    <p>Relative to a young cell given the same command, before dye and current effects.</p></div>`;
 }
 
 export function motorPanel(rows, pin, rules) {
@@ -127,7 +146,7 @@ export function motorPanel(rows, pin, rules) {
   return `<section class="block"><h2>Water impulses</h2>
     <div class="motor-label"><span>Cell</span><span>Effort</span><span>To water</span></div>
     ${samples}
-    ${selected ? choicePanel(selected) : ''}
+    ${selected ? motorAge(selected, rules) + choicePanel(selected) : ''}
     <p>Choose a cell to locate it. Arrows show the push on the water this tick, before mixing. A dash means the next step is needed.</p></section>`;
 }
 

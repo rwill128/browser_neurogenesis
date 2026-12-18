@@ -25,6 +25,18 @@ In three 4× CPU basins (seeds 7319, 1321 and 42), 1,686 of 3,369 opening motor 
 
 Reinterpreting the same 435,932 motor ticks from rules 62 at their original local energy prices reduced the immediate motor bill by 28.9%. Effort above 90% became more frequent, rising from 3.6% to 9.8%. These estimates hold draws, cooldowns and world state fixed. They measure the effect of the control curve and do not establish that the animals learned when to rest.
 
+## When a motor ages
+
+Choose a cell in **Water impulses**. In new worlds, an aging motor shows its remaining strength and its effort cost relative to a young cell given the same command. The first number describes how strongly it can push before dye, current and clipping. The second describes the cost of operating that motor alone. Basic metabolism, the extra cost of a fresh decision and local resource conditions still apply. A resting motor spends no effort.
+
+A cell loses strength linearly during the last fifth of its life. The age factor falls from 1 toward 0.2, and its square scales the effort cost. Older versions charged jets on this curve but kept the full discharge whenever the weakened command passed the start threshold. Rules 90 scale each jet's discharge before the existing dye and flow limits. The water and recoil use the same accepted vector. A motor holding a command can weaken without making a fresh decision. The brain keeps its original command. Swimmer mechanics, lifespan, growth and reproduction are unchanged.
+
+The cell ages after integration. For a recorded impulse the panel uses the cell's age at the beginning of that tick. It omits the comparison when no measured sample exists. Earlier worlds keep their previous jet physics, even across a new save.
+
+In a controlled replay of organism #6's first sampled jet command (seed 7319), the isolated motor sent 6.756 units of momentum to the body at full strength. At age 1,348 of 1,349, it used 4.12% of its young effort cost. The old jet still delivered 6.756 units. Under rules 90 it delivered 1.371 units. The test compares the movement of every cell with a matched idle step, checks angular impulse at the nozzle and accounts for clipping in the water grid.
+
+Two native WebGPU comparisons started with the same locations, cell types and energy through the sample at tick 928. The first discharging jet affected by age appeared at tick 946 on 4× Archipelago seed 7319, and at tick 930 on 8× seed 1321. By tick 2,700 in the 8× rules 90 world, 32,685 of 536,902 jet requests reaching the fluid calculation came from aging cells. Of those, 16,815 reused a previous command. These counts measure how often the correction applies. They cannot establish an adaptive benefit.
+
 ## Sensing motion
 
 In rules 65, a brain receives three signals from its own body before it chooses an action. **Forward** and **lateral** measure motion along and across the same axis the eyes and motors use. **Turn** measures signed rotation. The inspector shows what the brain just sampled. The compass above it shows where the body is now going, after the new action and contacts.

@@ -593,7 +593,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   let scratch = gridScratch.get(spatialGrid);
   if (!scratch || scratch.split.length !== spatialGrid.length) {
     scratch = {
-      active: [], next: [], points: [], food: [], starts: [], cells: [],
+      prior: new Uint32Array(spatialGrid.length), points: [], food: [], starts: [], cells: [],
       split: new Uint32Array(spatialGrid.length), used: new Uint32Array(spatialGrid.length)
     };
     gridScratch.set(spatialGrid, scratch);
@@ -606,7 +606,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
       if (!spatialGrid[i] || spatialGrid[i].length) spatialGrid[i] = [];
     }
   }
-  const { active, next, split, used, points, food } = scratch;
+  const { prior, split, used, points, food } = scratch;
   const bounds = trackContacts ? (scratch.bounds ??= new Float64Array(spatialGrid.length * 5)) : null;
   spatialGrid.contactBounds = bounds;
   scratch.contactGrid = spatialGrid;
@@ -616,7 +616,6 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   if (impacts) impacts.begin(softBodyPopulation, scratch);
   const refresh = bounds || impacts || (beforeIntegration && factor);
   let maxRadius = 0;
-  used.fill(0);
   split.fill(0);
   let nPoints = 0, nFood = 0;
   const cols = config.GRID_COLS;
@@ -636,8 +635,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
       const index = gx + gy * cols;
       if (index >= 0 && index < spatialGrid.length) {
         const bucket = spatialGrid[index];
-        const slot = used[index]++;
-        if (!slot) next.push(index);
+        const slot = split[index]++;
         const entry = points[nPoints] ??= {
           type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0, x: 0, y: 0, radius: 0, x0: 0, y0: 0,
         };
@@ -658,13 +656,13 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
         }
         nPoints++;
         bucket[slot] = entry;
-        split[index] = slot + 1;
       }
     }
     if (centers) centers.refresh(b);
     if (indexReceiver) indexReceiver(body);
   }
 
+  used.set(split);
   // Food may be eaten but is stationary during the creature pass. The
   // eye search checks its own span for possible aliased edge columns.
   for (const particle of particles) {
@@ -675,7 +673,6 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     if (index >= 0 && index < spatialGrid.length) {
       const bucket = spatialGrid[index];
       const slot = used[index]++;
-      if (!slot) next.push(index);
       const entry = food[nFood++] ??= { type: 'particle', particleRef: null, x: 0, y: 0 };
       entry.particleRef = particle;
       if (bounds) {
@@ -686,15 +683,13 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     }
   }
   spatialGrid.stationaryFoodCellSize = beforeIntegration ? gridCellSize : 0;
-  // Overwrite in place, then truncate only buckets that shrank. Clearing
-  // thousands of populated arrays first would discard their backing stores.
-  for (const index of active) {
-    const bucket = spatialGrid[index];
-    if (bucket.length > used[index]) bucket.length = used[index];
+  // Only buckets that shrank need truncation. Compare contiguous counts
+  // without following references into empty or unchanged buckets.
+  for (let i = 0; i < prior.length; i++) {
+    if (prior[i] > used[i]) spatialGrid[i].length = used[i];
   }
-  active.length = 0;
-  scratch.next = active;
-  scratch.active = next;
+  scratch.prior = used;
+  scratch.used = prior;
   // Do not keep departed organisms alive through a pool's unused tail.
   points.length = nPoints;
   food.length = nFood;

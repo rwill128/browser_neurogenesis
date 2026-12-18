@@ -117,6 +117,26 @@ test('a turn alone counts, and paired comparisons use the sampled residual of ea
   );
 });
 
+test('response classification follows the output layout and reads each current draw', () => {
+  const b = specimen(),
+    d = b.brain.brainNode.neuronData;
+  d.temporal.received = d.temporal.weights.slice();
+  d.currentFrameActionDetails.length = 2;
+  const turn = d.currentFrameActionDetails[1];
+  turn.sampledAction = 10;
+  // A quarter-turn changes a jet even under a large residual. The same
+  // residual saturates a level control after a same-width reconfiguration.
+  assert.equal(changedCommand(b), true);
+  assert.equal(inheritedCommand(b), true);
+  const outputs = d.policyLayout.outputs.map(key => key.replace('/JET/', '/EMITTER/'));
+  d.policyLayout = { ...d.policyLayout, outputs };
+  assert.equal(changedCommand(b), false);
+  assert.equal(inheritedCommand(b), false);
+  turn.sampledAction = turn.mean;
+  assert.equal(changedCommand(b), true);
+  assert.equal(inheritedCommand(b), true);
+});
+
 // Use the live controller's feature plan and two observations. The final
 // draw has a known residual so every comparison can be checked directly.
 function mixedSpecimen(mask, mix, setWeights) {

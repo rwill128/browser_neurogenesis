@@ -36,6 +36,24 @@ test('area scales rock count, with consistent seeded placement and an exact view
   assert.deepEqual(new Set(big.visible(500, 200, 1350, 710)), new Set(expected));
 });
 
+test('short sight boxes agree with every rock at tile edges and after drift', () => {
+  for (const rules of [49, 50, 77]) {
+    const f = fixture(1, rules);
+    for (const rock of f.rocks) if (!rock.fixed) rock.vx = 210;
+    for (let step = 0; step < 3; step++) {
+      function check(x, y, w, h) {
+        const expected = f.rocks.filter(r => r.x + r.radius >= x && r.x - r.radius <= x + w &&
+          r.y + r.radius >= y && r.y - r.radius <= y + h);
+        assert.deepEqual(new Set(f.visible(x, y, x + w, y + h)), new Set(expected));
+      }
+      for (let y = -16; y <= 440; y += 16)
+        for (let x = -16; x <= 600; x += 16) check(x, y, 32, 32);
+      for (const r of f.rocks) check(r.x + r.radius, r.y, 0, 0);
+      f.step(dt);
+    }
+  }
+});
+
 test('a fast mesh cannot tunnel through a fixed obstacle or strain a spring during projection', () => {
   const f = fixture(), rock = f.oneRock(true);
   const a = new MassPoint(170, 100, 1, 2), b = new MassPoint(164, 100, 1, 2);

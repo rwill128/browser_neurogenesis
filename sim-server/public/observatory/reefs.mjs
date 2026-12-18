@@ -611,7 +611,24 @@ export function createReefs({ state, config, rng, snapshot }) {
     resolveCarrier(m, mask, x0, y0, false);
   }
   const light = config.EVOLUTION_RULES >= 18 ? createReefLight(rocks, width, height) : null;
+  // The carrier mask already covers every rock's swept box with a
+  // margin. A short eye query in clear water can skip the rock index.
+  // Any marked tile still gets the original exact intersection tests.
+  function clearBox(left, top, right, bottom) {
+    if (!(left >= 0 && left <= right && right < width &&
+          top >= 0 && top <= bottom && bottom < height)) return false;
+    const x0 = Math.floor(left / mask.stride), x1 = Math.floor(right / mask.stride);
+    const y0 = Math.floor(top / mask.stride), y1 = Math.floor(bottom / mask.stride);
+    // Viewport queries can cover an entire empty region. Use the coarser
+    // rock index directly for those instead of walking its fine contact mask.
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 64) return false;
+    for (let row = y0; row <= y1; row++)
+      for (let i = row * mask.cols + x0; i <= row * mask.cols + x1; i++)
+        if (mask.cells[i]) return false;
+    return true;
+  }
   function visible(left, top, right, bottom) {
+    if (carriers && clearBox(left, top, right, bottom)) return [];
     return index
       .query(left, top, right, bottom, 0)
       .filter(

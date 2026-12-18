@@ -64,6 +64,19 @@ function receivedDraw(s, action, base) {
   return sameDraw(action, receivedMean(s, action, base));
 }
 
+// Output names are immutable within one policy layout. Admission and
+// remodeling replace that array. Cache only its display classification.
+const byLayout = new WeakMap();
+function actionKinds(outputs) {
+  let kinds = byLayout.get(outputs);
+  if (!kinds) {
+    kinds = new Array(outputs.length >>> 1);
+    for (let i = 0; i < outputs.length; i += 2) kinds[i >>> 1] = kind(outputs[i]);
+    byLayout.set(outputs, kinds);
+  }
+  return kinds;
+}
+
 // At population scale, stop at the first visible contrast. No receptor
 // matrices or action histories cross the display bridge. A remapped
 // controller has no valid sampled outputs until its next neural turn.
@@ -71,11 +84,12 @@ function decisions(nd, visit, inherited = false) {
   if (!nd?.temporal?.weights.length || !nd.rawOutputs || !nd.pendingState) return false;
   if (!(nd.temporalUpdates || nd.inheritedTemporalChanges || nd.deferredTemporalChanges)) return false;
   const actions = nd.currentFrameActionDetails;
+  if (!actions.length) return false;
+  const kinds = actionKinds(nd.policyLayout.outputs);
   for (let j = 0; j < actions.length; j++) {
     const a = actions[j],
       i = a.outputIndex,
-      name = nd.policyLayout.outputs[i];
-    const k = kind(name);
+      k = kinds[i >>> 1];
     const second = k === 'vector' ? actions[++j] : null;
     if (k === 'vector' && second?.outputIndex !== i + 2) continue;
     const base = coreMean(nd, a),

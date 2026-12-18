@@ -4088,11 +4088,18 @@ export class SoftBody {
                 : !!bounds);
             let trace = false, closestSq, nearest, rocks;
             for (;;) {
-                const local = limited && food;
-                const x0 = local ? Math.max(left, Math.floor((x - span) / size)) : left;
-                const x1 = local ? Math.min(right, Math.floor((x + span) / size)) : right;
-                const y0 = local ? Math.max(top, Math.floor((y - span) / size)) : top;
-                const y1 = local ? Math.min(bottom, Math.floor((y + span) / size)) : bottom;
+                // The contact pass bounds the displacement of every original
+                // endpoint, including those pruned during integration. Expand
+                // the hint by that drift, retaining the original cell order.
+                // A missing bound, aliased column or retry uses the full scan.
+                const range = limited && !food ? span + grid.contactExtent : span;
+                const local = limited && (food || (config.EVOLUTION_RULES >= 61 &&
+                    config.BODY_REPULSION_RADIUS_FACTOR > 0 && grid.contactExtent > 0 && range < radius &&
+                    grid.stationaryFoodCellSize === size && x >= range && x + range < cols * size));
+                const x0 = local ? Math.max(left, Math.floor((x - range) / size)) : left;
+                const x1 = local ? Math.min(right, Math.floor((x + range) / size)) : right;
+                const y0 = local ? Math.max(top, Math.floor((y - range) / size)) : top;
+                const y1 = local ? Math.min(bottom, Math.floor((y + range) / size)) : bottom;
                 closestSq = limited ? reach * reach : radius * radius;
                 nearest = null;
                 for (let gy = y0; gy <= y1; gy++) {

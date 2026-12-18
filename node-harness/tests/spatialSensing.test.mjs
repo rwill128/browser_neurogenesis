@@ -9,6 +9,39 @@ import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 const stateOf = p => [p.seesTarget, p.nearestTargetMagnitude, p.nearestTargetDirection,
   p.eyeTransmission, p.eyeDyeIndex];
 
+test('repeated grid refills discard departed points and keep live food after the point prefix', () => {
+  const point = x => ({ pos: { x, y: 5 } });
+  const a = point(1), b = point(2), food = { ...point(3), life: 1 }, other = { ...point(4), life: 1 };
+  const body = { massPoints: [a, b] };
+  const grid = [[], [], []];
+  const refill = (contents, counts) => {
+    rebuildSpatialGrid({ spatialGrid: grid, softBodyPopulation: [body], particles: [food, other] },
+      { GRID_CELL_SIZE: 10, GRID_COLS: 3 });
+    assert.deepEqual(Array.from(grid.pointCounts), counts);
+    for (let i = 0; i < grid.length; i++) {
+      assert.equal(grid[i].length, contents[i].length);
+      for (let j = 0; j < grid[i].length; j++) {
+        const entry = grid[i][j];
+        assert.equal(j < counts[i] ? entry.pointRef : entry.particleRef, contents[i][j]);
+      }
+    }
+  };
+  refill([[a, b, food, other], [], []], [2, 0, 0]);
+  a.pos.x = 18;
+  other.pos.x = 28;
+  refill([[b, food], [a], [other]], [1, 1, 0]);
+  body.isUnstable = true;
+  food.life = 0;
+  refill([[], [], [other]], [0, 0, 0]);
+  other.life = 0;
+  refill([[], [], []], [0, 0, 0]);
+  body.isUnstable = false;
+  b.pos.x = 17;
+  food.life = 1;
+  food.pos.x = 12;
+  refill([[], [a, b, food], []], [0, 2, 0]);
+});
+
 test('the indexed eye search matches an ordered full scan throughout live motion and feeding', async t => {
   const w = await createBasin({ scale: 1, seed: 1321, gpu: false });
   const scan = SoftBody.prototype._updateEyeNodes;

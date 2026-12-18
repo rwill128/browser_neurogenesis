@@ -104,6 +104,22 @@ test('deformed and shed endpoints remain visible in the original bucket, new gro
   );
 });
 
+test('a short sighting includes a closer endpoint that moved from outside its hinted columns', async (t) => {
+  await scene(
+    t,
+    [[66, 60], [73, 60]],
+    (target, [, near]) => { near.pos.x = 63; },
+    (observer, points, eye) => {
+      // The first target is close enough to prevent a retry. The winner
+      // crossed x=72 after indexing and must be considered in the first pass.
+      eye.nearestTargetMagnitude = 5 / config.EYE_DETECTION_RADIUS;
+      assert.ok(observer.spatialGrid.contactExtent >= 10);
+      compareEyes(observer, observer._updateEyeNodes, null);
+      assert.equal(eye.nearestTargetMagnitude, 3 / config.EYE_DETECTION_RADIUS);
+    },
+  );
+});
+
 test('a blocked nearest body reopens the full radius and preserves first-in-order distance ties', async (t) => {
   await scene(
     t,

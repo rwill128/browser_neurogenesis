@@ -909,3 +909,20 @@ Checkpoint 182 indexes receptive cells during the same traversal as the spatial 
 At tick 18,000 in the 8× rules 52 CPU world, both searches checked 1,075,764 moving grains over 73 ticks. They returned the same body and point at all 606 matches and agreed on every absence. The final checkpoint matched the one in the CPU water test. A separate corner case placed two identical receptive bodies just across both grid boundaries from three grains. The first two formed seeds in population order. The third continued drifting.
 
 After warm-up, 64 adjacent pairs on that archive averaged 53.46 → 45.96 ms for the grid and dispersal together, including the extra work in the grid. The combined pass improved in 60 pairs. Whole ticks averaged 244.77 → 234.67 ms. In the younger 4× rules 58 world at tick 3,600, the same two phases averaged 5.14 → 5.03 ms over 96 pairs and whole ticks were essentially unchanged. In four separate processes on the mature world, mean tick time varied enough to reverse the sign between pairs (0.8% slower pooled). The clearest saving is in a crowded world's search itself.
+
+### Why 4× speed can look like 1×
+
+World size changes the area to simulate. Speed changes the time allowed for a tick. A 4× world at 1× speed has 16.67 ms per tick. Pressing 4× gives that same world 4.17 ms. When a tick takes 23 ms the worker is already advancing as quickly as it can at either setting. The speed display shows both delivered and requested ticks per second. Camera motion, recording samples and simulation steps have independent clocks.
+
+Checkpoint 219 limits routine fast-forward display packets to 30 per wall second. Each step still runs, including any learning, reproduction, feeding, diffusion and contacts outside the view. A steady-camera Chrome measurement with WebGPU, size 4× and seed 1321 covered ticks 41–250. Archipelago at 4× speed went from 191 to 217 ticks/s. Tidal Basin stayed close to 41–42 ticks/s. Archipelago began with 176 individuals and Tidal Basin with 704. These rates depend on the machine and the evolving population.
+
+Checkpoint 220 uses the bounds already maintained by contact physics. If the previous eye reading suggests a short search, extend that search by the maximum displacement bound of all previously moved cells, keeping the original row and insertion order. A miss or failed optical test still retries the whole radius. The reef mask can certify an empty rectangle before the line-of-sight query. Inspect all candidate rocks as usual whenever that proof fails. Grid refills now reuse two arrays of counts to truncate shrinking buckets. The viewer remembers which outputs are paired motor commands but reads each current sample and learned connection again.
+
+In a paired CPU assay 195,488 eye readings matched across variants. The combined window and mask reduced median eye-search time by about 17%. The full browser effect was much smaller. In Chrome with WebGPU and no display publication, four Tidal Basin trials at size 4× and seed 1321 averaged 22.74, 22.02, 22.31 and 22.21 ms per tick, old–new–new–old, over ticks 41–350. The mean difference was 1.4%, within the variation between runs. The 152,891,752 uncompressed checkpoint bytes matched across all four trials at tick 350. These measurements leave a substantial gap to real time.
+
+Measure the live viewer separately. Run from the repository root with Playwright and Chrome available. Supply two checkouts again in the reverse order to check for drift in machine load.
+
+```sh
+node scripts/bench-viewer.mjs --scale 4 --speed 1 --steady --ticks 180 .
+node scripts/bench-viewer.mjs --scale 4 --speed 4 --steady --ticks 180 .
+```

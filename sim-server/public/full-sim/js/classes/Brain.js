@@ -1,3 +1,4 @@
+import { recurrentInputKernel, accumulateInputs } from './recurrentInput.mjs';
 import { REMAPPED } from './remodelMemory.mjs';
 import {NodeType, RLRewardStrategy} from "./constants.js";
 import config from '../config.js';
@@ -758,8 +759,10 @@ export class Brain {
         const I = nd.inputVectorSize, O = nd.outputVectorSize;
         const history = H * (I + H + O + 3) + O;
         const length = history + n * H;
-        if (gradScratch.length < length) gradScratch = new Float64Array(length * 2);
-        const g = gradScratch;
+        const kernel = recurrentInputKernel();
+        const packed = kernel && H > 0 && I > 0 && length + n * I <= kernel.scratch.length;
+        if (!packed && gradScratch.length < length) gradScratch = new Float64Array(length * 2);
+        const g = packed ? kernel.scratch : gradScratch;
         g.fill(0, 0, history);
         const bo = H, ih = bo + O, hh = ih + H * I, ho = hh + H * H;
         let dh = ho + O * H, earlier = dh + H;
@@ -810,31 +813,10 @@ export class Brain {
 
         if (latest < 0) return;
         // The wide input gradient is independent of the hidden-state recursion.
-        // Accumulate five observations per write, in the original newest-first
-        // order. Short windows and idle tails use the same scalar remainder.
-        for (let h = 0; h < H; h++) {
-            const offset = ih + h * I;
-            let t = latest;
-            for (; t >= 4; t -= 5) {
-                const s0 = batch[t].state, s1 = batch[t - 1].state, s2 = batch[t - 2].state;
-                const s3 = batch[t - 3].state, s4 = batch[t - 4].state;
-                const p = history + t * H + h;
-                const d0 = g[p], d1 = g[p - H], d2 = g[p - 2 * H];
-                const d3 = g[p - 3 * H], d4 = g[p - 4 * H];
-                for (let i = 0; i < I; i++) {
-                    let sum = g[offset + i];
-                    sum += d0 * s0[i];
-                    sum += d1 * s1[i];
-                    sum += d2 * s2[i];
-                    sum += d3 * s3[i];
-                    sum += d4 * s4[i];
-                    g[offset + i] = sum;
-                }
-            }
-            for (; t >= 0; t--) {
-                const state = batch[t].state, dz = g[history + t * H + h];
-                for (let i = 0; i < I; i++) g[offset + i] += dz * state[i];
-            }
+        // Use the shared SIMD arena when the entire history fits. The
+        // scalar path handles older engines and unusually large windows.
+        if (!packed || !accumulateInputs(kernel, batch, latest, length, history, ih, I, H)) {
+            scalarInputs(g, batch, latest, history, ih, I, H);
         }
 
         // Clip the whole averaged gradient, preserving its direction. Project
@@ -994,3 +976,30 @@ export class Brain {
         nd.framesSinceLastTrain = 0;
     }
 } 
+
+function scalarInputs(g, batch, latest, history, ih, I, H) {
+    for (let h = 0; h < H; h++) {
+        const offset = ih + h * I;
+        let t = latest;
+        for (; t >= 4; t -= 5) {
+            const s0 = batch[t].state, s1 = batch[t - 1].state, s2 = batch[t - 2].state;
+            const s3 = batch[t - 3].state, s4 = batch[t - 4].state;
+            const p = history + t * H + h;
+            const d0 = g[p], d1 = g[p - H], d2 = g[p - 2 * H];
+            const d3 = g[p - 3 * H], d4 = g[p - 4 * H];
+            for (let i = 0; i < I; i++) {
+                let sum = g[offset + i];
+                sum += d0 * s0[i];
+                sum += d1 * s1[i];
+                sum += d2 * s2[i];
+                sum += d3 * s3[i];
+                sum += d4 * s4[i];
+                g[offset + i] = sum;
+            }
+        }
+        for (; t >= 0; t--) {
+            const state = batch[t].state, dz = g[history + t * H + h];
+            for (let i = 0; i < I; i++) g[offset + i] += dz * state[i];
+        }
+    }
+}

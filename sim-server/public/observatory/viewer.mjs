@@ -1,3 +1,4 @@
+import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
 import { responsePlot } from './responseView.mjs';
 import { pairTracker } from './pairTracker.mjs';
@@ -34,6 +35,7 @@ export function mountViewer(source) {
     if (narrow.matches) togglePanel(false);
     dirty = true;
   });
+  const places = regionalPanel(() => world, () => camera.view);
   const params = new URLSearchParams(location.search);
   const token = watchToken(location);
   const scale = worldScales.includes(Number(params.get('size'))) ? Number(params.get('size')) : DEFAULT_SCALE;
@@ -722,12 +724,13 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button)')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button)')
       ) {
         pendingPanel = false;
         if (page === 'overview') {
           overview(world, camera.view);
           ranges.refresh(world);
+          places.refresh();
           if (layer === CENSUS_LAYER) refreshCensus(world, camera.view);
         }
         if (page === 'details') {
@@ -964,6 +967,7 @@ export function mountViewer(source) {
       frame.drawn = undefined;
       pair.stop();
       ranges.reset();
+      places.reset();
       delete $('specimen').dataset.body;
     }
     if (token && !reset) {

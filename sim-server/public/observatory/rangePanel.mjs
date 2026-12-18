@@ -1,3 +1,4 @@
+import { geography } from './surveyMap.mjs';
 import { rangeMixView } from './rangeMixView.mjs';
 import { regionContours } from './censusMap.mjs';
 import { rangeCamera, nearestDot } from './rangeCamera.mjs';
@@ -72,32 +73,6 @@ export function rangeComparison(world, key, pinTick = null) {
   const unknown = world.hasFormIds === false && world.population.length > 0;
   const observation = !unknown && (pinTick !== null || listed) ? compareRanges(a, b, true) : null;
   return { members, listed, unknown, observation };
-}
-
-// One small fixed background per open world. Use the actual region labels
-// and depth, including in restored archives with irregular coastlines.
-function geography(world) {
-  const canvas = document.createElement('canvas');
-  const w = (canvas.width = 810);
-  const h = (canvas.height = Math.round((w * world.height) / world.width));
-  const ctx = canvas.getContext('2d');
-  const pixels = ctx.createImageData(w, h);
-  const field = world.textures.chemistry,
-    n = world.fluid.size;
-  for (let j = 0; j < h; j++) {
-    const start = Math.floor(((j + 0.5) * n) / h) * n;
-    for (let i = 0; i < w; i++) {
-      const cell = start + Math.floor(((i + 0.5) * n) / w);
-      const level = 1 - field[cell * 4 + 3] / 255;
-      const offset = (j * w + i) * 4;
-      pixels.data[offset] = 8 + level * 13;
-      pixels.data[offset + 1] = 24 + level * 30;
-      pixels.data[offset + 2] = 39 + level * 29;
-      pixels.data[offset + 3] = 255;
-    }
-  }
-  ctx.putImageData(pixels, 0, 0);
-  return canvas;
 }
 
 export function rangePanel(follow, track) {

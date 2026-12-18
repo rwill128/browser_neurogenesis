@@ -1,0 +1,36 @@
+// One small fixed background per open world. Use the actual region labels
+// and depth, including in restored archives with irregular coastlines.
+export function geography(world, areas) {
+  const canvas = document.createElement('canvas');
+  const w = (canvas.width = 810);
+  const h = (canvas.height = Math.round((w * world.height) / world.width));
+  const ctx = canvas.getContext('2d');
+  const pixels = ctx.createImageData(w, h);
+  const field = world.textures.chemistry,
+    n = world.fluid.size;
+  for (let j = 0; j < h; j++) {
+    const start = Math.floor(((j + 0.5) * n) / h) * n;
+    let first = 0;
+    for (let i = 0; i < w; i++) {
+      const cell = start + Math.floor(((i + 0.5) * n) / w);
+      // Retain runs of the actual survey labels at map resolution.
+      // Recoloring a pair then takes just two cached fills.
+      if (areas) {
+        const id = world.regions.labels[cell];
+        const end = i + 1 === w || id !== world.regions.labels[start + Math.floor(((i + 1.5) * n) / w)];
+        if (end) {
+          areas[id].rect(first, j, i + 1 - first, 1);
+          first = i + 1;
+        }
+      }
+      const level = 1 - field[cell * 4 + 3] / 255;
+      const offset = (j * w + i) * 4;
+      pixels.data[offset] = 8 + level * 13;
+      pixels.data[offset + 1] = 24 + level * 30;
+      pixels.data[offset + 2] = 39 + level * 29;
+      pixels.data[offset + 3] = 255;
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  return canvas;
+}

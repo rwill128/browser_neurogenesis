@@ -252,6 +252,32 @@ The original run postponed reproduction on 2,790 ticks by tick 12,000. In the fi
 
 Rules 26 retire both density limits for new worlds. The engine keeps the full local tests and the array length bound. It streams ancestry records in batches at every scale. During a second 4× comparison of rules 25 and 26 from seed 1321, all physical and neural frames were byte-identical at ticks 1,200, 2,400 and 3,600. The ancestry tables matched after reassembling batches, and the only header differences were the rule, retired admission counters and archive layout. The same CPU fixture run for 330 ticks before and after this code change produced identical checkpoint hashes under each of rules 22–25.
 
+## Compare two regions
+
+In **Ecosystem**, open **Compare regions**. The first selection starts near the camera and the second at a distant survey site. Choose other regions by name or tap the small map. Each dot represents one resident. **Visit** moves the camera. The comparison stays put while you inspect individuals or pan away.
+
+Choose **Mark this tick** to remember the counts in every region. You can change both regions after marking. In a recording, seek to any other observation. The balance always runs from the earlier tick to the later one, even if you scrub backward. Moving across a border and back contributes one entry and one exit. A seed is counted as an organism only on successful birth. The mark belongs to the viewer and clears when switching worlds or recordings.
+
+![Two deep basins at tick 2,400 in a 16× world with 29,591 residents](images/compare-regions.jpg)
+
+### Two ways a population grew
+
+From ticks 1,200 to 6,000 in a single 16× Tidal Basin, both of these populations grew. The sources of that growth were different.
+
+| Observation | Deep basin 43 | Deep basin 48 |
+| --- | ---: | ---: |
+| Living at 1,200 | 214 | 152 |
+| Births − deaths | 1,344 − 1,369 | 783 − 616 |
+| Entries − exits | 758 − 546 | 53 − 94 |
+| Net change | +187 | +126 |
+| Living at 6,000 | 401 | 278 |
+| Incoming seeds | 213 | 13 |
+| Incoming pollen | 7,782 | 705 |
+
+The regions are roughly 3,980 units apart. The counts cover **all** borders. Crossings do not imply a journey between these particular regions or successful reproduction. The run used native WebGPU, seed 7319, rules 32, current 65 and mutation 80. The world grew from 22,311 to 40,364 residents during this interval. The results describe a growing population in a single run.
+
+The intake table describes the residents at the displayed tick. Each organism with positive recorded intake contributes equally. For each, divide the energy obtained from each source by its total gross intake before storage limits. Some of that energy may have been obtained elsewhere. At tick 2,400, the 114 contributors aged 120–599 ticks in region 43 obtained an average of 24.4% from particles, compared with 6.8% for 39 contributors of those ages in region 48. The age window helps compare animals of similar ages. It does not establish that they share a developmental stage.
+
 ## Regional ancestry
 
 In **View layers → Ancestry**, pin a census at a completed tick. You can also start in **Ecosystem → Regions → Compare ancestry**. The numbered boundaries follow the exact survey cells used to assign residents. Choose a row to visit it, or select an individual to see its ancestral regions. A census can start at any point in a run. It stays active when you return to Natural, and travels with a world save. A linked run shares one census among all viewers. Confirming a new one replaces that comparison for everyone on the run. Save first to preserve both.

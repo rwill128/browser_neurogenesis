@@ -1900,3 +1900,29 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .growth-route .next { border-color: var(--mint); background: #143038; }
 .growth-route .bypassed { border-left-style: dashed; }
 .growth-route .bypassed b { color: #ffc79c; }
+
+/* Two places in one world. Keep native pickers available at all zoom levels. */
+#places { margin: 10px 0 14px; font-size: 13px; }
+#places summary { color: var(--mint); cursor: pointer; padding: 5px 0; font-weight: 550; }
+#places summary:focus-visible { outline: 2px solid var(--mint); }
+#places[open] summary { margin-bottom: 6px; }
+#places .placePick { display: grid; grid-template-columns: 16px 1fr auto; gap: 7px; align-items: center; margin: 5px 0; }
+#places :is(button, select) { min-width: 0; padding: 6px 9px; font-size: 12px; border: 1px solid #304358; border-radius: 7px; background: #132131; }
+#places button { color: var(--mint); }
+#places button:hover { background: #203548; }
+#places select { text-overflow: ellipsis; }
+#placeMap { display: block; border-radius: 7px; margin: 10px 0 6px; width: 100%; height: auto; cursor: crosshair; }
+#places :is(p,small) { display: block; font-size: 11.5px; line-height: 1.45; color: #a0b4ca; margin: 4px 0 8px; }
+#places .placeTime { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin: 12px 0 6px; }
+#places h3 { font-size: 13px; margin: 0; font-weight: 600; }
+#places table { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 12px; margin: 5px 0 8px; font-variant-numeric: tabular-nums; }
+#places :is(th, td) { font-weight: 500; text-align: right; padding: 3px 0 3px 4px; overflow-wrap: anywhere; }
+#places th:first-child { color: #c5d0df; text-align: left; padding-left: 0; width: 41%; }
+#places thead { border-bottom: 1px solid var(--edge); }
+#places thead th { font-weight: 600; }
+#places :is([for="placeA"],tr > :nth-child(2)) { color: #ffbd63; }
+#places :is([for="placeB"],tr > :nth-child(3)) { color: #54e6d5; }
+#placeDiet .dot { display: inline-block; margin-right: 6px; }
+#placeDiet tr:nth-child(2) { --tone: #bde978; }
+#placeDiet tr:nth-child(3) { --tone: #ffd376; }
+#placeDiet tr:nth-child(4) { --tone: #ff8d78; }

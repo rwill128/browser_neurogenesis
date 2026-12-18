@@ -333,6 +333,35 @@
             </section>
             <section class="block">
               <div class="sectionhead"><h2>Regions</h2><small id="regionCount"></small></div>
+              <details id="places">
+                <summary>Compare regions</summary>
+                <div class="placePick">
+                  <label for="placeA">A</label>
+                  <select id="placeA" aria-label="Region A"></select>
+                  <button type="button" id="visitPlaceA">Visit</button>
+                </div>
+                <div class="placePick">
+                  <label for="placeB">B</label>
+                  <select id="placeB" aria-label="Region B"></select>
+                  <button type="button" id="visitPlaceB">Visit</button>
+                </div>
+                <canvas id="placeMap" width="810" height="594" aria-label="Selected regions and living organisms"></canvas>
+                <small id="placeHint"></small>
+                <div class="placeTime">
+                  <span id="placeTick"></span>
+                  <button type="button" id="markPlace">Mark this tick</button>
+                </div>
+                <div id="placeCounts"></div>
+                <div class="placeTime">
+                  <h3>Lifetime intake</h3>
+                  <select id="placeAge" aria-label="Age for lifetime intake">
+                    <option value="all">All ages</option>
+                    <option value="young">120–599 ticks</option>
+                  </select>
+                </div>
+                <div id="placeDiet"></div>
+                <p>Each resident with recorded intake counts equally. Food may have come from other regions.</p>
+              </details>
               <div id="regional"></div>
               <button type="button" class="secondary" id="regionalMap" hidden>Compare ancestry</button>
             </section>
@@ -560,6 +589,21 @@
         Diet colors each organism by its largest lifetime source of energy. A grazer that starts hunting
         stays gold until prey supplies more energy than food particles. Select it for the full breakdown.
         Changing the map leaves the world untouched.
+      </p>
+      <h3>Comparing regions</h3>
+      <p>
+        Open Compare regions in Ecosystem. Select two regions by name or tap the small map. Each dot
+        is one living organism. Visit moves the camera without changing your comparison.
+        Mark a tick, then run the world or seek in a recording. Births, deaths and crossings cover the
+        interval between the two ticks, always earlier to later. A round trip adds one arrival and
+        one departure. Pollen and seeds travel separately and do not count as living arrivals.
+        The mark stays in this viewer until you clear it or switch worlds.
+      </p>
+      <p>
+        Lifetime intake describes the current residents at the displayed tick. Each contributes its
+        own proportions of energy from light, particles and prey, including excess intake.
+        Choose the same age band in both regions to reduce differences due to age. The count
+        shows how many residents in that band have recorded intake. A dash means no observations.
       </p>
       <h3>Tracing ancestry across regions</h3>
       <p>

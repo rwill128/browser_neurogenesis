@@ -709,3 +709,28 @@ In a 4× CPU Tidal Basin with seed 7319 at tick 2,400, the effort command for th
 | #2300 | 5 | 0.21655 | 0.23249 | 33 |
 
 The first change appears between #1643 and #1950. The new starting value persists in #2300. The individual live weights differ. A swimmer can hold a command for several ticks. #1643 and #1950 sampled fresh efforts at tick 2,400, while #2300 next sampled at tick 2,402. Comparing their efforts alone would confound input, memory, exploration and life history. The example shows transmission without establishing an advantage.
+
+## When another generation reaches the landing site first
+
+[Open the interactive clearance comparison](seed-clearance.html) in a browser. It runs offline. The diagrams use the original cell centers, radii and springs at the instant of the placement test. Moving the two proposed embryos by the same offset repeats the living-tissue test locally. The saved outcomes remain fixed. No extra organisms are spawned in either world.
+
+Follow all seeds conceived by tick 1,200 in the two 4× CPU runs above. The last seed in the earlier cohort resolved at tick 2,509 and the last in the new cohort at 2,597. Each run matched its complete archived state at ticks 1,200 and 2,400.
+
+| Seed outcome | Rules 53 | Rules 54 |
+| --- | ---: | ---: |
+| Conceived | 346 | 322 |
+| Sprouted on first attempt | 101 | 68 |
+| Sprouted on a later attempt | 88 | 73 |
+| Expired | 157 | 181 |
+| Eventually sprouted | 54.6% | 43.8% |
+
+Living tissue blocked the first attempt for 223 and 238 seeds respectively. On the final failed check before eventual germination, living tissue alone blocked 47 and 46 seeds, and too little nutrient alone blocked 36 and 25. A single comparison cannot estimate the general effect of a clock change on dispersal. Reproduction changes which relatives are present, the nutrients they consume and the currents they create.
+
+### A single placement decision
+
+In each run #476 released pollen at tick 8. It reached #455 at tick 40. An eight-cell seed settled at tick 177. When it was ready at tick 360 both landings had enough light and nutrients. The minimum allowed distance between two cell centers in these runs was the greater of 1.65 times their summed radii and three units beyond their summed radii.
+
+* Under rules 53, #476 had a child #775 at tick 67. Its child #1000 arrived at tick 312. At the first sprouting attempt, #1000 was the only resident blocking the seed. The closest pair had a center distance of 1.596 against a required 6.493. The seed expired after 62 unsuccessful attempts. Later blockers need not have been the same individual.
+* Under rules 54, #476 had a child #771 at tick 63. Its child #1003 arrived at tick 294. The closest pair had a center distance of 13.076 against a required 6.244. The seed sprouted as #1051.
+
+To isolate this one decision, test both embryo shapes at both recorded positions against both populations. Only the choice of resident population changed the clearance result in these eight combinations. This one seed did better in the run where the cohort as a whole had fewer successful germinations.

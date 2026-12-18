@@ -2,7 +2,7 @@ import { Vec2 } from '../full-sim/js/utils.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { Brain } from '../full-sim/js/classes/Brain.js';
 import { packedPolicyEnabled, PolicyRow } from '../full-sim/js/classes/neuralInheritance.mjs';
-import { MassPoint, pointFields } from '../full-sim/js/classes/MassPoint.js';
+import { MassPoint, pointFields, readPointFields } from '../full-sim/js/classes/MassPoint.js';
 import { Spring } from '../full-sim/js/classes/Spring.js';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { Founder } from './founders.mjs';
@@ -432,7 +432,9 @@ function decode(bytes, state, kind) {
     count(fields.length);
     const v = allocateRecord(proto, fields);
     refs.push(v);
-    for (const field of fields) {
+    if (kind === BODY && proto === MassPoint.prototype) {
+      readPointFields(v, fields, () => read(depth + 1));
+    } else for (const field of fields) {
       if (external(proto, field)) {
         const link = byte();
         check(link === WORLD || link === NIL || link === UNDEF);

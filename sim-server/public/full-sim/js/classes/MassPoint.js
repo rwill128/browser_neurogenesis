@@ -2,14 +2,67 @@ import config from '../config.js';
 import {Vec2} from "../utils.js";
 import {EyeTargetType, MovementType, NodeType} from "./constants.js";
 
-// Fresh points reserve the same slots regardless of their role. A sparse
-// record loaded from a checkpoint keeps its original keys and insertion order.
+// Fresh points and compatible restored body points reserve the same slots.
+// Unrecognized archives retain their original keys and insertion order.
 const originAfter = Symbol();
 const optional = new Set([
     'activationIntervalGene', 'actuationCooldownByChannel', 'swimmerActuation',
     'branchDepth', 'policyOrigin', 'tissueEnergy', '__actuationEvaluatedThisTick',
     'eyeTransmission', 'eyeDyeIndex', 'linkCount', 'rigidLinkCount',
 ]);
+
+function reserveSlots(point) {
+    point[originAfter] = null;
+    point.activationIntervalGene = undefined;
+    point.actuationCooldownByChannel = undefined;
+    point.swimmerActuation = undefined;
+    point.branchDepth = undefined;
+    point.policyOrigin = undefined;
+    point.tissueEnergy = undefined;
+    point.__actuationEvaluatedThisTick = undefined;
+    point.eyeTransmission = undefined;
+    point.eyeDyeIndex = undefined;
+    point.linkCount = undefined;
+    point.rigidLinkCount = undefined;
+}
+
+// Only compact the optional tail when it can be represented in exactly
+// the same order on disk. The origin may have been assigned after funding
+// or even after a point has started moving.
+function hasKnownOrder(fields, start) {
+    if (fields[start - 1] !== 'senescenceScale') return false;
+    for (let i = 0; i < start; i++) if (optional.has(fields[i])) return false;
+    let cursor = start;
+    for (const key of optional) {
+        if (fields[cursor] !== key) continue;
+        cursor++;
+        if ((key === 'tissueEnergy' || key === 'rigidLinkCount') && fields[cursor] === 'policyOrigin') cursor++;
+    }
+    return cursor === fields.length;
+}
+
+// The reader has already registered this point, so cycles and aliases
+// can refer to it while its fields are being restored.
+export function readPointFields(point, fields, read) {
+    const start = fields.indexOf('activationIntervalGene');
+    if (start < 1 || !hasKnownOrder(fields, start)) {
+        for (const key of fields) point[key] = read();
+        return;
+    }
+    for (let i = 0; i < start; i++) point[fields[i]] = read();
+
+    // An explicitly encoded undefined must remain an own property. A
+    // reserved slot with the same value means absence, so keep that
+    // unusual record sparse instead. At most one value per optional key.
+    const tail = new Array(fields.length - start);
+    for (let i = 0; i < tail.length; i++) tail[i] = read();
+    if (!tail.includes(undefined)) reserveSlots(point);
+    for (let i = 0; i < tail.length; i++) {
+        const key = fields[start + i];
+        if (key === 'policyOrigin') assignOrigin(point, tail[i]);
+        else point[key] = tail[i];
+    }
+}
 
 export function assignOrigin(point, value) {
     if (point[originAfter] === null && point.policyOrigin === undefined) {
@@ -79,18 +132,7 @@ export class MassPoint {
         const maxNodeAge = Math.max(minNodeAge, Math.floor(Number(config.NODE_MAX_AGE_TICKS_MAX) || minNodeAge));
         this.maxAgeTicks = minNodeAge + Math.floor(Math.random() * Math.max(1, (maxNodeAge - minNodeAge + 1)));
         this.senescenceScale = 1;
-        this[originAfter] = null;
-        this.activationIntervalGene = undefined;
-        this.actuationCooldownByChannel = undefined;
-        this.swimmerActuation = undefined;
-        this.branchDepth = undefined;
-        this.policyOrigin = undefined;
-        this.tissueEnergy = undefined;
-        this.__actuationEvaluatedThisTick = undefined;
-        this.eyeTransmission = undefined;
-        this.eyeDyeIndex = undefined;
-        this.linkCount = undefined;
-        this.rigidLinkCount = undefined;
+        reserveSlots(this);
     }
 
     applyForce(f) {

@@ -134,3 +134,25 @@ Rules 18 model a distant light source 45° above the upper left of the map. Each
 Eyes use both the illumination of their target and the clarity of the path to it. The same incident light reaches receptors, photosynthetic cells, reproductive resource checks and dormant seeds. A moving rock reveals the current underlying light, including any local brush edits. The Light map samples the center of each grid cell. A receptor near a shadow boundary can read a different value within that cell. Depth and the initial survey remain fixed.
 
 Each tick recreates the index from physical rock positions. Only affected texture cells need extra work. On one Apple Silicon run the prototype rebuilt its index for 640 rocks and replayed 36,546 sampled 8× light queries in 0.136 ms median. That figure excludes rendering and the rest of the simulation. The index is derived again when loading a world. Older saves retain their original lighting.
+
+### Fresh and restored cell layout
+
+Checkpoints 65 and 68 reserve frequently used fields on each mesh point so an eye, an older cell and a freshly grown tip can share the same JavaScript object layout. The binary writer omits unfilled slots. The reader first checks that the original sequence of keys can be represented exactly. Unknown keys, unusual orders and explicitly encoded undefined values retain the sparse representation. Code inspecting a fresh point's own keys can now see extra undefined fields.
+
+These Chrome WebGPU pairs on Apple Silicon measure median time per simulated tick, including the browser driver call and waiting for water to settle. They exclude drawing and file I/O. Within each row the full decoded checkpoint after stepping was byte-identical. The two changes address different populations, so their percentages cannot be added.
+
+| World | Ticks measured | Original | With shared layout | Checkpoint bytes |
+| --- | --- | ---: | ---: | ---: |
+| Fresh 4×, rules 18 | 1,521–1,630 | 38.06 ms | 34.25 ms | 135,595,715 |
+| Fresh 8×, rules 18 | 721–795 | 156.83 ms | 144.42 ms | 566,584,566 |
+| Restored 4×, rules 14 | 8,425–8,524 | 59.86 ms | 53.72 ms | 239,939,071 |
+| Restored 8×, rules 14, CPU profiler enabled | 3,629–3,703 | 280.56 ms | 261.90 ms | 1,141,456,927 |
+| Restored 8×, rules 14, profiler off | 3,629–3,703 | 273.17 ms | 267.16 ms | 1,141,456,927 |
+
+The 8× reduction in median time ranged from 2.2% to 9.2%. In the first unprofiled pair, the 95th percentile worsened from 324.48 to 364.21 ms and mean time rose from 280.63 to 284.28 ms under load. In the reversed unprofiled pair median time fell from 272.63 to 247.64 ms, mean from 277.39 to 249.82 ms and 95th percentile from 309.66 to 262.46 ms. Its final checkpoint matched the same 1,141,456,927 bytes. The improvement in sustained throughput varies with load. On 4× the mean fell from 60.47 to 54.91 ms.
+
+### A limit on batching neural activity
+
+An 8× snapshot at tick 3,606 contained 6,293 neural decisions. Of those, 97 bodies had already experienced a change in energy since the tick began. Seven of those were about to train on that change. A batch built from tick-start observations would give them different feedback. The recurrent update also changes the action in the same turn.
+
+An isolated WebGPU trial reproduced just the input-to-hidden multiplication using single precision. With weights and inputs already resident it took 1.2 ms. Repacking, transferring and reading out the real values brought the median to 23.0 ms versus 10.1 ms in the existing CPU loop. All 70,971 results differed from the double-precision reference. That approximation was never applied to live decisions. Investigate more work that can remain on the device between ticks, and keep comparing complete trajectories.

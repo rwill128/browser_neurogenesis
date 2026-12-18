@@ -113,6 +113,18 @@ Use `--camera fit`, `--camera follow --follow ID --span 150`, `--camera fixed --
 
 Other viewers can inspect the simulation. Editing it, advancing a tick, or starting playback during recording invalidates the recording. A conflicting recorder step is rejected without mutating the run. A network failure aborts the movie and cannot rewind any step the runner has already accepted. A busy recording can take much longer than the movie’s playback duration.
 
+### Record a growth site
+
+Use the one-based site number shown in **Development**. Set the watch link privately as above, then follow a living organism by its individual ID. For example, this command starts 150 ticks into a paused save and records 451 consecutive frames. The numbers refer to a rules 37 save at tick 600, seed 1321, 8× native WebGPU.
+
+```sh
+BASIN_WATCH_URL="$BASIN_WATCH_URL" node scripts/record-basin.mjs --watch \
+  --start 150 --fps 25 --seconds 18.04 --camera follow --follow 4593 --growth-site 1 \
+  --width 1344 --height 864 --span 82 --out growth.mp4 --metadata growth.json
+```
+
+The same option works with a browser `--resume` recording. For a cyclic instruction, rings follow the latest paid build. For an older or noncyclic site they show all its traced living cells. A cell can be lost or lack a traceable origin. The label and the JSON entry for each frame give only the cells that can still be identified. A return to the same phase does not prove identical expression. If the subject dies, this camera holds its last position and marks the loss instead of following a relative. The subject and site must exist at the first recorded tick.
+
 ## Lower starting density and later crowding
 
 Checkpoint 45 added the 4× option, kept 8× as the default and reduced starting density from 58 to 44 organisms per 600 × 440 area. The fluid grid, material density, and the maximum count of 144 living organisms per unit area stayed fixed. A moving-camera Chrome run comparing checkpoints 44 and 46 at 8× measured 7.64 and 8.19 ticks/s before, 10.75 and 10.43 after. At 4× the two runs measured 44.88 and 44.82 ticks/s. Those are early measurements over at least 60 steps each. They include the density change as well as the faster contact search. The machine was also running long experiments.

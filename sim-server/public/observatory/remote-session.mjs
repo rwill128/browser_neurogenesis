@@ -67,13 +67,13 @@ async function post(token, message) {
 
 // The recorder owns no simulation state and never sets the runner's clock.
 // An ordinary viewer can still inspect the world between recorded frames.
-export async function openRecording(token) {
+export async function openRecording(token, selected = null) {
   let view, counts, base = null;
   async function receive(expectedTick, expectedBase) {
     const deadline = performance.now() + 10000;
     let response;
     do {
-      response = await post(token, { op: 'frame', selected: null, version: null, base });
+      response = await post(token, { op: 'frame', selected, version: null, base });
       if (response.status !== 204) break;
       // Another viewer can hold the outgoing buffer. Only retry reads.
       if (performance.now() > deadline) throw new Error('Timed out waiting for a runner frame.');

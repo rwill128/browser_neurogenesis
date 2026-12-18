@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startViewer } from '../../scripts/view-host.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { growthSample } from '../../sim-server/public/observatory/growthFilm.mjs';
 import { packView } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { openRecording, watchToken } from '../../sim-server/public/observatory/remote-session.mjs';
 
@@ -94,6 +95,38 @@ test('recording retries a busy frame, advances once per tick and recycles viewer
   assert.equal(w.tick, 4);
 });
 
+test('a selected site stays on one organism as new builds mature and old cells disappear', async (t) => {
+  const { w, token } = await fixture(t);
+  const b = w.population[0];
+  const op = b.growthGenome.growthProgram[0];
+  op.patternPeriod = 2;
+  const player = await openRecording(token, b.id);
+  assert.equal(player.view.selectedId, 0);
+  const before = growthSample(w, b, 1);
+  assert.equal(before.built, 0);
+  assert.equal(before.phase, null);
+  assert.deepEqual(before.cells, []);
+  await player.advanceTo(3);
+  const seen = player.view.living.get(b.id);
+  assert.deepEqual(growthSample(player.view, seen, 1), growthSample(w, b, 1));
+  assert.throws(() => growthSample(player.view, seen, 2), /site is absent/);
+  assert.throws(() => growthSample(player.view, w.population[1], 1), /Missing organism/);
+  const site = player.view.development.sites[0];
+  site.pattern = [[0, 0, 0, 1, 2], [1, 0, 0, 2, 7], [1, 0, 1, 3, 7], [1, 1, 0, 4, 6]];
+  site.built = 2;
+  const sample = growthSample(player.view, seen, 1);
+  assert.equal(sample.phase, 1);
+  assert.equal(sample.pin, site.key + '/2');
+  assert.deepEqual(sample.cells, [
+    { slot: 1, mirror: false, role: 'Jet' },
+    { slot: 1, mirror: true, role: 'Jet' },
+    { slot: 2, mirror: false, role: 'Eye' },
+  ]);
+  site.pattern.length = 1;
+  assert.deepEqual(growthSample(player.view, seen, 1).cells, []);
+  assert.deepEqual(growthSample(player.view, null, 1), { number: 1, alive: false, cells: [] });
+});
+
 test('competing recorders, edits and playback cannot advance a stale snapshot', async (t) => {
   const { w, host, token, post } = await fixture(t);
   const first = await openRecording(token),
@@ -159,6 +192,8 @@ test('the CLI rejects invalid links and incompatible options without printing th
     [url, ['--camera', 'fixed', '--x', '1', '--y', 'Infinity'], /fixed camera/],
     [url, ['--camera', 'fixed', '--x', '1', '--y', '0', '--follow', '0'], /fixed camera/],
     [url, ['--camera', 'reveal', '--y', '2'], /Coordinates require/],
+    [url, ['--growth-site', '1'], /requires --camera follow/],
+    [url, ['--camera', 'follow', '--follow', '0', '--growth-site', '0'], /Invalid --growth-site/],
     ['', [url], /BASIN_WATCH_URL/],
   ]) {
     await assert.rejects(
@@ -172,9 +207,11 @@ test('the CLI rejects invalid links and incompatible options without printing th
   }
 });
 
-for (const fixed of [false, true]) {
+for (const camera of ['reveal', 'fixed', 'growth']) {
+  const fixed = camera === 'fixed';
+  const growth = camera === 'growth';
   test(
-    `Chrome records every tick with a ${fixed ? 'fixed' : 'reveal'} camera and emits no credentials`,
+    `Chrome records every tick with a ${camera} camera and emits no credentials`,
     {
       skip:
         !(process.env.BASIN_TEST_WEBGPU === '1' && process.env.FFMPEG_PATH) &&
@@ -223,6 +260,7 @@ for (const fixed of [false, true]) {
           '240',
           '--start',
           '1',
+          ...(growth ? ['--camera', 'follow', '--follow', '0', '--growth-site', '1'] : []),
           ...(fixed ? ['--camera', 'fixed', '--x', '0', '--y', '251.5', '--span', '120'] : []),
         ],
         {
@@ -243,6 +281,14 @@ for (const fixed of [false, true]) {
         for (const sample of results.samples) {
           assert.equal(sample.subject, null);
           assert.deepEqual(sample.view, { x: 80, y: 251.5, w: 320, h: 240, z: 2 });
+        }
+      } else if (growth) {
+        assert.equal(results.growthSite, 1);
+        for (const sample of results.samples) {
+          assert.equal(sample.subject, 0);
+          assert.equal(sample.growth.alive, true);
+          assert.equal(sample.growth.number, 1);
+          assert.equal(sample.growth.key, sample.growth.pin);
         }
       } else {
         assert.equal(results.site, undefined);

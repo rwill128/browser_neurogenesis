@@ -214,6 +214,9 @@ export async function createBasin({
   const controls = { ...habitats[habitat] };
   Object.assign(config, profile, {
     EVOLUTION_RULES: rules,
+    // The same compliant contact law still permits 5% compression before
+    // pushing back. Restore the historical slope explicitly on old saves.
+    INTRA_BODY_REPULSION_STRENGTH: rules >= 30 ? 450 : 10,
     // The delayed learner uses the same decay inside and across batches.
     DISCOUNT_FACTOR_GAMMA: learningDiscount(rules),
     CONTRACTILE_SPRINGS: rules >= 14,

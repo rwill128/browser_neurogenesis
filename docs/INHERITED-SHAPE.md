@@ -78,3 +78,24 @@ For seed 7319, the birth log recorded both parent IDs at every admission, includ
 Use **Ecosystem → Find an organism → Both parents alive** to visit either parent. The backcross filter requires a parent–offspring pair still alive. In the **Inheritance** panel, a saved seed can also document that relationship after one or both parents die. Each sibling counts once, including half-siblings connected only through the pollen parent. **Back** returns to the previously visited living organism. The short list of recent ancestors follows the seed parent at each cross.
 
 At tick 2,400 in the rules 28 comparison with seed 7319, 41 residents had two living parents. Sixteen were backcrosses. Organism #1473 was a parent of #2191, then supplied pollen to #2191 for #2535. This makes #2191 both a parent and a half-sibling of #2535. A single branching tree would obscure the second path.
+
+## Contact within a folding body
+
+A spring can govern the distance between its endpoints while the tissue on opposite sides of a joint moves straight through itself. In a 4× world with seed 7319 at tick 2,400, 95 organisms had a pair of cells overlapping by more than a quarter of the sum of their radii. In every case the worst pair lacked a spring directly between them.
+
+Rules 30 raise the force coefficient for self-contact from 10 to 450. The existing law starts at 95% of the combined radii and applies half the coefficient times the remaining penetration along the line between the centers. Free cells receive equal and opposite forces. Links can still shorten or bend, and a fixed cell can still transmit a reaction to the environment. Interactions with other organisms, spring stiffness, muscle cost, timestep and integration are unchanged. The treatment is compliant. It neither imposes a rigid collision constraint nor guarantees zero overlap.
+
+### Paired loading trial
+
+Replay the 2,002 living organisms in a rules 28 save at tick 7,200 (4×, seed 7319) with the same resources, water and learning. Vary only the contact coefficient. For each survivor of the starting cohort, take the maximum of `1 − distance / (radius A + radius B)` over all cell pairs after another 180 ticks. Report counts above each threshold. Movement is the mean displacement per surviving cell on the last step. These are four continuations of one checkpoint.
+
+| Coefficient | Survivors | Above 5% | Above 25% | Above 50% | Movement | New births in world |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 1,752 | 237 | 150 | 61 | 0.1683 | 233 |
+| 100 | 1,748 | 216 | 52 | 12 | 0.1689 | 239 |
+| 210 | 1,753 | 230 | 31 | 5 | 0.1693 | 243 |
+| 450 | 1,752 | 198 | 20 | 0 | 0.1698 | 242 |
+
+The strongest tested coefficient best limited deep penetration. None of the four continuations triggered a motion safeguard among the original bodies. The small differences in births do not establish a reproductive advantage.
+
+Starting fresh with the same seed, 14 of 1,434 residents exceeded 25% under rules 30 at tick 2,400, including one above 50%. Under rules 29 the counts were 95 of 1,466 and 38 respectively. Mean living cell count was 7.98 and 7.95. Different outcomes in the two histories can change later random draws. Use the paired trial for the immediate mechanical effect.

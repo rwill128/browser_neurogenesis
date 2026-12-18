@@ -23,6 +23,7 @@ function readFrame(bytes, previous, validate) {
     maps !== counts.cells * (frame.omitLabels ? 8 : 10) ||
     (frame.omitLabels && previous?.buffers[0].byteLength !== counts.cells * 10) ||
     (counts.ancestry !== undefined && counts.ancestry !== counts.bodies) ||
+    (counts.ranges !== undefined && counts.ranges !== counts.bodies) ||
     geometry < geometryBytes(counts)
   ) throw new Error('Incomplete runner buffers.');
   validate?.(frame);

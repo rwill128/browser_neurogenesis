@@ -1,3 +1,5 @@
+import { pairTracker } from './pairTracker.mjs';
+import { rangePanel } from './rangePanel.mjs';
 import { CENSUS_LAYER, censusGrid } from './censusMap.mjs';
 import { censusKey, refreshCensus } from './censusPanel.mjs';
 import { recoveryPanel } from './recoveryPanel.mjs';
@@ -14,6 +16,17 @@ import { overview, details, tune, clock } from './panels.mjs';
 export function mountViewer(source) {
   const $ = (id) => document.getElementById(id);
   const plotHinge = hingePlot($('hingeTrace'));
+  const pair = pairTracker((body) => select(body, true));
+  const ranges = rangePanel((id) => {
+    const body = world?.living.get(id);
+    if (body) select(body, true);
+    else notify('This organism has died.');
+  }, (a, b) => {
+    if (!world.living.has(a) || !world.living.has(b)) return notify('One of the neighbors has died.');
+    pair.start(a, b);
+    if (narrow.matches) togglePanel(false);
+    dirty = true;
+  });
   const params = new URLSearchParams(location.search);
   const token = watchToken(location);
   const scale = worldScales.includes(Number(params.get('size'))) ? Number(params.get('size')) : DEFAULT_SCALE;
@@ -72,6 +85,7 @@ export function mountViewer(source) {
       tool: () => tool,
       select,
       unfollow: () => {
+        pair.stop();
         following = false;
       },
     },
@@ -100,6 +114,7 @@ export function mountViewer(source) {
   // selection clears it. Never hold on to a dead body or its neural state.
   const trail = [];
   function setPage(name) {
+    pair.stop();
     if (name === 'overview' && page === 'details' && following) camera.reset();
     if (name === 'overview') {
       trail.length = 0;
@@ -559,6 +574,7 @@ export function mountViewer(source) {
       if (!token && !paused) pause(true);
       $('extinct').hidden = false;
     }
+    if (pair.active && !pair.update(world, camera)) notify('Tracking ended when one of the neighbors died.');
     const focus = showSelection();
     // Idle frames need no draw call unless the camera, fields or layer changed.
     const key = [
@@ -603,11 +619,12 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button)')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button)')
       ) {
         pendingPanel = false;
         if (page === 'overview') {
           overview(world, camera.view);
+          ranges.refresh(world);
           if (layer === CENSUS_LAYER) refreshCensus(world, camera.view);
         }
         if (page === 'details') {
@@ -737,6 +754,8 @@ export function mountViewer(source) {
     if (reset || paused) dirty = true;
     if (reset) {
       frame.drawn = undefined;
+      pair.stop();
+      ranges.reset();
       delete $('specimen').dataset.body;
     }
     if (token && !reset) {

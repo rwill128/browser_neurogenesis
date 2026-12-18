@@ -53,3 +53,39 @@ Starting with rules 16, the [birth profile](../sim-server/public/observatory/for
 Rigid translation and rotation leave the measurements unchanged. Elongation is the difference between the two principal variances of the cell centers divided by their sum. Group comparisons of controller traits require a majority with the relevant hardware on each side, and average only across those members. A group lacking eyes has no measurable eye preference.
 
 The tissue comparison and four-domain rule remain in force. Several measurements of one mesh still provide only one domain of evidence. The tracker observes inherited anatomy and regulatory capacity. Current effort, working memory, accidental injuries, and changes to weights learned during one life do not start a form. Measurements never feed back into selection. A new trait difference can go extinct or be absorbed into another population before it qualifies as a branch.
+
+## Where two forms live
+
+Choose **Ecosystem → Diverging forms → Compare ranges** once the first comparison qualifies. The menu lists all qualifying pairs with living members on both sides, including pairs outside the short list of specimens. The numbers are form IDs. A form can outlive the organism that started it. At each survey the menu puts the pairs with the largest smaller population first. An open selection keeps its identity when the order changes.
+
+Each dot marks a current body center on a map of the whole basin. The amber and turquoise colors only distinguish the two sides of this comparison. They need not match the palette on the Natural map. Choose a dot to visit that individual. The two form buttons visit the closest neighbors within 100 units when available. **Follow both neighbors** tracks that particular pair in the water, even if others move closer. Choose an ID to inspect it. Pan or stop tracking to let go. Losing an individual ends tracking.
+
+- **Regional overlap** asks how similar their distributions are. For each region, divide the local count of each form by its own worldwide count. Add the smaller of the two shares across regions. Equal distributions give 100% however different their population sizes.
+- **Within 100 units** asks how many living members have at least one neighbor of the other form that close. The amber percentage uses all amber members as its denominator. The turquoise one uses all turquoise members. Distance is measured center to center in the displayed geometry, including across a regional boundary. This does not test line of sight, crossing a rock or mating.
+
+The survey determines which pairs qualify. Counts, positions and distances reflect the displayed tick and can change between surveys. The viewer builds the comparison on demand. The only per-body addition to a frame with qualifying pairs is an eight-byte identifier, after the existing optional data. A headless run with no connected viewer does no new spatial analysis. The observer does not affect fertility, dispersal or competition.
+
+### A persistent contrast in a historical 8× world
+
+![Occupancy of two inherited forms at three surveys, with counts and geographic overlap over time](images/branch-ranges.png)
+
+In one Tidal Basin run under rules 24 with seed 1321, 414 distinct pairs qualified at tick 9,600. Nine of those pairs still had members on both sides at tick 24,000. Seven had further transmissions on both sides in every 600-tick interval. Only #7916 and #22669 also qualified together at all 25 sampled dates. None of the original 528 individuals survived the interval. The archive records at least 237 children of these two forms together during the interval. This comparison does not establish reproductive isolation.
+
+| Tick | #7916 living | #22669 living | Regional overlap | #7916 with a neighbor | #22669 with a neighbor |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 9,600 | 218 | 310 | 91.3% | 53 of 218 | 167 of 310 |
+| 24,000 | 801 | 79 | 10.4% | 11 of 801 | 10 of 79 |
+
+The old ceiling of 11,520 bodies first delayed reproduction between ticks 9,840 and 9,960. This affected the subsequent history. Rules 26 removed that density ceiling. Compare the observations within this run and avoid treating them as rates for new worlds.
+
+### A new branch after a cross
+
+The seed parent #115516 and pollen donor #121917 were recorded on Sunlit shelf 3 at tick 16,800. Their offspring #129223 joined the population at tick 17,061. Its three-cell frame matched the seed parent, which also contributed 434 controller parameters. Both growth-site identities and seeds came from the pollen donor. The child's growth program also carried changes in fidelity and symmetry coupling.
+
+The new form grew from five living members at 18,000 to 870 at 24,000. A recorded line of 35 transmissions reached #186273 in Deep basin 2. Over those same 6,000 ticks the new form recorded 1,696 inherited admissions, fewer than the 1,947 in the pollen donor's form #6077. The donor's form fell from 829 living members to 129. Birth counts alone leave out the different rates of loss.
+
+### Why distance matters when comparing feeding
+
+On Sunlit shelf 8, 213 of 928 residents of #88847 and 73 of 1,015 of #111726 took in food. These totals combine ten nonoverlapping 600-tick intervals from 18,000 to 24,000. Include residents under 600 ticks old at the start and recorded on the shelf at both ends. Count an increase of more than 0.01 in lifetime energy from particles, before reserve clipping.
+
+Match residents from the same starting census and 150-tick age band by nearest centers first, without reuse. Within 200 units, 62 versus 36 of 348 pairs gained food. Within 100 units, 27 versus 29 of 182 pairs did. Nearby residents are a selected subset. A shelf-wide difference alone does not demonstrate an advantage in the same local conditions.

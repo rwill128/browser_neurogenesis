@@ -19,8 +19,8 @@ const BODY = 22,
 
 // Geometry grows with the population. The two RGBA textures and the survey
 // labels have a fixed size for the life of a world.
-export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0 }) {
-  return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) + activities + ancestry;
+export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0, ranges = 0 }) {
+  return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) + activities + ancestry + 8 * ranges;
 }
 
 export function geometryCapacity(bytes) {
@@ -63,6 +63,9 @@ function geometry([, buffer], counts) {
     // offsets and allows a new client to read a pre-activity runner.
     activities: take(Uint8Array, counts.activities ?? 0),
     ancestry: take(Uint8Array, counts.ancestry ?? 0),
+    // Earlier optional planes are byte-aligned. Use a DataView to preserve
+    // the complete JS integer ID without moving any existing offsets.
+    ranges: counts.ranges ? new DataView(buffer, offset, counts.ranges * 8) : null,
   };
 }
 
@@ -106,7 +109,7 @@ function writeFields(world, { field, chemistry, labels }) {
   world.reefs?.light?.shadeTexture(field, lightField, light, world.fluid);
 }
 
-function writeBodies(population, { bodies, points, links, activities, ancestry }, census) {
+function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census) {
   let slot = 0;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes and living hinges. Only inspection sends
@@ -131,6 +134,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry }
     // Low four bits are observations. Zero in the upper nibble means
     // a legacy frame without form colors.
     if (census) ancestry[slot] = census.status(b);
+    if (ranges) ranges.setFloat64(slot * 8, o.descent.form, true);
     if (b.planChange) activities[n + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
     activities[slot++] = activityFlags(b) | ((formColorIndex(b) + 1) << 4);
@@ -254,6 +258,16 @@ export function inspectView(world, id) {
 }
 
 /** Call between completed ticks, then postMessage(packet, transfer). */
+// Pair assignments change at surveys. Positions and form membership are
+// live on each frame. A headless world without a viewer pays neither cost.
+const comparisons = new WeakMap();
+function pairsFor(world) {
+  const report = world.divergence;
+  if (!report?.branches || !world.descent?.rangePairs) return null;
+  if (!comparisons.has(report)) comparisons.set(report, world.descent.rangePairs());
+  return comparisons.get(report);
+}
+
 export function packView(world, selectedId = null, reusableBuffers, { exactGeometry = false } = {}) {
   const { population, fluid, state } = world;
   const counts = {
@@ -267,6 +281,8 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
     cells: fluid.size ** 2,
   };
   if (world.ancestralRegions) counts.ancestry = population.length;
+  const rangePairs = pairsFor(world);
+  if (rangePairs?.length) counts.ranges = population.length;
   for (const b of population) {
     counts.points += b.massPoints.length;
     counts.springs += b.springs.length;
@@ -308,6 +324,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
       events: world.events.slice(),
       ripples: world.ripples.slice(),
       divergence: world.divergence,
+      rangePairs,
     },
     controls: { ...world.controls },
     fluid: {
@@ -355,7 +372,7 @@ class BodyView {
   }
 }
 
-function readBodies(view, packet, { bodies, points, links, activities, ancestry }) {
+function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges }) {
   const { population, living } = view;
   const version = ++view.version;
   let j = 0,
@@ -376,6 +393,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry 
     b.hinged = !!(activities[hinges + (i >>> 3)] & (1 << (i & 7)));
     b.reshaped = !!(activities[packet.counts.bodies + (i >>> 3)] & (1 << (i & 7)));
     b.ancestryStatus = ancestry[i];
+    b.formId = ranges?.getFloat64(i * 8, true);
     b.formColorIndex = marker >> 4 ? (marker >> 4) - 1 : undefined;
     const o = b.observation;
     b.lineageRootId = bodies[j++];
@@ -582,6 +600,7 @@ export function unpackView(packet, previousView) {
   Object.assign(view, packet.meta);
   view.eyeBearings = packet.meta.eyeBearings === true;
   view.ancestryTick = packet.meta.ancestryTick ?? null;
+  view.rangePairs = packet.meta.rangePairs ?? null;
   Object.assign(view.controls, packet.controls);
   Object.assign(view.fluid, packet.fluid);
   view.buffers = packet.buffers;

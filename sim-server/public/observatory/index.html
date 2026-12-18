@@ -61,6 +61,11 @@
         ></canvas>
         <canvas id="censusGrid" width="0" height="0" aria-hidden="true" hidden></canvas>
         <div id="focus" hidden><span></span></div>
+        <div id="pairFocus" hidden>
+          <div class="neighbor"><button type="button"></button><svg aria-hidden="true"><path /></svg></div>
+          <div class="neighbor"><button type="button"></button><svg aria-hidden="true"><path /></svg></div>
+          <button type="button" id="stopPair" aria-label="Stop following both organisms">Stop tracking ×</button>
+        </div>
         <div id="hingeTrace" hidden>
           <div><span>Hinge bend</span><strong></strong></div>
           <svg width="180" height="48" viewBox="0 0 180 48" aria-hidden="true">
@@ -212,6 +217,27 @@
                 <h2>Diverging forms</h2>
                 <small id="diversity"></small>
               </div>
+              <details id="ranges" hidden>
+                <summary>Compare ranges</summary>
+                <div class="rangeSelect">
+                  <select id="rangePair" aria-label="Choose two inherited forms"></select>
+                  <button type="button" id="nextRange" aria-label="Next pair" title="Next pair"><i data-icon="right"></i></button>
+                </div>
+                <p id="rangeMissing" hidden></p>
+                <div id="rangeResult" hidden>
+                  <canvas id="rangeMap" role="img" aria-label="Living members of the two forms"></canvas>
+                  <div id="rangeVisits">
+                    <button type="button" id="visitA"></button>
+                    <button type="button" id="visitB"></button>
+                  </div>
+                  <div class="reading"><span>Regional overlap</span><b id="rangeOverlap"></b></div>
+                  <div class="rangeTrack"><div id="rangeFill"></div></div>
+                  <div class="reading"><span>Within 100 units</span><b id="rangeNeighbors"></b></div>
+                  <p id="rangeNote"></p>
+                  <button id="visitPair" type="button" class="secondary">Follow both neighbors</button>
+                  <small id="rangeTime"></small>
+                </div>
+              </details>
               <div id="branches"></div>
             </section>
             <section class="block">
@@ -418,6 +444,14 @@
         growth and regulation. Both groups in a pair must keep reproducing. The two counts show their
         living members at the survey. Select a named form to compare it with a relative. A form can
         appear in several pairs, and the groups may still interbreed.
+      </p>
+      <p>
+        Open Compare ranges to see the current members of any qualifying pair on the same map.
+        Each dot marks one organism. The numbers identify forms. Regional overlap adds up the smaller
+        share of each form in every region. Equal distributions give 100% even when one form is rare.
+        Within 100 units shows the share of each form with a member of the other that close, measured
+        from center to center across region boundaries. Proximity alone cannot show mating or competition.
+        Choose a dot or a form button to follow a living member.
       </p>
       <p>
         Pollen can connect distant branches and a dormant seed can outlive both parents.

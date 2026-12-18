@@ -259,3 +259,22 @@ test('two reproducing variants after extinction of the original form count as on
   restored.restore(state);
   assert.deepEqual(restored.survey(raw, 20), paired);
 });
+
+test('range pairs follow both records after the survey examples die', () => {
+  const { add, sample, observer, remove } = fork();
+  sample(10);
+  assert.deepEqual(observer.rangePairs(), []);
+  add(organism(5, 4, true), 17);
+  add(organism(6, 1), 22);
+  const evidence = sample(25).evidence[0];
+  assert.deepEqual(observer.rangePairs(), [[0, 2]]);
+  remove(evidence.id);
+  remove(evidence.comparison.id);
+  assert.deepEqual(observer.rangePairs(), [[0, 2]]);
+  const copy = createDescent();
+  copy.restore(observer.snapshot());
+  assert.deepEqual(copy.rangePairs(), [[0, 2]]);
+  remove(0);
+  sample(30);
+  assert.deepEqual(observer.rangePairs(), []);
+});

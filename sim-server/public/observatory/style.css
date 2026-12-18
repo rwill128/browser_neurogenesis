@@ -1520,3 +1520,71 @@ dialog select,
   #hingeTrace { bottom: auto; top: 64px; width: 166px; }
   #hingeTrace small { display: none; }
 }
+
+/* Living distributions for a pair of inherited forms. */
+#ranges { margin-top: 13px; font-size: 13px; }
+#ranges summary {
+  cursor: pointer;
+  color: var(--mint);
+  padding: 9px 10px;
+  border: 1px solid #284050;
+  background: #12232f;
+  border-radius: 8px;
+}
+#ranges summary:focus-visible { outline: 2px solid var(--mint); }
+#ranges[open] summary { margin-bottom: 10px; }
+.rangeSelect, #rangeVisits { display: flex; gap: 7px; }
+#rangePair, #nextRange, #rangeVisits button {
+  padding: 7px;
+  font-size: 12px;
+  background-color: #172535;
+  border: 1px solid #304053;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+#rangePair { min-width: 0; flex: 1; }
+#nextRange { width: 34px; color: var(--mint); }
+#nextRange:disabled { opacity: .38; cursor: default; }
+#nextRange:enabled:hover, #rangeVisits button:hover { background-color: #203548; }
+#rangeMap {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 7px;
+  margin: 9px 0 8px;
+  cursor: crosshair;
+  background: #081625;
+}
+#rangeVisits { margin-bottom: 12px; }
+#rangeVisits button { flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+#rangeVisits b { color: var(--tone); font-size: 13px; }
+#rangeVisits span { font-weight: 400; color: #c0ccdb; }
+#rangeVisits #visitA, #rangeNeighbors span:first-child { --tone: #ffbd63; }
+#rangeVisits #visitB, #rangeNeighbors span:last-child { --tone: #54e6d5; }
+#rangeNeighbors span { color: var(--tone); }
+.rangeTrack { height: 4px; border-radius: 4px; overflow: hidden; background: #273445; margin: 6px 0 9px; }
+#rangeFill { background: #b9c8e4; height: 100%; }
+#ranges p { margin: 8px 0 4px; color: #c0ccdb; line-height: 1.5; font-size: 12px; }
+#rangeTime { font-size: 11px; }
+#visitPair { margin: 4px 0 6px; padding: 7px; color: var(--mint); }
+#pairFocus { pointer-events: none; position: absolute; inset: 0; z-index: 1; }
+#pairFocus .neighbor {
+  --tone: #ffbd63;
+  position: absolute;
+  inset: 0;
+}
+.neighbor svg { width: 100%; height: 100%; display: block; }
+.neighbor path { fill: none; stroke: var(--tone); stroke-width: 1.5; filter: drop-shadow(0 0 1px #021120); }
+#pairFocus .neighbor:nth-child(2) { --tone: #54e6d5; }
+#pairFocus button {
+  pointer-events: auto;
+  position: absolute;
+  background: #051420ee;
+  border: 1px solid #416076;
+  padding: 4px 8px;
+  color: var(--tone, var(--ink));
+  font: 12px var(--mono);
+  transform: translate(-50%, -50%);
+}
+#stopPair { top: 42px; left: 50%; }
+@media (max-width: 740px) { #stopPair { top: 74px; } }

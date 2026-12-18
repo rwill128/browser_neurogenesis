@@ -260,9 +260,7 @@ export function createDescent({ rules = 1 } = {}) {
   // A and B can both be shifted forms. If they are each other's best
   // comparison, keep both histories but display the pair only once.
   // Use the complete records, since the example list is capped at twelve.
-  function survey(report, tick) {
-    if (!report || report.contrasts !== undefined || report.tick !== tick) return report;
-    if (!report.branches) return { ...report, contrasts: 0 };
+  function branchPairs() {
     const pairs = new Map();
     for (const { evidence: e, window } of forms.values()) {
       if (e?.status !== 'branch') continue;
@@ -271,6 +269,24 @@ export function createDescent({ rules = 1 } = {}) {
       const previous = pairs.get(key);
       if (!previous || compareEvidence(e, previous) < 0) pairs.set(key, e);
     }
+    return pairs;
+  }
+
+  // The example animals can die while both forms keep reproducing. Expose
+  // the two form IDs from the comparison window, independent of any example.
+  function rangePairs() {
+    const out = [];
+    for (const e of branchPairs().values()) {
+      const other = forms.get(e.form).window.mode;
+      out.push([Math.min(e.form, other), Math.max(e.form, other)]);
+    }
+    return out;
+  }
+
+  function survey(report, tick) {
+    if (!report || report.contrasts !== undefined || report.tick !== tick) return report;
+    if (!report.branches) return { ...report, contrasts: 0 };
+    const pairs = branchPairs();
     const evidence = [...pairs.values()].sort(compareEvidence).slice(0, 12);
     for (const e of report.evidence) {
       if (evidence.length === 12) break;
@@ -356,5 +372,5 @@ export function createDescent({ rules = 1 } = {}) {
     hybridBirths = meta.hybridBirths;
     pairedBirths = meta.pairedBirths;
   }
-  return { birth, death, sample, survey, inspect, snapshot, restore, archive, restoreArchive };
+  return { birth, death, sample, survey, rangePairs, inspect, snapshot, restore, archive, restoreArchive };
 }

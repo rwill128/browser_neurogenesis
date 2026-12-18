@@ -80,6 +80,18 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
     }
     clamp();
   }
+  // Frame both real bounds. A manual zoom can still move out, and the
+  // tracking limit widens if the two organisms swim apart.
+  function framePair(a, b, start) {
+    const left = a.getBoundingBox(), right = b.getBoundingBox();
+    const x0 = Math.min(left.minX, right.minX), x1 = Math.max(left.maxX, right.maxX);
+    const y0 = Math.min(left.minY, right.minY), y1 = Math.max(left.maxY, right.maxY);
+    const fitPair = 0.58 * Math.min(view.w / Math.max(1, x1 - x0), view.h / Math.max(1, y1 - y0));
+    view.x = (x0 + x1) / 2;
+    view.y = (y0 + y1) / 2;
+    view.z = Math.max(fit, Math.min(start ? base * 4.4 : view.z, fitPair));
+    clamp();
+  }
   function nearest(x, y) {
     let min = Infinity,
       result = null;
@@ -214,5 +226,5 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
     resize();
     reset();
   }
-  return { view, screenPos, reset, focus, visit, setWorld };
+  return { view, screenPos, reset, focus, framePair, visit, setWorld };
 }

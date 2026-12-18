@@ -124,3 +124,41 @@ In 12,000 paired mutations cycling through 44 starting genomes from seed 2015 wi
 In a 4× CPU run with seed 7319 through tick 4,200, 23 proposals drew four. Eight paid for all four cells, 14 built a smaller queue and one failed. At tick 1,065, #972 still had all four cells from its first build. By then its age profile offered only one, two or three.
 
 The one five-cell proposal in this run illustrates the risk. At tick 3,303, #2163 spent 58.34 energy. An eye began growing. At 3,329, the animal lost the jet needed as an anchor for the mouth and a reference for the swimmer. The fang depended on that swimmer and a new neuron needed the jet and mouth. When the eye finished at 3,348, none of the four remaining cells could emerge. The animal had already produced two offspring. The five-cell tip in the automated test uses a deliberately constrained genome to exercise successful maturation and save recovery. It is not an observation from this run.
+
+## Building on previous growth
+
+An animal can add to a structure it started earlier in life. Starting with rules 67, each growth instruction has a separate inherited tendency to begin its next build on material it made during the previous one. The trait can change by mutation, survive duplication or travel in the program inherited through pollen. The child grows its own parts. The parent's physical locations and its count of completed builds stay behind.
+
+Choose **Linked successive builds** in **Find an organism**, then **Track** under **Growth sites**. A cyan line marks a living spring between consecutive builds from this site. Pick a build to isolate its cells. A link can form through ordinary growth too. The percentage beside **Prefer previous build** describes the inherited proposal, independently of what made the connections on screen.
+
+Each new site in the starting population draws a value between zero and one. For each paid-use number, a value derived from the site's seed is compared with that preference. Relatives with the same seed and preference can repeat the same proposal. The ordinary anchor is drawn first. Only the first attempt for the first new cell can switch to the highest surviving primary slot from the preceding build. It skips reflected copies, ambiguous origins, detached tissue and a tip already at its depth limit. Later attempts use the usual placement process. A failed visit gets a fresh retry. Energy, clearance, maturation, tissue selection and the physical joint rules still apply.
+
+### One growth decision in the basin
+
+In a 4× CPU Tidal Basin with seed 7319, animal #1020 inherited a preference of 86.1% from #89. At tick 708 its next value was 13.4%. The first choice changed from a neuron already at its depth limit to a shallower neuron built during the preceding visit. The world paid 36.256 energy for a jet and an eye. The jet matured at tick 766 and the eye at 824. At tick 900 the eye's measured light transmission of 0.785 reached the network. The jet had delivered 75 nonzero impulses after maturation.
+
+In a replay omitting just this one preference, the first proposal failed the depth check. The normal retries bought a swimmer and a neuron for 36.322 energy. The swimmer grew from the original frame. As of tick 900 the new neuron had yet to emerge. On the 28 ticks when both mature motors fired, their mean absolute moment arms were 10.22 and 5.33 world units respectively. This is one example of a developmental choice changing a working structure. Tissue, location and later decisions all differed, so the comparison cannot isolate an effect on steering or establish a survival advantage.
+
+To inspect this example, use the rules 67 build and run the command below. Open the recording containing tick 900, enter 1020 and track Site 1. The original and instrumented replays agreed on all 218,067,614 uncompressed checkpoint bytes at 900.
+
+```sh
+node scripts/run-world.mjs --out artifacts/growth --scale 4 --seed 7319 --ticks 900 --checkpoint-every 300 --keep 0 --review-every 30 --review-keep 0 --no-stdin
+node --test node-harness/tests/anchorAffinity.test.mjs node-harness/tests/buildConnections.test.mjs
+```
+
+### What changed across the population
+
+In 3,496 pairs of proposals on 437 existing poses, allowing the new preference raised first admissions at least two springs from the inherited frame from 348 to 582. The pairs that reached three or more springs went from 20 to 47. The number of paid builds changed from 2,807 to 2,815. These were detached trials using the same poses with a zero preference and with a fixed random preference for each site. They test what is possible at placement.
+
+For living populations, sample the 4× CPU basin every 600 ticks through 3,600. Count an animal each time it has surviving mature growth. Follow the shortest spring path from each grown cell to the surviving original frame. For a free arm, start at a tip and follow unbranched, two-neighbor grown cells back toward the body.
+
+| Observation | Rules 66 | Rules 67 |
+| --- | ---: | ---: |
+| Animals with mature growth across six samples | 2,707 | 2,593 |
+| Spring linking consecutive builds of the same site | 310 | 323 |
+| Growth reaching at least three springs from the frame | 27 | 31 |
+| Free arm of at least three segments | 22 | 24 |
+| Living at tick 3,600 | 2,231 | 2,375 |
+| Highest living generation at tick 3,600 | 10 | 11 |
+
+The observations include repeat sightings. The two worlds diverge after the first different placement. Long free arms remained uncommon, and these small differences in one seed do not establish a population trend. A useful next comparison follows each branch through development, damage and reproduction, including those that never reach maturity.

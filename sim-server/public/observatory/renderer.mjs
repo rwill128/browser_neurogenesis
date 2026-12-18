@@ -2,6 +2,7 @@ import { gains } from './dyeField.mjs';
 import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
 import { ABUNDANCE_LAYER, abundance, leadingSource, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
 import { routeColors, routeTint } from './recordedRoutes.mjs';
+import { jointColor } from './buildConnections.mjs';
 import { armColors } from './braceView.mjs';
 import { siteMarks, phaseColors, siteColors } from './growthSites.mjs';
 import { responseMarks } from './responseView.mjs';
@@ -18,7 +19,7 @@ const responseColor = { sensor: '#ffc26b', received: '#ff9382', muted: '#c7aff4'
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const dietTints = [diet.unknown, diet.light, diet.food, diet.prey];
 const rgb = new Map(
-  [...palette, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
+  [...palette, jointColor, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
     hex,
     [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
   ]),

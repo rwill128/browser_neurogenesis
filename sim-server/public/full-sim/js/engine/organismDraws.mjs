@@ -55,6 +55,7 @@ function sequence(seed, phase) {
     draw.motorReadouts = birthChannel(0x10000000);
     draw.coreInputs = birthChannel(0x18000000);
     draw.growthShape = birthChannel(0x20000000);
+    draw.growthAnchor = birthChannel(0x28000000);
     draw.growthTurns = birthChannel(0x30000000);
   }
   return (bodyId, step) => {
@@ -66,6 +67,7 @@ function sequence(seed, phase) {
       draw.motorReadouts.reset();
       draw.coreInputs.reset();
       draw.growthShape.reset();
+      draw.growthAnchor.reset();
       draw.growthTurns.reset();
     }
     return draw;

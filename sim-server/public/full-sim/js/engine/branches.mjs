@@ -24,6 +24,13 @@ export function seedBranches(population, rng, rules) {
     // later, if a descendant exposes a joint by changing its geometry.
     for (const point of body.blueprintPoints) point.bending = Math.max(0, 2 * rng() - 1);
   }
+  // The founder branch stream is private. Append only, preserving all
+  // earlier anatomy, event draws and the independent placement stream.
+  if (rules >= 67) for (const body of population) {
+    for (const op of body.growthGenome.growthProgram) {
+      if (op.op === 'GROW' && op.site) op.site.anchorAffinity = rng();
+    }
+  }
 }
 
 export function branchGenes(plan) {

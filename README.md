@@ -57,6 +57,8 @@ Under **Learning across generations**, compare how much of a parent’s learning
 
 Select a creature and compare **Inherited** with **Living**. White rings mark cells added during life. A mint arc shows a bud's progress through its growth time. An obstacle can prevent the next bud from emerging. A narrow chain can bend at its joints. A [brace can appear or disappear](docs/INHERITED-SHAPE.md#a-brace-can-appear-or-disappear) between two cells, letting an entire branch flex or stiffen. Each segment carries an ordinary organ, such as a swimmer, eye or light collector. A mutation can copy a segment, change its proportions, change its function or remove a tip. A creature can also add or lose cells during life. Its offspring inherit the plan, including any new mutations.
 
+Choose **Linked successive builds** under **Find an organism**. In **Growth sites**, track the site with a link between builds. Cyan lines mark springs joining consecutive growths. [Watch what happened to a new jet and eye](docs/DEVELOPMENT-TIMING.md#building-on-previous-growth) when one animal grew from an earlier branch.
+
 Coral connections in a selected body are [muscles](docs/CONTRACTILE-SPRINGS.md). They brighten and thicken with activation. Choose a row under **Muscles** to follow the creature and highlight the same connection in the water and the two drawings. Choose it again to clear the highlight. A muscle can spend energy holding tension without shortening. The inspector reports those two costs separately.
 
 **Reshaped at birth** in the organism finder shows [changes in inherited shape](docs/INHERITED-SHAPE.md). A gold link marks a change to resting geometry. A gold ring marks a cell that gained material from a neighbor. The inherited and living drawings use the same scale.

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Movement, feeding and feedback
+
+Keep [feeding on contact](docs/CONTACT-FEEDING.md) independent of neural control. A brainless body can eat. A full body leaves the remaining resource available. A grip on a feeding cell has its own control. Distinguish each approach, physical touch, positive transfer and amount stored. One held contact can supply many consecutive payments. Compare effects on first encounters and on continued access separately. A quiet interval in the energy record alone cannot prove an encounter is new.
+
+[Movement](docs/PROPULSION.md) should allow active travel, passive transport and long coasting after a push. Keep water coupling, mechanical transmission, morphology and motor control independently heritable. Measure net translation and turn of the whole body alongside local flexion. Compare matched impulses against passive drift, preserve the cost of real work and allow rest. A sensory change that alters one command, a successful encounter and a reproductive advantage need separate evidence. Never teach a prescribed role, reward a specific motion or spawn a matching behavior for a new piece of anatomy.
+
 ## Interpreting the ecology
 
 Uneven abundance across regions is expected. A nearly empty channel and a dense reef can both be natural outcomes. Do not equalize regional headcounts, add migrants to balance a map, or favor a diet or brain type to produce a preferred distribution. Measure whether local resources, encounters, movement and heredity explain what happens. Test for artificial coupling when changing the population far away changes a local decision without any organism, substance or signal crossing the distance. Keep local sweeps, repeated adaptations, specialization and long intervals of isolation observable.

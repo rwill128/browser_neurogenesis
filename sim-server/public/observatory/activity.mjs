@@ -2,6 +2,7 @@ import { crossedRegion } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask } from './alleleSource.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
+import { hasJoinedBuilds } from './buildConnections.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
 import { changedCommand, inheritedCommand } from './responses.mjs';
 import { hasBend } from './jointAngle.mjs';
@@ -36,6 +37,7 @@ export const filters = [
   ['all', 'All organisms'],
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
+  ['joinedBuilds', 'Linked successive builds'],
   ['variedTurns', 'Different branch turns'],
   ['unequalBrace', 'Grew unequal brace arms'],
   ['largeBuild', 'Four or more cells from one build'],
@@ -78,6 +80,8 @@ function matched(body, flags, filter, tick, living, regions) {
       return body.inheritedCommand ?? inheritedCommand(body);
     case 'growing':
       return flags & GROWING;
+    case 'joinedBuilds':
+      return body.joinedBuilds ?? hasJoinedBuilds(body);
     case 'variedTurns':
       return body.variedTurns ?? hasVariedTurns(body);
     case 'unequalBrace':

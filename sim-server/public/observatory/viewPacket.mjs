@@ -4,6 +4,7 @@ import { roleMask, TRACTS } from './alleleSource.mjs';
 import { snapshotBites } from './biteHistory.mjs';
 import { nodeNames } from './tissues.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
+import { hasJoinedBuilds } from './buildConnections.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
 import { changedCommand, inheritedCommand } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
@@ -232,11 +233,12 @@ function activityOffsets(n) {
   const largeBuild = multisite + step;
   const crossed = largeBuild + step, combined = crossed + step;
   const unequal = combined + step, turns = unequal + step, dispersed = turns + step, restored = dispersed + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored };
+  const joined = restored + step;
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined };
 }
 
 export function activityBytes(n, rules) {
-  const planes = rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
+  const planes = rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
     : rules >= 34 ? 4 : rules >= 33 ? 3 : rules >= 31 ? 2 : rules >= 28 ? 1 : 0;
   return n + planes * Math.ceil(n / 8);
 }
@@ -247,7 +249,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored } = activityOffsets(n);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined } = activityOffsets(n);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -276,6 +278,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
     if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > responses && changedCommand(b)) activities[responses + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > received && inheritedCommand(b)) activities[received + (slot >>> 3)] |= 1 << (slot & 7);
+    if (activities.length > joined && hasJoinedBuilds(b)) activities[joined + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > restored && b.brain?.brainNode?.neuronData?.dormantTransfers > 0)
       activities[restored + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > dispersed && crossedRegion(o.journey, regions)) activities[dispersed + (slot >>> 3)] |= 1 << (slot & 7);
@@ -519,7 +522,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   const source = recording ? { points, links, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored } = activityOffsets(packet.counts.bodies);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined } = activityOffsets(packet.counts.bodies);
   let j = 0,
     k = 0,
     l = 0;
@@ -537,6 +540,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const bit = 1 << (i & 7);
     b.importedRole = !!(activities[crossed + (i >>> 3)] & bit);
     b.combinedRoles = !!(activities[combined + (i >>> 3)] & bit);
+    b.joinedBuilds = !!(activities[joined + (i >>> 3)] & bit);
     b.restoredCore = !!(activities[restored + (i >>> 3)] & bit);
     b.dispersed = !!(activities[dispersed + (i >>> 3)] & bit);
     b.variedTurns = !!(activities[turns + (i >>> 3)] & bit);
@@ -744,6 +748,7 @@ function readFrame(packet, view, recording) {
   view.ancestryTick = packet.meta.ancestryTick ?? null;
   view.rangePairs = packet.meta.rangePairs ?? null;
   view.bites = packet.bites ?? null;
+  view.hasBuildLinks = view.rules >= 67 && packet.counts.activities >= activityBytes(packet.counts.bodies, 67);
   view.hasDormantData = view.rules >= 58 && packet.counts.activities >= activityBytes(packet.counts.bodies, 58);
   view.hasJourneyData = view.rules >= JOURNEY_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, JOURNEY_RULES);
   view.hasTurnData = view.rules >= 53 && packet.counts.activities >= activityBytes(packet.counts.bodies, 53);

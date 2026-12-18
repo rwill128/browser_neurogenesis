@@ -51,11 +51,30 @@ export function tipTurn(bend, site, use, depth, terms) {
   return result;
 }
 
+// Zero preserves the ordinary support proposal. A new, uncopied GROW
+// can acquire affinity through mutation while a duplicate keeps its value.
+export function siteAffinity(value) {
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+}
+
+export function mutateAffinity(site, chance, amount, draw) {
+  if (!(chance > 0 && amount > 0) || draw() >= chance) return false;
+  const before = siteAffinity(site.anchorAffinity);
+  const after = siteAffinity(before + (2 * draw() - 1) * amount);
+  if (after === before) return false;
+  if (after) site.anchorAffinity = after;
+  else delete site.anchorAffinity;
+  return true;
+}
+
 export function validShape(op, rules) {
   for (const key of components) {
     const value = op?.site?.[key];
     if (value !== undefined && (rules < 53 || op.op !== 'GROW' || value !== angle(value))) return false;
   }
+  const affinity = op?.site?.anchorAffinity;
+  if (affinity !== undefined && (rules < 67 || op.op !== 'GROW' || affinity !== siteAffinity(affinity)))
+    return false;
   const skew = op?.site?.braceSkew;
   return skew === undefined || (rules >= 52 && op.op === 'GROW' && skew === braceSkew(skew));
 }

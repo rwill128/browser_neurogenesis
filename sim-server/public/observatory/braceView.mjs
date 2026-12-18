@@ -130,21 +130,25 @@ export function markBraceArms(row, body, draw) {
     for (let i = 0; i < 2; i++) {
       const support = body.massPoints[r[i + 1]];
       if (!support) continue;
-      const a = cell.pos,
-        b = support.pos,
-        dx = b.x - a.x,
-        dy = b.y - a.y;
-      const length = Math.hypot(dx, dy);
-      const start = 1.25 * cell.radius,
-        end = 1.25 * support.radius;
-      if (!(length > start + end)) continue;
-      draw(
-        a.x + (dx * start) / length,
-        a.y + (dy * start) / length,
-        b.x - (dx * end) / length,
-        b.y - (dy * end) / length,
-        armColors[i],
-      );
+      markSpan(cell, support, armColors[i], draw);
     }
   }
+}
+
+export function markSpan(cell, support, color, draw) {
+  const a = cell.pos,
+    b = support.pos,
+    dx = b.x - a.x,
+    dy = b.y - a.y;
+  const length = Math.hypot(dx, dy);
+  const start = 1.25 * cell.radius,
+    end = 1.25 * support.radius;
+  if (!(length > start + end)) return;
+  draw(
+    a.x + (dx * start) / length,
+    a.y + (dy * start) / length,
+    b.x - (dx * end) / length,
+    b.y - (dy * end) / length,
+    color,
+  );
 }

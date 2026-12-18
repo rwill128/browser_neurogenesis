@@ -30,6 +30,7 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.multiSite = true;
   b.largeBuild = true;
   b.unequalBrace = true;
+  b.joinedBuilds = true;
   b.variedTurns = true;
   b.dispersed = true;
   b.restoredCore = true;

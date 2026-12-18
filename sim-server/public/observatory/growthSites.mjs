@@ -1,4 +1,5 @@
-import { bracePanel, inspectBraces, markBraceArms } from './braceView.mjs';
+import { buildConnections, connectionPanel, jointColor } from './buildConnections.mjs';
+import { bracePanel, inspectBraces, markBraceArms, markSpan } from './braceView.mjs';
 import { command, visibleBuildCommand } from './commandView.mjs';
 import { growthRoutePanel, readGrowthRoute } from './growthRoute.mjs';
 import { nodeNames, tissueColor } from './tissues.mjs';
@@ -97,6 +98,7 @@ export function inspectSites(body) {
       left: active && !terminal ? (state.growRemaining ?? 0) : 0,
       growing: cells.some((k) => body.massPoints[k] === body.maturation?.active?.point),
       built,
+      ...(op.site.anchorAffinity !== undefined ? { affinity: op.site.anchorAffinity } : {}),
       ...(op.site.braceSkew ? inspectBraces(body, op.site, cells) : {}),
       ...(op.patternPeriod ? { period: op.patternPeriod } : {}),
       ...(built || op.patternPeriod ? { pattern: buildCells(body, cells, prefix, built) } : {}),
@@ -139,7 +141,7 @@ export function pinnedSite(world, body, pin) {
 function duration(row) {
   if (row.growing) return 'Maturing';
   if (!row.limit) return 'Repeats';
-  if (row.limit === 1) return 'One try';
+  if (row.limit === 1) return 'One try per visit';
   return row.left ? row.left + ' of ' + row.limit + ' left' : 'Up to ' + row.limit + ' tries';
 }
 
@@ -160,7 +162,7 @@ function learningPanel(selected) {
   </div>`;
 }
 
-function buildPanel(row, selected, body) {
+function buildPanel(row, selected, body, links) {
   const byBuild = new Map();
   for (const [use, slot, mirror, , role] of row.pattern) {
     if (!byBuild.has(use)) byBuild.set(use, []);
@@ -177,7 +179,7 @@ function buildPanel(row, selected, body) {
       const suffix = row.period ? ' · ' + phases[phase] : '';
       return `<button class="site-build" data-site="${row.key}/${use + 1}" aria-pressed="${selected.build === use + 1}"><b style="color:${phaseColors[phase]}">Build ${use + 1}${suffix}</b><span>${labels.join('') || 'No traced cells'}</span></button>`;
     });
-  return `<div class="site-builds"><small>Choose a build to locate its living cells.</small>
+  return `<div class="site-builds">${connectionPanel(row, links)}<small>Choose a build to locate its living cells.</small>
     ${lines.join('') || '<small>No living cells traced to this site.</small>'}
     ${bracePanel(selected, body)}
     ${learningPanel(selected)}
@@ -232,6 +234,7 @@ export function sitePanel(rows, pin, body, route) {
     rows
       .map((row) => {
         const pressed = selected?.key === row.key;
+        const links = buildConnections(row, body);
         const source = row.source && rows.find((r) => r.key === row.source);
         const origin = source ? ' · Copy of site ' + source.number : row.source ? ' · Copy' : '';
         const creator = comparing && row.source && /^growth-site-([0-9]+)-[0-9]+$/.exec(row.key);
@@ -242,10 +245,11 @@ export function sitePanel(rows, pin, body, route) {
         return `<button data-site="${row.key}" aria-pressed="${pressed}" class="site-choice">
         <span><b${comparing ? ' style="color:' + siteHue(row) + '"' : ''}>Site ${row.number}${origin}</b><em>${bypassed ? 'Bypassed' : duration(row)}</em></span>
         ${multi ? '<span class="site-roles">' + roles + '</span>' : ''}
+        ${links.length ? '<span class="brace-count">' + links.length + (links.length === 1 ? ' link between builds' : ' links between builds') + '</span>' : ''}
         ${row.braces?.length ? '<span class="brace-count">' + row.braces.length + (row.braces.length === 1 ? ' unequal brace' : ' unequal braces') + '</span>' : ''}
         ${creator ? '<span class="copy-origin">Copy arose in #' + creator[1] + '</span>' : ''}
         <span><i>${events(row)}${row.period ? ' · ' + row.period + '-build cycle' : ''}</i><strong>${!pressed ? 'Track' : selected.build ? 'All builds' : 'Unpin'}</strong></span>
-      </button>${pressed && row.pattern ? buildPanel(row, selected, body) : ''}`;
+      </button>${pressed && row.pattern ? buildPanel(row, selected, body, links) : ''}`;
       })
       .join('') +
     (comparing ? siteLinks(rows, body) + growthRoutePanel(sequence, rows, siteHue) : '') +
@@ -302,7 +306,10 @@ export function sitePlot(root) {
 export function siteMarks(world, body, pin, draw, arm) {
   const row = pinnedSite(world, body, pin);
   if (!row) return;
-  if (arm) markBraceArms(row, body, arm);
+  if (arm) {
+    markBraceArms(row, body, arm);
+    if (!row.build) for (const { p1, p2 } of buildConnections(row, body)) markSpan(p1, p2, jointColor, arm);
+  }
   for (const index of row.cells) {
     const point = body.massPoints[index];
     if (point) draw(point.pos, point.radius * 1.57 + 0.25, siteColor(row, index));

@@ -1,4 +1,4 @@
-import { braceSkew, copyTurns, mutateShape, mutateTurns } from './growthShape.mjs';
+import { braceSkew, copyTurns, mutateAffinity, mutateShape, mutateTurns, siteAffinity } from './growthShape.mjs';
 import config from '../config.js';
 import { compactOrigin } from './materialIdentity.mjs';
 import { assignOrigin } from '../classes/MassPoint.js';
@@ -13,11 +13,13 @@ export function cleanSite(gene) {
     !Number.isFinite(gene.fidelity)
   )
     return undefined;
+  const affinity = config.EVOLUTION_RULES >= 67 ? siteAffinity(gene.anchorAffinity) : 0;
   const skew = config.EVOLUTION_RULES >= 52 ? braceSkew(gene.braceSkew) : 0;
   return {
     id: typeof gene.id === 'string' && valid.test(gene.id) ? gene.id : null,
     seed: gene.seed,
     fidelity: clamp(gene.fidelity),
+    ...(affinity ? { anchorAffinity: affinity } : {}),
     ...(skew ? { braceSkew: skew } : {}),
     ...(config.EVOLUTION_RULES >= 53 ? copyTurns(gene) : {}),
     ...(config.EVOLUTION_RULES >= 46 &&
@@ -71,6 +73,8 @@ export function mutateSites(program, chance, amount, rng = Math.random) {
         op.site.seed = Math.floor(rng() * 4294967296);
         mutated = true;
       }
+      if (config.EVOLUTION_RULES >= 67 && mutateAffinity(op.site, chance, amount, rng.growthAnchor ?? rng))
+        mutated = true;
       if (config.EVOLUTION_RULES >= 53 && mutateTurns(op.site, chance, amount, rng.growthTurns ?? rng))
         mutated = true;
       if (config.EVOLUTION_RULES >= 52 && mutateShape(op.site, chance, amount, rng.growthShape ?? rng))
@@ -93,6 +97,27 @@ function material(p) {
   if (typeof id !== 'string' || !(id.startsWith('locus/') || id.startsWith('dev/'))) return null;
   return id + '.' + p.nodeType;
 }
+// A site can recognize its own last paid material, even after compaction
+// or removal of other points. Ignore reflections, other sites and older
+// uses. An ambiguous last slot has no identifiable successor.
+function previousAnchor(points, id, use) {
+  const prefix = 'dev/' + id + '/' + (use - 1) + '/';
+  let highest = -1,
+    anchor;
+  for (const p of points) {
+    if (p.detached || typeof p.policyOrigin !== 'string' || !p.policyOrigin.startsWith(prefix)) continue;
+    const slot = /^(0|[1-9]\d*)\/0\/(?:tip|brace)\//.exec(p.policyOrigin.slice(prefix.length));
+    if (!slot || !Number.isSafeInteger(+slot[1])) continue;
+    const n = +slot[1];
+    if (n === highest) anchor = undefined;
+    if (n > highest) {
+      highest = n;
+      anchor = p;
+    }
+  }
+  return anchor;
+}
+
 // Each retry has its own field. An obstructed site can try another site and
 // always retains ordinary environmental vetoes. The final anchor attempts stay fresh.
 export function expression(body, site, period = 0) {
@@ -110,7 +135,8 @@ export function expression(body, site, period = 0) {
   // Failure must never freeze an unaffordable size or an obstructed
   // topology. A failed patterned event gets a fresh event-wide retry.
   const retries = (body.growthProgramState.siteRetries ??= new Set());
-  const heritable = !retries.delete(site.id) && site.fidelity > 0 && Math.random() < site.fidelity;
+  const retry = retries.delete(site.id);
+  const heritable = !retry && site.fidelity > 0 && Math.random() < site.fidelity;
   if (heritable) retries.add(site.id);
   // Reuse a sequence of slot quantiles, never a previous organ or action.
   // The growth profile and age still decide what each quantile expresses.
@@ -176,6 +202,16 @@ export function expression(body, site, period = 0) {
     roll,
     choose,
     mark,
+    // An independent quantile per site and paid use. Always draw the
+    // ordinary anchor first. A failed visit still gets a fresh retry.
+    revisit(ordinary, depthLimit) {
+      if (!use || retry || !(site.anchorAffinity > 0)) return ordinary;
+      if ((mix(basis ^ 0x414e4348) + 0.5) / 4294967296 >= site.anchorAffinity) return ordinary;
+      const prior = previousAnchor(body.massPoints, site.id, use);
+      if (!prior || prior === ordinary || (prior.branchDepth ?? 0) >= depthLimit) return ordinary;
+      retries.add(site.id);
+      return prior;
+    },
     at(slot, attempt, n) {
       patterned = heritable && attempt < Math.ceil(n / 2);
       proposal = mix(basis ^ mix(slot + 11) ^ mix(attempt + 1001));

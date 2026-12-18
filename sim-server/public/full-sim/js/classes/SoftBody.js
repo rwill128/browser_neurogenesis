@@ -2957,7 +2957,9 @@ export class SoftBody {
                 const anchorType = this._sampleWeightedEntry(growthProfile.anchorNodeTypeWeights, null, development?.roll(2))?.nodeType;
                 const typedAnchors = preGrowthPoints.filter((p) => p.nodeType === anchorType);
                 const anchorPool = typedAnchors.length > 0 ? typedAnchors : preGrowthPoints;
-                const anchor = attempt === 0 && budTip ? budTip : development?.choose(anchorPool) ?? anchorPool[Math.floor(Math.random() * anchorPool.length)];
+                let anchor = attempt === 0 && budTip ? budTip : development?.choose(anchorPool) ?? anchorPool[Math.floor(Math.random() * anchorPool.length)];
+                if (config.EVOLUTION_RULES >= 67 && development && i === 0 && attempt === 0)
+                    anchor = development.revisit(anchor, branching ? branchDepthCap : Infinity);
                 if (!anchor) break;
                 if (branching && (anchor.branchDepth ?? 0) >= branchDepthCap) continue;
 

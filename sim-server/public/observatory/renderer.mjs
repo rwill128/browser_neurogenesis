@@ -206,6 +206,9 @@ export function makeRenderer(canvas) {
       gl.activeTexture(gl.TEXTURE0);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fluid.size, fluid.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     }
+    // Linked static layers use only the fixed depth byte. A fresh world
+    // or GL context still needs its initial upload.
+    if (world.waterOmitted && lastWorld === world) return;
     // Paused camera changes never repack the entire ocean.
     const fieldKey = fieldVersion(world);
     if (lastField !== fieldKey || lastWorld !== world) {

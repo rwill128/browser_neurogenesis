@@ -64,9 +64,12 @@ export async function startViewer({ paused = false } = {}) {
               respond({ ...header, detail });
               continue;
             }
+            // Only linked viewers with a previous complete geography can
+            // request this. Chrome's remote snapshot bridge always sends water.
+            const omitWater = c.omitWater === true && typeof c.base === 'string' && !w.snapshot;
             const { buffers, ...packet } = w.snapshot
               ? await w.snapshot(selected)
-              : packView(w, selected, spare).packet;
+              : packView(w, selected, spare, { omitWater }).packet;
             spare = undefined;
             if (!census) {
               // The optional bytes come last. The HTTP writer sends only
@@ -80,7 +83,7 @@ export async function startViewer({ paused = false } = {}) {
             // Each capability serves one world. Its region labels never change.
             // Older clients and reconnects omit the base and get all three planes.
             const omitLabels = typeof c.base === 'string';
-            respond({ ...header, packet, omitLabels }, 200, buffers);
+            respond({ ...header, packet, omitLabels, omitWater: omitWater || undefined }, 200, buffers);
             continue;
           }
           let file;

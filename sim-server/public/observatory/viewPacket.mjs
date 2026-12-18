@@ -32,11 +32,13 @@ export function geometryCapacity(bytes) {
   return Math.ceil((bytes * 1.2) / 4096) * 4096;
 }
 
-function storage(counts, reusable, exact) {
+function storage(counts, reusable, exact, omitWater) {
   const { cells } = counts;
   const bytes = geometryBytes(counts);
   const old = reusable?.[1];
-  const maps = reusable?.[0]?.byteLength === cells * 10 ? reusable[0] : new ArrayBuffer(cells * 10);
+  // A linked viewer can keep its immutable geography for a map-only
+  // layer. Keep any spare map allocation for its next normal frame.
+  const maps = reusable?.[0]?.byteLength === cells * 10 ? reusable[0] : new ArrayBuffer(omitWater ? 0 : cells * 10);
   const geometry = old?.byteLength >= bytes ? old : new ArrayBuffer(exact ? bytes : geometryCapacity(bytes));
   return [maps, geometry];
 }
@@ -422,7 +424,7 @@ function pairsFor(world) {
   return comparisons.get(report);
 }
 
-export function packView(world, selectedId = null, reusableBuffers, { exactGeometry = false } = {}) {
+export function packView(world, selectedId = null, reusableBuffers, { exactGeometry = false, omitWater = false } = {}) {
   const { population, fluid, state } = world;
   const counts = {
     bodies: population.length,
@@ -444,9 +446,9 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
     counts.points += b.massPoints.length;
     counts.springs += b.springs.length;
   }
-  const buffers = storage(counts, reusableBuffers, exactGeometry);
+  const buffers = storage(counts, reusableBuffers, exactGeometry, omitWater);
   const arrays = geometry(buffers, counts);
-  writeFields(world, planes(buffers, counts.cells));
+  if (!omitWater) writeFields(world, planes(buffers, counts.cells));
   const { mixes, motorStep } = writeBodies(population, arrays, world.ancestralRegions, world.regions);
   writeObjects(world, arrays);
 

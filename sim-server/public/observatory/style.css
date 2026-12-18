@@ -292,6 +292,25 @@ main {
   font-size: 13px;
   border-radius: 9px;
 }
+#viewMode[aria-busy="true"] svg:first-child {
+  display: none;
+}
+#viewMode[aria-busy="true"]::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid #4b6472;
+  border-top-color: #62e3f1;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #viewMode[aria-busy="true"]::before {
+    animation: layer-wait 0.9s linear infinite;
+  }
+}
+@keyframes layer-wait {
+  to { transform: rotate(360deg); }
+}
 #viewMode:hover,
 .float button:hover,
 .secondary:hover {

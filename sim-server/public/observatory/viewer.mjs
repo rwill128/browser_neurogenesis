@@ -105,7 +105,7 @@ export function mountViewer(source) {
       tool: () => tool,
       select,
       survey: (pt, visit) => {
-        if (layer === DYE_LAYER && world) return dye.survey(pt, visit);
+        if (layer === DYE_LAYER && world && !world.waterOmitted) return dye.survey(pt, visit);
         if (layer !== ABUNDANCE_LAYER || !world) return false;
         if (!pt || !abundanceOverview(world, camera.view)) {
           abundance.pointAt(null);
@@ -555,6 +555,18 @@ export function mountViewer(source) {
     const descent = i === ROUTES_LAYER;
     if (descent && !routes.trace) return;
     const heat = i === ABUNDANCE_LAYER;
+    // Abundance, Ancestry and Depth need only the fixed geography.
+    if (token && !session?.layerReady(heat || ancestry || i === 6, () => showLayer(i, fromPanel))) {
+      // Keep rendering and sampling the previous layer until the new maps arrive.
+      showLayers(false);
+      $('viewMode').setAttribute('aria-busy', 'true');
+      $('viewMode').setAttribute('aria-label', 'View layers. Loading ' + modes[i]);
+      $('viewMode').title = 'Loading ' + modes[i] + '…';
+      return;
+    }
+    $('viewMode').removeAttribute('aria-busy');
+    $('viewMode').setAttribute('aria-label', 'View layers');
+    $('viewMode').removeAttribute('title');
     const fit = (descent || ancestry || heat) && (layer !== i || fromPanel);
     layer = i;
     $('hover').hidden = true;
@@ -818,7 +830,7 @@ export function mountViewer(source) {
     if (dirty || frame.drawn !== key) {
       const trace = layer === ROUTES_LAYER ? routes.trace : null;
       renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace, abundance.group, dye.boost);
-      if (layer === DYE_LAYER) dye.update();
+      if (layer === DYE_LAYER && !world.waterOmitted) dye.update();
       if (layer === ABUNDANCE_LAYER) abundance.update(world, camera);
       // The live worker reuses body objects. A recording replaces them on
       // every seek, but the organism ID is stable within that one run.

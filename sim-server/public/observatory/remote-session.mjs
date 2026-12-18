@@ -8,7 +8,7 @@ export function watchToken(location) {
 }
 
 const decode = new TextDecoder('utf-8', { fatal: true });
-function readFrame(bytes, previous, validate) {
+function readFrame(bytes, previous, validate, allowOmission = false) {
   const sizes = new DataView(bytes);
   const json = sizes.getUint32(0, true),
     maps = sizes.getUint32(4, true),
@@ -20,7 +20,8 @@ function readFrame(bytes, previous, validate) {
     throw new Error('Invalid runner frame.');
   const { counts } = frame.packet;
   if (
-    maps !== counts.cells * (frame.omitLabels ? 8 : 10) ||
+    (frame.omitWater && (!allowOmission || frame.omitWater !== true || !frame.omitLabels)) ||
+    maps !== (frame.omitWater ? 0 : counts.cells * (frame.omitLabels ? 8 : 10)) ||
     (frame.omitLabels && previous?.buffers[0].byteLength !== counts.cells * 10) ||
     (counts.ancestry !== undefined && counts.ancestry !== counts.bodies) ||
     (counts.ranges !== undefined && counts.ranges !== counts.bodies) ||
@@ -132,6 +133,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     paused = false,
     revision = 0,
     queued = 0;
+  let staticLayer = false, waitingLayer;
   let commands = Promise.resolve(),
     ready;
 
@@ -148,23 +150,33 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     nextPoll = performance.now() + 500;
     const started = revision;
     try {
-      const response = await post(token, { op: 'frame', selected, version, base, ancestryRevision });
+      const request = { op: 'frame', selected, version, base, ancestryRevision };
+      // Acknowledge the geometry alone only while the active layer uses
+      // immutable geography. Withdraw both acknowledgements when switching
+      // back, including at the same tick while paused.
+      const refresh = !staticLayer && view?.waterOmitted;
+      if (refresh) request.base = request.version = null;
+      else if (staticLayer && base) request.omitWater = true;
+      const response = await post(token, request);
       const detailOnly = response.headers.get('content-type')?.startsWith('application/json');
       const data = response.status === 204 ? null : await (detailOnly ? response.json() : response.arrayBuffer());
       // Do not overwrite shared display buffers until we know this is still
       // the latest selection and no command has overtaken the request.
       if (started !== revision) return;
       if (data) {
-        const frame = detailOnly ? data : readFrame(data, view);
+        const frame = detailOnly ? data : readFrame(data, view, undefined, request.omitWater);
         const reset = !view;
         if (detailOnly) {
-          if (!view || !base || frame.base !== base || typeof frame.version !== 'string' ||
+          if (refresh || !view || !base || frame.base !== base || typeof frame.version !== 'string' ||
             (frame.ancestryRevision ?? null) !== ancestryRevision ||
             typeof frame.paused !== 'boolean' ||
             (frame.detail?.id ?? null) !== (view.living.has(selected) ? selected : null))
             throw new Error('Out-of-date runner inspection.');
           applyViewDetail(view, frame.detail);
-        } else view = unpackView(frame.packet, view);
+        } else {
+          view = unpackView(frame.packet, view);
+          view.waterOmitted = !!frame.omitWater;
+        }
         if (reset) {
           view.brush = (op, x, y, dx, dy) =>
             command(op === 'stir' ? { op, x, y, dx, dy } : { op, x, y }).catch(onError);
@@ -176,6 +188,11 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
         base = frame.base ?? null;
         ancestryRevision = frame.ancestryRevision ?? null;
         paused = frame.paused;
+        if (!view.waterOmitted && waitingLayer) {
+          const activate = waitingLayer;
+          waitingLayer = null;
+          activate();
+        }
         onFrame(view, reset);
         onClock(paused);
       }
@@ -241,6 +258,20 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     display(show) {
       visible = show;
       schedule();
+    },
+    // Keep displaying the previous layer until fresh water arrives. A
+    // second choice supersedes both the callback and any in-flight poll.
+    layerReady(staticOnly, activate) {
+      if (staticOnly !== staticLayer) {
+        staticLayer = staticOnly;
+        revision++;
+      }
+      waitingLayer = null;
+      if (staticOnly || !view?.waterOmitted) return true;
+      waitingLayer = activate;
+      nextPoll = 0;
+      schedule();
+      return false;
     },
     inspect(id) {
       if (selected === id) return;

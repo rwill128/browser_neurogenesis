@@ -37,17 +37,16 @@ const onDemand = {
   },
 };
 
-export function restSeed(m) {
-  const b = m.embryo;
+function captureSeed(b) {
   // The world links are installed at germination. Leave custom bodies alone.
   if (b.nutrientField || b.lightField || b.spatialGrid || b.particles || !Number.isFinite(b.creatureEnergy))
-    return m;
+    return null;
   const s = Object.create(geometry);
   // In-memory bodies can outgrow the archive format. Such seeds stay live.
   try {
     captureDormant(b, s);
   } catch {
-    return m;
+    return null;
   }
   s.creatureEnergy = b.creatureEnergy;
   s.blueprintRadius = b.blueprintRadius;
@@ -57,6 +56,18 @@ export function restSeed(m) {
   s.pollenParentId = b.pollenParentId;
   s.massPoints = b.massPoints.map(({ pos, radius }) => ({ pos, radius }));
   s.layout = b.brain.brainNode?.neuronData?.policyLayout;
+  return s;
+}
+
+// Install the accessor directly on fresh and restored records. Replacing
+// an existing data property can slow down all the other fields on a seed.
+// Callers that already have an embryo field retain the original API.
+export function restSeed(m, b = m.embryo) {
+  const s = captureSeed(b);
+  if (!s) {
+    if (m.embryo !== b) m.embryo = b;
+    return m;
+  }
   dormantSeeds.set(m, s);
   return Object.defineProperty(m, 'embryo', onDemand);
 }

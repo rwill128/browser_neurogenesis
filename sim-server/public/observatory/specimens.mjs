@@ -6,7 +6,7 @@ import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { Brain } from '../full-sim/js/classes/Brain.js';
 import { packedPolicyEnabled, PolicyRow } from '../full-sim/js/classes/neuralInheritance.mjs';
 import { MassPoint, pointFields, readPointFields } from '../full-sim/js/classes/MassPoint.js';
-import { Spring } from '../full-sim/js/classes/Spring.js';
+import { Spring, assignBudMuscle, springFields } from '../full-sim/js/classes/Spring.js';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { Founder } from './founders.mjs';
 
@@ -241,6 +241,7 @@ function encode(root, kind, scratch = independent, observations, dormant) {
       type = prototypes.indexOf(proto);
     check(type >= 0);
     const fields = proto === MassPoint.prototype ? pointFields(v)
+      : proto === Spring.prototype ? springFields(v)
       : proto === SoftBody.prototype || proto === Founder.prototype ? bodyFields(v)
       : Object.keys(v);
     const flags = v.__growthGenomeSanitized === true ? 1 : 0;
@@ -484,6 +485,9 @@ function decode(bytes, state, kind) {
         const link = byte();
         check(link === WORLD || link === NIL || link === UNDEF);
         v[field] = link === WORLD ? state[field] : link === NIL ? null : undefined;
+      } else if (field === 'contractility' && proto === Spring.prototype &&
+          fields[6] === field && fields[7] === 'activationIntervalGene' && fields[8] === 'actuationCooldownByChannel') {
+        assignBudMuscle(v, read(depth + 1));
       } else {
         v[field] = read(depth + 1, packWeights && field === 'weightsIH');
       }

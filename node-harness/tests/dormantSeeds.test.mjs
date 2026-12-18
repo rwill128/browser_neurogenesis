@@ -96,3 +96,21 @@ test('a pinned dormant cross survives loss of its parent, sequential and concurr
   assert.ok(r.population.includes(inspected));
   assert.equal(await hash(checkpointFrames(r)), expected);
 });
+
+test('a new seed installs its deferred embryo directly or keeps a live incompatible body', async (t) => {
+  const w = await createBasin({ scale: 1, seed: 1321, rules: 39, gpu: false });
+  t.after(() => w.dispose());
+  const parent = w.population[0];
+  const moving = { kind: 'seed', regionId: 0 };
+  assert.equal(restSeed(moving, parent), moving);
+  assert.equal(moving.embryo, parent);
+  const detached = decodeBody(encodeBody(parent), {});
+  const carrier = { kind: 'seed', regionId: 0 };
+  assert.equal(restSeed(carrier, detached), carrier);
+  assert.ok(cold(carrier));
+  assert.deepEqual(seedFrame(carrier, encodeBody), encodeBody(detached));
+  assert.ok(cold(carrier));
+  const child = carrier.embryo;
+  assert.equal(carrier.embryo, child);
+  assert.deepEqual(encodeBody(child), encodeBody(detached));
+});

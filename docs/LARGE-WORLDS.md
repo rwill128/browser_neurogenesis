@@ -436,3 +436,19 @@ The measurements below are milliseconds per full physics tick with seed 1321. Al
 |8× rules 37, Chrome 159 WebGPU|35 + 70|2|80.69 → 75.84|76.00 → 70.95|
 
 The 8× Chrome runs finished at tick 105 with 3,216 organisms. An additional four pairs of resumed 4× Node worlds showed no clear gain from preparing a fresh layout once restoration was already optimized. Mean tick time increased 2% across those pairs but fell 0.7% in the reverse-order set. The fresh-world and restore measurements should not be added together.
+
+### Mature springs and drifting embryos
+
+Checkpoint 124 keeps the in-memory field order of growing muscles consistent with other springs. The specimen codec retains the historical order for archives. Both newly launched and restored seeds install dormant storage directly, and pollen checks the same receptive cells in the original order using an array indexed by spatial grid address. This reserves one extra reference per grid cell plus the occupied indices. At 32× the reference array alone can take up to about 3.8 MB. The changes touch storage and lookup only. Processing order, control, physics and the number of inhabitants stay the same.
+
+The paired comparison used the rules 34 native WebGPU archive of the 4× Tidal Basin, seed 1321 at tick 9,000, with 2,236 living bodies, 25,011 springs and 6,751 drifting records. Each trial first advanced 50 steps and then timed 200 complete steps including GPU readback, without drawing or saving. Each arm ran twice, reversing order. Native trials alternated the two worlds in the same process. Chrome used separate clean browsers. The reference was checkpoint 120. A second Chrome comparison used a fresh 8× rules 39 basin of the same seed for 35 warmup and 80 timed steps per trial.
+
+| Full simulation step | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Established 4×, Node 24.24 with native WebGPU | 66.50 ms | 62.19 ms | −6.5% |
+| Established 4×, Chrome 159 WebGPU | 45.61 ms | 44.99 ms | −1.4% |
+| Fresh 8×, Chrome 159 WebGPU | 80.58 ms | 80.15 ms | −0.5% |
+
+Both orders favored the change in each established-world comparison. The fresh result was inconclusive, with p95 rising from 134.1 to 134.7 ms. A separate native allocation sample over 45 steps fell from 30.92 to 27.81 MB per tick. All timings came from the same shared M5 Max and can vary with runtime and load.
+
+For each workload the entire uncompressed checkpoint matched before and after, including water, embryos, pending neural changes and random state. The two runtimes already differed from one another on the established archive. The final digests at tick 9,250 were `7b270f2ec76b70d03ea4b4d3e9a790bb6d51ddb9447dc6fbc2d57a49bc3b6ba7` in native Node and `951f6898737918a0ba1e4d2cf519444858c6d861b47bd5af185e8ae44d961469` in Chrome.

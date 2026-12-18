@@ -482,8 +482,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
           m.policy = compactRelease({ template: ref, live });
         } else check(temporalSize === undefined);
         if (m.kind === 'seed') {
-          m.embryo = specimen(await input.frame());
-          restSeed(m);
+          restSeed(m, specimen(await input.frame()));
         } else {
           check(m.kind === 'pollen' && donors.has(source));
           m.donor = donors.get(source);

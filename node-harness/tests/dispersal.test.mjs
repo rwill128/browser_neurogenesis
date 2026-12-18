@@ -418,3 +418,21 @@ test('a missing neural core can pass its sensory allele through pollen without s
   }
   assert.equal(sources.size, 2);
 });
+
+test('receiver bins forget a departed parent and accept a new contact across a cell boundary', async t => {
+  const { system, population, mother, pollen } = await pair(t);
+  pollen.x = 12 * config.GRID_CELL_SIZE + 0.04;
+  pollen.vx = pollen.vy = 0;
+  position(mother, pollen.x - 0.08, pollen.y);
+  pollen.threshold = 1;
+  system.step(DT, 1);
+  assert.equal(system.stats.pollinated, 0);
+  assert.equal(population.pop(), mother);
+  pollen.threshold = 0;
+  system.step(DT, 1);
+  assert.equal(system.stats.pollinated, 0, 'a stale bin must not retain the parent');
+  population.push(mother);
+  system.step(DT, 1);
+  assert.equal(system.stats.pollinated, 1);
+  assert.equal(system.motes[0].embryo.parentBodyId, mother.id);
+});

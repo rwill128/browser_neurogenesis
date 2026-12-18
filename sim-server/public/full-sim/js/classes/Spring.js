@@ -5,6 +5,28 @@ import {Vec2} from "../utils.js";
 // belongs to this solver, so each stored spring needs only its physical state.
 const force = new Vec2();
 
+// A spring added by a growing bud historically recorded contractility
+// before its two activation fields. Match the ordinary spring layout in
+// memory, retaining that earlier wire order only for the affected edges.
+const budOrder = new WeakSet();
+export function assignBudMuscle(edge, capacity) {
+    edge.activationIntervalGene = undefined;
+    edge.actuationCooldownByChannel = undefined;
+    edge.contractility = capacity;
+    budOrder.add(edge);
+}
+
+export function springFields(edge) {
+    const fields = Object.keys(edge);
+    if (fields[8] === 'contractility' && fields[6] === 'activationIntervalGene' &&
+        fields[7] === 'actuationCooldownByChannel' && budOrder.has(edge)) {
+        fields[6] = 'contractility';
+        fields[7] = 'activationIntervalGene';
+        fields[8] = 'actuationCooldownByChannel';
+    }
+    return fields;
+}
+
 export class Spring {
     // The reader supplies every field. Skip defaults and random draws.
     static #restore = Symbol();

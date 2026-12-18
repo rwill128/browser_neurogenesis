@@ -131,16 +131,18 @@ export function createDispersal({
     // In still water the inherited dispersal radius sets the range of the
     // initial impulse. Both pollen and floating seeds then entrain in the flow.
     const speed = ((0.7 + 0.6 * rng()) * body.offspringSpawnRadius) / 70;
-    return {
-      kind,
-      x,
-      y,
-      vx: speed * Math.cos(angle),
-      vy: speed * Math.sin(angle),
-      age: 0,
-      life,
-      landed: false,
-    };
+    // Use the same field order as restored motes. Region, optional
+    // learned policy and parent references follow the motion data.
+    const mote = {};
+    mote.kind = kind;
+    mote.x = x;
+    mote.y = y;
+    mote.vx = speed * Math.cos(angle);
+    mote.vy = speed * Math.sin(angle);
+    mote.age = 0;
+    mote.life = life;
+    mote.landed = false;
+    return mote;
   }
 
   function advect(m, dt) {
@@ -161,13 +163,12 @@ export function createDispersal({
     const point = body.massPoints[Math.floor(rng() * body.massPoints.length)];
     const cost = body.currentMaxEnergy * (0.008 + 0.018 * allocation);
     body.creatureEnergy -= cost;
-    motes.push({
-      ...launch('pollen', body, point, 6 + 4 * allocation),
-      donor: gamete(body),
-      energy: cost * 0.5,
-      threshold: rng(),
-    });
-    const grain = motes.at(-1);
+    const grain = launch('pollen', body, point, 6 + 4 * allocation);
+    const donor = gamete(body);
+    grain.energy = cost * 0.5;
+    grain.threshold = rng();
+    motes.push(grain);
+    let policy;
     if (config.EVOLUTION_RULES >= 3 && config.TRANSMIT_LEARNING) {
       // An independent segregation draw keeps the recurrent controller
       // together. It does not depend on the scaffold or either parent's
@@ -175,24 +176,31 @@ export function createDispersal({
       grain.passesPolicy = rng() < 0.5;
       if (grain.passesPolicy) {
         const captured = snapshotPolicy(body.brain?.brainNode?.neuronData);
-        if (captured) grain.policy = compactRelease(captured);
+        if (captured) policy = compactRelease(captured);
       }
     }
+    if (regions) grain.regionId = undefined;
+    if (policy) grain.policy = policy;
+    grain.donor = donor;
     regions?.trackMote(grain);
     stats.released++;
   }
 
   // Each receptive point contributes to the bins touched by its contact
   // disk. This costs one pass over receptive tissues, then one bin per grain.
-  // Recycle occupied bins only. Empty ocean costs no time or storage.
-  const receivers = new Map(),
+  // Use the existing grid's integer addresses, keeping the receptive
+  // tissue in separate bins. Only previously occupied cells need clearing.
+  const receivers = new Array(state.spatialGrid?.length ?? 0),
+    receiverCells = [],
     unused = [];
   function indexReceivers() {
-    for (const bin of receivers.values()) {
+    for (const k of receiverCells) {
+      const bin = receivers[k];
       bin.length = 0;
       unused.push(bin);
+      receivers[k] = null;
     }
-    receivers.clear();
+    receiverCells.length = 0;
     const size = config.GRID_CELL_SIZE;
     for (const body of state.softBodyPopulation) {
       if (body.isUnstable) continue;
@@ -208,8 +216,12 @@ export function createDispersal({
         for (let y = y0; y <= y1; y++) {
           for (let x = x0; x <= x1; x++) {
             const k = y * config.GRID_COLS + x;
-            let bin = receivers.get(k);
-            if (!bin) receivers.set(k, (bin = unused.pop() ?? []));
+            let bin = receivers[k];
+            if (!bin) {
+              bin = unused.pop() ?? [];
+              receivers[k] = bin;
+              receiverCells.push(k);
+            }
             bin.push(body, p);
           }
         }
@@ -220,7 +232,7 @@ export function createDispersal({
   function contact(m) {
     const x = Math.floor(m.x / config.GRID_CELL_SIZE);
     const y = Math.floor(m.y / config.GRID_CELL_SIZE);
-    const bin = receivers.get(y * config.GRID_COLS + x);
+    const bin = receivers[y * config.GRID_COLS + x];
     if (!bin) return null;
     let nearest = 2.2;
     let match = null;
@@ -279,12 +291,11 @@ export function createDispersal({
     if (config.EVOLUTION_RULES >= 15) buildTissue(child.massPoints, cost - reserve);
     const delay = child.dispersalGenes.dormancy;
     stats.pollinated++;
-    return restSeed({
-      ...launch('seed', body, point, 11 + 14 * delay),
-      embryo: child,
-      settleAt: 1.1 + 1.6 * delay,
-      readyAt: 1.8 + 4.8 * delay,
-    });
+    const seed = launch('seed', body, point, 11 + 14 * delay);
+    seed.settleAt = 1.1 + 1.6 * delay;
+    seed.readyAt = 1.8 + 4.8 * delay;
+    if (regions) seed.regionId = undefined;
+    return restSeed(seed, child);
   }
 
   // Lazily index the same exclusion circles used by direct reproduction.

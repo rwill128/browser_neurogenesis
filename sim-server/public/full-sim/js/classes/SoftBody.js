@@ -17,7 +17,7 @@ import { forage, varyAnatomy } from '../engine/foraging.mjs';
 import {convexHull, Vec2} from '../utils.js';
 import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementType } from './constants.js';
 import {MassPoint} from "./MassPoint.js";
-import {Spring} from "./Spring.js";
+import {Spring, assignBudMuscle} from "./Spring.js";
 import {Brain} from "./Brain.js";
 import { pruneDeferred } from './pruneDeferred.mjs';
 import { localUnits } from './tissuePolicy.mjs';
@@ -3157,7 +3157,7 @@ export class SoftBody {
                 for (const springAnchor of springAnchors) {
                     if (!springAnchor || springAnchor === newPoint) continue;
                     const spring = new Spring(springAnchor, newPoint, stiffness, damping, targetRestLength, edgeType === 'rigid');
-                    if (!spring.isRigid && bud?.source.contractility > 0) spring.contractility = bud.source.contractility;
+                    if (!spring.isRigid && bud?.source.contractility > 0) assignBudMuscle(spring, bud.source.contractility);
                     const parentIntervalA = springAnchor.activationIntervalGene ?? this._randomActivationIntervalGene();
                     const parentIntervalB = newPoint.activationIntervalGene ?? this._randomActivationIntervalGene();
                     const edgeIntervalBase = (parentIntervalA + parentIntervalB) * 0.5;
@@ -3227,7 +3227,7 @@ export class SoftBody {
                             for (const springAnchor of mirrorAnchors) {
                                 const length = localGrowth ? Math.hypot(mx - springAnchor.pos.x, my - springAnchor.pos.y) : targetRestLength;
                                 const spring = new Spring(springAnchor, mirrorPoint, stiffness, damping, length, edgeType === 'rigid');
-                                if (!spring.isRigid && bud?.source.contractility > 0) spring.contractility = bud.source.contractility;
+                                if (!spring.isRigid && bud?.source.contractility > 0) assignBudMuscle(spring, bud.source.contractility);
                                 const parentIntervalA = springAnchor.activationIntervalGene ?? this._randomActivationIntervalGene();
                                 const parentIntervalB = mirrorPoint.activationIntervalGene ?? this._randomActivationIntervalGene();
                                 const edgeIntervalBase = (parentIntervalA + parentIntervalB) * 0.5;

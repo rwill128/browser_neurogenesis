@@ -482,7 +482,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           if (h.rules >= 66) check(p.ageTicks > 0 ? typeof p.feedingContact === 'boolean' : p.feedingContact === undefined);
         }
         for (const { point } of b.maturation?.pending ?? [])
-          check(point.fedLastTick === undefined && point.feedingContact === undefined);
+          check(point.fedLastTick === undefined && point.feedingContact === undefined && point.impactLoad === undefined);
       }
       check(validSource(b, h.rules));
       if (b.planChange?.brace !== undefined) check(h.rules >= 42);

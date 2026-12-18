@@ -1,3 +1,4 @@
+import { impactBits, validCellFlags } from './impactView.mjs';
 import { crossedRegion, JOURNEY_RULES } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask, TRACTS } from './alleleSource.mjs';
@@ -160,7 +161,7 @@ export function attachFeeding(rows, buffer, packet) {
 
 // File-backed frames need stricter checks than buffers from a local
 // worker. Bound every variable-length body walk before allocating proxies.
-export function validateReviewGeometry({buffers, counts, areas, mixes}) {
+export function validateReviewGeometry({buffers, counts, areas, mixes, meta}) {
   const { bodies, points, links } = geometry(buffers, counts);
   let cells=0, edges=0;
   const bounded = (v, max) => Number.isSafeInteger(v) && v>=0 && v<=max;
@@ -176,7 +177,7 @@ export function validateReviewGeometry({buffers, counts, areas, mixes}) {
   if(cells!==counts.points || edges!==counts.springs) throw new Error('Invalid recording geometry.');
   for(let i=0;i<points.length;i+=POINT)
     if(!Number.isFinite(points[i]) || !Number.isFinite(points[i+1]) || !Number.isFinite(points[i+2]) ||
-       !bounded(points[i+3],nodeNames.length*4-1)) throw new Error('Invalid cell in recording.');
+       !validCellFlags(points[i+3], nodeNames.length, meta?.rules)) throw new Error('Invalid cell in recording.');
 }
 
 // Depth is fixed by createRegions for one basin. A new basin (or a
@@ -325,7 +326,8 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
       points[k++] = p.pos.x;
       points[k++] = p.pos.y;
       points[k++] = p.radius;
-      points[k++] = type * 4 + (p.neuronData?.isBrain ? 2 : 0) + (p.reefContact?.gripped ? 1 : 0);
+      const flags = type * 4 + (p.neuronData?.isBrain ? 2 : 0) + (p.reefContact?.gripped ? 1 : 0);
+      points[k++] = p.impactLoad === undefined ? flags : flags + impactBits(p.impactLoad);
       // The two motor scalars carry the signed impulse offered to the
       // water. No extra per-cell bytes. Only a selected body needs its
       // requested exertion and the distinction between idle and unsampled.
@@ -604,10 +606,12 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       y0 = Infinity,
       x1 = -Infinity,
       y1 = -Infinity;
+    b.hasImpact = false;
     for (let n = 0; n < cellCount; n++) {
       const x = points[k++], y = points[k++], r = points[k++];
       const flags = points[k++], first = points[k++], second = points[k++];
       const type = flags >> 2;
+      if (flags !== (flags | 0)) b.hasImpact = true;
       if (type === 3 && (flags & 2) && b.brain) b.brain.brainNode.neuronData.localUnitCount = first;
       if (recording) {
         // The finder can count measured jet and swimmer impulses without

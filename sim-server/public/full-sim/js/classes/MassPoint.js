@@ -8,7 +8,7 @@ const originAfter = Symbol();
 const reserved = [
     'activationIntervalGene', 'actuationCooldownByChannel', 'swimmerActuation',
     'branchDepth', 'policyOrigin', 'tissueEnergy', '__actuationEvaluatedThisTick',
-    'eyeTransmission', 'eyeDyeIndex', 'linkCount', 'rigidLinkCount',
+    'eyeTransmission', 'eyeDyeIndex', 'linkCount', 'rigidLinkCount', 'impactLoad',
 ];
 const optional = new Set([
     ...reserved,
@@ -140,6 +140,7 @@ export class MassPoint {
         this.eyeDyeIndex = undefined;
         this.linkCount = undefined;
         this.rigidLinkCount = undefined;
+        this.impactLoad = undefined;
     }
 
     applyForce(f) {

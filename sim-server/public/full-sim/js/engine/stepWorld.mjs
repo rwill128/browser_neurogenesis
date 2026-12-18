@@ -549,6 +549,9 @@ function expandContactBounds(scratch, slot, body) {
       const drift = Math.max(Math.abs(p.pos.x - entry.x), Math.abs(p.pos.y - entry.y));
       extent = Math.max(extent, drift + p.radius * contactFactor);
       if (impacts) {
+        // This body has read the previous impact. Only new contacts may
+        // supply a reading on the next tick, even if this cell is at rest.
+        if (p.impactLoad !== undefined) p.impactLoad = undefined;
         // prevPos may have been edited by drag, a local impulse or a
         // rigid projection. The original bucket still has the true start.
         const x = entry.x0 = entry.x, y = entry.y0 = entry.y;

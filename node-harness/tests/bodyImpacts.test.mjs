@@ -431,3 +431,37 @@ test('a cell moving beyond a tip cannot leave its own strut threaded through the
   close(after.y, before.y);
   assert.ok(after.energy < before.energy);
 });
+
+test('contact load follows each side’s change of speed without changing the collision', () => {
+  const pair = () => [body(2, [[-2.1, 0, 0.3, 0]]), body(3, [[0, 0, 0, 0, 3]])];
+  const before = pair(),
+    after = pair();
+  assert.equal(collide(before), 1);
+  assert.equal(collide(after, undefined, 70), 1);
+  const [p, q] = after.map((b) => b.massPoints[0]);
+  close(p.impactLoad, 0.3 - vx(p));
+  close(q.impactLoad, vx(q));
+  close(p.impactLoad, 3 * q.impactLoad);
+  for (const b of after) delete b.massPoints[0].impactLoad;
+  assert.deepEqual(after, before);
+});
+
+test('a hit on a strut supplies graded touch at both ends, and resting contact reads zero', () => {
+  const a = body(1, [[-1.4, 3, 0.25, 0]]);
+  const b = body(
+    2,
+    [
+      [0, -6, 0, 0],
+      [0, 6, 0, 0],
+    ],
+    [[0, 1]],
+  );
+  assert.equal(collide([a, b], undefined, 70), 1);
+  const [q, r] = b.massPoints;
+  assert.ok(q.impactLoad > 0);
+  close(r.impactLoad, 3 * q.impactLoad);
+  const wall = body(4, [[0, 0, 0, 0]]),
+    resting = body(5, [[1.99, 0, 0, 0]]);
+  assert.equal(collide([wall, resting], undefined, 70), 1);
+  for (const b of [wall, resting]) assert.equal(b.massPoints[0].impactLoad, 0);
+});

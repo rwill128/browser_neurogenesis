@@ -236,7 +236,7 @@ function protectTip(c, first, px, py, ex, ey, ca, sa, cb, sb) {
   }
 }
 
-function bounce(c) {
+function bounce(c, sense) {
   const { a, b, nx, ny, p, q, r, t } = c;
   if (!a.b.active) loadMotion(a.b);
   if (!b.b.active) loadMotion(b.b);
@@ -244,13 +244,23 @@ function bounce(c) {
   side(a.b, p, null, 0, nx, ny, a);
   side(b.b, q, r, t, nx, ny, b);
   const approaching = b.velocity - a.velocity;
+  let j = 0;
   if (approaching > 0 && a.inverse + b.inverse > 0) {
-    const j = ((1 + (approaching > REST_SPEED ? REBOUND : 0)) * approaching) / (a.inverse + b.inverse);
+    j = ((1 + (approaching > REST_SPEED ? REBOUND : 0)) * approaching) / (a.inverse + b.inverse);
     // A disk hit early in a step can already be separating at the end.
     // Restore the outgoing fraction of its normal travel only once.
     if (c.remaining && approaching > REST_SPEED) c.reach += c.remaining * REBOUND * approaching;
     strike(a, nx, ny, j);
     strike(b, nx, ny, -j);
+  }
+  if (sense) {
+    // Each side feels its own change in normal speed. Share a strut's
+    // reading between its two ends at the material point of impact. A
+    // resting contact has zero load, distinct from no contact at all.
+    p.impactLoad = (p.impactLoad ?? 0) + j * a.inverse;
+    const load = j * b.inverse;
+    q.impactLoad = (q.impactLoad ?? 0) + load * (1 - t);
+    if (r) r.impactLoad = (r.impactLoad ?? 0) + load * t;
   }
 }
 
@@ -275,7 +285,8 @@ function apply(b, config) {
 // then alternate direction during the cheaper geometric projections so
 // a row of contacts can support its neighbors without repeated bounces.
 export function resolveImpacts(contacts, count, items, config) {
-  for (let i = 0; i < count; i++) bounce(contacts[i]);
+  const sense = config.EVOLUTION_RULES >= 70;
+  for (let i = 0; i < count; i++) bounce(contacts[i], sense);
   for (let pass = 0; pass < PASSES; pass++) {
     for (let j = 0; j < count; j++) project(contacts[pass % 2 ? count - 1 - j : j]);
   }

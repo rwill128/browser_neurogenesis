@@ -1,3 +1,4 @@
+import { showImpacts } from './impactView.mjs';
 import { gains } from './dyeField.mjs';
 import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
 import { ABUNDANCE_LAYER, abundance, leadingSource, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
@@ -426,6 +427,10 @@ export function makeRenderer(canvas) {
         activation,
       );
     });
+    if (layer === 0) showImpacts(focus, z, (pos, r, alpha) => {
+      const size = r + 3 / z;
+      quad(17, pos.x, pos.y, size, size, [1, .63, .34], alpha, 0, r);
+    });
     if (layer === 0) showGrips(world, focus, z, (p, nx, ny) => {
       const size = Math.max(.82 * p.radius, 6 / z);
       quad(14, p.pos.x - nx * p.radius, p.pos.y - ny * p.radius, size, size * .64,
@@ -689,6 +694,16 @@ function simpleRenderer(canvas) {
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
+      ctx.stroke();
+    });
+    if (layer === 0) showImpacts(focus, z, (pos, r, alpha) => {
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r, 0, 2 * Math.PI);
+      ctx.strokeStyle = 'rgba(15,13,20,' + alpha + ')';
+      ctx.lineWidth = 4.2 / z;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,161,87,' + alpha + ')';
+      ctx.lineWidth = 2 / z;
       ctx.stroke();
     });
     if (layer === 0) showGrips(world, focus, z, (p, nx, ny) => {

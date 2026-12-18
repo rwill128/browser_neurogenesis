@@ -270,6 +270,13 @@ void main() {
   int kind=int(props.x);
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
+  if(kind==17) {
+    // Fixed screen width and a dark lip against pale or amber skin.
+    float edge=abs(d-props.z)*camera.z;
+    vec3 tint=mix(color.rgb,vec3(.06,.05,.08),smoothstep(.65,1.5,edge));
+    frag=vec4(tint,color.a*(1.-smoothstep(1.7,2.5,edge)));
+    return;
+  }
   if(kind==16) {
     float r=d*camera.z;
     vec3 tint=mix(color.rgb,vec3(.013,.036,.074),smoothstep(1.15,1.95,r));

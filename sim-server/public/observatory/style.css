@@ -745,6 +745,10 @@ input[type='range'] {
 .profile .secondary {
   margin: 6px 0 10px;
 }
+.profile .reading {
+  width: 100%;
+  margin-top: 5px;
+}
 .profile .metrics {
   width: 100%;
   text-align: left;

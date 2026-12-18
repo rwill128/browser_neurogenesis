@@ -1,3 +1,4 @@
+import { touchingBody } from './impactView.mjs';
 import { crossedRegion } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask } from './alleleSource.mjs';
@@ -50,6 +51,7 @@ export const filters = [
   ['received', 'Inherited sensory response'],
   ['jet', 'Discharging a jet'],
   ['paddle', 'Pushing water with a swimmer'],
+  ['impact', 'Touching another body'],
   ['grip', 'Gripping a rock'],
   ['meal', 'Fed in the last second'],
   ['elastic', 'Elastic joint'],
@@ -110,6 +112,8 @@ function matched(body, flags, filter, tick, living, regions) {
       }
       return false;
     }
+    case 'impact':
+      return touchingBody(body);
     case 'grip':
       return body.reefGrips > 0;
     case 'meal':

@@ -7,6 +7,8 @@ export const ORGAN_LABELS = [
   'Eye forward', 'Eye lateral', 'Transmittance', 'Energy change', 'Eye proximity',
 ];
 export const ORGAN_INPUTS = ORGAN_LABELS.length;
+// Normal speed change per tick, on the reef scale of 30 world units/s at 60 Hz.
+export const impactPressure = load => Math.tanh(2 * load);
 const clamp01 = value => Math.min(1, Math.max(0, value));
 const EXTINCTION = 0.135; // inverse world units in fully saturated dye
 const DETECTION_THRESHOLD = 0.03;
@@ -92,7 +94,7 @@ export function sightCandidate(eye, target, fluid, rocks, lightField) {
 
 /** Sample the mixed dye at this point and at its visible target. The field
  * has no emitter identity. Contact and pressure come from the last completed
- * reef collision solve, energy change from the last completed action. */
+ * reef and body contacts, energy change from the last completed action. */
 export function sampleOrganSenses(body, point, fluid, lightField, out = [], offset = 0, heading = bodyHeading(body)) {
   sampleBodySenses(body, fluid, lightField, out, offset, heading, point);
   return out;
@@ -123,10 +125,12 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     out[offset + 2] = (blue?.[local] || 0) / 255;
     // A full organ still feels contact. Reserve change remains a separate input.
     const feeding = config.EVOLUTION_RULES >= 66 ? point.feedingContact : config.EVOLUTION_RULES >= 61 && point.fedLastTick;
-    out[offset + 6] = point.reefContact || feeding ? 1 : 0;
+    const load = config.EVOLUTION_RULES >= 70 ? point.impactLoad : undefined;
+    out[offset + 6] = point.reefContact || feeding || load !== undefined ? 1 : 0;
     out[offset + 7] = Math.tanh((vx * cos + vy * sin) / scale);
     out[offset + 8] = Math.tanh((vy * cos - vx * sin) / scale);
-    out[offset + 9] = point.reefContact?.pressure ?? 0;
+    const reef = point.reefContact?.pressure ?? 0;
+    out[offset + 9] = load === undefined ? reef : Math.max(reef, impactPressure(load));
     out[offset + 10] = clamp01(incidentLight(fluid, lightField?.[local] || 0, point.pos.x, point.pos.y) * light);
     out[offset + 14] = change;
 

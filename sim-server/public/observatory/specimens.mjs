@@ -627,6 +627,8 @@ export function decodeBody(bytes, state, rules) {
         p.pos instanceof Vec2 &&
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
+        (p.impactLoad === undefined || ((rules === undefined || rules >= 70) &&
+          b.absoluteAgeTicks > 0 && Number.isFinite(p.impactLoad) && p.impactLoad >= 0)) &&
         (p.fedLastTick === undefined || ((rules === undefined || rules >= 61) &&
           (p.nodeType === 0 || p.nodeType === 1) && typeof p.fedLastTick === 'boolean')) &&
         (p.feedingContact === undefined || ((rules === undefined || rules >= 66) &&

@@ -1,3 +1,4 @@
+import { readImpact } from './impactView.mjs';
 import { setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 
 export const POINT = 6,
@@ -46,6 +47,7 @@ export function readPoint(p, x, y, radius, flags, first, second, eyeBearings, mo
   const feeding = type === 0 || type === 1;
   p.fedLastTick = feeding && first === 1;
   p.feedingContact = feeding && (first === 1 || first === 2) ? true : feeding && first === 3 ? false : undefined;
+  p.impactPressure = readImpact(flags);
   p.nodeType = type;
   p.neuronData = flags & 2 ? activeBrain : null;
   p.reefContact = flags & 1 ? gripped : null;

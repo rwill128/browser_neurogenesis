@@ -56,3 +56,13 @@ This is a discrete approximation. A correction can push a different limb into a 
 node --test node-harness/tests/bodyImpacts.test.mjs node-harness/tests/contactBounds.test.mjs
 node scripts/run-world.mjs --out artifacts/impact-check --scale 4 --seed 7319 --ticks 1200 --checkpoint-every 300 --review-every 60 --no-stdin
 ```
+
+## What the animal feels
+
+From rules 70, an impact contributes to the existing contact and pressure inputs of each struck cell. The collision solver records the normal speed change on that side of the collision, in world units per tick. A hit three quarters of the way along a strut sends three quarters of its reading to the far end and one quarter to the near end. A resting contact with no impulse still sets the contact bit. There is no second collision search.
+
+At the next neural evaluation a cell reports any touch from feeding, rock or body. For pressure it takes the stronger of rock pressure and `tanh(2 × sum of body readings)`, using the rock scale of 30 world units per second at 60 Hz. After the animal acts, that tick’s collision pass replaces the readings. This preserves input dimensions and the mapping of inherited connections. The simulation gives no reward for pressure. The neurons can use it in the context of that animal’s other sensations, memory and experience.
+
+In **Find an organism**, choose **Touching another body**. An orange ring marks each struck cell in the selected animal. **Body contact** reports the strongest such cell and its normalized body pressure at the displayed tick. A later action can reflect a touch that has already ended. A sampled recording can miss it altogether. A checkpoint retains the full precision needed to resume. A recording reserves one of 257 fractional values in each existing flag word for absence or 8-bit pressure. The finder reads this alongside coordinates, without constructing the shapes of unselected animals.
+
+A 4× CPU run of seed 7319 over 900 ticks supplied 48,605 neural evaluations after contact. Repeating each forward pass with the same policy state and motor noise, masking only the two body contributions, gave 48,685 matched jet and swimmer commands. With touch, 12,672 had higher effort, 12,914 had lower effort, 403 moved from idle to active and 509 moved from active to idle. The transitions are subsets of the effort counts. Replaying without the observation code produced the same final checkpoint hash. This measures immediate sensitivity. Establishing whether the animals learn useful responses requires a longer intervention.

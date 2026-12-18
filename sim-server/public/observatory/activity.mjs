@@ -1,4 +1,5 @@
 import { roleMask } from './alleleSource.mjs';
+import { hasUnequalBrace } from './braceView.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
 import { changedCommand, inheritedCommand } from './responses.mjs';
 import { hasBend } from './jointAngle.mjs';
@@ -33,6 +34,7 @@ export const filters = [
   ['all', 'All organisms'],
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
+  ['unequalBrace', 'Grew unequal brace arms'],
   ['largeBuild', 'Four or more cells from one build'],
   ['multisite', 'Cells from multiple growth sites'],
   ['visit', 'Retrying a growth site'],
@@ -71,6 +73,8 @@ function matched(body, flags, filter, tick, living) {
       return body.inheritedCommand ?? inheritedCommand(body);
     case 'growing':
       return flags & GROWING;
+    case 'unequalBrace':
+      return body.unequalBrace ?? hasUnequalBrace(body);
     case 'largeBuild':
       return body.largeBuild ?? hasLargeBuild(body);
     case 'multisite':

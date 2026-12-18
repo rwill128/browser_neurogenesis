@@ -2034,3 +2034,22 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 #pairFocus.comparingRoles path { opacity: .55; stroke-width: 1.25; }
 #pairFocus .foundPosition circle { display: block; fill: none; stroke: var(--tone); stroke-width: 2.6; filter: drop-shadow(0 0 2px #041120); }
 .routeTissue .positionMotor[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
+
+.site-choice .brace-count { color: var(--mint); font-size: 12px; }
+.brace-shape { margin: 10px 0 14px; font-size: 13px; }
+.brace-shape small { display: block; margin-top: 5px; line-height: 1.45; }
+.brace-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin: 9px 0;
+  padding: 10px 4px;
+  text-align: center;
+  background: #0d1c28;
+  border-radius: 9px;
+  color: #b0c9d9;
+  font-size: 12px;
+}
+.brace-pair strong { grid-column: 1 / -1; color: #f2f9fe; font-weight: 550; }
+.brace-pair svg { display: block; width: 100%; max-width: 114px; margin: 0 auto; }
+.brace-pair span { font: 11px var(--mono); }

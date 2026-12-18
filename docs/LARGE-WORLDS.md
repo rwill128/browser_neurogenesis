@@ -638,3 +638,11 @@ To reproduce with this revision, use Node 24 and the following command. Save fil
 node scripts/run-world.mjs --out artifacts/unequal-arms --scale 8 --seed 7319 \
   --ticks 2400 --checkpoint-every 120 --review-every 120 --no-stdin
 ```
+
+### Find a living example
+
+In Ecosystem, choose **Grew unequal brace arms** under Find an organism. Follow a match and open the indicated site under **Organism → Development → Growth sites**. Select a particular build to isolate its cells. The same mint and lavender segments appear on the physical springs in the water and in the two diagrams. Both drawings hold the base level and keep each arm on its original side. The unloaded shape uses the three spring rest lengths. The current shape uses the three distances between cell centers. An unloaded triangle can be impossible for springs under strain.
+
+The finder requires a paid growth site, a mature primary cell, both unequal arms and the connection between the supports. It ignores reflected additions and lost structures. Carrying a gene is insufficient. A new frame costs one extra bit per organism plus the selected body's details. Older recordings lacking that measurement still play with the finder option hidden. Load the full save to measure the existing anatomy.
+
+In the same 8× run at tick 4,800, the saved population had 4,447 organisms. Of those, 1,709 had at least one offset instruction, but only 174 had a qualifying brace. Of the 600 intact, mature primary braces, 264 had unequal arms. Other carriers can have unexpressed instructions, tips, unfinished structures or lost parts.

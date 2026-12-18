@@ -1037,8 +1037,11 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   function installFrame(next, reset) {
-    if (reset || !world) {
+    if (reset || !world || next.hasBraceData !== world.hasBraceData) {
       const picker = $('findTrait');
+      const braces = picker.querySelector('option[value="unequalBrace"]');
+      braces.hidden = braces.disabled = !(next.hasBraceData ?? next.rules >= 52);
+      if (braces.disabled && picker.value === 'unequalBrace') picker.value = 'all';
       for (const [key, since] of [['received', 45], ['multisite', 46], ['largeBuild', 47]]) {
         const option = picker.querySelector(`option[value="${key}"]`);
         option.hidden = option.disabled = !(next.rules >= since);

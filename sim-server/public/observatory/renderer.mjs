@@ -1,6 +1,7 @@
 import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
 import { ABUNDANCE_LAYER, abundance, leadingSource, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
 import { routeColors, routeTint } from './recordedRoutes.mjs';
+import { armColors } from './braceView.mjs';
 import { siteMarks, phaseColors, siteColors } from './growthSites.mjs';
 import { responseMarks } from './responseView.mjs';
 import { CENSUS_LAYER, censusColors, censusGroup } from './censusMap.mjs';
@@ -16,7 +17,7 @@ const responseColor = { sensor: '#ffc26b', received: '#ff9382', muted: '#c7aff4'
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const dietTints = [diet.unknown, diet.light, diet.food, diet.prey];
 const rgb = new Map(
-  [...palette, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
+  [...palette, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
     hex,
     [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
   ]),
@@ -437,6 +438,10 @@ export function makeRenderer(canvas) {
     }
     if (pin?.startsWith('growth-')) siteMarks(world, focus, pin, (pos, r, color) => {
       quad(5, pos.x, pos.y, r + 1, r + 1, rgb.get(color), 1, 0, r);
+    }, (x1, y1, x2, y2, color) => {
+      const dx = x2 - x1, dy = y2 - y1;
+      quad(15, x1 + dx / 2, y1 + dy / 2, Math.hypot(dx, dy) / 2 + 5 / z, 5 / z,
+        rgb.get(color), 1, Math.atan2(dy, dx), 1 / z);
     });
     if (pin?.startsWith('response-') || pin?.startsWith('growth-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
       quad(5, p.x, p.y, r + 1, r + 1, rgb.get(responseColor[kind]), 1, 0, r);
@@ -715,6 +720,20 @@ function simpleRenderer(canvas) {
       ctx.strokeStyle = color;
       ctx.lineWidth = 2 / z;
       ctx.stroke();
+    }, (x1, y1, x2, y2, tint) => {
+      for (const [pixels, color] of [[4.5, '#071726'], [2, tint]]) {
+        ctx.strokeStyle = ctx.fillStyle = color;
+        ctx.lineWidth = pixels / z;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        for (const [x, y] of [[x1, y1], [x2, y2]]) {
+          ctx.beginPath();
+          ctx.arc(x, y, (pixels / 2 + 1.7) / z, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+      }
     });
     if (pin?.startsWith('response-') || pin?.startsWith('growth-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
       ctx.beginPath();

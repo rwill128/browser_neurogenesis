@@ -145,7 +145,22 @@ function prepare(p) {
   p.reefContact = null;
 }
 
-function resolveBody(body, mask, dt) {
+// A remembered grip can only pin the whole mesh if it still fits
+// outside the rock. Otherwise let the ordinary moving contact decide
+// whether the gripper can reattach at its actual position.
+function compatiblePin(points, p, r, prior) {
+  const sx = r.x + prior.nx * (r.radius + p.radius) - p.pos.x;
+  const sy = r.y + prior.ny * (r.radius + p.radius) - p.pos.y;
+  for (const q of points) {
+    if (q === p) continue;
+    const x = q.pos.x + sx - r.x, y = q.pos.y + sy - r.y;
+    const reach = q.radius + r.radius - 1e-7;
+    if (x * x + y * y < reach * reach) return false;
+  }
+  return true;
+}
+
+function resolveBody(body, mask, dt, checkGrip) {
   const points = body.massPoints;
   let mass = 0, vx = 0, vy = 0;
   for (const p of points) mass += p.mass;
@@ -156,7 +171,8 @@ function resolveBody(body, mask, dt) {
     prepare(p);
     if (!prior?.gripped && openWater(mask, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) continue;
     for (const r of mask.query(p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) {
-      const hold = prior?.gripped && prior.id === r.id && p.canBeGrabber && p.isGrabbing;
+      const hold = prior?.gripped && prior.id === r.id && p.canBeGrabber && p.isGrabbing &&
+        (!checkGrip || compatiblePin(points, p, r, prior));
       const hit = hold ? prior : collision(r, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius);
       if (!hit) continue;
       // No point has moved until this first impact. Exchange the
@@ -492,7 +508,7 @@ export function createReefs({ state, config, rng, snapshot }) {
     light?.rebuild();
     const walls = config.EVOLUTION_RULES >= 20 && !config.IS_WORLD_WRAPPING && !config.KILL_ON_OUT_OF_BOUNDS;
     for (const b of state.softBodyPopulation) {
-      resolveBody(b, mask, dt);
+      resolveBody(b, mask, dt, config.EVOLUTION_RULES >= 69);
       // Reef projection happens after integration. A mesh next to a wall
       // can have a point pressed outward even if its contact was elsewhere.
       if (walls && b.reefContacts) {

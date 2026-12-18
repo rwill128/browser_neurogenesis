@@ -1,9 +1,10 @@
 import { visitSweeps } from './bodyPairs.mjs';
 import { resolveImpacts } from './impactResponse.mjs';
+import { STRUT_RADIUS } from './meshClearance.mjs';
+import { slot } from './sweepOrigins.mjs';
 
 // The solid strut is thinner than the cells it connects. The wider fringe
 // of a drawn strut and the glow around a cell have no hard surface.
-const STRUT_RADIUS = 0.32;
 function touch(w, a, b, p, q, r, t, nx, ny, reach, remaining = 0) {
   const h = w.hits++,
     c = (w.contacts[h] ??= { a: {}, b: {} });
@@ -17,18 +18,6 @@ function touch(w, a, b, p, q, r, t, nx, ny, reach, remaining = 0) {
   c.ny = ny;
   c.reach = reach;
   c.remaining = remaining;
-}
-
-// Center at the beginning of the step, before water or a constraint
-// edits the implicit velocity. Growth can append a cell during integration.
-// The common case still has its original index. A death may have
-// shifted every surviving limb. Never give a bud a shed cell's trajectory.
-function slot(b, p, i) {
-  const grid = b.grid,
-    k = b.start + i;
-  if (i >= 0 && k < b.end && grid[k].pointRef === p) return grid[k];
-  for (let h = b.start; h < b.end; h++) if (grid[h].pointRef === p) return grid[h];
-  return null;
 }
 
 // Keep the original order and the exact swept extents for this pair.
@@ -271,7 +260,7 @@ export class CollisionPass {
     // Reuse numerical storage without keeping any retired tissue alive.
     for (let i = 0; i < this.hits; i++) {
       const c = this.contacts[i];
-      c.p = c.q = c.r = c.a.p = c.b.p = c.b.q = c.a.b = c.b.b = null;
+      c.p = c.q = c.r = c.a.p = c.a.q = c.b.p = c.b.q = c.a.b = c.b.b = null;
     }
     for (const a of this.used) {
       a.body = a.grid = null;

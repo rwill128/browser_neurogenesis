@@ -5,8 +5,8 @@ import { MassPoint } from '../../js/classes/MassPoint.js';
 import { mulberry32 } from '../../js/engine/random.mjs';
 
 const dt = 1 / 60;
-function fixture(scale = 1) {
-  const config = { WORLD_WIDTH: 600 * scale, WORLD_HEIGHT: 440 * scale };
+function fixture(scale = 1, rules) {
+  const config = { WORLD_WIDTH: 600 * scale, WORLD_HEIGHT: 440 * scale, EVOLUTION_RULES: rules };
   const impulses = [];
   const flow = {
     IX: () => 0, scaleX: 5, scaleY: 5, Vx: [0], Vy: [0],
@@ -99,6 +99,37 @@ test('only a commanded grabber can pull a rock, hold it through motion and let g
   const classic = new MassPoint(0, 0, 1, 2);
   classic.isGrabbing = true;
   assert.equal(classic.isFixed, true, 'the shared prototype is untouched');
+});
+
+test('a held grip cannot drag a second cell back inside the same rock', () => {
+  for (const rules of [68, 69]) {
+    const f = fixture(1, rules), r = f.oneRock(true);
+    const tip = new MassPoint(112, 100, 1, 2), limb = new MassPoint(106, 100, 1, 2);
+    tip.canBeGrabber = tip.isGrabbing = true;
+    tip.reefContact = { gripped: true, id: r.id, nx: 1, ny: 0 };
+    const body = { massPoints: [limb, tip] };
+    f.state.softBodyPopulation.push(body);
+    f.step(dt);
+    assert.equal(body.reefGrips, rules === 68 ? 1 : 0);
+    assert.equal(r.grips, body.reefGrips);
+    assert.equal(limb.pos.x, rules === 68 ? 108 : 112);
+    assert.equal(tip.pos.x, rules === 68 ? 112 : 118);
+    assert.equal(tip.isGrabbing, true, 'a failed grip does not rewrite the motor command');
+    for (const p of body.massPoints) assert.equal(p.pos.x, p.prevPos.x);
+  }
+});
+
+test('a compatible clasp still pulls the whole mesh without stretching it', () => {
+  const f = fixture(1, 69), r = f.oneRock(true);
+  const tip = new MassPoint(113, 100, 1, 2), limb = new MassPoint(119, 100, 1, 2);
+  tip.canBeGrabber = tip.isGrabbing = true;
+  tip.reefContact = { gripped: true, id: r.id, nx: 1, ny: 0 };
+  const body = { massPoints: [limb, tip] };
+  f.state.softBodyPopulation.push(body);
+  f.step(dt);
+  assert.equal(body.reefGrips, 1);
+  assert.equal(tip.pos.x, 112);
+  assert.equal(limb.pos.x, 118);
 });
 
 test('current advects a loose rock and edible particles bounce off the moving surface', () => {

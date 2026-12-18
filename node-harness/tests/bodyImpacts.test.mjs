@@ -36,7 +36,7 @@ function totals(population) {
     }
   return { x, y, energy };
 }
-function collide(population, pass = new CollisionPass()) {
+function collide(population, pass = new CollisionPass(), rules = 69) {
   const grid = { points: [], starts: [] };
   pass.begin(population, grid);
   for (const [i, b] of population.entries()) {
@@ -59,7 +59,7 @@ function collide(population, pass = new CollisionPass()) {
     pass.boxes.set(bounds, 4 * i);
   }
   grid.starts.push(grid.points.length);
-  pass.finish(population, settings);
+  pass.finish(population, { ...settings, EVOLUTION_RULES: rules });
   return pass.hits;
 }
 
@@ -105,6 +105,52 @@ test('a swept hit on the middle of a long strut turns the whole body and preserv
     [[0, 1]],
   );
   assert.equal(collide([miss, bare]), 0, 'a finite segment has no invisible extension');
+});
+
+test('opposing disk and strut corrections keep a trapped cell on its original side', () => {
+  for (const rules of [68, 69]) {
+    // A reduced, stationary version of a seven-contact jam observed in Cove.
+    const fork = body(
+      1,
+      [
+        [0, 3.3, 0, 0, 1, 1.5],
+        [4.7, 3.6, 0, 0, 1, 1.4],
+        [4, -0.9, 0, 0, 1, 1.5],
+        [-0.7, 0.6, 0, 0, 1, 1.1],
+        [-3.3, -2.9, 0, 0, 1, 1.1],
+      ],
+      [
+        [1, 0],
+        [2, 1],
+        [2, 3],
+        [3, 4],
+      ],
+    );
+    const brace = body(
+      2,
+      [
+        [-3.5, 3.9, 0, 0, 1, 1.1],
+        [-3.5, -0.2, 0, 0, 1, 1.5],
+        [1.8, 1.5, 0, 0, 1, 1.6],
+      ],
+      [
+        [0, 1],
+        [0, 2],
+        [2, 1],
+      ],
+    );
+    const p = fork.massPoints[3].pos,
+      a = brace.massPoints[2].pos,
+      b = brace.massPoints[1].pos;
+    const side = () => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    assert.ok(side() > 0);
+    const pop = [fork, brace];
+    const lengths = pop.flatMap((b) => b.springs.map((s) => distance(s.p1, s.p2)));
+    assert.equal(collide(pop, undefined, rules), 7);
+    assert.equal(side() > 0, rules === 69);
+    pop.flatMap((b) => b.springs.map((s) => distance(s.p1, s.p2))).forEach((v, i) => close(v, lengths[i]));
+    close(totals(pop).energy, 0);
+  }
 });
 
 test('separating, coincident, sliding and anchored contacts do not gain normal speed', () => {
@@ -165,7 +211,7 @@ test('reused contact memory keeps free motion passive across unequal, rotating, 
   assert.ok(hits > 800);
   assert.equal(pass.used.length, 0);
   assert.ok(pass.items.every((b) => !b.body && !b.grid));
-  assert.ok(pass.contacts.every((c) => !c.p && !c.q && !c.r && !c.a.p && !c.b.p && !c.b.q));
+  assert.ok(pass.contacts.every((c) => !c.p && !c.q && !c.r && !c.a.p && !c.a.q && !c.b.p && !c.b.q));
 });
 
 test('full step remembers real pre-integration coordinates across edits to prevPos and a shed cell', async () => {
@@ -273,6 +319,25 @@ test('swept tiles emit every overlapping pair once, including huge envelopes and
   }
 });
 
+test('a disk pushed clear of the tip does not collide with an extended support line', () => {
+  const rod = body(
+    1,
+    [
+      [-8, 0, 0, 0, 1, 1.6],
+      [0, 0, 0, 0, 1, 1.6],
+    ],
+    [[0, 1]],
+  );
+  const disk = body(2, [[0.5, -5, -0.51, 5.35, 1, 1.5]]);
+  assert.equal(collide([rod, disk]), 2);
+  const [a, b] = rod.massPoints,
+    [p] = disk.massPoints;
+  const ex = b.pos.x - a.pos.x,
+    ey = b.pos.y - a.pos.y;
+  assert.ok((p.pos.x - b.pos.x) * ex + (p.pos.y - b.pos.y) * ey > 0);
+  assert.ok(distance(p, b) > p.radius + b.radius);
+});
+
 test('contact scratch follows living endpoints after reordering, growth and a change of strut', () => {
   const pass = new CollisionPass();
   const support = body(1, []);
@@ -294,4 +359,75 @@ test('contact scratch follows living endpoints after reordering, growth and a ch
     assert.equal(collide(population, pass), 1);
     assert.deepEqual(population, expected);
   }
+});
+
+test('a pair that began threaded can leave the strut without a second correction pulling it back in', () => {
+  // Stationary, rounded reduction of Cove #3445 and #4813 at t3000.
+  const side = (a, b, p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+  for (const rules of [68, 69]) {
+    const a = body(
+      1,
+      [
+        [6.6, -2.9, 0, 0, 1, 2.4],
+        [6.9, -11.3, 0, 0, 1, 2.1],
+      ],
+      [[0, 1]],
+    );
+    const b = body(
+      2,
+      [
+        [8.3, -11.2, 0, 0, 1, 1.1],
+        [3.7, -11.9, 0, 0, 1, 1],
+        [7, -7.7, 0, 0, 1, 1.1],
+      ],
+      [
+        [0, 1],
+        [1, 2],
+      ],
+    );
+    const [p, q] = a.massPoints.map((cell) => cell.pos);
+    const crossed = () =>
+      b.springs.some((s) => {
+        const x = s.p1.pos,
+          y = s.p2.pos;
+        return side(p, q, x) * side(p, q, y) < 0 && side(x, y, p) * side(x, y, q) < 0;
+      });
+    assert.equal(crossed(), true);
+    assert.equal(collide([a, b], undefined, rules), 5);
+    assert.equal(crossed(), false);
+    close(totals([a, b]).energy, 0);
+  }
+});
+
+test('a cell moving beyond a tip cannot leave its own strut threaded through the tip', () => {
+  const a = body(
+    1,
+    [
+      [-1.5, -2, 0.25, 3.25],
+      [-5, -5, 0.25, 3.25],
+    ],
+    [[0, 1]],
+  );
+  const b = body(
+    2,
+    [
+      [-7, 0, -0.25, -3.25],
+      [0, 0, -0.25, -3.25],
+    ],
+    [[0, 1]],
+  );
+  const [p, q] = a.massPoints,
+    [s, t] = b.massPoints;
+  const span = distance(p, q),
+    pop = [a, b];
+  const before = totals(pop);
+  assert.equal(collide(pop), 3);
+  const side = ({ pos }) => (q.pos.x - p.pos.x) * (pos.y - p.pos.y) - (q.pos.y - p.pos.y) * (pos.x - p.pos.x);
+  assert.ok(side(s) * side(t) > 0);
+  close(distance(p, q), span);
+  close(distance(s, t), 7);
+  const after = totals(pop);
+  close(after.x, before.x);
+  close(after.y, before.y);
+  assert.ok(after.energy < before.energy);
 });

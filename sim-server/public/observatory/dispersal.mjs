@@ -337,7 +337,7 @@ export function createDispersal({
     seed.readyAt = 1.8 + 4.8 * delay;
     if (journeys) seedJourney(pollen, seed, release, state.simulationStep);
     if (regions) seed.regionId = undefined;
-    return restSeed(seed, child);
+    return restSeed(seed, child, config.EVOLUTION_RULES);
   }
 
   // Lazily index the same exclusion circles used by direct reproduction.

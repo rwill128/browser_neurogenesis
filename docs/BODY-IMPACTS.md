@@ -1,6 +1,6 @@
 # What happens when two bodies meet?
 
-In rules 68 a cell can hit another animal's cells and the struts between them. Both bodies respond on the same tick. Central impacts transfer motion. Off-center hits can turn the mesh. The local impulse can flex a limb on its next integration. Empty space between branches remains open. The simulation assigns no action or reward for hitting, dodging or following.
+From rules 68 a cell can hit another animal's cells and the struts between them. Both bodies respond on the same tick. Central impacts transfer motion. Off-center hits can turn the mesh. The local impulse can flex a limb on its next integration. Empty space between branches remains open. The simulation assigns no action or reward for hitting, dodging or following.
 
 ![Replay at tick 3065. The original animals have 31 crossing links. The same animals in the new simulation turn and stay apart.](images/shared-impact.jpg)
 
@@ -19,6 +19,18 @@ The grid still serves sensing, food and [passive feeding](CONTACT-FEEDING.md). T
 3. For disks, solve for the first impact along the relative motion, including a complete pass through a neighbor in one tick. For a cell against a moving strut, check the closest point on the finite span and solve for the material point where a change of side occurred. The strut radius is 32% of the smaller endpoint radius. Its two ends share loads in proportion to their distance from contact.
 4. Split the response into translation, rotation and deformation. Keep 9% of the deformation component. The same projection measures the approach speed and distributes the impulse. Effective inverse mass includes the **square** of that fraction. For freely moving bodies the impulses are equal and opposite. The normal coefficient of restitution is 0.43 above 0.035 world units per tick. Slower contacts dissipate their incoming normal speed without a bounce. A fixed support absorbs its reaction.
 5. Resolve velocity once. Four alternating passes reduce penetration, closing 88% of the outstanding linearized gap per visit. Move and turn a free mesh without stretching its springs. Update both Verlet coordinates so movement to clear space adds no speed. Recheck the walls before the ordinary reef pass. New offspring first take part on their next physical tick.
+
+## When a body changes shape
+
+Rules 69 check the space along a proposed link as well as the disk at its end. At tick 958 in a 4× trial of seed 7319, a branch on #1096 grew through a link on #309. Both tips had room. The two animals remained threaded through the end of the trial at tick 1200. The new check rejects that placement while still allowing growth into clear water elsewhere on the animal.
+
+The same geometry applies to starting positions, direct births and germination. A seed keeps a small map of its own links while asleep. It can test a position without waking its brain or moving the embryo. The placement index includes living bodies at their current positions and a separate set of accepted offspring awaiting admission. The check describes the moment of placement. A neighbor may still move into the site later in the same tick.
+
+## When contacts disagree
+
+Four passes can clear one contact and push another cell across a link. A final check uses the rotated positions, including where the tip of one strut has slipped just inside another. The correction is positional. A cell may travel around a free end. If the same strut already crossed a surviving link at the start of the tick, the bodies can separate without being pushed back into that tangle.
+
+A remembered grip on a rock can also undo an earlier correction. A hold that would drag another cell inside that rock gives way. The gripper can still make fresh contact at its actual position. A failed hold leaves the motor command alone.
 
 ## Cost of finding the contacts
 

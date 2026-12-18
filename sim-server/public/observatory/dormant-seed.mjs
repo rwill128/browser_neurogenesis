@@ -2,7 +2,7 @@ import { captureDormant, dormantFrame, decodeBody } from './specimens.mjs';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { dormantSeeds } from './seed-state.mjs';
 
-// The ordinary placement functions use only the original disks, in order.
+// Placement reads the embryo’s original geometry without waking it.
 const { getAveragePosition, getMinX, getMinY, getMaxX, getMaxY } = SoftBody.prototype;
 const geometry = { getAveragePosition, getMinX, getMinY, getMaxX, getMaxY };
 
@@ -37,7 +37,7 @@ const onDemand = {
   },
 };
 
-function captureSeed(b) {
+function captureSeed(b, rules) {
   // The world links are installed at germination. Leave custom bodies alone.
   if (b.nutrientField || b.lightField || b.spatialGrid || b.particles || !Number.isFinite(b.creatureEnergy))
     return null;
@@ -55,6 +55,12 @@ function captureSeed(b) {
   s.parentBodyId = b.parentBodyId;
   s.pollenParentId = b.pollenParentId;
   s.massPoints = b.massPoints.map(({ pos, radius }) => ({ pos, radius }));
+  // Never retain a live Spring or MassPoint here. Either can retain the
+  // entire body. The archive already carries the original spring endpoints.
+  if (rules === undefined || rules >= 69) {
+    const disks = new Map(b.massPoints.map((p, i) => [p, s.massPoints[i]]));
+    s.springs = b.springs.map(({ p1, p2 }) => ({ p1: disks.get(p1), p2: disks.get(p2) }));
+  }
   s.layout = b.brain.brainNode?.neuronData?.policyLayout;
   return s;
 }
@@ -62,8 +68,8 @@ function captureSeed(b) {
 // Install the accessor directly on fresh and restored records. Replacing
 // an existing data property can slow down all the other fields on a seed.
 // Callers that already have an embryo field retain the original API.
-export function restSeed(m, b = m.embryo) {
-  const s = captureSeed(b);
+export function restSeed(m, b = m.embryo, rules) {
+  const s = captureSeed(b, rules);
   if (!s) {
     if (m.embryo !== b) m.embryo = b;
     return m;

@@ -2,6 +2,7 @@
 // lengths only. Addition, payment and any rollback belong to SoftBody.
 import { tipTurn } from './growthShape.mjs';
 import { extendSegment } from './branches.mjs';
+import { budClear } from './meshClearance.mjs';
 
 // The direction follows the current pose. The inherited length ratio acts
 // on the unloaded edge, so stretching a spring cannot inflate the next bud.
@@ -113,6 +114,20 @@ export function clearGrowthSite(body, anchors, x, y, r, config, reefs) {
   const grid = body.spatialGrid;
   if (!grid) return true;
   if (grid.growthSpace && !grid.growthSpace.clearReserved(x, y, r)) return false;
+  if (config.EVOLUTION_RULES >= 69) {
+    const space = grid.growthSpace;
+    if (space?.clearNewLinks && !space.clearNewLinks(body, anchors, x, y, r)) return false;
+    if (space?.clearLiveLinks) return space.clearLiveLinks(body, anchors, x, y, r);
+    // Standalone growth probes may supply only a point grid. Either end
+    // of a long strut can lie outside the legacy local point query.
+    const seen = new Set([body]);
+    const spacing = Math.max(1, config.BODY_REPULSION_RADIUS_FACTOR || 1);
+    for (const bucket of grid) if (bucket) for (const { bodyRef: other } of bucket) {
+      if (!other?.massPoints || other.isUnstable || seen.has(other)) continue;
+      seen.add(other);
+      if (!budClear(other, anchors, x, y, r, spacing)) return false;
+    }
+  }
   const size = config.GRID_CELL_SIZE,
     cols = config.GRID_COLS;
   const spacing = Math.max(1, config.BODY_REPULSION_RADIUS_FACTOR || 1);

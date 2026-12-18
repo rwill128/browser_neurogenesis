@@ -12,6 +12,7 @@ import { resolveConfigViews } from './configViews.mjs';
 import { stabilizeNewbornBody } from './newbornStability.mjs';
 import { buildReproductionIndex, prepareReproductionIndex } from './reproductionIndex.mjs';
 import { createBirthSpace } from './birthSpace.mjs';
+import { budClear } from './meshClearance.mjs';
 import {
   buildCreatureInteractionIslands,
   computeIslandNeighborRadiusCells
@@ -1463,6 +1464,18 @@ export function stepWorld(state, dt, options = {}) {
     for (let i = 0; i < population.length; i++) originalSlots.set(population[i], i);
   }
   const indexBirths = options.useReproductionIndex ?? (order.length >= 128);
+  if (runtimeConfig.EVOLUTION_RULES >= 69 && state.spatialGrid?.growthSpace) {
+    const space = state.spatialGrid.growthSpace;
+    space.clearLiveLinks = (parent, anchors, x, y, r) => {
+      if (indexBirths && !reproductionIndex)
+        reproductionIndex = buildReproductionIndex(population, order, runtimeConfig);
+      if (reproductionIndex) return reproductionIndex.isBudClear(parent, anchors, x, y, r);
+      const spacing = Math.max(1, runtimeConfig.BODY_REPULSION_RADIUS_FACTOR || 1);
+      for (const other of population)
+        if (other !== parent && !other.isUnstable && !budClear(other, anchors, x, y, r, spacing)) return false;
+      return true;
+    };
+  }
   for (let i = 0, count = order.length; i < count; i++) {
     const slot = reverse ? count - 1 - i : i;
     const body = order[slot];

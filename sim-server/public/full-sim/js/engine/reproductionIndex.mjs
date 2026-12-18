@@ -1,3 +1,5 @@
+import { budClear } from './meshClearance.mjs';
+
 // A nonparent's tissue must clear physical repulsion and the same absolute
 // surface gap as before. The embryo can be translated without mutating it.
 export function disksClear(points, other, dx, dy, spacing, gap) {
@@ -111,7 +113,7 @@ class ReproductionIndex {
 
   // Only the broad phase uses centers. The index has one slot per living
   // body, refreshed immediately after integration, including new tissue.
-  isBodyClear(parent, points, dx, dy, gap) {
+  isBodyClear(parent, points, dx, dy, gap, extra = null) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let j = 0; j < points.length; ++j) {
       const p = points[j], x = p.pos.x + dx, y = p.pos.y + dy;
@@ -121,6 +123,26 @@ class ReproductionIndex {
       y0 = Math.min(y0, y - r);
       y1 = Math.max(y1, y + r);
     }
+    return this.isRegionClear(parent, x0, x1, y0, y1, other =>
+      disksClear(points, other.massPoints, dx, dy, this.spacing, gap) && (!extra || extra(other)));
+  }
+
+  // An opposing strut can cross the proposed branch even if neither
+  // endpoint is near the bud. Query the entire branch against live spans.
+  isBudClear(parent, anchors, x, y, r) {
+    const reach = r * this.spacing;
+    let x0 = x - reach, x1 = x + reach, y0 = y - reach, y1 = y + reach;
+    for (const a of anchors) {
+      x0 = Math.min(x0, a.pos.x - r);
+      x1 = Math.max(x1, a.pos.x + r);
+      y0 = Math.min(y0, a.pos.y - r);
+      y1 = Math.max(y1, a.pos.y + r);
+    }
+    return this.isRegionClear(parent, x0, x1, y0, y1, other =>
+      budClear(other, anchors, x, y, r, this.spacing));
+  }
+
+  isRegionClear(parent, x0, x1, y0, y1, fits) {
     // Widen coarse tests only. Pair distances retain the exact threshold.
     const eps = 16 * Number.EPSILON * Math.max(1, Math.abs(x0), Math.abs(x1), Math.abs(y0), Math.abs(y1), this.maxSpan);
     x0 -= eps; y0 -= eps; x1 += eps; y1 += eps;
@@ -132,8 +154,7 @@ class ReproductionIndex {
           const r = this.span[i];
           if (this.x[i] < x0 - r || this.x[i] > x1 + r || this.y[i] < y0 - r || this.y[i] > y1 + r) continue;
           const other = this.order[i];
-          if (other !== parent && !other.isUnstable &&
-              !disksClear(points, other.massPoints, dx, dy, this.spacing, gap)) return false;
+          if (other !== parent && !other.isUnstable && !fits(other)) return false;
         }
       }
     }

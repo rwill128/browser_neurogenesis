@@ -344,6 +344,7 @@ export async function createBasin({
     // Optional observation only. Pin at a complete tick boundary, without
     // advancing the random stream, the clock or the intervention revision.
     get passages() { return survey?.report; },
+    get referenceBanks() { return survey?.banks; },
     get bankArrival() { return survey?.bankArrival; },
     startPassages() {
       if (!archipelago || rules < 78 || survey) throw new Error('Crossing survey unavailable.');

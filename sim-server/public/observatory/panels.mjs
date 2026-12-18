@@ -1,3 +1,4 @@
+import { islandLink } from './isletPanel.mjs';
 import { showRelief } from './seabedPanel.mjs';
 import { showPassages } from './passagePanel.mjs';
 import { impactLabel } from './impactView.mjs';
@@ -230,6 +231,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
+    ${alive ? islandLink(w, body) : ''}
     </section>
     ${armGroupPanel(group, relation)}
     ${alive ? motionPanel(development?.motion) : ''}

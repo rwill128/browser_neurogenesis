@@ -60,6 +60,9 @@
           aria-label="Evolution simulation. Select an organism to inspect it, drag to move, scroll to zoom."
         ></canvas>
         <canvas id="censusGrid" width="0" height="0" aria-hidden="true" hidden></canvas>
+        <canvas id="isletOutline" width="0" height="0" aria-hidden="true" hidden></canvas>
+        <div id="isletPin" aria-hidden="true" hidden></div>
+        <button type="button" id="hideIslet" aria-label="Hide island outline" hidden></button>
         <div id="focus" hidden><span></span></div>
         <div id="journeyPlot" hidden>
           <svg aria-hidden="true"></svg>
@@ -446,6 +449,30 @@
                 </div>
                 <div id="placeDiet"></div>
                 <p>Each resident with recorded intake counts equally. Food may have come from other regions.</p>
+              </details>
+              <details id="islets" hidden>
+                <summary>Small islands <small id="isletTotal"></small></summary>
+                <div class="islet-pick">
+                  <select id="isletSelect" aria-label="Small island"></select>
+                  <button type="button" id="visitIslet">Visit</button>
+                </div>
+                <p id="isletEmpty" hidden>No residents here at this tick.</p>
+                <div id="isletContent" hidden>
+                  <canvas id="isletMap" width="810" height="468" aria-label="Small island and living relatives. Select a resident below to locate it."></canvas>
+                  <div class="islet-key"><span>Family</span><span>Arrival</span><span>Selected</span></div>
+                  <div class="reading"><span>Initial area</span><b id="isletArea"></b></div>
+                  <div class="reading"><span>Sprouted after crossing</span><b id="isletArrivals"></b></div>
+                  <div class="reading"><span>Median age</span><b id="isletAge"></b></div>
+                  <h3 id="isletFamily"></h3>
+                  <div id="isletRelatives"></div>
+                  <div class="islet-pick">
+                    <select id="isletBody" aria-label="Resident on this island"></select>
+                    <button type="button" id="followIslet">Follow</button>
+                  </div>
+                  <small id="isletJourney"></small>
+                </div>
+                <p>Each dot marks a resident now. Lines connect living parents and children. Mint highlights one of the longest family lines. Gold marks a seed or pollen crossing that led to a sprout here.</p>
+                <p>These patches of rich water were smaller than 40,000 square units on the starting map. They fall outside the large-bank survey.</p>
               </details>
               <div id="regional"></div>
               <div id="seabed" hidden></div>
@@ -915,6 +942,20 @@
         Choose Add condition to require two traits at once. For example, combine “Inherited a copied arm”
         with “Seed reached a new bank”. This finds an arrival carrying that part. Its descendants can
         inherit the part without making the same crossing.
+      </p>
+      <h3>Life on small islands</h3>
+      <p>
+        Open Ecosystem → Regions → Small islands. The map shows the original footprint of a rich
+        patch too small to count as a large bank. S1 is the largest of these patches. Island numbers
+        stay fixed as the seabed changes. Each dot is an organism whose center is on that patch now.
+        Choose Visit to see the whole island. Choose a dot or a listed resident and select Follow to inspect it.
+      </p>
+      <p>
+        The gold rings mark residents that sprouted here after a crossing from another known patch.
+        A seed must have formed elsewhere. Pollen must have reached a new patch at contact and its
+        offspring must have sprouted away from its release patch. Each resident counts once.
+        Lines link either parent to a child living here now. They do not establish where either
+        one was born or whether they stayed. The highlighted chain runs from parent to descendant.
       </p>
       <h3>How often do pollen and seeds cross?</h3>
       <p>

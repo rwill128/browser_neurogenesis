@@ -1,3 +1,4 @@
+import { collectIslets, readIslets } from './islets.mjs';
 import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { unpackArrivals } from './bankArrivals.mjs';
 import { displayOrigin, checkArmOrigins } from './armOrigins.mjs';
@@ -267,7 +268,7 @@ export function activityBytes(n, rules) {
   return n + planes * Math.ceil(n / 8);
 }
 
-function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census, regions, tagged, armOrigins, founders, arrivals, bankArrival) {
+function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census, regions, tagged, armOrigins, founders, arrivals, bankArrival, islands) {
   let slot = 0, motorStep = false;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
@@ -359,9 +360,11 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
     bodies[j++] = nd?.inheritedLearning ?? 0;
 
     const nodes = b.massPoints;
+    let cx = 0, cy = 0;
     for (let i = 0; i < nodes.length; i++) {
       const p = nodes[i],
         type = p.nodeType;
+      if (islands) { cx += p.pos.x; cy += p.pos.y; }
       points[k++] = p.pos.x;
       points[k++] = p.pos.y;
       points[k++] = p.radius;
@@ -392,6 +395,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
         points[k++] = p.currentExertionLevel;
       }
     }
+    if (islands && nodes.length) islands.locate(slot, b, cx / nodes.length, cy / nodes.length);
     slot++;
     // Links index the small, current body-local point array. Rebuild them
     // from real endpoints even when a rewiring leaves the counts unchanged.
@@ -527,9 +531,10 @@ export function packView(world, selectedId = null, reusableBuffers, {
   else if (!omitWater) writeFields(world, planes(buffers, counts.cells));
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
+  const islands = collectIslets(world.referenceBanks);
   const { mixes, motorStep } = writeBodies(
     population, arrays, world.ancestralRegions, world.regions, world.rules >= FRAME_RULES,
-    armOrigins, world.founders, arrivals, world.bankArrival,
+    armOrigins, world.founders, arrivals, world.bankArrival, islands,
   );
   const stock = writeObjects(world, arrays);
 
@@ -541,6 +546,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     mixes,
     ...(armOrigins ? { armOrigins } : {}),
     ...(arrivals ? { arrivals } : {}),
+    ...(islands ? { islets: islands.finish() } : {}),
     bites: snapshotBites(world),
     ...(world.terrain ? { relief: world.terrain.relief } : {}),
     detail: inspectView(world, selectedId),
@@ -889,6 +895,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.dispersal.stats = packet.stats;
   view.dispersal.stock = packet.stock;
   view.passages = packet.passages;
+  view.islets = readIslets(packet);
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
   readRocks(view, packet.counts, arrays);

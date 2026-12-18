@@ -1,3 +1,4 @@
+import { isletPanel } from './isletPanel.mjs';
 import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
@@ -53,6 +54,16 @@ export function mountViewer(source) {
     dirty = true;
   });
   const places = regionalPanel(() => world, () => camera.view);
+  const islets = isletPanel(() => world, sites => {
+    pair.stop();
+    camera.frameSites(sites);
+    if (narrow.matches) togglePanel(false);
+    dirty = true;
+  }, id => {
+    const body = world?.living.get(id);
+    if (body) select(body, true);
+    else notify('This organism is no longer a resident.');
+  });
   const params = new URLSearchParams(location.search);
   const token = watchToken(location);
   const habitat = Object.hasOwn(habitats, params.get('habitat')) ? params.get('habitat') : DEFAULT_HABITAT;
@@ -344,6 +355,12 @@ export function mountViewer(source) {
     const b = e.target.closest('button');
     if (!b || !world) return;
     if (b.dataset.startPassages != null) return startPassages(b);
+    if (b.dataset.island && selected) {
+      const id = selected.id;
+      setPage('overview');
+      islets.show(Number(b.dataset.island), id);
+      return;
+    }
     if (b.dataset.arrival && arrivalOptions) {
       // A link from the world totals should search all regions, even if
       // the previous search had a location or a second trait selected.
@@ -936,6 +953,7 @@ export function mountViewer(source) {
     if (pair.active && !pair.update(world, camera))
       notify(review ? 'This sample does not contain both neighbors.' : 'Tracking ended when one of the neighbors died.');
     const focus = showSelection();
+    islets.draw(world, camera, page === 'overview' && !pair.active);
     plotJourney(world, selected, camera, pinnedPart === 'journey' && world.living.has(selected?.id));
     const waterOnly = layer === DYE_LAYER && dye.overview;
     // Idle frames need no draw call unless the camera, fields or layer changed.
@@ -994,7 +1012,7 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button)')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button)')
       ) {
         pendingPanel = false;
         if (page === 'overview') {
@@ -1002,6 +1020,7 @@ export function mountViewer(source) {
           bites.refresh();
           ranges.refresh(world);
           places.refresh();
+          islets.refresh();
           if (layer === CENSUS_LAYER) refreshCensus(world, camera.view);
         }
         if (page === 'details') {
@@ -1285,6 +1304,7 @@ export function mountViewer(source) {
       ranges.reset();
       bites.reset();
       places.reset();
+      islets.reset();
       delete $('specimen').dataset.body;
     }
     if (token && !reset) {

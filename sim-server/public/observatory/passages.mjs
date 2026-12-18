@@ -205,5 +205,5 @@ export function passageSurvey(w, saved) {
         bank.reproduced > 0 && b.observation.offspring > 0) info.route |= LOCAL_CHILD;
     return info;
   }
-  return { report, pollination, landing, birth, retire, snapshot, bankArrival };
+  return { report, pollination, landing, birth, retire, snapshot, bankArrival, banks };
 }

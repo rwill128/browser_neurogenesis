@@ -49,6 +49,28 @@ In the 12× Archipelago, seed 7319, rules 88, native WebGPU, the survey followed
 
 The survey could compare banks for 8,519 of 9,332 sprouts. Crossings in this one run say little about other worlds or later mixing. At tick 3,258, #6965 had sprouted on bank 1 from a seed launched on bank 8, carrying the arm copied in #5006. All five sampled locations were in Open channel 16. The same animal had a child on bank 1 by tick 3,768. A named-region search would have missed this trip.
 
+## Small islands
+
+Open **Ecosystem → Regions → Small islands** in a surveyed Archipelago. The list includes occupied patches of rich water smaller than 40,000 square units on the original resource map. S1 is the largest of these patches. **Visit** frames the original outline even across an edge of the world. Choose a dot, a family member or a resident in the list, then **Follow**. The resident's profile links back to the island. Existing saves with a survey can rebuild the map. Earlier recordings lack the outlines and omit the controls.
+
+Each dot marks an organism whose center is on the patch at the selected tick. A gold ring means the organism sprouted on this same island after a documented pollen or seed crossing from another known patch. Each resident counts once, even if both legs apply. A germination elsewhere followed by swimming here does not count. The position between germination and now is unknown. The small-island view uses the receipts of living residents, including any that predate a late survey start.
+
+Lines connect a resident parent to a resident child through either parent. Mint highlights a longest unbroken chain present together. All members must be on the patch in that sample. The chain can shorten when a parent dies or leaves, even if many descendants survive. These connections alone cannot show where the family was born or prove that it remained here continuously.
+
+The 12× Archipelago, seed 7319, rules 88, native WebGPU at tick 7,800 had 47 large banks and 31 smaller patches. Of the latter, 14 held 59 residents, 44 with a recorded seed arrival on their current patch. Three contrasting cases were visible at once.
+
+| Island | Initial area | Current residents | Verified arrivals among them | Median age in ticks |
+| --- | ---: | ---: | ---: | ---: |
+| S1 | 39,130 | 11 | 4 | 1,061 |
+| S2 | 37,383 | 15 | 15 | 47 |
+| S16 | 5,013 | 5 | 4 | 740 |
+
+- **S1.** At tick 6,000 the island held ten organisms, including #12003 → #13798 → #15830 → #18291. None of the ten were present at tick 7,800, when #18291's direct child #20573 and grandchild #26327 lived there. Another family had three generations together, #19721 → #22612 → #28452. The first sprouted after its seed traveled 869.65 units from bank 6. Its two direct children were born at ticks 6,724 and 7,191. It contributed pollen to #29295, which sprouted at tick 7,804.
+- **S2.** Fourteen residents had sprouted in the preceding 107 ticks. For #29101, launch from bank 5 was at tick 3,423, first landing at 6,246 and germination at 7,772 on the 96th attempt. A pulse of arrivals is a different observation from a long-lived colony.
+- **S16.** One small island straddles the north and south boundaries. Its edges meet in the local map and in the camera.
+
+The same four-neighbor flood fill ranks all patches by descending area and then by first raster cell. Large bank IDs, historical counts and eligibility stay unchanged. The inspector transmits occupied island outlines as horizontal spans and resident slots with verified sources. It adds no state to the simulation archive. The 7,053-body frame above required 6,793 bytes of additional JSON before compression. The island panel can read the existing parent IDs and centers without constructing any recorded bodies' meshes.
+
 ## A smaller world with separate colonies
 
 Rules 78 place more, smaller banks in the same area. Each bank’s long radius is limited to 52% of the distance to its closest neighbour before warping. Submerged ridges are narrower and lower. Currents, plankton, light and nutrient availability act across the whole world. No bank boundary stops a swimmer or determines whether a child can be born.

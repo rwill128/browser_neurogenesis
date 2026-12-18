@@ -1,4 +1,5 @@
 import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
+import { unpackArrivals } from './bankArrivals.mjs';
 import { displayOrigin, checkArmOrigins } from './armOrigins.mjs';
 import { armSite } from './frameArms.mjs';
 import { PERIODIC_RULES, wrap, nearestImage } from '../full-sim/js/engine/topology.mjs';
@@ -266,7 +267,7 @@ export function activityBytes(n, rules) {
   return n + planes * Math.ceil(n / 8);
 }
 
-function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census, regions, tagged, armOrigins, founders) {
+function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census, regions, tagged, armOrigins, founders, arrivals, bankArrival) {
   let slot = 0, motorStep = false;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
@@ -296,6 +297,10 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
       const mask = roleMask(b);
       if (mask & 1) activities[crossed + (slot >>> 3)] |= 1 << (slot & 7);
       if (mask === 3) activities[combined + (slot >>> 3)] |= 1 << (slot & 7);
+    }
+    if (arrivals && o.journey) {
+      const route = bankArrival(b)?.route;
+      if (route) arrivals.push(slot * 8 + route);
     }
     if (armOrigins) {
       const origin = displayOrigin(b, founders);
@@ -444,12 +449,14 @@ export function inspectView(world, id) {
   const { change, ancestors, descent } = b.observation;
   const nd = b.brain?.brainNode?.neuronData;
   const exchanges = exchangeDetail(world, id);
+  const bankSites = world.bankArrival?.(b)?.sites;
   return {
     id,
     ...(exchanges && { exchanges }),
     observation: {
       change, ancestors, backcrossChild: backcrossChild(b, world.living),
       ...(b.observation.seedBite && { seedBite: { ...b.observation.seedBite } }),
+      ...(bankSites && { bankSites: bankSites.slice() }),
       ...(b.observation.journey && { journey: b.observation.journey.slice() }),
       policyParentId: b.policyParentId ?? null, descent: { axes: descent.axes, depth: descent.depth },
     },
@@ -519,7 +526,11 @@ export function packView(world, selectedId = null, reusableBuffers, {
   if (depthOnly) writeDepth(state.depthField, new Uint8ClampedArray(buffers[0], 0, counts.cells), 1);
   else if (!omitWater) writeFields(world, planes(buffers, counts.cells));
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
-  const { mixes, motorStep } = writeBodies(population, arrays, world.ancestralRegions, world.regions, world.rules >= FRAME_RULES, armOrigins, world.founders);
+  const arrivals = world.bankArrival ? [] : null;
+  const { mixes, motorStep } = writeBodies(
+    population, arrays, world.ancestralRegions, world.regions, world.rules >= FRAME_RULES,
+    armOrigins, world.founders, arrivals, world.bankArrival,
+  );
   const stock = writeObjects(world, arrays);
 
   // Small immutable histories and reports are cloned by postMessage. Include
@@ -529,6 +540,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     counts,
     mixes,
     ...(armOrigins ? { armOrigins } : {}),
+    ...(arrivals ? { arrivals } : {}),
     bites: snapshotBites(world),
     ...(world.terrain ? { relief: world.terrain.relief } : {}),
     detail: inspectView(world, selectedId),
@@ -594,6 +606,9 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   const source = recording ? { points, links, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
+  view.hasArrivals = unpackArrivals(packet);
+  const arrivals = packet.arrivals;
+  let arrivalIndex = 0;
   view.hasArmOrigins = checkArmOrigins(packet, bodies, BODY);
   const origins = packet.armOrigins;
   let originIndex = 0;
@@ -610,6 +625,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     }
     population[i] = b;
     b.version = version;
+    b.arrivalRoute = 0;
+    if (arrivals?.[arrivalIndex] < (i + 1) * 8) b.arrivalRoute = arrivals[arrivalIndex++] % 8;
     b.armOrigin = null;
     if (origins?.[originIndex] === i) {
       b.armOrigin = origins[originIndex + 1];
@@ -653,6 +670,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const cellCount = bodies[j++],
       springCount = bodies[j++];
     if (o.journey) delete o.journey;
+    if (o.bankSites) delete o.bankSites;
     if (o.seedBite) delete o.seedBite;
     o.regionId = bodies[j++];
     o.cellMix = packet.mixes[bodies[j++]];

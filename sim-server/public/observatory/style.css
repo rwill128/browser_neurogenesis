@@ -1173,6 +1173,17 @@ dialog select,
 
 #regional {margin-top:8px}
 #passages { margin-top: 12px; }
+#arrivalLinks p { font-size: 12px; color: var(--ink); margin: 12px 0 6px; }
+#arrivalLinks div { display: flex; gap: 5px; flex-wrap: wrap; }
+#arrivalLinks button {
+  flex: 1 0 auto;
+  padding: 7px 6px;
+  background: #172936;
+  color: var(--mint);
+  font-size: 12px;
+  border-radius: 5px;
+}
+#arrivalLinks button:hover { background: #213b47; }
 #passages > summary { color: var(--mint); cursor: pointer; font-weight: 550; padding: 5px 0; }
 #passages > summary:focus-visible { outline: 2px solid var(--mint); }
 #passageStats p { font-size: 12px; line-height: 1.45; margin: 6px 0 9px; }
@@ -1364,24 +1375,32 @@ dialog select,
   gap: 6px;
   margin: 12px 0 8px;
 }
-#findTrait, #another {
+.search-row select, #another, #clearTrait {
   border-radius: 7px;
   border: 1px solid #304052;
   background-color: #152230;
   font-size: 13px;
   height: 34px;
 }
-#findTrait {
+.search-row select {
   min-width: 0;
   flex: 1;
   padding: 0 8px;
 }
-#another {
+#another, #clearTrait {
   width: 36px;
   color: var(--mint);
 }
 #another:disabled { opacity: .38; cursor: default; }
-#another:enabled:hover, #findTrait:hover { background-color: #1c3040; }
+#clearTrait { font-size: 21px; }
+#otherTrait { margin-top: 0; }
+.search-scope { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 8px; }
+#addTrait { color:var(--mint); font-size:12px; white-space:nowrap; padding:5px 0; }
+#bankHint { margin: 8px 0 5px; }
+.bank-route { padding: 8px 12px; margin: 8px 0; background:#112931; border-left:2px solid var(--mint); }
+.bank-route h3 { color:var(--mint); font-size:13px; margin:0 0 3px; }
+.bank-route p { margin:3px 0; }
+#another:enabled:hover, #clearTrait:hover, .search-row select:hover { background-color: #1c3040; }
 .region-scope {
   color: #b5c3d4;
   font-size: 12px;

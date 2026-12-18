@@ -18,6 +18,7 @@ import { extendedBranch, branchLabel } from './branchReach.mjs';
 import { formColor } from './pigment.mjs';
 import { branchName, nodeNames, habitats } from './world.mjs';
 import { icon } from './icons.mjs';
+import { arrivalLabel, arrivalMask } from './bankArrivals.mjs';
 import { armGroup, armGroupPanel, armOrigin } from './armOrigins.mjs';
 import { bodyComparison, developmentPanel, inspectDevelopment, musclePanel, tissueColor } from './development.mjs';
 
@@ -125,19 +126,24 @@ export function overview(w, view, advance = false) {
   showRelief(el('seabed'), w);
   const sample = el('specimen');
   const region = el('nearby').checked ? here.id : null;
-  const key = el('findTrait').value;
-  const findBranch = key === 'reach' || key === 'activeTip';
-  el('armHint').hidden = key !== 'mirroredArms' && key !== 'radialArms';
-  const hint = key === 'armCarrier' ? 'Includes descendants with a copied position in their plan, even after shedding.'
-    : key === 'armRoles' ? 'Two living cells at matching positions have different roles. Either side may have changed.'
-    : key === 'duplicatedArm' ? 'Only the first animal to carry a new copy. Choose Inherited a copied arm for descendants.' : '';
+  const main = el('findTrait').value, also = el('andTrait').value;
+  const crossing = !!w.passages && (arrivalMask.has(main) || arrivalMask.has(also));
+  const includes = key => main === key || also === key;
+  el('bankHint').hidden = !crossing;
+  if (crossing) el('bankHint').textContent = 'Living arrivals since tick ' + w.passages.start.toLocaleString() +
+    '. Banks follow the starting resource map. The region filter uses current location.';
+  const findBranch = includes('reach') || includes('activeTip');
+  el('armHint').hidden = !includes('mirroredArms') && !includes('radialArms');
+  const hint = includes('armRoles') ? 'Two living cells at matching positions have different roles. Either side may have changed.'
+    : includes('armCarrier') ? 'Includes descendants with a copied position in their plan, even after shedding.'
+    : includes('duplicatedArm') ? 'Only the first animal to carry a new copy. Choose Inherited a copied arm for descendants.' : '';
   el('copyHint').hidden = !hint;
   if (hint) el('copyHint').textContent = hint;
   el('branchHint').hidden = !findBranch;
-  if (findBranch) el('branchHint').querySelector('span').hidden = key !== 'activeTip';
+  if (findBranch) el('branchHint').querySelector('span').hidden = !includes('activeTip');
   const last = sample.dataset.body;
-  const {learners,grips,transmitted,count,body} = observeLife(w, key, region,
-    last == null ? null : Number(last), advance);
+  const {learners,grips,transmitted,count,body} = observeLife(w, main, region,
+    last == null ? null : Number(last), advance, also);
   el('nearbyLabel').textContent = here.name + ' only';
   el('matches').textContent = quantity(count, 'match', 'matches');
   el('another').disabled = count < 2;
@@ -147,9 +153,10 @@ export function overview(w, view, advance = false) {
     sample.dataset.body = body.id;
     const area = w.regions.areas[body.observation.regionId];
     const branch = findBranch && extendedBranch(body);
-    const origin = (key === 'armCarrier' || key === 'armRoles') ? armOrigin(body, w.founders) : null;
+    const origin = (includes('armCarrier') || includes('armRoles')) ? armOrigin(body, w.founders) : null;
     sample.innerHTML = `${portrait(body)}<div class="barbox">Follow #${body.id}
       <small>${area.name} · Gen ${body.generation} · ${quantity(body.massPoints.length, 'cell')}</small>
+      ${crossing ? '<small class="branch-label">' + arrivalLabel(w, body) + '</small>' : ''}
       ${origin != null ? '<small class="branch-label">Arm copied in #' + origin + '</small>' : ''}
       ${branch ? '<small class="branch-label">' + branchLabel(branch) + '</small>' : ''}</div>${icon('right')}`;
   } else delete sample.dataset.body;

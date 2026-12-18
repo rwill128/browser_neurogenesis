@@ -1,6 +1,7 @@
 import { PERIODIC_RULES, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { lineImages } from './viewImages.mjs';
 import { validBite } from './seedDiet.mjs';
+import { bankSummary } from './bankArrivals.mjs';
 import { validJourney } from './seedJourney.mjs';
 
 const gold = '#ffda86',
@@ -91,6 +92,7 @@ export function journeyPanel(world, body, pin) {
     meal = event(bite, link, '#ffb088', bite.tick < land.tick ? 'While afloat' : 'On the bed');
   }
   return `<section class="block journey"><div class="sectionhead"><h2>Seed journey</h2><small>${(sprout.tick - release.tick).toLocaleString('en-US')} ticks</small></div>
+ ${bankSummary(world,body)}
  <div class="journey-events">
  ${event(release, 'Pollen from #' + o.donor, gold, region(release))}
  ${event(seed, 'Seed from #' + o.parent, mint, region(seed))}

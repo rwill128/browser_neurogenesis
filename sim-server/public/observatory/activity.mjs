@@ -1,3 +1,4 @@
+import { arrivalOf, arrivalFilters, arrivalMask } from './bankArrivals.mjs';
 import { armOrigin, differentRoles } from './armOrigins.mjs';
 import { armRank } from './frameArms.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
@@ -38,53 +39,66 @@ export function activityFlags(body) {
   return flags;
 }
 
-export const filters = [
-  ['all', 'All organisms'],
-  ['mirroredArms', 'Mirrored arms'],
-  ['radialArms', 'Radial arms'],
-  ['duplicatedArm', 'Arm duplicated at birth'],
-  ['armCarrier', 'Inherited a copied arm'],
-  ['armRoles', 'Different organs on copied arms'],
-  ['growing', 'Growing a cell'],
-  ['branch', 'Growing a branch'],
-  ['reach', 'Extended branch'],
-  ['activeTip', 'Active tip on extended branch'],
-  ['stroke', 'Tissue from a growth stroke'],
-  ['severalArms', 'Multiple arms from one stroke'],
-  ['joinedBuilds', 'Linked successive builds'],
-  ['variedTurns', 'Different branch turns'],
-  ['unequalBrace', 'Grew unequal brace arms'],
-  ['largeBuild', 'Four or more cells from one build'],
-  ['multisite', 'Cells from multiple growth sites'],
-  ['visit', 'Retrying a growth site'],
-  ['cycle', 'Built from a cyclic plan'],
-  ['revisit', 'Revisited a growth phase'],
-  ['muscle', 'Tensing a muscle'],
-  ['response', 'Responding to sensory history'],
-  ['received', 'Inherited sensory response'],
-  ['jet', 'Discharging a jet'],
-  ['paddle', 'Pushing water with a swimmer'],
-  ['impact', 'Touching another body'],
-  ['grip', 'Gripping a rock'],
-  ['meal', 'Fed in the last second'],
-  ['seedSight', 'Seeing a seed'],
-  ['seedMeal', 'Fed on a seed'],
-  ['survivedSeed', 'Sprouted after a bite'],
-  ['elastic', 'Elastic joint'],
-  ['hinge', 'Living hinge from the plan'],
-  ['reshaped', 'Reshaped at birth'],
-  ['reshapedLearned', 'Reshaped with inherited learning'],
-  ['hybrid', 'Two parents'],
-  ['dispersed', 'Pollen or seed crossed regions'],
-  ['importedRole', 'Organ role from the other parent'],
-  ['combinedRoles', 'Role choices from both parents'],
-  ['bothLiving', 'Both parents alive'],
-  ['backcross', 'Backcross with living parents'],
-  ['transfer', 'Inherited learning'],
-  ['developed', 'Learning inherited at growth'],
-  ['restoredCore', 'Wiring skipped a generation'],
-  ['distributed', 'Local neural memory'],
+export const filterGroups = [
+  ['Body plan', [
+    ['mirroredArms', 'Mirrored arms'],
+    ['radialArms', 'Radial arms'],
+    ['duplicatedArm', 'Arm duplicated at birth'],
+    ['armCarrier', 'Inherited a copied arm'],
+    ['armRoles', 'Different organs on copied arms'],
+    ['elastic', 'Elastic joint'],
+    ['hinge', 'Living hinge from the plan'],
+    ['reshaped', 'Reshaped at birth'],
+    ['reshapedLearned', 'Reshaped with inherited learning'],
+  ]],
+  ['Development', [
+    ['growing', 'Growing a cell'],
+    ['branch', 'Growing a branch'],
+    ['reach', 'Extended branch'],
+    ['activeTip', 'Active tip on extended branch'],
+    ['stroke', 'Tissue from a growth stroke'],
+    ['severalArms', 'Multiple arms from one stroke'],
+    ['joinedBuilds', 'Linked successive builds'],
+    ['variedTurns', 'Different branch turns'],
+    ['unequalBrace', 'Grew unequal brace arms'],
+    ['largeBuild', 'Four or more cells from one build'],
+    ['multisite', 'Cells from multiple growth sites'],
+    ['visit', 'Retrying a growth site'],
+    ['cycle', 'Built from a cyclic plan'],
+    ['revisit', 'Revisited a growth phase'],
+  ]],
+  ['Movement and contact', [
+    ['muscle', 'Tensing a muscle'],
+    ['jet', 'Discharging a jet'],
+    ['paddle', 'Pushing water with a swimmer'],
+    ['impact', 'Touching another body'],
+    ['grip', 'Gripping a rock'],
+  ]],
+  ['Feeding', [
+    ['meal', 'Fed in the last second'],
+    ['seedSight', 'Seeing a seed'],
+    ['seedMeal', 'Fed on a seed'],
+    ['survivedSeed', 'Sprouted after a bite'],
+  ]],
+  ['Reproduction and dispersal', [
+    ['hybrid', 'Two parents'],
+    ...arrivalFilters,
+    ['dispersed', 'Pollen or seed crossed regions'],
+    ['importedRole', 'Organ role from the other parent'],
+    ['combinedRoles', 'Role choices from both parents'],
+    ['bothLiving', 'Both parents alive'],
+    ['backcross', 'Backcross with living parents'],
+  ]],
+  ['Learning', [
+    ['response', 'Responding to sensory history'],
+    ['received', 'Inherited sensory response'],
+    ['transfer', 'Inherited learning'],
+    ['developed', 'Learning inherited at growth'],
+    ['restoredCore', 'Wiring skipped a generation'],
+    ['distributed', 'Local neural memory'],
+  ]],
 ];
+export const filters = [['all', 'All organisms'], ...filterGroups.flatMap(([, rows]) => rows)];
 
 function received(nd, flags) {
   return nd?.inheritedLearning > 0 || (flags & INHERITED_AT_GROWTH);
@@ -225,8 +239,17 @@ export function rangeActivity(world, members) {
 // The two arm filters rank the current pose, breaking ties by ID. All
 // other filters keep the original ID cycle. Retain no candidate array.
 // Hold the current match until the user advances or it stops qualifying.
-export function observeLife(world, filter = 'all', region = null, current = null, advance = false) {
-  const ranked = filter === 'mirroredArms' || filter === 'radialArms';
+export function observeLife(world, filter = 'all', region = null, current = null, advance = false, also = 'all') {
+  // Apply the cheaper filters before reading a recorded mesh. Either
+  // selector can request pose ranking. No second population scan.
+  const rankedArm = k => k === 'mirroredArms' || k === 'radialArms';
+  if (!rankedArm(filter) && rankedArm(also)) [filter, also] = [also, filter];
+  const ranked = rankedArm(filter);
+  const bothPoses = ranked && rankedArm(also) && also !== filter;
+  const mask = (arrivalMask.get(filter) ?? 0) | (arrivalMask.get(also) ?? 0);
+  const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
+  const extra = also !== 'all' && also !== filter && !arrivalMask.has(also);
+  const check = (b, flags, key) => matched(b, flags, key, world.tick, world.living, world.regions, world.founders);
   const pivot = ranked && current != null
     ? world.living ? world.living.get(current) : world.population.find(b => b.id === current)
     : null;
@@ -246,8 +269,10 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (received(nd, flags)) transmitted++;
     if (b.reefGrips) grips++;
     if (region != null && b.observation.regionId !== region) continue;
+    if (bothPoses || (mask && (arrivalOf(world, b) & mask) !== mask)) continue;
+    if (extra && !check(b, flags, also)) continue;
     const rank = ranked ? (b === pivot ? target : armRank(b, filter)) : 0;
-    if (ranked ? !rank : !matched(b, flags, filter, world.tick, world.living, world.regions, world.founders)) continue;
+    if (ranked ? !rank : primary && !check(b, flags, filter)) continue;
     count++;
     if (!first || rank > firstRank || (rank === firstRank && b.id < first.id)) {
       first = b;

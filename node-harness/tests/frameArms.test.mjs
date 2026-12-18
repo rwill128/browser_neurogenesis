@@ -146,3 +146,23 @@ test('real founders agree in local, reused, lazy and file views without affectin
   oldPacket.meta.rules = FRAME_RULES;
   assert.equal(unpackRecording(oldPacket).hasFrameArms,false);
 });
+
+test('a second condition preserves arm ordering, location, ID cycling and the live mesh', () => {
+  const population = [twoArms(0, true, 8), twoArms(5), twoArms(7), twoArms(12, false)];
+  const world = { population, living: new Map(population.map(b => [b.id, b])) };
+  for (const [i,b] of population.entries()) b.arrivalRoute = [6, 2, 6, 6][i];
+  for (const [first, second] of [['localChild', 'mirroredArms'], ['mirroredArms', 'localChild']]) {
+    const pick = (id, next) => observeLife(world, first, 0, id, next, second);
+    assert.equal(pick().count, 2);
+    assert.equal(pick().body.id, 7);
+    assert.equal(pick(7, false).body.id, 7);
+    assert.equal(pick(7, true).body.id, 0);
+    assert.equal(pick(0, true).body.id, 7);
+  }
+  population[2].observation.regionId = 1;
+  assert.equal(observeLife(world, 'localChild', 0, null, false, 'mirroredArms').body.id, 0);
+  assert.equal(observeLife(world, 'viaSeed', null, null, false, 'viaSeed').count, 4);
+  assert.equal(observeLife(world, 'mirroredArms', null, null, false, 'radialArms').count, 0);
+  population[0].massPoints[3].detached = true;
+  assert.equal(observeLife(world, 'mirroredArms', 0, null, false, 'viaSeed').body.id, 5);
+});

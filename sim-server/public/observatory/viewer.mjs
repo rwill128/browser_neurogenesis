@@ -20,7 +20,8 @@ import { rangePanel } from './rangePanel.mjs';
 import { CENSUS_LAYER, censusGrid } from './censusMap.mjs';
 import { censusKey, refreshCensus } from './censusPanel.mjs';
 import { recoveryPanel } from './recoveryPanel.mjs';
-import { filters } from './activity.mjs';
+import { arrivalFilters } from './bankArrivals.mjs';
+import { filterGroups } from './activity.mjs';
 import { habitats, browserScales, DEFAULT_HABITAT, DEFAULT_SCALE, dimensions, DT } from './world.mjs';
 import { ROUTES_LAYER, recordedRoutes, routeKey } from './recordedRoutes.mjs';
 import { openRecordings } from './reviewFile.mjs';
@@ -264,8 +265,32 @@ export function mountViewer(source) {
     return close ? selected : null;
   }
 
-  for (const [value, label] of filters) $('findTrait').add(new Option(label, value));
-  $('findTrait').onchange = $('nearby').onchange = () => {
+  const selectors = [$('findTrait'), $('andTrait')];
+  for (const picker of selectors) {
+    picker.add(new Option(picker === selectors[0] ? 'All organisms' : 'Also require…', 'all'));
+    for (const [title, group] of filterGroups) {
+      const menu = document.createElement('optgroup');
+      menu.label = title;
+      for (const [value, label] of group) menu.append(new Option(label, value));
+      picker.add(menu);
+    }
+  }
+  $('addTrait').onclick = () => {
+    $('addTrait').hidden = true;
+    $('otherTrait').hidden = false;
+    $('andTrait').focus();
+  };
+  function clearCondition() {
+    $('andTrait').value = 'all';
+    $('otherTrait').hidden = true;
+    $('addTrait').hidden = false;
+    $('andTrait').onchange();
+  }
+  $('clearTrait').onclick = () => {
+    clearCondition();
+    $('addTrait').focus();
+  };
+  $('andTrait').onchange = $('findTrait').onchange = $('nearby').onchange = () => {
     delete $('specimen').dataset.body;
     if (world) overview(world, camera.view);
   };
@@ -319,6 +344,16 @@ export function mountViewer(source) {
     const b = e.target.closest('button');
     if (!b || !world) return;
     if (b.dataset.startPassages != null) return startPassages(b);
+    if (b.dataset.arrival && arrivalOptions) {
+      // A link from the world totals should search all regions, even if
+      // the previous search had a location or a second trait selected.
+      $('findTrait').value = b.dataset.arrival;
+      $('nearby').checked = false;
+      clearCondition();
+      $('findTrait').focus({ preventScroll: true });
+      $('finder').scrollIntoView({ block: 'center' });
+      return;
+    }
     if (b.dataset.exchange != null) {
       const a = Number(b.dataset.owner), other = Number(b.dataset.exchange);
       if (selected?.id !== a || !world.living.has(a) || !world.living.has(other))
@@ -1194,13 +1229,18 @@ export function mountViewer(source) {
     if (review) liveWorld = next;
     else installFrame(next, reset);
   }
+  // The live worker reuses its view object when a crossing survey starts.
+  let arrivalOptions;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
-    if (reset || !world || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
+    const arrivals = next.hasArrivals ?? typeof next.bankArrival === 'function';
+    if (reset || !world || arrivalOptions !== arrivals || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
-      const picker = $('findTrait');
+      arrivalOptions = arrivals;
+      $('arrivalLinks').hidden = !arrivals;
       for (const [key, available] of [
+        ...arrivalFilters.map(([key]) => [key, arrivals]),
         ['mirroredArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['radialArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['duplicatedArm', next.hasDuplications ?? next.rules >= DUPLICATION_RULES],
@@ -1218,9 +1258,11 @@ export function mountViewer(source) {
         ['unequalBrace', next.hasBraceData ?? next.rules >= 52],
         ['received', next.rules >= 45], ['multisite', next.rules >= 46], ['largeBuild', next.rules >= 47],
       ]) {
-        const option = picker.querySelector(`option[value="${key}"]`);
-        option.hidden = option.disabled = !available;
-        if (option.disabled && picker.value === key) picker.value = 'all';
+        for (const picker of selectors) {
+          const option = picker.querySelector(`option[value="${key}"]`);
+          option.hidden = option.disabled = !available;
+          if (option.disabled && picker.value === key) picker.value = 'all';
+        }
       }
     }
     world = next;

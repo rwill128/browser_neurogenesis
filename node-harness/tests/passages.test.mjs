@@ -192,3 +192,60 @@ test('tracking is optional for old Archipelagos, stable in recordings and indepe
   assert.equal(basin.passages, undefined);
   assert.throws(() => basin.startPassages());
 });
+
+test('individual routes are counted from sprouting and distinguish both legs and handoffs', () => {
+  const w = fixture();
+  w.tick = 210;
+  const survey = passageSurvey(w);
+  w.tick = 320;
+  function add(id, row) {
+    const b = child(id, row);
+    w.living.set(id, b);
+    if (row[12] > survey.report.start) survey.birth(b);
+    return b;
+  }
+  const prior = path(40, 40, 40, 540);
+  prior[12] = 210;
+  assert.equal(survey.bankArrival(add(2, prior)), undefined);
+  const rows = [
+    path(40, 420, 420, 40),  // seed returns, no pollen credit
+    path(40, 40, 40, 40, 825), // movement after landing
+    path(40, 550, 550, 550),
+    path(40, 550, 550, 850),
+    path(40, 40, 550, 550), // only the handoff changed
+    path(260, 330, 240, 670), // neither endpoint on a bank
+  ].map((r, i) => add(3 + i, r));
+  w.checkpoint = null; // the recording-only converter drops the restart fields
+  const routes = rows.map((b) => survey.bankArrival(b).route);
+  assert.deepEqual(routes, [2, 2, 1, 3, 0, 0]);
+  assert.equal(survey.report.bank.sproutCross, 4);
+  assert.deepEqual(survey.bankArrival(rows[1]).sites, [1, 1, 1, 1, 3]);
+  assert.equal(survey.bankArrival({ ...rows[0] }), undefined);
+});
+
+test('a local child through either parent updates the bank even when the regional record remains open', () => {
+  const w = fixture();
+  w.tick = 0;
+  const survey = passageSurvey(w);
+  w.tick = 320;
+  const arrivals = [3, 4, 5].map((id) => child(id, path(40, 540, 540, 540)));
+  for (const b of arrivals) {
+    w.living.set(b.id, b);
+    survey.birth(b);
+    assert.equal(survey.bankArrival(b).route, 1);
+  }
+  for (const b of arrivals) b.observation.offspring = 1;
+  survey.birth(direct(9, 3, 420)); // bank 2, wrong region
+  survey.birth(child(10, path(420, 420, 420, 420), 2, 4));
+  survey.birth(direct(11, 5, 850)); // right region, wrong bank
+  const restored = passageSurvey(w, structuredClone(survey.snapshot()));
+  for (const a of [survey, restored]) {
+    assert.deepEqual(arrivals.map((b) => a.bankArrival(b).route), [5, 5, 1]);
+    assert.deepEqual(a.snapshot().pending, [[3, 2, 0], [4, 2, 0], [5, 0, 2]]);
+  }
+  w.living.delete(5);
+  w.tick = 600;
+  survey.retire();
+  assert.equal(survey.bankArrival(arrivals[2]), undefined);
+  assert.equal(survey.report.bank.reproduced, 2);
+});

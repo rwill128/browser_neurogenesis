@@ -330,7 +330,15 @@
                 <select id="findTrait" aria-label="Find organisms by anatomy, activity or ancestry"></select>
                 <button id="another" title="Show next match" aria-label="Show next match"><i data-icon="shuffle"></i></button>
               </div>
-              <label class="region-scope"><input type="checkbox" id="nearby" /> <span id="nearbyLabel">This region only</span></label>
+              <div class="search-row" id="otherTrait" hidden>
+                <select id="andTrait" aria-label="Also require this trait"></select>
+                <button type="button" id="clearTrait" title="Remove second condition" aria-label="Remove second condition">×</button>
+              </div>
+              <div class="search-scope">
+                <label class="region-scope"><input type="checkbox" id="nearby" /> <span id="nearbyLabel">This region only</span></label>
+                <button type="button" id="addTrait" aria-controls="otherTrait">+ Add condition</button>
+              </div>
+              <p id="bankHint" hidden></p>
               <p id="copyHint" hidden></p>
               <p id="armHint" hidden>These patterns start in the inherited plan. At least two arms still have
                 both inner links. The living shape can bend or lose cells.</p>
@@ -449,6 +457,14 @@
               <details id="passages" hidden>
                 <summary>Pollen and seed crossings</summary>
                 <div id="passageStats"></div>
+                <div id="arrivalLinks" hidden>
+                  <p>Find living arrivals across banks</p>
+                  <div role="group" aria-label="Find living arrivals across banks">
+                    <button type="button" data-arrival="viaSeed">Via seed</button>
+                    <button type="button" data-arrival="viaPollen">Via pollen</button>
+                    <button type="button" data-arrival="localChild">Had offspring</button>
+                  </div>
+                </div>
               </details>
             </section>
             <section class="block">
@@ -886,6 +902,19 @@
         a different region between two recorded sites. A brief crossing and return between
         sites can go undetected. A gap between the pollen contact and the center of the
         receiving cell does not count. Nearby filters by where the offspring lives now.
+      </p>
+      <p>
+        In an Archipelago with a crossing survey, choose “Seed reached a new bank” or
+        “Pollen reached a new bank” to find living arrivals. Banks are connected patches of rich
+        water on the initial map. Two banks can share a named region. The survey includes sprouts
+        after tracking began, even if a seed formed earlier. Choose “Arrival with local offspring”
+        to find a crosser with a recorded birth on its destination bank. Either parent can qualify.
+        A child can die or leave afterward. Earlier recordings lack this individual history.
+      </p>
+      <p>
+        Choose Add condition to require two traits at once. For example, combine “Inherited a copied arm”
+        with “Seed reached a new bank”. This finds an arrival carrying that part. Its descendants can
+        inherit the part without making the same crossing.
       </p>
       <h3>How often do pollen and seeds cross?</h3>
       <p>

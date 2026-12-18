@@ -31,6 +31,24 @@ Each event enters at its own tick. A seed already in the water when observation 
 
 For example, a survey of a running 4× Archipelago, seed 1321, began at tick 18,000. By tick 21,600 five of 1,211 pollinations and five of 1,195 first landings crossed named region boundaries. Four of 238 sprouts arrived in another region, two via pollen and two via seed. All four had offspring there. None of the 236 sprouts with a known bank comparison crossed between the original large banks. Calling all four a transfer between islands would overstate the evidence.
 
+## Find living arrivals
+
+In **Pollen and seed crossings**, choose **Via seed**, **Via pollen** or **Had offspring**. Each button opens **Find an organism** and searches the whole world. **Add condition** requires both observations on one living animal at the selected tick. Try a seed crossing together with **Inherited a copied arm**, or a pollen crossing together with **Arrival with local offspring**. The optional region checkbox uses the current location. Open **Seed journey** in the organism inspector to see the numbered banks.
+
+A bank is a large connected patch of favorable water on the initial map. A rich patch smaller than the survey threshold can still sustain life. A seed crossing compares launch with germination, even if a rock moved it after first landing. Pollen must have reached a different bank at contact and the resulting child must sprout away from the release bank. Either or both legs can qualify. A shift from the contact point to the receiving cell's center alone earns no credit.
+
+Only sprouts admitted after the survey started qualify. A living arrival earns **Had offspring** once a direct child is born or germinates on its destination bank, including offspring through pollen. That child may later move away or die. The historical table also retains dead parents, including those with a child that sprouted after the parent's death. Original saves with surveys can reconstruct individual crossings. Earlier recordings contain only totals and omit these controls.
+
+In the 12× Archipelago, seed 7319, rules 88, native WebGPU, the survey followed 47 large banks. At tick 7,800 the cumulative and current observations differed substantially.
+
+| Observation | Since tick zero | Among 7,053 living |
+| --- | ---: | ---: |
+| Sprouted across banks via seed | 2,405 | 900 |
+| Sprouted across banks via pollen | 0 | 0 |
+| Arrived and had a child on the receiving bank | 701 | 235 |
+
+The survey could compare banks for 8,519 of 9,332 sprouts. Crossings in this one run say little about other worlds or later mixing. At tick 3,258, #6965 had sprouted on bank 1 from a seed launched on bank 8, carrying the arm copied in #5006. All five sampled locations were in Open channel 16. The same animal had a child on bank 1 by tick 3,768. A named-region search would have missed this trip.
+
 ## A smaller world with separate colonies
 
 Rules 78 place more, smaller banks in the same area. Each bank’s long radius is limited to 52% of the distance to its closest neighbour before warping. Submerged ridges are narrower and lower. Currents, plankton, light and nutrient availability act across the whole world. No bank boundary stops a swimmer or determines whether a child can be born.

@@ -65,6 +65,17 @@ function leg(s, row, at, from, to, all, known, cross) {
   if (a !== b) s[cross]++;
 }
 
+export const BY_POLLEN = 1, BY_SEED = 2, LOCAL_CHILD = 4;
+
+// Classify the two legs identically for the historical totals and
+// individual inspections. Zero denotes open water, never another bank.
+export function arrivalRoute(released, contact, launched, end) {
+  if (!end) return 0;
+  const pollen = released && contact && released !== contact && released !== end;
+  const seed = launched && launched !== end;
+  return (pollen ? BY_POLLEN : 0) | (seed ? BY_SEED : 0);
+}
+
 // A grain and its resulting seed may cross out and back. Credit pollen
 // only if it reached a new recipient area and its child still differs from
 // the donor's release area. Credit the seed from launch to germination.
@@ -78,12 +89,11 @@ function arrival(s, row, at) {
     end = at(row[13], row[14]);
   if (!end || (!launched && !(released && contact))) return 0;
   s.sproutKnown++;
-  const viaPollen = released && contact && released !== contact && released !== end;
-  const viaSeed = launched && launched !== end;
-  if (!viaPollen && !viaSeed) return 0;
-  if (viaPollen) s.viaPollen++;
-  if (viaSeed) s.viaSeed++;
-  if (viaPollen && viaSeed) s.both++;
+  const route = arrivalRoute(released, contact, launched, end);
+  if (!route) return 0;
+  if (route & BY_POLLEN) s.viaPollen++;
+  if (route & BY_SEED) s.viaSeed++;
+  if (route === (BY_POLLEN | BY_SEED)) s.both++;
   s.sproutCross++;
   return end;
 }
@@ -177,5 +187,23 @@ export function passageSurvey(w, saved) {
   function snapshot() {
     return { report, pending: Array.from(pending, ([id, [region, habitat]]) => [id, region, habitat]) };
   }
-  return { report, pollination, landing, birth, retire, snapshot };
+  // A completed journey and the reference banks are fixed. The pending
+  // destinations change after a child is admitted. Retired parents can
+  // disappear without a birth, so only ask about living arrivals.
+  const known = new WeakMap();
+  function bankArrival(b) {
+    const row = b.observation.journey;
+    if (!row || row[12] <= report.start || w.living.get(b.id) !== b) return;
+    let info = known.get(row);
+    if (!info) {
+      const sites = [1, 4, 6, 9, 13].map(i => bankAt(row[i], row[i + 1]));
+      const route = arrivalRoute(sites[0], sites[1], sites[2], sites[4]);
+      info = { sites, route };
+      known.set(row, info);
+    }
+    if (info.route && !(info.route & LOCAL_CHILD) && !pending.get(b.id)?.[1] &&
+        bank.reproduced > 0 && b.observation.offspring > 0) info.route |= LOCAL_CHILD;
+    return info;
+  }
+  return { report, pollination, landing, birth, retire, snapshot, bankArrival };
 }

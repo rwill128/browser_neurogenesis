@@ -37,3 +37,22 @@ export function varyOrganGenes(body, config, random = Math.random) {
     }
   }
 }
+
+// Founder masses range from 0.38 to 0.70. Round the sum once, after
+// subdivision or fusion, to keep floating point residue out of whole ticks.
+const FRAME_UNIT = 540_000_000;
+export function reproductionWait(gene, points, rules) {
+  if (!(rules >= 54)) return Math.floor(gene * (1 + 0.2 * Math.max(0, points.length - 1)));
+  let frameMass = 0, grown = 0;
+  for (const p of points) {
+    const origin = p.policyOrigin;
+    if (origin?.startsWith('dev/') || origin?.startsWith('grown/')) grown++;
+    else frameMass += p.mass;
+  }
+  // An attached bud adds one unit even before it reaches full mass.
+  // A surviving frame takes at least one unit. Once it is gone only
+  // living replacements count. Shedding alone does not reset the clock.
+  const frame = grown === points.length ? 0 : Math.max(FRAME_UNIT, Math.round(frameMass * 1e9));
+  const excess = Math.max(0, frame + (grown - 1) * FRAME_UNIT);
+  return gene + Math.floor((gene * excess) / (5 * FRAME_UNIT));
+}

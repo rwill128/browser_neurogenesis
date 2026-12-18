@@ -12,7 +12,7 @@ import config from '../config.js';
 import { varyGeometry, canAttach } from '../engine/inheritedGeometry.mjs';
 import { varyBrace } from '../engine/braces.mjs';
 import { varyJoints } from '../engine/intercalation.mjs';
-import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
+import { reproductionWait, roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
 import { advanceMaturation, growthReference, startMaturation } from '../engine/maturation.mjs';
 import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
 import { applyBends, bending, bindBends, shedBends, varyBending } from '../engine/bending.mjs';
@@ -599,11 +599,8 @@ export class SoftBody {
             // 3. Calculate dynamic max energy based on final point count
             this.calculateCurrentMaxEnergy();
 
-            // Calculate effective reproduction cooldown based on gene and point count
-            this.effectiveReproductionCooldown = Math.floor(this.reproductionCooldownGene * (1 + (0.2 * Math.max(0, this.massPoints.length - 1))));
-            if (this.massPoints.length === 0) { // Safety for empty body after blueprint instantiation (should not happen ideally)
-                 this.effectiveReproductionCooldown = Math.floor(this.reproductionCooldownGene);
-            }
+            // A new frame and each attached bud update the reproductive clock.
+            this.effectiveReproductionCooldown = reproductionWait(this.reproductionCooldownGene, this.massPoints, config.EVOLUTION_RULES);
 
             // 4. Set initial creature energy
             this.creatureEnergy = this.currentMaxEnergy * config.OFFSPRING_INITIAL_ENERGY_SHARE;
@@ -3372,7 +3369,7 @@ export class SoftBody {
         }
         this._enforcePhotosyntheticPhenotypeConstraints();
         this.calculateCurrentMaxEnergy();
-        this.effectiveReproductionCooldown = Math.floor(this.reproductionCooldownGene * (1 + (0.2 * Math.max(0, this.massPoints.length - 1))));
+        this.effectiveReproductionCooldown = reproductionWait(this.reproductionCooldownGene, this.massPoints, config.EVOLUTION_RULES);
         this._recountNodeTypeCaches();
         this.initializeBrain();
         this._updateBlueprintRadiusFromCurrentPhenotype();

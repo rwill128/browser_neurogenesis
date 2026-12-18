@@ -84,6 +84,9 @@ function run(body, seed, ticks, rate, sight = true) {
   config.LEARNING_RATE = rate;
   config.EYE_DETECTION_RADIUS = sight ? setup.EYE_DETECTION_RADIUS : 0;
   const inlet = mulberry32(seed), actions = mulberry32(seed ^ 0x783ea529);
+  // The inlet and action streams are independent. Keep the counter-based
+  // action key fixed within a pair and distinct on the held-out stream.
+  config.EXPLORATION_SEED = actions.getSeed();
   const start = body.creatureEnergy = 0.5 * body.currentMaxEnergy;
   let next = 0, offered = 0, sightings = 0, exertion = 0;
   for (let tick = 0; tick < ticks; tick++) {

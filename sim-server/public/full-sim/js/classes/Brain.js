@@ -1,3 +1,4 @@
+import { motorKeys, motorNoise } from '../engine/motorNoise.mjs';
 import { driveTemporal, settleTemporal, trainTemporal, clearTemporalCredit } from './temporal.mjs';
 import { advanceLocal } from './localMemory.mjs';
 import { trainRecurrentPolicy, UPDATE } from './recurrentLearning.mjs';
@@ -64,13 +65,15 @@ function nextObservation(nd) {
     return ring.rows[index] = new Array(width);
 }
 
-function sampleAction(nd, outputIndex, label) {
+function sampleAction(nd, outputIndex, label, body, keys) {
     const mean = nd.rawOutputs[outputIndex];
     const raw = nd.rawOutputs[outputIndex + 1];
     const adaptive = config.TRANSMIT_LEARNING;
     const logScale = adaptive ? Math.max(-3, Math.min(1, raw)) : raw;
     const stdDev = Math.exp(logScale) + 1e-6;
-    const sampledAction = sampleGaussian(mean, stdDev);
+    const sampledAction = keys
+        ? motorNoise(config.EXPLORATION_SEED, body.id, body.absoluteAgeTicks, keys[outputIndex >>> 1]) * stdDev + mean
+        : sampleGaussian(mean, stdDev);
     const logProb = logPdfGaussian(sampledAction, mean, stdDev);
     nd.currentFrameActionDetails.push(adaptive
         ? { mean, stdDev, sampledAction, logProb, outputIndex, scaleClamped: logScale !== raw, label }
@@ -536,6 +539,7 @@ export class Brain {
         const nd = this.brainNode.neuronData;
         const body = this.softBody;
         const points = body.massPoints;
+        const keys = config.EVOLUTION_RULES >= 35 && nd.policyLayout ? motorKeys(nd.policyLayout.outputs) : null;
         nd.currentFrameActionDetails = [];
         let cursor = 0;
         for (const actuator of actuators) {
@@ -552,15 +556,15 @@ export class Brain {
                     !body._shouldEvaluatePointActuation(p, grab ? 'grabber' : 'node')) continue;
                 const labels = actuator.labels[i] ??= actuator.makeLabels(i);
                 if (grab) {
-                    p.isGrabbing = sigmoid(sampleAction(nd, start, labels[0])) > 0.5;
+                    p.isGrabbing = sigmoid(sampleAction(nd, start, labels[0], body, keys)) > 0.5;
                 } else if (type === NodeType.EMITTER) {
                     for (let j = 0; j < 3; j++) {
-                        p.dyeColor[j] = sigmoid(sampleAction(nd, start + 2 * j, labels[j])) * 255;
+                        p.dyeColor[j] = sigmoid(sampleAction(nd, start + 2 * j, labels[j], body, keys)) * 255;
                     }
-                    p.currentExertionLevel = sigmoid(sampleAction(nd, start + 6, labels[3]));
+                    p.currentExertionLevel = sigmoid(sampleAction(nd, start + 6, labels[3], body, keys));
                 } else if (type === NodeType.SWIMMER || type === NodeType.JET) {
-                    const magnitude = sampleAction(nd, start, labels[0]);
-                    const angle = sampleAction(nd, start + 2, labels[1]) + (hasOrganSenses() ? this.heading : 0);
+                    const magnitude = sampleAction(nd, start, labels[0], body, keys);
+                    const angle = sampleAction(nd, start + 2, labels[1], body, keys) + (hasOrganSenses() ? this.heading : 0);
                     p.currentExertionLevel = sigmoid(magnitude);
                     if (type === NodeType.SWIMMER) {
                         if (!p.swimmerActuation) p.swimmerActuation = { magnitude: 0, angle: 0 };
@@ -571,7 +575,7 @@ export class Brain {
                         p.jetData.currentAngle = angle;
                     }
                 } else {
-                    p.currentExertionLevel = sigmoid(sampleAction(nd, start, labels[0]));
+                    p.currentExertionLevel = sigmoid(sampleAction(nd, start, labels[0], body, keys));
                 }
             }
         }
@@ -581,7 +585,7 @@ export class Brain {
                 cursor += 2;
                 s.__actuationEvaluatedThisTick = false;
                 if (!body._shouldEvaluatePointActuation(s, 'edge')) continue;
-                const command = sampleAction(nd, j, 'Contraction');
+                const command = sampleAction(nd, j, 'Contraction', body, keys);
                 s.excitation = Math.max(0, Math.tanh(command));
             }
         }

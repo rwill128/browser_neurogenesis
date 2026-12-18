@@ -220,6 +220,7 @@ export async function createBasin({
   Object.defineProperties(config, Object.getOwnPropertyDescriptors({
     ...profile,
     EVOLUTION_RULES: rules,
+    EXPLORATION_SEED: seed >>> 0,
     // The same compliant contact law still permits 5% compression before
     // pushing back. Restore the historical slope explicitly on old saves.
     INTRA_BODY_REPULSION_STRENGTH: rules >= 30 ? 450 : 10,
@@ -488,6 +489,7 @@ export async function createBasin({
   function step() {
     world.tick++;
     const t = world.tick * DT;
+    config.EXPLORATION_SEED = seed >>> 0;
     config.globalLightMultiplier = controls.light / 100;
     // Resource competition stays local. A crowded coast must not starve
     // communities thousands of units away.

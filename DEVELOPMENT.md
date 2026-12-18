@@ -196,3 +196,7 @@ The web build uses private origin files where available. Some browsers expose th
 ## Timing and repeated development
 
 [When a body builds a new part](docs/DEVELOPMENT-TIMING.md) follows physical structures through successive generations, tests longer visits to a growth site and describes how to audit a saved world.
+
+## Locality of a decision
+
+[How far should a skipped action reach?](docs/LOCAL-RANDOMNESS.md) records distant-intervention tests, the motor noise change and the remaining limits of comparisons between worlds.

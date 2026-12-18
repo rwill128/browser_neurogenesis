@@ -85,3 +85,26 @@ test('momentum first-hit order and expiry match per-cell marking across tile bou
   }
   assert.equal(fields[1].momentumTiles.count, 0);
 });
+
+test('staggered sweeps match scalar updates for narrow grids and all row remainders', () => {
+  for (let n = 3; n <= 13; n++) {
+    for (const wrapping of [false, true]) {
+      const fields = [SpanReference, FluidField].map(Type => createField(Type, n, {
+        FLUID_SOLVER_ITERATIONS_PRESSURE: 1 + n % 4,
+      }));
+      for (const f of fields) {
+        f.useWrapping = wrapping;
+        const rng = mulberry32(1000 + n);
+        // The in-place solver reads old scratch, even on the first iteration.
+        for (const key of channels) {
+          if (key.startsWith('_')) continue;
+          for (let i = 0; i < n * n; i++) f[key][i] = i % 11 ? rng() * 3 - 1.5 : -0;
+        }
+      }
+      for (let t = 0; t < 4; t++) {
+        for (const f of fields) f.step(t);
+        compareFields(...fields);
+      }
+    }
+  }
+});

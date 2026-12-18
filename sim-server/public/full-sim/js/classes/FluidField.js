@@ -1,5 +1,9 @@
 import config from '../config.js';
 
+function pressureCell(p, div, i, n) {
+    p[i] = (div[i] + (p[i + 1] + p[i - 1] + p[i + n] + p[i - n])) * 0.25;
+}
+
 export class FluidField {
     constructor(size, diffusion, viscosity, dt, scaleX, scaleY, settings = config) {
         this.config = settings;
@@ -558,6 +562,9 @@ export class FluidField {
     // Independent planes can advance together without changing the
     // Gauss-Seidel order within any plane. Keep the west neighbour in a
     // register. fround is essential: the scalar loop reads a Float32 store.
+    // The upper row leads the lower by one cell in both diffusion loops.
+    // This makes their updates independent: the new north value is ready
+    // and the south value is still from the preceding iteration.
     _diffuseVelocityFull() {
         const n = this.size, vx = this.Vx0, vy = this.Vy0, sx = this.Vx, sy = this.Vy;
         const a = this._linSolveEffectiveA, c = this._linSolveEffectiveCRecip;
@@ -580,7 +587,28 @@ export class FluidField {
         }
         const count = this._getSolverIterationsForField('velX');
         for (let k = 0; k < count; k++) {
-            for (let row = n; row < n * (n - 1); row += n) {
+            let row = n;
+            for (; row < n * (n - 2); row += 2 * n) {
+                let i = row + 1, j = row + n + 1;
+                let ux = Math.fround((sx[i] + a[i] * (vx[i + 1] + vx[row] + vx[i + n] + vx[i - n])) * c[i]);
+                let uy = Math.fround((sy[i] + a[i] * (vy[i + 1] + vy[row] + vy[i + n] + vy[i - n])) * c[i]);
+                vx[i] = ux;
+                vy[i] = uy;
+                let lx = vx[j - 1], ly = vy[j - 1];
+                for (++i; i < row + n - 1; i++, j++) {
+                    lx = Math.fround((sx[j] + a[j] * (vx[j + 1] + lx + vx[j + n] + ux)) * c[j]);
+                    ly = Math.fround((sy[j] + a[j] * (vy[j + 1] + ly + vy[j + n] + uy)) * c[j]);
+                    ux = Math.fround((sx[i] + a[i] * (vx[i + 1] + ux + vx[i + n] + vx[i - n])) * c[i]);
+                    uy = Math.fround((sy[i] + a[i] * (vy[i + 1] + uy + vy[i + n] + vy[i - n])) * c[i]);
+                    vx[i] = ux;
+                    vy[i] = uy;
+                    vx[j] = lx;
+                    vy[j] = ly;
+                }
+                vx[j] = Math.fround((sx[j] + a[j] * (vx[j + 1] + lx + vx[j + n] + ux)) * c[j]);
+                vy[j] = Math.fround((sy[j] + a[j] * (vy[j + 1] + ly + vy[j + n] + uy)) * c[j]);
+            }
+            if (row < n * (n - 1)) {
                 let wx = vx[row], wy = vy[row];
                 for (let i = row + 1; i < row + n - 1; i++) {
                     const w = a[i], inv = c[i];
@@ -602,7 +630,35 @@ export class FluidField {
         const inv = 1 / (1 + 4 * a);
         const count = this._getSolverIterationsForField('density');
         for (let k = 0; k < count; k++) {
-            for (let row = n; row < n * (n - 1); row += n) {
+            let row = n;
+            for (; row < n * (n - 2); row += 2 * n) {
+                let i = row + 1, j = row + n + 1;
+                let ur = Math.fround((sr[i] + a * (r[i + 1] + r[row] + r[i + n] + r[i - n])) * inv);
+                let ug = Math.fround((sg[i] + a * (g[i + 1] + g[row] + g[i + n] + g[i - n])) * inv);
+                let ub = Math.fround((sb[i] + a * (b[i + 1] + b[row] + b[i + n] + b[i - n])) * inv);
+                r[i] = ur;
+                g[i] = ug;
+                b[i] = ub;
+                let lr = r[j - 1], lg = g[j - 1], lb = b[j - 1];
+                for (++i; i < row + n - 1; i++, j++) {
+                    lr = Math.fround((sr[j] + a * (r[j + 1] + lr + r[j + n] + ur)) * inv);
+                    lg = Math.fround((sg[j] + a * (g[j + 1] + lg + g[j + n] + ug)) * inv);
+                    lb = Math.fround((sb[j] + a * (b[j + 1] + lb + b[j + n] + ub)) * inv);
+                    ur = Math.fround((sr[i] + a * (r[i + 1] + ur + r[i + n] + r[i - n])) * inv);
+                    ug = Math.fround((sg[i] + a * (g[i + 1] + ug + g[i + n] + g[i - n])) * inv);
+                    ub = Math.fround((sb[i] + a * (b[i + 1] + ub + b[i + n] + b[i - n])) * inv);
+                    r[i] = ur;
+                    g[i] = ug;
+                    b[i] = ub;
+                    r[j] = lr;
+                    g[j] = lg;
+                    b[j] = lb;
+                }
+                r[j] = Math.fround((sr[j] + a * (r[j + 1] + lr + r[j + n] + ur)) * inv);
+                g[j] = Math.fround((sg[j] + a * (g[j + 1] + lg + g[j + n] + ug)) * inv);
+                b[j] = Math.fround((sb[j] + a * (b[j + 1] + lb + b[j + n] + ub)) * inv);
+            }
+            if (row < n * (n - 1)) {
                 let wr = r[row], wg = g[row], wb = b[row];
                 for (let i = row + 1; i < row + n - 1; i++) {
                     wr = Math.fround((sr[i] + a * (r[i + 1] + wr + r[i + n] + r[i - n])) * inv);
@@ -623,24 +679,37 @@ export class FluidField {
         const n = this.size, count = this._getSolverIterationsForField('pressure');
         for (let k = 0; k < count; k++) {
             let row = n;
-            // Traverse adjacent rows on a diagonal. East and south must still
-            // be old, west and north already rounded to this iteration.
-            for (; row < n * (n - 2); row += 2 * n) {
-                let upper = Math.fround((div[row + 1] + (p[row + 2] + p[row] + p[row + n + 1] + p[row - n + 1])) * 0.25);
-                p[row + 1] = upper;
-                let lower = p[row + n];
-                for (let i = row + 2; i < row + n - 1; i++) {
-                    const j = i + n - 1;
-                    const oldUpper = upper;
-                    upper = Math.fround((div[i] + (p[i + 1] + upper + p[i + n] + p[i - n])) * 0.25);
-                    lower = Math.fround((div[j] + (p[j + 1] + lower + p[j + n] + oldUpper)) * 0.25);
-                    p[i] = upper;
-                    p[j] = lower;
+            // Stagger the four rows by one column apiece. Short scalar
+            // triangles lead in and out of each block. East and south are
+            // still old, west and north already rounded to this iteration.
+            for (; row < n * (n - 4); row += 4 * n) {
+                const b = row + n, c = b + n, d = c + n;
+                pressureCell(p, div, row + 1, n);
+                pressureCell(p, div, row + 2, n);
+                pressureCell(p, div, row + 3, n);
+                pressureCell(p, div, b + 1, n);
+                pressureCell(p, div, b + 2, n);
+                pressureCell(p, div, c + 1, n);
+                let wa = p[row + 3], wb = p[b + 2], wc = p[c + 1], wd = p[d];
+                for (let i = row + 4; i < b - 1; i++) {
+                    const j = i + n - 1, k = j + n - 1, l = k + n - 1;
+                    wd = Math.fround((div[l] + (p[l + 1] + wd + p[l + n] + wc)) * 0.25);
+                    wc = Math.fround((div[k] + (p[k + 1] + wc + p[k + n] + wb)) * 0.25);
+                    wb = Math.fround((div[j] + (p[j + 1] + wb + p[j + n] + wa)) * 0.25);
+                    wa = Math.fround((div[i] + (p[i + 1] + wa + p[i + n] + p[i - n])) * 0.25);
+                    p[i] = wa;
+                    p[j] = wb;
+                    p[k] = wc;
+                    p[l] = wd;
                 }
-                const end = row + 2 * n - 2;
-                p[end] = (div[end] + (p[end + 1] + lower + p[end + n] + upper)) * 0.25;
+                pressureCell(p, div, c - 2, n);
+                pressureCell(p, div, d - 3, n);
+                pressureCell(p, div, d - 2, n);
+                pressureCell(p, div, d + n - 4, n);
+                pressureCell(p, div, d + n - 3, n);
+                pressureCell(p, div, d + n - 2, n);
             }
-            if (row < n * (n - 1)) {
+            for (; row < n * (n - 1); row += n) {
                 let west = p[row];
                 for (let i = row + 1; i < row + n - 1; i++) {
                     west = Math.fround((div[i] + (p[i + 1] + west + p[i + n] + p[i - n])) * 0.25);

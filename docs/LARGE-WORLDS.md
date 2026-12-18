@@ -347,3 +347,17 @@ Whole-step measurements in Chrome WebGPU compared [checkpoint 99](https://github
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 4×, 4,800 | 50 | 220 | 1,566 | 34.84 → 33.91 | 34.6 → 33.5 | 38.8 → 37.4 |
 | 8×, 6,600 | 26 | 100 | 8,961 | 204.36 → 198.70 | 203.85 → 197.1 | 221.9 → 214.4 |
+
+### Full-grid water on the CPU
+
+Checkpoint 102 advances two adjacent rows of velocity and dye diffusion and four rows of pressure together. Each row leads the next by one cell. That preserves the Gauss–Seidel dependencies. The north and west samples have already been rounded to the new iteration and the south and east samples still belong to the previous iteration. Short leading and trailing runs and leftover rows use scalar updates. The grid, iteration count, boundary conditions, sparse solver and GPU kernels are unchanged.
+
+A comparison on Apple Silicon against checkpoint 98 measured median milliseconds for the full CPU fluid step separately from complete simulation ticks. The two isolated tests used the same saved fields. A full replay on Node included the organisms and all other simulation work. Timing for the whole world has more noise because each version ran in a separate process.
+
+| Workload | 4× | 8× |
+| --- | ---: | ---: |
+| Node, water | 10.02 → 7.52 | 42.70 → 31.28 |
+| Chrome, water | 9.30 → 6.60 | 39.70 → 28.55 |
+| Node, full simulation | 40.28 → 37.70 | 339.85 → 330.24 |
+
+The 4× continuation ran from tick 30 to 88, the 8× continuation from 1,200 to 1,231. Both matched the original checkpoint digest. In a separate native WebGPU test, the 8× water step with readback had a median cost of 1.15 ms. The CPU fallback optimization is useful for machines without WebGPU and for replaying CPU archives.

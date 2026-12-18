@@ -1,3 +1,4 @@
+import { PERIODIC_RULES, wrap } from '../engine/topology.mjs';
 import { philox4x32 } from '../engine/counterRandom.mjs';
 import config from '../config.js';
 import {Vec2} from "../utils.js";
@@ -42,7 +43,8 @@ export class Particle {
 
     constructor(x, y, fluidFieldRef) {
         if (x === Particle.#restore) return;
-        this.pos = new Vec2(x, y);
+        this.pos = config.EVOLUTION_RULES >= PERIODIC_RULES
+            ? new Vec2(wrap(x, config.WORLD_WIDTH), wrap(y, config.WORLD_HEIGHT)) : new Vec2(x, y);
         const u = Math.random(), v = Math.random();
         this.vel = new Vec2(u * 0.2 - 0.1, v * 0.2 - 0.1);
         if (config.EVOLUTION_RULES >= 36) {
@@ -99,7 +101,10 @@ export class Particle {
         const step = dt * 100;
         this.pos = new Vec2(this.pos.x + this.vel.x * step, this.pos.y + this.vel.y * step);
 
-        if (config.IS_WORLD_WRAPPING) {
+        if (config.IS_WORLD_WRAPPING && config.EVOLUTION_RULES >= PERIODIC_RULES) {
+            this.pos.x = wrap(this.pos.x, config.WORLD_WIDTH);
+            this.pos.y = wrap(this.pos.y, config.WORLD_HEIGHT);
+        } else if (config.IS_WORLD_WRAPPING) {
             if (this.pos.x < 0) this.pos.x += config.WORLD_WIDTH;
             if (this.pos.x > config.WORLD_WIDTH) this.pos.x -= config.WORLD_WIDTH;
             if (this.pos.y < 0) this.pos.y += config.WORLD_HEIGHT;

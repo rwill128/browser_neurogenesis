@@ -1,3 +1,4 @@
+import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { readImpact } from './impactView.mjs';
 import { setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 
@@ -184,29 +185,35 @@ export function readDrift(view, { motes, particles }, stream) {
 // Visit in file order. Check visibility before decoding the rest of each
 // record. Most of a large world's drift is off screen under magnification.
 export function visitDrift(view, mote, particle, x = 0, y = 0, hw = Infinity, hh = Infinity) {
+  const periodic = view.rules >= PERIODIC_RULES;
+  const farX = periodic ? view.width - hw : Infinity, farY = periodic ? view.height - hh : Infinity;
+  function outside(u, v) {
+    const dx = Math.abs(u - x), dy = Math.abs(v - y);
+    return (dx > hw && dx < farX) || (dy > hh && dy < farY);
+  }
   if (view.drift) {
     const { motes, particles } = view.drift;
     const m = {},
       p = { pos: {} };
     for (let j = 0; j < motes.length; j += MOTE) {
-      if (Math.abs(motes[j] - x) > hw || Math.abs(motes[j + 1] - y) > hh) continue;
+      if (outside(motes[j], motes[j + 1])) continue;
       readMote(m, motes, j);
       mote(m);
     }
     if (!particle) return;
     for (let j = 0; j < particles.length; j += FOOD) {
-      if (Math.abs(particles[j] - x) > hw || Math.abs(particles[j + 1] - y) > hh) continue;
+      if (outside(particles[j], particles[j + 1])) continue;
       readFood(p, particles, j);
       particle(p);
     }
   } else {
     for (const m of view.dispersal.motes) {
-      if (Math.abs(m.x - x) > hw || Math.abs(m.y - y) > hh) continue;
+      if (outside(m.x, m.y)) continue;
       mote(m);
     }
     if (!particle) return;
     for (const p of view.state.particles) {
-      if (Math.abs(p.pos.x - x) > hw || Math.abs(p.pos.y - y) > hh) continue;
+      if (outside(p.pos.x, p.pos.y)) continue;
       particle(p);
     }
   }

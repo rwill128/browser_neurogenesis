@@ -1,3 +1,4 @@
+import { PERIODIC_RULES } from './topology.mjs';
 // A squeezed fork cannot clear both of its sides by moving as a unit.
 // Follow a terminal rod back to the nearest hub. Every link in this
 // chain can rotate together about the hub without stretching a spring.
@@ -45,13 +46,13 @@ function resists(body, pivot, branch, cos, sin) {
 
 // Evaluate the deepest eligible contact per body. The incoming sweep
 // supplies the side even when the center has already passed the rod.
-export function considerBend({ a, b, p, q, r, t, nx, ny, reach }) {
+export function considerBend({ a, b, p, q, r, t, nx, ny, reach, shiftX = 0, shiftY = 0 }) {
   const host = b.b,
     body = host.body;
   if (host.fixed || a.b.fixed || body.massPoints.length < 3) return;
   const x = q.pos.x + t * (r.pos.x - q.pos.x);
   const y = q.pos.y + t * (r.pos.y - q.pos.y);
-  const distance = (p.pos.x - x) * nx + (p.pos.y - y) * ny;
+  const distance = (p.pos.x - x - shiftX) * nx + (p.pos.y - y - shiftY) * ny;
   if (distance >= p.radius || distance >= reach * host.bestGap) return;
   let left = 0,
     right = 0;
@@ -134,12 +135,12 @@ export function releaseBend(b, config) {
       ry = y + sy - b.cy;
     sx += u * rx - v * ry;
     sy += v * rx + u * ry;
-    if (
+    if (!(config.EVOLUTION_RULES >= PERIODIC_RULES) && (
       x + sx < h.radius ||
       y + sy < h.radius ||
       x + sx > config.WORLD_WIDTH - h.radius ||
       y + sy > config.WORLD_HEIGHT - h.radius
-    )
+    ))
       return;
     shifts[2 * i] = sx;
     shifts[2 * i + 1] = sy;

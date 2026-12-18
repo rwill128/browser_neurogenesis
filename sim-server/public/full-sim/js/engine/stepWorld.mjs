@@ -1,3 +1,4 @@
+import { PERIODIC_RULES, wrap } from './topology.mjs';
 /**
  * Shared world-step pipeline used by both browser and node harnesses.
  *
@@ -624,6 +625,9 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   let maxRadius = 0;
   split.fill(0);
   let nPoints = 0, nFood = 0;
+  const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+  const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
+  let seamDepth = 0;
   const cols = config.GRID_COLS;
 
   for (let b = 0; b < softBodyPopulation.length; b++) {
@@ -636,8 +640,11 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     if (body.isUnstable) continue;
     for (let i = 0; i < body.massPoints.length; i++) {
       const point = body.massPoints[i];
-      const gx = Math.floor(point.pos.x / gridCellSize);
-      const gy = Math.floor(point.pos.y / gridCellSize);
+      const x = point.pos.x, y = point.pos.y;
+      if (periodic && (x < 0 || x >= width || y < 0 || y >= height))
+        seamDepth = Math.max(seamDepth, -x, x - width, -y, y - height);
+      const gx = Math.floor((periodic ? wrap(x,width) : x) / gridCellSize);
+      const gy = Math.floor((periodic ? wrap(y,height) : y) / gridCellSize);
       const index = gx + gy * cols;
       if (index >= 0 && index < spatialGrid.length) {
         const bucket = spatialGrid[index];
@@ -688,6 +695,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
       bucket[slot] = entry;
     }
   }
+  if (periodic) spatialGrid.seamDepth = seamDepth;
   spatialGrid.stationaryFoodCellSize = beforeIntegration ? gridCellSize : 0;
   // Only buckets that shrank need truncation. Compare contiguous counts
   // without following references into empty or unchanged buckets.
@@ -1469,7 +1477,7 @@ export function stepWorld(state, dt, options = {}) {
       if (reproductionIndex) return reproductionIndex.isBudClear(parent, anchors, x, y, r);
       const spacing = Math.max(1, runtimeConfig.BODY_REPULSION_RADIUS_FACTOR || 1);
       for (const other of population)
-        if (other !== parent && !other.isUnstable && !budClear(other, anchors, x, y, r, spacing)) return false;
+        if (other !== parent && !other.isUnstable && !budClear(other, anchors, x, y, r, spacing, runtimeConfig)) return false;
       return true;
     };
   }

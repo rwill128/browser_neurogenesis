@@ -1,4 +1,6 @@
 import config from '../config.js';
+import { PERIODIC_RULES, wrap } from '../engine/topology.mjs';
+import { advectPeriodic, projectPeriodic, relaxPeriodic } from './periodicFluid.mjs';
 
 function pressureCell(p, div, i, n) {
     p[i] = (div[i] + (p[i + 1] + p[i - 1] + p[i + n] + p[i - n])) * 0.25;
@@ -18,7 +20,10 @@ export class FluidField {
         this.viscosity = viscosity;
         this.scaleX = scaleX; 
         this.scaleY = scaleY; 
-        this.useWrapping = false;
+        // Legacy wrapping copies ghost cells. A periodic world instead
+        // assigns area to all n × n cells, including the four corners.
+        this.periodic = settings.EVOLUTION_RULES >= PERIODIC_RULES;
+        this.useWrapping = this.periodic;
         this.maxVelComponent = this.config.MAX_FLUID_VELOCITY_COMPONENT;
         this.viscosityField = null;
 
@@ -58,7 +63,7 @@ export class FluidField {
         this._domainTouchedRows = new Int32Array(this.size);
         this._domainTouchedCount = 0;
         this.coarseMomentumBlockSize = 2; // phase A scaffold: 2x2 momentum-only macro blocks
-        this.fullDomain = this._normalizeDomain({ xMin: 1, yMin: 1, xMax: this.size - 2, yMax: this.size - 2 });
+        this.fullDomain = this._normalizeDomain(null);
         this.lastStepPerf = {
             totalMs: 0,
             seedMomentumMs: 0,
@@ -88,6 +93,7 @@ export class FluidField {
     }
 
     IX(x, y) {
+        if (this.periodic) return wrap(Math.floor(x), this.size) + wrap(Math.floor(y), this.size) * this.size;
         if (this.useWrapping) {
             x = (Math.floor(x) % this.size + this.size) % this.size;
             y = (Math.floor(y) % this.size + this.size) % this.size;
@@ -159,12 +165,26 @@ export class FluidField {
     }
 
     _markTileAroundCell(tileTracker, gx, gy) {
+        if (this.periodic) {
+            if (!Number.isFinite(gx) || !Number.isFinite(gy)) return;
+            gx = wrap(Math.floor(gx), this.size);
+            gy = wrap(Math.floor(gy), this.size);
+        }
         const tx = Math.floor((Math.max(0, Math.min(this.size - 1, Math.floor(gx))) / this.activeTileSize));
         const ty = Math.floor((Math.max(0, Math.min(this.size - 1, Math.floor(gy))) / this.activeTileSize));
         // Clip the rectangle once. Clamping each neighbour separately
         // repeats the edge tiles, and activation is idempotent until
         // decay. Keep the same first-hit row and column order.
         const halo = this.activeTileHalo, cols = this.activeTileCols;
+        if (this.periodic && (tx < halo || ty < halo || tx + halo >= cols || ty + halo >= this.activeTileRows)) {
+            const rows = this.activeTileRows;
+            const height = Math.min(rows, 2 * halo + 1), width = Math.min(cols, 2 * halo + 1);
+            for (let y = 0; y < height; y++) {
+                const row = wrap(ty - halo + y, rows) * cols;
+                for (let x = 0; x < width; x++) this._trackerActivate(tileTracker, row + wrap(tx - halo + x, cols));
+            }
+            return;
+        }
         if (Number.isInteger(halo) && tx >= 0 && tx < cols && ty >= 0 && ty < this.activeTileRows) {
             const left = Math.max(0, tx - halo), right = Math.min(cols - 1, tx + halo);
             const bottom = Math.min(this.activeTileRows - 1, ty + halo);
@@ -231,6 +251,7 @@ export class FluidField {
         const threshold = Math.max(0, Number(this.config.FLUID_MOMENTUM_ACTIVITY_SPEED_THRESHOLD) || 0);
         if (threshold <= 0) return;
         const thresholdSq = threshold * threshold;
+        const inset = this.periodic ? 0 : 1;
         const N = this.size;
         // A hit refreshes a complete tile and halo. Subsequent hits in this
         // tile have no effect. Preserve raster order of the first hit so tile
@@ -240,12 +261,12 @@ export class FluidField {
             const seen = this._momentumRow ??= new Int32Array(this.activeTileCols);
             seen.fill(-1);
             const vx = this.Vx, vy = this.Vy;
-            for (let y = 1; y < N - 1; y++) {
+            for (let y = inset; y < N - inset; y++) {
                 const ty = Math.floor(y / step), row = y * N;
                 for (let tx = 0; tx < seen.length; tx++) {
                     if (seen[tx] === ty) continue;
-                    const end = row + Math.min(N - 1, (tx + 1) * step);
-                    for (let i = row + Math.max(1, tx * step); i < end; i++) {
+                    const end = row + Math.min(N - inset, (tx + 1) * step);
+                    for (let i = row + Math.max(inset, tx * step); i < end; i++) {
                         if (vx[i] * vx[i] + vy[i] * vy[i] >= thresholdSq) {
                             this.markMomentumCell(i - row, y);
                             seen[tx] = ty;
@@ -256,10 +277,9 @@ export class FluidField {
             }
             return;
         }
-        const NMinus1 = N - 1;
-        for (let y = 1; y < NMinus1; y++) {
-            let idx = y * N + 1;
-            const rowEnd = y * N + NMinus1;
+        for (let y = inset; y < N - inset; y++) {
+            let idx = y * N + inset;
+            const rowEnd = y * N + N - inset;
             while (idx < rowEnd) {
                 const vx = this.Vx[idx];
                 const vy = this.Vy[idx];
@@ -466,12 +486,13 @@ export class FluidField {
 
     _normalizeDomain(domainLike) {
         const N = this.size;
-        const maxCell = N - 2;
+        const inset = this.periodic ? 0 : 1;
+        const maxCell = N - 1 - inset;
         if (domainLike && domainLike.rowSpans instanceof Map) return domainLike;
 
-        const xMin = domainLike ? Math.max(1, Math.min(maxCell, Math.floor(domainLike.xMin))) : 1;
+        const xMin = domainLike ? Math.max(inset, Math.min(maxCell, Math.floor(domainLike.xMin))) : inset;
         const xMax = domainLike ? Math.max(xMin, Math.min(maxCell, Math.floor(domainLike.xMax))) : maxCell;
-        const yMin = domainLike ? Math.max(1, Math.min(maxCell, Math.floor(domainLike.yMin))) : 1;
+        const yMin = domainLike ? Math.max(inset, Math.min(maxCell, Math.floor(domainLike.yMin))) : inset;
         const yMax = domainLike ? Math.max(yMin, Math.min(maxCell, Math.floor(domainLike.yMax))) : maxCell;
         const rowSpans = new Map();
         for (let y = yMin; y <= yMax; y++) rowSpans.set(y, [[xMin, xMax]]);
@@ -499,6 +520,7 @@ export class FluidField {
     }
 
     lin_solve(b, x, x0, a_global_param, c_global_param, field_type, base_diff_rate, dt_param, bounds = null) {
+        if (this.periodic) return relaxPeriodic(this, x, x0, field_type, a_global_param, c_global_param);
         const N = this.size;
         const domain = this._compileDomain(bounds);
         const cRecipGlobal = 1.0 / c_global_param;
@@ -741,6 +763,7 @@ export class FluidField {
     }
 
     project(velocX_in_out, velocY_in_out, p_temp, div_temp, bounds = null) {
+        if (this.periodic) return projectPeriodic(this, velocX_in_out, velocY_in_out, p_temp, div_temp);
         const N = this.size;
         const domain = this._compileDomain(bounds);
 
@@ -783,6 +806,8 @@ export class FluidField {
 
     // For a paired velocity pass, d_in is the X source and pairedY is the Y destination.
     advect(b, d_out, d_in, velocX_source, velocY_source, dt, bounds = null, pairedY = null) {
+        if (this.periodic)
+            return advectPeriodic(this, dt, velocX_source, velocY_source, d_in, d_out, velocY_source, pairedY);
         const N = this.size;
         const domain = this._compileDomain(bounds);
         const dtx_scaled = dt * this.referenceSize;
@@ -845,6 +870,9 @@ export class FluidField {
     }
 
     advectDensityRGB(bounds = null) {
+        if (this.periodic)
+            return advectPeriodic(this, this.dt, this.Vx, this.Vy, this.densityR0, this.densityR,
+                this.densityG0, this.densityG, this.densityB0, this.densityB);
         const N = this.size;
         const domain = this._compileDomain(bounds);
         const dtx_scaled = this.dt * this.referenceSize;
@@ -913,6 +941,7 @@ export class FluidField {
     }
 
     set_bnd(b, x_arr) {
+        if (this.periodic) return;
         const N = this.size;
         const NMinus1 = N - 1;
         const NMinus2 = N - 2;
@@ -1168,7 +1197,8 @@ export class FluidField {
         this.seedMomentumTilesFromVelocityField();
         const seedMomentumMs = Date.now() - t0;
 
-        const forceFullDomain = this.config.FLUID_FORCE_FULL_DOMAIN === true;
+        // A periodic solve is dense even for a legacy sparse configuration.
+        const forceFullDomain = this.periodic || this.config.FLUID_FORCE_FULL_DOMAIN === true;
         let bounds = null;
 
         if (forceFullDomain) {
@@ -1237,7 +1267,7 @@ export class FluidField {
         const dense = bounds === this.fullDomain;
 
         let t0 = Date.now();
-        if (dense && this.viscosityField) this._diffuseVelocityFull();
+        if (dense && this.viscosityField && !this.periodic) this._diffuseVelocityFull();
         else {
             this.diffuse(1, this.Vx0, this.Vx, this.viscosity, this.dt, 'velX', bounds);
             this.diffuse(2, this.Vy0, this.Vy, this.viscosity, this.dt, 'velY', bounds);
@@ -1266,7 +1296,7 @@ export class FluidField {
         this.clampVelocityComponents(this.Vy);
 
         t0 = Date.now();
-        if (dense) this._diffuseDyeFull();
+        if (dense && !this.periodic) this._diffuseDyeFull();
         else {
             this.diffuse(0, this.densityR0, this.densityR, this.diffusion, this.dt, 'density', bounds);
             this.diffuse(0, this.densityG0, this.densityG, this.diffusion, this.dt, 'density', bounds);

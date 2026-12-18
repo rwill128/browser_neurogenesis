@@ -1,3 +1,4 @@
+import { PERIODIC_RULES, wrap, wrapDelta, wrapBody } from '../full-sim/js/engine/topology.mjs';
 import { PASSAGE_RULES, passageSurvey } from './passages.mjs';
 import { TERRAIN_INTERVAL } from './terrainEpoch.mjs';
 import { STROKE_RULES, seedStrokes } from '../full-sim/js/engine/growthStroke.mjs';
@@ -213,6 +214,7 @@ export async function createBasin({
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
 } = {}) {
   validateRules(rules);
+  const periodic = rules >= PERIODIC_RULES;
   const size = dimensions(scale, rules, habitat);
   const archipelago = habitat === 'archipelago';
   const { width, height, area, fieldSize } = size;
@@ -220,6 +222,7 @@ export async function createBasin({
   const settings = {
     ...profile,
     EVOLUTION_RULES: rules,
+    IS_WORLD_WRAPPING: periodic,
     EXPLORATION_SEED: seed >>> 0,
     // The same compliant contact law still permits 5% compression before
     // pushing back. Restore the historical slope explicitly on old saves.
@@ -288,7 +291,7 @@ export async function createBasin({
   fluid.setViscosityField(state.viscosityField);
   if (!resume) initializeParticles(state, { config, rng, ParticleClass: Particle, count: size.particles });
   if (!resume) {
-    const spawnMargin = 19;
+    const spawnMargin = periodic ? 0 : 19;
     initializePopulation(state, {
       config, rng, SoftBodyClass: Founder, count: size.founders, spawnMargin, newbornDt: DT,
     });
@@ -515,8 +518,8 @@ export async function createBasin({
     for (let i = 0; i < count && state.particles.length < config.PARTICLE_POPULATION_CEILING; i++) {
       const a = source() * Math.PI * 2,
         r = Math.sqrt(source()) * spread;
-      const px = Math.max(2, Math.min(width - 2, x + r * Math.cos(a)));
-      const py = Math.max(2, Math.min(height - 2, y + r * Math.sin(a)));
+      const px = periodic ? wrap(x + r * Math.cos(a), width) : Math.max(2, Math.min(width - 2, x + r * Math.cos(a)));
+      const py = periodic ? wrap(y + r * Math.sin(a), height) : Math.max(2, Math.min(height - 2, y + r * Math.sin(a)));
       state.particles.push(withRandomSource(source, () => new Particle(px, py, fluid)));
     }
   }
@@ -525,6 +528,12 @@ export async function createBasin({
   function brush(tool, x, y, dx = 0, dy = 0) {
     activate();
     world.paintVersion++;
+    if (periodic) {
+      x = wrap(x, width);
+      y = wrap(y, height);
+      dx = wrapDelta(dx, width);
+      dy = wrapDelta(dy, height);
+    }
     if (tool === 'feed') {
       if (rules < 36) return feed(x, y, 15, 17);
       // Isolate user-added particles from pollen, growth and other
@@ -542,7 +551,7 @@ export async function createBasin({
         const weight = 1 - (i * i + j * j) / (radius * radius);
         const gx = cx + i,
           gy = cy + j;
-        if (weight <= 0 || gx < 0 || gy < 0 || gx >= fluid.size || gy >= fluid.size) continue;
+        if (weight <= 0 || (!periodic && (gx < 0 || gy < 0 || gx >= fluid.size || gy >= fluid.size))) continue;
         const index = fluid.IX(gx, gy);
         if (tool === 'shade') state.lightField[index] *= 1 - weight * 0.98;
         if (tool === 'stir') {
@@ -553,6 +562,7 @@ export async function createBasin({
   }
 
   function observeBody(b) {
+    if (periodic) wrapBody(b, width, height);
     if (!b.observation) register(b);
     else regions.track(b);
     const obs = b.observation;

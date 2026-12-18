@@ -1,5 +1,6 @@
 // A recording-only comparison of inherited feeding cells. The recording's
 // pedigree, tissue markers and geometry are sufficient. No simulator state is read.
+import { wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { findLocus, recordedSources, sameReceipt } from './recordedTissue.mjs';
 
 const GRACE = 35 * 60 + 2; // maximum delay through pollen then seed, as in recordedTissue
@@ -221,25 +222,34 @@ function selection(bands, longest, limit) {
   return examples;
 }
 
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-function* compare([predators, eaters], start, end, frame, radius, visit) {
+function* compare([predators, eaters], start, end, frame, radius, visit, period) {
+  // Equal bins of at least one radius avoid a short final bin hiding
+  // neighbors around the seam. Scan each bin only once in small worlds.
+  const bins = span => Math.max(1, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(span / radius)));
+  const cols = period ? bins(period.width) : Infinity;
+  const rows = period ? bins(period.height) : Infinity;
+  const distance = (a, b) => period
+    ? Math.hypot(wrapDelta(a.x - b.x, period.width), wrapDelta(a.y - b.y, period.height))
+    : Math.hypot(a.x - b.x, a.y - b.y);
   const grid = new Map();
   const key = (p, x, y) => p.origin + '/' + p.slot + '/' + x + '/' + y;
-  const cell = (x) => Math.floor(x / radius);
+  const cell = (x, span, n) => Math.min(n - 1, Math.floor(wrap(x, span) / (span / n)));
+  const cellX = period ? x => cell(x, period.width, cols) : x => Math.floor(x / radius);
+  const cellY = period ? y => cell(y, period.height, rows) : cellX;
   let work = 0;
   for (const e of eaters) {
-    const bucket = key(e, cell(e.row.x), cell(e.row.y));
+    const bucket = key(e, cellX(e.row.x), cellY(e.row.y));
     if (!grid.has(bucket)) grid.set(bucket, []);
     grid.get(bucket).push(e);
     if (++work % 1024 === 0) yield;
   }
   for (const p of predators) {
     if (++work % 1024 === 0) yield;
-    const x = cell(p.row.x),
-      y = cell(p.row.y);
-    for (let dx = -1; dx <= 1; dx++)
-      for (let dy = -1; dy <= 1; dy++) {
-        const candidates = grid.get(key(p, x + dx, y + dy));
+    const x = cellX(p.row.x),
+      y = cellY(p.row.y);
+    for (let dx = cols === 1 ? 0 : -1; dx <= (cols <= 2 ? 0 : 1); dx++)
+      for (let dy = rows === 1 ? 0 : -1; dy <= (rows <= 2 ? 0 : 1); dy++) {
+        const candidates = grid.get(period ? key(p, wrap(x + dx, cols), wrap(y + dy, rows)) : key(p, x + dx, y + dy));
         if (!candidates) continue;
         for (const e of candidates) {
           if (++work % 256 === 0) yield;
@@ -270,7 +280,7 @@ function* compare([predators, eaters], start, end, frame, radius, visit) {
 
 // Synchronous frames are useful for offline checks. The file reader below
 // also yields during crowded frames so a user can cancel an ongoing search.
-export function feedingFinder({ radius = 100, limit = 12, depth = 32, minBirths = 1, onMatch } = {}) {
+export function feedingFinder({ radius = 100, limit = 12, depth = 32, minBirths = 1, onMatch, period } = {}) {
   check(Number.isFinite(radius) && radius > 0 && Number.isInteger(limit) && limit > 0 && limit <= 100);
   check(Number.isInteger(depth) && depth > 0 && depth <= 256);
   check(Number.isInteger(minBirths) && minBirths >= 0 && minBirths <= ROLE_LIMIT);
@@ -285,7 +295,7 @@ export function feedingFinder({ radius = 100, limit = 12, depth = 32, minBirths 
     offer(bands, longest, item, limit);
     onMatch?.(item);
   }
-  function* steps(end, rows, measure = true) {
+  function* steps(end, rows, measure = true, span = period) {
     check(Number.isSafeInteger(end) && end > tick);
     if (rows.length && !rows[0].cells) throw new Error('This recording lacks tissue markers.');
     const into = [[], []];
@@ -315,7 +325,7 @@ export function feedingFinder({ radius = 100, limit = 12, depth = 32, minBirths 
       rec.cells = p.cells;
       rec.last = end;
     }
-    yield* compare(into, tick, end, frame, radius, visit);
+    yield* compare(into, tick, end, frame, radius, visit, span);
     // As in the tissue tracer, start the clock at first observed absence.
     // Process any delayed births first, even with widely spaced samples.
     for (const [id, rec] of known) {
@@ -353,7 +363,7 @@ export async function findFeeding(source, options, signal, progress) {
     signal?.throwIfAborted();
     const rows = await source.parents(i, signal, true);
     signal?.throwIfAborted();
-    for (const _ of finder.steps(source.ticks[i], rows)) {
+    for (const _ of finder.steps(source.ticks[i], rows, true, source.period)) {
       signal?.throwIfAborted();
       if (performance.now() >= deadline) {
         if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();

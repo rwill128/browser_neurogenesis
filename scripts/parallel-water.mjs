@@ -33,6 +33,7 @@ const params = [
   'maxVelComponent',
   'referenceSize',
   'useWrapping',
+  'periodic',
   'iterations',
 ];
 const times = [

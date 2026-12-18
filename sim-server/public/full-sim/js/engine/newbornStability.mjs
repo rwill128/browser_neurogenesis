@@ -1,8 +1,10 @@
+import { PERIODIC_RULES, wrap, wrapBody } from './topology.mjs';
+
 /**
  * Newborn spawn-stability helpers.
  *
  * Goals:
- * 1) Keep freshly created bodies fully inside the world bounds.
+ * 1) Place newborns inside bounded arenas or wrap them as one intact body.
  * 2) Clamp newborn spring parameters in tiny worlds to reduce first-tick blowups.
  */
 
@@ -152,6 +154,19 @@ export function fitBodyInsideWorld(body, config, { padding = 0.5 } = {}) {
       translation: { x: 0, y: 0 },
       clampedPoints: 0,
       bounds: computeBodyBounds(body?.massPoints || [])
+    };
+  }
+
+  // Whole-body translation keeps implicit velocity, latent buds and bends
+  // intact. A valid newborn can straddle either edge without compression.
+  if (config?.EVOLUTION_RULES >= PERIODIC_RULES) {
+    const { x, y } = body.getAveragePosition();
+    const dx = wrap(x, worldWidth) - x, dy = wrap(y, worldHeight) - y;
+    const translated = !!(dx || dy);
+    if (translated) wrapBody(body, worldWidth, worldHeight);
+    return {
+      adjusted: translated, translated, scaled: false, scaleApplied: 1,
+      translation: { x: dx, y: dy }, clampedPoints: 0, bounds: computeBodyBounds(body.massPoints)
     };
   }
 

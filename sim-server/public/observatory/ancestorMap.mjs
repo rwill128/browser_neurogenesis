@@ -1,3 +1,5 @@
+import { PERIODIC_RULES, nearestImage, wrap } from '../full-sim/js/engine/topology.mjs';
+import { cover } from './viewImages.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { nodeNames, tissueColor } from './tissues.mjs';
 
@@ -59,12 +61,15 @@ export function portrait({ cells, links }) {
   );
 }
 
-export function mapWindow(spots, width, height, aspect, whole) {
+export function mapWindow(spots, width, height, aspect, whole, periodic = false) {
   let left = width,
     top = height,
     right = 0,
     bottom = 0;
-  for (const { x, y } of spots) {
+  if (periodic && !whole && spots.length) {
+    [left, right] = cover(spots.map(p => p.x), width);
+    [top, bottom] = cover(spots.map(p => p.y), height);
+  } else for (const { x, y } of spots) {
     left = Math.min(left, x);
     right = Math.max(right, x);
     top = Math.min(top, y);
@@ -74,6 +79,7 @@ export function mapWindow(spots, width, height, aspect, whole) {
     ? Math.max(width, height * aspect)
     : Math.max(Math.min(160, width), (right - left) * 1.28, (bottom - top) * aspect * 1.28);
   const h = w / aspect;
+  if (periodic && !whole && spots.length) return { x: (left + right - w) / 2, y: (top + bottom - h) / 2, w, h };
   const start = (a, b, span, size) =>
     span >= size ? (size - span) / 2 : Math.min(size - span, Math.max(0, (a + b - span) / 2));
   return { x: start(left, right, w, width), y: start(top, bottom, h, height), w, h };
@@ -96,19 +102,22 @@ export function ancestorMap(canvas, select) {
   function build(world, line, whole) {
     spots = [];
     for (const member of line.members) for (const sighting of member.sightings) spots.push(sighting);
-    view = mapWindow(spots, world.width, world.height, W / H, whole);
+    const periodic = world.rules >= PERIODIC_RULES;
+    view = mapWindow(spots, world.width, world.height, W / H, whole, periodic);
+    const cx = view.x + view.w / 2, cy = view.y + view.h / 2;
     const { chemistry, labels } = world.textures,
       n = world.fluid.size;
     const image = ctx.createImageData(W, H),
       data = image.data;
-    const cell = (v, bound) => Math.min(n - 1, Math.max(0, Math.floor((v * n) / bound)));
+    const cell = (v, bound) => Math.min(n - 1, Math.max(0, Math.floor(((periodic ? wrap(v, bound) : v) * n) / bound)));
     for (let y = 0; y < H; y++) {
       const py = view.y + ((y + 0.5) * view.h) / H,
         gy = cell(py, world.height);
       const gy0 = cell(py - view.h / H, world.height);
       for (let x = 0; x < W; x++) {
         const px = view.x + ((x + 0.5) * view.w) / W;
-        if (px < 0 || py < 0 || px > world.width || py > world.height) continue;
+        if (periodic ? Math.abs(px - cx) > world.width / 2 || Math.abs(py - cy) > world.height / 2
+          : px < 0 || py < 0 || px > world.width || py > world.height) continue;
         const gx = cell(px, world.width),
           at = gy * n + gx,
           j = (y * W + x) * 4;
@@ -124,7 +133,11 @@ export function ancestorMap(canvas, select) {
       }
     }
     ctx.putImageData(image, 0, 0);
-    dots = spots.map((s) => ({ s, x: ((s.x - view.x) * W) / view.w, y: ((s.y - view.y) * H) / view.h }));
+    dots = spots.map(s => {
+      const x = periodic ? nearestImage(s.x, cx, world.width) : s.x;
+      const y = periodic ? nearestImage(s.y, cy, world.height) : s.y;
+      return { s, x: ((x - view.x) * W) / view.w, y: ((y - view.y) * H) / view.h };
+    });
   }
   // Place labels beside real observations. Use the selected sighting for its
   // own area and an observed point near the mean for each remaining area.

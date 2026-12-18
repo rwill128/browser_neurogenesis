@@ -24,7 +24,7 @@ export function drawNutrients(field, fluid, uptake, position, cells) {
   for (const { x, y, weight } of uptake.offsets) {
     const gx = cx + x,
       gy = cy + y;
-    if (gx < 0 || gy < 0 || gx >= fluid.size || gy >= fluid.size) continue;
+    if (!fluid.periodic && (gx < 0 || gy < 0 || gx >= fluid.size || gy >= fluid.size)) continue;
     const index = fluid.IX(gx, gy);
     // A channel can start below the ordinary depletion floor. Feeding
     // there used to raise its nutrient level on contact.

@@ -1,3 +1,4 @@
+import { lineImages } from './viewImages.mjs';
 import { dyeField, measureLight, sampleDye, strongestDye } from './dyeField.mjs';
 
 const percent = (t) => (t > 0 && t < 0.005 ? '<1%' : '≈' + Math.round(100 * t) + '%');
@@ -17,6 +18,7 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
     peak,
     controls;
   const [line, a, b] = overlay.querySelectorAll('line,circle');
+  const lines = [line];
   // At this scale a typical cell is only two CSS pixels across. Keep
   // the water visible until the user zooms in or requests the life overlay.
   const wide = () => camera.view.z < 0.45;
@@ -114,10 +116,10 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
     const w = current();
     const view = camera.view;
     const field = dyeField(w);
-    const pt = cursor && {
+    const pt = cursor && (camera.worldPos ? camera.worldPos(cursor.x, cursor.y) : {
       x: view.x + (cursor.x - view.w / 2) / view.z,
       y: view.y + (cursor.y - view.h / 2) / view.z,
-    };
+    });
     const valid = pt && pt.x >= 0 && pt.x <= w.width && pt.y >= 0 && pt.y <= w.height;
     const tip = end || (valid && pt);
     const rgb = sampleDye(field, tip || start || peak || view);
@@ -131,7 +133,8 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
       a.setAttribute('cx', point.x);
       a.setAttribute('cy', point.y);
     }
-    b.style.display = line.style.display = start && tip ? '' : 'none';
+    b.style.display = start && tip ? '' : 'none';
+    for (const segment of lines) segment.style.display = 'none';
     if (measuring) result = start ? 'Choose the other end.' : 'Choose two points in the water.';
     if (start) {
       label(controls.measure, 'Clear line');
@@ -140,9 +143,21 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
       for (const key of ['x', 'y']) {
         a.setAttribute('c' + key, q[key]);
         b.setAttribute('c' + key, v[key]);
-        line.setAttribute(key + '1', q[key]);
-        line.setAttribute(key + '2', v[key]);
       }
+      let used = 0;
+      if (tip) lineImages(w, view, q, v, (p, r) => {
+        if (!lines[used]) {
+          const extra = line.cloneNode();
+          line.after(extra);
+          lines.push(extra);
+        }
+        const segment = lines[used++];
+        segment.style.display = '';
+        for (const key of ['x', 'y']) {
+          segment.setAttribute(key + '1', p[key]);
+          segment.setAttribute(key + '2', r[key]);
+        }
+      });
       if (!tip) overlay.classList.remove('blocked');
       if (tip) {
         const { distance, transmission, blocked } = measureLight(field, w.rocks, start, tip);

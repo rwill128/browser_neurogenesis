@@ -4,7 +4,7 @@ import { createBasin, pigment } from '../../sim-server/public/observatory/world.
 import { makeRenderer } from '../../sim-server/public/observatory/renderer.mjs';
 import { packView, unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
 
-// Capture the raster passed to Canvas, before scaling and organism overlays.
+// Exercise the legacy, non-repeating map path. Capture the raster passed to Canvas, before scaling and organism overlays.
 // This keeps pixel-level checks available without a browser or native canvas.
 function canvasProbe() {
   const maps = [], tints = [], draws = [];
@@ -29,7 +29,7 @@ function canvasProbe() {
 const camera = { x: 300, y: 220, w: 600, h: 440, z: 1 };
 
 test('Canvas diagnostics use live and packed field channels, including opaque depth and RGB dye', async t => {
-  const w = await createBasin({ seed: 1321, gpu: false });
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 85 });
   t.after(() => w.dispose());
   w.state.lightField.set([0, 1]);
   w.state.nutrientField.set([0, 2]);
@@ -71,7 +71,7 @@ test('Canvas diagnostics use live and packed field channels, including opaque de
 });
 
 test('diet colors follow lifetime intake and stay independent of ancestry and the active map', async t => {
-  const w = await createBasin({ seed: 1321, gpu: false });
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 85 });
   t.after(() => w.dispose());
   const meals = [[0, 0, 0], [4, 3, 2], [2, 4, 3], [2, 3, 4]];
   meals.forEach(([light, food, prey], i) => {
@@ -91,7 +91,7 @@ test('diet colors follow lifetime intake and stay independent of ancestry and th
 });
 
 test('focusing an animal draws its cells last and leaves world order untouched', async t => {
-  const w = await createBasin({ gpu: false });
+  const w = await createBasin({ gpu: false, rules: 85 });
   t.after(() => w.dispose());
   const v = unpackView(packView(w, 0).packet);
   const first = v.population[0];
@@ -104,7 +104,7 @@ test('focusing an animal draws its cells last and leaves world order untouched',
 });
 
 test('Canvas abundance reuses counts on pan and restores the water map on exit', async t => {
-  const w = await createBasin({ seed: 1321, gpu: false });
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 85 });
   t.after(() => w.dispose());
   const { maps, draws, tints, draw } = canvasProbe();
   const wide = { ...camera, z: .5 };

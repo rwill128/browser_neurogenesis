@@ -73,15 +73,25 @@ function index(points, lo, hi) {
   return node;
 }
 
-function bound2(p, box) {
-  const dx = Math.max(0, box.minX - p.x, p.x - box.maxX);
-  const dy = Math.max(0, box.minY - p.y, p.y - box.maxY);
+// For a box on the opposite side of the seam, its farther edge in the
+// canonical map is its nearer edge around the back. Keep one search tree
+// and one visit per individual even when both axes wrap.
+function bound2(p, box, period) {
+  let dx = Math.max(0, box.minX - p.x, p.x - box.maxX);
+  let dy = Math.max(0, box.minY - p.y, p.y - box.maxY);
+  if (period) {
+    dx = Math.min(dx, period.width - Math.max(box.maxX - p.x, p.x - box.minX));
+    dy = Math.min(dy, period.height - Math.max(box.maxY - p.y, p.y - box.minY));
+  }
   return dx * dx + dy * dy;
 }
 
-function distance2(p, q) {
-  const dx = p.x - q.x,
-    dy = p.y - q.y;
+function distance2(p, q, period) {
+  let dx = Math.abs(p.x - q.x), dy = Math.abs(p.y - q.y);
+  if (period) {
+    dx = Math.min(dx, period.width - dx);
+    dy = Math.min(dy, period.height - dy);
+  }
   return dx * dx + dy * dy;
 }
 
@@ -92,16 +102,16 @@ function beats(d2, a, b, best) {
 // On the first pass also look for a globally closer pair. Once we know
 // this resident has a neighbor, only boxes that could improve it matter.
 // The reverse pass asks only whether a neighbor exists.
-function visit(points, node, p, best, found, lower) {
+function visit(points, node, p, best, found, lower, period) {
   if (lower > radius2) return found;
   if (best && !beats(lower, p.id, node.least.id, best)) best = null;
   if (!best && found) return true;
   if (node.left) {
-    const l = bound2(p, node.left),
-      r = bound2(p, node.right);
+    const l = bound2(p, node.left, period),
+      r = bound2(p, node.right, period);
     const leftFirst = l <= r;
-    found = visit(points, leftFirst ? node.left : node.right, p, best, found, Math.min(l, r));
-    return visit(points, leftFirst ? node.right : node.left, p, best, found, Math.max(l, r));
+    found = visit(points, leftFirst ? node.left : node.right, p, best, found, Math.min(l, r), period);
+    return visit(points, leftFirst ? node.right : node.left, p, best, found, Math.max(l, r), period);
   }
   if (node.minX === node.maxX && node.minY === node.maxY) {
     if (best) {
@@ -113,7 +123,7 @@ function visit(points, node, p, best, found, lower) {
   }
   for (let i = node.lo; i < node.hi; i++) {
     const q = points[i],
-      d2 = distance2(p, q);
+      d2 = distance2(p, q, period);
     if (d2 > radius2) continue;
     if (!best) return true;
     found = true;
@@ -126,10 +136,10 @@ function visit(points, node, p, best, found, lower) {
   return found;
 }
 
-function fractionNear(group, targets, best, neighbors) {
+function fractionNear(group, targets, best, neighbors, period) {
   // In a dense patch one target can witness coverage of the whole group.
   // We still need the exact closest pair on the first pass.
-  const covered = group.every((p) => distance2(p, targets[0]) <= radius2);
+  const covered = group.every((p) => distance2(p, targets[0], period) <= radius2);
   if (covered && !best) {
     if (neighbors) for (const p of group) neighbors.push(p);
     return 1;
@@ -138,7 +148,7 @@ function fractionNear(group, targets, best, neighbors) {
   const root = index(points, 0, points.length);
   let n = 0;
   for (const p of group) {
-    if (!visit(points, root, p, best, covered, bound2(p, root))) continue;
+    if (!visit(points, root, p, best, covered, bound2(p, root, period), period)) continue;
     n++;
     if (neighbors) neighbors.push(p);
   }
@@ -147,19 +157,20 @@ function fractionNear(group, targets, best, neighbors) {
 
 /**
  * Each array entry is one living individual { id, x, y, region }.
+ * With a period, x and y must be canonical world coordinates.
  * Fractions count individuals once, including coincident centers. The
  * closest pair within the inclusive radius breaks ties by A ID then B ID.
  * The region with the largest shared fraction breaks ties by region ID.
  */
-export function compareRanges(a, b, collectNeighbors = false) {
+export function compareRanges(a, b, collectNeighbors = false, period = null) {
   if (!a.length || !b.length) return null;
   const { overlap, sharedRegion } = compareRegions(a, b);
   const best = { d2: Infinity, a: null, b: null };
   // Only the open range panel needs these references. Preserve input order
   // and count a body once however many opposite-form neighbors surround it.
   const neighbors = collectNeighbors ? { a: [], b: [] } : null;
-  const nearA = fractionNear(a, b, best, neighbors?.a);
-  const nearB = nearA ? fractionNear(b, a, null, neighbors?.b) : 0;
+  const nearA = fractionNear(a, b, best, neighbors?.a, period);
+  const nearB = nearA ? fractionNear(b, a, null, neighbors?.b, period) : 0;
   const nearest = nearA ? { a: best.a, b: best.b, distance: Math.sqrt(best.d2) } : null;
   return { overlap, sharedRegion, nearA, nearB, nearest, ...(neighbors && { neighbors }) };
 }

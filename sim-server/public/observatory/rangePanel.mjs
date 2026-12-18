@@ -1,7 +1,9 @@
+import { PERIODIC_RULES, wrap, nearestImage } from '../full-sim/js/engine/topology.mjs';
+import { images } from './viewImages.mjs';
 import { geography, refreshGeography } from './surveyMap.mjs';
 import { rangeMixView } from './rangeMixView.mjs';
 import { regionContours } from './censusMap.mjs';
-import { rangeCamera, nearestDot } from './rangeCamera.mjs';
+import { rangeCamera, nearestDot, projectDot } from './rangeCamera.mjs';
 import { compareRanges, NEIGHBOR_RADIUS } from './rangeStats.mjs';
 
 const colorA = '#ffbd63',
@@ -56,7 +58,11 @@ export function rangeMembers(world, key, pinTick = null) {
       if (group === a) joinedA++;
       else joinedB++;
     }
-    const { x, y } = body.getAveragePosition();
+    let { x, y } = body.getAveragePosition();
+    if (world.rules >= PERIODIC_RULES) {
+      x = wrap(x, world.width);
+      y = wrap(y, world.height);
+    }
     group.push({ x, y, id: body.id, region: body.observation.regionId });
   }
   return { left, right, a, b, joinedA, joinedB };
@@ -71,7 +77,8 @@ export function rangeComparison(world, key, pinTick = null) {
     ([l, r]) => (l === left && r === right) || (l === right && r === left),
   );
   const unknown = world.hasFormIds === false && world.population.length > 0;
-  const observation = !unknown && (pinTick !== null || listed) ? compareRanges(a, b, true) : null;
+  const period = world.rules >= PERIODIC_RULES ? world : null;
+  const observation = !unknown && (pinTick !== null || listed) ? compareRanges(a, b, true, period) : null;
   return { members, listed, unknown, observation };
 }
 
@@ -152,7 +159,21 @@ export function rangePanel(follow, track) {
       height = view.height * sy;
     ctx.save();
     ctx.translate(24, top);
-    ctx.drawImage(
+    const frame = view.period && { ...view.period, left: view.x, top: view.y,
+      right: view.x + view.width, bottom: view.y + view.height };
+    if (frame) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, width, height);
+      ctx.clip();
+      ctx.scale(sx, sy);
+      ctx.translate(-view.x, -view.y);
+      const tx = world.width / base.width, ty = world.height / base.height;
+      ctx.scale(tx, ty);
+      ctx.fillStyle = ctx.createPattern(base, 'repeat');
+      ctx.fillRect(view.x / tx - 1, view.y / ty - 1, view.width / tx + 2, view.height / ty + 2);
+      ctx.restore();
+    } else ctx.drawImage(
       base,
       (view.x / world.width) * base.width,
       (view.y / world.height) * base.height,
@@ -174,11 +195,15 @@ export function rangePanel(follow, track) {
     ctx.scale(sx, sy);
     ctx.strokeStyle = '#8eaac080';
     ctx.lineWidth = 1.9 / sx;
-    ctx.stroke(contours);
+    images(frame, 0, 0, world.width, world.height, (dx, dy) => {
+      ctx.translate(dx, dy);
+      ctx.stroke(contours);
+      ctx.translate(-dx, -dy);
+    });
     ctx.restore();
     ctx.translate(-view.x * sx, -view.y * sy);
-    const u = nearest && a.find((p) => p.id === nearest.a);
-    const v = nearest && b.find((p) => p.id === nearest.b);
+    const u = nearest && projectDot(view, a.find((p) => p.id === nearest.a));
+    const v = nearest && projectDot(view, b.find((p) => p.id === nearest.b));
     if (extent === 'neighbors') {
       ctx.save();
       ctx.beginPath();
@@ -201,7 +226,8 @@ export function rangePanel(follow, track) {
       ctx.fillStyle = color;
       ctx.globalAlpha = 0.9;
       ctx.beginPath();
-      for (const p of group) {
+      for (const raw of group) {
+        const p = projectDot(view, raw);
         if (p.x < view.x || p.x > view.x + view.width || p.y < view.y || p.y > view.y + view.height) continue;
         visible++;
         ctx.moveTo(sx * p.x + radius, sy * p.y);
@@ -226,13 +252,16 @@ export function rangePanel(follow, track) {
           ctx.arc(point.x * sx, point.y * sy, 13, 0, Math.PI * 2);
         }
       } else {
-        ctx.arc(
-          ((u.x + v.x) * sx) / 2,
-          ((u.y + v.y) * sy) / 2,
-          16 + (nearest.distance * sx) / 2,
-          0,
-          Math.PI * 2,
-        );
+        const periodic = world.rules >= PERIODIC_RULES;
+        const x = (u.x + (periodic ? nearestImage(v.x, u.x, world.width) : v.x)) / 2;
+        const y = (u.y + (periodic ? nearestImage(v.y, u.y, world.height) : v.y)) / 2;
+        const r = 16 / sx + nearest.distance / 2;
+        const clip = periodic && { width: world.width, height: world.height,
+          left: view.x, top: view.y, right: view.x + view.width, bottom: view.y + view.height };
+        images(clip, x - r, y - r, x + r, y + r, (dx, dy) => {
+          ctx.moveTo((x + dx + r) * sx, (y + dy) * sy);
+          ctx.arc((x + dx) * sx, (y + dy) * sy, r * sx, 0, Math.PI * 2);
+        });
       }
       ctx.strokeStyle = '#031521';
       ctx.lineWidth = 6;

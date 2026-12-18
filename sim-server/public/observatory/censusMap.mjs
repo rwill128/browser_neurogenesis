@@ -1,3 +1,5 @@
+import { PERIODIC_RULES, wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { chart, images } from './viewImages.mjs';
 import { BASELINE, EXTERNAL, INCOMPLETE, LOCAL, localRun } from './ancestralRegions.mjs';
 
 export const CENSUS_LAYER = 7;
@@ -50,25 +52,26 @@ export function censusTotals(world, chosen) {
 
 // Map boundaries follow the same discrete region labels as the simulation.
 // Group adjacent edges so that a camera gesture only strokes one cached path.
-export function regionContours({ regions, fluid, width, height }) {
+export function regionContours({ regions, fluid, width, height, rules }) {
   const { labels } = regions,
     { size: n, scaleX: sx, scaleY: sy } = fluid;
   const path = new Path2D();
-  path.rect(0, 0, width, height);
-  for (let j = 1; j < n; j++) {
+  const periodic = rules >= PERIODIC_RULES;
+  if (!periodic) path.rect(0, 0, width, height);
+  for (let j = periodic ? 0 : 1; j < n; j++) {
     let a = -1,
       b = -1;
     for (let i = 0; i <= n; i++) {
       const x = j * n + i,
         y = i * n + j;
-      if (i < n && labels[x] !== labels[x - n]) {
+      if (i < n && labels[x] !== labels[j ? x - n : x + n * (n - 1)]) {
         if (a < 0) a = i;
       } else if (a >= 0) {
         path.moveTo(a * sx, j * sy);
         path.lineTo(i * sx, j * sy);
         a = -1;
       }
-      if (i < n && labels[y] !== labels[y - 1]) {
+      if (i < n && labels[y] !== labels[j ? y - 1 : y + n - 1]) {
         if (b < 0) b = i;
       } else if (b >= 0) {
         path.moveTo(j * sx, b * sy);
@@ -111,7 +114,19 @@ export function censusGrid(canvas) {
     ctx.scale(z, z);
     ctx.lineWidth = 0.95 / z;
     ctx.strokeStyle = '#93beda68';
-    ctx.stroke(path);
+    const frame = chart(world, view);
+    if (!frame) ctx.stroke(path);
+    else {
+      ctx.beginPath();
+      ctx.rect(frame.left, frame.top, frame.right - frame.left, frame.bottom - frame.top);
+      ctx.clip();
+      images(frame, 0, 0, world.width, world.height, (dx, dy) => {
+        ctx.save();
+        ctx.translate(dx, dy);
+        ctx.stroke(path);
+        ctx.restore();
+      });
+    }
     ctx.restore();
     if (z > 2.5) return;
     ctx.font = '600 11px system-ui, sans-serif';
@@ -119,8 +134,8 @@ export function censusGrid(canvas) {
     ctx.textBaseline = 'middle';
     const placed = [];
     for (const area of world.regions.areas) {
-      const cx = w / 2 + (area.x - x) * z,
-        cy = h / 2 + (area.y - y) * z;
+      const cx = w / 2 + (frame ? wrapDelta(area.x - x, world.width) : area.x - x) * z,
+        cy = h / 2 + (frame ? wrapDelta(area.y - y, world.height) : area.y - y) * z;
       if (cx < 13 || cx > w - 13 || cy < 13 || cy > h - 13) continue;
       if (placed.some(([u, v]) => (cx - u) ** 2 + (cy - v) ** 2 < 29 ** 2)) continue;
       placed.push([cx, cy]);

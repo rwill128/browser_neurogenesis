@@ -1,0 +1,70 @@
+import { binRuns, nearestImage } from '../engine/topology.mjs';
+import { sightPosition } from './organSenses.mjs';
+
+// Bins contain each real point once. Points on an arm may sit outside
+// the fundamental rectangle, so even an interior observer may need a
+// translated image. The extent is measured during the existing grid pass.
+export function nearJoin(grid, x, y, radius, config) {
+  const reach = radius + (grid.seamDepth || 0);
+  return x < reach || y < reach || x + reach >= config.WORLD_WIDTH || y + reach >= config.WORLD_HEIGHT;
+}
+
+const runs = [],
+  ray = { x: 0, y: 0 };
+
+// The optical pass runs synchronously. Retain only scalars on the eye,
+// never references to an animal, a particle or a sleeping embryo.
+export function seamSight(body, eye, food, config, fluid, light) {
+  const grid = body.spatialGrid,
+    split = grid.pointCounts;
+  const { x, y } = eye.pos;
+  const { WORLD_WIDTH: width, WORLD_HEIGHT: height, EYE_DETECTION_RADIUS: radius } = config;
+  // Match the original fixed-radius bin stencil. A far endpoint that
+  // moved in from an unsearched bin first appears on the next rebuild.
+  const span = radius;
+  const n = binRuns(runs, x - span, y - span, x + span, y + span, width, height, config.GRID_CELL_SIZE);
+  let best = radius * radius,
+    rocks,
+    selected = false,
+    tx,
+    ty;
+  for (let row = 0; row < n; row += 2) {
+    for (let cell = runs[row]; cell <= runs[row + 1]; cell++) {
+      const bucket = grid[cell];
+      if (!bucket?.length) continue;
+      const first = split && food ? split[cell] : 0;
+      const end = split && !food ? split[cell] : bucket.length;
+      for (let j = first; j < end; j++) {
+        const item = bucket[j];
+        const target = food ? item.particleRef : item.pointRef;
+        if (!target) continue;
+        if (food ? target.life <= 0 : item.bodyRef === body || item.bodyRef.isUnstable || target.detached)
+          continue;
+        ray.x = nearestImage(target.pos.x, x, width);
+        ray.y = nearestImage(target.pos.y, y, height);
+        const dx = ray.x - x,
+          dy = ray.y - y;
+        const d2 = dx * dx + dy * dy;
+        if (!(d2 < best)) continue;
+        rocks ??= fluid?.reefs?.visible?.(x - radius, y - radius, x + radius, y + radius);
+        if (!sightPosition(eye, ray, fluid, rocks, light)) continue;
+        tx = ray.x;
+        ty = ray.y;
+        best = d2;
+        selected = true;
+      }
+    }
+  }
+  const seed = food && grid.seedSight?.(eye, best, fluid, light);
+  if (seed) {
+    tx = seed.x;
+    ty = seed.y;
+    best = (tx - x) ** 2 + (ty - y) ** 2;
+    eye.eyeSeedCoat = seed.coat;
+    selected = true;
+  }
+  if (!selected) return;
+  eye.seesTarget = true;
+  eye.nearestTargetMagnitude = Math.sqrt(best) / radius;
+  eye.nearestTargetDirection = Math.atan2(ty - y, tx - x);
+}

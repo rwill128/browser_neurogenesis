@@ -1,3 +1,4 @@
+import { PERIODIC_RULES, nearestImage, binRuns } from '../full-sim/js/engine/topology.mjs';
 import { sightPosition } from '../full-sim/js/classes/organSenses.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { digestibility } from './seedDiet.mjs';
@@ -41,6 +42,10 @@ export function seedMeals(motes, stats, config) {
     sproutedAfterBite: 0,
     seedIntake: 0,
   });
+  const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+  const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
+  const ray = { x: 0, y: 0 };
+  const runs = [], image = { x: 0, y: 0, coat: 0 };
   const cols = config.GRID_COLS,
     rows = config.GRID_ROWS,
     size = config.GRID_CELL_SIZE;
@@ -66,12 +71,26 @@ export function seedMeals(motes, stats, config) {
     const k = Math.floor(m.x / size) + cols * Math.floor(m.y / size);
     next[i] = heads[k];
     heads[k] = i + 1;
+    // Store the short path in the final bin's image. A corner crossing
+    // cannot enlarge every mouth's search to the full world.
+    if (periodic && (x !== m.x || y !== m.y)) {
+      x = nearestImage(x, m.x, width);
+      y = nearestImage(y, m.y, height);
+    }
     from[2 * i] = x;
     from[2 * i + 1] = y;
     // A stationary segment is still edible but cannot widen the sweep.
     if (x === m.x && y === m.y) return;
     marginX = Math.max(marginX, SEED_RADIUS + Math.abs(m.x - x));
     marginY = Math.max(marginY, SEED_RADIUS + Math.abs(m.y - y));
+  }
+
+  // Build contiguous row runs only for a search across a join. The hot
+  // interior case uses one pair of bounds and ordinary arithmetic.
+  function search(x0, y0, x1, y1) {
+    if (periodic && (x0 < 0 || y0 < 0 || x1 >= width || y1 >= height))
+      return binRuns(runs, x0, y0, x1, y1, width, height, size);
+    return 0;
   }
 
   // Look through the existing contact bins at the current positions. A
@@ -84,21 +103,33 @@ export function seedMeals(motes, stats, config) {
     const right = Math.min(cols - 1, Math.floor((x + r) / size));
     const top = Math.max(0, Math.floor((y - r) / size));
     const bottom = Math.min(rows - 1, Math.floor((y + r) / size));
+    const n = search(x - r, y - r, x + r, y + r);
     let nearest = null,
       rocks;
-    for (let row = top; row <= bottom; row++) {
-      for (let k = row * cols + left; k <= row * cols + right; k++) {
+    for (let row = n ? 0 : top; n ? row < n : row <= bottom; row += n ? 2 : 1) {
+      const end = n ? runs[row+1] : row * cols + right;
+      for (let k = n ? runs[row] : row * cols + left; k <= end; k++) {
         for (let j = heads[k]; j; j = next[j - 1]) {
           const m = motes[j - 1];
           if (m.consumed) continue;
-          const dx = m.x - x,
-            dy = m.y - y;
+          const mx = n ? nearestImage(m.x,x,width) : m.x;
+          const my = n ? nearestImage(m.y,y,height) : m.y;
+          const dx = mx - x, dy = my - y;
           const d2 = dx * dx + dy * dy;
           if (!(d2 < best)) continue;
           rocks ??= fluid?.reefs?.visible?.(x - r, y - r, x + r, y + r);
-          if (!sightPosition(eye, m, fluid, rocks, light)) continue;
+          if (n) {
+            ray.x = mx;
+            ray.y = my;
+          }
+          if (!sightPosition(eye, n ? ray : m, fluid, rocks, light)) continue;
           best = d2;
-          nearest = m;
+          if (n) {
+            image.x = mx;
+            image.y = my;
+            image.coat = m.coat;
+          }
+          nearest = n ? image : m;
         }
       }
     }
@@ -115,14 +146,24 @@ export function seedMeals(motes, stats, config) {
     const right = Math.min(cols - 1, Math.floor((Math.max(x, p.pos.x) + r + marginX) / size));
     const top = Math.max(0, Math.floor((Math.min(y, p.pos.y) - r - marginY) / size));
     const bottom = Math.min(rows - 1, Math.floor((Math.max(y, p.pos.y) + r + marginY) / size));
+    const n = search(Math.min(x,p.pos.x) - r - marginX, Math.min(y,p.pos.y) - r - marginY,
+      Math.max(x,p.pos.x) + r + marginX, Math.max(y,p.pos.y) + r + marginY);
     let count = 0;
-    for (let row = top; row <= bottom; row++) {
-      for (let k = row * cols + left; k <= row * cols + right; k++) {
+    for (let row = n ? 0 : top; n ? row < n : row <= bottom; row += n ? 2 : 1) {
+      const end = n ? runs[row+1] : row * cols + right;
+      for (let k = n ? runs[row] : row * cols + left; k <= end; k++) {
         for (let j = heads[k]; j; j = next[j - 1]) {
           const i = j - 1,
             m = motes[i];
           if (m.consumed || m.leaving === body.id) continue;
-          const time = contactTime(p, x, y, m, from[2 * i], from[2 * i + 1]);
+          let sx = from[2 * i], sy = from[2 * i + 1];
+          if (n) {
+            image.x = nearestImage(m.x, x, width);
+            image.y = nearestImage(m.y, y, height);
+            sx += image.x - m.x;
+            sy += image.y - m.y;
+          }
+          const time = contactTime(p, x, y, n ? image : m, sx, sy);
           if (!(time <= 1)) continue;
           p.feedingContact = true;
           stats.seedContacts++;

@@ -1,3 +1,4 @@
+import { PERIODIC_RULES, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { buildSeabed } from './geology.mjs';
 import { TERRAIN_RULES } from './terrainEpoch.mjs';
 import { createPerlinNoise } from '../full-sim/js/engine/environmentFields.js';
@@ -12,7 +13,12 @@ const traffic = () => ({ bodies: 0, pollen: 0, seeds: 0 });
 
 // Best-candidate sampling avoids both a repeated rectangular layout and tiny
 // clusters of nearly coincident sites. Centres measure geography, not barriers.
-function centres(width, height, rng, spacing) {
+function distance2(x, y, site, torus) {
+  const dx = x - site.x, dy = y - site.y;
+  return torus ? wrapDelta(dx, torus.width) ** 2 + wrapDelta(dy, torus.height) ** 2 : dx ** 2 + dy ** 2;
+}
+
+function centres(width, height, rng, spacing, torus) {
   const count = Math.max(1, Math.round((width * height) / spacing ** 2));
   const sites = [];
   for (let id = 0; id < count; id++) {
@@ -22,8 +28,8 @@ function centres(width, height, rng, spacing) {
     for (let j = 0; j < 24; j++) {
       const px = width * rng(),
         py = height * rng();
-      let gap = (2.1 * Math.min(px, width - px, py, height - py)) ** 2;
-      for (const c of sites) gap = Math.min(gap, (px - c.x) ** 2 + (py - c.y) ** 2);
+      let gap = torus ? Infinity : (2.1 * Math.min(px, width - px, py, height - py)) ** 2;
+      for (const c of sites) gap = Math.min(gap, distance2(px, py, c, torus));
       if (gap > best) {
         best = gap;
         x = px;
@@ -58,17 +64,20 @@ function centres(width, height, rng, spacing) {
 // bounds its distance to every sample here. The two smallest such bounds
 // guarantee two neighbours within the second bound. A site farther from
 // the whole tile can still matter for mixing, up to the support radius.
-export function regionIndex(sites, support2) {
+export function regionIndex(sites, support2, torus) {
   if (sites.length < 32) return () => sites;
   const size = 512;
   const rows = [];
 
+  // The distance to a tile's centre can change by at most half a tile
+  // per axis, even when the nearest image changes inside the tile.
+  const half = size / 2;
   function candidates(x, y) {
     let first = Infinity,
       second = Infinity;
     for (const s of sites) {
-      const dx = Math.max(x + size - s.x, s.x - x);
-      const dy = Math.max(y + size - s.y, s.y - y);
+      const dx = torus ? Math.abs(wrapDelta(s.x - (x + half), torus.width)) + half : Math.max(x + size - s.x, s.x - x);
+      const dy = torus ? Math.abs(wrapDelta(s.y - (y + half), torus.height)) + half : Math.max(y + size - s.y, s.y - y);
       const far = dx ** 2 + dy ** 2;
       if (far < first) {
         second = first;
@@ -78,8 +87,8 @@ export function regionIndex(sites, support2) {
     const limit = Math.max(support2, second);
     // Include boundary ties. Filtering preserves the original summation order.
     return sites.filter((s) => {
-      const dx = Math.max(0, x - s.x, s.x - (x + size));
-      const dy = Math.max(0, y - s.y, s.y - (y + size));
+      const dx = torus ? Math.max(0, Math.abs(wrapDelta(s.x - (x + half), torus.width)) - half) : Math.max(0, x - s.x, s.x - (x + size));
+      const dy = torus ? Math.max(0, Math.abs(wrapDelta(s.y - (y + half), torus.height)) - half) : Math.max(0, y - s.y, s.y - (y + size));
       return dx ** 2 + dy ** 2 <= limit;
     });
   }
@@ -95,9 +104,9 @@ export function regionIndex(sites, support2) {
 
 // Smooth overlapping basins. Channels darken and become nutrient-poor only
 // along some sections of the saddles, leaving passages even between extremes.
-function geography(x, y, sites, noise, support2, nearby) {
-  const wx = x + 260 * noise(0.0014 * x + 5.4, 0.0014 * y + 9.3);
-  const wy = y + 260 * noise(0.0014 * x + 83.7, 0.0014 * y + 61.3);
+function geography(x, y, sites, fields, support2, nearby, torus) {
+  const wx = x + 260 * fields.warpX(x, y);
+  const wy = y + 260 * fields.warpY(x, y);
   let closest = Infinity,
     second = Infinity,
     id = 0;
@@ -109,7 +118,7 @@ function geography(x, y, sites, noise, support2, nearby) {
     vy = 0,
     turn = 0;
   for (const s of nearby(wx, wy)) {
-    const d2 = (wx - s.x) ** 2 + (wy - s.y) ** 2;
+    const d2 = distance2(wx, wy, s, torus);
     if (d2 < closest) {
       second = closest;
       closest = d2;
@@ -128,8 +137,8 @@ function geography(x, y, sites, noise, support2, nearby) {
     turn += weight * s.turn;
   }
   const saddle = 1 - smooth((Math.sqrt(second) - Math.sqrt(closest)) / 240);
-  const cut = saddle * smooth(0.51 + noise(wx / 640 + 34.6, wy / 640 + 8.7) * 2.4);
-  const local = noise(wx / 440 + 11.3, wy / 440 + 31.2);
+  const cut = saddle * smooth(0.51 + fields.saddle(wx, wy) * 2.4);
+  const local = fields.local(wx, wy);
   const near = sites[id];
   return {
     id,
@@ -153,17 +162,32 @@ function geography(x, y, sites, noise, support2, nearby) {
 export function createRegions({ state, config, rng, snapshot, archipelago = false }) {
   const seed = snapshot?.seed ?? Math.floor(rng() * 4294967296);
   const random = mulberry32(seed);
-  const { noise } = createPerlinNoise(random);
+  const { noise, periodic } = createPerlinNoise(random);
   const { WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
   const { size: n, scaleX, scaleY } = state.fluidField;
+  const torus = config.EVOLUTION_RULES >= PERIODIC_RULES ? { width, height } : null;
+  const field = (length, ox, oy) => torus
+    ? periodic(width, height, 1 / length, ox, oy)
+    : (x, y) => noise(x / length + ox, y / length + oy);
+  const warp = (ox, oy) => torus
+    ? periodic(width, height, 0.0014, ox, oy)
+    : (x, y) => noise(0.0014 * x + ox, 0.0014 * y + oy);
+  const fields = {
+    warpX: warp(5.4, 9.3),
+    warpY: warp(83.7, 61.3),
+    saddle: field(640, 34.6, 8.7),
+    local: field(440, 11.3, 31.2),
+    phase: field(430, 8, 9),
+    rate: field(530, 14.5, 5.7),
+  };
   // Keep distances physical at every scale. Even a 4× Archipelago has
   // room for several distinct banks. Older saves rebuild the exact sites
   // used by their depth map, regional counters and current sources.
   const scattered = archipelago && config.EVOLUTION_RULES >= 78;
   const spacing = scattered ? 815 : 1060;
   const support2 = (1.26 * spacing) ** 2;
-  const sites = centres(width, height, random, spacing);
-  const nearby = regionIndex(sites, support2);
+  const sites = centres(width, height, random, spacing, torus);
+  const nearby = regionIndex(sites, support2, torus);
   const areas = snapshot
     ? structuredClone(snapshot.areas)
     : sites.map(({ id, x, y }) => ({
@@ -199,12 +223,21 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
   // original fine-scale detail and every cell of the actual simulation grid.
   const stride = archipelago ? 4 : 8;
   const seabed = archipelago && config.EVOLUTION_RULES >= TERRAIN_RULES ? buildSeabed(seed, n, stride) : null;
-  const shelves = archipelago ? createShelves(sites, noise, random, scattered, seabed) : null;
+  const shelves = archipelago ? createShelves(sites, field, random, scattered, seabed, torus) : null;
   let corner = 0;
   const row = (y) =>
     Array.from({ length: Math.ceil(n / stride) + 1 }, (_, x) => {
-      const patch = geography(x * stride * scaleX, y * scaleY, sites, noise, support2, nearby);
-      return shelves ? shelves(patch, corner++) : patch;
+      // Endpoints share the very same noise and ridge knots. Interpolate
+      // in one unwrapped image so a patch never spans the whole map.
+      const right = torus && x * stride === n;
+      const bottom = torus && y === n;
+      const px = right ? 0 : x * stride * scaleX;
+      const py = bottom ? 0 : y * scaleY;
+      const patch = geography(px, py, sites, fields, support2, nearby, torus);
+      if (shelves) shelves(patch, corner++);
+      if (right) patch.wx += width;
+      if (bottom) patch.wy += height;
+      return patch;
     });
   let top = row(0);
   for (let y = 0; y < n; y += stride) {
@@ -228,7 +261,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
               wy = blend(a.wy, b.wy, c.wy, d.wy, u, v);
             let best = Infinity;
             for (const s of candidates) {
-              const distance = (wx - s.x) ** 2 + (wy - s.y) ** 2;
+              const distance = distance2(wx, wy, s, torus);
               if (distance < best) {
                 best = distance;
                 id = s.id;
@@ -279,25 +312,25 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
   }
 
   function regionAt(x, y) {
-    const gx = clamp(Math.floor(x / scaleX), 0, n - 1);
-    const gy = clamp(Math.floor(y / scaleY), 0, n - 1);
+    const gx = clamp(Math.floor((torus ? wrap(x, width) : x) / scaleX), 0, n - 1);
+    const gy = clamp(Math.floor((torus ? wrap(y, height) : y) / scaleY), 0, n - 1);
     return areas[labels[gy * n + gx]];
   }
 
   const currents = [];
   const count = Math.round((6 * width * height) / (600 * 440));
   for (let i = 0; i < count; i++) {
-    const gx = 1 + Math.floor(random() * (n - 2)),
-      gy = 1 + Math.floor(random() * (n - 2));
+    const gx = torus ? Math.floor(random() * n) : 1 + Math.floor(random() * (n - 2)),
+      gy = torus ? Math.floor(random() * n) : 1 + Math.floor(random() * (n - 2));
     const x = (gx + 0.5) * scaleX,
       y = (gy + 0.5) * scaleY;
-    const patch = geography(x, y, sites, noise, support2, nearby);
+    const patch = geography(x, y, sites, fields, support2, nearby, torus);
     currents.push({
       gx,
       gy,
       strength: 0.21 + 1.45 * (1 - patch.shelter) + 0.68 * patch.cut,
-      phase: patch.heading + 2.8 * noise(x / 430 + 8, y / 430 + 9),
-      rate: patch.turn + 0.042 * noise(x / 530 + 14.5, y / 530 + 5.7),
+      phase: patch.heading + 2.8 * fields.phase(x, y),
+      rate: patch.turn + 0.042 * fields.rate(x, y),
     });
   }
 

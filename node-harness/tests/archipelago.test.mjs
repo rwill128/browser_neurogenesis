@@ -33,7 +33,7 @@ test('an Archipelago trades starting density for space, keeping cell spacing and
   assert.equal(parseOptions([...args, '--habitat', 'archipelago']).scale, 24);
 });
 
-// Four-neighbour connectivity on the actual simulation lattice. A component
+// Wrapped four-neighbour connectivity on the actual simulation lattice. A component
 // is a property of a thresholded field, not a prediction of where bodies live.
 function components(world, eligible) {
   const { lightField, nutrientField } = world.state;
@@ -54,10 +54,10 @@ function components(world, eligible) {
     visit(i);
     for (let head = 0; head < tail; head++) {
       const j = queue[head];
-      if (j % n) visit(j - 1);
-      if (j % n < n - 1) visit(j + 1);
-      if (j >= n) visit(j - n);
-      if (j < n * (n - 1)) visit(j + n);
+      visit(j % n ? j - 1 : j + n - 1);
+      visit(j % n < n - 1 ? j + 1 : j + 1 - n);
+      visit((j + n * n - n) % (n * n));
+      visit((j + n) % (n * n));
     }
     sizes.push(tail);
   }

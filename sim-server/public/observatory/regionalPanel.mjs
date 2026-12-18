@@ -1,3 +1,4 @@
+import { PERIODIC_RULES, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { regionalSurvey, regionalChange } from './regionalSurvey.mjs';
 import { geography, refreshGeography } from './surveyMap.mjs';
 import { regionContours } from './censusMap.mjs';
@@ -43,7 +44,9 @@ export function regionalPanel(getWorld, getCamera) {
     const { areas } = world.regions;
     const { x, y } = getCamera();
     const a = world.regions.regionAt(x, y);
-    const far = (p) => (p.x - a.x) ** 2 + (p.y - a.y) ** 2;
+    const far = (p) => world.rules >= PERIODIC_RULES
+      ? wrapDelta(p.x - a.x, world.width) ** 2 + wrapDelta(p.y - a.y, world.height) ** 2
+      : (p.x - a.x) ** 2 + (p.y - a.y) ** 2;
     const b = areas.reduce((p, q) => (far(p) > far(q) ? p : q));
     for (const [i, select] of pick.entries()) {
       select.replaceChildren(...areas.map((r) => new Option(r.name, r.id)));

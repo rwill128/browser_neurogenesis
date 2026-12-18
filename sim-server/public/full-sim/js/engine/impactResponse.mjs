@@ -132,8 +132,8 @@ function project(c) {
   const s = 1 - t;
   const A = a.b,
     B = b.b;
-  const dx = p.pos.x - s * q.pos.x - (r ? t * r.pos.x : 0) + A.tx - B.tx;
-  const dy = p.pos.y - s * q.pos.y - (r ? t * r.pos.y : 0) + A.ty - B.ty;
+  const dx = p.pos.x - s * q.pos.x - (r ? t * r.pos.x : 0) + A.tx - B.tx - (c.shiftX ?? 0);
+  const dy = p.pos.y - s * q.pos.y - (r ? t * r.pos.y : 0) + A.ty - B.ty - (c.shiftY ?? 0);
   const gap = c.reach - dx * nx - dy * ny - A.turn * a.arm + B.turn * b.arm;
   if (gap > 1e-7 && a.mobility + b.mobility > 0) {
     const k = (0.88 * gap) / (a.mobility + b.mobility);
@@ -156,8 +156,8 @@ function protectSpan(c) {
     sb = Math.sin(B.turn);
   const u = p.pos.x - A.cx,
     v = p.pos.y - A.cy;
-  const x = A.cx + A.tx - B.cx - B.tx + ca * u - sa * v;
-  const y = A.cy + A.ty - B.cy - B.ty + sa * u + ca * v;
+  const x = A.cx + A.tx - B.cx - B.tx - (c.shiftX ?? 0) + ca * u - sa * v;
+  const y = A.cy + A.ty - B.cy - B.ty - (c.shiftY ?? 0) + sa * u + ca * v;
   const px = cb * x + sb * y + B.cx - q.pos.x;
   const py = cb * y - sb * x + B.cy - q.pos.y;
   const ex = r.pos.x - q.pos.x,
@@ -177,7 +177,7 @@ function protectSpan(c) {
     protectTip(c, along <= 0, px, py, ex, ey, ca, sa, cb, sb);
     return;
   }
-  if (alreadyCrossed(A, B, q, r)) return;
+  if (alreadyCrossed(A, B, q, r, c.shiftX, c.shiftY)) return;
 
   // Re-evaluate the moment arms at this fraction and orientation. Aim
   // only for the strut surface. The original velocity impulse stands.
@@ -219,7 +219,7 @@ function protectTip(c, first, px, py, ex, ey, ca, sa, cb, sb) {
       far = near + (first ? 1 : -1) * (dx * ey - dy * ex);
     const width = STRUT_RADIUS * Math.min(p.radius, other.radius);
     if (near * near > width * width * len || Math.abs(near) > Math.abs(far)) continue;
-    if (alreadyCrossed(A, B, q, r)) return;
+    if (alreadyCrossed(A, B, q, r, c.shiftX, c.shiftY)) return;
 
     // The tip now rests on the other link. Project the shallower end
     // back across its surface without applying a second velocity impulse.

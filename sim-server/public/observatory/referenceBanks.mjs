@@ -1,10 +1,12 @@
+import { wrap } from '../full-sim/js/engine/topology.mjs';
+
 // Descriptive habitat proxy from ARCHIPELAGO.md, independent of named regions.
 // Use the undepleted planes, including on restore. Neither current depletion
 // nor resident organisms change a bank. This is never an admission test.
 const minimumArea = 40000;
 
 export function referenceBanks(fluid, baseLight, baseNutrients) {
-  const { size: n, scaleX, scaleY } = fluid;
+  const { size: n, scaleX, scaleY, periodic } = fluid;
   const length = n * n;
   if (!Number.isSafeInteger(n) || n <= 0 || length > 0xffffffff ||
       !Number.isFinite(scaleX) || !Number.isFinite(scaleY) || scaleX <= 0 || scaleY <= 0 ||
@@ -52,9 +54,13 @@ export function referenceBanks(fluid, baseLight, baseNutrients) {
     while (head < tail) {
       const i = queue[head++];
       if (i % n) visit(i - 1);
+      else if (periodic) visit(i + n - 1);
       if (i % n < n - 1) visit(i + 1);
+      else if (periodic) visit(i - n + 1);
       if (i >= n) visit(i - n);
+      else if (periodic) visit(i + length - n);
       if (i < length - n) visit(i + n);
+      else if (periodic) visit(i - length + n);
     }
     if (count * scaleX * scaleY >= minimumArea) sizes.push(count);
     else for (let i = 0; i < tail; i++) labels[queue[i]] = 0;
@@ -66,14 +72,14 @@ export function referenceBanks(fluid, baseLight, baseNutrients) {
   const rank = new Label(sizes.length + 1);
   for (let i = 0; i < order.length; i++) rank[order[i] + 1] = i + 1;
   for (let i = 0; i < length; i++) labels[i] = rank[labels[i]];
-  return lookup(labels, n, scaleX, scaleY, sizes.length);
+  return lookup(labels, n, scaleX, scaleY, sizes.length, periodic);
 }
 
 // Keep only the labels and primitive dimensions in the returned closure.
-function lookup(labels, n, scaleX, scaleY, count) {
+function lookup(labels, n, scaleX, scaleY, count, periodic) {
   function bankAt(x, y) {
-    const col = Math.floor(x / scaleX);
-    const row = Math.floor(y / scaleY);
+    const col = Math.floor((periodic ? wrap(x, n * scaleX) : x) / scaleX);
+    const row = Math.floor((periodic ? wrap(y, n * scaleY) : y) / scaleY);
     return col >= 0 && row >= 0 && col < n && row < n ? labels[row * n + col] : 0;
   }
   return { count, bankAt };

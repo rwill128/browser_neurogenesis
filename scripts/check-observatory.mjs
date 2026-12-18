@@ -12,7 +12,10 @@ import { reviewSeries } from './review-series.mjs';
 import { createBasin } from '../sim-server/public/observatory/world.mjs';
 
 const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const canvas = process.argv.includes('--canvas');
+const browser = await chromium.launch({ channel: 'chrome', headless: true,
+  args: canvas ? ['--disable-webgl'] : [],
+});
 const errors = [];
 const root = new URL('../dist/labs/', import.meta.url);
 const prefix = 'http://localhost/browser_neurogenesis/';
@@ -73,7 +76,9 @@ try {
   await click('#play');
   await page.waitForFunction(() => document.querySelector('#engine').textContent.includes('Paused'));
   assert.equal(page.workers().length, 1);
-  console.log('Contact visibility checked on', await page.evaluate(checkContactSkin));
+  const renderer = await page.evaluate(checkContactSkin);
+  if (canvas) assert.equal(renderer, 'Canvas 2D');
+  console.log('Contact visibility checked on', renderer);
   const paused = await page.locator('#clock').getAttribute('data-tick');
   assert.match(await text('#mixes'), /^[1-9]\d* cell mix/);
   await click('#chartMode');
@@ -187,13 +192,29 @@ try {
   const left = oceanBox.x + (oceanBox.width - Math.min(oceanBox.width, oceanBox.height * 600 / 440)) / 2;
   const middle = oceanBox.y + oceanBox.height / 2;
   await page.mouse.move(left + 8, middle);
-  const countsAtWall = await abundanceCounts();
-  assert.equal(countsAtWall.length, 4);
-  assert.ok(countsAtWall.every(value => /^\d+$/.test(value)));
+  // Fit shows one period. The square should straddle the chart cut
+  // here, then reappear intact and centered when the same sample is visited.
+  const outline = page.locator('#sampleFrame path');
+  const outer = await outline.evaluate(path => {
+    const { x, width } = path.getBBox();
+    return { x, width };
+  });
+  const fitWidth = oceanBox.width - 2 * (left - oceanBox.x);
+  assert.ok(Math.abs(outer.x + oceanBox.x - left) < 1 && Math.abs(outer.width - fitWidth) < 1);
+  const countsAtSeam = await abundanceCounts();
+  assert.equal(countsAtSeam.length, 4);
+  assert.ok(countsAtSeam.every(value => /^\d+$/.test(value)));
   await page.mouse.click(left + 8, middle);
-  await page.waitForFunction(() => document.querySelector('#sampleFrame').offsetWidth >= 240);
-  assert.deepEqual(await abundanceCounts(), countsAtWall);
-  assert.ok((await page.locator('#sampleFrame').boundingBox()).x < oceanBox.x + 40);
+  // The SVG viewport always fills the canvas. Await the actual outline,
+  // which updates with the counts on the next rendered frame.
+  await page.waitForFunction(() => {
+    const rect = document.querySelector('#sampleFrame path')?.getBoundingClientRect();
+    return rect && rect.height >= 240 && Math.abs(rect.width - rect.height) < 1;
+  });
+  assert.deepEqual(await abundanceCounts(), countsAtSeam);
+  const zoomed = await outline.boundingBox();
+  assert.ok(Math.abs(zoomed.x + zoomed.width / 2 - oceanBox.x - oceanBox.width / 2) < 1);
+  assert.ok(Math.abs(zoomed.y + zoomed.height / 2 - middle) < 1);
   assert.equal(await page.getAttribute('#clock', 'data-tick'), paused);
   await map('Dye');
   assert.ok(await page.isHidden('#sampleFrame'));

@@ -1,3 +1,4 @@
+import { PERIODIC_RULES, wrap, nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { SEED_DIET_RULES } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
@@ -755,7 +756,7 @@ function createView() {
     visible = [],
     population = [],
     fluid = {};
-  return {
+  const view = {
     version: 0,
     controls: {},
     fluid,
@@ -773,26 +774,33 @@ function createView() {
       rocks,
       visible(left, top, right, bottom) {
         visible.length = 0;
-        for (const r of rocks)
-          if (
-            r.x + r.radius >= left &&
-            r.x - r.radius <= right &&
-            r.y + r.radius >= top &&
-            r.y - r.radius <= bottom
-          )
-            visible.push(r);
+        // Match the live reef index: one image of each physical rock,
+        // nearest the query midpoint. Keep packet positions canonical.
+        const periodic = view.rules >= PERIODIC_RULES;
+        const cx = (left + right) / 2, cy = (top + bottom) / 2;
+        for (const r of rocks) {
+          const x = periodic ? nearestImage(r.x, cx, view.width) : r.x;
+          const y = periodic ? nearestImage(r.y, cy, view.height) : r.y;
+          if (x + r.radius >= left && x - r.radius <= right && y + r.radius >= top && y - r.radius <= bottom)
+            visible.push(x === r.x && y === r.y ? r : { ...r, x, y });
+        }
         return visible;
       },
     },
     regions: {
       regionAt(x, y) {
         const n = fluid.size;
+        if (view.rules >= PERIODIC_RULES) {
+          x = wrap(x, view.width);
+          y = wrap(y, view.height);
+        }
         const gx = Math.max(0, Math.min(n - 1, Math.floor(x / fluid.scaleX)));
         const gy = Math.max(0, Math.min(n - 1, Math.floor(y / fluid.scaleY)));
         return this.areas[this.labels[gy * n + gx]];
       },
     },
   };
+  return view;
 }
 
 /** Reuse proxies only within one world. The returned view never steps or saves. */

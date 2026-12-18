@@ -1,4 +1,25 @@
+import { nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { crossed, STRUT_RADIUS } from '../full-sim/js/engine/meshClearance.mjs';
+
+// Temporary local geometry for an intact touching mesh on the other
+// side of a seam. Never translate the source or detach a single point.
+// The contact list and any transferred motion still use the real body.
+export function localMesh(other, body, mask) {
+  if (!mask.periodic) return other;
+  const a = body.massPoints[0]?.pos, b = other.massPoints[0]?.pos;
+  if (!a || !b) return other;
+  const dx = nearestImage(b.x, a.x, mask.width) - b.x;
+  const dy = nearestImage(b.y, a.y, mask.height) - b.y;
+  if (!dx && !dy) return other;
+  const points = new Map();
+  const massPoints = other.massPoints.map(p => {
+    const q = { radius: p.radius, pos: { x: p.pos.x + dx, y: p.pos.y + dy } };
+    points.set(p, q);
+    return q;
+  });
+  const springs = other.springs.map(({ p1, p2 }) => ({ p1: points.get(p1), p2: points.get(p2) }));
+  return { massPoints, springs };
+}
 
 // CollisionPass records a touching pair just once. Keep only the neighbors
 // of previous grips under rules 75. A passive turn in later worlds can
@@ -47,7 +68,7 @@ export function followTurn(body, neighbors, mask, tx, ty, cx, cy, co, si, limit)
     const by = b.y + (ty + co * (b.y - cy) + si * (b.x - cx));
     for (const other of neighbors) {
       if (other.isUnstable || blocker === other) continue;
-      for (const link of other.springs) {
+      for (const link of localMesh(other, body, mask).springs) {
         const u = link.p1.pos,
           v = link.p2.pos;
         if (crossed(ax, ay, bx, by, u.x, u.y, v.x, v.y) && !crossed(a.x, a.y, b.x, b.y, u.x, u.y, v.x, v.y)) {
@@ -123,6 +144,7 @@ function transfer(body, other, mask, tx, ty, cx, cy, co, si, limit) {
   const row = mask.contacts.lists.get(other);
   if (!row || row.supported || row.shifted || other.reefContacts) return false;
   const near = row.others;
+  const receiver = localMesh(other, body, mask);
   for (const p of other.massPoints) if (p.isFixed || p.reefContact) return false;
   const pose = new Map();
   for (const p of body.massPoints) {
@@ -132,7 +154,7 @@ function transfer(body, other, mask, tx, ty, cx, cy, co, si, limit) {
   }
   const offset = { d: 0 };
   for (const s of body.springs)
-    for (const t of other.springs) {
+    for (const t of receiver.springs) {
       const a = pose.get(s.p1),
         b = pose.get(s.p2),
         u = t.p1.pos,
@@ -145,9 +167,10 @@ function transfer(body, other, mask, tx, ty, cx, cy, co, si, limit) {
     }
   const { dx, dy } = offset;
   if (!offset.d || !mask.contacts.freeShift(other, mask, dx, dy)) return false;
-  for (const q of near) {
-    if (q.isUnstable) continue;
-    for (const p of other.massPoints)
+  for (const neighbor of near) {
+    if (neighbor.isUnstable) continue;
+    const q = neighbor === body ? body : localMesh(neighbor, receiver, mask);
+    for (const p of receiver.massPoints)
       for (const v of q.massPoints) {
         const a = pose.get(v) ?? v.pos;
         const x = p.pos.x - a.x,
@@ -155,7 +178,7 @@ function transfer(body, other, mask, tx, ty, cx, cy, co, si, limit) {
         const d2 = (x + dx) ** 2 + (y + dy) ** 2;
         if (d2 < Math.max(p.radius, v.radius) ** 2 && d2 < x * x + y * y) return false;
       }
-    for (const t of other.springs)
+    for (const t of receiver.springs)
       for (const s of q.springs) {
         const a = pose.get(s.p1) ?? s.p1.pos,
           b = pose.get(s.p2) ?? s.p2.pos;
@@ -163,7 +186,7 @@ function transfer(body, other, mask, tx, ty, cx, cy, co, si, limit) {
           v = t.p2.pos;
         if (crossed(a.x, a.y, b.x, b.y, u.x + dx, u.y + dy, v.x + dx, v.y + dy)) return false;
       }
-    if (q !== body && (!spans(other, q, dx, dy) || !spans(q, other, -dx, -dy))) return false;
+    if (q !== body && (!spans(receiver, q, dx, dy) || !spans(q, receiver, -dx, -dy))) return false;
   }
   for (const p of other.massPoints) {
     p.pos.x += dx;

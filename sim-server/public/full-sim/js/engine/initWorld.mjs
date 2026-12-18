@@ -104,7 +104,7 @@ export function initializeEnvironmentMaps(worldState, {
 } = {}) {
   const { runtime: runtimeConfig } = resolveConfigViews(configViews || config);
   const resolvedSize = size ?? Math.round(runtimeConfig.FLUID_GRID_SIZE_CONTROL);
-  const env = createEnvironmentFields({ size: resolvedSize, random: rng });
+  const env = createEnvironmentFields({ size: resolvedSize, random: rng, rules: runtimeConfig.EVOLUTION_RULES });
   worldState.nutrientField = env.nutrientField;
   worldState.lightField = env.lightField;
   worldState.viscosityField = env.viscosityField;

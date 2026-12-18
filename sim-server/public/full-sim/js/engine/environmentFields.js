@@ -1,4 +1,6 @@
 import config from '../config.js';
+import { mulberry32 } from './random.mjs';
+import { PERIODIC_RULES, wrap } from './topology.mjs';
 import { perlin as sharedPerlin } from '../utils.js';
 
 function createField(size) {
@@ -20,7 +22,40 @@ export function createPerlinNoise(random = Math.random) {
     return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
   };
 
+  // Round the number of waves, never the sample coordinates. The opposite
+  // faces share gradients as well as values, including at an octave's join.
+  // Each layer has its own seeded lattice. This avoids stretching an edge
+  // strip or repeating a 256-cell texture across large worlds.
+  function periodic(width, height, frequency, offsetX, offsetY) {
+    const nx = Math.max(1, Math.round(width * frequency));
+    const ny = Math.max(1, Math.round(height * frequency));
+    const seed = (p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3];
+    const rng = mulberry32(seed ^ Math.imul(offsetX, 0x9e3779b1) ^
+      Math.imul(offsetY, 0x16a6b7a5) ^ Math.imul(nx, 65537) ^ ny);
+    const stride = nx + 1;
+    const lattice = new Uint8Array(stride * (ny + 1));
+    for (let j = 0; j < ny; j++) {
+      const row = j * stride;
+      for (let i = 0; i < nx; i++) lattice[row + i] = Math.floor(rng() * 256);
+      lattice[row + nx] = lattice[row];
+    }
+    lattice.copyWithin(ny * stride, 0, stride);
+    const phaseX = offsetX - Math.floor(offsetX), phaseY = offsetY - Math.floor(offsetY);
+    const fx = nx / width, fy = ny / height;
+    return (x, y) => {
+      const a = wrap(x * fx + phaseX, nx), b = wrap(y * fy + phaseY, ny);
+      const i = Math.floor(a), j = Math.floor(b), k = j * stride + i;
+      const dx = a - i, dy = b - j, u = fade(dx);
+      return lerp(
+        fade(dy),
+        lerp(u, grad(lattice[k], dx, dy), grad(lattice[k + 1], dx - 1, dy)),
+        lerp(u, grad(lattice[k + stride], dx, dy - 1), grad(lattice[k + stride + 1], dx - 1, dy - 1))
+      );
+    };
+  }
+
   return {
+    periodic,
     noise(x, y) {
       const X = Math.floor(x) & 255;
       const Y = Math.floor(y) & 255;
@@ -42,7 +77,8 @@ export function createPerlinNoise(random = Math.random) {
 export function createNutrientField(
   size = Math.round(config.FLUID_GRID_SIZE_CONTROL),
   random = Math.random,
-  noise = sharedPerlin
+  noise = sharedPerlin,
+  periodic = false
 ) {
   const field = createField(size);
   if (field.length === 0) return field;
@@ -50,10 +86,11 @@ export function createNutrientField(
   const noiseScale = 0.05;
   const noiseOffsetX = random() * 1000 + 1000;
   const noiseOffsetY = random() * 1000 + 1000;
+  const sample = periodic && noise.periodic(size, size, noiseScale, noiseOffsetX, noiseOffsetY);
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const noiseValue = noise.noise(x * noiseScale + noiseOffsetX, y * noiseScale + noiseOffsetY);
+      const noiseValue = sample ? sample(x, y) : noise.noise(x * noiseScale + noiseOffsetX, y * noiseScale + noiseOffsetY);
       const mappedValue = ((noiseValue + 1) / 2) * (config.MAX_NUTRIENT_VALUE - config.MIN_NUTRIENT_VALUE) + config.MIN_NUTRIENT_VALUE;
       field[y * size + x] = Math.max(config.MIN_NUTRIENT_VALUE, Math.min(config.MAX_NUTRIENT_VALUE, mappedValue));
     }
@@ -65,7 +102,8 @@ export function createNutrientField(
 export function createLightField(
   size = Math.round(config.FLUID_GRID_SIZE_CONTROL),
   random = Math.random,
-  noise = sharedPerlin
+  noise = sharedPerlin,
+  periodic = false
 ) {
   const field = createField(size);
   if (field.length === 0) return field;
@@ -73,10 +111,11 @@ export function createLightField(
   const noiseScale = 0.05;
   const noiseOffsetX = random() * 1000;
   const noiseOffsetY = random() * 1000;
+  const sample = periodic && noise.periodic(size, size, noiseScale, noiseOffsetX, noiseOffsetY);
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      let noiseValue = noise.noise(x * noiseScale + noiseOffsetX, y * noiseScale + noiseOffsetY);
+      let noiseValue = sample ? sample(x, y) : noise.noise(x * noiseScale + noiseOffsetX, y * noiseScale + noiseOffsetY);
       noiseValue = (noiseValue + 1) / 2;
       field[y * size + x] = Math.max(config.MIN_LIGHT_VALUE, Math.min(config.MAX_LIGHT_VALUE, noiseValue));
     }
@@ -100,7 +139,8 @@ function applyMidpointContrast01(value, strength = 0) {
 export function createViscosityField(
   size = Math.round(config.FLUID_GRID_SIZE_CONTROL),
   random = Math.random,
-  noise = sharedPerlin
+  noise = sharedPerlin,
+  periodic = false
 ) {
   const field = createField(size);
   if (field.length === 0) return field;
@@ -114,6 +154,9 @@ export function createViscosityField(
 
   const noiseOffsetX = random() * 1000 + 2000;
   const noiseOffsetY = random() * 1000 + 2000;
+  const layers = periodic && Array.from({ length: octaves }, (_, i) =>
+    noise.periodic(size, size, noiseScale * lacunarity ** i, noiseOffsetX, noiseOffsetY)
+  );
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -123,7 +166,7 @@ export function createViscosityField(
       let norm = 0;
 
       for (let o = 0; o < octaves; o++) {
-        const n = noise.noise(
+        const n = layers ? layers[o](x, y) : noise.noise(
           x * noiseScale * freq + noiseOffsetX,
           y * noiseScale * freq + noiseOffsetY
         );
@@ -149,11 +192,12 @@ export function createViscosityField(
   return field;
 }
 
-export function createEnvironmentFields({ size = Math.round(config.FLUID_GRID_SIZE_CONTROL), random = Math.random } = {}) {
+export function createEnvironmentFields({ size = Math.round(config.FLUID_GRID_SIZE_CONTROL), random = Math.random, rules } = {}) {
   const noise = createPerlinNoise(random);
+  const periodic = rules >= PERIODIC_RULES;
   return {
-    nutrientField: createNutrientField(size, random, noise),
-    lightField: createLightField(size, random, noise),
-    viscosityField: createViscosityField(size, random, noise)
+    nutrientField: createNutrientField(size, random, noise, periodic),
+    lightField: createLightField(size, random, noise, periodic),
+    viscosityField: createViscosityField(size, random, noise, periodic)
   };
 }

@@ -1,3 +1,5 @@
+import { wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
+
 // Physical distances throughout. Enlarging a world adds more banks and basins
 // without stretching a shoreline or widening every route across deep water.
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -9,9 +11,16 @@ const smooth = (x) => {
 // Only nearby banks can share a submerged ridge. Skip pairs separated by a
 // third bank and leave some gaps even between close neighbours. This geometry
 // sets the initial supply fields. No routes or habitat classes exist on a body.
-export function createShelves(sites, noise, rng, scattered = false, seabed) {
+export function createShelves(sites, field, rng, scattered = false, seabed, torus) {
+  const regionalField = field(2480, 11.7, 40.2);
+  const warpX = field(228, 14.2, 11.5);
+  const warpY = field(228, 91.7, 45.7);
+  const outcrops = field(340, 58.4, 20.7);
+  const supplyField = field(690, 35.3, 5.7);
+  const deltaX = (d) => torus ? wrapDelta(d, torus.width) : d;
+  const deltaY = (d) => torus ? wrapDelta(d, torus.height) : d;
   const banks = sites.map((s) => {
-    const regional = noise(s.x / 2480 + 11.7, s.y / 2480 + 40.2);
+    const regional = regionalField(s.x, s.y);
     // Limit a bank's footprint by the distance to its closest neighbour.
     // The coastline still warps, and a submerged ridge may bridge the gap.
     // This only shapes the supply fields during world construction.
@@ -19,7 +28,7 @@ export function createShelves(sites, noise, rng, scattered = false, seabed) {
     if (scattered) {
       let nearest = Infinity;
       for (const other of sites) {
-        if (s !== other) nearest = Math.min(nearest, Math.hypot(s.x - other.x, s.y - other.y));
+        if (s !== other) nearest = Math.min(nearest, Math.hypot(deltaX(s.x - other.x), deltaY(s.y - other.y)));
       }
       reach = Math.min(0.52 * nearest, 258 + 203 * rng() + 125 * regional);
     } else reach = 305 + 395 * rng() + 245 * regional;
@@ -36,7 +45,7 @@ export function createShelves(sites, noise, rng, scattered = false, seabed) {
   const buckets = new Map();
   const bucket = (x) => Math.floor(x / 512);
   const key = (x, y) => y * 1024 + x;
-  function index(x, y, r, feature) {
+  function insert(x, y, r, feature) {
     for (let j = bucket(y - r); j <= bucket(y + r); j++) {
       for (let i = bucket(x - r); i <= bucket(x + r); i++) {
         const k = key(i, j);
@@ -45,17 +54,31 @@ export function createShelves(sites, noise, rng, scattered = false, seabed) {
       }
     }
   }
+  function index(x, y, r, feature) {
+    if (!torus) return insert(x, y, r, feature);
+    // Index only images whose footprint can touch the fundamental domain.
+    // Each ridge has a single motion record, shared by all its images.
+    const { width, height } = torus;
+    for (let j = Math.ceil((-y - r) / height); j <= (height - y + r) / height; j++) {
+      for (let i = Math.ceil((-x - r) / width); i <= (width - x + r) / width; i++) {
+        const dx = i * width, dy = j * height;
+        const anchor = feature.a ?? feature;
+        const image = { ...anchor, x: anchor.x + dx, y: anchor.y + dy };
+        insert(x + dx, y + dy, r, feature.a ? { ...feature, a: image } : image);
+      }
+    }
+  }
   for (const a of banks) {
     index(a.x, a.y, a.reach, a);
     for (let j = a.id + 1; j < banks.length; j++) {
       const b = banks[j];
-      const dx = b.x - a.x,
-        dy = b.y - a.y,
+      const dx = deltaX(b.x - a.x),
+        dy = deltaY(b.y - a.y),
         d2 = dx * dx + dy * dy;
-      if (d2 > 1460 ** 2) continue;
+      if (d2 > 1460 ** 2 || d2 === 0) continue;
       const x = a.x + dx / 2,
         y = a.y + dy / 2;
-      if (banks.some((c) => c !== a && c !== b && (c.x - x) ** 2 + (c.y - y) ** 2 < d2 / 4)) continue;
+      if (banks.some((c) => c !== a && c !== b && deltaX(c.x - x) ** 2 + deltaY(c.y - y) ** 2 < d2 / 4)) continue;
       if (rng() < (scattered ? 0.41 : 0.46)) continue;
       const width = scattered ? 56 + 90 * rng() : 67 + 122 * rng();
       const ridge = scattered ? 0.23 + 0.31 * rng() : 0.33 + 0.37 * rng();
@@ -74,8 +97,10 @@ export function createShelves(sites, noise, rng, scattered = false, seabed) {
 
   return (p, corner) => {
     // Distort banks and connecting ridges together, including at their joins.
-    const x = p.wx + 87 * noise(p.wx / 228 + 14.2, p.wy / 228 + 11.5);
-    const y = p.wy + 87 * noise(p.wx / 228 + 91.7, p.wy / 228 + 45.7);
+    const wx = p.wx + 87 * warpX(p.wx, p.wy);
+    const wy = p.wy + 87 * warpY(p.wx, p.wy);
+    const x = torus ? wrap(wx, torus.width) : wx;
+    const y = torus ? wrap(wy, torus.height) : wy;
     const features = buckets.get(key(bucket(x), bucket(y)));
     let relief = 0,
       bank = 0,
@@ -102,8 +127,8 @@ export function createShelves(sites, noise, rng, scattered = false, seabed) {
           }
         }
       }
-    const outcrop = noise(x / 340 + 58.4, y / 340 + 20.7);
-    const supply = noise(x / 690 + 35.3, y / 690 + 5.7);
+    const outcrop = outcrops(x, y);
+    const supply = supplyField(x, y);
     const height = clamp(relief * (0.96 + 0.35 * outcrop) + 0.15 * outcrop);
     // Independent nutrient variation includes fertile, dim flanks and
     // sunlit but nutrient-poor shoals. Very deep water gets little of either input.

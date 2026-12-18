@@ -1,14 +1,18 @@
+import { binRuns, nearestImage, PERIODIC_RULES, wrap, wrapDelta } from './topology.mjs';
 import { budClear } from './meshClearance.mjs';
 
 // A nonparent's tissue must clear physical repulsion and the same absolute
 // surface gap as before. The embryo can be translated without mutating it.
-export function disksClear(points, other, dx, dy, spacing, gap) {
+export function disksClear(points, other, dx, dy, spacing, gap, config) {
+  const periodic = config?.EVOLUTION_RULES >= PERIODIC_RULES;
   for (let j = 0; j < points.length; ++j) {
     const p = points[j], x = p.pos.x + dx, y = p.pos.y + dy;
     for (let k = 0; k < other.length; ++k) {
       const q = other[k], sum = p.radius + q.radius;
       const distance = Math.max(sum * spacing, sum + gap);
-      if ((x - q.pos.x) ** 2 + (y - q.pos.y) ** 2 < distance ** 2) return false;
+      const u = periodic ? wrapDelta(x - q.pos.x, config.WORLD_WIDTH) : x - q.pos.x;
+      const v = periodic ? wrapDelta(y - q.pos.y, config.WORLD_HEIGHT) : y - q.pos.y;
+      if (u ** 2 + v ** 2 < distance ** 2) return false;
     }
   }
   return true;
@@ -22,6 +26,9 @@ export function disksClear(points, other, dx, dy, spacing, gap) {
  */
 class ReproductionIndex {
   reset(population, order, config) {
+    this.periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+    this.config = config;
+    this.runs ??= [];
     this.population = population;
     this.order = order;
     this.maxRadius = 0;
@@ -34,6 +41,8 @@ class ReproductionIndex {
     // Bound the number of heads even in extremely large, sparsely seeded worlds.
     const width = Math.max(1, config.WORLD_WIDTH);
     const height = Math.max(1, config.WORLD_HEIGHT);
+    this.width = width;
+    this.height = height;
     this.size = Math.max(1, Number(config.GRID_CELL_SIZE) || 1,
       Math.max(width, height) / (2 * Math.sqrt(Math.max(order.length, 1))));
     this.cols = Math.ceil(width / this.size);
@@ -53,10 +62,24 @@ class ReproductionIndex {
     this.cell.fill(-1, 0, order.length);
   }
 
-  // Clip buckets, never physical coordinates. Even out-of-world placements
-  // use straight Euclidean distance, exactly like the reference scan.
+  // Previous rules clip out-of-world centers into the outermost buckets.
   bucket(value, limit) {
     return Math.min(limit - 1, Math.max(0, Math.floor(value / this.size)));
+  }
+
+  // Each physical cell at most once, including when the query spans a
+  // whole axis. The final bin in a row can be narrower than this.size.
+  ranges(x0, y0, x1, y1) {
+    if (this.periodic)
+      return binRuns(this.runs, x0, y0, x1, y1, this.width, this.height, this.size);
+    const left = this.bucket(x0, this.cols), right = this.bucket(x1, this.cols);
+    const top = this.bucket(y0, this.rows), bottom = this.bucket(y1, this.rows);
+    let n = 0;
+    for (let row = top; row <= bottom; row++) {
+      this.runs[n++] = row * this.cols + left;
+      this.runs[n++] = row * this.cols + right;
+    }
+    return n;
   }
 
   refresh(i) {
@@ -84,7 +107,9 @@ class ReproductionIndex {
       this.span[i] = span;
       this.maxSpan = Math.max(this.maxSpan, span);
     }
-    const cell = this.bucket(center.x, this.cols) + this.cols * this.bucket(center.y, this.rows);
+    const x = this.periodic ? wrap(center.x, this.width) : center.x;
+    const y = this.periodic ? wrap(center.y, this.height) : center.y;
+    const cell = this.bucket(x, this.cols) + this.cols * this.bucket(y, this.rows);
     const old = this.cell[i];
     if (cell === old) return;
 
@@ -124,7 +149,7 @@ class ReproductionIndex {
       y1 = Math.max(y1, y + r);
     }
     return this.isRegionClear(parent, x0, x1, y0, y1, other =>
-      disksClear(points, other.massPoints, dx, dy, this.spacing, gap) && (!extra || extra(other)));
+      disksClear(points, other.massPoints, dx, dy, this.spacing, gap, this.config) && (!extra || extra(other)));
   }
 
   // An opposing strut can cross the proposed branch even if neither
@@ -139,20 +164,24 @@ class ReproductionIndex {
       y1 = Math.max(y1, a.pos.y + r);
     }
     return this.isRegionClear(parent, x0, x1, y0, y1, other =>
-      budClear(other, anchors, x, y, r, this.spacing));
+      budClear(other, anchors, x, y, r, this.spacing, this.config));
   }
 
   isRegionClear(parent, x0, x1, y0, y1, fits) {
     // Widen coarse tests only. Pair distances retain the exact threshold.
-    const eps = 16 * Number.EPSILON * Math.max(1, Math.abs(x0), Math.abs(x1), Math.abs(y0), Math.abs(y1), this.maxSpan);
+    const eps = 16 * Number.EPSILON * Math.max(1, Math.abs(x0), Math.abs(x1), Math.abs(y0),
+      Math.abs(y1), this.maxSpan, this.periodic ? Math.max(this.width, this.height) : 0);
     x0 -= eps; y0 -= eps; x1 += eps; y1 += eps;
-    const left = this.bucket(x0 - this.maxSpan, this.cols), right = this.bucket(x1 + this.maxSpan, this.cols);
-    const top = this.bucket(y0 - this.maxSpan, this.rows), bottom = this.bucket(y1 + this.maxSpan, this.rows);
-    for (let row = top; row <= bottom; ++row) {
-      for (let col = left; col <= right; ++col) {
-        for (let i = this.head[row * this.cols + col]; i >= 0; i = this.next[i]) {
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const pad = this.maxSpan;
+    const n = this.ranges(x0 - pad, y0 - pad, x1 + pad, y1 + pad);
+    for (let j = 0; j < n; j += 2) {
+      for (let cell = this.runs[j]; cell <= this.runs[j + 1]; cell++) {
+        for (let i = this.head[cell]; i >= 0; i = this.next[i]) {
           const r = this.span[i];
-          if (this.x[i] < x0 - r || this.x[i] > x1 + r || this.y[i] < y0 - r || this.y[i] > y1 + r) continue;
+          const x = this.periodic ? nearestImage(this.x[i], cx, this.width) : this.x[i];
+          const y = this.periodic ? nearestImage(this.y[i], cy, this.height) : this.y[i];
+          if (x < x0 - r || x > x1 + r || y < y0 - r || y > y1 + r) continue;
           const other = this.order[i];
           if (other !== parent && !other.isUnstable && !fits(other)) return false;
         }
@@ -165,21 +194,22 @@ class ReproductionIndex {
   // overlap. The guard widens only the broad phase at a rounded cell boundary.
   query(parent, x, y, radius, placement, clearance, include) {
     const reach = placement ? Math.abs(radius) + this.maxRadius + Math.abs(clearance) : radius;
-    const bound = reach + 4 * Number.EPSILON * Math.max(1, Math.abs(x), Math.abs(y), reach);
-    const left = this.bucket(x - bound, this.cols), right = this.bucket(x + bound, this.cols);
-    const bottom = this.bucket(y - bound, this.rows), top = this.bucket(y + bound, this.rows);
+    const bound = reach + 4 * Number.EPSILON * Math.max(1, Math.abs(x), Math.abs(y), reach,
+      this.periodic ? Math.max(this.width, this.height) : 0);
+    const n = this.ranges(x - bound, y - bound, x + bound, y + bound);
     let count = 0;
-    for (let row = bottom; row <= top; row++) {
-      for (let col = left; col <= right; col++) {
-        for (let i = this.head[row * this.cols + col]; i >= 0; i = this.next[i]) {
+    for (let j = 0; j < n; j += 2) {
+      for (let cell = this.runs[j]; cell <= this.runs[j + 1]; cell++) {
+        for (let i = this.head[cell]; i >= 0; i = this.next[i]) {
           const other = this.order[i];
           if (other === parent || other.isUnstable) continue;
-          const dx = this.x[i] - x, dy = this.y[i] - y;
+          const dx = this.periodic ? wrapDelta(this.x[i] - x, this.width) : this.x[i] - x;
+          const dy = this.periodic ? wrapDelta(this.y[i] - y, this.height) : this.y[i] - y;
           const distanceSq = dx * dx + dy * dy;
           if (placement) {
             const combined = radius + other.blueprintRadius + clearance;
             if (distanceSq < combined * combined &&
-                (!include || include(this.x[i], this.y[i], other.blueprintRadius))) return 1;
+                (!include || include(this.periodic ? x + dx : this.x[i], this.periodic ? y + dy : this.y[i], other.blueprintRadius))) return 1;
           } else if (distanceSq <= radius * radius) count++;
         }
       }

@@ -67,7 +67,7 @@ class Flow extends FluidField {
       config.WORLD_HEIGHT / n,
       config,
     );
-    this.useWrapping = config.IS_WORLD_WRAPPING;
+    this.useWrapping = this.periodic || config.IS_WORLD_WRAPPING;
     this.maxVelComponent = config.MAX_FLUID_VELOCITY_COMPONENT;
     this.solver = null;
   }
@@ -299,7 +299,7 @@ class ComputeFlow {
     const scale = this.elapsed * (field.referenceSize - 2) ** 2;
     header[0] = n;
     header[1] = inputs.count;
-    header[2] = field.useWrapping ? 1 : 0;
+    header[2] = field.periodic || field.useWrapping ? 1 : 0;
     params[3] = field.maxVelComponent;
     params[4] = this.elapsed * field.referenceSize;
     params[5] = scale * field.viscosity;

@@ -1,3 +1,4 @@
+import { PERIODIC_RULES, nearestImage, wrap } from '../full-sim/js/engine/topology.mjs';
 import { rayTransmittance } from '../full-sim/js/classes/organSenses.mjs';
 
 // Same exposure curve for every world and tick. Scale all channels together
@@ -24,15 +25,18 @@ vec3 dyeWater(vec3 rgb) {
 export function dyeField(world) {
   const { size, scaleX, scaleY } = world.fluid;
   const bytes = world.textures?.chemistry;
-  if (!bytes) return world.fluid;
-  const clip = (x) => Math.min(size - 1, Math.max(0, x));
+  const period = world.rules >= PERIODIC_RULES ? { width: world.width, height: world.height } : null;
+  if (!bytes && !period) return world.fluid;
+  const clip = period ? x => wrap(x, size) : x => Math.min(size - 1, Math.max(0, x));
+  const stride = bytes ? 4 : 1;
   return {
     scaleX,
     scaleY,
-    densityR: bytes,
-    densityG: bytes.subarray(1),
-    densityB: bytes.subarray(2),
-    IX: (x, y) => 4 * (clip(x) + size * clip(y)),
+    period,
+    densityR: bytes ?? world.fluid.densityR,
+    densityG: bytes ? bytes.subarray(1) : world.fluid.densityG,
+    densityB: bytes ? bytes.subarray(2) : world.fluid.densityB,
+    IX: (x, y) => stride * (clip(x) + size * clip(y)),
   };
 }
 
@@ -41,7 +45,23 @@ export function sampleDye(field, pt) {
   return [field.densityR[i], field.densityG[i], field.densityB[i]];
 }
 
+// Test rocks in the same local chart as the ray. A shortest ray spans
+// at most half a period on each axis. Translate only nearby candidates.
+function* nearRay(rocks, a, b, { width, height }) {
+  const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+  const rx = Math.abs(a.x - b.x) / 2, ry = Math.abs(a.y - b.y) / 2;
+  for (const rock of rocks) {
+    const u = nearestImage(rock.x, x, width), v = nearestImage(rock.y, y, height);
+    if (Math.abs(u - x) <= rock.radius + rx && Math.abs(v - y) <= rock.radius + ry)
+      yield { x: u, y: v, radius: rock.radius };
+  }
+}
+
 export function measureLight(field, rocks, a, b) {
+  if (field.period) {
+    b = { x: nearestImage(b.x, a.x, field.period.width), y: nearestImage(b.y, a.y, field.period.height) };
+    if (rocks) rocks = nearRay(rocks, a, b, field.period);
+  }
   // Test the opaque geometry separately so a completely dark dye path
   // is never misidentified as a rock, even over a continental distance.
   return {

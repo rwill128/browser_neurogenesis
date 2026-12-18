@@ -1,3 +1,5 @@
+import { PERIODIC_RULES, wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { lineImages } from './viewImages.mjs';
 import { validBite } from './seedDiet.mjs';
 import { validJourney } from './seedJourney.mjs';
 
@@ -67,7 +69,10 @@ export function journeyPanel(world, body, pin) {
   const bitten = validBite(bite, o.journey, sprout.tick - 1, bite?.remaining);
   const lost = bitten ? bite.provision - bite.remaining : 0;
   const energy = n => n < 0.01 ? '&lt;0.01' : String(+n.toFixed(2));
-  const after = distance(land, sprout);
+  const gap = world.rules >= PERIODIC_RULES
+    ? (a, b) => Math.hypot(wrapDelta(b.x - a.x, world.width), wrapDelta(b.y - a.y, world.height))
+    : distance;
+  const after = gap(land, sprout);
   const region = (p) => world.regions.regionAt(p.x, p.y).name;
   const name = (p) => p.tick.toLocaleString('en-US');
   const event = (
@@ -95,7 +100,7 @@ export function journeyPanel(world, body, pin) {
  ${event(sprout, 'Sprouted', mint, attempts === 1 ? 'First attempt' : attempts + ' attempts')}
  </div>
  ${bitten ? `<p>Bites took ${energy(lost)} energy in total. The seed sprouted with ${energy(bite.remaining)} of its original ${energy(bite.provision)}.</p>` : ''}
- <div class="journey-dist"><span>Pollen <b>${units(distance(release, contact))}</b></span><span>Seed <b>${units(distance(seed, land))}</b></span></div>
+ <div class="journey-dist"><span>Pollen <b>${units(gap(release, contact))}</b></span><span>Seed <b>${units(gap(seed, land))}</b></span></div>
  <div class="journey-dist"><span>Afloat <b>${duration((land.tick - seed.tick) / 60)}</b></span><span>Resting <b>${duration((sprout.tick - land.tick) / 60)}</b></span></div>
  <p>Straight-line displacement in world units. ${after ? 'After landing the seed shifted ' + units(after) + ' units before sprouting in ' + region(sprout) + '.' : sprout.tick === land.tick ? 'It took root on landing.' : 'It sprouted at the landing site.'}</p>
  <button class="secondary" type="button" data-journey aria-pressed="${pin === 'journey'}">${pin === 'journey' ? 'Return to organism' : 'Show sites in world'}</button></section>`;
@@ -149,8 +154,13 @@ export function journeyPlot(el) {
     previous = key;
     const positions = sites.map((p) => camera.screenPos(p));
     const [a, b, c, d, e] = positions;
-    const line = (p, q, tone) =>
-      `<path d="M${p.x} ${p.y}L${q.x} ${q.y}" fill="none" stroke="${tone}" stroke-width="2.5" stroke-dasharray="6 5"/>`;
+    const line = (p, q, tone) => {
+      let path = '';
+      lineImages(world, camera.view, p, q, (a, b) => {
+        path += `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" fill="none" stroke="${tone}" stroke-width="2.5" stroke-dasharray="6 5"/>`;
+      });
+      return path;
+    };
     const mark = (p, color, r) =>
       `<circle cx="${p.x}" cy="${p.y}" r="${r}" stroke="${color}" stroke-width="2.5" fill="#081621" fill-opacity=".76"/>`;
     const boxes = positions.map((p) => ({ x: p.x - 9, y: p.y - 9, w: 18, h: 18 }));

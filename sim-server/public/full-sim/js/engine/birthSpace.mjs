@@ -1,10 +1,14 @@
+import { binRuns, PERIODIC_RULES, wrap, wrapDelta } from './topology.mjs';
 import { disksClear } from './reproductionIndex.mjs';
 import { meshClear, budClear } from './meshClearance.mjs';
 
 // A pending child's endpoints can lie far outside the bucket where its
 // strut is crossed. Bin its whole footprint, including the disks. Neither
 // waiting children nor placed founders move while this index is queried.
-function pendingMeshes(width, height) {
+function pendingMeshes(config) {
+  const { WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
+  const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+  const runs = [];
   const side = 48, cols = Math.ceil(width / side), rows = Math.ceil(height / side);
   const tiles = new Map();
   const eps = 16 * Number.EPSILON * Math.max(1, width, height);
@@ -17,29 +21,31 @@ function pendingMeshes(width, height) {
       right = Math.max(right, x + p.radius);
       bottom = Math.max(bottom, y + p.radius);
     }
-    return {
-      left: Math.max(0, Math.floor((left - eps) / side)),
-      top: Math.max(0, Math.floor((top - eps) / side)),
-      right: Math.min(cols - 1, Math.floor((right + eps) / side)),
-      bottom: Math.min(rows - 1, Math.floor((bottom + eps) / side)),
-    };
+    if (periodic) return binRuns(runs, left - eps, top - eps, right + eps, bottom + eps, width, height, side);
+    const x0 = Math.max(0, Math.floor((left - eps) / side)), x1 = Math.min(cols - 1, Math.floor((right + eps) / side));
+    const y0 = Math.max(0, Math.floor((top - eps) / side)), y1 = Math.min(rows - 1, Math.floor((bottom + eps) / side));
+    let n = 0;
+    for (let j = y0; j <= y1; j++) {
+      runs[n++] = j * cols + x0;
+      runs[n++] = j * cols + x1;
+    }
+    return n;
   }
   function reserve(body) {
-    const area = bounds(body.massPoints, 0, 0), entry = { body, stamp: 0 };
-    for (let y = area.top; y <= area.bottom; ++y) {
-      for (let x = area.left; x <= area.right; ++x) {
-        const key = y * cols + x;
+    const n = bounds(body.massPoints, 0, 0), entry = { body, stamp: 0 };
+    for (let i = 0; i < n; i += 2) {
+      for (let key = runs[i]; key <= runs[i + 1]; key++) {
         // Most tiles have one pending body. Keep one small link per
         // occupied tile and share the stamp across all of a body's tiles.
         tiles.set(key, { entry, next: tiles.get(key) });
       }
     }
   }
-  function every(area, accept) {
+  function every(n, accept) {
     ++stamp;
-    for (let y = area.top; y <= area.bottom; ++y) {
-      for (let x = area.left; x <= area.right; ++x) {
-        for (let link = tiles.get(y * cols + x); link; link = link.next) {
+    for (let i = 0; i < n; i += 2) {
+      for (let key = runs[i]; key <= runs[i + 1]; key++) {
+        for (let link = tiles.get(key); link; link = link.next) {
           const { entry } = link;
           if (entry.stamp === stamp) continue;
           entry.stamp = stamp;
@@ -52,11 +58,11 @@ function pendingMeshes(width, height) {
   return {
     reserve,
     clear(body, dx, dy) {
-      return every(bounds(body.massPoints, dx, dy), other => meshClear(body, other, dx, dy));
+      return every(bounds(body.massPoints, dx, dy), other => meshClear(body, other, dx, dy, config));
     },
     clearNewLinks(body, anchors, x, y, r) {
-      const area = bounds(anchors, 0, 0, x - r, y - r, x + r, y + r);
-      return every(area, other => body === other || budClear(other, anchors, x, y, r));
+      const n = bounds(anchors, 0, 0, x - r, y - r, x + r, y + r);
+      return every(n, other => body === other || budClear(other, anchors, x, y, r, 1, config));
     },
   };
 }
@@ -69,7 +75,13 @@ export function createBirthSpace(config, reefs) {
   const spacing = Math.max(1, config.BODY_REPULSION_RADIUS_FACTOR || 1);
   const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
   const cols = Math.ceil(width / side);
-  const occupied = new Map();
+  const occupied = new Map(), runs = [];
+  const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+  const eps = periodic ? 16 * Number.EPSILON * Math.max(1, width, height) : 0;
+  function distance2(x, y, pos) {
+    const dx = x - pos.x, dy = y - pos.y;
+    return periodic ? wrapDelta(dx, width) ** 2 + wrapDelta(dy, height) ** 2 : dx ** 2 + dy ** 2;
+  }
   let maxRadius = 0;
   // Growth and pending newborns both reserve space against further growth.
   // Only newborns are absent from the refreshed adult placement index.
@@ -81,10 +93,12 @@ export function createBirthSpace(config, reefs) {
   }
 
   function reserve(body, first = 0) {
-    if (solid && first === 0) (waiting ??= pendingMeshes(width, height)).reserve(body);
+    if (solid && first === 0) (waiting ??= pendingMeshes(config)).reserve(body);
     for (let i = first; i < body.massPoints.length; ++i) {
       const p = body.massPoints[i];
-      const cell = Math.floor(p.pos.x / side) + Math.floor(p.pos.y / side) * cols;
+      const x = periodic ? wrap(p.pos.x, width) : p.pos.x;
+      const y = periodic ? wrap(p.pos.y, height) : p.pos.y;
+      const cell = Math.floor(x / side) + Math.floor(y / side) * cols;
       let bucket = occupied.get(cell);
       if (!bucket) occupied.set(cell, bucket = []);
       bucket.push(p);
@@ -97,18 +111,27 @@ export function createBirthSpace(config, reefs) {
   // the live contact grid until the next rebuild.
   function clearReserved(x, y, r, gap = null) {
     if (!occupied.size) return true;
-    const reach = Math.max((r + maxRadius) * spacing, r + maxRadius + (gap ?? 0));
-    const left = Math.max(0, Math.floor((x - reach) / side));
-    const right = Math.min(cols - 1, Math.floor((x + reach) / side));
-    const bottom = Math.floor((y + reach) / side);
-    for (let row = Math.max(0, Math.floor((y - reach) / side)); row <= bottom; row++) {
-      for (let col = left; col <= right; col++) {
-        const bucket = occupied.get(row * cols + col);
+    const reach = Math.max((r + maxRadius) * spacing, r + maxRadius + (gap ?? 0)) + eps;
+    let n = 0;
+    if (periodic) {
+      n = binRuns(runs, x - reach, y - reach, x + reach, y + reach, width, height, side);
+    } else {
+      const left = Math.max(0, Math.floor((x - reach) / side));
+      const right = Math.min(cols - 1, Math.floor((x + reach) / side));
+      const bottom = Math.floor((y + reach) / side);
+      for (let row = Math.max(0, Math.floor((y - reach) / side)); row <= bottom; row++) {
+        runs[n++] = row * cols + left;
+        runs[n++] = row * cols + right;
+      }
+    }
+    for (let i = 0; i < n; i += 2) {
+      for (let key = runs[i]; key <= runs[i + 1]; key++) {
+        const bucket = occupied.get(key);
         if (!bucket) continue;
         for (const other of bucket) {
           if (gap !== null && buds?.has(other)) continue;
           const sum = r + other.radius;
-          if ((x - other.pos.x) ** 2 + (y - other.pos.y) ** 2 < Math.max(sum * spacing, sum + (gap ?? 0)) ** 2) return false;
+          if (distance2(x, y, other.pos) < Math.max(sum * spacing, sum + (gap ?? 0)) ** 2) return false;
         }
       }
     }
@@ -121,16 +144,18 @@ export function createBirthSpace(config, reefs) {
     for (const p of body.massPoints) {
       const x = p.pos.x + dx, y = p.pos.y + dy;
       const r = p.radius;
-      if (!(x >= r + 0.5 && x <= width - r - 0.5 && y >= r + 0.5 && y <= height - r - 0.5)) return false;
+      if (periodic) {
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r)) return false;
+      } else if (!(x >= r + 0.5 && x <= width - r - 0.5 && y >= r + 0.5 && y <= height - r - 0.5)) return false;
       if (parent) {
         for (const other of parent.massPoints) {
-          if ((x - other.pos.x) ** 2 + (y - other.pos.y) ** 2 < ((r + other.radius) * spacing) ** 2) return false;
+          if (distance2(x, y, other.pos) < ((r + other.radius) * spacing) ** 2) return false;
         }
       }
       if (!clearReserved(x, y, r, gap)) return false;
     }
     // The reproduction index excludes the parent and unadmitted babies.
-    if (solid && parent && !meshClear(body, parent, dx, dy)) return false;
+    if (solid && parent && !meshClear(body, parent, dx, dy, config)) return false;
     if (waiting && !waiting.clear(body, dx, dy)) return false;
     if (reefs) {
       const nearby = reefs.visible(body.getMinX() + dx, body.getMinY() + dy, body.getMaxX() + dx, body.getMaxY() + dy);
@@ -147,13 +172,13 @@ export function createBirthSpace(config, reefs) {
   // commit. Failed trials never move a seed or alter its previous positions.
   function canPlace(body, parent, population, index, dx = 0, dy = 0) {
     const gap = Math.max(0, config.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS || 0);
-    const extra = solid ? other => meshClear(body, other, dx, dy) : null;
+    const extra = solid ? other => meshClear(body, other, dx, dy, config) : null;
     if (index?.spacing) {
       if (!index.isBodyClear(parent, body.massPoints, dx, dy, gap, extra)) return false;
     } else {
       for (const other of population) {
         if (other !== parent && !other.isUnstable &&
-            (!disksClear(body.massPoints, other.massPoints, dx, dy, spacing, gap) ||
+            (!disksClear(body.massPoints, other.massPoints, dx, dy, spacing, gap, config) ||
              (extra && !extra(other)))) return false;
       }
     }

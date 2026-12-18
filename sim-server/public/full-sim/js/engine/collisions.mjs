@@ -1,3 +1,4 @@
+import { PERIODIC_RULES } from './topology.mjs';
 import { visitSweeps } from './bodyPairs.mjs';
 import { resolveImpacts } from './impactResponse.mjs';
 import { STRUT_RADIUS } from './meshClearance.mjs';
@@ -5,7 +6,7 @@ import { slot } from './sweepOrigins.mjs';
 
 // The solid strut is thinner than the cells it connects. The wider fringe
 // of a drawn strut and the glow around a cell have no hard surface.
-function touch(w, a, b, p, q, r, t, nx, ny, reach, remaining = 0) {
+function touch(w, a, b, p, q, r, t, nx, ny, reach, shiftX, shiftY, remaining = 0) {
   const h = w.hits++,
     c = (w.contacts[h] ??= { a: {}, b: {} });
   c.a.b = a;
@@ -18,6 +19,8 @@ function touch(w, a, b, p, q, r, t, nx, ny, reach, remaining = 0) {
   c.ny = ny;
   c.reach = reach;
   c.remaining = remaining;
+  c.shiftX = shiftX;
+  c.shiftY = shiftY;
 }
 
 // Keep the original order and the exact swept extents for this pair.
@@ -25,7 +28,7 @@ function touch(w, a, b, p, q, r, t, nx, ny, reach, remaining = 0) {
 // than either cell. Both directions still need a separate strut test.
 // Tiny outward rounding only admits extra candidates to the original
 // narrow tests, including when ox + (x - ox) rounds just beyond x.
-function shortlist(a, b, out) {
+function shortlist(a, b, out, shiftX, shiftY) {
   const points = a.body.massPoints;
   const slack =
     8 *
@@ -35,10 +38,11 @@ function shortlist(a, b, out) {
   for (let i = 0; i < points.length; i++) {
     const p = points[i],
       k = slot(a, p, i);
-    const x = p.pos.x,
-      y = p.pos.y;
-    const x0 = k ? k.x0 : x,
-      y0 = k ? k.y0 : y;
+    // Each short list is expressed in the opposite strut's frame.
+    const x = p.pos.x - shiftX,
+      y = p.pos.y - shiftY;
+    const x0 = k ? k.x0 - shiftX : x,
+      y0 = k ? k.y0 - shiftY : y;
     const left = Math.min(x, x0) - p.radius,
       right = Math.max(x, x0) + p.radius;
     const top = Math.min(y, y0) - p.radius,
@@ -61,7 +65,7 @@ function shortlist(a, b, out) {
 
 // Compute the first impact normal before taking the square root of
 // distance. A fast disk can end the step entirely beyond its neighbor.
-function cells(w, a, b, na, nb) {
+function cells(w, a, b, na, nb, shiftX, shiftY) {
   const A = a.body.massPoints,
     B = b.body.massPoints;
   for (let i = 0; i < na; i++) {
@@ -73,10 +77,10 @@ function cells(w, a, b, na, nb) {
       const second = w.second[j],
         q = B[second.i],
         reach = p.radius + q.radius;
-      const dx = first.x - second.x,
-        dy = first.y - second.y;
-      const ox = first.x0 - second.x0,
-        oy = first.y0 - second.y0;
+      const dx = first.x - second.x + shiftX,
+        dy = first.y - second.y + shiftY;
+      const ox = first.x0 - second.x0 + shiftX,
+        oy = first.y0 - second.y0 + shiftY;
       if (
         (dx > reach && ox > reach) ||
         (dx < -reach && ox < -reach) ||
@@ -121,7 +125,7 @@ function cells(w, a, b, na, nb) {
           d = 1;
         }
       }
-      touch(w, a, b, p, q, null, 0, nx / d, ny / d, reach, remaining);
+      touch(w, a, b, p, q, null, 0, nx / d, ny / d, reach, shiftX, shiftY, remaining);
     }
   }
 }
@@ -129,7 +133,7 @@ function cells(w, a, b, na, nb) {
 // The moving segment becomes collinear with the cell center when their
 // oriented area vanishes. A change of side is only a crossing if that
 // root lies on the finite support, including near a moving endpoint.
-function edges(w, a, b, points, count) {
+function edges(w, a, b, points, count, shiftX, shiftY) {
   const A = a.body.massPoints,
     springs = b.body.springs;
   // These are only hints. slot checks identity against this turn's grid
@@ -162,7 +166,8 @@ function edges(w, a, b, points, count) {
       right = Math.max(u, r.pos.x, ox, ox + hx) + width;
     const top = Math.min(v, r.pos.y, oy, oy + hy) - width,
       bottom = Math.max(v, r.pos.y, oy, oy + hy) + width;
-    if (left > a.right || right < a.left || top > a.bottom || bottom < a.top) continue;
+    if (left + shiftX > a.right || right + shiftX < a.left ||
+        top + shiftY > a.bottom || bottom + shiftY < a.top) continue;
     for (let i = 0; i < count; i++) {
       const row = points[i];
       if (row.left > right || row.right < left || row.top > bottom || row.bottom < top) continue;
@@ -197,7 +202,7 @@ function edges(w, a, b, points, count) {
         } else if (area * area > reach * reach * len2) continue;
       } else if (area * area > reach * reach * len2) continue;
       if (!(t > 0 && t < 1)) continue;
-      touch(w, a, b, p, q, r, t, -dy * inv * sign, dx * inv * sign, reach);
+      touch(w, a, b, p, q, r, t, -dy * inv * sign, dx * inv * sign, reach, shiftX, shiftY);
     }
   }
 }
@@ -243,20 +248,21 @@ export class CollisionPass {
       config.WORLD_WIDTH,
       config.WORLD_HEIGHT,
       this.work,
-      (i, j) => {
+      (i, j, sx = 0, sy = 0) => {
         if (population[i].isUnstable || population[j].isUnstable) return;
         const a = this.item(i, population),
           b = this.item(j, population);
 
-        const na = shortlist(a, b, this.first);
-        const nb = shortlist(b, a, this.second);
+        const na = shortlist(a, b, this.first, sx, sy);
+        const nb = shortlist(b, a, this.second, -sx, -sy);
         const prior = this.hits;
-        if (na && nb) cells(this, a, b, na, nb);
-        if (na) edges(this, a, b, this.first, na);
-        if (nb) edges(this, b, a, this.second, nb);
+        if (na && nb) cells(this, a, b, na, nb, sx, sy);
+        if (na) edges(this, a, b, this.first, na, sx, sy);
+        if (nb) edges(this, b, a, this.second, nb, -sx, -sy);
         if (this.hits > prior) recordPair?.(a.body, b.body);
       },
       config.GRID_CELL_SIZE,
+      config.EVOLUTION_RULES >= PERIODIC_RULES,
     );
     resolveImpacts(this.contacts, this.hits, this.used, config);
     // Reuse numerical storage without keeping any retired tissue alive.

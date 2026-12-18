@@ -66,12 +66,12 @@ export function entrainSeed(m, fluid, dt) {
     n = fluid.size;
   let u = (vx[a] * (1 - fx) + vx[b] * fx) * (1 - fy) + (vx[c] * (1 - fx) + vx[d] * fx) * fy;
   let v = (vy[a] * (1 - fx) + vy[b] * fx) * (1 - fy) + (vy[c] * (1 - fx) + vy[d] * fx) * fy;
-  if (!fluid.useWrapping && (x < 1 || x > n - 2)) {
+  if (!fluid.periodic && !fluid.useWrapping && (x < 1 || x > n - 2)) {
     const col = x < 1 ? 1 : n - 2;
     const gap = Math.max(SEED_RADIUS / fluid.scaleX, x < 1 ? x + 0.5 : n - 0.5 - x);
     u = (vx[fluid.IX(col, iy)] * (1 - fy) + vx[fluid.IX(col, iy + 1)] * fy) * (gap / 1.5);
   }
-  if (!fluid.useWrapping && (y < 1 || y > n - 2)) {
+  if (!fluid.periodic && !fluid.useWrapping && (y < 1 || y > n - 2)) {
     const row = y < 1 ? 1 : n - 2;
     const gap = Math.max(SEED_RADIUS / fluid.scaleY, y < 1 ? y + 0.5 : n - 0.5 - y);
     v = (vy[fluid.IX(ix, row)] * (1 - fx) + vy[fluid.IX(ix + 1, row)] * fx) * (gap / 1.5);
@@ -90,9 +90,15 @@ function bound(current, next, length) {
 // Call after entrainment, before the ordinary reef sweep from (x0, y0).
 // A rock can squeeze a carrier inside the nominal radius. Never push it
 // back into that rock on the pretext of restoring normal wall clearance.
-export function moveSeed(m, width, height, dt) {
+export function moveSeed(m, width, height, dt, periodic = false) {
   const x = m.x + m.vx * 100 * dt,
     y = m.y + m.vy * 100 * dt;
+  if (periodic) {
+    // Keep the short, continuous segment until reefs have tested it.
+    m.x = x;
+    m.y = y;
+    return;
+  }
   m.x = bound(m.x, x, width);
   m.y = bound(m.y, y, height);
   if (m.x !== x) m.vx *= -rebound;

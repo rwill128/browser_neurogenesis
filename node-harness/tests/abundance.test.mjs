@@ -9,6 +9,7 @@ import {
   shades,
   sparseMembers,
 } from '../../sim-server/public/observatory/abundance.mjs';
+import { CURRENT_RULES } from '../../sim-server/public/observatory/dimensions.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { packView, unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
 
@@ -70,21 +71,31 @@ test('the exact counter survives saturation of the color scale and byte texture'
   assert.deepEqual([...raster.slice(0, 4)], rgba(shades[0]));
 });
 
-test('every window agrees with a direct count through packet reuse and same-tick seeks', async (t) => {
-  const w = await createBasin({ seed: 7319, gpu: false });
+for (const rules of new Set([85, CURRENT_RULES]))
+test('every window agrees with a direct count through packet reuse and same-tick seeks, rules ' + rules, async (t) => {
+  const w = await createBasin({ seed: 7319, gpu: false, rules });
   t.after(() => w.dispose());
   for (let tick = 0; tick < 10; tick++) w.step();
   const view = unpackView(packView(w).packet);
+  // Independent reference in continuous coordinates. Avoid sharing the
+  // raster's implementation of the two-bin halo or its bin calculation.
+  function inWindow(value, origin, span) {
+    if (rules < 86) {
+      const lower = Math.min(span - 200, Math.max(0, origin));
+      return value >= lower && value < lower + 200;
+    }
+    return ((value - origin) % span + span) % span < 200;
+  }
   function compare(world) {
     const { width, height, counts } = abundance(world);
     for (let j = 0; j < height; j++)
       for (let i = 0; i < width; i++) {
-        const x = Math.min(world.width - 200, Math.max(0, (i - 2) * 40));
-        const y = Math.min(world.height - 200, Math.max(0, (j - 2) * 40));
+        const x = (i - 2) * 40;
+        const y = (j - 2) * 40;
         const totals = [0, 0, 0, 0];
         for (const b of world.population) {
           const p = b.getAveragePosition();
-          if (p.x >= x && p.x < x + 200 && p.y >= y && p.y < y + 200) {
+          if (inWindow(p.x, x, world.width) && inWindow(p.y, y, world.height)) {
             totals[0]++;
             const source = leadingSource(b);
             if (source) totals[source]++;

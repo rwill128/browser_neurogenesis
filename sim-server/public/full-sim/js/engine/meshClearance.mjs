@@ -1,3 +1,5 @@
+import { PERIODIC_RULES } from './topology.mjs';
+
 // Physical half-width relative to the smaller cell at the two ends.
 // Placement and moving contact must agree about what occupies space.
 export const STRUT_RADIUS = 0.32;
@@ -26,7 +28,7 @@ function width(a, b) {
 // A cell covers the cap of each of its own links. For nonintersecting
 // segments the shortest distance involves an endpoint, so the two
 // disk-against-span checks also cover parallel and collinear links.
-function spansClear(a, b, dx, dy, checkCrossings) {
+function spansClear(a, b, dx, dy, checkCrossings, sx = 0, sy = 0) {
   for (const { p1, p2 } of a.springs ?? []) {
     const ax = p1.pos.x + dx,
       ay = p1.pos.y + dy;
@@ -34,40 +36,87 @@ function spansClear(a, b, dx, dy, checkCrossings) {
       by = p2.pos.y + dy;
     const pad = width(p1, p2);
     for (const q of b.massPoints) {
-      if (inside(ax, ay, bx, by, q.pos.x, q.pos.y, pad + q.radius)) return false;
+      if (inside(ax, ay, bx, by, q.pos.x + sx, q.pos.y + sy, pad + q.radius)) return false;
     }
     if (checkCrossings)
       for (const s of b.springs ?? []) {
-        if (crossed(ax, ay, bx, by, s.p1.pos.x, s.p1.pos.y, s.p2.pos.x, s.p2.pos.y)) return false;
+        if (crossed(ax, ay, bx, by, s.p1.pos.x + sx, s.p1.pos.y + sy, s.p2.pos.x + sx, s.p2.pos.y + sy)) return false;
       }
   }
   return true;
 }
 
+// Treat an entire mesh as one image, including its struts. The nearest
+// centroid alone is not sufficient for unusually long, bent arms. Endpoint
+// disks contain the swept width of every intervening link.
+function bounds(points, spacing, dx, dy, left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity) {
+  for (const p of points) {
+    const x = p.pos.x + dx, y = p.pos.y + dy, r = p.radius * spacing;
+    left = Math.min(left, x - r);
+    top = Math.min(top, y - r);
+    right = Math.max(right, x + r);
+    bottom = Math.max(bottom, y + r);
+  }
+  return { left, top, right, bottom };
+}
+
+function imagesClear(area, other, spacing, config, clear) {
+  if (!other.massPoints.length) return true;
+  const { WORLD_WIDTH: w, WORLD_HEIGHT: h } = config;
+  const b = bounds(other.massPoints, spacing, 0, 0);
+  // Widen the candidate range only. A tangent disk still passes.
+  const e = 16 * Number.EPSILON * Math.max(w, h);
+  const firstX = Math.ceil((area.left - b.right - e) / w);
+  const lastX = Math.floor((area.right - b.left + e) / w);
+  const firstY = Math.ceil((area.top - b.bottom - e) / h);
+  const lastY = Math.floor((area.bottom - b.top + e) / h);
+  // Corrupted, non-finite bounds must never turn ++ into a no-op.
+  if (!Number.isSafeInteger(firstX) || !Number.isSafeInteger(lastX) ||
+      !Number.isSafeInteger(firstY) || !Number.isSafeInteger(lastY)) return false;
+  for (let j = firstY; j <= lastY; j++)
+    for (let i = firstX; i <= lastX; i++)
+      if (!clear(i * w, j * h)) return false;
+  return true;
+}
+
 // The caller checks disk spacing separately. Move only the proposed
 // geometry in the comparison, never a dormant embryo or its history.
-export function meshClear(a, b, dx = 0, dy = 0) {
+export function meshClear(a, b, dx = 0, dy = 0, config) {
+  if (config?.EVOLUTION_RULES >= PERIODIC_RULES)
+    return imagesClear(bounds(a.massPoints, 1, dx, dy), b, 1, config,
+      (sx, sy) => spansClear(a, b, dx, dy, true, sx, sy) && spansClear(b, a, sx, sy, false, dx, dy));
   return spansClear(a, b, dx, dy, true) && spansClear(b, a, -dx, -dy, false);
 }
 
 // Test only the proposed tissue. An existing contact elsewhere on a parent
 // must not prevent it from growing a free limb on the other side.
-export function budClear(foreign, anchors, x, y, radius, spacing = 1) {
+export function budClear(foreign, anchors, x, y, radius, spacing = 1, config) {
+  if (config?.EVOLUTION_RULES >= PERIODIC_RULES) {
+    const r = radius * spacing;
+    const area = bounds(anchors, 1, 0, 0, x - r, y - r, x + r, y + r);
+    return imagesClear(area, foreign, spacing, config,
+      (sx, sy) => budImageClear(foreign, anchors, x, y, radius, spacing, sx, sy));
+  }
+  return budImageClear(foreign, anchors, x, y, radius, spacing, 0, 0);
+}
+
+function budImageClear(foreign, anchors, x, y, radius, spacing, sx, sy) {
   for (const p of foreign.massPoints) {
-    if ((x - p.pos.x) ** 2 + (y - p.pos.y) ** 2 < ((p.radius + radius) * spacing) ** 2) return false;
+    const px = p.pos.x + sx, py = p.pos.y + sy;
+    if ((x - px) ** 2 + (y - py) ** 2 < ((p.radius + radius) * spacing) ** 2) return false;
     for (const a of anchors) {
       const pad = STRUT_RADIUS * Math.min(a.radius, radius);
-      if (inside(a.pos.x, a.pos.y, x, y, p.pos.x, p.pos.y, pad + p.radius)) return false;
+      if (inside(a.pos.x, a.pos.y, x, y, px, py, pad + p.radius)) return false;
     }
   }
   for (const { p1, p2 } of foreign.springs ?? []) {
-    const c = p1.pos,
-      d = p2.pos;
+    const cx = p1.pos.x + sx, cy = p1.pos.y + sy;
+    const dx = p2.pos.x + sx, dy = p2.pos.y + sy;
     const pad = width(p1, p2);
-    if (inside(c.x, c.y, d.x, d.y, x, y, radius + pad)) return false;
+    if (inside(cx, cy, dx, dy, x, y, radius + pad)) return false;
     for (const a of anchors) {
-      if (crossed(a.pos.x, a.pos.y, x, y, c.x, c.y, d.x, d.y)) return false;
-      if (inside(c.x, c.y, d.x, d.y, a.pos.x, a.pos.y, pad + STRUT_RADIUS * Math.min(a.radius, radius)))
+      if (crossed(a.pos.x, a.pos.y, x, y, cx, cy, dx, dy)) return false;
+      if (inside(cx, cy, dx, dy, a.pos.x, a.pos.y, pad + STRUT_RADIUS * Math.min(a.radius, radius)))
         return false;
     }
   }

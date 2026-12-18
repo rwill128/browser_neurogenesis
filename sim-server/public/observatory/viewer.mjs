@@ -1308,6 +1308,7 @@ export function mountViewer(source) {
       $('habitat').title = world.width + ' × ' + world.height + ' · Local runner';
     } else {
       await session.start({ seed, habitat, scale, gpu: params.get('flow') !== 'cpu' });
+      camera.setWorld(world);
       $('habitat').title = size.width + ' × ' + size.height + ' · Change habitat or world size';
       pause(params.get('paused') === '1');
     }

@@ -45,6 +45,7 @@ uniform float time;
 uniform int layer;
 uniform bool detailMap;
 uniform bool archipelago;
+uniform bool periodic;
 ${contactShader}
 ${abundanceShader}
 ${dyeShader}
@@ -58,8 +59,19 @@ float noise(vec2 p) {
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
 float band(float x, float width, float aa) { return 1.-smoothstep(width,width+aa,abs(x)); }
-float grain(vec2 p, float radius) {
+// Use an integral number of noise cells per period so the water texture
+// does not flash or acquire a straight crease when the camera crosses zero.
+float seaNoise(vec2 uv, float frequency, float phase) {
+  vec2 size=max(vec2(1.),round(tank*frequency));
+  vec2 p=uv*size+phase, i=mod(floor(p),size), j=mod(i+1.,size);
+  vec2 f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(vec2(j.x,i.y)),f.x),mix(hash(vec2(i.x,j.y)),hash(j),f.x),f.y);
+}
+float grain(vec2 p, float frequency, float phase, float radius) {
+  vec2 size=max(vec2(1.),round(tank*frequency));
+  p=(periodic ? p/tank*size : p*frequency)+phase;
   vec2 i=floor(p);
+  if(periodic) i=mod(i,size);
   vec2 d=fract(p)-vec2(.15+.7*hash(i),.15+.7*hash(i+39.));
   float f=hash(i+5.);
   return (1.-smoothstep(0.,radius*(.3+f), length(d)))*f;
@@ -69,18 +81,19 @@ vec3 water() {
   if(layer==${ABUNDANCE_LAYER}){
     vec3 c=abundanceColor(uv);
     vec2 edge=min(pos,tank-pos);
-    if(min(edge.x,edge.y)<0.) return vec3(.012,.020,.041);
+    if(!periodic && min(edge.x,edge.y)<0.) return vec3(.012,.020,.041);
     return detailMap ? c*.35 : c;
   }
   vec4 field = texture(ecology, uv);
   vec4 chemicals=texture(chemistry,uv);
   if(layer==5){
-    if(any(lessThan(min(pos,tank-pos), vec2(0.)))) return vec3(.012,.020,.041);
+    if(!periodic && any(lessThan(min(pos,tank-pos), vec2(0.)))) return vec3(.012,.020,.041);
     return dyeWater(chemicals.rgb);
   }
   vec2 p=pos*.013;
-  float n=noise(p + field.a*.46);
-  float fog=.55*n+.30*noise(p*2.4+n)+.15*noise(p*5.2-n);
+  float n=periodic ? seaNoise(uv,.013,field.a*.46) : noise(p + field.a*.46);
+  float fog=periodic ? .55*n+.30*seaNoise(uv,.013*2.4,n)+.15*seaNoise(uv,.013*5.2,-n)
+                     : .55*n+.30*noise(p*2.4+n)+.15*noise(p*5.2-n);
   vec3 col=vec3(.013,.031,.071)+vec3(.012,.076,.115)*fog;
   col+=vec3(.001,.067,.070)*field.r*field.g;
   col+=vec3(.037,.019,.081)*smoothstep(.3,.78,1.-field.r);
@@ -97,8 +110,8 @@ vec3 water() {
     col = mix(chart,col,smoothstep(.16,.95,camera.z));
   }
   col = mix(col,chemicals.rgb,clamp(field.b*.79,0.,.79));
-  col+=vec3(.34,.63,.68)*(grain(pos*.073+time*.013,.065)*.42+grain(pos*.207,.115)*.21);
-  col+=vec3(.22,.44,.55)*grain(pos*.041+sin(time*.145)*.065,.080)*.27;
+  col+=vec3(.34,.63,.68)*(grain(pos,.073,time*.013,.065)*.42+grain(pos,.207,0.,.115)*.21);
+  col+=vec3(.22,.44,.55)*grain(pos,.041,sin(time*.145)*.065,.080)*.27;
   if(layer==6) {
     col = mix(vec3(.031,.27,.27),vec3(.028,.027,.11),chemicals.a);
     // Isobaths spaced by one tenth of relative depth. Suppress unresolved
@@ -120,7 +133,7 @@ vec3 water() {
   }
   col+=(hash(gl_FragCoord.xy)-.5)*.020;
   vec2 edge = min(pos,tank-pos);
-  if (min(edge.x,edge.y)<0.) col=vec3(.012,.020,.041);
+  if (!periodic && min(edge.x,edge.y)<0.) col=vec3(.012,.020,.041);
   return col;
 }
 // Normalized to the live radius. Fine structure appears only when it is
@@ -284,6 +297,10 @@ vec4 membrane(float aa) {
 void main() {
   float aa=.88/camera.w;
   int kind=int(props.x);
+  if(periodic && any(greaterThan(abs(pos-camera.xy),tank*.5))) {
+    if(kind!=0) discard;
+    frag=vec4(.012,.020,.041,1.); return;
+  }
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
   if(kind==17) {

@@ -1,3 +1,5 @@
+import { binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
+
 // Approximate each rock as an opaque sphere standing one radius above the
 // substrate. A fixed 45° source in the upper left projects an ellipse with
 // axes sqrt(2) r, r and centre offset r along the down-right diagonal.
@@ -19,8 +21,9 @@ function transmit(dx, dy, invRadius2) {
 
 // Derived only from rock geometry. Nothing here belongs in a checkpoint.
 // The permanent resource plane continues to receive all edits and debits.
-// Index each projected footprint in at most 3 x 3 bins. No per-tick garbage.
-export function createReefLight(rocks, width, height) {
+// Each projected footprint is shorter than two bin widths on each axis.
+// A joined interval can also touch a short final bin, hence up to 4 x 4.
+export function createReefLight(rocks, width, height, periodic = false) {
   let side = 32;
   for (const r of rocks) {
     if (!(r.radius > 0 && Number.isFinite(r.radius + r.x + r.y)))
@@ -30,7 +33,8 @@ export function createReefLight(rocks, width, height) {
   const stride = Math.ceil(width / side),
     rows = Math.ceil(height / side);
   const head = new Int32Array(stride * rows);
-  const next = new Int32Array(1 + rocks.length * 9);
+  const next = new Int32Array(1 + rocks.length * (periodic ? 16 : 9));
+  const runs = [];
   const offsets = new Int32Array(next.length);
   const projected = new Float64Array(4 * rocks.length);
   function rebuild() {
@@ -42,31 +46,45 @@ export function createReefLight(rocks, width, height) {
       const x = rock.x + Math.SQRT1_2 * r,
         y = rock.y + Math.SQRT1_2 * r;
       const reach = REACH * r;
-      projected[i] = x;
-      projected[i + 1] = y;
+      projected[i] = periodic ? wrap(x, width) : x;
+      projected[i + 1] = periodic ? wrap(y, height) : y;
       projected[i + 2] = 1 / (r * r);
       projected[i + 3] = reach;
-      const x0 = Math.max(0, Math.floor((x - reach) / side));
-      const x1 = Math.min(stride - 1, Math.floor((x + reach) / side));
-      const y0 = Math.max(0, Math.floor((y - reach) / side));
-      const y1 = Math.min(rows - 1, Math.floor((y + reach) / side));
-      for (let row = y0; row <= y1; row++) {
-        for (let k = row * stride + x0; k <= row * stride + x1; k++) {
-          next[++link] = head[k];
-          offsets[link] = i;
-          head[k] = link;
+      if (periodic) {
+        const n = binRuns(runs, x - reach, y - reach, x + reach, y + reach, width, height, side);
+        for (let j = 0; j < n; j += 2)
+          for (let k = runs[j]; k <= runs[j + 1]; k++) {
+            next[++link] = head[k];
+            offsets[link] = i;
+            head[k] = link;
+          }
+      } else {
+        const x0 = Math.max(0, Math.floor((x - reach) / side));
+        const x1 = Math.min(stride - 1, Math.floor((x + reach) / side));
+        const y0 = Math.max(0, Math.floor((y - reach) / side));
+        const y1 = Math.min(rows - 1, Math.floor((y + reach) / side));
+        for (let row = y0; row <= y1; row++) {
+          for (let k = row * stride + x0; k <= row * stride + x1; k++) {
+            next[++link] = head[k];
+            offsets[link] = i;
+            head[k] = link;
+          }
         }
       }
       i += 4;
     }
   }
   function transmission(x, y) {
-    if (x < 0 || y < 0 || x >= width || y >= height) return 1;
+    if (periodic) {
+      x = wrap(x, width);
+      y = wrap(y, height);
+    } else if (x < 0 || y < 0 || x >= width || y >= height) return 1;
     const tile = Math.floor(y / side) * stride + Math.floor(x / side);
     let result = 1;
     for (let j = head[tile]; j; j = next[j]) {
       const i = offsets[j];
-      const factor = transmit(x - projected[i], y - projected[i + 1], projected[i + 2]);
+      const dx = x - projected[i], dy = y - projected[i + 1];
+      const factor = transmit(periodic ? wrapDelta(dx, width) : dx, periodic ? wrapDelta(dy, height) : dy, projected[i + 2]);
       if (factor === DIFFUSE) return DIFFUSE;
       // All rocks intercept the same direct source. Overlap cannot dim
       // diffuse light again. The strongest blocker defines the soft edge.
@@ -84,14 +102,19 @@ export function createReefLight(rocks, width, height) {
       const x = projected[i],
         y = projected[i + 1],
         reach = projected[i + 3];
-      const left = Math.max(0, Math.floor((x - reach) / sx));
-      const right = Math.min(n - 1, Math.floor((x + reach) / sx));
-      const top = Math.max(0, Math.floor((y - reach) / sy));
-      const bottom = Math.min(n - 1, Math.floor((y + reach) / sy));
-      for (let row = top; row <= bottom; row++) {
+      const x0 = Math.floor((x - reach) / sx), x1 = Math.floor((x + reach) / sx);
+      const y0 = Math.floor((y - reach) / sy), y1 = Math.floor((y + reach) / sy);
+      const left = periodic ? wrap(x0, n) : Math.max(0, x0);
+      const top = periodic ? wrap(y0, n) : Math.max(0, y0);
+      const right = periodic ? left + Math.min(n - 1, x1 - x0) : Math.min(n - 1, x1);
+      const bottom = periodic ? top + Math.min(n - 1, y1 - y0) : Math.min(n - 1, y1);
+      for (let j = top; j <= bottom; j++) {
+        const row = j < n ? j : j - n;
         const dy = (row + 0.5) * sy - y;
-        for (let col = left; col <= right; col++) {
-          const factor = transmit((col + 0.5) * sx - x, dy, projected[i + 2]);
+        for (let l = left; l <= right; l++) {
+          const col = l < n ? l : l - n;
+          const dx = (col + 0.5) * sx - x;
+          const factor = transmit(periodic ? wrapDelta(dx, width) : dx, periodic ? wrapDelta(dy, height) : dy, projected[i + 2]);
           if (factor === 1) continue;
           const k = row * n + col;
           field[4 * k] = Math.min(field[4 * k], ((incident[k] * 255 * light) / 100) * factor);

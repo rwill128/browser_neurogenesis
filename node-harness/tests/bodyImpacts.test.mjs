@@ -465,3 +465,32 @@ test('a hit on a strut supplies graded touch at both ends, and resting contact r
   assert.equal(collide([wall, resting], undefined, 70), 1);
   for (const b of [wall, resting]) assert.equal(b.massPoints[0].impactLoad, 0);
 });
+
+test('a corner impact has one impulse with the same momentum and turn as an interior hit', () => {
+  const scene = (link, reverse, shift) => {
+    const a = body(2, [[-3, 0.5, 6, 0]]);
+    const b = link ? body(3, [[0,-4,0,0],[0,4,0,0]], [[0,1]]) : body(3, [[0,1,0,0,3]]);
+    if (shift) {
+      for (const cell of a.massPoints) for (const p of [cell.pos, cell.prevPos]) {p.x+=136; p.y+=136;}
+      for (const cell of b.massPoints) for (const p of [cell.pos, cell.prevPos]) {p.x-=120; p.y-=120;}
+    }
+    const grid = new CollisionPass();
+    const saved = settings.IS_WORLD_WRAPPING;
+    settings.IS_WORLD_WRAPPING = true;
+    try {
+      assert.equal(collide(reverse ? [b,a] : [a,b], grid, 86), 1);
+    } finally {
+      if (saved === undefined) delete settings.IS_WORLD_WRAPPING;
+      else settings.IS_WORLD_WRAPPING = saved;
+    }
+    return [...a.massPoints,...b.massPoints].flatMap((p,i) => {
+      const offset = shift ? (i===0 ? 136 : -120) : 0;
+      return [p.pos.x-offset,p.pos.y-offset,vx(p),vy(p),p.impactLoad];
+    });
+  };
+  for (const link of [true,false]) for (const reverse of [true,false]) {
+    const plain=scene(link, reverse, false);
+    const corner=scene(link, reverse, true);
+    corner.forEach((v,i)=>close(v,plain[i]));
+  }
+});

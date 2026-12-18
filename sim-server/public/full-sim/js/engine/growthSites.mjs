@@ -1,3 +1,4 @@
+import { PERIODIC_RULES } from './topology.mjs';
 // Geometry for growth during an organism's life. A bud has positions and
 // lengths only. Addition, payment and any rollback belong to SoftBody.
 import { tipTurn } from './growthShape.mjs';
@@ -83,7 +84,10 @@ export function clearLink(body, anchor, x, y) {
 
 export function clearGrowthSite(body, anchors, x, y, r, config, reefs) {
   const pad = r + 0.5;
-  if (!(x >= pad && y >= pad && x <= config.WORLD_WIDTH - pad && y <= config.WORLD_HEIGHT - pad))
+  const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+  if (periodic) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(pad)) return false;
+  } else if (!(x >= pad && y >= pad && x <= config.WORLD_WIDTH - pad && y <= config.WORLD_HEIGHT - pad))
     return false;
   // A bud may clear both endpoints while overlapping the link between them.
   if (config.EVOLUTION_RULES >= 28) {
@@ -122,11 +126,23 @@ export function clearGrowthSite(body, anchors, x, y, r, config, reefs) {
     // of a long strut can lie outside the legacy local point query.
     const seen = new Set([body]);
     const spacing = Math.max(1, config.BODY_REPULSION_RADIUS_FACTOR || 1);
-    for (const bucket of grid) if (bucket) for (const { bodyRef: other } of bucket) {
-      if (!other?.massPoints || other.isUnstable || seen.has(other)) continue;
-      seen.add(other);
-      if (!budClear(other, anchors, x, y, r, spacing)) return false;
+    for (let i = 0; i < grid.length; i++) {
+      const bucket = grid[i];
+      if (!bucket) continue;
+      const end = periodic ? grid.pointCounts?.[i] ?? bucket.length : bucket.length;
+      for (let j = 0; j < end; j++) {
+        const { bodyRef: other, pointRef: point } = bucket[j];
+        if (other?.isUnstable || seen.has(other)) continue;
+        if (!other?.massPoints) {
+          if (periodic && point && !point.detached &&
+              !budClear({ massPoints: [point] }, anchors, x, y, r, spacing, config)) return false;
+          continue;
+        }
+        seen.add(other);
+        if (!budClear(other, anchors, x, y, r, spacing, config)) return false;
+      }
     }
+    if (periodic) return true;
   }
   const size = config.GRID_CELL_SIZE,
     cols = config.GRID_COLS;

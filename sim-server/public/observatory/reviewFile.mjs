@@ -1,3 +1,4 @@
+import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { validPassages } from './passages.mjs';
 import { validRelief } from './seabedPanel.mjs';
@@ -189,7 +190,7 @@ export async function openRecordings(files) {
       throw new Error('Recordings overlap. Select one sequence of files from the same run.');
   }
   const frames = segments.flat();
-  let signature;
+  let signature, period;
   async function describe(index, signal) {
     check(natural(index));
     const entry = frames[index];
@@ -202,18 +203,23 @@ export async function openRecordings(files) {
     check(signature === undefined || signature === key);
     return { entry, file, member, packet, key };
   }
-  function accept(key) {
+  function accept(key, meta) {
     // Other reads can finish while we inflate. Only the first complete
     // successful read may establish the identity for the sequence.
     check(signature === undefined || signature === key);
+    if (!signature && meta.rules >= PERIODIC_RULES) {
+      period = Object.freeze({ width: meta.width, height: meta.height });
+    }
     signature = key;
   }
   return {
     ticks: frames.map((f) => f.tick),
+    // Established by the first validated read. No extra frame inflation.
+    get period() { return period; },
     async lineage(index, signal) {
       const { member, packet, key } = await describe(index, signal);
       const get = recordedLineage(await member(2), packet);
-      accept(key);
+      accept(key, packet.meta);
       return get;
     },
     async parents(index, signal, feeding = false) {
@@ -233,7 +239,7 @@ export async function openRecordings(files) {
           : Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
         attachTissue(rows, bytes, packet.meta.rules);
       }
-      accept(key);
+      accept(key, packet.meta);
       return rows;
     },
     async frame(index, signal) {
@@ -256,7 +262,7 @@ export async function openRecordings(files) {
       const positions = new Map();
       for (let i = 0; i < view.population.length; i++) positions.set(view.population[i].id, i);
       check(positions.size === view.population.length);
-      accept(key);
+      accept(key, packet.meta);
       return {
         view,
         async detail(id, signal) {

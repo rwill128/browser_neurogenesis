@@ -1,3 +1,4 @@
+import { chart, images } from './viewImages.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from '../full-sim/js/classes/seedPigment.mjs';
 import { markedDiet, matchCoat } from './seedDietView.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
@@ -152,6 +153,8 @@ export function makeRenderer(canvas, fallbackSurface) {
     time = uniform('time'),
     mode = uniform('layer'),
     enhance = uniform('enhanceDye');
+  const periodic = uniform('periodic');
+  let frame, repeating = false;
   const tank = uniform('tank'), archipelago = uniform('archipelago');
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -187,7 +190,25 @@ export function makeRenderer(canvas, fallbackSurface) {
     cells = new Float32Array(stride * rows * 4);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, stride, rows, 0, gl.RGBA, gl.FLOAT, null);
   let field, chemistry, lastField, lastTerrain, lastWorld, lastSize;
+  // A shape near the chart cut can be visible at both ends. Duplicate
+  // only those instances, never the scene or the texture upload.
   function quad(kind, x, y, w, h, col, alpha = 1, angle = 0, a = 0, b = 0) {
+    if (!frame || !kind) return emit(kind, x, y, w, h, col, alpha, angle, a, b);
+    const { width, height, left, top, right, bottom } = frame;
+    const rx = angle ? w + h : w, ry = angle ? w + h : h;
+    const first = x + Math.ceil((left - x - rx) / width) * width;
+    const upper = y + Math.ceil((top - y - ry) / height) * height;
+    for (let j = 0; j < 3; j++) {
+      const v = upper + j * height;
+      if (v > bottom + ry) break;
+      for (let i = 0; i < 3; i++) {
+        const u = first + i * width;
+        if (u > right + rx) break;
+        emit(kind, u, v, w, h, col, alpha, angle, a, b);
+      }
+    }
+  }
+  function emit(kind, x, y, w, h, col, alpha, angle, a, b) {
     if (offset + 12 > batch.length) {
       const expanded = new Float32Array(batch.length * 2);
       expanded.set(batch);
@@ -308,6 +329,17 @@ export function makeRenderer(canvas, fallbackSurface) {
     }
     const hw = w / (2 * z),
       hh = h / (2 * z);
+    frame = chart(world, view);
+    if (!!frame !== repeating) {
+      repeating = !!frame;
+      gl.uniform1i(periodic, Number(repeating));
+      for (const slot of [0, 2, 3]) {
+        gl.activeTexture(gl.TEXTURE0 + slot);
+        const wrap = repeating ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      }
+    }
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(tank, world.width, world.height);
     gl.uniform4f(camera, x, y, z, (z * canvas.width) / w);
@@ -342,7 +374,7 @@ export function makeRenderer(canvas, fallbackSurface) {
       }
       return flush();
     }
-    for (const r of world.reefs.visible(x - hw, y - hh, x + hw, y + hh)) {
+    for (const r of frame ? world.rocks : world.reefs.visible(x - hw, y - hh, x + hw, y + hh)) {
       const pad = r.radius * 1.28;
       quad(6, r.x, r.y, pad, pad, r.fixed ? [0.26, 0.36, 0.43] : [0.3, 0.43, 0.47], 1, 0, r.id, r.grips);
     }
@@ -407,14 +439,16 @@ export function makeRenderer(canvas, fallbackSurface) {
       const b = slot === n ? focus : world.population[slot];
       if (slot < n && b === focus) continue;
       const box = b.getBoundingBox();
-      if (
+      const pad = frame ? 96 : 20;
+      const dx = Math.abs((box.minX + box.maxX) / 2 - x), dy = Math.abs((box.minY + box.maxY) / 2 - y);
+      if (frame ? Math.min(dx, frame.width - dx) > hw + pad + box.width / 2 ||
+                  Math.min(dy, frame.height - dy) > hh + pad + box.height / 2 :
         box.minX > x + hw + 20 ||
         box.maxX < x - hw - 20 ||
         box.minY > y + hh + 20 ||
         box.maxY < y - hh - 20
       )
         continue;
-      if (row === rows) flush(true);
       const { massPoints, springs } = shapeFor(b);
       const tint = rgb.get(tintFor(b, layer, world, trace));
       const background = b !== focus && ((focus && layer === 0) || (heat && group && leadingSource(b) !== group));
@@ -457,26 +491,31 @@ export function makeRenderer(canvas, fallbackSurface) {
           Math.atan2(p.y - q.y, p.x - q.x),
         );
       }
-      let i = row * stride * 4;
-      for (const p of massPoints) {
-        cells[i++] = p.pos.x;
-        cells[i++] = p.pos.y;
-        cells[i++] = p.radius;
-        cells[i++] = anatomy ? cellCode(p, world.rules) : p.nodeType;
+      if (!frame) membrane(0, 0);
+      else images(frame, box.minX - 9, box.minY - 9, box.maxX + 9, box.maxY + 9, membrane);
+      function membrane(dx, dy) {
+        if (row === rows) flush(true);
+        let i = row * stride * 4;
+        for (const p of massPoints) {
+          cells[i++] = p.pos.x + dx;
+          cells[i++] = p.pos.y + dy;
+          cells[i++] = p.radius;
+          cells[i++] = anatomy ? cellCode(p, world.rules) : p.nodeType;
+        }
+        const flash = Math.max(0, 1 - (tick - b.observation.lastMeal) / 14);
+        emit(
+          b === focus ? 9 : background ? 10 : 4,
+          (box.minX + box.maxX) / 2 + dx,
+          (box.minY + box.maxY) / 2 + dy,
+          box.width / 2 + 9,
+          box.height / 2 + 9,
+          tint,
+          flash,
+          0,
+          row++,
+          massPoints.length,
+        );
       }
-      const flash = Math.max(0, 1 - (tick - b.observation.lastMeal) / 14);
-      quad(
-        b === focus ? 9 : background ? 10 : 4,
-        (box.minX + box.maxX) / 2,
-        (box.minY + box.maxY) / 2,
-        box.width / 2 + 9,
-        box.height / 2 + 9,
-        tint,
-        flash,
-        0,
-        row++,
-        massPoints.length,
-      );
     }
     showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {
       if (pinned) {
@@ -616,7 +655,7 @@ function paintMap(world, layer, pixels, boost) {
 function simpleRenderer(canvas) {
   const shapeFor = makeShapeReader();
   const ctx = canvas.getContext('2d');
-  let map, surface, image, lastWorld, lastLayer, lastVersion, lastGroup, lastBoost;
+  let map, surface, image, lastWorld, lastLayer, lastVersion, lastGroup, lastBoost, frame;
   function drawMap(world, layer, group, boost = false) {
     const heat = layer === ABUNDANCE_LAYER ? abundance(world) : null;
     const n = heat?.width ?? world.fluid.size;
@@ -641,7 +680,16 @@ function simpleRenderer(canvas) {
       lastLayer = layer;
       lastVersion = version;
     }
-    ctx.drawImage(map, 0, 0, world.width, world.height);
+    if (!frame) return ctx.drawImage(map, 0, 0, world.width, world.height);
+    // A repeating pattern filters across the map seam instead of drawing
+    // two separately antialiased tile edges with a gap between them.
+    const sx = world.width / n, sy = world.height / h;
+    ctx.save();
+    ctx.scale(sx, sy);
+    ctx.fillStyle = ctx.createPattern(map, 'repeat');
+    ctx.fillRect(frame.left / sx - 1, frame.top / sy - 1,
+      (frame.right - frame.left) / sx + 2, (frame.bottom - frame.top) / sy + 2);
+    ctx.restore();
   }
   function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false, waterOnly = false) {
     const heat = layer === ABUNDANCE_LAYER;
@@ -653,6 +701,20 @@ function simpleRenderer(canvas) {
     ctx.translate(w / 2, h / 2);
     ctx.scale(z, z);
     ctx.translate(-x, -y);
+    frame = chart(world, view);
+    if (frame) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(frame.left, frame.top, frame.right - frame.left, frame.bottom - frame.top);
+      ctx.clip();
+    }
+    function at(pos, r, draw) {
+      images(frame, pos.x - r, pos.y - r, pos.x + r, pos.y + r, draw, pos);
+    }
+    function marker(dx, dy, p) {
+      ctx.moveTo(p.x + dx + 1.7 / z, p.y + dy);
+      ctx.arc(p.x + dx, p.y + dy, 1.7 / z, 0, Math.PI * 2);
+    }
     if (heat) {
       const overview = abundanceOverview(world, view);
       ctx.globalAlpha = overview ? 1 : .35;
@@ -663,12 +725,12 @@ function simpleRenderer(canvas) {
           const points = sparseMembers(world, group);
           ctx.beginPath();
           for (let i = 0; i < points.length; i += 2) {
-            ctx.moveTo(points[i] + 1.7 / z, points[i+1]);
-            ctx.arc(points[i], points[i+1], 1.7 / z, 0, Math.PI * 2);
+            at({ x: points[i], y: points[i + 1] }, 1.7 / z, marker);
           }
           ctx.fillStyle = dietTints[group];
           ctx.fill();
         }
+        if (frame) ctx.restore();
         return;
       }
     } else if (layer === 0 && world.habitat === 'archipelago') drawMap(world, 6);
@@ -680,24 +742,33 @@ function simpleRenderer(canvas) {
       ctx.arc(item.x, item.y, r, 0, 2 * Math.PI);
       ctx.fill();
     }
-    for (const r of world.rocks) disk(r, r.radius, r.fixed ? '#304551' : '#4b656e');
-    if (layer === 5 && waterOnly) return;
+    function rock(dx, dy, r) {
+      disk({ x: r.x + dx, y: r.y + dy }, r.radius, r.fixed ? '#304551' : '#4b656e');
+    }
+    for (const r of world.rocks) at(r, r.radius, rock);
+    if (layer === 5 && waterOnly) {
+      if (frame) ctx.restore();
+      return;
+    }
     if (!heat && layer !== CENSUS_LAYER) {
       const hw = w / (2 * z) + 4, hh = h / (2 * z) + 4;
       let foodStarted = false;
-      visitDrift(world, (m) => {
-        if (m.kind !== 'seed') return disk(m, 0.8, '#ffabe4');
-        disk(m, 2.2, '#98ffc2');
+      function drift(dx, dy, m) {
+        const pos = { x: m.x + dx, y: m.y + dy };
+        if (m.kind !== 'seed') return disk(pos, 0.8, '#ffabe4');
+        disk(pos, 2.2, '#98ffc2');
         if (world.rules >= SEED_SIGHT_RULES && Number.isFinite(m.coat) && z >= 0.7) {
           const [r, g, b] = seedPigment(m.coat, coreTint);
-          disk(m, 1.65, '#142735');
-          disk(m, 1.35, `rgb(${Math.round(r*255)},${Math.round(g*255)},${Math.round(b*255)})`);
+          disk(pos, 1.65, '#142735');
+          disk(pos, 1.35, `rgb(${Math.round(r*255)},${Math.round(g*255)},${Math.round(b*255)})`);
         }
-      }, (p) => {
+      }
+      function plankton(dx, dy, pos) {
         if (!foodStarted) ctx.fillStyle = '#ffe19a';
         foodStarted = true;
-        ctx.fillRect(p.pos.x, p.pos.y, 0.7, 0.7);
-      }, x, y, hw, hh);
+        ctx.fillRect(pos.x + dx, pos.y + dy, 0.7, 0.7);
+      }
+      visitDrift(world, m => at(m, 2.2, drift), p => at(p.pos, .7, plankton), x, y, hw, hh);
     }
     // The observed animal draws last, including across GPU batch boundaries.
     // Keep the population in its original physical and traversal order.
@@ -706,8 +777,16 @@ function simpleRenderer(canvas) {
       const b = slot === n ? focus : world.population[slot];
       if (slot < n && b === focus) continue;
       const box = b.getBoundingBox?.();
+      if (frame && box) {
+        images(frame, box.minX - 96, box.minY - 96, box.maxX + 96, box.maxY + 96, paintBody, b);
+        continue;
+      }
       if (box && (box.minX > x + w / (2 * z) + 20 || box.maxX < x - w / (2 * z) - 20 ||
           box.minY > y + h / (2 * z) + 20 || box.maxY < y - h / (2 * z) - 20)) continue;
+      paintBody(0, 0, b);
+    }
+    function paintBody(dx, dy, b) {
+      if (dx || dy) ctx.translate(dx, dy);
       if (heat && group) ctx.globalAlpha = b !== focus && leadingSource(b) !== group ? .24 : 1;
       else if (focus) ctx.globalAlpha = b !== focus && layer === 0 ? 0.47 : 1;
       const { massPoints, springs } = shapeFor(b);
@@ -762,160 +841,175 @@ function simpleRenderer(canvas) {
           }
         }
       }
+      if (dx || dy) ctx.translate(-dx, -dy);
     }
     ctx.globalAlpha = 1;
-    showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {
-      if (pinned) {
-        ctx.lineWidth = 1.6 / z;
-        ctx.strokeStyle = '#fff7cf';
-        for (const p of [pinned.p1, pinned.p2]) {
-          ctx.beginPath();
-          ctx.arc(p.pos.x, p.pos.y, p.radius * 1.48 + 0.25, 0, Math.PI * 2);
-          ctx.stroke();
+    function paintPins(dx, dy) {
+      if (dx || dy) ctx.translate(dx, dy);
+      showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {
+        if (pinned) {
+          ctx.lineWidth = 1.6 / z;
+          ctx.strokeStyle = '#fff7cf';
+          for (const p of [pinned.p1, pinned.p2]) {
+            ctx.beginPath();
+            ctx.arc(p.pos.x, p.pos.y, p.radius * 1.48 + 0.25, 0, Math.PI * 2);
+            ctx.stroke();
+          }
         }
-      }
-      ctx.lineWidth = 0.55 + activation * 0.8;
-      ctx.strokeStyle = pinned ? '#fff7cf' : 'rgba(255, 139, 110, ' + (0.62 + activation * 0.38) + ')';
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-    });
-    if (layer === 0) showImpacts(focus, z, (pos, r, alpha) => {
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, r, 0, 2 * Math.PI);
-      ctx.strokeStyle = 'rgba(15,13,20,' + alpha + ')';
-      ctx.lineWidth = 4.2 / z;
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,161,87,' + alpha + ')';
-      ctx.lineWidth = 2 / z;
-      ctx.stroke();
-    });
-    if (layer === 0) showGrips(world, focus, z, (p, nx, ny) => {
-      const a = Math.atan2(-ny, -nx);
-      ctx.beginPath();
-      ctx.arc(p.pos.x, p.pos.y, p.radius, a - .62, a + .62);
-      const thickness = Math.max(2 / z, .16 * p.radius);
-      ctx.lineWidth = thickness + 2 / z;
-      ctx.strokeStyle = '#091521';
-      ctx.stroke();
-      ctx.lineWidth = thickness;
-      ctx.strokeStyle = '#ffe79b';
-      ctx.stroke();
-    });
-    const hinge = pinnedBend(world, focus, pin);
-    if (hinge) {
-      const [a, mid, b] = [hinge.a.pos, hinge.pivot.pos, hinge.b.pos];
-      const rest = restMark(hinge);
-      if (rest) {
-        ctx.beginPath();
-        ctx.moveTo(mid.x, mid.y);
-        ctx.lineTo(rest.x, rest.y);
-        ctx.strokeStyle = ctx.fillStyle = '#91caff';
-        ctx.lineWidth = 2 / z;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(rest.x, rest.y, 3 / z, 0, 2 * Math.PI);
-        ctx.fill();
-      }
-      for (const [pixels, color] of [[4.5, '#071726'], [2, '#ffe69b']]) {
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(mid.x, mid.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.strokeStyle = ctx.fillStyle = color;
-        ctx.lineWidth = pixels / z;
-        ctx.stroke();
-        for (const p of [a, mid, b]) {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, (.5 * pixels + 1.7) / z, 0, 2 * Math.PI);
-          ctx.fill();
-        }
-      }
-    }
-    if (pin?.startsWith('growth-')) siteMarks(world, focus, pin, (pos, r, color) => {
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2 / z;
-      ctx.stroke();
-    }, (x1, y1, x2, y2, tint) => {
-      for (const [pixels, color] of [[4.5, '#071726'], [2, tint]]) {
-        ctx.strokeStyle = ctx.fillStyle = color;
-        ctx.lineWidth = pixels / z;
+        ctx.lineWidth = 0.55 + activation * 0.8;
+        ctx.strokeStyle = pinned ? '#fff7cf' : 'rgba(255, 139, 110, ' + (0.62 + activation * 0.38) + ')';
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
-        for (const [x, y] of [[x1, y1], [x2, y2]]) {
+      });
+      if (layer === 0) showImpacts(focus, z, (pos, r, alpha) => {
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, r, 0, 2 * Math.PI);
+        ctx.strokeStyle = 'rgba(15,13,20,' + alpha + ')';
+        ctx.lineWidth = 4.2 / z;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,161,87,' + alpha + ')';
+        ctx.lineWidth = 2 / z;
+        ctx.stroke();
+      });
+      if (layer === 0) showGrips(world, focus, z, (p, nx, ny) => {
+        const a = Math.atan2(-ny, -nx);
+        ctx.beginPath();
+        ctx.arc(p.pos.x, p.pos.y, p.radius, a - .62, a + .62);
+        const thickness = Math.max(2 / z, .16 * p.radius);
+        ctx.lineWidth = thickness + 2 / z;
+        ctx.strokeStyle = '#091521';
+        ctx.stroke();
+        ctx.lineWidth = thickness;
+        ctx.strokeStyle = '#ffe79b';
+        ctx.stroke();
+      });
+      const hinge = pinnedBend(world, focus, pin);
+      if (hinge) {
+        const [a, mid, b] = [hinge.a.pos, hinge.pivot.pos, hinge.b.pos];
+        const rest = restMark(hinge);
+        if (rest) {
           ctx.beginPath();
-          ctx.arc(x, y, (pixels / 2 + 1.7) / z, 0, 2 * Math.PI);
+          ctx.moveTo(mid.x, mid.y);
+          ctx.lineTo(rest.x, rest.y);
+          ctx.strokeStyle = ctx.fillStyle = '#91caff';
+          ctx.lineWidth = 2 / z;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(rest.x, rest.y, 3 / z, 0, 2 * Math.PI);
           ctx.fill();
         }
+        for (const [pixels, color] of [[4.5, '#071726'], [2, '#ffe69b']]) {
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(mid.x, mid.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.strokeStyle = ctx.fillStyle = color;
+          ctx.lineWidth = pixels / z;
+          ctx.stroke();
+          for (const p of [a, mid, b]) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, (.5 * pixels + 1.7) / z, 0, 2 * Math.PI);
+            ctx.fill();
+          }
+        }
       }
-    });
-    if (pin?.startsWith('response-') || pin?.startsWith('growth-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = responseColor[kind];
-      ctx.lineWidth = 2 / z;
-      ctx.stroke();
-    }, (x, y, ux, uy, len, kind) => {
-      const tx = x + ux * len, ty = y + uy * len;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(tx, ty);
-      ctx.lineTo(tx - (ux - uy) * 5 / z, ty - (uy + ux) * 5 / z);
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(tx - (ux + uy) * 5 / z, ty - (uy - ux) * 5 / z);
-      ctx.strokeStyle = '#091521';
-      ctx.lineWidth = 4 / z;
-      ctx.stroke();
-      ctx.strokeStyle = responseColor[kind];
-      ctx.lineWidth = 2 / z;
-      ctx.stroke();
-    });
-    const dietMark = layer === 0 && markedDiet(world, pin);
-    if (dietMark) {
-      ctx.strokeStyle = '#ffd464';
-      ctx.lineWidth = 1.5 / z;
-      visitDrift(world, m => {
-        if (!matchCoat(dietMark, m)) return;
+      if (pin?.startsWith('growth-')) siteMarks(world, focus, pin, (pos, r, color) => {
         ctx.beginPath();
-        ctx.arc(m.x, m.y, Math.max(4.5 / z, 3.4), 0, Math.PI * 2);
+        ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2 / z;
         ctx.stroke();
-      }, null, x, y, w / (2 * z) + 6 / z + 4, h / (2 * z) + 6 / z + 4);
-    }
-    const feeder = pinnedFeeder(world, focus, pin);
-    const organ = feeder?.point ?? hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
-    if (organ) {
-      ctx.strokeStyle = '#fff7cf';
-      ctx.lineWidth = 1.6 / z;
-      ctx.beginPath();
-      ctx.arc(organ.pos.x, organ.pos.y, organ.radius * 1.48 + 0.25 + (feeder ? 5 / z : 0), 0, 2 * Math.PI);
-      ctx.stroke();
-      const arrow = dischargeArrow(organ, z, world.rules);
-      if (arrow) {
-        const { x, y, ux, uy, length } = arrow;
-        const tx = x + ux * length, ty = y + uy * length;
+      }, (x1, y1, x2, y2, tint) => {
+        for (const [pixels, color] of [[4.5, '#071726'], [2, tint]]) {
+          ctx.strokeStyle = ctx.fillStyle = color;
+          ctx.lineWidth = pixels / z;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          for (const [x, y] of [[x1, y1], [x2, y2]]) {
+            ctx.beginPath();
+            ctx.arc(x, y, (pixels / 2 + 1.7) / z, 0, 2 * Math.PI);
+            ctx.fill();
+          }
+        }
+      });
+      if (pin?.startsWith('response-') || pin?.startsWith('growth-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.strokeStyle = responseColor[kind];
+        ctx.lineWidth = 2 / z;
+        ctx.stroke();
+      }, (x, y, ux, uy, len, kind) => {
+        const tx = x + ux * len, ty = y + uy * len;
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(tx, ty);
-        ctx.moveTo(tx - (ux - uy) * 5 / z, ty - (uy + ux) * 5 / z);
-        ctx.lineTo(tx, ty);
+        ctx.lineTo(tx - (ux - uy) * 5 / z, ty - (uy + ux) * 5 / z);
+        ctx.moveTo(tx, ty);
         ctx.lineTo(tx - (ux + uy) * 5 / z, ty - (uy - ux) * 5 / z);
         ctx.strokeStyle = '#091521';
         ctx.lineWidth = 4 / z;
         ctx.stroke();
-        ctx.strokeStyle = hinge ? '#80ffe0' : '#fff7cf';
+        ctx.strokeStyle = responseColor[kind];
         ctx.lineWidth = 2 / z;
         ctx.stroke();
+      });
+      const feeder = pinnedFeeder(world, focus, pin);
+      const organ = feeder?.point ?? hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
+      if (organ) {
+        ctx.strokeStyle = '#fff7cf';
+        ctx.lineWidth = 1.6 / z;
+        ctx.beginPath();
+        ctx.arc(organ.pos.x, organ.pos.y, organ.radius * 1.48 + 0.25 + (feeder ? 5 / z : 0), 0, 2 * Math.PI);
+        ctx.stroke();
+        const arrow = dischargeArrow(organ, z, world.rules);
+        if (arrow) {
+          const { x, y, ux, uy, length } = arrow;
+          const tx = x + ux * length, ty = y + uy * length;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(tx, ty);
+          ctx.moveTo(tx - (ux - uy) * 5 / z, ty - (uy + ux) * 5 / z);
+          ctx.lineTo(tx, ty);
+          ctx.lineTo(tx - (ux + uy) * 5 / z, ty - (uy - ux) * 5 / z);
+          ctx.strokeStyle = '#091521';
+          ctx.lineWidth = 4 / z;
+          ctx.stroke();
+          ctx.strokeStyle = hinge ? '#80ffe0' : '#fff7cf';
+          ctx.lineWidth = 2 / z;
+          ctx.stroke();
+        }
       }
+      if (dx || dy) ctx.translate(-dx, -dy);
     }
-    markRoutes(world, trace, z, (pos, color) => {
-      disk(pos, 2.4 / z, '#051420');
-      disk(pos, 1.65 / z, color);
-    });
+    if (!frame) paintPins(0, 0);
+    else if (focus) {
+      const box = focus.getBoundingBox(), margin = 96 + 96 / z;
+      images(frame, box.minX - margin, box.minY - margin, box.maxX + margin, box.maxY + margin, paintPins);
+    }
+    const dietMark = layer === 0 && markedDiet(world, pin);
+    if (dietMark) {
+      ctx.strokeStyle = '#ffd464';
+      ctx.lineWidth = 1.5 / z;
+      const r = Math.max(4.5 / z, 3.4);
+      function ring(dx, dy, m) {
+        ctx.beginPath();
+        ctx.arc(m.x + dx, m.y + dy, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      visitDrift(world, m => {
+        if (matchCoat(dietMark, m)) at(m, r, ring);
+      }, null, x, y, w / (2 * z) + 6 / z + 4, h / (2 * z) + 6 / z + 4);
+    }
+    markRoutes(world, trace, z, (pos, color) => at(pos, 2.4 / z, (dx, dy) => {
+      const p = { x: pos.x + dx, y: pos.y + dy };
+      disk(p, 2.4 / z, '#051420');
+      disk(p, 1.65 / z, color);
+    }));
+    if (frame) ctx.restore();
   }
   return { backend: 'Canvas 2D', draw };
 }

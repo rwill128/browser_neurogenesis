@@ -1,3 +1,4 @@
+import { PERIODIC_RULES, binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { SEED_DIET_RULES, seedDiet, inheritDiet } from './seedDiet.mjs';
 import { seedMeals } from './seedFeeding.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
@@ -110,6 +111,9 @@ function cross(mother, father, rng, assortment) {
 export function createDispersal({
   state, config, rng, regions, pollenSeed, organismDraws, living, onPollination, onLanding, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
 }) {
+  const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+  const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
+  const runs = [];
   const persistent = config.EVOLUTION_RULES >= SEED_TRAVEL_RULES;
   const edible = config.EVOLUTION_RULES >= SEED_DIET_RULES;
   const dietFounders = edible ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x2a179504) : null;
@@ -179,8 +183,8 @@ export function createDispersal({
     // learned policy and parent references follow the motion data.
     const mote = {};
     mote.kind = kind;
-    mote.x = x;
-    mote.y = y;
+    mote.x = periodic ? wrap(x, width) : x;
+    mote.y = periodic ? wrap(y, height) : y;
     mote.vx = speed * Math.cos(angle);
     mote.vy = speed * Math.sin(angle);
     mote.age = 0;
@@ -194,16 +198,24 @@ export function createDispersal({
     const x0 = m.x, y0 = m.y;
     if (persistent && m.kind === 'seed') {
       entrainSeed(m, fluid, dt);
-      moveSeed(m, config.WORLD_WIDTH, config.WORLD_HEIGHT, dt);
+      moveSeed(m, width, height, dt, periodic);
     } else {
       const i = index(m);
       const drag = 1 - Math.exp(-dt / 0.7);
       m.vx = blend(m.vx, fluid.Vx[i], drag);
       m.vy = blend(m.vy, fluid.Vy[i], drag);
-      m.x = clamp(m.x + m.vx * 100 * dt, 0, config.WORLD_WIDTH - 0.001);
-      m.y = clamp(m.y + m.vy * 100 * dt, 0, config.WORLD_HEIGHT - 0.001);
+      m.x += m.vx * 100 * dt;
+      m.y += m.vy * 100 * dt;
+      if (!periodic) {
+        m.x = clamp(m.x, 0, width - 0.001);
+        m.y = clamp(m.y, 0, height - 0.001);
+      }
     }
     deflect?.(m, x0, y0);
+    if (periodic) {
+      m.x = wrap(m.x, width);
+      m.y = wrap(m.y, height);
+    }
   }
 
   function release(body, dt) {
@@ -263,9 +275,11 @@ export function createDispersal({
       const x1 = Math.min(config.GRID_COLS - 1, Math.floor((p.pos.x + r) / size));
       const y0 = Math.max(0, Math.floor((p.pos.y - r) / size));
       const y1 = Math.min(config.GRID_ROWS - 1, Math.floor((p.pos.y + r) / size));
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const k = y * config.GRID_COLS + x;
+      const edge = periodic && (p.pos.x < r || p.pos.y < r || p.pos.x + r >= width || p.pos.y + r >= height);
+      const end = edge ? binRuns(runs, p.pos.x - r, p.pos.y - r, p.pos.x + r, p.pos.y + r, width, height, size) : 0;
+      for (let y = edge ? 0 : y0; edge ? y < end : y <= y1; y += edge ? 2 : 1) {
+        const last = edge ? runs[y + 1] : y * config.GRID_COLS + x1;
+        for (let k = edge ? runs[y] : y * config.GRID_COLS + x0; k <= last; k++) {
           links[++count] = 0;
           owners[count] = body;
           tissue[count] = p;
@@ -294,8 +308,8 @@ export function createDispersal({
       const body = owners[i], p = tissue[i];
       // A successful contact resets this clock immediately, even within the same tick.
       if (!body.ticksSinceBirth) continue;
-      const dx = p.pos.x - m.x,
-        dy = p.pos.y - m.y;
+      const dx = periodic ? wrapDelta(p.pos.x - m.x, width) : p.pos.x - m.x,
+        dy = periodic ? wrapDelta(p.pos.y - m.y, height) : p.pos.y - m.y;
       const gap = Math.sqrt(dx * dx + dy * dy) - p.radius;
       if (gap >= nearest) continue;
       source ??= donorState(m.donor);
@@ -496,8 +510,10 @@ export function createDispersal({
     const parent = living ? living.get(m.leaving) : state.softBodyPopulation.find(b => b.id === m.leaving);
     if (parent && !parent.isUnstable) {
       for (const p of parent.massPoints) {
-        if (!p.detached && (p.pos.x - m.x) ** 2 + (p.pos.y - m.y) ** 2 <= (p.radius + SEED_RADIUS) ** 2)
-          return;
+        if (p.detached) continue;
+        const dx = periodic ? wrapDelta(p.pos.x - m.x, width) : p.pos.x - m.x;
+        const dy = periodic ? wrapDelta(p.pos.y - m.y, height) : p.pos.y - m.y;
+        if (dx * dx + dy * dy <= (p.radius + SEED_RADIUS) ** 2) return;
       }
     }
     m.leaving = null;

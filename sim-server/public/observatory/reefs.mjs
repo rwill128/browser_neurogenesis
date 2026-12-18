@@ -1,28 +1,47 @@
 import { SEED_RADIUS } from './seedTravel.mjs';
 import { reflectAtWalls } from '../full-sim/js/engine/arenaWalls.mjs';
 import { crossesDuringShift } from '../full-sim/js/engine/meshClearance.mjs';
-import { contactLists, followTurn } from './reefTransfer.mjs';
+import { PERIODIC_RULES, binRuns, nearestImage, wrap } from '../full-sim/js/engine/topology.mjs';
+import { contactLists, followTurn, localMesh } from './reefTransfer.mjs';
 import { createReefLight } from './reefLight.mjs';
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const inverseMass = (r) => (r.fixed ? 0 : 1 / r.mass);
 
+// A query can see a translated copy, but impulses, grips and pair
+// corrections must always act on the one physical rock.
+const source = Symbol('rock');
+const actual = r => r[source] ?? r;
+
+function localRock(r, x, y, width, height) {
+  const u = nearestImage(r.x, x, width), v = nearestImage(r.y, y, height);
+  if (u === r.x && v === r.y) return r;
+  return {
+    ...r, [source]: r, x: u, y: v,
+    prevX: (r.prevX ?? r.x) + (u - r.x),
+    prevY: (r.prevY ?? r.y) + (v - r.y),
+  };
+}
+
 // One bucket per center. A swept query expands by the largest rock radius
 // plus travel since the last step, so a moving obstacle cannot skip a cell.
 // Reuse the buckets and result buffer throughout the contact pass.
-function makeIndex(width, height) {
+function makeIndex(width, height, periodic) {
   const side = 48;
   const cols = Math.ceil(width / side),
     rows = Math.ceil(height / side);
   // Keep empty bucket lookups dense, especially for short optical rays.
   const buckets = new Array(cols * rows).fill(null),
     occupied = [],
+    runs = [],
     result = [];
   const col = (x) => clamp(Math.floor(x / side), 0, cols - 1);
   const row = (y) => clamp(Math.floor(y / side), 0, rows - 1);
   let range = 0;
   function add(r) {
-    const bucket = (buckets[col(r.x) + row(r.y) * cols] ??= []);
+    const x = periodic ? wrap(r.x, width) : r.x;
+    const y = periodic ? wrap(r.y, height) : r.y;
+    const bucket = (buckets[col(x) + row(y) * cols] ??= []);
     if (!bucket.length) occupied.push(bucket);
     bucket.push(r);
     const travel = Math.max(Math.abs(r.x - (r.prevX ?? r.x)), Math.abs(r.y - (r.prevY ?? r.y)));
@@ -35,6 +54,18 @@ function makeIndex(width, height) {
   }
   function query(x0, y0, x1, y1, radius) {
     const margin = range + radius;
+    if (periodic) {
+      const n = binRuns(runs, Math.min(x0, x1) - margin, Math.min(y0, y1) - margin,
+        Math.max(x0, x1) + margin, Math.max(y0, y1) + margin, width, height, side);
+      const x = (x0 + x1) / 2, y = (y0 + y1) / 2;
+      result.length = 0;
+      for (let j = 0; j < n; j += 2)
+        for (let i = runs[j]; i <= runs[j + 1]; i++) {
+          const bucket = buckets[i];
+          if (bucket) for (const r of bucket) result.push(localRock(r, x, y, width, height));
+        }
+      return result;
+    }
     const l = col(Math.min(x0, x1) - margin),
       h = col(Math.max(x0, x1) + margin);
     const t = row(Math.min(y0, y1) - margin),
@@ -54,7 +85,8 @@ function makeIndex(width, height) {
 // eight units on each side. A short point or food trajectory whose radius
 // and travel fit that margin can reject empty water with one array read.
 // Long sweeps and active clasps always use the complete ordered query.
-function makeContactMask(width, height, query) {
+function makeContactMask(width, height, query, periodic) {
+  const runs = [];
   const stride = 16,
     pad = 8;
   const cols = Math.ceil(width / stride),
@@ -65,6 +97,12 @@ function makeContactMask(width, height, query) {
     cells.fill(0);
     for (const r of rocks) {
       const m = r.radius + pad;
+      if (periodic) {
+        const n = binRuns(runs, Math.min(r.prevX ?? r.x, r.x) - m, Math.min(r.prevY ?? r.y, r.y) - m,
+          Math.max(r.prevX ?? r.x, r.x) + m, Math.max(r.prevY ?? r.y, r.y) + m, width, height, stride);
+        for (let j = 0; j < n; j += 2) cells.fill(1, runs[j], runs[j + 1] + 1);
+        continue;
+      }
       const left = Math.max(0, Math.floor((Math.min(r.prevX ?? r.x, r.x) - m) / stride));
       const right = Math.min(cols, Math.floor((Math.max(r.prevX ?? r.x, r.x) + m) / stride) + 1);
       const top = Math.max(0, Math.floor((Math.min(r.prevY ?? r.y, r.y) - m) / stride));
@@ -72,7 +110,7 @@ function makeContactMask(width, height, query) {
       for (let j = top; j < bottom; j++) cells.fill(1, j * cols + left, j * cols + right);
     }
   }
-  return { rebuild, query, cols, width, height, cells, stride, pad };
+  return { rebuild, query, cols, width, height, cells, stride, pad, periodic };
 }
 
 // Reject open water before calling the full query or building its iterator.
@@ -130,6 +168,7 @@ function collision(r, x0, y0, x, y, radius, moving = true) {
 // Perfectly inelastic when clasped. Otherwise retain sliding motion, with
 // a small normal rebound. Return the velocity change of the touching object.
 function exchange(r, mass, vx, vy, nx, ny, grip) {
+  r = actual(r);
   const x = vx - r.vx,
     y = vy - r.vy;
   const normal = Math.min(0, x * nx + y * ny);
@@ -151,7 +190,8 @@ function prepare(p) {
 // A remembered grip can only pin the whole mesh if it still fits
 // outside the rock. Otherwise let the ordinary moving contact decide
 // whether the gripper can reattach at its actual position.
-function compatiblePin(body, p, r, prior, neighbors) {
+function compatiblePin(body, p, r, prior, mask) {
+  const neighbors = mask.contacts?.lists.get(body)?.others;
   const points = body.massPoints;
   const sx = r.x + prior.nx * (r.radius + p.radius) - p.pos.x;
   const sy = r.y + prior.ny * (r.radius + p.radius) - p.pos.y;
@@ -164,7 +204,7 @@ function compatiblePin(body, p, r, prior, neighbors) {
   // A moving rock can pull a limb through an animal already touching it.
   // Use live links here, after any tissue loss and earlier rock responses.
   if (neighbors) for (const other of neighbors) {
-    if (!other.isUnstable && crossesDuringShift(body, other, sx, sy)) return false;
+    if (!other.isUnstable && crossesDuringShift(body, localMesh(other, body, mask), sx, sy)) return false;
   }
   return true;
 }
@@ -199,7 +239,7 @@ function turnAtReef(body, mass, p, { nx, ny, depth }, dvx, dvy, mask, firstRock)
     const u = q.pos.x + (travel * nx + co * x - si * y);
     const v = q.pos.y + (travel * ny + co * y + si * x);
     const r = q.radius;
-    if (u < r || u > mask.width - r || v < r || v > mask.height - r) return false;
+    if (!mask.periodic && (u < r || u > mask.width - r || v < r || v > mask.height - r)) return false;
     if (openWater(mask, u, v, u, v, r)) continue;
     // The caller already chose its first collision and breaks after
     // resolving it. Reusing the local query buffer cannot skip a hit.
@@ -209,7 +249,7 @@ function turnAtReef(body, mass, p, { nx, ny, depth }, dvx, dvy, mask, firstRock)
       // Let the immediately following passive cell finish an existing
       // contact with the same rock, only if its penetration improves on
       // both the original pose and the straight correction.
-      if (pending || rock !== firstRock || q !== points[points.indexOf(p) + 1] ||
+      if (pending || actual(rock) !== firstRock || q !== points[points.indexOf(p) + 1] ||
           q.isFixed || (q.canBeGrabber && q.isGrabbing) || q.reefContact?.gripped) return false;
       const dx = q.pos.x - rock.x, dy = q.pos.y - rock.y;
       if (d2 <= dx * dx + dy * dy || d2 <= (dx + depth * nx) ** 2 + (dy + depth * ny) ** 2) return false;
@@ -243,7 +283,7 @@ function turnAtReef(body, mass, p, { nx, ny, depth }, dvx, dvy, mask, firstRock)
 function freeShift(body, mask, dx, dy) {
   for (const { pos, prevPos, radius: r } of body.massPoints) {
     const x = pos.x + dx, y = pos.y + dy;
-    if (x < r || x > mask.width - r || y < r || y > mask.height - r) return false;
+    if (!mask.periodic && (x < r || x > mask.width - r || y < r || y > mask.height - r)) return false;
     const l = Math.min(pos.x, prevPos.x), t = Math.min(pos.y, prevPos.y);
     const h = Math.max(pos.x, prevPos.x), b = Math.max(pos.y, prevPos.y);
     for (const rock of mask.query(l + Math.min(0, dx), t + Math.min(0, dy),
@@ -266,7 +306,7 @@ function canFinishTurn(points, mask, firstRock, pending) {
   for (const rock of mask.query(x0, y0, u, v, r)) {
     hit = collision(rock, x0, y0, u, v, r);
     if (!hit) continue;
-    if (rock !== firstRock) return false;
+    if (actual(rock) !== firstRock) return false;
     break;
   }
   if (!hit) return false;
@@ -277,7 +317,7 @@ function canFinishTurn(points, mask, firstRock, pending) {
     const a = q.pos.x + (travel * nx + co * x - si * y) + hit.depth * hit.nx;
     const b = q.pos.y + (travel * ny + co * y + si * x) + hit.depth * hit.ny;
     const radius = q.radius;
-    if (a < radius || a > mask.width - radius || b < radius || b > mask.height - radius) return false;
+    if (!mask.periodic && (a < radius || a > mask.width - radius || b < radius || b > mask.height - radius)) return false;
     for (const rock of mask.query(a, b, a, b, radius)) {
       if ((a - rock.x) ** 2 + (b - rock.y) ** 2 < (radius + rock.radius - 1e-7) ** 2) return false;
     }
@@ -298,20 +338,20 @@ function resolveBody(body, mask, dt, rules) {
     if (!prior?.gripped && openWater(mask, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) continue;
     for (const r of mask.query(p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) {
       const hold = prior?.gripped && prior.id === r.id && p.canBeGrabber && p.isGrabbing &&
-        (!(rules >= 69) || compatiblePin(body, p, r, prior, mask.contacts?.lists.get(body)?.others));
+        (!(rules >= 69) || compatiblePin(body, p, r, prior, mask));
       const hit = hold ? prior : collision(r, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius);
       if (!hit) continue;
       // No point has moved until this first impact. Exchange the
       // translational momentum of the whole mesh, only when needed.
       if (!body.reefContacts) {
-        support = r;
+        support = actual(r);
         for (const q of points) {
           vx += q.mass * (q.pos.x - q.prevPos.x);
           vy += q.mass * (q.pos.y - q.prevPos.y);
         }
         vx /= mass * dt;
         vy /= mass * dt;
-      } else if (support !== r) support = null;
+      } else if (support !== actual(r)) support = null;
       const { nx, ny } = hit;
       const gripped = Boolean(p.canBeGrabber && p.isGrabbing);
       const { dx, dy } = exchange(r, mass, vx, vy, nx, ny, gripped);
@@ -321,9 +361,9 @@ function resolveBody(body, mask, dt, rules) {
       const sy = hold ? r.y + ny * (r.radius + p.radius) - p.pos.y : ny * hit.depth;
       // Even the first translation can push the far side through a
       // neighbor. Allow passive turns while the support stays the same.
-      const turned = (rules >= 73 || (rules >= 71 && body.reefContacts)) && support === r &&
+      const turned = (rules >= 73 || (rules >= 71 && body.reefContacts)) && support === actual(r) &&
         !body.reefGrips && !gripped && hit.depth > 0 &&
-        turnAtReef(body, mass, p, hit, dx * dt, dy * dt, mask, body.reefContacts ? null : r);
+        turnAtReef(body, mass, p, hit, dx * dt, dy * dt, mask, body.reefContacts ? null : support);
       if (!turned) {
         // Shift the mesh as a unit. Apply the impulse separately to Verlet
         // history so projection adds neither spring stretch nor launch speed.
@@ -344,7 +384,7 @@ function resolveBody(body, mask, dt, rules) {
       };
       body.reefContacts++;
       if (gripped) {
-        r.grips++;
+        actual(r).grips++;
         body.reefGrips++;
       }
       break;
@@ -354,9 +394,9 @@ function resolveBody(body, mask, dt, rules) {
 
 // After the rigid translation, resolve one residual contact per cell.
 // In a tight gap the mesh can compress. Never turn projection into speed.
-function boundReefContact(p, width, height, query) {
+function boundReefContact(p, width, height, query, periodic) {
   const { x, y } = p.pos;
-  reflectAtWalls(p, width, height);
+  if (!periodic) reflectAtWalls(p, width, height);
   const dx = x - p.pos.x, dy = y - p.pos.y;
   if (dx && dy) return;
   for (const rock of query(p.pos.x, p.pos.y, p.pos.x, p.pos.y, p.radius)) {
@@ -372,7 +412,7 @@ function boundReefContact(p, width, height, query) {
       p.pos.y += sy;
       p.prevPos.x += sx;
       p.prevPos.y += sy;
-      reflectAtWalls(p, width, height);
+      if (!periodic) reflectAtWalls(p, width, height);
       break;
     }
     // A solid wall can block the normal correction. Slide toward the
@@ -411,6 +451,10 @@ function resolveFood(p, mask, dt) {
     p.vel.x += dx / 100;
     p.vel.y += dy / 100;
   }
+  if (mask.periodic) {
+    p.pos.x = wrap(p.pos.x, mask.width);
+    p.pos.y = wrap(p.pos.y, mask.height);
+  }
 }
 
 // A rock can press a carrier against a wall or another rock. Successive
@@ -436,7 +480,7 @@ function clearPinch(m, mask, radius, x0, y0) {
   const x = m.x, y = m.y;
   let best = Infinity, prior = Infinity;
   function consider(px, py) {
-    if (!(px >= 0 && px <= maxX && py >= 0 && py <= maxY)) return;
+    if (mask.periodic ? !Number.isFinite(px + py) : !(px >= 0 && px <= maxX && py >= 0 && py <= maxY)) return;
     const d = (px - x) ** 2 + (py - y) ** 2;
     const travel = (px - x0) ** 2 + (py - y0) ** 2;
     if (d > best || (d === best && travel >= prior)) return;
@@ -461,15 +505,17 @@ function clearPinch(m, mask, radius, x0, y0) {
     const r = contacts[i], reach = r.radius + radius;
     const distance = Math.hypot(x - r.x, y - r.y);
     if (distance) consider(r.x + reach * (x - r.x) / distance, r.y + reach * (y - r.y) / distance);
-    for (const edge of [0, maxX]) {
-      const span = Math.sqrt(reach ** 2 - (edge - r.x) ** 2);
-      consider(edge, r.y + span);
-      consider(edge, r.y - span);
-    }
-    for (const edge of [0, maxY]) {
-      const span = Math.sqrt(reach ** 2 - (edge - r.y) ** 2);
-      consider(r.x + span, edge);
-      consider(r.x - span, edge);
+    if (!mask.periodic) {
+      for (const edge of [0, maxX]) {
+        const span = Math.sqrt(reach ** 2 - (edge - r.x) ** 2);
+        consider(edge, r.y + span);
+        consider(edge, r.y - span);
+      }
+      for (const edge of [0, maxY]) {
+        const span = Math.sqrt(reach ** 2 - (edge - r.y) ** 2);
+        consider(r.x + span, edge);
+        consider(r.x - span, edge);
+      }
     }
     for (let j = 0; j < i; j++) {
       const other = contacts[j], dx = other.x - r.x, dy = other.y - r.y;
@@ -502,8 +548,12 @@ function resolveCarrier(m, mask, x0, y0, moving) {
     const { nx, ny, depth } = hit;
     // Use the suspended-food density and the same sliding contact law.
     const { dx, dy } = exchange(r, 0.005 * radius ** 2, m.vx * 100, m.vy * 100, nx, ny, false);
-    m.x = clamp(m.x + nx * depth, 0, mask.width - 0.001);
-    m.y = clamp(m.y + ny * depth, 0, mask.height - 0.001);
+    m.x += nx * depth;
+    m.y += ny * depth;
+    if (!mask.periodic) {
+      m.x = clamp(m.x, 0, mask.width - 0.001);
+      m.y = clamp(m.y, 0, mask.height - 0.001);
+    }
     // A grounded seed can be shoved along the substrate. Its clock and
     // stored energy survive the nudge and the bed absorbs its velocity.
     if (!m.landed) {
@@ -559,6 +609,7 @@ function separate(a, b) {
   const shift = (reach - d) / (invA + invB);
   a.x += nx * invA * shift;
   a.y += ny * invA * shift;
+  b = actual(b);
   b.x -= nx * invB * shift;
   b.y -= ny * invB * shift;
   const speed = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
@@ -580,8 +631,9 @@ function separate(a, b) {
 export function createReefs({ state, config, rng, snapshot }) {
   const { WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
   const rocks = snapshot ?? [];
-  const index = makeIndex(width, height);
-  const mask = makeContactMask(width, height, index.query);
+  const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+  const index = makeIndex(width, height, periodic);
+  const mask = makeContactMask(width, height, index.query, periodic);
   mask.contacts = contactLists(config.EVOLUTION_RULES, freeShift);
   const scale = Math.min(1, Math.min(width, height) / 440);
   const count = snapshot ? 0 : Math.max(10, Math.round((width * height) / 26400));
@@ -594,8 +646,8 @@ export function createReefs({ state, config, rng, snapshot }) {
     const fixed = id <= Math.round(0.4 * count);
     const radius = (fixed ? 13 + rng() * 9 : 6 + rng() * 5) * scale;
     for (let trial = 0; trial < 50; trial++) {
-      const x = radius * 2 + rng() * (width - 4 * radius);
-      const y = radius * 2 + rng() * (height - 4 * radius);
+      const x = periodic ? rng() * width : radius * 2 + rng() * (width - 4 * radius);
+      const y = periodic ? rng() * height : radius * 2 + rng() * (height - 4 * radius);
       const neighbors = index.query(x, y, x, y, radius + 16 * scale);
       if (neighbors.some((r) => Math.hypot(x - r.x, y - r.y) < r.radius + radius + (r.cell ? 2 : 16) * scale))
         continue;
@@ -611,7 +663,7 @@ export function createReefs({ state, config, rng, snapshot }) {
   function deflect(m, x0, y0) {
     resolveCarrier(m, mask, x0, y0, false);
   }
-  const light = config.EVOLUTION_RULES >= 18 ? createReefLight(rocks, width, height) : null;
+  const light = config.EVOLUTION_RULES >= 18 ? createReefLight(rocks, width, height, periodic) : null;
   // The carrier mask already covers every rock's swept box with a
   // margin. A short eye query in clear water can skip the rock index.
   // Any marked tile still gets the original exact intersection tests.
@@ -648,6 +700,16 @@ export function createReefs({ state, config, rng, snapshot }) {
       for (const other of index.query(r.x, r.y, r.x, r.y, r.radius)) {
         if (other.id > r.id) separate(r, other);
       }
+      if (periodic) {
+        // Keep the incoming sweep short in the rock's new image. In
+        // particular, a lap must not inflate the next query's margin.
+        const x = wrap(r.x, width), y = wrap(r.y, height);
+        r.prevX += x - r.x;
+        r.prevY += y - r.y;
+        r.x = x;
+        r.y = y;
+        continue;
+      }
       const x = clamp(r.x, r.radius, width - r.radius);
       const y = clamp(r.y, r.radius, height - r.radius);
       if (r.x !== x) r.vx *= -0.24;
@@ -663,8 +725,8 @@ export function createReefs({ state, config, rng, snapshot }) {
       resolveBody(b, mask, dt, config.EVOLUTION_RULES);
       // Reef projection happens after integration. A mesh next to a wall
       // can have a point pressed outward even if its contact was elsewhere.
-      if (walls && b.reefContacts) {
-        for (const p of b.massPoints) if (!p.isFixed) boundReefContact(p, width, height, index.query);
+      if ((periodic || walls) && b.reefContacts) {
+        for (const p of b.massPoints) if (!p.isFixed) boundReefContact(p, width, height, index.query, periodic);
       }
       if (!mask.contacts?.follow) observeBody?.(b);
     }
@@ -683,7 +745,13 @@ export function createReefs({ state, config, rng, snapshot }) {
         const x = m.x, y = m.y;
         if (padded && x >= 0 && x < width && y >= 0 && y < height &&
             cells[Math.floor(y / stride) * cols + Math.floor(x / stride)] === 0) continue;
-        if (resolveCarrier(m, mask, x, y, true)) regions?.trackMote(m);
+        if (resolveCarrier(m, mask, x, y, true)) {
+          if (periodic) {
+            m.x = wrap(m.x, width);
+            m.y = wrap(m.y, height);
+          }
+          regions?.trackMote(m);
+        }
       }
     }
   }

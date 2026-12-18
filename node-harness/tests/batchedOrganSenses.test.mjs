@@ -20,9 +20,9 @@ function scalar(body, p, f, light, heading) {
   return [
     (f.densityR[i] || 0) / 255, (f.densityG[i] || 0) / 255, (f.densityB[i] || 0) / 255,
     (f.densityR[target] || 0) * t / 255, (f.densityG[target] || 0) * t / 255,
-    (f.densityB[target] || 0) * t / 255, p.reefContact ? 1 : 0,
+    (f.densityB[target] || 0) * t / 255, p.reefContact || p.feedingContact || p.impactLoad !== undefined ? 1 : 0,
     Math.tanh((x * c + y * s) / scale), Math.tanh((y * c - x * s) / scale),
-    p.reefContact?.pressure ?? 0,
+    Math.max(p.reefContact?.pressure ?? 0, Math.tanh(2 * (p.impactLoad ?? 0))),
     Math.min(1, Math.max(0, (light[i] || 0) * transmission * (config.globalLightMultiplier ?? 1))),
     t * Math.cos(angle), t * Math.sin(angle), t,
     Math.tanh((energy - previous) / Math.max(1, (body.currentMaxEnergy || 0) * 0.01)),

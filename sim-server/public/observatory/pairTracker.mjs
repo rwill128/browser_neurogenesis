@@ -181,7 +181,7 @@ export function pairTracker(inspect) {
       const key = [world.version, x, y, z, w, h].join();
       if (target.key === key) return true;
       target.key = key;
-      const delta = (a.getAveragePosition().y - b.getAveragePosition().y) * z;
+      const delta = camera.screenPos(a.getAveragePosition()).y - camera.screenPos(b.getAveragePosition()).y;
       if (target.above == null || Math.abs(delta) > 15) target.above = delta <= 0;
       target.layout ??= measure();
       const boxes = [];

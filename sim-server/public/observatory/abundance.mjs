@@ -1,3 +1,4 @@
+import { PERIODIC_RULES, wrap } from '../full-sim/js/engine/topology.mjs';
 // Display only. Adjacent 200×200 windows overlap by 160 units. Sliding the
 // whole window inward at a wall keeps all samples on the same area scale.
 export const ABUNDANCE_LAYER = 9;
@@ -21,10 +22,12 @@ function makeMap(world) {
   const width = world.width / sampleStep,
     height = world.height / sampleStep;
   const size = width * height * 4;
+  const pad = world.rules >= PERIODIC_RULES ? 2 : 0;
   return {
     width,
     height,
-    sums: new Uint32Array((width + 1) * (height + 1) * 4),
+    pad,
+    sums: new Uint32Array((width + 1 + 2 * pad) * (height + 1 + 2 * pad) * 4),
     counts: new Uint32Array(size),
     pixels: new Uint8Array(size),
   };
@@ -35,25 +38,43 @@ function makeMap(world) {
 export function abundance(world) {
   let field = cache.get(world);
   const version = world.version ?? world.tick;
-  if (!field || field.width * sampleStep !== world.width || field.height * sampleStep !== world.height) {
+  if (!field || field.width * sampleStep !== world.width || field.height * sampleStep !== world.height ||
+      !!field.pad !== (world.rules >= PERIODIC_RULES)) {
     field = makeMap(world);
     cache.set(world, field);
   } else if (field.version === version) return field;
   field.marks = null;
   const { width, height, sums, counts, pixels } = field;
-  const stride = (width + 1) * 4;
+  const { pad } = field;
+  const stride = (width + 1 + 2 * pad) * 4;
   sums.fill(0);
   for (const body of world.population) {
-    const { x, y } = body.getAveragePosition();
+    let { x, y } = body.getAveragePosition();
+    if (pad) {
+      x = wrap(x, world.width);
+      y = wrap(y, world.height);
+    }
     if (!(x >= 0 && x <= world.width && y >= 0 && y <= world.height)) continue;
     const i = Math.min(width - 1, Math.floor(x / sampleStep)),
       j = Math.min(height - 1, Math.floor(y / sampleStep));
-    const k = (j + 1) * stride + 4 * (i + 1),
+    const k = (j + pad + 1) * stride + 4 * (i + pad + 1),
       source = leadingSource(body);
     sums[k]++;
     if (source) sums[k + source]++;
   }
-  for (let y = 1; y <= height; y++) {
+  // A two-bin halo supplies wrapped 5×5 windows. Copy only the
+  // perimeter before integrating, never a second population or map.
+  if (pad) {
+    const edge = 4 * pad;
+    for (let y = 0; y < height; y++) {
+      const row = (y + pad + 1) * stride + 4;
+      sums.copyWithin(row, row + width * 4, row + width * 4 + edge);
+      sums.copyWithin(row + width * 4 + edge, row + edge, row + edge * 2);
+    }
+    sums.copyWithin(stride, (1 + height) * stride, (1 + height + pad) * stride);
+    sums.copyWithin((1 + height + pad) * stride, (1 + pad) * stride, (1 + 2 * pad) * stride);
+  }
+  for (let y = 1; y <= height + 2 * pad; y++) {
     const stop = (y + 1) * stride;
     for (let k = y * stride + 4; k < stop; k++) {
       sums[k] += sums[k - 4] + sums[k - stride] - sums[k - stride - 4];
@@ -61,9 +82,9 @@ export function abundance(world) {
   }
   let k = 0;
   for (let y = 0; y < height; y++) {
-    const a = Math.max(0, Math.min(height - 5, y - 2)) * stride;
+    const a = (pad ? y : Math.max(0, Math.min(height - 5, y - 2))) * stride;
     for (let x = 0; x < width; x++) {
-      const start = a + Math.max(0, Math.min(width - 5, x - 2)) * 4;
+      const start = a + (pad ? x : Math.max(0, Math.min(width - 5, x - 2))) * 4;
       for (let j = start; j < start + 4; j++, k++) {
         const total = sums[j + 5 * stride + 20] - sums[j + 20] - sums[j + 5 * stride] + sums[j];
         counts[k] = total;
@@ -85,7 +106,11 @@ export function sparseMembers(world, group) {
     for (const body of world.population) {
       const source = leadingSource(body);
       if (!source) continue;
-      const { x, y } = body.getAveragePosition();
+      let { x, y } = body.getAveragePosition();
+      if (field.pad) {
+        x = wrap(x, world.width);
+        y = wrap(y, world.height);
+      }
       if (!(x >= 0 && x <= world.width && y >= 0 && y <= world.height)) continue;
       const i = Math.min(field.width - 1, Math.floor(x / sampleStep));
       const j = Math.min(field.height - 1, Math.floor(y / sampleStep));
@@ -97,10 +122,15 @@ export function sparseMembers(world, group) {
 }
 
 export function sampleAbundance(world, x, y) {
+  const periodic = world.rules >= PERIODIC_RULES;
+  if (periodic) {
+    x = wrap(x, world.width);
+    y = wrap(y, world.height);
+  }
   if (!(x >= 0 && x <= world.width && y >= 0 && y <= world.height)) return;
   const { width, height, counts } = abundance(world);
-  const i = Math.max(2, Math.min(width - 3, Math.floor(x / sampleStep)));
-  const j = Math.max(2, Math.min(height - 3, Math.floor(y / sampleStep)));
+  const i = periodic ? Math.floor(x / sampleStep) : Math.max(2, Math.min(width - 3, Math.floor(x / sampleStep)));
+  const j = periodic ? Math.floor(y / sampleStep) : Math.max(2, Math.min(height - 3, Math.floor(y / sampleStep)));
   const k = (j * width + i) * 4;
   return { x: (i - 2) * sampleStep, y: (j - 2) * sampleStep, totals: counts.slice(k, k + 4) };
 }

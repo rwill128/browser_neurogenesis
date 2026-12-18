@@ -52,12 +52,20 @@ test('bearings survive the full signed range, due east, old hosts and a recycled
 
 // Only record geometry and paint passed to the Canvas fallback.
 function painted(world, body, layer = 0, z = 8, focus = body) {
-  const marks = [];
-  let arc;
+  const marks = [], stack = [];
+  let arc, transform, rect;
   const ctx = {
-    setTransform() {},
-    translate() {},
-    scale() {},
+    setTransform(sx, _, __, sy, x, y) { transform = { sx, sy, x, y }; },
+    translate(x, y) { transform.x += x * transform.sx; transform.y += y * transform.sy; },
+    scale(x, y) { transform.sx *= x; transform.sy *= y; },
+    save() { stack.push({ ...transform }); },
+    restore() { transform = stack.pop(); },
+    rect(x, y, w, h) {
+      const { sx, sy } = transform;
+      const left = transform.x + x * sx, top = transform.y + y * sy;
+      rect = { left, top, right: left + w * sx, bottom: top + h * sy };
+    },
+    clip() { transform.clip = rect; },
     fillRect() {},
     moveTo() {},
     lineTo() {},
@@ -66,7 +74,11 @@ function painted(world, body, layer = 0, z = 8, focus = body) {
       arc = null;
     },
     arc(...args) {
-      arc = args;
+      const { sx, sy, clip } = transform;
+      const x = transform.x + args[0] * sx, y = transform.y + args[1] * sy, radius = args[2] * sx;
+      arc = clip && (x + radius < clip.left || x - radius > clip.right ||
+        y + radius < clip.top || y - radius > clip.bottom) ? null : args;
+      if (arc) arc.screen = [x, y];
     },
     stroke() {
       if (arc) marks.push({ arc, color: this.strokeStyle });
@@ -77,6 +89,7 @@ function painted(world, body, layer = 0, z = 8, focus = body) {
   };
   const renderer = makeRenderer({ width: 600, height: 440, getContext: (k) => (k === '2d' ? ctx : null) });
   renderer.draw(world, { ...body.getAveragePosition(), w: 600, h: 440, z }, layer, focus);
+  assert.equal(stack.length, 0);
   return marks;
 }
 
@@ -212,4 +225,18 @@ test('Canvas keeps the magnified rim within 1.25 pixels of the physical tissue',
     const expected = zoom === 8 && !layer ? cell.radius + 1.25 / zoom : 1.35 * cell.radius;
     assert.ok(Math.abs(shell.arc[2] - expected) < 1e-8);
   }
+});
+
+test('Canvas translates a whole organism into a corner view and clips its other images', () => {
+  const body = {
+    id: 7, massPoints: [{ pos: { x: 598, y: 438 }, radius: 2 }], springs: [],
+    getBoundingBox: () => ({ minX: 596, minY: 436, maxX: 600, maxY: 440 }),
+    getAveragePosition: () => ({ x: 598, y: 438 }),
+  };
+  const world = { width: 600, height: 440, rules: 86, population: [body], rocks: [],
+    dispersal: { motes: [] }, state: { particles: [] } };
+  const center = { getAveragePosition: () => ({ x: 3, y: 3 }) };
+  const marks = painted(world, center, 4, 8, null);
+  assert.deepEqual(marks.map(m => m.arc.screen), [[260, 180]]);
+  assert.deepEqual(painted({ ...world, rules: 85 }, center, 4, 8, null), []);
 });

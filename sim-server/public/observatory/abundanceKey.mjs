@@ -1,3 +1,5 @@
+import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
+import { lineImages } from './viewImages.mjs';
 import { abundanceOverview, groups, levels, sampleAbundance, shades } from './abundance.mjs';
 
 // The raster is interpolated between samples. The frame and its four
@@ -8,6 +10,7 @@ export function abundanceKey(key, frame, changed) {
     target,
     counters,
     hint;
+  let outlines;
   function close() {
     frame.hidden = true;
     point = target = counters = hint = null;
@@ -48,10 +51,29 @@ export function abundanceKey(key, frame, changed) {
         }) ||
       view;
     const sample = sampleAbundance(world, pt.x, pt.y) ?? sampleAbundance(world, view.x, view.y);
-    const { x, y } = camera.screenPos(sample);
     frame.hidden = false;
-    frame.style.transform = `translate(${x}px,${y}px)`;
-    frame.style.width = frame.style.height = 200 * view.z + 'px';
+    if (world.rules >= PERIODIC_RULES) {
+      if (!outlines) {
+        frame.style.cssText = 'border:none;box-shadow:none;width:100%;height:100%';
+        frame.innerHTML = '<svg width="100%" height="100%"><path stroke="#f3feff" fill="none"/></svg>';
+        outlines = frame.querySelector('path');
+      }
+      const corners = [[0,0], [200,0], [200,200], [0,200]].map(([dx,dy]) =>
+        camera.screenPos({ x: sample.x + dx, y: sample.y + dy }));
+      let path = '';
+      for (let i = 0; i < 4; i++) lineImages(world, view, corners[i], corners[(i + 1) % 4],
+        (a,b) => { path += 'M' + a.x + ',' + a.y + 'L' + b.x + ',' + b.y; });
+      outlines.setAttribute('d', path);
+    } else {
+      if (outlines) {
+        frame.replaceChildren();
+        frame.style.cssText = '';
+        outlines = null;
+      }
+      const { x, y } = camera.screenPos(sample);
+      frame.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+      frame.style.width = frame.style.height = 200 * view.z + 'px';
+    }
     counters.forEach((el, i) => {
       const value = String(sample.totals[i]);
       if (el.textContent !== value) el.textContent = value;

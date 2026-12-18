@@ -1,3 +1,5 @@
+import { nearJoin, seamSight } from './periodicSenses.mjs';
+import { PERIODIC_RULES, wrapDelta, binRuns } from '../engine/topology.mjs';
 import { ELASTIC_RULES, elasticSteps, advanceElastic } from '../engine/elasticSteps.mjs';
 import { activeStroke, STROKE_RULES } from '../engine/growthStroke.mjs';
 import { proposeStrokes } from '../engine/strokeField.mjs';
@@ -33,6 +35,9 @@ import { localUnits } from './tissuePolicy.mjs';
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
 import { SEED_SIGHT_RULES } from './seedPigment.mjs';
 import { incidentLight, sightCandidate } from './organSenses.mjs';
+
+// Shared only during synchronous local interactions. No object references.
+const contactRuns = [];
 import { shedDisconnected } from './connectivity.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
 import { Propulsion, varyCoupling } from './propulsion.mjs';
@@ -2492,8 +2497,12 @@ export class SoftBody {
             if (!Array.isArray(candidate.blueprintSprings) || candidate.blueprintSprings.length < 1) return false;
             if (donorSearchRadius <= 0 || !parentCenter || typeof candidate.getAveragePosition !== 'function') return true;
             const c = candidate.getAveragePosition();
-            const dx = c.x - parentCenter.x;
-            const dy = c.y - parentCenter.y;
+            let dx = c.x - parentCenter.x;
+            let dy = c.y - parentCenter.y;
+            if (config.EVOLUTION_RULES >= PERIODIC_RULES) {
+                dx = wrapDelta(dx, config.WORLD_WIDTH);
+                dy = wrapDelta(dy, config.WORLD_HEIGHT);
+            }
             return (dx * dx + dy * dy) <= donorSearchRadius * donorSearchRadius;
         });
 
@@ -3262,12 +3271,13 @@ export class SoftBody {
                     y = anchor.pos.y + Math.sin(angle) * distance;
                 }
 
+                // A new limb shares its anchor's image until the whole body moves.
                 if (config.IS_WORLD_WRAPPING) {
-                    x = ((x % config.WORLD_WIDTH) + config.WORLD_WIDTH) % config.WORLD_WIDTH;
-                    y = ((y % config.WORLD_HEIGHT) + config.WORLD_HEIGHT) % config.WORLD_HEIGHT;
-                } else {
-                    if (x < 0 || x > config.WORLD_WIDTH || y < 0 || y > config.WORLD_HEIGHT) continue;
-                }
+                    if (!(config.EVOLUTION_RULES >= PERIODIC_RULES)) {
+                        x = ((x % config.WORLD_WIDTH) + config.WORLD_WIDTH) % config.WORLD_WIDTH;
+                        y = ((y % config.WORLD_HEIGHT) + config.WORLD_HEIGHT) % config.WORLD_HEIGHT;
+                    }
+                } else if (x < 0 || x > config.WORLD_WIDTH || y < 0 || y > config.WORLD_HEIGHT) continue;
 
                 const nodeType = this._sampleWeightedEntry(growthProfile.newNodeTypeWeights, null, development?.roll(5))?.nodeType;
                 if (nodeType === undefined || nodeType === null) continue;
@@ -4127,6 +4137,11 @@ export class SoftBody {
             if (!food && point.eyeTargetType !== EyeTargetType.FOREIGN_BODY_POINT) continue;
 
             const x = point.pos.x, y = point.pos.y;
+            if (optical && config.EVOLUTION_RULES >= PERIODIC_RULES &&
+                nearJoin(grid, x, y, radius + (food ? 0 : grid.contactExtent || 0), config)) {
+                seamSight(this, point, food, config, fluidFieldRef, lightField);
+                continue;
+            }
             const left = Math.max(0, Math.floor((x - radius) / size));
             const right = Math.min(cols - 1, Math.floor((x + radius) / size));
             const top = Math.max(0, Math.floor((y - radius) / size));
@@ -4991,6 +5006,9 @@ export class SoftBody {
                 return;
             }
 
+            // Keep all endpoints in the same image until the last contact
+            // and reef correction. The basin then recenters the whole body.
+            if (config.EVOLUTION_RULES >= PERIODIC_RULES && config.IS_WORLD_WRAPPING) continue;
             if (config.EVOLUTION_RULES >= 20 && !config.IS_WORLD_WRAPPING && !config.KILL_ON_OUT_OF_BOUNDS) {
                 reflectAtWalls(point, config.WORLD_WIDTH, config.WORLD_HEIGHT, restitution);
                 continue;
@@ -5223,6 +5241,8 @@ export class SoftBody {
         // Under rules 68 all body impacts are solved together at the end
         // of integration. Keep the ordered prey search for passive fangs.
         const coupled = config.EVOLUTION_RULES >= 68;
+        const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+        const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
         const candidates = coupled ? null : contactCandidates(this, grid, bounds, split, size, cols, rows);
         for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
             const p1 = this.massPoints[i_p1];
@@ -5244,14 +5264,18 @@ export class SoftBody {
                 const reach = Math.ceil(interactionRadius / size);
                 const left = Math.max(0, p1Gx - reach), right = Math.min(cols - 1, p1Gx + reach);
                 const top = Math.max(0, p1Gy - reach), bottom = Math.min(rows - 1, p1Gy + reach);
-                for (let gy = top; gy <= bottom; gy++) {
+                const scan = interactionRadius + (grid.contactExtent || 0);
+                const count = periodic && nearJoin(grid,x,y,scan,config)
+                    ? binRuns(contactRuns,x-scan,y-scan,x+scan,y+scan,width,height,size) : 0;
+                for (let gy = count ? 0 : top; count ? gy < count : gy <= bottom; gy += count ? 2 : 1) {
                     const row = gy * cols;
-                    for (let cell = row + left; cell <= row + right; cell++) {
+                    const stop = count ? contactRuns[gy+1] : row + right;
+                    for (let cell = count ? contactRuns[gy] : row + left; cell <= stop; cell++) {
                         const end = split ? split[cell] : grid[cell]?.length;
                         if (!end) continue;
                         // Only strictly nearer points can replace the first
                         // match. The old bucket follows already moved points.
-                        if (bounds) {
+                        if (bounds && !count) {
                             const k = cell * 5;
                             const dx = Math.max(0, bounds[k] - x, x - bounds[k + 1]);
                             const dy = Math.max(0, bounds[k + 2] - y, y - bounds[k + 3]);
@@ -5264,7 +5288,8 @@ export class SoftBody {
                             if (item.bodyRef === this) continue;
                             const candidate = item.pointRef;
                             const pos = bounds ? item : candidate.pos;
-                            const dx = x - pos.x, dy = y - pos.y;
+                            const dx = count ? wrapDelta(x - pos.x,width) : x - pos.x;
+                            const dy = count ? wrapDelta(y - pos.y,height) : y - pos.y;
                             const distSq = dx * dx + dy * dy;
                             if (distSq < min_dist_sq && !item.bodyRef.isUnstable && !candidate.detached) {
                                 min_dist_sq = distSq;
@@ -5279,7 +5304,12 @@ export class SoftBody {
                     const forceMagnitude = p1Exertion * maxForce * (1.0 - (Math.sqrt(min_dist_sq) / interactionRadius));
                     const finalForceMagnitude = isAttractor ? -forceMagnitude : forceMagnitude;
 
-                    const forceDir = this._tempVec2.copyFrom(p1.pos).subInPlace(nearestForeignPoint.pos).normalizeInPlace();
+                    const forceDir = this._tempVec2.copyFrom(p1.pos).subInPlace(nearestForeignPoint.pos);
+                    if (count) {
+                        forceDir.x = wrapDelta(forceDir.x, width);
+                        forceDir.y = wrapDelta(forceDir.y, height);
+                    }
+                    forceDir.normalizeInPlace();
                     const forceOnP1 = forceDir.mulInPlace(finalForceMagnitude);
 
                     if (!p1.isFixed) {
@@ -5318,18 +5348,22 @@ export class SoftBody {
             let cursor = 0;
             const left = Math.max(0, p1Gx - span), right = Math.min(cols - 1, p1Gx + span);
             const top = Math.max(0, p1Gy - span), bottom = Math.min(rows - 1, p1Gy + span);
-            for (let gy = top; gy <= bottom; gy++) {
+            const scan = Math.min(span * size, Math.max(width,height));
+            const count = periodic && nearJoin(grid,x,y,scan,config)
+                ? binRuns(contactRuns,x-scan,y-scan,x+scan,y+scan,width,height,size) : 0;
+            for (let gy = count ? 0 : top; count ? gy < count : gy <= bottom; gy += count ? 2 : 1) {
                 const row = gy * cols;
-                const first = list ? list.cells[cursor] : row + left;
+                const first = count ? contactRuns[gy] : list ? list.cells[cursor] : row + left;
+                const stop = count ? contactRuns[gy+1] : row + right;
                 if (first >= grid.length) break;
-                for (let cell = first; cell <= row + right; cell = list ? list.cells[++cursor] : cell + 1) {
-                    if (cell < row + left) continue;
+                for (let cell = first; cell <= stop; cell = list ? list.cells[++cursor] : cell + 1) {
+                    if (!count && cell < row + left) continue;
                     const begin = list ? list.slots[cursor] : 0;
                     const end = list ? begin + 1 : split ? split[cell] : grid[cell]?.length;
                     if (!end) continue;
                     // These bounds include every live endpoint in the original
                     // bucket, even if an earlier body crossed a cell boundary.
-                    if (!list && bounds) {
+                    if (!count && !list && bounds) {
                         const k = cell * 5;
                         const radius = Math.max(predationRadius, (p1.radius + bounds[k + 4]) * config.BODY_REPULSION_RADIUS_FACTOR);
                         if (bounds[k] - x > radius || x - bounds[k + 1] > radius ||
@@ -5344,7 +5378,8 @@ export class SoftBody {
                         if (item.bodyRef === this) continue;
                         const p2 = item.pointRef;
                         const pos = bounds ? item : p2.pos;
-                        const dx = x - pos.x, dy = y - pos.y;
+                        const dx = count ? wrapDelta(x - pos.x,width) : x - pos.x;
+                        const dy = count ? wrapDelta(y - pos.y,height) : y - pos.y;
                         const distSq = dx * dx + dy * dy;
                         const reach = (p1.radius + (bounds ? item.radius : p2.radius)) * config.BODY_REPULSION_RADIUS_FACTOR;
                         const touching = distSq < reach * reach;
@@ -5485,9 +5520,14 @@ export class SoftBody {
                 const eaterGyMin = Math.max(0, Math.floor((point.pos.y - eatingRadius) / config.GRID_CELL_SIZE));
                 const eaterGyMax = Math.min(config.GRID_ROWS - 1, Math.floor((point.pos.y + eatingRadius) / config.GRID_CELL_SIZE));
 
-                for (let gy = eaterGyMin; gy <= eaterGyMax; gy++) {
-                    for (let gx = eaterGxMin; gx <= eaterGxMax; gx++) {
-                        const cellIndex = gx + gy * config.GRID_COLS;
+                const x = point.pos.x, y = point.pos.y;
+                const count = periodic && (x < eatingRadius || x + eatingRadius >= width ||
+                    y < eatingRadius || y + eatingRadius >= height)
+                    ? binRuns(contactRuns,x-eatingRadius,y-eatingRadius,x+eatingRadius,y+eatingRadius,width,height,size) : 0;
+                for (let gy = count ? 0 : eaterGyMin; count ? gy < count : gy <= eaterGyMax; gy += count ? 2 : 1) {
+                    const first = count ? contactRuns[gy] : eaterGxMin + gy * cols;
+                    const last = count ? contactRuns[gy+1] : eaterGxMax + gy * cols;
+                    for (let cellIndex = first; cellIndex <= last; cellIndex++) {
                         const cellBucket = grid[cellIndex];
                         if (cellBucket?.length) {
                             const start = split ? split[cellIndex] : 0;
@@ -5498,6 +5538,10 @@ export class SoftBody {
                                     if (particle.life > 0 && !particle.isEaten) {
                                         // Squared distance avoids a square root in the particle loop.
                                         this._tempVec1.copyFrom(point.pos).subInPlace(particle.pos);
+                                        if (count) {
+                                            this._tempVec1.x = wrapDelta(this._tempVec1.x, width);
+                                            this._tempVec1.y = wrapDelta(this._tempVec1.y, height);
+                                        }
                                         const distSq = this._tempVec1.magSq();
                                         const reach = passive ? point.radius + (particle.radius ?? 0) : eatingRadius;
                                         if (passive ? distSq <= reach * reach : distSq < eatingRadiusSq) {
@@ -5674,8 +5718,12 @@ export class SoftBody {
             if (!other || other === this || other.isUnstable) continue;
             const otherCenter = other.getAveragePosition ? other.getAveragePosition() : null;
             if (!otherCenter) continue;
-            const dx = otherCenter.x - center.x;
-            const dy = otherCenter.y - center.y;
+            let dx = otherCenter.x - center.x;
+            let dy = otherCenter.y - center.y;
+            if (config.EVOLUTION_RULES >= PERIODIC_RULES) {
+                dx = wrapDelta(dx, config.WORLD_WIDTH);
+                dy = wrapDelta(dy, config.WORLD_HEIGHT);
+            }
             if (dx * dx + dy * dy <= rSq) count++;
         }
         return count;

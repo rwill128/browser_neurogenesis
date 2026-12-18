@@ -68,3 +68,11 @@ In the last condition, 92 controls and 93 carriers built two separately rooted c
 For each repeating parent, the experiment followed the largest change from innate to live input weight on hidden row zero for each new organ. Across unmutated offspring, 297 of 340 probes reappeared with exactly a quarter of that change. Sixty offspring matched all four. Missing material addresses cannot receive the corresponding connection. This tests transfer of particular weights. It does not establish useful coordination, natural prevalence or improved survival.
 
 Run `node --test node-harness/tests/developmentModules.test.mjs` to exercise paid advances, placement vetoes, two-root construction, delayed neural transfer, a mixed seed and a full save/reload with live pollen. The paired seed sweeps above use broader conditions than this regression suite.
+
+### Following a build in a living world
+
+Choose **Built from a cyclic plan** in the organism finder. This requires payment for growth at a site that carries the instruction. **Revisited a growth phase** requires more paid builds at one site than the cycle length. Neither alone shows that the same tissues grew twice. In Development, use **Track** and choose a build to mark only its surviving cells. The colored phase letters repeat even if cells were shed. A mirror remains part of the same build. Builds without a traceable living cell can be missing from this list. The whole-site build count includes them.
+
+On native WebGPU at 8×, seed 1321, rules 37, 231 of 4,255 living organisms carried a cyclic instruction at tick 600. Thirty had paid for a build there and none had revisited a phase. At tick 1,200 those counts were 617 carriers, 141 with a build and 11 with a return among 5,588 living organisms. For #4593, three paid builds from a one-phase site still had both primary cells. The first and third were a repulsor followed by a chloroplast. The second was two chloroplasts. This is a repeat in slot order. It does not by itself imply two independent articulated branches, inherited coordination or a selective advantage.
+
+![Second of three builds isolated on organism 4593](images/growth-cycle-4593.jpg)

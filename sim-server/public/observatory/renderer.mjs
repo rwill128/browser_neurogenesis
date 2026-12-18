@@ -1,4 +1,4 @@
-import { siteMarks } from './growthSites.mjs';
+import { siteMarks, phaseColors } from './growthSites.mjs';
 import { responseMarks } from './responseView.mjs';
 import { CENSUS_LAYER, censusColors, censusGroup } from './censusMap.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -12,7 +12,7 @@ import { palette, formColor } from './pigment.mjs';
 const responseColor = { sensor: '#ffc26b', muted: '#c7aff4', actual: '#75f1c3' };
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const rgb = new Map(
-  [...palette, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(responseColor)].map((hex) => [
+  [...palette, ...phaseColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(responseColor)].map((hex) => [
     hex,
     [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
   ]),
@@ -387,8 +387,8 @@ export function makeRenderer(canvas) {
           [1, .9, .6], 1, Math.atan2(y, x), 1 / z);
       }
     }
-    if (pin?.startsWith('growth-')) siteMarks(world, focus, pin, (pos, r) => {
-      quad(5, pos.x, pos.y, r + 1, r + 1, [1, .83, .47], 1, 0, r);
+    if (pin?.startsWith('growth-')) siteMarks(world, focus, pin, (pos, r, color) => {
+      quad(5, pos.x, pos.y, r + 1, r + 1, rgb.get(color), 1, 0, r);
     });
     if (pin?.startsWith('response-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
       quad(5, p.x, p.y, r + 1, r + 1, rgb.get(responseColor[kind]), 1, 0, r);
@@ -613,10 +613,10 @@ function simpleRenderer(canvas) {
         }
       }
     }
-    if (pin?.startsWith('growth-')) siteMarks(world, focus, pin, (pos, r) => {
+    if (pin?.startsWith('growth-')) siteMarks(world, focus, pin, (pos, r, color) => {
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = '#ffd378';
+      ctx.strokeStyle = color;
       ctx.lineWidth = 2 / z;
       ctx.stroke();
     });

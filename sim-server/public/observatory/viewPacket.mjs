@@ -1,3 +1,4 @@
+import { cycleActivity } from './growthSites.mjs';
 import { changedCommand } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow, setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -113,12 +114,14 @@ function writeFields(world, { field, chemistry, labels }) {
 function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census) {
   let slot = 0;
   // The color/activity byte is full. Optional bit planes at the tail
-  // carry birth changes, hinges, sensory responses and growth visits. Inspection sends
+  // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
   const hinges = n + Math.ceil(n / 8);
   const responses = hinges + Math.ceil(n / 8);
   const visits = responses + Math.ceil(n / 8);
+  const cycles = visits + Math.ceil(n / 8);
+  const revisits = cycles + Math.ceil(n / 8);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -142,6 +145,11 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
     if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > responses && changedCommand(b)) activities[responses + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > visits && b.growthProgramState?.growRemaining > 0) activities[visits + (slot >>> 3)] |= 1 << (slot & 7);
+    if (activities.length > cycles) {
+      const used = cycleActivity(b);
+      if (used) activities[cycles + (slot >>> 3)] |= 1 << (slot & 7);
+      if (used === 2) activities[revisits + (slot >>> 3)] |= 1 << (slot & 7);
+    }
     activities[slot++] = activityFlags(b) | ((formColorIndex(b) + 1) << 4);
     bodies[j++] = b.id;
     bodies[j++] = b.lineageRootId;
@@ -277,7 +285,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
   const { population, fluid, state } = world;
   const counts = {
     bodies: population.length,
-    activities: population.length + (world.rules >= 34 ? 4 : world.rules >= 33 ? 3 : world.rules >= 31 ? 2 : world.rules >= 28 ? 1 : 0) * Math.ceil(population.length / 8),
+    activities: population.length + (world.rules >= 37 ? 6 : world.rules >= 34 ? 4 : world.rules >= 33 ? 3 : world.rules >= 31 ? 2 : world.rules >= 28 ? 1 : 0) * Math.ceil(population.length / 8),
     points: 0,
     springs: 0,
     rocks: world.rocks.length,
@@ -397,6 +405,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const hinges = packet.counts.bodies + Math.ceil(packet.counts.bodies / 8);
     const responses = hinges + Math.ceil(packet.counts.bodies / 8);
     const visits = responses + Math.ceil(packet.counts.bodies / 8);
+    const cycles = visits + Math.ceil(packet.counts.bodies / 8);
+    const revisits = cycles + Math.ceil(packet.counts.bodies / 8);
+    const bit = 1 << (i & 7);
+    b.cycleActivity = activities[revisits + (i >>> 3)] & bit ? 2 : activities[cycles + (i >>> 3)] & bit ? 1 : 0;
     b.midVisit = !!(activities[visits + (i >>> 3)] & (1 << (i & 7)));
     b.changedCommand = !!(activities[responses + (i >>> 3)] & (1 << (i & 7)));
     b.hinged = !!(activities[hinges + (i >>> 3)] & (1 << (i & 7)));

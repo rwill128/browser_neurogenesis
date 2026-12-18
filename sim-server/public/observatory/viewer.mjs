@@ -1,4 +1,4 @@
-import { sitePlot } from './growthSites.mjs';
+import { sitePlot, selectSite } from './growthSites.mjs';
 import { responsePlot } from './responseView.mjs';
 import { pairTracker } from './pairTracker.mjs';
 import { rangePanel } from './rangePanel.mjs';
@@ -170,7 +170,7 @@ export function mountViewer(source) {
         !world.development?.memory?.some(c => c.key === pinnedPart) &&
         world.development?.bend?.key !== pinnedPart &&
         !world.development?.responses?.rows.some(m => m.key === pinnedPart) &&
-        !world.development?.sites?.some(c => c.key === pinnedPart) &&
+        !selectSite(world.development?.sites, pinnedPart) &&
         !world.development?.motors?.some(c => c.key === pinnedPart)) pinnedPart = null;
     const close = (span >= 54 || pinnedPart) && camera.view.z >= 1 &&
       x >= 0 && y >= 0 && x <= camera.view.w && y <= camera.view.h;
@@ -198,7 +198,8 @@ export function mountViewer(source) {
     if (!b || !world) return;
     const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor ?? b.dataset.hinge ?? b.dataset.response ?? b.dataset.site;
     if (part && selected && world.living.has(selected.id)) {
-      pinnedPart = pinnedPart === part ? null : part;
+      const parentSite = b.dataset.site?.includes('/') ? part.split('/')[0] : null;
+      pinnedPart = pinnedPart === part ? parentSite : part;
       // Endpoint identities survive the loss of cells elsewhere in the body.
       if (pinnedPart) {
         following = true;

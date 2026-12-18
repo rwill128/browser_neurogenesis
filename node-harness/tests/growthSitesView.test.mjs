@@ -143,3 +143,74 @@ test('live, paused and recycled packets agree on retrying bodies without sending
   assert.equal(seen.midVisit, false);
   assert.equal(observeLife(v, 'visit').count, 0);
 });
+
+test('phase colors follow the paid build, including mirrors, gaps and shed tissue', () => {
+  const b = animal();
+  b.growthGenome.growthProgram[0].patternPeriod = 3;
+  b.growthProgramState.siteUses.set('site-12-1', 4);
+  b.massPoints = [
+    [3, 1, 0, 6],
+    [1, 0, 1, 4],
+    [1, 0, 0, 4],
+    [0, 0, 0, 7],
+    [3, 0, 0, 7],
+  ].map(([use, slot, mirror, nodeType], i) => ({
+    policyOrigin: 'dev/site-12-1/' + [use, slot, mirror, 'tip', 1].join('/'),
+    nodeType,
+    pos: { x: i, y: 0 },
+    radius: 2,
+  }));
+  const [row] = inspectSites(b);
+  const html = sitePanel([row], row.key);
+  assert.match(html, /4 builds · 3-build cycle/);
+  assert.match(html, /Build 1 · A.*Jet.*Build 2 · B.*Emitter.*Emitter \(mirror\).*Build 4 · A.*Jet.*Eye/s);
+  assert.doesNotMatch(html, /Build 3/);
+  const colors = [];
+  siteMarks({}, b, row.key, (pos, _, color) => {
+    colors[pos.x] = color;
+  });
+  assert.equal(colors[1], colors[2]);
+  assert.equal(colors[0], colors[3]);
+  assert.equal(colors[0], colors[4]);
+  assert.notEqual(colors[0], colors[1]);
+  const fourth = row.key + '/4';
+  assert.deepEqual(pinnedSite({}, b, fourth).cells, [4, 0]);
+  for (const invalid of ['/0', '/04', '/5', '/2.5', '/1/2', '/foo']) {
+    assert.equal(pinnedSite({}, b, row.key + invalid), null);
+  }
+  b.massPoints.splice(1, 1);
+  assert.deepEqual(pinnedSite({}, b, fourth).cells, [3, 0]);
+  const selected = sitePanel(inspectSites(b), fourth);
+  assert.match(selected, /All builds/);
+  assert.match(selected, /data-site="growth-site-12-1\/4" aria-pressed="true"/);
+  b.massPoints.length = 0;
+  assert.deepEqual(pinnedSite({}, b, fourth).cells, []);
+  assert.match(sitePanel(inspectSites(b), fourth), /Build 4 · A.*No traced cells/s);
+  const empty = sitePanel(inspectSites(b), row.key);
+  assert.match(empty, /4 builds.*No living cells/s);
+  assert.doesNotMatch(empty, /Emitter|Jet|Eye/);
+});
+
+test('a cyclic plan, a paid build and a return to the same phase are distinct in recycled packets', async (t) => {
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 37 });
+  t.after(() => w.dispose());
+  const b = w.population[33];
+  const op = b.growthGenome.growthProgram[0];
+  op.patternPeriod = 2;
+  const uses = new Map();
+  b.growthProgramState = { siteUses: uses };
+  let view;
+  for (const n of [0, 1, 2, 3, 0]) {
+    uses.set(op.site.id, n);
+    const { packet, transfer } = packView(w, b.id, view?.buffers);
+    const size = w.population.length;
+    assert.equal(packet.counts.activities, size + 6 * Math.ceil(size / 8));
+    view = unpackView(structuredClone(packet, { transfer }), view);
+    assert.deepEqual(view.development.sites, inspectSites(b));
+    assert.ok(view.population.every((b) => !b.growthGenome && !b.growthProgramState));
+    for (const world of [w, view]) {
+      assert.equal(observeLife(world, 'cycle').count, Number(n > 0));
+      assert.equal(observeLife(world, 'revisit').count, Number(n > 2));
+    }
+  }
+});

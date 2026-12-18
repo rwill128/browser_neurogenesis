@@ -1,4 +1,6 @@
-import { inspectSites, sitePanel } from './growthSites.mjs';
+import { tissueColor } from './tissues.mjs';
+export { tissueColor } from './tissues.mjs';
+import { inspectSites, sitePanel, siteColor, selectSite } from './growthSites.mjs';
 import { inspectResponses } from './responses.mjs';
 import { inspectBend } from './jointAngle.mjs';
 import { inspectMotors } from './motorView.mjs';
@@ -79,23 +81,6 @@ export function inspectDevelopment(body) {
     minEnergy: profile?.minEnergyRatioToGrow ?? 0,
     halted: !!body.growthProgramState?.halted,
   };
-}
-
-const colors = [
-  '#ff917a',
-  '#ffd479',
-  '#bde978',
-  '#c1a6ff',
-  '#fd93c6',
-  '#6aeaca',
-  '#91d7ff',
-  '#779bff',
-  '#f1b78d',
-  '#d8def0',
-];
-
-export function tissueColor(role) {
-  return colors[role] ?? '#b1c5da';
 }
 
 function bounds(points) {
@@ -183,7 +168,7 @@ function planChanges(data, names) {
 export function bodyComparison(body, data, names, alive, pin = null) {
   const { marks, notes } = planChanges(data, names);
   const bend = data.bend;
-  const tracked = pin && data.sites?.find(row => row.key === pin);
+  const tracked = selectSite(data.sites, pin);
   const currentAngle = pin && bend?.key === pin && Number.isFinite(bend.signed)
     ? Math.round(bend.signed)
     : Math.round(bend?.now);
@@ -220,7 +205,7 @@ export function bodyComparison(body, data, names, alive, pin = null) {
         const picked = ages && pin && (data.memory?.some(c => c.index === i && c.key === pin) ||
           data.motors?.some(c => c.index === i && c.key === pin));
         const traced = ages && tracked?.cells.includes(i);
-        const marker = traced ? `<circle r="${r * 1.79}" fill="none" stroke="#ffd378" stroke-width=".7"/>` : picked ? `<circle r="${r * 1.7}" fill="none" stroke="#fff7cf" stroke-width=".65"/>` : '';
+        const marker = traced ? `<circle r="${r * 1.79}" fill="none" stroke="${siteColor(tracked, i)}" stroke-width=".7"/>` : picked ? `<circle r="${r * 1.7}" fill="none" stroke="#fff7cf" stroke-width=".65"/>` : '';
         const tracking = bend && (ages ? bend.living === i : bend.inherited === i && data.planChange?.division !== i)
           ? `<circle r="${r * 1.34}" fill="none" stroke="#8be9eb" stroke-width=".4"/>`
           : '';

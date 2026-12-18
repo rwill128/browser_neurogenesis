@@ -1,3 +1,4 @@
+import { cycleActivity } from './growthSites.mjs';
 import { changedCommand } from './responses.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
@@ -32,6 +33,8 @@ export const filters = [
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
   ['visit', 'Retrying a growth site'],
+  ['cycle', 'Built from a cyclic plan'],
+  ['revisit', 'Revisited a growth phase'],
   ['muscle', 'Tensing a muscle'],
   ['response', 'Responding to sensory history'],
   ['jet', 'Discharging a jet'],
@@ -61,6 +64,9 @@ function matched(body, flags, filter, tick, living) {
       return flags & GROWING;
     case 'visit':
       return body.midVisit ?? (body.growthProgramState?.growRemaining > 0);
+    case 'cycle':
+    case 'revisit':
+      return (body.cycleActivity ?? cycleActivity(body)) >= (filter === 'cycle' ? 1 : 2);
     case 'branch':
       return flags & BRANCH;
     case 'muscle':

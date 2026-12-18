@@ -1,3 +1,5 @@
+import { nodeNames } from './tissues.mjs';
+export { nodeNames } from './tissues.mjs';
 import { pigment } from './pigment.mjs';
 export { palette, pigment } from './pigment.mjs';
 import config from '../full-sim/js/config.js';
@@ -128,18 +130,6 @@ const profile = {
   EDGE_LENGTH_TELEMETRY_ENABLED: false,
 };
 
-export const nodeNames = [
-  'Fang',
-  'Mouth',
-  'Chloroplast',
-  'Neuron',
-  'Emitter',
-  'Swimmer',
-  'Eye',
-  'Jet',
-  'Attractor',
-  'Repulsor',
-];
 const names = [
   'Aster',
   'Calyx',

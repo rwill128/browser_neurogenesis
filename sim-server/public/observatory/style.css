@@ -1659,3 +1659,31 @@ dialog select,
 #siteTrace strong { font-size: 12px; }
 #siteTrace p { background: #2b3a41; height: 4px; margin: 10px 0 6px; }
 #siteTrace i { display: block; height: 100%; background: #ffd378; }
+
+.site-builds { margin: 8px 3px 14px; }
+.site-build {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 7px 3px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  margin: 3px 0;
+  font-size: 12px;
+}
+.site-build:hover { background: #182836; }
+.site-build[aria-pressed="true"] { border-color: #77cdb3; background: #143232; }
+.site-builds b { font-weight: 550; }
+.site-build > span { display: flex; flex-wrap: wrap; gap: 5px 10px; }
+.site-builds span { color: #dfeef2; }
+.site-builds i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 5px;
+}

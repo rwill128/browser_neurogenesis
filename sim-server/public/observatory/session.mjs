@@ -27,7 +27,7 @@ function startPort(source) {
   return port1;
 }
 
-export function openSession(source, onFrame, onError) {
+export function openSession(source, onFrame, onError, onRecovery) {
   const port = startPort(source);
   const work = new Map();
   let view,
@@ -53,6 +53,7 @@ export function openSession(source, onFrame, onError) {
   port.onerror = (e) => fail(new Error(e.message || 'The simulation worker stopped.'));
   port.onmessageerror = () => fail(new Error('Could not read the simulation update.'));
   port.onmessage = ({ data }) => {
+    if (data.recovery) return onRecovery?.(data.recovery);
     const { packet, reset, id, error, value, fraction } = data;
     if (packet) {
       const buffers = view?.buffers ?? [];
@@ -83,7 +84,10 @@ export function openSession(source, onFrame, onError) {
   return {
     close() {
       if (port.terminate) port.terminate();
-      else port.close();
+      else {
+        send({ op: 'release' });
+        port.close();
+      }
     },
     start: (options) => request({ op: 'start', options }),
     async clock(playing, speed) {
@@ -95,6 +99,12 @@ export function openSession(source, onFrame, onError) {
     display: (visible) => send({ op: 'display', visible }),
     inspect: (body) => send({ op: 'inspect', body }),
     load: (file, progress) => request({ op: 'load', file }, progress),
+    listRecovery: () => request({ op: 'listRecovery' }),
+    enableRecovery: progress => request({ op: 'enableRecovery' }, progress),
+    writeRecovery: progress => request({ op: 'writeRecovery' }, progress),
+    disableRecovery: () => request({ op: 'disableRecovery' }),
+    recover: (runId, progress) => request({ op: 'recover', runId }, progress),
+    deleteRecovery: runId => request({ op: 'deleteRecovery', runId }),
     async save(progress, destination) {
       // Transfer a standard stream across the worker boundary. Keep file
       // handles on the main thread. Some browsers only support cloned Blobs.

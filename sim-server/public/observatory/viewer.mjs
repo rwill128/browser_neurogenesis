@@ -1,3 +1,4 @@
+import { recoveryPanel } from './recoveryPanel.mjs';
 import { filters } from './activity.mjs';
 import { habitats, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
 import { openSession } from './session.mjs';
@@ -360,7 +361,7 @@ export function mountViewer(source) {
   $('shuffle').onclick = () => ($('seed').value = crypto.getRandomValues(new Uint32Array(1))[0]);
   $('habitat').onclick = $('restart').onclick = () => newDialog(false);
   $('reseed').onclick = () => newDialog(true);
-  $('newForm').onsubmit = (e) => {
+  $('newForm').onsubmit = async (e) => {
     e.preventDefault();
     const url = new URL(location.href);
     url.searchParams.delete('paused');
@@ -369,7 +370,19 @@ export function mountViewer(source) {
     url.searchParams.set('seed', $('seed').value);
     if ($('repeat').checked) url.searchParams.set('flow', 'cpu');
     else url.searchParams.delete('flow');
-    location.assign(url.href);
+    const dialog = $('newWorld');
+    if (dialog.dataset.busy) return;
+    dialog.dataset.busy = 'true';
+    $('newWorld').querySelector('button[type="submit"]').disabled = true;
+    try {
+      await recovery.beforeReplace();
+      location.assign(url.href);
+    } catch (error) {
+      if (error.name !== 'AbortError') notify(error.message);
+    } finally {
+      delete dialog.dataset.busy;
+      $('newWorld').querySelector('button[type="submit"]').disabled = false;
+    }
   };
   $('key').innerHTML = [
     ['#90a9b4', 'Stone · a surface for grasping organs'],
@@ -522,6 +535,7 @@ export function mountViewer(source) {
     fileSummary();
     $('writeWorld').disabled = false;
     $('openWorld').disabled = !!token;
+    recovery?.refresh();
   };
   async function fileJob(label, action) {
     const d = $('files'),
@@ -581,21 +595,29 @@ export function mountViewer(source) {
     $('loadFile').value = '';
     if (!file) return;
     fileJob('Loading', async (progress) => {
+      await recovery.beforeReplace();
       await session.load(file, progress);
-      selected = null;
-      following = false;
-      camera.setWorld(world);
-      $('seedLabel').textContent = 'Seed ' + world.seed;
-      $('habitatName').textContent = habitats[world.habitat].name;
-      $('habitat').title = world.width + ' × ' + world.height + ' · Change habitat or world size';
-      $('extinct').hidden = true;
-      setPage('overview');
-      tune(world);
-      pause(true);
-      $('files').close();
-      notify('Restored tick ' + world.tick.toLocaleString() + ' · paused');
+      recovery.reset();
+      restored();
     });
   };
+
+  function restored(prefix = 'Restored ') {
+    selected = null;
+    following = false;
+    camera.setWorld(world);
+    $('seedLabel').textContent = 'Seed ' + world.seed;
+    $('habitatName').textContent = habitats[world.habitat].name;
+    $('habitat').title = world.width + ' × ' + world.height + ' · Change habitat or world size';
+    $('extinct').hidden = true;
+    setPage('overview');
+    tune(world);
+    pause(true);
+    $('files').close();
+    notify(prefix + 'tick ' + world.tick.toLocaleString() + ' · paused', 4500);
+  }
+
+  const recovery = token ? null : recoveryPanel({ session: () => session, fileJob, restored, notify });
 
   function receiveFrame(next, reset) {
     world = next;
@@ -655,7 +677,7 @@ export function mountViewer(source) {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     session = token
       ? openRemoteSession(token, receiveFrame, runnerClock, linkStatus, reportError)
-      : openSession(source, receiveFrame, reportError);
+      : openSession(source, receiveFrame, reportError, recovery.event);
     const visibility = () => session.display(!document.hidden);
     document.addEventListener('visibilitychange', visibility);
     if (token) {

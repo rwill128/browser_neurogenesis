@@ -1,3 +1,4 @@
+import { recoveryCycle } from './recoveryCycle.mjs';
 import { createBasin, DT, worldScales } from './world.mjs';
 import { loadStream, saveStream } from './checkpoints.mjs';
 import { packView } from './viewPacket.mjs';
@@ -5,7 +6,8 @@ import { packView } from './viewPacket.mjs';
 // All mutations, including brushes, checkpoints and single steps, are
 // serialized at complete tick boundaries. The display can fall behind without
 // dropping a physics step or queuing unbounded copies of a growing world.
-export function installSimulationWorker(port) {
+export function installSimulationWorker(port, recoveryOptions) {
+  const recovery = recoveryCycle(enqueue, status => port.postMessage({ recovery: status }), recoveryOptions);
   let world,
     selected = null,
     playing = false,
@@ -55,17 +57,23 @@ export function installSimulationWorker(port) {
 
   async function apply(message) {
     const { op, id } = message;
+    let result;
     switch (op) {
       case 'start':
+      case 'recover':
       case 'load': {
         const prior = world;
         const maxScale = worldScales.at(-1);
         if (op === 'start' && message.options.scale > maxScale)
           throw new Error('Start this size with the headless runner and attach the viewer.');
-        world =
-          op === 'start'
+        if (op === 'recover') {
+          ({ world, result } = await recovery.restore(message.runId, progress(id), { maxScale }));
+        } else {
+          world = op === 'start'
             ? await createBasin(message.options)
             : await loadStream(message.file.stream(), progress(id), { maxScale });
+          if (prior) await recovery.disable().catch(() => {});
+        }
         playing = false;
         selected = null;
         dirty = true;
@@ -73,6 +81,28 @@ export function installSimulationWorker(port) {
         prior?.dispose();
         break;
       }
+      case 'listRecovery':
+        return reply(id, await recovery.list());
+      case 'enableRecovery':
+        return reply(id, await recovery.enable(world, progress(id)));
+      case 'writeRecovery':
+        return reply(id, await recovery.write(world, progress(id)));
+      case 'disableRecovery':
+        return reply(id, await recovery.disable());
+      case 'deleteRecovery':
+        return reply(id, await recovery.remove(message.runId));
+      case 'recoveryDue':
+        await recovery.auto(world, message.ticket);
+        break;
+      case 'release':
+        playing = false;
+        if (timer != null) clearTimeout(timer);
+        wake?.port1.close();
+        wake?.port2.close();
+        await recovery.close();
+        world?.dispose();
+        port.close?.();
+        return;
       case 'save': {
         const stream = saveStream(world, progress(id));
         if (!message.destination) return reply(id, await new Response(stream).blob());
@@ -99,15 +129,18 @@ export function installSimulationWorker(port) {
           // A complete field is available to all bodies on the next tick,
           // even when the tab has no paint callbacks.
           await world.fluid.settled();
+          recovery.changed();
           dirty = true;
         }
         break;
       case 'brush':
         world.brush(...message.args);
+        recovery.changed();
         dirty = true;
         break;
       case 'controls':
         Object.assign(world.controls, message.patch);
+        recovery.changed();
         dirty = true;
         break;
       case 'inspect':
@@ -124,7 +157,7 @@ export function installSimulationWorker(port) {
         throw new Error('Unknown simulation command');
     }
     display();
-    if (id) reply(id, world.tick);
+    if (id) reply(id, result ?? world.tick);
     schedule();
   }
 

@@ -1342,3 +1342,43 @@ dialog select,
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+#archive.recovering { color: var(--mint); }
+#recovery {
+  margin: 15px 0 6px;
+  padding: 13px 0 5px;
+  border-top: 1px solid #2e3c4f;
+}
+#recovery summary {
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#recovery summary::marker { color: #879cb8; }
+#recoveryState {
+  color: var(--mint);
+  float: right;
+  font-size: 12px;
+  margin-top: 2px;
+}
+#recovery p { font-size: 12px; line-height: 1.55; margin: 8px 0; }
+#recoveryPrivacy { color: #c0cbd9; }
+#recoveryControls, #recoveryList article div { display: flex; gap: 8px; }
+#recoveryList article {
+  padding: 12px 14px 9px;
+  margin: 9px 0;
+  background: #0b1522;
+  border-radius: 12px;
+  font-size: 13px;
+}
+#recoveryList small { color: #a8b9ce; display: block; margin: 6px 0; font-size: 12px; }
+#files #recoveryList [data-forget] { width: auto; color: #ffbfae; }
+#files #recovery button { white-space: normal; }
+#files #recovery button[hidden], #recoveryControls[hidden] { display: none; }
+#files:has(#recovery[open]) { width: min(474px, 94vw); }
+#files:has(#recovery[open]) #fileStatus:not(:empty) {
+  position: sticky;
+  bottom: -16px;
+  background: #101b29;
+  padding: 8px 0;
+}

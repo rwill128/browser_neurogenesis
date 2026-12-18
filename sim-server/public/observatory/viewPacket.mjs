@@ -122,6 +122,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
   const visits = responses + Math.ceil(n / 8);
   const cycles = visits + Math.ceil(n / 8);
   const revisits = cycles + Math.ceil(n / 8);
+  const elastic = revisits + Math.ceil(n / 8);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -145,6 +146,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
     if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > responses && changedCommand(b)) activities[responses + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > visits && b.growthProgramState?.growRemaining > 0) activities[visits + (slot >>> 3)] |= 1 << (slot & 7);
+    if (activities.length > elastic && b.bends?.length) activities[elastic + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > cycles) {
       const used = cycleActivity(b);
       if (used) activities[cycles + (slot >>> 3)] |= 1 << (slot & 7);
@@ -285,7 +287,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
   const { population, fluid, state } = world;
   const counts = {
     bodies: population.length,
-    activities: population.length + (world.rules >= 37 ? 6 : world.rules >= 34 ? 4 : world.rules >= 33 ? 3 : world.rules >= 31 ? 2 : world.rules >= 28 ? 1 : 0) * Math.ceil(population.length / 8),
+    activities: population.length + (world.rules >= 41 ? 7 : world.rules >= 37 ? 6 : world.rules >= 34 ? 4 : world.rules >= 33 ? 3 : world.rules >= 31 ? 2 : world.rules >= 28 ? 1 : 0) * Math.ceil(population.length / 8),
     points: 0,
     springs: 0,
     rocks: world.rocks.length,
@@ -410,7 +412,9 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const visits = responses + Math.ceil(packet.counts.bodies / 8);
     const cycles = visits + Math.ceil(packet.counts.bodies / 8);
     const revisits = cycles + Math.ceil(packet.counts.bodies / 8);
+    const elastic = revisits + Math.ceil(packet.counts.bodies / 8);
     const bit = 1 << (i & 7);
+    b.elastic = !!(activities[elastic + (i >>> 3)] & bit);
     b.cycleActivity = activities[revisits + (i >>> 3)] & bit ? 2 : activities[cycles + (i >>> 3)] & bit ? 1 : 0;
     b.midVisit = !!(activities[visits + (i >>> 3)] & (1 << (i & 7)));
     b.changedCommand = !!(activities[responses + (i >>> 3)] & (1 << (i & 7)));

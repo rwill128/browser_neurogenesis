@@ -3,7 +3,7 @@ import { responseMarks } from './responseView.mjs';
 import { CENSUS_LAYER, censusColors, censusGroup } from './censusMap.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { dischargeArrow, pinnedMotor } from './motorView.mjs';
-import { pinnedBend } from './hingeTrace.mjs';
+import { pinnedBend, restMark } from './hingeTrace.mjs';
 import { pinnedNeuron } from './neuralView.mjs';
 import { inspectMuscles, tissueColor } from './development.mjs';
 import { vertex, fragment } from './shaders.mjs';
@@ -381,6 +381,12 @@ export function makeRenderer(canvas) {
     const hinge = pinnedBend(world, focus, pin);
     if (hinge) {
       const mid = hinge.pivot.pos;
+      const rest = restMark(hinge);
+      if (rest) {
+        const x = rest.x - mid.x, y = rest.y - mid.y;
+        quad(15, mid.x + x / 2, mid.y + y / 2, Math.hypot(x, y) / 2 + 5 / z, 5 / z,
+          [.57, .79, 1], 1, Math.atan2(y, x), 1 / z);
+      }
       for (const { pos } of [hinge.a, hinge.b]) {
         const x = pos.x - mid.x, y = pos.y - mid.y;
         quad(15, mid.x + x / 2, mid.y + y / 2, Math.hypot(x, y) / 2 + 5 / z, 5 / z,
@@ -598,6 +604,18 @@ function simpleRenderer(canvas) {
     const hinge = pinnedBend(world, focus, pin);
     if (hinge) {
       const [a, mid, b] = [hinge.a.pos, hinge.pivot.pos, hinge.b.pos];
+      const rest = restMark(hinge);
+      if (rest) {
+        ctx.beginPath();
+        ctx.moveTo(mid.x, mid.y);
+        ctx.lineTo(rest.x, rest.y);
+        ctx.strokeStyle = ctx.fillStyle = '#91caff';
+        ctx.lineWidth = 2 / z;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(rest.x, rest.y, 3 / z, 0, 2 * Math.PI);
+        ctx.fill();
+      }
       for (const [pixels, color] of [[4.5, '#071726'], [2, '#ffe69b']]) {
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);

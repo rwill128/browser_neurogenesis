@@ -130,6 +130,12 @@ In the rules 39 run, ticks 601–1,800 contained 79 first decisions after inheri
 
 At tick 1,644, #8965 expressed 32 inherited combination weights at age 87. The largest initial command change was only 0.00022. By tick 1,756, after 11 updates, eight of those weights shifted the green channel of its emitter from 51.73% to 46.49%. Their summed contribution was −0.209672 before the sigmoid. That difference appeared in a color command. The amount of dye released and any benefit to the animal are separate questions. Two other animals, #6682 and #6417, showed zero change on the first step and later differences of 0.026 and 0.019 in their swimmer and jet commands.
 
+### When a decision crosses a threshold
+
+In the next 1,200 ticks of the same archive, 18 of 76 observed deliveries included combinations. Six reached a difference of at least 0.01 within the window and two reached 0.05. Eleven windows reached 240 steps. Five ended with the interval, one lost the controller and one lost the body. The uncompressed digest at tick 3,000 was `1a0bc17b2f64985cb30b1c8e6d2aab3b6a4c6ed71ff02226df50ef74b4e98f0d` in both runs.
+
+At tick 2,130, six inherited combination weights arrived at a new grabber in #11731. The first sample shifted but stayed on the same side of the grip threshold. Two hundred steps and twenty learning updates later, a shift of 0.017168 took the sample from −0.014195 to +0.002973. It flipped the decision in just one of 48 opportunities. A separate replay through tick 2,400 confirmed the positive draw and a closed grip at tick 2,330. The nearest rock was still 50.64 units from the cell surface, and the cell made no reef contact over the observed interval. The command alone cannot establish successful anchoring.
+
 ## Dormant links during growth
 
 The selected organism's panel counts dormant sensory links separately, including the subset fed by combinations. Each is one nonzero inherited change held for a matching receptor or motor. Neither a dormant coefficient nor its appearance in this list means it affected a command. Some will never turn on.

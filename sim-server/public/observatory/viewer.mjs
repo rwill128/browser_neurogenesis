@@ -172,6 +172,7 @@ export function mountViewer(source) {
         !world.development?.muscles?.some(m => m.key === pinnedPart) &&
         !world.development?.memory?.some(c => c.key === pinnedPart) &&
         world.development?.bend?.key !== pinnedPart &&
+        !world.development?.joints?.some(j => j.key === pinnedPart) &&
         !world.development?.responses?.rows.some(m => m.key === pinnedPart) &&
         !selectSite(world.development?.sites, pinnedPart) &&
         !world.development?.motors?.some(c => c.key === pinnedPart)) pinnedPart = null;

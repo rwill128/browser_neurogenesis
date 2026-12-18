@@ -19,6 +19,8 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.parentBodyId = 1;
   world.living = new Map([[1, { ...make(1), parentBodyId: 2 }], [2, make(2)]]);
   b.hinged = true;
+  assert.equal(count('elastic'), 0);
+  b.elastic = true;
   b.changedCommand = true;
   b.growthGenome = { growthProgram: [{ op: 'GROW', site: { id: 'site-0-0' }, patternPeriod: 2 }] };
   b.growthProgramState = { growRemaining: 3, siteUses: new Map([['site-0-0', 3]]) };

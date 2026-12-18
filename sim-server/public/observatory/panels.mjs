@@ -1,3 +1,4 @@
+import { jointPanel } from './hingeTrace.mjs';
 import { responsePanel } from './responseView.mjs';
 import { backcrossChild, livingKin } from './kinship.mjs';
 import { censusDetail } from './censusPanel.mjs';
@@ -178,6 +179,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     </section>
+    ${alive ? jointPanel(development?.joints, pin) : ''}
     ${alive ? censusDetail(w, body) : ''}
     <section class="block"><div class="sectionhead"><h2>Energy</h2><small>${Math.round(body.creatureEnergy)} / ${Math.round(body.currentMaxEnergy)}</small></div>
     ${bar((body.creatureEnergy * 100) / Math.max(1, body.currentMaxEnergy), '#7ce9c8')}

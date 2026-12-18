@@ -126,3 +126,38 @@ export function inspectBend(body) {
     overlap: Math.max(0, 1 - gap / (left.radius + right.radius)),
   };
 }
+
+// The old corner probe measures geometry alone. These are the actual
+// three-point supports the solver still uses, including newly grown arms.
+// Stable keys follow the ordered material addresses, never display numbers.
+export function inspectJoints(body) {
+  if (!body.bends?.length) return [];
+  const points = body.massPoints;
+  const result = [];
+  for (const { a, c, b, cos, sin, k } of body.bends) {
+    const left = points.indexOf(a),
+      living = points.indexOf(c),
+      right = points.indexOf(b);
+    if (Math.min(left, living, right) < 0) continue;
+    const ids = [a.policyOrigin, c.policyOrigin, b.policyOrigin];
+    if (ids.some((id) => !id) || new Set(ids).size !== 3) continue;
+    const signed = deflection(a.pos, c.pos, b.pos);
+    if (!Number.isFinite(signed)) continue;
+    const rest = (Math.atan2(-sin, -cos) * 180) / Math.PI;
+    const active = body.maturation?.active;
+    const grown = !body.blueprintPoints.some((p) => p.policyLocus === b.policyOrigin);
+    const stage = active?.point === b ? active.elapsed / active.seconds : 1;
+    result.push({
+      key: 'hinge-elastic-' + encodeURIComponent(JSON.stringify(ids)),
+      left,
+      living,
+      right,
+      signed,
+      rest,
+      grown,
+      stage,
+      k,
+    });
+  }
+  return result;
+}

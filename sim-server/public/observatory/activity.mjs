@@ -41,6 +41,7 @@ export const filters = [
   ['paddle', 'Pushing water with a swimmer'],
   ['grip', 'Gripping a rock'],
   ['meal', 'Fed in the last second'],
+  ['elastic', 'Elastic joint'],
   ['hinge', 'Living hinge from the plan'],
   ['reshaped', 'Reshaped at birth'],
   ['reshapedLearned', 'Reshaped with inherited learning'],
@@ -85,6 +86,8 @@ function matched(body, flags, filter, tick, living) {
       return body.reefGrips > 0;
     case 'meal':
       return body.observation.lastMeal >= 0 && tick - body.observation.lastMeal < 60;
+    case 'elastic':
+      return body.elastic ?? !!body.bends?.length;
     case 'hinge':
       return body.hinged ?? hasBend(body);
     case 'reshaped':

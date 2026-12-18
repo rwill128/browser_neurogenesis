@@ -198,6 +198,10 @@ test('the CLI rejects invalid links and incompatible options without printing th
     [url, ['--camera', 'follow', '--command', 'Jet 1'], /--command requires/],
     [url, ['--camera', 'follow', '--follow', '0', '--command', ' '], /--command requires/],
     [url, ['--camera', 'follow', '--follow', '0', '--command', 'Jet 1', '--growth-site', '1'], /without --growth-site/],
+    [url, ['--joint', '1'], /--joint requires/],
+    [url, ['--camera', 'follow', '--follow', '0', '--joint', '0'], /Invalid --joint/],
+    [url, ['--camera', 'follow', '--follow', '0', '--joint', '1', '--command', 'Jet 1'], /--joint requires/],
+    [url, ['--camera', 'follow', '--follow', '0', '--joint', '1', '--growth-site', '1'], /--joint requires/],
     ['', [url], /BASIN_WATCH_URL/],
   ]) {
     await assert.rejects(

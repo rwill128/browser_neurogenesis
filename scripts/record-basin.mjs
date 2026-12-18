@@ -30,7 +30,7 @@ const { values, tokens } = parseArgs({
   tokens: true,
   options: {
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
-    'growth-site': { type: 'string' }, command: { type: 'string' },
+    'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' },
     'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     x: { type: 'string' }, y: { type: 'string' },
     watch: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
@@ -46,6 +46,8 @@ if (values.help) {
   --seconds 12      --fps 30                 --ticks-per-frame 2
   --width 1440      --height 1056            --start 0 (warm-up ticks)
   --camera reveal|fit|follow|fixed           --follow ID     --span 150 (close view, world units)
+  --joint N         With --camera follow --follow ID, trace row N of Elastic joints by its
+                    material identity, starting with row 1. Use only one recording overlay.
   --command LABEL   With --camera follow --follow ID, track one sampled command by its initial
                     Sensory history label (for example "Swimmer 1"). Keep the same motor after growth.
   --growth-site N   With --camera follow --follow ID, mark the latest build of a cyclic site
@@ -96,6 +98,11 @@ if (values.command != null) {
   if (options.growthSite || !values.command.trim() || values.camera !== 'follow' || options.follow === null)
     throw new Error('--command requires a label, --camera follow and --follow ID, without --growth-site.');
   options.command = values.command.trim();
+}
+if (values.joint != null) {
+  if (options.growthSite || options.command || values.camera !== 'follow' || options.follow === null)
+    throw new Error('--joint requires --camera follow and --follow ID, without --command or --growth-site.');
+  options.joint = integer('joint');
 }
 if (values.camera === 'fixed') {
   const x = Number(values.x), y = Number(values.y);
@@ -160,7 +167,10 @@ try {
     const film = opts.growthSite ? await import('/observatory/growthFilm.mjs') : null;
     const response = opts.command ? await import('/observatory/responseFilm.mjs') : null;
     const sampleCommand = response?.followCommand(opts.command);
-    const overlay = response?.commandOverlay(canvas, opts.follow) ?? film?.growthOverlay(canvas, opts.follow);
+    const hinges = opts.joint ? await import('/observatory/jointFilm.mjs') : null;
+    const sampleJoint = hinges?.followJoint(opts.joint);
+    const overlay = hinges?.jointOverlay(canvas, opts.follow) ??
+      response?.commandOverlay(canvas, opts.follow) ?? film?.growthOverlay(canvas, opts.follow);
     const remote = opts.linked
       ? await (await import('/observatory/remote-session.mjs')).openRecording(opts.token, overlay ? opts.follow : null)
       : null;
@@ -233,13 +243,14 @@ try {
       const view = camera(i);
       const growth = film?.growthSample(world, subject, opts.growthSite);
       const command = sampleCommand?.(world, subject);
-      renderer.draw(world, view, 0, overlay ? subject : null, command?.pin ?? growth?.pin);
+      const joint = sampleJoint?.(world, subject);
+      renderer.draw(world, view, 0, overlay ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin);
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
       // Read while this exact draw is still the current WebGL drawing buffer.
-      const image = (overlay ? overlay(command ?? growth, target) : canvas).toDataURL('image/png').split(',')[1];
+      const image = (overlay ? overlay(joint ?? command ?? growth, target) : canvas).toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
       const sample = remote || overlay || i % opts.fps === 0 || i === opts.frames - 1 ? {
-        growth, command, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
+        growth, command, joint, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
         dispersal: world.dispersal?.stats, branches: world.divergence?.branches,

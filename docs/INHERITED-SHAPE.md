@@ -166,3 +166,29 @@ A paired test used 31 intact, neurally controlled animals with an inherited term
 All 31 animals stayed closer to their inherited angles on average at maximum stiffness than with free joints in the opposing flows. They also moved less at those joints. These selected mechanical trials leave open which tradeoffs help an animal acquire energy or reproduce in a crowded world.
 
 Run `node --test node-harness/tests/bending.test.mjs` for the force, loss, mutation, pollen, dormancy, germination, maturation and save tests. Existing archives keep their original mechanics.
+
+### Watch an elastic joint in its own moving frame
+
+Choose **Find an organism → Elastic joint**. Select one of its rows under **Elastic joints**. The three cell numbers show the two arms with the pivot in the middle. Each row follows those three material identities when other cells grow or die. The pin ends when a support is lost. **Frame** means the joint came from the inherited structure and **Growth** means it formed as a new tip matured. The earlier **Living hinge from the plan** search detects a geometric corner and does not require a restoring force.
+
+Gold follows the living arm. Hold its first link fixed and imagine rotating the second to the unloaded angle, keeping its current length. The blue mark shows where its end would be. On the six-second plot, zero is straight. A positive angle bends clockwise on the screen and a negative angle bends the other way. The pale blue dashed line shows the resting bend. An angle wrap breaks the trace. The stiffness number is K at full growth before any temporary numerical limit.
+
+At tick 1,200 in an 8× rules 41 basin with seed 1321, 768 of 5,419 living bodies had 1,576 elastic joints. Of those bodies, 251 had at least one in their inherited frame. Over the preceding 600 ticks the observation covered 919 distinct individuals and 725,256 joint samples. No sampled endpoint reached the emergency stiffness limit. This does not rule out limiting inside a physics step.
+
+Replaying the 600 steps on native WebGPU matched the uninterrupted checkpoint after decompression, SHA-256 `2b63b0338cfcd1e017489938242c2f0c53be0ecc6c27a640046c32a50c8a17b8`. The median of the last 120 steps was 223.39 ms. Repeating only the angular force calculation on the final pose, including the scan over the population, took 0.334 ms per pass in the median of 11 batches of 240 passes. This isolates calculation time on one fixed geometry. It excludes birth, growth, storing the genes and displaying the result.
+
+### A growing arm on #3357
+
+![A growing arm with a living gold angle and a pale blue direction at rest](images/flexing-arm.jpg)
+
+The 8× replay followed the same three cells on #3357 from tick 600 to 1,200. The newest cell was 25.7% through maturation at the start. The number of elastic joints rose from one to two at tick 635, then to three at 693, four at 1,085 and five at 1,196. The first joint had low stiffness, K of 0.800, and a rest bend of +3.51°. Its measured signed bend ranged from −157.17° to −8.79°. The gold and blue lines can separate substantially. This recording alone cannot attribute the motion to the nearby jet.
+
+With a [private watch link to the paused tick 600 archive](LARGE-WORLDS.md#record-a-linked-world), the following records one frame per completed tick. Each JSON entry identifies the selected material, its angle and the number of active joints. The one-based row number is resolved only on the first frame.
+
+```sh
+BASIN_WATCH_URL="$BASIN_WATCH_URL" node scripts/record-basin.mjs --watch \
+  --fps 24 --seconds 25.04 --camera follow --follow 3357 --joint 1 \
+  --width 1344 --height 864 --span 84 --out arm.mp4 --metadata arm.json
+```
+
+The recording contained 601 distinct frame hashes. The selected material key remained constant and its final checkpoint matched the tick 1,200 digest above.

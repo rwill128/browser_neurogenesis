@@ -113,6 +113,23 @@ The same audit replayed ticks 601–1,200 of the rules 39 run above. It captured
 
 The uninterrupted run and the observed replay ended with the same uncompressed SHA-256 digest, `ecf8c0555f05ede1990f97d8ae98b6dffc16e3f78982b7e1039236a0ec390689`. The first-decision comparison verifies physical delivery. The much larger effects seen on some older controllers could reflect their own learning, inheritance at birth, or both. Establishing a durable benefit from learning transmitted during growth needs a longer comparison.
 
+### Do the same connections matter later?
+
+To follow each delivery of learned combinations beyond the first decision, add a limit in controller steps. This example uses two saves 1,200 world ticks apart.
+
+```sh
+node scripts/audit-growth.mjs FROM.ngz --ticks 1200 --native-gpu --expected TO.ngz \
+  --follow-products 240 > growth.jsonl
+```
+
+A second set of weights begins with just that delivery zeroed. It receives the same subsequent gradients as the living controller, including the full normalization and independent clipping. Growth keeps only the same receptor combinations and motor addresses. At each sampled command the observer reconstructs the output and the keyed draw and checks the shift against the individual terms. All other learned weights, observations, neural states and rewards are held at their observed values. This isolates the remaining contribution of the inherited change in the situations the animal actually encountered. A different choice could have changed its next experience and training. The audit cannot predict that alternative lifetime.
+
+Each `product-history` line pairs with the first decision by individual ID and age. Its tick records when observation ended. `steps` includes cooldown, `exposed` counts steps when an affected motor was sampled, and `over1` and `over5` count steps where at least one command changed by at least 0.01 or 0.05. Magnitudes and colors use a 0–1 scale. Jets and swimmers use the distance between the two command vectors. A grip is binary. The peak entry gives the observation age, step offset, signed turn in radians where applicable, and contributing signal and weight values.
+
+In the rules 39 run, ticks 601–1,800 contained 79 first decisions after inherited changes appeared during growth. Sixteen included combinations. Thirteen of those had a nonzero initial effect. Five reached a difference of 0.01 at some point and one reached 0.05. Nine observations lasted all 240 steps, five reached the end of the archive and two lost all tracked connections during development. The replay matched the original uncompressed SHA-256 digest `7c1ea93faa085d59a036d0fe1e4ab53f65c02b8a5b843c300914c3ded744dd4b`.
+
+At tick 1,644, #8965 expressed 32 inherited combination weights at age 87. The largest initial command change was only 0.00022. By tick 1,756, after 11 updates, eight of those weights shifted the green channel of its emitter from 51.73% to 46.49%. Their summed contribution was −0.209672 before the sigmoid. That difference appeared in a color command. The amount of dye released and any benefit to the animal are separate questions. Two other animals, #6682 and #6417, showed zero change on the first step and later differences of 0.026 and 0.019 in their swimmer and jet commands.
+
 ## Dormant links during growth
 
 The selected organism's panel counts dormant sensory links separately, including the subset fed by combinations. Each is one nonzero inherited change held for a matching receptor or motor. Neither a dormant coefficient nor its appearance in this list means it affected a command. Some will never turn on.

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { productHistory } from '../productHistory.mjs';
 import { observeGrowthDecisions } from '../developmentEffects.mjs';
 import { grow, withDevelopmentFamily } from '../fixtures/developmentFamily.mjs';
 import config from '../../sim-server/public/full-sim/js/config.js';
@@ -102,13 +103,27 @@ function experiment(mode, rules) {
   }
 
   const control = decide();
-  const observer = observeGrowthDecisions();
+  const history = productHistory(13);
+  const observer = observeGrowthDecisions(history);
   try {
     const { events, expected, mixedEffect, motor, bytes, rng } = decide(observer);
     assert.deepEqual(bytes, control.bytes);
     assert.deepEqual(rng, control.rng);
     assert.equal(events.length, 1);
     const [e] = events;
+    const reports = history.drain(new Map());
+    assert.equal(reports.length,replace ? 0 : 1);
+    if (!replace) {
+      const [r] = reports;
+      assert.equal(r.reason, 'window');
+      assert.equal(r.links, e.mixedLinks);
+      assert.equal(r.remaining, r.links);
+      assert.equal(r.steps, 13);
+      assert.ok(r.exposed > 0);
+      assert.ok(r.peak.change >= r.first);
+      assert.ok(r.peak.terms.length);
+      assert.deepEqual(history.drain(new Map()), []);
+    }
     assert.equal(e.temporalLinks, pair || replace ? 1 : 4);
     assert.equal(e.mixedLinks, replace ? undefined : pair ? 1 : 3);
     if (replace) assert.equal(e.muteProducts,undefined);

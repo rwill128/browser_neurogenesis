@@ -241,25 +241,37 @@ function contrast(record, propagate, apply) {
 let attached = false;
 // For a dedicated Node process with one world. Restore the prototype even
 // on an assertion failure. The simulation and its RNG keep their identities.
-export function observeGrowthDecisions() {
+export function observeGrowthDecisions(history) {
   if (attached) throw new Error('A growth observer is already attached');
   const proto = Brain.prototype;
   const { initialize, _propagateBrainOutputs: propagate, _applyBrainActionsToPoints: apply } = proto;
+  const train = proto._trainRecurrentPolicy;
   const awaiting = new WeakMap(),
     sampling = new WeakMap();
   let records = [];
   attached = true;
+  if (history) proto._trainRecurrentPolicy = function (nd) {
+    const after = history.beforeTraining(nd);
+    const result = train.call(this, nd);
+    if (after) for (const finish of after) finish();
+    return result;
+  };
   proto.initialize = function (...args) {
     const nd = neural(this),
       pending = nd?.pendingGrowth,
       local = nd?.pendingLocal;
-    if (!pending && !local) return initialize.apply(this, args);
+    if (!pending && !local) {
+      const result = initialize.apply(this, args);
+      if (nd && nd === neural(this)) history?.remodel(nd);
+      return result;
+    }
     const previous = nd.policyLayout,
       delivered = nd.deferredTemporalChanges ?? 0;
     const candidates = local && [...local.keys()];
     const entries = kinds.map((kind) => (pending ? [...pending[kind]] : []));
     const result = initialize.apply(this, args);
     if (nd !== neural(this)) return result;
+    history?.remodel(nd);
     const growth = awaiting.get(nd) ?? { inputs: [], outputs: [], local: [] };
     const added = (nd.deferredTemporalChanges ?? 0) - delivered;
     if (added) growth.temporal = (growth.temporal ?? []).concat(arrivals(nd, previous, added));
@@ -288,6 +300,7 @@ export function observeGrowthDecisions() {
       if (growth.temporal) resolveLinks(nd, growth);
       if (!hasChanges(growth)) return propagate.call(this, input);
       const b = this.softBody;
+      if (growth.temporal) history?.start(nd, b, growth.temporal);
       const before = captureRngSnapshot(Math.random);
       assert.ok(before, 'Expected a seeded simulator RNG');
       sampling.set(nd, {
@@ -310,6 +323,7 @@ export function observeGrowthDecisions() {
     const nd = neural(this),
       record = sampling.get(nd);
     const result = apply.call(this, dt);
+    history?.sample(nd, this.softBody);
     if (record) {
       sampling.delete(nd);
       records.push({
@@ -337,6 +351,7 @@ export function observeGrowthDecisions() {
       records = null;
       Object.assign(proto, {
         initialize,
+        _trainRecurrentPolicy: train,
         _propagateBrainOutputs: propagate,
         _applyBrainActionsToPoints: apply,
       });

@@ -11,7 +11,7 @@ export const DEFAULT_SCALE = 8;
 export const POPULATION_REFERENCE = 58;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 23;
+export const CURRENT_RULES = 24;
 
 // These are storage guards, independent of the density at launch. Never
 // let a change to the active population budget alter the supply of pollen.

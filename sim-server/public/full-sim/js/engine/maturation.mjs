@@ -12,8 +12,8 @@ const ELONGATION = 6,
   MIN_SECONDS = 0.25;
 const length = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y);
 
-function reference(links, anchor) {
-  for (let i = links.length - 1; i >= 0; i--) {
+export function growthReference(links, anchor, end = links.length) {
+  for (let i = end - 1; i >= 0; i--) {
     const s = links[i];
     if (s.p1 === anchor) return s.p2;
     if (s.p2 === anchor) return s.p1;
@@ -114,7 +114,7 @@ function emerge(body, program, config, reefs) {
 
 // Called only after the complete proposal fits and passes the energy gate.
 // If the initial bud will not fit, the proposal leaves no living endpoints.
-export function startMaturation(body, first, edge, cost, config, reefs) {
+export function startMaturation(body, first, edge, cost, config, reefs, tipAxes) {
   const allLinks = body.springs;
   const planned = body.massPoints.splice(first);
   const pending = [];
@@ -124,7 +124,9 @@ export function startMaturation(body, first, edge, cost, config, reefs) {
     while (cursor < allLinks.length && allLinks[cursor].p2 === point) cursor++;
     const links = allLinks.slice(start, cursor);
     if (!links.length) continue;
-    const axis = links[1]?.p1 ?? reference(allLinks.slice(0, start), links[0].p1);
+    // Use the material edge chosen when this tip was proposed. A different
+    // incident spring can turn independently or disappear during maturation.
+    const axis = links[1]?.p1 ?? tipAxes?.get(point) ?? growthReference(allLinks, links[0].p1, start);
     const item = describe(point, links, axis);
     if (item) pending.push(item);
   }

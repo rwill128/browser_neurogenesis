@@ -1,0 +1,156 @@
+import { assignOrigin } from '../classes/MassPoint.js';
+const valid = /^site-[0-9]+-[0-9]+$/;
+const clamp = (x) => Math.max(0, Math.min(1, x));
+// The developmental gene is inherited separately from this animal's counters.
+export function cleanSite(gene) {
+  if (
+    !Number.isInteger(gene?.seed) ||
+    gene.seed < 0 ||
+    gene.seed > 0xffffffff ||
+    !Number.isFinite(gene.fidelity)
+  )
+    return undefined;
+  return {
+    id: typeof gene.id === 'string' && valid.test(gene.id) ? gene.id : null,
+    seed: gene.seed,
+    fidelity: clamp(gene.fidelity),
+  };
+}
+export function markSites(body, rng = Math.random) {
+  const program = body.growthGenome?.growthProgram ?? [];
+  // An accidental duplicate has no known original. Disqualify both.
+  // Deliberate copies should clear the new copy's site.id at duplication.
+  const reserved = new Set(),
+    ambiguous = new Set();
+  for (const op of program)
+    if (op.op === 'GROW' && op.site?.id) {
+      if (reserved.has(op.site.id)) ambiguous.add(op.site.id);
+      reserved.add(op.site.id);
+    }
+  for (let i = 0; i < program.length; i++) {
+    const op = program[i];
+    if (op.op !== 'GROW') continue;
+    const g = (op.site = cleanSite(op.site) ?? {
+      id: null,
+      seed: Math.floor(rng() * 4294967296),
+      fidelity: rng(),
+    });
+    if (!g.id || ambiguous.has(g.id)) {
+      if (body.id < 0) g.id = null;
+      else {
+        let n = i;
+        do {
+          g.id = 'site-' + body.id + '-' + n++;
+        } while (reserved.has(g.id));
+        reserved.add(g.id);
+      }
+    }
+  }
+}
+export function mutateSites(program, chance, amount, rng = Math.random) {
+  let mutated = false;
+  for (const op of program)
+    if (op.op === 'GROW' && op.site) {
+      if (rng() < chance) {
+        op.site.fidelity = clamp(op.site.fidelity + (2 * rng() - 1) * amount);
+        mutated = true;
+      }
+      if (rng() < chance) {
+        op.site.seed = Math.floor(rng() * 4294967296);
+        mutated = true;
+      }
+    }
+  return mutated;
+}
+// Hashes select a quantile only. Identity is compared by exact structural keys.
+const mix = (n) => {
+  n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
+  n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
+  return (n ^ (n >>> 16)) >>> 0;
+};
+function rank(seed, name) {
+  for (let i = 0; i < name.length; i++) seed = Math.imul(seed ^ name.charCodeAt(i), 16777619);
+  return (mix(seed) + 0.5) / 4294967296;
+}
+function material(p) {
+  const id = p?.policyOrigin;
+  if (typeof id !== 'string' || !(id.startsWith('locus/') || id.startsWith('dev/'))) return null;
+  return id + '.' + p.nodeType;
+}
+// Each retry has its own field. An obstructed site can try another site and
+// always retains ordinary environmental vetoes. The final attempts stay fresh.
+export function expression(body, site) {
+  if (!site?.id) return null;
+  const seen = new Set(),
+    dupes = new Set();
+  for (const p of body.massPoints) {
+    const id = material(p);
+    if (seen.has(id)) dupes.add(id);
+    seen.add(id);
+  }
+  const counts = (body.growthProgramState.siteUses ??= new Map());
+  const use = counts.get(site.id) ?? 0;
+  const basis = mix(site.seed ^ mix(use + 1));
+  // Failure must never freeze an unaffordable size or an obstructed
+  // topology. A failed patterned event gets a fresh event-wide retry.
+  const retries = (body.growthProgramState.siteRetries ??= new Set());
+  const heritable = !retries.delete(site.id) && site.fidelity > 0 && Math.random() < site.fidelity;
+  if (heritable) retries.add(site.id);
+  let proposal = basis,
+    patterned = heritable;
+  function roll(lane) {
+    return patterned ? (mix(proposal ^ mix(lane + 1)) + 0.5) / 4294967296 : Math.random();
+  }
+  function choose(list, weighted = false) {
+    if (!patterned) return null;
+    let best = Infinity,
+      selected = null;
+    for (const item of list) {
+      const key = material(weighted ? item.neighbor : item);
+      if (!key || dupes.has(key)) return null;
+      const score =
+        -Math.log(rank(proposal ^ mix(weighted ? 125 : 103), key)) /
+        (weighted ? item.edgePreferenceWeight : 1);
+      if (score < best) {
+        best = score;
+        selected = item;
+      }
+    }
+    return selected;
+  }
+  function mark(point, a, b, slot, kind, mirrored = false) {
+    const first = material(a),
+      second = material(b);
+    if (!first || !second || first === second || dupes.has(first) || dupes.has(second)) return;
+    let left = first,
+      right = second;
+    const ax = b.pos.x - a.pos.x,
+      ay = b.pos.y - a.pos.y;
+    const px = point.pos.x - a.pos.x,
+      py = point.pos.y - a.pos.y;
+    const cross = ax * py - ay * px;
+    let hand = Math.abs(cross) < 1e-9 * Math.hypot(ax, ay) * Math.hypot(px, py) ? 0 : Math.sign(cross);
+    if (kind === 'brace' && right < left) {
+      [left, right] = [right, left];
+      hand = -hand;
+    }
+    if (!Number.isFinite(hand) || (kind === 'brace' && !hand)) return;
+    const stem = ['dev', site.id, use, slot, mirrored ? 1 : 0, kind, hand].join('/');
+    const origin = stem + '/' + left.length + '_' + left + '/' + right.length + '_' + right;
+    // Missing or very deep material identity leaves a local, ineligible origin.
+    if (origin.length <= 216) assignOrigin(point, origin);
+  }
+  return {
+    roll,
+    choose,
+    mark,
+    at(slot, attempt, n) {
+      patterned = heritable && attempt < Math.ceil(n / 2);
+      proposal = mix(basis ^ mix(slot + 11) ^ mix(attempt + 1001));
+    },
+    commit() {
+      counts.set(site.id, use + 1);
+      retries.delete(site.id);
+    },
+  };
+}

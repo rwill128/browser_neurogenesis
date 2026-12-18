@@ -1,3 +1,5 @@
+import { markSites } from '../engine/developmentLoci.mjs';
+import { inheritedSites, storeGrowthPolicy, applyGrowthPolicy } from './deferredPolicy.mjs';
 import { remapExperience, REMAPPED } from './remodelMemory.mjs';
 import { assignOrigin } from './MassPoint.js';
 import { NodeType as N } from './constants.js';
@@ -48,6 +50,7 @@ export function newOrganLocus(point) {
 // dormant embryo has no world ID yet, so its new organs have provisional keys.
 // They cannot match an admitted parent's inputs or outputs.
 export function setOrganLoci(body, admitted = false) {
+  if (config.EVOLUTION_RULES >= 24) markSites(body);
   const points = body.blueprintPoints;
   if (!points?.length) return;
   const seen = admitted ? null : new Set();
@@ -138,6 +141,7 @@ function layout(body, growing) {
  */
 export function initializeAdaptivePolicy(body, nd, parent) {
   const growing = Boolean(nd.policyLayout);
+  const priorLayout = nd.policyLayout;
   const next = layout(body, growing);
   const source = growing ? nd : parent;
   const hidden = nd.hiddenLayerSize;
@@ -237,6 +241,19 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     nd.inheritedParameters = count;
     nd.inheritedLearning = count ? Math.sqrt(squareSum / count) : 0;
     nd.pendingState = null;
+  }
+  if (config.EVOLUTION_RULES >= 24) {
+    // At conception copy values only. At expression fill new, exact columns
+    // on the same hidden core, leaving the child's own updates intact.
+    if (growing) {
+      applyGrowthPolicy(nd, priorLayout);
+    } else if (parent?.policyLayout && parent.innatePolicy && parent.weightsHH && recurrent) {
+      const eligible = parent.policyLayout.inputs.some(s => s.includes('dev/')) && inheritedSites(body);
+      if (eligible) {
+        const p = storeGrowthPolicy(parent, nd, eligible, LEARNING_TRANSFER);
+        if (!p.inputs.size && !p.outputs.size) delete nd.pendingGrowth;
+      }
+    }
   }
   return remapped ? REMAPPED : growing && changed;
 }

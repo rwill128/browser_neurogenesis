@@ -1,8 +1,9 @@
 import { reflectAtWalls } from '../engine/arenaWalls.mjs';
+import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
 import { buildTissue } from './tissue.mjs';
 import config from '../config.js';
 import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
-import { advanceMaturation, startMaturation } from '../engine/maturation.mjs';
+import { advanceMaturation, growthReference, startMaturation } from '../engine/maturation.mjs';
 import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
 import { branchGenes, duplicateBranch, mutateBranchGenes } from '../engine/branches.mjs';
 import { forage, varyAnatomy } from '../engine/foraging.mjs';
@@ -1227,6 +1228,7 @@ export class SoftBody {
                     const distanceKeyRaw = rawInstr.distanceKey == null ? null : String(rawInstr.distanceKey).toLowerCase();
                     out.push({
                         op: 'GROW',
+                        ...(config.EVOLUTION_RULES >= 24 && rawInstr.site ? { site: cleanSite(rawInstr.site) } : {}),
                         newNodeType: growthTarget(rawInstr.newNodeType),
                         anchorNodeType: growthTarget(rawInstr.anchorNodeType),
                         edgeType: rawInstr.edgeType === 'rigid' ? 'rigid' : (rawInstr.edgeType === 'soft' ? 'soft' : null),
@@ -1539,6 +1541,7 @@ export class SoftBody {
             program.splice(Math.floor(Math.random() * program.length), 1);
             didMutate = true;
         }
+        if (config.EVOLUTION_RULES >= 24 && mutateSites(program, mutationChance, mutationMagnitude)) didMutate = true;
         genome.growthProgram = program;
 
         return {
@@ -1550,7 +1553,7 @@ export class SoftBody {
     /**
      * Weighted random sampler for gene-defined categorical choices.
      */
-    _sampleWeightedEntry(entries, fallback = null) {
+    _sampleWeightedEntry(entries, fallback = null, draw = undefined) {
         if (!Array.isArray(entries) || entries.length === 0) return fallback;
         let total = 0;
         for (const e of entries) {
@@ -1558,7 +1561,7 @@ export class SoftBody {
         }
         if (total <= 0) return entries[0] || fallback;
 
-        let r = Math.random() * total;
+        let r = (draw ?? Math.random()) * total;
         for (const e of entries) {
             r -= Math.max(0, Number(e.weight) || 0);
             if (r <= 0) return e;
@@ -1709,6 +1712,7 @@ export class SoftBody {
         return {
             allowGrowth: true,
             reason: 'grow',
+            site: instr.site,
             growPatch: {
                 newNodeType: growthTarget(instr.newNodeType),
                 anchorNodeType: growthTarget(instr.anchorNodeType),
@@ -2702,7 +2706,8 @@ export class SoftBody {
         const growthPlan = genome.growthPlan && typeof genome.growthPlan === 'object'
             ? genome.growthPlan
             : { symmetryMode: 'none', symmetryCoupling: 0.9, appendageBias: 0, branchDepthCap: 2 };
-        const nodesPlan = this._sampleWeightedEntry(growthProfile.nodesPerGrowthWeights, { count: 1 });
+        const development = config.EVOLUTION_RULES >= 24 && programStep.site ? expression(this, programStep.site) : null;
+        const nodesPlan = this._sampleWeightedEntry(growthProfile.nodesPerGrowthWeights, { count: 1 }, development?.roll(0));
         const maxNodesByPlan = Math.max(1, Math.floor(nodesPlan?.count || 1));
         const maxNodesByCapacity = Math.max(0, config.GROWTH_MAX_POINTS_PER_CREATURE - this.massPoints.length);
         const targetNodeAdds = Math.min(maxNodesByPlan, maxNodesByCapacity);
@@ -2740,9 +2745,10 @@ export class SoftBody {
 
         const appendageBias = Math.max(-1, Math.min(1, Number(growthPlan.appendageBias) || 0));
         const branchDepthCap = Math.max(1, Math.min(8, Math.floor(Number(growthPlan.branchDepthCap) || 2)));
-        const branching = localGrowth && useTriangulatedGrowth && Math.random() < (1 + appendageBias) / 2;
+        const branching = localGrowth && useTriangulatedGrowth && (development?.roll(1) ?? Math.random()) < (1 + appendageBias) / 2;
         const branchPlan = branching ? { ...branchGenes(growthPlan), branchDepthCap } : null;
         let budTip = null;
+        let tipAxes;
         const maxAnchorNorm = Math.min(1, 0.15 + 0.12 * branchDepthCap);
 
         const adjustedDistanceWeights = (growthProfile.distanceRangeWeights || []).map((entry) => {
@@ -2778,10 +2784,11 @@ export class SoftBody {
             let placed = false;
 
             for (let attempt = 0; attempt < config.GROWTH_PLACEMENT_ATTEMPTS_PER_NODE; attempt++) {
-                const anchorType = this._sampleWeightedEntry(growthProfile.anchorNodeTypeWeights, null)?.nodeType;
+                development?.at(i, attempt, config.GROWTH_PLACEMENT_ATTEMPTS_PER_NODE);
+                const anchorType = this._sampleWeightedEntry(growthProfile.anchorNodeTypeWeights, null, development?.roll(2))?.nodeType;
                 const typedAnchors = preGrowthPoints.filter((p) => p.nodeType === anchorType);
                 const anchorPool = typedAnchors.length > 0 ? typedAnchors : preGrowthPoints;
-                const anchor = attempt === 0 && budTip ? budTip : anchorPool[Math.floor(Math.random() * anchorPool.length)];
+                const anchor = attempt === 0 && budTip ? budTip : development?.choose(anchorPool) ?? anchorPool[Math.floor(Math.random() * anchorPool.length)];
                 if (!anchor) break;
                 if (branching && (anchor.branchDepth ?? 0) >= branchDepthCap) continue;
 
@@ -2792,7 +2799,7 @@ export class SoftBody {
                     continue;
                 }
 
-                const distanceBucket = this._sampleWeightedEntry(adjustedDistanceWeights, null)
+                const distanceBucket = this._sampleWeightedEntry(adjustedDistanceWeights, null, development?.roll(3))
                     || { min: config.GROWTH_DISTANCE_MIN, max: config.GROWTH_DISTANCE_MAX };
 
                 let x = 0;
@@ -2866,6 +2873,7 @@ export class SoftBody {
                             break;
                         }
                     }
+                    selectedNeighbor = development?.choose(weightedPool, true) ?? selectedNeighbor;
                     if (branching) {
                         bud = budSite(anchor, selectedNeighbor.spring, branchPlan, distanceBucket);
                         if (!bud) continue;
@@ -2888,7 +2896,7 @@ export class SoftBody {
                         const heightSq = Math.max(0, (sideLength * sideLength) - ((baseLen * baseLen) * 0.25));
                         const height = Math.sqrt(heightSq);
                         if (!Number.isFinite(height) || height <= 0.0001) continue;
-                        let sideSign = Math.random() < 0.5 ? 1 : -1;
+                        let sideSign = (development?.roll(4) ?? Math.random()) < 0.5 ? 1 : -1;
                         if (frame && growthPlan.symmetryMode === 'bilateral') {
                             sideSign = frame.ux * anchorDy - frame.uy * anchorDx >= 0 ? 1 : -1;
                         } else if (frame && growthPlan.symmetryMode === 'radial3') {
@@ -2923,7 +2931,7 @@ export class SoftBody {
                     if (x < 0 || x > config.WORLD_WIDTH || y < 0 || y > config.WORLD_HEIGHT) continue;
                 }
 
-                const nodeType = this._sampleWeightedEntry(growthProfile.newNodeTypeWeights, null)?.nodeType;
+                const nodeType = this._sampleWeightedEntry(growthProfile.newNodeTypeWeights, null, development?.roll(5))?.nodeType;
                 if (nodeType === undefined || nodeType === null) continue;
 
                 const radius = bud?.radius ?? Math.max(0.5, Math.min(anchor.radius * (0.75 + Math.random() * 0.6), anchor.radius * 1.5));
@@ -2952,7 +2960,7 @@ export class SoftBody {
                     Math.floor(Math.random() * 255),
                     Math.floor(Math.random() * 255)
                 ];
-                newPoint.canBeGrabber = Math.random() < 0.15;
+                newPoint.canBeGrabber = (development?.roll(7) ?? Math.random()) < 0.15;
 
                 // Growth-genome driven actuation interval inheritance:
                 // anchor gene + heritable bias + jitter.
@@ -2969,7 +2977,7 @@ export class SoftBody {
                 );
                 newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
                 newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
-                newPoint.eyeTargetType = Math.random() < 0.5 ? EyeTargetType.PARTICLE : EyeTargetType.FOREIGN_BODY_POINT;
+                newPoint.eyeTargetType = (development?.roll(6) ?? Math.random()) < 0.5 ? EyeTargetType.PARTICLE : EyeTargetType.FOREIGN_BODY_POINT;
                 newPoint.maxEffectiveJetVelocity = this.jetMaxVelocityGene * (0.8 + Math.random() * 0.4);
 
                 if (nodeType === NodeType.NEURON) {
@@ -3018,10 +3026,15 @@ export class SoftBody {
                 if (localGrowth) {
                     if (!clearGrowthSite(this, springAnchors, x, y, radius, config, fluidFieldRef?.reefs)) continue;
                     carryBud(newPoint, anchor, bud);
+                    if (development && (bud || triangleAnchor)) {
+                        const axis = bud ? (bud.source.p1 === anchor ? bud.source.p2 : bud.source.p1) : triangleAnchor;
+                        if (bud) (tipAxes ??= new Map()).set(newPoint, axis);
+                        development.mark(newPoint, anchor, axis, i, bud ? 'tip' : 'brace');
+                    }
                 }
                 this.massPoints.push(newPoint);
 
-                const edgeType = this._sampleWeightedEntry(growthProfile.edgeTypeWeights, { type: 'soft' })?.type || 'soft';
+                const edgeType = this._sampleWeightedEntry(growthProfile.edgeTypeWeights, { type: 'soft' }, development?.roll(8))?.type || 'soft';
                 const stiffness = Math.max(100, this.stiffness * growthProfile.edgeStiffnessScale * (0.8 + Math.random() * 0.4));
                 const damping = Math.max(0.1, this.springDamping * growthProfile.edgeDampingScale * (0.8 + Math.random() * 0.4));
 
@@ -3052,7 +3065,7 @@ export class SoftBody {
                 const canTryMirror = growthPlan.symmetryMode === 'bilateral'
                     && symmetryCoupling > 0
                     && nodesAdded + 1 < targetNodeAdds;
-                if (canTryMirror && Math.random() < symmetryCoupling) {
+                if (canTryMirror && (development?.roll(9) ?? Math.random()) < symmetryCoupling) {
                     const { x: mx, y: my } = frame ? reflectSite(frame, newPoint.pos)
                         : { x: centerX - (newPoint.pos.x - centerX), y: newPoint.pos.y };
                     const mirrorPoint = new MassPoint(mx, my, newPoint.mass, newPoint.radius);
@@ -3090,6 +3103,10 @@ export class SoftBody {
                             && clearGrowthSite(this, mirrorAnchors, mx, my, radius, config, fluidFieldRef?.reefs));
                         if (fits) {
                             if (localGrowth) carryBud(mirrorPoint, anchorA, bud && { depth });
+                            // Mirrored tips have no chosen incoming spring. Identify the same
+                            // local direction used for maturation, not a distant sibling.
+                            development?.mark(mirrorPoint, anchorA, anchorB ?? growthReference(this.springs, anchorA),
+                                i, bud ? 'tip' : 'brace', true);
                             this.massPoints.push(mirrorPoint);
                             let mirrorEdgeLen = 0;
                             for (const springAnchor of mirrorAnchors) {
@@ -3119,7 +3136,7 @@ export class SoftBody {
 
                 totalEdgeLength += edgeLengthThisPlacement;
                 budTip = bud && bud.depth < branchDepthCap && nodesAdded + 1 < targetNodeAdds
-                    && Math.random() < branchPlan.continuation ? newPoint : null;
+                    && (development?.roll(10) ?? Math.random()) < branchPlan.continuation ? newPoint : null;
                 nodesAdded++;
                 placed = true;
                 break;
@@ -3159,7 +3176,7 @@ export class SoftBody {
         }
 
         if (config.EVOLUTION_RULES >= 19) {
-            if (!startMaturation(this, startPointCount, startSpringCount, growthCost, config, fluidFieldRef?.reefs)) {
+            if (!startMaturation(this, startPointCount, startSpringCount, growthCost, config, fluidFieldRef?.reefs, tipAxes)) {
                 this.growthSuppressedByPlacement++;
                 return false;
             }
@@ -3169,6 +3186,7 @@ export class SoftBody {
         this.creatureEnergy -= growthCost;
         this.totalGrowthEnergySpent += growthCost;
         this.growthCooldownRemaining = Math.max(1, Math.floor(growthProfile.growthCooldownTicks));
+        development?.commit();
         this.growthEventsCompleted += 1;
         this._registerGrowth(startPointCount);
         return true;
@@ -3700,6 +3718,10 @@ export class SoftBody {
         }
 
         this._enforcePhotosyntheticPhenotypeConstraints();
+
+        if (config.EVOLUTION_RULES >= 24) {
+            for (let i = 0; i < this.massPoints.length; i++) ensurePolicyOrigin(this, i, false);
+        }
 
         // Recalculate things that depend on the final massPoints
         this.calculateCurrentMaxEnergy(); 

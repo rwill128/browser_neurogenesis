@@ -30,11 +30,11 @@ function sequence(seed, phase) {
     }
     return words[offset++ & 3] / WORD;
   }
-  // Morphology uses its own counter so even a silent mutation leaves
-  // unrelated traits and later siblings on the same sequence. High ID
-  // bits 001 are distinct from 000 (motor/pollen), 01 (tracts) and 1x.
-  // The next address bit separates brace lengths and tip turns.
-  function morphology(channel) {
+  // Separate birth channels keep a silent mutation from shifting the
+  // unrelated draws. The upper four ID bits are unused by 53-bit IDs.
+  // 0000 is reserved for motor noise, pollen, tools and particle walks,
+  // 01xx for tracts, and 1xxx for the event sequence above.
+  function birthChannel(channel) {
     const block = new Uint32Array(4);
     let index = 0;
     function next() {
@@ -52,8 +52,9 @@ function sequence(seed, phase) {
   }
   const birth = phase === 0x40000000 || phase === 0x80000000;
   if (birth) {
-    draw.growthShape = morphology(0x20000000);
-    draw.growthTurns = morphology(0x30000000);
+    draw.motorReadouts = birthChannel(0x10000000);
+    draw.growthShape = birthChannel(0x20000000);
+    draw.growthTurns = birthChannel(0x30000000);
   }
   return (bodyId, step) => {
     if (offset) discardGaussianSpare(draw);
@@ -61,6 +62,7 @@ function sequence(seed, phase) {
     tick = step;
     offset = 0;
     if (birth) {
+      draw.motorReadouts.reset();
       draw.growthShape.reset();
       draw.growthTurns.reset();
     }

@@ -1,3 +1,4 @@
+import { varyMotorReadouts } from './motorInheritance.mjs';
 import { initialGene, createTemporal } from './temporal.mjs';
 import { remapCredit } from './eligibility.mjs';
 import { configureTissue, finalizeLocalOrigins } from './tissuePolicy.mjs';
@@ -232,6 +233,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
       });
     }
     const outputs = match(old.outputs, next.outputs);
+    if (!growing) fromOutputs = outputs;
     // Only a living, unchanged recurrent core can retain its own experience.
     // A parent donates weights but never observations, actions or memory.
     if (config.EVOLUTION_RULES >= 21 && growing && changed && recurrent &&
@@ -318,5 +320,9 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     nd.pendingProofs = parent.policyLayout.proofs.slice();
   if (nd.pendingProofs && !nd.pendingGrowth && !nd.pendingLocal) delete nd.pendingProofs;
   if (config.EVOLUTION_RULES >= 40) pruneDeferred(body, nd);
+  if (config.EVOLUTION_RULES >= 55 && !growing && recurrent && fromOutputs) {
+    const count = varyMotorReadouts(nd, parent, fromOutputs, config, Math.random.motorReadouts ?? Math.random);
+    if (count) body._bumpMutationStat?.('motorReadout', count);
+  }
   return remapped ? REMAPPED : growing && changed;
 }

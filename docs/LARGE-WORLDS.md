@@ -687,3 +687,25 @@ Starting with rules 54, the base duration still comes from the inherited gene. E
 Calculate the wait at birth and each successful attachment. Queued cells, enlargement and loss alone leave the stored interval alone. A later attachment uses the surviving material. The clock influences direct reproduction, pollen release and receptivity. The energy threshold, growth expense, upkeep, space, substrate and seed development still apply independently. Older worlds retain the previous arithmetic, including its whole-tick rounding.
 
 Holding each sibling's duration gene fixed, subdivision now adds zero wait to all 29 pairs. With their actual genes the mean difference is −0.21 ticks. At tick 1,200 of a 4× CPU Tidal Basin with seed 7319, both versions reached generation five. The previous version had 346 fertilizations, 84 germinations and seven expired seeds. The new run had 322 fertilizations, 60 germinations and eight expired seeds. Most seeds still had an unresolved outcome at this point. Those counts alone cannot establish a change in germination probability.
+
+## Heritable variation in motor responses
+
+An aligned output used to copy the parent's starting weights exactly over their shared hidden width. The live copy also received a fraction of the parent's learned changes. Whole rows could be replaced when organs changed. For an existing organ, however, the circuit had no direct way to evolve a small, persistent change in how strongly a particular hidden signal affected that motor.
+
+Three samples of living parent–offspring pairs illustrate the constraint. At the same physical organ and command, both rows and both biases agreed exactly over the common width for 9,851 of 9,886 output pairs in an 8× rules 52 basin at tick 6,600 and 22,686 of 22,851 in a 12× rules 50 basin at tick 7,200. In a separate 8× rules 51 sample at tick 4,800, 8,780 of 8,845 pairs agreed. These samples use seed 7319 and direct offspring with inherited parameters. A family can contribute many observations.
+
+Rules 55 give each matched command a chance to change one inherited connection at conception. Under the Tidal Basin defaults the chance is 4% per pair of outputs. A draw chooses the mean or log standard deviation, then a shared hidden coordinate or the bias, then a step of +0.10 or −0.10 with equal probability. Reject a step outside the starting range of ±3. The mutation slider scales the probability. No organ, behavior, food source or outcome gets special treatment.
+
+The child receives the same step in both the inherited baseline and its live copy. The acquired component still follows the child's inherited retention fraction. An independent counter stream keeps the event separate from the draws for anatomy and reproduction. A later motor uses the same procedure on its dormant copy. Germination, growth and rebinding never resample the edit. New tissue must still match the material and motor role. The mutation ledger counts changed coefficients in proposals, including offspring that never enter the population.
+
+### Three generations of one swimmer
+
+In a 4× CPU Tidal Basin with seed 7319 at tick 2,400, the effort command for the swimmer at position 101/0 has the following measured connection from hidden unit 6, counting from one.
+
+| Organism | Generation | Starting weight | Live weight | Learning updates |
+| --- | ---: | ---: | ---: | ---: |
+| #1643 | 3 | 0.31655 | 0.27307 | 119 |
+| #1950 | 4 | 0.21655 | 0.21473 | 76 |
+| #2300 | 5 | 0.21655 | 0.23249 | 33 |
+
+The first change appears between #1643 and #1950. The new starting value persists in #2300. The individual live weights differ. A swimmer can hold a command for several ticks. #1643 and #1950 sampled fresh efforts at tick 2,400, while #2300 next sampled at tick 2,402. Comparing their efforts alone would confound input, memory, exploration and life history. The example shows transmission without establishing an advantage.

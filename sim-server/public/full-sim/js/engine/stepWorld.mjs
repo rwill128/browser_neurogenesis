@@ -539,7 +539,7 @@ function expandContactBounds(scratch, slot) {
   }
 }
 
-function updateSpatialGrid(state, config, constants, beforeIntegration = false, trackContacts = false, centers = null) {
+function updateSpatialGrid(state, config, constants, beforeIntegration = false, trackContacts = false, centers = null, indexReceiver = null) {
   const { spatialGrid, softBodyPopulation, particles } = state;
   const gridCellSize = constants.GRID_CELL_SIZE ?? config.GRID_CELL_SIZE;
   if (!spatialGrid) return;
@@ -597,6 +597,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
       }
     }
     if (centers) centers.refresh(b);
+    if (indexReceiver) indexReceiver(body);
   }
 
   // Food may be eaten but is stationary during the creature pass. The
@@ -1284,7 +1285,10 @@ export function stepWorld(state, dt, options = {}) {
     (options.useReproductionIndex ?? population.length >= 128) &&
     population.length < runtimeConfig.CREATURE_POPULATION_CEILING && dispersal?.hasReadySeed?.(dt);
   let reproductionIndex = shareCenters ? prepareReproductionIndex(population, population, runtimeConfig) : null;
-  const contacts = updateSpatialGrid(state, runtimeConfig, constants, true, trackContacts, reproductionIndex);
+  // Body positions and reproductive reserves stay fixed until dispersal.
+  // Index receptive tissue while the same body is in the grid pass.
+  const indexReceiver = allowReproduction && state.spatialGrid ? dispersal?.prepareReceivers?.() : null;
+  const contacts = updateSpatialGrid(state, runtimeConfig, constants, true, trackContacts, reproductionIndex, indexReceiver);
   stepTiming.spatialGridMs += (now() - t0);
 
   t0 = now();
@@ -1342,7 +1346,7 @@ export function stepWorld(state, dt, options = {}) {
   const canCreaturesReproduceGlobally = allowReproduction && state.softBodyPopulation.length < creatureCeiling;
   // Dormant offspring enter the same admission queue as direct births.
   const newOffspring = allowReproduction && dispersal
-    ? dispersal.step(dt, Math.max(0, creatureCeiling - state.softBodyPopulation.length), reproductionIndex, admissions) : [];
+    ? dispersal.step(dt, Math.max(0, creatureCeiling - state.softBodyPopulation.length), reproductionIndex, admissions, indexReceiver) : [];
   const birthSpace = runtimeConfig.EVOLUTION_RULES >= 8 && canCreaturesReproduceGlobally
     ? createBirthSpace(runtimeConfig, state.fluidField?.reefs) : null;
   if (birthSpace) for (const seedling of newOffspring) birthSpace.reserve(seedling);

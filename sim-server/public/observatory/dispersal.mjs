@@ -219,60 +219,53 @@ export function createDispersal({
     stats.released++;
   }
 
-  // Each receptive point contributes to the bins touched by its contact
-  // disk. This costs one pass over receptive tissues, then one bin per grain.
-  // Use the existing grid's integer addresses, keeping the receptive
-  // tissue in separate bins. Only previously occupied cells need clearing.
-  const receivers = new Array(state.spatialGrid?.length ?? 0),
-    receiverCells = [],
-    unused = [];
-  function indexReceivers() {
-    for (const k of receiverCells) {
-      const bin = receivers[k];
-      bin.length = 0;
-      unused.push(bin);
-      receivers[k] = null;
-    }
-    receiverCells.length = 0;
+  // Each receptive point contributes to every bin touched by its contact
+  // disk. Append in body and tissue order so equal gaps keep the first match.
+  // Slot zero ends each chain. A tail is valid only while its head is set.
+  const heads = new Uint32Array(config.GRID_COLS * config.GRID_ROWS);
+  const tails = new Uint32Array(heads.length);
+  const links = [0], owners = [null], tissue = [null];
+  let count = 0;
+  function indexBody(body) {
     const size = config.GRID_CELL_SIZE;
-    for (const body of state.softBodyPopulation) {
-      if (body.isUnstable) continue;
-      const a = body.dispersalGenes.allocation;
-      if (body.ticksSinceBirth < body.effectiveReproductionCooldown * (0.48 + 0.49 * a)) continue;
-      if (body.creatureEnergy < body.currentMaxEnergy * (0.54 + 0.32 * a)) continue;
-      for (const p of body.massPoints) {
-        const r = p.radius + 2.2;
-        const x0 = Math.max(0, Math.floor((p.pos.x - r) / size));
-        const x1 = Math.min(config.GRID_COLS - 1, Math.floor((p.pos.x + r) / size));
-        const y0 = Math.max(0, Math.floor((p.pos.y - r) / size));
-        const y1 = Math.min(config.GRID_ROWS - 1, Math.floor((p.pos.y + r) / size));
-        for (let y = y0; y <= y1; y++) {
-          for (let x = x0; x <= x1; x++) {
-            const k = y * config.GRID_COLS + x;
-            let bin = receivers[k];
-            if (!bin) {
-              bin = unused.pop() ?? [];
-              receivers[k] = bin;
-              receiverCells.push(k);
-            }
-            bin.push(body, p);
-          }
+    const a = body.dispersalGenes.allocation;
+    if (body.ticksSinceBirth < body.effectiveReproductionCooldown * (0.48 + 0.49 * a)) return;
+    if (body.creatureEnergy < body.currentMaxEnergy * (0.54 + 0.32 * a)) return;
+    for (const p of body.massPoints) {
+      const r = p.radius + 2.2;
+      const x0 = Math.max(0, Math.floor((p.pos.x - r) / size));
+      const x1 = Math.min(config.GRID_COLS - 1, Math.floor((p.pos.x + r) / size));
+      const y0 = Math.max(0, Math.floor((p.pos.y - r) / size));
+      const y1 = Math.min(config.GRID_ROWS - 1, Math.floor((p.pos.y + r) / size));
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const k = y * config.GRID_COLS + x;
+          links[++count] = 0;
+          owners[count] = body;
+          tissue[count] = p;
+          if (heads[k]) links[tails[k]] = count;
+          else heads[k] = count;
+          tails[k] = count;
         }
       }
     }
   }
 
+  function prepareReceivers() {
+    count = 0;
+    if (!config.canCreaturesReproduceGlobally || !motes.length) return null;
+    heads.fill(0);
+    return indexBody;
+  }
+
   function contact(m) {
     const x = Math.floor(m.x / config.GRID_CELL_SIZE);
     const y = Math.floor(m.y / config.GRID_CELL_SIZE);
-    const bin = receivers[y * config.GRID_COLS + x];
-    if (!bin) return null;
     let source;
     let nearest = 2.2;
     let match = null;
-    for (let i = 0; i < bin.length; i += 2) {
-      const body = bin[i],
-        p = bin[i + 1];
+    for (let i = heads[y * config.GRID_COLS + x]; i; i = links[i]) {
+      const body = owners[i], p = tissue[i];
       // A successful contact resets this clock immediately, even within the same tick.
       if (!body.ticksSinceBirth) continue;
       const dx = p.pos.x - m.x,
@@ -457,12 +450,18 @@ export function createDispersal({
     return false;
   }
 
-  function step(dt, slots, centers = null, admissions = null) {
+  function step(dt, slots, centers = null, admissions = null, prepared = null) {
     const queue = [];
     bins.clear();
     nursery = seedIndex = null;
     const enabled = config.canCreaturesReproduceGlobally;
-    if (enabled && motes.length) indexReceivers();
+    // Standalone callers can skip grid construction. Only this basin's own
+    // callback indicates that this pass already collected the candidates.
+    if (prepared !== indexBody && prepareReceivers()) {
+      for (const body of state.softBodyPopulation) if (!body.isUnstable) indexBody(body);
+    }
+    // Drop references to departed tissue when the receptive population shrinks.
+    owners.length = tissue.length = count + 1;
     // Compact in place to retain the renderer's reference and bound memory.
     let keep = 0;
     for (let i = 0; i < motes.length; i++) {
@@ -522,6 +521,7 @@ export function createDispersal({
     stats,
     step,
     hasReadySeed,
+    prepareReceivers,
     inherit,
     takeJourney(body) {
       const row = journeys?.get(body);

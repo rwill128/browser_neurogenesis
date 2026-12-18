@@ -9,6 +9,7 @@ import { NodeType } from '../../sim-server/public/full-sim/js/classes/constants.
 import { rebuildSpatialGrid } from '../../sim-server/public/full-sim/js/engine/stepWorld.mjs';
 import { mulberry32 } from '../../sim-server/public/full-sim/js/engine/random.mjs';
 import { createBasin, DT } from '../../sim-server/public/observatory/world.mjs';
+import { decodeBody, encodeBody } from '../../sim-server/public/observatory/specimens.mjs';
 import { compatibility, createDispersal } from '../../sim-server/public/observatory/dispersal.mjs';
 
 function position(body, x, y) {
@@ -439,4 +440,49 @@ test('receiver bins forget a departed parent and accept a new contact across a c
   system.step(DT, 1);
   assert.equal(system.stats.pollinated, 1);
   assert.equal(system.motes[0].embryo.parentBodyId, mother.id);
+});
+
+test('two grains across a bin corner break equal gaps in population order and respect immediate cooldown', async t => {
+  const { population, system, mother, pollen } = await pair(t);
+  const edge = 5 * config.GRID_CELL_SIZE;
+  position(mother, edge + 0.1, edge + 0.1);
+  const twin = decodeBody(encodeBody(mother), {});
+  twin.id = 45;
+  population.splice(0, population.length, twin, mother);
+  Object.assign(pollen, { x: edge - 0.1, y: edge - 0.1, vx: 0, vy: 0 });
+  system.motes.push({ ...pollen }, { ...pollen });
+  const index = system.prepareReceivers();
+  for (const b of population) index(b);
+  system.step(DT, 1, null, null, index);
+  assert.deepEqual(system.motes.map(m => m.kind), ['seed', 'seed', 'pollen']);
+  assert.deepEqual(system.motes.slice(0, 2).map(m => m.embryo.parentBodyId), [twin.id, mother.id]);
+  assert.equal(system.stats.pollinated, 2);
+  // Clear the bin and rearm both animals elsewhere. No old references can match.
+  for (const body of population) {
+    body.ticksSinceBirth = body.effectiveReproductionCooldown;
+    body.creatureEnergy = body.currentMaxEnergy;
+    position(body, edge + 90, edge + 90);
+  }
+  system.step(DT, 1);
+  assert.equal(system.stats.pollinated, 2);
+});
+
+test('receptive tissue collected with the grid matches a separate pass through births and release', async () => {
+  async function replay(shared) {
+    const world = await createBasin({ seed: 7319, rules: 58, gpu: false, scale: 1 });
+    try {
+      if (!shared) delete world.dispersal.prepareReceivers;
+      const hash = createHash('sha256');
+      for (let i = 1; i <= 480; i++) {
+        world.step();
+        if (i % 120 === 0) for await (const block of checkpointFrames(world)) hash.update(block);
+      }
+      assert.ok(world.dispersal.stats.released > 0);
+      assert.ok(world.dispersal.stats.pollinated > 0);
+      return hash.digest('hex');
+    } finally {
+      world.dispose();
+    }
+  }
+  assert.equal(await replay(true), await replay(false));
 });

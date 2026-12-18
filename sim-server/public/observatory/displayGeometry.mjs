@@ -43,7 +43,9 @@ export function readPoint(p, x, y, radius, flags, first, second, eyeBearings, mo
     p.seesTarget = type === 6 && eyeBearings && Math.abs(bearing) <= Math.PI + 1e-6;
     p.nearestTargetDirection = p.seesTarget ? Math.max(-Math.PI, Math.min(Math.PI, bearing)) : 0;
   }
-  p.fedLastTick = (type === 0 || type === 1) && first === 1;
+  const feeding = type === 0 || type === 1;
+  p.fedLastTick = feeding && first === 1;
+  p.feedingContact = feeding && (first === 1 || first === 2) ? true : feeding && first === 3 ? false : undefined;
   p.nodeType = type;
   p.neuronData = flags & 2 ? activeBrain : null;
   p.reefContact = flags & 1 ? gripped : null;

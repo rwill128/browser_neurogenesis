@@ -9,6 +9,14 @@ From rules 61, a mouth or fang works without a command, even on a body with no n
 
 The opening widens during a positive transfer. The feeding cell’s **Contact** input is high at the next observation. Contact also reports a reef touch, so this signal alone cannot identify a meal. The energy input tracks net reserve change. There is no feeding-specific learning reward.
 
+## Follow one mouth or fang
+
+Choose an organism, open **Energy** and select a feeding cell. The ring follows that cell in the water. **Energy in** means it took energy at the displayed tick. **Touch only** means a mouth met food or a fang met another animal but took nothing. **No contact** refers only to these feeding surfaces. A rock or a different part of the body can still be touching the cell.
+
+The small card keeps the last intake it actually showed for up to six simulated seconds. It clears when you go backward, change cells or lose the pin. If a cell born at the same time disappears, the viewer releases the pin to avoid following a replacement. Events between samples can go unseen. **Unknown** means a contact check was unavailable, as with a new cell or an older recording. **Intake logged** in rules 61–65 can include overflow.
+
+In a 4× CPU replay of seed 7319 under rules 66, #819 had no active brain. Its fourth cell kept a fang against #399 for all 94 ticks from 905 through 998. It took energy on the first 84, then stayed in contact with no space available. At tick 988 the card showed **Energy in**. At tick 989 it showed **Touch only**. A separate observer tracked the other animal's identity. The card alone cannot identify the food or prey.
+
 ## When a meal does not fit
 
 From rules 66 a full animal still feels contact. Its mouth leaves a particle in place and its fang takes nothing from the other animal. A later tick can draw energy again as soon as there is room. Self-injury, physical repulsion and the independent grip remain active. Each feeding organ can work on contact without a decision.

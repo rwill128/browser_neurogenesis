@@ -70,6 +70,10 @@
           <div class="neighbor"><button type="button"></button><svg aria-hidden="true"><path /><circle /></svg></div>
           <button type="button" id="stopPair" aria-label="Stop following both organisms">Stop tracking ×</button>
         </div>
+        <div id="feedingTrace" hidden>
+          <div><span></span><small></small></div>
+          <b></b><output hidden></output>
+        </div>
         <div id="hingeTrace" hidden>
           <div><span>Hinge bend</span><strong></strong></div>
           <svg width="180" height="48" viewBox="0 0 180 48" aria-hidden="true">
@@ -191,7 +195,7 @@
                   <summary>How the pair was found</summary>
                   <p id="feedingProof"></p>
                   <p>Each ring marks the only cell that could supply that kind of food during this interval.
-                    The bars show each source’s share of energy gained before storage limits.
+                    The bars show each source’s share of recorded energy intake.
                     The numbers count the fewest births that kept each role across all possible paths.</p>
                 </details>
               </div>
@@ -672,6 +676,11 @@
         A mouth with room for part of a meal leaves a smaller particle behind.
         Touch and the change in energy reach the brain separately on its next reading.
       </p>
+      <p>
+        In Energy, choose a mouth or fang to mark it in the water. Mouths touch particles
+        and fangs touch other animals. Touch only means the cell gained no energy.
+        The display can miss events between samples. Older recordings may omit contact data.
+      </p>
       <h3>How did bites work in older worlds?</h3>
       <p>Through rules 60 a controller could extend a mouth’s reach and had to activate a fang.</p>
       <p>
@@ -877,8 +886,9 @@
       </p>
       <p>
         Under the map, Energy sources compares each living member’s lifetime intake from light,
-        edible particles and prey. Particles include recycled tissue. The totals include energy that
-        exceeded storage capacity. Passive feeding counts too. Cell types compares the cells in each
+        edible particles and prey. Particles include recycled tissue. Light counts before storage
+        limits. From rules 66, mouths and fangs count only the energy that fit in reserve.
+        In earlier worlds their totals can include overflow. Cell types compares the cells in each
         body now. Both views give every contributing organism equal weight, regardless of age or size.
       </p>
       <p>

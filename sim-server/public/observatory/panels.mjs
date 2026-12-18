@@ -1,3 +1,4 @@
+import { feedingRows } from './feedingWatch.mjs';
 import { journeyPanel } from './journeyView.mjs';
 import { crossPanel } from './crossView.mjs';
 import { routeProfile } from './recordedRoutes.mjs';
@@ -208,6 +209,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${bar((body.creatureEnergy * 100) / Math.max(1, body.currentMaxEnergy), '#7ce9c8')}
     <p>${alive ? 'Reproduction threshold · ' + Math.round(body.reproductionEnergyThreshold) + ' energy' : 'Lifetime intake'}</p>
     ${sum ? sources.map(([s, v, c]) => reading(dot(c) + s, Math.round((v * 100) / sum) + '%')).join('') : '<small>No energy collected yet.</small>'}
+    ${alive ? feedingRows(w, body, development?.ages, pin) : ''}
     </section>
     ${
       nd

@@ -1533,7 +1533,20 @@ dialog select,
   color: #ffe39a;
   background: #333034;
 }
-:is(#hingeTrace, #responseTrace, #siteTrace) {
+.feeding-watch { margin-top: 16px; }
+.feeding-watch h3 { margin: 0; }
+.feeding-watch > small { display: block; margin-top: 7px; }
+.feeding-watch button { width: 100%; justify-content: space-between; min-height: 32px; font-size: 12px; padding: 5px 8px; margin-top: 4px; background: #141f2c; }
+.feeding-watch .dot { margin-right: 7px; }
+.feeding-watch button:is(:hover,[aria-pressed=true]) { background: #203142; box-shadow: inset 0 0 0 1px #ffe39a; }
+[data-feeding] { font-weight: 550; color: #b8c7d8; }
+[data-feeding=gained], [data-feeding=logged] { color: var(--mint); }
+[data-feeding=touch] { color: #ffcf78; }
+#feedingTrace div { flex-wrap: wrap; gap: 2px; }
+#feedingTrace b { display: block; font-size: 14px; margin-top: 3px; }
+#feedingTrace output { font-size: 11px; color: #acc1cc; }
+@media (max-width: 930px) { body:not(.hide-panel) #feedingTrace { visibility: hidden; } }
+:is(#hingeTrace, #responseTrace, #siteTrace, #feedingTrace) {
   position: absolute;
   left: 24px;
   bottom: 82px;
@@ -1547,19 +1560,19 @@ dialog select,
   z-index: 1;
   font-size: 12px;
 }
-:is(#hingeTrace, #responseTrace, #siteTrace) div { display: flex; align-items: center; justify-content: space-between; }
+:is(#hingeTrace, #responseTrace, #siteTrace, #feedingTrace) div { display: flex; align-items: center; justify-content: space-between; }
 :is(#hingeTrace, #responseTrace, #siteTrace) strong { font: 14px var(--mono); color: #ffe39a; }
 :is(#hingeTrace, #responseTrace, #siteTrace) svg { display: block; width: 100%; }
-:is(#hingeTrace, #responseTrace, #siteTrace) small { color: #acc1cc; font-size: 11px; }
+:is(#hingeTrace, #responseTrace, #siteTrace, #feedingTrace) small { color: #acc1cc; font-size: 11px; }
 @media (max-width: 930px) {
-  :is(#hingeTrace, #responseTrace, #siteTrace) { left: 14px; bottom: 137px; }
+  :is(#hingeTrace, #responseTrace, #siteTrace, #feedingTrace) { left: 14px; bottom: 137px; }
 }
 @media (max-width: 710px) {
-  :is(#hingeTrace, #responseTrace, #siteTrace) { bottom: auto; top: 88px; width: min(47vw, 190px); padding: 8px; }
-  :is(#hingeTrace, #responseTrace, #siteTrace) small { font-size: 10px; }
+  :is(#hingeTrace, #responseTrace, #siteTrace, #feedingTrace) { bottom: auto; top: 88px; width: min(47vw, 190px); padding: 8px; }
+  :is(#hingeTrace, #responseTrace, #siteTrace, #feedingTrace) small { font-size: 10px; }
 }
 @media (max-height: 520px) {
-  :is(#hingeTrace, #responseTrace, #siteTrace) { bottom: auto; top: 64px; width: 166px; }
+  :is(#hingeTrace, #responseTrace, #siteTrace, #feedingTrace) { bottom: auto; top: 64px; width: 166px; }
   :is(#hingeTrace, #responseTrace, #siteTrace) small { display: none; }
 }
 

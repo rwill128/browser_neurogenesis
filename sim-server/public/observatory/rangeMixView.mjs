@@ -38,11 +38,6 @@ export function rangeMixView(root, refresh, follow) {
     key.textContent = activity
       ? 'Sensory effect means muting sensory history links shifts a sampled command by at least 5% of maximum. Meals cover the last simulated second. A dash means no observation yet.'
       : originalKey;
-    find('Context').textContent = activity
-      ? 'Select a percentage to follow an example. An organism can count in several rows.'
-      : cells
-        ? 'Each organism counts equally. Cell shares reflect its body now.'
-        : 'Each organism counts equally. Lifetime intake includes passive feeding and energy above storage limits.';
     const labels = activity ? rangeActivities.map(([, name]) => name) : cells ? nodeNames : intake;
     entries = labels.map((name) => {
       const row = document.createElement('tr');
@@ -119,6 +114,13 @@ export function rangeMixView(root, refresh, follow) {
       find('Context').hidden = empty;
       if (empty) return;
 
+      find('Context').textContent = activity
+        ? 'Select a percentage to follow an example. An organism can count in several rows.'
+        : cells
+          ? 'Each organism counts equally. Cell shares reflect its body now.'
+          : world.rules >= 66
+            ? 'Each organism counts equally. Lifetime intake counts all light energy and only the particle and prey energy that fit in reserve.'
+            : 'Each organism counts equally. Lifetime intake can include energy above storage limits.';
       find('A').textContent = '#' + left;
       find('B').textContent = '#' + right;
       if (activity) {

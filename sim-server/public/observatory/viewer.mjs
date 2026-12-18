@@ -9,6 +9,7 @@ import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
 import { responsePlot } from './responseView.mjs';
 import { pairTracker } from './pairTracker.mjs';
+import { pinnedFeeder, feedingWatch } from './feedingWatch.mjs';
 import { feedingPanel } from './feedingPanel.mjs';
 import { rangePanel } from './rangePanel.mjs';
 import { CENSUS_LAYER, censusGrid } from './censusMap.mjs';
@@ -31,6 +32,7 @@ export function mountViewer(source) {
   const $ = (id) => document.getElementById(id);
   const plotJourney = journeyPlot($('journeyPlot'));
   const plotResponse = responsePlot($('responseTrace'));
+  const plotFeeding = feedingWatch($('feedingTrace'));
   const plotSite = sitePlot($('siteTrace'));
   const plotHinge = hingePlot($('hingeTrace'));
   const pair = pairTracker((body) => select(body, true));
@@ -235,6 +237,7 @@ export function mountViewer(source) {
         !world.development?.joints?.some(j => j.key === pinnedPart) &&
         !world.development?.responses?.rows.some(m => m.key === pinnedPart) &&
         !selectSite(world.development?.sites, pinnedPart) &&
+        !pinnedFeeder(world, selected, pinnedPart) &&
         !world.development?.motors?.some(c => c.key === pinnedPart)) pinnedPart = null;
     const close = (span >= 54 || pinnedPart) && camera.view.z >= 1 &&
       x >= 0 && y >= 0 && x <= camera.view.w && y <= camera.view.h;
@@ -292,7 +295,7 @@ export function mountViewer(source) {
       }
       return;
     }
-    const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor ?? b.dataset.hinge ?? b.dataset.response ?? b.dataset.site;
+    const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor ?? b.dataset.hinge ?? b.dataset.response ?? b.dataset.feed ?? b.dataset.site;
     if (part && selected && world.living.has(selected.id)) {
       const parentSite = b.dataset.site?.includes('/') ? part.split('/')[0] : null;
       pinnedPart = pinnedPart === part ? parentSite : part;
@@ -302,8 +305,8 @@ export function mountViewer(source) {
         camera.focus(selected, 'part');
         if (narrow.matches) togglePanel(false);
       }
-      for (const row of $('details').querySelectorAll('[data-muscle], [data-neuron], [data-motor], [data-hinge], [data-response], [data-site]'))
-        row.setAttribute('aria-pressed', (row.dataset.muscle ?? row.dataset.neuron ?? row.dataset.motor ?? row.dataset.hinge ?? row.dataset.response ?? row.dataset.site) === pinnedPart);
+      for (const row of $('details').querySelectorAll('[data-muscle], [data-neuron], [data-motor], [data-hinge], [data-response], [data-feed], [data-site]'))
+        row.setAttribute('aria-pressed', (row.dataset.muscle ?? row.dataset.neuron ?? row.dataset.motor ?? row.dataset.hinge ?? row.dataset.response ?? row.dataset.feed ?? row.dataset.site) === pinnedPart);
       dirty = true;
     }
     if (b.id === 'follow') {
@@ -840,6 +843,7 @@ export function mountViewer(source) {
       const traceOwner = review ? focus?.id : focus;
       plotHinge(world, focus, pinnedPart, traceOwner);
       plotSite(world, focus, pinnedPart);
+      plotFeeding(world, focus, pinnedPart);
       plotResponse(world, focus, pinnedPart, traceOwner);
       drawGrid(world, camera.view, layer === CENSUS_LAYER || !!trace);
       frame.drawn = key;

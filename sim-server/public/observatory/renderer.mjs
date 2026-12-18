@@ -10,6 +10,7 @@ import { CENSUS_LAYER, censusColors, censusGroup } from './censusMap.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { dischargeArrow, dischargeBearing, pinnedMotor } from './motorView.mjs';
 import { pinnedBend, restMark } from './hingeTrace.mjs';
+import { pinnedFeeder } from './feedingWatch.mjs';
 import { pinnedNeuron } from './neuralView.mjs';
 import { inspectMuscles, tissueColor } from './development.mjs';
 import { vertex, fragment } from './shaders.mjs';
@@ -458,9 +459,10 @@ export function makeRenderer(canvas) {
       quad(13, x + ux * len / 2, y + uy * len / 2, len / 2 + 3 / z, 9 / z,
         rgb.get(responseColor[kind]), 1, Math.atan2(uy, ux), 1 / z);
     });
-    const organ = hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
+    const feeder = pinnedFeeder(world, focus, pin);
+    const organ = feeder?.point ?? hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
     if (organ) {
-      const r = organ.radius * 1.48 + 0.25;
+      const r = organ.radius * 1.48 + 0.25 + (feeder ? 5 / z : 0);
       quad(5, organ.pos.x, organ.pos.y, r + 1, r + 1, [1, 0.98, 0.8], 1, 0, r);
       const arrow = dischargeArrow(organ, z, world.rules);
       if (arrow) {
@@ -773,12 +775,13 @@ function simpleRenderer(canvas) {
       ctx.lineWidth = 2 / z;
       ctx.stroke();
     });
-    const organ = hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
+    const feeder = pinnedFeeder(world, focus, pin);
+    const organ = feeder?.point ?? hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
     if (organ) {
       ctx.strokeStyle = '#fff7cf';
       ctx.lineWidth = 1.6 / z;
       ctx.beginPath();
-      ctx.arc(organ.pos.x, organ.pos.y, organ.radius * 1.48 + 0.25, 0, 2 * Math.PI);
+      ctx.arc(organ.pos.x, organ.pos.y, organ.radius * 1.48 + 0.25 + (feeder ? 5 / z : 0), 0, 2 * Math.PI);
       ctx.stroke();
       const arrow = dischargeArrow(organ, z, world.rules);
       if (arrow) {

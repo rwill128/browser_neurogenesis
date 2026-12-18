@@ -463,6 +463,32 @@
         </button>
       </aside>
     </main>
+    <dialog id="ancestorDialog" aria-labelledby="ancestorTitle">
+      <button type="button" class="close icon" aria-label="Close ancestry"><i data-icon="close"></i></button>
+      <div class="lineHeading">
+        <h2 id="ancestorTitle">Recorded ancestry</h2>
+        <p id="lineSummary" role="status"></p>
+      </div>
+      <div id="lineWorkspace" hidden>
+        <div id="lineList" aria-label="Organisms in birth order"></div>
+        <div id="lineStory">
+          <div id="lineProfile"></div>
+          <div id="lineMap">
+            <canvas id="lineCanvas" width="900" height="466" aria-label="Recorded body positions on the depth map"></canvas>
+            <button id="lineExtent" type="button" aria-pressed="false">Fit world</button>
+          </div>
+          <div class="lineKey"><span>Family line</span><span>Selected organism</span></div>
+          <div id="lineTimes">
+            <button class="icon" id="linePrev" aria-label="Earlier sighting"><i data-icon="right"></i></button>
+            <div id="lineStamp" aria-live="polite"></div>
+            <button class="icon" id="lineNext" aria-label="Later sighting"><i data-icon="right"></i></button>
+            <button class="primary" id="lineVisit">Open in world</button>
+          </div>
+          <div id="lineParents"></div>
+          <p id="lineNote">Each dot marks one recorded sighting. Gaps can hide movement and births.</p>
+        </div>
+      </div>
+    </dialog>
     <dialog id="files">
       <button type="button" class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <h2>World checkpoints</h2>

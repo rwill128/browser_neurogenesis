@@ -2,7 +2,7 @@ import { expand } from './reviewInflate.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
 import { dimensions } from './dimensions.mjs';
-import { attachFeeding, activityBytes, geometryBytes, recordedParents, unpackRecording, validateReviewGeometry } from './viewPacket.mjs';
+import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
 // Each frame has independent gzip members for its description, two typed
@@ -195,6 +195,12 @@ export async function openRecordings(files) {
   }
   return {
     ticks: frames.map((f) => f.tick),
+    async lineage(index, signal) {
+      const { member, packet, key } = await describe(index, signal);
+      const get = recordedLineage(await member(2), packet);
+      accept(key);
+      return get;
+    },
     async parents(index, signal, feeding = false) {
       const { member, packet, key } = await describe(index, signal);
       const buffer = await member(2);

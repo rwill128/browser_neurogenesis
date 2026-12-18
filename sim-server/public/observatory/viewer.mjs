@@ -1,3 +1,4 @@
+import { familyAlbum } from './familyAlbum.mjs';
 import { journeyPlot, journeySites } from './journeyView.mjs';
 import { ABUNDANCE_LAYER, abundanceOverview, sampleAbundance } from './abundance.mjs';
 import { abundanceKey } from './abundanceKey.mjs';
@@ -466,6 +467,10 @@ export function mountViewer(source) {
     showLayer(0);
     select(specimen, true);
   }
+  const album = familyAlbum({
+    player: () => review, current: () => world, pause, visit: visitRecordedBody,
+    refresh: () => { pendingPanel = true; dirty = true; },
+  });
   const bites = bitePanel({
     current: () => world,
     track(a, b) {
@@ -1007,6 +1012,7 @@ export function mountViewer(source) {
     next.version = --sampleVersion;
     next.recorded = true;
     next.recordedTrace = routes.trace;
+    next.albumTarget = album.target;
     routes.refresh(review.index);
     feeding.refresh(review.index);
     installFrame(next, reset);
@@ -1032,6 +1038,7 @@ export function mountViewer(source) {
     }
   }
   function leaveRecording() {
+    album.clear();
     routes.clear();
     review.close();
     review = null;

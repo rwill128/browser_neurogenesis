@@ -215,3 +215,27 @@ node scripts/run-world.mjs --out runs/jet --scale 8 --seed 7319 --ticks 4800 \
 Missing parents can hide entire branches. A matching role at a matching position cannot prove transmission when the other parent supplied it. Each sample needs the optional position records from rules 51 or later. Separate controller inheritance, current physical function and reproductive success are further questions.
 
 The [small test fixture](../node-harness/fixtures/jet-siblings.json) preserves the relevant rows from a run sampled every 600 ticks with one additional observation at tick 1,220. The example above requires only the regular samples. It can be checked without replaying the world with `node --test node-harness/tests/recordedPosition.test.mjs`.
+
+## Follow a recorded line backward
+
+Start at a late sample. Select an organism and choose **Trace ancestors**. The list runs from the earliest confirmed ancestor to your selection. The portrait for each entry uses the recorded cells, radii and springs at its first sighting. Portraits scale independently to fit. The large portrait and role counts change when you step between sightings, so a loss in one lifetime can be distinguished from a difference between generations. These observations alone do not identify changes to the blueprint.
+
+The path uses the seed parent at each cross by default. Choose **Pollen** to follow the other parent from that birth. A pollen donor may have died before the seed sprouted. The search keeps looking through earlier samples. It never fills a missing link by following a name, inherited position, region or similar body. The number of births counts connected parent IDs, independent of how the simulation assigns generation numbers in a cross.
+
+The map uses the recording's fixed depth field and survey boundaries. Each dot marks the mean position of the recorded cells at one sighting. Gold marks the chosen individual and the ring identifies a particular tick. Dots can overlap. Labels identify up to four observed regions. The region count includes all of them. A region change counts only when the **same individual** appears in different areas at consecutive sightings. A child first seen in a new area contributes no change on that evidence alone. The route and timing between observations are unknown.
+
+Choose a portrait or dot, step between sightings with the arrows, then use **Open in world** to inspect the actual sample. **Back to line** reopens your path. A new search goes back only as far as the current selection's sample and never reads later events. The reader opens one description and one geometry block at a time. It copies only the chosen line's positions and portraits and needs no new recording format, map frames or neural inspectors.
+
+### Example from a 30,000-tick recording
+
+An 8× WebGPU Tidal Basin run used rules 46 and seed 7319. Eighteen samples spaced 600 ticks apart, starting at 19,800, preserved 489,390 sightings. At tick 30,000, #385492 led back through 21 confirmed births to #156696 in the first sample. The next seed parent, #140485, was absent. Three individuals accounted for all three observed region changes.
+
+| Individual | Earlier sighting | Later sighting |
+| --- | --- | --- |
+| #173075 | Sunlit shelf 12 at 19,800 | Sunlit shelf 3 at 20,400 |
+| #250788 | Sunlit shelf 3 at 24,000 | Deep basin 8 at 24,600 |
+| #364451 | Deep basin 8 at 28,800 | Deep basin 14 at 29,400 |
+
+A separate comparison of the blueprints in the original saves found two chloroplasts at the same inherited positions through the final 20 births. A third position changed from attractor to emitter in #250788 and from emitter to jet in #306713. The recordings cannot establish whether these organs caused any movement.
+
+The path through #390131’s seed parent #376704 contained 13 observed births. Choosing pollen donor #367551 produced a 23-birth path. These are two lines from one pedigree and can share ancestors. Neither length measures how many generations existed before the recording began.

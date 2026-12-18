@@ -42,6 +42,8 @@ node scripts/run-world.mjs --scale 8 --seed 1321 --out ./runs --ticks 3600 \
 
 This produces 31 observations in three independently usable files. Select all three together in **Worlds → Open recording** to see one timeline. File order does not matter. The viewer rejects overlapping tick ranges. You can inspect a completed file while the run continues. Let a file finish before copying it. Keep a separate copy of recordings you want to revisit after rotation.
 
+Select an organism and choose [Trace ancestors](BRANCH-EVIDENCE.md#follow-a-recorded-line-backward) to look back from its current sighting. Switch between seed and pollen parents at any cross. Pick a portrait or map dot and choose **Open in world** to inspect that particular body and tick. **Back to line** returns to the same comparison.
+
 Select an organism and choose [Trace descendants](BRANCH-EVIDENCE.md#trace-a-recorded-individual-across-generations). In newly recorded worlds from rules 24 onward, **Inherited tissue** separates a continuous anatomical link from descent alone. The optional markers travel in each sample’s description. If they would exceed its 32 MiB limit, the writer keeps the observation, reports `tissueSkipped` and leaves that recording available for parent tracing.
 
 In a recording from rules 51 onward, choose an offspring role under **Where the parents differed** to [follow one inherited position through a change of role](BRANCH-EVIDENCE.md#follow-one-inherited-position-through-a-change-of-role). The recording can reveal siblings that carry different organs at that position.

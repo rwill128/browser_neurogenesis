@@ -93,6 +93,43 @@ export function recordedParents(buffer, counts, regions) {
   return rows;
 }
 
+// Build a transient ID index, then detach geometry only for members of a
+// requested line. A small portrait must not keep an entire frame alive.
+export function recordedLineage(buffer, packet) {
+  validateReviewGeometry({ ...packet, buffers: [null, buffer] });
+  const rows = recordedParents(buffer, packet.counts, packet.areas.length);
+  const { bodies, points, links } = geometry([null, buffer], packet.counts);
+  const byId = new Map();
+  let cell = 0, edge = 0;
+  for (let j = 0; j < rows.length; j++) {
+    const row = rows[j], i = j * BODY;
+    byId.set(row.id, j);
+    row.cell = cell;
+    row.edge = edge;
+    cell += bodies[i + 6] * POINT;
+    edge += bodies[i + 7] * 2;
+  }
+  return function sighting(id) {
+    const j = byId.get(id);
+    if (j === undefined) return;
+    const { parent, donor, region, cell, edge } = rows[j];
+    const i = j * BODY, generation = bodies[i + 4], age = bodies[i + 5];
+    const count = bodies[i + 6], springs = bodies[i + 7];
+    if (!Number.isSafeInteger(generation) || generation < 0 || !Number.isSafeInteger(age) || age < 0 || !count)
+      throw new Error('Invalid recorded organism.');
+    let x = 0, y = 0;
+    const cells = new Float32Array(count * 4);
+    for (let k = 0, at = cell; k < count; k++, at += POINT) {
+      x += cells[k * 4] = points[at];
+      y += cells[k * 4 + 1] = points[at + 1];
+      cells[k * 4 + 2] = points[at + 2];
+      cells[k * 4 + 3] = points[at + 3] >> 2;
+    }
+    return { id, parent, donor, generation, region, age, x: x/count, y: y/count,
+      cells, links: links.slice(edge, edge + springs * 2) };
+  };
+}
+
 // Optional columns for matched feeding windows. Validate counts and indices
 // before walking the point plane. Only scalar values survive this call.
 export function attachFeeding(rows, buffer, packet) {

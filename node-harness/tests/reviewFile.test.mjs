@@ -420,3 +420,28 @@ test('uneven inspector groups and a large map keep the serial gzip bytes and dir
   footer.write(reviewMagic, 4);
   assert.deepEqual(await readFile(path), Buffer.concat([...members, directory, footer]));
 });
+
+test('a backward ancestry read gets only the description and geometry and detaches one actual portrait', async () => {
+  const file = new Blob([bytes]), reads = [];
+  const source = await openReview({
+    size: file.size,
+    slice(a, b) { reads.push([a,b]); return file.slice(a,b); },
+  });
+  for (const i of [1,0]) {
+    reads.length = 0;
+    const get = await source.lineage(i);
+    assert.equal(reads.length, 2);
+    const { view } = await source.frame(i);
+    const b = view.population[65], s = get(b.id);
+    assert.equal(s.id, b.id);
+    assert.equal(s.region, b.observation.regionId);
+    assert.equal(s.generation, b.generation);
+    assert.equal(s.age, b.absoluteAgeTicks);
+    assert.equal(s.links.length, b.springs.length * 2);
+    assert.equal(s.cells.length, b.massPoints.length * 4);
+    assert.deepEqual([...s.cells], b.massPoints.flatMap(p => [p.pos.x, p.pos.y, p.radius, p.nodeType]));
+    assert.equal(s.cells.buffer.byteLength, s.cells.length * 4);
+    assert.equal(s.links.buffer.byteLength, s.links.length * 4);
+    assert.equal(get(-1), undefined);
+  }
+});

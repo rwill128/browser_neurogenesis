@@ -306,7 +306,9 @@ export function routeProfile(world, id, pin = null) {
   const focused = trace?.tissueMode && trace.position;
   const linked = focused && trace.paths.get(id)?.position;
   const actions = `<div class="routeActions">
+    <button class="secondary" data-line-start="${id}">Trace ancestors</button>
     ${trace?.origin === id ? '' : `<button class="secondary" data-descendants="${id}">Trace descendants</button>`}
+    ${world.albumTarget != null ? '<button class="secondary" data-line-return>Back to line · #' + world.albumTarget + '</button>' : ''}
     ${trace ? '<button class="secondary" data-route-map>Descent map</button>' : ''}
   </div>`;
   if (steps.length <= 1) return actions;

@@ -509,3 +509,19 @@ Two separate Node 24 processes with native WebGPU reopened the same 16× rules 3
 The JS heap shrank and buffer storage grew. Peak sampled process RSS over the replay including checkpoint hashing was 9,514 MiB before and 10,272 MiB after. A process can retain pages beyond the memory occupied by live objects. Keep the existing process memory allowance. Mean step time was 1,221 and 1,161 ms respectively. Host activity varied, the timing windows were short and 8× timing comparisons varied in direction. Treat this as a reduction in retained data, with no established throughput or peak memory improvement.
 
 The replay included 879 births, 775 deaths, 1,242 fertilizations and 401 germinations. The uncompressed archives matched at both ends, including the final 4,541,737,298 bytes. Direct capture also matched all 13,320 donor snapshots from two 8× archives. Run `node --test node-harness/tests/dormantDonors.test.mjs` for public edits, capture isolation, multiple writers and the seed of an already deceased pollen donor.
+
+## Rocky passages for pollen and seeds
+
+![Grain from organism 622 at tick 170. With the earlier rules the grain is inside rock 60. The new path turns at its surface.](images/pollen-contact.jpg)
+
+At tick 8, #622 releases a pollen grain beside rock 60. At tick 170 its center used to be 14.44 units inside the rock. Under rules 50 the grain meets the surface, slides back out into the water and ends this interval 4.06 units clear. These are two runs from the same starting seed. The line traces each actual position from release.
+
+| Carriers whose centers entered a rock | Rules 49 | Rules 50 |
+|---|---:|---:|
+| Pollen | 156 of 5,575 | 0 of 5,574 |
+| Drifting seeds | 3 of 180 | 0 of 179 |
+| Settled seeds | 3 of 116 | 0 of 117 |
+
+These counts pool two 4× Tidal Basins with seeds 7319 and 1321, 160 rocks each, CPU water, 600 ticks each. Every tick the survey compared surviving carrier centers with actual rock radii. A seed can appear in both seed rows. Previously 24 grains penetrated the inner half of a rock and emerged at least 120° around it. In basin 1321, a grain from #478 crossed fixed rock 43 and later fertilized #625. Contact can therefore change which parents a grain reaches. The counts alone do not measure an advantage for any dispersal strategy.
+
+Rules 50 sweep each carrier against the rocks before pollen reception or seed settlement. After rocks move, their paths are checked against remaining carriers, including fresh releases. Contact radii are 0.8 for pollen and 2.2 for seeds. Drifting carriers retain tangential velocity and exchange momentum with movable rocks. A resting seed can be pushed along the bottom without restarting development. If several rocks close around a seed, its contact margin can compress to a 0.8-unit core until the pocket opens. The correction rejects an exit through a narrower gap. Earlier worlds retain their birth rules. Run `node --test node-harness/tests/carrierReefs.test.mjs` for fast crossings, moving obstacles, tight gaps and a save made in flight before #622's grain reaches the rock.

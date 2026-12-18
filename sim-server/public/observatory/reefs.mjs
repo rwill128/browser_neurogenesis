@@ -62,10 +62,10 @@ function makeContactMask(width, height, query) {
     cells.fill(0);
     for (const r of rocks) {
       const m = r.radius + pad;
-      const left = Math.max(0, Math.floor((Math.min(r.prevX, r.x) - m) / stride));
-      const right = Math.min(cols, Math.floor((Math.max(r.prevX, r.x) + m) / stride) + 1);
-      const top = Math.max(0, Math.floor((Math.min(r.prevY, r.y) - m) / stride));
-      const bottom = Math.min(rows, Math.floor((Math.max(r.prevY, r.y) + m) / stride) + 1);
+      const left = Math.max(0, Math.floor((Math.min(r.prevX ?? r.x, r.x) - m) / stride));
+      const right = Math.min(cols, Math.floor((Math.max(r.prevX ?? r.x, r.x) + m) / stride) + 1);
+      const top = Math.max(0, Math.floor((Math.min(r.prevY ?? r.y, r.y) - m) / stride));
+      const bottom = Math.min(rows, Math.floor((Math.max(r.prevY ?? r.y, r.y) + m) / stride) + 1);
       for (let j = top; j < bottom; j++) cells.fill(1, j * cols + left, j * cols + right);
     }
   }
@@ -82,9 +82,9 @@ function openWater(mask, x0, y0, x, y, radius) {
 
 // Sweep in the rock's moving frame. Project onto the first impact plane
 // so a fast pass through a circle cannot exit on its far side.
-function collision(r, x0, y0, x, y, radius) {
-  const a = x0 - r.prevX,
-    b = y0 - r.prevY;
+function collision(r, x0, y0, x, y, radius, moving = true) {
+  const a = x0 - (moving ? r.prevX : r.x),
+    b = y0 - (moving ? r.prevY : r.y);
   const u = x - r.x,
     v = y - r.y;
   const reach = r.radius + radius;
@@ -263,6 +263,109 @@ function resolveFood(p, mask, dt) {
   }
 }
 
+// A rock can press a carrier against a wall or another rock. Successive
+// normal projections can then undo each other. Only for a remaining overlap,
+// look for the nearest clear point where two exclusion boundaries meet.
+// This is a positional correction, with no extra kick or change of age.
+function clearPinch(m, mask, radius, x0, y0) {
+  // Keep neighbors on both sides of a bucket boundary. A projection
+  // against one obstacle can move the carrier closer to the next one.
+  let contacts = mask.query(x0, y0, m.x, m.y, radius + mask.pad);
+  let inside = false;
+  for (const r of contacts) {
+    if ((m.x - r.x) ** 2 + (m.y - r.y) ** 2 < (r.radius + radius) ** 2 - 1e-7) {
+      inside = true;
+      break;
+    }
+  }
+  if (!inside) return;
+  // The spatial index reuses one scratch list. Only the rare overlap
+  // needs a private copy while checking proposed exits against the index.
+  contacts = contacts.slice();
+  const maxX = mask.width - 0.001, maxY = mask.height - 0.001;
+  const x = m.x, y = m.y;
+  let best = Infinity, prior = Infinity;
+  function consider(px, py) {
+    if (!(px >= 0 && px <= maxX && py >= 0 && py <= maxY)) return;
+    const d = (px - x) ** 2 + (py - y) ** 2;
+    const travel = (px - x0) ** 2 + (py - y0) ** 2;
+    if (d > best || (d === best && travel >= prior)) return;
+    for (const r of mask.query(x0, y0, px, py, radius)) {
+      if ((px - r.x) ** 2 + (py - r.y) ** 2 < (r.radius + radius) ** 2 - 1e-7) return;
+      // A closing pocket can leave only distant intersections, on the
+      // opposite side of a narrower throat. Never teleport through it.
+      // Keep the local compression until space opens up again.
+      const a = x0 - r.x, b = y0 - r.y;
+      const along = -(a * (px - x0) + b * (py - y0));
+      if (along > 0 && along < travel) {
+        const start = a * a + b * b;
+        if (start - along * along / travel < Math.min(start, (r.radius + radius) ** 2) - 1e-7) return;
+      }
+    }
+    m.x = px;
+    m.y = py;
+    best = d;
+    prior = travel;
+  }
+  for (let i = 0; i < contacts.length; i++) {
+    const r = contacts[i], reach = r.radius + radius;
+    const distance = Math.hypot(x - r.x, y - r.y);
+    if (distance) consider(r.x + reach * (x - r.x) / distance, r.y + reach * (y - r.y) / distance);
+    for (const edge of [0, maxX]) {
+      const span = Math.sqrt(reach ** 2 - (edge - r.x) ** 2);
+      consider(edge, r.y + span);
+      consider(edge, r.y - span);
+    }
+    for (const edge of [0, maxY]) {
+      const span = Math.sqrt(reach ** 2 - (edge - r.y) ** 2);
+      consider(r.x + span, edge);
+      consider(r.x - span, edge);
+    }
+    for (let j = 0; j < i; j++) {
+      const other = contacts[j], dx = other.x - r.x, dy = other.y - r.y;
+      const d2 = dx * dx + dy * dy;
+      if (!d2 || d2 > (reach + other.radius + radius) ** 2) continue;
+      const f = (d2 + reach ** 2 - (other.radius + radius) ** 2) / (2 * d2);
+      const h = Math.sqrt(Math.max(0, reach ** 2 / d2 - f * f));
+      consider(r.x + dx * f - dy * h, r.y + dy * f + dx * h);
+      consider(r.x + dx * f + dy * h, r.y + dy * f - dx * h);
+    }
+  }
+  // A glancing blow can aim the first projection straight into a second
+  // rock. The previous safe point is preferable to crossing either one.
+  if (best === Infinity) consider(x0, y0);
+  // If a full seed cannot fit, protect the same core as a pollen grain.
+  if (best === Infinity && radius > 0.8) clearPinch(m, mask, 0.8, x0, y0);
+}
+
+// Dispersal happens before the rocks integrate. Sweep the carrier against
+// their current positions before testing tissue contact or landing. After
+// rock motion sweep the other leg against surviving and newly launched
+// carriers. Never reuse the previous tick's rock displacement for both.
+function resolveCarrier(m, mask, x0, y0, moving) {
+  const radius = m.kind === 'seed' ? 2.2 : 0.8;
+  if (openWater(mask, x0, y0, m.x, m.y, radius)) return false;
+  let touched = false;
+  for (const r of mask.query(x0, y0, m.x, m.y, radius)) {
+    const hit = collision(r, x0, y0, m.x, m.y, radius, moving);
+    if (!hit) continue;
+    const { nx, ny, depth } = hit;
+    // Use the suspended-food density and the same sliding contact law.
+    const { dx, dy } = exchange(r, 0.005 * radius ** 2, m.vx * 100, m.vy * 100, nx, ny, false);
+    m.x = clamp(m.x + nx * depth, 0, mask.width - 0.001);
+    m.y = clamp(m.y + ny * depth, 0, mask.height - 0.001);
+    // A grounded seed can be shoved along the substrate. Its clock and
+    // stored energy survive the nudge and the bed absorbs its velocity.
+    if (!m.landed) {
+      m.vx += dx / 100;
+      m.vy += dy / 100;
+    }
+    touched = true;
+  }
+  if (touched) clearPinch(m, mask, radius, x0, y0);
+  return touched;
+}
+
 function advanceRock(r, flow, dt) {
   r.prevX = r.x;
   r.prevY = r.y;
@@ -352,6 +455,11 @@ export function createReefs({ state, config, rng, snapshot }) {
     }
   }
   index.rebuild(rocks);
+  const carriers = config.EVOLUTION_RULES >= 50;
+  if (carriers) mask.rebuild(rocks);
+  function deflect(m, x0, y0) {
+    resolveCarrier(m, mask, x0, y0, false);
+  }
   const light = config.EVOLUTION_RULES >= 18 ? createReefLight(rocks, width, height) : null;
   function visible(left, top, right, bottom) {
     return index
@@ -364,7 +472,7 @@ export function createReefs({ state, config, rng, snapshot }) {
           r.y - r.radius <= bottom,
       );
   }
-  function step(dt) {
+  function step(dt, motes, regions) {
     if (!(dt > 0 && Number.isFinite(dt))) return;
     for (const r of rocks) advanceRock(r, state.fluidField, dt);
     index.rebuild(rocks);
@@ -392,6 +500,11 @@ export function createReefs({ state, config, rng, snapshot }) {
       }
     }
     for (const p of state.particles) resolveFood(p, mask, dt);
+    if (carriers && motes) {
+      for (const m of motes) {
+        if (resolveCarrier(m, mask, m.x, m.y, true)) regions?.trackMote(m);
+      }
+    }
   }
-  return { rocks, step, visible, light };
+  return { rocks, step, visible, light, deflect: carriers ? deflect : null };
 }

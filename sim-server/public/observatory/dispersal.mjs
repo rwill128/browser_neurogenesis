@@ -157,13 +157,16 @@ export function createDispersal({
     return mote;
   }
 
+  const deflect = fluid.reefs?.deflect;
   function advect(m, dt) {
+    const x0 = m.x, y0 = m.y;
     const i = index(m);
     const drag = 1 - Math.exp(-dt / 0.7);
     m.vx = blend(m.vx, fluid.Vx[i], drag);
     m.vy = blend(m.vy, fluid.Vy[i], drag);
     m.x = clamp(m.x + m.vx * 100 * dt, 0, config.WORLD_WIDTH - 0.001);
     m.y = clamp(m.y + m.vy * 100 * dt, 0, config.WORLD_HEIGHT - 0.001);
+    deflect?.(m, x0, y0);
   }
 
   function release(body, dt) {

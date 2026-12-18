@@ -547,7 +547,7 @@ export async function createBasin({
     const result = withRandomSource(rng, () => stepWorld(state, DT, opts));
     world.checkpoint.emissionDebt = config.particleEmissionDebt;
     if (admissions && admissions.parentTicks + admissions.seedTicks > delayedBefore) admissions.delayedTicks++;
-    reefs.step(DT);
+    reefs.step(DT, dispersal.motes, regions);
     world.births += result.spawnTelemetry.reproductionBirths;
     world.deaths += result.removedCount;
     for (const b of population) {

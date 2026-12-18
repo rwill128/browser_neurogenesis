@@ -1,7 +1,7 @@
 import { attempts, planGrowCopy, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
 import { temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
-import { bodyPrefix, reserveBody } from './bodySlots.mjs';
+import { bodyPrefix, reserveBody, prepareHeader } from './bodySlots.mjs';
 import { createBirthSpace } from '../engine/birthSpace.mjs';
 import { selfContact, supportLoad } from '../engine/selfContact.mjs';
 import { reflectAtWalls } from '../engine/arenaWalls.mjs';
@@ -139,11 +139,9 @@ function circularHueDistance(a, b) {
 // independent snapshots, even when the simulation advances again.
 const dyeSamples = new WeakMap();
 
-// Most numeric traits and counters start as integers. On first use, give
-// each body type the same general-purpose slots as a restored adult. This
-// avoids repeated layout changes when the first fractional values arrive.
+// Prepare the restored layout for each type on first use. Frequent counters
+// can take fractions even when all of their initial values are integers.
 const preparedHeaders = new WeakMap();
-const blankField = { value: undefined, writable: true, enumerable: true, configurable: true };
 
 // --- SoftBody Class ---
 export class SoftBody {
@@ -671,7 +669,7 @@ export class SoftBody {
             if (end > 0 && preparedHeaders.get(new.target) !== end) {
                 // Select the actual prototype without calling a subclass constructor.
                 const blank = Reflect.construct(SoftBody, [SoftBody.#restore], new.target);
-                for (let i = 0; i < end; i++) Object.defineProperty(blank, fields[i], blankField);
+                prepareHeader(blank, fields, end);
                 preparedHeaders.set(new.target, end);
             }
             reserveBody(this, fields, end);
@@ -4170,10 +4168,7 @@ export class SoftBody {
         const hasLightField = this.lightField !== null && typeof this.lightField !== 'undefined';
 
         const dyeState = this._getDyeEcologyStateAtBodyCenter(true);
-        const photosynthesisDyeScale = this._resolveDyeEffectScale(dyeState, {
-            affinityKey: 'PHOTOSYNTHETIC',
-            weight: Math.max(0, Number(config.DYE_PHOTOSYNTHESIS_EFFECT_WEIGHT) || 0.55)
-        });
+        let photosynthesisDyeScale;
 
         const scaleX = hasFluidField ? fluidFieldRef.scaleX : 0;
         const scaleY = hasFluidField ? fluidFieldRef.scaleY : 0;
@@ -4263,6 +4258,10 @@ export class SoftBody {
                         const baseLightValue = this.lightField[mapIdx] !== undefined ? this.lightField[mapIdx] : 0.0;
                         const effectiveLightValue = incidentLight(fluidFieldRef, baseLightValue,
                             point.pos.x, point.pos.y) * config.globalLightMultiplier;
+                        photosynthesisDyeScale ??= this._resolveDyeEffectScale(dyeState, {
+                            affinityKey: 'PHOTOSYNTHETIC',
+                            weight: Math.max(0, Number(config.DYE_PHOTOSYNTHESIS_EFFECT_WEIGHT) || 0.55)
+                        });
                         const energyGainThisPoint = effectiveLightValue * config.PHOTOSYNTHESIS_EFFICIENCY * (point.radius / 5) * dt * photosynthesisDyeScale;
                         currentFrameEnergyGain += energyGainThisPoint;
                         this.energyGainedFromPhotosynthesis += energyGainThisPoint; // Lifetime total
@@ -4352,19 +4351,9 @@ export class SoftBody {
 
     _performPhysicalUpdates(dt, fluidFieldRef, dyeState = this._getDyeEcologyStateAtBodyCenter()) {
         const restitution = 0.4; // Local constant for boundary collision restitution
-        const swimmerDyeScale = this._resolveDyeEffectScale(dyeState, {
-            affinityKey: 'SWIMMER',
-            weight: Math.max(0, Number(config.DYE_SWIMMER_EFFECT_WEIGHT) || 0.35)
-        });
-        const jetDyeScale = this._resolveDyeEffectScale(dyeState, {
-            affinityKey: 'JET',
-            weight: Math.max(0, Number(config.DYE_JET_EFFECT_WEIGHT) || 0.35)
-        });
-        const emitterDyeScale = this._resolveDyeEffectScale(dyeState, {
-            affinityKey: 'EMITTER',
-            weight: Math.max(0, Number(config.DYE_EMITTER_EFFECT_WEIGHT) || 0.4),
-            includeEmitterInhibition: true
-        });
+        let swimmerDyeScale;
+        let jetDyeScale;
+        let emitterDyeScale;
 
         if (fluidFieldRef) {
             const safeScaleX = Math.max(1e-6, Number(fluidFieldRef.scaleX) || 1);
@@ -4476,6 +4465,11 @@ export class SoftBody {
 
                 // --- Fluid Interactions (should occur even if fixed) ---
                 if (point.nodeType === NodeType.EMITTER) {
+                    emitterDyeScale ??= this._resolveDyeEffectScale(dyeState, {
+                        affinityKey: 'EMITTER',
+                        weight: Math.max(0, Number(config.DYE_EMITTER_EFFECT_WEIGHT) || 0.4),
+                        includeEmitterInhibition: true
+                    });
                     let dyeEmissionStrength = 50 * (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point) * emitterDyeScale;
                     fluidFieldRef.addDensity(fluidGridX, fluidGridY, point.dyeColor[0], point.dyeColor[1], point.dyeColor[2], dyeEmissionStrength);
                 }
@@ -4485,6 +4479,10 @@ export class SoftBody {
                     if (exertion > 0.01) {
                         const currentFluidSpeedSq = fluidVx ** 2 + fluidVy ** 2;
                         if (currentFluidSpeedSq < point.maxEffectiveJetVelocity ** 2) {
+                            jetDyeScale ??= this._resolveDyeEffectScale(dyeState, {
+                                affinityKey: 'JET',
+                                weight: Math.max(0, Number(config.DYE_JET_EFFECT_WEIGHT) || 0.35)
+                            });
                             const finalMagnitude = point.jetData.currentMagnitude * jetDyeScale;
                             const angle = point.jetData.currentAngle;
                             const appliedForceX = finalMagnitude * Math.cos(angle);
@@ -4495,6 +4493,10 @@ export class SoftBody {
                 }
 
                 if (point.nodeType === NodeType.SWIMMER && !point.isFixed) {
+                    swimmerDyeScale ??= this._resolveDyeEffectScale(dyeState, {
+                        affinityKey: 'SWIMMER',
+                        weight: Math.max(0, Number(config.DYE_SWIMMER_EFFECT_WEIGHT) || 0.35)
+                    });
                     const magnitude = Math.max(0, (Number(point.swimmerActuation?.magnitude) || 0) * this._getNodeSenescenceScale(point) * swimmerDyeScale);
                     const angle = Number(point.swimmerActuation?.angle) || 0;
                     if (magnitude > 0.0001) {
@@ -5040,18 +5042,12 @@ export class SoftBody {
 
     _finalizeUpdateAndCheckStability(dt, scatter) {
         if (!(this.preyPredatedThisTick instanceof Set)) this.preyPredatedThisTick = new Set();
-        this.preyPredatedThisTick.clear(); // Keyed by "predatorPointIndex:preyBodyId" for this body's current tick
+        if (this.preyPredatedThisTick.size) this.preyPredatedThisTick.clear(); // Keyed by "predatorPointIndex:preyBodyId" for this body's current tick
         if (this.isUnstable) return; 
 
         const dyeState = this._getDyeEcologyStateAtBodyCenter(true);
-        const predatorDyeScale = this._resolveDyeEffectScale(dyeState, {
-            affinityKey: 'PREDATOR',
-            weight: Math.max(0, Number(config.DYE_PREDATOR_EFFECT_WEIGHT) || 0.65)
-        });
-        const eaterDyeScale = this._resolveDyeEffectScale(dyeState, {
-            affinityKey: 'EATER',
-            weight: Math.max(0, Number(config.DYE_EATER_EFFECT_WEIGHT) || 0.65)
-        });
+        let predatorDyeScale;
+        let eaterDyeScale;
 
         // Inter-body repulsion & Predation
         // Use this._tempVec1 for diff, and this._tempVec2 for forceDir/repulsionForce
@@ -5199,6 +5195,10 @@ export class SoftBody {
                             const prey = item.bodyRef;
                             const key = `${i_p1}:${prey.id}`;
                             if (this.preyPredatedThisTick.has(key)) continue;
+                            predatorDyeScale ??= this._resolveDyeEffectScale(dyeState, {
+                                affinityKey: 'PREDATOR',
+                                weight: Math.max(0, Number(config.DYE_PREDATOR_EFFECT_WEIGHT) || 0.65)
+                            });
                             const sap = (config.ENERGY_SAPPED_PER_PREDATION_BASE +
                                 config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS * p1ExertionClamped) * predatorDyeScale;
                             const energy = Math.min(prey.creatureEnergy, sap);
@@ -5314,6 +5314,10 @@ export class SoftBody {
                                                 const effectiveNutrientAtParticle = baseNutrientValueAtParticle * config.globalNutrientMultiplier;
                                                 energyGain *= Math.max(config.MIN_NUTRIENT_VALUE, effectiveNutrientAtParticle);
                                             }
+                                            eaterDyeScale ??= this._resolveDyeEffectScale(dyeState, {
+                                                affinityKey: 'EATER',
+                                                weight: Math.max(0, Number(config.DYE_EATER_EFFECT_WEIGHT) || 0.65)
+                                            });
                                             energyGain *= eaterDyeScale;
                                             if (config.EVOLUTION_RULES >= 9 && particle.detritusEnergy !== undefined) {
                                                 energyGain = Math.min(energyGain, Math.max(0, particle.detritusEnergy));

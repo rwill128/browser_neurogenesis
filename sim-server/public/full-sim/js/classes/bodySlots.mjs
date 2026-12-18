@@ -40,6 +40,20 @@ const layout = Object.fromEntries([...optional].map(name => [name, {
     },
 }]));
 
+// Use a fractional value to let V8 start frequently changed counters in
+// double storage. All placeholders are replaced before the organism is
+// visible. Keep the order and writable descriptors of every archived field.
+const blank = { value: undefined, writable: true, enumerable: true, configurable: true };
+const numeric = { ...blank, value: 0.5 };
+const counters = /^(energy(?:Cost|Gained)From|fluidCoupling|creatureEnergy$|growthCooldownRemaining$|motionGuardMax|rigidConstraintProjectionMax|edgeLengthClamp(?:Max|Total))/;
+
+export function prepareHeader(body, fields, end) {
+    for (let i = 0; i < end; i++) {
+        const key = fields[i];
+        Object.defineProperty(body, key, counters.test(key) ? numeric : blank);
+    }
+}
+
 export function bodyPrefix(fields) {
     if (!config.NUMERIC_POLICY_INPUTS || !config.EVOLUTION_RULES) return -1;
     // Rules 14–27 have a 139-field header through the scratch vectors.

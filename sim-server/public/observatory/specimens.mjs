@@ -1,7 +1,7 @@
 import { validBrace } from '../full-sim/js/engine/braces.mjs';
 import { validBends } from '../full-sim/js/engine/bending.mjs';
 import { restoreTemporal } from '../full-sim/js/classes/temporal.mjs';
-import { bodyPrefix, reserveBody, bodyFields } from '../full-sim/js/classes/bodySlots.mjs';
+import { bodyPrefix, reserveBody, bodyFields, prepareHeader } from '../full-sim/js/classes/bodySlots.mjs';
 import { validCredit } from '../full-sim/js/classes/eligibility.mjs';
 import { Vec2 } from '../full-sim/js/utils.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
@@ -316,7 +316,7 @@ function allocateRecord(proto, fields) {
     if (end > 0) {
       // Restrict the large allocation to recognized complete body records.
       const value = proto === SoftBody.prototype ? SoftBody.forRestore() : Object.create(proto);
-      for (let i = 0; i < end; i++) Object.defineProperty(value, fields[i], emptyField);
+      prepareHeader(value, fields, end);
       reserveBody(value, fields, end);
       return value;
     }

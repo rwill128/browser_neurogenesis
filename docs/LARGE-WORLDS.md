@@ -243,6 +243,20 @@ Two pairs of browser runs in opposite orders resumed an 8× rules 14 checkpoint 
 
 The optimization moves shared cost calculations outside the cell loop, keeps acceleration and flow samples in scalar variables, and avoids starting a reef query in cells already known to be open water. The first contact still uses the entire body’s velocity before that impact. Pinned cells continue to test their grip. All four uncompressed final checkpoint streams were identical at tick 3,703 (1,141,456,927 bytes). Separate tests check velocity sampling, energy accounting and successive impacts.
 
+### Repeated steps in an 8× world
+
+A rules 51 CPU run (seed 7319) had 3,665 organisms at tick 2,400. Six fresh Node 24.24 processes resumed the same checkpoint, warmed for 80 ticks and measured 560 ticks each. The order was baseline, fluid change, both changes, then the reverse. Each repeated pair produced the following means on an M5 Max with other worlds running. The last column counts garbage collections in the timed interval.
+
+| Version | ms per tick | Median ms | 95th percentile ms | Collections |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 153.12 | 146.85 | 192.31 | 428.5 |
+| Skip redundant velocity clamps | 152.40 | 148.44 | 181.99 | 241 |
+| Also reduce per-body work | 147.34 | 144.19 | 171.14 | 219.5 |
+
+The CPU fluid pass leaves in-range floats untouched. The body change defers dye sampling until needed and avoids clearing already empty sets. The two baseline means were 159.30 and 146.95 ms. The full change measured 148.59 and 146.10 ms. The reduction in collection count was more consistent than the timing difference. All six uncompressed checkpoint hashes matched at tick 3,040 with 3,887 living organisms.
+
+A separate native WebGPU comparison started from 7,656 bodies at tick 4,800 under rules 48. With 46 warmup and 115 measured steps, the baseline means were 255 and 308 ms, bracketing two changed runs at 292 and 284 ms. That solver bypasses the CPU clamp loop. These timings show no clear speedup. All four final 1,041,767,523-byte checkpoint streams matched at tick 4,961.
+
 ## How storage limits changed reproduction
 
 In a 4× Tidal Basin run with seed 1321, rules 24 and native WebGPU, tick 8,400 had 2,663 living organisms and 7,522 drifting seeds and grains. Two experimental continuations of that save raised the body limit to 7,200. One also raised the drift limit to 65,536. Only the two limits and the check allowing this specific older save to load were changed. All three trajectories had 2,860 organisms, 17,479 cells and 8,255 drifting particles at tick 9,000. The two experimental trajectories still agreed at tick 9,600.

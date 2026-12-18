@@ -424,8 +424,15 @@ export class FluidField {
     }
 
     clampVelocityComponents(arr) {
-        for(let i=0; i < arr.length; i++) {
-            arr[i] = Math.max(-this.maxVelComponent, Math.min(arr[i], this.maxVelComponent));
+        const limit = this.maxVelComponent, low = -limit;
+        // Almost all these velocities are already in range. Skip
+        // the store and the two Math calls for these Float32 values. Preserve
+        // the original handling of NaN, non-positive limits and signed zero.
+        const inPlace = limit > 0 && arr instanceof Float32Array;
+        for (let i = 0; i < arr.length; i++) {
+            const value = arr[i];
+            if (inPlace && value >= low && value <= limit) continue;
+            arr[i] = Math.max(low, Math.min(value, limit));
         }
     }
 

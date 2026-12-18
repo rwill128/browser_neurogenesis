@@ -155,6 +155,10 @@ test('the CLI rejects invalid links and incompatible options without printing th
     [url.replace('127.0.0.1', 'example.org'), [], /loopback/],
     [url, ['--resume', 'file.ngz'], /running world/],
     [url, ['--ticks-per-frame', '2'], /one frame per tick/],
+    [url, ['--camera', 'fixed', '--x', '0'], /fixed camera/],
+    [url, ['--camera', 'fixed', '--x', '1', '--y', 'Infinity'], /fixed camera/],
+    [url, ['--camera', 'fixed', '--x', '1', '--y', '0', '--follow', '0'], /fixed camera/],
+    [url, ['--camera', 'reveal', '--y', '2'], /Coordinates require/],
     ['', [url], /BASIN_WATCH_URL/],
   ]) {
     await assert.rejects(
@@ -168,56 +172,87 @@ test('the CLI rejects invalid links and incompatible options without printing th
   }
 });
 
-test(
-  'Chrome records every requested tick from a paused runner and emits no credentials',
-  {
-    skip:
-      !(process.env.BASIN_TEST_WEBGPU === '1' && process.env.FFMPEG_PATH) &&
-      'Set BASIN_TEST_WEBGPU=1 and FFMPEG_PATH with Chrome available.',
-    timeout: 30000,
-  },
-  async (t) => {
-    const { w, host, token } = await fixture(t);
-    const directory = await mkdtemp(join(tmpdir(), 'basin-recording-'));
-    t.after(() => rm(directory, { recursive: true, force: true }));
-    const metadata = join(directory, 'clip.json'),
-      out = join(directory, 'clip.mp4');
-    const { stdout, stderr } = await run(
-      process.execPath,
-      [
-        record,
-        '--watch',
-        '--out',
-        out,
-        '--metadata',
-        metadata,
-        '--fps',
-        '30',
-        '--seconds',
-        '0.1',
-        '--width',
-        '320',
-        '--height',
-        '240',
-        '--start',
-        '1',
-      ],
-      {
-        env: { ...process.env, BASIN_WATCH_URL: host.url },
-      },
-    );
-    const text = await readFile(metadata, 'utf8');
-    for (const content of [stdout, stderr, text]) assert.ok(!content.includes(token));
-    const results = JSON.parse(text);
-    assert.deepEqual(
-      results.samples.map((sample) => sample.tick),
-      [1, 2, 3],
-    );
-    assert.equal(results.samples.at(-1).counts.bodies, w.population.length);
-    assert.equal(results.playbackRate, 0.5);
-    assert.equal(w.tick, 3);
-    assert.equal(host.paused, true);
-    assert.deepEqual((await readdir(directory)).sort(), ['clip.json', 'clip.mp4']);
-    assert.equal((await readFile(out)).toString('ascii', 4, 8), 'ftyp');
-  },
-);
+for (const fixed of [false, true]) {
+  test(
+    `Chrome records every tick with a ${fixed ? 'fixed' : 'reveal'} camera and emits no credentials`,
+    {
+      skip:
+        !(process.env.BASIN_TEST_WEBGPU === '1' && process.env.FFMPEG_PATH) &&
+        'Set BASIN_TEST_WEBGPU=1 and FFMPEG_PATH with Chrome available.',
+      timeout: 90000,
+    },
+    async (t) => {
+      const { w, host, token } = await fixture(t);
+      const directory = await mkdtemp(join(tmpdir(), 'basin-recording-'));
+      t.after(() => rm(directory, { recursive: true, force: true }));
+      const metadata = join(directory, 'clip.json'),
+        out = join(directory, 'clip.mp4');
+      if (fixed) {
+        // Bounds depend on the runner. A typo must not consume the warm-up.
+        await assert.rejects(
+          run(
+            process.execPath,
+            [record, '--watch', '--out', out, '--start', '2', '--camera', 'fixed', '--x', '601', '--y', '0'],
+            { env: { ...process.env, BASIN_WATCH_URL: host.url } },
+          ),
+          (error) => {
+            assert.match(error.stderr, /site lies outside/);
+            assert.ok(!error.stderr.includes(token));
+            return true;
+          },
+        );
+        assert.equal(w.tick, 0);
+        assert.deepEqual(await readdir(directory), []);
+      }
+      const { stdout, stderr } = await run(
+        process.execPath,
+        [
+          record,
+          '--watch',
+          '--out',
+          out,
+          '--metadata',
+          metadata,
+          '--fps',
+          '30',
+          '--seconds',
+          '0.1',
+          '--width',
+          '320',
+          '--height',
+          '240',
+          '--start',
+          '1',
+          ...(fixed ? ['--camera', 'fixed', '--x', '0', '--y', '251.5', '--span', '120'] : []),
+        ],
+        {
+          env: { ...process.env, BASIN_WATCH_URL: host.url },
+        },
+      );
+      const text = await readFile(metadata, 'utf8');
+      for (const content of [stdout, stderr, text]) assert.ok(!content.includes(token));
+      const results = JSON.parse(text);
+      assert.deepEqual(
+        results.samples.map((sample) => sample.tick),
+        [1, 2, 3],
+      );
+      assert.equal(results.samples.at(-1).counts.bodies, w.population.length);
+      assert.equal(results.playbackRate, 0.5);
+      if (fixed) {
+        assert.deepEqual(results.site, { x: 0, y: 251.5 });
+        for (const sample of results.samples) {
+          assert.equal(sample.subject, null);
+          assert.deepEqual(sample.view, { x: 80, y: 251.5, w: 320, h: 240, z: 2 });
+        }
+      } else {
+        assert.equal(results.site, undefined);
+        assert.ok(Number.isInteger(results.samples[0].subject));
+        assert.ok(results.samples[0].view.z > results.samples.at(-1).view.z);
+      }
+      assert.equal(w.tick, 3);
+      assert.equal(host.paused, true);
+      assert.deepEqual((await readdir(directory)).sort(), ['clip.json', 'clip.mp4']);
+      assert.equal((await readFile(out)).toString('ascii', 4, 8), 'ftyp');
+    },
+  );
+}

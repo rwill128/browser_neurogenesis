@@ -31,6 +31,7 @@ const { values, tokens } = parseArgs({
   options: {
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
     'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
+    x: { type: 'string' }, y: { type: 'string' },
     watch: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
@@ -43,7 +44,8 @@ if (values.help) {
   --resume FILE.ngz   Open a saved world instead of specifying --seed, --scale, --habitat or --cpu.
   --seconds 12      --fps 30                 --ticks-per-frame 2
   --width 1440      --height 1056            --start 0 (warm-up ticks)
-  --camera reveal|fit|follow                 --follow ID     --span 150 (close view, world units)
+  --camera reveal|fit|follow|fixed           --follow ID     --span 150 (close view, world units)
+  --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
 }
@@ -80,10 +82,20 @@ const options = {
   gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
+if (values.camera === 'fixed') {
+  const x = Number(values.x), y = Number(values.y);
+  if (!values.x?.trim() || !values.y?.trim() || !Number.isFinite(x) || !Number.isFinite(y) ||
+      x < 0 || y < 0 || options.follow !== null) {
+    throw new Error('A fixed camera needs --x and --y coordinates and cannot follow a body.');
+  }
+  options.site = { x, y };
+} else if (values.x != null || values.y != null) {
+  throw new Error('Coordinates require --camera fixed.');
+}
 if (!values.watch && !values.resume && !worldScales.includes(options.scale))
   throw new Error('Chrome recording supports --scale ' + worldScales.join(', ') + '.');
 if (!Number.isSafeInteger(frames) || frames < 1 || !Number.isFinite(options.span) || options.span <= 0 ||
-    options.width % 2 || options.height % 2 || !['fit', 'follow', 'reveal'].includes(options.camera)) {
+    options.width % 2 || options.height % 2 || !['fit', 'follow', 'reveal', 'fixed'].includes(options.camera)) {
   throw new Error('Choose a positive duration and span, even dimensions, and a camera listed in --help');
 }
 
@@ -145,7 +157,10 @@ try {
     const fit = Math.min(w / world.width, h / world.height);
     const close = Math.max(fit, Math.min(w, h) / opts.span);
     const center = { x: world.width / 2, y: world.height / 2 };
-    const focus = { ...center };
+    if (opts.site && (opts.site.x > world.width || opts.site.y > world.height)) {
+      throw new Error('Recording site lies outside the world.');
+    }
+    const focus = { ...(opts.site ?? center) };
     let subject = null;
     function choose(previous) {
       // Prefer a surviving relative. Otherwise switch to a nearby living body.
@@ -166,7 +181,7 @@ try {
         subject = world.living.get(opts.follow);
         if (!subject) throw new Error('Requested body is absent at the start tick');
       }
-      if (!subject || !world.living.has(subject.id)) subject = choose(subject);
+      if (!opts.site && (!subject || !world.living.has(subject.id))) subject = choose(subject);
       if (subject) {
         const p = subject.getAveragePosition();
         const ease = i === 0 ? 1 : 1 - Math.exp(-6 / opts.fps);

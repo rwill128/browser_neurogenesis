@@ -56,6 +56,20 @@ The first frame uses the checkpoint tick plus any `--start` warm-up. Supply `--f
 
 A test recording followed organism 5898 from tick 1,200 through 1,498. It held a rock at ticks 1,200, 1,260 and 1,320, released by 1,380, held again at 1,440 and was free at 1,498. Its learning update count grew from 72 to 102. A causal claim about learning would require a controlled comparison with the same policy frozen.
 
+### Return to one site
+
+To watch a spawning ground, a patch of shade or a current crossing a reef, hold the camera at a world coordinate. The same command can be used on successive checkpoints. A site has no tracked organism, so a death or a new arrival does not move the view.
+
+```sh
+node scripts/record-basin.mjs --resume FILE.ngz --camera fixed --x 655 --y 131 --span 94 \
+  --ticks-per-frame 1 --seconds 4 --fps 24 --width 1024 --height 768 \
+  --out artifacts/site.mp4 --metadata artifacts/site.json
+```
+
+The origin is the upper left. The short side of the frame covers the requested span in world units until the whole world fits. Near a wall, the camera shifts just enough to keep the frame over the world. Metadata reports the requested site and the actual view. A point outside the world is rejected before stepping. Omit `--follow` with this camera.
+
+In the 4× seed 7319 placement trial, this view from the tick 2,400 checkpoint captured two seeds from #1421. The first sprouted above the rock at tick 2,416 with pollen from #660. The second sprouted farther up the frame at 2,447 with pollen from #2301. The seed parent and the first pollen parent were already gone at the start of the recording.
+
 ## Full 32× native GPU replay
 
 A 19,200 × 14,080 basin began with 59,392 organisms, 476,160 food particles, 10,240 rocks and 241 populated survey regions. The solver used the 3,072² grid and a hardware Dawn adapter on Apple Metal. A tick-30 checkpoint held 60,903 living bodies, 579,005 points, 975,301 springs and 14,270 pollen grains or seeds. At tick 42 the restored world had 61,594 bodies, 986,822 springs, 19,931 carriers and 239,197 accumulated learning updates on living neural controllers. This is an early engineering trial. It says little about how a mature 32× ecosystem will fit in memory.
@@ -95,7 +109,7 @@ Keep the watch link private. The recorder accepts it through the environment and
 
 Each frame shows one completed tick, starting at the current paused tick plus any `--start` warm-up. Eight seconds at 30 fps records 240 frames and advances 239 ticks after warm-up. Thirty fps is half speed. Use 60 fps to play back at one simulated second per second. The recorder leaves the world paused at the last captured tick. Avoid a finite --ticks limit that would stop the runner before its final frame is fetched. Save or stop the runner separately when finished.
 
-Use `--camera fit`, `--camera follow --follow ID --span 150` or `--camera reveal`. Omit seed, scale, habitat, CPU and checkpoint options from the recorder. The optional JSON report stores every frame’s tick, camera, actual counts, lineage and reproduction metrics, GPU publication number where available, and a hash of the original PNG before lossy MP4 encoding. After a resume, GPU publication starts at zero independently of world tick.
+Use `--camera fit`, `--camera follow --follow ID --span 150`, `--camera fixed --x 655 --y 131` or `--camera reveal`. Omit seed, scale, habitat, CPU and checkpoint options from the recorder. The optional JSON report stores every frame’s tick, camera, actual counts, lineage and reproduction metrics, GPU publication number where available, and a hash of the original PNG before lossy MP4 encoding. After a resume, GPU publication starts at zero independently of world tick.
 
 Other viewers can inspect the simulation. Editing it, advancing a tick, or starting playback during recording invalidates the recording. A conflicting recorder step is rejected without mutating the run. A network failure aborts the movie and cannot rewind any step the runner has already accepted. A busy recording can take much longer than the movie’s playback duration.
 

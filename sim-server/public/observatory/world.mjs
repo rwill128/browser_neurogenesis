@@ -214,7 +214,11 @@ export async function createBasin({
   const size = dimensions(scale, rules);
   const { width, height, area, fieldSize } = size;
   const controls = { ...habitats[habitat] };
-  Object.assign(config, profile, {
+  // Define the full profile, including grid and solver fields added here.
+  // Assigning new keys one by one can demote the large, shared config to a
+  // dictionary in V8, slowing down every subsequent sensor and solver read.
+  Object.defineProperties(config, Object.getOwnPropertyDescriptors({
+    ...profile,
     EVOLUTION_RULES: rules,
     // The same compliant contact law still permits 5% compression before
     // pushing back. Restore the historical slope explicitly on old saves.
@@ -247,7 +251,7 @@ export async function createBasin({
     globalLightMultiplier: controls.light / 100,
     globalNutrientMultiplier: 1,
     GLOBAL_MUTATION_RATE_MODIFIER: controls.mutation / 100,
-  });
+  }));
   const rng = mulberry32(seed);
   const fluid = await createFlow(config, { gpu });
   const state = createWorldState({ fluidField: fluid });

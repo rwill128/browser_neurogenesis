@@ -1252,22 +1252,23 @@ export class FluidField {
         const advectDensityMs = Date.now() - t0;
 
         t0 = Date.now();
+        const fade = this.config.FLUID_FADE_RATE * 255 * this.dt;
         if (bounds) {
             this._forEachDomainSpan(bounds, (y, xStart, xEnd) => {
                 let idx = y * this.size + xStart;
                 const rowEnd = y * this.size + xEnd + 1;
                 while (idx < rowEnd) {
-                    this.densityR[idx] = Math.max(0, this.densityR[idx] - this.config.FLUID_FADE_RATE * 255 * this.dt);
-                    this.densityG[idx] = Math.max(0, this.densityG[idx] - this.config.FLUID_FADE_RATE * 255 * this.dt);
-                    this.densityB[idx] = Math.max(0, this.densityB[idx] - this.config.FLUID_FADE_RATE * 255 * this.dt);
+                    this.densityR[idx] = Math.max(0, this.densityR[idx] - fade);
+                    this.densityG[idx] = Math.max(0, this.densityG[idx] - fade);
+                    this.densityB[idx] = Math.max(0, this.densityB[idx] - fade);
                     idx++;
                 }
             });
         } else {
             for (let i = 0; i < this.densityR.length; i++) {
-                this.densityR[i] = Math.max(0, this.densityR[i] - this.config.FLUID_FADE_RATE * 255 * this.dt);
-                this.densityG[i] = Math.max(0, this.densityG[i] - this.config.FLUID_FADE_RATE * 255 * this.dt);
-                this.densityB[i] = Math.max(0, this.densityB[i] - this.config.FLUID_FADE_RATE * 255 * this.dt);
+                this.densityR[i] = Math.max(0, this.densityR[i] - fade);
+                this.densityG[i] = Math.max(0, this.densityG[i] - fade);
+                this.densityB[i] = Math.max(0, this.densityB[i] - fade);
             }
         }
         const fadeMs = Date.now() - t0;

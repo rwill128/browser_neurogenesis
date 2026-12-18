@@ -1,3 +1,4 @@
+import { makeContactSkin } from './contactSkin.mjs';
 import { showImpacts } from './impactView.mjs';
 import { gains } from './dyeField.mjs';
 import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
@@ -122,21 +123,25 @@ export function makeRenderer(canvas) {
   });
   if (!gl) return simpleRenderer(canvas);
   const shapeFor = makeShapeReader();
-  const program = gl.createProgram();
-  for (const [type, src] of [
-    [gl.VERTEX_SHADER, vertex],
-    [gl.FRAGMENT_SHADER, fragment],
-  ]) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, src);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
-    gl.attachShader(program, shader);
-    gl.deleteShader(shader);
+  function link(source) {
+    const program = gl.createProgram();
+    for (const [type, src] of [
+      [gl.VERTEX_SHADER, vertex],
+      [gl.FRAGMENT_SHADER, source],
+    ]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, src);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+    return program;
   }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-  gl.useProgram(program);
+  const program = link(fragment);
+  const skin = makeContactSkin(gl, link, program);
   const uniform = (key) => gl.getUniformLocation(program, key);
   const camera = uniform('camera'),
     screen = uniform('screen'),
@@ -282,7 +287,8 @@ export function makeRenderer(canvas) {
         mapVersion = map.version;
       }
     } else uploadWater(world, fluid, state);
-    let row = 0;
+    const close = skin.begin(canvas, view, layer);
+    let row = 0, pending;
     offset = 0;
     quad(0, x, y, hw + 1, hh + 1, white);
     if (overview) {
@@ -320,11 +326,35 @@ export function makeRenderer(canvas) {
       quad(1, p.pos.x, p.pos.y, r, r, food, (0.42 + 0.52 * p.life) * Math.min(1, z * 1.3));
     });
     // Draw complete batches. The device texture height never limits world population.
-    function flush() {
+    // The common case uses one upload for both passes. If a magnified
+    // viewport spans multiple batches, keep the full ones until every
+    // neighboring surface has contributed, even across a batch boundary.
+    function upload(points, count, quads) {
       gl.activeTexture(gl.TEXTURE1);
-      if (row) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, stride, row, gl.RGBA, gl.FLOAT, cells);
-      gl.bufferData(gl.ARRAY_BUFFER, batch.subarray(0, offset), gl.DYNAMIC_DRAW);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, offset / 12);
+      if (count) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, stride, count, gl.RGBA, gl.FLOAT, points);
+      gl.bufferData(gl.ARRAY_BUFFER, quads, gl.DYNAMIC_DRAW);
+    }
+    function paint(size) {
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, size / 12);
+    }
+    function flush(more = false) {
+      upload(cells, row, batch.subarray(0, offset));
+      paint(offset);
+      if (close) {
+        if (more) {
+          (pending ??= []).push({ points: cells.slice(), quads: batch.slice(0, offset) });
+        } else {
+          skin.finish();
+          if (pending) {
+            for (const part of pending) {
+              upload(part.points, rows, part.quads);
+              paint(part.quads.length);
+            }
+            upload(cells, row, batch.subarray(0, offset));
+          }
+          paint(offset);
+        }
+      }
       row = offset = 0;
     }
     // The observed animal draws last, including across GPU batch boundaries.
@@ -342,7 +372,7 @@ export function makeRenderer(canvas) {
         box.maxY < y - hh - 20
       )
         continue;
-      if (row === rows) flush();
+      if (row === rows) flush(true);
       const { massPoints, springs } = shapeFor(b);
       const tint = rgb.get(tintFor(b, layer, world, trace));
       const background = b !== focus && ((focus && layer === 0) || (heat && group && leadingSource(b) !== group));
@@ -658,7 +688,10 @@ function simpleRenderer(canvas) {
       }
       ctx.stroke();
       for (const p of massPoints) {
-        disk(p.pos, p.radius * 1.35, tint);
+        // Canvas has no surface buffer. Keep a fine rim around the
+        // physical disk at inspection scale so it cannot bury a neighbor.
+        const rim = layer === 0 ? Math.min(.35 * p.radius, 1.25 / z) : .35 * p.radius;
+        disk(p.pos, p.radius + rim, tint);
         if (b === focus) {
           ctx.lineWidth = 1.4 / z;
           ctx.strokeStyle = '#effffb';

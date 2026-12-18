@@ -1,3 +1,4 @@
+import { contactShader } from './contactSkin.mjs';
 import { dyeShader } from './dyeField.mjs';
 import { ABUNDANCE_LAYER, abundanceShader } from './abundance.mjs';
 // All primitives share a single instanced quad. The long axis of a stroke
@@ -43,6 +44,7 @@ uniform vec2 tank;
 uniform float time;
 uniform int layer;
 uniform bool detailMap;
+${contactShader}
 ${abundanceShader}
 ${dyeShader}
 float hash(vec2 p) {
@@ -209,12 +211,13 @@ vec3 organ(vec2 p, float type, float q, float ar, float detail, float sense, vec
 // A smooth union follows the live cells. Glass is tinted by inherited
 // form. The dark internal boundary sits on the physical cell radius.
 vec4 membrane(float aa) {
-  float d=1000., q=1000., code=0., r=1.;
+  float gap=7., d=1000., q=1000., code=0., r=1.;
   vec2 v=vec2(0.), slope=vec2(0.);
   for(int i=0; i<int(props.w); i++) {
     vec4 cell=texelFetch(cells,ivec2(i,int(props.z)),0);
     vec2 localPoint=pos-cell.xy;
     float l=length(localPoint);
+    if(compressSkin) gap=smoothGap(gap,l-cell.z);
     float s=l-cell.z*1.54;
     float h=max(2.20-abs(d-s),0.);
     // Blend normals across the same live union as the silhouette.
@@ -222,6 +225,8 @@ vec4 membrane(float aa) {
     d=min(d,s)-h*h/8.80;
     if(l/cell.z<q){q=l/cell.z;v=localPoint/cell.z;code=cell.w;r=cell.z;}
   }
+  float boundary=0.;
+  if(compressSkin) boundary=contactRim(gap,r,d);
   vec3 ink=color.rgb;
   float px=d*camera.z;
   float glass=1.-smoothstep(-aa,aa,d);
@@ -252,7 +257,7 @@ vec4 membrane(float aa) {
     c=mix(c,core,disk(q,.795,ar+.064*near));
     c+=vec3(.22,.29,.27)*band(q-.78,.018,ar)*near*smoothstep(.48,1.,-v.x-v.y);
   }
-  float glow=exp(-max(0.,d)*.93);
+  float glow=exp(-max(0.,d)*.93)*(1.-boundary);
   // Real intake is a body-level observation. Do not assign it to a
   // particular predator or eater without knowing where transfer occurred.
   if(keyed) c=mix(ink,c,.34*near);
@@ -370,6 +375,10 @@ void main() {
     float swell=.50+.25*u*u;
     float cord=1.-smoothstep(swell-.07,swell+.08+e,abs(t));
     float highlight=band(t+.48*swell,.024,e);
+    if(compressSkin){
+      float core=texelFetch(surfaces,ivec2(gl_FragCoord.xy),0).b;
+      cord*=1.-.80*core*smoothstep(1.2,3.6,camera.z);
+    }
     frag=vec4(color.rgb*(.64+.21*highlight-.17*t),cord*color.a);
   } else {
     frag=vec4(color.rgb,band(d-props.z,.12,aa)*color.a);

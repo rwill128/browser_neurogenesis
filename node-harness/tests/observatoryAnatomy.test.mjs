@@ -201,3 +201,15 @@ test('Follow fits asymmetric bodies on phones and respects manual zoom while tra
     }
   }
 });
+
+test('Canvas keeps the magnified rim within 1.25 pixels of the physical tissue', async (t) => {
+  const world = await createBasin({ seed: 1321, gpu: false });
+  t.after(() => world.dispose());
+  const body = world.population[0], cell = body.massPoints[0];
+  for (const [zoom, layer] of [[1, 0], [8, 0], [8, 4]]) {
+    const marks = painted(world, body, layer, zoom);
+    const shell = marks.find(({ arc }) => arc[0] === cell.pos.x && arc[1] === cell.pos.y);
+    const expected = zoom === 8 && !layer ? cell.radius + 1.25 / zoom : 1.35 * cell.radius;
+    assert.ok(Math.abs(shell.arc[2] - expected) < 1e-8);
+  }
+});

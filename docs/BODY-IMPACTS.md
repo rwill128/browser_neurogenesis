@@ -6,6 +6,16 @@ From rules 68 a cell can hit another animal's cells and the struts between them.
 
 Both sides show the full simulation of Cove, 4×, seed 7319. The right side changes the impact rule after the identical observation at tick 3030. Each uses its own subsequent water, metabolism and neural decisions. The colored trails follow centers of mass. The second encounter in the comparison, #4867 and #4051, takes place near the lower wall. In another case, #4941 and #4741, the two trajectories agree through tick 3017. At tick 3034 these animals had ten simultaneous link crossings with the earlier response and zero with the new one.
 
+## Reading a crowded contact
+
+![Two encounters from the same 8× recording, before and after giving adjacent membranes a shared boundary.](images/contact-surfaces.jpg)
+
+The luminous membrane around an isolated cell extends to 1.54 times its physical radius. That made an animal drawn later cover parts of its neighbor, even when the solid cells barely overlapped. Both sides above use the same recording of seed 1321, tick 1500. The first pair, #7010 and #5681, had about 1.6% of the smaller body's solid area in common. For #7929 and #10499 beside the rock it was about 2.4%. Neither pair had crossed links.
+
+In the magnified Natural view, WebGL adds one smooth distance field per visible animal and rock. Subtracting the animal's own contribution locates the neighboring surface. The colored rim bends inward where the two would overlap. The organ stays visible even when the meeting point would lie inside it. Struts soften over a solid cell. The pass reuses the geometry already on the GPU. Canvas uses a narrower rim when zoomed in.
+
+This is a visual approximation. The field describes cells and rocks. It omits struts, and at a three-way junction neighboring contributions can add up. Use the selected cell's measured contact and pressure to tell when physical contact occurred. To check for tangles, examine the actual links. In the same 8× run, #8032 and #7340 first developed three crossed links at tick 1932. That tangle persisted until #8032 died at tick 2083.
+
 ## Where the old force went
 
 Formerly, an animal finished integrating before it searched for other animals. It left a small force on a touched cell for the **next** integration. Its neighbor could see a different geometry on its own turn. A cell could also fit between two neighboring disks without meeting any resistance from the link.

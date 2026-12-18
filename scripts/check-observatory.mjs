@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { checkContactSkin } from './check-contact-skin.mjs';
 import { reviewSeries } from './review-series.mjs';
 import { createBasin } from '../sim-server/public/observatory/world.mjs';
 
@@ -61,6 +62,7 @@ try {
   await click('#play');
   await page.waitForFunction(() => document.querySelector('#engine').textContent.includes('Paused'));
   assert.equal(page.workers().length, 1);
+  console.log('Contact visibility checked on', await page.evaluate(checkContactSkin));
   const paused = await page.locator('#clock').getAttribute('data-tick');
   assert.match(await text('#mixes'), /^[1-9]\d* cell mix/);
   await click('#chartMode');

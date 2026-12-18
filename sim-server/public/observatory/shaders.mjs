@@ -82,6 +82,7 @@ vec3 water() {
     col+=vec3(.075,.19,.22)*(1.-smoothstep(.025,.026+change,contour))
         *smoothstep(.001,.016,change)*(1.-smoothstep(.25,.65,change));
   }
+  if(layer==7) col = mix(vec3(.045,.13,.175),vec3(.017,.045,.085),chemicals.a);
   if(layer==1) col = mix(vec3(.032,.034,.11),vec3(.50,.36,.103),field.r);
   if(layer==2) col = mix(vec3(.03,.014,.08),vec3(.021,.35,.29),field.g);
   if(layer==3) col = mix(vec3(.02,.03,.076),vec3(.18,.47,.79),field.a);
@@ -163,6 +164,7 @@ vec4 membrane(float aa) {
   float g=exp(-max(0.,d)*.63);
   c+=ink*.11*g+vec3(.27)*color.a*glass;
   if(layer==4) detail*=.65;
+  if(layer==7) detail*=smoothstep(.38,1.8,camera.z)*.68;
   return mix(vec4(ink,glass),vec4(c,max(glass*.88+rim*.1, g*.36)),detail);
 }
 void main() {
@@ -239,5 +241,6 @@ void main() {
   } else {
     frag=vec4(color.rgb,band(d-props.z,.12,aa)*color.a);
   }
-  if(layer!=0 && layer!=4) frag.a*=mix(.34,1.,smoothstep(.15,.85,camera.z));
+  if(layer==7 && kind==6) frag.a*=.32;
+  if(layer!=0 && layer!=4 && layer!=7) frag.a*=mix(.34,1.,smoothstep(.15,.85,camera.z));
 }`;

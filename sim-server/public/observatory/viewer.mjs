@@ -1,3 +1,5 @@
+import { CENSUS_LAYER, censusGrid } from './censusMap.mjs';
+import { censusKey, refreshCensus } from './censusPanel.mjs';
 import { recoveryPanel } from './recoveryPanel.mjs';
 import { filters } from './activity.mjs';
 import { habitats, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
@@ -285,7 +287,8 @@ export function mountViewer(source) {
     $('chartMode').querySelector('span').textContent = energy ? 'Energy intake' : 'Population';
     dirty = true;
   };
-  const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet', 'Dye', 'Depth'];
+  const drawGrid = censusGrid($('censusGrid'));
+  const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet', 'Dye', 'Depth', 'Ancestry'];
   $('layers').innerHTML = modes
     .map((name, i) => '<button aria-pressed="' + (i === 0) + '">' + name + '</button>')
     .join('');
@@ -310,17 +313,92 @@ export function mountViewer(source) {
     $('layerKey').hidden = open || layer === 0;
   }
   $('viewMode').onclick = () => showLayers($('layers').hidden);
-  [...$('layers').children].forEach(
-    (b, i) =>
-      (b.onclick = () => {
-        layer = i;
-        $('layerKey').innerHTML = keys[i];
-        $('viewMode').querySelector('span').textContent = modes[i];
-        for (const other of $('layers').children) other.setAttribute('aria-pressed', String(other === b));
-        showLayers(false);
-        $('viewMode').focus({ preventScroll: true });
-      }),
-  );
+  let pendingCensus = false,
+    currentPin;
+  function showLayer(i, fromPanel = false) {
+    const ancestry = i === CENSUS_LAYER;
+    if (ancestry && !session?.supportsAncestry) return;
+    const fit = ancestry && (layer !== i || fromPanel);
+    layer = i;
+    $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : keys[i];
+    $('viewMode').querySelector('span').textContent = modes[i];
+    $('censusPanel').hidden = !ancestry;
+    $('regionalMap').hidden = ancestry || !session?.supportsAncestry;
+    for (const [j, button] of [...$('layers').children].entries())
+      button.setAttribute('aria-pressed', String(i === j));
+    showLayers(false);
+    if (fit) {
+      setPage('overview');
+      camera.reset(true);
+      if (narrow.matches && fromPanel) togglePanel(false);
+    }
+    $('viewMode').focus({ preventScroll: true });
+    dirty = true;
+  }
+  [...$('layers').children].forEach((button, i) => (button.onclick = () => showLayer(i)));
+  $('layers').children[CENSUS_LAYER].hidden = true;
+  $('regionalMap').onclick = () => showLayer(CENSUS_LAYER, true);
+  $('details').addEventListener('click', (e) => {
+    if (e.target.closest('[data-show-census]')) showLayer(CENSUS_LAYER, true);
+  });
+  function showCensusState(reset) {
+    const available = session.supportsAncestry;
+    const tick = world.ancestryTick;
+    $('layers').children[CENSUS_LAYER].hidden = !available;
+    if (reset || tick !== currentPin) {
+      currentPin = tick;
+      delete $('traceExample').dataset.body;
+      if (layer === CENSUS_LAYER) showLayer(available ? CENSUS_LAYER : 0);
+      $('regionalMap').textContent =
+        tick == null ? 'Compare ancestry' : 'Ancestry since tick ' + tick.toLocaleString();
+      dirty = true;
+    }
+    $('regionalMap').hidden = !available || layer === CENSUS_LAYER;
+  }
+  async function changeCensus(clear = false) {
+    if (pendingCensus || !world || !session.supportsAncestry) return;
+    pendingCensus = true;
+    const controls = document.querySelectorAll('[data-pin-census],#moveCensus,#clearCensus');
+    for (const b of controls) b.disabled = true;
+    try {
+      const tick = await (clear ? session.clearAncestry() : session.pinAncestry());
+      notify(clear ? 'Census cleared' : 'Census pinned at tick ' + tick.toLocaleString());
+    } catch (error) {
+      notify(error.message, 5000);
+    } finally {
+      pendingCensus = false;
+      for (const b of controls) b.disabled = false;
+      dirty = true;
+    }
+  }
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-pin-census]') && world?.ancestryTick == null) changeCensus();
+  });
+  function editCensus(clear) {
+    if (pendingCensus || world?.ancestryTick == null) return;
+    const original = world.ancestryTick;
+    const label = clear ? 'Clear census' : 'Pin a new census';
+    const dialog = $('editCensus');
+    $('editCensusTitle').textContent = label + '?';
+    $('editCensusText').textContent =
+      'This will ' +
+      (clear ? 'remove' : 'replace') +
+      ' the comparison from tick ' +
+      original.toLocaleString() +
+      (token ? ' for everyone watching this run.' : '.') +
+      ' Earlier saves will keep their data.';
+    $('confirmCensus').textContent = label;
+    $('confirmCensus').onclick = () => {
+      dialog.close();
+      if (world.ancestryTick !== original) return notify('The census has already changed.');
+      changeCensus(clear);
+    };
+    dialog.showModal();
+    syncClock();
+  }
+  $('nextTrace').onclick = () => refreshCensus(world, camera.view, true);
+  $('moveCensus').onclick = () => editCensus(false);
+  $('clearCensus').onclick = () => editCensus(true);
   document.addEventListener('pointerdown', (e) => {
     if (!$('layers').hidden && !e.target.closest('#viewMode,#layers')) showLayers(false);
   });
@@ -471,6 +549,7 @@ export function mountViewer(source) {
     ].join();
     if (dirty || frame.drawn !== key) {
       renderer.draw(world, camera.view, layer, focus, pinnedPart);
+      drawGrid(world, camera.view, layer === CENSUS_LAYER);
       frame.drawn = key;
     }
     if (timestamp - meterStart >= 1200) {
@@ -498,10 +577,13 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button)')
       ) {
         pendingPanel = false;
-        if (page === 'overview') overview(world, camera.view);
+        if (page === 'overview') {
+          overview(world, camera.view);
+          if (layer === CENSUS_LAYER) refreshCensus(world, camera.view);
+        }
         if (page === 'details') details(world, selected, following, pinnedPart);
       }
       lastPaint = timestamp;
@@ -621,6 +703,7 @@ export function mountViewer(source) {
 
   function receiveFrame(next, reset) {
     world = next;
+    showCensusState(reset);
     pendingPanel = true;
     if (reset || paused) dirty = true;
     if (reset) {

@@ -4,6 +4,7 @@ import config from '../full-sim/js/config.js';
 import { runtimeState, syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
 import { createBasin, dimensions, habitats, validateRules, populationLimit, dispersalLimit, MOTES_PER_AREA } from './world.mjs';
 import { descentFrameCount } from './descent.mjs';
+import { ancestralRegionFrameCount, restoreAncestralRegions } from './ancestralRegions.mjs';
 import { policySize, policyTable } from './pollen-policy.mjs';
 import {
   encodeBody,
@@ -122,6 +123,8 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   // 192 MiB frame. Keep legacy worlds byte-compatible with existing saves.
   const archive = w.rules >= 26 || w.scale > 16 ? w.descent.archive() : null;
   if (archive) header.descent = archive.meta;
+  const observer = w.ancestralRegions, comparison = observer?.archive(w);
+  if (comparison) header.ancestralRegions = comparison.meta;
   yield json(header);
   for (const plane of planes(w)) yield raw(plane);
   yield raw(fluid.pendingInputs());
@@ -156,7 +159,8 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   if (archive) {
     for (const entries of archive.batches()) yield json(entries);
   } else yield json(w.descent.snapshot());
-  if (w.tick !== tick || w.paintVersion !== header.world.paintVersion)
+  if (comparison) for (const batch of comparison.batches()) yield json(batch);
+  if (w.tick !== tick || w.paintVersion !== header.world.paintVersion || w.ancestralRegions !== observer)
     throw new Error('The world changed while saving. Pause before creating a checkpoint.');
   yield text.encode(VERSION);
   onProgress(1);
@@ -311,6 +315,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     }
     check(h.rules >= 3 ? bounded(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
     descentFrameCount(h.descent, h.bodies);
+    ancestralRegionFrameCount(h.ancestralRegions, h.bodies, h.motes, h);
     w = await createBasin({
       seed: h.seed,
       scale: h.scale,
@@ -434,6 +439,8 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     onProgress(0.92);
     if (h.descent !== undefined) await w.descent.restoreArchive(h.descent, input.record, w.living);
     else w.descent.restore(await input.record(192 * 1024 * 1024));
+    if (h.ancestralRegions !== undefined)
+      w.ancestralRegions = await restoreAncestralRegions(w, h.ancestralRegions, input.record);
     checkpoint.setSurvey(h.divergence);
     check(decode.decode(await input.frame(128)) === VERSION);
     await input.finish();

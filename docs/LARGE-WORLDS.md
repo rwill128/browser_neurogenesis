@@ -209,3 +209,33 @@ In a 4× Tidal Basin run with seed 1321, rules 24 and native WebGPU, tick 8,400 
 The original run postponed reproduction on 2,790 ticks by tick 12,000. In the first experimental run the last pollen slot repeatedly filled. A controlled test showed that later donors then lost the opportunity to pay for and release pollen. A change to a single birth or release can alter subsequent random draws. Differences in the table are outcomes of divergent trajectories from one save. They cannot estimate how many extra organisms a particular region ought to contain.
 
 Rules 26 retire both density limits for new worlds. The engine keeps the full local tests and the array length bound. It streams ancestry records in batches at every scale. During a second 4× comparison of rules 25 and 26 from seed 1321, all physical and neural frames were byte-identical at ticks 1,200, 2,400 and 3,600. The ancestry tables matched after reassembling batches, and the only header differences were the rule, retired admission counters and archive layout. The same CPU fixture run for 330 ticks before and after this code change produced identical checkpoint hashes under each of rules 22–25.
+
+## Regional ancestry
+
+In **View layers → Ancestry**, pin a census at a completed tick. You can also start in **Ecosystem → Regions → Compare ancestry**. The numbered boundaries follow the exact survey cells used to assign residents. Choose a row to visit it, or select an individual to see its ancestral regions. A census can start at any point in a run. It stays active when you return to Natural, and travels with a world save. A linked run shares one census among all viewers. Confirming a new one replaces that comparison for everyone on the run. Save first to preserve both.
+
+| Color | What you know about a living individual |
+| --- | --- |
+| Blue | It was alive at the census. Its earlier region appears in the inspector even if it moved. |
+| Mint | At least one path leads to an ancestor that lived outside its current region at the census. It can also have local ancestors or a missing path. |
+| Gold | Every parental path is known and leads to the current region at the census. A path may have crossed a boundary in between. |
+| Purple | Some ancestry is unknown and no outside source is established. An earlier donor could have died before the census while its seed or pollen survived. |
+
+Both parents pass on their sets of source regions. Each living body counts once. A thousand descendants can share one ancestor. Pollen, a drifting seed, the movement of a parent or the movement of the individual can all produce the same color. This measures pedigree connections. It cannot estimate migration events, inherited DNA fractions, continuous isolation or the survival of learned behaviors. Existing named branches are independent of the comparison.
+
+The follow button picks a living descendant with at least three consecutive births in its current region along one path to an outside source. A birth elsewhere restarts that count. **Another** cycles through the qualifying individuals in ID order. No organism receives extra resources, help with reproduction or a fitness bonus for appearing here.
+
+### Example after the census generation died out
+
+In a 4× Tidal Basin with seed 1321, rules 27 and native WebGPU, I pinned the census at tick 600 with 1,062 residents. At tick 1,800, #2247 in Open channel 3 traced back to Open channel 1 through at least three successive births in its current region. At tick 3,600 all of the original 1,062 were gone. The comparison still worked.
+
+| Region at tick 6,000 | Residents | Outside link | Local only | Unresolved | Of those with an outside link, at least three successive local births |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Open channel 1 | 1,162 | 0 | 1,149 | 13 | 0 |
+| Deep basin 2 | 377 | 162 | 215 | 0 | 60 |
+| Open channel 3 | 305 | 146 | 159 | 0 | 65 |
+| Sunlit shelf 4 | 173 | 101 | 72 | 0 | 31 |
+
+The largest region had no *confirmed* outside link among its living residents at that snapshot. At tick 1,800 it had five. Loss of those links is compatible with earlier exchange. These counts describe a single trajectory and depend on when you take the census.
+
+The extra history is optional. A compact bit set stores source regions for each living organism and each parent still needed by pollen or dormant seeds. Dead paths with no living or pending descendants are periodically reclaimed. Pinned snapshots send the viewer one extra status byte per organism and the source list only for the selected body. Unpinned saves keep their previous format. To read a new pinned save with an older build that understands the same simulation rules, clear the census in this build and save a separate copy.

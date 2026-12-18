@@ -1382,3 +1382,59 @@ dialog select,
   background: #101b29;
   padding: 8px 0;
 }
+
+/* The census stays active while other maps are in view. */
+#censusGrid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#layerKey:has(.censusPrompt) { pointer-events: auto; padding: 12px; }
+.censusPrompt { max-width: 175px; line-height: 1.45; }
+.censusPrompt .primary { margin-top: 8px; padding: 7px; }
+#regionalMap, #censusStart .primary, #traceButtons, #confirmCensus, .censusDetail .secondary { margin-top: 12px; }
+#censusPanel p, .censusDetail p { line-height: 1.52; margin: 7px 0 0; }
+#censusAge { font: 11px var(--mono); }
+.censusBar {
+  display: flex;
+  height: 6px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #26384b;
+  width: 100%;
+}
+#censusSummary { margin: 12px 0; }
+#censusSummary .censusBar { height: 10px; }
+#censusSummary > div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 12px; }
+#censusSummary > div > span, .censusDetail strong {
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  gap: 5px;
+}
+.censusDetail strong { font-size: 13px; margin-top: 12px; font-weight: 500; }
+#censusSummary > div > span > i, .censusDetail strong i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+#censusSummary b, #censusRows b { margin-left: auto; font-size: 11px; font-weight: 550; font-variant-numeric: tabular-nums; }
+#traceButtons { display: flex; gap: 8px; }
+#traceButtons button { margin: 0; }
+#nextTrace { max-width: 86px; }
+#traceHint { color: var(--dim); font-size: 11px; }
+#censusActions { display: flex; gap: 12px; margin: 12px 0 18px; }
+#censusActions button { font-size: 12px; padding: 6px 9px; border: 1px solid var(--edge); }
+#censusActions button:first-child { color: var(--mint); }
+.census-heading { padding: 16px 0 8px; border-top: 1px solid var(--edge); }
+#censusRows button {
+  display: grid;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  padding: 9px 8px;
+  text-align: left;
+  font-size: 12px;
+}
+#censusRows .here { background: #2336499c; color: #f2f9ff; }
+#censusRows .censusBar { grid-column: 1 / -1; }
+#censusPanel[hidden] + .block { border-top: 0; }

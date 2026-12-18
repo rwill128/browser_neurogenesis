@@ -180,3 +180,7 @@ The web build uses private origin files where available. Some browsers expose th
 ## Learning beyond a training window
 
 [Delayed feedback experiments](docs/DELAYED-CREDIT.md) describe the new eligibility traces, alternatives that failed, physical tests, offspring comparisons and reproducible commands for rules 26 and 27. Receiving a late payoff for an action is distinct from holding a sensory cue until the next decision. The latter remains weak across long delays. Look for genuinely useful responses to cues and compare retention, effort and energy under counterfactual tests. Avoid adding behaviors or rewarding a named action to make a demonstration succeed.
+
+## Observe regional persistence and exchange
+
+[Regional ancestry](docs/LARGE-WORLDS.md#regional-ancestry) follows both parental paths from a user-chosen tick, independently of branch naming. A comparison still works when all the individuals originally observed have died. Compare at several timescales. A single widespread ancestor can eventually connect most of a basin. Distinguish a crossing, repeated local reproduction, and the lasting transmission of a trait. Only the second has a specific consecutive-birth indicator here. Uneven abundance is expected and the observer has no effect on reproduction, settlement, energy or training.

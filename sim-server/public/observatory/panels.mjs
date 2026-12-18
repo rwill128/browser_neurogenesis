@@ -1,3 +1,4 @@
+import { censusDetail } from './censusPanel.mjs';
 import { motorPanel } from './motorView.mjs';
 import { memoryPanel } from './neuralView.mjs';
 import { observeLife } from './activity.mjs';
@@ -171,6 +172,7 @@ export function details(w, body, follow, pin = null) {
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     </section>
+    ${alive ? censusDetail(w, body) : ''}
     <section class="block"><div class="sectionhead"><h2>Energy</h2><small>${Math.round(body.creatureEnergy)} / ${Math.round(body.currentMaxEnergy)}</small></div>
     ${bar((body.creatureEnergy * 100) / Math.max(1, body.currentMaxEnergy), '#7ce9c8')}
     <p>${alive ? 'Reproduction threshold · ' + Math.round(body.reproductionEnergyThreshold) + ' energy' : 'Lifetime intake'}</p>

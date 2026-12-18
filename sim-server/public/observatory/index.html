@@ -59,6 +59,7 @@
           id="water"
           aria-label="Evolution simulation. Select an organism to inspect it, drag to move, scroll to zoom."
         ></canvas>
+        <canvas id="censusGrid" width="0" height="0" aria-hidden="true" hidden></canvas>
         <div id="focus" hidden><span></span></div>
         <div id="brush" hidden></div>
         <div id="hover" hidden></div>
@@ -112,6 +113,30 @@
         </nav>
         <div class="scroll">
           <div id="overview">
+            <section class="block" id="censusPanel" hidden>
+              <div class="sectionhead"><h2>Regional ancestry</h2><small id="censusAge"></small></div>
+              <div id="censusStart">
+                <p>Mark where each organism lives now. As descendants are born, compare their region with the places their ancestors lived.</p>
+                <button type="button" class="primary" data-pin-census>Pin a census</button>
+              </div>
+              <div id="censusResults" hidden>
+                <p id="censusSince"></p>
+                <div id="censusSummary"></div>
+                <p>An outside link means at least one ancestor lived outside the descendant’s current region at the census. Either parent can pass it on.</p>
+                <div id="traceButtons" hidden>
+                  <button type="button" class="secondary" id="traceExample"></button>
+                  <button type="button" class="secondary" id="nextTrace">Another</button>
+                </div>
+                <p id="traceHint" hidden></p>
+                <div id="censusActions">
+                  <button type="button" id="moveCensus">New census</button>
+                  <button type="button" id="clearCensus">Clear</button>
+                </div>
+                <div class="sectionhead census-heading"><h2>Regions</h2><small>Outside links / living</small></div>
+                <div id="censusRows"></div>
+                <p>Choose a region to zoom in. Its number matches the map.</p>
+              </div>
+            </section>
             <section class="block">
               <div class="sectionhead">
                 <h2>
@@ -183,6 +208,7 @@
             <section class="block">
               <div class="sectionhead"><h2>Regions</h2><small id="regionCount"></small></div>
               <div id="regional"></div>
+              <button type="button" class="secondary" id="regionalMap" hidden>Compare ancestry</button>
             </section>
             <section class="block">
               <div class="sectionhead"><h2>Life in the water</h2><small id="learners"></small></div>
@@ -241,6 +267,12 @@
       </details>
       <progress id="fileProgress" max="1" hidden></progress>
       <div role="status" id="fileStatus"></div>
+    </dialog>
+    <dialog id="editCensus">
+      <button type="button" class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <h2 id="editCensusTitle"></h2>
+      <p id="editCensusText"></p>
+      <button class="primary" type="button" id="confirmCensus"></button>
     </dialog>
     <dialog id="newWorld">
       <form id="newForm">
@@ -320,6 +352,19 @@
         stays gold until prey supplies more energy than food particles. Select it for the full breakdown.
         Changing the map leaves the world untouched.
       </p>
+      <h3>Tracing ancestry across regions</h3>
+      <p>
+        Open Ancestry in View layers and pin a census. Organisms alive at that tick stay blue even if
+        they move. A mint descendant has at least one ancestor who lived outside its current
+        region at the census. Gold means every recorded path leads back to this region.
+        Purple means a path is missing and no outside link is known. Pollen and seeds
+        can carry a link after a parent dies.
+      </p>
+      <p>
+        Select a body to see its ancestors’ regions. A link can travel through many generations or
+        arrive as pollen, so the colors cannot tell you who moved or how much DNA came from each
+        place. A world save includes the comparison. Switching layers keeps it running.
+      </p>
       <h3>Try an experiment</h3>
       <p>
         Follow an individual and watch its descendants. Switch to the light layer, then paint shade across a
@@ -327,7 +372,7 @@
         energy came from sunlight, food or predation.
       </p>
       <p>
-        Outside the Diet map, body colors follow inherited forms. Different forms can share a color.
+        On the Natural map, body colors follow inherited forms. Different forms can share a color.
         A new color can mark a short-lived variation, even if it never has offspring.
       </p>
       <p>

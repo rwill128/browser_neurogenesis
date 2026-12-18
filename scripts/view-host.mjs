@@ -10,7 +10,10 @@ export async function startViewer({ paused = false } = {}) {
   const [{ url }] = await once(worker, 'message');
   const queue = [];
   let spare,
+    ancestryRevision = 0,
     revision = 0;
+  // Keep the observer out of the simulation mutation guard so a second
+  // viewer cannot interrupt a recording by pinning.
   const baseFor = (tick) => [tick, revision].join('/');
   worker.on('message', (msg) => {
     if (msg.recycle) spare = msg.recycle;
@@ -26,7 +29,7 @@ export async function startViewer({ paused = false } = {}) {
       revision++;
     },
     close: () => worker.terminate(),
-    async service(w, { apply, advance, save }) {
+    async service(w, { apply, advance, save, observerChanged }) {
       // One step per boundary preserves the runner's scheduled command order.
       const count = queue.length;
       for (let i = 0; i < count; i++) {
@@ -36,32 +39,46 @@ export async function startViewer({ paused = false } = {}) {
         const respond = (result, status = 200, buffers) =>
           worker.postMessage({ id, result, status, buffers, frame }, buffers ?? []);
         try {
+          const supportsAncestry = typeof w.pinAncestry === 'function' && typeof w.clearAncestry === 'function';
           if (frame) {
             const selected = c.selected ?? null;
             if (selected !== null && (!Number.isSafeInteger(selected) || selected < 0))
               throw new Error('Invalid selection');
             const base = baseFor(w.tick);
-            const version = [base, selected, paused].join('/');
-            if (c.version === version) {
+            // Opt in by sending null on first contact, then acknowledge
+            // the revision actually displayed alongside the simulation base.
+            const census = supportsAncestry && Object.hasOwn(c, 'ancestryRevision');
+            const current = !census || c.ancestryRevision === ancestryRevision;
+            const version = [base, selected, paused].join('/') + (census ? '/' + ancestryRevision : '');
+            const header = { version, base, paused, ancestryRevision: census ? ancestryRevision : undefined };
+            if (current && c.version === version) {
               respond(null, 204);
               continue;
             }
             // Only an explicit acknowledgement of the displayed state permits
             // a detail-only reply. A brush or step changes the base for everyone.
-            if (c.base === base) {
+            if (current && c.base === base) {
               const detail = selected === null ? null :
                 w.inspectView ? await w.inspectView(selected) : inspectView(w, selected);
-              respond({ version, base, paused, detail });
+              if (!census && detail) delete detail.census;
+              respond({ ...header, detail });
               continue;
             }
             const { buffers, ...packet } = w.snapshot
               ? await w.snapshot(selected)
               : packView(w, selected, spare).packet;
             spare = undefined;
+            if (!census) {
+              // The optional bytes come last. The HTTP writer sends only
+              // the prefix described by counts, even for a pinned world.
+              delete packet.counts.ancestry;
+              delete packet.meta.ancestryTick;
+              if (packet.detail) delete packet.detail.census;
+            }
             // Each capability serves one world. Its region labels never change.
             // Older clients and reconnects omit the base and get all three planes.
             const omitLabels = typeof c.base === 'string';
-            respond({ version, base, paused, packet, omitLabels }, 200, buffers);
+            respond({ ...header, packet, omitLabels }, 200, buffers);
             continue;
           }
           let file;
@@ -78,7 +95,12 @@ export async function startViewer({ paused = false } = {}) {
             respond({ tick: w.tick, paused, base: guarded ? baseFor(w.tick) : undefined });
             return;
           } else if (c.op === 'save') file = basename(await save());
-          else if (['stir', 'shade', 'feed', 'set'].includes(c.op) && !Object.hasOwn(c, 'at')) {
+          else if (c.op === 'pinAncestry' || c.op === 'clearAncestry') {
+            if (!supportsAncestry || Object.hasOwn(c, 'at')) throw new Error('Invalid census request');
+            await w[c.op]();
+            ancestryRevision++;
+            observerChanged?.();
+          } else if (['stir', 'shade', 'feed', 'set'].includes(c.op) && !Object.hasOwn(c, 'at')) {
             await apply(c);
             revision++;
           } else throw new Error('Invalid viewer command');

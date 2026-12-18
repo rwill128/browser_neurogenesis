@@ -337,6 +337,8 @@ async function runLoop(w, options, inbox, emit, status, memory) {
   }
   const actions = {
     advance, save,
+    // The saved comparison changed independently of the simulation clock.
+    observerChanged() { dirty = true; },
     async apply(request) {
       const c = command(JSON.stringify(request), w);
       await log('command', { command: c, source: 'viewer' });

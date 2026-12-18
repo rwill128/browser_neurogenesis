@@ -18,6 +18,7 @@ import { recycle } from './recycling.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { createFlow } from './flow.mjs';
 import { createDescent } from './descent.mjs';
+import { pinAncestralRegions } from './ancestralRegions.mjs';
 import { drawNutrients, nutrientFootprint } from './nutrients.mjs';
 import { createRegions } from './regions.mjs';
 import { createReefs } from './reefs.mjs';
@@ -287,6 +288,16 @@ export async function createBasin({
     ...size,
     rules,
     descent,
+    // Optional observation only. Pin at a complete tick boundary, without
+    // advancing the random stream, the clock or the intervention revision.
+    ancestralRegions: undefined,
+    pinAncestry() {
+      world.ancestralRegions = pinAncestralRegions(world);
+      return world.tick;
+    },
+    clearAncestry() {
+      world.ancestralRegions = undefined;
+    },
     reefs,
     rocks: reefs.rocks,
     dispersal,
@@ -378,6 +389,7 @@ export async function createBasin({
     };
     b.observation.descent = descent.birth(b, world.tick);
     regions.register(b);
+    world.ancestralRegions?.admit(b);
     living.set(b.id, b);
     if (!parent) return;
     if (living.has(parent.id)) parent.observation.offspring++;
@@ -515,6 +527,7 @@ export async function createBasin({
       regions.remove(b);
       living.delete(bodyId);
     }
+    world.ancestralRegions?.settle(population, dispersal.motes);
     while (ripples.length && world.tick - ripples[0].tick > 48) ripples.shift();
     if (world.tick % 15 === 0) sample();
   }

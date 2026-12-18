@@ -2,6 +2,7 @@
 // Run in tick order. No engine imports, stepping, or mutable world state.
 import { distances as gaps, profileSize } from '../sim-server/public/observatory/formProfile.mjs';
 import { dimensions, populationLimit, dispersalLimit } from '../sim-server/public/observatory/dimensions.mjs';
+import { ancestralRegionFrameCount } from '../sim-server/public/observatory/ancestralRegions.mjs';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
@@ -46,6 +47,7 @@ async function readArchive(chunks) {
     count(h.donors, h.motes + h.bodies) && count(h.world.tick) &&
     h.state.simulationStep === h.world.tick && h.bodies === dimensions(h.scale, h.rules ?? 1).founders + h.world.births - h.world.deaths);
   check(h.rules >= 3 ? count(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
+  const comparisonFrames = ancestralRegionFrameCount(h.ancestralRegions, h.bodies, h.motes, h);
   check(h.divergence.tick === h.world.tick && h.divergence.living === h.bodies,
     'Choose a checkpoint at the observation tick (every 120 ticks).');
   for (let i = 0; i < (h.backend === 'CPU' ? 15 : 10); i++) await frame(true, plane, plane);
@@ -79,6 +81,7 @@ async function readArchive(chunks) {
     }
     check(frames === meta.frames);
   }
+  for (let i = 0; i < comparisonFrames; i++) await frame(true);
   check((await frame(false, 128)).toString() === VERSION && !buffer.length && (await input.next()).done);
   return { h, live: data.live, forms: data.forms };
 }

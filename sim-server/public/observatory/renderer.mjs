@@ -1,3 +1,4 @@
+import { CENSUS_LAYER, censusColors, censusGroup } from './censusMap.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { dischargeArrow, pinnedMotor } from './motorView.mjs';
 import { pinnedNeuron } from './neuralView.mjs';
@@ -7,7 +8,7 @@ import { palette, formColor } from './pigment.mjs';
 
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const rgb = new Map(
-  [...palette, ...Object.values(diet)].map((hex) => [
+  [...palette, ...Object.values(diet), ...Object.values(censusColors)].map((hex) => [
     hex,
     [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
   ]),
@@ -16,7 +17,11 @@ const white = [0.7, 0.96, 1],
   food = [0.96, 0.82, 0.47];
 
 /** Group by measured lifetime intake even after a single founding line dominates. */
-function tintFor(body, layer) {
+function tintFor(body, layer, world) {
+  if (layer === CENSUS_LAYER) {
+    const flags = body.ancestryStatus ?? world.ancestralRegions?.status(body);
+    return flags == null ? censusColors.original : censusColors[censusGroup(flags)];
+  }
   if (layer !== 4) return formColor(body);
   const light = body.energyGainedFromPhotosynthesis ?? 0,
     food = body.energyGainedFromEating ?? 0,
@@ -210,7 +215,7 @@ export function makeRenderer(canvas) {
       const pad = r.radius * 1.28;
       quad(6, r.x, r.y, pad, pad, r.fixed ? [0.26, 0.36, 0.43] : [0.3, 0.43, 0.47], 1, 0, r.id, r.grips);
     }
-    for (const m of world.dispersal.motes) {
+    if (layer !== CENSUS_LAYER) for (const m of world.dispersal.motes) {
       if (Math.abs(m.x - x) > hw + 4 || Math.abs(m.y - y) > hh + 4) continue;
       const seed = m.kind === 'seed';
       const r = seed ? 3.2 : 1.65;
@@ -226,7 +231,7 @@ export function makeRenderer(canvas) {
         Number(m.landed),
       );
     }
-    for (const p of state.particles) {
+    if (layer !== CENSUS_LAYER) for (const p of state.particles) {
       if (Math.abs(p.pos.x - x) > hw + 4 || Math.abs(p.pos.y - y) > hh + 4) continue;
       const r = Math.max(1.3 / z, p.size * 1.28);
       quad(1, p.pos.x, p.pos.y, r, r, food, (0.42 + 0.52 * p.life) * Math.min(1, z * 1.3));
@@ -255,7 +260,7 @@ export function makeRenderer(canvas) {
       )
         continue;
       if (row === rows) flush();
-      const tint = rgb.get(tintFor(b, layer));
+      const tint = rgb.get(tintFor(b, layer, world));
       const background = focus && b !== focus && layer === 0;
       for (const p of b.massPoints) {
         if (p.reefContact?.gripped)
@@ -349,7 +354,7 @@ export function makeRenderer(canvas) {
           length / 2 + 3 / z, 9 / z, [1, .98, .8], 1, Math.atan2(uy, ux), 1 / z);
       }
     }
-    for (const ring of world.ripples) {
+    if (layer !== CENSUS_LAYER) for (const ring of world.ripples) {
       const f = (tick - ring.tick) / 48,
         r = ring.birth ? 7 + 16 * f : 9 * (1 - f);
       quad(5, ring.x, ring.y, r + 1, r + 1, rgb.get(palette[ring.birth ? 0 : 1]), 0.65 * (1 - f), 0, r);
@@ -446,10 +451,10 @@ function simpleRenderer(canvas) {
       ctx.fill();
     }
     for (const r of world.rocks) disk(r, r.radius, r.fixed ? '#304551' : '#4b656e');
-    for (const m of world.dispersal.motes)
+    if (layer !== CENSUS_LAYER) for (const m of world.dispersal.motes)
       disk(m, m.kind === 'seed' ? 2.2 : 0.8, m.kind === 'seed' ? '#98ffc2' : '#ffabe4');
     ctx.fillStyle = '#ffe19a';
-    for (const p of state.particles) ctx.fillRect(p.pos.x, p.pos.y, 0.7, 0.7);
+    if (layer !== CENSUS_LAYER) for (const p of state.particles) ctx.fillRect(p.pos.x, p.pos.y, 0.7, 0.7);
     // The observed animal draws last, including across GPU batch boundaries.
     // Keep the population in its original physical and traversal order.
     const n = world.population.length;
@@ -457,7 +462,7 @@ function simpleRenderer(canvas) {
       const b = slot === n ? focus : world.population[slot];
       if (slot < n && b === focus) continue;
       if (focus) ctx.globalAlpha = b !== focus && layer === 0 ? 0.47 : 1;
-      const tint = tintFor(b, layer);
+      const tint = tintFor(b, layer, world);
       if (z >= 0.6) for (const p of b.massPoints) {
         if (p.nodeType !== 5 && p.nodeType !== 7) continue;
         const flow = motorFlow(p);

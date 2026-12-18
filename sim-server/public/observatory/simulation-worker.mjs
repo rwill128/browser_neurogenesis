@@ -36,7 +36,8 @@ export function installSimulationWorker(port, recoveryOptions) {
     spare = undefined;
     dirty = false;
     inFlight = true;
-    port.postMessage({ packet, reset }, transfer);
+    const supportsAncestry = typeof world.pinAncestry === 'function' && typeof world.clearAncestry === 'function';
+    port.postMessage({ packet, reset, supportsAncestry }, transfer);
   }
 
   function schedule() {
@@ -148,6 +149,14 @@ export function installSimulationWorker(port, recoveryOptions) {
           selected = message.body;
           dirty = true;
         }
+        break;
+      case 'pinAncestry':
+      case 'clearAncestry':
+        // The optional checkpoint section and all displayed bodies change,
+        // even if the clock is paused at the same tick.
+        world[op]();
+        recovery.changed();
+        dirty = true;
         break;
       case 'recycle':
         inFlight = false;

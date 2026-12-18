@@ -90,6 +90,26 @@ try {
   await page.keyboard.press('Escape');
   assert.ok(await page.isVisible('#layerKey'));
   await map('Natural');
+  await map('Ancestry');
+  await page.locator('#censusGrid').waitFor({ state: 'visible' });
+  await click('#layerKey [data-pin-census]');
+  await page.locator('#censusSummary b').first().waitFor({ state: 'visible' });
+  const residents = await page.locator('#censusSummary b').allTextContents();
+  assert.equal(residents.length, 4);
+  assert.ok(Number(residents[2].replace(/\D/g, '')) > 0);
+  assert.deepEqual([residents[0], residents[1], residents[3]], ['0', '0', '0']);
+  assert.equal(await page.isVisible('#traceExample'), false);
+  await click('#censusRows button');
+  await map('Natural');
+  await page.locator('#censusGrid').waitFor({ state: 'hidden' });
+  await click('#regionalMap');
+  await click('#clearCensus');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isVisible('#censusResults'), true);
+  await click('#clearCensus');
+  await click('#confirmCensus');
+  await page.locator('#censusStart').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#clock').getAttribute('data-tick'), paused);
   await map('Light');
   for (const tool of ['stir', 'feed', 'shade', 'inspect']) {
     await click('[data-tool=' + tool + ']');

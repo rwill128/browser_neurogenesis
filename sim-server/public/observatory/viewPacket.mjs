@@ -17,8 +17,8 @@ const BODY = 22,
 
 // Geometry grows with the population. The two RGBA textures and the survey
 // labels have a fixed size for the life of a world.
-export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0 }) {
-  return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) + activities;
+export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0 }) {
+  return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) + activities + ancestry;
 }
 
 export function geometryCapacity(bytes) {
@@ -60,6 +60,7 @@ function geometry([, buffer], counts) {
     // An optional byte at the tail per organism preserves the original
     // offsets and allows a new client to read a pre-activity runner.
     activities: take(Uint8Array, counts.activities ?? 0),
+    ancestry: take(Uint8Array, counts.ancestry ?? 0),
   };
 }
 
@@ -103,7 +104,7 @@ function writeFields(world, { field, chemistry, labels }) {
   world.reefs?.light?.shadeTexture(field, lightField, light, world.fluid);
 }
 
-function writeBodies(population, { bodies, points, links, activities }) {
+function writeBodies(population, { bodies, points, links, activities, ancestry }, census) {
   let slot = 0;
   const mixes = [],
     index = new Map();
@@ -121,6 +122,7 @@ function writeBodies(population, { bodies, points, links, activities }) {
     const nd = b.brain?.brainNode?.neuronData;
     // Low four bits are observations. Zero in the upper nibble means
     // a legacy frame without form colors. Keep the wire size unchanged.
+    if (census) ancestry[slot] = census.status(b);
     activities[slot++] = activityFlags(b) | ((formColorIndex(b) + 1) << 4);
     bodies[j++] = b.id;
     bodies[j++] = b.lineageRootId;
@@ -214,6 +216,7 @@ export function inspectView(world, id) {
     id,
     observation: { change, ancestors, policyParentId: b.policyParentId ?? null, descent: { axes: descent.axes, depth: descent.depth } },
     ancestry: world.descent.inspect(id),
+    census: world.ancestralRegions?.detail(id),
     development: inspectDevelopment(b),
     neural: nd && {
       inputVectorSize: nd.inputVectorSize,
@@ -242,6 +245,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
     particles: state.particles.length,
     cells: fluid.size ** 2,
   };
+  if (world.ancestralRegions) counts.ancestry = population.length;
   for (const b of population) {
     counts.points += b.massPoints.length;
     counts.springs += b.springs.length;
@@ -249,7 +253,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
   const buffers = storage(counts, reusableBuffers, exactGeometry);
   const arrays = geometry(buffers, counts);
   writeFields(world, planes(buffers, counts.cells));
-  const mixes = writeBodies(population, arrays);
+  const mixes = writeBodies(population, arrays, world.ancestralRegions);
   writeObjects(world, arrays);
 
   // Small immutable histories and reports are cloned by postMessage. Include
@@ -261,6 +265,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
     detail: inspectView(world, selectedId),
     meta: {
       motorVectors: true,
+      ancestryTick: world.ancestralRegions?.tick ?? null,
       width: world.width,
       height: world.height,
       scale: world.scale,
@@ -327,7 +332,7 @@ class BodyView {
   }
 }
 
-function readBodies(view, packet, { bodies, points, links, activities }) {
+function readBodies(view, packet, { bodies, points, links, activities, ancestry }) {
   const { population, living } = view;
   const version = ++view.version;
   let j = 0,
@@ -344,6 +349,7 @@ function readBodies(view, packet, { bodies, points, links, activities }) {
     b.version = version;
     const marker = activities[i] ?? 0;
     b.activityFlags = marker & 15;
+    b.ancestryStatus = ancestry[i];
     b.formColorIndex = marker >> 4 ? (marker >> 4) - 1 : undefined;
     const o = b.observation;
     b.lineageRootId = bodies[j++];
@@ -448,6 +454,7 @@ function readBodies(view, packet, { bodies, points, links, activities }) {
 export function applyViewDetail(view, detail) {
   view.selectedId = detail?.id ?? null;
   view.development = detail?.development ?? null;
+  view.censusDetail = detail?.census ?? null;
   view.descent.selected = detail?.ancestry ?? null;
   if (detail) {
     const b = view.living.get(detail.id);
@@ -540,6 +547,7 @@ function createView() {
 export function unpackView(packet, previousView) {
   const view = previousView ?? createView();
   Object.assign(view, packet.meta);
+  view.ancestryTick = packet.meta.ancestryTick ?? null;
   Object.assign(view.controls, packet.controls);
   Object.assign(view.fluid, packet.fluid);
   view.buffers = packet.buffers;

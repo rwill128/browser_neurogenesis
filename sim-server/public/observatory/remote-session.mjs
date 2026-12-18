@@ -15,12 +15,14 @@ function readFrame(bytes, previous, validate) {
     geometry = sizes.getUint32(8, true);
   if (12 + json + maps + geometry !== bytes.byteLength) throw new Error('Incomplete runner frame.');
   const frame = JSON.parse(decode.decode(new Uint8Array(bytes, 12, json)));
-  if (typeof frame.version !== 'string' || typeof frame.paused !== 'boolean')
+  if (typeof frame.version !== 'string' || typeof frame.paused !== 'boolean' ||
+    (frame.ancestryRevision != null && (!Number.isSafeInteger(frame.ancestryRevision) || frame.ancestryRevision < 0)))
     throw new Error('Invalid runner frame.');
   const { counts } = frame.packet;
   if (
     maps !== counts.cells * (frame.omitLabels ? 8 : 10) ||
     (frame.omitLabels && previous?.buffers[0].byteLength !== counts.cells * 10) ||
+    (counts.ancestry !== undefined && counts.ancestry !== counts.bodies) ||
     geometry < geometryBytes(counts)
   ) throw new Error('Incomplete runner buffers.');
   validate?.(frame);
@@ -125,6 +127,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
   let selected = null,
     version = null,
     base = null,
+    ancestryRevision = null,
     paused = false,
     revision = 0,
     queued = 0;
@@ -144,7 +147,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     nextPoll = performance.now() + 500;
     const started = revision;
     try {
-      const response = await post(token, { op: 'frame', selected, version, base });
+      const response = await post(token, { op: 'frame', selected, version, base, ancestryRevision });
       const detailOnly = response.headers.get('content-type')?.startsWith('application/json');
       const data = response.status === 204 ? null : await (detailOnly ? response.json() : response.arrayBuffer());
       // Do not overwrite shared display buffers until we know this is still
@@ -155,6 +158,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
         const reset = !view;
         if (detailOnly) {
           if (!view || !base || frame.base !== base || typeof frame.version !== 'string' ||
+            (frame.ancestryRevision ?? null) !== ancestryRevision ||
             typeof frame.paused !== 'boolean' ||
             (frame.detail?.id ?? null) !== (view.living.has(selected) ? selected : null))
             throw new Error('Out-of-date runner inspection.');
@@ -169,6 +173,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
         }
         version = frame.version;
         base = frame.base ?? null;
+        ancestryRevision = frame.ancestryRevision ?? null;
         paused = frame.paused;
         onFrame(view, reset);
         onClock(paused);
@@ -218,6 +223,12 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
       });
     return job;
   }
+  async function census(op) {
+    // Old hosts ignore the optional frame field and return no revision.
+    if (ancestryRevision === null) throw new Error('This runner cannot pin a census.');
+    nextPoll = 0;
+    return (await command({ op })).tick;
+  }
   return {
     start() {
       return new Promise((resolve, reject) => {
@@ -240,6 +251,9 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     },
     clock: (playing) => command({ op: 'clock', paused: !playing }),
     step: () => command({ op: 'step' }),
+    get supportsAncestry() { return ancestryRevision !== null; },
+    pinAncestry: () => census('pinAncestry'),
+    clearAncestry: () => census('clearAncestry'),
     save: () => command({ op: 'save' }),
   };
 }

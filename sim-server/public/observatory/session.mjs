@@ -31,6 +31,7 @@ export function openSession(source, onFrame, onError, onRecovery) {
   const port = startPort(source);
   const work = new Map();
   let view,
+    supportsAncestry = false,
     nonce = 0,
     failed;
   const visible = [];
@@ -42,6 +43,10 @@ export function openSession(source, onFrame, onError, onRecovery) {
       send({ ...msg, id }, transfer);
       work.set(id, { resolve, reject, progress });
     });
+  }
+  function census(op) {
+    if (!supportsAncestry) return Promise.reject(new Error('This simulation worker cannot pin a census.'));
+    return request({ op });
   }
   function fail(error) {
     failed = error;
@@ -59,6 +64,7 @@ export function openSession(source, onFrame, onError, onRecovery) {
       const buffers = view?.buffers ?? [];
       view = unpackView(packet, reset ? undefined : view);
       if (reset) {
+        supportsAncestry = data.supportsAncestry === true;
         view.brush = (...args) => send({ op: 'brush', args });
         view.setControls = (patch) => send({ op: 'controls', patch });
       }
@@ -98,6 +104,9 @@ export function openSession(source, onFrame, onError, onRecovery) {
     step: () => send({ op: 'step' }),
     display: (visible) => send({ op: 'display', visible }),
     inspect: (body) => send({ op: 'inspect', body }),
+    get supportsAncestry() { return supportsAncestry; },
+    pinAncestry: () => census('pinAncestry'),
+    clearAncestry: () => census('clearAncestry'),
     load: (file, progress) => request({ op: 'load', file }, progress),
     listRecovery: () => request({ op: 'listRecovery' }),
     enableRecovery: progress => request({ op: 'enableRecovery' }, progress),

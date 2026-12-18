@@ -206,3 +206,30 @@ The four plans above come from the deterministic CPU regression basin with rules
 For the separate mechanical comparison, 40 neural donors from two 8× archives supplied four versions of the same body each. Each set started with the same pose and flow. The open joint carried either zero stiffness or a bending gene of 0.7. Over the last 120 of 240 ticks, the elastic joint deviated less from its inherited angle than the free one in 39 of 40 sets. Restoring the brace reduced mean deviation again in 38. Two free specimens and one elastic specimen showed crossing springs at some point in the measurement window. Birth geometry alone cannot keep flexible bodies from folding across themselves during motion.
 
 The initial mesh has many more opportunities to release braces than to add them. A seeded sample of 12,000 conceptions from early parents produced 388 releases and 36 additions. In a separate control applying only this mutation to fixed sets of cells, all 132 starting frames had gained a brace at least once by 256 proposals per frame. Those repeated proposals omit selection, other mutations and life history. Measure changes in shape and reproduction separately in the full simulation.
+
+## A branch can press against its own frame
+
+A swimmer can grow between two arms and hit a link on its way out. From rules 44, a cell pushing on a link elsewhere on its own body transfers force to both supports. The contact can redirect its motion, bend the structure or push it back. Contact leaves motion along the link free. Each world retains the physics it started with.
+
+![One tip crosses a link under rules 43 and presses against it under rules 44](images/branch-contact.jpg)
+
+In a 4× CPU world with seed 2015, organism #1031 gained the marked swimmer at tick 612. Under rules 43 the new tip crossed the blue link at tick 642. The other panel shows the same initial body under rules 44. At tick 650 the tip remained almost one radius away on its original side. Both tests started with the same rules 43 save at tick 600, changing only the rules header in a research copy before restoring the second world. Starting a fresh world with that seed under rules 44 will give a different history.
+
+### What the solver does
+
+1. Find nearby cells for each link using a pair of 16-bin masks. Skip the two endpoints. Work on each body individually and use its own speed and radii to bound the search.
+2. Compute how far a cell and the moving link would travel during the next step. A fast glancing strike can hit even when the nearest point would miss. Check where the paths cross during the step. Distribute the normal impulse by mass and distance along the link. Fixed supports absorb their share.
+3. Recheck after an impulse in case the moving cell meets another link, up to twelve passes. Keep track of links already pressing into a cell. When rigid links correct their lengths, share the proposed displacement with those loaded contacts, without adding velocity. This matters during growth when a strut can pull a tip through a link after the free motion has finished.
+
+### Paired whole-world observations
+
+Each row follows one starting save twice, changing only the contact rules. Count an organism once if it developed a new crossing of two links that do not share an endpoint. Exclude pre-existing crossings and inspect every completed pose.
+
+| Starting world | Living at start | Ticks observed | New crossings under 43 | Under 44 |
+| --- | ---: | ---: | ---: | ---: |
+| 4× CPU, seed 2015 | 1,067 | 601–792 | 21 | 0 |
+| 8× native WebGPU, seed 1321 | 8,758 | 3,601–3,720 | 174 | 1 |
+
+In the 8× trial the remaining new crossing happened during reef contact. Among 269 organisms with a released brace, mean observed hinge travel was 0.346° per tick under rules 43 and 0.343° under rules 44. There were eight new crossings in that group under rules 43 and none under rules 44. Of 385 surviving bodies already tangled at the start of the second trial, 330 were still tangled at the end. The contact can impede untangling too.
+
+The first contact pass and its retries took about 3.4% of measured step time in an instrumented 8× run. In separate paired measurements on 2,920 bodies from the starting pose, sharing the rigid correction cost an additional 0.05–0.13 microseconds per body. Compared with solving contact during free motion alone, the share of rigid lengths more than 10% from rest increased from 0.0168% to 0.0239%. The comparison covers a short interval. It cannot predict how joint shapes or reproduction will evolve over longer runs.

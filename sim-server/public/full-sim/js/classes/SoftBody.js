@@ -3,6 +3,7 @@ import { temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
 import { bodyPrefix, reserveBody } from './bodySlots.mjs';
 import { createBirthSpace } from '../engine/birthSpace.mjs';
+import { selfContact, supportLoad } from '../engine/selfContact.mjs';
 import { reflectAtWalls } from '../engine/arenaWalls.mjs';
 import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
 import { buildTissue } from './tissue.mjs';
@@ -4610,6 +4611,7 @@ export class SoftBody {
         }
         if (this.bends) applyBends(this, dt);
 
+        let faces;
         if (config.INTRA_BODY_REPULSION_ENABLED !== false && this.massPoints.length > 1) {
             const repulsionStrength = Math.max(0, Number(config.INTRA_BODY_REPULSION_STRENGTH) || 0);
             const repulsionRadiusFactor = Math.max(0, Number(config.INTRA_BODY_REPULSION_RADIUS_FACTOR) || 0);
@@ -4657,6 +4659,10 @@ export class SoftBody {
                         if (!p1.isFixed) p1.applyForce(new Vec2(fx, fy));
                         if (!p2.isFixed) p2.applyForce(new Vec2(-fx, -fy));
                     }
+                }
+                if (config.EVOLUTION_RULES >= 44) {
+                    faces = [];
+                    selfContact(this, dt, repulsionStrength * 0.5, faces);
                 }
             }
         }
@@ -4744,7 +4750,7 @@ export class SoftBody {
             }
         }
 
-        const rigidProjection = this._projectRigidSpringConstraints();
+        const rigidProjection = this._projectRigidSpringConstraints(faces);
         if (rigidProjection.corrections > 0) {
             this.rigidConstraintProjectionCorrections += rigidProjection.corrections;
             this.rigidConstraintProjectionMaxRelativeError = Math.max(
@@ -4853,7 +4859,7 @@ export class SoftBody {
         }
     }
 
-    _projectRigidSpringConstraints() {
+    _projectRigidSpringConstraints(faces) {
         if (config.RIGID_CONSTRAINT_PROJECTION_ENABLED === false) {
             return { corrections: 0, maxRelativeErrorBefore: 0, iterationsUsed: 0 };
         }
@@ -4911,6 +4917,7 @@ export class SoftBody {
                     moveP2 = lengthError * (invMass2 / denom);
                 }
 
+                if (faces?.length) supportLoad(faces, p1, p2, nx, ny, moveP1, moveP2);
                 if (moveP1 !== 0) {
                     const dx = nx * moveP1;
                     const dy = ny * moveP1;

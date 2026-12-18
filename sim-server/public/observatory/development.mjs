@@ -125,9 +125,21 @@ function bounds(points) {
 // Only the inherited drawing uses these birth indices. Live cells may
 // since have been shed, added, or reindexed by development.
 function planChanges(data, names) {
-  const { joint, tissue, scale, division, fusion, brace, repeat } = data.planChange ?? {};
+  const { joint, tissue, scale, division, fusion, brace, repeat, duplication } = data.planChange ?? {};
   const lines = [];
   let marks = '';
+  if (duplication && Number.isInteger(duplication.rows) && duplication.rows >= 2 && duplication.rows <= 4 &&
+      Number.isInteger(duplication.copies) && duplication.copies >= 2 && duplication.copies <= 5) {
+    const { rows, copies, mirrored } = duplication;
+    const first = data.points.length - (copies - 1) * rows;
+    if (first > rows) {
+      for (const [x, y, r] of data.points.slice(first))
+        marks += '<circle cx="' + x + '" cy="' + y + '" r="' + r * 1.34 +
+          '" stroke="#8be9eb" stroke-width=".4" fill="none"/>';
+      lines.push('Blue rings · ' + (mirrored ? 'Mirrored a ' + rows + '-cell branch' :
+        'Rotated a ' + rows + '-cell branch to form ' + copies + ' arms'));
+    }
+  }
   if (repeat && Number.isSafeInteger(repeat.row) && repeat.row >= 1 && repeat.row <= 7 &&
       Number.isSafeInteger(repeat.copies) && repeat.copies >= 2 && repeat.copies <= 8 &&
       Number.isFinite(repeat.bend) && Number.isFinite(repeat.stretch) && repeat.stretch > 0) {

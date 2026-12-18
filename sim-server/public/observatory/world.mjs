@@ -193,6 +193,8 @@ export function compareTraits(parent, child) {
   const anatomyChanged = changes.length > 0;
   if (child.planChange?.scale) changes.push('Frame resized');
   if (child.planChange?.joint) changes.push('Joint reshaped');
+  if (child.planChange?.duplication)
+    changes.push(child.planChange.duplication.mirrored ? 'Mirrored a branch' : 'Rotated copies of a branch');
   if (child.planChange?.repeat) changes.push('Repeated arms reshaped');
   if (child.planChange?.tissue) changes.push('Tissue redistributed');
   if (Number.isInteger(child.planChange?.division)) changes.push('Cell divided along a link');

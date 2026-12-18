@@ -1,4 +1,5 @@
-import { FRAME_RULES, frameSite } from '../engine/embryonicStroke.mjs';
+import { duplicateArm } from '../engine/duplicateArm.mjs';
+import { FRAME_RULES, DUPLICATION_RULES, frameSite } from '../engine/embryonicStroke.mjs';
 import { nearJoin, seamSight } from './periodicSenses.mjs';
 import { PERIODIC_RULES, wrapDelta, binRuns } from '../engine/topology.mjs';
 import { ELASTIC_RULES, elasticSteps, advanceElastic } from '../engine/elasticSteps.mjs';
@@ -3526,7 +3527,17 @@ export class SoftBody {
                 )
             );
             if (Math.random() < extrusionChance) {
-                if (branching && Math.random() < (1 + this.growthGenome.growthPlan.appendageBias) / 2) {
+                const plan = this.growthGenome?.growthPlan;
+                const choice = branching ? Math.random() : 1;
+                const branchChance = branching ? (1 + plan.appendageBias) / 2 : 0;
+                // Share the existing branch draw. Only a selected duplication
+                // consumes additional randomness. Keep old worlds on their stream.
+                if (config.EVOLUTION_RULES >= DUPLICATION_RULES && config.VARY_ANATOMY &&
+                    choice < branchChance / 2 && plan.branchDepthCap >= 2 &&
+                    !this.blueprintPoints.some(p => p.frameSite !== undefined)) {
+                    const added = duplicateArm(this, config, Math.random);
+                    this._bumpMutationStat(added ? 'armDuplicated' : 'armDuplicationBlocked');
+                } else if (choice < branchChance) {
                     const added = duplicateBranch(this, config, Math.random);
                     this._bumpMutationStat(added ? 'branchExtended' : 'branchBlocked');
                 } else {
@@ -3534,7 +3545,8 @@ export class SoftBody {
                 }
             }
 
-            if (config.EVOLUTION_RULES >= 31 && config.VARY_ANATOMY) varyJoints(this, config, Math.random);
+            if (config.EVOLUTION_RULES >= 31 && config.VARY_ANATOMY && !this.planChange?.duplication)
+                varyJoints(this, config, Math.random);
             if (config.EVOLUTION_RULES >= 2) varyOrganGenes(this, config);
             if (config.CONTRACTILE_SPRINGS) varyMuscles(this.blueprintSprings, config);
             // Structural changes can shift the centroid. Keep the placement

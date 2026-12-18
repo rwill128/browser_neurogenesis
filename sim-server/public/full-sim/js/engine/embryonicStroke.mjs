@@ -15,6 +15,7 @@ export function strokePath(start, bearing, hand, g) {
 }
 
 export const FRAME_RULES = 87;
+export const DUPLICATION_RULES = 88;
 
 // 0 is the origin. The sign distinguishes a reflection from a rotation.
 // The upper digits identify a ray, the low four bits a material site.
@@ -26,10 +27,70 @@ export function frameSite(value) {
   );
 }
 
+// A duplication receipt lasts for this individual only. The inherited
+// frame at this birth still has every original link along the path and
+// every copy at the end of the plan. Later descendants can lose either.
+function validDuplication(body, rules, note) {
+  if (
+    !note ||
+    rules < DUPLICATION_RULES ||
+    !Array.isArray(body.blueprintPoints) ||
+    !Array.isArray(body.blueprintSprings) ||
+    body.planChange.division !== undefined ||
+    body.planChange.fusion !== undefined ||
+    body.planChange.brace !== undefined
+  )
+    return false;
+  const { copies, rows, mirrored } = note;
+  if (
+    !Number.isInteger(copies) ||
+    copies < 2 ||
+    copies > 5 ||
+    !Number.isInteger(rows) ||
+    rows < 2 ||
+    rows > 4 ||
+    typeof mirrored !== 'boolean' ||
+    (mirrored && copies !== 2)
+  )
+    return false;
+  const points = body.blueprintPoints,
+    sites = new Map();
+  for (let i = 0; i < points.length; i++) {
+    const key = points[i]?.frameSite;
+    if (key !== undefined) sites.set(key, i);
+  }
+  if (!sites.has(0) || sites.size !== copies * rows + 1) return false;
+  const first = points.length - (copies - 1) * rows;
+  const joined = (from, to) =>
+    body.blueprintSprings.some(
+      (s) => (s?.p1Index === from && s.p2Index === to) || (s?.p1Index === to && s.p2Index === from),
+    );
+  // A mirror preserves both ends of its axis. A rotated copy shares
+  // only the hub, so changing signs cannot turn one into the other.
+  const axis = points.findIndex(
+    (p, i) =>
+      p?.frameSite === undefined && joined(sites.get(0), i) && joined(sites.get(17), i) && joined(first, i),
+  );
+  if (mirrored !== axis >= 0) return false;
+  for (let arm = 0; arm < copies; arm++) {
+    let from = sites.get(0);
+    for (let i = 0; i < rows; i++) {
+      const key = (mirrored && arm ? -1 : 1) * (16 * (arm + 1) + i + 1);
+      const to = sites.get(key);
+      if (to === undefined || (arm && to !== first + (arm - 1) * rows + i)) return false;
+      if (!joined(from, to)) return false;
+      from = to;
+    }
+  }
+  return true;
+}
+
 // An arm can lose cells or its original base between generations. Holes
 // are meaningful. Duplicate addresses or a reversed hand midway down a
 // single ray are not. Check inherited points, independent of the live mesh.
 export function validFrame(body, rules) {
+  const duplication = body.planChange?.duplication;
+  if (duplication !== undefined && !validDuplication(body, rules, duplication)) return false;
   const note = body.planChange?.repeat;
   let seen,
     hands,

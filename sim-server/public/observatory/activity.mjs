@@ -41,6 +41,7 @@ export const filters = [
   ['all', 'All organisms'],
   ['mirroredArms', 'Mirrored arms'],
   ['radialArms', 'Radial arms'],
+  ['duplicatedArm', 'Arm duplicated at birth'],
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
   ['reach', 'Extended branch'],
@@ -147,6 +148,8 @@ function matched(body, flags, filter, tick, living, regions) {
       return body.elastic ?? !!body.bends?.length;
     case 'hinge':
       return body.hinged ?? hasBend(body);
+    case 'duplicatedArm':
+      return body.duplicatedArm ?? !!body.planChange?.duplication;
     case 'reshaped':
       return body.reshaped ?? !!body.planChange;
     case 'reshapedLearned':

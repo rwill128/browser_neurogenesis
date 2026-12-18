@@ -1,4 +1,4 @@
-import { FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
+import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { armSite } from './frameArms.mjs';
 import { PERIODIC_RULES, wrap, nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
@@ -255,12 +255,12 @@ function activityOffsets(n) {
   const crossed = largeBuild + step, combined = crossed + step;
   const unequal = combined + step, turns = unequal + step, dispersed = turns + step, restored = dispersed + step;
   const joined = restored + step, stroke = joined + step, several = stroke + step, ateSeed = several + step, survivedSeed = ateSeed + step;
-  const seedSight = survivedSeed + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight };
+  const seedSight = survivedSeed + step, duplicated = seedSight + step;
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated };
 }
 
 export function activityBytes(n, rules) {
-  const planes = rules >= SEED_SIGHT_RULES ? 22 : rules >= SEED_DIET_RULES ? 21 : rules >= STROKE_RULES ? 19 : rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
+  const planes = rules >= DUPLICATION_RULES ? 23 : rules >= SEED_SIGHT_RULES ? 22 : rules >= SEED_DIET_RULES ? 21 : rules >= STROKE_RULES ? 19 : rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
     : rules >= 34 ? 4 : rules >= 33 ? 3 : rules >= 31 ? 2 : rules >= 28 ? 1 : 0;
   return n + planes * Math.ceil(n / 8);
 }
@@ -271,7 +271,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight } = activityOffsets(n);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated } = activityOffsets(n);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -296,6 +296,8 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
       if (mask & 1) activities[crossed + (slot >>> 3)] |= 1 << (slot & 7);
       if (mask === 3) activities[combined + (slot >>> 3)] |= 1 << (slot & 7);
     }
+    if (activities.length > duplicated && b.planChange?.duplication)
+      activities[duplicated + (slot >>> 3)] |= 1 << (slot & 7);
     if (b.planChange) activities[n + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > responses && changedCommand(b)) activities[responses + (slot >>> 3)] |= 1 << (slot & 7);
@@ -585,7 +587,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   const source = recording ? { points, links, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight } = activityOffsets(packet.counts.bodies);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated } = activityOffsets(packet.counts.bodies);
   let j = 0,
     k = 0,
     l = 0;
@@ -603,6 +605,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const bit = 1 << (i & 7);
     b.importedRole = !!(activities[crossed + (i >>> 3)] & bit);
     b.combinedRoles = !!(activities[combined + (i >>> 3)] & bit);
+    b.duplicatedArm = !!(activities[duplicated + (i >>> 3)] & bit);
     b.seesSeed = !!(activities[seedSight + (i >>> 3)] & bit);
     b.survivedSeed = !!(activities[survivedSeed + (i >>> 3)] & bit);
     b.ateSeed = !!(activities[ateSeed + (i >>> 3)] & bit);
@@ -834,6 +837,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.rangePairs = packet.meta.rangePairs ?? null;
   view.bites = packet.bites ?? null;
   view.relief = packet.relief ?? null;
+  view.hasDuplications = view.rules >= DUPLICATION_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, DUPLICATION_RULES);
   view.hasSeedSight = view.rules >= SEED_SIGHT_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, SEED_SIGHT_RULES);
   view.hasSeedDiet = view.rules >= SEED_DIET_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, SEED_DIET_RULES);
   view.hasStrokes = view.rules >= STROKE_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, STROKE_RULES);

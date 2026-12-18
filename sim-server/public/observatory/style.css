@@ -2253,3 +2253,13 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
   .dyeSample { margin: 5px 0; }
   .dyeReadout { margin-top: 5px; }
 }
+
+.movement {
+  display: grid;
+  grid-template-columns: 1fr 62px;
+  align-items: center;
+}
+.movement svg { width: 62px; height: 62px; }
+.movement strong { display: block; color: var(--mint); font: 21px var(--mono); margin-top: 3px; }
+.movement strong small { font: 12px var(--mono); color: #b5c3d4; }
+.movement .reading, .movement p { grid-column: 1 / -1; }

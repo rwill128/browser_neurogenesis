@@ -7,7 +7,7 @@ import { inspectGrowthRoute } from './growthRoute.mjs';
 import { inspectSites, sitePanel, siteColor, selectSite } from './growthSites.mjs';
 import { inspectResponses } from './responses.mjs';
 import { inspectBend, inspectJoints } from './jointAngle.mjs';
-import { inspectMotors } from './motorView.mjs';
+import { inspectMotors, inspectMotion } from './motorView.mjs';
 import { inspectMemory } from './neuralView.mjs';
 
 // The two loci survive movement, reordering, growth and the loss of
@@ -67,6 +67,7 @@ export function inspectDevelopment(body) {
         : null,
     ]),
     motors: inspectMotors(body),
+    ...(body.waterCoupling !== undefined ? { motion: inspectMotion(body) } : {}),
     muscles: inspectMuscles(body),
     memory: inspectMemory(body),
     responses: inspectResponses(body, sites),

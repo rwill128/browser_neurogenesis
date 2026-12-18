@@ -1,5 +1,6 @@
 import { JOURNEY_RULES, seedJourney } from './seedJourney.mjs';
 import { copyProfile } from '../full-sim/js/classes/growthPairs.mjs';
+import { crossCoupling } from '../full-sim/js/classes/propulsion.mjs';
 import { donorState } from './donor-state.mjs';
 import { donorForCross, restDonor } from './dormant-donor.mjs';
 import { pollenDraws, tractDraws } from './pollenDraws.mjs';
@@ -84,6 +85,8 @@ function cross(mother, father, rng, assortment) {
   ]) {
     hybrid[name] = blend(mother.genome[name], father.genome[name], 0.25 + rng() * 0.5);
   }
+  if (mother.genome.waterCoupling !== undefined && father.genome.waterCoupling !== undefined)
+    hybrid.waterCoupling = crossCoupling(mother.genome.waterCoupling, father.genome.waterCoupling, 0.25 + rng() * 0.5);
   if (!assortment) return { hybrid };
   const { blueprintPoints, loci } = copyTract(frame.genome, program.genome, assortment);
   hybrid.blueprintPoints = blueprintPoints;

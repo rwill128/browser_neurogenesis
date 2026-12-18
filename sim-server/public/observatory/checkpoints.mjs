@@ -7,6 +7,7 @@ import { validGrowthTiming } from '../full-sim/js/engine/developmentTiming.mjs';
 import { sameRetention } from '../full-sim/js/classes/retention.mjs';
 import { checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { validPendingTemporal } from '../full-sim/js/classes/deferredPolicy.mjs';
+import { validCoupling } from '../full-sim/js/classes/propulsion.mjs';
 import { MAX_PARTICLE_RADIUS } from '../full-sim/js/classes/Particle.js';
 import { validCommandColumns } from '../full-sim/js/classes/commandFeedback.mjs';
 import { dormantSize, validDormantController } from '../full-sim/js/classes/dormantCore.mjs';
@@ -448,6 +449,11 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     }
     function germline(body) {
       check(validGrowthTiming(body, h.rules));
+      if (h.rules >= 62) {
+        check(validCoupling(body.waterCoupling));
+        check(Number.isFinite(body.motorImpulseMagnitudeCap) && body.motorImpulseMagnitudeCap >= 0 &&
+          body.motorImpulseMagnitudeCap <= 5);
+      } else check(body.waterCoupling === undefined);
       const gene = body.temporalGene;
       check((gene !== undefined) === (h.rules >= 33));
       if (gene !== undefined) {

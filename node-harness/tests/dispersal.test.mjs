@@ -486,3 +486,16 @@ test('receptive tissue collected with the grid matches a separate pass through b
   }
   assert.equal(await replay(true), await replay(false));
 });
+
+test('surface coupling crosses through dormant pollen and survives a dead donor', async t => {
+  const parents = await pair(t, 97, (father, mother) => {
+    father.waterCoupling = 0.04;
+    mother.waterCoupling = 0.64;
+  }, 62);
+  // No mutation. The grain took its copy before either parent moved.
+  parents.father.waterCoupling = 1;
+  const { embryo } = pollinate(parents);
+  assert.ok(embryo.waterCoupling >= 0.08 - 1e-12 && embryo.waterCoupling <= 0.32 + 1e-12);
+  assert.equal(decodeBody(encodeBody(embryo), {}).waterCoupling, embryo.waterCoupling);
+  assert.equal(embryo.exportBlueprint().waterCoupling, embryo.waterCoupling);
+});

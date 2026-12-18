@@ -82,6 +82,11 @@ try {
   await click('#activity .specimen');
   await page.locator('#follow').waitFor({ state: 'visible', timeout: 3000 });
   assert.match(await text('#details'), /Generation/);
+  const motion = page.locator('#details .movement');
+  assert.match(await motion.innerText(), /Water coupling/);
+  assert.match(await motion.innerText(), /Thrust shared across body/);
+  assert.doesNotMatch(await motion.innerText(), /NaN|Infinity/);
+  assert.ok(await motion.locator('svg').getAttribute('aria-label'));
   const retention = page.locator('#details .retention');
   assert.equal(await retention.locator('.bar').count(), 4);
   assert.match(await retention.innerText(), /Combined signals/);

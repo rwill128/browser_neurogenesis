@@ -7,7 +7,7 @@ import { siteMarks, phaseColors, siteColors } from './growthSites.mjs';
 import { responseMarks } from './responseView.mjs';
 import { CENSUS_LAYER, censusColors, censusGroup } from './censusMap.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
-import { dischargeArrow, pinnedMotor } from './motorView.mjs';
+import { dischargeArrow, dischargeBearing, pinnedMotor } from './motorView.mjs';
 import { pinnedBend, restMark } from './hingeTrace.mjs';
 import { pinnedNeuron } from './neuralView.mjs';
 import { inspectMuscles, tissueColor } from './development.mjs';
@@ -78,12 +78,12 @@ function showMuscles(world, focus, zoom, pin, stroke) {
 
 // A zero fraction means no measured bearing. Positive fractions use
 // [1/8, 7/8] so neither end of the angular range changes the role.
-function cellCode(p) {
+function cellCode(p, rules) {
   const type = p.nodeType;
   if (type === 6) return p.seesTarget ? type + .5 + p.nearestTargetDirection * (.375 / Math.PI) : type;
   if (type === 5 || type === 7) {
     const flow = motorFlow(p);
-    return flow && (flow.x || flow.y) ? type + .5 + Math.atan2(flow.y, flow.x) * (.375 / Math.PI) : type;
+    return flow && (flow.x || flow.y) ? type + .5 + dischargeBearing(flow, rules) * (.375 / Math.PI) : type;
   }
   if (p.fedLastTick && (type === 0 || type === 1)) return type + .999;
   if (type === 3) return type + (p.neuronData?.isBrain ? .75 : 0);
@@ -351,7 +351,7 @@ export function makeRenderer(canvas) {
         if (!flow || (!flow.x && !flow.y)) continue;
         // Both are drawn in the direction of the input to the water.
         // For a swimmer this is opposite its applied force on the body.
-        const a = Math.atan2(flow.y, flow.x);
+        const a = dischargeBearing(flow, world.rules);
         const strength = Math.min(1, Math.hypot(flow.x, flow.y) / 0.18);
         const jet = p.nodeType === 7;
         const len = p.radius * (jet ? 1.6 + 4.1 * strength : 2 + 3.2 * strength);
@@ -387,7 +387,7 @@ export function makeRenderer(canvas) {
         cells[i++] = p.pos.x;
         cells[i++] = p.pos.y;
         cells[i++] = p.radius;
-        cells[i++] = anatomy ? cellCode(p) : p.nodeType;
+        cells[i++] = anatomy ? cellCode(p, world.rules) : p.nodeType;
       }
       const flash = Math.max(0, 1 - (tick - b.observation.lastMeal) / 14);
       quad(
@@ -461,7 +461,7 @@ export function makeRenderer(canvas) {
     if (organ) {
       const r = organ.radius * 1.48 + 0.25;
       quad(5, organ.pos.x, organ.pos.y, r + 1, r + 1, [1, 0.98, 0.8], 1, 0, r);
-      const arrow = dischargeArrow(organ, z);
+      const arrow = dischargeArrow(organ, z, world.rules);
       if (arrow) {
         const { x, y, ux, uy, length } = arrow;
         quad(13, x + ux * length / 2, y + uy * length / 2,
@@ -629,7 +629,7 @@ function simpleRenderer(canvas) {
         const strength = Math.min(1, Math.hypot(flow.x, flow.y) / 0.18);
         const jet = p.nodeType === 7;
         const length = 2 * p.radius * (jet ? 1.6 + 4.1 * strength : 2 + 3.2 * strength);
-        const a = Math.atan2(flow.y, flow.x);
+        const a = dischargeBearing(flow, world.rules);
         const u = length * Math.cos(a), v = length * Math.sin(a);
         const { x, y } = p.pos;
         ctx.beginPath();
@@ -779,7 +779,7 @@ function simpleRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(organ.pos.x, organ.pos.y, organ.radius * 1.48 + 0.25, 0, 2 * Math.PI);
       ctx.stroke();
-      const arrow = dischargeArrow(organ, z);
+      const arrow = dischargeArrow(organ, z, world.rules);
       if (arrow) {
         const { x, y, ux, uy, length } = arrow;
         const tx = x + ux * length, ty = y + uy * length;

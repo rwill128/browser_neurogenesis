@@ -6,6 +6,7 @@ import config from '../full-sim/js/config.js';
 import { philox4x32 } from '../full-sim/js/engine/counterRandom.mjs';
 import { organismDraws } from '../full-sim/js/engine/organismDraws.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
+import { seedCoupling } from '../full-sim/js/classes/propulsion.mjs';
 import { seedRetention } from '../full-sim/js/classes/retention.mjs';
 import { seedBranches } from '../full-sim/js/engine/branches.mjs';
 import { spaceInitialPopulation } from '../full-sim/js/engine/birthSpace.mjs';
@@ -280,6 +281,7 @@ export async function createBasin({
     });
     if (rules >= 12) seedBranches(state.softBodyPopulation, mulberry32(seed ^ 0x54d7995d), rules);
     if (rules >= 43) seedRetention(state.softBodyPopulation, mulberry32(seed ^ 0x2dfca253));
+    if (rules >= 62) seedCoupling(state.softBodyPopulation, mulberry32(seed ^ 0x464c4f57));
     if (rules >= 8) {
       spaceInitialPopulation(state.softBodyPopulation, config, mulberry32(seed ^ 0x67d04ab1), spawnMargin);
     }

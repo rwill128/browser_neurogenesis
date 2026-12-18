@@ -5,7 +5,7 @@ import { jointPanel } from './hingeTrace.mjs';
 import { responsePanel } from './responseView.mjs';
 import { backcrossChild, livingKin } from './kinship.mjs';
 import { censusDetail } from './censusPanel.mjs';
-import { motorPanel } from './motorView.mjs';
+import { motorPanel, motionPanel } from './motorView.mjs';
 import { memoryPanel } from './neuralView.mjs';
 import { observeLife } from './activity.mjs';
 import { formColor } from './pigment.mjs';
@@ -198,6 +198,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     </section>
+    ${alive ? motionPanel(development?.motion) : ''}
     ${alive ? journeyPanel(w, body, pin) : ''}
     ${crossPanel(body, development, policySource, alive && w.hasPositionSources)}
     ${alive ? routeProfile(w, id, pin) : ''}
@@ -228,7 +229,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     }
     ${retentionPanel(development?.retention, obs.parent == null)}
     ${alive ? responsePanel(development?.responses, pin) : ''}
-    ${alive ? motorPanel(development?.motors, pin) : ''}
+    ${alive ? motorPanel(development?.motors, pin, w.rules) : ''}
     ${alive ? memoryPanel(development?.memory, pin) : ''}
     ${development ? musclePanel(body, development, nodeNames, reading, pin) : ''}
     ${development ? developmentPanel(body, development, reading, pin, alive) : ''}

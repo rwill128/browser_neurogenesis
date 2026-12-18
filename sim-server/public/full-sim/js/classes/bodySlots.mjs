@@ -7,7 +7,7 @@ import config from '../config.js';
 const state = Symbol('organism fields');
 const extension = Symbol('ordinary property');
 const optional = new Set([
-    'dispersalGenes', '__newbornStabilityApplied', 'reefGrips', 'reefContacts', 'observation',
+    'waterCoupling', 'dispersalGenes', '__newbornStabilityApplied', 'reefGrips', 'reefContacts', 'observation',
     'energyCostFromMuscleTension', 'energyCostFromMuscleWork', 'preyPredatedThisTick',
     'maturation', 'rlBufferRemapsDueToTopology', 'energyTransferredToOffspring',
     'energyLostToShedding', 'policyParentId', 'pollenParentId', 'pollenRootId', 'seedParents', 'alleleSource',

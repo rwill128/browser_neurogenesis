@@ -1,5 +1,54 @@
+import { WIDTH, HEIGHT } from './dimensions.mjs';
+import { strokeShare } from '../full-sim/js/classes/propulsion.mjs';
 import { inspectChoice, choicePanel } from './motorChoice.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
+
+// The startup grid is square in cells and rectangular in world units.
+// Rules 62 convert a physical impulse to grid components at injection.
+// Undo that conversion for directions. Keep the measured grid magnitude.
+export function dischargeBearing(flow, rules) {
+  return rules >= 62 ? Math.atan2(flow.y * HEIGHT, flow.x * WIDTH) : Math.atan2(flow.y, flow.x);
+}
+
+// Use each point’s implicit velocity and mass, not consecutive geometric
+// centers. The latter can jump just because an animal grew or lost a cell.
+export function inspectMotion(body) {
+  if (body.waterCoupling === undefined) return;
+  let m = 0, dx = 0, dy = 0;
+  for (const p of body.massPoints) {
+    m += p.mass;
+    dx += p.mass * (p.pos.x - p.prevPos.x);
+    dy += p.mass * (p.pos.y - p.prevPos.y);
+  }
+  if (!(m > 0)) return;
+  return {
+    vx: 60 * dx / m, vy: 60 * dy / m, coupling: body.waterCoupling,
+    share: strokeShare(body.motorImpulseMagnitudeCap),
+  };
+}
+
+export function motionPanel(motion) {
+  if (!motion) return '';
+  const { vx, vy, coupling, share } = motion;
+  if (![vx, vy, coupling, share].every(Number.isFinite)) return '';
+  const speed = Math.hypot(vx, vy);
+  const bearing = (360 + Math.atan2(vy, vx) * 180 / Math.PI) % 360;
+  const direction = speed < .005 ? 'At rest' : Math.round(bearing) % 360 + ' degrees clockwise from right';
+  const arrow = speed < .005 ? '' :
+    '<path transform="rotate(' + bearing + ' 32 32)" d="M32 32H53M45 25L53 32L45 39"/>';
+  return `<section class="block movement">
+    <div><h2>Body motion</h2><strong>${speed.toFixed(2)} <small>units/s</small></strong>
+    <small>Center of mass</small></div>
+    <svg role="img" aria-label="${direction}" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="29" fill="#102634" stroke="#35526b"/>
+      <path d="M3 32H61M32 3V61" stroke="#365367" stroke-dasharray="2 3"/>
+      <g fill="none" stroke="#80efcf" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5">${arrow}</g>
+      <circle cx="32" cy="32" r="2.6" fill="#d7fff4"/>
+    </svg>
+    <div class="reading"><span>Water coupling</span><b>${(coupling * 100).toFixed(1)}%</b></div>
+    <div class="reading"><span>Thrust shared across body</span><b>${(share * 100).toFixed(1)}%</b></div>
+    <p>Lower coupling means less drift with the current and a longer glide after a push.</p></section>`;
+}
 
 // Only the selected body carries its command alongside physical output.
 // Copies keep a later tick from rewriting the inspection being displayed.
@@ -31,14 +80,14 @@ export function pinnedMotor(world, body, pin) {
   return row ? body.massPoints[row.index] : null;
 }
 
-export function motorPanel(rows, pin) {
+export function motorPanel(rows, pin, rules) {
   if (!rows?.length) return '';
   const selected = rows.find((row) => row.key === pin);
   const samples = rows
     .map(({ key, index, jet, command, flow }) => {
       const magnitude = flow && Math.hypot(flow.x, flow.y);
       const label = jet ? 'Jet' : 'Swimmer';
-      const angle = magnitude ? (Math.atan2(flow.y, flow.x) * 180) / Math.PI : 0;
+      const angle = magnitude ? (dischargeBearing(flow, rules) * 180) / Math.PI : 0;
       const icon = magnitude
         ? '<path transform="rotate(' + angle + ' 12 12)" d="M5 12H19M13 6L19 12L13 18"/>'
         : '<circle cx="12" cy="12" r="2"/>';
@@ -58,12 +107,13 @@ export function motorPanel(rows, pin) {
 
 // Endpoints stay legible in CSS pixels and begin outside the highlighted
 // membrane. Draw the selected vector last, even for an inward-facing jet.
-export function dischargeArrow(point, zoom) {
+export function dischargeArrow(point, zoom, rules) {
   const flow = motorFlow(point);
   if (!flow || (!flow.x && !flow.y)) return null;
   const magnitude = Math.hypot(flow.x, flow.y);
-  const ux = flow.x / magnitude,
-    uy = flow.y / magnitude;
+  const angle = dischargeBearing(flow, rules);
+  const ux = rules >= 62 ? Math.cos(angle) : flow.x / magnitude,
+    uy = rules >= 62 ? Math.sin(angle) : flow.y / magnitude;
   const start = point.radius * 1.48 + 0.25 + 3 / zoom;
   return {
     x: point.pos.x + ux * start,

@@ -1,0 +1,41 @@
+# Following a stroke
+
+In a new basin, open **Find an organism** and choose **Pushing water with a swimmer** or **Discharging a jet**. Select a match and follow it. The compass in **Body motion** shows where the mass of the animal is going. **Water impulses** shows where each motor pushes the water. The two arrows can point in different directions while an animal turns, coasts, or pushes against a current. Pause and step one tick to separate successive commands.
+
+## Two independent physical traits
+
+A single body can lose a motor and still keep its surface properties. Neither property assigns a purpose to any movement.
+
+- **Water coupling** controls how strongly the current picks up the body, how much drag slows it and how much passive flow its motion induces. The founding population samples the range 2.5% to 100% uniformly on a log scale. Direct offspring inherit the value with a multiplicative perturbation controlled by the mutation setting. Pollen and recipient values combine in log space before mutation. A slippery animal coasts farther. It gains less free transport from a current and must redirect more of its previous momentum to change course.
+- **Thrust shared across body** is the fraction of each applied impulse transmitted immediately through the connected body. The inherited motor capacity `k` determines this fraction as `k / (1 + k)`. The remainder loads the motor cell locally. Both the shared load and the local load act at the original lever arm, so an off-center force can still turn the whole animal. Actual acceleration depends on total mass and the distribution of mass about the center.
+
+These rules start at version 62. Earlier saves retain their physics. The independent founder draw preserves starting anatomy, controller weights and initial positions for comparisons with rules 61.
+
+## Mechanics
+
+Every mobile cell has a mass and an implicit velocity given by the difference between its current and previous position divided by the time step. At each step, project those displacements onto translation of the mass center and spin about it. Apply reduced entrainment to those two components. The residual flexing and vibration still receive the original entrainment damping. Stretch, bending, self contact, grips, rock and body collisions continue to act on the individual cells.
+
+A swimmer aims its thrust. A jet aims its exhaust and gets recoil only if the water discharge passed the flow gate. The solver converts world directions to grid components before injection and converts the accepted request back to a mechanical impulse. The grid cells are rectangular. The display reverses the same conversion for directional arrows.
+
+For an impulse **J** at position **r** relative to the center, the shared part adds **J** divided by total mass to translation and **r** × **J** divided by moment of inertia to spin, each weighted by the shared fraction. The local part carries the rest of both momenta. All motors accumulate before a single pass over the mesh. A mass-weighted projection bound limits the nominal kinetic energy added at rest, including a model water parcel, even for simultaneous strokes. The existing energy bill still depends on exertion and whether a command was newly sampled. The fluid grid caps, mixes and dissipates input. The model does not claim global conservation of mechanical energy in that solver.
+
+The [original Biogenesis 0.9 source release](https://sourceforge.net/projects/biogenesis/files/biogenesis/0.9/biogenesis_src_0_9.zip/download) applies cyan kicks to body velocity and retains 98% of linear and angular velocity each frame under default friction. Its random whole-body impulses illustrate the importance of persistence. Here a neural command acts through a particular point on a deformable mesh. The resulting rotation follows the anatomy and line of action.
+
+## Measurements
+
+In a controlled chamber, 30 swimmer bodies and 30 jet bodies taken from the same 4× basin each received a single motor command at its archived effort followed by 59 ticks without further motor force. For each mesh a paired run omitted the pulse. The numbers below are median center-of-mass differences projected onto the intended thrust axis, in world units. Negative values are downstream of the exhaust.
+
+| Physics | Swimmer | Jet |
+| --- | ---: | ---: |
+| Earlier model | 0.044 | −0.046 |
+| Rules 62, 100% water coupling | 0.085 | 0.024 |
+| Rules 62, 10% | 0.711 | 0.491 |
+| Rules 62, 2.5% | 1.072 | 0.778 |
+
+The same intervention in a living basin kept the rest of the motors, water, learning and interactions running. Of 32 separated targets at tick 2,400, 12 swimmers and 19 jets retained their anatomy over the following second. At 10% coupling their median shifts were 0.220 and 0.440 units. The chamber and live measurements test force delivery. Neither measures a learned strategy or reproductive advantage.
+
+Run the deterministic controls with Node.
+
+```sh
+node --test node-harness/tests/glide.test.mjs node-harness/tests/projectedStroke.test.mjs node-harness/tests/dispersal.test.mjs
+```

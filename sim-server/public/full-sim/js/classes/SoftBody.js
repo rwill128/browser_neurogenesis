@@ -31,6 +31,7 @@ import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
 import { incidentLight, sightCandidate } from './organSenses.mjs';
 import { shedDisconnected } from './connectivity.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
+import { Propulsion, varyCoupling } from './propulsion.mjs';
 import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
 import {
@@ -679,6 +680,15 @@ export class SoftBody {
                 preparedHeaders.set(new.target, end);
             }
             reserveBody(this, fields, end);
+        }
+        if (config.EVOLUTION_RULES >= 62) {
+            const rate = isBlueprint ? 0 : config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER;
+            this.waterCoupling = varyCoupling(creationData?.waterCoupling, rate);
+            // Imported plans bypass the ordinary offspring setup above.
+            if (isBlueprint) {
+                this.fluidEntrainment = config.BODY_FLUID_ENTRAINMENT_FACTOR;
+                this.fluidCurrentStrength = config.FLUID_CURRENT_STRENGTH_ON_BODY;
+            }
         }
     }
 
@@ -4455,6 +4465,11 @@ export class SoftBody {
             const rawCarryCap = Number(config.BODY_FLUID_CARRY_MAX_DISPLACEMENT_PER_STEP);
             const carryCapPerStep = Number.isFinite(rawCarryCap) && rawCarryCap > 0 ? rawCarryCap : null;
             const safeDt = Math.max(dt, 1e-6);
+            const coupling = config.EVOLUTION_RULES >= 62 ? this.waterCoupling ?? 1 : 1;
+            const stroke = config.EVOLUTION_RULES >= 62 && swimmerFeedback > 0 &&
+                config.MAX_SWIMMER_OUTPUT_MAGNITUDE > 0 && config.MAX_JET_OUTPUT_MAGNITUDE > 0 &&
+                (coupling < 1 || this.numSwimmerNodes || this.numJetNodes)
+                ? new Propulsion(this, safeScaleX, safeScaleY, swimmerFeedback, config) : null;
 
             let carryDisplacementAccum = 0;
             let softCarryDisplacementAccum = 0;
@@ -4515,9 +4530,15 @@ export class SoftBody {
                             });
                             const finalMagnitude = point.jetData.currentMagnitude * jetDyeScale;
                             const angle = point.jetData.currentAngle;
-                            const appliedForceX = finalMagnitude * Math.cos(angle);
-                            const appliedForceY = finalMagnitude * Math.sin(angle);
-                            addFluidVelocitySafe(fluidGridX, fluidGridY, appliedForceX, appliedForceY, jetImpulseCap, outflow);
+                            if (stroke) {
+                                stroke.prepare(point, finalMagnitude, angle, true);
+                                if (addFluidVelocitySafe(fluidGridX, fluidGridY, stroke.wx, stroke.wy, jetImpulseCap, outflow))
+                                    stroke.recoil(point, outflow, safeDt);
+                            } else {
+                                const appliedForceX = finalMagnitude * Math.cos(angle);
+                                const appliedForceY = finalMagnitude * Math.sin(angle);
+                                addFluidVelocitySafe(fluidGridX, fluidGridY, appliedForceX, appliedForceY, jetImpulseCap, outflow);
+                            }
                         }
                     }
                 }
@@ -4530,14 +4551,21 @@ export class SoftBody {
                     const magnitude = Math.max(0, (Number(point.swimmerActuation?.magnitude) || 0) * this._getNodeSenescenceScale(point) * swimmerDyeScale);
                     const angle = Number(point.swimmerActuation?.angle) || 0;
                     if (magnitude > 0.0001) {
-                        const swimForceX = Math.cos(angle) * (magnitude / Math.max(dt, 1e-6));
-                        const swimForceY = Math.sin(angle) * (magnitude / Math.max(dt, 1e-6));
-                        point.applyForce(new Vec2(swimForceX, swimForceY));
-                        const swimImpulseX = -Math.cos(angle) * magnitude * swimmerFeedback;
-                        const swimImpulseY = -Math.sin(angle) * magnitude * swimmerFeedback;
-                        // Active swimmer impulse pushes fluid in the opposite direction.
-                        const swimImpulse = addFluidVelocitySafe(fluidGridX, fluidGridY, swimImpulseX, swimImpulseY, swimmerImpulseCap, outflow);
-                        swimToFluidImpulseAccum += swimImpulse;
+                        if (stroke) {
+                            stroke.prepare(point, magnitude, angle, false);
+                            const wake = addFluidVelocitySafe(fluidGridX, fluidGridY, stroke.wx, stroke.wy, swimmerImpulseCap, outflow);
+                            if (wake) stroke.recoil(point, outflow, safeDt);
+                            swimToFluidImpulseAccum += wake;
+                        } else {
+                            const swimForceX = Math.cos(angle) * (magnitude / Math.max(dt, 1e-6));
+                            const swimForceY = Math.sin(angle) * (magnitude / Math.max(dt, 1e-6));
+                            point.applyForce(new Vec2(swimForceX, swimForceY));
+                            const swimImpulseX = -Math.cos(angle) * magnitude * swimmerFeedback;
+                            const swimImpulseY = -Math.sin(angle) * magnitude * swimmerFeedback;
+                            // Active swimmer impulse pushes fluid in the opposite direction.
+                            const swimImpulse = addFluidVelocitySafe(fluidGridX, fluidGridY, swimImpulseX, swimImpulseY, swimmerImpulseCap, outflow);
+                            swimToFluidImpulseAccum += swimImpulse;
+                        }
                     }
                 }
 
@@ -4561,6 +4589,11 @@ export class SoftBody {
                         this._tempVec2.mulInPlace(carryCapPerStep / Math.max(1e-12, appliedCarryMag));
                         appliedCarryMag = Math.hypot(this._tempVec2.x, this._tempVec2.y);
                     }
+                    if (stroke && coupling < 1) {
+                        stroke.coast(point, this._tempVec1, this.fluidEntrainment * (1 - coupling));
+                        this._tempVec2.mulInPlace(coupling);
+                        appliedCarryMag *= coupling;
+                    }
                     this._tempVec1.addInPlace(this._tempVec2);
                     point.prevPos.copyFrom(point.pos).subInPlace(this._tempVec1);
                     carryDisplacementAccum += appliedCarryMag;
@@ -4568,8 +4601,8 @@ export class SoftBody {
                     rigidCarryDisplacementAccum += appliedCarryMag * rigidMix;
                 }
 
-                const dragCoeff = softDrag + (rigidDrag - softDrag) * rigidMix;
-                const feedbackCoeff = softFeedback + (rigidFeedback - softFeedback) * rigidMix;
+                const dragCoeff = (softDrag + (rigidDrag - softDrag) * rigidMix) * coupling;
+                const feedbackCoeff = (softFeedback + (rigidFeedback - softFeedback) * rigidMix) * coupling;
 
                 const bodyVx = (point.pos.x - point.prevPos.x) / safeDt;
                 const bodyVy = (point.pos.y - point.prevPos.y) / safeDt;
@@ -4619,6 +4652,7 @@ export class SoftBody {
                 couplingSamples += 1;
             }
 
+            if (stroke) stroke.apply(safeDt);
             this.fluidCouplingCarryDisplacement = carryDisplacementAccum;
             this.fluidCouplingSoftCarryDisplacement = softCarryDisplacementAccum;
             this.fluidCouplingRigidCarryDisplacement = rigidCarryDisplacementAccum;
@@ -6176,6 +6210,7 @@ export class SoftBody {
             springDamping: this.springDamping,
             motorImpulseInterval: this.motorImpulseInterval,
             motorImpulseMagnitudeCap: this.motorImpulseMagnitudeCap,
+            ...(this.waterCoupling !== undefined && { waterCoupling: this.waterCoupling }),
             emitterStrength: this.emitterStrength,
             emitterDirection: { x: this.emitterDirection.x, y: this.emitterDirection.y },
             numOffspring: this.numOffspring,

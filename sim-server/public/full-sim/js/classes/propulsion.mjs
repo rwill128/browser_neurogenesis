@@ -1,0 +1,135 @@
+import { NodeType } from './constants.js';
+
+// A lower coupling reduces both passive pickup and drag. The range is
+// logarithmic so an equal-sized mutation means the same fractional change
+// at either end. Keep one coefficient in the germline and the live body.
+export const MIN_COUPLING = 0.025;
+export function strokeShare(cap) {
+  const k = Math.max(0, Math.min(5, cap ?? 1));
+  return k / (1 + k);
+}
+export const validCoupling = (v) => Number.isFinite(v) && v >= MIN_COUPLING && v <= 1;
+export function seedCoupling(population, random) {
+  for (const b of population) b.waterCoupling = MIN_COUPLING ** random();
+}
+export function varyCoupling(value, rate, random = Math.random) {
+  if (!validCoupling(value)) return 1;
+  if (!(rate > 0)) return value;
+  return Math.max(MIN_COUPLING, Math.min(1, value * Math.exp((2 * random() - 1) * rate)));
+}
+export function crossCoupling(a, b, weight) {
+  if (a === b) return a;
+  return Math.max(MIN_COUPLING, Math.min(1, Math.exp((1 - weight) * Math.log(a) + weight * Math.log(b))));
+}
+
+// The surviving mesh is connected. Split the stroke into rigid translation,
+// rotation and a residual deformation. Keep both components of momentum.
+// Accumulate the rigid share of every motor before visiting the cells once.
+export class Propulsion {
+  constructor(body, sx, sy, swimmerFeedback, config) {
+    this.points = body.massPoints;
+    let mass = 0,
+      x = 0,
+      y = 0,
+      tx = 0,
+      ty = 0;
+    for (const p of this.points)
+      if (!p.isFixed && p.invMass > 0) {
+        mass += p.mass;
+        x += p.mass * p.pos.x;
+        y += p.mass * p.pos.y;
+        tx += p.mass * (p.pos.x - (p.prevPos?.x ?? p.pos.x));
+        ty += p.mass * (p.pos.y - (p.prevPos?.y ?? p.pos.y));
+      }
+    this.cx = x / (mass || 1);
+    this.cy = y / (mass || 1);
+    this.inverseMass = mass > 0 ? 1 / mass : 0;
+    this.dx = tx * this.inverseMass;
+    this.dy = ty * this.inverseMass;
+    let inertia = 0,
+      motors = 0,
+      levers = 0,
+      turn = 0;
+    for (const p of this.points)
+      if (!p.isFixed && p.invMass > 0) {
+        const dx = p.pos.x - this.cx,
+          dy = p.pos.y - this.cy;
+        inertia += p.mass * (dx * dx + dy * dy);
+        if (p.prevPos)
+          turn += p.mass * (dx * (p.pos.y - p.prevPos.y - this.dy) - dy * (p.pos.x - p.prevPos.x - this.dx));
+        let angle;
+        if (p.nodeType === NodeType.SWIMMER && p.swimmerActuation?.magnitude > 0)
+          angle = Number(p.swimmerActuation.angle) || 0;
+        else if (p.nodeType === NodeType.JET && p.jetData?.currentMagnitude > 0)
+          angle = Number(p.jetData.currentAngle) || 0;
+        else continue;
+        const arm = dx * Math.sin(angle) - dy * Math.cos(angle);
+        motors += p.mass;
+        levers += p.mass * arm * arm;
+      }
+    this.inverseInertia = inertia > 1e-12 ? 1 / inertia : 0;
+    this.turn = turn * this.inverseInertia;
+    // The largest eigenvalue of a restricted orthogonal projection is
+    // bounded by both 1 and its trace. This is exact for one motor and
+    // keeps simultaneous aligned strokes within their summed kick budgets.
+    const bound = Math.min(1, motors * this.inverseMass + levers * this.inverseInertia);
+    this.share = strokeShare(body.motorImpulseMagnitudeCap);
+    const local = (1 - this.share) ** 2;
+    this.cost = local + (1 - local) * bound;
+
+    // Equal nominal kinetic work per unit of chemical effort at rest.
+    // Each water parcel has a speed in world units, even on a rectangular
+    // grid. The fluid solver subsequently clips, projects and mixes it.
+    const ratio = config.JET_NODE_ENERGY_COST / config.SWIMMER_NODE_ENERGY_COST;
+    this.jetScale =
+      (config.MAX_SWIMMER_OUTPUT_MAGNITUDE / config.MAX_JET_OUTPUT_MAGNITUDE) *
+      (ratio > 0 && Number.isFinite(ratio) ? Math.sqrt(ratio) : 1);
+    this.swimmerWater = Math.sqrt(sx * sy) * swimmerFeedback;
+    this.jetWater = Math.sqrt(sx * sy) / this.jetScale;
+    this.sx = sx;
+    this.sy = sy;
+    this.px = this.py = this.angular = 0;
+  }
+
+  // Keep the old damping on relative cell motion (flex and vibration).
+  // Only mass-weighted translation and spin coast. The residual has zero
+  // linear and angular momentum, including for unequal point masses.
+  coast(p, displacement, retained) {
+    displacement.x += retained * (this.dx - this.turn * (p.pos.y - this.cy));
+    displacement.y += retained * (this.dy + this.turn * (p.pos.x - this.cx));
+  }
+
+  // Jet angles name the exhaust. Swimmer angles name the thrust.
+  prepare(p, amount, angle, jet) {
+    const water = (this.water = jet ? this.jetWater : this.swimmerWater);
+    const gain = Math.sqrt((p.invMass + this.swimmerWater) / (this.cost * p.invMass + water));
+    const wake = (jet ? amount * this.jetScale : -amount) * gain * water;
+    this.wx = (wake * Math.cos(angle)) / this.sx;
+    this.wy = (wake * Math.sin(angle)) / this.sy;
+  }
+
+  // Use the request that passed the existing component and vector guards.
+  recoil(p, out, dt) {
+    if (p.isFixed || !(p.invMass > 0)) return;
+    const x = (-out.x * this.sx) / this.water,
+      y = (-out.y * this.sy) / this.water;
+    p.force.x += ((1 - this.share) * x) / dt;
+    p.force.y += ((1 - this.share) * y) / dt;
+    this.px += x;
+    this.py += y;
+    this.angular += (p.pos.x - this.cx) * y - (p.pos.y - this.cy) * x;
+  }
+
+  apply(dt) {
+    if (!this.px && !this.py && !this.angular) return;
+    const scale = this.share / dt;
+    const ax = this.px * this.inverseMass * scale,
+      ay = this.py * this.inverseMass * scale;
+    const spin = this.angular * this.inverseInertia * scale;
+    for (const p of this.points)
+      if (!p.isFixed && p.invMass > 0) {
+        p.force.x += p.mass * (ax - spin * (p.pos.y - this.cy));
+        p.force.y += p.mass * (ay + spin * (p.pos.x - this.cx));
+      }
+  }
+}

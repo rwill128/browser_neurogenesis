@@ -405,10 +405,10 @@ export function mountViewer(source) {
   const routes = recordedRoutes({
     player: () => review,
     pause, notify,
-    showMap() {
+    showMap(recenter = true) {
       world.recordedTrace = routes.trace;
       $('layers').children[ROUTES_LAYER].hidden = false;
-      showLayer(ROUTES_LAYER, true);
+      showLayer(ROUTES_LAYER, recenter);
       if (!narrow.matches) togglePanel(true);
     },
     clearMap() {

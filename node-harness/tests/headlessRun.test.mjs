@@ -87,6 +87,8 @@ test('headless Chrome resumes a hardware world and preserves exact actions and w
   const recording = events.find(e => e.event === 'recording');
   const review = await openReview(new Blob([await readFile(recording.file)]));
   assert.deepEqual(review.ticks, [0, 6, 12, 18]);
+  const parents = await review.parents(2);
+  assert.ok(parents.length && parents.every(p => p.cells.length > 0));
   const frame = await review.frame(2);
   assert.equal(frame.view.fluid.backend, 'WebGPU');
   assert.equal((await frame.detail(0)).id, 0);

@@ -3,6 +3,7 @@ import { open, link, unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
+import { extractTissue } from '../sim-server/public/observatory/recordedTissue.mjs';
 import { packView, inspectView } from '../sim-server/public/observatory/viewPacket.mjs';
 import {
   identity,
@@ -48,8 +49,22 @@ export async function openReviewWriter(destination, publish = link) {
     if (key !== signature) throw new Error('Snapshots have incompatible world settings.');
     if (!Number.isSafeInteger(tick) || tick < 0 || tick <= (frames.at(-1)?.[0] ?? -1))
       throw new Error('Select snapshots from one run in strictly increasing tick order.');
+    // A separate optional field keeps older readers and the live geometry
+    // layout intact. Only recordings pay to collect blueprint provenance.
+    if (packet.meta.rules >= 24) {
+      packet.tissueV1 = world.snapshot
+        ? await world.recordedTissue?.()
+        : Buffer.from(extractTissue(world.population)).toString('base64');
+    }
     const entry = [tick];
-    await member(entry, json(packet), limits.description);
+    let description = json(packet);
+    const skippedTissue = description.byteLength > limits.description && packet.tissueV1 !== undefined;
+    if (skippedTissue) {
+      // Preserve a large recording even if the optional assay cannot fit.
+      delete packet.tissueV1;
+      description = json(packet);
+    }
+    await member(entry, description, limits.description);
     await member(entry, Buffer.from(buffers[0]), limits.maps);
     await member(entry, Buffer.from(buffers[1]), limits.geometry);
     for (let i = 0; i < packet.counts.bodies; i += groupSize) {
@@ -68,7 +83,9 @@ export async function openReviewWriter(destination, publish = link) {
     if (world.tick !== tick) throw new Error('The world advanced during recording.');
     frames.push(entry);
     failed = false;
-    return { tick, bodies: packet.counts.bodies, bytes: bytes - before };
+    const result = { tick, bodies: packet.counts.bodies, bytes: bytes - before };
+    if (skippedTissue) result.tissueSkipped = 'description size limit';
+    return result;
   }
   async function abort() {
     if (closed) return;

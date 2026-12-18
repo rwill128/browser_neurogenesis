@@ -260,7 +260,14 @@ try {
     await click('[data-descendants="' + young.parentBodyId + '"]');
     await page.waitForSelector('#recordedRoutes');
     await seek(2, 12);
-    assert.ok(Number(await text('#routeCount')) >= 1);
+    const linked = Number(await text('#routeCount'));
+    assert.ok(linked >= 1);
+    await click('#showTissue');
+    assert.equal(await text('#routeSubset'), 'Still on body');
+    assert.ok(Number(await text('#routeCount')) <= linked);
+    assert.ok(Number(await text('#routePollen')) <= Number(await text('#routeCount')));
+    await click('#showPedigree');
+    assert.equal(Number(await text('#routeCount')), linked);
     await click('#visitDescendant');
     await click('[data-route-id="' + young.parentBodyId + '"]');
     await page.waitForFunction(() => document.querySelector('#clock').dataset.tick === '0');

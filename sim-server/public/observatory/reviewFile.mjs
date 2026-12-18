@@ -1,3 +1,4 @@
+import { attachTissue } from './recordedTissue.mjs';
 import { dimensions } from './dimensions.mjs';
 import { geometryBytes, recordedParents, unpackView, validateReviewGeometry } from './viewPacket.mjs';
 
@@ -213,6 +214,14 @@ export async function openRecordings(files) {
     async parents(index, signal) {
       const { member, packet, key } = await describe(index, signal);
       const rows = recordedParents(await member(2), packet.counts, packet.areas.length);
+      if (packet.tissueV1 !== undefined) {
+        const s = packet.tissueV1;
+        check(packet.meta.rules >= 24 && typeof s === 'string' && s.length % 4 === 0);
+        const bytes = Uint8Array.fromBase64
+          ? Uint8Array.fromBase64(s, { lastChunkHandling: 'strict' })
+          : Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+        attachTissue(rows, bytes);
+      }
       accept(key);
       return rows;
     },

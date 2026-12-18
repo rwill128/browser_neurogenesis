@@ -7,6 +7,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { buildReview } from '../../scripts/build-review.mjs';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
 import { checkpointWriter } from '../../scripts/run-world.mjs';
+import { traceRecordedDescent } from '../../sim-server/public/observatory/recordedDescent.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { geometryBytes, inspectView, packView } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { groupSize, openReview, reviewLimits, reviewMagic } from '../../sim-server/public/observatory/reviewFile.mjs';
@@ -31,7 +32,12 @@ before(async () => {
         : world;
       const { packet } = packView(source, null, undefined, { exactGeometry: true });
       const details = source.population.map((b) => jsonCopy(inspectView(source, b.id)));
-      expected.push({ packet, details });
+      const tissues = source.population.map((body) => body.blueprintPoints.map((p) => {
+        const [, creator, slot] = p.policyLocus.split('/');
+        const present = body.massPoints.some((q) => q.policyOrigin === p.policyLocus && q.nodeType === p.nodeType);
+        return [Number(creator), Number(slot) * 32 + p.nodeType * 2 + Number(present)];
+      }).flat());
+      expected.push({ packet, details, tissues });
       const captured = await writer.capture(source);
       assert.equal(captured.tick, tick);
       assert.equal(captured.bodies, details.length);
@@ -139,6 +145,28 @@ const json = (change) => (data) => {
   change(object);
   return Buffer.from(JSON.stringify(object));
 };
+
+test('optional tissue follows population order, validates on demand and leaves older files readable', async () => {
+  const r = await openReview(new Blob([bytes]));
+  for (const i of [1, 0]) {
+    const rows = await r.parents(i);
+    assert.deepEqual(rows.map(row => row.cells), expected[i].tissues);
+  }
+  assert.equal((await traceRecordedDescent(r, 0)).inheritance.length, 2);
+  const old = await openReview(altered((rows, replace) => {
+    replace(0, json((p) => { delete p.tissueV1; }));
+  }));
+  assert.equal((await traceRecordedDescent(old, 0)).inheritance, null);
+  assert.equal((await old.frame(0)).view.tick, 0);
+  for (const value of [false, '!', 'AAAA', 'AQ==']) {
+    const bad = await openReview(altered((rows, replace) => {
+      replace(0, json((p) => { p.tissueV1 = value; }));
+    }));
+    await assert.rejects(bad.parents(0));
+    assert.equal((await bad.frame(0)).view.tick, 0);
+    assert.ok((await bad.parents(1))[0].cells.length);
+  }
+});
 
 test('the first fully validated frame establishes run identity even when two seeks overlap', async () => {
   let mapOffset;

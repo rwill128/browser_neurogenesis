@@ -163,13 +163,17 @@
                 <h2 id="routeTitle"></h2>
                 <button id="clearRoute" class="icon" title="Clear trace" aria-label="Clear trace"><i data-icon="close"></i></button>
               </div>
-              <div class="sectionhead"><small>Living descendants</small><small id="routeStamp"></small></div>
+              <div id="routeMode" class="segments" role="group" aria-label="Trace evidence" hidden>
+                <button id="showPedigree" aria-pressed="true">Descendants</button>
+                <button id="showTissue" aria-pressed="false">Inherited tissue</button>
+              </div>
+              <div class="sectionhead"><small id="routeMetric">Living descendants</small><small id="routeStamp"></small></div>
               <div class="routeTotal"><strong id="routeCount"></strong> in <b id="routeRegions"></b></div>
               <svg id="routePlot" viewBox="0 0 270 74" role="img" aria-label="Observed descendants at each sample"></svg>
               <div class="sectionhead"><small id="routeFirst"></small><small id="routeLast"></small></div>
-              <div class="reading"><span>Through pollen</span><b id="routePollen"></b></div>
-              <p>Green counts descendants with a recorded path. Purple counts those with a pollen parent somewhere along it. Gaps can hide descendants.</p>
-              <div class="sectionhead"><small>By region</small><small>Linked / living</small></div>
+              <div class="reading"><span id="routeSubset">Through pollen</span><b id="routePollen"></b></div>
+              <p id="routeNote"></p>
+              <div class="sectionhead"><small>By region</small><small id="routeColumns">Linked / living</small></div>
               <div id="routeRegionRows"></div>
               <button class="secondary" id="visitDescendant"></button>
               <div class="routeActions"><button id="visitSource" class="secondary">Visit source</button><button id="routeMap" class="secondary">Descent map</button></div>

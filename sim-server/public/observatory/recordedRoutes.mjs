@@ -1,8 +1,20 @@
-import { recordedRoute, traceRecordedDescent } from './recordedDescent.mjs';
+import { nodeNames, tissueColor } from './tissues.mjs';
+import { recordedRoute, retainedRoles, traceRecordedDescent } from './recordedDescent.mjs';
 
 export const ROUTES_LAYER = 8;
-export const routeColors = { source: '#ffbd63', descendant: '#57edc4', other: '#384e67' };
+export const routeColors = {
+  source: '#ffbd63',
+  markerSource: '#bd9bfd',
+  descendant: '#57edc4',
+  other: '#384e67',
+};
 export function routeTint(trace, id) {
+  if (trace.tissueMode) {
+    if (id === trace.origin) return routeColors.markerSource;
+    const path = trace.paths.get(id);
+    if (!path?.plan) return routeColors.other;
+    return retainedRoles(path, trace.index) ? routeColors.descendant : routeColors.source;
+  }
   return id === trace.origin
     ? routeColors.source
     : trace.paths.has(id)
@@ -14,26 +26,34 @@ const xFor = (samples, tick) =>
   5 + (260 * (tick - samples[0].tick)) / Math.max(1, samples.at(-1).tick - samples[0].tick);
 
 export function routeKey(trace) {
+  if (trace.tissueMode)
+    return `<div class="dietKey routeLegend"><strong>From #${trace.origin}</strong>
+      <span style="--dot:${routeColors.markerSource}">Source</span>
+      <span style="--dot:${routeColors.descendant}">On body</span>
+      <span style="--dot:${routeColors.source}">Plan only</span>
+      <span style="--dot:${routeColors.other}">Unconfirmed</span></div>`;
   return `<div class="dietKey routeLegend"><strong>From #${trace.origin}</strong>
     <span style="--dot:${routeColors.source}">Source</span>
     <span style="--dot:${routeColors.descendant}">Descendants</span>
     <span style="--dot:${routeColors.other}">Unconfirmed</span></div>`;
 }
 
-function chart({ samples }) {
+function chart(samples, tissue) {
   let peak = 1;
   for (const r of samples) peak = Math.max(peak, r.living);
   const y = (n) => 67 - (60 * n) / peak;
   // Separate stems. There is no evidence about population sizes in the gaps.
   let all = '',
-    pollen = '';
+    subset = '';
   for (const r of samples) {
     const x = xFor(samples, r.tick).toFixed(2);
     all += 'M' + x + ' 67V' + y(r.living).toFixed(2);
-    if (r.crossed) pollen += 'M' + x + ' 67V' + y(r.crossed).toFixed(2);
+    const n = tissue ? r.present : r.crossed;
+    if (n) subset += 'M' + x + ' 67V' + y(n).toFixed(2);
   }
   return `<g stroke-width="${Math.min(7, Math.max(1, 185 / samples.length))}" stroke-linecap="round">
-    <path stroke="#57edc4" d="${all}"/><path stroke="#bd9bfd" d="${pollen}"/></g>
+    <path stroke="${tissue ? '#ffbd63' : '#57edc4'}" d="${all}"/>
+    <path stroke="${tissue ? '#57edc4' : '#bd9bfd'}" d="${subset}"/></g>
     <path id="routeNow" stroke="#eefbff" stroke-dasharray="2 2" d="M0 0V74"/>
     <circle id="routeDot" r="3.7" fill="#0e1727" stroke="#eefbff" stroke-width="1.8"/>`;
 }
@@ -52,23 +72,61 @@ export function recordedRoutes({ player, showMap, clearMap, visit, notify, pause
     plot.replaceChildren();
     clearMap();
   }
+  function observations() {
+    return trace.tissueMode ? trace.inheritance : trace.samples;
+  }
+  function mode(tissue, recenter = false) {
+    if (!trace || (tissue && !trace.inheritance)) return;
+    trace.tissueMode = tissue;
+    const series = observations();
+    panel.classList.toggle('tracingTissue', tissue);
+    el('routeMode').hidden = !trace.inheritance;
+    el('showTissue').setAttribute('aria-pressed', String(tissue));
+    el('showPedigree').setAttribute('aria-pressed', String(!tissue));
+    el('routeMetric').textContent = tissue ? 'Inherited in body plan' : 'Living descendants';
+    el('routeSubset').textContent = tissue ? 'Still on body' : 'Through pollen';
+    el('routeColumns').textContent = tissue ? 'On body / in plan' : 'Linked / living';
+    el('routeNote').textContent = tissue
+      ? 'Gold counts plans that retain a cell in the same role through every possible parent. Green shows where it is still on the body. Gaps can hide inheritance.'
+      : 'Green counts descendants with a recorded path. Purple counts those with a pollen parent somewhere along it. Gaps can hide descendants.';
+    plot.setAttribute(
+      'aria-label',
+      tissue ? 'Inherited in plan and still on body at each sample' : 'Observed descendants at each sample',
+    );
+    peak = 1;
+    for (const r of series) peak = Math.max(peak, r.living);
+    plot.innerHTML = chart(series, tissue);
+    last = null;
+    refresh(player().index);
+    showMap(recenter);
+  }
+  el('showTissue').onclick = () => mode(true);
+  el('showPedigree').onclick = () => mode(false);
   function refresh(index) {
     if (!trace || last === index) return;
     last = index;
-    const sample = trace.samples[index];
+    trace.index = index;
+    const sample = observations()[index];
     el('routeCount').textContent = fmt(sample.living);
-    el('routePollen').textContent = fmt(sample.crossed);
+    el('routePollen').textContent = fmt(trace.tissueMode ? sample.present : sample.crossed);
     el('routeRegions').textContent = fmt(sample.regions) + (sample.regions === 1 ? ' region' : ' regions');
     const world = player().view;
     const regions = world.regions.areas.map((a) => ({ id: a.id, name: a.name, count: 0, total: 0 }));
     for (const b of world.population) {
       const r = regions[b.observation.regionId];
-      r.total++;
-      if (b.id !== trace.origin && trace.paths.has(b.id)) r.count++;
+      const path = trace.paths.get(b.id);
+      if (trace.tissueMode) {
+        if (!path?.plan) continue;
+        r.total++;
+        if (retainedRoles(path, index)) r.count++;
+      } else {
+        r.total++;
+        if (b.id !== trace.origin && path) r.count++;
+      }
     }
     el('routeRegionRows').replaceChildren(
       ...regions
-        .filter((r) => r.count)
+        .filter((r) => (trace.tissueMode ? r.total : r.count))
         .sort((a, b) => b.count - a.count)
         .map((r) => {
           const button = document.createElement('button');
@@ -103,16 +161,11 @@ export function recordedRoutes({ player, showMap, clearMap, visit, notify, pause
       });
       if (reading !== request) return;
       trace = result;
-      last = null;
       panel.hidden = false;
-      peak = 1;
-      for (const r of trace.samples) peak = Math.max(peak, r.living);
       el('routeTitle').textContent = 'From #' + id;
       el('routeFirst').textContent = fmt(trace.samples[0].tick);
       el('routeLast').textContent = fmt(trace.samples.at(-1).tick);
-      plot.innerHTML = chart(trace);
-      refresh(p.index);
-      showMap();
+      mode(false, true);
     } catch (e) {
       if (reading === request) notify('Could not trace descendants. ' + e.message, 5000);
     } finally {
@@ -129,8 +182,8 @@ export function recordedRoutes({ player, showMap, clearMap, visit, notify, pause
   };
   el('clearRoute').onclick = clear;
   el('visitSource').onclick = () => visit(trace.paths.get(trace.origin).first, trace.origin);
-  el('visitDescendant').onclick = () => visit(last, trace.samples[last].deepest);
-  el('routeMap').onclick = showMap;
+  el('visitDescendant').onclick = () => visit(last, observations()[last].deepest);
+  el('routeMap').onclick = () => showMap();
   plot.onclick = (e) => {
     const r = plot.getBoundingClientRect(),
       x = (270 * (e.clientX - r.left)) / r.width;
@@ -161,6 +214,26 @@ export function recordedRoutes({ player, showMap, clearMap, visit, notify, pause
   };
 }
 
+function inheritanceProfile(trace, id) {
+  if (!trace.inheritance) return '';
+  const p = trace.paths.get(id);
+  if (!p.plan) return '<p>No continuous tissue link could be verified for this descendant.</p>';
+  const body = retainedRoles(p, trace.index);
+  const labels = (bits) =>
+    nodeNames
+      .map((name, i) =>
+        bits & (1 << i)
+          ? `<span class="pill"><i class="dot" style="--tone:${tissueColor(i)}"></i>${name}</span>`
+          : '',
+      )
+      .join('');
+  const missing = p.plan & ~body;
+  return `<div class="routeTissue">
+    ${body ? '<p>Inherited roles still on this body</p>' + labels(body) : ''}
+    ${missing ? '<p>Inherited roles now in the plan only</p>' + labels(missing) : ''}
+  </div>`;
+}
+
 export function routeProfile(world, id) {
   if (!world.recorded) return '';
   const trace = world.recordedTrace;
@@ -174,7 +247,8 @@ export function routeProfile(world, id) {
     actions +
     `<section class="block routePath">
     <div class="sectionhead"><h2>From #${trace.origin}</h2><small>${steps.length - 1} birth${steps.length === 2 ? '' : 's'}</small></div>
-    <p>One recorded path. Choose an organism to visit its first sighting.</p>
+    ${inheritanceProfile(trace, id)}
+    <p>One recorded path. ${trace.inheritance ? 'Tissue can arrive by another path. ' : ''}Choose an organism to visit its first sighting.</p>
     <div>${steps
       .map(
         (s) => `<button data-route-id="${s.id}" data-sample="${s.first}"><span>

@@ -11,12 +11,12 @@ const fields = {
   'Target B': 'Target blue',
 };
 
-function command(label, value, angle, style) {
+function command(label, value, angle, style, wide = false) {
   const degrees = angle == null ? '' : '<em>' + bearing(angle) + '°</em>';
   return (
     '<span class="command ' +
     style +
-    '"><span>' +
+    (wide ? '"><span style="min-width:64px">' : '"><span>') +
     label +
     '</span><i><b style="width:' +
     percent(value) +
@@ -28,24 +28,50 @@ function command(label, value, angle, style) {
   );
 }
 
+// Compare what is visible at the panel's precision. A jet can change
+// bearing without changing its magnitude, and a closed grip stays closed.
+function showsInteraction(s) {
+  return (
+    s?.interaction > 0 &&
+    (percent(s.actual) !== percent(s.direct) ||
+      (s.angle != null && bearing(s.angle) !== bearing(s.angle - s.directTurn)))
+  );
+}
+
+function explanation(info, sample, showDirect) {
+  if (!info.links) return 'No matching sensors and actuators are active.';
+  if (!sample) return 'No fresh command in this observation.';
+  if (showDirect)
+    return 'Direct only keeps individual sensory links and drops their learned combinations. Muted drops both. The neural state and random draw stay fixed.';
+  if (info.products)
+    return 'Muted removes both individual and combined links from recent signals, keeping the same neural state and random draw.';
+  return 'Muted repeats this choice with the same neural state and random draw, leaving out the direct links from recent sensations.';
+}
+
 export function responsePanel(info, pin) {
   if (!info?.families.length) return '';
   const pinned = info.rows.find((r) => r.key === pin);
-  let row = pinned;
-  if (!pinned)
+  const mixed = info.products
+    ? info.rows.filter((r) => showsInteraction(r.sample)).sort((a, b) => b.sample.interaction - a.sample.interaction)
+    : [];
+  // A combination can cancel the direct response. That is still a
+  // visible change, even when Actual and Muted happen to coincide.
+  let row = pinned ?? mixed[0];
+  if (!row)
     for (const candidate of info.rows) {
       if (candidate.sample && (!row || candidate.sample.change > row.sample.change)) row = candidate;
     }
   const sample = row?.sample;
   const source = sample?.source;
-  const lead = !info.links
-    ? 'No matching sensors and actuators are active.'
-    : sample
-      ? 'Muted repeats this choice with the same neural state and random draw, leaving out the direct links from recent sensations.'
-      : 'No fresh command in this observation.';
+  const showDirect = showsInteraction(sample);
+  const lead = explanation(info, sample, showDirect);
+  const direct = showDirect
+    ? command('Direct only', sample.direct, sample.angle == null ? null : sample.angle - sample.directTurn, 'direct', true)
+    : '';
   const trace = sample
-    ? command('Actual', sample.actual, sample.angle, 'actual') +
-      command('Muted', sample.without, sample.angle == null ? null : sample.angle - sample.turn, 'muted')
+    ? command('Actual', sample.actual, sample.angle, 'actual', showDirect) +
+      direct +
+      command('Muted', sample.without, sample.angle == null ? null : sample.angle - sample.turn, 'muted', showDirect)
     : '';
   const cell = source ? (fields[source.sense] ?? source.sense) : null;
   const description = source
@@ -53,7 +79,17 @@ export function responsePanel(info, pin) {
       cell +
       ' · cell ' +
       (source.cell + 1) +
-      ' had the largest individual effect</small>'
+      (info.products
+        ? ' had the largest effect when omitted. Combinations were recalculated with the other signals held fixed.</small>'
+        : ' had the largest individual effect</small>')
+    : '';
+  const others = mixed.filter((r) => r !== row);
+  const choices = others.length
+    ? '<div class="response-family" style="margin-top:8px">Combinations changed ' +
+      others
+        .map((r) => `<button data-response="${r.key}" aria-pressed="false"><u>${r.label}</u></button>`)
+        .join(' · ') +
+      '</div>'
     : '';
   const received = (info.inherited ?? 0) + info.grown;
   return `<section class="block response"><div class="sectionhead"><h2>Sensory history</h2><small>Half-life ${info.halfLife.toFixed(1)} ticks</small></div>
@@ -65,7 +101,7 @@ export function responsePanel(info, pin) {
       ${trace}${description}</button>`
         : ''
     }
-    <p>${lead}</p>
+    ${choices}<p>${lead}</p>
     ${info.links ? `<small>${info.updates.toLocaleString()} updates · ${received.toLocaleString()} changes inherited${info.grown ? ' (' + info.grown + ' at growth)' : ''}</small>` : ''}
     </section>`;
 }

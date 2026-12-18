@@ -646,11 +646,11 @@ export class SoftBody {
             const gene = parentPolicy?.temporal?.gene ?? creationData?.temporalGene;
             if (gene) {
                 const mutation = isBlueprint ? 0 : config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER;
-                this.temporalGene = varyGene(gene, mutation, Math.random);
+                this.temporalGene = varyGene(gene, mutation, Math.random, config.EVOLUTION_RULES);
             }
         }
         this.brain = new Brain(this, !isBlueprint && config.TRANSMIT_LEARNING ? parentPolicy : null);
-        if (hasGene) this.temporalGene ??= initialGene(Math.random);
+        if (hasGene) this.temporalGene ??= initialGene(Math.random, config.EVOLUTION_RULES);
 
         // Temporary vectors for calculations to reduce allocations
         this._tempVec1 = new Vec2();

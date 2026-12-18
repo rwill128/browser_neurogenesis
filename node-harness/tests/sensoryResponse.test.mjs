@@ -13,6 +13,9 @@ import {
 import { packView, unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { observeLife } from '../../sim-server/public/observatory/activity.mjs';
 import { ORGAN_LABELS } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
+import { LIGHT, LOCAL_DYE, createTemporal, driveTemporal } from '../../sim-server/public/full-sim/js/classes/temporal.mjs';
+import { projectProducts } from '../../sim-server/public/full-sim/js/classes/sensoryProducts.mjs';
+import { sigmoid } from '../../sim-server/public/full-sim/js/utils.js';
 
 function specimen() {
   const massPoints = [
@@ -78,6 +81,8 @@ test('a turn alone counts, and paired comparisons use the sampled residual of ea
   assert.equal(spring.sample.without, 0);
   assert.deepEqual(spring.cells, [0, 1]);
   assert.match(responsePanel(info, jet.key), /10 changes inherited/);
+  assert.doesNotMatch(responsePanel(info, jet.key), /Direct only/);
+  assert.equal(jet.sample.direct, undefined);
   const marks = [],
     arrows = [];
   responseMarks(
@@ -109,6 +114,114 @@ test('a turn alone counts, and paired comparisons use the sampled residual of ea
     pinnedResponse({ buffers: [], selectedId: 9, development: { responses: info } }, b, jet.key),
     null,
   );
+});
+
+// Use the live controller's feature plan and two observations. The final
+// draw has a known residual so every comparison can be checked directly.
+function mixedSpecimen(mask, mix, setWeights) {
+  const body = specimen(),
+    d = body.brain.brainNode.neuronData;
+  const s = (d.temporal = createTemporal(d.policyLayout, { mask, mix, halfLife: 4, rate: 0.1 }));
+  driveTemporal(s, d.pendingState, d.rawOutputs);
+  for (const slot of s.slots) d.pendingState[slot] = 1;
+  setWeights(s, d);
+  d.rawOutputs = d.biasesO.map((b, i) => b + d.weightsHO[i][0] * d.hiddenState[0]);
+  driveTemporal(s, d.pendingState, d.rawOutputs);
+  for (const a of d.currentFrameActionDetails) {
+    const residual = a.sampledAction - a.mean;
+    a.mean = d.rawOutputs[a.outputIndex];
+    a.sampledAction = a.mean + residual;
+  }
+  return body;
+}
+
+test('mixed links can cancel a turn, open a grip or change a muscle with one fixed draw', () => {
+  const body = mixedSpecimen(LIGHT, 0, (s) => {
+    // Two identical light changes normalize to 1 / sqrt(2) each.
+    s.weights[2] = 1 / Math.sqrt(2);
+    s.weights[9] = -1;
+    s.weights[10] = 1;
+    s.weights[11] = 1;
+  });
+  const nd = body.brain.brainNode.neuronData,
+    before = structuredClone(nd);
+  const info = inspectResponses(body);
+  assert.deepEqual(structuredClone(nd), before);
+  const [jet, grip, muscle] = info.rows;
+  assert.equal(info.products, 1);
+  assert.ok(jet.sample.change < 1e-12);
+  assert.equal(jet.sample.direct, jet.sample.actual);
+  assert.ok(Math.abs(jet.sample.directTurn + 0.5) < 1e-12);
+  assert.ok(Math.abs(jet.sample.interaction - Math.sin(0.25)) < 1e-12);
+  // The first receptor has both a direct and an opposing mixed effect.
+  // Omitting only the second one leaves the direct turn in place.
+  assert.equal(jet.sample.source.cell, 1);
+  assert.equal(jet.sample.source.sense, 'Local light');
+  assert.equal(jet.sample.source.effect, jet.sample.interaction);
+  assert.equal(grip.sample.actual, 1);
+  assert.equal(grip.sample.direct, 0);
+  assert.equal(grip.sample.interaction, 1);
+  assert.equal(muscle.sample.direct, 0);
+  assert.ok(Math.abs(muscle.sample.interaction - Math.tanh(0.25)) < 1e-12);
+  const html = responsePanel(info, jet.key);
+  assert.match(html, /Actual.*43°.*Direct only.*72°.*Muted.*43°/);
+  assert.ok(html.includes('data-response="' + grip.key + '"'));
+  assert.match(html, /cell 2/);
+  assert.match(responsePanel(info), /<strong>Grip 1<\/strong>/);
+  nd.currentFrameActionDetails.length = 2;
+  assert.match(responsePanel(inspectResponses(body)), /Direct only/);
+  // The population finder still asks only whether all sensory-history
+  // links together changed the sampled command. It never runs omissions.
+  nd.temporal = { ...nd.temporal, get products() { throw new Error('unexpected product probe'); } };
+  assert.equal(changedCommand(body), false);
+});
+
+test('omitting one normalized signal recomputes even the shared gain of all mixed projections', () => {
+  const body = mixedSpecimen(LOCAL_DYE, 36, (s, d) => {
+    d.biasesO[0] = 0.125;
+    // Pure product response. All direct weights are zero.
+    s.weights[4 * s.slots.length] = 1;
+  });
+  const d = body.brain.brainNode.neuronData,
+    s = d.temporal,
+    a = d.currentFrameActionDetails[0];
+  const { sample } = inspectResponses(body).rows[0];
+  assert.equal(s.products.length, 8);
+  assert.equal(sample.source.cell, 0);
+  assert.equal(sample.source.sense, 'Local G');
+  // Keep the other five normalized values exactly as observed. This seed
+  // also clips the eight products jointly, even after green goes silent.
+  const reduced = s.senses.slice();
+  reduced[13] = 0;
+  projectProducts(s.products, reduced, 6, reduced, 18);
+  assert.ok(Math.abs(Math.hypot(...reduced.slice(18)) - 1) < 1e-12);
+  const base = 0.375;
+  assert.equal(sample.direct, sigmoid(a.sampledAction + (base - a.mean)));
+  const omitted = sigmoid(a.sampledAction + (base + reduced[18] - a.mean));
+  assert.equal(sample.source.effect, Math.abs(sample.actual - omitted));
+  assert.ok(sample.interaction > 0.05);
+  assert.equal(changedCommand(body), true);
+  const grip = inspectResponses(body).rows[1];
+  assert.equal(grip.sample.interaction, 0);
+  assert.doesNotMatch(responsePanel(inspectResponses(body), grip.key), /Direct only/);
+});
+
+test('rules 39 transmits interaction comparisons only for the selected animal without changing its state', async (t) => {
+  const w = await createBasin({ seed: 1321, scale: 1, gpu: false, rules: 39 });
+  t.after(() => w.dispose());
+  for (let i = 0; i < 115; i++) w.step();
+  const b = w.population.find((b) => inspectResponses(b)?.rows.some((r) => r.sample?.interaction > 0.001));
+  assert.ok(b);
+  const before = encodeBody(b);
+  const { packet, transfer } = packView(w, b.id);
+  const remote = unpackView(structuredClone(packet, { transfer }));
+  assert.deepEqual(remote.development.responses, inspectResponses(b));
+  assert.match(responsePanel(remote.development.responses), /Direct only/);
+  for (const a of w.population) {
+    assert.equal(remote.living.get(a.id).changedCommand, changedCommand(a));
+    assert.equal(remote.living.get(a.id).brain?.brainNode?.neuronData?.temporal, undefined);
+  }
+  assert.deepEqual(encodeBody(b), before);
 });
 
 test('the finder sends one bit per body and the selected snapshot agrees with live decisions without advancing learning', async (t) => {

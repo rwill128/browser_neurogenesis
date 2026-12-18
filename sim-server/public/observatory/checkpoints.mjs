@@ -404,7 +404,10 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       check(validGrowthTiming(body, h.rules));
       const gene = body.temporalGene;
       check((gene !== undefined) === (h.rules >= 33));
-      if (gene !== undefined) checkedTemporalGene(gene);
+      if (gene !== undefined) {
+        checkedTemporalGene(gene);
+        check(gene.mix === undefined || h.rules >= 39);
+      }
     }
     function specimen(bytes) {
       const b = decodeBody(bytes, state);
@@ -418,7 +421,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       if (nd?.weightsHH) check((nd.temporal !== undefined) === (h.rules >= 33));
       if (nd?.temporal) {
         const a = nd.temporal.gene, bGene = b.temporalGene;
-        check(bGene && a.mask === bGene.mask && a.halfLife === bGene.halfLife && a.rate === bGene.rate);
+        check(bGene && a.mask === bGene.mask && a.halfLife === bGene.halfLife && a.rate === bGene.rate && a.mix === bGene.mix);
       }
       if (nd?.pendingGrowth?.temporal !== undefined) {
         check(h.rules >= 33 && validPendingTemporal(nd));
@@ -459,6 +462,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       const layout = await input.record();
       check((layout.temporal !== undefined) === (h.rules >= 33));
       check(layout.proofs === undefined || h.rules >= 38);
+      check(layout.temporal?.mix === undefined || h.rules >= 39);
       const count = policySize(layout);
       shareLabels(layout);
       templates.push({ ...layout, innate: await parameters(count) });

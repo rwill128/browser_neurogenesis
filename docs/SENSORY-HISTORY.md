@@ -4,9 +4,9 @@ A particle keeps moving after a pulse of water has passed. An animal at a fixed 
 
 ## Inspect a choice
 
-In **Ecosystem → Find an organism**, select **Responding to sensory history**. Pause on a match. Under **Organism → Sensory history**, choose **Track command**. The mint ring follows that actuator by its inherited material identity. Amber marks the sensor with the largest individual effect among the direct links. A muscle has two highlighted endpoints. The input may change with each decision.
+In **Ecosystem → Find an organism**, select **Responding to sensory history**. Pause on a match. Under **Organism → Sensory history**, choose **Track command**. The mint ring follows that actuator by its inherited material identity. Amber marks the sensor whose omission most changes the command. The probe holds all other normalized signals fixed and recalculates any combinations. A muscle has two highlighted endpoints. The input may change with each decision.
 
-The viewer reconstructs the recurrent mean, keeps the sampled noise and compares the actual motor command with the one obtained by muting the direct sensory projection. The same nonlinear decoder maps both to a scalar level, grip state, or a two-dimensional effort vector. A turn can count even if effort is unchanged. The finder threshold is 0.05 of full scale, using Euclidean distance for a vector. It applies only to sampled commands. Pinning follows the same output through later changes and gaps. A lost output ends the trace.
+The viewer reconstructs the recurrent mean, keeps the sampled noise and compares the actual motor command with the one obtained by muting the learned sensory projection. **Direct only** appears when removing just the combinations changes the displayed level or bearing. Two effects can cancel, so the intermediate command can differ even when **Actual** and **Muted** agree. The same nonlinear decoder maps both to a scalar level, grip state, or a two-dimensional effort vector. A turn can count even if effort is unchanged. The finder threshold is 0.05 of full scale, using Euclidean distance for a vector. It applies only to sampled commands. Pinning follows the same output through later changes and gaps. A lost output ends the trace.
 
 The additional six-second plot uses one pair per observed decision, with a vertical line joining the same draw. Its height is effort or channel level. Arrows in the water also show the direction of a vector. A requested command can differ from the impulse actually delivered to the water. The comparison has no effect on the animal and gives no estimate of future fitness.
 
@@ -17,6 +17,14 @@ Starting with rules 33, each body inherits a set of receptor families, a sensory
 Each expressed channel maintains its own average and deviation power. The signal is the current reading minus the *prior* average, divided by the estimated deviation plus 0.001, then bounded with tanh. The first reading centers the receptor. The combined signal has length at most one. Every available motor mean can receive that signal. New connections start at zero. There is no built-in association between a sense and an action.
 
 The ordinary recurrent network and local neural tissue still process the original readings. The extra weighted signal shifts the mean of a stochastic motor command before sampling. Its scale comes from the recurrent network. Metabolic maintenance counts each additional synapse and two adaptive quantities per channel, scaled to the connections of a hidden unit.
+
+## When the effect of one signal depends on another
+
+From rules 39 each initial body has an even chance of carrying an optional wiring seed. At reproduction a mutation can add, remove or replace it. With two to four selected channels, the additional features are all distinct pairwise products. With five or more, eight independently ranked groups each take up to six physical channels. Each group uses alternating positions to form two signed sums and multiplies them. A lone changing receptor cannot generate a product. Group membership and signs follow the seed and receptor identities. A wider network still has at most eight extra connections per motor mean.
+
+For six inputs there are 15 distinct pairs and nine cross terms per group. Each signed product of sums is scaled by √(15/72). Five inputs give the same ratio of distinct pairs to cross terms. The resulting vector is bounded to length one, independently of the direct signal. A connection to any available motor begins at zero. The controller learns the sign and magnitude of the effect from its own returns. Extra connections and projected values count toward neural maintenance. No reward depends on whether a creature uses this circuitry.
+
+A learned combination can pass to offspring through matched tissue or sit dormant until the last receptor and motor grow. It requires the same allele, projection number, ordered receptor names and complete motor pair. A hash ranks names but cannot establish a match. Losing a participating organ can invalidate a learned combination. Reordering surviving organs preserves matching connections. See the [controlled test of conditional decisions](CONTEXT-LEARNING.md) for the comparison with individual signals and the limits of this design.
 
 ## What an individual learns
 
@@ -58,6 +66,12 @@ Every condition resets body posture and reserves. The first two also clear short
 
 ## What changes in open water?
 
+In an 8× native GPU world under rules 39, seed 1321, a snapshot at tick 600 had 4,211 living bodies. Of those, 1,861 had product inputs and motors, 1,524 had at least one nonzero product weight, and 976 of those had a sampled command available for comparison. For 97, muting only products changed at least one command by 0.05 or more. For example, #3628 had a learned combination of visual signals. Its first swimmer commanded 69.3% effort, versus 65.6% without the combinations, with a 47° difference in direction. The two comparisons used the same draw.
+
+At tick 1,200 the same counts were 5,415 living, 2,287 wired, 1,954 nonzero, 1,490 sampled and 193 with a change at least 0.05. These are two observations of one evolving population. A difference in a motor command does not establish higher survival or reproduction.
+
+### Earlier direct-link study
+
 ![Two measured encounters at a shared spatial scale with ordinary and muted fang reach](images/sensory-encounters.png)
 
 Run `node scripts/replay-encounters.mjs` to reproduce both encounters from their world seeds. Each uses an unedited 4× CPU Tidal Basin under rules 34. At tick 480 the script saves the world, then advances four separate copies for one tick. The copies keep the same motor noise and identical initial sensory readings. Only one body's direct sensory contribution changes.
@@ -89,6 +103,12 @@ To audit an interval from your own run, substitute two sequential saves and thei
 node scripts/audit-growth.mjs FROM.ngz --ticks 600 --native-gpu --expected TO.ngz
 ```
 
-The observer duplicates the controller immediately before its first decision after a transfer. The unmodified duplicate must reproduce all raw outputs, sampled actions, physical commands and the random cursor. One comparison removes every newly delivered learned change. The `muteTemporal` comparison removes only the newly delivered direct sensory links. The audit checks that the sum of inherited weight times measured receptor response explains each changed sample in that comparison. The live world must finish with the original uncompressed checkpoint hash.
+The observer duplicates the controller immediately before its first decision after a transfer. The unmodified duplicate must reproduce all raw outputs, sampled actions, physical commands and the random cursor. One comparison removes every newly delivered learned change. The `muteTemporal` comparison removes only newly delivered sensory links. When any are combinations, `muteProducts` removes those alone while leaving the individual links intact. The audit checks that the sum of inherited weight times measured receptor response explains each changed sample in that comparison. The live world must finish with the original uncompressed checkpoint hash.
 
 In the selected interval from tick 4,800 to 5,400, 11 of 12 observed first decisions changed a command when all newly delivered learning was removed. Four involved direct sensory transfers. Removing just those links changed a jet command in #5214 and dye commands in #4538, #6807 and #5795. All 15 changed samples in those comparisons agreed with the predicted shifts to within 1.12 × 10⁻¹⁶. The interval was chosen for likely transfer events, so it cannot estimate their usual frequency. A new receptor starts centered on its first reading and a motor may be cooling down. An unchanged first command can still be followed by later effects. A transfer before the observer attached is outside its coverage.
+
+### What did a newly inherited combination do at its first opportunity?
+
+The same audit replayed ticks 601–1,200 of the rules 39 run above. It captured 39 first decisions after expression. In seven, a combined connection arrived during growth. Removing just those connections changed a command numerically in five cases. The differences were very small. Two dye commands changed by less than 0.000000001 on a 0–255 scale. The largest angular difference, a jet on #5953 at tick 1,002, was 0.00059 radians, about 0.034°. A new receptor starts centered, and a new output may be on cooldown.
+
+The uninterrupted run and the observed replay ended with the same uncompressed SHA-256 digest, `ecf8c0555f05ede1990f97d8ae98b6dffc16e3f78982b7e1039236a0ec390689`. The first-decision comparison verifies physical delivery. The much larger effects seen on some older controllers could reflect their own learning, inheritance at birth, or both. Establishing a durable benefit from learning transmitted during growth needs a longer comparison.

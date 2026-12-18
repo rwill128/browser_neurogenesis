@@ -1,16 +1,21 @@
 import { ORGAN_INPUTS, ORGAN_LABELS } from '../full-sim/js/classes/organSenses.mjs';
 import { sigmoid } from '../full-sim/js/utils.js';
 import { LOCAL_DYE, RAY_DYE, FLOW, LIGHT, CONTACT, SIGHT } from '../full-sim/js/classes/temporal.mjs';
+import { projectProducts } from '../full-sim/js/classes/sensoryProducts.mjs';
 
 // A paired decision, never a second simulation. Subtract the learned
 // projection from the sampled command, holding the recurrent state and
 // Gaussian residual fixed. Two consecutive draws form one vector command.
-function muted(nd, action) {
+function coreMean(nd, action) {
   const i = action.outputIndex,
     row = nd.weightsHO[i];
   let dot = 0;
   for (let j = 0; j < row.length; j++) dot += row[j] * nd.hiddenState[j];
-  return action.sampledAction + (dot + nd.biasesO[i] - action.mean);
+  return dot + nd.biasesO[i];
+}
+
+function sameDraw(action, mean) {
+  return action.sampledAction + (mean - action.mean);
 }
 
 function kind(key) {
@@ -44,12 +49,14 @@ function decisions(nd, visit) {
     const k = kind(name);
     const second = k === 'vector' ? actions[++j] : null;
     if (k === 'vector' && second?.outputIndex !== i + 2) continue;
+    const base = coreMean(nd, a),
+      yaw = second ? coreMean(nd, second) : 0;
     const actual = decode(k, a.sampledAction),
-      without = decode(k, muted(nd, a));
-    const turn = second ? second.sampledAction - muted(nd, second) : 0;
+      without = decode(k, sameDraw(a, base));
+    const turn = second ? second.sampledAction - sameDraw(second, yaw) : 0;
     const change = distance(actual, without, turn);
     if (!visit && change >= 0.05) return true;
-    if (visit) visit(i, k, a, second, actual, without, turn, change);
+    if (visit) visit(i, k, a, second, actual, without, turn, change, base, yaw);
   }
   return false;
 }
@@ -78,23 +85,51 @@ const names = {
 };
 const colors = ['Red', 'Green', 'Blue', 'Emission'];
 
-// One actuator can be driven by several receptors. Remove one receptor's
-// contribution at a time to find the largest individual effect on the
-// physical command. These nonlinear changes need not add up.
-function strongest(nd, i, k, a, second, actual, points) {
+// Only for a selected controller with mixed signals. Keep the normalized
+// receptor readings fixed. Omitting one can change the joint normalization
+// of every product, so project the whole plan once per omission and share
+// the resulting features across all sampled motors, including directions.
+function mixedProbe(s) {
+  const { slots, products, senses, weights } = s,
+    n = slots.length,
+    extra = products.length;
+  const start = (weights.length / (n + extra)) * n;
+  const reduced = new Float64Array(n * extra);
+  for (let j = 0; j < n; j++) {
+    if (senses[2 * n + j]) projectProducts(products, senses, n, reduced, j * extra, j);
+  }
+  // Match driveTemporal's two ordered sums. With no omission keep only
+  // direct links. With one receptor omitted keep all surviving products.
+  return (action, base, omit = -1) => {
+    const motor = action.outputIndex / 2;
+    let direct = 0;
+    for (let j = 0; j < n; j++) {
+      if (j !== omit) direct += weights[motor * n + j] * senses[2 * n + j];
+    }
+    let mean = base + direct;
+    if (omit >= 0) {
+      let mixed = 0;
+      for (let j = 0; j < extra; j++) {
+        mixed += weights[start + motor * extra + j] * reduced[omit * extra + j];
+      }
+      mean += mixed;
+    }
+    return sameDraw(action, mean);
+  };
+}
+
+// Measure the effect on the decoded physical command, including turns
+// and binary grip thresholds. Individual effects need not add up.
+function strongest(nd, points, measure) {
   const s = nd.temporal,
     n = s.slots.length,
     first = nd.inputVectorSize - points * ORGAN_INPUTS;
-  const row = (i / 2) * n;
   let peak = 0,
     best = null;
   for (let j = 0; j < n; j++) {
-    const response = s.senses[2 * n + j],
-      drive = response * s.weights[row + j];
-    const radians = second ? response * s.weights[row + n + j] : 0;
-    if (!drive && !radians) continue;
-    const level = decode(k, a.sampledAction - drive);
-    const effect = distance(actual, level, radians);
+    const response = s.senses[2 * n + j];
+    if (!response) continue;
+    const effect = measure(j, response);
     const slot = s.slots[j] - first;
     if (effect <= peak || slot < 0 || slot >= points * ORGAN_INPUTS) continue;
     peak = effect;
@@ -122,6 +157,7 @@ export function inspectResponses(body) {
     grown: nd.deferredTemporalChanges ?? 0,
     rows: [],
   };
+  if (s.products) info.products = s.products.length;
   if (!s.weights.length) return info;
   const ids = new Map(body.massPoints.map((p, j) => [p.policyOrigin + '/' + p.nodeType, j]));
   const slot = new Map();
@@ -150,18 +186,30 @@ export function inspectResponses(body) {
     slot.set(i, row);
     info.rows.push(row);
   }
-  decisions(nd, (i, k, a, second, actual, without, turn, change) => {
+  let probe;
+  decisions(nd, (i, k, a, second, actual, without, turn, change, base, yaw) => {
     const row = slot.get(i);
     if (!row) return;
     const angle = second ? second.sampledAction + body.brain.heading : null;
-    row.sample = {
-      actual,
-      without,
-      angle,
-      turn,
-      change,
-      source: strongest(nd, i, k, a, second, actual, body.massPoints.length),
-    };
+    const sample = (row.sample = { actual, without, angle, turn, change, source: null });
+    if (s.products) {
+      probe ??= mixedProbe(s);
+      sample.direct = decode(k, probe(a, base));
+      sample.directTurn = second ? second.sampledAction - probe(second, yaw) : 0;
+      sample.interaction = distance(actual, sample.direct, sample.directTurn);
+    }
+    const n = s.slots.length,
+      offset = (i / 2) * n;
+    sample.source = strongest(nd, body.massPoints.length, (j, response) => {
+      if (probe) {
+        const level = decode(k, probe(a, base, j));
+        const radians = second ? second.sampledAction - probe(second, yaw, j) : 0;
+        return distance(actual, level, radians);
+      }
+      const drive = response * s.weights[offset + j];
+      const radians = second ? response * s.weights[offset + n + j] : 0;
+      return distance(actual, decode(k, a.sampledAction - drive), radians);
+    });
   });
   return info;
 }

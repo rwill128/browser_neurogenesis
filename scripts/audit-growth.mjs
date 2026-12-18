@@ -50,6 +50,10 @@ async function main() {
             summary.temporalEvents = (summary.temporalEvents ?? 0) + 1;
             summary.temporalCommands = (summary.temporalCommands ?? 0) + Number(evidence.muteTemporal.physical.length > 0);
           }
+          if (evidence.mixedLinks) {
+            summary.mixedEvents = (summary.mixedEvents ?? 0) + 1;
+            summary.mixedCommands = (summary.mixedCommands ?? 0) + Number(evidence.muteProducts.physical.length > 0);
+          }
           const row = JSON.stringify({ tick: world.tick, ...evidence }) + '\n';
           if (!process.stdout.write(row)) await once(process.stdout, 'drain');
         }

@@ -1,5 +1,6 @@
 import { inheritedMaterial, matchesMaterial } from '../engine/materialIdentity.mjs';
 import { temporalColumns } from './temporal.mjs';
+import { productCount, productNames, productPlan, sameProduct } from './sensoryProducts.mjs';
 
 // Intersect the actual donor program and material with this embryo. A
 // crossed seed can inherit a growth program and scaffold from different animals.
@@ -46,7 +47,8 @@ function storeTemporal(source, child, pending, rate) {
   if (!donor?.weights?.length || !recipient || !rate) return;
   const layout = source.policyLayout, { inputs, outputs } = layout;
   const slots = temporalColumns(layout, donor.gene);
-  if (2 * donor.weights.length !== slots.length * outputs.length) return;
+  const products = productCount(donor.gene, slots.length);
+  if (2 * donor.weights.length !== (slots.length + products) * outputs.length) return;
   const expressed = new Set(temporalColumns(layout, recipient.gene));
   const sensors = unique(inputs), motors = unique(outputs);
   const live = unique(child.policyLayout.inputs), actions = unique(child.policyLayout.outputs);
@@ -56,6 +58,19 @@ function storeTemporal(source, child, pending, rate) {
     return expressed.has(i) && sensors.get(key) === i && (pending.inputs.has(key) || active.has(live.get(key)));
   });
   const ids = new Map(), saved = { inputs: [], outputs: [], links: [] };
+  function slot(key) {
+    if (!ids.has(key)) ids.set(key, saved.inputs.push(key) - 1);
+    return ids.get(key);
+  }
+  // An acquired product belongs to its complete, ordered set of receptors
+  // and wiring allele. Don't pass it to a different subset in the child.
+  const plan = products && donor.gene.mix === recipient.gene.mix
+    ? donor.products ?? productPlan(layout, slots, donor.gene) : [];
+  const groups = plan.map(([id, ...cols]) => {
+    if (cols.some(j => !selected[Math.abs(j) - 1])) return null;
+    const keys = cols.map(j => inputs[slots[Math.abs(j) - 1]]);
+    return { id, keys, waiting: keys.some(k => pending.inputs.has(k)) };
+  });
   for (let m = 0; m < outputs.length; m += 2) {
     const mean = outputs[m], scale = outputs[m + 1], at = actions.get(mean);
     const delayed = pending.outputs.has(mean) && pending.outputs.has(scale);
@@ -68,10 +83,21 @@ function storeTemporal(source, child, pending, rate) {
       const weight = donor.weights[m / 2 * slots.length + j] * rate;
       if (!weight || !Number.isFinite(weight) || Math.abs(weight) > 3) continue;
       if (row == null) row = saved.outputs.push(mean, scale) - 2;
-      if (!ids.has(key)) ids.set(key, saved.inputs.push(key) - 1);
-      saved.links.push(row, ids.get(key), weight);
+      saved.links.push(row, slot(key), weight);
+    }
+    for (let j = 0; j < groups.length; j++) {
+      const group = groups[j];
+      if (!group || !(delayed || group.waiting)) continue;
+      const weight = donor.weights[outputs.length / 2 * slots.length + m / 2 * products + j] * rate;
+      if (!weight || !Number.isFinite(weight) || Math.abs(weight) > 3) continue;
+      if (row == null) row = saved.outputs.push(mean, scale) - 2;
+      // Temporary negative ordinals until the direct dictionary is complete.
+      group.index ??= -(saved.groups ??= []).push([group.id, ...group.keys.map(slot)]);
+      saved.links.push(row, group.index, weight);
     }
   }
+  if (saved.groups) for (let i = 1; i < saved.links.length; i += 3)
+    if (saved.links[i] < 0) saved.links[i] = saved.inputs.length - 1 - saved.links[i];
   if (saved.links.length) pending.temporal = saved;
 }
 
@@ -86,7 +112,8 @@ export function validPendingTemporal(nd) {
   if (!nd.temporal?.gene || !(p.inputs instanceof Map) || !(p.outputs instanceof Map) ||
       p.inputs.size > 16384 || p.outputs.size > 16384 ||
       !names(nd.policyLayout?.inputs) || !names(nd.policyLayout.outputs) ||
-      !labels(t?.inputs) || !labels(t.outputs) || t.outputs.length % 2 || Object.keys(t).length !== 3 ||
+      !labels(t?.inputs) || !labels(t.outputs) || t.outputs.length % 2 ||
+      Object.keys(t).length !== 3 + Number(t.groups !== undefined) ||
       !Array.isArray(t.links) || !t.links.length || t.links.length > 1_000_000 || t.links.length % 3) return false;
   const all = [...nd.policyLayout.inputs, ...p.inputs.keys()];
   if (!all.every(k => typeof k === 'string')) return false;
@@ -100,6 +127,26 @@ export function validPendingTemporal(nd) {
     if (p.inputs.has(k)) return !inputs.has(k) && k.startsWith('organ/dev/') ? waiting : 0;
     return inputs.get(k) >= 0 ? active : 0;
   });
+  if (t.groups !== undefined) {
+    if (nd.temporal.gene.mix === undefined || !Array.isArray(t.groups) || !t.groups.length || t.groups.length > 8)
+      return false;
+    const seen = [];
+    for (const group of t.groups) {
+      if (!Array.isArray(group) || ![3, 6, 7].includes(group.length)) return false;
+      const [id, ...cols] = group;
+      if (!cols.every(j => Number.isInteger(j) && j >= 0 && j < t.inputs.length) ||
+          new Set(cols).size !== cols.length ||
+          seen.some(other => other.length !== group.length ||
+            (id === -1 ? sameProduct(other, group) : other[0] === id))) return false;
+      // Ranking a subset consisting of exactly its sources must give back
+      // the same ordered row. Validate independently of later growth.
+      const plan = productPlan(t, cols, nd.temporal.gene);
+      const row = plan.find(r => r[0] === id);
+      if (!row || !row.slice(1).every((j, i) => Math.abs(j) === i + 1)) return false;
+      seen.push(group);
+      sensors.push(cols.some(j => !sensors[j]) ? 0 : cols.some(j => sensors[j] === waiting) ? waiting : active);
+    }
+  }
   const motors = new Uint8Array(t.outputs.length);
   for (let i = 0; i < motors.length; i += 2) {
     const a = t.outputs[i], b = t.outputs[i + 1], j = outputs.get(a);
@@ -124,6 +171,26 @@ export function validPendingTemporal(nd) {
   return true;
 }
 
+function pendingProducts(nd, p, delivered, cols) {
+  const { inputs, groups } = p.temporal;
+  const { products, slots } = nd.temporal;
+  const current = productNames(products ?? [], slots, nd.policyLayout);
+  return groups.map(([id, ...indices]) => {
+    const names = indices.map(j => inputs[j]);
+    let waiting = false;
+    for (const name of names) {
+      if (cols.get(name) >= 0) {
+        if (!matchesMaterial(nd, name)) return null;
+      } else if (!cols.has(name) && p.inputs.has(name)) waiting = true;
+      else return null;
+    }
+    if (waiting) return { waiting };
+    const key = [id, ...names];
+    const index = current.findIndex(row => sameProduct(row, key));
+    return index < 0 ? null : { index, fresh: names.some(k => delivered.has(k)) };
+  });
+}
+
 function applyTemporal(nd, p, delivered) {
   const circuit = nd.temporal, { inputs, outputs, links } = p.temporal;
   if (!circuit) {
@@ -132,21 +199,26 @@ function applyTemporal(nd, p, delivered) {
   }
   const now = nd.policyLayout;
   const cols = unique(Array.from(circuit.slots, i => now.inputs[i])), motors = unique(now.outputs);
+  const groups = p.temporal.groups && pendingProducts(nd, p, delivered, cols);
   let left = 0, changes = 0;
   for (let i = 0; i < links.length; i += 3) {
     const row = links[i], col = links[i + 1], value = links[i + 2];
     const input = inputs[col], a = outputs[row], b = outputs[row + 1];
-    const j = cols.get(input), m = motors.get(a);
+    const group = col >= inputs.length ? groups?.[col - inputs.length] : undefined;
+    if (!input && !group) continue;
+    const j = group ? group.index : cols.get(input), m = motors.get(a);
     const sensor = j >= 0, motor = m >= 0 && m % 2 === 0 && motors.get(b) === m + 1;
-    if ((sensor && !matchesMaterial(nd, input)) || (motor && !matchesMaterial(nd, a))) continue;
+    if ((!group && sensor && !matchesMaterial(nd, input)) || (motor && !matchesMaterial(nd, a))) continue;
     if (sensor && motor) {
       // A late expression can only fill a newly created connection.
-      const at = m / 2 * circuit.slots.length + j;
-      if ((delivered.has(input) || (delivered.has(a) && delivered.has(b))) && circuit.weights[at] === 0) {
+      const at = group ? now.outputs.length / 2 * circuit.slots.length + m / 2 * circuit.products.length + j
+        : m / 2 * circuit.slots.length + j;
+      const fresh = group ? group.fresh : delivered.has(input);
+      if ((fresh || (delivered.has(a) && delivered.has(b))) && circuit.weights[at] === 0) {
         circuit.weights[at] = value;
         changes++;
       }
-    } else if ((sensor || (!cols.has(input) && p.inputs.has(input))) &&
+    } else if ((sensor || group?.waiting || (!cols.has(input) && p.inputs.has(input))) &&
                (motor || (!motors.has(a) && !motors.has(b) && p.outputs.has(a) && p.outputs.has(b)))) {
       // Drop a lost or ambiguous counterpart instead of allowing its index
       // to be reused by an unrelated body part later.

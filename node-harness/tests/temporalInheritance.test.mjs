@@ -324,3 +324,80 @@ test('legacy rules never accept a temporal pollen record', async (t) => {
   grain.policy = snapshotPolicy(policy());
   await assert.rejects(loadStream(saveStream(w)), /checkpoint/);
 });
+
+test('products arrive through pollen in either growth order, and reject a missing or altered source', () => {
+  const g = { ...gene, mix: 0 };
+  const donor = policy([A, D, E], [...X, ...Y], g);
+  const s = donor.temporal;
+  assert.equal(s.products.length, 3);
+  s.weights.set([0.8, -0.4, 1.2, -1.6, 0.24, 2.4], 6);
+  const rows = Array.from(s.weights.slice(6), (v) => v / 4);
+  assert.deepEqual(unpackPolicy(snapshotPolicy(donor)).temporal.weights, s.weights);
+  const fresh = () => conceive(donor, g);
+  for (const first of ['motor', 'sensors']) {
+    const c = fresh(),
+      t = c.pendingGrowth.temporal;
+    assert.equal(t.groups.length, 3);
+    assert.ok(validPendingTemporal(c));
+    assert.equal(c.temporal.weights.length, 1);
+    if (first === 'motor') grow(c, [A], [...X, ...Y]);
+    else grow(c, [E, A, D], X);
+    assert.ok(validPendingTemporal(c));
+    grow(c, [D, E, A], [...X, ...Y]);
+    assert.equal(c.deferredTemporalChanges, 6);
+    assert.deepEqual(Array.from(c.temporal.weights.slice(6)), rows);
+    assert.ok(c.temporal.trace.every((v) => !v));
+    assert.ok(c.temporal.gradient.every((v) => !v));
+    c.temporal.weights[7] = 0.6;
+    grow(c, [E, D, A], [...X, ...Y]);
+    assert.equal(c.temporal.weights[7], 0.6);
+    assert.equal(c.deferredTemporalChanges, 6);
+  }
+  const afterLoss = fresh();
+  grow(afterLoss, [A, E, D], X);
+  grow(afterLoss, [E, A], X);
+  grow(afterLoss, [A, D, E], [...X, ...Y]);
+  assert.equal(afterLoss.deferredTemporalChanges, 4);
+  assert.equal(afterLoss.temporal.weights.slice(9).filter(Boolean).length, 1);
+  const mutant = conceive(donor, { ...g, mix: 42 });
+  assert.equal(mutant.pendingGrowth.temporal, undefined);
+  grow(mutant, [A, D, E], [...X, ...Y]);
+  assert.ok(mutant.temporal.weights.every((v) => !v));
+  for (const replace of [
+    [-1, 0, 0],
+    [-1, 2, 3],
+    [-1, 0.5, 2],
+    [0, 0, 1],
+    [-1, 0],
+    ['-1', 0, 1],
+  ]) {
+    const c = fresh();
+    c.pendingGrowth.temporal.groups[0] = replace;
+    assert.equal(validPendingTemporal(c), false);
+  }
+});
+
+test('a six-input projection waits for its last exact source and cannot follow a reused ordinal', () => {
+  const g = { ...gene, mix: 0xffff_ffff };
+  const names = [A, D, E, ...[2, 3, 4].map((i) => D.replace('/0/locus/', '/' + i + '/locus/'))];
+  const donor = policy(names, [...X, ...Y], g);
+  donor.temporal.weights.fill(0.84, 12);
+  const c = conceive(donor, g);
+  assert.equal(c.pendingGrowth.temporal.groups.length, 8);
+  assert.ok(validPendingTemporal(c));
+  grow(c, names.slice(0, 5), [...X, ...Y]);
+  assert.ok(validPendingTemporal(c));
+  assert.ok(c.temporal.weights.every((v) => !v));
+  grow(c, names.slice().reverse(), [...Y, ...X]);
+  assert.equal(c.deferredTemporalChanges, 16);
+  assert.ok(c.temporal.weights.slice(12).every((v) => v === 0.21));
+  const altered = conceive(donor, g);
+  grow(altered, names.slice(0, 5), [...X, ...Y]);
+  grow(altered, names.slice(1), [...X, ...Y]);
+  grow(altered, names, [...X, ...Y]);
+  assert.ok(altered.temporal.weights.every((v) => !v));
+  const malformed = conceive(donor, g);
+  const row = malformed.pendingGrowth.temporal.groups[0];
+  [row[1], row[2]] = [row[2], row[1]];
+  assert.equal(validPendingTemporal(malformed), false);
+});

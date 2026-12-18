@@ -2,6 +2,7 @@
 // command path of a duplicate is evaluated. No second world is advanced.
 import assert from 'node:assert/strict';
 import { Brain } from '../sim-server/public/full-sim/js/classes/Brain.js';
+import { productNames, sameProduct } from '../sim-server/public/full-sim/js/classes/sensoryProducts.mjs';
 import { mulberry32 } from '../sim-server/public/full-sim/js/engine/random.mjs';
 import { withRandomSource } from '../sim-server/public/full-sim/js/engine/randomScope.mjs';
 import { applyRngSnapshot, captureRngSnapshot } from '../sim-server/public/full-sim/js/engine/rngState.mjs';
@@ -11,24 +12,46 @@ const neural = (brain) => brain.brainNode?.neuronData;
 const kinds = ['inputs', 'outputs'];
 const hasChanges = (g) => g.inputs.length || g.outputs.length || g.local.length || g.temporal?.length;
 
+// Responses are contiguous after the receptor means and powers. Weights
+// instead store all direct motor rows first, then all mixed motor rows.
+function temporalLayout(nd) {
+  const { slots, products = [] } = nd.temporal;
+  const { inputs, outputs } = nd.policyLayout;
+  const direct = slots.map((i) => inputs[i]);
+  const mixed = productNames(products, slots, nd.policyLayout);
+  const n = slots.length;
+  return {
+    direct, mixed,
+    at(m, column) {
+      return column < n
+        ? (m / 2) * n + column
+        : (outputs.length / 2) * n + (m / 2) * mixed.length + (column - n);
+    },
+  };
+}
+
 // A new temporal connection starts at zero. Only actual deliveries can
 // give a newly expressed endpoint a nonzero weight during initialization.
 // Do not infer a delivery just because a dormant edge was pruned.
 function arrivals(nd, previous, count) {
   const oldInputs = new Set(previous.inputs),
     oldOutputs = new Set(previous.outputs);
-  const { inputs, outputs } = nd.policyLayout;
-  const { slots, weights } = nd.temporal;
+  const { outputs } = nd.policyLayout;
+  const { direct, mixed, at } = temporalLayout(nd);
+  // A changed projection of old receptors is not a new physical endpoint.
+  const sensors = direct.concat(mixed);
+  const added = sensors.map((s) =>
+    Array.isArray(s) ? s.some((name, i) => i > 0 && !oldInputs.has(name)) : !oldInputs.has(s),
+  );
   const links = [];
   for (let m = 0; m < outputs.length; m += 2) {
     const mean = outputs[m],
       scale = outputs[m + 1],
-      newMotor = !oldOutputs.has(mean);
-    for (let j = 0; j < slots.length; j++) {
-      const sensor = inputs[slots[j]],
-        weight = weights[(m / 2) * slots.length + j];
-      if (weight && (newMotor || !oldInputs.has(sensor)))
-        links.push({ sensor, mean, scale, weight, newMotor });
+      newMotor = !oldOutputs.has(mean) && !oldOutputs.has(scale);
+    for (let j = 0; j < sensors.length; j++) {
+      if (!newMotor && !added[j]) continue;
+      const weight = nd.temporal.weights[at(m, j)];
+      if (weight) links.push({ sensor: sensors[j], mean, scale, weight, newMotor });
     }
   }
   assert.equal(links.length, count, 'Temporal deliveries disagree with the controller');
@@ -40,16 +63,22 @@ function arrivals(nd, previous, count) {
 // into a different receptor or motor, even if it has the same coefficient.
 function resolveLinks(nd, growth) {
   const { inputs, outputs } = nd.policyLayout;
-  const { slots, weights } = nd.temporal;
-  const columns = new Map(Array.from(slots, (i, j) => [inputs[i], j]));
+  const { direct, mixed, at } = temporalLayout(nd);
+  const columns = new Map(direct.map((key, i) => [key, i]));
   const rows = new Map(outputs.map((key, i) => [key, i]));
   const active = [];
   for (const { sensor, mean, scale, weight, newMotor } of growth.temporal) {
-    const j = columns.get(sensor),
-      m = rows.get(mean);
-    if (j == null || m == null || m % 2 || outputs[m + 1] !== scale) continue;
-    const at = (m / 2) * slots.length + j;
-    if (weights[at] !== 0) active.push({ at, weight, newMotor, motor: m, column: j });
+    const m = rows.get(mean);
+    if (m == null || m % 2 || outputs[m + 1] !== scale) continue;
+    let column = columns.get(sensor);
+    if (Array.isArray(sensor)) {
+      const j = mixed.findIndex((group) => sameProduct(group, sensor));
+      if (j < 0) continue;
+      column = direct.length + j;
+    }
+    if (column == null) continue;
+    const index = at(m, column);
+    if (nd.temporal.weights[index] !== 0) active.push({ at: index, weight, newMotor, motor: m, column });
   }
   growth.temporal = active;
   // A co-delivered ordinary port or local cell can be lost in the same injury.
@@ -137,11 +166,16 @@ function contrast(record, propagate, apply) {
   const motor = new Set(growth.outputs.map(([key]) => matched.nd.policyLayout.outputs.indexOf(key) & ~1));
   // A new receptor centers on its first observation. A delivered link can
   // have zero response now and still affect a later decision.
-  let respondingLinks = 0;
+  let respondingLinks = 0, mixedLinks = 0, respondingMixedLinks = 0;
   for (const { motor: row, column, newMotor } of growth.temporal ?? []) {
     if (newMotor) motor.add(row);
     const { senses, slots } = matched.nd.temporal;
-    if (senses[2 * slots.length + column] !== 0) respondingLinks++;
+    const responding = senses[2 * slots.length + column] !== 0;
+    if (responding) respondingLinks++;
+    if (column >= slots.length) {
+      mixedLinks++;
+      if (responding) respondingMixedLinks++;
+    }
   }
   function differences(alternate) {
     const actions = [];
@@ -167,20 +201,18 @@ function contrast(record, propagate, apply) {
   }
   // Learned rows, biases and temporal links can reinforce or cancel one
   // another. Replay a second control that changes only the new temporal links.
-  let temporal;
-  if (growth.temporal?.length) {
+  function isolate(links) {
     const muted =
-      growth.inputs.length || growth.outputs.length || growth.local.length
-        ? replay({ temporal: growth.temporal, inputs: [], outputs: [], local: [] })
-        : control;
-    temporal = differences(muted);
+      links.length === growth.temporal.length && !(growth.inputs.length || growth.outputs.length || growth.local.length)
+        ? control : replay({ temporal: links, inputs: [], outputs: [], local: [] });
+    const effect = differences(muted);
     const shifts = new Map();
     const { senses, slots } = matched.nd.temporal;
-    for (const { motor, column, weight } of growth.temporal) {
+    for (const { motor, column, weight } of links) {
       const x = weight * senses[2 * slots.length + column];
       shifts.set(motor, (shifts.get(motor) ?? 0) + x);
     }
-    for (const action of temporal.actions) {
+    for (const action of effect.actions) {
       const shift = shifts.get(action.output);
       const scale = Math.max(1, Math.abs(action.actual), Math.abs(action.control));
       assert.ok(
@@ -189,13 +221,18 @@ function contrast(record, propagate, apply) {
       );
       action.inheritedShift = shift;
     }
+    return effect;
   }
+  const temporal = growth.temporal?.length ? isolate(growth.temporal) : null;
+  const products = mixedLinks && (mixedLinks === growth.temporal.length ? temporal :
+    isolate(growth.temporal.filter(link => link.column >= matched.nd.temporal.slots.length)));
   return {
     ...record.identity,
     inputs: growth.inputs.length,
     outputs: growth.outputs.length,
     localUnits: growth.local.length,
     ...(temporal ? { temporalLinks: growth.temporal.length, respondingLinks, muteTemporal: temporal } : {}),
+    ...(mixedLinks ? { mixedLinks, respondingMixedLinks, muteProducts: products } : {}),
     sampled: observed.actions.length,
     ...differences(control),
   };
@@ -235,7 +272,9 @@ export function observeGrowthDecisions() {
       }
     for (const [i, kind] of kinds.entries())
       for (const [key, values] of entries[i]) {
-        if (!pending[kind].has(key) && values.some((v, n) => n % 2 && v !== values[n - 1]))
+        if (pending[kind].has(key) || !values.some((v, n) => n % 2 && v !== values[n - 1])) continue;
+        // Retiring an impossible address is not an expression.
+        if (!previous[kind].includes(key) && nd.policyLayout[kind].includes(key))
           growth[kind].push([key, values]);
       }
     if (hasChanges(growth)) awaiting.set(nd, growth);

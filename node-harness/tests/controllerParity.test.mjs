@@ -38,12 +38,31 @@ test('dense observations and fused recurrent layers preserve every sensor and th
     // Adapted receptor changes contribute independently to means. Scales
     // and the core's inputs, hidden state and reduction order stay unchanged.
     if (d.temporal) {
-      const { senses, slots, weights } = d.temporal;
+      const { senses, slots, weights, products } = d.temporal;
       const width = slots.length;
+      // Independent scalar expansion, including group normalization.
+      const features = products?.map(([id, ...signed]) => {
+        const sums = [0, 0];
+        signed.forEach((key, j) => {
+          sums[j % 2] += Math.sign(key) * senses[2 * width + Math.abs(key) - 1];
+        });
+        return sums[0] * sums[1] * (id < 0 ? 1 : Math.sqrt(15 / 72));
+      });
+      if (features && outputs.length) {
+        const gain = Math.max(1, Math.sqrt(features.reduce((sum, v) => sum + v * v, 0)));
+        for (let j = 0; j < features.length; j++) {
+          features[j] /= gain;
+          assert.equal(senses[3 * width + j], features[j]);
+        }
+      }
       for (let i = 0; i < outputs.length; i += 2) {
         let change = 0;
         for (let j = 0; j < width; j++) change += senses[2 * width + j] * weights[i / 2 * width + j];
         outputs[i] += change;
+        if (features) {
+          const row = outputs.length / 2 * width + i / 2 * features.length;
+          outputs[i] += features.reduce((sum, value, j) => sum + value * weights[row+j], 0);
+        }
       }
     }
     assert.deepEqual(d.rawOutputs, outputs);

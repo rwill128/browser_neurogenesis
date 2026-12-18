@@ -77,7 +77,15 @@ export function setOrganLoci(body, admitted = false) {
   // at conception. No second inheritance, experience reset or random draws.
   const nd = renamed && body.brain?.brainNode?.neuronData;
   if (nd?.policyLayout) {
+    const previous = nd.policyLayout;
     nd.policyLayout = layout(body, false);
+    // Provisional embryo names participate in the wiring rank. Once names
+    // become permanent, retain weights only for identical physical products.
+    if (nd.temporal?.products) {
+      nd.temporal = createTemporal(nd.policyLayout, nd.temporal.gene, {
+        source: nd.temporal, previous, living: true, keepWindow: true,
+      });
+    }
     if (nd.localMemory) finalizeLocalOrigins(body, nd);
   }
 }
@@ -257,7 +265,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   if (config.EVOLUTION_RULES >= 33 && recurrent && config.SENSORY_CONTROL) {
     // The first core in a founder samples its allele once. A replacement
     // core draws no new mutation and starts with an empty sensory history.
-    const gene = body.temporalGene ??= initialGene(Math.random);
+    const gene = body.temporalGene ??= initialGene(Math.random, config.EVOLUTION_RULES);
     if (!growing) {
       nd.inheritedTemporalChanges = 0;
       nd.temporalUpdates = 0;

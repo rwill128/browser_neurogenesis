@@ -1,5 +1,5 @@
 import { validProofs } from '../full-sim/js/engine/materialIdentity.mjs';
-import { temporalColumns, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
+import { temporalSize, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { localWidth } from '../full-sim/js/classes/localMemory.mjs';
 
 // A pollen grain can outlive its parent. Capture trainable parameters
@@ -14,15 +14,15 @@ const maxValues = 1_000_000;
 // No reward traces, sensory activations or gradients travel in a grain.
 const widths = new WeakMap();
 function sameGene(a, b) {
-  return a === b || (a && b && a.mask === b.mask && a.rate === b.rate && a.halfLife === b.halfLife);
+  return a === b || (a && b && a.mask === b.mask && a.rate === b.rate && a.halfLife === b.halfLife && a.mix === b.mix);
 }
 
 function linkCount(layout) {
   if (layout.temporal === undefined) return 0;
   const gene = checkedTemporalGene(layout.temporal);
-  if (Object.keys(layout.temporal).length !== 3 || layout.outputs.length % 2)
+  if (Object.keys(layout.temporal).length !== Object.keys(gene).length || layout.outputs.length % 2)
     throw new Error('Invalid temporal pollen template.');
-  return temporalColumns(layout, gene).length * (layout.outputs.length / 2);
+  return temporalSize(layout, gene);
 }
 
 // Each learned value is stored exactly. Use sorted (index, value) pairs

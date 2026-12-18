@@ -1,3 +1,6 @@
+import { productCount, productPlan, productNames, sameProduct, projectProducts } from './sensoryProducts.mjs';
+import { matchesMaterial } from '../engine/materialIdentity.mjs';
+
 // Learned connections from changing sensory input to Gaussian motor means.
 // One row per effector mean. An allele selects receptor families globally.
 // These are existing physical observations. No preferred organ, movement,
@@ -44,19 +47,26 @@ function checkedGene(g) {
       g.rate >= 0 &&
       g.rate <= 0.25,
   );
-  return { mask: g.mask, halfLife: g.halfLife, rate: g.rate };
+  const gene = { mask: g.mask, halfLife: g.halfLife, rate: g.rate };
+  if (g.mix !== undefined) {
+    check(Number.isInteger(g.mix) && g.mix >= 0 && g.mix <= 0xffff_ffff);
+    gene.mix = g.mix;
+  }
+  return gene;
 }
 
 // The first neural core samples one of the six physical channel families
 // or no links. Every channel can subsequently be gained or lost. No
 // preference for any source of energy or type of movement is encoded.
-export function initialGene(random) {
+export function initialGene(random, rules = 33) {
   const choice = Math.floor(random() * 7);
-  return {
+  const gene = {
     mask: choice ? 1 << (choice - 1) : 0,
     halfLife: 2 ** (5 * random() - 1),
     rate: 0.06 + 0.12 * random(),
   };
+  if (rules >= 39 && random() < 0.5) gene.mix = Math.floor(random() * 0x1_0000_0000);
+  return gene;
 }
 
 // Scale maintenance against the incoming, recurrent and outgoing weights
@@ -65,20 +75,24 @@ export function temporalUnits(nd) {
   const s = nd.temporal;
   if (!s?.weights.length) return 0;
   return (
-    (s.weights.length + 2 * s.slots.length) /
+    (s.weights.length + 2 * s.slots.length + (s.products?.length ?? 0)) /
     (1 + nd.inputVectorSize + 2 * nd.hiddenLayerSize + nd.outputVectorSize)
   );
 }
 
 // Vary the inherited gene at conception. Remodeling never mutates it.
 // Use the world's seeded random source. All families are equiprobable.
-export function varyGene(gene, mutation, random) {
+export function varyGene(gene, mutation, random, rules = 33) {
   const g = checkedGene(gene);
   if (mutation > 0 && random() < mutation) g.mask ^= 1 << Math.floor(6 * random());
   if (mutation > 0 && random() < mutation)
     g.halfLife = Math.max(0.5, Math.min(64, g.halfLife * 2 ** (2 * random() - 1)));
   if (mutation > 0 && random() < mutation)
     g.rate = Math.max(0, Math.min(0.25, g.rate + 0.08 * (random() - 0.5)));
+  if (rules >= 39 && mutation > 0 && random() < mutation) {
+    if (g.mix !== undefined && random() < 0.5) delete g.mix;
+    else g.mix = Math.floor(random() * 0x1_0000_0000);
+  }
   return g;
 }
 
@@ -106,6 +120,19 @@ function unique(names) {
   return map;
 }
 
+// Program rows contain ordinals specific to this layout. Rebuild them on
+// admission and restore, never send them through a gamete or save file.
+function wire(s, layout) {
+  if (productCount(s.gene, s.slots.length))
+    Object.defineProperty(s, 'products', { value: productPlan(layout, s.slots, s.gene) });
+  return s;
+}
+
+export function temporalSize(layout, gene) {
+  const n = columns(layout, gene).length;
+  return (n + productCount(gene, n)) * (layout.outputs.length / 2);
+}
+
 // A new link begins at zero. A clonal/sexual descendant receives the standard
 // 25% of a matching acquired change. Its baseline remains zero. A living body
 // retains the whole change. Only a successfully remapped continuing window
@@ -119,22 +146,25 @@ export function createTemporal(
   check(layout.outputs.length % 2 === 0 && Number.isFinite(transfer) && transfer >= 0 && transfer <= 1);
   const slots = columns(layout, g),
     n = slots.length;
-  const count = n * (layout.outputs.length / 2);
+  const extra = productCount(g, n);
+  const count = (n + extra) * (layout.outputs.length / 2);
   const s = {
     gene: g,
     slots,
     adaptation: 1 - 2 ** (-1 / g.halfLife),
     // Work in one compact buffer for mean, deviation power, last feature.
-    senses: new Float64Array(3 * n),
+    senses: new Float64Array(3 * n + extra),
     weights: new Float64Array(count),
     trace: new Float64Array(count),
     gradient: new Float64Array(count),
   };
   s.senses.fill(-1, n, 2 * n); // first reading will center the receptor
+  wire(s, layout);
   if (!source || !previous || !n) return s;
   const old = columns(previous, source.gene),
     width = old.length;
-  check(source.weights.length === width * (previous.outputs.length / 2));
+  const priorCount = productCount(source.gene, width);
+  check(source.weights.length === (width + priorCount) * (previous.outputs.length / 2));
   const oldInputs = unique(previous.inputs),
     newInputs = unique(layout.inputs);
   const oldOutputs = unique(previous.outputs),
@@ -149,6 +179,34 @@ export function createTemporal(
       s.senses[n + j] = source.senses[width + from];
       if (keepWindow) s.senses[2 * n + j] = source.senses[2 * width + from];
     }
+    copyColumn(j, from, n, width, 0, 0);
+  }
+  if (extra && priorCount && g.mix === source.gene.mix) {
+    const before = productNames(source.products ?? productPlan(previous, old, source.gene), old, previous);
+    const after = productNames(s.products, slots, layout);
+    for (let j = 0; j < extra; j++) {
+      const group = after[j];
+      if (group.slice(1).some((key) => !(newInputs.get(key) >= 0 && oldInputs.get(key) >= 0 && exact(key))))
+        continue;
+      const from = before.findIndex((candidate) => sameProduct(group, candidate));
+      if (from < 0) continue;
+      if (living && keepWindow) s.senses[3 * n + j] = source.senses[3 * width + from];
+      copyColumn(
+        j,
+        from,
+        extra,
+        priorCount,
+        n * (layout.outputs.length / 2),
+        width * (previous.outputs.length / 2),
+      );
+    }
+  }
+  function exact(key) {
+    return (
+      !key.includes('/~') || matchesMaterial({ pendingProofs: previous.proofs, policyLayout: layout }, key)
+    );
+  }
+  function copyColumn(j, from, step, stride, dst, src) {
     for (let m = 0; m < layout.outputs.length; m += 2) {
       const mean = layout.outputs[m],
         scale = layout.outputs[m + 1];
@@ -158,11 +216,12 @@ export function createTemporal(
         k % 2 ||
         oldOutputs.get(scale) !== k + 1 ||
         newOutputs.get(mean) !== m ||
-        newOutputs.get(scale) !== m + 1
+        newOutputs.get(scale) !== m + 1 ||
+        (dst !== 0 && (!exact(mean) || !exact(scale)))
       )
         continue;
-      const a = (m / 2) * n + j,
-        b = (k / 2) * width + from;
+      const a = dst + (m / 2) * step + j,
+        b = src + (k / 2) * stride + from;
       s.weights[a] = (living ? 1 : transfer) * source.weights[b];
       if (!living && onInherit) onInherit(s.weights[a]);
       if (living && keepWindow) {
@@ -210,10 +269,20 @@ export function driveTemporal(s, input, outputs) {
     const divisor = Math.sqrt(norm);
     for (let j = 2 * n; j < 3 * n; j++) senses[j] /= divisor;
   }
-  for (let m = 0, row = 0; row < weights.length; m += 2, row += n) {
+  const direct = n * (outputs.length / 2);
+  for (let m = 0, row = 0; row < direct; m += 2, row += n) {
     let value = 0;
     for (let j = 0; j < n; j++) value += weights[row + j] * senses[2 * n + j];
     outputs[m] += value;
+  }
+  if (s.products) {
+    const extra = s.products.length;
+    projectProducts(s.products, senses, n, senses, 3 * n);
+    for (let m = 0, row = direct; row < weights.length; m += 2, row += extra) {
+      let value = 0;
+      for (let j = 0; j < extra; j++) value += weights[row + j] * senses[3 * n + j];
+      outputs[m] += value;
+    }
   }
 }
 
@@ -236,6 +305,15 @@ export function settleTemporal(s, actions, surprise, gamma) {
       const score = residual * senses[2 * n + j];
       trace[row + j] += score;
       gradient[row + j] += 2 * surprise * score;
+    }
+    if (s.products) {
+      const extra = s.products.length;
+      const start = (trace.length / (n + extra)) * n + (a.outputIndex / 2) * extra;
+      for (let j = 0; j < extra; j++) {
+        const score = residual * senses[3 * n + j];
+        trace[start + j] += score;
+        gradient[start + j] += 2 * surprise * score;
+      }
     }
   }
 }
@@ -274,7 +352,8 @@ export function restoreTemporal(layout, saved, imprint = false) {
   const gene = checkedGene(saved.gene);
   const slots = columns(layout, gene),
     n = slots.length;
-  const count = n * (layout.outputs.length / 2);
+  const extra = productCount(gene, n);
+  const count = (n + extra) * (layout.outputs.length / 2);
   function array(value, size, limit = Infinity) {
     check((Array.isArray(value) || value instanceof Float64Array) && value.length === size);
     for (let j = 0; j < size; j++) check(Number.isFinite(value[j]) && Math.abs(value[j]) <= limit);
@@ -291,20 +370,24 @@ export function restoreTemporal(layout, saved, imprint = false) {
     Number.isFinite(saved.adaptation) &&
       Math.abs(saved.adaptation - (1 - 2 ** (-1 / gene.halfLife))) <= 2 * Number.EPSILON,
   );
-  const senses = array(saved.senses, 3 * n);
+  const senses = array(saved.senses, 3 * n + extra);
+  for (let j = 3 * n; j < senses.length; j++) check(Math.abs(senses[j]) <= 1);
   for (let j = 0; j < n; j++) {
     check(senses[n + j] === -1 || senses[n + j] >= 0);
     check(Math.abs(senses[2 * n + j]) <= 1);
   }
-  return {
-    gene,
-    slots,
-    adaptation: saved.adaptation,
-    senses,
-    weights,
-    trace: array(saved.trace, count),
-    gradient: array(saved.gradient, count),
-  };
+  return wire(
+    {
+      gene,
+      slots,
+      adaptation: saved.adaptation,
+      senses,
+      weights,
+      trace: array(saved.trace, count),
+      gradient: array(saved.gradient, count),
+    },
+    layout,
+  );
 }
 
 export { columns as temporalColumns, checkedGene as checkedTemporalGene };

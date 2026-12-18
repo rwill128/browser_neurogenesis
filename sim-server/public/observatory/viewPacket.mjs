@@ -1,3 +1,4 @@
+import { backcrossChild } from './kinship.mjs';
 import { motorFlow, setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
 import { activityFlags } from './activity.mjs';
@@ -223,7 +224,10 @@ export function inspectView(world, id) {
   const nd = b.brain?.brainNode?.neuronData;
   return {
     id,
-    observation: { change, ancestors, policyParentId: b.policyParentId ?? null, descent: { axes: descent.axes, depth: descent.depth } },
+    observation: {
+      change, ancestors, backcrossChild: backcrossChild(b, world.living),
+      policyParentId: b.policyParentId ?? null, descent: { axes: descent.axes, depth: descent.depth },
+    },
     ancestry: world.descent.inspect(id),
     census: world.ancestralRegions?.detail(id),
     development: inspectDevelopment(b),

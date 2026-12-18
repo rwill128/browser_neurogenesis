@@ -1071,6 +1071,32 @@ dialog select,
   height: 65px;
   margin: 8px 0 14px;
 }
+.kin-back {
+  color: var(--mint);
+  font-size: 13px;
+  padding: 6px 2px;
+  margin-bottom: 8px;
+}
+.kin-back svg { width: 15px; height: 15px; transform: rotate(180deg); }
+.relation {
+  width: 100%;
+  justify-content: space-between;
+  padding: 8px 10px;
+  margin-top: 8px;
+  background: #172331;
+  border: 1px solid #2a3a4c;
+  border-radius: 8px;
+  color: #dfe9f3;
+  font-size: 13px;
+}
+.relation b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mint);
+  font: 12px var(--mono);
+}
+.relation svg { width: 14px; height: 14px; }
 .ancestor {
   display: block;
   width: 100%;

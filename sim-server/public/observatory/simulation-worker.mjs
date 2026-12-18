@@ -20,7 +20,7 @@ export function installSimulationWorker(port, recoveryOptions) {
     visible = true;
   // Yield between ticks so incoming commands are serviced. Under load there
   // is no reason to add a nested timer's minimum delay to every tick.
-  let wake;
+  let wake, sendFromFirst = false;
   function processTick() {
     timer = undefined;
     enqueue({ op: 'tick' });
@@ -48,11 +48,17 @@ export function installSimulationWorker(port, recoveryOptions) {
     } else {
       if (!wake) {
         wake = new MessageChannel();
-        wake.port1.onmessage = processTick;
+        wake.port1.onmessage = wake.port2.onmessage = processTick;
         wake.port1.unref?.();
+        wake.port2.unref?.();
       }
       timer = null;
-      wake.port2.postMessage(null);
+      // Posting back to the port being drained can run 1,000 consecutive
+      // callbacks in Node before a pause, recovery timer or frame can run.
+      // Wake the other end on each overrun, still one full tick at a time.
+      const sender = sendFromFirst ? wake.port1 : wake.port2;
+      sendFromFirst = !sendFromFirst;
+      sender.postMessage(null);
     }
   }
 

@@ -37,8 +37,22 @@ try {
   await page.goto(prefix);
   const click = (selector) => page.locator(selector).first().click({ timeout: 5000 });
   const text = (selector) => page.locator(selector).innerText();
-  await page.waitForFunction(() => Number(document.querySelector('#births')?.textContent) > 0);
-  await page.waitForFunction(() => Number(document.querySelector('#clock')?.dataset.tick) >= 15);
+  // Large worlds can make steady progress for longer than the default
+  // timeout. Give each *advance* a deadline and identify the stalled tick.
+  let tick = -1;
+  while (tick < 15) {
+    try {
+      const next = await page.waitForFunction((last) => {
+        const value = Number(document.querySelector('#clock')?.dataset.tick);
+        return value > last ? { value } : false;
+      }, tick);
+      tick = (await next.jsonValue()).value;
+      await next.dispose();
+    } catch (cause) {
+      throw new Error('No clock advance after tick ' + tick + '. Browser errors ' + JSON.stringify(errors), { cause });
+    }
+  }
+  assert.ok(Number(await text('#births')) > 0, 'Expected a birth by tick ' + tick);
   assert.equal(page.url(), prefix + 'observatory/');
   await click('#play');
   await page.waitForFunction(() => document.querySelector('#engine').textContent.includes('Paused'));

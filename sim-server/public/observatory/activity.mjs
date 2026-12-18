@@ -1,3 +1,4 @@
+import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 
 // Snapshot observations for the viewer. No queries, commands or random
@@ -36,6 +37,8 @@ export const filters = [
   ['reshaped', 'Reshaped at birth'],
   ['reshapedLearned', 'Reshaped with inherited learning'],
   ['hybrid', 'Two parents'],
+  ['bothLiving', 'Both parents alive'],
+  ['backcross', 'Backcross with living parents'],
   ['transfer', 'Inherited learning'],
   ['developed', 'Learning inherited at growth'],
   ['distributed', 'Local neural memory'],
@@ -45,7 +48,7 @@ function received(nd, flags) {
   return nd?.inheritedLearning > 0 || (flags & INHERITED_AT_GROWTH);
 }
 
-function matched(body, flags, filter, tick) {
+function matched(body, flags, filter, tick, living) {
   switch (filter) {
     case 'growing':
       return flags & GROWING;
@@ -73,6 +76,10 @@ function matched(body, flags, filter, tick) {
       return (body.reshaped ?? !!body.planChange) && received(body.brain?.brainNode?.neuronData, flags);
     case 'hybrid':
       return body.pollenParentId != null;
+    case 'bothLiving':
+    case 'backcross':
+      return body.pollenParentId != null && living?.has(body.parentBodyId) && living.has(body.pollenParentId)
+        && (filter === 'bothLiving' || backcrossChild(body, living) != null);
     case 'distributed': {
       const nd = body.brain?.brainNode?.neuronData;
       return nd?.localUnitCount || nd?.localMemory?.rows.length;
@@ -104,7 +111,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (received(nd, flags)) transmitted++;
     if (b.reefGrips) grips++;
     if (region != null && b.observation.regionId !== region) continue;
-    if (!matched(b, flags, filter, world.tick)) continue;
+    if (!matched(b, flags, filter, world.tick, world.living)) continue;
     count++;
     if (!first || b.id < first.id) first = b;
     if (!latest || b.generation > latest.generation) latest = b;

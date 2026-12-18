@@ -15,7 +15,9 @@ test('filtering uses independent observations, with meals expiring after a simul
   for (const [key] of filters) assert.equal(count(key), key === 'all' ? 1 : 0);
   b.massPoints = [{ nodeType: 5 }, { nodeType: 7 }];
   for (const point of b.massPoints) setMotorFlow(point, 0, -0.1);
-  b.pollenParentId = 0;
+  b.pollenParentId = 2;
+  b.parentBodyId = 1;
+  world.living = new Map([[1, { ...make(1), parentBodyId: 2 }], [2, make(2)]]);
   b.planChange = {scale:1.04};
   assert.equal(count('reshaped'),1);
   assert.equal(count('reshapedLearned'),0);

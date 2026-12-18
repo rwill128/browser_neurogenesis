@@ -94,9 +94,13 @@ export function mountViewer(source) {
   narrow.onchange = () => togglePanel(!narrow.matches);
   $('panel').onclick = () => togglePanel(document.body.classList.contains('hide-panel'));
 
+  // Keep just the route through the inspector. A new world or a fresh
+  // selection clears it. Never hold on to a dead body or its neural state.
+  const trail = [];
   function setPage(name) {
     if (name === 'overview' && page === 'details' && following) camera.reset();
     if (name === 'overview') {
+      trail.length = 0;
       following = false;
       selected = null;
       pinnedPart = null;
@@ -115,7 +119,8 @@ export function mountViewer(source) {
   document.querySelectorAll('[data-page]').forEach((b) => (b.onclick = () => setPage(b.dataset.page)));
   $('environment').onclick = () => setPage(page === 'tune' ? 'overview' : 'tune');
 
-  function select(b, follow = false) {
+  function select(b, follow = false, navigating = false) {
+    if (!navigating) trail.length = 0;
     selected = b;
     pinnedPart = null;
     following = !!b && follow;
@@ -192,6 +197,18 @@ export function mountViewer(source) {
       camera.visit(r.x, r.y);
       if (narrow.matches) togglePanel(false);
     }
+    if (b.dataset.returnTo != null) {
+      const id = Number(b.dataset.returnTo);
+      const i = trail.lastIndexOf(id);
+      if (i < 0) return;
+      trail.length = i;
+      const previous = world.living.get(id);
+      if (!previous) {
+        dirty = true;
+        return notify('This organism has died.');
+      }
+      return select(previous, true, true);
+    }
     if (b.id === 'pick') select(world.population.at(-1), true);
     if (b.dataset.body !== undefined || b.dataset.root !== undefined) {
       const target = world.living.get(Number(b.dataset.body));
@@ -202,7 +219,12 @@ export function mountViewer(source) {
         );
       if (!latest) return notify('This organism has died.');
       if (!target && b.dataset.body !== undefined) notify('This organism died. Showing a living offspring.');
-      select(latest, true);
+      const navigating = selected && $('details').contains(b);
+      if (navigating && latest.id !== selected.id) {
+        if (trail.length === 64) trail.shift();
+        trail.push(selected.id);
+      }
+      select(latest, true, navigating);
     }
   });
 
@@ -584,7 +606,10 @@ export function mountViewer(source) {
           overview(world, camera.view);
           if (layer === CENSUS_LAYER) refreshCensus(world, camera.view);
         }
-        if (page === 'details') details(world, selected, following, pinnedPart);
+        if (page === 'details') {
+          while (trail.length && !world.living.has(trail.at(-1))) trail.pop();
+          details(world, selected, following, pinnedPart, trail.at(-1));
+        }
       }
       lastPaint = timestamp;
       dirty = false;

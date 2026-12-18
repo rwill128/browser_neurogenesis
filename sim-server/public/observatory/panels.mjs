@@ -1,3 +1,4 @@
+import { backcrossChild, livingKin } from './kinship.mjs';
 import { censusDetail } from './censusPanel.mjs';
 import { motorPanel } from './motorView.mjs';
 import { memoryPanel } from './neuralView.mjs';
@@ -128,7 +129,7 @@ export function overview(w, view, advance = false) {
       .join('') || '<p>The first birth will appear here.</p>';
 }
 
-export function details(w, body, follow, pin = null) {
+export function details(w, body, follow, pin = null, previousId = null) {
   const pane = el('details');
   if (!body) {
     // The empty inspector has no live values. Keep its focus and hit target
@@ -148,15 +149,17 @@ export function details(w, body, follow, pin = null) {
   const { observation: obs, id } = body;
   const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body);
   const policySource = body.policyParentId ?? obs.policyParentId;
-  const alive = w.living.has(id),
-    parent = w.living.get(body.parentBodyId);
+  const alive = w.living.has(id);
   const nd = body.brain?.brainNode?.neuronData;
   const evidence = w.descent.inspect(body.id)?.evidence;
-  const descendants = w.population.filter((b) => b.parentBodyId === id || b.pollenParentId === id);
-  const relatives = w.population.filter(
-    (b) =>
-      b.id !== id && obs.parent != null && (b.parentBodyId === obs.parent || b.pollenParentId === obs.parent),
-  );
+  const kin = livingKin(w.population, body);
+  const youngerParent = backcrossChild(body, w.living);
+  const olderParent = youngerParent === obs.parent ? obs.donor : obs.parent;
+  function relation(label, id) {
+    return w.living.has(id)
+      ? `<button class="relation" data-body="${id}"><span>${label}</span><b>#${id} ${icon('right')}</b></button>`
+      : reading(label, '#' + id + ' · deceased');
+  }
   const sources = [
     ['Light', body.energyGainedFromPhotosynthesis, '#bde978'],
     ['Food', body.energyGainedFromEating, '#ffd376'],
@@ -166,6 +169,7 @@ export function details(w, body, follow, pin = null) {
   const counts = new Map();
   for (const p of body.massPoints) counts.set(p.nodeType, (counts.get(p.nodeType) || 0) + 1);
   pane.innerHTML = `<section class="block profile">
+    ${previousId == null ? '' : `<button class="kin-back" data-return-to="${previousId}">${icon('right')} Back to #${previousId}</button>`}
     ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive, pin) : portrait(body)) : ''}
     <h2 style="color:${formColor(body)}">Organism #${id}</h2>
     <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
@@ -209,23 +213,21 @@ export function details(w, body, follow, pin = null) {
         : ''
     }
     ${obs.descent?.axes ? reading('Variant carried for', quantity(obs.descent.depth, 'generation')) : ''}
-    ${obs.donor != null ? reading('Pollen parent', '#' + obs.donor) : ''}
-    <p>${obs.parent === null ? 'Initial population' : 'Parent #' + obs.parent + ' · ' + (parent ? 'living' : 'deceased') + '<br>' + (obs.change ?? '')}</p>
-    ${reading('Living siblings', relatives.length)}
-    ${reading('Living offspring', descendants.length)}
-    ${reading('Others with this cell mix', w.population.filter((b) => b !== body && b.observation.cellMix === obs.cellMix).length)}
+    ${obs.parent == null ? '<p>Initial population</p>' : relation(obs.donor == null ? 'Parent' : 'Seed parent', obs.parent)}
+    ${obs.donor == null ? '' : relation('Pollen parent', obs.donor)}
+    ${youngerParent != null ? `<p class="backcross"><strong>Backcross</strong> · #${olderParent} is also a parent of #${youngerParent}. That makes #${youngerParent} both a parent and a half-sibling of #${id}.</p>` : ''}
+    ${obs.parent != null && obs.change ? '<p>' + obs.change + '</p>' : ''}
+    ${reading('Living siblings', kin.siblings)}
+    ${kin.throughDonorOnly ? reading('Shared pollen parent only', kin.throughDonorOnly) : ''}
+    ${reading('Living offspring', kin.children)}
+    ${reading('Others with this cell mix', kin.sameMix)}
     ${development ? '' : reading('Growth events', body.growthEventsCompleted || 0)}
-    <div style="height:13px"></div>
-    ${
-      descendants.length
-        ? `<button class="secondary" data-body="${descendants.at(-1).id}">View youngest offspring ${icon('right')}</button>`
-        : relatives.length
-          ? `<button class="secondary" data-body="${relatives[0].id}">View a sibling ${icon('right')}</button>`
-          : ''
-    }
+    ${kin.child ? relation('Youngest offspring', kin.child.id) : ''}
+    ${kin.sibling ? relation('Youngest sibling', kin.sibling.id) : ''}
+    ${kin.pollenSibling && kin.pollenSibling !== kin.sibling && kin.pollenSibling.id !== youngerParent ? relation('Pollen-side sibling', kin.pollenSibling.id) : ''}
     ${
       obs.ancestors.length
-        ? '<h3>Recent ancestors</h3>' +
+        ? '<h3>Recent ancestors</h3><small>Follows the seed parent at each cross.</small>' +
           obs.ancestors
             .map(
               (a) =>

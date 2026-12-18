@@ -14,24 +14,31 @@ async function digest(file) {
     .digest('hex');
 }
 
-test('a stalled viewer drops only display frames, preserves every step and drains exactly on pause', async () => {
-  const sent = [];
-  const port = { postMessage: (data, transfer) => sent.push(structuredClone(data, { transfer })) };
+test('a stalled viewer drops only display frames, preserves every step and drains exactly on pause', { timeout: 30000 }, async () => {
+  const sent = [], pending = new Map();
+  const port = {
+    postMessage(data, transfer) {
+      const message = structuredClone(data, { transfer });
+      sent.push(message);
+      // Saving can send progress before the final acknowledgement.
+      if (message.id != null && message.fraction === undefined) {
+        pending.get(message.id)?.(message);
+        pending.delete(message.id);
+      }
+    },
+  };
   installSimulationWorker(port);
-  let id = 0;
+  let id = 0, last;
   function enqueue(op, fields) {
-    port.onmessage({ data: { op, ...fields, id: ++id } });
+    const request = ++id;
+    last = new Promise(resolve => pending.set(request, resolve));
+    port.onmessage({ data: { op, ...fields, id: request } });
   }
   async function drained() {
-    for (let i = 0; i < 100; i++) {
-      const response = sent.find((m) => m.id === id && m.fraction === undefined);
-      if (response) {
-        assert.equal(response.error, undefined);
-        return response.value;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    assert.fail('Worker did not acknowledge its command');
+    const response = await last;
+    assert.equal(response.error, undefined);
+    assert.equal(pending.size, 0);
+    return response.value;
   }
   enqueue('start', { options });
   await drained();
@@ -131,3 +138,22 @@ test(
     assert.deepEqual(errors, []);
   },
 );
+
+test('a continuously overdue CPU clock yields to the first display and pause command', async t => {
+  const errors = [];
+  let view, first;
+  const frame = new Promise(resolve => { first = resolve; });
+  const session = openSession(null, next => {
+    view = next;
+    if (view.tick > 0) first(view.tick);
+  }, e => errors.push(e));
+  t.after(() => session.close());
+  await session.start(options);
+  // Make every step miss its deadline, independent of host CPU speed.
+  await session.clock(true, 1e9);
+  const observed = await frame;
+  await session.clock(false, 1);
+  assert.ok(view.tick >= observed);
+  assert.ok(view.tick - observed < 16, 'pause waited for a queue of ' + (view.tick - observed) + ' extra steps');
+  assert.deepEqual(errors, []);
+});

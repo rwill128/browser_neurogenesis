@@ -58,3 +58,26 @@ Two independent copies used to diverge even before an intervention if their step
 Each basin now retains its own particle budget. The water solver has its own dimensions and constants even while the adapter starts asynchronously. Before stepping or applying a brush, the basin binds the legacy body methods to its own settings, population, water and mutation counters. Both copies of the eight-step example now match the full solo checkpoint. Existing saves already contain the budget. No rule or file format change is needed.
 
 Use the basin's `step()` and `brush()` methods for paired trials. Calling internal body methods directly bypasses the switch. Finish each world's step, including GPU readback, before using that same world again. Keep a world still during its save. The test in `node-harness/tests/basinIsolation.test.mjs` compares different sizes, habitats and rules through births, and two restorations of one save while the other world is active. The native flow tests also compare two overlapping WebGPU runs against independent runs.
+
+## Development, reproduction and recycling from rules 49
+
+An animal can spend more energy and make a different growth attempt after a failed mating. It can also shed a cell, initialize a new neuron or make a different number of offspring. None of these events should reroll a distant embryo. Branching and mutation still use the same laws and retain their order within each event.
+
+A Philox sequence now belongs to one body update, one direct reproduction attempt including all siblings, one fertilization or one body's recycling. The world seed, organism ID, tick and event type select the sequence. The unused half of a Gaussian pair stays within the event. Four small buffers serve the whole world. The part that remains shared in a normal basin after startup is the supply of background food.
+
+For fertilization, the address uses the **donor and original release tick**. A donor can release once per tick, and a single grain can attempt fertilization only once. Several grains from one donor can reach the same recipient together. A failed conception can leave the recipient available to the next grain. The saved age of the grain and the fixed step recover the release tick even across a restart. Recombination, tissue and controller construction, mutation, inherited dispersal traits and the launch of the seed all draw from this same sequence.
+
+### Two simultaneous encounters
+
+In a 4× CPU Tidal Basin, stop one tick before the two encounters. Raise the specified grain's recognition threshold to `1 - Number.EPSILON` in one copy, leaving it in the water. Advance both copies once.
+
+|Rules, world seed|Tick|Blocked grain and recipient|Other pair|Separation|Effect on the other seed|
+|---|---:|---|---|---:|---|
+|48, 7|96|#370 released at 18 → #194|#680 → #621|1,270|Different embryo bytes, velocity and earliest germination age (3.520 s → 3.430 s)|
+|49, 7319|203|#327 released at 148 → #263|#459 → #209|1,781|Identical embryo bytes, launch and timing (3.932 s)|
+
+These are within-world interventions. Each row has its own history. In the second trial the blocked recipient keeps more energy. The other grain was released at tick 176 and crossed a save boundary. The automated test compares the serialized embryo, including neural parameters, and all launch fields.
+
+Run `node --test node-harness/tests/organismDraws.test.mjs node-harness/tests/fertilizationLocality.test.mjs`. The first test file also checks that turning off external food during 450 ticks leaves the world random cursor and Gaussian spare untouched through deaths, direct births, pollination and germination.
+
+This isolates draws for existing identities. A changed birth sequence can assign different IDs to future organisms. The physics also remain connected through water, light, food, physical encounters and migrating organisms. No region has a population target or an imposed boundary.

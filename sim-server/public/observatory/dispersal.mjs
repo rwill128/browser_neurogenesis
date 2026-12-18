@@ -84,7 +84,7 @@ function cross(mother, father, rng) {
  * life and settling time use seconds. A settled seed waits at its landing site.
  */
 export function createDispersal({
-  state, config, rng, regions, pollenSeed, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
+  state, config, rng, regions, pollenSeed, organismDraws, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
 }) {
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const motes = [];
@@ -108,7 +108,7 @@ export function createDispersal({
     };
   }
 
-  function inherit(child, parent, donor = null) {
+  function inherit(child, parent, donor = null, draw = rng) {
     const a = parent.dispersalGenes;
     const b = donor?.dispersalGenes ?? a;
     // Adding one and wrapping can round an already valid affinity.
@@ -116,11 +116,11 @@ export function createDispersal({
       child.dispersalGenes = { ...a };
       return;
     }
-    const mutate = () => (rng() - rng()) * 0.09 * config.GLOBAL_MUTATION_RATE_MODIFIER;
-    const trait = (key) => blend(a[key], b[key], 0.25 + 0.5 * rng()) + mutate();
+    const mutate = () => (draw() - draw()) * 0.09 * config.GLOBAL_MUTATION_RATE_MODIFIER;
+    const trait = (key) => blend(a[key], b[key], 0.25 + 0.5 * draw()) + mutate();
     child.dispersalGenes = {
       allocation: clamp(trait('allocation')),
-      affinity: (a.affinity + hueDelta(a.affinity, b.affinity) * (0.25 + 0.5 * rng()) + mutate() + 1) % 1,
+      affinity: (a.affinity + hueDelta(a.affinity, b.affinity) * (0.25 + 0.5 * draw()) + mutate() + 1) % 1,
       tolerance: clamp(trait('tolerance'), 0.025, 0.5),
       dormancy: clamp(trait('dormancy')),
     };
@@ -258,10 +258,16 @@ export function createDispersal({
     return match;
   }
 
-  function fertilize(pollen, { body, point }) {
+  function fertilize(pollen, { body, point }, dt) {
     const mother = gamete(body);
     const donor = pollen.donor;
-    const hybrid = cross(mother, donor, rng);
+    // A donor releases at most once per tick and a grain is consumed on
+    // first contact, including a failed fertilization. Its age already
+    // includes this fixed step. Recover the release tick from saved data.
+    const draw = organismDraws
+      ? organismDraws.fertilize(donor.record.id, state.simulationStep - Math.round(pollen.age / dt))
+      : rng;
+    const hybrid = cross(mother, donor, draw);
     // Fix the genotype at fertilization, not each time germination is retried.
     const transmit = config.EVOLUTION_RULES >= 3 && config.TRANSMIT_LEARNING;
     const policy = !transmit ? null : pollen.passesPolicy
@@ -271,12 +277,12 @@ export function createDispersal({
     if (config.EVOLUTION_RULES >= 33) {
       hybrid.temporalGene = (pollen.passesPolicy ? donor : mother).genome.temporalGene;
     }
-    const child = withRandomSource(rng, () => new SoftBody(-1, point.pos.x, point.pos.y, hybrid, false, policy));
+    const child = withRandomSource(draw, () => new SoftBody(-1, point.pos.x, point.pos.y, hybrid, false, policy));
     if (policy && child.brain?.brainNode?.neuronData?.inheritedParameters > 0) {
       child.policyParentId = pollen.passesPolicy ? donor.record.id : body.id;
     }
     if (!child._evaluateBlueprintViability().ok) return null;
-    inherit(child, body, { dispersalGenes: donor.genes });
+    inherit(child, body, { dispersalGenes: donor.genes }, draw);
     child.pollenParentId = donor.record.id;
     child.pollenRootId = donor.record.lineageRootId;
     child.seedParents = [mother.record, donor.record];
@@ -296,7 +302,7 @@ export function createDispersal({
     if (config.EVOLUTION_RULES >= 15) buildTissue(child.massPoints, cost - reserve);
     const delay = child.dispersalGenes.dormancy;
     stats.pollinated++;
-    const seed = launch('seed', body, point, 11 + 14 * delay);
+    const seed = launch('seed', body, point, 11 + 14 * delay, draw);
     seed.settleAt = 1.1 + 1.6 * delay;
     seed.readyAt = 1.8 + 4.8 * delay;
     if (regions) seed.regionId = undefined;
@@ -432,7 +438,7 @@ export function createDispersal({
       if (m.kind === 'pollen') {
         const recipient = enabled && contact(m);
         if (recipient) {
-          const seed = fertilize(m, recipient);
+          const seed = fertilize(m, recipient, dt);
           if (seed) {
             regions?.trackMote(seed);
             motes[keep++] = seed;

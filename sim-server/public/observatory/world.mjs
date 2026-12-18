@@ -4,6 +4,7 @@ import { pigment } from './pigment.mjs';
 export { palette, pigment } from './pigment.mjs';
 import config from '../full-sim/js/config.js';
 import { philox4x32 } from '../full-sim/js/engine/counterRandom.mjs';
+import { organismDraws } from '../full-sim/js/engine/organismDraws.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { seedRetention } from '../full-sim/js/classes/retention.mjs';
 import { seedBranches } from '../full-sim/js/engine/branches.mjs';
@@ -295,7 +296,9 @@ export async function createBasin({
   const descent = createDescent({ rules });
   const reefs = createReefs({ state, config, rng, snapshot: resume?.rocks });
   fluid.reefs = reefs;
+  const local = rules >= 49 ? organismDraws(seed) : null;
   const dispersal = createDispersal({
+    organismDraws: local,
     state, config, rng, regions, maxMotes: dispersalLimit(area, rules),
     pollenSeed: rules >= 48 ? seed : undefined,
   });
@@ -370,6 +373,7 @@ export async function createBasin({
     },
   };
   const opts = {
+    organismDraws: local,
     dispersal,
     admissions,
     config,
@@ -557,7 +561,7 @@ export async function createBasin({
       if (!b) continue;
       const { x, y } = b.massPoints.length ? b.getAveragePosition() : (b.observation.lastPosition ?? {});
       if (Number.isFinite(x + y)) {
-        if (rules >= 15) recycle(b, state, config, rng, DT);
+        if (rules >= 15) recycle(b, state, config, local ? local.recycle(b.id, state.simulationStep) : rng, DT);
         else feed(x, y, Math.min(5, b.blueprintPoints.length), 6);
         ripples.push({ x, y, color: pigment(b.lineageRootId), tick: world.tick, birth: false });
       }

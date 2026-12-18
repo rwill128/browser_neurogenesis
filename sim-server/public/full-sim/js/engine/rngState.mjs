@@ -2,6 +2,11 @@
 // final neural action change the very first action of the next seeded world.
 const gaussianSpares = new WeakMap();
 
+/** A reusable source is starting a new, independent sequence. */
+export function discardGaussianSpare(randomFn) {
+  gaussianSpares.delete(randomFn);
+}
+
 /** Generate a Box–Muller pair and retain its second value for this source alone. */
 export function sampleStandardNormal(randomFn) {
   const spare = gaussianSpares.get(randomFn);

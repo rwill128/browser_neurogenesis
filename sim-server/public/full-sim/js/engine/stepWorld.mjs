@@ -1205,6 +1205,7 @@ export function stepWorld(state, dt, options = {}) {
     config,
     configViews = null,
     rng = Math.random,
+    organismDraws = null,
     SoftBodyClass = null,
     ParticleClass = null,
     allowReproduction = true,
@@ -1398,7 +1399,8 @@ export function stepWorld(state, dt, options = {}) {
     if (!body || body.isUnstable) continue;
 
     const tUpdate = now();
-    withRandomSource(rng, () => body.updateSelf(dt, state.fluidField, scatter));
+    const updateRng = organismDraws ? organismDraws.update(body.id, state.simulationStep) : rng;
+    withRandomSource(updateRng, () => body.updateSelf(dt, state.fluidField, scatter));
     if (contacts) expandContactBounds(contacts, slot);
     stepTiming.creatureUpdateMs += (now() - tUpdate);
     // Only this body has integrated. Other bodies may receive forces or
@@ -1451,7 +1453,10 @@ export function stepWorld(state, dt, options = {}) {
     if (indexBirths && !reproductionIndex && cooldownBefore <= 0 && body._countNearbyCreatures) {
       reproductionIndex = buildReproductionIndex(state.softBodyPopulation, order, runtimeConfig);
     }
-    const offspring = withRandomSource(rng, () => body.reproduce({
+    // Each parent tries once per tick. Keep all siblings, including their
+    // dispersal traits, on the same sequence in their original order.
+    const birthRng = organismDraws ? organismDraws.reproduce(body.id, state.simulationStep) : rng;
+    const offspring = withRandomSource(birthRng, () => body.reproduce({
       maxOffspring: remainingCreatureSlots,
       reproductionIndex,
       birthSpace
@@ -1475,7 +1480,10 @@ export function stepWorld(state, dt, options = {}) {
       reproductionBirths += offspring.length;
       reproductionTelemetry.successfulParents += 1;
       reproductionTelemetry.successfulBirths += offspring.length;
-      if (dispersal) for (const child of offspring) dispersal.inherit(child, body);
+      if (dispersal) for (const child of offspring) {
+        if (organismDraws) dispersal.inherit(child, body, null, birthRng);
+        else dispersal.inherit(child, body);
+      }
       newOffspring.push(...offspring);
       continue;
     }

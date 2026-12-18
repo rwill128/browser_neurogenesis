@@ -10,7 +10,7 @@ import { encodeParticles, decodeParticles } from '../../sim-server/public/observ
 const extra = [
   'activationIntervalGene', 'actuationCooldownByChannel', 'swimmerActuation', 'branchDepth', 'policyOrigin',
   'tissueEnergy', '__actuationEvaluatedThisTick', 'eyeTransmission', 'eyeDyeIndex',
-  'linkCount', 'rigidLinkCount', 'impactLoad',
+  'linkCount', 'rigidLinkCount', 'impactLoad', 'materialProof',
 ];
 
 test('new point storage preserves archive keys across activation, late naming and tissue funding', () => {
@@ -58,6 +58,14 @@ test('new point storage preserves archive keys across activation, late naming an
       check();
       actual.impactLoad = undefined;
       delete old.impactLoad;
+      if (branched) assign('materialProof', 'witness');
+      check();
+      if (hasEye) assign('eyeSeedCoat', -1);
+      else {
+        assign('fedLastTick', false);
+        assign('feedingContact', true);
+      }
+      check();
       assign('custom', undefined);
       check();
     }

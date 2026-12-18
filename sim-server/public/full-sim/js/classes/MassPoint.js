@@ -9,12 +9,13 @@ const reserved = [
     'activationIntervalGene', 'actuationCooldownByChannel', 'swimmerActuation',
     'branchDepth', 'policyOrigin', 'tissueEnergy', '__actuationEvaluatedThisTick',
     'eyeTransmission', 'eyeDyeIndex', 'linkCount', 'rigidLinkCount', 'impactLoad',
+    // Only a newly grown point receives a proof, before eye or feeding
+    // updates. Reserve it here so deep buds share the ordinary cell layouts.
+    'materialProof',
 ];
 const optional = new Set([
     ...reserved,
-    // A deep bud appends its witness after the reserved slots. Preserve
-    // those slots when a pending bud wakes and acquires physics fields.
-    'materialProof', 'fedLastTick', 'feedingContact', 'eyeSeedCoat',
+    'fedLastTick', 'feedingContact', 'eyeSeedCoat',
 ]);
 
 // Only compact the optional tail when it can be represented in exactly
@@ -141,6 +142,7 @@ export class MassPoint {
         this.linkCount = undefined;
         this.rigidLinkCount = undefined;
         this.impactLoad = undefined;
+        this.materialProof = undefined;
     }
 
     applyForce(f) {

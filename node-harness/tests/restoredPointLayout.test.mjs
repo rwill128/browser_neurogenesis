@@ -25,12 +25,14 @@ test('restored body points share the fresh layout and maintain exact wire order 
     p.linkCount = 2;
     p.rigidLinkCount = 1;
     if (phase === 'late') p.policyOrigin = 'late';
+    if (phase === 'funded') p.materialProof = 'witness';
     p.actuationCooldownByChannel.self = p;
     body.example = p;
     const bytes = encodeBody(body);
     const copy = withRandomSource(() => assert.fail('RNG during restore'), () => decodeBody(bytes, w.state));
     assert.deepEqual(Reflect.ownKeys(copy.example), Reflect.ownKeys(fresh));
     assert.equal(copy.example.actuationCooldownByChannel.self, copy.example);
+    assert.equal(pointFields(copy.example).includes('materialProof'), phase === 'funded');
     assert.deepEqual(encodeBody(copy), bytes);
     if (phase === 'later') {
       assignOrigin(copy.example, 'later');
@@ -47,6 +49,9 @@ test('odd order, unknown slots and explicit undefined retain the original sparse
   const prefix = { senescenceScale: 1, activationIntervalGene: 2 };
   for (const data of [
     { ...prefix, policyOrigin: undefined },
+    { ...prefix, materialProof: undefined },
+    { ...prefix, fedLastTick: true, feedingContact: true, materialProof: 'late' },
+    { ...prefix, eyeSeedCoat: 0.5, materialProof: 'late' },
     { ...prefix, extension: false, linkCount: 1 },
     { ...prefix, eyeDyeIndex: -1, eyeTransmission: 0 },
     { policyOrigin: 'old', ...prefix },

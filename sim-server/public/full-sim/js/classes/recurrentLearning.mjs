@@ -1,6 +1,6 @@
 import { advanceCredit } from './eligibility.mjs';
 import config from '../config.js';
-import { recurrentInputKernel, accumulateInputs } from './recurrentInput.mjs';
+import { recurrentInputKernel, accumulateInputs, pairedBackward, settleCredit } from './recurrentInput.mjs';
 import { localWidth, projectLocal, reverseLocal } from './localMemory.mjs';
 
 // A leaky tanh state keeps a bounded memory of recent sensory input.
@@ -213,34 +213,43 @@ export function trainRecurrentPolicy(nd) {
     if (discounts.length < n) discounts = new Float64Array(n);
     let discount = 1;
     for (let t = n - 1; t >= 0; t--) discounts[t] = discount *= gamma;
-    decisionFrames = backward(nd, g, simd, discounts, 1, history, length, true);
-    if (!decisionFrames && !nd.eligibility) return;
-    if (decisionFrames) {
-      if (scoreScratch.length < localEnd) scoreScratch = new Float64Array(localEnd * 2);
-      scoreScratch.set(g.subarray(0, localEnd));
+    // The paired SIMD kernel handles the central controller. A local
+    // circuit adds temporal adjoints and follows the general path.
+    const paired =
+      rms > 0 && simd && !local
+        ? pairedBackward(nd, simd, discounts, returns, rms + 1e-6, history, length, UPDATE)
+        : null;
+    let score = null;
+    if (paired === null) {
+      decisionFrames = backward(nd, g, simd, discounts, 1, history, length, true);
+      if (!decisionFrames && !nd.eligibility) return;
+      if (decisionFrames) {
+        if (scoreScratch.length < localEnd) scoreScratch = new Float64Array(localEnd * 2);
+        scoreScratch.set(g.subarray(0, localEnd));
+      }
+      // The second pass covers in-window decisions. Even a silent window
+      // can contain the payoff for a previous movement or feeding decision.
+      if (decisionFrames && rms > 0) backward(nd, g, simd, returns, rms + 1e-6, history, length, true);
+      else g.fill(0, 0, localEnd);
+      if (decisionFrames) score = scoreScratch;
+    } else {
+      decisionFrames = paired;
+      if (!decisionFrames && !nd.eligibility) return;
     }
-    // The second pass covers in-window decisions. Even a silent window
-    // can contain the payoff for a previous movement or feeding decision.
-    if (decisionFrames && rms > 0) backward(nd, g, simd, returns, rms + 1e-6, history, length, true);
-    else g.fill(0, 0, localEnd);
-    nd.eligibility = advanceCredit(
-      nd.eligibility,
-      H,
-      I,
-      O,
-      localEnd,
-      g,
-      decisionFrames ? scoreScratch : null,
-      past / (rms + 1e-6),
-      gamma ** n,
-    );
+    const payoff = past / (rms + 1e-6),
+      decay = gamma ** n;
+    if (!paired || !settleCredit(nd, simd, localEnd, length, payoff, decay)) {
+      if (paired) score = g.subarray(length, length + localEnd);
+      nd.eligibility = advanceCredit(nd.eligibility, H, I, O, localEnd, g, score, payoff, decay);
+    }
     if (!(rms > 0)) return;
   } else if (!backward(nd, g, simd, returns, rms + 1e-6, history, length, false)) return;
 
   // Clip the whole averaged gradient, preserving its direction. Project
   // recurrent rows into a contractive range to bound long-run sensitivity.
   let norm2 = 0;
-  for (let i = 0; i < localEnd; i++) norm2 += g[i] * g[i];
+  if (simd && delayed) norm2 = kernel.norm(localEnd * 8);
+  else for (let i = 0; i < localEnd; i++) norm2 += g[i] * g[i];
   if (!(norm2 > 0 && Number.isFinite(norm2))) return;
   // Increase sensitivity to sparse feedback without increasing the
   // maximum length of a single training update.

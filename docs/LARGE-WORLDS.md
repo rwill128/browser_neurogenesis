@@ -239,3 +239,34 @@ In a 4× Tidal Basin with seed 1321, rules 27 and native WebGPU, I pinned the ce
 The largest region had no *confirmed* outside link among its living residents at that snapshot. At tick 1,800 it had five. Loss of those links is compatible with earlier exchange. These counts describe a single trajectory and depend on when you take the census.
 
 The extra history is optional. A compact bit set stores source regions for each living organism and each parent still needed by pollen or dormant seeds. Dead paths with no living or pending descendants are periodically reclaimed. Pinned snapshots send the viewer one extra status byte per organism and the source list only for the selected body. Unpinned saves keep their previous format. To read a new pinned save with an older build that understands the same simulation rules, clear the census in this build and save a separate copy.
+
+## Paired learning gradients
+
+The delayed learner has two calculations for each sampled action. One updates the network from the reward it has already received. The other keeps track of how a later payoff should change the weights. Both calculations visit the same sensor history and recurrent weights, in the same order. On central controllers the two lanes of a 64-bit floating point SIMD instruction can carry the two calculations together. The source in `native-core/wasm/recurrent_input.wat` also shares the staged sensory rows and reuses their storage while paying and aging past decisions.
+
+The module uses the existing 512 KiB per worker. Persistent policy and eligibility state stays with the organism. Networks with local recurrent tissue still use both general backward passes. Histories wider than the available scratch space fall back independently for the backward pass and for settling the trace. Machines without WebAssembly SIMD use JavaScript. The two lanes never combine into a single reduction. Changing the summation order can change a much later reproductive decision.
+
+### Chrome measurements against 49f48cc
+
+Both copies used the complete hardware WebGPU field and awaited readback after each tick. The camera and snapshot transport were excluded. With seed 1321 in an 8× Tidal Basin, the comparison warmed up for 80 ticks and timed the next 200. Each version ended with 3,634 residents and identical checkpoint fingerprints. This is an early population in which many learning updates still happen on the same ticks. The machine was also simulating other worlds.
+
+| 8× Chrome | Mean ms/tick | 95th percentile ms/tick | Mean µs/learning update |
+| --- | ---: | ---: | ---: |
+| Baseline | 97.83 | 169.31 | — |
+| Paired | 93.26 | 142.28 | — |
+| Baseline, timing individual updates | 100.37 | 173.83 | 28.84 |
+| Paired, timing individual updates | 97.31 | 147.20 | 19.91 |
+
+The instrumented trials made 66,534 updates apiece. A 4× seed 7319 check with 60 warmup ticks and 220 timed ticks made 18,592 updates each. Training fell from 26.69 to 19.52 µs per update and the mean tick from 23.45 to 22.63 ms. The gain in whole-world throughput is much smaller than the saving in training. Run multiple comparisons before drawing conclusions about another machine or a mature population.
+
+### Repeat the timing and determinism check
+
+Use a checkout with Playwright Core and Chrome. The harness alternates the first runner every two ticks, which also reverses the order on successive ten-tick training cycles. It hashes each complete uncompressed checkpoint as a sequence of 4 MiB blocks, then compares the hashes of the concatenated block digests and the byte counts. Different states fail the check. The optional training timer changes timing overhead.
+
+```sh
+base=$(mktemp -d)
+git archive 49f48cc sim-server/public | tar -x -C "$base"
+node scripts/bench-paired-worlds.mjs "$base" --rules 27
+node scripts/bench-paired-worlds.mjs "$base" --rules 27 --training
+node scripts/bench-paired-worlds.mjs "$base" --rules 27 --training --scale 4 --seed 7319 --warmup 60 --ticks 220
+```

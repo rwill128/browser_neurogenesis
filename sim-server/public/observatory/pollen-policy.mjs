@@ -1,3 +1,4 @@
+import { validProofs } from '../full-sim/js/engine/materialIdentity.mjs';
 import { temporalColumns, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { localWidth } from '../full-sim/js/classes/localMemory.mjs';
 
@@ -126,6 +127,7 @@ export function snapshotPolicy(nd) {
       outputs: nd.policyLayout.outputs.slice(),
       hidden: nd.hiddenLayerSize,
     };
+    if (nd.policyLayout.proofs) template.proofs = nd.policyLayout.proofs.slice();
     if (rows?.length) template.origins = rows.map(row => row?.origin);
     if (nd.temporal) template.temporal = checkedTemporalGene(nd.temporal.gene);
     template.innate = pack(nd.innatePolicy, template, rows, 'innate');
@@ -163,6 +165,7 @@ export function unpackPolicy(snapshot) {
     innatePolicy: arrays(innate),
     ...arrays(snapshot.live),
   };
+  if (snapshot.template.proofs) policy.policyLayout.proofs = snapshot.template.proofs.slice();
   if (origins?.length) {
     const width = localWidth(hidden);
     let cursor = innate.length - origins.length * width;
@@ -184,6 +187,7 @@ export function unpackPolicy(snapshot) {
 // suffix is bounded by the same total policy allocation ceiling.
 export function policySize(layout) {
   const valid = a => Array.isArray(a) && a.length <= 16384 && a.every(x => typeof x === 'string');
+  if (!validProofs(layout?.proofs)) throw new Error('Invalid pollen material identity.');
   const origins = layout?.origins;
   if (origins !== undefined) {
     if (!Array.isArray(origins) || origins.length > maxRows) throw new Error('Invalid pollen policy origins.');
@@ -209,7 +213,7 @@ export function policySize(layout) {
 function sameTemplate(a, b) {
   const same = (x, y) => x === y || (x && y && x.length === y.length && x.every((value, i) => Object.is(value, y[i])));
   return a.hidden === b.hidden && same(a.inputs, b.inputs) && same(a.outputs, b.outputs) &&
-    same(a.origins, b.origins) && sameGene(a.temporal, b.temporal) && same(a.innate, b.innate);
+    same(a.proofs, b.proofs) && same(a.origins, b.origins) && sameGene(a.temporal, b.temporal) && same(a.innate, b.innate);
 }
 
 export function policyTable(motes) {

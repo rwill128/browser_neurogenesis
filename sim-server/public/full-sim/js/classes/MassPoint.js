@@ -9,6 +9,9 @@ const optional = new Set([
     'activationIntervalGene', 'actuationCooldownByChannel', 'swimmerActuation',
     'branchDepth', 'policyOrigin', 'tissueEnergy', '__actuationEvaluatedThisTick',
     'eyeTransmission', 'eyeDyeIndex', 'linkCount', 'rigidLinkCount',
+    // A deep bud appends its witness after the reserved slots. Preserve
+    // those slots when a pending bud wakes and acquires physics fields.
+    'materialProof',
 ]);
 
 function reserveSlots(point) {

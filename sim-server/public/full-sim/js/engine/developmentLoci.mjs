@@ -1,3 +1,5 @@
+import config from '../config.js';
+import { compactOrigin } from './materialIdentity.mjs';
 import { assignOrigin } from '../classes/MassPoint.js';
 const valid = /^site-[0-9]+-[0-9]+$/;
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -147,8 +149,12 @@ export function expression(body, site, period = 0) {
     if (!Number.isFinite(hand) || (kind === 'brace' && !hand)) return;
     const stem = ['dev', site.id, use, slot, mirrored ? 1 : 0, kind, hand].join('/');
     const origin = stem + '/' + left.length + '_' + left + '/' + right.length + '_' + right;
-    // Missing or very deep material identity leaves a local, ineligible origin.
-    if (origin.length <= 216) assignOrigin(point, origin);
+    // Compact only the overflowing part of a path. Once compacted, every
+    // descendant must retain the evidence even if its immediate key fits.
+    if (config.EVOLUTION_RULES >= 38 && (origin.length > 216 || origin.includes('/~'))) {
+      const id = compactOrigin(point, a, b, origin);
+      if (id) assignOrigin(point, id);
+    } else if (origin.length <= 216) assignOrigin(point, origin);
   }
   return {
     roll,

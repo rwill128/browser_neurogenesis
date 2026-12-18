@@ -3,6 +3,7 @@
 // Only the stable organ and unit identity is heritable.
 import { NodeType } from './constants.js';
 import { ORGAN_INPUTS } from './organSenses.mjs';
+import { matchesMaterial } from '../engine/materialIdentity.mjs';
 import { inheritedSites } from './deferredPolicy.mjs';
 import { localWidth } from './localMemory.mjs';
 
@@ -144,7 +145,7 @@ export function configureTissue(body, nd, parent, growing, retain, transfer, fra
     const row = freshRow(origin, offset, h);
     rows.push(row);
     if (!growing && i != null) matchRow(row, old.rows[i], transfer);
-    else if (growing && nd.pendingLocal?.has(origin)) {
+    else if (growing && nd.pendingLocal?.has(origin) && matchesMaterial(nd, origin)) {
       const src = nd.pendingLocal.get(origin);
       nd.pendingLocal.delete(origin);
       if (!nd.pendingLocal.size) delete nd.pendingLocal;
@@ -158,7 +159,7 @@ export function configureTissue(body, nd, parent, growing, retain, transfer, fra
     }
   });
   if (!growing && old) {
-    const eligible = inheritedSites(body);
+    const eligible = inheritedSites(body, parent?.policyLayout);
     if (eligible)
       for (const [origin, i] of byId) {
         if (i == null || !eligible(origin) || rows.some((row) => row.origin === origin)) continue;

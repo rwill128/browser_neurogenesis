@@ -1,8 +1,9 @@
+import { inheritedMaterial, matchesMaterial } from '../engine/materialIdentity.mjs';
 import { temporalColumns } from './temporal.mjs';
 
 // Intersect the actual donor program and material with this embryo. A
 // crossed seed can inherit a growth program and scaffold from different animals.
-export function inheritedSites(body) {
+export function inheritedSites(body, layout) {
   const sites = new Set(
     body.growthGenome?.growthProgram?.flatMap((op) => (op.site?.id ? [op.site.id] : [])) ?? [],
   );
@@ -10,6 +11,7 @@ export function inheritedSites(body) {
   if (!sites.size || !anchors.size) return null;
   return (key) => {
     if (!key.includes('dev/') || key.includes('grown/')) return false;
+    key = inheritedMaterial(key, layout);
     const refs = key.match(/site-\d+-\d+/g);
     const materials = key.match(/locus\/\d+\/\d+/g);
     return (
@@ -136,6 +138,7 @@ function applyTemporal(nd, p, delivered) {
     const input = inputs[col], a = outputs[row], b = outputs[row + 1];
     const j = cols.get(input), m = motors.get(a);
     const sensor = j >= 0, motor = m >= 0 && m % 2 === 0 && motors.get(b) === m + 1;
+    if ((sensor && !matchesMaterial(nd, input)) || (motor && !matchesMaterial(nd, a))) continue;
     if (sensor && motor) {
       // A late expression can only fill a newly created connection.
       const at = m / 2 * circuit.slots.length + j;
@@ -212,7 +215,7 @@ export function applyGrowthPolicy(nd, old) {
       Array.isArray(values) && values.length === size && values.every(Number.isFinite);
     for (const [k, values] of pending[name]) {
       const j = now.get(k);
-      if (j == null || j < 0 || before.has(k) || !valid(values)) continue;
+      if (j == null || j < 0 || before.has(k) || !valid(values) || !matchesMaterial(nd, k)) continue;
       if (name === 'outputs') {
         const other = nd.policyLayout.outputs[j ^ 1];
         if (

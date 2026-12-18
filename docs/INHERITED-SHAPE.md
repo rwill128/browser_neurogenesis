@@ -128,3 +128,17 @@ Starting at tick 2,400 in the same saved world, replay 900 native WebGPU steps. 
 | None | −97.5° | −114.0° | −96.7° |
 
 The jet affected the direction of folding in this particular environment. A bend on its own says little about the source of motion. The animal also bent with every jet blocked. These trials do not establish that the controller learned to use the joint or that the motion benefited reproduction. Compare runs within the same backend. The Chrome recording and native replay agreed early on but the joint positions differed by 2.76 world units at tick 3,261.
+
+## Learned connections on deeply nested organs
+
+A cell grown during life needs a stable address before an offspring can express a learned connection on the corresponding tissue. The address identifies its inherited site, paid build, slot, mirror, kind of support and handedness. The two supporting cells contribute their own addresses and roles. Until rules 38, an address longer than 216 characters fell back to an identity local to that body. The organ could still function. It could not pass learned weights through that address, and organs growing from it could lose their addresses as well.
+
+In an 8× rules 34 basin with seed 1321, seven snapshots from tick 600 through 4,200 contained 56 unnamed buds awaiting emergence. For 44 of these observations the stored anchors already required more than 216 characters, even using the shortest possible spelling of the hand. For example, the swimmer bud on #2350 at tick 1,200 required at least 220. These counts can include the same body at more than one census.
+
+From rules 38, short addresses stay intact. If an address would overflow, the cell stores a fixed-size tag after its ordinary site and slot information. It also retains the full ordered references and the distinct ancestor records they depend on. Siblings, mirror images and copied instructions remain separate. At conception the inherited sites and blueprint anchors must exist. At expression the exact ancestry records must agree before a dormant connection can affect a sensor, motor, local neuron or delayed response. A tag match alone is insufficient. Pollen, resting embryos and saved worlds preserve the evidence.
+
+The tradeoff is additional storage for affected cells. In a controlled three-slot tip experiment, affected bodies cost a median 1,356 extra uncompressed bytes. The evidence grows with distinct ancestors. The existing 16 MiB limit per body record remains. Older saves retain their original rules and cannot recover missing anchors retroactively.
+
+In 64 paired developmental tests, 59 last tips previously lacked a transferable address. All 59 acquired one and 55 children grew the matching input. At first expression those 55 received exactly one quarter of the measured parental weight change. Of these, 28 used direct inheritance and 27 used the pollen representation. The experiment made growth opportunities abundant. It tests the mechanism and says little about how often such structures survive in the ocean.
+
+Run `node --test node-harness/tests/deepDevelopment.test.mjs` to exercise deep chains, copied and mirrored sites, mismatched ancestry, living organ selection, queued buds, released pollen and delayed neural transfer.

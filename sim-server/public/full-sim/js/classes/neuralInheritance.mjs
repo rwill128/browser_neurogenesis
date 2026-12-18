@@ -1,6 +1,7 @@
 import { initialGene, createTemporal } from './temporal.mjs';
 import { remapCredit } from './eligibility.mjs';
 import { configureTissue, finalizeLocalOrigins } from './tissuePolicy.mjs';
+import { collectProofs } from '../engine/materialIdentity.mjs';
 import { markSites } from '../engine/developmentLoci.mjs';
 import { inheritedSites, storeGrowthPolicy, applyGrowthPolicy } from './deferredPolicy.mjs';
 import { remapExperience, REMAPPED } from './remodelMemory.mjs';
@@ -137,7 +138,8 @@ function layout(body, growing) {
       outputs.push(key + '/mean', key + '/scale');
     }
   }
-  return { inputs, outputs };
+  const proofs = config.EVOLUTION_RULES >= 38 && collectProofs(points);
+  return proofs ? { inputs, outputs, proofs } : { inputs, outputs };
 }
 
 /**
@@ -290,12 +292,15 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     if (growing) {
       applyGrowthPolicy(nd, priorLayout);
     } else if (parent?.policyLayout && parent.innatePolicy && parent.weightsHH && recurrent) {
-      const eligible = parent.policyLayout.inputs.some(s => s.includes('dev/')) && inheritedSites(body);
+      const eligible = parent.policyLayout.inputs.some(s => s.includes('dev/')) && inheritedSites(body, parent.policyLayout);
       if (eligible) {
         const p = storeGrowthPolicy(parent, nd, eligible, LEARNING_TRANSFER);
         if (!p.inputs.size && !p.outputs.size) delete nd.pendingGrowth;
       }
     }
   }
+  if (!growing && parent?.policyLayout?.proofs && (nd.pendingGrowth || nd.pendingLocal))
+    nd.pendingProofs = parent.policyLayout.proofs.slice();
+  if (nd.pendingProofs && !nd.pendingGrowth && !nd.pendingLocal) delete nd.pendingProofs;
   return remapped ? REMAPPED : growing && changed;
 }

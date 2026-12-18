@@ -1,3 +1,4 @@
+import { validProofs, validPointProof } from '../full-sim/js/engine/materialIdentity.mjs';
 import { validGrowthTiming } from '../full-sim/js/engine/developmentTiming.mjs';
 import { checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { validPendingTemporal } from '../full-sim/js/classes/deferredPolicy.mjs';
@@ -144,9 +145,9 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   // Gametes are shared by all grains from a single donor, even after its death.
   for (const donor of donors.values()) yield encodeGamete(donor);
   if (policies) {
-    for (const { inputs, outputs, hidden, origins, temporal, innate } of policies.rows) {
+    for (const { inputs, outputs, hidden, origins, temporal, proofs, innate } of policies.rows) {
       // Absent origins leave the original layout record byte-for-byte intact.
-      yield json({ inputs, outputs, hidden, origins, temporal });
+      yield json({ inputs, outputs, hidden, origins, temporal, proofs });
       yield raw(innate);
     }
   }
@@ -409,6 +410,11 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       const b = decodeBody(bytes, state);
       germline(b);
       const nd = b.brain.brainNode?.neuronData;
+      if (h.rules >= 38) {
+        for (const p of b.massPoints) check(validPointProof(p));
+        for (const item of b.maturation?.pending ?? []) check(validPointProof(item.point));
+        check(validProofs(nd?.policyLayout?.proofs) && validProofs(nd?.pendingProofs));
+      } else check(nd?.policyLayout?.proofs === undefined && nd?.pendingProofs === undefined);
       if (nd?.weightsHH) check((nd.temporal !== undefined) === (h.rules >= 33));
       if (nd?.temporal) {
         const a = nd.temporal.gene, bGene = b.temporalGene;
@@ -452,6 +458,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     for (let i = 0; i < (h.policyTemplates ?? 0); i++) {
       const layout = await input.record();
       check((layout.temporal !== undefined) === (h.rules >= 33));
+      check(layout.proofs === undefined || h.rules >= 38);
       const count = policySize(layout);
       shareLabels(layout);
       templates.push({ ...layout, innate: await parameters(count) });

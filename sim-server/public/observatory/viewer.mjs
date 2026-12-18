@@ -485,12 +485,27 @@ export function mountViewer(source) {
       if (!narrow.matches) togglePanel(true);
     },
     clearMap() {
+      if (review && world.recordedTrace?.position) pair.stop();
       if (review) world.recordedTrace = null;
       $('layers').children[ROUTES_LAYER].hidden = true;
       if (layer === ROUTES_LAYER) showLayer(0);
       dirty = true;
     },
     visit: visitRecordedBody,
+    async compare(index, ids, roles) {
+      const player = review, trace = routes.trace;
+      if (!player) return;
+      pair.stop();
+      await player.seek(index);
+      if (player !== review || player.index !== index || trace !== routes.trace || !trace.tissueMode) return;
+      if (!ids.every(id => world.living.has(id))) return;
+      setPage('overview');
+      showLayer(0);
+      $('reviewId').value = '';
+      pair.start(ids[0], ids[1], null, roles);
+      if (narrow.matches) togglePanel(false);
+      dirty = true;
+    },
   });
   const canCensus = () => review ? world.ancestryTick != null : session?.supportsAncestry;
   function showLayer(i, fromPanel = false) {

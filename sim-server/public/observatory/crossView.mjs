@@ -39,7 +39,7 @@ export function crossMarkers(data, side) {
     .join('');
 }
 
-export function crossPanel(body, data, policy) {
+export function crossPanel(body, data, policy, traceable = false) {
   const rows = roleRows(data);
   if (!rows.length) return '';
   const a = body.parentBodyId,
@@ -60,8 +60,13 @@ export function crossPanel(body, data, policy) {
       const role = data.points[i][3];
       const changed = role !== (source ? pollen : seed);
       altered ||= changed;
+      const name = nodeNames[role] + (changed ? '*' : '');
+      const value = traceable
+        ? `<button data-descendants="${body.id}" data-position="${i}" data-number="${n + 1}" data-role="${role}"
+            aria-label="Trace ${nodeNames[role]} at position ${n + 1} through descendants">${name}</button>`
+        : name;
       return `<tr><th scope="row">${n + 1}</th>${cell(seed, !source)}${cell(pollen, source)}
-      <td class="result" style="color:${tissueColor(role)}">${nodeNames[role]}${changed ? '*' : ''}</td></tr>`;
+      <td class="result" style="color:${tissueColor(role)}">${value}</td></tr>`;
     })
     .join('');
   const controller = policy === a || policy === b ? ` · Controller #${policy}` : '';
@@ -72,5 +77,6 @@ export function crossPanel(body, data, policy) {
       <th scope="col">Seed<br>#${a}</th><th scope="col">Pollen<br>#${b}</th><th scope="col">Offspring<br>#${body.id}</th>
     </tr></thead><tbody>${contents}</tbody></table>
     <small>Numbers match the inherited plan. Shading marks the parent that supplied each role.${altered ? ' * The final plan differs from the supplied role.' : ''}</small>
+    ${traceable ? '<small>Choose an offspring role to trace that position through later births.</small>' : ''}
   </section>`;
 }

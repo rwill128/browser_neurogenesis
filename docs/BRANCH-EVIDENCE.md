@@ -190,3 +190,28 @@ The search considers both parents at every cross. An unseen candidate stays poss
 The viewer offers up to 12 examples. It alternates between short and long transmission histories, favors the larger of the observed contrasts within each group, and shows distinct positions first. The contrast is the smaller of the two differences in food shares. Repeated intervals with the same organisms can count as separate matches. This is a way to locate examples for inspection. It does not estimate the frequency of divergence in a population.
 
 The 8× rules 38 Tidal Basin with seed 7319 yielded 174 matching pair intervals at 23 distinct positions over 40 samples spaced 600 ticks apart, from 6,600 through 30,000. The example above appeared fourth. The last 20 samples alone yielded 44 matches and missed this pair because #74556 was first observed at tick 12,000. A short recording can miss a connection even when it shows both living relatives.
+
+## Follow one inherited position through a change of role
+
+At tick 3,600 in an 8× Tidal Basin, siblings #11468 and #12432 are alive together in Sunlit shelf 3. Their parent #10615 passed on the same position in its body plan. One sibling kept a jet there. The other developed a repulsor.
+
+![Two siblings at the same tick, with the jet circled in mint and the repulsor in coral](images/jet-siblings.jpg)
+
+To repeat the observation with Node 24, use the rules 51 release. Keep the CPU backend and the seed unchanged.
+
+```sh
+node scripts/run-world.mjs --out runs/jet --scale 8 --seed 7319 --ticks 4800 \
+  --checkpoint-every 1200 --review-every 600 --review-keep 0 --no-stdin
+```
+
+1. Open the recording in **Worlds**. At tick 1,800, enter **6721** in the ID field. The pollen parent #3773 supplied the frame. Its emitter position received the seed parent’s jet.
+2. In **Where the parents differed**, choose **Jet** in the offspring column. The viewer traces that position forward from #6721. The number refers to the numbered mark in the source drawing. Each birth can reorder the plan.
+3. Choose **Compare siblings**. Both are present at tick 3,600. Select either label to see the inherited plan and the route through #7502 and #10615. The map rings a living organ only if the recording confirms its presence and exactly one cell has the matching role. Several lookalikes leave its exact location unresolved.
+4. At tick 4,200 inspect #10615 and #12747. The older animal still has the jet but its measured input to the water is zero. The younger animal's jet supplies an impulse of 0.146. Choose **Water impulse** to locate the motor. These are individual samples before mixing. They cannot establish how well either animal swims or learns.
+5. At tick 4,800, four observed descendants retain this position in their plans. Only two still carry the cell. The jet in #12747 and the repulsor in #12432 remain. The other two are alive without the jet.
+
+**Descendants** accepts either parent at each birth and displays a shortest observed family path. **One position** follows only the parent that supplied the selected role before mutation. When the role changes again, the path stays marked as changed even if the original role returns. Gold means plan only, mint means the cell is present with an unbroken role, and coral means the cell is present after a change along the path. The source is excluded from descendant counts. The original **Inherited tissue** trace still requires continuity of the role itself.
+
+Missing parents can hide entire branches. A matching role at a matching position cannot prove transmission when the other parent supplied it. Each sample needs the optional position records from rules 51 or later. Separate controller inheritance, current physical function and reproductive success are further questions.
+
+The [small test fixture](../node-harness/fixtures/jet-siblings.json) preserves the relevant rows from a run sampled every 600 ticks with one additional observation at tick 1,220. The example above requires only the regular samples. It can be checked without replaying the world with `node --test node-harness/tests/recordedPosition.test.mjs`.

@@ -44,6 +44,8 @@ This produces 31 observations in three independently usable files. Select all th
 
 Select an organism and choose [Trace descendants](BRANCH-EVIDENCE.md#trace-a-recorded-individual-across-generations). In newly recorded worlds from rules 24 onward, **Inherited tissue** separates a continuous anatomical link from descent alone. The optional markers travel in each sample’s description. If they would exceed its 32 MiB limit, the writer keeps the observation, reports `tissueSkipped` and leaves that recording available for parent tracing.
 
+In a recording from rules 51 onward, choose an offspring role under **Where the parents differed** to [follow one inherited position through a change of role](BRANCH-EVIDENCE.md#follow-one-inherited-position-through-a-change-of-role). The recording can reveal siblings that carry different organs at that position.
+
 For a recording with inherited tissue markers, choose [Find relatives](BRANCH-EVIDENCE.md#find-relatives-that-feed-differently) in Ecosystem to compare a mouth and a fang at the same inherited position. The search can use early files to establish ancestry for pairs that appear much later.
 
 An `observation` event reports the tick, population, compressed bytes and capture time for a completed sample. Scheduled samples precede interventions at that tick and include manual steps. A normal stop captures the final tick if needed. A resource stop gives the checkpoint priority and finishes only the samples already recorded. A `recording` event identifies a complete file and its first and last ticks. A `recording-error` disables further captures for this invocation. Leave room for the active file and physical saves as well as the retained files.

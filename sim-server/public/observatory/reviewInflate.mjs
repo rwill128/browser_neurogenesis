@@ -2,7 +2,7 @@
 // self-contained so the offline edition can use the same bounded decoder.
 async function inflate(blob, raw, signal) {
   signal?.throwIfAborted();
-  const stream = blob.stream().pipeThrough(new DecompressionStream('gzip'), { signal });
+  const stream = blob.stream().pipeThrough(new DecompressionStream('gzip'), { signal: signal ?? undefined });
   const out = new Uint8Array(raw);
   let used = 0;
   for await (const part of stream) {

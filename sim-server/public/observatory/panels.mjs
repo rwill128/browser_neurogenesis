@@ -169,6 +169,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body);
   const policySource = body.policyParentId ?? obs.policyParentId;
   const alive = w.living.has(id);
+  const position = w.recordedTrace?.tissueMode && w.recordedTrace.paths.get(id)?.position;
   const nd = body.brain?.brainNode?.neuronData;
   const evidence = w.descent.inspect(body.id)?.evidence;
   const formId = body.formId ?? obs.descent?.form;
@@ -190,14 +191,14 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   for (const p of body.massPoints) counts.set(p.nodeType, (counts.get(p.nodeType) || 0) + 1);
   pane.innerHTML = `<section class="block profile">
     ${previousId == null ? '' : `<button class="kin-back" data-return-to="${previousId}">${icon('right')} Back to #${previousId}</button>`}
-    ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive, pin) : portrait(body)) : ''}
+    ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive, pin, position) : portrait(body)) : ''}
     <h2 style="color:${formColor(body)}">Organism #${id}</h2>
     <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     </section>
-    ${crossPanel(body, development, policySource)}
-    ${alive ? routeProfile(w,id) : ''}
+    ${crossPanel(body, development, policySource, alive && w.hasPositionSources)}
+    ${alive ? routeProfile(w, id, pin) : ''}
     ${alive ? jointPanel(development?.joints, pin) : ''}
     ${alive ? censusDetail(w, body) : ''}
     <section class="block"><div class="sectionhead"><h2>Energy</h2><small>${Math.round(body.creatureEnergy)} / ${Math.round(body.currentMaxEnergy)}</small></div>

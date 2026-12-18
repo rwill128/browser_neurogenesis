@@ -7,13 +7,15 @@ export const routeColors = {
   markerSource: '#bd9bfd',
   descendant: '#57edc4',
   other: '#384e67',
+  changed: '#ff917a',
 };
 export function routeTint(trace, id) {
   if (trace.tissueMode) {
     if (id === trace.origin) return routeColors.markerSource;
     const path = trace.paths.get(id);
     if (!path?.plan) return routeColors.other;
-    return retainedRoles(path, trace.index) ? routeColors.descendant : routeColors.source;
+    if (!retainedRoles(path, trace.index)) return routeColors.source;
+    return path.position?.changed ? routeColors.changed : routeColors.descendant;
   }
   return id === trace.origin
     ? routeColors.source
@@ -29,7 +31,8 @@ export function routeKey(trace) {
   if (trace.tissueMode)
     return `<div class="dietKey routeLegend"><strong>From #${trace.origin}</strong>
       <span style="--dot:${routeColors.markerSource}">Source</span>
-      <span style="--dot:${routeColors.descendant}">On body</span>
+      <span style="--dot:${routeColors.descendant}">${trace.position ? 'Role retained' : 'On body'}</span>
+      ${trace.position ? `<span style="--dot:${routeColors.changed}">Role changed</span>` : ''}
       <span style="--dot:${routeColors.source}">Plan only</span>
       <span style="--dot:${routeColors.other}">Unconfirmed</span></div>`;
   return `<div class="dietKey routeLegend"><strong>From #${trace.origin}</strong>
@@ -44,23 +47,25 @@ function chart(samples, tissue) {
   const y = (n) => 67 - (60 * n) / peak;
   // Separate stems. There is no evidence about population sizes in the gaps.
   let all = '',
-    subset = '';
+    subset = '',
+    changed = '';
   for (const r of samples) {
     const x = xFor(samples, r.tick).toFixed(2);
-    all += 'M' + x + ' 67V' + y(r.living).toFixed(2);
+    if (r.living) all += 'M' + x + ' 67V' + y(r.living).toFixed(2);
     const n = tissue ? r.present : r.crossed;
     if (n) subset += 'M' + x + ' 67V' + y(n).toFixed(2);
+    if (r.changed) changed += 'M' + x + ' 67V' + y(r.changed).toFixed(2);
   }
   return `<g stroke-width="${Math.min(7, Math.max(1, 185 / samples.length))}" stroke-linecap="round">
     <path stroke="${tissue ? '#ffbd63' : '#57edc4'}" d="${all}"/>
-    <path stroke="${tissue ? '#57edc4' : '#bd9bfd'}" d="${subset}"/></g>
+    <path stroke="${tissue ? '#57edc4' : '#bd9bfd'}" d="${subset}"/><path stroke="${routeColors.changed}" d="${changed}"/></g>
     <path id="routeNow" stroke="#eefbff" stroke-dasharray="2 2" d="M0 0V74"/>
     <circle id="routeDot" r="3.7" fill="#0e1727" stroke="#eefbff" stroke-width="1.8"/>`;
 }
 
 // The active trace belongs only to an open recording. Store identity links
 // and first sightings, never earlier body objects or a second simulation.
-export function recordedRoutes({ player, showMap, clearMap, visit, notify, pause }) {
+export function recordedRoutes({ player, showMap, clearMap, visit, compare, notify, pause }) {
   const el = (id) => document.getElementById(id);
   const panel = el('recordedRoutes'),
     plot = el('routePlot');
@@ -69,6 +74,7 @@ export function recordedRoutes({ player, showMap, clearMap, visit, notify, pause
     reading?.abort();
     reading = trace = last = null;
     panel.hidden = el('routeProgress').hidden = true;
+    el('roleSiblings').onclick = null;
     plot.replaceChildren();
     clearMap();
   }
@@ -83,12 +89,20 @@ export function recordedRoutes({ player, showMap, clearMap, visit, notify, pause
     el('routeMode').hidden = !trace.inheritance;
     el('showTissue').setAttribute('aria-pressed', String(tissue));
     el('showPedigree').setAttribute('aria-pressed', String(!tissue));
-    el('routeMetric').textContent = tissue ? 'Inherited in body plan' : 'Living descendants';
+    const focused = tissue && trace.position;
+    el('routeTitle').textContent = focused
+      ? '#' + trace.origin + ' · ' + nodeNames[focused.role] + ' · Position ' + focused.number
+      : 'From #' + trace.origin;
+    el('showTissue').textContent = trace.position ? 'One position' : 'Inherited tissue';
+    el('routeMetric').textContent = focused ? 'Plans with this position' : tissue ? 'Inherited in body plan' : 'Living descendants';
+    el('roleChanges').hidden = !focused;
     el('routeSubset').textContent = tissue ? 'Still on body' : 'Through pollen';
     el('routeColumns').textContent = tissue ? 'On body / in plan' : 'Linked / living';
     el('routeNote').textContent = tissue
       ? 'Gold counts plans that retain a cell in the same role through every possible parent. Green shows where it is still on the body. Gaps can hide inheritance.'
       : 'Green counts descendants with a recorded path. Purple counts those with a pollen parent somewhere along it. Gaps can hide descendants.';
+    if (focused) el('routeNote').textContent =
+      'Mint marks an unbroken role. Coral marks a role change along the path. Gold means the position remains in the plan alone. Gaps can hide births.';
     plot.setAttribute(
       'aria-label',
       tissue ? 'Inherited in plan and still on body at each sample' : 'Observed descendants at each sample',
@@ -143,13 +157,41 @@ export function recordedRoutes({ player, showMap, clearMap, visit, notify, pause
     el('routeNow').setAttribute('transform', 'translate(' + x + ' 0)');
     el('routeDot').setAttribute('cx', x);
     el('routeDot').setAttribute('cy', 67 - (60 * sample.living) / peak);
+    const focused = trace.tissueMode && trace.position;
+    const pair = el('roleSiblings');
+    pair.hidden = true;
+    pair.onclick = null;
+    if (focused) {
+      el('routeChanged').textContent = fmt(sample.changed);
+      // Offer a real simultaneous observation even when the selected
+      // organism lived and died before its grandchildren diverged.
+      const i = sample.split ? index : trace.inheritance.findIndex(r => r.split);
+      if (i >= 0) {
+        const { split, tick } = trace.inheritance[i];
+        const roles = split.map(id => {
+          const path = trace.paths.get(id);
+          return {
+            role: path.position.role,
+            name: nodeNames[path.position.role],
+            changed: path.position.changed,
+            present: () => !!retainedRoles(path, trace?.index),
+          };
+        });
+        pair.hidden = false;
+        pair.textContent = 'Compare siblings · ' + fmt(tick);
+        pair.title = roles.map(r => r.name).join(' / ');
+        pair.onclick = () => compare(i, split, roles);
+      }
+    }
     const leaf = trace.paths.get(sample.deepest);
     el('visitDescendant').hidden = !leaf;
-    if (leaf)
+    if (leaf) {
+      const depth = focused ? leaf.position.depth : leaf.depth;
       el('visitDescendant').textContent =
-        'Follow ' + leaf.depth + ' birth' + (leaf.depth === 1 ? '' : 's') + ' to #' + leaf.id;
+        'Follow ' + depth + ' birth' + (depth === 1 ? '' : 's') + ' to #' + leaf.id;
+    }
   }
-  async function start(id) {
+  async function start(id, position = null) {
     const p = player();
     if (!p || reading) return;
     pause(true);
@@ -158,14 +200,13 @@ export function recordedRoutes({ player, showMap, clearMap, visit, notify, pause
     try {
       const result = await traceRecordedDescent(p.source, id, request.signal, (i, n) => {
         el('routeRead').textContent = 'Tracing #' + id + ' · ' + i + ' / ' + n;
-      });
+      }, position);
       if (reading !== request) return;
       trace = result;
       panel.hidden = false;
-      el('routeTitle').textContent = 'From #' + id;
       el('routeFirst').textContent = fmt(trace.samples[0].tick);
       el('routeLast').textContent = fmt(trace.samples.at(-1).tick);
-      mode(false, true);
+      mode(!!position, true);
     } catch (e) {
       if (reading === request) notify('Could not trace descendants. ' + e.message, 5000);
     } finally {
@@ -201,7 +242,12 @@ export function recordedRoutes({ player, showMap, clearMap, visit, notify, pause
   el('details').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !player()) return;
-    if (b.dataset.descendants != null) start(Number(b.dataset.descendants));
+    if (b.dataset.descendants != null) {
+      const { position, role, number } = b.dataset;
+      start(Number(b.dataset.descendants), position == null ? null : {
+        index: Number(position), role: Number(role), number: Number(number),
+      });
+    }
     if (b.dataset.routeId != null) visit(Number(b.dataset.sample), Number(b.dataset.routeId));
     if (b.hasAttribute('data-route-map') && trace) showMap();
   });
@@ -234,10 +280,31 @@ function inheritanceProfile(trace, id) {
   </div>`;
 }
 
-export function routeProfile(world, id) {
+function roleProfile(world, trace, id, pin) {
+  const path = trace.paths.get(id);
+  if (!path.position) return '<p>This is a relative. Transmission of the selected position is unconfirmed.</p>';
+  const role = path.position.role;
+  const present = !!retainedRoles(path, trace.index);
+  let flow = '';
+  if (present && (role === 5 || role === 7) && world.selectedId === id) {
+    const key = 'motor-' + encodeURIComponent(trace.position.locus);
+    const motor = world.development?.motors?.find(m => m.key === key && m.jet === (role === 7));
+    if (motor?.flow) {
+      const strength = Math.hypot(motor.flow.x, motor.flow.y);
+      const value = strength === 0 ? 'Idle' : strength < 0.001 ? '&lt;0.001' : strength.toFixed(3);
+      flow = `<button class="positionMotor" data-motor="${key}" aria-pressed="${pin === key}">Water impulse · ${value}</button>`;
+    }
+  }
+  return `<div class="routeTissue"><span class="pill"><i class="dot" style="--tone:${tissueColor(role)}"></i>${nodeNames[role]}</span>
+    ${present ? 'On body' : 'Plan only'}${flow}</div>`;
+}
+
+export function routeProfile(world, id, pin = null) {
   if (!world.recorded) return '';
   const trace = world.recordedTrace;
   const steps = trace ? recordedRoute(trace, id) : [];
+  const focused = trace?.tissueMode && trace.position;
+  const linked = focused && trace.paths.get(id)?.position;
   const actions = `<div class="routeActions">
     ${trace?.origin === id ? '' : `<button class="secondary" data-descendants="${id}">Trace descendants</button>`}
     ${trace ? '<button class="secondary" data-route-map>Descent map</button>' : ''}
@@ -247,12 +314,14 @@ export function routeProfile(world, id) {
     actions +
     `<section class="block routePath">
     <div class="sectionhead"><h2>From #${trace.origin}</h2><small>${steps.length - 1} birth${steps.length === 2 ? '' : 's'}</small></div>
-    ${inheritanceProfile(trace, id)}
-    <p>One recorded path. ${trace.inheritance ? 'Tissue can arrive by another path. ' : ''}Choose an organism to visit its first sighting.</p>
+    ${focused ? roleProfile(world, trace, id, pin) : trace.position ? '' : inheritanceProfile(trace, id)}
+    <p>${linked ? 'Each step follows the parent that supplied this position. ' : trace.inheritance ? 'One family path. Tissue can arrive by another path. ' : ''}Choose an organism to visit its first sighting.</p>
     <div>${steps
       .map(
         (s) => `<button data-route-id="${s.id}" data-sample="${s.first}"><span>
-    <b>#${s.id}</b> · ${s.via ?? 'Source'}${s.both ? ' · both linked' : ''}</span>
+    <b>#${s.id}</b> · ${linked ?
+      `<span style="color:${tissueColor(s.position.role)}">${nodeNames[s.position.role]}</span> · ${s.position.via ?? 'Source'}` :
+      (s.via ?? 'Source') + (s.both ? ' · both linked' : '')}</span>
     <small>${world.regions.areas[s.region].name} · ${fmt(trace.samples[s.first].tick)}</small></button>`,
       )
       .join('')}</div>

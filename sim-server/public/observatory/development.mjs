@@ -185,7 +185,7 @@ function planChanges(data, names) {
 
 // Same spatial scale in both drawings. The inherited plan stays in its own
 // frame while the live springs rotate and deform with the animal.
-export function bodyComparison(body, data, names, alive, pin = null) {
+export function bodyComparison(body, data, names, alive, pin = null, position = null) {
   const { marks, notes } = planChanges(data, names);
   const bend = data.bend;
   const joint = data.joints?.find((row) => row.key === pin);
@@ -227,6 +227,9 @@ export function bodyComparison(body, data, names, alive, pin = null) {
           data.motors?.some(c => c.index === i && c.key === pin));
         const traced = ages && tracked?.cells.includes(i);
         const marker = traced ? `<circle r="${r * 1.79}" fill="none" stroke="${siteColor(tracked, i)}" stroke-width=".7"/>` : picked ? `<circle r="${r * 1.7}" fill="none" stroke="#fff7cf" stroke-width=".65"/>` : '';
+        const locus = !ages && position?.index === i && position.role === role
+          ? `<circle r="${Math.max(1.65 * r, .09 * side)}" fill="none" stroke="#fff4b7" stroke-width="${.018 * side}"/>`
+          : '';
         const tracking = bend && (ages ? bend.living === i : bend.inherited === i && data.planChange?.division !== i)
           ? `<circle r="${r * 1.34}" fill="none" stroke="#8be9eb" stroke-width=".4"/>`
           : '';
@@ -238,7 +241,7 @@ export function bodyComparison(body, data, names, alive, pin = null) {
           : '';
         const ring = grown ? `<circle r="${r * 1.45}" fill="none" stroke="#f3fcff" stroke-width=".35"/>` : '';
         return `<g transform="translate(${x} ${y})"><title>${names[role]}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
-        ${tracking}${marker}${arc}${ring}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
+        ${locus}${tracking}${marker}${arc}${ring}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
         <circle r="${r * 0.67}" fill="${color}"/></g>`;
       })
       .join('');
@@ -255,6 +258,7 @@ export function bodyComparison(body, data, names, alive, pin = null) {
     : names[live[growth.index][3]] + ' growing · ' + Math.floor(growth.fraction * 100) + '%');
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
+    ${position && data.points[position.index]?.[3] === position.role ? '<small class="plan-change">Gold ring · Traced ' + names[position.role].toLowerCase() + ' in the plan</small>' : ''}
     ${notes}${angle}
     ${alive && angle && bend.key ? `<button class="bend-pin" data-hinge="${bend.key}" aria-pressed="${pin === bend.key}">
       <svg aria-hidden="true" width="25" height="16" viewBox="0 0 25 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 13 12 5 23 12"/><circle cx="12" cy="5" r="3" fill="#162432"/></svg>

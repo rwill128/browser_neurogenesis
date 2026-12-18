@@ -186,14 +186,41 @@ function fromReceipt(rec, frame, alternate) {
   }
 }
 
+// A specific position has a different question from the all-roles assay.
+// Keep following the supplied position when its role changes. An identical
+// role at a different position, or via a different supplier, cannot qualify.
+function positionLink(row, known, anchor) {
+  const { parent, donor, cells, alleles } = row;
+  const j = findLocus(cells, anchor.owner, anchor.code);
+  if (j < 0) return;
+  const index = j / 2;
+  let previous = parent;
+  if (donor >= 0) {
+    check(alleles);
+    previous = alleles.frame;
+    if (alleles.imports.includes(index)) previous = previous === parent ? donor : parent;
+  }
+  const prior = known.get(previous)?.position;
+  if (!prior) return;
+  const role = (cells[j + 1] >> 1) & 15;
+  return {
+    index, role, previous,
+    via: previous === donor ? 'Pollen' : donor >= 0 ? 'Seed parent' : 'Parent',
+    depth: prior.depth + 1,
+    changed: prior.changed || prior.role !== role,
+  };
+}
+
 // A released grain survives at most 10 seconds and a seed another 25 at
 // 60 steps per second. Start conservatively at the first observed absence.
 // Sweep AFTER processing a new sample, even with arbitrarily wide gaps.
 // If adapting to another ecology, update this bound or retain live gametes.
 const grace = 35 * 60 + 2;
 
-export function createTissueTrace(origin) {
+export function createTissueTrace(origin, position = null) {
   check(integer(origin));
+  if (position) check(integer(position.index) && integer(position.role));
+  let anchor;
   const known = new Map();
   let last = -1,
     found = false;
@@ -222,9 +249,21 @@ export function createTissueTrace(origin) {
         if (id === origin) {
           check(!found);
           found = true;
-          rec.marks = new Uint8Array(cells.length / 2).fill(1);
+          if (position) {
+            const j = position.index * 2;
+            check(j < cells.length && ((cells[j + 1] >> 1) & 15) === position.role);
+            anchor = { owner: cells[j], code: cells[j + 1] };
+            rec.position = { index: position.index, role: position.role, depth: 0, changed: false };
+          } else rec.marks = new Uint8Array(cells.length / 2).fill(1);
         } else if (found && id > origin && parent >= 0) {
-          if (sources) fromReceipt(rec, sources.frames[0], sources.alternate);
+          if (position) {
+            rec.position = positionLink(row, known, anchor);
+            if (rec.position) {
+              rec.depth = rec.position.depth;
+              rec.marks = new Uint8Array(cells.length / 2);
+              rec.marks[rec.position.index] = 1;
+            }
+          } else if (sources) fromReceipt(rec, sources.frames[0], sources.alternate);
           else {
             const { frames } = recordedSources(row, known);
             rec.marks = transmitted(frames, cells);
@@ -250,7 +289,7 @@ export function createTissueTrace(origin) {
       living++;
       if (visible) present++;
       if (rec.both) ambiguous++;
-      visit?.(row, { present: visible, plan, body, depth: rec.depth, both: rec.both });
+      visit?.(row, { present: visible, plan, body, depth: rec.depth, both: rec.both }, rec.position);
     }
     for (const [id, rec] of known) {
       if (rec.seen === tick) continue;
@@ -262,6 +301,9 @@ export function createTissueTrace(origin) {
   }
   return {
     sample,
+    get locus() {
+      return anchor && 'locus/' + anchor.owner + '/' + slot(anchor.code);
+    },
     get found() {
       return found;
     },

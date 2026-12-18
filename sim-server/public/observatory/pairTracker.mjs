@@ -66,8 +66,9 @@ export function pairTracker(inspect) {
     const marker = markers[index];
     const v = camera.view;
     const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
-    let d = '',
-      tip, feedingCell;
+    const site = target.roles?.[index];
+    let d = '', matches = 0,
+      tip, marked;
     for (const point of body.massPoints) {
       const { x, y } = camera.screenPos(point.pos);
       const r = Math.max(4, point.radius * v.z * 1.25 + 2);
@@ -75,7 +76,11 @@ export function pairTracker(inspect) {
       bounds.right = Math.max(bounds.right, x + r + 2);
       bounds.top = Math.min(bounds.top, y - r - 2);
       bounds.bottom = Math.max(bounds.bottom, y + r + 2);
-      if (target.feeding && point.nodeType === 1 - index) feedingCell = { x, y, r };
+      if (target.feeding && point.nodeType === 1 - index) marked = { x, y, r };
+      if (site && point.nodeType === site.role) {
+        matches++;
+        marked = { x, y, r };
+      }
       d +=
         'M' +
         (x + r) +
@@ -105,11 +110,15 @@ export function pairTracker(inspect) {
     const button = marker.firstElementChild;
     // Each seek constructs new display bodies, even if both IDs survive.
     button.onclick = () => inspect(body);
-    if (feedingCell) {
+    // The plan record establishes physical presence, but does not give
+    // a living index. Never guess which of two lookalike cells to ring.
+    if (site && (matches !== 1 || !site.present())) marked = null;
+    marker.classList?.toggle('foundPosition', !!site && !!marked);
+    if (marked) {
       const ring = marker.querySelector('circle');
-      ring.setAttribute('cx', feedingCell.x);
-      ring.setAttribute('cy', feedingCell.y);
-      ring.setAttribute('r', feedingCell.r + 2);
+      ring.setAttribute('cx', marked.x);
+      ring.setAttribute('cy', marked.y);
+      ring.setAttribute('r', marked.r + 2);
     }
     // Both silhouettes must be known before placing either label.
     boxes.push(bounds);
@@ -128,12 +137,17 @@ export function pairTracker(inspect) {
     get active() {
       return !!target;
     },
-    start(a, b, feeding = null) {
-      target = { a, b, feeding, first: true };
+    start(a, b, feeding = null, roles = null) {
+      target = { a, b, feeding, roles, first: true };
       if (observer) {
         for (const el of [root, ...controls, ...markers.map(m => m.firstElementChild)]) observer.observe(el);
       }
       root.classList?.toggle('feeding', !!feeding);
+      root.classList?.toggle('comparingRoles', !!roles);
+      for (const [i, marker] of markers.entries()) {
+        marker.classList?.remove('foundPosition');
+        marker.classList?.toggle('roleChanged', !!roles?.[i].changed);
+      }
     },
     stop,
     update(world, camera) {
@@ -148,12 +162,17 @@ export function pairTracker(inspect) {
         stop();
         return false;
       }
-      if (target.first) {
+      if (target.first || target.roles) {
         root.hidden = false;
         for (const [i, body] of [a, b].entries()) {
           const button = markers[i].firstElementChild;
-          button.textContent = '#' + body.id;
-          button.setAttribute('aria-label', 'Inspect organism #' + body.id);
+          const site = target.roles?.[i];
+          const role = site ? ' · ' + site.name + (site.present() ? '' : ' plan') : '';
+          const text = '#' + body.id + role;
+          if (button.textContent === text) continue;
+          target.layout = null;
+          button.textContent = text;
+          button.setAttribute('aria-label', 'Inspect organism #' + body.id + role);
         }
       }
       camera.framePair(a, b, target.first);

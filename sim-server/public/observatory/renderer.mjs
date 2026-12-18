@@ -24,6 +24,16 @@ const rgb = new Map(
 const white = [0.7, 0.96, 1],
   food = [0.96, 0.82, 0.47];
 
+// At basin scale even a whole animal can be smaller than a pixel. Put
+// a fixed-size dot at each confirmed location after the last body batch.
+function markRoutes(world, trace, z, draw) {
+  if (!trace || z >= .5) return;
+  for (const body of world.population) {
+    const color = routeTint(trace, body.id);
+    if (color !== routeColors.other) draw(body.getAveragePosition(), color);
+  }
+}
+
 /** Group by measured lifetime intake even after a single founding line dominates. */
 function tintFor(body, layer, world, trace) {
   if (trace) return routeTint(trace, body.id);
@@ -450,6 +460,7 @@ export function makeRenderer(canvas) {
         r = ring.birth ? 7 + 16 * f : 9 * (1 - f);
       quad(5, ring.x, ring.y, r + 1, r + 1, rgb.get(palette[ring.birth ? 0 : 1]), 0.65 * (1 - f), 0, r);
     }
+    markRoutes(world, trace, z, (pos, color) => quad(16, pos.x, pos.y, 3 / z, 3 / z, rgb.get(color)));
     flush();
   }
   return { backend: 'WebGL2', draw };
@@ -751,6 +762,10 @@ function simpleRenderer(canvas) {
         ctx.stroke();
       }
     }
+    markRoutes(world, trace, z, (pos, color) => {
+      disk(pos, 2.4 / z, '#051420');
+      disk(pos, 1.65 / z, color);
+    });
   }
   return { backend: 'Canvas 2D', draw };
 }

@@ -224,6 +224,7 @@ export async function openRecordings(files) {
       // A fresh view isolates failures and keeps stale observations from
       // leaking into a different frame when the user seeks backwards.
       const view = unpackRecording(packet);
+      view.hasPositionSources = tissueField(view.rules) === 'tissueV2' && packet.tissueV2 !== undefined;
       const positions = new Map();
       for (let i = 0; i < view.population.length; i++) positions.set(view.population[i].id, i);
       check(positions.size === view.population.length);

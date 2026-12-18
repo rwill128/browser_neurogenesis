@@ -1,7 +1,8 @@
 import { PERIODIC_RULES, nearestImage, binRuns } from '../full-sim/js/engine/topology.mjs';
 import { sightPosition } from '../full-sim/js/classes/organSenses.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
-import { digestibility } from './seedDiet.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { digestibility, SEED_JAW_RULES } from './seedDiet.mjs';
 import { seedState } from './seed-state.mjs';
 import { SEED_RADIUS } from './seedTravel.mjs';
 
@@ -42,6 +43,8 @@ export function seedMeals(motes, stats, config) {
     sproutedAfterBite: 0,
     seedIntake: 0,
   });
+  const jaws = config.EVOLUTION_RULES >= SEED_JAW_RULES;
+  if (jaws) stats.fangSeedIntake = 0;
   const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
   const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
   const ray = { x: 0, y: 0 };
@@ -192,11 +195,20 @@ export function seedMeals(motes, stats, config) {
       }
     }
     if (!count) return;
+    const fang = jaws && p.nodeType === NodeType.PREDATOR;
     const scale = body._resolveDyeEffectScale(body._getDyeEcologyStateAtBodyCenter(true), {
-      affinityKey: 'EATER',
-      weight: Math.max(0, Number(config.DYE_EATER_EFFECT_WEIGHT) || 0.65),
+      affinityKey: fang ? 'PREDATOR' : 'EATER',
+      weight: Math.max(0, Number(fang ? config.DYE_PREDATOR_EFFECT_WEIGHT : config.DYE_EATER_EFFECT_WEIGHT) || 0.65),
     });
     let work = budget * scale;
+    if (jaws) {
+      // A mouth can surround a seed. Scale processing by the circumference
+      // swept at contact, relative to a single coat. A fang exposes only
+      // a fraction of this edge, set by the same tooth that pierces tissue.
+      // Neither dimension can extend contact or defeat a resistant coat.
+      work *= 1 + r / SEED_RADIUS;
+      if (fang) work *= body._sanitizePredatorRadiusGene(p.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX;
+    }
     for (let k = 0; k < count && work > 0; k++) {
       const { i, match } = hits[k],
         m = motes[i];
@@ -224,6 +236,7 @@ export function seedMeals(motes, stats, config) {
       body.energyGainedFromEating += amount;
       p.fedLastTick = true;
       stats.seedIntake += amount;
+      if (fang) stats.fangSeedIntake += amount;
       if (!child.creatureEnergy) {
         m.consumed = true;
         stats.eatenSeeds++;
@@ -233,6 +246,7 @@ export function seedMeals(motes, stats, config) {
       const obs = body.observation;
       if (obs) {
         obs.seedIntake = (obs.seedIntake ?? 0) + amount;
+        if (fang) obs.fangSeedIntake = (obs.fangSeedIntake ?? 0) + amount;
         obs.lastCoat = m.coat;
       }
     }
@@ -251,5 +265,5 @@ export function seedMeals(motes, stats, config) {
     motes.length = keep;
   }
   const visible = config.EVOLUTION_RULES >= SEED_SIGHT_RULES;
-  return { reset, index, touch, finish, sight: visible ? sight : null };
+  return { reset, index, touch, finish, jaws, sight: visible ? sight : null };
 }

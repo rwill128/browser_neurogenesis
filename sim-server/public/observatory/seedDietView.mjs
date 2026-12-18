@@ -1,8 +1,8 @@
-import { digestibility, halfWidth, validDiet } from './seedDiet.mjs';
+import { SEED_JAW_RULES, digestibility, halfWidth, validDiet } from './seedDiet.mjs';
 import { seedPigment } from '../full-sim/js/classes/seedPigment.mjs';
 import { EyeTargetType, NodeType } from '../full-sim/js/classes/constants.js';
 
-export function inspectDiet(body) {
+export function inspectDiet(body, rules) {
   const g = body.dispersalGenes;
   if (!validDiet(g)) return;
   const o = body.observation;
@@ -29,6 +29,10 @@ export function inspectDiet(body) {
     digestion: g.digestion,
     breadth: g.breadth,
     mouths: body.massPoints.reduce((n, p) => n + Number(p.nodeType === NodeType.EATER), 0),
+    ...(rules >= SEED_JAW_RULES ? {
+      fangs: body.massPoints.reduce((n, p) => n + Number(p.nodeType === NodeType.PREDATOR), 0),
+      fangIntake: o?.fangSeedIntake ?? 0,
+    } : {}),
     intake: o?.seedIntake ?? 0,
     last: o?.lastCoat,
     missed: o?.resistantCoat,
@@ -36,11 +40,11 @@ export function inspectDiet(body) {
 }
 
 // Seed-coat compatibility alone. Actual uptake also needs physical
-// contact, headroom and a mouth with digestive work left this tick.
+// contact, headroom and a feeding cell with digestive work left this tick.
 export function markedDiet(world, pin) {
   if (pin !== 'coats') return;
   const diet = world.development?.diet;
-  return diet?.mouths && validDiet(diet) ? diet : undefined;
+  return (diet?.mouths || diet?.fangs) && validDiet(diet) ? diet : undefined;
 }
 export function matchCoat(diet, m) {
   return m.kind === 'seed' && Number.isFinite(m.coat) && digestibility(diet, m.coat) > 0;
@@ -54,6 +58,8 @@ export function feedingTotals(s) {
     return '';
   return `<div class="seed-stock"><h3>Seed feeding</h3>
     ${row('Seeds bitten', number(s.bittenSeeds))}
+    ${Number.isFinite(s.fangSeedIntake) ? row('Energy through mouths', units(s.seedIntake - s.fangSeedIntake)) +
+      row('Energy through fangs', units(s.fangSeedIntake)) : ''}
     ${row('Fully eaten while afloat', number(s.eatenAfloat))}
     ${row('Fully eaten on the bed', number(s.eatenSeeds - s.eatenAfloat))}
     ${row('Sprouted after a bite', number(s.sproutedAfterBite))}
@@ -95,6 +101,11 @@ function dial(diet, seen) {
 
 export function dietPanel(diet, pin) {
   if (!validDiet(diet) || !Number.isFinite(diet.intake) || !Number.isSafeInteger(diet.mouths)) return '';
+  const feeding = diet.mouths || diet.fangs;
+  const jaws = Number.isSafeInteger(diet.fangs);
+  const organs = [];
+  if (diet.mouths) organs.push(diet.mouths === 1 ? '1 mouth' : diet.mouths + ' mouths');
+  if (diet.fangs) organs.push(diet.fangs === 1 ? '1 fang' : diet.fangs + ' fangs');
   const active = pin === 'coats';
   const s = diet.sight;
   const watching = Number.isSafeInteger(s?.eyes) && s.eyes > 0;
@@ -118,10 +129,10 @@ export function dietPanel(diet, pin) {
   const last = Number.isFinite(diet.last),
     missed = Number.isFinite(diet.missed);
   return `<section class="block seed-diet">
-    <div class="sectionhead"><h2>Seed feeding</h2><small>${!diet.mouths ? 'No mouth' : diet.mouths === 1 ? '1 mouth' : diet.mouths + ' mouths'}</small></div>
+    <div class="sectionhead"><h2>Seed feeding</h2><small>${organs.join(' · ') || (jaws ? 'No mouth or fang' : 'No mouth')}</small></div>
     <div class="coat-spectrum">${dial(diet, seen)}
       <div>
-        <span><i></i>${diet.mouths ? 'Digestible range' : 'Inherited range'}</span>
+        <span><i></i>${feeding ? 'Digestible range' : 'Inherited range'}</span>
         <span><i>◆</i>Coat it produces</span>
         ${watching ? `<span><i class="sight-chip" ${seen ? `style="background:rgb(${chip})"` : ''}></i>${seen ? 'Coat in sight' : 'No seed in sight'}</span>` : ''}
         ${last ? '<span><i>●</i>Last coat eaten</span>' : ''}
@@ -129,10 +140,13 @@ export function dietPanel(diet, pin) {
       </div>
     </div>
     ${watching ? row(s.eyes === 1 ? 'Seed signal' : 'Strongest seed signal', seen ? `Cell ${s.cell} · ${Math.round(100 * s.signal)}%` : '—') : ''}
-    <p>${diet.mouths ? 'A wider range covers more coats but slows uptake at the best match.' : 'It can pass on these traits. Feeding requires a mouth.'}</p>
-    ${diet.intake || diet.mouths ? row('Energy from seeds', units(diet.intake)) + '<p>Included in food intake.</p>' : ''}
+    <p>${feeding ? 'A wider range covers more coats but slows uptake at the best match.' :
+      'It can pass on these traits. Feeding requires ' + (jaws ? 'a mouth or fang.' : 'a mouth.')}</p>
+    ${diet.intake || feeding ? row('Energy from seeds', units(diet.intake)) +
+      (jaws && diet.intake ? row('Through mouths', units(diet.intake - diet.fangIntake)) +
+        row('Through fangs', units(diet.fangIntake)) : '') + '<p>Included in food intake.</p>' : ''}
     ${
-      diet.mouths
+      feeding
         ? `<button class="secondary" type="button" data-coats aria-pressed="${active}">${active ? 'Hide matching coats' : 'Mark matching coats'}</button>
       <p class="coat-key" ${active ? '' : 'hidden'}>Gold rings show matching coats in the water. Eating requires contact and room for energy.</p>`
         : ''

@@ -1,3 +1,4 @@
+import { SEED_JAW_RULES } from './seedDiet.mjs';
 import { nodeNames, tissueColor } from './tissues.mjs';
 
 const labels = {
@@ -53,7 +54,9 @@ export function pinnedFeeder(world, body, pin) {
 export function feedingRows(world, body, ages, pin) {
   const rows = feeders(body, ages);
   if (!rows.length) return '';
-  const automatic = 'Mouths take food and fangs draw from other animals automatically on contact.';
+  const automatic = world.rules >= SEED_JAW_RULES
+    ? 'Mouths take particles and fangs draw from prey. Both feed on matching seeds on contact.'
+    : 'Mouths take food and fangs draw from other animals automatically on contact.';
   const missing = rows.some(row => feedingState(row.point, world.rules) === 'unknown');
   const note = world.rules < 61 ? 'These rules did not record feeding by cell.' :
     world.rules < 66 ? automatic + ' Intake logged can include overflow. Other contacts are unknown.' :

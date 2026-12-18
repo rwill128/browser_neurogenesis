@@ -552,7 +552,8 @@ function expandContactBounds(scratch, slot, body, meals) {
       // The true start and integrated endpoint are both available here.
       // Ordinary food has already resolved. Preserve the resulting contact
       // flag and add any seed intake before the next sensory observation.
-      if (meals && p.nodeType === NodeType.EATER && !p.detached && !body.isUnstable)
+      if (meals && (p.nodeType === NodeType.EATER || (meals.jaws && p.nodeType === NodeType.PREDATOR)) &&
+          !p.detached && !body.isUnstable)
         meals.touch(body, p, entry.x, entry.y);
       const drift = Math.max(Math.abs(p.pos.x - entry.x), Math.abs(p.pos.y - entry.y));
       extent = Math.max(extent, drift + p.radius * contactFactor);

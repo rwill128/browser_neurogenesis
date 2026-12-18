@@ -258,3 +258,40 @@ test('a failed root probe leaves the seed edible after a rock moves it across a 
   assert.deepEqual(m.bitten, { tick: 2, eater: 9, provision: 12 });
   assert.equal(d.motes[0], m);
 });
+
+test('seed processing scales with physical perimeter and fang size but never increases reach', () => {
+  function bite({ rules = 93, radius = SEED_RADIUS, tooth = null, room = 200, coat = 0.5, x = 40 } = {}) {
+    const settings = { ...config, EVOLUTION_RULES: rules, PREDATOR_RADIUS_GENE_MAX: 14 };
+    const p = cell(x, 40, tooth === null ? NodeType.EATER : NodeType.PREDATOR);
+    Object.assign(p, { radius, predatorRadiusGene: tooth });
+    const b = body(7, p);
+    b.observation = {};
+    b.currentMaxEnergy = b.creatureEnergy + room;
+    b._sanitizePredatorRadiusGene = (size) => size;
+    b._resolveDyeEffectScale = (_, { affinityKey }) => {
+      assert.equal(affinityKey, tooth === null ? 'EATER' : 'PREDATOR');
+      return 1;
+    };
+    const m = seed(40, 40, { coat, embryo: { creatureEnergy: 200 } });
+    const stats = {}, meals = seedMeals([m], stats, settings);
+    meals.reset(1 / 60, 1, 80);
+    meals.index(0, m, m.x, m.y);
+    if (meals.jaws || tooth === null) meals.touch(b, p, x, 40);
+    assert.equal(200 - m.embryo.creatureEnergy, stats.seedIntake);
+    assert.equal(b.creatureEnergy - 10, stats.seedIntake);
+    assert.equal(b.energyGainedFromEating, stats.seedIntake);
+    assert.equal(b.observation.fangSeedIntake ?? 0, stats.fangSeedIntake ?? 0);
+    assert.equal(stats.fangSeedIntake ?? 0, tooth ? stats.seedIntake : 0);
+    return stats.seedIntake;
+  }
+  assert.equal(bite({ rules: 92 }), 62);
+  assert.equal(bite({ rules: 92, tooth: 14 }), 0);
+  assert.equal(bite(), 124);
+  assert.equal(bite({ radius: 2 * SEED_RADIUS }), 186);
+  assert.equal(bite({ tooth: 7 }), 62);
+  assert.equal(bite({ tooth: 14 }), 124);
+  assert.equal(bite({ tooth: 14, room: 0 }), 0);
+  assert.equal(bite({ tooth: 14, room: 1 }), 1);
+  assert.equal(bite({ tooth: 14, coat: 0.8 }), 0);
+  assert.equal(bite({ tooth: 14, x: 40 + 2 * SEED_RADIUS + 0.001 }), 0);
+});

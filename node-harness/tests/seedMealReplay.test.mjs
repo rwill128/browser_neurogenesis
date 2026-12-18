@@ -156,3 +156,33 @@ test('R84 rejects out-of-bounds carriers and contradictory meal records on resto
   assert.equal(await digest(w), before);
   assert.ok(dormantSeeds.has(seed));
 });
+
+test('an animal with fangs and no mouth can eat a compatible seed and resume the same bite', async (t) => {
+  const { markedDiet, matchCoat, feedingTotals, dietPanel } =
+    await import('../../sim-server/public/observatory/seedDietView.mjs');
+  const w = await createBasin({ seed: 1321, scale: 1, habitat: 'basin', rules: 93, gpu: false });
+  t.after(() => w.dispose());
+  advance(w, 876);
+  assert.equal(w.dispersal.stats.fangSeedIntake, 0);
+  w.step();
+  const b = w.living.get(81), stats = w.dispersal.stats;
+  const m = w.dispersal.motes.find((m) => m.bitten?.eater === b.id);
+  assert.ok(m && dormantSeeds.has(m));
+  assert.ok(b.massPoints.some((p) => p.nodeType === 0 && p.feedingContact && p.fedLastTick));
+  assert.ok(stats.fangSeedIntake > 0 && stats.fangSeedIntake <= stats.seedIntake);
+  assert.ok(Math.abs(m.bitten.provision - seedState(m).creatureEnergy - stats.fangSeedIntake) < 1e-10);
+  const v = unpackDisplay(packView(w, b.id).packet);
+  const diet = markedDiet(v, 'coats');
+  assert.equal(diet.mouths, 0);
+  assert.equal(diet.fangs, 2);
+  assert.equal(diet.fangIntake, stats.fangSeedIntake);
+  assert.ok(matchCoat(diet, m));
+  assert.match(dietPanel(diet, 'coats'), /2 fangs/);
+  assert.match(feedingTotals(v.dispersal.stats), /Energy through fangs/);
+  const resumed = await restore(w);
+  t.after(() => resumed.dispose());
+  assert.equal(await digest(resumed), await digest(w));
+  advance(w, 904);
+  advance(resumed, 904);
+  assert.equal(await digest(resumed), await digest(w));
+});

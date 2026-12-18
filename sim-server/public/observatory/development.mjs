@@ -36,7 +36,7 @@ export function inspectMuscles(body) {
 
 // Only the selected organism sends a plan. No controller, genotype object,
 // live point reference or whole-population history crosses the worker boundary.
-export function inspectDevelopment(body) {
+export function inspectDevelopment(body, rules) {
   const age = body.absoluteAgeTicks;
   const genome = body.growthGenome;
   const stages = genome?.growthStages ?? [];
@@ -47,7 +47,7 @@ export function inspectDevelopment(body) {
   const bend = inspectBend(body);
   const arms = inspectArms(body);
   const seed = inspectSeed(body.dispersalGenes);
-  const diet = inspectDiet(body);
+  const diet = inspectDiet(body, rules);
   const sites = inspectSites(body);
   const route = inspectGrowthRoute(body, sites);
   const sizes = [...new Set(profile?.nodesPerGrowthWeights?.filter((e) => e.weight > 0).map((e) => e.count))]

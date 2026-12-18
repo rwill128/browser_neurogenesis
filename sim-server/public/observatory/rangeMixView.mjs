@@ -2,7 +2,7 @@ import { rangeActivities, rangeActivity } from './activity.mjs';
 import { compareMix } from './rangeMix.mjs';
 import { nodeNames } from './tissues.mjs';
 
-const intake = ['Light', 'Particles', 'Prey'];
+const intake = ['Light', 'Food', 'Prey'];
 function percent(value) {
   if (value == null) return '—';
   if (value <= 1e-12) return '0%';
@@ -119,7 +119,7 @@ export function rangeMixView(root, refresh, follow) {
         : cells
           ? 'Each organism counts equally. Cell shares reflect its body now.'
           : world.rules >= 66
-            ? 'Each organism counts equally. Lifetime intake counts all light energy and only the particle and prey energy that fit in reserve.'
+            ? 'Each organism counts equally. Lifetime intake counts all light energy and only the food and prey energy that fit in reserve.'
             : 'Each organism counts equally. Lifetime intake can include energy above storage limits.';
       find('A').textContent = '#' + left;
       find('B').textContent = '#' + right;

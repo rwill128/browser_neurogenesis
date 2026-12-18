@@ -199,7 +199,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     return;
   }
   const { observation: obs, id } = body;
-  const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body);
+  const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules);
   const policySource = body.policyParentId ?? obs.policyParentId;
   const alive = w.living.has(id);
   const group = alive ? armGroup(w, body) : null;

@@ -280,3 +280,13 @@ test('a pending cancel is processed inside a crowded million-pair neighborhood',
   await assert.rejects(findFeeding(source, { onMatch }, c.signal), { name: 'AbortError' });
   assert.ok(seen > 0 && seen < 1000000);
 });
+
+test('meal comparisons omit a sole mouth if a fang could have supplied seed income', () => {
+  const relatives = simple();
+  relatives[1].predators = 1;
+  const end = relatives.slice(1).map(after);
+  end[0].prey = 0;
+  assert.equal(run(relatives, end).found, 1);
+  end[0].ambiguousFood = true;
+  assert.equal(run(relatives, end).found, 0);
+});

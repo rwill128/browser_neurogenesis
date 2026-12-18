@@ -2,7 +2,7 @@ import { findFeeding } from './feedingFinder.mjs';
 import { nodeNames } from './tissues.mjs';
 
 const fmt = (n) => n.toLocaleString();
-const intro = 'Look for relatives that use the same inherited cell position to eat different foods.';
+const intro = 'Find relatives that feed through different organs at the same inherited position.';
 const amount = (n) => (n > 0 && n < 0.1 ? '<0.1' : n.toLocaleString(undefined, { maximumFractionDigits: 1 }));
 
 function comparison(body, label) {
@@ -21,7 +21,7 @@ function comparison(body, label) {
   const values = document.createElement('div');
   values.className = 'feedingValues';
   const total = body.gains.reduce((a, b) => a + b);
-  for (const [index, name] of ['Light', 'Particles', 'Prey'].entries()) {
+  for (const [index, name] of ['Light', 'Food', 'Prey'].entries()) {
     const n = body.gains[index];
     const block = document.createElement('span');
     block.style.width = (100 * n) / total + '%';

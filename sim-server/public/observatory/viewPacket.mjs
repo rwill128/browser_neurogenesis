@@ -5,7 +5,7 @@ import { displayOrigin, checkArmOrigins } from './armOrigins.mjs';
 import { armSite } from './frameArms.mjs';
 import { PERIODIC_RULES, wrap, nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
-import { SEED_DIET_RULES } from './seedDiet.mjs';
+import { SEED_DIET_RULES, SEED_JAW_RULES } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
@@ -152,7 +152,8 @@ export function recordedLineage(buffer, packet) {
 // before walking the point plane. Only scalar values survive this call.
 export function attachFeeding(rows, buffer, packet) {
   validateReviewGeometry({ ...packet, buffers: [null, buffer] });
-  const { bodies, points } = geometry([null, buffer], packet.counts);
+  const { bodies, points, activities } = geometry([null, buffer], packet.counts);
+  const { ateSeed } = activityOffsets(rows.length);
   let offset = 0;
   for (let j = 0; j < rows.length; j++) {
     const i = j * BODY, age = bodies[i + 5], count = bodies[i + 6], growth = bodies[i + 18];
@@ -168,6 +169,11 @@ export function attachFeeding(rows, buffer, packet) {
       if (type === 0) predators++;
       if (type === 1) eaters++;
     }
+    // Food includes seeds. A fang can now contribute to the same total
+    // as a mouth. The activity bit records a lifetime meal, not its organ.
+    if (packet.meta?.rules >= SEED_JAW_RULES && predators &&
+        (activities.length <= ateSeed + (j >>> 3) || (activities[ateSeed + (j >>> 3)] & (1 << (j & 7)))))
+      rows[j].ambiguousFood = true;
     Object.assign(rows[j], { x: x/count, y: y/count, count, age, growth, light, food, prey, eaters, predators });
   }
 }
@@ -466,7 +472,7 @@ export function inspectView(world, id) {
     },
     ancestry: world.descent.inspect(id),
     census: world.ancestralRegions?.detail(id),
-    development: inspectDevelopment(b),
+    development: inspectDevelopment(b, world.rules),
     // Only a selected animal sends the last resolved contact normals.
     anchors: b.reefGrips ? b.massPoints.flatMap((p, index) => {
       const c = p.reefContact;

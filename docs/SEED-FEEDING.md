@@ -2,12 +2,20 @@
 
 From rules 84, a seed can be a meal while it travels or after it settles. Its parents pay for the embryo once. Waiting, drifting, unsuccessful probes and contact with an incompatible mouth cost it nothing. A viable seed remains in the world until it sprouts or an animal takes the last of its provision. Older saves keep their original rules.
 
+## How often does the ability appear?
+
+Seed digestion uses a combination of anatomy and chemistry. An animal can inherit digestive genes before it develops a feeding cell. At the ordinary Archipelago mutation setting, each attempt to vary anatomy has a 28% chance of changing one cell's role. The new role is chosen among the other nine. For a body with neither a mouth nor a fang, a mouth alone opens a feeding opportunity in 3.11% of these attempts. Under rules 93 either organ does, raising the opportunity to 6.22%. Subsequent pruning, validation and survival can change what appears among living offspring. Growth can also add a feeding cell.
+
+Two recorded rules 84 Archipelagos had 42,706 and 63,866 nonfounder births by ticks 36,000 and 23,400 respectively. The digestive preference changed in all of them, by an average absolute circular distance of about 0.024. At the actual encounters, substituting the pre-mutation preference and breadth would exclude coats responsible for 7.6% and 11.7% of seed intake. This comparison holds contact fixed and does not estimate reproductive fitness.
+
+One example from a 12× rules 88 Archipelago, seed 7319 at tick 10,600, is #42599. Its parent #36876 had no mouth in the inherited frame. A jet became a mouth at the same site. Its last successful coat (0.790448) was outside the parent’s digestive range. The child also touched a resistant coat (0.676337) and had taken 58.49 energy from seeds over its lifetime.
+
 ## Watch an encounter
 
-- In **Ecosystem → Find an organism**, choose **Fed on a seed**. This finds living individuals with a positive lifetime transfer, even if the mouth has since been shed. The recent-meal filter covers all food and lasts one simulated second.
+- In **Ecosystem → Find an organism**, choose **Fed on a seed**. This finds living individuals with a positive lifetime transfer, even if the feeding cell has since been shed. The recent-meal filter covers all food and lasts one simulated second.
 - In **Organism → Seed feeding**, the mint arc shows the inherited digestive range. The diamond is the coat this individual makes. A gold dot marks the last coat that supplied energy. A cross marks the last resistant coat touched. A mouth can also touch a compatible seed while full.
 - **Mark matching coats** returns to Natural view. The gold rings follow seeds the selected organism could digest. Zoom out to include more water. The rings describe chemistry alone. There is no remote feeding or steering toward seeds.
-- Choose **Sprouted after a bite** to find the other side of an encounter. **Seed journey** records the first animal to take energy, whether the seed had landed, and the reserve before any feeding and at sprouting. Select the feeder's number while it is alive to inspect its diet, then use Back to return. Other mouths may have taken part of the total.
+- Choose **Sprouted after a bite** to find the other side of an encounter. **Seed journey** records the first animal to take energy, whether the seed had landed, and the reserve before any feeding and at sprouting. Select the feeder's number while it is alive to inspect its diet, then use Back to return. Other feeding cells may have taken part of the total.
 - **Ecosystem → Life in the water** counts each bitten seed once. It is either fully eaten afloat, fully eaten on the bed, sprouted after a bite, or still waiting with a reduced reserve. The final bite determines the location of a complete loss. The waiting count includes both moving and resting seeds.
 
 ## What can an eye see?
@@ -32,9 +40,13 @@ The full span ranges from 8% to 48% of possible chemistry. A narrow specialist h
 
 ## Physical contact and accounting
 
-A mouth sweeps against the seed's moving disk over the same tick. Crossing the same place at different times is insufficient. A seed forms inside the releasing cell. Its parent must separate from it before feeding on it, and can consume it on return. Other organisms can feed from the next transport step. A seed that germinates during that step has already left the waterborne supply.
+A feeding cell sweeps against the seed's moving disk over the same tick. Crossing the same place at different times is insufficient. A seed forms inside the releasing cell. Its parent must separate from it before feeding on it, and can consume it on return. Other organisms can feed from the next transport step. A seed that germinates during that step has already left the waterborne supply.
 
-A mouth shares one particle-equivalent of digestive work per 1/60 second across all the seeds it touches, scaled by the existing local dye effect. It reaches them in order of entry, with ties in stable carrier order. Different mouths resolve in the ordinary body and tissue update order. Transfer is limited by digestive activity, room in the consumer and the actual reserve. A fang alone cannot feed on seeds.
+Rules 84–92 give a mouth one particle-equivalent of work per 1/60 second. Rules 93 scale that work by the ratio of the contact perimeter to the seed circumference, (cell radius + seed radius) / seed radius. A fang can open a fraction of the same perimeter, its existing inherited tooth dimension divided by the maximum. Each organ keeps its own local dye response. Neither the contact radius nor the digestive range changes.
+
+Work is shared among seeds in order of entry, with ties in stable carrier order. Different organs resolve in the ordinary body and tissue update order. Intake is limited by digestive activity, room in the consumer and the actual reserve. The embryo loses exactly the energy credited as food. A tooth taking energy from a seed does not also earn a live-prey meal. **Seed feeding** separates mouth and fang income in the individual and ecosystem panels.
+
+A same-tick comparison used every tick from 6,001 to 7,200 of a synchronized rules 92 WebGPU Archipelago (4×, seed 1321). The three calculations started each tick from the same carriers, stomach capacity and physical paths. The original calculation reproduced recorded contacts, consumption counts and intake. Mouths took 6,992.09 energy with the original work and 10,818.94 with the perimeter rule. Permitting fangs as well added 3,166.30, bringing the number of individuals paid from 165 to 208. The alternate balances were discarded after each tick. These differences describe available meals, not long-run changes to the seed bank.
 
 [Contact and feeding](CONTACT-FEEDING.md) feed back into the same sensory and energy pathways as other meals. Contact alone supplies no reward. Actual intake is already part of food income. The partially eaten embryo stays in its stored form and can still [germinate](SEED-TRAVEL.md). Feeding never substitutes a fresh genome or refills the seed.
 

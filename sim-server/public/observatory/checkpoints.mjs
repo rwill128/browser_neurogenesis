@@ -1,5 +1,5 @@
 import { PASSAGE_RULES } from './passages.mjs';
-import { SEED_DIET_RULES, validBite, validDiet } from './seedDiet.mjs';
+import { SEED_DIET_RULES, SEED_JAW_RULES, validBite, validDiet } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES, validSeedGenes, responseTime } from './seedTravel.mjs';
 import { validJourney } from './seedJourney.mjs';
 import { retainMotorChoices } from './motorChoice.mjs';
@@ -490,6 +490,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         if (o?.seedIntake !== undefined || o?.lastCoat !== undefined)
           check(Number.isFinite(o.seedIntake) && o.seedIntake > 0 &&
             Number.isFinite(o.lastCoat) && o.lastCoat >= 0 && o.lastCoat <= 1);
+        if (o?.fangSeedIntake !== undefined)
+          check(h.rules >= SEED_JAW_RULES && Number.isFinite(o.fangSeedIntake) &&
+            o.fangSeedIntake > 0 && o.fangSeedIntake <= o.seedIntake);
         if (o?.seedBite !== undefined)
           check(validBite(o.seedBite, o.journey, (o.journey?.[12] ?? o.tick) - 1, o.seedBite?.remaining) &&
             o.seedBite.eater < state.nextSoftBodyId);
@@ -557,6 +560,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(Number.isFinite(dispersal.stats.oldestAtSprout) && dispersal.stats.oldestAtSprout >= 0);
     if (h.rules >= SEED_DIET_RULES) {
       const s = h.dispersion;
+      if (h.rules >= SEED_JAW_RULES)
+        check(Number.isFinite(s?.fangSeedIntake) && s.fangSeedIntake >= 0 && s.fangSeedIntake <= s.seedIntake);
       check(s && bounded(s.seedContacts, Number.MAX_SAFE_INTEGER) &&
         bounded(s.matchedContacts, s.seedContacts) && bounded(s.bittenSeeds, s.matchedContacts) &&
         bounded(s.eatenSeeds, s.bittenSeeds) && bounded(s.eatenAfloat, s.eatenSeeds) &&

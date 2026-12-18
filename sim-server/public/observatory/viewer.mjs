@@ -2,6 +2,7 @@ import { isletPanel } from './isletPanel.mjs';
 import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
+import { markedDiet } from './seedDietView.mjs';
 import { SEED_DIET_RULES } from './seedDiet.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { DYE_LAYER } from './dyeField.mjs';
@@ -256,7 +257,7 @@ export function mountViewer(source) {
     const { x, y } = camera.screenPos({ x: box.minX + box.width / 2, y: box.minY + box.height / 2 });
     const span = Math.max(box.width, box.height) * camera.view.z;
     if (pinnedPart && world.selectedId === selected.id &&
-        !(pinnedPart === 'coats' && world.development?.diet?.mouths) &&
+        !markedDiet(world, pinnedPart) &&
         !world.development?.muscles?.some(m => m.key === pinnedPart) &&
         !world.development?.memory?.some(c => c.key === pinnedPart) &&
         world.development?.bend?.key !== pinnedPart &&

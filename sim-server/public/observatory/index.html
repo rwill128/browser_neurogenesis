@@ -820,7 +820,7 @@
       </p>
       <p>
         In Energy, choose a mouth or fang to mark it in the water. Mouths touch particles
-        and fangs touch other animals. Touch only means the cell gained no energy.
+        and fangs touch other animals. Both can feed on matching seeds. Touch only means the cell gained no energy.
         The display can miss events between samples. Older recordings may omit contact data.
       </p>
       <p>
@@ -828,7 +828,7 @@
         fangs. All covers every tick after observation began or the animal was born,
         whichever came later. A second row shows the animal with the most energy exchanged
         in both directions combined over the recent interval. Track both keeps that pair
-        in view. These balances exclude feeding on particles, light and metabolic costs.
+        in view. These balances exclude particles, seeds, light and metabolic costs.
         Restarting from a save starts a new observation. Older recordings can lack this history.
       </p>
       <h3>How did bites work in older worlds?</h3>
@@ -891,24 +891,26 @@
       <h3>Which seeds can an organism eat?</h3>
       <p>
         In a new world, choose Fed on a seed in Find an organism. Seed feeding shows the range of
-        coats its mouths can digest. Mark matching coats rings those seeds in gold on the Natural map,
+        coats its feeding cells can digest. Mark matching coats rings those seeds in gold on the Natural map,
         including seeds resting on the bed. Zoom out if none are nearby. The arc measures the range
-        of possible coat types, not how many local seeds match.
+        of possible coat types. Compare it with the gold rings to see local matches.
       </p>
       <p>
         Choose Seeing a seed to find an eye that picked one up on its last scan. Zoom in to see
         the coat color inside the green shell. In Seed feeding, the white ring locates the strongest
         sighting on the same scale as the digestive range. A food eye picks the closest visible seed
         or loose food particle. Rocks, dye, shade and aging can hide it. The eye sends color, direction
-        and distance to the brain. Only contact can tell a mouth what it can digest.
+        and distance to the brain. A meal requires contact.
       </p>
       <p>
         The parent that releases a seed makes its coat. An offspring can inherit a different coat recipe,
         digestive preference and range from either parent. A narrow range gives faster intake near
-        the best match. No mouth can digest every coat. A fang alone cannot feed on seeds.
+        the best match. No animal can digest every coat. From rules 93, fangs can pierce matching
+        coats too. Larger feeding cells process more per tick. A fang’s inherited tooth size limits
+        how much of the coat it opens. Earlier worlds require a mouth.
       </p>
       <p>
-        A mouth has to touch the seed and have room for energy. A resistant coat gives a contact signal
+        The animal must touch the seed and have room for energy. A resistant coat gives a contact signal
         without a meal. A partially eaten seed can sprout with its remaining energy. In Ecosystem,
         Life in the water counts the outcomes for all seeds bitten since this world began.
         Choose Sprouted after a bite to find survivors. Seed journey shows the first animal to feed
@@ -1106,7 +1108,7 @@
       </p>
       <p>
         Lifetime intake describes the current residents at the displayed tick. Each contributes its
-        own proportions of energy from light, particles and prey, including excess intake.
+        own proportions of energy from light, food and prey. Food includes particles and seeds.
         Choose the same age band in both regions to reduce differences due to age. The count
         shows how many residents in that band have recorded intake. A dash means no observations.
       </p>
@@ -1158,7 +1160,7 @@
       </p>
       <p>
         Under the map, Energy sources compares each living member’s lifetime intake from light,
-        edible particles and prey. Particles include recycled tissue. Light counts before storage
+        food and prey. Food includes particles, recycled tissue and seeds. Light counts before storage
         limits. From rules 66, mouths and fangs count only the energy that fit in reserve.
         In earlier worlds their totals can include overflow. Cell types compares the cells in each
         body now. Both views give every contributing organism equal weight, regardless of age or size.
@@ -1198,7 +1200,9 @@
         In a recording with inherited cell markers, choose Find relatives under Ecosystem.
         This looks for a mouth and a fang at the same inherited position in two relatives.
         Each must have gained energy that way between two observations, with no cells added or lost.
-        A mouth takes particles, including detritus. A fang takes energy from living prey.
+        A mouth can take particles or seeds. A fang can take energy from living prey.
+        From rules 93, a fang can also take seed energy. The search skips uncertain mouth matches
+        when a fang could have contributed to the same food total.
         The pair must be within 100 units at both ends. A recording cannot show what happened in between
         or establish which individual supplied a meal. Gaps in the family tree can hide matches.
       </p>

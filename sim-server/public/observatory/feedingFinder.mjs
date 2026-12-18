@@ -116,7 +116,7 @@ function collect(rec, row, elapsed, minBirths, into) {
       type = role(code),
       run = rec.history[j + 1];
     if (type > EATER || run < minBirths || !(code & old.cells[j + 1] & 1)) continue;
-    if (type === EATER && (!food || row.eaters !== 1 || old.eaters !== 1)) continue;
+    if (type === EATER && (!food || row.ambiguousFood || old.ambiguousFood || row.eaters !== 1 || old.eaters !== 1)) continue;
     if (type === PREDATOR && (!prey || row.predators !== 1 || old.predators !== 1)) continue;
     into[type].push({
       rec,
@@ -255,7 +255,7 @@ function* compare([predators, eaters], start, end, frame, radius, visit, period)
           if (++work % 256 === 0) yield;
           const separation = Math.max(distance(e.row, p.row), distance(e.old, p.old));
           if (separation > radius) continue;
-          // Both directions must differ. A greater particle share on the eater
+          // Both directions must differ. A greater food share on the eater
           // side and a greater live-prey share on the predator side.
           const score = Math.min(e.foodShare - p.foodShare, p.preyShare - e.preyShare);
           if (!(score > 0)) continue;

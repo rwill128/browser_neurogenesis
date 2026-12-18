@@ -2,6 +2,7 @@
 // inherit a different recipe and later make its own seeds with that coat.
 // Seed chemistry is independent of pollen compatibility and water coupling.
 export const SEED_DIET_RULES = 84;
+export const SEED_JAW_RULES = 93;
 const fraction = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
 export function validDiet(g) {
   return fraction(g?.coat) && fraction(g.digestion) && fraction(g.breadth);

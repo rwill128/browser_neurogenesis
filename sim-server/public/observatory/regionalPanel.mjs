@@ -4,7 +4,7 @@ import { geography, refreshGeography } from './surveyMap.mjs';
 import { regionContours } from './censusMap.mjs';
 
 const colors = ['#ffbd63', '#54e6d5'];
-const intake = ['Light', 'Particles', 'Prey'];
+const intake = ['Light', 'Food', 'Prey'];
 const number = (n) => n.toLocaleString();
 const share = (n) =>
   n == null

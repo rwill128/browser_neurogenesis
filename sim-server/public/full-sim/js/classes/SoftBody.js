@@ -3,7 +3,7 @@ import { attempts, planGrowCopy, editProgram, varyAttempts, validPeriod, varyPer
 import { temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
 import { bodyPrefix, reserveBody, prepareHeader } from './bodySlots.mjs';
-import { createBirthSpace } from '../engine/birthSpace.mjs';
+import { createBirthSpace, nearbyBirth } from '../engine/birthSpace.mjs';
 import { selfContact, supportLoad } from '../engine/selfContact.mjs';
 import { reflectAtWalls } from '../engine/arenaWalls.mjs';
 import { braceSkew, splitBrace } from '../engine/growthShape.mjs';
@@ -5718,7 +5718,7 @@ export class SoftBody {
         for (let i = 0; i < targetOffspring; i++) {
             if (this.creatureEnergy < energyForOneOffspring) break; // Not enough energy for this one
 
-            let placedThisOffspring = false;
+            let placedThisOffspring = false, closedSites;
             let potentialChild = null, lastX = 0, lastY = 0;
             for (let attempt = 0; attempt < config.OFFSPRING_PLACEMENT_ATTEMPTS; attempt++) {
                 const angle = Math.random() * Math.PI * 2;
@@ -5726,8 +5726,8 @@ export class SoftBody {
                 const offsetX = Math.cos(angle) * radiusOffset;
                 const offsetY = Math.sin(angle) * radiusOffset;
 
-                const spawnX = parentAvgPos.x + offsetX;
-                const spawnY = parentAvgPos.y + offsetY;
+                let spawnX = parentAvgPos.x + offsetX;
+                let spawnY = parentAvgPos.y + offsetY;
 
                 // One embryo per intended sibling. Trying a second site only
                 // translates its current and previous positions. Earlier worlds
@@ -5787,6 +5787,24 @@ export class SoftBody {
                         if (distSq < combinedRadii * combinedRadii) {
                             isSpotClear = false;
                             break;
+                        }
+                    }
+                }
+
+                // Let every ordinary sibling attempt run first. Only a completely
+                // unplaced brood can use its last embryo for one nearby birth.
+                if (!isSpotClear && config.EVOLUTION_RULES >= 72 && !offspring.length && i === targetOffspring - 1) {
+                    const remaining = config.OFFSPRING_PLACEMENT_ATTEMPTS - attempt;
+                    if (remaining <= 3) (closedSites ??= []).push({ x: spawnX, y: spawnY, angle });
+                    if (remaining === 1) {
+                        const site = nearbyBirth(potentialChild.massPoints, parentAvgPos, this.offspringSpawnRadius,
+                            closedSites, (dx, dy) => birthSpace.canPlace(potentialChild, this,
+                                runtimeState.softBodyPopulation, reproductionIndex, dx, dy));
+                        if (site) {
+                            potentialChild.translateBody(site.x - spawnX, site.y - spawnY);
+                            spawnX = site.x;
+                            spawnY = site.y;
+                            isSpotClear = true;
                         }
                     }
                 }

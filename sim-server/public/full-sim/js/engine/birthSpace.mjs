@@ -163,6 +163,33 @@ export function createBirthSpace(config, reefs) {
   return { clear, clearReserved, clearNewLinks, reserve, canPlace };
 }
 
+// A failed brood may try six local shifts at each of the last embryo's
+// three sites. Keep the inherited radial range and all ordinary gates.
+// The next proposed bearing chooses which side leads so the stencil
+// rotates and reflects with the proposals. No further random draw.
+const turns = [1, -2, -1, 2, 0, 3];
+export function nearbyBirth(points, center, range, sites, clear) {
+  if (!(range > 0) || !sites.length || !points.length) return null;
+  let distance = 2;
+  for (const p of points) distance = Math.min(distance, 2 * p.radius);
+  if (!(distance > 0)) return null;
+
+  const last = sites[sites.length - 1];
+  for (const turn of turns) {
+    for (let i = 0; i < sites.length; i++) {
+      const site = sites[i], next = sites[(i + 1) % sites.length];
+      const side = Math.sin(next.angle - site.angle) < 0 ? -1 : 1;
+      const angle = site.angle + side * turn * (Math.PI / 3);
+      const x = site.x + distance * Math.cos(angle);
+      const y = site.y + distance * Math.sin(angle);
+      const r2 = (x - center.x) ** 2 + (y - center.y) ** 2;
+      if (r2 < 0.25 * range * range || r2 > range * range) continue;
+      if (clear(x - last.x, y - last.y)) return { x, y };
+    }
+  }
+  return null;
+}
+
 // Resolve initial overlaps before making the reefs. Use a separate stream for
 // retries so a crowded patch cannot change anyone's inherited anatomy.
 export function spaceInitialPopulation(population, config, rng, margin) {

@@ -361,3 +361,19 @@ A comparison on Apple Silicon against checkpoint 98 measured median milliseconds
 | Node, full simulation | 40.28 → 37.70 | 339.85 → 330.24 |
 
 The 4× continuation ran from tick 30 to 88, the 8× continuation from 1,200 to 1,231. Both matched the original checkpoint digest. In a separate native WebGPU test, the 8× water step with readback had a median cost of 1.15 ms. The CPU fallback optimization is useful for machines without WebGPU and for replaying CPU archives.
+
+### Memory while seeds and pollen drift
+
+Seeds have a full genome and unexpressed neural connections at fertilization. During dormancy the simulator needs their placement disks, ancestry, timing and changing energy reserve. It now stores the remaining body in its ordinary lossless checkpoint representation. Respiration continues every tick. Admission or a direct request for the embryo expands a private, mutable body. Saving can copy its frame and patch the current energy using an offset recorded by the writer. Values that change the encoding length use the ordinary writer instead.
+
+Pollen stores a bit for each neural parameter that might differ from a shared, immutable template. Only changed coefficients are stored again, at the original 64-bit precision. This includes signed zero. The sensory-history suffix stays independent. Small savings under 1 KiB skip packing. Neither change alters the archive format.
+
+These are separate fresh Node 24 processes on Apple silicon with native WebGPU. Each pair loaded one identical world and performed two explicit collections. Values are heap used plus array buffers in decimal MB. They exclude graphics memory, executable code and some native allocations.
+
+|World and tick|Living|Dormant seeds|Pollen carrying weights|Before, MB|Compact, MB|Saved, MB|
+|---|---:|---:|---:|---:|---:|---:|
+|4× rules 34, 4,800|1,842|1,193|1,151|440.0|384.3|55.7|
+|8× rules 34, 1,200|5,673|1,292|4,971|1,390.7|1,295.7|95.0|
+|16× rules 32, 1,200|22,311|4,901|20,110|5,500.9|5,131.8|369.1|
+
+Seed 1321 supplied the two smaller worlds and 7319 the largest. The uncompressed checkpoint matched at each size. The 4× world also reproduced the entire original tick 5,400 checkpoint after advancing 600 ticks. Separate isolated measurements of 2,248 real seeds from an 8× rules 33 save showed an extra 0.32 ms of CPU work per fertilization and 0.36 ms per germination, with about 538 ms less work encoding the full set during a save. The memory tradeoff depends on the current number of seeds, their anatomy and the extent of learned changes. Whole-world throughput and garbage collection pauses need separate measurements.

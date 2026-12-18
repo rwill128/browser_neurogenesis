@@ -95,7 +95,7 @@ function remember(slot, fields, prefix) {
   cachedBytes += prefix.length;
 }
 
-function encode(root, kind, scratch = independent, observations) {
+function encode(root, kind, scratch = independent, observations, dormant) {
   let bytes = scratch.spare ?? new Uint8Array(4096),
     view = new DataView(bytes.buffer),
     cursor = 0;
@@ -284,6 +284,7 @@ function encode(root, kind, scratch = independent, observations) {
     }
     if (proto === SoftBody.prototype || proto === Founder.prototype || proto === Particle.prototype) {
       for (const field of fields) {
+        if (dormant && v === root && field === 'creatureEnergy') dormant.offset = cursor;
         if (external(proto, field) && v[field] != null) byte(WORLD);
         else write(v[field], depth + 1);
       }
@@ -509,6 +510,24 @@ function writeBody(body, scratch, observations) {
 }
 export function encodeBody(body, observations) {
   return writeBody(body, undefined, observations);
+}
+
+// Dormant embryos respire. Every other encoded field remains fixed until
+// access or admission. Capture offsets from our writer, never from a file.
+export function captureDormant(body, record) {
+  check(body instanceof SoftBody);
+  record.bytes = encode(body, BODY, undefined, undefined, record);
+}
+
+// If respiration changes to or from the one-byte integer tag, let the
+// caller use the ordinary encoder. Published frames always own their bytes.
+export function dormantFrame({ bytes, offset, creatureEnergy: energy }) {
+  if (bytes[offset] !== NUMBER ||
+      (Number.isInteger(energy) && energy >= 0 && energy < 256 - INTEGER && !Object.is(energy, -0)))
+    return null;
+  const copy = bytes.slice();
+  new DataView(copy.buffer).setFloat64(offset + 1, energy, true);
+  return copy;
 }
 
 export function decodeBody(bytes, state) {

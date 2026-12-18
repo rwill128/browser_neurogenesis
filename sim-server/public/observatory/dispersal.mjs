@@ -1,3 +1,6 @@
+import { compactRelease } from './drifting-policy.mjs';
+import { seedState } from './seed-state.mjs';
+import { restSeed } from './dormant-seed.mjs';
 import { createBirthSpace } from '../full-sim/js/engine/birthSpace.mjs';
 import { buildReproductionIndex } from '../full-sim/js/engine/reproductionIndex.mjs';
 import { buildTissue } from '../full-sim/js/classes/tissue.mjs';
@@ -172,7 +175,7 @@ export function createDispersal({
       grain.passesPolicy = rng() < 0.5;
       if (grain.passesPolicy) {
         const captured = snapshotPolicy(body.brain?.brainNode?.neuronData);
-        if (captured) grain.policy = captured;
+        if (captured) grain.policy = compactRelease(captured);
       }
     }
     regions?.trackMote(grain);
@@ -276,12 +279,12 @@ export function createDispersal({
     if (config.EVOLUTION_RULES >= 15) buildTissue(child.massPoints, cost - reserve);
     const delay = child.dispersalGenes.dormancy;
     stats.pollinated++;
-    return {
+    return restSeed({
       ...launch('seed', body, point, 11 + 14 * delay),
       embryo: child,
       settleAt: 1.1 + 1.6 * delay,
       readyAt: 1.8 + 4.8 * delay,
-    };
+    });
   }
 
   // Lazily index the same exclusion circles used by direct reproduction.
@@ -320,7 +323,7 @@ export function createDispersal({
   // or reserving its location. This also measures pressure at the limit.
   let nursery = null, seedIndex = null;
   function canGerminate(m, centers) {
-    const child = m.embryo;
+    const child = seedState(m);
     const i = index(m);
     const light = incidentLight(fluid, state.lightField[i], m.x, m.y) * config.globalLightMultiplier;
     const nutrient = state.nutrientField[i] * config.globalNutrientMultiplier;
@@ -422,7 +425,7 @@ export function createDispersal({
         }
       } else {
         // Passive respiration consumes the finite parental energy reserve.
-        m.embryo.creatureEnergy *= Math.exp(-0.018 * dt);
+        seedState(m).creatureEnergy *= Math.exp(-0.018 * dt);
         if (!m.landed && m.age >= m.settleAt) {
           m.landed = true;
           m.vx = m.vy = 0;

@@ -1,0 +1,62 @@
+import { captureDormant, dormantFrame, decodeBody } from './specimens.mjs';
+import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
+import { dormantSeeds } from './seed-state.mjs';
+
+// The ordinary placement functions use only the original disks, in order.
+const { getAveragePosition, getMinX, getMinY, getMaxX, getMaxY } = SoftBody.prototype;
+const geometry = { getAveragePosition, getMinX, getMinY, getMaxX, getMaxY };
+
+function wake(s) {
+  const child = decodeBody(s.bytes, {});
+  child.creatureEnergy = s.creatureEnergy;
+  // Keep sharing immutable parent records and channel names with relatives.
+  if (s.seedParents) child.seedParents = s.seedParents;
+  if (s.layout) child.brain.brainNode.neuronData.policyLayout = s.layout;
+  return child;
+}
+
+export function seedFrame(m, encodeBody) {
+  const s = dormantSeeds.get(m);
+  if (!s) return encodeBody(m.embryo);
+  return dormantFrame(s) ?? encodeBody(wake(s));
+}
+
+// A caller inspecting or changing .embryo gets the same mutable SoftBody
+// thereafter. The simulation itself requests it only on admission.
+const onDemand = {
+  configurable: true,
+  enumerable: true,
+  get() {
+    const child = wake(dormantSeeds.get(this));
+    this.embryo = child;
+    return child;
+  },
+  set(value) {
+    Object.defineProperty(this, 'embryo', { value, enumerable: true, writable: true, configurable: true });
+    dormantSeeds.delete(this);
+  },
+};
+
+export function restSeed(m) {
+  const b = m.embryo;
+  // The world links are installed at germination. Leave custom bodies alone.
+  if (b.nutrientField || b.lightField || b.spatialGrid || b.particles || !Number.isFinite(b.creatureEnergy))
+    return m;
+  const s = Object.create(geometry);
+  // In-memory bodies can outgrow the archive format. Such seeds stay live.
+  try {
+    captureDormant(b, s);
+  } catch {
+    return m;
+  }
+  s.creatureEnergy = b.creatureEnergy;
+  s.blueprintRadius = b.blueprintRadius;
+  s.dispersalGenes = b.dispersalGenes;
+  s.seedParents = b.seedParents;
+  s.parentBodyId = b.parentBodyId;
+  s.pollenParentId = b.pollenParentId;
+  s.massPoints = b.massPoints.map(({ pos, radius }) => ({ pos, radius }));
+  s.layout = b.brain.brainNode?.neuronData?.policyLayout;
+  dormantSeeds.set(m, s);
+  return Object.defineProperty(m, 'embryo', onDemand);
+}

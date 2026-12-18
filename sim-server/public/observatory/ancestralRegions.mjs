@@ -1,3 +1,5 @@
+import { seedState } from './seed-state.mjs';
+
 // One comparison per world. The observation starts at a completed census.
 // Neither a pedigree path nor a birth site implies continuous residence.
 export const LOCAL = 1,
@@ -58,8 +60,9 @@ function visit(population, motes, keep) {
   for (const m of motes) {
     if (m.kind === 'pollen') keep(m.donor.record.id);
     else {
-      keep(m.embryo.seedParents?.[0]?.id ?? m.embryo.parentBodyId);
-      keep(m.embryo.seedParents?.[1]?.id ?? m.embryo.pollenParentId);
+      const child = seedState(m);
+      keep(child.seedParents?.[0]?.id ?? child.parentBodyId);
+      keep(child.seedParents?.[1]?.id ?? child.pollenParentId);
     }
   }
 }

@@ -9,6 +9,8 @@ import { createBasin, dimensions, habitats, validateRules, populationLimit, disp
 import { descentFrameCount } from './descent.mjs';
 import { ancestralRegionFrameCount, restoreAncestralRegions } from './ancestralRegions.mjs';
 import { policySize, policyTable, temporalCapacity, temporalSuffix } from './pollen-policy.mjs';
+import { compactRelease, releaseLength, releaseValues } from './drifting-policy.mjs';
+import { seedFrame, restSeed } from './dormant-seed.mjs';
 import {
   encodeBody,
   decodeBody,
@@ -86,7 +88,7 @@ function restoreMotorSamples(body) {
   delete body.observation.motorSamples;
 }
 
-function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGamete }) {
+function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGamete }, reusable) {
   const { state, fluid, checkpoint, dispersal } = w;
   const donors = new Map();
   for (const b of w.population) {
@@ -150,13 +152,22 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   }
   for (let i = 0; i < header.motes; i += chunk) {
     const group = dispersal.motes.slice(i, i + chunk);
-    yield json(group.map(({ donor, embryo, policy, ...m }) => ({
-      ...m, source: donor?.record.id, template: policy ? policies.ids.get(policy.template) : undefined,
-      temporalSize: policy?.template.temporal ? policy.live.length - policy.template.innate.length : undefined,
-    })));
+    yield json(group.map(m => {
+      // Reading .embryo explicitly would fully wake every dormant seed.
+      const fields = Object.create(null);
+      for (const key of Object.keys(m))
+        if (key !== 'embryo' && key !== 'donor' && key !== 'policy') fields[key] = m[key];
+      fields.source = m.donor?.record.id;
+      if (m.policy) {
+        fields.template = policies.ids.get(m.policy.template);
+        if (m.policy.template.temporal)
+          fields.temporalSize = releaseLength(m.policy) - m.policy.template.innate.length;
+      }
+      return fields;
+    }));
     for (const m of group) {
-      if (m.embryo) yield encodeBody(m.embryo);
-      else if (m.policy) yield raw(m.policy.live);
+      if (m.kind === 'seed') yield seedFrame(m, encodeBody);
+      else if (m.policy) yield raw(releaseValues(m.policy, reusable));
     }
   }
   onProgress(0.92);
@@ -210,7 +221,7 @@ export async function* checkpointBlocks(
   }
   let block = takeBlock(),
     used = 0;
-  for (const frame of records(world, tick, onProgress, sequentialWriter())) {
+  for (const frame of records(world, tick, onProgress, sequentialWriter(), {})) {
     length.setUint32(0, frame.length, true);
     for (let part = 0; part < 2; part++) {
       const bytes = part ? frame : prefix;
@@ -452,10 +463,12 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
           check(ref.temporal ? bounded(temporalSize, temporalCapacity(ref)) : temporalSize === undefined);
           const live = await parameters(ref.innate.length + (temporalSize ?? 0));
           if (ref.temporal) temporalSuffix(ref, live);
-          m.policy = { template: ref, live };
+          m.policy = compactRelease({ template: ref, live });
         } else check(temporalSize === undefined);
-        if (m.kind === 'seed') m.embryo = specimen(await input.frame());
-        else {
+        if (m.kind === 'seed') {
+          m.embryo = specimen(await input.frame());
+          restSeed(m);
+        } else {
           check(m.kind === 'pollen' && donors.has(source));
           m.donor = donors.get(source);
         }

@@ -115,3 +115,18 @@ test('restore preserves moving membership and counts without retuning a depleted
   assert.equal(restored.areas[a.id].arrivals.pollen, 1);
   assert.equal(snapshot.areas[b.id].departures.pollen, 0);
 });
+
+test('historical geography keeps its outer cells and both sides of regional boundaries', () => {
+  // Archive replay recreates these maps from geography seed and dimensions.
+  // Freeze fine cells of the original 192 × 192 uniform-field fixture.
+  const { state, regions } = fixture(1321);
+  const samples = [0, 2255, 26359, 36863].map(i => [
+    regions.labels[i], state.depthField[i], state.lightField[i], state.nutrientField[i], state.viscosityField[i],
+  ]);
+  assert.deepEqual(samples, [
+    [10, 0.6184066534042358, 0.42343398928642273, 1.149634599685669, 5.5757737159729],
+    [8, 0.5204503536224365, 0.5115946531295776, 0.4427516460418701, 1.8294880390167236],
+    [6, 0.9075238704681396, 0.16322852671146393, 0.48172813653945923, 1.6547222137451172],
+    [1, 0.8007901906967163, 0.25928884744644165, 1.0958040952682495, 8.186671257019043],
+  ]);
+});

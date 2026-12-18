@@ -543,3 +543,24 @@ At tick 8, #622 releases a pollen grain beside rock 60. At tick 170 its center u
 These counts pool two 4× Tidal Basins with seeds 7319 and 1321, 160 rocks each, CPU water, 600 ticks each. Every tick the survey compared surviving carrier centers with actual rock radii. A seed can appear in both seed rows. Previously 24 grains penetrated the inner half of a rock and emerged at least 120° around it. In basin 1321, a grain from #478 crossed fixed rock 43 and later fertilized #625. Contact can therefore change which parents a grain reaches. The counts alone do not measure an advantage for any dispersal strategy.
 
 Rules 50 sweep each carrier against the rocks before pollen reception or seed settlement. After rocks move, their paths are checked against remaining carriers, including fresh releases. Contact radii are 0.8 for pollen and 2.2 for seeds. Drifting carriers retain tangential velocity and exchange momentum with movable rocks. A resting seed can be pushed along the bottom without restarting development. If several rocks close around a seed, its contact margin can compress to a 0.8-unit core until the pocket opens. The correction rejects an exit through a narrower gap. Earlier worlds retain their birth rules. Run `node --test node-harness/tests/carrierReefs.test.mjs` for fast crossings, moving obstacles, tight gaps and a save made in flight before #622's grain reaches the rock.
+
+## Starting a large world
+
+The genome generator used to serialize the entire development plan for every age interval. Only the weights of six flat lists change before normalization builds independent stages. Copying those records directly keeps their random draws in order. The region generator now interpolates named fields directly and skips arithmetic on exact zero weights. It still evaluates the two closest regions for the ridge between them.
+
+We timed CPU creation of an unedited rules 50 Tidal Basin in a fresh Node 24.24.0 process on an Apple M5 Max. The timed interval excludes imports and hashing. Each pair starts from the same seed. All pairs matched on the SHA-256 and length of the full uncompressed save at tick zero. The order of versions alternated across seeds. Other worlds were running on the same host.
+
+| Scale | Organisms | Seed pairs | Mean before | Mean after | Time saved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4× | 704 | 8 | 288 ms | 253 ms | 12.2% |
+| 12× | 6,336 | 2 | 1.765 s | 1.381 s | 21.8% |
+| 24× | 25,344 | 2 | 7.378 s | 5.992 s | 18.8% |
+
+The larger runs used seeds 7319 and 1321. For 24× these produced 1,595,794,803 and 1,596,947,764 bytes respectively. The optimizations affect initialization and the reconstruction of regional fields on load. They do not speed up an established population. The 24× measurements are two paired starts, so absolute timings on another machine can differ substantially.
+
+For a cold comparison, run the same harness against each checkout from separate processes. The 24× check requires several GiB of free memory. Reverse the order for the next seed.
+
+```sh
+node --max-old-space-size=14336 --max-semi-space-size=256 node-harness/bench-startup.mjs --scale 24 --seed 7319
+node --max-old-space-size=14336 --max-semi-space-size=256 node-harness/bench-startup.mjs --scale 24 --seed 7319 --root ../prior-checkout
+```

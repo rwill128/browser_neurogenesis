@@ -3,9 +3,11 @@ import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const mix = (a, b, t) => a + t * (b - a);
+const blend = (a, b, c, d, u, v) => mix(mix(a, b, u), mix(c, d, u), v);
 const smooth = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 const traffic = () => ({ bodies: 0, pollen: 0, seeds: 0 });
 const spacing = 1060; // world units between centres, independent of fluid resolution
+const support2 = (1.26 * spacing) ** 2;
 
 // Best-candidate sampling avoids both a repeated rectangular layout and tiny
 // clusters of nearly coincident sites. Centres measure geography, not barriers.
@@ -73,7 +75,10 @@ function geography(x, y, sites, noise) {
       closest = d2;
       id = s.id;
     } else if (d2 < second) second = d2;
-    const weight = Math.max(0, 1 - d2 / (1.26 * spacing) ** 2) ** 3;
+    // Beyond the finite support a site can still be one of the two
+    // nearest centres shaping the saddle. Its mixing weight is exactly 0.
+    if (d2 >= support2) continue;
+    const weight = Math.max(0, 1 - d2 / support2) ** 3;
     total += weight;
     depth += weight * s.depth;
     fertility += weight * s.fertility;
@@ -161,7 +166,6 @@ export function createRegions({ state, config, rng, snapshot }) {
         d = bottom[k + 1];
       const same = a.id === b.id && a.id === c.id && a.id === d.id;
       const candidates = same ? null : [sites[a.id], sites[b.id], sites[c.id], sites[d.id]];
-      const interpolate = (key, u, v) => mix(mix(a[key], b[key], u), mix(c[key], d[key], u), v);
       for (let j = y; j < Math.min(n, y + stride); j++) {
         const v = (j + 0.5 - y) / stride;
         for (let i = x; i < Math.min(n, x + stride); i++) {
@@ -169,8 +173,8 @@ export function createRegions({ state, config, rng, snapshot }) {
             idx = j * n + i;
           let id = a.id;
           if (!same) {
-            const wx = interpolate('wx', u, v),
-              wy = interpolate('wy', u, v);
+            const wx = blend(a.wx, b.wx, c.wx, d.wx, u, v),
+              wy = blend(a.wy, b.wy, c.wy, d.wy, u, v);
             let best = Infinity;
             for (const s of candidates) {
               const distance = (wx - s.x) ** 2 + (wy - s.y) ** 2;
@@ -181,16 +185,16 @@ export function createRegions({ state, config, rng, snapshot }) {
             }
           }
           labels[idx] = id;
-          const z = (depth[idx] = interpolate('depth', u, v));
+          const z = (depth[idx] = blend(a.depth, b.depth, c.depth, d.depth, u, v));
           if (snapshot) continue;
           lightField[idx] = clamp(0.98 - 0.9 * z + 0.55 * (lightField[idx] - 0.5), 0.025, 1);
           nutrientField[idx] = clamp(
-            interpolate('nutrients', u, v) + 0.64 * (nutrientField[idx] - 1.05),
+            blend(a.nutrients, b.nutrients, c.nutrients, d.nutrients, u, v) + 0.64 * (nutrientField[idx] - 1.05),
             config.MIN_NUTRIENT_VALUE,
             config.MAX_NUTRIENT_VALUE,
           );
           viscosityField[idx] = clamp(
-            0.35 + 6.8 * interpolate('shelter', u, v) + 0.26 * viscosityField[idx],
+            0.35 + 6.8 * blend(a.shelter, b.shelter, c.shelter, d.shelter, u, v) + 0.26 * viscosityField[idx],
             config.MIN_VISCOSITY_MULTIPLIER,
             config.MAX_VISCOSITY_MULTIPLIER,
           );

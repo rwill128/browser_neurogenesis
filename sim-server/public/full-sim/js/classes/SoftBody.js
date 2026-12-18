@@ -1179,6 +1179,13 @@ export class SoftBody {
             ? Math.floor((config.NODE_MAX_AGE_TICKS_MIN + config.NODE_MAX_AGE_TICKS_MAX) / 2)
             : Math.max(60, Math.floor(Number(config.MAX_CREATURE_AGE_TICKS) || 10000));
 
+        // These six generated lists contain flat records. Only their
+        // weights change before the sanitizer constructs private profiles.
+        // Keep the jitter draws in the same list and entry order.
+        const jitterWeightList = (list) => list.map(entry => ({
+            ...entry,
+            weight: Math.max(0, (Number(entry.weight) || 0) * (0.4 + Math.random() * 1.6))
+        }));
         const growthStages = [];
         const stageSpan = Math.max(1, Math.floor(maxAgeTicks / stageCount));
         for (let i = 0; i < stageCount; i++) {
@@ -1187,19 +1194,15 @@ export class SoftBody {
                 ? maxAgeTicks
                 : Math.max(startAgeTicks, ((i + 1) * stageSpan) - 1);
 
-            const profile = JSON.parse(JSON.stringify(baseGenome));
-            const jitterWeightList = (list) => {
-                for (const entry of list || []) {
-                    entry.weight = Math.max(0, (Number(entry.weight) || 0) * (0.4 + Math.random() * 1.6));
-                }
+            const profile = {
+                ...baseGenome,
+                nodesPerGrowthWeights: jitterWeightList(baseGenome.nodesPerGrowthWeights),
+                newNodeTypeWeights: jitterWeightList(baseGenome.newNodeTypeWeights),
+                anchorNodeTypeWeights: jitterWeightList(baseGenome.anchorNodeTypeWeights),
+                anchorEdgeNodePairWeights: jitterWeightList(baseGenome.anchorEdgeNodePairWeights),
+                distanceRangeWeights: jitterWeightList(baseGenome.distanceRangeWeights),
+                edgeTypeWeights: jitterWeightList(baseGenome.edgeTypeWeights)
             };
-
-            jitterWeightList(profile.nodesPerGrowthWeights);
-            jitterWeightList(profile.newNodeTypeWeights);
-            jitterWeightList(profile.anchorNodeTypeWeights);
-            jitterWeightList(profile.anchorEdgeNodePairWeights);
-            jitterWeightList(profile.distanceRangeWeights);
-            jitterWeightList(profile.edgeTypeWeights);
 
             profile.growthChancePerTick = Math.max(
                 config.GROWTH_BASE_CHANCE_MIN,

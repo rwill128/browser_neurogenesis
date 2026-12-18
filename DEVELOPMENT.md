@@ -45,6 +45,8 @@ Keep [feeding on contact](docs/CONTACT-FEEDING.md) independent of neural control
 
 ## Interpreting the ecology
 
+[Landmark 235](https://github.com/rwill128/browser_neurogenesis/tree/stable-2026-12-18-observatory-235) preserves the December 18 version the user liked with opposite edges joined and repeated strokes in the initial body. Keep the stable branch and its independent local copy in `artifacts/stable-235` fixed. The 4× Archipelago with seed 1321 opens with a forked pair on #1, five rays on #8 and four on #12. Append `?size=4&habitat=archipelago&seed=1321&paused=1&follow=12` to the Observatory URL to inspect a starting body. When comparing future builds, distinguish the inherited pattern, the arms actually present, and the shape a body holds in motion. Measure these in ordinary descendants, including births from dormant seeds. Avoid guarantees of survival for particular forms.
+
 [Checkpoint 214](https://github.com/rwill128/browser_neurogenesis/tree/stable-2026-12-18-observatory-214) is the December 18 stable reference for reproduction, inheritance, lifespan and the physical model. Preserve that playable world. Measure age, causes of death, offspring per event and lifetime success before considering changes to those mechanisms.
 
 Prioritize larger, sparser worlds with distinct ecosystems in continuous water. Vary actual light, nutrients and food production. Leave long stretches that a resident cannot sustain itself in, rich banks that can support dense populations, and occasional narrow routes between them. Determine which crossings, if any, lead to descendants on the other side. A map of resource supply alone cannot establish migration, isolation or mixing.

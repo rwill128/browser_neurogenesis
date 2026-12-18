@@ -1,3 +1,4 @@
+import { armRank } from './frameArms.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { touchingBody } from './impactView.mjs';
 import { extendedBranch } from './branchReach.mjs';
@@ -38,6 +39,8 @@ export function activityFlags(body) {
 
 export const filters = [
   ['all', 'All organisms'],
+  ['mirroredArms', 'Mirrored arms'],
+  ['radialArms', 'Radial arms'],
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
   ['reach', 'Extended branch'],
@@ -208,10 +211,16 @@ export function rangeActivity(world, members) {
   return { n, counts, examples };
 }
 
-// Walk the same population once for summary metrics and a stable result.
-// An ID can be zero. No reliance on scratch-array order, sort or full
-// candidate list. If a match disappears, continue to the next living ID.
+// The two arm filters rank the current pose, breaking ties by ID. All
+// other filters keep the original ID cycle. Retain no candidate array.
+// Hold the current match until the user advances or it stops qualifying.
 export function observeLife(world, filter = 'all', region = null, current = null, advance = false) {
+  const ranked = filter === 'mirroredArms' || filter === 'radialArms';
+  const pivot = ranked && current != null
+    ? world.living ? world.living.get(current) : world.population.find(b => b.id === current)
+    : null;
+  const target = pivot ? armRank(pivot, filter) : 0;
+  let firstRank = 0, nextRank = 0;
   let learners = 0,
     grips = 0,
     transmitted = 0,
@@ -226,12 +235,19 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (received(nd, flags)) transmitted++;
     if (b.reefGrips) grips++;
     if (region != null && b.observation.regionId !== region) continue;
-    if (!matched(b, flags, filter, world.tick, world.living, world.regions)) continue;
+    const rank = ranked ? (b === pivot ? target : armRank(b, filter)) : 0;
+    if (ranked ? !rank : !matched(b, flags, filter, world.tick, world.living, world.regions)) continue;
     count++;
-    if (!first || b.id < first.id) first = b;
+    if (!first || rank > firstRank || (rank === firstRank && b.id < first.id)) {
+      first = b;
+      firstRank = rank;
+    }
     if (!latest || b.generation > latest.generation) latest = b;
-    if (current != null && (b.id > current || (!advance && b.id === current)) && (!next || b.id < next.id))
+    const follows = rank < target || (rank === target && (b.id > current || (!advance && b.id === current)));
+    if (current != null && follows && (!next || rank > nextRank || (rank === nextRank && b.id < next.id))) {
       next = b;
+      nextRank = rank;
+    }
   }
-  return { learners, grips, transmitted, count, body: current == null ? latest : (next ?? first) };
+  return { learners, grips, transmitted, count, body: current == null && !ranked ? latest : (next ?? first) };
 }

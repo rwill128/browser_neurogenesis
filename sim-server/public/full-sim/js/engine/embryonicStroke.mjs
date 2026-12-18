@@ -26,6 +26,44 @@ export function frameSite(value) {
   );
 }
 
+// An arm can lose cells or its original base between generations. Holes
+// are meaningful. Duplicate addresses or a reversed hand midway down a
+// single ray are not. Check inherited points, independent of the live mesh.
+export function validFrame(body, rules) {
+  const note = body.planChange?.repeat;
+  let seen,
+    hands,
+    affected = 0;
+  for (const p of body.blueprintPoints ?? []) {
+    const key = p?.frameSite;
+    if (key === undefined) continue;
+    if (rules < FRAME_RULES || !frameSite(key)) return false;
+    const address = Math.abs(key),
+      ray = address >> 4;
+    if (!seen) {
+      seen = new Set();
+      hands = new Map();
+    }
+    if (seen.has(address) || (hands.has(ray) && hands.get(ray) !== Math.sign(key))) return false;
+    seen.add(address);
+    hands.set(ray, Math.sign(key));
+    if ((address & 15) === note?.row) affected++;
+  }
+  if (note === undefined) return true;
+  return (
+    !!note &&
+    Number.isInteger(note.row) &&
+    note.row > 0 &&
+    note.row <= 7 &&
+    Number.isInteger(note.copies) &&
+    note.copies >= 2 &&
+    note.copies <= affected &&
+    Number.isFinite(note.stretch) &&
+    note.stretch > 0 &&
+    Number.isFinite(note.bend)
+  );
+}
+
 export function frameStroke(count, rng, canAttach) {
   const mirror = rng() < 0.54;
   const copies = mirror ? 2 : 2 + Math.floor(rng() * 4);

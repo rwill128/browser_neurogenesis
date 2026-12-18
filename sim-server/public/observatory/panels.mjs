@@ -126,6 +126,7 @@ export function overview(w, view, advance = false) {
   const region = el('nearby').checked ? here.id : null;
   const key = el('findTrait').value;
   const findBranch = key === 'reach' || key === 'activeTip';
+  el('armHint').hidden = key !== 'mirroredArms' && key !== 'radialArms';
   el('branchHint').hidden = !findBranch;
   if (findBranch) el('branchHint').querySelector('span').hidden = key !== 'activeTip';
   const last = sample.dataset.body;

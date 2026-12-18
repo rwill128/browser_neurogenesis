@@ -1,3 +1,4 @@
+import { FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { validPassages } from './passages.mjs';
@@ -59,6 +60,7 @@ const metaKeys = new Set([
   'motorVectors',
   'motorStep',
   'eyeBearings',
+  'frameSites',
   'ancestryTick',
   'width',
   'height',
@@ -86,6 +88,7 @@ function validate(packet, frame) {
   const { meta, fluid, counts: c, areas } = packet;
   check(Object.keys(meta).every((k) => metaKeys.has(k)));
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
+  if (meta.frameSites !== undefined) check(meta.rules >= FRAME_RULES && meta.frameSites === true);
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));
   const d = dimensions(meta.scale, meta.rules, meta.habitat);
   if (packet.stock !== undefined) {

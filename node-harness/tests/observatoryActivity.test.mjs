@@ -63,7 +63,9 @@ test('filtering uses independent observations, with meals expiring after a simul
     },
   };
   b.muscles = [{ activation: 0.8, muscleTension: 4 }];
-  for (const [key] of filters) assert.equal(count(key), 1, key);
+  // This synthetic animal has growth strokes, but no inherited frame sites.
+  for (const [key] of filters)
+    assert.equal(count(key), ['mirroredArms', 'radialArms'].includes(key) ? 0 : 1, key);
   assert.equal(observeLife(world).learners, 0);
   world.tick++;
   assert.equal(count('seedMeal'), 1);

@@ -567,7 +567,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     else check(h.rules < PASSAGE_RULES || h.habitat !== 'archipelago');
     const donors = new Map();
     for (let i = 0; i < h.donors; i++) {
-      const donor = decodeGamete(await input.frame());
+      const donor = decodeGamete(await input.frame(), h.rules);
       const id = donor.record.id;
       germline(donor.genome);
       if (h.rules >= SEED_TRAVEL_RULES) check(validSeedGenes(donor.genes));

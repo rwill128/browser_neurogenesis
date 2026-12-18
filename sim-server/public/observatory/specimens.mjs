@@ -1,3 +1,4 @@
+import { validFrame } from '../full-sim/js/engine/embryonicStroke.mjs';
 import {
   MAX_BYTES, MAX_SLOTS, MAX_DEPTH, check, smallInteger,
   NIL, UNDEF, FALSE, TRUE, NUMBER, TEXT, REF, LIST, NUMBERS, SET, MAP,
@@ -650,6 +651,7 @@ export function decodeBody(bytes, state, rules) {
   const b = decode(bytes, state, BODY);
   check(b instanceof SoftBody && b.brain instanceof Brain && b.brain.softBody === b);
   check(Array.isArray(b.massPoints) && Array.isArray(b.springs));
+  check(validFrame(b, rules));
   const points = new Set(b.massPoints);
   check(
     b.massPoints.every(
@@ -739,9 +741,10 @@ function writeGamete(gamete, scratch) {
 export function encodeGamete(gamete) {
   return writeGamete(gamete);
 }
-export function decodeGamete(bytes) {
+export function decodeGamete(bytes, rules) {
   const donor = decode(bytes, {}, GAMETE);
   check(Number.isSafeInteger(donor?.record?.id) && Array.isArray(donor.genome?.blueprintPoints));
+  check(validFrame(donor.genome, rules));
   return donor;
 }
 

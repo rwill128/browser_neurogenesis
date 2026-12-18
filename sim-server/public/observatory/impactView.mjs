@@ -1,3 +1,4 @@
+import { FRAME_RULES, frameSite } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { impactPressure } from '../full-sim/js/classes/organSenses.mjs';
 
 // The integral part of a cell's flag word still holds its role, brain
@@ -7,14 +8,32 @@ export function impactBits(load) {
   return (1 + Math.round(255 * impactPressure(load))) / 512;
 }
 
-export function validCellFlags(value, types, rules) {
+// Float32 keeps 24 significant bits. At most six hold the ten tissue
+// types and two flags, nine hold contact, and nine hold an optional
+// material address. Zero means absent, one marks the common origin.
+export function frameBits(site) {
+  return (site > 0 ? site * 2 : 1 - site * 2) / 262144;
+}
+
+export function readFrameSite(flags) {
+  const code = (flags * 262144) & 511;
+  if (code) return code & 1 ? (1 - code) / 2 : code / 2;
+}
+
+export function impactCode(flags) {
+  return (flags * 512) & 511;
+}
+
+export function validCellFlags(value, types, rules, tagged = rules >= FRAME_RULES) {
   if (!(value >= 0 && value < types * 4)) return false;
-  const code = (value - (value | 0)) * 512;
-  return code === 0 || (rules >= 70 && Number.isInteger(code) && code <= 256);
+  const code = impactCode(value);
+  if (code && !(rules >= 70 && code <= 256)) return false;
+  if (Number.isInteger(value * 512)) return true;
+  return tagged && rules >= FRAME_RULES && Number.isInteger(value * 262144) && frameSite(readFrameSite(value));
 }
 
 export function readImpact(flags) {
-  const code = (flags - (flags | 0)) * 512;
+  const code = impactCode(flags);
   return code ? (code - 1) / 255 : undefined;
 }
 

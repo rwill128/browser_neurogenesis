@@ -1,10 +1,12 @@
+import { FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
+import { armSite } from './frameArms.mjs';
 import { PERIODIC_RULES, wrap, nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { SEED_DIET_RULES } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
-import { impactBits, validCellFlags } from './impactView.mjs';
+import { frameBits, impactBits, impactCode, validCellFlags } from './impactView.mjs';
 import { crossedRegion, JOURNEY_RULES } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask, TRACTS } from './alleleSource.mjs';
@@ -185,7 +187,7 @@ export function validateReviewGeometry({buffers, counts, areas, mixes, meta}) {
   if(cells!==counts.points || edges!==counts.springs) throw new Error('Invalid recording geometry.');
   for(let i=0;i<points.length;i+=POINT)
     if(!Number.isFinite(points[i]) || !Number.isFinite(points[i+1]) || !Number.isFinite(points[i+2]) ||
-       !validCellFlags(points[i+3], nodeNames.length, meta?.rules)) throw new Error('Invalid cell in recording.');
+       !validCellFlags(points[i+3], nodeNames.length, meta?.rules, meta?.frameSites === true)) throw new Error('Invalid cell in recording.');
 }
 
 // A linked terrain update uses the same clamped bytes as chemistry alpha.
@@ -263,7 +265,7 @@ export function activityBytes(n, rules) {
   return n + planes * Math.ceil(n / 8);
 }
 
-function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census, regions) {
+function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census, regions, tagged) {
   let slot = 0, motorStep = false;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
@@ -352,7 +354,9 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
       points[k++] = p.pos.y;
       points[k++] = p.radius;
       const flags = type * 4 + (p.neuronData?.isBrain ? 2 : 0) + (p.reefContact?.gripped ? 1 : 0);
-      points[k++] = p.impactLoad === undefined ? flags : flags + impactBits(p.impactLoad);
+      const site = tagged ? armSite(b.blueprintPoints, p, i) : undefined;
+      points[k++] = flags + (p.impactLoad === undefined ? 0 : impactBits(p.impactLoad)) +
+        (site === undefined ? 0 : frameBits(site));
       // The two motor scalars carry the signed impulse offered to the
       // water. No extra per-cell bytes. Only a selected body needs its
       // requested exertion and the distinction between idle and unsampled.
@@ -507,7 +511,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const arrays = geometry(buffers, counts);
   if (depthOnly) writeDepth(state.depthField, new Uint8ClampedArray(buffers[0], 0, counts.cells), 1);
   else if (!omitWater) writeFields(world, planes(buffers, counts.cells));
-  const { mixes, motorStep } = writeBodies(population, arrays, world.ancestralRegions, world.regions);
+  const { mixes, motorStep } = writeBodies(population, arrays, world.ancestralRegions, world.regions, world.rules >= FRAME_RULES);
   const stock = writeObjects(world, arrays);
 
   // Small immutable histories and reports are cloned by postMessage. Include
@@ -523,6 +527,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
       motorVectors: true,
       motorStep,
       eyeBearings: true,
+      ...(world.rules >= FRAME_RULES ? { frameSites: true } : {}),
       ancestryTick: world.ancestralRegions?.tick ?? null,
       width: world.width,
       height: world.height,
@@ -665,7 +670,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       const x = points[k++], y = points[k++], r = points[k++];
       const flags = points[k++], first = points[k++], second = points[k++];
       const type = flags >> 2;
-      if (flags !== (flags | 0)) b.hasImpact = true;
+      if (impactCode(flags)) b.hasImpact = true;
       if (type === 3 && (flags & 2) && b.brain) b.brain.brainNode.neuronData.localUnitCount = first;
       if (recording) {
         // The finder can count measured jet and swimmer impulses without
@@ -822,6 +827,7 @@ export function unpackRecording(packet) {
 function readFrame(packet, view, recording, streamDrift = recording) {
   Object.assign(view, packet.meta);
   view.eyeBearings = packet.meta.eyeBearings === true;
+  view.hasFrameArms = view.rules >= FRAME_RULES && packet.meta.frameSites === true;
   // A just-loaded world has no measured jet or swimming impulses yet.
   view.motorStep = packet.meta.motorVectors === true && packet.meta.motorStep !== false;
   view.ancestryTick = packet.meta.ancestryTick ?? null;

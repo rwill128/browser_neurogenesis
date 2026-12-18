@@ -1,3 +1,4 @@
+import { armCaption, inspectArms } from './frameArms.mjs';
 import { inspectDiet } from './seedDietView.mjs';
 import { inspectSeed } from './seedTravel.mjs';
 import { crossMarkers } from './crossView.mjs';
@@ -43,6 +44,7 @@ export function inspectDevelopment(body) {
   const added = Number(body.growthNodesAdded) || 0;
   const active = body.maturation?.active;
   const bend = inspectBend(body);
+  const arms = inspectArms(body);
   const seed = inspectSeed(body.dispersalGenes);
   const diet = inspectDiet(body);
   const sites = inspectSites(body);
@@ -55,6 +57,7 @@ export function inspectDevelopment(body) {
     ...(body.temporalGene?.keepCore !== undefined
       ? { retention: retentionKeys.map((key) => body.temporalGene[key]) } : {}),
     ...(bend ? { bend } : {}),
+    ...(arms ? { arms } : {}),
     ...(seed ? { seed } : {}),
     ...(diet ? { diet } : {}),
     ...(body.bends?.length ? { joints: inspectJoints(body) } : {}),
@@ -122,9 +125,14 @@ function bounds(points) {
 // Only the inherited drawing uses these birth indices. Live cells may
 // since have been shed, added, or reindexed by development.
 function planChanges(data, names) {
-  const { joint, tissue, scale, division, fusion, brace } = data.planChange ?? {};
+  const { joint, tissue, scale, division, fusion, brace, repeat } = data.planChange ?? {};
   const lines = [];
   let marks = '';
+  if (repeat && Number.isSafeInteger(repeat.row) && repeat.row >= 1 && repeat.row <= 7 &&
+      Number.isSafeInteger(repeat.copies) && repeat.copies >= 2 && repeat.copies <= 8 &&
+      Number.isFinite(repeat.bend) && Number.isFinite(repeat.stretch) && repeat.stretch > 0) {
+    lines.push('One change reshaped ' + repeat.copies + ' arms at row ' + repeat.row + '.');
+  }
   if (Number.isInteger(division) && data.points[division]) {
     const [x, y, r] = data.points[division];
     marks +=
@@ -281,7 +289,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
     ${position && data.points[position.index]?.[3] === position.role ? '<small class="plan-change">Gold ring · Traced ' + names[position.role].toLowerCase() + ' in the plan</small>' : ''}
-    ${measure}${notes}${angle}
+    ${armCaption(data.arms, alive)}${measure}${notes}${angle}
     ${alive && angle && bend.key ? `<button class="bend-pin" data-hinge="${bend.key}" aria-pressed="${pin === bend.key}">
       <svg aria-hidden="true" width="25" height="16" viewBox="0 0 25 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 13 12 5 23 12"/><circle cx="12" cy="5" r="3" fill="#162432"/></svg>
       <span>Trace hinge</span></button>` : ''}

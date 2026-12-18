@@ -1,3 +1,4 @@
+import { retainMotorChoices } from './motorChoice.mjs';
 import { validSource } from './alleleSource.mjs';
 import { donorState } from './donor-state.mjs';
 import { validProofs, validPointProof } from '../full-sim/js/engine/materialIdentity.mjs';
@@ -466,6 +467,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       // Keep recurrent activations, output weights and sensory projections.
       const nd = captureReview && b.brain.brainNode?.neuronData;
       if (nd) {
+        retainMotorChoices(b);
         nd.weightsIH = nd.weightsHH = nd.innatePolicy = null;
         nd.eligibility = nd.experienceBuffer = null;
       }

@@ -1347,6 +1347,26 @@ dialog select,
   background: #2b2930;
 }
 
+.motor-choice {
+  margin-top: 10px;
+  border: 1px solid var(--edge);
+  background: #0c1b29;
+  padding: 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: #b4ccdc;
+}
+.motor-choice.waiting { line-height: 1.5; }
+.motor-choice h3 { margin: 0; color: var(--ink); }
+.choice-pair { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+.choice-pair svg { width: 46%; flex: none; }
+.choice-pair span, .choice-pair b { display: block; }
+.choice-pair span { color: #8ecaff; }
+.choice-pair span:last-of-type { color: #ffde88; margin-top: 10px; }
+.choice-pair b { color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 3px; }
+.choice-shift { color: var(--mint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.motor-choice p { margin: 8px 0 0; font-size: 12px; }
+
 .motor-sample,
 .motor-label {
   display: grid;

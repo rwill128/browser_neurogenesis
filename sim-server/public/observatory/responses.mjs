@@ -38,20 +38,24 @@ function distance(x, y, angle) {
 // Replay the two additions in driveTemporal, preserving row order and
 // rounding. Use the actual, already normalized direct and product signals.
 // The controller's ongoing activations and Gaussian residual stay fixed.
-export function receivedMean(s, action, base) {
-  if (s.received === null) return base;
+export function projectedMean(s, action, base, weights) {
+  if (!weights?.length) return base;
   const n = s.slots.length, extra = s.products?.length ?? 0;
   const motor = action.outputIndex / 2;
   let direct = 0;
-  for (let j = 0; j < n; j++) direct += s.received[motor * n + j] * s.senses[2 * n + j];
+  for (let j = 0; j < n; j++) direct += weights[motor * n + j] * s.senses[2 * n + j];
   let mean = base + direct;
   if (extra) {
-    const first = s.received.length / (n + extra) * n + motor * extra;
+    const first = weights.length / (n + extra) * n + motor * extra;
     let mixed = 0;
-    for (let j = 0; j < extra; j++) mixed += s.received[first + j] * s.senses[3 * n + j];
+    for (let j = 0; j < extra; j++) mixed += weights[first + j] * s.senses[3 * n + j];
     mean += mixed;
   }
   return mean;
+}
+
+export function receivedMean(s, action, base) {
+  return projectedMean(s, action, base, s.received);
 }
 
 function receivedDraw(s, action, base) {

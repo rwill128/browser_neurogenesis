@@ -1,3 +1,4 @@
+import { inspectChoice, choicePanel } from './motorChoice.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 
 // Only the selected body carries its command alongside physical output.
@@ -8,7 +9,9 @@ export function inspectMotors(body) {
     const p = body.massPoints[index];
     if (p.nodeType !== 5 && p.nodeType !== 7) continue;
     const flow = motorFlow(p);
+    const choice = inspectChoice(body, p);
     rows.push({
+      ...(choice === undefined ? {} : { choice }),
       index,
       key: 'motor-' + encodeURIComponent(p.policyOrigin ?? index),
       jet: p.nodeType === 7,
@@ -30,6 +33,7 @@ export function pinnedMotor(world, body, pin) {
 
 export function motorPanel(rows, pin) {
   if (!rows?.length) return '';
+  const selected = rows.find((row) => row.key === pin);
   const samples = rows
     .map(({ key, index, jet, command, flow }) => {
       const magnitude = flow && Math.hypot(flow.x, flow.y);
@@ -48,6 +52,7 @@ export function motorPanel(rows, pin) {
   return `<section class="block"><h2>Water impulses</h2>
     <div class="motor-label"><span>Cell</span><span>Effort</span><span>To water</span></div>
     ${samples}
+    ${selected ? choicePanel(selected) : ''}
     <p>Choose a cell to locate it. Arrows show the push on the water this tick, before mixing. A dash means the next step is needed.</p></section>`;
 }
 

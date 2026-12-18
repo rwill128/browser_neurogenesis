@@ -734,3 +734,21 @@ In each run #476 released pollen at tick 8. It reached #455 at tick 40. An eight
 * Under rules 54, #476 had a child #771 at tick 63. Its child #1003 arrived at tick 294. The closest pair had a center distance of 13.076 against a required 6.244. The seed sprouted as #1051.
 
 To isolate this one decision, test both embryo shapes at both recorded positions against both populations. Only the choice of resident population changed the clearance result in these eight combinations. This one seed did better in the run where the cohort as a whole had fewer successful germinations.
+
+## Reading a swimmer's neural command
+
+Choose an organism and select a swimmer or jet under **Water impulses**. For a new decision the gold vector gives the command the cell received. The dashed blue vector repeats the last step with the genetic weights and biases of those two motor outputs. Both use the same active brain, including its current memory and the direct and combined sensory signals. The ring shows effort. Angles increase clockwise from right. The turn takes the shorter path across 0°.
+
+The two output pairs control the mean and spread of effort and direction. To compare them, recover the standard normal draw for each component from its recorded sample, mean and standard deviation. Apply that draw with the genetic spread and mean, then decode effort and add the heading at the time of the decision. Preserving only the additive noise would miss a change in spread. In a rules 55 CPU world at 4×, seed 7319, that shortcut would miss by over 5° in 173 of 723 fresh directions at tick 2,400.
+
+Three successive generations carried a swimmer at the same growth site. Each row compares two readings of one decision. Each organism had its own experience and inputs.
+
+| Organism | Tick | Genetic effort | Live effort | Genetic bearing | Live bearing |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| #1643 | 2,400 | 14.2% | 8.5% | 239.4° | 220.0° |
+| #1950 | 2,400 | 35.7% | 32.0% | 158.9° | 153.0° |
+| #2300 | 2,402 | 17.5% | 16.0% | 10.7° | 357.5° |
+
+At tick 2,400 the last swimmer was holding a command. It made a fresh decision two ticks later. In the live case a swimmer sends water opposite its command. A jet aims along its command. Current, clipping and inhibition can affect the actual impulse, reported separately in the row.
+
+The difference between the two vectors can include both learning received from a parent and learning during life. It isolates the final motor connections only. It cannot measure the effect of one mutation, reconstruct a whole untrained brain or show whether the change improved survival. Older recordings without these readings still show the original water measurements.

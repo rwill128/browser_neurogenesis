@@ -224,7 +224,11 @@ Run `node --test node-harness/tests/buildLearning.test.mjs` for a replay from th
 
 Choose **Dye** in the map menu. **Find dye** visits the cell with the largest individual RGB channel in this frame. This can be a mixture left by many animals. **Enhance** applies a fixed curve to the peak channel and scales all three channels together. The same faint concentration gets the same contrast across habitats and recordings. The numeric readings stay on the unmodified 8-bit display scale. A zero can include faint traces lost to rounding.
 
+At a distance, the **Dye** map shows water and rocks. Choose **Life** to put the organisms, food and drifting reproductive cells back over the same water. Tap the water with **Inspect** to zoom into a plume. Anatomy appears automatically at 0.45 CSS pixels per world unit, regardless of device resolution. A selected organism keeps its location marker at every scale. Only drawing and picking change. The entire world continues to interact.
+
 Choose **Measure light**, then tap two places. Watch a plume move through this fixed line, or step through a recording. The estimate integrates the distance inside each crossed fluid cell using the eye solver. Rocks are opaque. The measurement uses the end-of-tick field and displayed positions. An animal's eye samples the full-precision field during its decision, and the illumination at its target is a separate factor. A line drawn on a recording cannot by itself identify an emitter, recover a decision or establish signaling.
+
+In a 24× recording with 48,317 living organisms at tick 1,260, a line across 1,745.9 units of water gave an estimated 62% transmission. Both WebGL and Canvas gave the same reading when toggling **Life** and **Enhance**. This describes one path in one frame. Tracking the organisms that contributed to a particular mixture would need additional evidence.
 
 ### Two neighbors at tick 3,628
 

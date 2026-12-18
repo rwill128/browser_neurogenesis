@@ -813,6 +813,7 @@ export function mountViewer(source) {
       notify(review ? 'This sample does not contain both neighbors.' : 'Tracking ended when one of the neighbors died.');
     const focus = showSelection();
     plotJourney(world, selected, camera, pinnedPart === 'journey' && world.living.has(selected?.id));
+    const waterOnly = layer === DYE_LAYER && dye.overview;
     // Idle frames need no draw call unless the camera, fields or layer changed.
     const key = [
       world.version,
@@ -826,10 +827,12 @@ export function mountViewer(source) {
       layer,
       abundance.group,
       dye.boost,
+      waterOnly,
     ].join();
     if (dirty || frame.drawn !== key) {
       const trace = layer === ROUTES_LAYER ? routes.trace : null;
-      renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace, abundance.group, dye.boost);
+      if (waterOnly) $('hover').hidden = true;
+      renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace, abundance.group, dye.boost, waterOnly);
       if (layer === DYE_LAYER && !world.waterOmitted) dye.update();
       if (layer === ABUNDANCE_LAYER) abundance.update(world, camera);
       // The live worker reuses body objects. A recording replaces them on

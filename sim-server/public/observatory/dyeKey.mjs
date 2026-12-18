@@ -9,6 +9,7 @@ const label = (node, text) => {
 // No organism or sensory state is inferred from this end-of-tick sample.
 export function dyeKey(key, overlay, { current, camera, inspect, changed, notify }) {
   let boost = true,
+    wideLife = false,
     measuring = false,
     start,
     end,
@@ -16,6 +17,10 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
     peak,
     controls;
   const [line, a, b] = overlay.querySelectorAll('line,circle');
+  // At this scale a typical cell is only two CSS pixels across. Keep
+  // the water visible until the user zooms in or requests the life overlay.
+  const wide = () => camera.view.z < 0.45;
+  const overview = () => wide() && !wideLife;
   function clear() {
     measuring = false;
     start = end = cursor = peak = null;
@@ -32,7 +37,9 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
   }
   function open() {
     key.innerHTML = `<div class="dyeKey" aria-live="off">
-      <div class="dyeHeading"><strong>Dye in water</strong><button data-boost title="Brighten faint dye without changing the water or the readings" aria-pressed="${boost}">Enhance</button></div>
+      <div class="dyeHeading"><strong>Dye in water</strong>
+        <button data-life hidden aria-pressed="${wideLife}" title="Show organisms, food, pollen and seeds when zoomed out">Life</button>
+        <button data-boost title="Brighten faint dye without changing the water or the readings" aria-pressed="${boost}">Enhance</button></div>
       <div class="dyeSample" title="RGB in the displayed water cell, before enhancement. Each channel ranges from 0 to 255.">
         <span></span><b></b><b></b><b></b>
       </div>
@@ -44,9 +51,15 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
     const measure = key.querySelector('[data-measure]');
     controls = {
       measure,
+      life: key.querySelector('[data-life]'),
       sample: key.querySelector('.dyeSample span'),
       channels: key.querySelectorAll('.dyeSample b'),
       result: key.querySelector('.dyeReadout'),
+    };
+    controls.life.onclick = () => {
+      wideLife = !wideLife;
+      controls.life.setAttribute('aria-pressed', String(wideLife));
+      changed();
     };
     enhance.onclick = () => {
       boost = !boost;
@@ -91,7 +104,10 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
       } else end = pt;
     }
     update();
-    return measuring ? 'crosshair' : false;
+    if (measuring) return 'crosshair';
+    if (!overview()) return false;
+    if (select && inside) camera.visit(pt.x, pt.y, true);
+    return true;
   }
   function update() {
     if (!controls) return;
@@ -107,7 +123,8 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
     const rgb = sampleDye(field, tip || start || peak || view);
     label(controls.sample, end ? 'End' : valid ? 'Here' : start ? 'Start' : peak ? 'Site' : 'Center');
     for (let i = 0; i < 3; i++) label(controls.channels[i], 'RGB'[i] + ' ' + rgb[i]);
-    let result = 'Dye can dim an animal’s view.';
+    controls.life.hidden = !wide();
+    let result = overview() ? 'Tap with Inspect to zoom in.' : 'Dye can dim an animal’s view.';
     overlay.hidden = !start && !peak;
     if (peak) {
       const point = camera.screenPos(peak);
@@ -142,6 +159,9 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
     survey,
     clear,
     update,
+    get overview() {
+      return overview();
+    },
     get boost() {
       return boost;
     },

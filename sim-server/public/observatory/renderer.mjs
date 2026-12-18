@@ -252,7 +252,7 @@ export function makeRenderer(canvas) {
       );
     }
   }
-  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false) {
+  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false, waterOnly = false) {
     const heat = layer === ABUNDANCE_LAYER;
     const { x, y, z, w, h } = view,
       { fluid, state, tick } = world;
@@ -294,6 +294,7 @@ export function makeRenderer(canvas) {
       const pad = r.radius * 1.28;
       quad(6, r.x, r.y, pad, pad, r.fixed ? [0.26, 0.36, 0.43] : [0.3, 0.43, 0.47], 1, 0, r.id, r.grips);
     }
+    if (layer === 5 && waterOnly) return flush();
     if (!heat && layer !== CENSUS_LAYER) visitDrift(world, (m) => {
       if (Math.abs(m.x - x) > hw + 4 || Math.abs(m.y - y) > hh + 4) return;
       const seed = m.kind === 'seed';
@@ -556,7 +557,7 @@ function simpleRenderer(canvas) {
     }
     ctx.drawImage(map, 0, 0, world.width, world.height);
   }
-  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false) {
+  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false, waterOnly = false) {
     const heat = layer === ABUNDANCE_LAYER;
     const { x, y, z, w, h } = view;
     const d = canvas.width / w;
@@ -593,6 +594,7 @@ function simpleRenderer(canvas) {
       ctx.fill();
     }
     for (const r of world.rocks) disk(r, r.radius, r.fixed ? '#304551' : '#4b656e');
+    if (layer === 5 && waterOnly) return;
     if (!heat && layer !== CENSUS_LAYER) {
       const hw = w / (2 * z) + 4, hh = h / (2 * z) + 4;
       let foodStarted = false;

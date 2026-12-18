@@ -142,3 +142,22 @@ test('Canvas enhancement changes the dye raster once per toggle without changing
   assert.deepEqual(maps[2], linear);
   assert.deepEqual(chemistry, original);
 });
+
+test('Dye overview keeps rocks and reuses the same map without reading life geometry', () => {
+  const { draw, draws, maps } = canvasProbe();
+  let reefs = 0, bodies = 0, drift = 0;
+  const w = {
+    version: 1, width: 600, height: 440, fluid: { size: 2 }, textures: { chemistry: new Uint8ClampedArray(16) },
+    get rocks() { reefs++; return [{ x: 12, y: 3, radius: 4, fixed: true }]; },
+    get population() { bodies++; return []; },
+    get drift() { drift++; return { motes: [], particles: [] }; },
+  };
+  const paint = only => draw(w, { ...camera, z: .08 }, 5, null, null, null, 0, true, only);
+  paint(true);
+  assert.ok(reefs > 0);
+  assert.equal(bodies + drift, 0);
+  paint(false);
+  assert.ok(bodies > 0 && drift > 0);
+  assert.equal(maps.length, 1);
+  assert.equal(draws.length, 2);
+});

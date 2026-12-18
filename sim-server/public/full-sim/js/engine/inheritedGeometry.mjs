@@ -1,3 +1,4 @@
+import { FRAME_RULES, frameSite } from './embryonicStroke.mjs';
 // Shape variation operates on the inherited rest frame, before any live
 // particles or learned channels are created. Sites are indexed by the
 // existing spring graph. No compass direction or organ role enters the draw.
@@ -169,6 +170,62 @@ export function redistributeTissue(body, from, to, fraction) {
   return true;
 }
 
+// Edit a repeated joint on the inherited frame. The same change of turn
+// acts in opposite senses on reflected rays. Rotate the distal section as
+// a unit so that a new angle need not stretch all the following segments.
+// Only a complete viable proposal can replace the original geometry.
+export function reshapeRepeat(body, row, stretch, bend, maxLength) {
+  if (
+    !Number.isInteger(row) ||
+    row < 1 ||
+    row > 7 ||
+    !(stretch > 0) ||
+    !Number.isFinite(stretch + bend) ||
+    (stretch === 1 && bend === 0)
+  )
+    return 0;
+  const points = body.blueprintPoints,
+    sites = new Map();
+  for (let i = 0; i < points.length; i++) {
+    const key = points[i].frameSite;
+    if (!frameSite(key)) continue;
+    if (sites.has(key)) return 0;
+    sites.set(key, i);
+  }
+  const next = points.slice();
+  let copies = 0;
+  for (const [key, index] of sites) {
+    if ((Math.abs(key) & 15) !== row) continue;
+    const sign = Math.sign(key);
+    const anchor = sites.get(row === 1 ? 0 : key - sign);
+    if (
+      anchor === undefined ||
+      !body.blueprintSprings.some(
+        ({ p1Index: i, p2Index: j }) => (i === index && j === anchor) || (i === anchor && j === index),
+      )
+    )
+      continue;
+    const a = points[anchor],
+      b = points[index];
+    const c = Math.cos(bend),
+      s = sign * Math.sin(bend);
+    const dx = (b.relX - a.relX) * (stretch - 1),
+      dy = (b.relY - a.relY) * (stretch - 1);
+    for (const [address, i] of sites) {
+      if (Math.trunc(address / 16) !== Math.trunc(key / 16)) continue;
+      const level = Math.abs(address) & 7;
+      // A fork at this same level is a sibling of the edited endpoint.
+      if (level < row || (level === row && address !== key)) continue;
+      const p = points[i],
+        x = p.relX - a.relX + dx,
+        y = p.relY - a.relY + dy;
+      next[i] = { ...p, relX: a.relX + c * x - s * y, relY: a.relY + s * x + c * y };
+    }
+    copies++;
+  }
+  return copies >= 2 && accept(body, next, maxLength) ? copies : 0;
+}
+
 export function varyGeometry(body, config, rng) {
   const rate = config.GLOBAL_MUTATION_RATE_MODIFIER;
   const edges = body.blueprintSprings;
@@ -200,9 +257,25 @@ export function varyGeometry(body, config, rng) {
     const before = link.restLength;
     const stretch = Math.exp((2 * rng() - 1) * 0.32),
       bend = ((2 * rng() - 1) * Math.PI) / 6;
-    const changed = reshapeJoint(body, a, b, stretch, bend, limit);
-    if (changed) (body.planChange ??= {}).joint = { a, b, before, after: link.restLength, bend };
-    body._bumpMutationStat(changed ? 'jointReshaped' : 'jointBlocked');
+    const siteA = body.blueprintPoints[a].frameSite,
+      siteB = body.blueprintPoints[b].frameSite;
+    const row = Math.max(Math.abs(siteA) & 15, Math.abs(siteB) & 15);
+    if (
+      config.EVOLUTION_RULES >= FRAME_RULES &&
+      frameSite(siteA) &&
+      frameSite(siteB) &&
+      row <= 7 &&
+      Math.abs((Math.abs(siteA) & 15) - (Math.abs(siteB) & 15)) === 1 &&
+      rng() < 0.55
+    ) {
+      const copies = reshapeRepeat(body, row, stretch, bend, limit);
+      if (copies) (body.planChange ??= {}).repeat = { row, copies, stretch, bend };
+      body._bumpMutationStat(copies ? 'repeatReshaped' : 'repeatBlocked');
+    } else {
+      const changed = reshapeJoint(body, a, b, stretch, bend, limit);
+      if (changed) (body.planChange ??= {}).joint = { a, b, before, after: link.restLength, bend };
+      body._bumpMutationStat(changed ? 'jointReshaped' : 'jointBlocked');
+    }
   }
   if (rng() < rate * 0.16) {
     const [a, b] = site();

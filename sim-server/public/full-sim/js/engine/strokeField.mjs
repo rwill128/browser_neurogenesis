@@ -1,3 +1,4 @@
+import { strokePath } from './embryonicStroke.mjs';
 // Expand a short growth instruction in material coordinates, only on a
 // successful growth roll. No raster or extra particles persist between ticks.
 import { carryBud, clearGrowthSite, growthFrame } from './growthSites.mjs';
@@ -85,16 +86,7 @@ export function traceStrokes(body, g) {
       const root = support(body, Math.cos(bearing), Math.sin(bearing));
       if (!root) continue;
       const width = g.pitch * g.width;
-      const path = [{ x: root.anchor.pos.x, y: root.anchor.pos.y, width }];
-      for (let i = 0; i < g.segments; i++) {
-        const a = path[i];
-        path.push({
-          x: a.x + g.pitch * Math.cos(bearing),
-          y: a.y + g.pitch * Math.sin(bearing),
-          width: a.width * g.taper,
-        });
-        bearing += hand * g.turn;
-      }
+      const path = strokePath({ x: root.anchor.pos.x, y: root.anchor.pos.y, width }, bearing, hand, g);
       lines.push({ sector, flip, hand, path, ...root });
     }
   }

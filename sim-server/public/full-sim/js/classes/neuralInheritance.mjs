@@ -57,6 +57,7 @@ function inputMatrices(rows, cols, range, start, silent) {
 // Keep this field on a surviving organ even if its blueprint coordinates move.
 export function newOrganLocus(point) {
   delete point.policyLocus;
+  delete point.frameSite;
   return point;
 }
 

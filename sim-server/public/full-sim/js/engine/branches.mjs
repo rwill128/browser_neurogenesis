@@ -22,7 +22,11 @@ export function seedBranches(population, rng, rules) {
     body.growthGenome.growthPlan.bending = Math.max(0, 2 * rng() - 1);
     // Founder frames are triangulated. A latent material can be expressed
     // later, if a descendant exposes a joint by changing its geometry.
-    for (const point of body.blueprintPoints) point.bending = Math.max(0, 2 * rng() - 1);
+    for (const point of body.blueprintPoints) {
+      // An articulated starting frame already has live material. Do not
+      // replace its rest properties after the joints have been assembled.
+      if (rules < 87 || point.bending === undefined) point.bending = Math.max(0, 2 * rng() - 1);
+    }
   }
   // The founder branch stream is private. Append only, preserving all
   // earlier anatomy, event draws and the independent placement stream.

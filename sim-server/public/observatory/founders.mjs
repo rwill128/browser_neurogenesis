@@ -1,3 +1,4 @@
+import { FRAME_RULES, frameStroke } from '../full-sim/js/engine/embryonicStroke.mjs';
 import config from '../full-sim/js/config.js';
 import { canAttach } from '../full-sim/js/engine/inheritedGeometry.mjs';
 import {
@@ -58,6 +59,42 @@ function scaffold(count, random) {
   return { points, edges };
 }
 
+// Build from the same bag of organs as an irregular founder. Where the
+// draw contains a second copy of an organ, let the matching row on another
+// ray use it. Never duplicate a brain or replace a feeding organ to enforce
+// cosmetic symmetry. Neural weights and motor decisions remain independent.
+function repeatedTissues(sites, roles, rng) {
+  const rows = new Map();
+  const tissue = sites.map((site, i) => {
+    const key = site ? Math.abs(site) % 16 : -i;
+    let row = rows.get(key);
+    if (!row) {
+      row = { mass: 0.38 + rng() * 0.32, bending: 0.22 + rng() * 0.75, members: [] };
+      rows.set(key, row);
+    }
+    row.members.push(i);
+    return { mass: row.mass, bending: row.bending };
+  });
+  const axial = sites.flatMap((s, i) => (!s ? [i] : []));
+  const center = axial[Math.floor(rng() * axial.length)];
+  tissue[center].nodeType = roles.shift();
+  const deck = [...rows.values()];
+  while (deck.length) {
+    const { members } = deck.splice(Math.floor(rng() * deck.length), 1)[0];
+    if (members[0] === center) continue;
+    // A random rotation of ray order avoids a privileged first sector.
+    const start = Math.floor(rng() * members.length);
+    let previous;
+    for (let j = 0; j < members.length; j++) {
+      const same = roles.indexOf(previous);
+      const slot = same >= 0 ? same : Math.floor(rng() * roles.length);
+      previous = roles.splice(slot, 1)[0];
+      tissue[members[(start + j) % members.length]].nodeType = previous;
+    }
+  }
+  return tissue;
+}
+
 export class Founder extends SoftBody {
   createShape(x, y) {
     const rand = Math.random;
@@ -66,7 +103,11 @@ export class Founder extends SoftBody {
     const angle = rand() * 2 * Math.PI,
       size = 4.7 + rand() * 2.8;
     const count = 7 + Math.floor(rand() * 6);
-    let mesh = scaffold(count, rand);
+    let mesh;
+    if (config.EVOLUTION_RULES >= FRAME_RULES && rand() < 0.64) {
+      for (let trial = 0; trial < 5 && !mesh; trial++) mesh = frameStroke(count, rand, canAttach);
+    }
+    mesh ??= scaffold(count, rand);
     // A narrow scaffold can close both sides of its first edge. Keep
     // enough sites for the same independently sampled starting traits.
     for (let attempt = 0; config.EVOLUTION_RULES >= 28 && mesh.points.length < 5 && attempt < 16; attempt++)
@@ -82,14 +123,26 @@ export class Founder extends SoftBody {
     const organs = [N.SWIMMER, N.EMITTER, N.EMITTER, N.REPULSOR, N.ATTRACTOR, N.JET, N.EYE, ...uptake];
     while (roles.length < points.length) roles.push(rand() < 0.24 ? primary : pick(organs));
     const pigment = [0, 1, 2].map(() => Math.floor(28 + rand() * 227));
-    for (const [u, v] of points) {
-      const nodeType = roles.splice(Math.floor(rand() * roles.length), 1)[0];
+    const sites = mesh.sites;
+    const tissues = sites ? repeatedTissues(sites, roles, rand) : null;
+    for (const [i, [u, v]] of points.entries()) {
+      const address = sites?.[i];
+      const nodeType = tissues ? tissues[i].nodeType : roles.splice(Math.floor(rand() * roles.length), 1)[0];
       this.blueprintPoints.push({
         relX: ((u - cx) * Math.cos(angle) - (v - cy) * Math.sin(angle)) * size,
         relY: ((u - cx) * Math.sin(angle) + (v - cy) * Math.cos(angle)) * size,
         nodeType,
-        radius: size * (0.205 + rand() * 0.117),
-        mass: 0.38 + rand() * 0.32,
+        ...(sites
+          ? {
+              radius: size * mesh.cells[i].radius,
+              mass: tissues[i].mass,
+              bending: tissues[i].bending,
+              ...(address === undefined ? {} : { frameSite: address }),
+            }
+          : {
+              radius: size * (0.205 + rand() * 0.117),
+              mass: 0.38 + rand() * 0.32,
+            }),
         movementType: nodeType === N.SWIMMER ? M.NEUTRAL : M.FLOATING,
         dyeColor: [...pigment],
         canBeGrabber: rand() < 0.16,
@@ -99,15 +152,25 @@ export class Founder extends SoftBody {
         eyeTargetType: rand() < 0.5 ? Eye.PARTICLE : Eye.FOREIGN_BODY_POINT,
       });
     }
+    const materials = sites ? new Map() : null;
     for (const [a, b] of edges) {
       const p = this.blueprintPoints[a],
         q = this.blueprintPoints[b];
+      // Homologous links start with the same properties. A chord supports
+      // the arm bases without locking their movements together.
+      const chord =
+        sites && sites[a] && sites[b] && Math.abs(sites[a]) % 16 === 1 && Math.abs(sites[b]) % 16 === 1;
+      const key = !sites || !sites[b] ? null : chord ? 0 : Math.abs(sites[b]) % 16;
+      let material = materials?.get(key);
+      if (!material) {
+        material = { isRigid: !chord && rand() < 0.24, stiffness: 170 + rand() * 110 };
+        if (key !== null) materials.set(key, material);
+      }
       this.blueprintSprings.push({
         p1Index: a,
         p2Index: b,
         restLength: Math.hypot(p.relX - q.relX, p.relY - q.relY),
-        isRigid: rand() < 0.24,
-        stiffness: 170 + rand() * 110,
+        ...material,
         damping: 24,
         activationIntervalGene: 1,
       });

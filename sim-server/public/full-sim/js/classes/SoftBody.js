@@ -1,3 +1,4 @@
+import { FRAME_RULES, frameSite } from '../engine/embryonicStroke.mjs';
 import { nearJoin, seamSight } from './periodicSenses.mjs';
 import { PERIODIC_RULES, wrapDelta, binRuns } from '../engine/topology.mjs';
 import { ELASTIC_RULES, elasticSteps, advanceElastic } from '../engine/elasticSteps.mjs';
@@ -1951,6 +1952,7 @@ export class SoftBody {
             sanitizedPoints.push({
                 ...(config.EVOLUTION_RULES >= 11 ? { policyLocus: rawPoint.policyLocus } : {}),
                 ...(config.EVOLUTION_RULES >= 41 ? { bending: bending(rawPoint.bending) } : {}),
+                ...(config.EVOLUTION_RULES >= FRAME_RULES && frameSite(rawPoint.frameSite) ? { frameSite: rawPoint.frameSite } : {}),
                 relX: Number(rawPoint.relX) || 0,
                 relY: Number(rawPoint.relY) || 0,
                 radius: Math.max(0.5, Math.min(12, Number(rawPoint.radius) || 1)),

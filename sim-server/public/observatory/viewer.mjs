@@ -785,6 +785,7 @@ export function mountViewer(source) {
     e.preventDefault();
     const url = new URL(location.href);
     url.searchParams.delete('paused');
+    url.searchParams.delete('follow');
     url.searchParams.set('size', $('worldSize').value);
     url.searchParams.set('habitat', $('preset').value);
     url.searchParams.set('seed', $('seed').value);
@@ -1313,6 +1314,13 @@ export function mountViewer(source) {
       pause(params.get('paused') === '1');
     }
     if (world.habitat === 'archipelago') camera.reset(true);
+    // A link to the opening population can point straight at one individual.
+    // Local runners, restored worlds and later restarts have their own view.
+    const follow = params.get('follow');
+    if (!token && follow && /^\d+$/.test(follow)) {
+      const first = world.living.get(Number(follow));
+      if (first) select(first, true);
+    }
     visibility();
     tune(world);
     $('status').hidden = true;

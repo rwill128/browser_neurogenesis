@@ -1,0 +1,98 @@
+// A short path in material coordinates. The same construction is used at
+// conception and by a growth site on the moving outline.
+export function strokePath(start, bearing, hand, g) {
+  const path = [start];
+  for (let i = 0; i < g.segments; i++) {
+    const a = path[i];
+    path.push({
+      x: a.x + g.pitch * Math.cos(bearing),
+      y: a.y + g.pitch * Math.sin(bearing),
+      width: a.width * g.taper,
+    });
+    bearing += hand * g.turn;
+  }
+  return path;
+}
+
+export const FRAME_RULES = 87;
+
+// 0 is the origin. The sign distinguishes a reflection from a rotation.
+// The upper digits identify a ray, the low four bits a material site.
+// A second endpoint can branch from the next-to-last row.
+export function frameSite(value) {
+  return (
+    Number.isInteger(value) &&
+    (value === 0 || (Math.abs(value) >= 17 && Math.abs(value) < 16 * 9 && (Math.abs(value) & 7) > 0))
+  );
+}
+
+export function frameStroke(count, rng, canAttach) {
+  const mirror = rng() < 0.54;
+  const copies = mirror ? 2 : 2 + Math.floor(rng() * 4);
+  const stem = mirror ? Math.floor(rng() * 3) : 0;
+  const split = rng() < 0.28;
+  const segments = Math.max(
+    copies >= 3 && !split && rng() < 0.57 ? 3 : 2,
+    Math.min(5, Math.round((count - stem - 1) / copies) - Number(split)),
+  );
+  const spread = mirror ? 0.48 + 0.93 * rng() : 0;
+  const turn = (rng() * 2 - 1) * 0.54;
+  const fork = (0.77 + 0.54 * rng()) * (rng() < 0.5 ? 1 : -1);
+  const taper = 0.9 + 0.17 * rng();
+  const width = 0.24 + 0.074 * rng();
+  const pitch = 0.93 + 0.09 * rng();
+  const gene = { pitch, segments, taper, turn };
+  const points = [[0, 0]],
+    edges = [],
+    sites = [0],
+    links = [],
+    bases = [];
+  const cells = [{ relX: 0, relY: 0, radius: 0.316 }];
+  function attach(x, y, radius, parent, site) {
+    const p = { relX: x, relY: y, radius };
+    if (!canAttach(cells, links, p, [parent])) return false;
+    points.push([x, y]);
+    const i = cells.push(p) - 1;
+    sites.push(site);
+    edges.push([parent, i]);
+    links.push({ p1Index: parent, p2Index: i });
+    return true;
+  }
+  // An axial stem is its own reference for the bending energy at the fork.
+  for (let i = 1; i <= stem; i++) attach(-i, 0, 0.3, i - 1, undefined);
+  for (let j = 0; j < copies; j++) {
+    const hand = mirror && j ? -1 : 1;
+    const angle = mirror ? hand * spread : (2 * Math.PI * j) / copies;
+    const ray = strokePath({ x: 0, y: 0, width }, angle, hand, gene);
+    let parent = 0,
+      joint = 0;
+    bases.push(points.length);
+    const site = (row) => hand * ((j + 1) * 16 + row);
+    for (let r = 1; r <= segments; r++) {
+      const p = ray[r];
+      if (r === segments) joint = parent;
+      if (!attach(p.x, p.y, Math.max(0.17, Math.min(0.33, p.width)), parent, site(r))) return null;
+      parent = points.length - 1;
+    }
+    if (split) {
+      const p = ray[segments - 1],
+        theta = angle + hand * ((segments - 1) * turn + fork);
+      if (
+        !attach(
+          p.x + pitch * Math.cos(theta),
+          p.y + pitch * Math.sin(theta),
+          cells[parent].radius,
+          joint,
+          site(8 + segments),
+        )
+      )
+        return null;
+    }
+  }
+  // Bracing the first row supports the hinge while leaving the tips free.
+  // Two opposing rays cannot take a chord through their own origin.
+  if (copies > 2 || (mirror && spread < 1.15)) {
+    for (let j = 0; j < (copies === 2 ? 1 : copies); j++) edges.push([bases[j], bases[(j + 1) % copies]]);
+  }
+  return { points, edges, sites, cells };
+}

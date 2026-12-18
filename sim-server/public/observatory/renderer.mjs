@@ -1,3 +1,4 @@
+import { pinnedNeuron } from './neuralView.mjs';
 import { inspectMuscles } from './development.mjs';
 import { vertex, fragment } from './shaders.mjs';
 import { palette, formColor } from './pigment.mjs';
@@ -328,6 +329,11 @@ export function makeRenderer(canvas) {
         activation,
       );
     });
+    const neuron = pinnedNeuron(world, focus, pin);
+    if (neuron) {
+      const r = neuron.radius * 1.48 + 0.25;
+      quad(5, neuron.pos.x, neuron.pos.y, r + 1, r + 1, [1, 0.98, 0.8], 1, 0, r);
+    }
     for (const ring of world.ripples) {
       const f = (tick - ring.tick) / 48,
         r = ring.birth ? 7 + 16 * f : 9 * (1 - f);
@@ -472,6 +478,14 @@ function simpleRenderer(canvas) {
       ctx.lineTo(x2, y2);
       ctx.stroke();
     });
+    const neuron = pinnedNeuron(world, focus, pin);
+    if (neuron) {
+      ctx.strokeStyle = '#fff7cf';
+      ctx.lineWidth = 1.6 / z;
+      ctx.beginPath();
+      ctx.arc(neuron.pos.x, neuron.pos.y, neuron.radius * 1.48 + 0.25, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
   }
   return { backend: 'Canvas 2D', draw };
 }

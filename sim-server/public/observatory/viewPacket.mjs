@@ -152,7 +152,10 @@ function writeBodies(population, { bodies, points, links, activities }) {
       points[k++] = p.pos.y;
       points[k++] = p.radius;
       points[k++] = type * 4 + (p.neuronData?.isBrain ? 2 : 0) + (p.reefContact?.gripped ? 1 : 0);
-      points[k++] = (type === 5 ? p.swimmerActuation?.angle : type === 7 ? p.jetData?.currentAngle : 0) || 0;
+      // Neural cells have no actuation angle. Use the primary neuron's
+      // unused scalar for a finder count without widening every frame.
+      points[k++] = (type === 5 ? p.swimmerActuation?.angle : type === 7 ? p.jetData?.currentAngle :
+        type === 3 && p.neuronData?.isBrain ? nd?.localMemory?.rows.length : 0) || 0;
       points[k++] = p.currentExertionLevel;
     }
     // Links index the small, current body-local point array. Rebuild them
@@ -214,6 +217,7 @@ export function inspectView(world, id) {
       deferredTransfers: nd.deferredTransfers ?? 0,
       deferredChanges: nd.deferredChanges ?? 0,
       deferredMotorChanges: nd.deferredMotorChanges ?? 0,
+      deferredLocalChanges: nd.deferredLocalChanges ?? 0,
     },
   };
 }
@@ -362,6 +366,7 @@ function readBodies(view, packet, { bodies, points, links, activities }) {
       const nd = b.brain.brainNode.neuronData;
       nd.learningUpdates = updates;
       nd.inheritedLearning = inherited;
+      nd.localUnitCount = 0;
     } else b.brain = null;
 
     let sx = 0,
@@ -381,6 +386,7 @@ function readBodies(view, packet, { bodies, points, links, activities }) {
       p.nodeType = flags >> 2;
       p.neuronData = flags & 2 ? activeBrain : null;
       p.reefContact = flags & 1 ? gripped : null;
+      if (p.nodeType === 3 && p.neuronData && b.brain) b.brain.brainNode.neuronData.localUnitCount = angle;
       if (p.nodeType === 5) (p.swimmerActuation ??= {}).angle = angle;
       if (p.nodeType === 7) (p.jetData ??= {}).currentAngle = angle;
       sx += x;

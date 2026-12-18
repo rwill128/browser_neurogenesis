@@ -32,6 +32,7 @@ export const filters = [
   ['hybrid', 'Two parents'],
   ['transfer', 'Inherited learning'],
   ['developed', 'Learning inherited at growth'],
+  ['distributed', 'Local neural memory'],
 ];
 
 function received(nd, flags) {
@@ -52,6 +53,10 @@ function matched(body, flags, filter, tick) {
       return body.observation.lastMeal >= 0 && tick - body.observation.lastMeal < 60;
     case 'hybrid':
       return body.pollenParentId != null;
+    case 'distributed': {
+      const nd = body.brain?.brainNode?.neuronData;
+      return nd?.localUnitCount || nd?.localMemory?.rows.length;
+    }
     case 'developed':
       return flags & INHERITED_AT_GROWTH;
     case 'transfer':

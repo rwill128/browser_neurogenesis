@@ -1,3 +1,4 @@
+import { memoryPanel } from './neuralView.mjs';
 import { observeLife } from './activity.mjs';
 import { formColor } from './pigment.mjs';
 import { branchName, nodeNames, habitats } from './world.mjs';
@@ -179,16 +180,18 @@ export function details(w, body, follow, pin = null) {
         ? `<section class="block"><h2>Neural activity</h2>
     ${reading('Inputs · hidden units · outputs', nd.inputVectorSize + ' · ' + nd.hiddenLayerSize + ' · ' + nd.outputVectorSize / 2)}
     ${reading('Learning updates', nd.learningUpdates ?? 0)}
-    ${reading('Memory activity', (nd.memoryStrength || 0).toFixed(3))}
+    ${development?.memory ? '' : reading('Memory activity', (nd.memoryStrength || 0).toFixed(3))}
     ${reading('Last energy feedback', (nd.lastReward || 0).toFixed(3))}
     ${reading('Weight shift at birth', (nd.inheritedLearning || 0).toPrecision(3))}
     ${Number.isSafeInteger(policySource) ? reading('Neural inheritance', (policySource === obs.donor ? 'Pollen' : 'Recipient') + ' #' + policySource) : ''}
     ${nd.deferredTransfers ? reading('Weights and biases set at growth', nd.deferredTransfers) +
       reading('With learned changes', nd.deferredChanges ?? 0) +
       reading('Of those, motor controls', nd.deferredMotorChanges ?? 0) : ''}
+    ${nd.deferredLocalChanges ? reading('Of those, local memory', nd.deferredLocalChanges) : ''}
     <p>Memory resets at birth. Matching connections can carry a quarter of a parent’s learned change.${nd.deferredTransfers ? ' Counts include changes applied when new tissue grew, even if later learning changed them again.' : ''}</p></section>`
         : ''
     }
+    ${alive ? memoryPanel(development?.memory, pin) : ''}
     ${development ? musclePanel(body, development, nodeNames, reading, pin) : ''}
     ${development ? developmentPanel(body, development, reading) : ''}
     <section class="block"><h2>Inheritance</h2>

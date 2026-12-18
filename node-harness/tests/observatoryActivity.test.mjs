@@ -1,3 +1,4 @@
+import { inspectMemory, memoryPanel, pinnedNeuron } from '../../sim-server/public/observatory/neuralView.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { observeLife, activityFlags, filters } from '../../sim-server/public/observatory/activity.mjs';
@@ -15,7 +16,16 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.reefGrips = 1;
   b.maturation = { active };
   b.observation.lastMeal = 1;
-  b.brain = { brainNode: { neuronData: { inheritedLearning: 0.03, learningUpdates: 0, deferredChanges: 7 } } };
+  b.brain = {
+    brainNode: {
+      neuronData: {
+        inheritedLearning: 0.03,
+        learningUpdates: 0,
+        deferredChanges: 7,
+        localMemory: { rows: [{}] },
+      },
+    },
+  };
   b.muscles = [{ activation: 0.8, muscleTension: 4 }];
   for (const [key] of filters) assert.equal(count(key), 1, key);
   assert.equal(observeLife(world).learners, 0);
@@ -128,4 +138,54 @@ test('color and growth inheritance share one byte and survive reusable views ind
   assert.equal(formColor(v.living.get(b.id)), pigment(b.lineageRootId));
   assert.equal(observeLife(v, 'developed').count, 0);
   assert.equal(observeLife(v, 'transfer').count, 1);
+});
+
+test('local memory finder and cell pins follow selected archived geometry without sending weights', async (t) => {
+  const w = await createBasin({ seed: 42, scale: 1, rules: 25, gpu: false });
+  t.after(() => w.dispose());
+  for (let i = 0; i < 217; i++) w.step();
+  const match = observeLife(w, 'distributed');
+  assert.ok(match.count > 0);
+  const b = match.body,
+    nd = b.brain.brainNode.neuronData;
+  const local = nd.localMemory;
+  const raw = inspectMemory(b);
+  assert.ok(raw.length > 1);
+  assert.deepEqual(raw[0].values, nd.hiddenState);
+  assert.notEqual(raw[0].values, nd.hiddenState);
+  assert.deepEqual(
+    raw.slice(1).flatMap((c) => c.values),
+    local.now,
+  );
+  const send = (selected, previous) => {
+    const { packet } = packView(w, selected, previous?.buffers);
+    return unpackView(packet, previous);
+  };
+  let v = send(null);
+  assert.equal(v.development, null);
+  assert.equal(observeLife(v, 'distributed').count, match.count);
+  const seen = v.living.get(b.id);
+  assert.equal(pinnedNeuron(v, seen, raw[0].key), null);
+  v = send(b.id, v);
+  assert.deepEqual(v.development.memory, raw);
+  const data = seen.brain.brainNode.neuronData;
+  assert.equal(data.localUnitCount, local.rows.length);
+  assert.ok(!('localMemory' in data || 'hiddenState' in data));
+  for (const cell of raw) {
+    assert.deepEqual(Object.keys(cell).sort(), ['index', 'key', 'values']);
+    assert.equal(pinnedNeuron(w, b, cell.key), b.massPoints[cell.index]);
+    assert.equal(pinnedNeuron(v, seen, cell.key), seen.massPoints[cell.index]);
+  }
+  const html = memoryPanel(raw, raw[1].key);
+  assert.equal(html.match(/aria-pressed="true"/g).length, 1);
+  assert.doesNotMatch(html, /NaN|Infinity/);
+  assert.equal(pinnedNeuron(v, seen, 'neuron-missing'), null);
+  // Deselect before the next frame. Old pins cannot target a different organism.
+  v = send(null, v);
+  assert.equal(pinnedNeuron(v, seen, raw[1].key), null);
+  delete nd.localMemory;
+  v = send(b.id, v);
+  assert.equal(observeLife(v, 'distributed').count, match.count - 1);
+  assert.equal(v.development.memory.length, 1);
+  assert.equal(data.localUnitCount, 0);
 });

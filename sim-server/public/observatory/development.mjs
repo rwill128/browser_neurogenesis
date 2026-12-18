@@ -1,3 +1,5 @@
+import { inspectMemory } from './neuralView.mjs';
+
 // The two loci survive movement, reordering, growth and the loss of
 // unrelated cells. Only a selected body needs these display keys.
 function linkKey(a, b) {
@@ -44,6 +46,7 @@ export function inspectDevelopment(body) {
         : null,
     ]),
     muscles: inspectMuscles(body),
+    memory: inspectMemory(body),
     holdCost: body.energyCostFromMuscleTension || 0,
     workCost: body.energyCostFromMuscleWork || 0,
     // All cells age at the end of integration, before the growth pass.
@@ -121,6 +124,8 @@ export function bodyComparison(body, data, names, alive, pin = null) {
       .join('');
     const nodes = points
       .map(([x, y, r, role], i) => {
+        const picked = ages && pin && data.memory?.some(c => c.index === i && c.key === pin);
+        const marker = picked ? `<circle r="${r * 1.7}" fill="none" stroke="#fff7cf" stroke-width=".65"/>` : '';
         const grown = ages && ages[i] < body.absoluteAgeTicks;
         const color = tissueColor(role);
         const extending = ages && data.growth?.index === i;
@@ -129,7 +134,7 @@ export function bodyComparison(body, data, names, alive, pin = null) {
           : '';
         const ring = grown ? `<circle r="${r * 1.45}" fill="none" stroke="#f3fcff" stroke-width=".35"/>` : '';
         return `<g transform="translate(${x} ${y})"><title>${names[role]}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
-        ${arc}${ring}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
+        ${marker}${arc}${ring}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
         <circle r="${r * 0.67}" fill="${color}"/></g>`;
       })
       .join('');

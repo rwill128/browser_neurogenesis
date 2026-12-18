@@ -175,9 +175,12 @@ function planChanges(data, names) {
 export function bodyComparison(body, data, names, alive, pin = null) {
   const { marks, notes } = planChanges(data, names);
   const bend = data.bend;
+  const currentAngle = pin && bend?.key === pin && Number.isFinite(bend.signed)
+    ? Math.round(bend.signed)
+    : Math.round(bend?.now);
   const angle = bend && Number.isFinite(bend.plan) && Number.isFinite(bend.now)
     ? '<small class="plan-change joint-bend">Blue ring · ' + (bend.loop ? 'Loop' : 'Open chain') +
-      ' bend from straight · ' + Math.round(bend.plan) + '° in plan → ' + Math.round(bend.now) +
+      ' bend from straight · ' + Math.round(bend.plan) + '° in plan → ' + currentAngle +
       (alive ? '° now' : '° last seen') +
       (bend.overlap > 0.05 ? ' · Ends overlap by ' + Math.round(bend.overlap * 100) + '% of combined radii' : '') +
       '</small>'
@@ -237,6 +240,9 @@ export function bodyComparison(body, data, names, alive, pin = null) {
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
     ${notes}${angle}
+    ${alive && angle && bend.key ? `<button class="bend-pin" data-hinge="${bend.key}" aria-pressed="${pin === bend.key}">
+      <svg aria-hidden="true" width="25" height="16" viewBox="0 0 25 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 13 12 5 23 12"/><circle cx="12" cy="5" r="3" fill="#162432"/></svg>
+      <span>Trace hinge</span></button>` : ''}
     ${detail ? `<small class="growth-now">${detail}</small>` : ''}
     ${hasMuscles ? '<small class="muscle-key">Coral links brighten as muscles activate</small>' : ''}
     ${grown ? '<small class="grown-key">White rings mark cells grown after birth</small>' : ''}`;

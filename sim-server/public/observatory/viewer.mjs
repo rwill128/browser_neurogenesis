@@ -5,6 +5,7 @@ import { filters } from './activity.mjs';
 import { habitats, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
 import { openSession } from './session.mjs';
 import { openRemoteSession, watchToken } from './remote-session.mjs';
+import { hingePlot } from './hingeTrace.mjs';
 import { makeRenderer } from './renderer.mjs';
 import { createCamera } from './camera.mjs';
 import { installIcons, icon } from './icons.mjs';
@@ -12,6 +13,7 @@ import { overview, details, tune, clock } from './panels.mjs';
 
 export function mountViewer(source) {
   const $ = (id) => document.getElementById(id);
+  const plotHinge = hingePlot($('hingeTrace'));
   const params = new URLSearchParams(location.search);
   const token = watchToken(location);
   const scale = worldScales.includes(Number(params.get('size'))) ? Number(params.get('size')) : DEFAULT_SCALE;
@@ -147,6 +149,7 @@ export function mountViewer(source) {
     if (pinnedPart && world.selectedId === selected.id &&
         !world.development?.muscles?.some(m => m.key === pinnedPart) &&
         !world.development?.memory?.some(c => c.key === pinnedPart) &&
+        world.development?.bend?.key !== pinnedPart &&
         !world.development?.motors?.some(c => c.key === pinnedPart)) pinnedPart = null;
     const close = (span >= 54 || pinnedPart) && camera.view.z >= 1 &&
       x >= 0 && y >= 0 && x <= camera.view.w && y <= camera.view.h;
@@ -172,7 +175,7 @@ export function mountViewer(source) {
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
-    const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor;
+    const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor ?? b.dataset.hinge;
     if (part && selected && world.living.has(selected.id)) {
       pinnedPart = pinnedPart === part ? null : part;
       // Endpoint identities survive the loss of cells elsewhere in the body.
@@ -181,8 +184,8 @@ export function mountViewer(source) {
         camera.focus(selected, 'part');
         if (narrow.matches) togglePanel(false);
       }
-      for (const row of $('details').querySelectorAll('[data-muscle], [data-neuron], [data-motor]'))
-        row.setAttribute('aria-pressed', (row.dataset.muscle ?? row.dataset.neuron ?? row.dataset.motor) === pinnedPart);
+      for (const row of $('details').querySelectorAll('[data-muscle], [data-neuron], [data-motor], [data-hinge]'))
+        row.setAttribute('aria-pressed', (row.dataset.muscle ?? row.dataset.neuron ?? row.dataset.motor ?? row.dataset.hinge) === pinnedPart);
       dirty = true;
     }
     if (b.id === 'follow') {
@@ -571,6 +574,7 @@ export function mountViewer(source) {
     ].join();
     if (dirty || frame.drawn !== key) {
       renderer.draw(world, camera.view, layer, focus, pinnedPart);
+      plotHinge(world, focus, pinnedPart);
       drawGrid(world, camera.view, layer === CENSUS_LAYER);
       frame.drawn = key;
     }

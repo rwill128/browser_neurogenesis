@@ -1473,3 +1473,50 @@ dialog select,
 #censusRows .here { background: #2336499c; color: #f2f9ff; }
 #censusRows .censusBar { grid-column: 1 / -1; }
 #censusPanel[hidden] + .block { border-top: 0; }
+
+.bend-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  margin-bottom: 8px;
+  color: #9ee5ec;
+  border: 1px solid #365865;
+  border-radius: 8px;
+  background: #182c39;
+  font-size: 12px;
+}
+.bend-pin:hover, .bend-pin[aria-pressed="true"] {
+  border-color: #ffe39a;
+  color: #ffe39a;
+  background: #333034;
+}
+#hingeTrace {
+  position: absolute;
+  left: 24px;
+  bottom: 82px;
+  width: 206px;
+  border: 1px solid #a5c5ce40;
+  border-radius: 11px;
+  padding: 10px 12px;
+  color: #deedf2;
+  background: #081724de;
+  pointer-events: none;
+  z-index: 1;
+  font-size: 12px;
+}
+#hingeTrace div { display: flex; align-items: center; justify-content: space-between; }
+#hingeTrace strong { font: 14px var(--mono); color: #ffe39a; }
+#hingeTrace svg { display: block; width: 100%; }
+#hingeTrace small { color: #acc1cc; font-size: 11px; }
+@media (max-width: 930px) {
+  #hingeTrace { left: 14px; bottom: 137px; }
+}
+@media (max-width: 710px) {
+  #hingeTrace { bottom: auto; top: 88px; width: min(47vw, 190px); padding: 8px; }
+  #hingeTrace small { font-size: 10px; }
+}
+@media (max-height: 520px) {
+  #hingeTrace { bottom: auto; top: 64px; width: 166px; }
+  #hingeTrace small { display: none; }
+}

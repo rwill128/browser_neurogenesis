@@ -308,6 +308,14 @@ void main() {
     float distanceToArrow=min(shaft,edge);
     frag=vec4(mix(color.rgb,vec3(.03,.08,.15),smoothstep(.6,1.5,distanceToArrow)),
               1.-smoothstep(1.55,2.4,distanceToArrow));
+  } else if(kind==15) {
+    // Constant screen width with a small dot at each material endpoint.
+    vec2 p=local/props.z;
+    float x=abs(p.x)-(bounds.x/props.z-5.);
+    float line=length(vec2(max(0.,x),p.y));
+    float d=min(line,length(vec2(x,p.y))-1.7);
+    frag=vec4(mix(color.rgb,vec3(.03,.08,.15),smoothstep(.65,1.45,d)),
+              1.-smoothstep(1.75,2.55,d));
   } else if(kind==11) {
     // Muscle fibers thicken with measured activation. Striations follow
     // the same material coordinates as the spring changes length.

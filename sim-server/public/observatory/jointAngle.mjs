@@ -11,13 +11,13 @@ function joinsWithout(links, start, end, avoid) {
   return false;
 }
 
-function degrees(a, point, b) {
+function deflection(a, point, b) {
   const x = a.x - point.x,
     y = a.y - point.y,
     u = b.x - point.x,
     v = b.y - point.y;
   if (!(x * x + y * y > 1e-12 && u * u + v * v > 1e-12)) return NaN;
-  return (Math.atan2(Math.abs(x * v - y * u), -(x * u + y * v)) * 180) / Math.PI;
+  return (Math.atan2(y * u - x * v, -(x * u + y * v)) * 180) / Math.PI;
 }
 
 function graph(points, edges, connect) {
@@ -51,7 +51,7 @@ function planBend(body) {
     if (a === b || links[a].includes(b)) continue;
     const loop = joinsWithout(links, a, b, i);
     if (!loop && !known) continue;
-    const plan = degrees(xy(a), xy(i), xy(b));
+    const plan = Math.abs(deflection(xy(a), xy(i), xy(b)));
     if (Number.isFinite(plan) && (!best || plan < best.plan)) best = { a, b, i, plan, loop };
   }
   return best;
@@ -75,9 +75,12 @@ function activeBend(body) {
     const id = p[k].policyLocus;
     return typeof id === 'string' ? live.findIndex((q) => q.policyOrigin === id) : -1;
   };
-  const j = match(best.i), u = match(best.a), v = match(best.b);
+  const j = match(best.i),
+    u = match(best.a),
+    v = match(best.b);
   if (j < 0 || u < 0 || v < 0) return;
-  let left = false, right = false;
+  let left = false,
+    right = false;
   for (const s of body.springs) {
     const tip = s.p1 === live[j] ? s.p2 : s.p2 === live[j] ? s.p1 : null;
     if (tip === live[u]) left = true;
@@ -94,20 +97,31 @@ export function hasBend(body) {
 export function inspectBend(body) {
   const bend = activeBend(body);
   if (!bend) return;
-  const { best: { i, plan, loop }, j, u, v } = bend;
+  const {
+    best: { i, plan, loop },
+    j,
+    u,
+    v,
+  } = bend;
   const live = body.massPoints;
   const index = new Map(live.map((q, k) => [q, k]));
   const current = graph(live, body.springs, (s) => [index.get(s.p1), index.get(s.p2)]);
   const left = live[u],
     right = live[v];
-  const now = degrees(left.pos, live[j].pos, right.pos);
-  if (!Number.isFinite(now)) return;
+  const signed = deflection(left.pos, live[j].pos, right.pos);
+  if (!Number.isFinite(signed)) return;
   const gap = Math.hypot(left.pos.x - right.pos.x, left.pos.y - right.pos.y);
   return {
     inherited: i,
     living: j,
     plan,
-    now,
+    now: Math.abs(signed),
+    signed,
+    left: u,
+    right: v,
+    key:
+      'hinge-' +
+      encodeURIComponent(JSON.stringify([left.policyOrigin, live[j].policyOrigin, right.policyOrigin])),
     loop: loop && joinsWithout(current, u, v, j),
     overlap: Math.max(0, 1 - gap / (left.radius + right.radius)),
   };

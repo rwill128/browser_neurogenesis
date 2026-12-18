@@ -22,7 +22,7 @@ import { forage, varyAnatomy } from '../engine/foraging.mjs';
 import {convexHull, Vec2} from '../utils.js';
 import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementType } from './constants.js';
 import {MassPoint} from "./MassPoint.js";
-import { MAX_PARTICLE_RADIUS } from './Particle.js';
+import { MAX_PARTICLE_RADIUS, takeFood } from './Particle.js';
 import {Spring, assignBudMuscle} from "./Spring.js";
 import {Brain} from "./Brain.js";
 import { pruneDeferred } from './pruneDeferred.mjs';
@@ -5122,6 +5122,7 @@ export class SoftBody {
         const cols = config.GRID_COLS, rows = config.GRID_ROWS, size = config.GRID_CELL_SIZE;
 
         const passive = config.EVOLUTION_RULES >= 61;
+        const limited = config.EVOLUTION_RULES >= 66;
         const candidates = contactCandidates(this, grid, bounds, split, size, cols, rows);
         for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
             const p1 = this.massPoints[i_p1];
@@ -5192,7 +5193,10 @@ export class SoftBody {
 
 
             const contactFang = passive && p1.nodeType === NodeType.PREDATOR;
-            if (passive && (contactFang || p1.nodeType === NodeType.EATER)) p1.fedLastTick = false;
+            if (passive && (contactFang || p1.nodeType === NodeType.EATER)) {
+                p1.fedLastTick = false;
+                if (limited) p1.feedingContact = false;
+            }
             if (p1.isFixed && !contactFang) continue;
 
             const p1ExertionClamped = Math.max(0, Math.min(1, Number(p1.currentExertionLevel) || 0));
@@ -5263,6 +5267,10 @@ export class SoftBody {
                             else (eaterTouchedForeignPoints ??= new Set()).add(p2);
                         }
                         if (feeding) {
+                            if (limited) {
+                                p1.feedingContact = true;
+                                if (this.creatureEnergy >= this.currentMaxEnergy) continue;
+                            }
                             // Each predator organ may draw from each prey once per tick.
                             const prey = item.bodyRef;
                             const key = `${i_p1}:${prey.id}`;
@@ -5278,8 +5286,10 @@ export class SoftBody {
                                 : p1ExertionClamped;
                             const sap = (config.ENERGY_SAPPED_PER_PREDATION_BASE +
                                 config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS * strength) * predatorDyeScale;
-                            const energy = Math.min(prey.creatureEnergy, sap);
-                            if (energy > 0) {
+                            const energy = limited
+                                ? Math.min(prey.creatureEnergy, sap, this.currentMaxEnergy - this.creatureEnergy)
+                                : Math.min(prey.creatureEnergy, sap);
+                            if (energy > 0 && (!limited || this.creatureEnergy + energy > this.creatureEnergy)) {
                                 prey.creatureEnergy -= energy;
                                 this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energy);
                                 this.energyGainedFromPredation += energy;
@@ -5390,8 +5400,13 @@ export class SoftBody {
                                         const distSq = this._tempVec1.magSq();
                                         const reach = passive ? point.radius + (particle.radius ?? 0) : eatingRadius;
                                         if (passive ? distSq <= reach * reach : distSq < eatingRadiusSq) {
-                                            particle.isEaten = true;
-                                            particle.life = 0; 
+                                            if (limited) {
+                                                point.feedingContact = true;
+                                                if (this.creatureEnergy >= this.currentMaxEnergy) continue;
+                                            } else {
+                                                particle.isEaten = true;
+                                                particle.life = 0;
+                                            }
 
                                             let energyGain = config.ENERGY_PER_PARTICLE;
                                             if (this.nutrientField && runtimeState.fluidField) { // fluidFieldRef is runtimeState.fluidField in this context
@@ -5407,7 +5422,10 @@ export class SoftBody {
                                                 weight: Math.max(0, Number(config.DYE_EATER_EFFECT_WEIGHT) || 0.65)
                                             });
                                             energyGain *= eaterDyeScale;
-                                            if (config.EVOLUTION_RULES >= 9 && particle.detritusEnergy !== undefined) {
+                                            if (limited) {
+                                                energyGain = takeFood(particle, energyGain, this.creatureEnergy, this.currentMaxEnergy);
+                                                if (!(energyGain > 0)) continue;
+                                            } else if (config.EVOLUTION_RULES >= 9 && particle.detritusEnergy !== undefined) {
                                                 energyGain = Math.min(energyGain, Math.max(0, particle.detritusEnergy));
                                             }
                                             this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energyGain); // Use currentMaxEnergy

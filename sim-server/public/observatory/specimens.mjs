@@ -628,7 +628,10 @@ export function decodeBody(bytes, state, rules) {
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
         (p.fedLastTick === undefined || ((rules === undefined || rules >= 61) &&
-          (p.nodeType === 0 || p.nodeType === 1) && typeof p.fedLastTick === 'boolean')),
+          (p.nodeType === 0 || p.nodeType === 1) && typeof p.fedLastTick === 'boolean')) &&
+        (p.feedingContact === undefined || ((rules === undefined || rules >= 66) &&
+          typeof p.fedLastTick === 'boolean' && typeof p.feedingContact === 'boolean' &&
+          (!p.fedLastTick || p.feedingContact))),
     ),
   );
   check(b.springs.every((s) => s instanceof Spring && points.has(s.p1) && points.has(s.p2)));

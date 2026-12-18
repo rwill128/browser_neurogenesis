@@ -424,6 +424,11 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(batch.length === Math.min(chunk, h.particles - i));
       for (const p of batch) {
         if (h.rules >= 61) check(Number.isFinite(p.radius) && p.radius > 0 && p.radius <= MAX_PARTICLE_RADIUS);
+        if (p.foodFraction !== undefined) {
+          check(h.rules >= 66 && Number.isFinite(p.foodFraction) && p.foodFraction > 0 &&
+            p.foodFraction < 1 && p.size === p.radius && !p.isEaten && p.life > 0 &&
+            (p.detritusEnergy === undefined || (Number.isFinite(p.detritusEnergy) && p.detritusEnergy > 0)));
+        }
         if (h.rules >= 36)
           check(bounded(p.walkKey, Number.MAX_SAFE_INTEGER) && bounded(p.walkAge, Number.MAX_SAFE_INTEGER));
         else check(p.walkKey === undefined && p.walkAge === undefined);
@@ -472,8 +477,10 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         for (const p of b.massPoints) {
           if (p.nodeType !== 0 && p.nodeType !== 1) continue;
           check(p.ageTicks > 0 ? typeof p.fedLastTick === 'boolean' : p.fedLastTick === undefined);
+          if (h.rules >= 66) check(p.ageTicks > 0 ? typeof p.feedingContact === 'boolean' : p.feedingContact === undefined);
         }
-        for (const { point } of b.maturation?.pending ?? []) check(point.fedLastTick === undefined);
+        for (const { point } of b.maturation?.pending ?? [])
+          check(point.fedLastTick === undefined && point.feedingContact === undefined);
       }
       check(validSource(b, h.rules));
       if (b.planChange?.brace !== undefined) check(h.rules >= 42);

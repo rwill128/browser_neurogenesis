@@ -9,6 +9,29 @@ const WORD = 4294967296;
 
 export const MAX_PARTICLE_RADIUS = 2;
 
+// An ordinary particle has a local, consumer-dependent yield. Remove
+// material in proportion to the absorbed share of that yield. Preserve
+// this particle's identity, drift and decay. Detritus has a finite ceiling.
+export function takeFood(particle, yieldPerWhole, reserve, capacity) {
+    if (particle.isEaten || !(particle.life > 0)) return 0;
+    const fraction = particle.foodFraction ?? 1;
+    const available = Math.min(yieldPerWhole * fraction, particle.detritusEnergy ?? Infinity);
+    const taken = Math.min(available, capacity - reserve);
+    if (!(taken > 0 && reserve + taken > reserve)) return 0;
+    if (taken < available) {
+        const left = (available - taken) / available;
+        if (left === 1) return 0;
+        particle.foodFraction = fraction * left;
+        if (particle.detritusEnergy !== undefined) particle.detritusEnergy *= left;
+        particle.radius *= Math.sqrt(left);
+        particle.size = particle.radius;
+    } else {
+        particle.isEaten = true;
+        particle.life = 0;
+    }
+    return taken;
+}
+
 // --- Particle Class (for fluid visualization) ---
 export class Particle {
     // The reader supplies every field. Skip defaults and random draws.

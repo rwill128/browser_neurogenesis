@@ -219,6 +219,7 @@ export async function startChrome({ resume, seed, habitat, scale }, { census, in
         return data;
       },
       intervene: command => world.evaluate(intervene, command),
+      startPassages: () => world.evaluate(w => w.startPassages()),
       pinAncestry: () => world.evaluate(w => { w.pinAncestry(); }),
       clearAncestry: () => world.evaluate(w => { w.clearAncestry(); }),
       stream: compressed => bridgeServer.stream(world, compressed),

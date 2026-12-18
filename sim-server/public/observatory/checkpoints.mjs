@@ -1,3 +1,4 @@
+import { PASSAGE_RULES } from './passages.mjs';
 import { validJourney } from './seedJourney.mjs';
 import { retainMotorChoices } from './motorChoice.mjs';
 import { validSource } from './alleleSource.mjs';
@@ -139,6 +140,8 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   // 192 MiB frame. Keep legacy worlds byte-compatible with existing saves.
   const archive = w.rules >= 26 || w.scale > 16 ? w.descent.archive() : null;
   if (archive) header.descent = archive.meta;
+  const passages = w.passages;
+  if (passages) header.passages = checkpoint.passageSnapshot();
   const observer = w.ancestralRegions, comparison = observer?.archive(w);
   if (comparison) header.ancestralRegions = comparison.meta;
   yield json(header);
@@ -193,7 +196,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     for (const entries of archive.batches()) yield json(entries);
   } else yield json(w.descent.snapshot());
   if (comparison) for (const batch of comparison.batches()) yield json(batch);
-  if (w.tick !== tick || w.paintVersion !== header.world.paintVersion || w.ancestralRegions !== observer)
+  if (w.tick !== tick || w.paintVersion !== header.world.paintVersion || w.ancestralRegions !== observer || w.passages !== passages)
     throw new Error('The world changed while saving. Pause before creating a checkpoint.');
   yield text.encode(VERSION);
   onProgress(1);
@@ -535,6 +538,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     }
     onProgress(0.8);
     Object.assign(dispersal.stats, h.dispersion);
+    if (h.passages !== undefined) checkpoint.restorePassages(h.passages);
+    else check(h.rules < PASSAGE_RULES || h.habitat !== 'archipelago');
     const donors = new Map();
     for (let i = 0; i < h.donors; i++) {
       const donor = decodeGamete(await input.frame());

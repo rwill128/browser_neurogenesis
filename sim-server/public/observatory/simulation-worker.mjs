@@ -49,7 +49,8 @@ export function installSimulationWorker(port, recoveryOptions) {
     const supportsAncestry = typeof world.pinAncestry === 'function' && typeof world.clearAncestry === 'function';
     // Never reset this identity. Two worlds, brush edits or censuses can
     // have the same tick and still require a complete replacement.
-    port.postMessage({ packet, reset, supportsAncestry, snapshot: ++snapshot }, transfer);
+    const supportsPassages = typeof world.startPassages === 'function';
+    port.postMessage({ packet, reset, supportsAncestry, supportsPassages, snapshot: ++snapshot }, transfer);
   }
 
   function schedule() {
@@ -175,8 +176,10 @@ export function installSimulationWorker(port, recoveryOptions) {
         break;
       case 'pinAncestry':
       case 'clearAncestry':
-        // The optional checkpoint section and all displayed bodies change,
-        // even if the clock is paused at the same tick.
+      case 'startPassages':
+        // Observer state affects the checkpoint and displayed snapshot even
+        // at the same paused tick. A rejected request must not dirty either.
+        if (Object.hasOwn(message, 'at')) throw new Error('Observations start at the current tick.');
         world[op]();
         recovery.changed();
         dirty = true;

@@ -67,6 +67,8 @@ async function post(token, message) {
     if (response.status === 401 || response.status === 403)
       throw new Error('This watch link has expired. Use the current link from the runner.');
     if (response.status === 409) throw new Error('Runner changed during capture.');
+    if (response.status === 400 && message.op === 'startPassages')
+      throw new Error('Tracking has already started or is unavailable in this world.');
     if (response.status === 500 && message.op === 'save') {
       throw new Error('Checkpoint failed. Runner paused. Check the terminal and retry.');
     }
@@ -139,6 +141,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     version = null,
     base = null,
     ancestryRevision = null,
+    supportsPassages = false,
     paused = false,
     revision = 0,
     queued = 0;
@@ -187,6 +190,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
         } else {
           view = unpackDisplay(frame.packet, view);
           view.waterOmitted = !!frame.omitWater;
+          supportsPassages = frame.supportsPassages === true && frame.ancestryRevision != null;
         }
         if (reset) {
           view.brush = (op, x, y, dx, dy) =>
@@ -294,6 +298,12 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     },
     clock: (playing) => command({ op: 'clock', paused: !playing }),
     step: () => command({ op: 'step' }),
+    get supportsPassages() { return supportsPassages; },
+    async startPassages() {
+      if (!supportsPassages) throw new Error('This runner cannot track crossings.');
+      nextPoll = 0;
+      return (await command({ op: 'startPassages' })).tick;
+    },
     get supportsAncestry() { return ancestryRevision !== null; },
     pinAncestry: () => census('pinAncestry'),
     clearAncestry: () => census('clearAncestry'),

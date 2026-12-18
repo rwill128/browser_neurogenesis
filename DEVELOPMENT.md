@@ -43,6 +43,14 @@ Prioritize larger, sparser worlds with distinct ecosystems in continuous water. 
 
 Uneven abundance across regions is expected. A nearly empty channel and a dense reef can both be natural outcomes. Do not equalize regional headcounts, add migrants to balance a map, or favor a diet or brain type to produce a preferred distribution. Measure whether local resources, encounters, movement and heredity explain what happens. Test for artificial coupling when changing the population far away changes a local decision without any organism, substance or signal crossing the distance. Keep local sweeps, repeated adaptations, specialization and long intervals of isolation observable.
 
+## Succession at the edge of a colony
+
+Treat a dense population of small, rapidly dividing bodies as a possible early phase of succession. Watch what later generations can do at its edges. An abundant local population may provide resources or opportunities for other organisms. An association with the colony does not establish what an animal eats. Check actual intake, encounters and descendants before describing producers, prey, grazers or predators.
+
+Track how long individuals and their descendants persist with few neighbours, including births in the same sparse habitat. Separate sparse parts of rich banks from depleted shores and exposed water. Distinguish a through trip from sustained residence. Compare cohorts at the same age, allow them time to reproduce and account for changing relief and common ancestry. Follow more than one world and look for changes across long intervals. Record when the observation ends while an individual is still alive.
+
+Leave open the possibility that this happens under the existing energy, developmental and reproductive rules. Do not lower crowding, shorten a bloom, promote a complex body plan, prescribe a food web or subsidize survival in deep water to make a particular succession appear.
+
 ## Working method
 
 Preserve a playable version while testing more ambitious mechanisms. Keep any simplified experiments identified in the interface and separate from claims about physical or learned behavior. Do not fill a declining world with hidden immigrants. Verify outcomes in the browser and with reproducible comparisons across seeds, including adverse conditions.

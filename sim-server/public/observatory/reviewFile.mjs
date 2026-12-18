@@ -1,3 +1,4 @@
+import { validPassages } from './passages.mjs';
 import { validRelief } from './seabedPanel.mjs';
 import { TERRAIN_RULES } from './terrainEpoch.mjs';
 import { expand } from './reviewInflate.mjs';
@@ -85,6 +86,8 @@ function validate(packet, frame) {
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));
   const d = dimensions(meta.scale, meta.rules, meta.habitat);
+  if (packet.passages !== undefined)
+    check(meta.rules >= 78 && meta.habitat === 'archipelago' && validPassages(packet.passages, meta.tick, packet.stats));
   if (packet.relief !== undefined) check(meta.rules >= TERRAIN_RULES && meta.habitat === 'archipelago' && validRelief(packet.relief, d.fieldSize));
   check(
     meta.tick === frame.tick &&

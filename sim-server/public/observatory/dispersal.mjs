@@ -104,7 +104,7 @@ function cross(mother, father, rng, assortment) {
  * life and settling time use seconds. A settled seed waits at its landing site.
  */
 export function createDispersal({
-  state, config, rng, regions, pollenSeed, organismDraws, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
+  state, config, rng, regions, pollenSeed, organismDraws, onPollination, onLanding, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
 }) {
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
@@ -336,6 +336,7 @@ export function createDispersal({
     seed.settleAt = 1.1 + 1.6 * delay;
     seed.readyAt = 1.8 + 4.8 * delay;
     if (journeys) seedJourney(pollen, seed, release, state.simulationStep);
+    onPollination?.(seed.journey);
     if (regions) seed.regionId = undefined;
     return restSeed(seed, child, config.EVOLUTION_RULES);
   }
@@ -494,6 +495,7 @@ export function createDispersal({
         if (!m.landed && m.age >= m.settleAt) {
           // A moving rock can still shift the seed after this first landing.
           if (journeys && m.journey) m.journey.push(state.simulationStep, m.x, m.y, 0);
+          onLanding?.(m.journey);
           m.landed = true;
           m.vx = m.vy = 0;
         }

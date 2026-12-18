@@ -1172,6 +1172,29 @@ dialog select,
 #activity .metrics>div+div {padding-left:10px}
 
 #regional {margin-top:8px}
+#passages { margin-top: 12px; }
+#passages > summary { color: var(--mint); cursor: pointer; font-weight: 550; padding: 5px 0; }
+#passages > summary:focus-visible { outline: 2px solid var(--mint); }
+#passageStats p { font-size: 12px; line-height: 1.45; margin: 6px 0 9px; }
+#passageStats .passage-period { font-variant-numeric: tabular-nums; color: var(--ink); }
+#passageStats table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#passageStats :is(th, td) { text-align: right; vertical-align: top; padding: 5px 0 5px 4px; font-weight: 500; overflow-wrap: anywhere; }
+#passageStats th:first-child { text-align: left; padding-left: 0; width: 35%; color: #c5d0df; }
+#passageStats tr > :nth-child(2) { color: #9fcaff; }
+#passageStats tr > :nth-child(3) { color: var(--mint); }
+#passageStats small { display: block; font-size: 11px; line-height: 1.3; }
+#passageStats thead { border-bottom: 1px solid var(--edge); }
+#passageStats .passage-routes { border-bottom: 1px solid var(--edge); }
+#passageStats .passage-routes :is(th, td) { padding-block: 2px; }
+#passageStats .passage-routes th { padding-left: 9px; color: var(--dim); }
+#passageStats .passage-routes tr:last-child > * { padding-bottom: 7px; }
+
 #seabed {margin-top:16px}
 #seabed h3 {font-size:13px; margin:0 0 7px; font-weight:600}
 #seabed small {display:block; color:#a0b4ca; font-size:11.5px; line-height:1.45; margin-top:8px}

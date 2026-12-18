@@ -20,6 +20,7 @@ import { geometryBytes } from '../../sim-server/public/observatory/viewPacket.mj
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 
 const options = { scale: 1, seed: 1321, habitat: 'basin', gpu: false };
+const oldBanks = { ...options, habitat: 'archipelago', rules: 78 };
 
 async function until(ready) {
   const deadline = Date.now() + 5000;
@@ -62,13 +63,41 @@ test('the local session pins tick zero, replaces it and restores the saved obser
   assert.equal(view.ancestryTick, null);
 });
 
-test('pinning under local backpressure dirties recovery and waits for a spare display buffer', async (t) => {
+test('a restored Archipelago starts crossings at its current tick and cannot restart them', async (t) => {
+  let view;
+  const session = openSession(null, (next) => { view = next; }, assert.fail);
+  t.after(() => session.close());
+  await session.start(oldBanks);
+  session.step();
+  await session.clock(false, 1);
+  await session.load(await session.save());
+  assert.equal(view.tick, 1);
+  assert.equal(view.passages, undefined);
+  assert.equal(session.supportsPassages, true);
+  assert.equal(await session.startPassages(), 1);
+  await until(() => view.passages?.start === 1);
+  const report = structuredClone(view.passages);
+  await session.load(await session.save());
+  assert.deepEqual(view.passages, report);
+  await assert.rejects(session.startPassages(), /unavailable/);
+  await session.start({ ...oldBanks, rules: 81 });
+  assert.equal(view.passages.start, 0);
+  await assert.rejects(session.startPassages(), /unavailable/);
+  await session.start({ ...oldBanks, rules: 77 });
+  await assert.rejects(session.startPassages(), /unavailable/);
+  await session.start(options);
+  await assert.rejects(session.startPassages(), /unavailable/);
+});
+
+test('observer changes dirty recovery under local backpressure and wait for a spare buffer', async (t) => {
   const packets = [],
-    saved = [];
+    saved = [],
+    tracked = [];
   const run = {
     id: 'test',
     save(w) {
       saved.push(w.ancestralRegions?.tick);
+      tracked.push(w.passages?.start);
     },
   };
   let id = 0,
@@ -89,7 +118,7 @@ test('pinning under local backpressure dirties recovery and waits for a spare di
     return job.promise;
   };
   t.after(() => port.onmessage({ data: { op: 'release' } }));
-  await send('start', { options });
+  await send('start', { options: oldBanks });
   await send('enableRecovery');
   await send('pinAncestry');
   await send('writeRecovery');
@@ -102,19 +131,28 @@ test('pinning under local backpressure dirties recovery and waits for a spare di
   await send('recycle', { buffers: packets[1].buffers });
   assert.equal(packets[2].meta.ancestryTick, null);
   assert.equal(packets[2].counts.ancestry, undefined);
+  await assert.rejects(send('startPassages', { at: 1 }), /current tick/);
+  await send('startPassages');
+  await send('writeRecovery');
+  await assert.rejects(send('startPassages'), /unavailable/);
+  await send('writeRecovery');
+  assert.deepEqual(tracked, [undefined, undefined, undefined, 0]);
+  assert.equal(packets.length, 3);
+  await send('recycle', { buffers: packets[2].buffers });
+  assert.equal(packets[3].passages.start, 0);
 });
 
 // Use the actual runner and HTTP worker. Only the browser's same-origin
 // request resolution is supplied here. A legacy host ignores the opt-in.
-async function linked(t, backend, legacy = false) {
+async function linked(t, backend, legacy = false, startOptions = options) {
   const webgpu = backend === 'Chrome',
     native = backend === 'Dawn';
   const directory = await mkdtemp(join(tmpdir(), 'census-transport-'));
   const w = webgpu
-    ? await openWebGPUWorld(options)
+    ? await openWebGPUWorld(startOptions)
     : native
-      ? await openNativeWorld(options, readWorld)
-      : await createBasin(options);
+      ? await openNativeWorld(startOptions, readWorld)
+      : await createBasin(startOptions);
   const viewer = await startViewer({ paused: true });
   const url = new URL(viewer.url),
     token = watchToken(url);
@@ -232,6 +270,42 @@ for (const [backend, skip] of [
   );
 }
 
+test('linked crossings dirty a paused save and refresh peers without disturbing a pin or recording', async (t) => {
+  const { session, view, viewer, records, token, post, archive } = await linked(t, 'CPU', false, {
+    ...oldBanks,
+    rules: 80,
+  });
+  assert.equal(session.supportsPassages, true);
+  assert.equal((await post({ op: 'startPassages', at: 1 })).status, 400);
+  await session.pinAncestry();
+  await until(() => view.ancestryTick === 0);
+  const before = await archive();
+  const recording = await openRecording(token);
+  const prior = view.version;
+  let peer;
+  const second = openRemoteSession(token, (v) => { peer = v; }, () => {}, () => {}, assert.fail);
+  t.after(() => second.display(false));
+  await second.start();
+  assert.equal(peer.passages, undefined);
+  assert.equal(await session.startPassages(), 0);
+  await until(() => view.passages?.start === 0 && peer.passages?.start === 0);
+  second.display(false);
+  assert.equal(view.version, prior + 1);
+  assert.equal(view.ancestryTick, 0);
+  const after = await archive();
+  assert(!before.equals(after));
+  const header = JSON.parse(after.subarray(4, 4 + after.readUInt32LE(0)));
+  assert.deepEqual(header.passages.report, view.passages);
+  await assert.rejects(session.startPassages(), /already/);
+  assert(after.equals(await archive()));
+  assert.equal(viewer.paused, true);
+  assert.equal(records.filter((r) => r.event === 'command').length, 0);
+  session.display(false);
+  await recording.advanceTo(1);
+  assert.equal(recording.view.tick, 1);
+  assert.equal(viewer.paused, true);
+});
+
 test('legacy watchers receive the original geometry and detail while another viewer has a pin', async (t) => {
   const { session, view, post } = await linked(t, 'CPU');
   await session.pinAncestry();
@@ -257,6 +331,8 @@ test('legacy watchers receive the original geometry and detail while another vie
 test('a viewer attached to an older runner declines unsupported actions while preserving inspection', async (t) => {
   const { session, view, sent } = await linked(t, 'CPU', true);
   assert.equal(session.supportsAncestry, false);
+  assert.equal(session.supportsPassages, false);
+  await assert.rejects(session.startPassages(), /cannot track/);
   await assert.rejects(session.pinAncestry(), /cannot pin/);
   await assert.rejects(session.clearAncestry(), /cannot pin/);
   session.inspect(0);

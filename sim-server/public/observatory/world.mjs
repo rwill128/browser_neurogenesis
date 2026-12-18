@@ -1,3 +1,4 @@
+import { PASSAGE_RULES, passageSurvey } from './passages.mjs';
 import { TERRAIN_INTERVAL } from './terrainEpoch.mjs';
 import { STROKE_RULES, seedStrokes } from '../full-sim/js/engine/growthStroke.mjs';
 import { nodeNames } from './tissues.mjs';
@@ -315,7 +316,10 @@ export async function createBasin({
   const reefs = createReefs({ state, config, rng, snapshot: resume?.rocks });
   fluid.reefs = reefs;
   const local = rules >= 49 ? organismDraws(seed) : null;
+  let survey;
   const dispersal = createDispersal({
+    onPollination: row => survey?.pollination(row),
+    onLanding: row => survey?.landing(row),
     organismDraws: local,
     state, config, rng, regions, maxMotes: dispersalLimit(area, rules),
     pollenSeed: rules >= 48 ? seed : undefined,
@@ -333,6 +337,12 @@ export async function createBasin({
     descent,
     // Optional observation only. Pin at a complete tick boundary, without
     // advancing the random stream, the clock or the intervention revision.
+    get passages() { return survey?.report; },
+    startPassages() {
+      if (!archipelago || rules < 78 || survey) throw new Error('Crossing survey unavailable.');
+      survey = passageSurvey(world);
+      return world.tick;
+    },
     ancestralRegions: undefined,
     pinAncestry() {
       world.ancestralRegions = pinAncestralRegions(world);
@@ -369,6 +379,11 @@ export async function createBasin({
       },
       baseNutrients,
       baseLight,
+      passageSnapshot: () => survey?.snapshot(),
+      restorePassages(saved) {
+        if (!archipelago || rules < 78 || survey) throw new Error('Invalid crossing survey in checkpoint.');
+        survey = passageSurvey(world,saved);
+      },
       previousIntake: [0, 0, 0],
       // Another world may be active when this one is saved or restored.
       emissionDebt: 0,
@@ -392,6 +407,7 @@ export async function createBasin({
       if (runtimeState.mutationStats === state.mutationStats) runtimeState.mutationStats = {};
     },
   };
+  if (!resume && archipelago && rules >= PASSAGE_RULES) world.startPassages();
   const opts = {
     organismDraws: local,
     dispersal,
@@ -445,6 +461,7 @@ export async function createBasin({
     world.ancestralRegions?.admit(b);
     living.set(b.id, b);
     if (!parent) return;
+    survey?.birth(b);
     if (living.has(parent.id)) parent.observation.offspring++;
     if (donor && living.has(donor.id)) donor.observation.offspring++;
     world.maxGeneration = Math.max(world.maxGeneration, b.generation);
@@ -602,6 +619,7 @@ export async function createBasin({
       living.delete(bodyId);
     }
     world.ancestralRegions?.settle(population, dispersal.motes);
+    survey?.retire();
     while (ripples.length && world.tick - ripples[0].tick > 48) ripples.shift();
     if (world.tick % 15 === 0) sample();
   }

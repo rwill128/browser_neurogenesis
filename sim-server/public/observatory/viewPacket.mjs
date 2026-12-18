@@ -538,6 +538,9 @@ export function packView(world, selectedId = null, reusableBuffers, {
       departures: { ...a.departures },
     })),
     stats: { ...world.dispersal.stats },
+    ...(world.passages ? { passages: {
+      ...world.passages, regions: { ...world.passages.regions }, bank: { ...world.passages.bank },
+    } } : {}),
     deaths: (state.instabilityTelemetry?.recentDeaths ?? []).map(
       ({ bodyId, unstableReason, absoluteAgeTicks, creatureEnergy }) => ({
         bodyId,
@@ -805,6 +808,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.regions.labels = view.textures.labels;
   view.regions.areas = packet.areas;
   view.dispersal.stats = packet.stats;
+  view.passages = packet.passages;
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
   readRocks(view, packet.counts, arrays);

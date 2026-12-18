@@ -14,6 +14,21 @@ Each ridge has its own sequence of heights and a time between successive targets
 
 This is a model of gradual changes in relief. It has no sediment transport or tectonic solver. The geography seed and tick determine the terrain independently of the organisms. A save retains the starting supply maps and actual local conditions. On load the engine reconstructs the current relief and recovery targets. Earlier worlds and other habitats retain fixed terrain.
 
+## Following pollen and seeds across the water
+
+Open **Ecosystem → Life in the water → Pollen and seed crossings**. New Archipelago worlds from rules 81 start counting at tick zero. On a live save from rules 78–80, choose **Start tracking crossings**. The tick at the top marks the start of observation. The survey survives saving, loading and recording. A recording can only show events counted during its original run.
+
+Named regions cover the whole map. A boundary can pass through a dense colony. The second column of rates compares substantial banks on the initial supply map, defined below. It keeps those outlines fixed as the seabed rises and falls. Sites on connecting ridges and in open water may fall outside all banks. Each fraction shows its own denominator, which excludes unknown comparisons. The total at left includes every observed event of that kind.
+
+- **Pollinations** compare pollen release and contact for grains that produced a seed.
+- **First landings** compare seed formation with first settlement. A seed can move again or die without sprouting.
+- **Sprouts** count births with an observed destination and enough information for at least one comparison. Pollen qualifies when it crossed to another area and the sprout is outside the release area. A seed qualifies when the sprout is outside the area where the seed formed. A sprout can appear under both routes and counts once in the combined rate.
+- **Left offspring** counts arrivals that later became a parent of at least one child born in that receiving area. Either parent qualifies. A resting seed or drifting pollen can produce that child after the parent dies. Recent arrivals have had less time to reproduce.
+
+Each event enters at its own tick. A seed already in the water when observation began can land and sprout during the survey. An excursion and return between recorded sites can go undetected. A child at the destination is evidence of local reproduction. Sustained settlement takes more generations to establish.
+
+For example, a survey of a running 4× Archipelago, seed 1321, began at tick 18,000. By tick 21,600 five of 1,211 pollinations and five of 1,195 first landings crossed named region boundaries. Four of 238 sprouts arrived in another region, two via pollen and two via seed. All four had offspring there. None of the 236 sprouts with a known bank comparison crossed between the original large banks. Calling all four a transfer between islands would overstate the evidence.
+
 ## A smaller world with separate colonies
 
 Rules 78 place more, smaller banks in the same area. Each bank’s long radius is limited to 52% of the distance to its closest neighbour before warping. Submerged ridges are narrower and lower. Currents, plankton, light and nutrient availability act across the whole world. No bank boundary stops a swimmer or determines whether a child can be born.

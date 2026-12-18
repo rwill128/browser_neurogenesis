@@ -285,10 +285,36 @@ export function mountViewer(source) {
     }
     dirty = true;
   }
+  // The acknowledgement and its replacement frame may arrive in either
+  // order. Keep the button unavailable until the tracker itself arrives.
+  let startingPassages = false;
+  function canStartPassages(w) {
+    return !review && !w.recorded && !w.passages &&
+      w.habitat === 'archipelago' && w.rules >= 78 && session.supportsPassages;
+  }
+  async function startPassages(button) {
+    if (page !== 'overview' || startingPassages || !canStartPassages(world)) return;
+    const owner = world;
+    startingPassages = true;
+    button.disabled = true;
+    try {
+      const tick = await session.startPassages();
+      if (owner === world) notify('Tracking crossings from tick ' + tick.toLocaleString());
+    } catch (error) {
+      if (owner !== world) return;
+      startingPassages = false;
+      owner.canStartPassages = canStartPassages(owner);
+      button.disabled = !owner.canStartPassages;
+      notify(error.message, 5000);
+    } finally {
+      dirty = true;
+    }
+  }
   $('closeJourney').onclick = toggleJourney;
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
+    if (b.dataset.startPassages != null) return startPassages(b);
     if (b.dataset.exchange != null) {
       const a = Number(b.dataset.owner), other = Number(b.dataset.exchange);
       if (selected?.id !== a || !world.living.has(a) || !world.living.has(other))
@@ -1147,6 +1173,8 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   function installFrame(next, reset) {
+    if (reset || next.passages) startingPassages = false;
+    next.canStartPassages = canStartPassages(next);
     if (reset || !world || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       const picker = $('findTrait');

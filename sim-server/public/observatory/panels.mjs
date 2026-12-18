@@ -1,4 +1,5 @@
 import { showRelief } from './seabedPanel.mjs';
+import { showPassages } from './passagePanel.mjs';
 import { impactLabel } from './impactView.mjs';
 import { exchangePanel } from './exchangePanel.mjs';
 import { feedingRows } from './feedingWatch.mjs';
@@ -150,6 +151,7 @@ export function overview(w, view, advance = false) {
     (w.admissions?.delayedTicks
       ? `<p>The population limit delayed reproduction on ${quantity(w.admissions.delayedTicks, 'tick')} since this run began.</p>`
       : '');
+  showPassages(el('passages'), w);
   el('events').innerHTML =
     w.events
       .slice(0, 4)

@@ -33,6 +33,7 @@ export function openSession(source, onFrame, onError, onRecovery) {
   let view,
     snapshot,
     supportsAncestry = false,
+    supportsPassages = false,
     nonce = 0,
     failed;
   const visible = [];
@@ -75,6 +76,7 @@ export function openSession(source, onFrame, onError, onRecovery) {
       snapshot = data.snapshot;
       if (reset) {
         supportsAncestry = data.supportsAncestry === true;
+        supportsPassages = data.supportsPassages === true;
         view.brush = (...args) => send({ op: 'brush', args });
         view.setControls = (patch) => send({ op: 'controls', patch });
       }
@@ -114,6 +116,11 @@ export function openSession(source, onFrame, onError, onRecovery) {
     step: () => send({ op: 'step' }),
     display: (visible) => send({ op: 'display', visible }),
     inspect: (body) => send({ op: 'inspect', body, snapshot }),
+    get supportsPassages() { return supportsPassages; },
+    async startPassages() {
+      if (!supportsPassages) throw new Error('This worker cannot track crossings.');
+      return request({ op: 'startPassages' });
+    },
     get supportsAncestry() { return supportsAncestry; },
     pinAncestry: () => census('pinAncestry'),
     clearAncestry: () => census('clearAncestry'),

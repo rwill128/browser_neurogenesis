@@ -11,6 +11,8 @@ export async function startViewer({ paused = false } = {}) {
   const [{ url }] = await once(worker, 'message');
   const queue = [];
   let spare,
+    // Shared revision for optional observers. Neither changes the base
+    // acknowledged by a recorder advancing the underlying simulation.
     ancestryRevision = 0,
     revision = 0;
   // Keep the observer out of the simulation mutation guard so a second
@@ -41,6 +43,7 @@ export async function startViewer({ paused = false } = {}) {
           worker.postMessage({ id, result, status, buffers, frame }, buffers ?? []);
         try {
           const supportsAncestry = typeof w.pinAncestry === 'function' && typeof w.clearAncestry === 'function';
+          const supportsPassages = typeof w.startPassages === 'function';
           if (frame) {
             const selected = c.selected ?? null;
             if (selected !== null && (!Number.isSafeInteger(selected) || selected < 0))
@@ -52,6 +55,7 @@ export async function startViewer({ paused = false } = {}) {
             const current = !census || c.ancestryRevision === ancestryRevision;
             const version = [base, selected, paused].join('/') + (census ? '/' + ancestryRevision : '');
             const header = { version, base, paused, ancestryRevision: census ? ancestryRevision : undefined };
+            if (census && supportsPassages) header.supportsPassages = true;
             if (current && c.version === version) {
               respond(null, 204);
               continue;
@@ -107,8 +111,9 @@ export async function startViewer({ paused = false } = {}) {
             respond({ tick: w.tick, paused, base: guarded ? baseFor(w.tick) : undefined });
             return;
           } else if (c.op === 'save') file = basename(await save());
-          else if (c.op === 'pinAncestry' || c.op === 'clearAncestry') {
-            if (!supportsAncestry || Object.hasOwn(c, 'at')) throw new Error('Invalid census request');
+          else if (c.op === 'pinAncestry' || c.op === 'clearAncestry' || c.op === 'startPassages') {
+            const supported = c.op === 'startPassages' ? supportsPassages : supportsAncestry;
+            if (!supported || Object.hasOwn(c, 'at')) throw new Error('Invalid observer request');
             await w[c.op]();
             ancestryRevision++;
             observerChanged?.();

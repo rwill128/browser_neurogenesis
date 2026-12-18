@@ -1,0 +1,60 @@
+# Can a controller learn from a consequence that arrives later?
+
+A feeding organ may keep acting on its last command while a meal drifts into range. A swimming stroke can take a body past a sheltered rock long after the motor has stopped firing. A learning update every ten ticks used to impose an arbitrary deadline on both events. A benefit on tick eleven could train the newest command while having no effect on one sampled on tick ten.
+
+## What changes in rules 27
+
+A living controller retains a fading record of how changes in its connections would have affected the commands it actually sampled. This record is an eligibility trace. It covers the sensory, recurrent, motor and additional neural tissue parameters. It has no categories for particular behaviors. The immediate energy change and the longer discounted return both contribute to learning. Energy put into offspring still counts as a transfer.
+
+One backward pass computes the current window's contribution to the trace, while the weights that produced the actions are still available. Another computes learning from outcomes within the window. When the window starts, an old trace receives the window's discounted return. A current decision receives the return from its own tick onward plus one extra copy of its immediate reward relative to the previous baseline. This extra term keeps immediate costs visible among many delayed outcomes. It never reaches earlier decisions.
+
+For a window of length n, a sampled decision at zero-based index t enters the next trace with weight 0.98 raised to n − t. The old trace advances by 0.98 raised to n, even if nothing fired. A contribution halves after about 34 ticks. The recurrent derivative stops at the start of the observed window. The stored score carries credit for an old choice, without rerunning that choice through today's weights.
+
+The learner smooths squared returns over windows and updates the average reward baseline more slowly. Normalizing each window independently in an early trial gave a tiny baseline correction the same strength as an actual meal. That trial consistently learned the wrong sign on delayed tasks. The Gaussian output update uses inverse Fisher scaling at the draw, with half strength for log scale and zero scale derivative at the clamp. The length of a single update stays bounded at 0.05 under the standard learning rate. Sparse decisions use the number of active frames as a divisor, bounded below by one and above by a quarter window for the ten-tick profile.
+
+Each sensory column enters storage only once it has a nonzero score in at least one hidden row. No magnitude threshold applies. The other coefficients are dense. A surviving organ retains its own credit across remodeling. An added channel has no claim on a prior decision. The recurrent core can retain a past contribution even after an effector disappears. A lost core, an entirely lost motor layer or an incompatible remap discards outstanding scores. Offspring can inherit a fraction of changes in matching weights. They start with no outstanding scores, baseline or action history. A save of a living body preserves all three. Older worlds keep their earlier rules.
+
+## Overlapping choices
+
+The controlled experiment issues a fresh cue every four ticks. A random subset of sensory channels carries the cue for one tick and other inputs fluctuate. Half the controllers must sample a positive command for one sign, half must do the reverse. The experiment adds or subtracts one unit of energy at the specified delay. It never tells the controller which command was correct. Training continues between the decision and its outcome.
+
+The test holds the learned weights fixed, gives both signs from the same preceding state in a new sequence and evaluates the probability of the correct sign under the actual Gaussian policy. Each of 128 independently initialized controllers sees 128 such pairs per delay. The child comparison uses ordinary policy inheritance with identical organ layouts and without mutation. A child of an untrained parent averaged 50.12%. These values are percentages, averaged across seeds 1700 through 1827.
+
+| Delay in ticks | 1,200 ticks, old | 1,200 ticks, new | 6,000 ticks, old | 6,000 ticks, new | Child of new learner after 6,000 ticks |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 59.48 | 83.22 | 92.72 | 98.66 | 65.28 |
+| 5 | 54.01 | 62.55 | 69.36 | 92.75 | 62.54 |
+| 15 | 50.00 | 62.85 | 50.11 | 94.48 | 62.33 |
+| 30 | 50.36 | 59.24 | 50.08 | 85.97 | 59.84 |
+| 60 | 50.08 | 54.47 | 50.03 | 68.78 | 55.43 |
+
+The cue is present when the choice is made. Remembering a vanished cue until a later decision is a separate problem. Preliminary tests of that ability were near chance at a 30-tick delay. The longer exposure here can exceed a natural lifetime.
+
+## Physical checks
+
+These trials use energy from the simulated body. After 1,200 ticks of training, fresh adult bodies and offspring are evaluated without further learning. Each value is mean additional net energy over a matched control. The feeding trial uses 256 seeds and 600 evaluation ticks. Each muscle condition uses 96 seeds and 360 evaluation ticks.
+
+| Condition | Adult under rules 26 | Adult under rules 27 | Offspring under rules 26 | Offspring under rules 27 |
+|---|---:|---:|---:|---:|
+| Food passing a rooted feeder | 29.12 | 36.34 | 9.72 | 12.64 |
+| Light near the anchor | 18.92 | 26.51 | 7.15 | 15.37 |
+| Light far from the anchor | 62.48 | 55.65 | 23.37 | 35.11 |
+
+In the far-light condition the adult benefit declined. Removing sight at evaluation still left 30.20 of the feeder's 36.34 energy gain. The animal can improve by increasing effort generally. These experiments cannot establish how much of the improvement in the wild comes from reacting to individual food particles. Nor do they establish greater reproductive success or an ecological advantage for neural tissue.
+
+## Reproduce
+
+Run from the repository root with Node. Add `--json` to the first two commands to retain each seed. The muscle command already includes individual results.
+
+```sh
+for rules in 26 27; do
+  for ticks in 1200 6000; do
+    node node-harness/delayedCredit.mjs --rules "$rules" --ticks "$ticks" --start 1700 --seeds 128
+  done
+  node node-harness/neuralAssay.mjs --rules "$rules" --start 39001 --seeds 256
+  node node-harness/muscleAssay.mjs --rules "$rules" --start 49001 --seeds 96
+done
+node --test node-harness/tests/{creditGradients,eligibility,remodelMemory,controllerParity}.test.mjs
+```
+
+The numerical tests compare all 189 parameters of a small controller with finite differences of a locally preconditioned objective. Other checks cover two saturated scales, unpaid actions, overlapping windows, changing anatomy, dormant columns, resumed partial windows and an independent scalar calculation.

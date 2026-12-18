@@ -1,3 +1,4 @@
+import { validCredit } from '../full-sim/js/classes/eligibility.mjs';
 import { Vec2 } from '../full-sim/js/utils.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { Brain } from '../full-sim/js/classes/Brain.js';
@@ -489,6 +490,12 @@ export function decodeBody(bytes, state) {
   check(b.springs.every((s) => s instanceof Spring && points.has(s.p1) && points.has(s.p2)));
   check(!b.brain.brainNode || points.has(b.brain.brainNode));
   check(!b.primaryEyePoint || points.has(b.primaryEyePoint));
+  const nd = b.brain.brainNode?.neuronData;
+  if (nd?.eligibility != null) {
+    check(Array.isArray(nd.eligibility) && validCredit(nd));
+    nd.eligibility = Float64Array.from(nd.eligibility);
+  }
+  if (nd?.returnPower != null) check(Number.isFinite(nd.returnPower) && nd.returnPower >= 0);
   return b;
 }
 

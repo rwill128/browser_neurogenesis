@@ -1,3 +1,4 @@
+import { remapCredit } from './eligibility.mjs';
 import { configureTissue, finalizeLocalOrigins } from './tissuePolicy.mjs';
 import { markSites } from '../engine/developmentLoci.mjs';
 import { inheritedSites, storeGrowthPolicy, applyGrowthPolicy } from './deferredPolicy.mjs';
@@ -146,6 +147,8 @@ function layout(body, growing) {
 export function initializeAdaptivePolicy(body, nd, parent) {
   const growing = Boolean(nd.policyLayout);
   const priorLayout = nd.policyLayout;
+  const oldRows = nd.localMemory?.rows;
+  let fromInputs, fromOutputs;
   const next = layout(body, growing);
   const source = growing ? nd : parent;
   const hidden = nd.hiddenLayerSize;
@@ -216,6 +219,10 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     if (config.EVOLUTION_RULES >= 21 && growing && changed && recurrent &&
         source.weightsHH && common === hidden && source.biasesH.length === hidden) {
       remapped = remapExperience(nd, old, inputs, outputs);
+      if (remapped) {
+        fromInputs = inputs;
+        fromOutputs = outputs;
+      }
     }
     outputs.forEach((j, i) => {
       if (j == null) return;
@@ -241,6 +248,12 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   }
   if (config.EVOLUTION_RULES >= 25 && recurrent && config.SENSORY_CONTROL) {
     configureTissue(body, nd, parent, growing, growing && (!changed || remapped), transfer, LEARNING_TRANSFER);
+  }
+  if (!growing || !recurrent || !nd.outputVectorSize || (changed && !remapped)) {
+    if (nd.eligibility) delete nd.eligibility;
+    if (nd.returnPower !== undefined) delete nd.returnPower;
+  } else if (nd.eligibility) {
+    remapCredit(nd, priorLayout, oldRows ?? [], fromInputs, fromOutputs);
   }
   if (!growing) {
     nd.learningUpdates = 0;

@@ -222,3 +222,38 @@ test('a replacement neuron starts without the lost controller’s hidden state o
   assert.equal(fresh.pendingState, null);
   assert.deepEqual(fresh.experienceBuffer, []);
 });
+
+test('delayed credit moves with an existing organ during growth but never into a new effector or an embryo', async (t) => {
+  const { w, b, nd, grow } = await prepared(t, 27);
+  // Finish one real training window before forcing an emitter to bud.
+  b.growthGenome.growthChancePerTick = 0;
+  for (let i = 0; i < 7; i++) w.step();
+  assert.ok(nd.eligibility && nd.returnPower > 0);
+  const power = nd.returnPower;
+  const O = nd.outputVectorSize,
+    H = nd.hiddenLayerSize;
+  const oldLayout = nd.policyLayout,
+    e = nd.eligibility;
+  const motorStart = H + O + H * H;
+  const scores = e.slice(motorStart, motorStart + O * H);
+  assert.ok(scores.some((x) => x !== 0));
+  b.growthGenome.growthChancePerTick = 1;
+  b.growthCooldownRemaining = 0;
+  b.creatureEnergy = b.currentMaxEnergy;
+  grow();
+  assert.equal(b.rlBufferRemapsDueToTopology, 1);
+  assert.deepEqual(nd.policyLayout.outputs.slice(8, -2), oldLayout.outputs);
+  assert.equal(nd.returnPower, power);
+  assert.deepEqual(nd.eligibility.slice(H, H + 8), new Float64Array(8));
+  assert.deepEqual(nd.eligibility.slice(H + 8, H + 8 + O), e.slice(H, H + O));
+  const first = H + nd.outputVectorSize + H * H;
+  assert.deepEqual(nd.eligibility.slice(first, first + 8 * H), new Float64Array(8 * H));
+  assert.deepEqual(nd.eligibility.slice(first + 8 * H, first + (O + 8) * H), scores);
+  const child = seed(() => new SoftBody(101, 100, 100, b));
+  const cn = child.brain.brainNode.neuronData;
+  assert.ok(cn.inheritedLearning > 0);
+  assert.equal(cn.eligibility, undefined);
+  assert.equal(cn.returnPower, undefined);
+  assert.equal(cn.rewardBaseline, 0);
+  assert.equal(cn.learningUpdates, 0);
+});

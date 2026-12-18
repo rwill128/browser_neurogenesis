@@ -27,6 +27,7 @@ import { Founder } from './founders.mjs';
 import { WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, dispersalLimit, populationLimit, dimensions, validateRules } from './dimensions.mjs';
 export * from './dimensions.mjs';
 export const DT = 1 / 60;
+export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
 
 export const habitats = {
   basin: { name: 'Tidal Basin', light: 100, food: 100, current: 65, mutation: 80 },
@@ -207,6 +208,8 @@ export async function createBasin({
   const controls = { ...habitats[habitat] };
   Object.assign(config, profile, {
     EVOLUTION_RULES: rules,
+    // The delayed learner uses the same decay inside and across batches.
+    DISCOUNT_FACTOR_GAMMA: learningDiscount(rules),
     CONTRACTILE_SPRINGS: rules >= 14,
     GROWTH_MAX_POINTS_PER_CREATURE: rules >= 12 ? 24 : 14,
     // Validate connected physical structures. A mutation can leave an

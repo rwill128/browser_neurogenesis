@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import config from '../js/config.js';
-import { CURRENT_RULES, validateRules } from '../sim-server/public/observatory/world.mjs';
+import { CURRENT_RULES, learningDiscount, validateRules } from '../sim-server/public/observatory/world.mjs';
 import { FluidField } from '../js/classes/FluidField.js';
 import { Particle } from '../js/classes/Particle.js';
 import { SoftBody } from '../js/classes/SoftBody.js';
@@ -30,7 +30,7 @@ import { mulberry32 } from '../js/engine/random.mjs';
 const dt = 1 / 60;
 const setup = {
   TRANSMIT_LEARNING: true, RECURRENT_LEARNING: true, SENSORY_CONTROL: true,
-  TRAINING_INTERVAL_FRAMES: 10, DISCOUNT_FACTOR_GAMMA: 0.99,
+  TRAINING_INTERVAL_FRAMES: 10,
   WORLD_WIDTH: 64, WORLD_HEIGHT: 64, GRID_CELL_SIZE: 16, GRID_COLS: 4, GRID_ROWS: 4,
   GROWTH_ENABLED: false, VARY_ANATOMY: false, GLOBAL_MUTATION_RATE_MODIFIER: 0,
   BODY_SCALE_MUTATION_CHANCE: 0, RLRewardStrategy_MUTATION_CHANCE: 0,
@@ -170,7 +170,7 @@ export function runNeuralAssay({ seeds = 64, start = 1001, training = 1200, eval
   assert.ok(Number.isFinite(rate) && rate >= 0);
   const original = { ...config }, runtime = { ...runtimeState };
   try {
-    Object.assign(config, setup, { EVOLUTION_RULES: rules });
+    Object.assign(config, setup, { EVOLUTION_RULES: rules, DISCOUNT_FACTOR_GAMMA: learningDiscount(rules) });
     syncRuntimeState({ mutationStats: {} });
     const rows = Array.from({ length: seeds }, (_, i) => paired(start + i, training, evaluation, rate));
     return { settings: { seeds, start, training, evaluation, rate, rules },

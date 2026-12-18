@@ -47,8 +47,8 @@ const cell = (nodeType, relX, relY, movementType = M.FLOATING) => ({
   predatorRadiusGene: 2,
 });
 
-export async function prepare() {
-  const world = await createBasin({ seed: 1321, gpu: false, scale: 1, rules: 14 });
+export async function prepare(rules = 14) {
+  const world = await createBasin({ seed: 1321, gpu: false, scale: 1, rules });
   world.dispose();
   // Keep the basin's force, drag, coupling, nutritional and learning constants.
   // Remove confounds of reproduction, growth, old age and energy saturation.
@@ -270,13 +270,14 @@ function effect(rows, a, b) {
   };
 }
 export async function assay({
+  rules = 14,
   start = 2001,
   seeds = 32,
   training = 1200,
   evaluation = 360,
   rate = 0.01,
 } = {}) {
-  await prepare();
+  await prepare(rules);
   const free = motion(),
     ablated = motion(922, 360, true);
   const rows = [];
@@ -293,12 +294,12 @@ export async function assay({
     };
     rows.push(...trials);
   }
-  return { settings: { start, seeds, training, evaluation, rate }, summary, free, ablated, rows };
+  return { settings: { start, seeds, training, evaluation, rate, rules }, summary, free, ablated, rows };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({
     options: Object.fromEntries(
-      ['start', 'seeds', 'training', 'evaluation', 'rate'].map((k) => [k, { type: 'string' }]),
+      ['start', 'seeds', 'training', 'evaluation', 'rate', 'rules'].map((k) => [k, { type: 'string' }]),
     ),
   });
   const opts = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Number(value)]));

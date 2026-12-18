@@ -190,6 +190,8 @@ export class Brain {
         if (!nd) return;
 
         nd.experienceBuffer = [];
+        if (nd.eligibility) delete nd.eligibility;
+        if (nd.returnPower !== undefined) delete nd.returnPower;
         if (config.TRANSMIT_LEARNING) nd.pendingState = null;
         nd.framesSinceLastTrain = 0;
         nd.currentFrameInputVectorWithLabels = [];

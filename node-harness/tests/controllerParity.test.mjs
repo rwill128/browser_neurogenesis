@@ -79,10 +79,10 @@ test('all effectors keep their labeled Gaussian draws and rows across skipped no
   assert.equal(points[1].currentExertionLevel, undefined);
 });
 
-test('blocked input gradients exactly match scalar reverse accumulation for short windows and idle tails', t => {
-  const { LEARNING_RATE, DISCOUNT_FACTOR_GAMMA } = config;
-  t.after(() => Object.assign(config, { LEARNING_RATE, DISCOUNT_FACTOR_GAMMA }));
-  Object.assign(config, { LEARNING_RATE: 0.01, DISCOUNT_FACTOR_GAMMA: 0.81 });
+for (const rules of [26, 27]) test('blocked input gradients match scalar accumulation with idle tails, rules ' + rules, t => {
+  const { LEARNING_RATE, DISCOUNT_FACTOR_GAMMA, EVOLUTION_RULES } = config;
+  t.after(() => Object.assign(config, { LEARNING_RATE, DISCOUNT_FACTOR_GAMMA, EVOLUTION_RULES }));
+  Object.assign(config, { LEARNING_RATE: 0.01, DISCOUNT_FACTOR_GAMMA: 0.81, EVOLUTION_RULES: rules });
   const brain = Object.create(Brain.prototype);
   const H = 5, I = 17, means = [0.3, -0.5, 0.125, 0.4, -0.37];
   const zeros = n => Array(n).fill(0);
@@ -108,14 +108,17 @@ test('blocked input gradients exactly match scalar reverse accumulation for shor
     const carry = zeros(H);
     for (let i = n - 1; i >= 0; i--) {
       const { state, actionDetails: [action] } = batch[i];
-      const dMean = action ? returns[i] / (rms + 1e-6) * action.sampledAction : 0;
+      const target = rules >= 27 ? returns[i] + batch[i].reward : returns[i];
+      const dMean = action ? target / (rms + 1e-6) * action.sampledAction : 0;
       for (let h = 0; h < H; h++) {
         const gradient = carry[h] + dMean * means[h];
         for (let j = 0; j < I; j++) expected[h][j] += gradient * 0.35 * state[j];
         carry[h] = 0.65 * gradient;
       }
     }
-    for (const row of expected) for (let j = 0; j < I; j++) row[j] *= config.LEARNING_RATE / n;
+    const active = batch.filter(x => x.actionDetails[0]).length;
+    const divisor = rules >= 27 ? Math.min(n/4, Math.max(1, active)) : n;
+    for (const row of expected) for (let j = 0; j < I; j++) row[j] *= config.LEARNING_RATE / divisor;
     brain._trainRecurrentPolicy(d);
     assert.deepEqual(d.weightsIH, expected, 'window ' + n + ' idle tail ' + idle);
     assert.equal(d.learningUpdates, idle === n ? 0 : 1);

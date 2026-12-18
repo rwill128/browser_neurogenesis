@@ -1,3 +1,4 @@
+import { advanceCredit } from './eligibility.mjs';
 import config from '../config.js';
 import { recurrentInputKernel, accumulateInputs } from './recurrentInput.mjs';
 import { localWidth, projectLocal, reverseLocal } from './localMemory.mjs';
@@ -5,6 +6,8 @@ import { localWidth, projectLocal, reverseLocal } from './localMemory.mjs';
 // A leaky tanh state keeps a bounded memory of recent sensory input.
 export const UPDATE = 0.35;
 let gradScratch = new Float64Array(0);
+let scoreScratch = new Float64Array(0);
+let discounts = new Float64Array(0);
 let returnScratch = new Float64Array(0);
 
 function updateRow(row, gradient, offset, step) {
@@ -48,7 +51,7 @@ function scalarInputs(g, batch, latest, history, ih, I, H) {
 // The scratch arena starts with the policy parameters in this order.
 // Hidden and motor biases, sensory, recurrent, motor and local weights.
 // All remaining slots hold temporary adjoints or staged observations.
-function backward(nd, g, kernel, advantages, denominator, history, length) {
+function backward(nd, g, kernel, advantages, denominator, history, length, scaled) {
   const {
     experienceBuffer: batch,
     hiddenLayerSize: H,
@@ -65,18 +68,32 @@ function backward(nd, g, kernel, advantages, denominator, history, length) {
   g.fill(0, 0, history);
   let dh = history - 2 * H,
     earlier = dh + H;
-  let latest = -1;
+  let latest = -1,
+    decisions = 0;
   for (let t = n - 1; t >= 0; t--) {
     const { prior, hidden, actionDetails } = batch[t];
     const advantage = advantages[t] / denominator;
+    let sampled = false;
     for (let a = 0; a < actionDetails.length; a++) {
       const action = actionDetails[a];
       if (!action) continue;
+      if (!sampled) {
+        decisions++;
+        sampled = true;
+      }
       if (latest < 0) latest = t;
       const { mean, sampledAction, stdDev, scaleClamped } = action;
       const z = (sampledAction - mean) / stdDev;
-      const dm = (advantage * z) / stdDev;
-      const ds = scaleClamped ? 0 : (advantage * (z * z - 1) * (stdDev - 1e-6)) / stdDev;
+      // For delayed credit, precondition the two Gaussian output scores
+      // with the inverse Fisher at sampling. This avoids amplifying noise
+      // from very narrow distributions. Dampen the scale step by half
+      // to avoid losing exploration. A clamped scale has no derivative.
+      const dm = scaled ? advantage * z * stdDev : (advantage * z) / stdDev;
+      const ds = scaleClamped
+        ? 0
+        : scaled
+          ? (advantage * (z * z - 1) * stdDev) / (4 * (stdDev - 1e-6))
+          : (advantage * (z * z - 1) * (stdDev - 1e-6)) / stdDev;
       const j = 2 * a;
       g[bo + j] += dm;
       g[bo + j + 1] += ds;
@@ -112,14 +129,14 @@ function backward(nd, g, kernel, advantages, denominator, history, length) {
     earlier = tmp;
   }
 
-  if (latest < 0) return false;
+  if (latest < 0) return 0;
   // The wide input gradient is independent of the hidden-state recursion.
   // Use the shared SIMD arena when the entire history fits. The
   // scalar path handles older engines and unusually large windows.
   if (!kernel || !accumulateInputs(kernel, batch, latest, length, history, ih, I, H)) {
     scalarInputs(g, batch, latest, history, ih, I, H);
   }
-  return true;
+  return decisions;
 }
 
 /**
@@ -149,10 +166,24 @@ export function trainRecurrentPolicy(nd) {
     sumRewards += batch[t].reward;
     sumReturns += returns[t];
   }
-  const rms = Math.sqrt(sumSquares / n);
-  nd.rewardBaseline += 0.1 * (sumRewards / n - baseline);
+  const delayed = config.EVOLUTION_RULES >= 27;
+  // Combine the immediate energy surprise with the longer discounted
+  // return. Keep the latter separate for decisions from earlier windows.
+  // An immediate cost or gain belongs only to that tick's choices.
+  const past = returns[0];
+  if (delayed) for (let t = 0; t < n; t++) returns[t] += batch[t].reward - baseline;
+  const power = sumSquares / n;
+  // Normalizing each window independently turns even a tiny correction
+  // to the baseline into a full-strength penalty after an isolated payout.
+  if (delayed) nd.returnPower = nd.returnPower > 0 ? 0.9 * nd.returnPower + 0.1 * power : power;
+  const rms = Math.sqrt(delayed ? nd.returnPower : power);
+  nd.rewardBaseline += (delayed ? 0.02 : 0.1) * (sumRewards / n - baseline);
   nd.lastAvgNormalizedReward = sumReturns / n;
-  if (!(rms > 0 && config.LEARNING_RATE > 0)) return;
+  if (!(config.LEARNING_RATE > 0)) {
+    if (nd.eligibility) delete nd.eligibility;
+    return;
+  }
+  if (!delayed && !(rms > 0)) return;
 
   // One synchronous update at a time can borrow this scratch arena.
   const I = nd.inputVectorSize,
@@ -172,14 +203,49 @@ export function trainRecurrentPolicy(nd) {
     ih = bo + O,
     hh = ih + H * I,
     ho = hh + H * H;
-  if (!backward(nd, g, packed ? kernel : null, returns, rms + 1e-6, history, length)) return;
+  const simd = packed ? kernel : null;
+  let decisionFrames = 0;
+  if (delayed) {
+    // Freeze each choice's gradient while its original weights and hidden
+    // history are available. Its first unpaid reward is at the start of
+    // the next window, n - t ticks away. Idle time ages the score too.
+    const gamma = config.DISCOUNT_FACTOR_GAMMA;
+    if (discounts.length < n) discounts = new Float64Array(n);
+    let discount = 1;
+    for (let t = n - 1; t >= 0; t--) discounts[t] = discount *= gamma;
+    decisionFrames = backward(nd, g, simd, discounts, 1, history, length, true);
+    if (!decisionFrames && !nd.eligibility) return;
+    if (decisionFrames) {
+      if (scoreScratch.length < localEnd) scoreScratch = new Float64Array(localEnd * 2);
+      scoreScratch.set(g.subarray(0, localEnd));
+    }
+    // The second pass covers in-window decisions. Even a silent window
+    // can contain the payoff for a previous movement or feeding decision.
+    if (decisionFrames && rms > 0) backward(nd, g, simd, returns, rms + 1e-6, history, length, true);
+    else g.fill(0, 0, localEnd);
+    nd.eligibility = advanceCredit(
+      nd.eligibility,
+      H,
+      I,
+      O,
+      localEnd,
+      g,
+      decisionFrames ? scoreScratch : null,
+      past / (rms + 1e-6),
+      gamma ** n,
+    );
+    if (!(rms > 0)) return;
+  } else if (!backward(nd, g, simd, returns, rms + 1e-6, history, length, false)) return;
 
   // Clip the whole averaged gradient, preserving its direction. Project
   // recurrent rows into a contractive range to bound long-run sensitivity.
   let norm2 = 0;
   for (let i = 0; i < localEnd; i++) norm2 += g[i] * g[i];
   if (!(norm2 > 0 && Number.isFinite(norm2))) return;
-  const step = config.LEARNING_RATE / Math.max(n, Math.sqrt(norm2) / 5);
+  // Increase sensitivity to sparse feedback without increasing the
+  // maximum length of a single training update.
+  const divisor = delayed ? Math.min(n / 4, Math.max(1, decisionFrames)) : n;
+  const step = config.LEARNING_RATE / Math.max(divisor, Math.sqrt(norm2) / 5);
   updateRow(nd.biasesH, g, 0, step);
   updateRow(nd.biasesO, g, bo, step);
   for (let h = 0; h < H; h++) {

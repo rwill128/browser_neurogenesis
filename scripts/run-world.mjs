@@ -363,9 +363,13 @@ async function runLoop(w, options, inbox, emit, status, memory, review) {
     const seconds = (performance.now() - start) / 1000;
     const ordered = times.slice().sort((a, b) => a - b);
     const percentile = q => ordered[Math.ceil(q * ordered.length) - 1] ?? null;
+    // Reuse the RSS sample. Keep it separate from the earlier heap
+    // reading that may have triggered a stop before the final save.
+    const usage = process.memoryUsage();
     await log(event, {
       simulatedSeconds: w.tick * DT, elapsedSeconds: seconds, ticksPerSecond: (w.tick - initial) / Math.max(seconds, 1e-9),
-      p50ms: percentile(0.50), p95ms: percentile(0.95), rssBytes: process.memoryUsage().rss,
+      p50ms: percentile(0.50), p95ms: percentile(0.95), rssBytes: usage.rss,
+      nodeMemory: { role: options.webgpu ? 'coordinator' : 'simulation', ...usage },
       ...data, ...(contact && { contactAudit: contact.totals }), ...fields,
     });
   }

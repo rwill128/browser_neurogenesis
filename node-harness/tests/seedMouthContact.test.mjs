@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NodeType } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { stepWorld } from '../../sim-server/public/full-sim/js/engine/stepWorld.mjs';
+import { createReefs } from '../../sim-server/public/observatory/reefs.mjs';
 import { createDispersal } from '../../sim-server/public/observatory/dispersal.mjs';
 import { seedMeals, touchSeed } from '../../sim-server/public/observatory/seedFeeding.mjs';
 import { dormantSeeds, seedState } from '../../sim-server/public/observatory/seed-state.mjs';
@@ -218,4 +219,42 @@ test('entry time precedes slot order and translating across a bin boundary canno
     assert.deepEqual(sample(offset, 22), [2, 12]); // already touching both
     assert.deepEqual(sample(offset, 38), [12, 2]); // arrives at the second seed first
   }
+});
+
+test('a failed root probe leaves the seed edible after a rock moves it across a bin boundary', () => {
+  const settings = {
+    ...config, canCreaturesReproduceGlobally: true, REPRO_RESOURCE_MIN_NUTRIENT: 0.58,
+    globalNutrientMultiplier: 1, globalLightMultiplier: 1,
+  };
+  const reef = { id: 1, x: 105, y: 100, radius: 10, fixed: false, mass: 7, grips: 0, vx: 240, vy: 0 };
+  const state = {
+    softBodyPopulation: [], particles: [], nutrientField: [0], lightField: [1], simulationStep: 1,
+    fluidField: { IX: () => 0, scaleX: 1, scaleY: 1 },
+  };
+  const reefs = state.fluidField.reefs = createReefs({
+    config: settings, state: { softBodyPopulation: [], particles: [] }, snapshot: [reef],
+  });
+  const d = createDispersal({ config: settings, state, rng: () => assert.fail('unexpected draw') });
+  const m = seed(118, 100, { age: 8, readyAt: 8, journey: Array(12).fill(0) });
+  const p = cell(123, 100), eater = body(9, p), dt = 1 / 60;
+  eater.currentMaxEnergy = 15;
+  dormantSeeds.set(m, { creatureEnergy: 12, dispersalGenes: { dormancy: 0 } });
+  d.motes.push(m);
+  function feed() {
+    assert.deepEqual(d.step(dt, 1), []);
+    d.meals.touch(eater, p, p.pos.x, p.pos.y);
+    d.meals.finish();
+  }
+  feed();
+  assert.equal(d.stats.seedContacts, 0);
+  assert.equal(m.readyAt, 8 + dt + 0.25);
+  reefs.step(dt, d.motes);
+  assert.ok(m.landed && m.x > 120 && m.vx === 0);
+  state.simulationStep++;
+  feed();
+  assert.equal(m.journey[11], 1);
+  assert.equal(m.age, 8 + dt + dt);
+  assert.equal(seedState(m).creatureEnergy, 7);
+  assert.deepEqual(m.bitten, { tick: 2, eater: 9, provision: 12 });
+  assert.equal(d.motes[0], m);
 });

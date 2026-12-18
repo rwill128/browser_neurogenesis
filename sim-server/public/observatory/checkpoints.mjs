@@ -672,7 +672,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           if (captureReview) {
             const { seedParents, parentBodyId, pollenParentId } = child;
             m.embryo = { seedParents, parentBodyId, pollenParentId };
-          } else restSeed(m, child, h.rules);
+          } else restSeed(m, child, h.rules, true);
         } else {
           check(m.kind === 'pollen' && donors.has(source));
           m.donor = donors.get(source);

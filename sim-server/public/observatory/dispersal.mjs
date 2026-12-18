@@ -406,12 +406,13 @@ export function createDispersal({
   // or reserving its location. This also measures pressure at the limit.
   let nursery = null, seedIndex = null;
   function canGerminate(m, centers) {
-    const child = seedState(m);
     const i = index(m);
-    const light = incidentLight(fluid, state.lightField[i], m.x, m.y) * config.globalLightMultiplier;
+    // Even fully illuminated tissue cannot root on depleted substrate.
     const nutrient = state.nutrientField[i] * config.globalNutrientMultiplier;
-    if (light < rootingLight(child.dispersalGenes.dormancy) || nutrient < config.REPRO_RESOURCE_MIN_NUTRIENT)
-      return false;
+    if (nutrient < config.REPRO_RESOURCE_MIN_NUTRIENT) return false;
+    const child = seedState(m);
+    const light = incidentLight(fluid, state.lightField[i], m.x, m.y) * config.globalLightMultiplier;
+    if (light < rootingLight(child.dispersalGenes.dormancy)) return false;
     if (config.EVOLUTION_RULES >= 29) {
       const population = state.softBodyPopulation, center = child.getAveragePosition();
       nursery ??= createBirthSpace(config, fluid.reefs);

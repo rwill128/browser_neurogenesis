@@ -1,4 +1,5 @@
-import { captureDormant, dormantFrame, decodeBody } from './specimens.mjs';
+import { captureDormant, decodeBody } from './specimens.mjs';
+import { dormantFrame } from './dormant-frame.mjs';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { dormantSeeds } from './seed-state.mjs';
 
@@ -7,7 +8,9 @@ const { getAveragePosition, getMinX, getMinY, getMaxX, getMaxY } = SoftBody.prot
 const geometry = { getAveragePosition, getMinX, getMinY, getMaxX, getMaxY };
 
 function wake(s) {
-  const child = decodeBody(s.bytes, {});
+  // Decode at the captured width and restore the live reserve afterwards.
+  // Even a body at the frame size limit can still wake if the tag widened.
+  const child = decodeBody(dormantFrame({ bytes: s.bytes }), {});
   child.creatureEnergy = s.creatureEnergy;
   // Keep sharing immutable parent records and channel names with relatives.
   if (s.seedParents) child.seedParents = s.seedParents;
@@ -18,7 +21,7 @@ function wake(s) {
 export function seedFrame(m, encodeBody) {
   const s = dormantSeeds.get(m);
   if (!s) return encodeBody(m.embryo);
-  return dormantFrame(s) ?? encodeBody(wake(s));
+  return dormantFrame(s);
 }
 
 // A caller inspecting or changing .embryo gets the same mutable SoftBody
@@ -37,7 +40,7 @@ const onDemand = {
   },
 };
 
-function captureSeed(b, rules) {
+function captureSeed(b, rules, restored) {
   // The world links are installed at germination. Leave custom bodies alone.
   if (b.nutrientField || b.lightField || b.spatialGrid || b.particles || !Number.isFinite(b.creatureEnergy))
     return null;
@@ -51,7 +54,13 @@ function captureSeed(b, rules) {
   s.creatureEnergy = b.creatureEnergy;
   s.blueprintRadius = b.blueprintRadius;
   s.dispersalGenes = b.dispersalGenes;
-  s.seedParents = b.seedParents;
+  // Loaded embryos already have separate, self-contained frames. Their
+  // parent records and policy labels share nothing with the live world.
+  // Keep unusual detached parent IDs for the dormant ancestry scan.
+  const parents = b.seedParents;
+  if (!restored || (parents &&
+      (parents[0]?.id !== b.parentBodyId || parents[1]?.id !== b.pollenParentId)))
+    s.seedParents = parents;
   s.parentBodyId = b.parentBodyId;
   s.pollenParentId = b.pollenParentId;
   s.massPoints = b.massPoints.map(({ pos, radius }) => ({ pos, radius }));
@@ -61,15 +70,15 @@ function captureSeed(b, rules) {
     const disks = new Map(b.massPoints.map((p, i) => [p, s.massPoints[i]]));
     s.springs = b.springs.map(({ p1, p2 }) => ({ p1: disks.get(p1), p2: disks.get(p2) }));
   }
-  s.layout = b.brain.brainNode?.neuronData?.policyLayout;
+  if (!restored) s.layout = b.brain.brainNode?.neuronData?.policyLayout;
   return s;
 }
 
 // Install the accessor directly on fresh and restored records. Replacing
 // an existing data property can slow down all the other fields on a seed.
 // Callers that already have an embryo field retain the original API.
-export function restSeed(m, b = m.embryo, rules) {
-  const s = captureSeed(b, rules);
+export function restSeed(m, b = m.embryo, rules, restored = false) {
+  const s = captureSeed(b, rules, restored);
   if (!s) {
     if (m.embryo !== b) m.embryo = b;
     return m;

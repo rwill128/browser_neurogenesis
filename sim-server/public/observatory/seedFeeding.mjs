@@ -66,6 +66,8 @@ export function seedMeals(motes, stats, config) {
     heads[k] = i + 1;
     from[2 * i] = x;
     from[2 * i + 1] = y;
+    // A stationary segment is still edible but cannot widen the sweep.
+    if (x === m.x && y === m.y) return;
     marginX = Math.max(marginX, SEED_RADIUS + Math.abs(m.x - x));
     marginY = Math.max(marginY, SEED_RADIUS + Math.abs(m.y - y));
   }

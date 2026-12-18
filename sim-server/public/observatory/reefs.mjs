@@ -494,7 +494,7 @@ function clearPinch(m, mask, radius, x0, y0) {
 // carriers. Never reuse the previous tick's rock displacement for both.
 function resolveCarrier(m, mask, x0, y0, moving) {
   const radius = m.kind === 'seed' ? SEED_RADIUS : 0.8;
-  if (openWater(mask, x0, y0, m.x, m.y, radius)) return false;
+  if (!moving && openWater(mask, x0, y0, m.x, m.y, radius)) return false;
   let touched = false;
   for (const r of mask.query(x0, y0, m.x, m.y, radius)) {
     const hit = collision(r, x0, y0, m.x, m.y, radius, moving);
@@ -675,8 +675,15 @@ export function createReefs({ state, config, rng, snapshot }) {
     mask.contacts?.clear();
     for (const p of state.particles) resolveFood(p, mask, dt);
     if (carriers && motes) {
+      // The carrier starts and ends this leg at the same coordinates. Both
+      // radii fit inside the mask padding, also for a moving reef.
+      const { cells, stride, cols, pad } = mask;
+      const padded = Math.max(0.8, SEED_RADIUS) < pad;
       for (const m of motes) {
-        if (resolveCarrier(m, mask, m.x, m.y, true)) regions?.trackMote(m);
+        const x = m.x, y = m.y;
+        if (padded && x >= 0 && x < width && y >= 0 && y < height &&
+            cells[Math.floor(y / stride) * cols + Math.floor(x / stride)] === 0) continue;
+        if (resolveCarrier(m, mask, x, y, true)) regions?.trackMote(m);
       }
     }
   }

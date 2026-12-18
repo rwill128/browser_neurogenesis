@@ -78,6 +78,24 @@ test('a full birth tick can overshoot the stop and resume byte-identically witho
   assert.equal(await digest(resumed), expected);
 });
 
+test('censuses reuse the RSS sample and distinguish backing stores from the Node heap', async t => {
+  const { world, directory } = await fixture(t);
+  const events = [], read = t.mock.method(process, 'memoryUsage');
+  await runWorld(world, { ...options, directory, reportEvery: 2, ticks: 3 },
+    { lines: ['{"op":"status"}'] }, event => events.push(event));
+  const reports = events.filter(event => event.nodeMemory);
+  assert.deepEqual(reports.map(e => [e.event, e.tick]),
+    [['ready', 0], ['progress', 0], ['progress', 2], ['stopped', 3]]);
+  assert.equal(read.mock.callCount(), reports.length);
+  for (const [i, e] of reports.entries()) {
+    const sample = read.mock.calls[i].result;
+    assert.deepEqual(e.nodeMemory, { role: 'simulation', ...sample });
+    assert.equal(e.rssBytes, sample.rss);
+    for (const field of ['heapUsed', 'heapTotal', 'arrayBuffers', 'external'])
+      assert.ok(Number.isSafeInteger(e.nodeMemory[field]) && e.nodeMemory[field] >= 0);
+  }
+});
+
 test('a remote viewer step checks the new body count without monitoring the Node coordinator', async t => {
   const { world, directory } = await fixture(t);
   const events = [];
@@ -87,12 +105,14 @@ test('a remote viewer step checks the new body count without monitoring the Node
     get bodyCount() { return world.population.length; },
     step: () => world.step(),
     stream: () => checkpointBlocks(world),
-    census() { censuses++; return { bodies: this.bodyCount }; },
+    census() { censuses++; return { bodies: this.bodyCount, chromeHeapBytes: 123 }; },
   };
   const viewer = { paused: true, service: (_, actions) => actions.advance() };
   await runWorld(remote, { ...options, directory, webgpu: true, stopAtBodies: remote.bodyCount + 1 },
     { lines: [], viewer }, e => events.push(e), undefined, () => assert.fail('monitored coordinator heap'));
   assert.equal(censuses, 2); // ready and stopped only
+  assert.equal(events[0].nodeMemory.role, 'coordinator');
+  assert.equal(events.at(-1).chromeHeapBytes, 123);
   assert.equal(events.at(-1).reason, 'stop-at-bodies');
   assert.equal(remote.tick, 4);
 });
@@ -155,6 +175,9 @@ test('confirmed pressure saves the completed manual step and always disconnects 
   assert.equal(events.at(-1).reason, 'heap-headroom');
   assert.equal(events.at(-1).tick, 2);
   assert.equal(events.at(-1).heapLimitBytes, 100);
+  assert.equal(events.at(-1).heapUsedBytes, 83); // From the stop decision, before the save.
+  assert.equal(events.at(-1).nodeMemory.role, 'simulation');
+  assert.ok(events.at(-1).nodeMemory.heapUsed > 83);
   assert.match(events.at(-1).resumeHint, /--max-old-space-size/);
   const restored = await readWorld(file);
   t.after(() => restored.dispose());

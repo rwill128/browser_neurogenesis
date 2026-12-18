@@ -1,3 +1,9 @@
+import {
+  MAX_BYTES, MAX_SLOTS, MAX_DEPTH, check, smallInteger,
+  NIL, UNDEF, FALSE, TRUE, NUMBER, TEXT, REF, LIST, NUMBERS, SET, MAP,
+  VECTOR, SCHEMA, RECORD, WORLD, PATCH, INTEGER,
+} from './specimenFormat.mjs';
+import { sharedRow, labelSize, storeDormant } from './dormant-frame.mjs';
 import { compactGrowth, writePackedPairs } from '../full-sim/js/classes/growthPairs.mjs';
 import { validBrace } from '../full-sim/js/engine/braces.mjs';
 import { validBends } from '../full-sim/js/engine/bending.mjs';
@@ -14,15 +20,14 @@ import { Spring, assignBudMuscle, springFields } from '../full-sim/js/classes/Sp
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { Founder } from './founders.mjs';
 
+export { dormantFrame } from './dormant-frame.mjs';
+
 // Independent little-endian frames. Each owns its reference table and record
 // schemas, so streaming an ocean never retains earlier specimens. Type numbers
 // are part of the format. No input string is resolved to a constructor.
 const BODY = 1,
   PARTICLES = 2,
   VERSION = 1;
-const MAX_BYTES = 16 * 1024 * 1024,
-  MAX_SLOTS = 1_000_000,
-  MAX_DEPTH = 96;
 const prototypes = [
   Object.prototype,
   null,
@@ -36,28 +41,6 @@ const prototypes = [
 const worldKeys = new Set(['nutrientField', 'lightField', 'spatialGrid', 'particles']);
 const encoder = new TextEncoder(),
   decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-const NIL = 0,
-  UNDEF = 1,
-  FALSE = 2,
-  TRUE = 3,
-  NUMBER = 4,
-  TEXT = 5,
-  REF = 6,
-  LIST = 7,
-  NUMBERS = 8,
-  SET = 9,
-  MAP = 10,
-  VECTOR = 11,
-  SCHEMA = 12,
-  RECORD = 13,
-  WORLD = 14,
-  PATCH = 15,
-  INTEGER = 16;
-
-function check(ok) {
-  if (!ok) throw new Error('Invalid or oversized specimen frame');
-}
-
 function safeKey(key, proto) {
   return (
     key !== '__proto__' &&
@@ -104,6 +87,14 @@ function encode(root, kind, scratch = independent, observations, dormant) {
     view = new DataView(bytes.buffer),
     cursor = 0;
   scratch.spare = undefined;
+  let withheld = 0, writingParents = false;
+  // Store (compact offset, omitted content) pairs. Content is a schema
+  // or vector byte block, ASCII name list, zero byte count, or null reserve.
+  function omit(span, size) {
+    (dormant.spans ??= []).push(cursor, span);
+    withheld += size;
+    check(cursor + withheld <= MAX_BYTES);
+  }
   let schemaCount = 0, nextRef = 0;
   const refs = new Map(),
     schemas = new Map(),
@@ -190,7 +181,7 @@ function encode(root, kind, scratch = independent, observations, dormant) {
     if (v === undefined) return byte(UNDEF);
     if (typeof v === 'boolean') return byte(v ? TRUE : FALSE);
     if (typeof v === 'number') {
-      if (Number.isInteger(v) && v >= 0 && v < 256 - INTEGER && !Object.is(v, -0)) return byte(INTEGER + v);
+      if (smallInteger(v)) return byte(INTEGER + v);
       byte(NUMBER);
       return number(v);
     }
@@ -226,6 +217,16 @@ function encode(root, kind, scratch = independent, observations, dormant) {
         }
         return;
       }
+      if (dormant && v.length >= 8 && depth < MAX_DEPTH && Array.isArray(v) &&
+          (v === nd?.policyLayout?.inputs || v === nd?.policyLayout?.outputs)) {
+        const size = labelSize(v);
+        if (size) {
+          byte(LIST);
+          uint(v.length);
+          omit(v.slice(), size);
+          return;
+        }
+      }
       let numeric = v.length >= 8;
       // Generic indexed reads on both lists and numeric rows can cause an
       // engine to box the entire row during a save. findIndex also visits
@@ -235,7 +236,29 @@ function encode(root, kind, scratch = independent, observations, dormant) {
       uint(v.length);
       if (numeric) {
         reserve(v.length * 8);
-        for (let i = 0; i < v.length; i++, cursor += 8) view.setFloat64(cursor, v[i], true);
+        if (!dormant || writingParents) {
+          const start = cursor;
+          for (let i = 0; i < v.length; i++, cursor += 8) view.setFloat64(cursor, v[i], true);
+          if (writingParents && v.length >= 16 && v.length <= 128) {
+            const shared = sharedRow(bytes, view, start, cursor - start);
+            if (shared) {
+              cursor = start;
+              omit(shared, shared.length);
+            }
+          }
+        } else {
+          // Skip long runs of +0. Signed zero, denormals, and the ordinary
+          // typed-row/patch distinction go through the original writer.
+          for (let i = 0; i < v.length;) {
+            const x = v[i++];
+            if (!Object.is(x, 0)) { number(x); continue; }
+            const first = i - 1;
+            while (i < v.length && Object.is(v[i], 0)) i++;
+            const size = (i - first) * 8;
+            if (size >= 48) omit(size, size);
+            else { bytes.fill(0, cursor, cursor + size); cursor += size; }
+          }
+        }
       } else {
         for (const item of v) write(item, depth + 1);
       }
@@ -284,9 +307,12 @@ function encode(root, kind, scratch = independent, observations, dormant) {
       if (header) {
         // A class prototype can gain a method since its header was cached.
         if (proto) for (const field of fields) check(!(field in proto));
-        reserve(header.prefix.length);
-        bytes.set(header.prefix, cursor);
-        cursor += header.prefix.length;
+        if (dormant) omit(header.prefix, header.prefix.length);
+        else {
+          reserve(header.prefix.length);
+          bytes.set(header.prefix, cursor);
+          cursor += header.prefix.length;
+        }
       } else {
         const start = cursor;
         byte(SCHEMA);
@@ -307,8 +333,16 @@ function encode(root, kind, scratch = independent, observations, dormant) {
     }
     if (proto === SoftBody.prototype || proto === Founder.prototype || proto === Particle.prototype) {
       for (const field of fields) {
-        if (dormant && v === root && field === 'creatureEnergy') dormant.offset = cursor;
-        if (external(proto, field) && v[field] != null) byte(WORLD);
+        if (dormant && v === root && field === 'creatureEnergy') {
+          // The reserve can change width as it is spent. Keep a hole for
+          // the current tag and value instead of waking to resize the frame.
+          dormant.energy = v[field];
+          omit(null, smallInteger(dormant.energy) ? 1 : 9);
+        } else if (dormant && v === root && field === 'seedParents') {
+          writingParents = true;
+          write(v[field], depth + 1);
+          writingParents = false;
+        } else if (external(proto, field) && v[field] != null) byte(WORLD);
         else write(v[field], depth + 1);
       }
     } else {
@@ -323,6 +357,10 @@ function encode(root, kind, scratch = independent, observations, dormant) {
   byte(VERSION);
   byte(kind);
   write(root, 0);
+  if (dormant) {
+    check(cursor + withheld <= MAX_BYTES);
+    dormant.size = cursor + withheld;
+  }
   if (bytes.length <= 1024 * 1024) scratch.spare = bytes;
   return scratch === independent ? bytes.slice(0, cursor) : bytes.subarray(0, cursor);
 }
@@ -597,22 +635,13 @@ export function encodeBody(body, observations) {
   return writeBody(body, undefined, observations);
 }
 
-// Before rules 83, dormant embryos respire. Other fields remain fixed until
-// access or admission. Capture offsets from our writer, never from a file.
+// All private spans are made by our own encoder, never read from a save.
+// Only dormantFrame may expand a compact byte array into a body frame.
 export function captureDormant(body, record) {
   check(body instanceof SoftBody);
-  record.bytes = encode(body, BODY, undefined, undefined, record);
-}
-
-// If respiration changes to or from the one-byte integer tag, let the
-// caller use the ordinary encoder. Published frames always own their bytes.
-export function dormantFrame({ bytes, offset, creatureEnergy: energy }) {
-  if (bytes[offset] !== NUMBER ||
-      (Number.isInteger(energy) && energy >= 0 && energy < 256 - INTEGER && !Object.is(energy, -0)))
-    return null;
-  const copy = bytes.slice();
-  new DataView(copy.buffer).setFloat64(offset + 1, energy, true);
-  return copy;
+  const parts = {};
+  record.bytes = encode(body, BODY, undefined, undefined, parts);
+  storeDormant(record.bytes, parts);
 }
 
 export function decodeBody(bytes, state, rules) {

@@ -45,6 +45,8 @@ Choose **Responding to sensory history** to inspect a sampled action. Under [Sen
 
 Choose **Inherited sensory response** to [compare one command before and after learning](docs/SENSORY-HISTORY.md#separate-inherited-responses-from-later-learning). The coral arrow shows what the same signals and random draw would produce using the sensory connections as the animal received them. The mint arrow shows its actual command.
 
+Use the [newborn comparison](docs/HEADLESS.md#does-inherited-learning-change-a-life) to replay an individual’s life with its inherited learning removed at admission. Follow the [same cross through three possible seed outcomes](docs/HEADLESS.md#one-seed-three-outcomes).
+
 Under **Learning across generations**, compare how much of a parent’s learning each kind of connection can retain. These fractions evolve. [A change in the reward](docs/CONTEXT-LEARNING.md#when-inheriting-more-hurts) can reverse the advantage of retaining more. Working memory always starts fresh.
 
 Select a creature and compare **Inherited** with **Living**. White rings mark cells added during life. A mint arc shows a bud's progress through its growth time. An obstacle can prevent the next bud from emerging. A narrow chain can bend at its joints. A [brace can appear or disappear](docs/INHERITED-SHAPE.md#a-brace-can-appear-or-disappear) between two cells, letting an entire branch flex or stiffen. Each segment carries an ordinary organ, such as a swimmer, eye or light collector. A mutation can copy a segment, change its proportions, change its function or remove a tip. A creature can also add or lose cells during life. Its offspring inherit the plan, including any new mutations.

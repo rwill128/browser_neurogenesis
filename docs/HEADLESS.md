@@ -250,3 +250,46 @@ The tool observes the first decision after matching growth channels receive a le
 Each line reports a decision. The input and output counts refer to changed channels. The localUnits count tracks local memory units that received changed coefficients at growth. `actions` lists changed samples, including whether the corresponding motor received a learned change. `physical` lists changed commands after thresholds and clamping. An empty list is meaningful. Several channels can activate together. A change can be arbitrarily small and does not establish a benefit to the organism. An organism that dies before acting contributes no decision. Activations before loading the initial checkpoint are outside the observation window.
 
 The summary on standard error includes the uncompressed final checkpoint’s SHA-256. With `--expected`, accept the output only on a successful exit with `verified` true. Interventions between saves, changes in the solver or a different world can invalidate a comparison. Without a reference checkpoint, only the individual decisions are checked.
+
+## Does inherited learning change a life?
+
+Start with a CPU checkpoint from rules 43 or later. The following example uses Node 24. The first command makes a new run. Replace the example path with the checkpoint file it prints.
+
+```sh
+node scripts/run-world.mjs --out ./runs --scale 4 --seed 7319 --ticks 1200
+node node-harness/newbornField.mjs ./runs/run-XXXXXX/tick-000000001200-1.ngz --enroll 32 --count 6 --ticks 240 > lives.json
+```
+
+The [newborn comparison](../node-harness/newbornField.mjs) admits candidates over the next 32 ticks, ordered by tick and ID. It counts everyone born in that window and follows the first six with a motor, a controller and an active inherited change. Each gets 240 ticks of follow-up from its own birth. The program runs one whole world at a time. It reads the source afresh for each comparison and writes a JSON report to standard output. Large worlds can take a long time. A short enrollment window and a small count reduce the work without simplifying physics.
+
+1. **Ordinary run.** Record the newborn's individual state, parents, source of its controller and early observations. Keep the full simulation running, including future growth, learning, neighbors, water and reproduction.
+2. **Sham.** Rewrite the same values in every enrolled controller. Require equal reports and byte-identical uncompressed final checkpoints. Check the input archive digest before accepting any further replay.
+3. **One recipient at a time.** Match the original specimen at admission. Before its first action, restore the active recurrent and local weights to that individual's own innate values after mutation, and sensory history weights to their zero baseline. Leave the inherited body, receipt records, inactive connections awaiting growth and ability to learn alone. With `--mechanisms`, also rerun each affected group separately. Effects of different groups can interact.
+
+The result measures the contribution of acquired changes expressed at admission. Some can have passed through earlier ancestors. This experiment holds conception fixed. It cannot reconstruct how the parents might have reproduced if they had never learned.
+
+### Reading the report
+
+- `counts` includes ineligible newborns. Use `--ids 1650,1651` in place of `--count` to study specific eligible births. An ID outside the window or without a qualifying change fails explicitly.
+- Each `without.all.difference` is ordinary minus alternate reserve gain, including energy allocated to offspring. Death leaves zero reserve. The report keeps deaths and animals without comparable first motor records in the outcome counts. Raw motor samples require identical first input bytes, actuator identities and keyed draws. A sample is a command before the actuator converts it to physical work.
+- `firstAge` uses ticks since admission. Food, prey, paid growth, investment, a reproductive event and death are separate observations. Null means the event was unobserved within that individual's window. `children` counts actual live offspring through either parent, including posthumous admissions. Compare roles and journey times across histories. IDs assigned after histories diverge can belong to different animals.
+- From rules 57 onward, `firstSeeds` follows the first seed formed on each parental side, recording release, contact, landing, attempts and resolution in world ticks. A pending seed can still sprout. Earlier worlds lack the journey record. Rules 43–44 also lack the sensory receipt ledger available from rules 45 onward.
+- Reserve, lifetime and number of children measure different things. Siblings, interacting neighbors and repeated descendants in a single basin are dependent observations. A cohort mean alone cannot establish an evolutionary advantage.
+
+### One seed, three outcomes
+
+Under rules 58, seed 7319, the first six eligible newborns in the 4× example showed three positive and three negative reserve differences at age 30. At age 240 two signs had reversed and one difference was zero. All twelve paired lives reached the same observed first feeding, growth and reproductive ages. A longer follow-up revealed an effect that the early observations missed.
+
+```sh
+node node-harness/newbornField.mjs ./runs/run-XXXXXX/tick-000000001200-1.ngz --enroll 8 --ids 1650,1651 --ticks 1312 > parents.json
+```
+
+At age 95, #1650 grew a second fang. It first took prey energy from #1670 at age 131. On that same tick, 1,338, #1651 released pollen. It reached #1650 at tick 1,440. The resulting seed landed at tick 1,550 in all three histories.
+
+| Active learning restored to innate values at birth | Attempts | Outcome |
+| --- | ---: | --- |
+| Neither parent | 6 | Sprouted at tick 1,758, after the seed parent died at 1,589 |
+| Seed parent #1650 alone | 22 | Sprouted at tick 2,008 |
+| Pollen parent #1651 alone | 53 | Expired at tick 2,479 |
+
+Both the seed's position and its neighbors mattered. At the sixth attempt, light and nutrients were sufficient. In the ordinary world the closest pair of cells cleared the required gap by 0.432 units. Testing the other landing site, 0.726 units away, left the embryo short by 0.225 units. In the seed-parent replay a resident blocked both sites. These extra placement checks kept the rest of each world fixed at that instant. They explain that opportunity only. The three outcomes concern one selected cross, with no general estimate of the reproductive value of learned behavior.

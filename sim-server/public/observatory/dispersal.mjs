@@ -1,4 +1,5 @@
 import { PERIODIC_RULES, binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { LIFE_RULES, pollenRateScale } from '../full-sim/js/engine/germline.mjs';
 import { PRESSURE_RULES, ruptures, sinkReserve } from './seedPressure.mjs';
 import { OCEAN_RULES, wetSeed } from './seaExposure.mjs';
 import { SEED_DIET_RULES, seedDiet, inheritDiet } from './seedDiet.mjs';
@@ -236,7 +237,8 @@ export function createDispersal({
     // Keep both the release gate and all properties of a successful
     // grain local to this organism, even if earlier donors are ineligible.
     const draw = releaseAt ? releaseAt(body.id, state.simulationStep) : rng;
-    if (draw() >= 1 - Math.exp(-dt * 1.8 * allocation)) return;
+    const rateScale = config.EVOLUTION_RULES >= LIFE_RULES ? pollenRateScale(body) : 1;
+    if (draw() >= 1 - Math.exp(-dt * 1.8 * allocation * rateScale)) return;
     const point = body.massPoints[Math.floor(draw() * body.massPoints.length)];
     const cost = body.currentMaxEnergy * (0.008 + 0.018 * allocation);
     body.creatureEnergy -= cost;

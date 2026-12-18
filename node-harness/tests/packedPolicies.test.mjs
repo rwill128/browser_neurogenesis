@@ -31,8 +31,8 @@ test('wide live and innate policy rows have disjoint storage and ordinary JSON r
   assert.ok(Object.is(restored.savedRow[0], -0));
 });
 
-async function trajectory(packed) {
-  const w = await createBasin({ seed: 1321, gpu: false });
+async function trajectory(packed, rules) {
+  const w = await createBasin({ seed: 1321, gpu: false, rules });
   try {
     for (let i = 0; i < 16; i++) w.step();
     for (const [index, b] of w.population.entries()) {
@@ -48,7 +48,9 @@ async function trajectory(packed) {
       w.living.set(copy.id, copy);
     }
     rebuildSpatialGrid(w.state, config);
+    const births = w.births;
     for (let i = 0; i < 25; i++) w.step();
+    if (rules === 95) assert.ok(w.births > births, 'expected reproduction after the restore');
     const hash = createHash('sha256');
     for (const body of w.population) hash.update(encodeBody(body));
     return hash.digest('hex');
@@ -59,5 +61,7 @@ async function trajectory(packed) {
 }
 
 test('legacy array rows and packed rows train and reproduce identically after a mid-window restore', async () => {
+  // The R95 window includes births within 25 ticks of the restore.
+  assert.equal(await trajectory(false, 95), await trajectory(true, 95));
   assert.equal(await trajectory(false), await trajectory(true));
 });

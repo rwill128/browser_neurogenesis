@@ -1,3 +1,4 @@
+import { inspectExperience } from './experience.mjs';
 import { armLegend, armRings } from './armOrigins.mjs';
 import { armCaption, inspectArms } from './frameArms.mjs';
 import { inspectDiet } from './seedDietView.mjs';
@@ -54,6 +55,7 @@ export function inspectDevelopment(body, rules) {
     .filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
   return {
     planChange: body.planChange ?? null,
+    ...(body.observation?.experience && { experience: inspectExperience(body) }),
     ...(body.alleleSource ? { cross: inspectCross(body) } : {}),
     ...(body.temporalGene?.keepCore !== undefined
       ? { retention: retentionKeys.map((key) => body.temporalGene[key]) } : {}),

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { reproductionWait } from '../../sim-server/public/full-sim/js/engine/germline.mjs';
 import { createHash } from 'node:crypto';
 import { buildReproductionIndex } from '../../sim-server/public/full-sim/js/engine/reproductionIndex.mjs';
 import { checkpointFrames, loadStream, saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
@@ -32,7 +33,11 @@ async function pair(t, streamSeed = 97, beforeRelease, rules) {
   const [father, mother] = population;
   const system = createDispersal({ state, config, rng: mulberry32(streamSeed) });
   config.GLOBAL_MUTATION_RATE_MODIFIER = 0;
+  father.reproductionCooldownGene = 220;
+  mother.reproductionCooldownGene = 100;
   for (const body of population) {
+    // The release rate uses both the gene and the wait of the actual body.
+    body.effectiveReproductionCooldown = reproductionWait(body.reproductionCooldownGene, body.massPoints, world.rules);
     assert.ok(body.massPoints.every(p => p.nodeType !== NodeType.PHOTOSYNTHETIC));
     body.creatureEnergy = body.currentMaxEnergy;
     body.ticksSinceBirth = Math.ceil(0.6 * body.effectiveReproductionCooldown);
@@ -42,8 +47,6 @@ async function pair(t, streamSeed = 97, beforeRelease, rules) {
   father.dispersalGenes.dormancy = 0.8;
   father.generation = 4;
   mother.generation = 2;
-  father.reproductionCooldownGene = 220;
-  mother.reproductionCooldownGene = 100;
   position(father, 300, 220);
   position(mother, 80, 110);
   rebuildSpatialGrid(state, config);
@@ -236,7 +239,8 @@ test('a seed index excludes clipped-out circles exactly like the original placem
 
 test('seeds and direct births share live centers without changing a seeded checkpoint', async (t) => {
   // Keep a real pair of independently fertilized embryos for matched trials.
-  const start = await createBasin({ seed: 1321, scale: 2, gpu: false });
+  // This R95 history supplies two fertilized embryos within 600 ticks.
+  const start = await createBasin({ seed: 1321, scale: 2, gpu: false, rules: 95 });
   t.after(() => start.dispose());
   // A first embryo can already have sprouted when a second is fertilized.
   // Hold the actual embryos dormant until both can enter the same pass.
@@ -589,7 +593,9 @@ test('a landed seed keeps every unit of reserved energy through long shade and c
 
 test('a dead donor and the recipient independently pass flotation and inertia to the seed', async (t) => {
   const outcomes = new Set();
-  for (const seed of [97, 98, 99, 100, 101, 102, 103, 104, 105, 106]) {
+  // Release timing also consumes this stream. Exercise a broader fixed
+  // sample of crosses while requiring all four independent combinations.
+  for (let seed = 97; seed < 129; seed++) {
     const f = await pair(t, seed, (a, b) => {
       Object.assign(a.dispersalGenes, { buoyancy: 0.9, inertia: 0.1 });
       Object.assign(b.dispersalGenes, { buoyancy: 0.2, inertia: 0.8 });

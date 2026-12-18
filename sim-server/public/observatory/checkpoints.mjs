@@ -1,3 +1,5 @@
+import { LIFE_RULES } from '../full-sim/js/engine/germline.mjs';
+import { validExperience } from './experience.mjs';
 import { PASSAGE_RULES } from './passages.mjs';
 import { SEED_DIET_RULES, SEED_JAW_RULES, validBite, validDiet } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES, validSeedGenes, responseTime } from './seedTravel.mjs';
@@ -545,6 +547,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const b = specimen(await input.frame());
       check(bounded(b.id, state.nextSoftBodyId - 1) && !w.living.has(b.id));
       check(typeof b.observation?.change === 'string' && !b.observation.change.includes('<'));
+      if (h.rules >= LIFE_RULES) check(validExperience(b, state.nextSoftBodyId));
+      else check(!Object.hasOwn(b.observation, 'experience'));
       if (b.observation.journey !== undefined) check(validJourney(b.observation.journey, w.tick));
       if (checkpoint.motorSamples) restoreMotorSamples(b);
       // Offline recordings inspect each body but never advance it. Release
@@ -558,6 +562,16 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       }
       w.population.push(b);
       w.living.set(b.id, b);
+    }
+    // A first child may already have died. Where both records survive,
+    // verify the direction of the link before the viewer can follow it.
+    if (h.rules >= LIFE_RULES) for (const parent of w.population) {
+      const first = parent.observation.experience.first;
+      if (!first) continue;
+      const child = w.living.get(first.id);
+      if (!child) continue;
+      if (first.route === 'pollen') check(child.pollenParentId === parent.id);
+      else check(child.parentBodyId === parent.id && (first.route === 'seed') === (child.pollenParentId != null));
     }
     onProgress(0.8);
     Object.assign(dispersal.stats, h.dispersion);

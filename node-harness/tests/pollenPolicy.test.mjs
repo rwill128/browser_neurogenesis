@@ -173,7 +173,8 @@ for (const rules of [32, 33, 43]) test('pollen retains all learned layers and sh
 });
 
 test('an archive preserves each drifting policy, its channel mapping, and later training and fertilization', async t => {
-  const w = await createBasin({ seed: 1321, gpu: false });
+  // At tick 90 this R95 population carries grains with and without a policy.
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 95 });
   t.after(() => w.dispose());
   for (let i = 0; i < 90; i++) w.step();
   const grains = w.dispersal.motes.filter(m => m.policy);

@@ -469,6 +469,7 @@ export function mountViewer(source) {
     if (b.id === 'pick') select(world.population.at(-1), true);
     if (b.dataset.body !== undefined || b.dataset.root !== undefined) {
       const target = world.living.get(Number(b.dataset.body));
+      if (!target && b.classList.contains('first-child')) return notify('The first child has died.');
       if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
       const latest =
         target ||

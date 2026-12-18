@@ -23,6 +23,8 @@ import {
   initializeParticles,
   initializePopulation,
 } from '../full-sim/js/engine/initWorld.mjs';
+import { LIFE_RULES } from '../full-sim/js/engine/germline.mjs';
+import { recordChild } from './experience.mjs';
 import { stepWorld } from '../full-sim/js/engine/stepWorld.mjs';
 import { recycle } from './recycling.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
@@ -225,6 +227,12 @@ export async function createBasin({
   const settings = {
     ...profile,
     EVOLUTION_RULES: rules,
+    // Larger reserves must still be filled. Provisioning, thresholds and
+    // tissue shed on breakage use the same capacity as the living animal.
+    // Install both profiles explicitly when switching an active basin.
+    ENERGY_PER_MASS_POINT_BONUS: rules >= LIFE_RULES ? 100 : 25,
+    NODE_MAX_AGE_TICKS_MIN: profile.NODE_MAX_AGE_TICKS_MIN * (rules >= LIFE_RULES ? 4 : 1),
+    NODE_MAX_AGE_TICKS_MAX: profile.NODE_MAX_AGE_TICKS_MAX * (rules >= LIFE_RULES ? 4 : 1),
     IS_WORLD_WRAPPING: periodic,
     EXPLORATION_SEED: seed >>> 0,
     // The same compliant contact law still permits 5% compression before
@@ -441,6 +449,7 @@ export async function createBasin({
       tick: world.tick,
       cellMix: cellMix(b),
       offspring: 0,
+      ...(rules >= LIFE_RULES && { experience: { choices: 0, updates: 0, first: null } }),
       lastMeal: -100,
       eaten: 0,
       prey: 0,
@@ -473,8 +482,8 @@ export async function createBasin({
     living.set(b.id, b);
     if (!parent) return;
     survey?.birth(b);
-    if (living.has(parent.id)) parent.observation.offspring++;
-    if (donor && living.has(donor.id)) donor.observation.offspring++;
+    if (living.has(parent.id)) recordChild(parent, b.id, donor ? 'seed' : 'direct');
+    if (donor && living.has(donor.id)) recordChild(donor, b.id, 'pollen');
     world.maxGeneration = Math.max(world.maxGeneration, b.generation);
     if (traits.anatomyChanged) world.changed++;
     events.unshift({
@@ -494,8 +503,10 @@ export async function createBasin({
 
   for (const b of population) {
     b.creatureEnergy = b.currentMaxEnergy * (0.56 + rng() * 0.38);
-    // Stagger founders' reproductive clocks so their first births are asynchronous.
-    b.ticksSinceBirth = Math.floor(rng() * b.effectiveReproductionCooldown);
+    // Retain the historical phase draw to keep every later starting reserve
+    // paired. A new body starts at the beginning of its own cycle.
+    const phase = rng();
+    b.ticksSinceBirth = rules >= LIFE_RULES ? 0 : Math.floor(phase * b.effectiveReproductionCooldown);
     register(b);
   }
 

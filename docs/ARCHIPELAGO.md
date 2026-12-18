@@ -217,6 +217,8 @@ A compact 4× map can still have one connected shelf. Vary the seed, size and ph
 
 ## Separate check on lifespans and broods
 
+From rules 96, [Life history](LIFE-HISTORY.md) compares decision ticks and neural updates at first offspring with the same animal today. It includes a 4× example of two related animals growing their first controller at very different ages.
+
 An earlier 4× Tidal Basin replay (CPU, seed 7319, rules 70) matched its archived states at ticks 450, 900 and 2,400. This is a baseline for future comparisons. Its rates may differ from Archipelago.
 
 * Of 2,314 successful direct reproductive events, 2,066 admitted one child and 248 admitted two. A parent could reproduce several times. The inherited target, the number admitted in one event and lifetime reproductive success are different quantities.

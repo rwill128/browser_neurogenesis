@@ -13,7 +13,8 @@ async function digest(w) {
 }
 
 test('a live checkpoint continues the same sampled actions, training windows, water and dormant embryos', async (t) => {
-  const before = await createBasin({ seed: 1321, gpu: false });
+  // Use the R95 overlap of drifting pollen, active training windows and dormant seeds.
+  const before = await createBasin({ seed: 1321, gpu: false, rules: 95 });
   t.after(() => before.dispose());
   // Save during actual overlap. Changes to mutation draws can shift the
   // first fertilization even when checkpoint semantics stay identical.

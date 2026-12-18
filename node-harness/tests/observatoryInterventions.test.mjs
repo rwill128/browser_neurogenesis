@@ -26,7 +26,8 @@ test('feed, stir and shade change local resources, flow and light in the running
 });
 
 test('an inherited cell change reaches both the newborn record and the birth log', async t => {
-  const w = await createBasin({ seed: 1321, gpu: false });
+  // This R95 birth occurs within 300 ticks while the parent is still alive.
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 95 });
   t.after(() => w.dispose());
   while (!w.changed && w.tick < 300) w.step();
   const event = w.events.find(e => /Gained|Lost/.test(e.text));
@@ -54,7 +55,8 @@ test('a maturity mutation alone does not count as a changed cell mix', () => {
 });
 
 test('history retains the latest 30 seconds of measured population and founder counts', async t => {
-  const w = await createBasin({ seed: 1321, gpu: false });
+  // The R95 birth log overflows before the first 30-second history rollover.
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 95 });
   t.after(() => w.dispose());
   // Cross the first rollover using real world steps, including founder deaths.
   const observed = [];

@@ -41,6 +41,19 @@ export function varyOrganGenes(body, config, random = Math.random) {
 // Founder masses range from 0.38 to 0.70. Round the sum once, after
 // subdivision or fusion, to keep floating point residue out of whole ticks.
 const FRAME_UNIT = 540_000_000;
+export const LIFE_RULES = 96;
+
+// A shared maturation period, followed by the existing cost of additional
+// tissue. Lengthening the first part leaves the marginal cost of each extra
+// unit intact, including buds that have not reached their full mass.
+const extraMaturation = gene => 3 * gene;
+
+// Preserve the integrated release hazard of a full pollen window at fixed
+// anatomy. In small bodies the new base occupies more of that window.
+export function pollenRateScale(body) {
+  return 1 - extraMaturation(body.reproductionCooldownGene) / body.effectiveReproductionCooldown;
+}
+
 export function reproductionWait(gene, points, rules) {
   if (!(rules >= 54)) return Math.floor(gene * (1 + 0.2 * Math.max(0, points.length - 1)));
   let frameMass = 0, grown = 0;
@@ -54,5 +67,6 @@ export function reproductionWait(gene, points, rules) {
   // living replacements count. Shedding alone does not reset the clock.
   const frame = grown === points.length ? 0 : Math.max(FRAME_UNIT, Math.round(frameMass * 1e9));
   const excess = Math.max(0, frame + (grown - 1) * FRAME_UNIT);
-  return gene + Math.floor((gene * excess) / (5 * FRAME_UNIT));
+  const wait = gene + Math.floor((gene * excess) / (5 * FRAME_UNIT));
+  return rules >= LIFE_RULES ? wait + extraMaturation(gene) : wait;
 }

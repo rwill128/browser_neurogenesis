@@ -1,3 +1,4 @@
+import { experiencePanel } from './experience.mjs';
 import { islandLink } from './isletPanel.mjs';
 import { showRelief } from './seabedPanel.mjs';
 import { showPassages } from './passagePanel.mjs';
@@ -233,6 +234,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
+    ${alive ? experiencePanel(development?.experience, w.living) : ''}
     ${armGroupPanel(group, relation)}
     ${alive ? motionPanel(development?.motion) : ''}
     ${alive ? journeyPanel(w, body, pin) : ''}
@@ -253,7 +255,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       nd
         ? `<section class="block"><h2>Neural activity</h2>
     ${reading('Inputs · hidden units · outputs', nd.inputVectorSize + ' · ' + nd.hiddenLayerSize + ' · ' + nd.outputVectorSize / 2)}
-    ${reading('Learning updates', nd.learningUpdates ?? 0)}
+    ${reading(development?.experience ? 'Updates in this brain' : 'Learning updates', nd.learningUpdates ?? 0)}
     ${development?.memory ? '' : reading('Memory activity', (nd.memoryStrength || 0).toFixed(3))}
     ${reading('Last energy feedback', (nd.lastReward || 0).toFixed(3))}
     ${reading('Weight shift at birth', (nd.inheritedLearning || 0).toPrecision(3))}

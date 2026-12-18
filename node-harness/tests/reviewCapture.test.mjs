@@ -17,7 +17,8 @@ test('recording-only restore matches every inspector, display field and pinned c
   const source = join(dir, 'source.ngz');
   const full = join(dir, 'full.ngv');
   const review = join(dir, 'review.ngv');
-  const w = await createBasin({ seed: 1321, gpu: false });
+  // The R95 capture includes pollen carrying a policy and a dormant seed within 600 ticks.
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 95 });
   try {
     w.pinAncestry();
     for (let i = 0; i < 600; i++) {

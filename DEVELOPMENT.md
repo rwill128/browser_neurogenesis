@@ -13,6 +13,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Time to learn before reproducing
 
+[Life history](docs/LIFE-HISTORY.md) in rules 96 measures time, fresh decisions and actual recurrent updates through an animal’s first admitted child and beyond. A longer common maturation period and a larger reserve give the same physics and controllers more ticks. Keep evaluating colony expansion and adult displacement. Test whether learning changes behavior usefully with matched observations and interventions that preserve the same draws. Keep late development and successful reproduction without a brain as legitimate outcomes.
+
 Track the first meaningful decisions of actual newborns separately from the starting population. At a reference 30 ticks per wall second compare age at death, time to first direct child, first donor and recipient events, net displacement and path length in body lengths, fresh motor choices, accepted impulses and nonzero neural updates. Keep the physics and feedback cadence intact. Distinguish having opportunities to learn from evidence of a useful learned response. Test each candidate against survival, local lineages, multiple living banks, pollen and seed success, and the time it takes a colony to fill its surroundings.
 
 ## Long dormancy and seed consumers

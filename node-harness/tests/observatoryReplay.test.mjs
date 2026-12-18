@@ -5,7 +5,8 @@ import { runBasin } from '../replayBasin.mjs';
 // Run the real habitat through births, deaths and inheritance. Keep the test
 // independent of precise population counts so ecological tuning remains possible.
 test('a seeded CPU basin replays the same organisms, lineage totals and environmental fields', async () => {
-  const settings = { habitat: 'basin', seed: 1321, steps: 600 };
+  // Keep this on current rules and allow time for a complete juvenile period.
+  const settings = { habitat: 'basin', seed: 1321, steps: 2400 };
   const first = await runBasin(settings);
   const last = first.at(-1);
   assert.ok(last.births > 0 && last.deaths > 0);

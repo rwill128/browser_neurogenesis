@@ -312,6 +312,8 @@ export class Brain {
             return;
         }
 
+        const history = this.softBody.observation?.experience;
+        const priorUpdates = history && nd.learningUpdates;
         const delayed = config.TRANSMIT_LEARNING;
         // The first tick may start with an energy allocation made after construction.
         if (delayed && !nd.pendingState) {
@@ -329,6 +331,13 @@ export class Brain {
         }
         this._propagateBrainOutputs(inputVector);
         this._applyBrainActionsToPoints(dt);
+        // Count a tick once, even if the controller resampled several
+        // organs. Held actions and empty training windows count zero.
+        // The body keeps its history when it loses or replaces a brain.
+        if (history) {
+            if (nd.currentFrameActionDetails.length) history.choices++;
+            if (nd.learningUpdates > priorUpdates) history.updates++;
+        }
         if (delayed) {
             nd.pendingState = inputVector;
         } else {

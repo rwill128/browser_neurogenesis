@@ -166,3 +166,29 @@ The finder tests **Inherited** against **Muted**. It requires a difference of at
 The diagram hides alternate readings that agree at display precision. A cell can arrive long after birth. Its matching weights enter the record at first expression. Remaining cells keep their values through reordering. New links start at zero, and a missing endpoint removes that link from the comparison. The reference goes into the save, stays out of the learning calculation and never travels through pollen. Offspring receive a fraction of the parent's current weights. The viewer does not rewind the animal's posture, internal state, experiences or other forms of learning. This comparison answers a question about one command.
 
 At tick 1,800 in that run, 590 of 6,111 living organisms met the finder criterion. The reference arrays used 4,605,784 bytes across 3,149 active controllers. At ticks 600, 1,200 and 1,800, removing only the measurement fields and normalizing the rules number in a test copy reproduced the rules 44 checkpoint hashes exactly. The compressed file at tick 1,200 grew from 595,514,099 to 597,726,411 bytes.
+
+## Can a grandparent's learning still change a command?
+
+![Two Jet 7 commands in the same recorded decision on organism 29299](images/two-births.jpg)
+
+In one 8× Tidal Basin (WebGPU, seed 1321, rules 43), a new cell in #24555 added a light input. A new material address starts with zero learned weights. By tick 4,200 the animal had trained all ten connections from that input. Its five-tick-old offspring #26954 had completed no updates. Nine matching connections had transferred. The tenth output, a grip, was absent. In total all 72 nonzero weights on the child exactly matched corresponding grandparent values at that snapshot times the inherited retention of 0.9848049233082099. The first birth preceded the recording by five ticks. The other 63 weights may include earlier learning.
+
+After 29 updates, #26954 reproduced at tick 4,491. All 99 received weights on #29299 matched the recorded parent values times the same retention. The grandchild learned for 30 more updates. At tick 4,800 it fired three jets. The full native replay from 4,200 reproduced the uncompressed world checkpoint at 4,800 byte for byte.
+
+Two comparisons isolate what survived those updates. In the first, clear the 72 received weights on #26954 before its first update. In the second, clear just the nine from the new light input. In both, apply the same subsequent numerical changes and the same second transfer. Hold the final sensory readings, recurrent contribution, heading and exploration draw fixed. The table gives absolute differences from the measured directions. A large turn on a weak jet can still produce very little force.
+
+| Jet | Recorded strength | Clear all 72 | Clear just the nine |
+| --- | ---: | ---: | ---: |
+| 5 | 67.23% | 36.72° | 2.65° |
+| 6 | 2.08% | 22.52° | 1.50° |
+| 7 | 99.85% | 26.82° | 0.18° |
+
+The clearest effect specific to the new cell was on Jet 5. The large Jet 7 change in the image reflects the entire inherited starting vector. Only the recorded jets pushed the water. A freely swimming animal with different starting weights would experience different feedback and could learn differently. This comparison cannot establish a survival benefit or the frequency of such effects.
+
+In another family in the same world, #6207 learned 182 nonzero weights. Six successive descendants had a zero learning rate for sensory history while their other neural learning continued. At tick 6,000, #40338 still carried 48 matching weights. Removing them shifted its swimmer command by only 3.72 × 10⁻¹³ of full range. Counting surviving connections alone would miss how far their influence faded.
+
+### Check the numerical evidence
+
+Run `node node-harness/twoBirths.mjs` with Node 24. The [fixture](../node-harness/fixtures/two-births.json) includes the controller layouts, transfer values, measured changes and actual decision. The [verifier](../node-harness/twoBirths.mjs) checks both transfers, the digest covering 601 controller observations, the final weights and all three recorded jet directions against their water impulses. It also reports signed angles in screen coordinates and the distance between normalized command vectors.
+
+Each stored change is the difference between successive observed weights. The measurements reproduce the factual trajectory exactly. For the cleared trajectory, every endpoint weight agreed within 10⁻¹⁵ with an independent copy updated during replay. Neither path reached the clipping boundary. The verifier uses the independently recorded endpoint for the final calculation. This compact evidence omits the world state and training gradients. The archive hashes identify the source files and require the full checkpoints to verify.

@@ -103,8 +103,9 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   // Gametes are shared by all grains from a single donor, even after its death.
   for (const donor of donors.values()) yield encodeGamete(donor);
   if (policies) {
-    for (const { inputs, outputs, hidden, innate } of policies.rows) {
-      yield json({ inputs, outputs, hidden });
+    for (const { inputs, outputs, hidden, origins, innate } of policies.rows) {
+      // Absent origins leave the original layout record byte-for-byte intact.
+      yield json({ inputs, outputs, hidden, origins });
       yield raw(innate);
     }
   }
@@ -316,7 +317,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     const labels = new Map();
     function shareLabels(layout) {
       if (!layout) return;
-      for (const list of [layout.inputs, layout.outputs]) {
+      for (const list of [layout.inputs, layout.outputs, layout.origins]) {
         if (!Array.isArray(list)) continue;
         for (let i = 0; i < list.length; i++) {
           const name = list[i];
@@ -363,8 +364,9 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     }
     for (let i = 0; i < (h.policyTemplates ?? 0); i++) {
       const layout = await input.record();
+      const count = policySize(layout);
       shareLabels(layout);
-      templates.push({ ...layout, innate: await parameters(policySize(layout)) });
+      templates.push({ ...layout, innate: await parameters(count) });
     }
     for (let i = 0; i < h.motes; i += chunk) {
       const batch = await input.record();

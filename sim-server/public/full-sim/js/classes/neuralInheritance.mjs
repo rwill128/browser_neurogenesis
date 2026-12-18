@@ -1,3 +1,4 @@
+import { configureTissue, finalizeLocalOrigins } from './tissuePolicy.mjs';
 import { markSites } from '../engine/developmentLoci.mjs';
 import { inheritedSites, storeGrowthPolicy, applyGrowthPolicy } from './deferredPolicy.mjs';
 import { remapExperience, REMAPPED } from './remodelMemory.mjs';
@@ -72,7 +73,10 @@ export function setOrganLoci(body, admitted = false) {
   // Finalize names only. Channel order and initialized parameters are fixed
   // at conception. No second inheritance, experience reset or random draws.
   const nd = renamed && body.brain?.brainNode?.neuronData;
-  if (nd?.policyLayout) nd.policyLayout = layout(body, false);
+  if (nd?.policyLayout) {
+    nd.policyLayout = layout(body, false);
+    if (nd.localMemory) finalizeLocalOrigins(body, nd);
+  }
 }
 
 // Save the physical origin separately from the current role and eye target.
@@ -234,6 +238,9 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     delete nd.weightsHH;
     delete nd.hiddenState;
     delete nd.previousHiddenState;
+  }
+  if (config.EVOLUTION_RULES >= 25 && recurrent && config.SENSORY_CONTROL) {
+    configureTissue(body, nd, parent, growing, growing && (!changed || remapped), transfer, LEARNING_TRANSFER);
   }
   if (!growing) {
     nd.learningUpdates = 0;

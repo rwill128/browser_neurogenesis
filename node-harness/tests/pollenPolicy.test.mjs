@@ -13,6 +13,120 @@ async function digest(world) {
   return hash.digest('hex');
 }
 
+// A small recurrent core with distinguishable rows and non-inheritable state.
+function examplePolicy() {
+  const core = {
+    weightsIH: [[1], [2]], biasesH: [3, 4], weightsHH: [[5, 6], [7, 8]],
+    weightsHO: [[9, 10]], biasesO: [11],
+  };
+  const rows = ['locus/8/1', 'dev/site-8-0/0'].map((origin, i) => ({
+    origin, offset: 17 + i, memory: 0.9, history: [11],
+    theta: Array.from({ length: 15 }, (_, j) => (i + 1) * 20 + j / 13),
+    innate: Float64Array.from({ length: 15 }, (_, j) => -(i + 1) * 20 - j / 13),
+  }));
+  return {
+    ...core, innatePolicy: structuredClone(core), hiddenLayerSize: 2,
+    policyLayout: { inputs: ['sense'], outputs: ['action'] },
+    localMemory: { rows, previousState: [5, 7], experiences: [19] },
+  };
+}
+
+test('local neural tissue shares the baseline but only passes origins and independent release weights', () => {
+  const d = examplePolicy(), { rows } = d.localMemory;
+  const first = snapshotPolicy(d);
+  assert.deepEqual(first.template.origins, rows.map(r => r.origin));
+  assert.equal(policySize(first.template), 11 + 2 * 15);
+  const original = Float64Array.from(rows[0].theta);
+  rows[0].theta[0] = -0;
+  rows[1].theta[14] = Number.MIN_VALUE;
+  const next = snapshotPolicy(d);
+  assert.equal(first.template, next.template);
+  assert.notEqual(first.live.buffer, next.live.buffer);
+  assert.deepEqual(unpackPolicy(first).localMemory.rows[0].theta, original);
+  const { localMemory } = unpackPolicy(next);
+  assert.deepEqual(localMemory, {
+    rows: rows.map(({ origin, theta, innate }) => ({ origin, theta: Float64Array.from(theta), innate })),
+  });
+  assert.deepEqual(Object.keys(next.template).sort(), ['hidden', 'innate', 'inputs', 'origins', 'outputs']);
+  rows[1].innate[0] = rows[1].theta[0] = 12345;
+  assert.equal(localMemory.rows[1].innate[0], -40);
+  assert.equal(localMemory.rows[1].theta[0], 40);
+  const grain = policy => ({ policy, donor: { record: { id: 8 } } });
+  const clone = structuredClone(next);
+  assert.equal(policyTable([grain(first), grain(clone)]).rows.length, 1);
+  clone.template.origins.reverse();
+  assert.equal(policyTable([grain(first), grain(clone)]).rows.length, 2);
+});
+
+test('an absent or empty local layer retains the original core layout and parameter order', () => {
+  const expected = {
+    inputs: ['sense'], outputs: ['action'], hidden: 2,
+    innate: Float64Array.from({ length: 11 }, (_, j) => j + 1),
+  };
+  for (const localMemory of [undefined, { rows: [] }]) {
+    const grain = snapshotPolicy({ ...examplePolicy(), localMemory });
+    assert.deepEqual(grain.template, expected);
+    assert.deepEqual(grain.live, expected.innate);
+    assert.ok(!Object.hasOwn(unpackPolicy(grain), 'localMemory'));
+  }
+});
+
+test('the local layer cannot introduce duplicate origins, nonfinite weights or oversized layouts', () => {
+  const { policyLayout } = examplePolicy();
+  const layout = { ...policyLayout, hidden: 2 };
+  const origins = Array.from({ length: 512 }, (_, i) => String(i));
+  origins[0] = 'x'.repeat(256);
+  assert.equal(policySize({ ...layout, origins }), 11 + 512 * 15);
+  for (const invalid of [null, 'row', [''], [123], ['x', 'x'], ['x'.repeat(257)], [...origins, 'extra']])
+    assert.throws(() => policySize({ ...layout, origins: invalid }), /origin/);
+  const large = { inputs: Array(7500).fill('x'), outputs: [], hidden: 128 };
+  assert.ok(policySize(large) < 1000000);
+  assert.throws(() => policySize({ ...large, origins }), /layout/);
+  const grain = snapshotPolicy(examplePolicy());
+  assert.throws(() => unpackPolicy({ ...grain, live: grain.live.slice(1) }), /dimensions/);
+  for (const field of ['innate', 'theta']) {
+    const d = examplePolicy();
+    d.localMemory.rows[0][field] = Array(14).fill(0);
+    assert.throws(() => snapshotPolicy(d), /local policy row/);
+    d.localMemory.rows[0][field].push(NaN);
+    assert.throws(() => snapshotPolicy(d), /local policy weight/);
+  }
+});
+
+test('two drifting releases retain their shared local template and exact values across a checkpoint', async t => {
+  const w = await createBasin({ seed: 42, rules: 25, gpu: false });
+  t.after(() => w.dispose());
+  // Wait for two real releases from the same living topology. The donor's
+  // learned weights can change between releases even without a new cell.
+  let pair;
+  for (let i = 0; i < 600 && !pair; i++) {
+    w.step();
+    const seen = new Map();
+    for (const [j, m] of w.dispersal.motes.entries()) {
+      const template = m.policy?.template;
+      if (!template?.origins) continue;
+      if (seen.has(template)) {
+        pair = [seen.get(template), j];
+        break;
+      }
+      seen.set(template, j);
+    }
+  }
+  assert.ok(pair);
+  const releases = world => pair.map(i => world.dispersal.motes[i].policy);
+  const [first, second] = releases(w);
+  assert.notDeepEqual(unpackPolicy(first).localMemory, unpackPolicy(second).localMemory);
+  const before = await digest(w);
+  const restored = await loadStream(saveStream(w));
+  t.after(() => restored.dispose());
+  assert.equal(await digest(restored), before);
+  const [a, b] = releases(restored);
+  assert.equal(a.template, b.template);
+  assert.notEqual(a.live.buffer, b.live.buffer);
+  assert.deepEqual(a, first);
+  assert.deepEqual(b, second);
+});
+
 test('separate releases retain all learned layers at release time and share only an immutable template', async t => {
   const w = await createBasin({ seed: 1321, gpu: false });
   t.after(() => w.dispose());

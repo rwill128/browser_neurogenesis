@@ -13,6 +13,12 @@ const kinds = ['inputs', 'outputs'];
 // The stored pairs are [innate, inherited]. Only intervene on channels
 // actually consumed at this expression, never on the entire inherited core.
 function removeLearnedFraction(nd, growth) {
+  for (const { origin, values } of growth.local) {
+    const row = nd.localMemory?.rows.find((r) => r.origin === origin);
+    assert.ok(row, 'Local circuit disappeared before its first decision');
+    assert.deepEqual(row.theta, values, 'Local circuit changed before its first decision');
+    for (let i = 0; i < values.length; i++) row.theta[i] = row.innate[i];
+  }
   for (const kind of kinds)
     for (const [key, values] of growth[kind]) {
       const j = nd.policyLayout[kind].indexOf(key);
@@ -100,6 +106,7 @@ function contrast(record, propagate, apply) {
     ...record.identity,
     inputs: growth.inputs.length,
     outputs: growth.outputs.length,
+    localUnits: growth.local.length,
     sampled: observed.actions.length,
     actions,
     physical,
@@ -119,18 +126,27 @@ export function observeGrowthDecisions() {
   attached = true;
   proto.initialize = function (...args) {
     const nd = neural(this),
-      pending = nd?.pendingGrowth;
-    if (!pending) return initialize.apply(this, args);
-    const entries = kinds.map((kind) => [...pending[kind]]);
+      pending = nd?.pendingGrowth,
+      local = nd?.pendingLocal;
+    if (!pending && !local) return initialize.apply(this, args);
+    const candidates = local && [...local.keys()];
+    const entries = kinds.map((kind) => (pending ? [...pending[kind]] : []));
     const result = initialize.apply(this, args);
     if (nd !== neural(this)) return result;
-    const growth = awaiting.get(nd) ?? { inputs: [], outputs: [] };
+    const growth = awaiting.get(nd) ?? { inputs: [], outputs: [], local: [] };
+    if (candidates)
+      for (const origin of candidates) {
+        if (local.has(origin)) continue;
+        const row = nd.localMemory?.rows.find((r) => r.origin === origin);
+        if (row?.theta.some((x, i) => x !== row.innate[i]))
+          growth.local.push({ origin, values: row.theta.slice() });
+      }
     for (const [i, kind] of kinds.entries())
       for (const [key, values] of entries[i]) {
         if (!pending[kind].has(key) && values.some((v, n) => n % 2 && v !== values[n - 1]))
           growth[kind].push([key, values]);
       }
-    if (growth.inputs.length || growth.outputs.length) awaiting.set(nd, growth);
+    if (growth.inputs.length || growth.outputs.length || growth.local.length) awaiting.set(nd, growth);
     return result;
   };
   proto._propagateBrainOutputs = function (input) {

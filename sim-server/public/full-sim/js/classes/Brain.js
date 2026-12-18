@@ -1,4 +1,5 @@
 import { recurrentInputKernel, accumulateInputs } from './recurrentInput.mjs';
+import { advanceLocal, localWidth, projectLocal, reverseLocal } from './localMemory.mjs';
 import { REMAPPED } from './remodelMemory.mjs';
 import {NodeType, RLRewardStrategy} from "./constants.js";
 import config from '../config.js';
@@ -482,6 +483,7 @@ export class Brain {
             for (let i = 0; i < row.length; i++) sum += row[i] * inputVector[i];
             hidden[h] = sum;
         }
+        if (nd.localMemory) advanceLocal(nd.localMemory, inputVector, prior, hidden, UPDATE);
         let sumSquares = 0;
         for (let h = 0; h < hidden.length; h++) {
             const val = hidden[h] + biasesH[h];
@@ -684,6 +686,10 @@ export class Brain {
                 if (nd.weightsHH) {
                     step.prior = nd.previousHiddenState;
                     step.hidden = nd.hiddenState;
+                    if (nd.localMemory?.prior) {
+                        step.before = nd.localMemory.prior;
+                        step.local = nd.localMemory.now;
+                    }
                 }
                 nd.experienceBuffer.push(step);
             } else {
@@ -757,7 +763,12 @@ export class Brain {
         // Updates run synchronously. Share one cleared scratch arena across all
         // bodies without storing gradients in any organism or its checkpoint.
         const I = nd.inputVectorSize, O = nd.outputVectorSize;
-        const history = H * (I + H + O + 3) + O;
+        // A contiguous arena for local gradients and one temporal adjoint
+        // per scalar. Keep both outside the SIMD input-gradient staging area.
+        const local = nd.localMemory;
+        const localStart = H * (I + H + O + 3) + O;
+        const localEnd = local ? localStart + local.rows.length * localWidth(H) : localStart;
+        const history = local ? localEnd + local.rows.length : localEnd;
         const length = history + n * H;
         const kernel = recurrentInputKernel();
         const packed = kernel && H > 0 && I > 0 && length + n * I <= kernel.scratch.length;
@@ -806,6 +817,7 @@ export class Brain {
                     g[earlier+k] += dz * row[k];
                 }
             }
+            if (local) reverseLocal(local, batch[t], g, localStart, history + t * H, earlier, UPDATE);
             const tmp = dh;
             dh = earlier;
             earlier = tmp;
@@ -823,6 +835,7 @@ export class Brain {
         // recurrent rows into a contractive range to bound long-run sensitivity.
         let norm2 = 0;
         for (let i = 0; i < ho + H * O; i++) norm2 += g[i] * g[i];
+        for (let i = localStart; i < localEnd; i++) norm2 += g[i] * g[i];
         if (!(norm2 > 0 && Number.isFinite(norm2))) return;
         const step = config.LEARNING_RATE / Math.max(n, Math.sqrt(norm2) / 5);
         updateRow(nd.biasesH, g, 0, step);
@@ -833,10 +846,18 @@ export class Brain {
         }
         for (let h = 0; h < H; h++) updateRow(nd.weightsHH[h], g, hh + h * H, step);
         for (let j = 0; j < O; j++) updateRow(nd.weightsHO[j], g, ho + j * H, step);
-        for (const row of nd.weightsHH) {
-            let sum = 0;
-            for (const w of row) sum += Math.abs(w);
-            if (sum > 0.98) for (let j = 0; j < H; j++) row[j] *= 0.98 / sum;
+        if (local) {
+            const width = localWidth(H);
+            for (let j = 0; j < local.rows.length; j++) {
+                updateRow(local.rows[j].theta, g, localStart + j * width, step);
+            }
+            projectLocal(local, H, nd.weightsHH);
+        } else {
+            for (const row of nd.weightsHH) {
+                let sum = 0;
+                for (const w of row) sum += Math.abs(w);
+                if (sum > 0.98) for (let j = 0; j < H; j++) row[j] *= 0.98 / sum;
+            }
         }
         nd.learningUpdates++;
     }

@@ -12,6 +12,7 @@ import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementTyp
 import {MassPoint} from "./MassPoint.js";
 import {Spring} from "./Spring.js";
 import {Brain} from "./Brain.js";
+import { localUnits } from './tissuePolicy.mjs';
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
 import { incidentLight, sightCandidate } from './organSenses.mjs';
 import { shedDisconnected } from './connectivity.mjs';
@@ -2981,9 +2982,10 @@ export class SoftBody {
                 newPoint.maxEffectiveJetVelocity = this.jetMaxVelocityGene * (0.8 + Math.random() * 0.4);
 
                 if (nodeType === NodeType.NEURON) {
+                    const sizeRoll = config.EVOLUTION_RULES >= 25 ? (development?.roll(11) ?? Math.random()) : Math.random();
                     newPoint.neuronData = {
                         isBrain: false,
-                        hiddenLayerSize: config.DEFAULT_HIDDEN_LAYER_SIZE_MIN + Math.floor(Math.random() * Math.max(1, (config.DEFAULT_HIDDEN_LAYER_SIZE_MAX - config.DEFAULT_HIDDEN_LAYER_SIZE_MIN + 1))),
+                        hiddenLayerSize: config.DEFAULT_HIDDEN_LAYER_SIZE_MIN + Math.floor(sizeRoll * Math.max(1, (config.DEFAULT_HIDDEN_LAYER_SIZE_MAX - config.DEFAULT_HIDDEN_LAYER_SIZE_MIN + 1))),
                         sensorPointIndex: -1,
                         effectorPointIndex: -1
                     };
@@ -4129,6 +4131,9 @@ export class SoftBody {
                     neuronCostThisFrame += (point.neuronData.hiddenLayerSize || 0) * config.NEURON_NODE_ENERGY_COST * 0.1 * costMultiplier;
                 } else {
                     neuronCostThisFrame = config.NEURON_NODE_ENERGY_COST * costMultiplier;
+                    if (this.brain?.brainNode?.neuronData?.localMemory) {
+                        neuronCostThisFrame += localUnits(point.neuronData) * config.NEURON_NODE_ENERGY_COST * 0.1 * costMultiplier;
+                    }
                 }
                 currentFrameEnergyCost += neuronCostThisFrame;
                 this.energyCostFromNeuronNodes += neuronCostThisFrame * dt;

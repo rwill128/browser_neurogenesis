@@ -50,7 +50,7 @@ export function censusTotals(world, chosen) {
 
 // Map boundaries follow the same discrete region labels as the simulation.
 // Group adjacent edges so that a camera gesture only strokes one cached path.
-function contours({ regions, fluid, width, height }) {
+export function regionContours({ regions, fluid, width, height }) {
   const { labels } = regions,
     { size: n, scaleX: sx, scaleY: sy } = fluid;
   const path = new Path2D();
@@ -93,7 +93,7 @@ export function censusGrid(canvas) {
     }
     if (prior !== world) {
       prior = world;
-      path = contours(world);
+      path = regionContours(world);
       transform = undefined;
     }
     const { x, y, w, h, z } = view;

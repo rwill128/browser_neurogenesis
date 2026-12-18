@@ -1588,3 +1588,15 @@ dialog select,
 }
 #stopPair { top: 42px; left: 50%; }
 @media (max-width: 740px) { #stopPair { top: 74px; } }
+#rangeZoom {
+  display: grid;
+  grid-template-columns: .78fr 1fr 1.05fr;
+  padding: 3px;
+  margin-top: 9px;
+  border-radius: 7px;
+  background: #09121e;
+}
+#rangeZoom button { font-size: 12px; padding: 6px 1px; border-radius: 5px; color: #afbdd0; }
+#rangeZoom button[aria-pressed="true"] { color: var(--mint); background: #1b3541; }
+#rangeZoom button:disabled { opacity: .42; cursor: default; }
+#rangeScale { display: block; font-size: 11px; margin: -3px 0 8px; }

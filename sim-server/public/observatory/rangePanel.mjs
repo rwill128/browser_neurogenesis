@@ -1,3 +1,5 @@
+import { regionContours } from './censusMap.mjs';
+import { rangeCamera, nearestDot } from './rangeCamera.mjs';
 import { compareRanges, NEIGHBOR_RADIUS } from './rangeStats.mjs';
 
 const colorA = '#ffbd63',
@@ -45,24 +47,18 @@ function geography(world) {
   const h = (canvas.height = Math.round((w * world.height) / world.width));
   const ctx = canvas.getContext('2d');
   const pixels = ctx.createImageData(w, h);
-  const labels = world.regions.labels,
-    field = world.textures.chemistry,
+  const field = world.textures.chemistry,
     n = world.fluid.size;
-  const rows = new Int32Array(w).fill(-1);
   for (let j = 0; j < h; j++) {
     const start = Math.floor(((j + 0.5) * n) / h) * n;
-    let prev = -1;
     for (let i = 0; i < w; i++) {
       const cell = start + Math.floor(((i + 0.5) * n) / w);
-      const region = labels[cell];
-      const edge = (i && prev !== region) || (j && rows[i] !== region);
       const level = 1 - field[cell * 4 + 3] / 255;
       const offset = (j * w + i) * 4;
-      pixels.data[offset] = edge ? 61 : 8 + level * 13;
-      pixels.data[offset + 1] = edge ? 87 : 24 + level * 30;
-      pixels.data[offset + 2] = edge ? 105 : 39 + level * 29;
+      pixels.data[offset] = 8 + level * 13;
+      pixels.data[offset + 1] = 24 + level * 30;
+      pixels.data[offset + 2] = 39 + level * 29;
       pixels.data[offset + 3] = 255;
-      prev = rows[i] = region;
     }
   }
   ctx.putImageData(pixels, 0, 0);
@@ -78,7 +74,14 @@ export function rangePanel(follow, track) {
   const visitA = el('visitA'),
     visitB = el('visitB'),
     next = el('nextRange');
-  let world, base, tick, survey, members, selection;
+  let world, base, contours, tick, survey, members, selection, view, observation;
+  const extents = [...el('rangeZoom').querySelectorAll('button')];
+  let extent = 'world';
+  for (const button of extents)
+    button.onclick = () => {
+      extent = button.dataset.extent;
+      if (observation) paint(members.a, members.b, observation.nearest);
+    };
 
   function choices() {
     const pairs = livingPairs(world);
@@ -95,27 +98,78 @@ export function rangePanel(follow, track) {
   function paint(a, b, nearest) {
     if (!base) {
       base = geography(world);
+      contours = regionContours(world);
       canvas.width = base.width;
       canvas.height = base.height;
     }
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#0a1724';
     ctx.fillRect(0, 0, base.width, base.height);
-    const sx = (base.width - 48) / world.width,
+    if (extent === 'neighbors' && !nearest) extent = 'groups';
+    for (const button of extents) {
+      button.disabled = button.dataset.extent === 'neighbors' && !nearest;
+      button.setAttribute('aria-pressed', String(button.dataset.extent === extent));
+    }
+    view = rangeCamera(world, a, b, nearest, extent);
+    const sx = (base.width - 48) / view.width,
       sy = sx;
-    const top = (base.height - world.height * sy) / 2;
+    const top = (base.height - view.height * sy) / 2;
+    const width = view.width * sx,
+      height = view.height * sy;
     ctx.save();
     ctx.translate(24, top);
-    ctx.drawImage(base, 0, 0, world.width * sx, world.height * sy);
+    ctx.drawImage(
+      base,
+      (view.x / world.width) * base.width,
+      (view.y / world.height) * base.height,
+      (view.width / world.width) * base.width,
+      (view.height / world.height) * base.height,
+      0,
+      0,
+      width,
+      height,
+    );
     ctx.strokeStyle = '#345064';
     ctx.lineWidth = 1.7;
-    ctx.strokeRect(0, 0, world.width * sx, world.height * sy);
-    const radius = a.length + b.length > 300 ? 3.2 : 5.5;
+    ctx.strokeRect(0, 0, width, height);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
+    ctx.translate(-view.x * sx, -view.y * sy);
+    ctx.scale(sx, sy);
+    ctx.strokeStyle = '#8eaac080';
+    ctx.lineWidth = 1.9 / sx;
+    ctx.stroke(contours);
+    ctx.restore();
+    ctx.translate(-view.x * sx, -view.y * sy);
+    const u = nearest && a.find((p) => p.id === nearest.a);
+    const v = nearest && b.find((p) => p.id === nearest.b);
+    if (extent === 'neighbors') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(view.x * sx, view.y * sy, width, height);
+      ctx.clip();
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([10, 8]);
+      for (const point of [u, v]) {
+        ctx.beginPath();
+        ctx.arc(point.x * sx, point.y * sy, NEIGHBOR_RADIUS * sx, 0, Math.PI * 2);
+        ctx.strokeStyle = point === u ? colorA : colorB;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const radius = extent === 'neighbors' ? 6 : a.length + b.length > 300 ? 3.2 : 5.5;
+    let visible = 0;
     function dots(group, color) {
       ctx.fillStyle = color;
       ctx.globalAlpha = 0.9;
       ctx.beginPath();
       for (const p of group) {
+        if (p.x < view.x || p.x > view.x + view.width || p.y < view.y || p.y > view.y + view.height) continue;
+        visible++;
         ctx.moveTo(sx * p.x + radius, sy * p.y);
         ctx.arc(sx * p.x, sy * p.y, radius, 0, Math.PI * 2);
       }
@@ -131,16 +185,21 @@ export function rangePanel(follow, track) {
     }
     ctx.globalAlpha = 1;
     if (nearest) {
-      const u = a.find((p) => p.id === nearest.a),
-        v = b.find((p) => p.id === nearest.b);
       ctx.beginPath();
-      ctx.arc(
-        ((u.x + v.x) * sx) / 2,
-        ((u.y + v.y) * sy) / 2,
-        16 + (nearest.distance * sx) / 2,
-        0,
-        Math.PI * 2,
-      );
+      if (extent === 'neighbors') {
+        for (const point of [u, v]) {
+          ctx.moveTo(point.x * sx + 13, point.y * sy);
+          ctx.arc(point.x * sx, point.y * sy, 13, 0, Math.PI * 2);
+        }
+      } else {
+        ctx.arc(
+          ((u.x + v.x) * sx) / 2,
+          ((u.y + v.y) * sy) / 2,
+          16 + (nearest.distance * sx) / 2,
+          0,
+          Math.PI * 2,
+        );
+      }
       ctx.strokeStyle = '#031521';
       ctx.lineWidth = 6;
       ctx.stroke();
@@ -148,6 +207,20 @@ export function rangePanel(follow, track) {
       ctx.lineWidth = 2.5;
       ctx.stroke();
     }
+    el('rangeScale').textContent =
+      Math.round(view.width).toLocaleString() +
+      ' units across · ' +
+      visible.toLocaleString() +
+      ' of ' +
+      (a.length + b.length).toLocaleString() +
+      ' shown';
+    if (nearest)
+      el('rangeNote').textContent =
+        (extent === 'neighbors'
+          ? 'Dashed circles reach 100 units. Counts and percentages cover both whole forms. Closest pair '
+          : 'The ring marks the closest pair, ') +
+        nearest.distance.toFixed(1) +
+        ' units apart.';
     ctx.restore();
   }
 
@@ -173,7 +246,7 @@ export function rangePanel(follow, track) {
     selection = chooser.value;
     members = rangeMembers(world, selection);
     const { left, right, a, b } = members;
-    const result = compareRanges(a, b);
+    const result = (observation = compareRanges(a, b));
     const available = !!result && world.rangePairs.some(([l, r]) => l === left && r === right);
     el('rangeResult').hidden = !available;
     el('rangeMissing').hidden = available;
@@ -216,9 +289,9 @@ export function rangePanel(follow, track) {
     el('rangeNeighbors').firstChild.after(' / ');
     both.hidden = !nearest;
     both.onclick = nearest ? () => track(nearest.a, nearest.b) : null;
-    el('rangeNote').textContent = nearest
-      ? 'The ring marks the closest pair, ' + nearest.distance.toFixed(1) + ' units apart.'
-      : (sharedRegion == null
+    if (!nearest)
+      el('rangeNote').textContent =
+        (sharedRegion == null
           ? 'No region contains both forms.'
           : 'Both live in ' + world.regions.areas[sharedRegion].name + '.') +
         ' No neighbors within ' +
@@ -237,19 +310,10 @@ export function rangePanel(follow, track) {
   canvas.onclick = (e) => {
     if (!members) return;
     const box = canvas.getBoundingClientRect();
-    const scale = (((canvas.width - 48) / world.width) * box.width) / canvas.width;
-    let distance2 = 12 * 12,
-      chosen = null;
-    for (const group of [members.a, members.b])
-      for (const p of group) {
-        const dx = (p.x - world.width / 2) * scale + box.width / 2 - (e.clientX - box.left);
-        const dy = (p.y - world.height / 2) * scale + box.height / 2 - (e.clientY - box.top);
-        const d = dx * dx + dy * dy;
-        if (d < distance2) {
-          chosen = p.id;
-          distance2 = d;
-        }
-      }
+    const scale = (((canvas.width - 48) / view.width) * box.width) / canvas.width;
+    const x = view.x + view.width / 2 + (e.clientX - box.left - box.width / 2) / scale;
+    const y = view.y + view.height / 2 + (e.clientY - box.top - box.height / 2) / scale;
+    const chosen = nearestDot(view, [members.a, members.b], x, y, 12 / scale);
     if (chosen !== null) follow(chosen);
   };
   return {
@@ -259,7 +323,8 @@ export function rangePanel(follow, track) {
       update();
     },
     reset() {
-      world = base = tick = survey = members = selection = null;
+      world = base = contours = tick = survey = members = selection = view = observation = null;
+      extent = 'world';
       panel.open = false;
       panel.hidden = true;
       chooser.replaceChildren();

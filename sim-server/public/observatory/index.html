@@ -225,7 +225,13 @@
                 </div>
                 <p id="rangeMissing" hidden></p>
                 <div id="rangeResult" hidden>
+                  <div id="rangeZoom" role="group" aria-label="Map extent">
+                    <button type="button" data-extent="world" aria-pressed="true">World</button>
+                    <button type="button" data-extent="groups" aria-pressed="false">Both forms</button>
+                    <button type="button" data-extent="neighbors" aria-pressed="false">Neighbors</button>
+                  </div>
                   <canvas id="rangeMap" role="img" aria-label="Living members of the two forms"></canvas>
+                  <small id="rangeScale"></small>
                   <div id="rangeVisits">
                     <button type="button" id="visitA"></button>
                     <button type="button" id="visitB"></button>
@@ -451,6 +457,8 @@
         share of each form in every region. Equal distributions give 100% even when one form is rare.
         Within 100 units shows the share of each form with a member of the other that close, measured
         from center to center across region boundaries. Proximity alone cannot show mating or competition.
+        Both forms fits their combined range. Neighbors shows the closest pair with a dashed
+        100-unit circle around each. The percentages still cover both entire populations.
         Choose a dot or a form button to follow a living member.
       </p>
       <p>

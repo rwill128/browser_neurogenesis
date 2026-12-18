@@ -60,6 +60,8 @@ Choose **Ecosystem → Diverging forms → Compare ranges** once the first compa
 
 Each dot marks a current body center on a map of the whole basin. The amber and turquoise colors only distinguish the two sides of this comparison. They need not match the palette on the Natural map. Choose a dot to visit that individual. The two form buttons visit the closest neighbors within 100 units when available. **Follow both neighbors** tracks that particular pair in the water, even if others move closer. Choose an ID to inspect it. Pan or stop tracking to let go. Losing an individual ends tracking.
 
+The three map extents use the same observations. **World** shows the entire basin. **Both forms** fits their combined range. **Neighbors** centers on the closest pair with a dashed 100-unit circle for each. The caption reports the physical width and how many residents are visible. Every statistic uses the full living groups. With no pair inside 100 units, the Neighbors option stays disabled. The outlines follow the same region boundaries used for counting organisms on each side.
+
 - **Regional overlap** asks how similar their distributions are. For each region, divide the local count of each form by its own worldwide count. Add the smaller of the two shares across regions. Equal distributions give 100% however different their population sizes.
 - **Within 100 units** asks how many living members have at least one neighbor of the other form that close. The amber percentage uses all amber members as its denominator. The turquoise one uses all turquoise members. Distance is measured center to center in the displayed geometry, including across a regional boundary. This does not test line of sight, crossing a rock or mating.
 

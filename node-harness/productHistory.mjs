@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { thrustEffort } from '../sim-server/public/full-sim/js/classes/commandFeedback.mjs';
 import { trainTemporal } from '../sim-server/public/full-sim/js/classes/temporal.mjs';
 import { productNames, sameProduct } from '../sim-server/public/full-sim/js/classes/sensoryProducts.mjs';
 import config from '../sim-server/public/full-sim/js/config.js';
@@ -179,11 +180,13 @@ export function productHistory(limit) {
         available = true;
         const turn = vector ? (shifts.get(m + 2) ?? 0) : 0,
           delta = shifts.get(m) ?? 0;
-        const decode = key.startsWith('muscle/')
-          ? (x) => Math.max(0, Math.tanh(x))
-          : key.endsWith('/GRABBER_TOGGLE/0')
-            ? (x) => Number(sigmoid(x) > 0.5)
-            : sigmoid;
+        const decode = vector
+          ? (x) => thrustEffort(nd, x)
+          : key.startsWith('muscle/')
+            ? (x) => Math.max(0, Math.tanh(x))
+            : key.endsWith('/GRABBER_TOGGLE/0')
+              ? (x) => Number(sigmoid(x) > 0.5)
+              : sigmoid;
         const actual = decode(a.sampledAction),
           alternate = decode(decision(nd, body, a, changes, delta));
         if (vector) decision(nd, body, next, changes, turn);

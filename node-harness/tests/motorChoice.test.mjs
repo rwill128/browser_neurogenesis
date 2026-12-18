@@ -164,3 +164,19 @@ test('real jet and swimmer projections agree with the original motor noise strea
   }
   assert.equal(types.size, 2);
 });
+
+test('a same-draw genetic comparison crosses zero with a different motor variance', () => {
+  const { body, point, nd } = fixture();
+  nd.restingThrust = true;
+  point.currentExertionLevel = Math.tanh(nd.currentFrameActionDetails[0].sampledAction);
+  // The new reference has mean -0.5 and the same +0.5 standard-normal draw.
+  // Holding the additive residual instead would produce the wrong sign.
+  nd.innatePolicy.biasesO = [-2.5, -7, -0.25, 7];
+  const choice = motorChoice(body, point);
+  assert.equal(choice[0], 0);
+  const html = choicePanel({ choice, command: point.currentExertionLevel });
+  assert.match(html, /Idle/);
+  assert.doesNotMatch(html, /Turn /);
+  nd.innatePolicy.biasesO[0] = -1.5;
+  close(motorChoice(body, point)[0], Math.tanh(0.5 + 0.5 * sigma(-1)));
+});

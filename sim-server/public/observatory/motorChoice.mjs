@@ -1,4 +1,4 @@
-import { sigmoid } from '../full-sim/js/utils.js';
+import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
 import { projectedMean } from './responses.mjs';
 
 const sigmaFor = (value) => Math.exp(Math.max(-3, Math.min(1, value))) + 1e-6;
@@ -80,12 +80,12 @@ export function motorChoice(body, p) {
   if (
     angle !== stored ||
     !Number.isFinite(p.currentExertionLevel) ||
-    Math.abs(sigmoid(effort.sampledAction) - p.currentExertionLevel) > 1e-12
+    Math.abs(thrustEffort(nd, effort.sampledAction) - p.currentExertionLevel) > 1e-12
   )
     return null;
   const baseline = reference(nd, effort);
   if (!Number.isFinite(baseline)) return null;
-  const values = [sigmoid(baseline), reference(nd, direction) + brain.heading, angle];
+  const values = [thrustEffort(nd, baseline), reference(nd, direction) + brain.heading, angle];
   return values.every(Number.isFinite) ? values : null;
 }
 
@@ -111,6 +111,7 @@ function signed(n) {
   return (val > 0 ? '+' : '') + val;
 }
 function arrow(effort, angle, limit, color, dashed) {
+  if (!effort) return '';
   const end = (51 * effort) / limit;
   const x = 60 + end * Math.cos(angle),
     y = 60 + end * Math.sin(angle);
@@ -151,15 +152,17 @@ export function choicePanel(row) {
   const [effort, angle, actual] = row.choice;
   const limit = Math.max(0.1, Math.ceil(Math.max(row.command, effort) * 10) / 10);
   const delta = Math.atan2(Math.sin(actual - angle), Math.cos(actual - angle));
+  const turn = effort && row.command ? '　Turn ' + signed(degrees(delta)) + '°' : '';
+  const value = (n, a) => n ? (n * 100).toFixed(1) + '% · ' + bearing(a) : 'Idle';
   return `<div class="motor-choice"><h3>Neural command</h3>
     <div class="choice-pair"><svg viewBox="0 0 120 120" aria-hidden="true">
     <g fill="none" stroke="#345468"><circle cx="60" cy="60" r="51"/><circle cx="60" cy="60" r="25.5"/>
     <path d="M6 60H114M60 6V114"/></g>
     ${arrow(effort, angle, limit, '#8ecaff', true)}${arrow(row.command, actual, limit, '#ffde88', false)}
     <circle cx="60" cy="60" r="2.4" fill="#f3fafc"/></svg>
-    <div><span>Genetic weights</span><b>${(effort * 100).toFixed(1)}% · ${bearing(angle)}</b>
-    <span>Live weights</span><b>${(row.command * 100).toFixed(1)}% · ${bearing(actual)}</b></div></div>
-    <div class="choice-shift">Effort ${signed((row.command - effort) * 100)} pts　Turn ${signed(degrees(delta))}°</div>
+    <div><span>Genetic weights</span><b>${value(effort, angle)}</b>
+    <span>Live weights</span><b>${value(row.command, actual)}</b></div></div>
+    <div class="choice-shift">Effort ${signed((row.command - effort) * 100)} pts${turn}</div>
     <p>Outer ring at ${Math.round(limit * 100)}% effort. Angles run clockwise from right. ${row.jet ? 'The jet aims water along its command.' : 'The swimmer pushes water the opposite way.'}</p>
     <p>Only the final motor connections and biases change. Both readings use the same neural state, sensory history and random draw.</p></div>`;
 }

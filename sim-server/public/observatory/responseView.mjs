@@ -197,6 +197,7 @@ export function responseMarks(world, body, pin, zoom, ring, arrow) {
     ring(p.pos, radius, 'actual');
     if (sample?.angle != null) {
       const draw = (angle, magnitude, kind) => {
+        if (!magnitude) return;
         const x = Math.cos(angle),
           y = Math.sin(angle);
         const offset = radius + 4 / zoom;

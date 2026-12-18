@@ -18,7 +18,7 @@ The simulator runs in the browser. Chrome with hardware acceleration supports th
 
 In new worlds, **mouths and fangs feed automatically**. A gold mouth catches food when the two disks meet. A red fang draws energy at the surface where animals start pushing each other apart. Watch the opening widen as food or prey passes. The same tissue works without a brain. With a brain, a feeding cell reports contact on the next reading, so steering can change future encounters. [How contact feeding works](docs/CONTACT-FEEDING.md)
 
-Select an animal to see **Body motion**. A swimmer pushes the body and a jet recoils against its exhaust. [Inherited water coupling and thrust transmission](docs/PROPULSION.md) let a body coast, turn or travel with a current. The compass measures the mass center, so a wiggling limb alone cannot make the speed jump.
+Select an animal to see **Body motion**. A swimmer pushes the body and a jet recoils against its exhaust. Both can [rest completely](docs/PROPULSION.md#resting-a-motor) while the body coasts. [Inherited water coupling and thrust transmission](docs/PROPULSION.md) let a body coast, turn or travel with a current. The compass measures the mass center, so a wiggling limb alone cannot make the speed jump.
 
 ## Try this first
 

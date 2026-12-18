@@ -1,3 +1,4 @@
+import { thrustEffort } from './classes/commandFeedback.mjs';
 import config from './config.js';
 import {
     initializeSpatialGrid,
@@ -624,18 +625,20 @@ function updateInfoPanel() {
                     // NEW: Display Labeled Outputs/Actions
                     if (point.neuronData.currentFrameActionDetails && point.neuronData.currentFrameActionDetails.length > 0) {
                         content += `<h6>Brain Actions (Real-time Outputs):</h6>`;
-                        point.neuronData.currentFrameActionDetails.forEach(action => {
+                        point.neuronData.currentFrameActionDetails.forEach((action, i, actions) => {
                             // Determine the final action value based on the label, as some are sigmoided, some are not.
                             let finalValueDisplay = "";
-                            if (action.label.includes("Direction")) {
-                                // Angle, not sigmoided
-                                finalValueDisplay = `${(action.sampledAction).toFixed(2)} rad`;
+                            if (action.label.endsWith(" Magnitude")) {
+                                finalValueDisplay = thrustEffort(point.neuronData, action.sampledAction).toFixed(3);
+                            } else if (action.label.includes("Direction")) {
+                                const idle = point.neuronData.restingThrust && actions[i - 1]?.sampledAction <= 0;
+                                finalValueDisplay = idle ? "Idle" : `${(action.sampledAction).toFixed(2)} rad`;
                             } else if (action.label.includes("Toggle")) {
                                 // Boolean based on sigmoid
                                 finalValueDisplay = sigmoid(action.sampledAction) > 0.5 ? "ON" : "OFF";
                             }
                             else {
-                                // Default to sigmoid for magnitude, exertion, color channels
+                                // Default to sigmoid for exertion and color channels
                                 finalValueDisplay = `${sigmoid(action.sampledAction).toFixed(3)}`;
                             }
 

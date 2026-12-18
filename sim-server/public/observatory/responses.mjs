@@ -1,3 +1,4 @@
+import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
 import { ORGAN_INPUTS, ORGAN_LABELS } from '../full-sim/js/classes/organSenses.mjs';
 import { sigmoid } from '../full-sim/js/utils.js';
 import { LOCAL_DYE, RAY_DYE, FLOW, LIGHT, CONTACT, SIGHT } from '../full-sim/js/classes/temporal.mjs';
@@ -25,7 +26,8 @@ function kind(key) {
   return 'level';
 }
 
-function decode(k, sample) {
+function decode(nd, k, sample) {
+  if (k === 'vector') return thrustEffort(nd, sample);
   if (k === 'spring') return Math.max(0, Math.tanh(sample));
   if (k === 'grip') return Number(sigmoid(sample) > 0.5);
   return sigmoid(sample);
@@ -78,11 +80,11 @@ function decisions(nd, visit, inherited = false) {
     if (k === 'vector' && second?.outputIndex !== i + 2) continue;
     const base = coreMean(nd, a),
       yaw = second ? coreMean(nd, second) : 0;
-    const actual = decode(k, a.sampledAction),
-      without = decode(k, sameDraw(a, base));
+    const actual = decode(nd, k, a.sampledAction),
+      without = decode(nd, k, sameDraw(a, base));
     const turn = second ? second.sampledAction - sameDraw(second, yaw) : 0;
     if (inherited) {
-      const value = decode(k, receivedDraw(nd.temporal, a, base));
+      const value = decode(nd, k, receivedDraw(nd.temporal, a, base));
       const angle = second ? receivedDraw(nd.temporal, second, yaw) - sameDraw(second, yaw) : 0;
       if (distance(value, without, angle) >= 0.05) return true;
       continue;
@@ -312,7 +314,7 @@ export function inspectResponses(body, sites) {
     groups ??= buildGroups(nd, body.massPoints.length, sites);
     for (const group of groups) {
       const { row: site, build, signal, columns } = group;
-      const restored = decode(k, restoredDraw(s, a, base, columns));
+      const restored = decode(nd, k, restoredDraw(s, a, base, columns));
       const restoredAngle = second ? restoredDraw(s, second, yaw, columns) + body.brain.heading : null;
       const shift = distance(actual, restored, second ? angle - restoredAngle : 0);
       if (shift < 1e-10) continue;
@@ -325,7 +327,7 @@ export function inspectResponses(body, sites) {
       else commands[prior] = result;
     }
     if (s.received) {
-      sample.received = decode(k, receivedDraw(s, a, base));
+      sample.received = decode(nd, k, receivedDraw(s, a, base));
       const angleDraw = second ? receivedDraw(s, second, yaw) : 0;
       sample.receivedTurn = second ? second.sampledAction - angleDraw : 0;
       sample.receivedShift = distance(sample.received, without, second ? angleDraw - sameDraw(second, yaw) : 0);
@@ -333,7 +335,7 @@ export function inspectResponses(body, sites) {
     }
     if (s.products) {
       probe ??= mixedProbe(s);
-      sample.direct = decode(k, probe(a, base));
+      sample.direct = decode(nd, k, probe(a, base));
       sample.directTurn = second ? second.sampledAction - probe(second, yaw) : 0;
       sample.interaction = distance(actual, sample.direct, sample.directTurn);
     }
@@ -341,13 +343,13 @@ export function inspectResponses(body, sites) {
       offset = (i / 2) * n;
     sample.source = strongest(nd, body.massPoints.length, (j, response) => {
       if (probe) {
-        const level = decode(k, probe(a, base, j));
+        const level = decode(nd, k, probe(a, base, j));
         const radians = second ? second.sampledAction - probe(second, yaw, j) : 0;
         return distance(actual, level, radians);
       }
       const drive = response * s.weights[offset + j];
       const radians = second ? response * s.weights[offset + n + j] : 0;
-      return distance(actual, decode(k, a.sampledAction - drive), radians);
+      return distance(actual, decode(nd, k, a.sampledAction - drive), radians);
     });
   });
   return info;

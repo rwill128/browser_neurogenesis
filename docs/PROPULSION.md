@@ -11,6 +11,16 @@ A single body can lose a motor and still keep its surface properties. Neither pr
 
 These rules start at version 62. Earlier saves retain their physics. The independent founder draw preserves starting anatomy, controller weights and initial positions for comparisons with rules 61.
 
+## Resting a motor
+
+From rules 63, swimmers and jets can use zero effort. Each fresh decision still samples a magnitude and an angle from the controller. Zero or negative magnitudes deliver zero thrust. Positive magnitudes give a fraction of full effort equal to the hyperbolic tangent of the sample. The new curve makes high effort easier to reach too. A motor at rest adds no effort cost and contributes no directed wake or recoil. The animal still pays its general and neural costs. A held idle command stays at zero until that motor is sampled again.
+
+The learner sees the signed samples. Its next decision gets a copy of the physical command, with both components equal to zero for an idle motor. The **Neural command** comparison uses the same random draws to show what the inherited genetic connections and the living connections would each have commanded. Only active commands have a bearing. Rules up to 62 keep their sigmoid response and original random sequences.
+
+In three 4× CPU basins (seeds 7319, 1321 and 42), 1,686 of 3,369 opening motor commands were idle. Over the first 120 ticks, all motors on a body rested together on 101,016 of 270,893 body ticks with known commands. The mass center still moved an average of 7.0 world units per second during those ticks. Currents, contacts, stored momentum and muscle work can all move a coasting body.
+
+Reinterpreting the same 435,932 motor ticks from rules 62 at their original local energy prices reduced the immediate motor bill by 28.9%. Effort above 90% became more frequent, rising from 3.6% to 9.8%. These estimates hold draws, cooldowns and world state fixed. They measure the effect of the control curve and do not establish that the animals learned when to rest.
+
 ## Mechanics
 
 Every mobile cell has a mass and an implicit velocity given by the difference between its current and previous position divided by the time step. At each step, project those displacements onto translation of the mass center and spin about it. Apply reduced entrainment to those two components. The residual flexing and vibration still receive the original entrainment damping. Stretch, bending, self contact, grips, rock and body collisions continue to act on the individual cells.
@@ -37,5 +47,5 @@ The same intervention in a living basin kept the rest of the motors, water, lear
 Run the deterministic controls with Node.
 
 ```sh
-node --test node-harness/tests/glide.test.mjs node-harness/tests/projectedStroke.test.mjs node-harness/tests/dispersal.test.mjs
+node --test node-harness/tests/glide.test.mjs node-harness/tests/projectedStroke.test.mjs node-harness/tests/dispersal.test.mjs node-harness/tests/restingThrust.test.mjs
 ```

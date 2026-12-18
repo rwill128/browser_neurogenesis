@@ -424,3 +424,44 @@ test('the inherited response finder and paired inspector agree before and after 
   }
   assert.equal(observeLife(unpackView(packView(w, null, remote.buffers).packet, remote), 'received').count, 0);
 });
+
+test('a direction alone cannot turn an idle jet, but a prior projection can supply thrust', () => {
+  const body = specimen(), d = body.brain.brainNode.neuronData;
+  d.restingThrust = true;
+  d.currentFrameActionDetails.length = 2;
+  d.currentFrameActionDetails[0].sampledAction = -0.25;
+  d.temporal.received = Float64Array.from(d.temporal.weights);
+  assert.equal(changedCommand(body), false);
+  assert.equal(inheritedCommand(body), false);
+  const idle = inspectResponses(body);
+  assert.equal(idle.rows[0].sample.change, 0);
+  assert.doesNotMatch(responsePanel(idle), /°/);
+  d.temporal.received[1] = 0.75;
+  const info = inspectResponses(body), row = info.rows[0];
+  assert.equal(inheritedCommand(body), true);
+  assert.equal(row.sample.without, 0);
+  assert.equal(row.sample.actual, 0);
+  assert.equal(row.sample.received, Math.tanh(0.5));
+  assert.equal(row.sample.receivedShift, row.sample.received);
+  const arrows = [];
+  responseMarks({}, body, row.key, 1, () => {}, (...args) => arrows.push(args.at(-1)));
+  assert.deepEqual(arrows, ['received']);
+  assert.deepEqual(followCommand(row.label)({}, body).sample, row.sample);
+});
+
+test('a mixed cue can cancel direct thrust without changing the fully muted decision', () => {
+  const body = mixedSpecimen(LIGHT, 0, (s) => {
+    s.weights[0] = 1 / Math.sqrt(2);
+    s.weights[8] = -1;
+  });
+  const d = body.brain.brainNode.neuronData;
+  d.restingThrust = true;
+  d.currentFrameActionDetails.length = 2;
+  d.currentFrameActionDetails[0].sampledAction -= 0.125;
+  const { sample } = inspectResponses(body).rows[0];
+  assert.equal(sample.without, 0);
+  assert.equal(sample.actual, 0);
+  assert.ok(Math.abs(sample.direct - Math.tanh(0.375)) < 1e-12);
+  assert.equal(sample.interaction, sample.direct);
+  assert.equal(changedCommand(body), false);
+});

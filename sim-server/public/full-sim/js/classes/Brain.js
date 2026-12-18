@@ -7,7 +7,7 @@ import {NodeType, RLRewardStrategy} from "./constants.js";
 import config from '../config.js';
 import { bindMuscles } from './muscles.mjs';
 import { EFFECTOR_ROLES, initializeAdaptivePolicy } from './neuralInheritance.mjs';
-import { hasCommandFeedback } from './commandFeedback.mjs';
+import { hasCommandFeedback, thrustEffort } from './commandFeedback.mjs';
 import { ORGAN_INPUTS, ORGAN_LABELS, bodyHeading, sampleBodySenses } from './organSenses.mjs';
 import {
     addVectors,
@@ -173,6 +173,7 @@ export class Brain {
                               (numRepulsorPoints * config.NEURAL_OUTPUTS_PER_REPULSOR);
         if (config.CONTRACTILE_SPRINGS && softBody.muscles) nd.outputVectorSize += 2 * softBody.muscles.length;
         if (hasCommandFeedback()) nd.inputVectorSize += nd.outputVectorSize / 2;
+        if (config.EVOLUTION_RULES >= 63) nd.restingThrust = true;
     }
 
     /**
@@ -584,12 +585,13 @@ export class Brain {
                     const magnitude = sampleAction(nd, start, labels[0], body, keys);
                     const direction = sampleAction(nd, start + 2, labels[1], body, keys);
                     const angle = direction + (hasOrganSenses() ? this.heading : 0);
-                    p.currentExertionLevel = sigmoid(magnitude);
+                    p.currentExertionLevel = thrustEffort(nd, magnitude);
                     if (commands) {
                         // Normalized thrust in the body's frame at issuance.
                         // A later turn must not change a held measurement.
-                        commands[start / 2] = p.currentExertionLevel * Math.cos(direction);
-                        commands[start / 2 + 1] = p.currentExertionLevel * Math.sin(direction);
+                        const idle = nd.restingThrust && p.currentExertionLevel === 0;
+                        commands[start / 2] = idle ? 0 : p.currentExertionLevel * Math.cos(direction);
+                        commands[start / 2 + 1] = idle ? 0 : p.currentExertionLevel * Math.sin(direction);
                     }
                     if (type === NodeType.SWIMMER) {
                         if (!p.swimmerActuation) p.swimmerActuation = { magnitude: 0, angle: 0 };

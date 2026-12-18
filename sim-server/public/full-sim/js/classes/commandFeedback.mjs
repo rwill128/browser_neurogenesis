@@ -1,6 +1,13 @@
+import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
 import { ORGAN_INPUTS } from './organSenses.mjs';
 import config from '../config.js';
+
+// The Gaussian draw is still the action used to learn. Only its physical
+// interpretation changes. A detached sample can outlive the active world.
+export function thrustEffort(nd, draw) {
+  return nd.restingThrust ? Math.max(0, Math.tanh(draw)) : sigmoid(draw);
+}
 
 // Output row pairs and the sampler must traverse exactly the same effectors.
 export const EFFECTOR_ROLES = Object.freeze([
@@ -83,6 +90,8 @@ export function validCommandColumns(layout, required, start, rules) {
 
 export function validCommands(body, rules) {
   const nd = body.brain.brainNode?.neuronData;
+  if (nd?.restingThrust !== undefined && nd.restingThrust !== true) return false;
+  if (nd && rules !== undefined && Boolean(nd.restingThrust) !== (rules >= 63)) return false;
   const values = nd?.commandFeedback;
   const layout = nd?.policyLayout;
   if (values === undefined) return !layout || validCommandColumns(layout, false);
@@ -104,7 +113,7 @@ export function validCommands(body, rules) {
   const ids = new Map(body.massPoints.map((p) => [p, p.policyOrigin + '/' + p.nodeType]));
   // A detached frame has no world header. Accept either complete layout,
   // independently of whichever world happens to be bound to the runtime.
-  const version = rules ?? (layout.outputs.some(feedingOutput) ? 60 : 61);
+  const version = rules ?? (nd.restingThrust ? 63 : layout.outputs.some(feedingOutput) ? 60 : 61);
   const names = motorOutputs(body, ids, true, version);
   if (names.length !== layout.outputs.length || names.some((name, i) => name !== layout.outputs[i]))
     return false;

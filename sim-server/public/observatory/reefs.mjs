@@ -1,5 +1,6 @@
 import { reflectAtWalls } from '../full-sim/js/engine/arenaWalls.mjs';
 import { crossesDuringShift } from '../full-sim/js/engine/meshClearance.mjs';
+import { contactLists, followTurn } from './reefTransfer.mjs';
 import { createReefLight } from './reefLight.mjs';
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -171,7 +172,8 @@ function compatiblePin(body, p, r, prior, neighbors) {
 // the same inverse inertia as a rigid body impulse. A sweep deeper than
 // the radius of gyration is mostly translation. Because 2 R |arm| <=
 // R² + arm², even a fast sweep turns at most half a radian per contact.
-function turnAtReef(points, mass, p, { nx, ny, depth }, dvx, dvy, mask, firstRock) {
+function turnAtReef(body, mass, p, { nx, ny, depth }, dvx, dvy, mask, firstRock) {
+  const points = body.massPoints;
   let cx = 0, cy = 0, inertia = 0;
   for (const q of points) {
     cx += q.mass * q.pos.x;
@@ -217,6 +219,13 @@ function turnAtReef(points, mass, p, { nx, ny, depth }, dvx, dvy, mask, firstRoc
   }
   if (pending && !canFinishTurn(points, mask, firstRock, pending))
     return false;
+  // Only a completed, terrain-safe rotation can transmit displacement.
+  // A pending second support must retain its exact incoming sweep.
+  if (!pending && mask.contacts?.follow) {
+    const near = mask.contacts.lists.get(body);
+    if (near?.others.length)
+      followTurn(body, near.others, mask, travel * nx, travel * ny, cx, cy, co, si, Math.min(p.radius, depth));
+  }
   for (const q of points) {
     const x = q.pos.x - cx, y = q.pos.y - cy;
     const tx = travel * nx + co * x - si * y, ty = travel * ny + co * y + si * x;
@@ -224,6 +233,24 @@ function turnAtReef(points, mass, p, { nx, ny, depth }, dvx, dvy, mask, firstRoc
     q.pos.y += ty;
     q.prevPos.x += tx - dvx;
     q.prevPos.y += ty - dvy;
+  }
+  return true;
+}
+
+// Preserve both the receiver's incoming sweep and its next reef pass.
+// The short corrective path itself must also clear every obstacle.
+function freeShift(body, mask, dx, dy) {
+  for (const { pos, prevPos, radius: r } of body.massPoints) {
+    const x = pos.x + dx, y = pos.y + dy;
+    if (x < r || x > mask.width - r || y < r || y > mask.height - r) return false;
+    const l = Math.min(pos.x, prevPos.x), t = Math.min(pos.y, prevPos.y);
+    const h = Math.max(pos.x, prevPos.x), b = Math.max(pos.y, prevPos.y);
+    for (const rock of mask.query(l + Math.min(0, dx), t + Math.min(0, dy),
+                                 h + Math.max(0, dx), b + Math.max(0, dy), r)) {
+      if (collision(rock, prevPos.x, prevPos.y, pos.x, pos.y, r) ||
+          collision(rock, prevPos.x + dx, prevPos.y + dy, x, y, r) ||
+          collision(rock, pos.x, pos.y, x, y, r, false)) return false;
+    }
   }
   return true;
 }
@@ -270,7 +297,7 @@ function resolveBody(body, mask, dt, rules) {
     if (!prior?.gripped && openWater(mask, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) continue;
     for (const r of mask.query(p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) {
       const hold = prior?.gripped && prior.id === r.id && p.canBeGrabber && p.isGrabbing &&
-        (!(rules >= 69) || compatiblePin(body, p, r, prior, mask.grips?.get(body)));
+        (!(rules >= 69) || compatiblePin(body, p, r, prior, mask.contacts?.lists.get(body)?.others));
       const hit = hold ? prior : collision(r, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius);
       if (!hit) continue;
       // No point has moved until this first impact. Exchange the
@@ -295,7 +322,7 @@ function resolveBody(body, mask, dt, rules) {
       // neighbor. Allow passive turns while the support stays the same.
       const turned = (rules >= 73 || (rules >= 71 && body.reefContacts)) && support === r &&
         !body.reefGrips && !gripped && hit.depth > 0 &&
-        turnAtReef(points, mass, p, hit, dx * dt, dy * dt, mask, body.reefContacts ? null : r);
+        turnAtReef(body, mass, p, hit, dx * dt, dy * dt, mask, body.reefContacts ? null : r);
       if (!turned) {
         // Shift the mesh as a unit. Apply the impulse separately to Verlet
         // history so projection adds neither spring stretch nor launch speed.
@@ -554,21 +581,7 @@ export function createReefs({ state, config, rng, snapshot }) {
   const rocks = snapshot ?? [];
   const index = makeIndex(width, height);
   const mask = makeContactMask(width, height, index.query);
-  // CollisionPass visits each real contact pair once. Only retain the
-  // neighbors of a body carrying a grip from the previous physical step.
-  // The contact pass consumes this map before the next step or save.
-  const grips = config.EVOLUTION_RULES >= 75 ? new Map() : null;
-  mask.grips = grips;
-  function remember(body, other) {
-    if (!body.reefGrips) return;
-    const list = grips.get(body);
-    if (list) list.push(other);
-    else grips.set(body, [other]);
-  }
-  const recordPair = grips ? (a, b) => {
-    remember(a, b);
-    remember(b, a);
-  } : undefined;
+  mask.contacts = contactLists(config.EVOLUTION_RULES, freeShift);
   const scale = Math.min(1, Math.min(width, height) / 440);
   const count = snapshot ? 0 : Math.max(10, Math.round((width * height) / 26400));
   for (const body of state.softBodyPopulation)
@@ -635,11 +648,13 @@ export function createReefs({ state, config, rng, snapshot }) {
       if (walls && b.reefContacts) {
         for (const p of b.massPoints) if (!p.isFixed) boundReefContact(p, width, height, index.query);
       }
-      // The rest of this pass touches only later animals, particles and motes.
-      // All corrections to this mesh are complete. Keep observations in population order.
-      observeBody?.(b);
+      if (!mask.contacts?.follow) observeBody?.(b);
     }
-    if (grips?.size) grips.clear();
+    // An earlier free neighbor can still move under a later rock load.
+    // Register once, in population order, after all such moves are final.
+    if (mask.contacts?.follow && observeBody)
+      for (const b of state.softBodyPopulation) observeBody(b);
+    mask.contacts?.clear();
     for (const p of state.particles) resolveFood(p, mask, dt);
     if (carriers && motes) {
       for (const m of motes) {
@@ -647,5 +662,5 @@ export function createReefs({ state, config, rng, snapshot }) {
       }
     }
   }
-  return { rocks, step, visible, light, recordPair, deflect: carriers ? deflect : null };
+  return { rocks, step, visible, light, recordPair: mask.contacts?.record, deflect: carriers ? deflect : null };
 }

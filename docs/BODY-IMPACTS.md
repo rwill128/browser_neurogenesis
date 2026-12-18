@@ -193,3 +193,26 @@ Two native 8× replays of seed 1321 start from rules 72 saves with only this gri
 The second gripper caught the rock again at tick 2390, held through 2392, stayed in passive contact for three ticks and gripped again from 2396 through 2410. Negative gaps mean compression. Other pairs still crossed in these windows, including a tangle that predated each save. The check covers animals in actual contact earlier in that tick. It cannot catch a new neighbor first encountered during a rock correction.
 
 Four separate 8× geometry replays used saved poses extrapolated by one velocity step. The grip check used five to nine link tests between pairs of bodies per replay. The checks together took about 0.013–0.032 ms on the test machine. Timing fluctuations in the full pass exceeded that difference. This measures the extra work in isolation.
+
+## Pressure from a drifting rock
+
+![The same turn at tick 2112 with and without a small displacement of the free neighbor. The coral marker identifies a link crossing.](images/pressure-from-a-rock.jpg)
+
+Under rules 76, a rock turning one animal can also displace a free neighbor. The ordinary impact pass supplies the touching pairs. If the completed turn would create a new link crossing with exactly one neighbor, the solver checks which tip went through a finite span. It tries to put that tip back on its original side, allowing a margin up to the smaller of its previous clearance and the strut radius. The shift cannot exceed the depth of the rock correction or the radius of the cell that met the rock.
+
+A receiver with rock support, a fixed point or an earlier transfer that tick cannot move this way. The solver checks the proposed path against rocks, bounds and other recorded contacts. A third body can still be compressed. The receiving animal translates as a unit. Moving its current and previous positions equally preserves its velocity. The original rock turn and impulse stand. Regional tracking waits until all moves have finished, so an animal earlier in the population can give way too.
+
+The comparison starts at tick 2081 of the 8× native seed 1321 save. Both branches keep the saved rules 72 outside the terrain pass. Both use the first-turn and grip corrections. Only the right side adds the pressure transfer. The diagram shows the six tracked animals and mobile rock #314, with all other animals still simulated.
+
+| Over 160 steps through tick 2241 | Transfer off | Transfer on |
+| --- | ---: | ---: |
+| Crossed ticks for #6881 and #11023 | 96 | 0 |
+| New crossing episodes in the basin | 1 | 0 |
+| Pair-ticks from the tangle already there at launch | 1 | 1 |
+| All overlapping cell pairs summed over steps | 12,948 | 12,893 |
+| Overlap deeper than half the combined radii | 3 | 3 |
+| Worst overlap among the six pictured animals | 20.9% | 35.0% |
+
+The rock pressed #6881 against #11023. The second animal moved with that pressure on 35 ticks. Its maximum disk overlap with #12013 increased from 0.290 to 0.671 world units. At tick 2178 #6881 lost six cells in **both** branches, opening a wide gap and ending the original crossing. The important interval is the 96 steps before that loss. Neither the eventual separation nor survival establishes a fitness benefit.
+
+Across four 8× snapshot benchmarks the median paired increase in body and reef time was about 0.43 ms, mostly from observing positions after the reef pass. Those ordinary poses required no transfer. A separate warmed replay of the first successful transfer took about 0.027 ms. A blocked transfer leaves the original terrain response intact. Contacts first encountered during the correction, conflicting supports and tight multi-body tangles remain possible.

@@ -46,6 +46,10 @@ async function main() {
           summary.events++;
           if (evidence.actions.length) summary.changedSamples++;
           if (evidence.physical.length) summary.changedCommands++;
+          if (evidence.temporalLinks) {
+            summary.temporalEvents = (summary.temporalEvents ?? 0) + 1;
+            summary.temporalCommands = (summary.temporalCommands ?? 0) + Number(evidence.muteTemporal.physical.length > 0);
+          }
           const row = JSON.stringify({ tick: world.tick, ...evidence }) + '\n';
           if (!process.stdout.write(row)) await once(process.stdout, 'drain');
         }

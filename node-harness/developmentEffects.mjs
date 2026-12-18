@@ -9,10 +9,62 @@ import { encodeBody, decodeBody } from '../sim-server/public/observatory/specime
 
 const neural = (brain) => brain.brainNode?.neuronData;
 const kinds = ['inputs', 'outputs'];
+const hasChanges = (g) => g.inputs.length || g.outputs.length || g.local.length || g.temporal?.length;
+
+// A new temporal connection starts at zero. Only actual deliveries can
+// give a newly expressed endpoint a nonzero weight during initialization.
+// Do not infer a delivery just because a dormant edge was pruned.
+function arrivals(nd, previous, count) {
+  const oldInputs = new Set(previous.inputs),
+    oldOutputs = new Set(previous.outputs);
+  const { inputs, outputs } = nd.policyLayout;
+  const { slots, weights } = nd.temporal;
+  const links = [];
+  for (let m = 0; m < outputs.length; m += 2) {
+    const mean = outputs[m],
+      scale = outputs[m + 1],
+      newMotor = !oldOutputs.has(mean);
+    for (let j = 0; j < slots.length; j++) {
+      const sensor = inputs[slots[j]],
+        weight = weights[(m / 2) * slots.length + j];
+      if (weight && (newMotor || !oldInputs.has(sensor)))
+        links.push({ sensor, mean, scale, weight, newMotor });
+    }
+  }
+  assert.equal(links.length, count, 'Temporal deliveries disagree with the controller');
+  return links;
+}
+
+// Another remodel can move or remove either endpoint before any decision.
+// The engine zeroes ambiguous or replaced connections. Never follow a slot
+// into a different receptor or motor, even if it has the same coefficient.
+function resolveLinks(nd, growth) {
+  const { inputs, outputs } = nd.policyLayout;
+  const { slots, weights } = nd.temporal;
+  const columns = new Map(Array.from(slots, (i, j) => [inputs[i], j]));
+  const rows = new Map(outputs.map((key, i) => [key, i]));
+  const active = [];
+  for (const { sensor, mean, scale, weight, newMotor } of growth.temporal) {
+    const j = columns.get(sensor),
+      m = rows.get(mean);
+    if (j == null || m == null || m % 2 || outputs[m + 1] !== scale) continue;
+    const at = (m / 2) * slots.length + j;
+    if (weights[at] !== 0) active.push({ at, weight, newMotor, motor: m, column: j });
+  }
+  growth.temporal = active;
+  // A co-delivered ordinary port or local cell can be lost in the same injury.
+  growth.inputs = growth.inputs.filter(([key]) => inputs.includes(key));
+  growth.outputs = growth.outputs.filter(([key]) => rows.has(key));
+  growth.local = growth.local.filter(({ origin }) => nd.localMemory?.rows.some((r) => r.origin === origin));
+}
 
 // The stored pairs are [innate, inherited]. Only intervene on channels
 // actually consumed at this expression, never on the entire inherited core.
 function removeLearnedFraction(nd, growth) {
+  for (const { at, weight } of growth.temporal ?? []) {
+    assert.equal(nd.temporal.weights[at], weight, 'Temporal link changed before its first decision');
+    nd.temporal.weights[at] = 0;
+  }
   for (const { origin, values } of growth.local) {
     const row = nd.localMemory?.rows.find((r) => r.origin === origin);
     assert.ok(row, 'Local circuit disappeared before its first decision');
@@ -67,7 +119,7 @@ function contrast(record, propagate, apply) {
     const b = decodeBody(bytes, {}),
       brain = b.brain,
       nd = neural(brain);
-    if (remove) removeLearnedFraction(nd, growth);
+    if (remove) removeLearnedFraction(nd, remove);
     const rng = mulberry32(before.seed);
     assert.ok(applyRngSnapshot(rng, before));
     withRandomSource(rng, () => {
@@ -81,35 +133,71 @@ function contrast(record, propagate, apply) {
   assert.deepEqual(matched.nd.currentFrameActionDetails, observed.actions);
   assert.deepEqual(matched.nd.rawOutputs, observed.outputs);
   assert.deepEqual(matched.physical, observed.physical);
-  const control = replay(true);
+  const control = replay(growth);
   const motor = new Set(growth.outputs.map(([key]) => matched.nd.policyLayout.outputs.indexOf(key) & ~1));
-  const actions = [];
-  assert.equal(observed.actions.length, control.nd.currentFrameActionDetails.length);
-  for (const [i, action] of observed.actions.entries()) {
-    const alt = control.nd.currentFrameActionDetails[i];
-    assert.equal(action.outputIndex, alt.outputIndex);
-    if (action.sampledAction !== alt.sampledAction)
-      actions.push({
-        output: action.outputIndex,
-        label: action.label,
-        actual: action.sampledAction,
-        control: alt.sampledAction,
-        newMotor: motor.has(action.outputIndex),
-      });
+  // A new receptor centers on its first observation. A delivered link can
+  // have zero response now and still affect a later decision.
+  let respondingLinks = 0;
+  for (const { motor: row, column, newMotor } of growth.temporal ?? []) {
+    if (newMotor) motor.add(row);
+    const { senses, slots } = matched.nd.temporal;
+    if (senses[2 * slots.length + column] !== 0) respondingLinks++;
   }
-  const physical = [];
-  for (const [command, actual] of Object.entries(observed.physical)) {
-    const value = control.physical[command];
-    if (value !== actual) physical.push({ command, actual, control: value });
+  function differences(alternate) {
+    const actions = [];
+    assert.equal(observed.actions.length, alternate.nd.currentFrameActionDetails.length);
+    for (const [i, action] of observed.actions.entries()) {
+      const alt = alternate.nd.currentFrameActionDetails[i];
+      assert.equal(action.outputIndex, alt.outputIndex);
+      if (action.sampledAction !== alt.sampledAction)
+        actions.push({
+          output: action.outputIndex,
+          label: action.label,
+          actual: action.sampledAction,
+          control: alt.sampledAction,
+          newMotor: motor.has(action.outputIndex),
+        });
+    }
+    const physical = [];
+    for (const [command, actual] of Object.entries(observed.physical)) {
+      const value = alternate.physical[command];
+      if (value !== actual) physical.push({ command, actual, control: value });
+    }
+    return { actions, physical };
+  }
+  // Learned rows, biases and temporal links can reinforce or cancel one
+  // another. Replay a second control that changes only the new temporal links.
+  let temporal;
+  if (growth.temporal?.length) {
+    const muted =
+      growth.inputs.length || growth.outputs.length || growth.local.length
+        ? replay({ temporal: growth.temporal, inputs: [], outputs: [], local: [] })
+        : control;
+    temporal = differences(muted);
+    const shifts = new Map();
+    const { senses, slots } = matched.nd.temporal;
+    for (const { motor, column, weight } of growth.temporal) {
+      const x = weight * senses[2 * slots.length + column];
+      shifts.set(motor, (shifts.get(motor) ?? 0) + x);
+    }
+    for (const action of temporal.actions) {
+      const shift = shifts.get(action.output);
+      const scale = Math.max(1, Math.abs(action.actual), Math.abs(action.control));
+      assert.ok(
+        Math.abs(action.actual - action.control - shift) <= 1e-10 * scale,
+        'The newly arrived sensory signals must explain the change in sampled output',
+      );
+      action.inheritedShift = shift;
+    }
   }
   return {
     ...record.identity,
     inputs: growth.inputs.length,
     outputs: growth.outputs.length,
     localUnits: growth.local.length,
+    ...(temporal ? { temporalLinks: growth.temporal.length, respondingLinks, muteTemporal: temporal } : {}),
     sampled: observed.actions.length,
-    actions,
-    physical,
+    ...differences(control),
   };
 }
 
@@ -129,11 +217,15 @@ export function observeGrowthDecisions() {
       pending = nd?.pendingGrowth,
       local = nd?.pendingLocal;
     if (!pending && !local) return initialize.apply(this, args);
+    const previous = nd.policyLayout,
+      delivered = nd.deferredTemporalChanges ?? 0;
     const candidates = local && [...local.keys()];
     const entries = kinds.map((kind) => (pending ? [...pending[kind]] : []));
     const result = initialize.apply(this, args);
     if (nd !== neural(this)) return result;
     const growth = awaiting.get(nd) ?? { inputs: [], outputs: [], local: [] };
+    const added = (nd.deferredTemporalChanges ?? 0) - delivered;
+    if (added) growth.temporal = (growth.temporal ?? []).concat(arrivals(nd, previous, added));
     if (candidates)
       for (const origin of candidates) {
         if (local.has(origin)) continue;
@@ -146,7 +238,7 @@ export function observeGrowthDecisions() {
         if (!pending[kind].has(key) && values.some((v, n) => n % 2 && v !== values[n - 1]))
           growth[kind].push([key, values]);
       }
-    if (growth.inputs.length || growth.outputs.length || growth.local.length) awaiting.set(nd, growth);
+    if (hasChanges(growth)) awaiting.set(nd, growth);
     return result;
   };
   proto._propagateBrainOutputs = function (input) {
@@ -154,6 +246,8 @@ export function observeGrowthDecisions() {
       growth = awaiting.get(nd);
     if (growth) {
       awaiting.delete(nd);
+      if (growth.temporal) resolveLinks(nd, growth);
+      if (!hasChanges(growth)) return propagate.call(this, input);
       const b = this.softBody;
       const before = captureRngSnapshot(Math.random);
       assert.ok(before, 'Expected a seeded simulator RNG');

@@ -55,3 +55,40 @@ Raw captures include any general improvement at reaching food. To isolate use of
 | Flow, memory carried | +12.93 ± 1.69 points | +2.74 ± 0.46 points |
 
 Every condition resets body posture and reserves. The first two also clear short-term neural state and credit between encounters. The third keeps them during training. This substantial difference matters when extrapolating to continuous life. Timing is regular, the food passes close by, and the spring can reach it. An exploratory free-swimmer comparison showed very little benefit. The experiment demonstrates a capability under favorable conditions. How often it improves survival or reproduction in a freely evolving population remains unresolved.
+
+## What changes in open water?
+
+![Two measured encounters at a shared spatial scale with ordinary and muted fang reach](images/sensory-encounters.png)
+
+Run `node scripts/replay-encounters.mjs` to reproduce both encounters from their world seeds. Each uses an unedited 4× CPU Tidal Basin under rules 34. At tick 480 the script saves the world, then advances four separate copies for one tick. The copies keep the same motor noise and identical initial sensory readings. Only one body's direct sensory contribution changes.
+
+* In seed 1061, animal #892's fang reached 7.235 units. The nearest prey cell was 5.386 away. Without the contribution from changes in color at an eye's target, the fang reached 5.262. The difference was enough to take 2.223 energy from #54. The eye was looking for particles. This example cannot establish that the animal was tracking #54.
+* In seed 2026, #664 had updated its sensory connections 47 times. Changes in local dye shortened its reach from 9.164 to 7.848. The other cell was 8.959 away. Muting the contribution allowed #664 to take 0.643 energy. It was near capacity and only retained a net advantage of 0.384.
+
+In both encounters muting just the fang's row reproduced the change in transfer. Restoring that row while leaving all the others muted restored the original transfer. We picked these encounters because the outcomes went in opposite directions.
+
+### Eight-world trial
+
+![Energy changes across eight full worlds with paired exposure and untreated controls](images/sensory-field.png)
+
+The experiment followed 3,513 bodies plus 848 untouched controls. We fixed the eight seeds, enrollment and 120-tick horizon before reading the trial outcomes. We included bodies present at both ticks 360 and 480 with nonzero direct sensory weights at enrollment. Each pair of worlds began from the same save. For each enrolled individual, an independent draw reserved 20% for controls. A fair coin chose which copy of each remaining individual would retain the ordinary sensory contribution. The other copy kept receptor adaptation, recurrent processing and existing credit from earlier decisions but contributed no new direct sensory score while muted.
+
+The endpoint was change in stored energy, adding back allocations to offspring and assigning zero final reserve to a dead individual. Giving each world equal weight, the mean ordinary-minus-muted difference was **+0.345 energy** over two simulated seconds. A nominal 95% interval across the eight world means ran from −0.455 to +1.145. Five seeds favored the ordinary contribution. An average advantage remains unresolved.
+
+Each animal moves among others whose choices can change. Under rules 34 the random draw sequence was also shared across the world. Identical random cursors at matched choices fell from 94% on the first tick to 11.8% by the twelfth. At the end, untouched pairs differed by an average absolute 7.88 energy, compared with 8.65 for the treated pairs. This limits interpretation of any one individual's trajectory after the initial intervention.
+
+## Can a seed pass on control of an organ it has yet to grow?
+
+At tick 3,600 in the 4× WebGPU run of rules 34, seed 1321, a drifting embryo carried learned connections from #2923. Its other parent was pollen donor #3908. The embryo's pending connections, developmental program and sensory timing matched the later living child #5214. Both parents and the policy source matched as well. This identification uses the unique match in that archive because a dormant embryo has no permanent individual ID yet.
+
+At tick 4,996, aged 891 ticks, #5214 issued its first command to a newly grown jet. The jet had the same recorded material origin as #2923's earlier jet. Twelve inherited connections that were still dormant in the child at ticks 4,200 and 4,800 now linked target colors to angle and thrust. At the first decision, keeping these twelve connections changed the angle from 0.451870 to 0.499142 radians and the magnitude from 0.097477 to 0.090250. The independently inherited growth site had a 12-attempt window, matching the pollen parent's limit. #2923 had a one-attempt version. Either parent's program could also have mutated.
+
+To audit an interval from your own run, substitute two sequential saves and their actual tick difference. For a CPU archive omit the GPU flag.
+
+```sh
+node scripts/audit-growth.mjs FROM.ngz --ticks 600 --native-gpu --expected TO.ngz
+```
+
+The observer duplicates the controller immediately before its first decision after a transfer. The unmodified duplicate must reproduce all raw outputs, sampled actions, physical commands and the random cursor. One comparison removes every newly delivered learned change. The `muteTemporal` comparison removes only the newly delivered direct sensory links. The audit checks that the sum of inherited weight times measured receptor response explains each changed sample in that comparison. The live world must finish with the original uncompressed checkpoint hash.
+
+In the selected interval from tick 4,800 to 5,400, 11 of 12 observed first decisions changed a command when all newly delivered learning was removed. Four involved direct sensory transfers. Removing just those links changed a jet command in #5214 and dye commands in #4538, #6807 and #5795. All 15 changed samples in those comparisons agreed with the predicted shifts to within 1.12 × 10⁻¹⁶. The interval was chosen for likely transfer events, so it cannot estimate their usual frequency. A new receptor starts centered on its first reading and a motor may be cooling down. An unchanged first command can still be followed by later effects. A transfer before the observer attached is outside its coverage.

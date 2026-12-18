@@ -1,5 +1,10 @@
+import config from '../../sim-server/public/full-sim/js/config.js';
+import { FluidField } from '../../sim-server/public/full-sim/js/classes/FluidField.js';
 import { observeGrowthDecisions } from '../developmentEffects.mjs';
-import { sampleStandardNormal, captureRngSnapshot } from '../../sim-server/public/full-sim/js/engine/rngState.mjs';
+import {
+  sampleStandardNormal,
+  captureRngSnapshot,
+} from '../../sim-server/public/full-sim/js/engine/rngState.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { grow, withDevelopmentFamily } from '../fixtures/developmentFamily.mjs';
@@ -103,9 +108,7 @@ test('a grown neuron replacing a senescent controller cannot claim its predecess
     assert.equal(first.nodeType, NodeType.NEURON);
     const second = nextBud(p),
       src = policy(p);
-    const j = src.policyLayout.inputs.findIndex((k) =>
-      k.startsWith('organ/' + second.policyOrigin + '/'),
-    );
+    const j = src.policyLayout.inputs.findIndex((k) => k.startsWith('organ/' + second.policyOrigin + '/'));
     assert.ok(j >= 0);
     const key = src.policyLayout.inputs[j];
     src.weightsIH[0][j] += 0.056;
@@ -175,6 +178,7 @@ test('detached growth decisions preserve the live controller, RNG and pending Ga
       assert.equal(remaining.length, 0);
       assert.equal(event.id, child.id);
       assert.equal(event.outputs, 1);
+      assert.equal(Object.hasOwn(event, 'temporalLinks'), false);
       assert.equal(event.inputs, 0);
       assert.ok(event.actions.some((a) => a.newMotor && Math.abs(a.actual - a.control - 0.03) < 1e-12));
       assert.ok(event.physical.some((c) => c.command.endsWith('swim magnitude')));
@@ -187,3 +191,111 @@ test('detached growth decisions preserve the live controller, RNG and pending Ga
     assert.equal(born.brain.initialize, init);
   });
 });
+
+test('a grown temporal link is isolated on the first decision after remodeling', () =>
+  withDevelopmentFamily(() => {
+    config.EVOLUTION_RULES = 33;
+    const { p, first, conceive } = start(202);
+    assert.equal(first.nodeType, NodeType.SWIMMER);
+    const src = policy(p);
+    const { slots, weights } = src.temporal;
+    const motor = src.policyLayout.outputs.findIndex((k) => k.startsWith('dev/') && k.endsWith('/SWIMMER/0'));
+    const old = slots.findIndex((i) => src.policyLayout.inputs[i].startsWith('organ/locus/'));
+    const bud = slots.findIndex((i) => src.policyLayout.inputs[i].startsWith('organ/dev/'));
+    assert.ok(motor > 0 && old >= 0 && bud >= 0);
+    const receptor = src.policyLayout.inputs[slots[old]];
+    assert.ok(receptor.endsWith('/Local light'));
+    const field = new FluidField(96, 0, 0, 1 / 60, 600 / 96, 440 / 96);
+    const light = new Float32Array(96 ** 2);
+
+    function exercise(born, lost, observer) {
+      const b = restore(born),
+        nd = policy(b),
+        rng = mulberry32(719);
+      const decide = () => withRandomSource(rng, () => b.brain.process(1 / 60, field, null, light));
+      light.fill(0);
+      decide(); // Center existing receptors before the new tissue appears.
+      const tip = grow(b, 622);
+      assert.equal(tip.policyOrigin, first.policyOrigin);
+      assert.equal(nd.deferredTemporalChanges, 1);
+      const output = () => nd.policyLayout.outputs.indexOf(src.policyLayout.outputs[motor]);
+      const before = output();
+      b.massPoints.reverse();
+      run(11, () => {
+        if (lost) {
+          tip.maxAgeTicks = 1;
+          assert.equal(
+            b._applyNodeAgingAndSenescence(() => {}),
+            1,
+          );
+          b._recountNodeTypeCaches();
+        }
+        b.initializeBrain();
+      });
+      const index = output();
+      assert.notEqual(index, before);
+      light.fill(1);
+      decide();
+      const events = observer?.drain();
+      const t = nd.temporal;
+      const signal = (name) => {
+        const col = t.slots.findIndex((i) => nd.policyLayout.inputs[i] === name);
+        assert.ok(col >= 0);
+        return t.senses[2 * t.slots.length + col];
+      };
+      const response = signal(receptor);
+      for (let i = 0; i < 18; i++) {
+        light.fill((i % 4) / 4);
+        decide();
+        if (!i && !lost) assert.notEqual(signal(src.policyLayout.inputs[slots[bud]]), 0);
+      }
+      if (observer) assert.deepEqual(observer.drain(), []);
+      return { events, index, response, rng: captureRngSnapshot(rng), bytes: encodeBody(b) };
+    }
+
+    for (const trial of ['warm', 'cold', 'mixed', 'lost']) {
+      const cold = trial === 'cold',
+        lost = trial === 'lost',
+        mixed = trial === 'mixed' || lost;
+      // Controlled donor changes pass through the actual pollen and growth pathways.
+      weights.fill(0);
+      weights[0] = 0.42;
+      // An existing light receptor drives the new motor, or the reverse.
+      weights[cold ? bud : (motor / 2) * slots.length + old] = 1.2;
+      src.biasesO[motor] = src.innatePolicy.biasesO[motor] + (mixed ? 0.12 : 0);
+      const born = conceive(snapshotPolicy(src));
+      const baseline = exercise(born, lost);
+      const observer = observeGrowthDecisions();
+      try {
+        const { events, index, response, rng, bytes } = exercise(born, lost, observer);
+        assert.deepEqual(rng, baseline.rng);
+        assert.deepEqual(bytes, baseline.bytes);
+        assert.equal(events.length, Number(!lost));
+        if (lost) continue;
+        const [event] = events;
+        assert.equal(event.temporalLinks, 1);
+        assert.equal(event.inputs + event.outputs + event.localUnits, Number(mixed));
+        assert.equal(event.respondingLinks, Number(!cold));
+        assert.equal(event.actions.length, Number(!cold));
+        if (cold) {
+          assert.deepEqual(event.physical, []);
+          assert.deepEqual(event.muteTemporal, { actions: [], physical: [] });
+        } else {
+          const [action] = event.actions;
+          assert.equal(action.output, index);
+          assert.ok(action.newMotor);
+          const expected = 0.3 * response + (mixed ? 0.03 : 0);
+          assert.ok(Math.abs(action.actual - action.control - expected) < 1e-12);
+          const [isolated] = event.muteTemporal.actions;
+          assert.equal(isolated.actual, action.actual);
+          assert.equal(isolated.inheritedShift, 0.3 * response);
+          assert.ok(Math.abs(isolated.actual - isolated.control - 0.3 * response) < 1e-12);
+          if (mixed) assert.notEqual(isolated.control, action.control);
+          assert.ok(event.muteTemporal.physical.some((x) => x.command.endsWith('swim magnitude')));
+          assert.ok(event.physical.some((x) => x.command.endsWith('swim magnitude')));
+        }
+      } finally {
+        observer.close();
+      }
+    }
+  }));

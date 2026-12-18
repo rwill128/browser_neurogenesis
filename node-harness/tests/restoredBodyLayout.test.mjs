@@ -213,3 +213,24 @@ test('a restored parent produces the same mutated structure and inherited contro
   assert.ok(added > 0);
   assert.deepEqual(encodeBody(parent), original);
 });
+
+test('only complete non-founder bodies use the shared blank offspring allocation', async (t) => {
+  const w = await createBasin({ seed: 1321, scale: 1, gpu: false });
+  t.after(() => w.dispose());
+  const founder = w.population[0];
+  const child = withRandomSource(mulberry32(501), () => new SoftBody(2001, 100, 100, founder));
+  const legacy = sparse(SoftBody.prototype, ['id', 'massPoints', 'springs', 'brain']);
+  const blank = t.mock.method(SoftBody, 'forRestore');
+  for (const source of [legacy, founder, child]) {
+    const bytes = encodeBody(source);
+    const copy = withRandomSource(
+      () => assert.fail('blank body construction drew RNG'),
+      () => decodeBody(bytes, w.state),
+    );
+    assert.equal(blank.mock.callCount(), source === child ? 1 : 0);
+    assert.equal(Object.getPrototypeOf(copy), Object.getPrototypeOf(source));
+    assert.equal(copy.brain.softBody, copy);
+    assert.deepEqual(bodyFields(copy), bodyFields(source));
+    assert.deepEqual(encodeBody(copy), bytes);
+  }
+});

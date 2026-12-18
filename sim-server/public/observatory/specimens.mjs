@@ -308,15 +308,17 @@ function allocateRecord(proto, fields) {
   if (proto === Spring.prototype) return Spring.forRestore();
   if (proto === Particle.prototype) return Particle.forRestore();
 
-  const value = Object.create(proto);
   if (proto === SoftBody.prototype || proto === Founder.prototype) {
     const end = bodyPrefix(fields);
     if (end > 0) {
+      // Restrict the large allocation to recognized complete body records.
+      const value = proto === SoftBody.prototype ? SoftBody.forRestore() : Object.create(proto);
       for (let i = 0; i < end; i++) Object.defineProperty(value, fields[i], emptyField);
       reserveBody(value, fields, end);
       return value;
     }
   }
+  const value = Object.create(proto);
   // Dynamic assignment of large records can put hot bodies and
   // controllers into dictionary storage indefinitely after a restore. Define
   // all validated own fields as ordinary data properties before linking any

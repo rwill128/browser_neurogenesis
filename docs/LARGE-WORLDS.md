@@ -377,3 +377,16 @@ These are separate fresh Node 24 processes on Apple silicon with native WebGPU. 
 |16× rules 32, 1,200|22,311|4,901|20,110|5,500.9|5,131.8|369.1|
 
 Seed 1321 supplied the two smaller worlds and 7319 the largest. The uncompressed checkpoint matched at each size. The 4× world also reproduced the entire original tick 5,400 checkpoint after advancing 600 ticks. Separate isolated measurements of 2,248 real seeds from an 8× rules 33 save showed an extra 0.32 ms of CPU work per fertilization and 0.36 ms per germination, with about 538 ms less work encoding the full set during a save. The memory tradeoff depends on the current number of seeds, their anatomy and the extent of learned changes. Whole-world throughput and garbage collection pauses need separate measurements.
+
+### Resumed populations and new offspring
+
+Checkpoint 113 restores a complete, ordinary adult into the same JavaScript object layout used when a new offspring develops. A private constructor flag skips initialization, so restoration consumes no random draws. The reader defines the validated fields before linking the body to its brain and the rest of the world. Founders and older partial records keep their old allocation path. On V8, this avoids repeatedly specializing the same hot field accesses as the first offspring arrive after loading.
+
+The comparison used separate Node 24.24 processes on Apple silicon with native WebGPU, loading the same seed 1321, rules 34, 4× snapshot at tick 9,000. Its 2,236 bodies included 16,733 mass points. The timer includes the complete simulation step and GPU wait. It excludes loading, rendering and writing saves. The short pairs alternated which version ran first. The longer pair ran the updated version first.
+
+|Warm-up + measured ticks per run|Runs per version|Mean ms before → after|Median ms|p95 ms|
+|---|---:|---:|---:|---:|
+|45 + 140|2|64.78 → 57.03|63.33 → 55.26|77.53 → 69.51|
+|100 + 500|1|70.64 → 60.55|69.11 → 59.62|86.49 → 72.74|
+
+All four short runs gave the same uncompressed checkpoint at tick 9,185. Both longer runs saw 1,071 births and 924 deaths and matched all 267,127,081 bytes at tick 9,600. Host activity varied during the longer pair. Treat the 12% reduction in the alternating runs as evidence specific to this resumed population and runtime. It says little about a fresh browser world or the cost of running many basins at once.

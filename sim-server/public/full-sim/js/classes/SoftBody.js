@@ -133,7 +133,15 @@ const dyeSamples = new WeakMap();
 
 // --- SoftBody Class ---
 export class SoftBody {
+    // Use the same layout for restored adults and new offspring.
+    // The reader supplies every field. Skip construction and random draws.
+    static #restore = Symbol();
+    static forRestore() {
+        return new SoftBody(SoftBody.#restore);
+    }
+
     constructor(id, initialX, initialY, creationData = null, isBlueprint = false, inheritedPolicy = undefined) {
+        if (id === SoftBody.#restore) return;
         this.id = id;
         this.massPoints = [];
         this.springs = [];

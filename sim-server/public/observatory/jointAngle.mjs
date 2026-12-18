@@ -1,3 +1,5 @@
+import { inspectTurn } from './turnView.mjs';
+
 // A loop alone cannot tell us which mutation first produced it.
 // Descendants retain no birth-event tag.
 function joinsWithout(links, start, end, avoid) {
@@ -147,7 +149,9 @@ export function inspectJoints(body) {
     const active = body.maturation?.active;
     const grown = !body.blueprintPoints.some((p) => p.policyLocus === b.policyOrigin);
     const stage = active?.point === b ? active.elapsed / active.seconds : 1;
+    const turn = grown && inspectTurn(body, b, rest);
     result.push({
+      ...(turn ? { turn } : {}),
       key: 'hinge-elastic-' + encodeURIComponent(JSON.stringify(ids)),
       left,
       living,

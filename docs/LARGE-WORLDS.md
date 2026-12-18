@@ -669,3 +669,11 @@ In the rules 53 Tidal Basin with CPU water, scale 4 and seed 7319, look for #128
 node scripts/run-world.mjs --out artifacts/branch-turns --scale 4 --seed 7319 \
   --ticks 1440 --review-every 120 --checkpoint-every 0 --no-stdin
 ```
+
+### Reading a branch in motion
+
+In **Ecosystem → Find an organism**, choose **Different branch turns**. A match has two fully grown, unreflected tips with different stored elastic directions on one body. Both tips must still be present and traceable to paid builds. The finder compares the solver's reference directions, so bending a uniform branch in a current cannot produce a match. One extra bit per organism travels in a new rules 53 view. Recordings without that bit omit the finder.
+
+Under **Organism → Elastic joints**, select a row to follow its three cells. Each diagram aligns the incoming rod to the horizontal. Compare the blue reference arm with the gold living arm. Site and build numbers come from the surviving tip's material identity. A build number counts purchases at that site, starting at one. Depth counts segments along the branch. The selected row shows the body's starting turn and any nonzero contributions from the site, reuse and depth when the proposal agrees with the measured rest direction. Terms are rounded separately. A clipped sum is marked. Older recordings can still show known builds without reconstructing missing genetic measurements.
+
+At tick 1,440 in the example above, select cells 1–13–14. Body −13.03°, reuse +4.12° and depth −2.08° give a rest angle of −11.00° before rounding the inputs. The neuron and attractor next to it came from build 3. The earlier attractor came from build 1.

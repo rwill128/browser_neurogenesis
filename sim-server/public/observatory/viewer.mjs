@@ -1037,14 +1037,15 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   function installFrame(next, reset) {
-    if (reset || !world || next.hasBraceData !== world.hasBraceData) {
+    if (reset || !world || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       const picker = $('findTrait');
-      const braces = picker.querySelector('option[value="unequalBrace"]');
-      braces.hidden = braces.disabled = !(next.hasBraceData ?? next.rules >= 52);
-      if (braces.disabled && picker.value === 'unequalBrace') picker.value = 'all';
-      for (const [key, since] of [['received', 45], ['multisite', 46], ['largeBuild', 47]]) {
+      for (const [key, available] of [
+        ['variedTurns', next.hasTurnData ?? next.rules >= 53],
+        ['unequalBrace', next.hasBraceData ?? next.rules >= 52],
+        ['received', next.rules >= 45], ['multisite', next.rules >= 46], ['largeBuild', next.rules >= 47],
+      ]) {
         const option = picker.querySelector(`option[value="${key}"]`);
-        option.hidden = option.disabled = !(next.rules >= since);
+        option.hidden = option.disabled = !available;
         if (option.disabled && picker.value === key) picker.value = 'all';
       }
     }

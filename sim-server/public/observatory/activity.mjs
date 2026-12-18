@@ -1,3 +1,4 @@
+import { hasVariedTurns } from './turnView.mjs';
 import { roleMask } from './alleleSource.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
@@ -34,6 +35,7 @@ export const filters = [
   ['all', 'All organisms'],
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
+  ['variedTurns', 'Different branch turns'],
   ['unequalBrace', 'Grew unequal brace arms'],
   ['largeBuild', 'Four or more cells from one build'],
   ['multisite', 'Cells from multiple growth sites'],
@@ -73,6 +75,8 @@ function matched(body, flags, filter, tick, living) {
       return body.inheritedCommand ?? inheritedCommand(body);
     case 'growing':
       return flags & GROWING;
+    case 'variedTurns':
+      return body.variedTurns ?? hasVariedTurns(body);
     case 'unequalBrace':
       return body.unequalBrace ?? hasUnequalBrace(body);
     case 'largeBuild':

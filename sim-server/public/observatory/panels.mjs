@@ -199,7 +199,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     </section>
     ${crossPanel(body, development, policySource, alive && w.hasPositionSources)}
     ${alive ? routeProfile(w, id, pin) : ''}
-    ${alive ? jointPanel(development?.joints, pin) : ''}
+    ${alive ? jointPanel(development?.joints, pin, development?.sites) : ''}
     ${alive ? censusDetail(w, body) : ''}
     <section class="block"><div class="sectionhead"><h2>Energy</h2><small>${Math.round(body.creatureEnergy)} / ${Math.round(body.currentMaxEnergy)}</small></div>
     ${bar((body.creatureEnergy * 100) / Math.max(1, body.currentMaxEnergy), '#7ce9c8')}

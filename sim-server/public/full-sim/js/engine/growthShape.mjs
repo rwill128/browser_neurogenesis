@@ -38,12 +38,17 @@ export function mutateTurns(site, chance, amount, draw) {
 // A visit starts at zero. A second segment on a chain has depth two,
 // even if both segments were paid for together. Saturation keeps long
 // sequences responsive to the other terms. Clamp only the combined turn.
-export function tipTurn(bend, site, use, depth) {
+export function tipTurn(bend, site, use, depth, terms) {
   const visit = use / (use + 1);
   const position = (depth - 1) / depth;
-  return angle(
-    bend + angle(site.turnOffset) + visit * angle(site.turnDrift) + position * angle(site.turnGradient),
-  );
+  const offset = angle(site.turnOffset);
+  const reuse = visit * angle(site.turnDrift);
+  const along = position * angle(site.turnGradient);
+  const sum = bend + offset + reuse + along;
+  const result = angle(sum);
+  // Only the inspector requests a breakdown. Growth allocates no record.
+  if (terms) Object.assign(terms, { bend, offset, reuse, along, depth, limited: result !== sum });
+  return result;
 }
 
 export function validShape(op, rules) {

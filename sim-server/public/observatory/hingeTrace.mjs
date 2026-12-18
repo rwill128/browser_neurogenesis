@@ -1,3 +1,4 @@
+import { preciseTurn, turnSource, turnBreakdown } from './turnView.mjs';
 import { inspectBend, inspectJoints } from './jointAngle.mjs';
 
 // Indices refer to one complete view. Never borrow geometry from the
@@ -119,12 +120,14 @@ function miniature(row) {
   );
 }
 
-export function jointPanel(rows, pin) {
+export function jointPanel(rows, pin, sites) {
   if (!rows?.length) return '';
   return (
     '<section class="block elasticJoints"><h2>Elastic joints</h2>' +
     rows
       .map((row) => {
+        const source = turnSource(row, sites);
+        const format = row.turn ? preciseTurn : degrees;
         const name = [row.left, row.living, row.right].map((n) => n + 1).join('–');
         const progress = row.stage < 1 ? ' · ' + Math.floor(row.stage * 100) + '% grown' : '';
         return (
@@ -137,15 +140,18 @@ export function jointPanel(rows, pin) {
           '<span><b>Cells ' +
           name +
           '</b> · ' +
-          (row.grown ? 'Growth' : 'Frame') +
+          (source?.role ?? (row.grown ? 'Growth' : 'Frame')) +
+          (source ? '<span class="turnSource">' + source.label + '</span>' : '') +
           '<small>Rest ' +
-          degrees(row.rest) +
+          format(row.rest) +
           ' <strong>Now ' +
-          degrees(row.signed) +
+          format(row.signed) +
           '</strong></small><small>Stiffness ' +
           Number(row.k.toPrecision(3)) +
           progress +
-          '</small></span></button>'
+          '</small>' +
+          (row.turn && pin === row.key ? turnBreakdown(row.turn) : '') +
+          '</span></button>'
         );
       })
       .join('') +

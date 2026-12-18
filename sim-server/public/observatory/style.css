@@ -1781,6 +1781,17 @@ dialog select,
   text-align: left;
 }
 .elasticJoints button:is(:hover, [aria-pressed="true"]) { border-color: #ffe39a; background: #192938; }
+.elasticJoints button > svg { width: 50px; height: 45px; }
+.elasticJoints .turnSource { display: block; margin: 4px 0; color: var(--mint); }
+.elasticJoints .turnBreakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--edge);
+}
+.elasticJoints .turnBreakdown span { white-space: nowrap; }
 .elasticJoints b { color: var(--ink); }
 .elasticJoints small { display: block; font-size: 12px; margin-top: 4px; }
 .elasticJoints small:first-of-type { color: #91caff; }

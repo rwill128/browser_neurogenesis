@@ -340,16 +340,19 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     if (captureReview !== undefined) check(typeof captureReview === 'function');
     const h = await input.record(32 * 1024 * 1024);
     check(h.version === VERSION && Object.hasOwn(habitats, h.habitat) && Number.isSafeInteger(h.seed));
-    if (Object.hasOwn(h, 'rules')) validateRules(h.rules);
+    // The first archive format omitted the rule number. Normalize once
+    // so hybrid embryos, live bodies and the world use the same checks.
+    if (!Object.hasOwn(h, 'rules')) h.rules = 1;
+    validateRules(h.rules);
     check(h.motorSamples === undefined || (h.motorSamples === true && h.rules >= 26));
     if (h.scale > maxScale)
       throw new Error('Open this large checkpoint with the headless runner and attach the viewer.');
-    const { area, fieldSize, founders } = dimensions(h.scale, h.rules ?? 1);
+    const { area, fieldSize, founders } = dimensions(h.scale, h.rules);
     const bounded = (n, limit) => Number.isSafeInteger(n) && n >= 0 && n <= limit;
     check(
-      bounded(h.bodies, populationLimit(area, h.rules ?? 1)) &&
+      bounded(h.bodies, populationLimit(area, h.rules)) &&
         bounded(h.particles, 1200 * area) &&
-        bounded(h.motes, dispersalLimit(area, h.rules ?? 1)) &&
+        bounded(h.motes, dispersalLimit(area, h.rules)) &&
         bounded(h.donors, h.bodies + h.motes),
     );
     check(
@@ -463,7 +466,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       }
     }
     function specimen(bytes) {
-      const b = decodeBody(bytes, state, h.rules ?? 1);
+      const b = decodeBody(bytes, state, h.rules);
       germline(b);
       if (h.rules >= 61) {
         for (const p of b.massPoints) {

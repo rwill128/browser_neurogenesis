@@ -4,6 +4,8 @@ In a new world from rules 83, look under **Ecosystem → Life in the water**. Th
 
 Find a living organism with **Two parents**. **Seed journey** records its actual time in the current, time on the bed and straight-line displacement. A rock can shift a seed after its first landing. **Seed traits** shows the inherited capacities that shaped that trip. Direct offspring also carry and can pass on those genes.
 
+From rules 84, [selective seed feeding](SEED-FEEDING.md) can remove energy in a physical encounter. A partial meal leaves the same embryo able to sprout with its remaining reserve.
+
 ## Four questions about the same seed
 
 1. **Who pays?** The pollen donor and the recipient pay at release and fertilization. The embryo is formed once, including its inherited neural state. Floating or waiting costs no energy. There is no age limit on a dormant seed. Pollen still expires.

@@ -45,6 +45,11 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.reefGrips = 1;
   b.maturation = { active };
   b.observation.lastMeal = 1;
+  b.observation.resistantCoat = 0.3;
+  assert.equal(count('seedMeal'), 0);
+  b.observation.seedIntake = 0.02;
+  assert.equal(count('survivedSeed'), 0);
+  b.observation.seedBite = { tick: 1, eater: 0, provision: 20, remaining: 15 };
   b.brain = {
     brainNode: {
       neuronData: {
@@ -59,6 +64,7 @@ test('filtering uses independent observations, with meals expiring after a simul
   for (const [key] of filters) assert.equal(count(key), 1, key);
   assert.equal(observeLife(world).learners, 0);
   world.tick++;
+  assert.equal(count('seedMeal'), 1);
   assert.equal(count('meal'), 0);
   b.maturation.active = { point: {} };
   assert.equal(count('growing'), 1);

@@ -129,7 +129,9 @@ function readMote(m, a, j) {
   m.vx = a[j + 2];
   m.vy = a[j + 3];
   m.life = a[j + 4];
-  m.kind = a[j + 5] ? 'seed' : 'pollen';
+  const kind = a[j + 5];
+  m.kind = kind ? 'seed' : 'pollen';
+  m.coat = kind >= 2 && kind <= 3 ? kind - 2 : undefined;
   m.landed = !!a[j + 6];
 }
 
@@ -191,6 +193,7 @@ export function visitDrift(view, mote, particle, x = 0, y = 0, hw = Infinity, hh
       readMote(m, motes, j);
       mote(m);
     }
+    if (!particle) return;
     for (let j = 0; j < particles.length; j += FOOD) {
       if (Math.abs(particles[j] - x) > hw || Math.abs(particles[j + 1] - y) > hh) continue;
       readFood(p, particles, j);
@@ -201,6 +204,7 @@ export function visitDrift(view, mote, particle, x = 0, y = 0, hw = Infinity, hh
       if (Math.abs(m.x - x) > hw || Math.abs(m.y - y) > hh) continue;
       mote(m);
     }
+    if (!particle) return;
     for (const p of view.state.particles) {
       if (Math.abs(p.pos.x - x) > hw || Math.abs(p.pos.y - y) > hh) continue;
       particle(p);

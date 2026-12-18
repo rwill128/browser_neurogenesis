@@ -1,0 +1,221 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { NodeType } from '../../sim-server/public/full-sim/js/classes/constants.js';
+import { stepWorld } from '../../sim-server/public/full-sim/js/engine/stepWorld.mjs';
+import { createDispersal } from '../../sim-server/public/observatory/dispersal.mjs';
+import { seedMeals, touchSeed } from '../../sim-server/public/observatory/seedFeeding.mjs';
+import { dormantSeeds, seedState } from '../../sim-server/public/observatory/seed-state.mjs';
+import { SEED_RADIUS } from '../../sim-server/public/observatory/seedTravel.mjs';
+
+const config = {
+  EVOLUTION_RULES: 84,
+  WORLD_WIDTH: 240,
+  WORLD_HEIGHT: 240,
+  GRID_COLS: 10,
+  GRID_ROWS: 10,
+  GRID_CELL_SIZE: 24,
+  BODY_REPULSION_RADIUS_FACTOR: 1.65,
+  ENERGY_PER_PARTICLE: 62,
+  CREATURE_POPULATION_CEILING: 500,
+  canCreaturesReproduceGlobally: false,
+};
+function cell(x, y, nodeType = NodeType.EATER) {
+  return { pos: { x, y }, prevPos: { x, y }, radius: 1, mass: 1, invMass: 1, nodeType };
+}
+function body(id, ...massPoints) {
+  return {
+    id,
+    massPoints,
+    springs: [],
+    ticksSinceBirth: 10,
+    creatureEnergy: 10,
+    currentMaxEnergy: 100,
+    energyGainedFromEating: 0,
+    dispersalGenes: { coat: 0.5, digestion: 0.5, breadth: 0 },
+    updateSelf() {},
+    _getDyeEcologyStateAtBodyCenter() {},
+    _resolveDyeEffectScale: () => 1,
+  };
+}
+function seed(x, y, extra = {}) {
+  return {
+    kind: 'seed',
+    x,
+    y,
+    age: 0,
+    vx: 0,
+    vy: 0,
+    landed: true,
+    leaving: null,
+    readyAt: 5,
+    settleAt: 2,
+    coat: 0.5,
+    embryo: { creatureEnergy: 12 },
+    ...extra,
+  };
+}
+
+test('mouth and seed must meet at the same time, including an exact endpoint tangent', () => {
+  const p = cell(70, 120);
+  assert.equal(touchSeed(p, 30, 120, seed(60, 80), 60, 160), false);
+  assert.equal(touchSeed(p, 30, 120, seed(50, 80), 50, 160), true);
+  // Reconstructing the final separation as start + delta loses one ulp here.
+  const q = cell(7.1161621466070555, 20);
+  q.radius = 1.9161621466070555;
+  assert.equal(q.pos.x - 3, q.radius + SEED_RADIUS);
+  assert.equal(touchSeed(q, 15.116162146607056, 20, seed(3, 20), 3, 20), true);
+  q.pos.x += 1e-12;
+  assert.equal(touchSeed(q, 15.116162146607056, 20, seed(3, 20), 3, 20), false);
+});
+
+test('one mouth shares its dose across seeds, respects capacity and leaves stable slots until all mouths finish', () => {
+  const pollen = { kind: 'pollen' },
+    far = seed(150, 150);
+  const stock = [seed(40, 40), seed(40, 40), seed(40, 40)];
+  const motes = [stock[0], pollen, stock[1], far, stock[2]];
+  const stats = {},
+    meals = seedMeals(motes, stats, config);
+  meals.reset(1 / 120, motes.length);
+  motes.forEach((m, i) => {
+    if (m.kind === 'seed') meals.index(i, m, m.x, m.y);
+  });
+  function feed(id, room) {
+    const p = cell(40, 40),
+      b = body(id, p);
+    b.currentMaxEnergy = b.creatureEnergy + room;
+    meals.touch(b, p, p.pos.x, p.pos.y);
+    assert.equal(b.creatureEnergy - 10, b.energyGainedFromEating);
+    return b.energyGainedFromEating;
+  }
+  assert.equal(feed(1, 100), 31); // half a tick of work from all three reserves
+  assert.equal(stats.eatenSeeds, 2);
+  assert.equal(feed(2, 2), 2);
+  assert.equal(feed(3, 100), 3);
+  assert.equal(feed(4, 100), 0);
+  assert.equal(stats.bittenSeeds, 3);
+  assert.equal(stats.eatenSeeds, 3);
+  assert.equal(stats.seedIntake, 36);
+  assert.equal(motes.length, 5);
+  meals.finish();
+  assert.deepEqual(motes, [pollen, far]);
+});
+
+function arena(population, mode = 'legacy_reverse', bounded = false) {
+  const state = {
+    softBodyPopulation: population,
+    particles: [],
+    spatialGrid: Array.from({ length: 100 }, () => []),
+    fluidField: {
+      step() {},
+      IX: () => 0,
+      size: 1,
+      scaleX: 240,
+      scaleY: 240,
+      referenceSize: 96,
+      Vx: [0],
+      Vy: [0],
+    },
+  };
+  const rng = () => 0.071,
+    living = new Map(population.map((b) => [b.id, b]));
+  const dispersal = createDispersal({ state, config, rng, living });
+  const step = () =>
+    stepWorld(state, 1 / 60, {
+      config,
+      dispersal,
+      rng,
+      useContactBounds: bounded,
+      creatureExecutionMode: mode,
+      creatureShuffleWithinIsland: true,
+      applyEmitters: false,
+      applySelectedPointPush: false,
+      captureInstabilityTelemetry: false,
+      captureRemovalDetails: false,
+    });
+  return { step, motes: dispersal.motes, stats: dispersal.stats };
+}
+
+test('the full pass tracks surviving tissue through edits, pruning, growth and different execution orders', () => {
+  for (const [mode, bounded] of [
+    ['legacy_reverse', true],
+    ['legacy_reverse', false],
+    ['islands_deterministic'],
+    ['islands_shuffled'],
+  ]) {
+    const shed = cell(15, 20),
+      mouth = cell(18, 22),
+      added = cell(52, 20);
+    const a = body(11, shed, mouth),
+      b = body(22, cell(92, 100)),
+      dying = body(33, cell(100, 60));
+    const { step, motes, stats } = arena([a, b, dying], mode, bounded);
+    const old = seed(15, 20),
+      crossed = seed(28, 22),
+      fresh = seed(52, 20),
+      dead = seed(100, 60);
+    const moving = seed(85, 100, { landed: false, vx: 10, response: 2 });
+    dormantSeeds.set(crossed, { creatureEnergy: 12 });
+    motes.push({ kind: 'pollen', life: 0.001, age: 1 }, old, crossed, fresh, dead, moving);
+    a.updateSelf = () => {
+      shed.detached = true;
+      a.massPoints = [mouth, added];
+      mouth.pos.x = mouth.prevPos.x = 39;
+    };
+    dying.updateSelf = () => {
+      dying.isUnstable = true;
+    };
+    assert.equal(step().computeTelemetry.mode, mode);
+    assert.ok(moving.x > 96); // ends in the next bin, outside the resting mouth
+    assert.equal(seedState(crossed).creatureEnergy, 0);
+    assert.equal(crossed.embryo.creatureEnergy, 12);
+    assert.equal(a.creatureEnergy, 22);
+    assert.equal(b.creatureEnergy, 22);
+    assert.equal(stats.eatenAfloat, 1);
+    assert.deepEqual(motes, [old, fresh, dead]);
+    a.updateSelf = () => {};
+    step();
+    assert.equal(a.creatureEnergy, 34);
+    assert.deepEqual(motes, [old, dead]);
+  }
+});
+
+test('any intact maternal tissue protects release until separation, then a returning mouth can feed', () => {
+  const support = cell(42, 150, NodeType.PHOTOSYNTHETIC),
+    mouth = cell(52, 150);
+  const mother = body(22, support, mouth);
+  const { step, motes, stats } = arena([mother]);
+  const m = seed(42, 150, { leaving: mother.id });
+  motes.push(m);
+  mother.updateSelf = () => {
+    support.pos.x = 65;
+    mouth.pos.x = 32;
+  };
+  step();
+  assert.equal(m.leaving, mother.id);
+  assert.equal(stats.seedContacts, 0);
+  mother.updateSelf = () => {
+    mouth.pos.x = 52;
+  };
+  step();
+  assert.equal(m.leaving, null);
+  assert.equal(mother.creatureEnergy, 22);
+  assert.equal(motes.length, 0);
+});
+
+test('entry time precedes slot order and translating across a bin boundary cannot change the meal', () => {
+  function sample(offset, pickup) {
+    const stock = [seed(21 + offset, 35), seed(23 + offset, 35)];
+    const meals = seedMeals(stock, {}, config);
+    meals.reset(1 / 60, 2, 44);
+    stock.forEach((m, i) => meals.index(i, m, m.x, m.y));
+    const p = cell(22 + offset, 35),
+      b = body(18, p);
+    b.currentMaxEnergy = 20;
+    meals.touch(b, p, pickup + offset, 35);
+    return stock.map((m) => m.embryo.creatureEnergy);
+  }
+  for (const offset of [0, 2, 3]) {
+    assert.deepEqual(sample(offset, 22), [2, 12]); // already touching both
+    assert.deepEqual(sample(offset, 38), [12, 2]); // arrives at the second seed first
+  }
+});

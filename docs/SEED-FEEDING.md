@@ -1,0 +1,37 @@
+# Who can eat a seed?
+
+From rules 84, a seed can be a meal while it travels or after it settles. Its parents pay for the embryo once. Waiting, drifting, unsuccessful probes and contact with an incompatible mouth cost it nothing. A viable seed remains in the world until it sprouts or an animal takes the last of its provision. Older saves keep their original rules.
+
+## Watch an encounter
+
+- In **Ecosystem → Find an organism**, choose **Fed on a seed**. This finds living individuals with a positive lifetime transfer, even if the mouth has since been shed. The recent-meal filter covers all food and lasts one simulated second.
+- In **Organism → Seed feeding**, the mint arc shows the inherited digestive range. The diamond is the coat this individual makes. A gold dot marks the last coat that supplied energy. A cross marks the last resistant coat touched. A mouth can also touch a compatible seed while full.
+- **Mark matching coats** returns to Natural view. The gold rings follow seeds the selected organism could digest. Zoom out to include more water. The rings describe chemistry alone. There is no remote feeding or steering toward seeds.
+- Choose **Sprouted after a bite** to find the other side of an encounter. **Seed journey** records the first animal to take energy, whether the seed had landed, and the reserve before any feeding and at sprouting. Select the feeder's number while it is alive to inspect its diet, then use Back to return. Other mouths may have taken part of the total.
+- **Ecosystem → Life in the water** counts each bitten seed once. It is either fully eaten afloat, fully eaten on the bed, sprouted after a bite, or still waiting with a reduced reserve. The final bite determines the location of a complete loss. The waiting count includes both moving and resting seeds.
+
+## Inheritance and exposure
+
+There are three independent, continuous traits. The parent that supplies and releases the seed makes its coat. The embryo inherits its own recipe for future seeds, a preferred coat chemistry, and the breadth its mouths can digest. Each can come from either parent and then mutate. A direct birth can pass them on as well. They use separate random draws from pollen compatibility, dispersal, growth, and motor control.
+
+The coat and digestive preference occupy a circle. Two values near opposite ends of the numeric interval can be neighbors. Given their shortest distance *d* and inherited breadth *b* from 0 to 1, the digestible half-width is *w* = 0.04 + 0.20 *b*. Digestive activity is zero for *d* ≥ *w*. Within the range it is
+
+    activity = (0.04 / w) × (1 − (d / w)²)
+
+The full span ranges from 8% to 48% of possible chemistry. A narrow specialist has up to six times the peak rate of the broadest generalist. The area under the curve stays constant. A patch of water can still contain almost entirely compatible or resistant seeds. The simulation assigns no species diets or desired mixture of consumers.
+
+## Physical contact and accounting
+
+A mouth sweeps against the seed's moving disk over the same tick. Crossing the same place at different times is insufficient. A seed forms inside the releasing cell. Its parent must separate from it before feeding on it, and can consume it on return. Other organisms can feed from the next transport step. A seed that germinates during that step has already left the waterborne supply.
+
+A mouth shares one particle-equivalent of digestive work per 1/60 second across all the seeds it touches, scaled by the existing local dye effect. It reaches them in order of entry, with ties in stable carrier order. Different mouths resolve in the ordinary body and tissue update order. Transfer is limited by digestive activity, room in the consumer and the actual reserve. A fang alone cannot feed on seeds.
+
+[Contact and feeding](CONTACT-FEEDING.md) feed back into the same sensory and energy pathways as other meals. Contact alone supplies no reward. Actual intake is already part of food income. The partially eaten embryo stays in its stored form and can still [germinate](SEED-TRAVEL.md). Feeding never substitutes a fresh genome or refills the seed.
+
+## Observations to reproduce
+
+The CPU replay test uses Tidal Basin, world seed 19. At tick 641, #8 formed a seed with pollen from #65. At ticks 821–837, #91 took 88.25 energy. After a save during the first bite and a reload, #151 still sprouted at tick 907 with exactly the remaining 9.190782786962881 energy. The test checks the two parents and compares complete checkpoints.
+
+In a synchronized WebGPU run of 4× Archipelago, world seed 1321, #1157 bit a seed from #1193 and #1254 at tick 5,578. It sprouted as #1401 at tick 5,626 with 76.98 of its initial 99.51 energy. At tick 6,000 both were alive. Of 759 seeds formed by then, 231 had sprouted, 14 had been consumed and 514 were dormant. Of the 38 that had been bitten, 11 were consumed afloat, three on the bed, four sprouted and 20 remained dormant. These are observations of one history. Hardware, water timing and later interactions can change identities and outcomes.
+
+To check for specialization, compare compatible and incompatible contacts, the local supply of coats, successful transfers, age on the bed and subsequent reproduction. Repeated contacts on consecutive ticks are correlated. Separate an inherited ability to feed from evidence it was favored over generations. A growing seed bank is possible even when local predation is increasing.

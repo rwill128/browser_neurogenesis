@@ -60,6 +60,8 @@ export const filters = [
   ['impact', 'Touching another body'],
   ['grip', 'Gripping a rock'],
   ['meal', 'Fed in the last second'],
+  ['seedMeal', 'Fed on a seed'],
+  ['survivedSeed', 'Sprouted after a bite'],
   ['elastic', 'Elastic joint'],
   ['hinge', 'Living hinge from the plan'],
   ['reshaped', 'Reshaped at birth'],
@@ -129,6 +131,10 @@ function matched(body, flags, filter, tick, living, regions) {
       return touchingBody(body);
     case 'grip':
       return body.reefGrips > 0;
+    case 'survivedSeed':
+      return body.survivedSeed ?? !!body.observation.seedBite;
+    case 'seedMeal':
+      return body.ateSeed ?? (body.observation.seedIntake > 0);
     case 'meal':
       return body.observation.lastMeal >= 0 && tick - body.observation.lastMeal < 60;
     case 'elastic':

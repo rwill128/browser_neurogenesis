@@ -1,3 +1,4 @@
+import { markedDiet, matchCoat } from './seedDietView.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { makeContactSkin } from './contactSkin.mjs';
 import { showImpacts } from './impactView.mjs';
@@ -531,6 +532,12 @@ export function makeRenderer(canvas, fallbackSurface) {
       quad(13, x + ux * len / 2, y + uy * len / 2, len / 2 + 3 / z, 9 / z,
         rgb.get(responseColor[kind]), 1, Math.atan2(uy, ux), 1 / z);
     });
+    const dietMark = layer === 0 && markedDiet(world, pin);
+    if (dietMark) visitDrift(world, m => {
+      if (!matchCoat(dietMark, m)) return;
+      const r = Math.max(4.5 / z, 3.4);
+      quad(5, m.x, m.y, r + 1, r + 1, [1, 0.83, 0.39], 1, 0, r);
+    }, null, x, y, w / (2 * z) + 6 / z + 4, h / (2 * z) + 6 / z + 4);
     const feeder = pinnedFeeder(world, focus, pin);
     const organ = feeder?.point ?? hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
     if (organ) {
@@ -858,6 +865,17 @@ function simpleRenderer(canvas) {
       ctx.lineWidth = 2 / z;
       ctx.stroke();
     });
+    const dietMark = layer === 0 && markedDiet(world, pin);
+    if (dietMark) {
+      ctx.strokeStyle = '#ffd464';
+      ctx.lineWidth = 1.5 / z;
+      visitDrift(world, m => {
+        if (!matchCoat(dietMark, m)) return;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, Math.max(4.5 / z, 3.4), 0, Math.PI * 2);
+        ctx.stroke();
+      }, null, x, y, w / (2 * z) + 6 / z + 4, h / (2 * z) + 6 / z + 4);
+    }
     const feeder = pinnedFeeder(world, focus, pin);
     const organ = feeder?.point ?? hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
     if (organ) {

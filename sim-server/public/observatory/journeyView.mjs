@@ -1,3 +1,4 @@
+import { validBite } from './seedDiet.mjs';
 import { validJourney } from './seedJourney.mjs';
 
 const gold = '#ffda86',
@@ -40,7 +41,7 @@ export function seedStock({ stats, stock }) {
     ${count ? `<div class="seed-share" aria-hidden="true"><i style="width:${pct}%"></i></div>` : ''}
     ${count ? row('Oldest dormant seed', duration(oldest)) : ''}
     ${stats.oldestAtSprout > 0 ? row('Longest wait to sprout', duration(stats.oldestAtSprout)) : ''}
-    <p>Stored energy lasts through drift and rest. The parents paid for it at formation.</p>
+    <p>Drift and rest cost no energy. The parents supply the reserve when the seed forms.</p>
   </div>`;
 }
 
@@ -62,6 +63,10 @@ export function journeyPanel(world, body, pin) {
   const [release, contact, seed, land, sprout] = sites,
     o = body.observation;
   const attempts = o.journey[11];
+  const bite = o.seedBite;
+  const bitten = validBite(bite, o.journey, sprout.tick - 1, bite?.remaining);
+  const lost = bitten ? bite.provision - bite.remaining : 0;
+  const energy = n => n < 0.01 ? '&lt;0.01' : String(+n.toFixed(2));
   const after = distance(land, sprout);
   const region = (p) => world.regions.regionAt(p.x, p.y).name;
   const name = (p) => p.tick.toLocaleString('en-US');
@@ -72,13 +77,24 @@ export function journeyPanel(world, body, pin) {
     detail,
   ) => `<div class="journey-event" style="--tone:${color}"><time>${name(p)}</time>
    <span><b>${title}</b><small>${detail}</small></span></div>`;
+  let meal = '';
+  if (bitten) {
+    const label = 'First bite by #' + bite.eater;
+    const link = world.living?.has(bite.eater)
+      ? `<button class="journey-feeder" data-body="${bite.eater}" title="Inspect #${bite.eater}">${label} ↗</button>`
+      : label;
+    meal = event(bite, link, '#ffb088', bite.tick < land.tick ? 'While afloat' : 'On the bed');
+  }
   return `<section class="block journey"><div class="sectionhead"><h2>Seed journey</h2><small>${(sprout.tick - release.tick).toLocaleString('en-US')} ticks</small></div>
  <div class="journey-events">
  ${event(release, 'Pollen from #' + o.donor, gold, region(release))}
  ${event(seed, 'Seed from #' + o.parent, mint, region(seed))}
+ ${bitten && bite.tick < land.tick ? meal : ''}
  ${event(land, 'First landing', blue, region(land))}
+ ${bitten && bite.tick >= land.tick ? meal : ''}
  ${event(sprout, 'Sprouted', mint, attempts === 1 ? 'First attempt' : attempts + ' attempts')}
  </div>
+ ${bitten ? `<p>Bites took ${energy(lost)} energy in total. The seed sprouted with ${energy(bite.remaining)} of its original ${energy(bite.provision)}.</p>` : ''}
  <div class="journey-dist"><span>Pollen <b>${units(distance(release, contact))}</b></span><span>Seed <b>${units(distance(seed, land))}</b></span></div>
  <div class="journey-dist"><span>Afloat <b>${duration((land.tick - seed.tick) / 60)}</b></span><span>Resting <b>${duration((sprout.tick - land.tick) / 60)}</b></span></div>
  <p>Straight-line displacement in world units. ${after ? 'After landing the seed shifted ' + units(after) + ' units before sprouting in ' + region(sprout) + '.' : sprout.tick === land.tick ? 'It took root on landing.' : 'It sprouted at the landing site.'}</p>

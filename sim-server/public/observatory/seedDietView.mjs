@@ -1,0 +1,94 @@
+import { digestibility, halfWidth, validDiet } from './seedDiet.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
+
+export function inspectDiet(body) {
+  const g = body.dispersalGenes;
+  if (!validDiet(g)) return;
+  const o = body.observation;
+  return {
+    coat: g.coat,
+    digestion: g.digestion,
+    breadth: g.breadth,
+    mouths: body.massPoints.reduce((n, p) => n + Number(p.nodeType === NodeType.EATER), 0),
+    intake: o?.seedIntake ?? 0,
+    last: o?.lastCoat,
+    missed: o?.resistantCoat,
+  };
+}
+
+// Seed-coat compatibility alone. Actual uptake also needs physical
+// contact, headroom and a mouth with digestive work left this tick.
+export function markedDiet(world, pin) {
+  if (pin !== 'coats') return;
+  const diet = world.development?.diet;
+  return diet?.mouths && validDiet(diet) ? diet : undefined;
+}
+export function matchCoat(diet, m) {
+  return m.kind === 'seed' && Number.isFinite(m.coat) && digestibility(diet, m.coat) > 0;
+}
+
+const row = (label, text) => `<div class="reading"><span>${label}</span><b>${text}</b></div>`;
+const number = (x) => x.toLocaleString('en-US');
+const units = (x) => (x > 0 && x < 0.1 ? '&lt;0.1' : number(Number(x.toFixed(1))));
+export function feedingTotals(s) {
+  if (![s.bittenSeeds, s.eatenSeeds, s.eatenAfloat, s.sproutedAfterBite].every(Number.isSafeInteger))
+    return '';
+  return `<div class="seed-stock"><h3>Seed feeding</h3>
+    ${row('Seeds bitten', number(s.bittenSeeds))}
+    ${row('Fully eaten while afloat', number(s.eatenAfloat))}
+    ${row('Fully eaten on the bed', number(s.eatenSeeds - s.eatenAfloat))}
+    ${row('Sprouted after a bite', number(s.sproutedAfterBite))}
+    ${row('Still dormant after a bite', number(s.bittenSeeds - s.eatenSeeds - s.sproutedAfterBite))}
+    <p>Each seed counts once. The last bite determines where it was eaten. A partially eaten seed can still sprout.</p>
+  </div>`;
+}
+
+// The same angular scale is used across animals. A circle keeps the
+// chemistry continuous at the zero seam. The three markers have separate
+// radii so coincident records cannot obscure one another.
+function dial(diet) {
+  const xy = (turn, radius) => {
+    const phi = 2 * Math.PI * turn;
+    return [56 + radius * Math.sin(phi), 56 - radius * Math.cos(phi)];
+  };
+  const width = halfWidth(diet.breadth);
+  const start = xy(diet.digestion - width, 39),
+    end = xy(diet.digestion + width, 39);
+  const [u, v] = xy(diet.coat, 27),
+    [a, b] = xy(diet.last ?? 0, 39),
+    [x, y] = xy(diet.missed ?? 0, 49);
+  return `<svg viewBox="0 0 112 112" aria-hidden="true">
+    <circle cx="56" cy="56" r="39" fill="#0b1926" stroke="#273e52" stroke-width="9"/>
+    <path d="M${start} A39 39 0 0 1 ${end}" stroke="#63dfbd" stroke-width="9" fill="none"/>
+    <path d="M${u},${v - 4.5}l4.5,4.5 -4.5,4.5 -4.5,-4.5Z" fill="#a7c9ff"/>
+    ${Number.isFinite(diet.last) ? `<circle cx="${a}" cy="${b}" r="4.5" fill="#ffdc85" stroke="#081e2d" stroke-width="1.5"/>` : ''}
+    ${Number.isFinite(diet.missed) ? `<path d="M${x - 3} ${y - 3}l6 6m0 -6l-6 6" stroke="#ffadad" stroke-linecap="round" stroke-width="2"/>` : ''}
+    <text x="56" y="60" fill="#e6fff8" font-size="13" text-anchor="middle" font-weight="600">${(width * 200).toFixed(0)}%</text>
+  </svg>`;
+}
+
+export function dietPanel(diet, pin) {
+  if (!validDiet(diet) || !Number.isFinite(diet.intake) || !Number.isSafeInteger(diet.mouths)) return '';
+  const active = pin === 'coats';
+  const last = Number.isFinite(diet.last),
+    missed = Number.isFinite(diet.missed);
+  return `<section class="block seed-diet">
+    <div class="sectionhead"><h2>Seed feeding</h2><small>${!diet.mouths ? 'No mouth' : diet.mouths === 1 ? '1 mouth' : diet.mouths + ' mouths'}</small></div>
+    <div class="coat-spectrum">${dial(diet)}
+      <div>
+        <span><i></i>${diet.mouths ? 'Digestible range' : 'Inherited range'}</span>
+        <span><i>◆</i>Coat it produces</span>
+        ${last ? '<span><i>●</i>Last coat eaten</span>' : ''}
+        ${missed ? '<span><i class="resistant">×</i>Last resistant coat</span>' : ''}
+      </div>
+    </div>
+    <p>${diet.mouths ? 'A wider range covers more coats but slows uptake at the best match.' : 'It can pass on these traits. Feeding requires a mouth.'}</p>
+    ${diet.intake || diet.mouths ? row('Energy from seeds', units(diet.intake)) + '<p>Included in food intake.</p>' : ''}
+    ${
+      diet.mouths
+        ? `<button class="secondary" type="button" data-coats aria-pressed="${active}">${active ? 'Hide matching coats' : 'Mark matching coats'}</button>
+      <p class="coat-key" ${active ? '' : 'hidden'}>Gold rings show matching coats in the water. Eating requires contact and room for energy.</p>`
+        : ''
+    }
+  </section>`;
+}

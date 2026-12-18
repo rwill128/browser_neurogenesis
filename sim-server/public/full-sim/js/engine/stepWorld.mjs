@@ -5,6 +5,7 @@
  * and spatial-grid rebuilds so both runtimes execute the same simulation path.
  */
 
+import { NodeType } from '../classes/constants.js';
 import { spawnParticle } from './initWorld.mjs';
 import { CollisionPass } from './collisions.mjs';
 import { withRandomSource } from './randomScope.mjs';
@@ -535,7 +536,7 @@ function includeContactPoint(bounds, k, entry, first = false) {
 // A bucket retains its original members for an entire creature pass. After
 // each body integrates, expand the old buckets to include its new positions.
 // Reading the indexed references also covers cells pruned during this update.
-function expandContactBounds(scratch, slot, body) {
+function expandContactBounds(scratch, slot, body, meals) {
   const { points, starts, cells, contactGrid, contactFactor } = scratch;
   const bounds = contactGrid.contactBounds;
   let extent = contactGrid.contactExtent;
@@ -547,6 +548,11 @@ function expandContactBounds(scratch, slot, body) {
     // cell or a fast crossing can reach beyond the neighboring bucket.
     if (contactFactor || impacts) {
       const p = entry.pointRef;
+      // The true start and integrated endpoint are both available here.
+      // Ordinary food has already resolved. Preserve the resulting contact
+      // flag and add any seed intake before the next sensory observation.
+      if (meals && p.nodeType === NodeType.EATER && !p.detached && !body.isUnstable)
+        meals.touch(body, p, entry.x, entry.y);
       const drift = Math.max(Math.abs(p.pos.x - entry.x), Math.abs(p.pos.y - entry.y));
       extent = Math.max(extent, drift + p.radius * contactFactor);
       if (impacts) {
@@ -1445,6 +1451,7 @@ export function stepWorld(state, dt, options = {}) {
         state.particles.push(particle);
       }
     : null;
+  const meals = allowReproduction && contacts ? dispersal?.meals : null;
   const creatureLoopStart = now();
   const impacts = contacts?.impacts;
   const { order, reverse } = creatureExecutionPlan;
@@ -1473,7 +1480,7 @@ export function stepWorld(state, dt, options = {}) {
     const tUpdate = now();
     const updateRng = organismDraws ? organismDraws.update(body.id, state.simulationStep) : rng;
     withRandomSource(updateRng, () => body.updateSelf(dt, state.fluidField, scatter));
-    if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot, body);
+    if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot, body, meals);
     stepTiming.creatureUpdateMs += (now() - tUpdate);
     // Only this body has integrated. Other bodies may receive forces or
     // energy during contact, but their positions change on their own turn.
@@ -1580,6 +1587,7 @@ export function stepWorld(state, dt, options = {}) {
     stepTiming.creatureUpdateMs += now() - start;
   }
   if (runtimeConfig.EVOLUTION_RULES >= 17 && state.spatialGrid) state.spatialGrid.growthSpace = null;
+  meals?.finish();
   if (contacts) state.spatialGrid.contactBounds = null;
   const creatureLoopMs = now() - creatureLoopStart;
   stepTiming.reproductionMs += Math.max(0, creatureLoopMs - stepTiming.creatureUpdateMs);

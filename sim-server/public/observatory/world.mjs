@@ -317,11 +317,12 @@ export async function createBasin({
   fluid.reefs = reefs;
   const local = rules >= 49 ? organismDraws(seed) : null;
   let survey;
+  const living = new Map();
   const dispersal = createDispersal({
     onPollination: row => survey?.pollination(row),
     onLanding: row => survey?.landing(row),
     organismDraws: local,
-    state, config, rng, regions, maxMotes: dispersalLimit(area, rules),
+    state, config, rng, regions, living, maxMotes: dispersalLimit(area, rules),
     pollenSeed: rules >= 48 ? seed : undefined,
   });
   const admissions = rules >= 22 && rules < 26
@@ -329,8 +330,7 @@ export async function createBasin({
     : undefined;
   const history = [],
     events = [],
-    ripples = [],
-    living = new Map();
+    ripples = [];
   const world = {
     ...size,
     rules,
@@ -455,6 +455,8 @@ export async function createBasin({
     if (donor) {
       const journey = dispersal.takeJourney(b);
       if (journey) b.observation.journey = journey;
+      const bite = dispersal.takeSeedBite(b);
+      if (bite) b.observation.seedBite = bite;
     }
     b.observation.descent = descent.birth(b, world.tick);
     regions.register(b);

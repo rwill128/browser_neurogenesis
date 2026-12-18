@@ -1,4 +1,5 @@
 import { PASSAGE_RULES } from './passages.mjs';
+import { SEED_DIET_RULES, validBite, validDiet } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES, validSeedGenes, responseTime } from './seedTravel.mjs';
 import { validJourney } from './seedJourney.mjs';
 import { retainMotorChoices } from './motorChoice.mjs';
@@ -483,6 +484,18 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const b = decodeBody(bytes, state, h.rules);
       germline(b);
       if (h.rules >= SEED_TRAVEL_RULES) check(validSeedGenes(b.dispersalGenes));
+      if (h.rules >= SEED_DIET_RULES) {
+        check(validDiet(b.dispersalGenes));
+        const o = b.observation;
+        if (o?.seedIntake !== undefined || o?.lastCoat !== undefined)
+          check(Number.isFinite(o.seedIntake) && o.seedIntake > 0 &&
+            Number.isFinite(o.lastCoat) && o.lastCoat >= 0 && o.lastCoat <= 1);
+        if (o?.seedBite !== undefined)
+          check(validBite(o.seedBite, o.journey, (o.journey?.[12] ?? o.tick) - 1, o.seedBite?.remaining) &&
+            o.seedBite.eater < state.nextSoftBodyId);
+        if (o?.resistantCoat !== undefined)
+          check(Number.isFinite(o.resistantCoat) && o.resistantCoat >= 0 && o.resistantCoat <= 1);
+      }
       if (h.rules >= 61) {
         for (const p of b.massPoints) {
           if (p.nodeType !== 0 && p.nodeType !== 1) continue;
@@ -542,6 +555,14 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     Object.assign(dispersal.stats, h.dispersion);
     if (h.rules >= SEED_TRAVEL_RULES)
       check(Number.isFinite(dispersal.stats.oldestAtSprout) && dispersal.stats.oldestAtSprout >= 0);
+    if (h.rules >= SEED_DIET_RULES) {
+      const s = h.dispersion;
+      check(s && bounded(s.seedContacts, Number.MAX_SAFE_INTEGER) &&
+        bounded(s.matchedContacts, s.seedContacts) && bounded(s.bittenSeeds, s.matchedContacts) &&
+        bounded(s.eatenSeeds, s.bittenSeeds) && bounded(s.eatenAfloat, s.eatenSeeds) &&
+        bounded(s.sproutedAfterBite, s.bittenSeeds - s.eatenSeeds) &&
+        Number.isFinite(s.seedIntake) && s.seedIntake >= 0 && (s.bittenSeeds > 0) === (s.seedIntake > 0));
+    }
     if (h.passages !== undefined) checkpoint.restorePassages(h.passages);
     else check(h.rules < PASSAGE_RULES || h.habitat !== 'archipelago');
     const donors = new Map();
@@ -550,6 +571,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const id = donor.record.id;
       germline(donor.genome);
       if (h.rules >= SEED_TRAVEL_RULES) check(validSeedGenes(donor.genes));
+      if (h.rules >= SEED_DIET_RULES) check(validDiet(donor.genes));
       check(!donors.has(id));
       // A pinned census still needs IDs for parents of every dormant seed
       // or pollen grain, including parents absent from the living sample.
@@ -596,11 +618,20 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       });
     }
     check(dormantTemplates === (h.dormantTemplates ?? 0));
+    let bitten = 0;
     for (let i = 0; i < h.motes; i += chunk) {
       const batch = await input.record();
       check(batch.length === Math.min(chunk, h.motes - i));
       for (const { source, template, temporalSize, ...m } of batch) {
         check(!Object.hasOwn(m, 'policy'));
+        // A single invalid start or end point can poison the swept index
+        // margin, hiding every other seed from every mouth in the world.
+        if (h.rules >= SEED_DIET_RULES) {
+          check(Number.isFinite(m.x) && m.x >= 0 && m.x < w.width &&
+            Number.isFinite(m.y) && m.y >= 0 && m.y < w.height &&
+            Number.isFinite(m.vx) && Number.isFinite(m.vy) && m.consumed === undefined);
+          if (m.kind === 'pollen') check(m.bitten === undefined && m.leaving === undefined && m.coat === undefined);
+        }
         if (m.releaseX !== undefined || m.releaseY !== undefined)
           check(m.kind === 'pollen' && Number.isFinite(m.releaseX) && Number.isFinite(m.releaseY));
         if (m.journey !== undefined)
@@ -628,6 +659,16 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
             }
             m.life = null;
           }
+          if (h.rules >= SEED_DIET_RULES) {
+            check(Number.isFinite(m.coat) && m.coat >= 0 && m.coat <= 1);
+            check(m.leaving === null || (m.leaving === child.parentBodyId && bounded(m.leaving, state.nextSoftBodyId - 1)));
+            if (m.bitten !== undefined) {
+              check(validBite(m.bitten, m.journey, w.tick, child.creatureEnergy) &&
+                m.bitten.eater < state.nextSoftBodyId);
+              bitten++;
+            }
+            check(Number.isFinite(child.creatureEnergy) && child.creatureEnergy > 0);
+          }
           if (captureReview) {
             const { seedParents, parentBodyId, pollenParentId } = child;
             m.embryo = { seedParents, parentBodyId, pollenParentId };
@@ -638,6 +679,10 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         }
         dispersal.motes.push(m);
       }
+    }
+    if (h.rules >= SEED_DIET_RULES) {
+      const s = h.dispersion;
+      check(s.bittenSeeds - s.eatenSeeds - s.sproutedAfterBite === bitten);
     }
     onProgress(0.92);
     if (h.descent !== undefined) await w.descent.restoreArchive(h.descent, input.record, w.living);

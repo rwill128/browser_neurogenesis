@@ -1,5 +1,7 @@
+import { SEED_DIET_RULES, seedDiet, inheritDiet } from './seedDiet.mjs';
+import { seedMeals } from './seedFeeding.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
-import { SEED_TRAVEL_RULES, inheritTravel, floatingTime, responseTime, rootingTime, rootingLight, entrainSeed, moveSeed } from './seedTravel.mjs';
+import { SEED_RADIUS, SEED_TRAVEL_RULES, inheritTravel, floatingTime, responseTime, rootingTime, rootingLight, entrainSeed, moveSeed } from './seedTravel.mjs';
 import { JOURNEY_RULES, seedJourney } from './seedJourney.mjs';
 import { copyProfile } from '../full-sim/js/classes/growthPairs.mjs';
 import { crossCoupling } from '../full-sim/js/classes/propulsion.mjs';
@@ -106,9 +108,11 @@ function cross(mother, father, rng, assortment) {
  * use seconds. Only pollen and legacy seeds have a remaining lifetime.
  */
 export function createDispersal({
-  state, config, rng, regions, pollenSeed, organismDraws, onPollination, onLanding, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
+  state, config, rng, regions, pollenSeed, organismDraws, living, onPollination, onLanding, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
 }) {
   const persistent = config.EVOLUTION_RULES >= SEED_TRAVEL_RULES;
+  const edible = config.EVOLUTION_RULES >= SEED_DIET_RULES;
+  const dietFounders = edible ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x2a179504) : null;
   const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
@@ -116,8 +120,10 @@ export function createDispersal({
   // No population history or carrier IDs. The short-lived association
   // bridges germination and the assignment of a real ID at registration.
   const journeys = config.EVOLUTION_RULES >= JOURNEY_RULES ? new WeakMap() : null;
+  const survivors = edible ? new WeakMap() : null;
   const stats = { released: 0, pollinated: 0, germinated: 0, expiredPollen: 0, expiredSeeds: 0 };
   if (persistent) stats.oldestAtSprout = 0;
+  const meals = edible ? seedMeals(motes, stats, config) : null;
   // Gametes share a germline snapshot. A neural imprint belongs to one
   // release, since learning can continue after a grain has drifted away.
   // A WeakMap lets the body die even with its pollen still in circulation.
@@ -138,6 +144,7 @@ export function createDispersal({
     if (persistent) {
       body.dispersalGenes.buoyancy ??= founders();
       body.dispersalGenes.inertia ??= founders();
+      if (edible) seedDiet(body.dispersalGenes, dietFounders);
     }
   }
 
@@ -157,6 +164,7 @@ export function createDispersal({
       tolerance: clamp(trait('tolerance'), 0.025, 0.5),
       dormancy: clamp(trait('dormancy')),
     };
+    if (edible) inheritDiet(child.dispersalGenes, a, b, config.GLOBAL_MUTATION_RATE_MODIFIER, draw.seedDiet ?? draw);
     if (persistent) inheritTravel(child.dispersalGenes, a, b, config.GLOBAL_MUTATION_RATE_MODIFIER, draw.seedTravel ?? draw);
   }
 
@@ -352,6 +360,10 @@ export function createDispersal({
     seed.settleAt = persistent ? floatingTime(child.dispersalGenes.buoyancy) : 1.1 + 1.6 * delay;
     seed.readyAt = rootingTime(delay);
     if (persistent) seed.response = responseTime(child.dispersalGenes.inertia);
+    if (edible) {
+      seed.coat = mother.genes.coat ?? 0.5;
+      seed.leaving = body.id;
+    }
     if (journeys) seedJourney(pollen, seed, release, state.simulationStep);
     onPollination?.(seed.journey);
     if (regions) seed.regionId = undefined;
@@ -457,6 +469,10 @@ export function createDispersal({
     });
     queue.push(child);
     if (persistent) stats.oldestAtSprout = Math.max(stats.oldestAtSprout, m.age);
+    if (edible && m.bitten) {
+      stats.sproutedAfterBite++;
+      survivors.set(child, { ...m.bitten, remaining: child.creatureEnergy });
+    }
     stats.germinated++;
   }
 
@@ -470,6 +486,20 @@ export function createDispersal({
       if (persistent || (m.life > dt && (m.landed || m.age + dt >= m.settleAt))) return true;
     }
     return false;
+  }
+
+  // A seed starts at the centre of the receiving cell. That initial
+  // overlap is part of release, not a new feeding contact. Once the seed
+  // has cleared all of that parent's tissue it can be eaten on return.
+  function clearParent(m) {
+    const parent = living ? living.get(m.leaving) : state.softBodyPopulation.find(b => b.id === m.leaving);
+    if (parent && !parent.isUnstable) {
+      for (const p of parent.massPoints) {
+        if (!p.detached && (p.pos.x - m.x) ** 2 + (p.pos.y - m.y) ** 2 <= (p.radius + SEED_RADIUS) ** 2)
+          return;
+      }
+    }
+    m.leaving = null;
   }
 
   function land(m) {
@@ -492,6 +522,7 @@ export function createDispersal({
     }
     // Drop references to departed tissue when the receptive population shrinks.
     owners.length = tissue.length = count + 1;
+    meals?.reset(dt, motes.length, state.simulationStep);
     // Compact in place to retain the renderer's reference and bound memory.
     let keep = 0;
     for (let i = 0; i < motes.length; i++) {
@@ -505,6 +536,8 @@ export function createDispersal({
           continue;
         }
       }
+      if (edible && m.leaving != null) clearParent(m);
+      const x0 = m.x, y0 = m.y;
       if (!m.landed) advect(m, dt);
       if (!persistent || !m.landed) regions?.trackMote(m);
       if (m.kind === 'pollen') {
@@ -536,6 +569,7 @@ export function createDispersal({
             m.readyAt = m.age + 0.25;
           } else if (admissions && canGerminate(m, centers)) admissions.seedTicks++;
         }
+        meals?.index(keep, m, x0, y0);
       }
       motes[keep++] = m;
     }
@@ -550,11 +584,17 @@ export function createDispersal({
   }
   return {
     motes,
+    meals,
     stats,
     step,
     hasReadySeed,
     prepareReceivers,
     inherit,
+    takeSeedBite(body) {
+      const bite = survivors?.get(body);
+      if (bite) survivors.delete(body);
+      return bite;
+    },
     takeJourney(body) {
       const row = journeys?.get(body);
       if (row) journeys.delete(body);

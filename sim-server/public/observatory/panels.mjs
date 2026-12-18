@@ -3,6 +3,7 @@ import { showPassages } from './passagePanel.mjs';
 import { impactLabel } from './impactView.mjs';
 import { exchangePanel } from './exchangePanel.mjs';
 import { feedingRows } from './feedingWatch.mjs';
+import { dietPanel, feedingTotals } from './seedDietView.mjs';
 import { journeyPanel, seedTraits, seedStock } from './journeyView.mjs';
 import { crossPanel } from './crossView.mjs';
 import { routeProfile } from './recordedRoutes.mjs';
@@ -148,7 +149,7 @@ export function overview(w, view, advance = false) {
   el('lifeStats').innerHTML =
     `<div class="metrics">${metric('Gripping', grips)}${metric('Pollinated', ds.pollinated)}${metric('Sprouted', ds.germinated)}</div>` +
     reading('Received learned changes', transmitted) +
-    seedStock(w.dispersal) +
+    seedStock(w.dispersal) + feedingTotals(ds) +
     (w.admissions?.delayedTicks
       ? `<p>The population limit delayed reproduction on ${quantity(w.admissions.delayedTicks, 'tick')} since this run began.</p>`
       : '');
@@ -216,6 +217,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? motionPanel(development?.motion) : ''}
     ${alive ? journeyPanel(w, body, pin) : ''}
     ${alive ? seedTraits(development?.seed) : ''}
+    ${alive ? dietPanel(development?.diet, pin) : ''}
     ${crossPanel(body, development, policySource, alive && w.hasPositionSources)}
     ${alive ? routeProfile(w, id, pin) : ''}
     ${alive ? jointPanel(development?.joints, pin, development?.sites) : ''}

@@ -1,4 +1,5 @@
 import { reliefLocation } from './seabedPanel.mjs';
+import { SEED_DIET_RULES } from './seedDiet.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { DYE_LAYER } from './dyeField.mjs';
 import { dyeKey } from './dyeKey.mjs';
@@ -241,6 +242,7 @@ export function mountViewer(source) {
     const { x, y } = camera.screenPos({ x: box.minX + box.width / 2, y: box.minY + box.height / 2 });
     const span = Math.max(box.width, box.height) * camera.view.z;
     if (pinnedPart && world.selectedId === selected.id &&
+        !(pinnedPart === 'coats' && world.development?.diet?.mouths) &&
         !world.development?.muscles?.some(m => m.key === pinnedPart) &&
         !world.development?.memory?.some(c => c.key === pinnedPart) &&
         world.development?.bend?.key !== pinnedPart &&
@@ -328,6 +330,21 @@ export function mountViewer(source) {
       return;
     }
     if (b.dataset.journey != null) return toggleJourney();
+    if (b.dataset.coats != null && selected && world.living.has(selected.id)) {
+      pair.stop();
+      pinnedPart = pinnedPart === 'coats' ? null : 'coats';
+      if (pinnedPart) {
+        following = true;
+        showLayer(0);
+        camera.focus(selected, true);
+        if (narrow.matches) togglePanel(false);
+      }
+      b.setAttribute('aria-pressed', String(!!pinnedPart));
+      b.nextElementSibling.hidden = !pinnedPart;
+      b.textContent = pinnedPart ? 'Hide matching coats' : 'Mark matching coats';
+      dirty = true;
+      return;
+    }
     if (b.dataset.form != null || b.classList.contains('clearForm')) {
       const form = b.dataset.form == null ? null : Number(b.dataset.form);
       if (form !== null && (!selected || !world.living.has(selected.id) || selected.formId !== form))
@@ -397,6 +414,7 @@ export function mountViewer(source) {
     if (b.id === 'pick') select(world.population.at(-1), true);
     if (b.dataset.body !== undefined || b.dataset.root !== undefined) {
       const target = world.living.get(Number(b.dataset.body));
+      if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
       const latest =
         target ||
         world.population.findLast(
@@ -641,6 +659,7 @@ export function mountViewer(source) {
     $('viewMode').removeAttribute('title');
     const fit = (descent || ancestry || heat) && (layer !== i || fromPanel);
     layer = i;
+    if (i !== 0 && pinnedPart === 'coats') pinnedPart = null;
     $('hover').hidden = true;
     abundance.close();
     dye.close();
@@ -1175,10 +1194,12 @@ export function mountViewer(source) {
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
-    if (reset || !world || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
+    if (reset || !world || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       const picker = $('findTrait');
       for (const [key, available] of [
+        ['survivedSeed', next.hasSeedDiet ?? next.rules >= SEED_DIET_RULES],
+        ['seedMeal', next.hasSeedDiet ?? next.rules >= SEED_DIET_RULES],
         ['stroke', next.hasStrokes ?? next.rules >= STROKE_RULES],
         ['severalArms', next.hasStrokes ?? next.rules >= STROKE_RULES],
         ['joinedBuilds', next.hasBuildLinks ?? next.rules >= 67],

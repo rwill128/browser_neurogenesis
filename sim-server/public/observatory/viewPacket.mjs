@@ -1,3 +1,4 @@
+import { SEED_DIET_RULES } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
@@ -249,12 +250,12 @@ function activityOffsets(n) {
   const largeBuild = multisite + step;
   const crossed = largeBuild + step, combined = crossed + step;
   const unequal = combined + step, turns = unequal + step, dispersed = turns + step, restored = dispersed + step;
-  const joined = restored + step, stroke = joined + step, several = stroke + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several };
+  const joined = restored + step, stroke = joined + step, several = stroke + step, ateSeed = several + step, survivedSeed = ateSeed + step;
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed };
 }
 
 export function activityBytes(n, rules) {
-  const planes = rules >= STROKE_RULES ? 19 : rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
+  const planes = rules >= SEED_DIET_RULES ? 21 : rules >= STROKE_RULES ? 19 : rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
     : rules >= 34 ? 4 : rules >= 33 ? 3 : rules >= 31 ? 2 : rules >= 28 ? 1 : 0;
   return n + planes * Math.ceil(n / 8);
 }
@@ -265,7 +266,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several } = activityOffsets(n);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed } = activityOffsets(n);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -294,6 +295,8 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
     if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > responses && changedCommand(b)) activities[responses + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > received && inheritedCommand(b)) activities[received + (slot >>> 3)] |= 1 << (slot & 7);
+    if (activities.length > survivedSeed && o.seedBite) activities[survivedSeed + (slot >>> 3)] |= 1 << (slot & 7);
+    if (activities.length > ateSeed && o.seedIntake > 0) activities[ateSeed + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > stroke) {
       const growth = strokeActivity(b);
       if (growth) activities[stroke + (slot >>> 3)] |= 1 << (slot & 7);
@@ -402,7 +405,9 @@ function writeObjects(world, { rocks, motes, particles }) {
     motes[j++] = m.vx;
     motes[j++] = m.vy;
     motes[j++] = m.life ?? 1; // A dormant seed never fades.
-    motes[j++] = m.kind === 'seed' ? 1 : 0;
+    // Preserve the seven-float stride. Zero is pollen, one a legacy seed,
+    // and [2,3] carries the continuous coat value on new seeds.
+    motes[j++] = m.kind === 'seed' ? (m.coat === undefined ? 1 : 2 + m.coat) : 0;
     motes[j++] = m.landed ? 1 : 0;
   }
   j = 0;
@@ -426,6 +431,7 @@ export function inspectView(world, id) {
     ...(exchanges && { exchanges }),
     observation: {
       change, ancestors, backcrossChild: backcrossChild(b, world.living),
+      ...(b.observation.seedBite && { seedBite: { ...b.observation.seedBite } }),
       ...(b.observation.journey && { journey: b.observation.journey.slice() }),
       policyParentId: b.policyParentId ?? null, descent: { axes: descent.axes, depth: descent.depth },
     },
@@ -567,7 +573,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   const source = recording ? { points, links, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several } = activityOffsets(packet.counts.bodies);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed } = activityOffsets(packet.counts.bodies);
   let j = 0,
     k = 0,
     l = 0;
@@ -585,6 +591,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const bit = 1 << (i & 7);
     b.importedRole = !!(activities[crossed + (i >>> 3)] & bit);
     b.combinedRoles = !!(activities[combined + (i >>> 3)] & bit);
+    b.survivedSeed = !!(activities[survivedSeed + (i >>> 3)] & bit);
+    b.ateSeed = !!(activities[ateSeed + (i >>> 3)] & bit);
     b.strokeActivity = activities[several + (i >>> 3)] & bit ? 2 : activities[stroke + (i >>> 3)] & bit ? 1 : 0;
     b.joinedBuilds = !!(activities[joined + (i >>> 3)] & bit);
     b.restoredCore = !!(activities[restored + (i >>> 3)] & bit);
@@ -614,6 +622,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const cellCount = bodies[j++],
       springCount = bodies[j++];
     if (o.journey) delete o.journey;
+    if (o.seedBite) delete o.seedBite;
     o.regionId = bodies[j++];
     o.cellMix = packet.mixes[bodies[j++]];
     o.offspring = bodies[j++];
@@ -804,6 +813,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.rangePairs = packet.meta.rangePairs ?? null;
   view.bites = packet.bites ?? null;
   view.relief = packet.relief ?? null;
+  view.hasSeedDiet = view.rules >= SEED_DIET_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, SEED_DIET_RULES);
   view.hasStrokes = view.rules >= STROKE_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, STROKE_RULES);
   view.hasBuildLinks = view.rules >= 67 && packet.counts.activities >= activityBytes(packet.counts.bodies, 67);
   view.hasDormantData = view.rules >= 58 && packet.counts.activities >= activityBytes(packet.counts.bodies, 58);

@@ -6,7 +6,7 @@ import { SoftBody } from '../../sim-server/public/full-sim/js/classes/SoftBody.j
 
 test('all playable sizes keep constant cell spacing, stocking density and unique branch labels', () => {
   assert.deepEqual(worldScales, [4, 8, 12, 16]);
-  assert.deepEqual(headlessScales, [4, 8, 12, 16, 24, 32]);
+  assert.deepEqual(headlessScales, [4, 8, 12, 16, 24, 32, 40]);
   for (const n of headlessScales) {
     const d = dimensions(n);
     assert.ok(d.width >= 2400 && d.height >= 1760);
@@ -18,7 +18,7 @@ test('all playable sizes keep constant cell spacing, stocking density and unique
     assert.equal(new Set(names).size, d.founders);
     assert.ok(names.every((name) => !name.includes('undefined')));
   }
-  for (const n of [0, -1, 0.5, 33, Infinity, NaN]) assert.throws(() => dimensions(n), RangeError);
+  for (const n of [0, -1, 0.5, 33, 39, 41, Infinity, NaN]) assert.throws(() => dimensions(n), RangeError);
 });
 
 test('distant bodies and fields step at full resolution in a connected large world', async (t) => {

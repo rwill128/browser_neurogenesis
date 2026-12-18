@@ -14,13 +14,13 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | --- | --- | --- |
 | `--ticks N` or `--forever` | Required | Run a finite number of steps or continue until stopped. Zero steps saves the initial state. |
 | `--out DIR` | Required | Parent directory for an isolated run. Use a filesystem that supports hard links. |
-| `--scale` | 8 | 4, 8, 12, 16, 24 or 32. Browser hosting reaches 16× for the original habitats and 24× for Archipelago. Chrome can serve as a linked viewer at all sizes. |
+| `--scale` | 8 | 4, 8, 12, 16, 24, 32 or 40. Browser hosting reaches 16× for the original habitats and 24× for Archipelago. Chrome can serve as a linked viewer at all sizes. |
 | `--habitat` | basin | basin, archipelago, twilight or rapids |
 | `--seed` | 1321 | Nonnegative integer for a new run |
 | `--resume FILE.ngz` | None | Load instead of creating a world. Omit seed, habitat and scale. |
 | `--parallel-water` | Off | Run the CPU solver on a helper thread while the main thread builds the spatial index. |
 | `--webgpu` | Off | Run WebGPU water in headless Chrome, up to 24× for Archipelago and 16× otherwise. |
-| `--native-gpu` | Off | Use optional Dawn bindings in Node for WebGPU water up to 32×. Choose one GPU mode. |
+| `--native-gpu` | Off | Use optional Dawn bindings in Node for WebGPU water up to 40×. Choose one GPU mode. |
 | `--audit-contacts` | Off | Check [link crossings and tissue overlap](#do-animals-pass-through-one-another) every completed step. |
 | `--report-every N` | 120 | Progress interval in completed steps since launch or resume |
 | `--checkpoint-every N` | 1200 | Save interval in completed steps. Zero disables automatic intermediate saves. |
@@ -96,6 +96,19 @@ node --max-old-space-size=24576 scripts/run-world.mjs --scale 24 --viewer --out 
 node --max-old-space-size=40960 scripts/run-world.mjs --scale 32 --viewer --out ./runs --forever
 ```
 
+For the widest and sparsest starting habitat, try a short, initially paused run first. Use the private viewer link printed in the terminal, then click **Step** or resume. This example uses the [native GPU](#node-with-dawn) and limits the duration of the trial. A CPU run can omit `--native-gpu`.
+
+```sh
+node --max-old-space-size=24576 scripts/run-world.mjs --native-gpu --habitat archipelago \
+  --scale 40 --seed 7319 --viewer --paused --ticks 30 --out ./runs
+```
+
+**40× is experimental.** At 24,000 × 17,600 units it has 56.25% more area than 32×. Archipelago begins with 17,600 organisms across that area, while the other habitats begin with 70,400. The 3,840² grid keeps the same physical spacing as 4×. Native WebGPU needs a 450 MiB storage binding. The first map alone is 140.625 MiB on the wire. Subsequent full water updates are 112.5 MiB before geometry and organism data. The browser, renderer and runner each need additional memory. At this scale, try the sparse habitat before launching a long run and monitor free disk and memory as the population grows.
+
+A short 40× check on a 64 GiB Mac with Node 24 and native WebGPU, Archipelago seed 7319, opened with 165,969 living cells and 210,179 food particles. Chrome displayed the full map and stepped the world twice while switching between Depth and Natural. All 376 regions were populated at launch. The tick-4 recording reopened with 17,622 organisms and a readable inspector for the last body. That single observation occupied 61,563,469 bytes. The resumable save at the same tick used 938,920,043 bytes at gzip level 1.
+
+A separate process restored tick 4 and advanced to tick 7. The two full uncompressed state hashes matched (`41df631bd00ab1a084f412c8da7206598e0d9138506fcaedda87e08076fc8e98`). Peak Node RSS was 5,011 MiB for the original run and 5,026 MiB on restore. These figures exclude Chrome and do not predict memory use after many generations. On this busy machine the initial launch took 66 seconds and restore took 235 seconds. Allow extra time for saves and loading. A short startup test establishes no long-run population limit.
+
 The table below records earlier trials with the original population density. The original habitats start with 25,344 organisms at 24× and 45,056 at 32×. Use `--habitat archipelago` for [islands of productivity](ARCHIPELAGO.md) with 6,336 and 11,264 starting organisms respectively. See the [browser size table](../README.md#try-this-first) for the smaller scales.
 
 | Scale | Water extent | Starting bodies | Particles | Field | Occupied regions | Peak RSS in first 22 ticks |
@@ -109,7 +122,7 @@ For large native runs with ample free RAM, Node 24.24.0 also accepts `--external
 
 For an established native GPU run on a machine with spare RAM, try adding `--max-semi-space-size=256` before the script name. It gives Node more room for short-lived objects. In a [paired 8× replay](LARGE-WORLDS.md#short-lived-allocations-in-node) this cut mean step time by 6.4% and raised resident memory at the end of the timed interval by about 316 MiB. Leave it off on memory-constrained machines. The setting applies only to the Node process.
 
-Chrome's JavaScript heap can run out before a large simulation has even initialized. Load a 24× or 32× save using the Node command with `--resume FILE.ngz` in place of `--scale N`, and attach the viewer. The standalone browser, headless Chrome and direct browser restore run through 16×. For recordings at 24× or 32×, [record from a paused Node viewer](LARGE-WORLDS.md#record-a-linked-world). Watching uses additional memory and transfer time. An initial 32× display snapshot took about 137 MiB.
+Chrome's JavaScript heap can run out before a large simulation has even initialized. The standalone browser and headless Chrome host up to 16× in all habitats and 24× in Archipelago. For larger worlds load the save using the Node command with `--resume FILE.ngz` in place of `--scale N` and attach the viewer. To make a video above the browser limit, [record from a paused Node viewer](LARGE-WORLDS.md#record-a-linked-world). Watching uses additional memory and transfer time. An initial 32× display snapshot took about 137 MiB.
 
 ## Attach the Observatory
 
@@ -148,7 +161,7 @@ node --max-old-space-size=24576 scripts/run-world.mjs --native-gpu --out ./runs 
 node --max-old-space-size=24576 scripts/run-world.mjs --native-gpu --out ./runs --resume FILE.ngz --forever --viewer
 ```
 
-The `ready` event reports the adapter and runtime. GPU memory is additional to Node's heap. At 32× a dense input buffer can reach 288 MiB. The runner checks the adapter's limits before creating the device. A test on Apple Metal 3 injected 4,194,305 sites into a 3,072² grid in a single step, including the first site past the old dispatch limit. In a separate test, Node and Chrome each loaded and re-saved the other's WebGPU checkpoint with identical uncompressed contents. Cross-device replay can still diverge.
+The `ready` event reports the adapter and runtime. GPU memory is additional to Node's heap. A dense input buffer can reach 288 MiB at 32× and 450 MiB at 40×. The runner checks the adapter's limits before creating the device. A test on Apple Metal 3 injected 4,194,305 sites into a 3,072² grid in a single step, including the first site past the old dispatch limit. In a separate test, Node and Chrome each loaded and re-saved the other's WebGPU checkpoint with identical uncompressed contents. Cross-device replay can still diverge.
 
 During serial stepping, the five fields returned from the GPU share one reusable set of readback buffers. The solver allocates a second set only if another step starts while the first transfer is outstanding. Two is the limit. Serial runs now request 101.25 MiB of readback space at 24× and 180 MiB at 32×, half the previous capacity. These figures describe requested GPU buffer sizes. Actual resident memory depends on the driver.
 

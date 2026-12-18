@@ -1,6 +1,6 @@
 # Archipelago
 
-Choose **Archipelago** in the habitat menu, then select a size. Start with 8× and seed 1321 for the crossing below, or try 24× to survey 135 regions. The camera opens wide. Scroll in, choose a body, and press **0** to return to the whole sea. To return to the earlier build, use [stable checkpoint 214](https://github.com/rwill128/browser_neurogenesis/tree/stable-2026-12-18-observatory-214).
+Choose **Archipelago** in the habitat menu, then select a size. Start with 8× and seed 1321 for the crossing below, or try 24× to survey 135 regions. For a 40× world with 376 regions, use the [linked viewer](HEADLESS.md#very-large-worlds). The camera opens wide. Scroll in, choose a body, and press **0** to return to the whole sea. To return to the earlier build, use [stable checkpoint 214](https://github.com/rwill128/browser_neurogenesis/tree/stable-2026-12-18-observatory-214).
 
 | At launch | After 2,300 ticks |
 | --- | --- |
@@ -32,6 +32,10 @@ The return to four occupants matters. Becoming empty does not close the water to
 
 Organism #1368 moved between two banks within **Deep basin 15**. At tick 900 it was near (1710, 2630). By tick 1,100 its center passed through water with baseline light 0.048 and nutrients 0.550. At tick 1,200 it held 30.2 energy out of 275. By tick 1,300 it had recovered to 175.3 near (1818, 2473). Its direct offspring #2164 was alive on the destination bank at tick 1,400 and remained there through tick 1,700. Both had taken in energy from photosynthesis alone at those observations.
 
+Replaying with measurements at every tick located a deeper trough. The center reached baseline light 0.0225 at tick 1,135. Energy fell to 22.906 of 275 (8.33%) at tick 1,174. The first direct birth on the other side came at tick 1,307. Replaying from the earlier save reproduced the original complete states at ticks 1,200 and 1,800.
+
+![A bank crossing with the measured reserve and light along the route](images/archipelago-passage.jpg)
+
 ### What entered the next generation?
 
 At tick 1,698, #2164 released pollen. At tick 1,747 it reached #2772, whose recorded ancestors were on the destination bank. The seed landed at tick 1,892 and germinated as #4405 at tick 2,090. The two paths can be traced independently of any family name.
@@ -43,9 +47,32 @@ At tick 1,698, #2164 released pollen. At tick 1,747 it reached #2772, whose reco
 
 At tick 2,400, #4405 still had all nine cell roles from #2772’s frame. It had received 392 matched neural parameters from #2164. The offspring had made 30 of its own learning updates.
 
-One developmental trait can be followed across four transmissions. The same growth site and its preference for [reusing a previous support](DEVELOPMENT-TIMING.md) (0.6821) appear in #320 → #944 → #1368 → #2164 → #4405. The site in #2772’s program had a value of 0.1951. At the last check #4405 had yet to grow a new cell, so the trait was present without a visible effect.
+One developmental trait can be followed across four transmissions. The same growth site and its preference for [reusing a previous support](DEVELOPMENT-TIMING.md) (0.6821) appear in #320 → #944 → #1368 → #2164 → #4405. The site in #2772’s program had a value of 0.1951. At tick 2,400, #4405 had yet to grow a new cell.
 
-This shows an actual genetic and neural contribution after a crossing. Current, body motion and chance can all contribute. The evidence does not establish navigation, an advantage from the inherited parameters, local adaptation or a gene flow rate. The next question is how long the transmitted material persists among descendants.
+### What became of the instruction?
+
+At tick 2,433, #4405 had two direct offspring. Both grew a jet using this site before their parent did. One, #5665, lacked the original jet in its inherited frame. Its own offspring #6972 also started without a jet. Both developed working ones. The instruction leaves the type of cell open. The observation does not establish that either organism compensated for a missing organ.
+
+| Individual | Jet in inherited frame | New jet formed | Sample with measured discharge |
+| --- | --- | ---: | ---: |
+| #5664, child | Yes | 2,580 | 2,700 |
+| #5665, child | No | 2,729 | 2,900 |
+| #6972, child of #5665 | No | 2,800 | 2,900 |
+| #4405, parent | Yes | 2,867 | 3,000 |
+
+![The growth site and jet across three generations](images/archipelago-jet.jpg)
+
+Build times come from cell ages. In #4405, the new jet used two supports from the other parent's frame, a chloroplast and the original jet. At tick 3,000, the original jet was idle. The new one, cell 10, discharged at 9.83° clockwise from right. In the inspector, restoring only that motor’s output weights and biases to their innate values while holding neural state and noise fixed gives 19.77°. The difference measures steering of the exhaust. The body’s direction also depends on existing motion, other organs, water and contacts.
+
+A one-step reconstruction using the archived forces and strains puts that distinction in context. The measured motor command gives a center-of-mass travel direction of 283.95°. Restoring this single motor’s output rows gives 283.78°. Switching off its thrust gives 293.20°. These are conditional estimates for 1/60 of a second. Earlier velocities were reconstructed from the saved motion and surrounding forces, including a pull from #5664’s attractor. The reconstructed final coordinates match the save to within 10⁻⁹ world units. Later trajectories could diverge.
+
+### Two siblings, different organs
+
+At tick 3,136, #5665 produced #8462 and #8463. The same growth site formed a tip on an eye in both siblings. The inherited eye had the same identity in both frames and its connection to a fang set the axis for growth. One grew a jet there, the other a swimmer. By tick 3,500, the latter also had two other swimmers, both firing. The two individuals differed in other respects too, including a change in the site's anchor preference in #8462. This comparison cannot isolate the effect of that change.
+
+![Siblings at the same age and magnification, showing a jet and a swimmer grown from corresponding eyes](images/archipelago-siblings.jpg)
+
+This is one documented exchange of inherited traits after a crossing. Current, body motion and chance can all contribute. The evidence does not establish navigation, an advantage from the inherited parameters, local adaptation or a gene flow rate. A longer study could track how often descendants persist after moving between banks and how that varies with conditions along the route.
 
 ## How connected is the water?
 
@@ -75,7 +102,7 @@ With the [native WebGPU runner](HEADLESS.md), use a fresh output directory and i
 
 ```sh
 node scripts/run-world.mjs --native-gpu --habitat archipelago --scale 8 --seed 1321 \
-  --out ./runs --ticks 2400 --checkpoint-every 600 --keep 0 \
+  --out ./runs --ticks 3500 --checkpoint-every 600 --keep 0 \
   --review-every 100 --review-samples 6 --review-keep 0 --no-stdin
 ```
 

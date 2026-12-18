@@ -12,6 +12,7 @@ import { Readable } from 'node:stream';
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    habitat: { type: 'string' },
     scale: { type: 'string', default: '8' },
     seed: { type: 'string', default: '1321' },
     ticks: { type: 'string', default: '42' },
@@ -32,6 +33,7 @@ const interval = Number(values['check-every']),
 if (
   positionals.length > 1 ||
   (values['native-gpu'] && values['parallel-water']) ||
+  (values.resume && values.habitat !== undefined) ||
   !headlessScales.includes(scale) ||
   !Number.isSafeInteger(seed) ||
   !Number.isSafeInteger(ticks) ||
@@ -42,9 +44,11 @@ if (
   warmup < 0
 )
   throw new Error(
-    'Use [--scale 4|8|12|16|24|32] [--seed N] [--resume FILE.ngz] [--native-gpu | --parallel-water] [--warmup N] [--ticks N] [--check-every N] [--hash-checkpoint] [source directory]',
+    `Use [--scale ${headlessScales.join('|')}] [--habitat NAME] [--seed N] [--resume FILE.ngz] [--native-gpu | --parallel-water] [--warmup N] [--ticks N] [--check-every N] [--hash-checkpoint] [source directory]`,
   );
-const { createBasin } = await import(pathToFileURL(resolve(root, 'sim-server/public/observatory/world.mjs')));
+const { createBasin, habitats } = await import(pathToFileURL(resolve(root, 'sim-server/public/observatory/world.mjs')));
+const habitat = values.habitat ?? 'basin';
+if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
 const init = performance.now();
 async function restore(file, onProgress, options) {
   const { loadStream } = await import(
@@ -55,9 +59,9 @@ async function restore(file, onProgress, options) {
 async function openWorld() {
   if (values['native-gpu']) {
     const { openNativeWorld } = await import(pathToFileURL(resolve(root, 'scripts/native-flow.mjs')));
-    return openNativeWorld({ scale, seed, habitat: 'basin', resume: values.resume }, restore);
+    return openNativeWorld({ scale, seed, habitat, resume: values.resume }, restore);
   }
-  const w = values.resume ? await restore(values.resume) : await createBasin({ scale, seed, gpu: false });
+  const w = values.resume ? await restore(values.resume) : await createBasin({ scale, seed, habitat, gpu: false });
   if (values['parallel-water']) {
     try {
       const { enableParallelWater } = await import(pathToFileURL(resolve(root, 'scripts/parallel-water.mjs')));
@@ -135,6 +139,7 @@ function report(checkpoint) {
       rules: w.rules ?? 1,
       peakRssKiB: process.resourceUsage().maxRSS,
       scale: w.scale,
+      habitat: w.habitat,
       seed: w.seed,
       setupMs: round(setupMs),
       warmup,

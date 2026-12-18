@@ -9,6 +9,7 @@ import { createGunzip } from 'node:zlib';
 import { checkpointFrames } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
 import config from '../../sim-server/public/full-sim/js/config.js';
+import { dimensions, MAX_HEADLESS_SCALE } from '../../sim-server/public/observatory/dimensions.mjs';
 import { createFlow } from '../../sim-server/public/observatory/flow.mjs';
 import { nativeFlowProvider, openNativeWorld } from '../../scripts/native-flow.mjs';
 import { checkpointWriter, openWebGPUWorld, readWorld, runWorld } from '../../scripts/run-world.mjs';
@@ -111,12 +112,12 @@ test('Chrome and native Dawn can both decode and re-save the same full archive',
 });
 
 // Explicit high-memory opt-in. This exercise uses no organism world.
-test('the 32× field injects beyond 65,535 workgroups and a 128 MiB binding', {
-  skip: !giant && 'Set BASIN_TEST_GIANT_FLOW=1 with hardware WebGPU and memory for a 32× field.',
+test('the largest field injects beyond 65,535 workgroups and a 128 MiB binding', {
+  skip: !giant && 'Set BASIN_TEST_GIANT_FLOW=1 with hardware WebGPU and memory for a full 40× field.',
 }, async t => {
-  const n = 3072;
+  const { width, height, fieldSize: n } = dimensions(MAX_HEADLESS_SCALE);
   const f = await createFlow({
-    ...config, FLUID_GRID_SIZE_CONTROL: n, FLUID_REFERENCE_SIZE: 96, WORLD_WIDTH: 600 * 32, WORLD_HEIGHT: 440 * 32,
+    ...config, FLUID_GRID_SIZE_CONTROL: n, FLUID_REFERENCE_SIZE: 96, WORLD_WIDTH: width, WORLD_HEIGHT: height,
   }, { gpu: await nativeFlowProvider() });
   t.after(() => f.dispose());
   const { device, inputs } = f.solver;
@@ -125,6 +126,11 @@ test('the 32× field injects beyond 65,535 workgroups and a 128 MiB binding', {
   const last = 65536 * 64;
   for (let k = 0; k <= last; k++) inputs.dye(k, 32, 90, 188, 0.25);
   inputs.dye(last, 255, 0, 0, 1);
+  // Two adjacent input cells close to the far corner must remain distinct
+  // even when the deposit buffer itself requires a two-dimensional dispatch.
+  const far = n * (n - 3) + (n - 4);
+  inputs.dye(far, 255, 0, 0, 1);
+  inputs.dye(far + 1, 0, 255, 0, 1);
   assert.ok(inputs.count * 32 > 128 * 1024 ** 2);
   f.step(0);
   await f.settled();
@@ -132,6 +138,8 @@ test('the 32× field injects beyond 65,535 workgroups and a 128 MiB binding', {
   assert.ok(f.densityR[0] > 0);
   assert.ok(f.densityR[last] > 100);
   assert.ok(f.densityR[last] > f.densityR[last - 1]);
+  assert.ok(f.densityR[far] > f.densityR[far + 1]);
+  assert.ok(f.densityG[far] < f.densityG[far + 1]);
 });
 
 test('overlapping native worlds publish the same water and body state as their solo runs', {

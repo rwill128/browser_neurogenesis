@@ -1,7 +1,7 @@
 import { expand } from './reviewInflate.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
-import { dimensions } from './dimensions.mjs';
+import { dimensions, MAX_HEADLESS_SCALE } from './dimensions.mjs';
 import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
@@ -13,7 +13,9 @@ export const groupSize = 64;
 export const reviewLimits = Object.freeze({
   directory: 32 * 1024 ** 2,
   description: 32 * 1024 ** 2,
-  maps: 96 * 1024 ** 2,
+  // Two RGBA8 planes and Uint16 region IDs. The reader also checks the
+  // exact byte count against the scale of each sample before inflation.
+  maps: 10 * dimensions(MAX_HEADLESS_SCALE).fieldSize ** 2,
   geometry: 512 * 1024 ** 2,
   group: 16 * 1024 ** 2,
 });

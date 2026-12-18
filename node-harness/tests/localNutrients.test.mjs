@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { drawNutrients, nutrientFootprint } from '../../sim-server/public/observatory/nutrients.mjs';
-import { dimensions } from '../../sim-server/public/observatory/dimensions.mjs';
+import { dimensions, headlessScales } from '../../sim-server/public/observatory/dimensions.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 
 function water(scale) {
@@ -10,7 +10,7 @@ function water(scale) {
 }
 
 test('the same local competition radius applies on every playable map', () => {
-  for (const scale of [4, 8, 12, 16, 24, 32]) {
+  for (const scale of headlessScales) {
     const fluid = water(scale);
     const { offsets } = nutrientFootprint(fluid, 13);
     assert.equal(offsets.length, 97);

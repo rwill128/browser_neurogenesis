@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { createGunzip, gunzipSync } from 'node:zlib';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
-import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { createBasin, headlessScales, worldScales } from '../../sim-server/public/observatory/world.mjs';
 import { checkpointWriter, openWebGPUWorld, parallelGzip, parseOptions, readWorld, runWorld } from '../../scripts/run-world.mjs';
 
 async function digest(file) {
@@ -48,14 +48,15 @@ test('headless options require an explicit output and duration, and enforce back
   for (const level of [0, 1, 6, 9, 'browser']) {
     assert.equal(parseOptions([...args, '--gzip-level', String(level)]).gzipLevel, level);
   }
-  for (const scale of [4, 8, 12, 16, 24, 32]) {
+  for (const scale of headlessScales) {
     const flags = [...args, '--scale', String(scale)];
     assert.equal(parseOptions(flags).scale, scale);
-    if (scale <= 16) assert.equal(parseOptions([...flags, '--webgpu']).scale, scale);
+    assert.equal(parseOptions([...flags, '--native-gpu']).scale, scale);
+    if (worldScales.includes(scale)) assert.equal(parseOptions([...flags, '--webgpu']).scale, scale);
     else assert.throws(() => parseOptions([...flags, '--webgpu']), /Choose --scale/);
   }
   assert.equal(parseOptions(['--out', '.', '--forever']).ticks, Infinity);
-  for (const bad of [['--forever'], ['--scale', '1'], ['--scale', '9'], ['--report-every', '0'],
+  for (const bad of [['--forever'], ['--scale', '1'], ['--scale', '9'], ['--scale', '41'], ['--report-every', '0'],
     ['--gzip-level', '10'], ['--gzip-level', '-1'], ['--gzip-level', '1.5'], ['--gzip-level', ''],
     ['--keep', '-1'], ['--resume', 'save.ngz', '--seed', '0'], ['--habitat', 'constructor']]) {
     assert.throws(() => parseOptions([...args, ...bad]));

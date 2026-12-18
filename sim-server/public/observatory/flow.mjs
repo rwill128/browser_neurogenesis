@@ -5,6 +5,7 @@ import { flowKernels } from './flow-kernels.mjs';
 // transform of the existing dye, so repeated pulls compose in emission order.
 export class FlowInputs {
   constructor(cells) {
+    if (cells > 2 ** 24) throw new RangeError('WebGPU deposit locations exceed exact Float32 integer precision.');
     // Zero means unused. The dense index is cheap, while actual deposits
     // grow with occupied cells, not the full area of a large world.
     this.slots = new Int32Array(cells);

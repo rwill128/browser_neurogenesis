@@ -6,7 +6,10 @@ export const WIDTH = 600,
 // Chrome may cap an isolate's heap near 4 GiB. Large worlds run in
 // Node while the same browser viewer receives transferable display data.
 export const worldScales = [4, 8, 12, 16];
-export const headlessScales = [...worldScales, 24, 32];
+// A WebGPU deposit records its linear cell index as an exact Float32 integer.
+// At 40× the largest index is 14,745,599. A 43× grid would alias distant cells.
+export const MAX_HEADLESS_SCALE = 40;
+export const headlessScales = [...worldScales, 24, 32, MAX_HEADLESS_SCALE];
 // Archipelago's lower stocking density keeps a 24× start below the
 // body count of an ordinary 16× world. Later population growth is uncapped.
 const sparseScales = [...worldScales, 24];
@@ -38,7 +41,9 @@ export function validateRules(rules) {
 export function dimensions(scale, rules = CURRENT_RULES, habitat = 'basin') {
   if (habitat === 'archipelago' && rules < 77) throw new RangeError('Archipelago requires rules 77 or later');
   validateRules(rules);
-  if (!Number.isSafeInteger(scale) || scale < 1 || scale > headlessScales.at(-1)) throw new RangeError('Invalid world scale');
+  // Preserve the historical programmatic range, including small test worlds.
+  if (!Number.isSafeInteger(scale) || scale < 1 || (scale > 32 && !headlessScales.includes(scale)))
+    throw new RangeError('Invalid world scale');
   const area = scale ** 2;
   return {
     width: WIDTH * scale,

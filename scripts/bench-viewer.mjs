@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Exercise the running app, including camera changes, worker transport,
 // rendering and field readback. Compare equivalent source trees in order.
-import { worldScales } from '../sim-server/public/observatory/dimensions.mjs';
+import { browserScales, dimensions, habitats } from '../sim-server/public/observatory/world.mjs';
 import { createRequire } from 'node:module';
 import { parseArgs } from 'node:util';
 import { readFile } from 'node:fs/promises';
@@ -10,6 +10,7 @@ const { chromium } = createRequire(new URL('../sim-server/package.json', import.
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    habitat: { type: 'string' },
     scale: { type: 'string', default: '8' },
     ticks: { type: 'string', default: '30' },
     cpu: { type: 'boolean' },
@@ -17,8 +18,10 @@ const { values, positionals } = parseArgs({
 });
 const scale = Number(values.scale),
   ticks = Number(values.ticks);
-if (!worldScales.includes(scale) || !Number.isSafeInteger(ticks) || ticks < 3)
-  throw new Error('Use --scale 4, 8, 12 or 16, --ticks N (at least three), [--cpu] [repo roots…]');
+const habitat = values.habitat ?? 'basin';
+if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
+if (!browserScales(habitat).includes(scale) || !Number.isSafeInteger(ticks) || ticks < 3)
+  throw new Error('Use --scale ' + browserScales(habitat).join(', ') + ', --ticks N (at least three), [--habitat NAME] [--cpu] [repo roots…]');
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
   for (const directory of positionals.length ? positionals : ['.']) {
@@ -41,11 +44,18 @@ try {
       return route.fulfill({ contentType, body: await readFile(resolve(root, '.' + name)) });
     });
     await page.goto(
-      'http://localhost/observatory/?seed=1321&size=' + scale + (values.cpu ? '&flow=cpu' : ''),
+      'http://localhost/observatory/?seed=1321&size=' + scale + '&habitat=' + habitat + (values.cpu ? '&flow=cpu' : ''),
     );
     await page.waitForFunction(() => Number(document.querySelector('#clock').dataset.tick) >= 6, null, {
       timeout: 90000,
     });
+    const { width, height } = dimensions(scale, undefined, habitat);
+    const launched = await page.locator('#habitat').getAttribute('title');
+    if (
+      (await page.locator('#habitatName').textContent()) !== habitats[habitat].name ||
+      !launched?.startsWith(width + ' × ' + height + ' ·')
+    )
+      throw new Error('The source tree did not start the requested habitat and scale.');
     const result = await page.evaluate(async (ticks) => {
       const el = (id) => document.getElementById(id);
       const frame = () => new Promise(requestAnimationFrame);
@@ -89,7 +99,7 @@ try {
       };
     }, ticks);
     if (errors.length) throw new Error(errors.join('\n'));
-    console.log(JSON.stringify({ directory, scale, chrome: browser.version(), ...result }));
+    console.log(JSON.stringify({ directory, habitat, scale, chrome: browser.version(), ...result }));
     await page.close();
   }
 } finally {

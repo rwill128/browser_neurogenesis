@@ -44,8 +44,9 @@ Open the [24× Archipelago](http://127.0.0.1:8000/observatory/?habitat=archipela
 | 16× | 9,600 × 7,040 | 11,264 | 2,816 | 1,536 × 1,536 |
 | 24× | 14,400 × 10,560 | 25,344 | 6,336 | 2,304 × 2,304 |
 | 32× | 19,200 × 14,080 | 45,056 | 11,264 | 3,072 × 3,072 |
+| 40× | 24,000 × 17,600 | 70,400 | 17,600 | 3,840 × 3,840 |
 
-Counts are starting organisms. Populations can grow much larger. All habitats except Archipelago require the [Node runner and linked viewer](docs/HEADLESS.md#very-large-worlds) above 16×. For Archipelago the browser supports up to 24×. Use Node for long, memory-intensive runs. The same engine simulates every region offscreen.
+Counts are starting organisms. Populations can grow much larger. All habitats except Archipelago require the [Node runner and linked viewer](docs/HEADLESS.md#very-large-worlds) above 16×. For Archipelago the browser supports up to 24×. The 32× and 40× sizes are experimental. Use Node for long, memory-intensive runs. The same engine simulates every region offscreen.
 
 In **Find an organism**, choose **Growing a branch**, **Gripping a rock** or another observation. Check the region box to search the area at the center of the camera. The arrow button cycles through living matches. Pause to keep them from changing, then click **Follow**. An organism can appear in multiple searches. Muscle tension means a loaded muscle at 5% activation or more. Inherited learning means that some learned weights transferred, with no guarantee the changes help.
 

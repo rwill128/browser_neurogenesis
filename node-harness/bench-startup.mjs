@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 const { values } = parseArgs({
   options: {
     root: { type: 'string', default: '.' },
+    habitat: { type: 'string' },
     scale: { type: 'string', default: '4' },
     seed: { type: 'string', default: '1321' },
   },
@@ -15,13 +16,15 @@ const { values } = parseArgs({
 const seed = Number(values.seed);
 const scale = Number(values.scale);
 const modulePath = (name) => pathToFileURL(resolve(values.root, 'sim-server/public/observatory', name));
-const { createBasin, headlessScales } = await import(modulePath('world.mjs'));
+const { createBasin, headlessScales, habitats } = await import(modulePath('world.mjs'));
 const { checkpointBlocks } = await import(modulePath('checkpoints.mjs'));
 if (!headlessScales.includes(scale) || !values.seed.trim() || seed !== seed >>> 0)
   throw new Error('Supply a supported --scale and an unsigned 32-bit --seed.');
 
+const habitat = values.habitat ?? 'basin';
+if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
 const start = performance.now();
-const world = await createBasin({ seed, scale, gpu: false });
+const world = await createBasin({ seed, scale, habitat, gpu: false });
 try {
   const startupMs = performance.now() - start;
   const rssBytes = process.memoryUsage().rss;
@@ -36,6 +39,7 @@ try {
       runtime: process.version,
       rules: world.rules,
       scale,
+      habitat: world.habitat,
       seed,
       startupMs,
       rssBytes,

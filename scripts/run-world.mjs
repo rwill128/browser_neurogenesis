@@ -19,7 +19,7 @@ import { publishSeries } from './publish-series.mjs';
 import { watchRunnerMemory } from './runner-memory.mjs';
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
-         [--scale 4|8|12|16|24|32] [--seed 1321] [--habitat basin|archipelago|twilight|rapids]
+         [--scale ${headlessScales.join('|')}] [--seed 1321] [--habitat ${Object.keys(habitats).join('|')}]
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
          [--keep 3] [--gzip-level 6] [--stop-at-bodies N] [--no-stdin]
          [--webgpu | --native-gpu | --parallel-water] [--viewer] [--paused] [--audit-contacts]
@@ -32,8 +32,8 @@ Use --stop-at-bodies N to save and exit at the first boundary with N or more liv
 Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
 Use --parallel-water to overlap CPU water and spatial indexing on two cores.
 Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16 (24 in Archipelago).
-Use --native-gpu for hardware water in Node with optional Dawn bindings, up to scale 32.
-For 24 or 32, allow a large Node heap and check memory guidance in docs/HEADLESS.md.
+Use --native-gpu for hardware water in Node with optional Dawn bindings, up to scale ${headlessScales.at(-1)}.
+For large worlds, see docs/HEADLESS.md for Node heap and memory guidance.
 Use --audit-contacts to measure crossed links and cell overlap after every completed step.
 Use --review-every N to record inspectable samples at launch, every N ticks and at exit.
 Each .ngv holds up to --review-samples observations. Set --review-keep 0 to keep every file.

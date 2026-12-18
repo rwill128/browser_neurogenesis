@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { readWorld } from './run-world.mjs';
+import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { openReviewWriter } from './review-writer.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 
@@ -18,7 +19,7 @@ export async function buildReview(args, report = console.log) {
   const usage = 'Usage: node scripts/build-review.mjs --out run.ngv [--native-gpu] early.ngz later.ngz ...';
   if (values.help) return report(usage);
   if (!values.out || !positionals.length) throw new Error(usage);
-  const options = { gpu: values['native-gpu'] ? await nativeFlowProvider() : false, maxScale: 32 };
+  const options = { gpu: values['native-gpu'] ? await nativeFlowProvider() : false, maxScale: MAX_HEADLESS_SCALE };
   const writer = await openReviewWriter(values.out);
   try {
     for (const path of positionals) {

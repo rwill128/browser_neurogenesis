@@ -2,7 +2,7 @@
 // the CPU runner and browser bundle independent of a native binary.
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { createBasin } from '../sim-server/public/observatory/world.mjs';
+import { createBasin, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
 
 export async function nativeFlowProvider() {
   const require = createRequire(new URL('../sim-server/package.json', import.meta.url));
@@ -21,7 +21,7 @@ export async function nativeFlowProvider() {
 // sensor planes have been read back. A device failure must stop this run.
 export async function openNativeWorld({ seed, habitat, scale, resume }, readWorld, onProgress, observe) {
   const gpu = await nativeFlowProvider();
-  const world = resume ? await readWorld(resume, onProgress, { gpu, maxScale: 32 }, observe) :
+  const world = resume ? await readWorld(resume, onProgress, { gpu, maxScale: MAX_HEADLESS_SCALE }, observe) :
     await createBasin({ seed, habitat, scale, gpu });
   if (!world.fluid.solver) {
     world.dispose();

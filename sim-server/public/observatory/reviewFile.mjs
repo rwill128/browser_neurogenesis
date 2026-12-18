@@ -1,0 +1,218 @@
+import { dimensions } from './dimensions.mjs';
+import { geometryBytes, unpackView, validateReviewGeometry } from './viewPacket.mjs';
+
+// A review is a sequence of display frames, never a physics checkpoint.
+// Each frame has independent gzip members for its description, two typed
+// buffers and consecutive groups of organism inspectors in population order.
+// A small directory followed by its u32le byte count and magic closes the file.
+export const reviewMagic = 'NGVIEW01';
+export const groupSize = 64;
+export const reviewLimits = Object.freeze({
+  directory: 32 * 1024 ** 2,
+  description: 32 * 1024 ** 2,
+  maps: 96 * 1024 ** 2,
+  geometry: 512 * 1024 ** 2,
+  group: 16 * 1024 ** 2,
+});
+
+export function identity(meta, fluid) {
+  return [
+    meta.seed,
+    meta.habitat,
+    meta.rules,
+    meta.scale,
+    meta.width,
+    meta.height,
+    fluid.size,
+    fluid.backend,
+  ];
+}
+
+function check(ok) {
+  if (!ok) throw new Error('Invalid or incomplete Neurogenesis recording.');
+}
+const decoder = new TextDecoder('utf-8', { fatal: true });
+const natural = (x) => Number.isSafeInteger(x) && x >= 0;
+function parse(data) {
+  // Labels ultimately enter the same panels as live observations. Accept
+  // plain values only and never merge arbitrary method or prototype keys.
+  return JSON.parse(decoder.decode(data), (key, v) => {
+    check(!/[<>"\x00]/.test(key));
+    check(key !== '__proto__' && key !== 'constructor' && key !== 'prototype');
+    if (typeof v === 'string') check(!/[<>"\x00]/.test(v));
+    if (typeof v === 'number') check(Number.isFinite(v));
+    return v;
+  });
+}
+
+async function expand(file, member, signal) {
+  const { offset, length, raw } = member;
+  signal?.throwIfAborted();
+  const stream = file
+    .slice(offset, offset + length)
+    .stream()
+    .pipeThrough(new DecompressionStream('gzip'), { signal });
+  const out = new Uint8Array(raw);
+  let used = 0;
+  for await (const part of stream) {
+    check(used + part.length <= raw);
+    out.set(part, used);
+    used += part.length;
+  }
+  check(used === raw);
+  signal?.throwIfAborted();
+  return out.buffer;
+}
+
+const metaKeys = new Set([
+  'motorVectors',
+  'motorStep',
+  'eyeBearings',
+  'ancestryTick',
+  'width',
+  'height',
+  'scale',
+  'area',
+  'seed',
+  'habitat',
+  'rules',
+  'founders',
+  'fieldSize',
+  'tick',
+  'paintVersion',
+  'births',
+  'admissions',
+  'deaths',
+  'maxGeneration',
+  'changed',
+  'history',
+  'events',
+  'ripples',
+  'divergence',
+  'rangePairs',
+]);
+function validate(packet, frame) {
+  const { meta, fluid, counts: c, areas } = packet;
+  check(Object.keys(meta).every((k) => metaKeys.has(k)));
+  check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
+  const d = dimensions(meta.scale, meta.rules);
+  check(
+    meta.tick === frame.tick &&
+      meta.width === d.width &&
+      meta.height === d.height &&
+      meta.area === d.area &&
+      meta.fieldSize === d.fieldSize &&
+      c.cells === d.fieldSize ** 2 &&
+      fluid.size === d.fieldSize &&
+      fluid.scaleX > 0 &&
+      fluid.scaleY > 0 &&
+      ['CPU', 'WebGPU'].includes(fluid.backend) &&
+      ['basin', 'twilight', 'rapids'].includes(meta.habitat),
+  );
+  for (const k of ['bodies', 'points', 'springs', 'rocks', 'motes', 'particles', 'activities'])
+    check(natural(c[k]));
+  check([c.ancestry, c.ranges].every((n) => n === undefined || n === c.bodies));
+  check(c.activities >= c.bodies && c.activities <= c.bodies + 7 * Math.ceil(c.bodies / 8));
+  check(
+    Array.isArray(packet.mixes) &&
+      Array.isArray(areas) &&
+      areas.length > 0 &&
+      Array.isArray(packet.deaths) &&
+      Array.isArray(meta.history) &&
+      Array.isArray(meta.events) &&
+      Array.isArray(meta.ripples) &&
+      !packet.detail,
+  );
+  check(
+    areas.every((a, i) => a.id === i && typeof a.name === 'string') &&
+      (meta.rangePairs == null ||
+        (Array.isArray(meta.rangePairs) &&
+          meta.rangePairs.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every(natural)))),
+  );
+  check(
+    frame.parts.length === 3 + Math.ceil(c.bodies / groupSize) &&
+      frame.parts[1].raw === c.cells * 10 &&
+      frame.parts[2].raw === geometryBytes(c),
+  );
+}
+
+// Read the trailing directory once. Never retain a decompressed frame in
+// the file reader. Selecting an animal fetches just its group of inspectors.
+export async function openReview(file) {
+  const end = file.size - 4 - reviewMagic.length;
+  check(end > 0);
+  const trailer = await file.slice(end).arrayBuffer();
+  check(decoder.decode(new Uint8Array(trailer, 4)) === reviewMagic);
+  const length = new DataView(trailer).getUint32(0, true);
+  check(length > 0 && length <= reviewLimits.directory && length < end);
+  const start = end - length;
+  const rows = JSON.parse(decoder.decode(await file.slice(start, end).arrayBuffer()));
+  check(Array.isArray(rows) && rows.length > 0);
+  let offset = 0,
+    previous = -1,
+    signature;
+  const limits = [reviewLimits.description, reviewLimits.maps, reviewLimits.geometry];
+  const frames = rows.map((row) => {
+    check(
+      Array.isArray(row) && row.length >= 7 && row.length % 2 === 1 && natural(row[0]) && row[0] > previous,
+    );
+    previous = row[0];
+    const parts = [];
+    for (let i = 1; i < row.length; i += 2) {
+      const length = row[i],
+        raw = row[i + 1],
+        cap = limits[parts.length] ?? reviewLimits.group;
+      check(natural(length) && length > 0 && length <= cap + 1024 ** 2 && natural(raw) && raw <= cap);
+      parts.push({ offset, length, raw });
+      offset += length;
+      check(offset <= start);
+    }
+    return { tick: row[0], parts };
+  });
+  check(offset === start);
+  return {
+    ticks: frames.map((f) => f.tick),
+    async frame(index, signal) {
+      check(natural(index));
+      const entry = frames[index];
+      check(entry);
+      const member = (i) => expand(file, entry.parts[i], signal);
+      const packet = parse(await member(0));
+      validate(packet, entry);
+      const key = JSON.stringify(identity(packet.meta, packet.fluid));
+      check(signature === undefined || signature === key);
+      packet.buffers = await Promise.all([member(1), member(2)]);
+      validateReviewGeometry(packet);
+      for (const label of new Uint16Array(packet.buffers[0], packet.counts.cells * 8))
+        check(label < packet.areas.length);
+      // A fresh view isolates failures and keeps stale observations from
+      // leaking into a different frame when the user seeks backwards.
+      const view = unpackView(packet);
+      const positions = new Map();
+      for (let i = 0; i < view.population.length; i++) positions.set(view.population[i].id, i);
+      check(positions.size === view.population.length);
+      // Other first-frame reads may have finished while these two buffers
+      // were inflating. Commit identity only after this frame is complete.
+      check(signature === undefined || signature === key);
+      signature = key;
+      return {
+        view,
+        async detail(id, signal) {
+          const i = positions.get(id);
+          if (i === undefined) return null;
+          const block = entry.parts[3 + Math.floor(i / groupSize)];
+          const details = parse(await expand(file, block, signal));
+          check(Array.isArray(details) && details.length <= groupSize);
+          const data = details[i % groupSize];
+          check(
+            data?.id === id &&
+              data.observation &&
+              Array.isArray(data.observation.ancestors) &&
+              data.development,
+          );
+          return data;
+        },
+      };
+    },
+  };
+}

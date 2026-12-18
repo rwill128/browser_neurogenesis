@@ -28,6 +28,25 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | `--paused` | Off | With `--viewer`, wait at the initial or restored tick for Play or Step. |
 | `--no-stdin` | Off | Ignore input, useful for background jobs. |
 
+## Inspect a recording
+
+To revisit an evolving world quickly, select consecutive saves from one run in increasing tick order. Use the actual checkpoint paths printed in the log. For example, after a CPU run with `--checkpoint-every 600 --keep 0`, set `run` to its output directory.
+
+```sh
+run=./runs/run-XXXXXX
+node scripts/build-review.mjs --out ./observations.ngv "$run"/tick-*.ngz
+```
+
+For WebGPU saves, add `--native-gpu` with the optional Dawn bindings installed. Give Node the same heap allowance you use for resuming the largest save. The builder restores one world at a time and never advances its clock. It refuses repeated or reversed ticks, incompatible settings and overwriting an existing recording. A seed and matching settings cannot distinguish two forks of the same run. Keep those in separate files.
+
+Open **Worlds → Open recording** in the regular browser or standalone app. A linked runner keeps its own clock, so use a local app window for playback. Use the timeline or arrow keys to jump, or press Space to play. Each observed sample gets a second at 1×, plus loading time. The displayed tick is the simulation time. The viewer draws only the recorded samples, including when gaps differ. Zoom, use the maps, follow an individual by ID or pin two forms in **Compare ranges**. A body absent from an earlier sample may simply be too young to have existed then. Close the recording to return to the original simulation, still paused.
+
+The file stores the full viewer geometry and field textures, plus the inspector of every living organism at each sampled tick. The viewer reads a directory and opens just the requested frame and groups of 64 inspectors as needed. It can display a WebGPU run with the Canvas renderer. Current saves carry the sampled jet and swimmer impulses. Some older saves lack these readings. A missing measurement stays unavailable. Offspring born and lost between samples may never be seen. Keep the original `.ngz` to resume the simulation or investigate raw neural parameters.
+
+![An 8× recording paused at tick 3,000 with #18106 and its inherited and living tissues](images/recorded-inspection.jpg)
+
+One 8× WebGPU run at seed 1321 under rules 43 produced seven checkpoints between ticks 600 and 4,200. The original saves totaled 4,998,551,744 bytes. The indexed observations used 91,577,340 bytes. At tick 3,000, organism #18106 was four ticks old with zero learning updates. Both its seed parent #10734 and its pollen parent #10387 were still living. At tick 3,600, the same individual had made 60 updates. The recording lets you compare the two observations. It cannot tell you what happened on each intervening tick.
+
 ## Very large worlds
 
 Start these sizes on a machine with substantial free memory and disk. The heap options below are allowances in MiB, not limits on process memory. Array buffers, the viewer, native allocations and transient checkpoint data require additional headroom. The runner does not shrink the world to fit a memory budget.

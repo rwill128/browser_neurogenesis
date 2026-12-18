@@ -7,6 +7,8 @@ import { censusKey, refreshCensus } from './censusPanel.mjs';
 import { recoveryPanel } from './recoveryPanel.mjs';
 import { filters } from './activity.mjs';
 import { habitats, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
+import { openReview } from './reviewFile.mjs';
+import { reviewPlayer } from './reviewPlayer.mjs';
 import { openSession } from './session.mjs';
 import { openRemoteSession, watchToken } from './remote-session.mjs';
 import { hingePlot } from './hingeTrace.mjs';
@@ -53,6 +55,7 @@ export function mountViewer(source) {
     meterStart = 0,
     dirty = true,
     pendingPanel = false;
+  let review, liveWorld, liveSpeed, reviewTarget, sampleVersion = 0;
   let session,
     clockVersion = 0,
     lastRequest,
@@ -63,7 +66,7 @@ export function mountViewer(source) {
     else notify('Simulation stopped. ' + error.message, 0);
   }
   function syncClock() {
-    if (token || !session || !world) return;
+    if (review || token || !session || !world) return;
     const playing = !paused && !document.querySelector('dialog[open]');
     const request = playing ? speed : 0;
     if (lastRequest === request) return syncing;
@@ -117,7 +120,14 @@ export function mountViewer(source) {
   // Keep just the route through the inspector. A new world or a fresh
   // selection clears it. Never hold on to a dead body or its neural state.
   const trail = [];
+  function inspect(id) {
+    if (review) {
+      reviewTarget = id;
+      review.inspect(id);
+    } else session?.inspect(id);
+  }
   function setPage(name) {
+    if (review && name === 'tune') return;
     pair.stop();
     if (name === 'overview' && page === 'details' && following) camera.reset();
     if (name === 'overview') {
@@ -125,7 +135,7 @@ export function mountViewer(source) {
       following = false;
       selected = null;
       pinnedPart = null;
-      session?.inspect(null);
+      inspect(null);
     }
     // Never expose the previous animal's controls while its replacement
     // is waiting for a worker packet or the next panel refresh.
@@ -149,7 +159,11 @@ export function mountViewer(source) {
     pinnedPart = null;
     following = !!b && follow;
     if (b) {
-      session.inspect(b.id);
+      inspect(b.id);
+      if (review) {
+        $('status').hidden = true;
+        $('reviewId').value = b.id;
+      }
       if (follow) camera.focus(b, true);
       setPage('details');
       togglePanel(true);
@@ -161,7 +175,7 @@ export function mountViewer(source) {
   function showSelection() {
     if (!selected || !world.living.has(selected.id)) {
       $('focus').hidden = true;
-      following = false;
+      if (!review || reviewTarget == null) following = false;
       return;
     }
     if (following) camera.focus(selected);
@@ -319,8 +333,13 @@ export function mountViewer(source) {
       linkStatus(connected);
     }
   }
-  $('play').onclick = () => (token ? runnerAction(() => session.clock(paused)) : pause(!paused));
+  $('play').onclick = () => {
+    if (token) return runnerAction(() => session.clock(paused));
+    if (review && paused) return review.play();
+    pause(!paused);
+  };
   $('advance').onclick = () => {
+    if (review) return review.step(1);
     if (token) return runnerAction(() => session.step());
     pause(true);
     if (world && viable()) session.step();
@@ -339,6 +358,7 @@ export function mountViewer(source) {
   };
   for (const b of $('tools').children)
     b.onclick = () => {
+      if (review) return;
       tool = b.dataset.tool;
       $('brush').hidden = true;
       for (const other of $('tools').children) other.setAttribute('aria-pressed', String(other === b));
@@ -381,15 +401,16 @@ export function mountViewer(source) {
   $('viewMode').onclick = () => showLayers($('layers').hidden);
   let pendingCensus = false,
     currentPin;
+  const canCensus = () => review ? world.ancestryTick != null : session?.supportsAncestry;
   function showLayer(i, fromPanel = false) {
     const ancestry = i === CENSUS_LAYER;
-    if (ancestry && !session?.supportsAncestry) return;
+    if (ancestry && !canCensus()) return;
     const fit = ancestry && (layer !== i || fromPanel);
     layer = i;
     $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : keys[i];
     $('viewMode').querySelector('span').textContent = modes[i];
     $('censusPanel').hidden = !ancestry;
-    $('regionalMap').hidden = ancestry || !session?.supportsAncestry;
+    $('regionalMap').hidden = ancestry || !canCensus();
     for (const [j, button] of [...$('layers').children].entries())
       button.setAttribute('aria-pressed', String(i === j));
     showLayers(false);
@@ -408,7 +429,7 @@ export function mountViewer(source) {
     if (e.target.closest('[data-show-census]')) showLayer(CENSUS_LAYER, true);
   });
   function showCensusState(reset) {
-    const available = session.supportsAncestry;
+    const available = canCensus();
     const tick = world.ancestryTick;
     $('layers').children[CENSUS_LAYER].hidden = !available;
     if (reset || tick !== currentPin) {
@@ -422,7 +443,7 @@ export function mountViewer(source) {
     $('regionalMap').hidden = !available || layer === CENSUS_LAYER;
   }
   async function changeCensus(clear = false) {
-    if (pendingCensus || !world || !session.supportsAncestry) return;
+    if (review || pendingCensus || !world || !session.supportsAncestry) return;
     pendingCensus = true;
     const controls = document.querySelectorAll('[data-pin-census],#moveCensus,#clearCensus');
     for (const b of controls) b.disabled = true;
@@ -441,7 +462,7 @@ export function mountViewer(source) {
     if (e.target.closest('[data-pin-census]') && world?.ancestryTick == null) changeCensus();
   });
   function editCensus(clear) {
-    if (pendingCensus || world?.ancestryTick == null) return;
+    if (review || pendingCensus || world?.ancestryTick == null) return;
     const original = world.ancestryTick;
     const label = clear ? 'Clear census' : 'Pin a new census';
     const dialog = $('editCensus');
@@ -491,7 +512,7 @@ export function mountViewer(source) {
     })
     .join('');
   function newDialog(randomize) {
-    if (token || !world) return;
+    if (review || token || !world) return;
     $('seed').value = world.seed;
     $('worldSize').value = world.scale;
     $('preset').value = world.habitat;
@@ -587,7 +608,11 @@ export function mountViewer(source) {
         $('viewMode').focus({ preventScroll: true });
       } else select(null);
     }
-    if (/^[1-4]$/.test(e.key)) $('tools').children[Number(e.key) - 1].click();
+    if (review && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      review.step(e.key === 'ArrowRight' ? 1 : -1);
+    }
+    if (!review && /^[1-4]$/.test(e.key)) $('tools').children[Number(e.key) - 1].click();
   });
 
   // The viewer only draws complete snapshots. Camera gestures never wait
@@ -596,11 +621,27 @@ export function mountViewer(source) {
     return world.population.length || world.dispersal.motes.some((m) => m.kind === 'seed');
   }
   function frame(timestamp) {
+    if (!review) drawFrame(timestamp);
+    else {
+      try {
+        drawFrame(timestamp);
+      } catch {
+        // A malformed observation must never strand a paused simulation.
+        leaveRecording();
+        notify('This recording contains an unreadable observation. Returned to the paused world.', 6000);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  function drawFrame(timestamp) {
+    if (review && !paused && !document.hidden && !document.querySelector('dialog[open]'))
+      review.advance(timestamp, speed);
     if (!viable()) {
-      if (!token && !paused) pause(true);
+      if (!review && !token && !paused) pause(true);
       $('extinct').hidden = false;
     }
-    if (pair.active && !pair.update(world, camera)) notify('Tracking ended when one of the neighbors died.');
+    if (pair.active && !pair.update(world, camera))
+      notify(review ? 'This sample does not contain both neighbors.' : 'Tracking ended when one of the neighbors died.');
     const focus = showSelection();
     // Idle frames need no draw call unless the camera, fields or layer changed.
     const key = [
@@ -632,7 +673,7 @@ export function mountViewer(source) {
       $('clock').dataset.tick = world.tick;
       $('clock').title = 'Tick ' + world.tick.toLocaleString() + ' · 60 ticks per simulated second';
       $('regionHere').textContent = world.regions.regionAt(camera.view.x, camera.view.y).name;
-      $('engine').textContent =
+      $('engine').textContent = review ? 'Recording · ' + (paused ? 'Paused' : speed + '×') :
         world.fluid.backend +
         ' · ' +
         (token && !connected
@@ -663,7 +704,6 @@ export function mountViewer(source) {
       lastPaint = timestamp;
       dirty = false;
     }
-    requestAnimationFrame(frame);
   }
 
   function fileSummary() {
@@ -681,16 +721,19 @@ export function mountViewer(source) {
       world.fluid.backend;
   }
   $('archive').onclick = async () => {
+    if (review) return leaveRecording();
     if (!world) return;
     fileSummary();
     $('fileStatus').textContent = '';
     $('writeWorld').disabled = true;
+    $('openReview').disabled = true;
     $('openWorld').disabled = true;
     $('files').showModal();
     await syncClock();
     fileSummary();
     $('writeWorld').disabled = false;
     $('openWorld').disabled = !!token;
+    $('openReview').disabled = !!token;
     recovery?.refresh();
   };
   async function fileJob(label, action) {
@@ -758,6 +801,93 @@ export function mountViewer(source) {
     });
   };
 
+  $('openReview').onclick = () => $('reviewFile').click();
+  $('reviewFile').onchange = () => {
+    const file = $('reviewFile').files[0];
+    $('reviewFile').value = '';
+    if (!file || token || review) return;
+    fileJob('Opening recording', async (progress) => {
+      await syncClock();
+      const source = await openReview(file);
+      progress(0.15);
+      const first = await source.frame(0);
+      progress(1);
+      // Only switch after the directory and first frame have decoded.
+      // The worker owns its original world for the whole review.
+      liveWorld = world;
+      liveSpeed = speed;
+      session.display(false);
+      $('tools').firstElementChild.click();
+      review = reviewPlayer(source, first, {
+        present: presentSample, pause, notify, refresh: () => { dirty = pendingPanel = true; },
+      });
+      $('speed').firstElementChild.click();
+      recordingControls(true);
+      presentSample(first.view, true);
+      $('files').close();
+    });
+  };
+  $('reviewFind').onsubmit = (event) => {
+    event.preventDefault();
+    if (!review) return;
+    const value = $('reviewId').value.trim().replace(/^#/, '');
+    const body = /^\d+$/.test(value) && world.living.get(Number(value));
+    if (!body) return notify('No organism with that ID at tick ' + world.tick.toLocaleString() + '.');
+    pause(true);
+    $('reviewId').blur();
+    select(body, true);
+  };
+  function recordingControls(open) {
+    document.body.classList.toggle('reviewing', open);
+    $('reviewControls').hidden = !open;
+    $('reviewId').value = '';
+    $('habitat').disabled = open;
+    const button = $('archive');
+    button.innerHTML = icon(open ? 'close' : 'folder') + '<span>' + (open ? 'Close recording' : 'Worlds') + '</span>';
+    button.title = open ? 'Close recording and return to the paused world' : 'Save or load a world';
+    button.setAttribute('aria-label', button.title);
+    $('speed').setAttribute('aria-label', open ? 'Playback speed' : 'Simulation speed');
+    $('status').hidden = true;
+    reviewTarget = null;
+    showClock(true);
+  }
+  function presentSample(next, reset = false) {
+    // Live packet versions are positive. Every independently decoded sample
+    // needs a distinct field cache key, including on a backwards seek.
+    next.version = --sampleVersion;
+    installFrame(next, reset);
+    $('extinct').hidden = true;
+    dirty = true;
+    if (reset) {
+      setPage('overview');
+      camera.setWorld(world);
+      camera.reset(true);
+      $('seedLabel').textContent = 'Seed ' + world.seed;
+      $('habitatName').textContent = 'Recording';
+      $('habitat').title = habitats[world.habitat].name + ' · ' + world.width + ' × ' + world.height;
+      if (narrow.matches) togglePanel(false);
+    } else if (reviewTarget != null) {
+      selected = world.living.get(reviewTarget) ?? null;
+      if (selected) {
+        $('status').hidden = true;
+        review.inspect(selected.id);
+      } else {
+        pinnedPart = null;
+        if (page === 'details') notify('#' + reviewTarget + ' is absent at tick ' + world.tick.toLocaleString() + '.');
+      }
+    }
+  }
+  function leaveRecording() {
+    review.close();
+    review = null;
+    recordingControls(false);
+    installFrame(liveWorld, true);
+    liveWorld = null;
+    session.display(!document.hidden);
+    [...$('speed').children].find((button) => parseInt(button.textContent, 10) === liveSpeed).click();
+    restored('Returned to ');
+  }
+
   function restored(prefix = 'Restored ') {
     selected = null;
     following = false;
@@ -776,6 +906,10 @@ export function mountViewer(source) {
   const recovery = token ? null : recoveryPanel({ session: () => session, fileJob, restored, notify });
 
   function receiveFrame(next, reset) {
+    if (review) liveWorld = next;
+    else installFrame(next, reset);
+  }
+  function installFrame(next, reset) {
     world = next;
     showCensusState(reset);
     pendingPanel = true;
@@ -799,7 +933,7 @@ export function mountViewer(source) {
   }
   function prepareLink() {
     document.body.classList.add('linked');
-    for (const id of ['speed', 'restart', 'reseed', 'openWorld', 'research']) if ($(id)) $(id).hidden = true;
+    for (const id of ['speed', 'restart', 'reseed', 'openWorld', 'recordings', 'research']) if ($(id)) $(id).hidden = true;
     $('habitat').disabled = true;
     $('runner').hidden = false;
     $('runner').title = 'Linked to a local runner. Closing this tab leaves its clock unchanged.';
@@ -837,7 +971,7 @@ export function mountViewer(source) {
     session = token
       ? openRemoteSession(token, receiveFrame, runnerClock, linkStatus, reportError)
       : openSession(source, receiveFrame, reportError, recovery.event);
-    const visibility = () => session.display(!document.hidden);
+    const visibility = () => session.display(!review && !document.hidden);
     document.addEventListener('visibilitychange', visibility);
     if (token) {
       await session.start();

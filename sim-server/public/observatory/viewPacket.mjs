@@ -1,3 +1,4 @@
+import { nodeNames } from './tissues.mjs';
 import { cycleActivity } from './growthSites.mjs';
 import { changedCommand } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
@@ -69,6 +70,27 @@ function geometry([, buffer], counts) {
     // the complete JS integer ID without moving any existing offsets.
     ranges: counts.ranges ? new DataView(buffer, offset, counts.ranges * 8) : null,
   };
+}
+
+// File-backed frames need stricter checks than buffers from a local
+// worker. Bound every variable-length body walk before allocating proxies.
+export function validateReviewGeometry({buffers, counts, areas, mixes}) {
+  const { bodies, points, links } = geometry(buffers, counts);
+  let cells=0, edges=0;
+  const bounded = (v, max) => Number.isSafeInteger(v) && v>=0 && v<=max;
+  for(let i=0;i<bodies.length;i+=BODY) {
+    const n=bodies[i+6], m=bodies[i+7];
+    if(!bounded(bodies[i], Number.MAX_SAFE_INTEGER) || !bounded(n, counts.points-cells) ||
+      !bounded(m, counts.springs-edges) || !bounded(bodies[i+8], areas.length-1) ||
+      !bounded(bodies[i+9], mixes.length-1)) throw new Error('Invalid organism in recording.');
+    for(let j=0;j<m*2;j++) if(links[edges*2+j]>=n) throw new Error('Invalid spring in recording.');
+    cells+=n;
+    edges+=m;
+  }
+  if(cells!==counts.points || edges!==counts.springs) throw new Error('Invalid recording geometry.');
+  for(let i=0;i<points.length;i+=POINT)
+    if(!Number.isFinite(points[i]) || !Number.isFinite(points[i+1]) || !Number.isFinite(points[i+2]) ||
+       !bounded(points[i+3],nodeNames.length*4-1)) throw new Error('Invalid cell in recording.');
 }
 
 // Depth is fixed by createRegions for one basin. A new basin (or a

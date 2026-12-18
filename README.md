@@ -57,6 +57,8 @@ To watch a split over time, open **Ecosystem → Compare ranges** and pin a pair
 
 Use **Worlds → Save current world** to create a compressed `.ngz` checkpoint. **Load a world** restores the physical state, brains, learning histories, random stream and drifting offspring, then pauses for inspection. A CPU save can also run in Node. A WebGPU save requires a compatible browser or the optional native WebGPU runner. A save can be hundreds of megabytes. Allow extra memory for both worlds when loading.
 
+Use **Worlds → Open recording** to explore a [time series of observations](docs/HEADLESS.md#inspect-a-recording) in a `.ngv` file. Scrub to a tick, enter a body ID, follow relatives and compare the same two forms across samples. Closing the recording returns to your paused world. Keep the original `.ngz` saves for continuing the simulation.
+
 **Worlds → Browser recovery** can keep two recent saves of a local world. Turn it on for that world to save immediately and then about every five minutes while the world changes. Use **Save now** before closing a tab. To return after a restart, open the same address in the same browser profile and choose **Restore paused**. If the latest copy fails, the loader tries its backup. Turning recovery off keeps existing saves. Delete them from the same panel.
 
 The browser may suspend background work or reclaim storage. Allow temporary space for a third copy during a write. Recovery briefly pauses physics. Use exported files for permanent archives. The standalone HTML version can share browser storage with other local HTML files. Only enable recovery there if you trust those files. The macOS launcher normally uses port 8754. If that port is busy, its temporary address has separate storage.

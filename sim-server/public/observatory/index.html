@@ -126,6 +126,16 @@
             <i data-icon="moon"></i>Shade
           </button>
         </div>
+        <div id="reviewControls" class="float" role="group" aria-label="Recording playback" hidden>
+          <div class="sampleLabel"><b id="reviewTime"></b><small id="reviewCount"></small></div>
+          <button class="icon" id="reviewBack" title="Previous sample (←)" aria-label="Previous sample"><i data-icon="step"></i></button>
+          <input type="range" id="reviewSeek" min="0" step="1" aria-label="Recorded sample" />
+          <button class="icon" id="reviewNext" title="Next sample (→)" aria-label="Next sample"><i data-icon="step"></i></button>
+          <form id="reviewFind">
+            <input id="reviewId" type="text" inputmode="numeric" aria-label="Organism ID" placeholder="# ID" required />
+            <button class="icon" title="Find organism by ID" aria-label="Find organism by ID"><i data-icon="follow"></i></button>
+          </form>
+        </div>
         <div id="engine"></div>
         <div id="status" role="status">Seeding the basin…</div>
         <div id="extinct" class="popover" hidden>
@@ -344,6 +354,11 @@
       <button id="openWorld" class="secondary">Load a world…</button>
       <input id="loadFile" type="file" accept=".ngz,application/gzip" hidden />
       <p id="fileHelp">Resume with the same organisms, memories, water and dormant seeds. A checkpoint can be several hundred megabytes. Loading a file replaces this world and starts paused.</p>
+      <div id="recordings">
+        <button id="openReview" class="secondary">Open recording…</button>
+        <input id="reviewFile" type="file" accept=".ngv" hidden />
+        <p>Explore individual organisms and maps at recorded ticks in a .ngv file. Your current world stays paused until you return.</p>
+      </div>
       <details id="recovery" hidden>
         <summary>Browser recovery <span id="recoveryState">Off</span></summary>
         <p id="recoveryHelp"></p>
@@ -600,6 +615,12 @@
       <p>
         Drag to pan, scroll or pinch to zoom. Right-drag pans with any tool. Space pauses, a period advances
         one tick and 0 fits the world. Keys 1–4 select tools.
+      </p>
+      <p>
+        Open a recording under Worlds. Left and right arrows move one sample at a time.
+        At 1×, playback holds each sample for a second. Tick gaps can vary.
+        Type an organism number next to the timeline to follow it across samples.
+        Close the recording to return to your paused simulation.
       </p>
       <p id="system"></p>
     </dialog>

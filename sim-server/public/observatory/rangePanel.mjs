@@ -287,7 +287,7 @@ export function rangePanel(follow, track) {
     const who = id ?? group[0].id;
     button.innerHTML = '<b>#' + form + '</b><span>' + group.length.toLocaleString() + ' living ↗</span>';
     button.title = 'Follow organism #' + who;
-    const turnover = pin ? joined.toLocaleString() + ' joined since pin' : '';
+    const turnover = !pin ? '' : tick < pin.tick ? 'Before pin' : joined.toLocaleString() + ' joined since pin';
     if (turnover) {
       const note = document.createElement('small');
       note.textContent = turnover;

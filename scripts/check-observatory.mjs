@@ -4,7 +4,11 @@
  */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openReviewWriter } from './review-writer.mjs';
+import { createBasin } from '../sim-server/public/observatory/world.mjs';
 
 const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -190,6 +194,72 @@ try {
   await click('#guide');
   await click('#help .close');
   assert.equal(await page.locator('#clock').getAttribute('data-tick'), paused);
+  // Play a real indexed file while the simulation is paused behind it.
+  // Open a broken file first. Nothing should replace the original world.
+  const dir = await mkdtemp(join(tmpdir(), 'ng-playback-'));
+  try {
+    const path = join(dir, 'observations.ngv');
+    const source = await createBasin({ seed: 83, scale: 2, gpu: false });
+    const writer = await openReviewWriter(path);
+    try {
+      for (const tick of [0, 4, 12]) {
+        while (source.tick < tick) source.step();
+        await writer.capture(source);
+      }
+      await writer.finish();
+    } finally {
+      source.dispose();
+      await writer.abort();
+    }
+    const seek = async (sample, tick) => {
+      await page.locator('#reviewSeek').evaluate((slider, value) => {
+        slider.value = value;
+        slider.dispatchEvent(new Event('input'));
+      }, sample);
+      await page.waitForFunction(t => document.querySelector('#clock').dataset.tick === String(t), tick);
+    };
+    const worker = page.workers()[0];
+    await click('#archive');
+    await page.waitForFunction(() => !document.querySelector('#openReview').disabled);
+    await page.setInputFiles('#reviewFile', { name: 'bad.ngv', mimeType: 'application/octet-stream', buffer: Buffer.from('bad') });
+    await page.waitForFunction(() => document.querySelector('#fileStatus').textContent.includes('Invalid'));
+    assert.equal(await page.isVisible('#files'), true);
+    await page.setInputFiles('#reviewFile', path);
+    await page.waitForSelector('#reviewControls');
+    await page.waitForFunction(() => document.querySelector('#clock').dataset.tick === '0');
+    assert.equal(await text('#seedLabel'), 'Seed 83');
+    assert.equal(await page.isVisible('#tools'), false);
+    assert.equal(await page.isVisible('#environment'), false);
+    await page.keyboard.press('3');
+    await page.fill('#reviewId', '#0');
+    await page.press('#reviewId', 'Enter');
+    await page.waitForSelector('#follow');
+    assert.match(await text('#details'), /Organism #0/);
+    await click('#reviewNext');
+    await page.waitForFunction(() => document.querySelector('#clock').dataset.tick === '4');
+    await seek(2, 12);
+    await page.waitForSelector('#follow');
+    assert.match(await text('#details'), /Organism #0/);
+    await page.locator('#reviewSeek').evaluate(slider => {
+      for (const value of [0, 1, 2, 0]) {
+        slider.value = value;
+        slider.dispatchEvent(new Event('input'));
+      }
+    });
+    await page.waitForFunction(() => document.querySelector('#clock').dataset.tick === '0');
+    await click('#speed button:last-child');
+    await click('#play');
+    await page.waitForFunction(() => document.querySelector('#clock').dataset.tick === '12' && document.body.classList.contains('paused'));
+    await click('#archive');
+    await page.waitForFunction(t => document.querySelector('#clock').dataset.tick === t, paused);
+    assert.equal(await page.isVisible('#reviewControls'), false);
+    assert.equal(await page.isVisible('#tools'), true);
+    assert.equal(page.workers()[0], worker);
+    assert.equal(await page.getAttribute('#speed button:first-child', 'aria-pressed'), 'true');
+    console.log('Indexed recording, inspection and return to paused world passed.');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
   await click('#advance');
   await page.waitForFunction(previous => Number(document.querySelector('#clock').dataset.tick) === Number(previous) + 1, paused);
   await click('#play');

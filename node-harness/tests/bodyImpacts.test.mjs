@@ -43,7 +43,12 @@ function collide(population, pass = new CollisionPass()) {
     grid.starts.push(grid.points.length);
     const bounds = [Infinity, -Infinity, Infinity, -Infinity];
     for (const p of b.massPoints) {
-      grid.points.push({ pointRef: p, x0: p.prevPos.x, y0: p.prevPos.y });
+      grid.points.push({
+        pointRef: p,
+        x0: p.prevPos.x,
+        y0: p.prevPos.y,
+        originalIndex: grid.points.length - grid.starts[i],
+      });
       for (const pos of [p.prevPos, p.pos]) {
         bounds[0] = Math.min(bounds[0], pos.x - p.radius);
         bounds[1] = Math.max(bounds[1], pos.x + p.radius);
@@ -265,5 +270,28 @@ test('swept tiles emit every overlapping pair once, including huge envelopes and
       [2, 1, 0, 50],
     );
     trial(rows, w, h, [6, 8, 16, 24, 32, 97][rep % 6]);
+  }
+});
+
+test('contact scratch follows living endpoints after reordering, growth and a change of strut', () => {
+  const pass = new CollisionPass();
+  const support = body(1, []);
+  const moving = body(2, []);
+  for (let step = 0; step < 8; step++) {
+    const far = [55, -48, 0, 0];
+    const cells = [
+      [0, -6, 0.3, 0],
+      [0, 6, -0.2, 0],
+    ];
+    const shift = step % 3;
+    for (let j = 0; j < shift; j++) cells.unshift(far);
+    const order = step % 2 ? [shift + 1, shift] : [shift, shift + 1];
+    Object.assign(support, body(1, cells, [order]));
+    Object.assign(moving, body(2, [[-3, 2, 6, 0]]));
+    const population = step % 2 ? [support, moving] : [moving, support];
+    const expected = structuredClone(population);
+    assert.equal(collide(expected), 1);
+    assert.equal(collide(population, pass), 1);
+    assert.deepEqual(population, expected);
   }
 });

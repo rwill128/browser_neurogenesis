@@ -31,34 +31,63 @@ function slot(b, p, i) {
   return null;
 }
 
+// Keep the original order and the exact swept extents for this pair.
+// A strut stays inside the box of its endpoints because it is thinner
+// than either cell. Both directions still need a separate strut test.
+// Tiny outward rounding only admits extra candidates to the original
+// narrow tests, including when ox + (x - ox) rounds just beyond x.
+function shortlist(a, b, out) {
+  const points = a.body.massPoints;
+  const slack =
+    8 *
+    Number.EPSILON *
+    Math.max(1, Math.abs(b.left), Math.abs(b.right), Math.abs(b.top), Math.abs(b.bottom));
+  let count = 0;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i],
+      k = slot(a, p, i);
+    const x = p.pos.x,
+      y = p.pos.y;
+    const x0 = k ? k.x0 : x,
+      y0 = k ? k.y0 : y;
+    const left = Math.min(x, x0) - p.radius,
+      right = Math.max(x, x0) + p.radius;
+    const top = Math.min(y, y0) - p.radius,
+      bottom = Math.max(y, y0) + p.radius;
+    if (left > b.right + slack || right < b.left - slack || top > b.bottom + slack || bottom < b.top - slack)
+      continue;
+    const row = (out[count++] ??= {});
+    row.i = i;
+    row.x = x;
+    row.y = y;
+    row.x0 = x0;
+    row.y0 = y0;
+    row.left = left;
+    row.right = right;
+    row.top = top;
+    row.bottom = bottom;
+  }
+  return count;
+}
+
 // Compute the first impact normal before taking the square root of
 // distance. A fast disk can end the step entirely beyond its neighbor.
-function cells(w, a, b) {
+function cells(w, a, b, na, nb) {
   const A = a.body.massPoints,
     B = b.body.massPoints;
-  for (let i = 0; i < A.length; i++) {
-    const p = A[i],
-      x = p.pos.x,
-      y = p.pos.y;
-    const k = slot(a, p, i),
-      x0 = k ? k.x0 : x,
-      y0 = k ? k.y0 : y;
-    const pad = p.radius;
-    if (
-      Math.min(x, x0) - pad > b.right ||
-      Math.max(x, x0) + pad < b.left ||
-      Math.min(y, y0) - pad > b.bottom ||
-      Math.max(y, y0) + pad < b.top
-    )
+  for (let i = 0; i < na; i++) {
+    const first = w.first[i];
+    if (first.left > b.right || first.right < b.left || first.top > b.bottom || first.bottom < b.top)
       continue;
-    for (let j = 0; j < B.length; j++) {
-      const q = B[j],
+    const p = A[first.i];
+    for (let j = 0; j < nb; j++) {
+      const second = w.second[j],
+        q = B[second.i],
         reach = p.radius + q.radius;
-      const dx = x - q.pos.x,
-        dy = y - q.pos.y;
-      const h = slot(b, q, j);
-      const ox = x0 - (h ? h.x0 : q.pos.x),
-        oy = y0 - (h ? h.y0 : q.pos.y);
+      const dx = first.x - second.x,
+        dy = first.y - second.y;
+      const ox = first.x0 - second.x0,
+        oy = first.y0 - second.y0;
       if (
         (dx > reach && ox > reach) ||
         (dx < -reach && ox < -reach) ||
@@ -111,9 +140,18 @@ function cells(w, a, b) {
 // The moving segment becomes collinear with the cell center when their
 // oriented area vanishes. A change of side is only a crossing if that
 // root lies on the finite support, including near a moving endpoint.
-function edges(w, a, b) {
-  const A = a.body.massPoints;
-  for (const edge of b.body.springs) {
+function edges(w, a, b, points, count) {
+  const A = a.body.massPoints,
+    springs = b.body.springs;
+  // These are only hints. slot checks identity against this turn's grid
+  // and scans on a miss after growth, loss, an edit, or reordering.
+  let hints = w.hints.get(b.body);
+  if (!hints || hints.length < 2 * springs.length) {
+    hints = new Uint32Array(2 * springs.length);
+    w.hints.set(b.body, hints);
+  }
+  for (let h = 0; h < springs.length; h++) {
+    const edge = springs[h];
     const q = edge.p1,
       r = edge.p2;
     const u = q.pos.x,
@@ -123,8 +161,10 @@ function edges(w, a, b) {
     const len2 = dx * dx + dy * dy;
     if (!(len2 > 1e-14)) continue;
     const width = STRUT_RADIUS * Math.min(q.radius, r.radius);
-    const j = slot(b, q, -1),
-      l = slot(b, r, -1);
+    const j = slot(b, q, hints[2 * h]),
+      l = slot(b, r, hints[2 * h + 1]);
+    if (j) hints[2 * h] = j.originalIndex;
+    if (l) hints[2 * h + 1] = l.originalIndex;
     const ox = j ? j.x0 : u,
       oy = j ? j.y0 : v;
     const hx = (l ? l.x0 : r.pos.x) - ox,
@@ -134,26 +174,15 @@ function edges(w, a, b) {
     const top = Math.min(v, r.pos.y, oy, oy + hy) - width,
       bottom = Math.max(v, r.pos.y, oy, oy + hy) + width;
     if (left > a.right || right < a.left || top > a.bottom || bottom < a.top) continue;
-    for (let i = 0; i < A.length; i++) {
-      const p = A[i],
-        x = p.pos.x,
-        y = p.pos.y;
-      const k = slot(a, p, i),
-        x0 = k ? k.x0 : x,
-        y0 = k ? k.y0 : y;
-      const pad = p.radius;
-      if (
-        Math.min(x, x0) - pad > right ||
-        Math.max(x, x0) + pad < left ||
-        Math.min(y, y0) - pad > bottom ||
-        Math.max(y, y0) + pad < top
-      )
-        continue;
-      const reach = pad + width,
-        rx = x - u,
-        ry = y - v,
-        px = x0 - ox,
-        py = y0 - oy;
+    for (let i = 0; i < count; i++) {
+      const row = points[i];
+      if (row.left > right || row.right < left || row.top > bottom || row.bottom < top) continue;
+      const p = A[row.i];
+      const reach = p.radius + width,
+        rx = row.x - u,
+        ry = row.y - v,
+        px = row.x0 - ox,
+        py = row.y0 - oy;
       const area = dx * ry - dy * rx,
         prior = hx * py - hy * px;
       const inv = 1 / Math.sqrt(len2);
@@ -192,6 +221,9 @@ export class CollisionPass {
     this.contacts = [];
     this.work = {};
     this.used = [];
+    this.hints = new WeakMap();
+    this.first = [];
+    this.second = [];
   }
   begin(population, scratch) {
     this.grid = scratch.points;
@@ -227,9 +259,11 @@ export class CollisionPass {
         const a = this.item(i, population),
           b = this.item(j, population);
 
-        cells(this, a, b);
-        edges(this, a, b);
-        edges(this, b, a);
+        const na = shortlist(a, b, this.first);
+        const nb = shortlist(b, a, this.second);
+        if (na && nb) cells(this, a, b, na, nb);
+        if (na) edges(this, a, b, this.first, na);
+        if (nb) edges(this, b, a, this.second, nb);
       },
       config.GRID_CELL_SIZE,
     );

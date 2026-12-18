@@ -20,6 +20,12 @@ The grid still serves sensing, food and [passive feeding](CONTACT-FEEDING.md). T
 4. Split the response into translation, rotation and deformation. Keep 9% of the deformation component. The same projection measures the approach speed and distributes the impulse. Effective inverse mass includes the **square** of that fraction. For freely moving bodies the impulses are equal and opposite. The normal coefficient of restitution is 0.43 above 0.035 world units per tick. Slower contacts dissipate their incoming normal speed without a bounce. A fixed support absorbs its reaction.
 5. Resolve velocity once. Four alternating passes reduce penetration, closing 88% of the outstanding linearized gap per visit. Move and turn a free mesh without stretching its springs. Update both Verlet coordinates so movement to clear space adds no speed. Recheck the walls before the ordinary reef pass. New offspring first take part on their next physical tick.
 
+## Cost of finding the contacts
+
+For each candidate pair, the engine makes two short lists of cells whose sweeps can reach the other body’s box. It reuses those coordinates for both disk and strut tests. A strut may span a gap between two distant endpoints, so the strut tests still examine the entire opposing mesh. A remembered endpoint index is a hint. The solver checks the point’s identity against the current grid and searches again if a limb has grown, died or changed order.
+
+On a 4× CPU fork of Cove at tick 3900, running both searches on the same 100 measured poses took a median 4.20 and 3.56 ms of CPU time per tick, respectively. The second search was faster on 98 poses. This measures discovery alone. The full tick also integrates the animals, water and ecology. The checks compared contact order, participating cells, intersection fractions, normals, reach and remaining travel. A separate test of 4,800 changing configurations matched all 1,196,094 contacts.
+
 ## Tests and limits
 
 An offline comparison starts with all 2,394 organisms from rules 67 at tick 3900. The control reproduces the original trajectory. In a second process, use the same saved state and switch only the contact rule for the following 300 ticks. The trial changes later births, resource access and movement. It does not isolate the contribution of any one evolved trait.

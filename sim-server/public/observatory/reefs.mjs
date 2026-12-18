@@ -160,10 +160,58 @@ function compatiblePin(points, p, r, prior) {
   return true;
 }
 
-function resolveBody(body, mask, dt, checkGrip) {
+// Split an eccentric projection between translation and rotation using
+// the same inverse inertia as a rigid body impulse. A sweep deeper than
+// the radius of gyration is mostly translation. Because 2 R |arm| <=
+// R² + arm², even a fast sweep turns at most half a radian per contact.
+function turnAtReef(points, mass, p, { nx, ny, depth }, dvx, dvy, mask) {
+  let cx = 0, cy = 0, inertia = 0;
+  for (const q of points) {
+    cx += q.mass * q.pos.x;
+    cy += q.mass * q.pos.y;
+  }
+  cx /= mass;
+  cy /= mass;
+  for (const q of points) inertia += q.mass * ((q.pos.x - cx) ** 2 + (q.pos.y - cy) ** 2);
+  const rx = p.pos.x - cx, ry = p.pos.y - cy;
+  const arm = rx * ny - ry * nx;
+  const inv = inertia > 1e-12 ? 1 / inertia : 0;
+  const amount = Math.min(depth, Math.sqrt(inertia / mass)) / (1 / mass + arm * arm * inv);
+  const turn = amount * arm * inv;
+  const co = Math.cos(turn) - 1, si = Math.sin(turn);
+  // Cover the residual along the actual impact normal after rotation.
+  const travel = Math.max(0, depth - nx * (co * rx - si * ry) - ny * (co * ry + si * rx));
+  // A new rotation can bury an earlier contact on the same obstacle.
+  // Commit only a pose that clears local rocks and the arena walls.
+  for (const q of points) {
+    const x = q.pos.x - cx, y = q.pos.y - cy;
+    const u = q.pos.x + (travel * nx + co * x - si * y);
+    const v = q.pos.y + (travel * ny + co * y + si * x);
+    const r = q.radius;
+    if (u < r || u > mask.width - r || v < r || v > mask.height - r) return false;
+    if (openWater(mask, u, v, u, v, r)) continue;
+    // The caller already chose its first collision and breaks after
+    // resolving it. Reusing the local query buffer cannot skip a hit.
+    for (const rock of mask.query(u, v, u, v, r)) {
+      if ((u - rock.x) ** 2 + (v - rock.y) ** 2 < (r + rock.radius - 1e-7) ** 2) return false;
+    }
+  }
+  for (const q of points) {
+    const x = q.pos.x - cx, y = q.pos.y - cy;
+    const tx = travel * nx + co * x - si * y, ty = travel * ny + co * y + si * x;
+    q.pos.x += tx;
+    q.pos.y += ty;
+    q.prevPos.x += tx - dvx;
+    q.prevPos.y += ty - dvy;
+  }
+  return true;
+}
+
+function resolveBody(body, mask, dt, rules) {
   const points = body.massPoints;
   let mass = 0, vx = 0, vy = 0;
   for (const p of points) mass += p.mass;
+  let support;
   body.reefContacts = body.reefGrips = 0;
   if (mass <= 0) return;
   for (const p of points) {
@@ -172,19 +220,20 @@ function resolveBody(body, mask, dt, checkGrip) {
     if (!prior?.gripped && openWater(mask, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) continue;
     for (const r of mask.query(p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius)) {
       const hold = prior?.gripped && prior.id === r.id && p.canBeGrabber && p.isGrabbing &&
-        (!checkGrip || compatiblePin(points, p, r, prior));
+        (!(rules >= 69) || compatiblePin(points, p, r, prior));
       const hit = hold ? prior : collision(r, p.prevPos.x, p.prevPos.y, p.pos.x, p.pos.y, p.radius);
       if (!hit) continue;
       // No point has moved until this first impact. Exchange the
       // translational momentum of the whole mesh, only when needed.
       if (!body.reefContacts) {
+        support = r;
         for (const q of points) {
           vx += q.mass * (q.pos.x - q.prevPos.x);
           vy += q.mass * (q.pos.y - q.prevPos.y);
         }
         vx /= mass * dt;
         vy /= mass * dt;
-      }
+      } else if (support !== r) support = null;
       const { nx, ny } = hit;
       const gripped = Boolean(p.canBeGrabber && p.isGrabbing);
       const { dx, dy } = exchange(r, mass, vx, vy, nx, ny, gripped);
@@ -192,13 +241,20 @@ function resolveBody(body, mask, dt, checkGrip) {
       vy += dy;
       const sx = hold ? r.x + nx * (r.radius + p.radius) - p.pos.x : nx * hit.depth;
       const sy = hold ? r.y + ny * (r.radius + p.radius) - p.pos.y : ny * hit.depth;
-      // Shift the mesh as a unit. Apply the impulse separately to Verlet
-      // history so projection adds neither spring stretch nor launch speed.
-      for (const q of points) {
-        q.pos.x += sx;
-        q.pos.y += sy;
-        q.prevPos.x += sx - dx * dt;
-        q.prevPos.y += sy - dy * dt;
+      // A second translation against the same rock can drive the far
+      // side through a neighbor even after the bodies separated.
+      const turned = rules >= 71 && body.reefContacts && support === r &&
+        !body.reefGrips && !gripped && hit.depth > 0 &&
+        turnAtReef(points, mass, p, hit, dx * dt, dy * dt, mask);
+      if (!turned) {
+        // Shift the mesh as a unit. Apply the impulse separately to Verlet
+        // history so projection adds neither spring stretch nor launch speed.
+        for (const q of points) {
+          q.pos.x += sx;
+          q.pos.y += sy;
+          q.prevPos.x += sx - dx * dt;
+          q.prevPos.y += sy - dy * dt;
+        }
       }
       p.reefContact = {
         id: r.id,
@@ -508,7 +564,7 @@ export function createReefs({ state, config, rng, snapshot }) {
     light?.rebuild();
     const walls = config.EVOLUTION_RULES >= 20 && !config.IS_WORLD_WRAPPING && !config.KILL_ON_OUT_OF_BOUNDS;
     for (const b of state.softBodyPopulation) {
-      resolveBody(b, mask, dt, config.EVOLUTION_RULES >= 69);
+      resolveBody(b, mask, dt, config.EVOLUTION_RULES);
       // Reef projection happens after integration. A mesh next to a wall
       // can have a point pressed outward even if its contact was elsewhere.
       if (walls && b.reefContacts) {

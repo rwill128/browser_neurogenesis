@@ -185,3 +185,54 @@ test('short sweeps near tile edges agree with the ordered rock query for moving 
     assert.deepEqual([a.reefContact, a.pos, a.prevPos], [b.reefContact, b.pos, b.prevPos]);
   }
 });
+
+test('an off-center second reef contact can turn a free mesh without pushing its link through a neighbor', () => {
+  // Reduced geometry of the rules 69 trial at t1512. Two contacts on
+  // one side of the body used to translate the whole mesh twice.
+  for (const rules of [69, 70, 71]) {
+    const f = fixture(1, rules), rock = f.oneRock(true);
+    rock.radius = 6.5;
+    const a = new MassPoint(92.5, 88.5, 0.67, 1.7);
+    const b = new MassPoint(94, 95.5, 0.68, 1.5);
+    const c = new MassPoint(95.5, 104.3, 0.35, 1.1);
+    const d = new MassPoint(91.7, 91, 0.4, 0.8);
+    const e = new MassPoint(83, 94, 0.4, 1);
+    const body = { massPoints: [a, b, c], springs: [{ p1: a, p2: b }, { p1: b, p2: c }] };
+    const neighbor = { massPoints: [d, e], springs: [{ p1: d, p2: e }] };
+    f.state.softBodyPopulation.push(body, neighbor);
+    const orient = (p, q, r) => (q.pos.x - p.pos.x) * (r.pos.y - p.pos.y) - (q.pos.y - p.pos.y) * (r.pos.x - p.pos.x);
+    const cross = () => orient(a,b,d) * orient(a,b,e) < 0 && orient(d,e,a) * orient(d,e,b) < 0;
+    const length = ({ p1, p2 }) => Math.hypot(p1.pos.x - p2.pos.x, p1.pos.y - p2.pos.y);
+    const lengths = body.springs.map(length);
+    assert.ok(!cross());
+    f.step(dt);
+    assert.equal(body.reefContacts, 2);
+    assert.equal(cross(), rules < 71);
+    body.springs.forEach((s, i) => assert.ok(Math.abs(length(s) - lengths[i]) < 1e-10));
+    for (const p of body.massPoints) {
+      assert.ok(Math.hypot(p.pos.x - rock.x, p.pos.y - rock.y) >= p.radius + rock.radius - 1e-10);
+      assert.ok(Math.hypot(p.pos.x - p.prevPos.x, p.pos.y - p.prevPos.y) < 1e-10);
+    }
+  }
+});
+
+test('a second rock beside the far tip can veto an otherwise safe turn', () => {
+  function pose(rules, nearby) {
+    const f = fixture(1, rules), rock = f.oneRock(true);
+    rock.radius = 6.5;
+    if (nearby) f.rocks.push({ ...rock, id: 100, x: 92.3, y: 85.23, radius: 1.5 });
+    const massPoints = [
+      new MassPoint(92.5, 88.5, .67, 1.7),
+      new MassPoint(94, 95.5, .68, 1.5),
+      new MassPoint(95.5, 104.3, .35, 1.1),
+    ];
+    f.state.softBodyPopulation.push({ massPoints });
+    f.step(dt);
+    return massPoints.map(p => [p.pos.x,p.pos.y,p.prevPos.x,p.prevPos.y]);
+  }
+  const clear = pose(71, false), gap = pose(71, true);
+  const distance = p => Math.hypot(p[0][0] - 92.3, p[0][1] - 85.23);
+  assert.ok(distance(clear) < 3.2);
+  assert.ok(distance(gap) > 3.2);
+  assert.deepEqual(gap,pose(70, true));
+});

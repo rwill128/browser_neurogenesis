@@ -1,6 +1,7 @@
 import { PASSAGE_RULES } from './passages.mjs';
 import { SEED_DIET_RULES, SEED_JAW_RULES, validBite, validDiet } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES, validSeedGenes, responseTime } from './seedTravel.mjs';
+import { OCEAN_RULES, EXPOSURE_LIMIT } from './seaExposure.mjs';
 import { validJourney } from './seedJourney.mjs';
 import { retainMotorChoices } from './motorChoice.mjs';
 import { validSource } from './alleleSource.mjs';
@@ -490,6 +491,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         if (o?.seedIntake !== undefined || o?.lastCoat !== undefined)
           check(Number.isFinite(o.seedIntake) && o.seedIntake > 0 &&
             Number.isFinite(o.lastCoat) && o.lastCoat >= 0 && o.lastCoat <= 1);
+        if (o?.seedExposure !== undefined)
+          check(h.rules >= OCEAN_RULES && h.habitat === 'archipelago' && o.journey &&
+            Number.isFinite(o.seedExposure) && o.seedExposure >= 0 && o.seedExposure <= EXPOSURE_LIMIT);
         if (o?.fangSeedIntake !== undefined)
           check(h.rules >= SEED_JAW_RULES && Number.isFinite(o.fangSeedIntake) &&
             o.fangSeedIntake > 0 && o.fangSeedIntake <= o.seedIntake);
@@ -568,6 +572,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         bounded(s.sproutedAfterBite, s.bittenSeeds - s.eatenSeeds) &&
         Number.isFinite(s.seedIntake) && s.seedIntake >= 0 && (s.bittenSeeds > 0) === (s.seedIntake > 0));
     }
+    const exposed = h.habitat === 'archipelago' && h.rules >= OCEAN_RULES;
+    if (exposed) check(bounded(h.dispersion.waterlogged, h.dispersion.pollinated));
     if (h.passages !== undefined) checkpoint.restorePassages(h.passages);
     else check(h.rules < PASSAGE_RULES || h.habitat !== 'archipelago');
     const donors = new Map();
@@ -652,6 +658,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           if (!captureReview) m.policy = compactRelease({ template: ref.template, live });
         } else check(temporalSize === undefined);
         if (m.kind === 'seed') {
+          if (exposed) check(Number.isFinite(m.exposure) && m.exposure >= 0 &&
+            (m.exposure < EXPOSURE_LIMIT || (m.exposure === EXPOSURE_LIMIT && m.landed)));
           const child = specimen(await input.frame());
           if (h.rules >= SEED_TRAVEL_RULES) {
             check(Number.isFinite(m.age) && m.age >= 0 && Number.isFinite(m.readyAt) && m.readyAt >= 0);

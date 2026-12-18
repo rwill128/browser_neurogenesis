@@ -236,7 +236,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${armGroupPanel(group, relation)}
     ${alive ? motionPanel(development?.motion) : ''}
     ${alive ? journeyPanel(w, body, pin) : ''}
-    ${alive ? seedTraits(development?.seed) : ''}
+    ${alive ? seedTraits(development?.seed, w) : ''}
     ${alive ? dietPanel(development?.diet, pin) : ''}
     ${crossPanel(body, development, policySource, alive && w.hasPositionSources)}
     ${alive ? routeProfile(w, id, pin) : ''}

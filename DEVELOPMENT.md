@@ -11,9 +11,15 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Time to learn before reproducing
+
+Track the first meaningful decisions of actual newborns separately from the starting population. At a reference 30 ticks per wall second compare age at death, time to first direct child, first donor and recipient events, net displacement and path length in body lengths, fresh motor choices, accepted impulses and nonzero neural updates. Keep the physics and feedback cadence intact. Distinguish having opportunities to learn from evidence of a useful learned response. Test each candidate against survival, local lineages, multiple living banks, pollen and seed success, and the time it takes a colony to fill its surroundings.
+
 ## Long dormancy and seed consumers
 
 Keep testing the user's two linked concerns in the ordinary Archipelago. Large groups of islands should have deep gaps that no single seed can cross, with shorter local routes and slowly changing ridges elsewhere. Check physical distances across the world joins. Measure successful reproduction after arrival, persistent separation and regional differences in bodies and diet. A drop in the total number of seeds can simply reflect less habitat. Track the dormant stock per resident, resting versus drifting, the rate of new deposits and the fraction consumed. Protect free dormancy and avoid arbitrary ages, stock limits and assigned diets.
+
+[Grouped banks and deep channels](docs/ARCHIPELAGO.md#deep-straits-and-short-local-crossings) in rules 94 limit some waterborne routes while retaining short-range exchange. Follow crossings to successful reproduction. Compare seeds still on the bed, seeds fully eaten and actual sprouts at matched times. A seed that first sank in deep water may later meet an eater or a changing ridge.
 
 Rules 93 let [fang and mouth anatomy](docs/SEED-FEEDING.md) exploit the same inherited range of compatible coats. Compare first contact, filling up, partial meals and full depletion. Identify where seeds accumulate beyond the reach of feeding tissue.
 

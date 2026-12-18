@@ -468,6 +468,7 @@ export function inspectView(world, id) {
       ...(b.observation.seedBite && { seedBite: { ...b.observation.seedBite } }),
       ...(bankSites && { bankSites: bankSites.slice() }),
       ...(b.observation.journey && { journey: b.observation.journey.slice() }),
+      ...(b.observation.seedExposure !== undefined && { seedExposure: b.observation.seedExposure }),
       policyParentId: b.policyParentId ?? null, descent: { axes: descent.axes, depth: descent.depth },
     },
     ancestry: world.descent.inspect(id),
@@ -682,6 +683,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const cellCount = bodies[j++],
       springCount = bodies[j++];
     if (o.journey) delete o.journey;
+    if (o.seedExposure !== undefined) delete o.seedExposure;
     if (o.bankSites) delete o.bankSites;
     if (o.seedBite) delete o.seedBite;
     o.regionId = bodies[j++];

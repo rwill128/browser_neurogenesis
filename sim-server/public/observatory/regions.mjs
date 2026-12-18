@@ -1,4 +1,5 @@
 import { PERIODIC_RULES, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { OCEAN_RULES } from './seaExposure.mjs';
 import { buildSeabed } from './geology.mjs';
 import { TERRAIN_RULES } from './terrainEpoch.mjs';
 import { createPerlinNoise } from '../full-sim/js/engine/environmentFields.js';
@@ -223,7 +224,10 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
   // original fine-scale detail and every cell of the actual simulation grid.
   const stride = archipelago ? 4 : 8;
   const seabed = archipelago && config.EVOLUTION_RULES >= TERRAIN_RULES ? buildSeabed(seed, n, stride) : null;
-  const shelves = archipelago ? createShelves(sites, field, random, scattered, seabed, torus) : null;
+  // The shelf subset is reconstructed from the geography seed. Earlier
+  // worlds retain every original bank, including after loading a save.
+  const shelfSeed = config.EVOLUTION_RULES >= OCEAN_RULES && sites.length >= 4 ? seed : undefined;
+  const shelves = archipelago ? createShelves(sites, field, random, scattered, seabed, torus, shelfSeed) : null;
   let corner = 0;
   const row = (y) =>
     Array.from({ length: Math.ceil(n / stride) + 1 }, (_, x) => {

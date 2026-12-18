@@ -325,6 +325,7 @@ export async function createBasin({
   let survey;
   const living = new Map();
   const dispersal = createDispersal({
+    archipelago,
     onPollination: row => survey?.pollination(row),
     onLanding: row => survey?.landing(row),
     organismDraws: local,
@@ -461,7 +462,7 @@ export async function createBasin({
         : [],
     };
     if (donor) {
-      const journey = dispersal.takeJourney(b);
+      const journey = dispersal.takeJourney(b, b.observation);
       if (journey) b.observation.journey = journey;
       const bite = dispersal.takeSeedBite(b);
       if (bite) b.observation.seedBite = bite;

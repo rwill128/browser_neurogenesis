@@ -65,7 +65,7 @@ function components(world, eligible) {
 }
 
 test('a sparser world has extensive poor water, distinct banks and partial links through marginal conditions', async (t) => {
-  const world = await createBasin({ seed: 7319, scale: 8, habitat: 'archipelago', gpu: false });
+  const world = await createBasin({ seed: 7319, scale: 8, habitat: 'archipelago', gpu: false, rules: 92 });
   t.after(() => world.dispose());
   const { state, fluid } = world;
   const sites = fluid.size ** 2;

@@ -1,3 +1,4 @@
+import { shelfGroups } from './shelfGroups.mjs';
 import { wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 
 // Physical distances throughout. Enlarging a world adds more banks and basins
@@ -11,7 +12,7 @@ const smooth = (x) => {
 // Only nearby banks can share a submerged ridge. Skip pairs separated by a
 // third bank and leave some gaps even between close neighbours. This geometry
 // sets the initial supply fields. No routes or habitat classes exist on a body.
-export function createShelves(sites, field, rng, scattered = false, seabed, torus) {
+export function createShelves(sites, field, rng, scattered = false, seabed, torus, shelfSeed) {
   const regionalField = field(2480, 11.7, 40.2);
   const warpX = field(228, 14.2, 11.5);
   const warpY = field(228, 91.7, 45.7);
@@ -68,8 +69,10 @@ export function createShelves(sites, field, rng, scattered = false, seabed, toru
       }
     }
   }
+  // Plan the same features and consume exactly the same geography draws
+  // before deciding which parts of the seabed rise to the surface.
+  const ridges = [];
   for (const a of banks) {
-    index(a.x, a.y, a.reach, a);
     for (let j = a.id + 1; j < banks.length; j++) {
       const b = banks[j];
       const dx = deltaX(b.x - a.x),
@@ -83,16 +86,20 @@ export function createShelves(sites, field, rng, scattered = false, seabed, toru
       const width = scattered ? 56 + 90 * rng() : 67 + 122 * rng();
       const ridge = scattered ? 0.23 + 0.31 * rng() : 0.33 + 0.37 * rng();
       const cap = Math.min(1, a.relief + 0.09, b.relief + 0.09);
-      index(x, y, Math.sqrt(d2) / 2 + width, {
-        a,
-        dx,
-        dy,
-        d2,
-        width,
-        relief: ridge * cap,
-        motion: seabed?.ridge(ridge * cap, cap),
-      });
+      ridges.push({ a, b, dx, dy, d2, width, relief: ridge * cap, cap });
     }
+  }
+
+  const { exposed, side } = shelfSeed === undefined ? {} : shelfGroups(banks, ridges, shelfSeed, torus);
+  for (const a of banks) {
+    if (!exposed || exposed.has(a.id)) index(a.x, a.y, a.reach, a);
+  }
+  for (const { a, b, dx, dy, d2, width, relief, cap } of ridges) {
+    if (exposed && !(exposed.has(a.id) && exposed.has(b.id))) continue;
+    if (side && side.has(a.id) !== side.has(b.id)) continue;
+    index(a.x + dx / 2, a.y + dy / 2, Math.sqrt(d2) / 2 + width, {
+      a, dx, dy, d2, width, relief, motion: seabed?.ridge(relief, cap),
+    });
   }
 
   return (p, corner) => {

@@ -6,6 +6,14 @@ Find a living organism with **Two parents**. **Seed journey** records its actual
 
 From rules 84, [selective seed feeding](SEED-FEEDING.md) can remove energy in a physical encounter. A partial meal leaves the same embryo able to sprout with its remaining reserve.
 
+## Crossing deep water
+
+In an Archipelago from rules 94, a casing takes on water as the seed travels through a deep channel. In **Organism → Seed journey**, compare deep-water exposure with straight-line displacement. A loop in rough water can soak a seed without taking it far. Long trips through shallows remain possible. In **Ecosystem → Life in the water**, the colored strip accounts for each seed once. A waterlogged seed can later sprout or be eaten, so the number brought down by deep water overlaps those outcomes.
+
+The engine integrates the proposed drift through every crossed depth cell before resolving reef contact, including a wraparound step. Per unit of travel the wash rises smoothly from zero at depth 0.6 to one at depth 0.9. It is multiplied by `1 + v² / (v² + 100²)`, with speed in world units per simulated second. At 600 accumulated units the seed loses flotation at the crossing point. Still water adds nothing. The inherited settling time and early rooting on a suitable site still apply. Neither waiting nor waterlogging spends any of the embryo’s calories.
+
+The distance limit is specific to the water being crossed. A continuously deep path at depth 0.9 or greater permits at most 600 units of drift, less in rapid currents. A dry shallow route has no such limit. Other habitats and older saves retain their own travel rules.
+
 ## Four questions about the same seed
 
 1. **Who pays?** The pollen donor and the recipient pay at release and fertilization. The embryo is formed once, including its inherited neural state. Floating or waiting costs no energy. There is no age limit on a dormant seed. Pollen still expires.

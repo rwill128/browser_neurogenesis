@@ -1,4 +1,5 @@
 import { PERIODIC_RULES, binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { OCEAN_RULES, wetSeed } from './seaExposure.mjs';
 import { SEED_DIET_RULES, seedDiet, inheritDiet } from './seedDiet.mjs';
 import { seedMeals } from './seedFeeding.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
@@ -109,12 +110,14 @@ function cross(mother, father, rng, assortment) {
  * use seconds. Only pollen and legacy seeds have a remaining lifetime.
  */
 export function createDispersal({
+  archipelago = false,
   state, config, rng, regions, pollenSeed, organismDraws, living, onPollination, onLanding, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
 }) {
   const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
   const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
   const runs = [];
   const persistent = config.EVOLUTION_RULES >= SEED_TRAVEL_RULES;
+  const exposed = config.EVOLUTION_RULES >= OCEAN_RULES && archipelago;
   const edible = config.EVOLUTION_RULES >= SEED_DIET_RULES;
   const dietFounders = edible ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x2a179504) : null;
   const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
@@ -127,6 +130,7 @@ export function createDispersal({
   const survivors = edible ? new WeakMap() : null;
   const stats = { released: 0, pollinated: 0, germinated: 0, expiredPollen: 0, expiredSeeds: 0 };
   if (persistent) stats.oldestAtSprout = 0;
+  if (exposed) stats.waterlogged = 0;
   const meals = edible ? seedMeals(motes, stats, config) : null;
   // Gametes share a germline snapshot. A neural imprint belongs to one
   // release, since learning can continue after a grain has drifted away.
@@ -196,9 +200,11 @@ export function createDispersal({
   const deflect = fluid.reefs?.deflect;
   function advect(m, dt) {
     const x0 = m.x, y0 = m.y;
+    let saturated = false;
     if (persistent && m.kind === 'seed') {
       entrainSeed(m, fluid, dt);
       moveSeed(m, width, height, dt, periodic);
+      if (exposed) saturated = wetSeed(m, x0, y0, fluid, state.depthField, dt);
     } else {
       const i = index(m);
       const drag = 1 - Math.exp(-dt / 0.7);
@@ -216,6 +222,7 @@ export function createDispersal({
       m.x = wrap(m.x, width);
       m.y = wrap(m.y, height);
     }
+    return saturated;
   }
 
   function release(body, dt) {
@@ -373,6 +380,7 @@ export function createDispersal({
     const seed = launch('seed', body, point, persistent ? null : 11 + 14 * delay, draw);
     seed.settleAt = persistent ? floatingTime(child.dispersalGenes.buoyancy) : 1.1 + 1.6 * delay;
     seed.readyAt = rootingTime(delay);
+    if (exposed) seed.exposure = 0;
     if (persistent) seed.response = responseTime(child.dispersalGenes.inertia);
     if (edible) {
       seed.coat = mother.genes.coat ?? 0.5;
@@ -462,7 +470,7 @@ export function createDispersal({
     // first landing, never present a partial route as a complete one.
     if (journeys && m.journey?.length === 12) {
       m.journey.push(state.simulationStep, m.x, m.y);
-      journeys.set(child, m.journey);
+      journeys.set(child, m);
     }
     const i = index(m);
     const r = child.blueprintRadius;
@@ -555,7 +563,7 @@ export function createDispersal({
       }
       if (edible && m.leaving != null) clearParent(m);
       const x0 = m.x, y0 = m.y;
-      if (!m.landed) advect(m, dt);
+      const saturated = !m.landed && advect(m, dt);
       if (!persistent || !m.landed) regions?.trackMote(m);
       if (m.kind === 'pollen') {
         const recipient = enabled && contact(m);
@@ -569,7 +577,8 @@ export function createDispersal({
         }
       } else {
         if (!persistent) seedState(m).creatureEnergy *= Math.exp(-0.018 * dt);
-        if (!m.landed && m.age >= m.settleAt) land(m);
+        if (saturated) stats.waterlogged++;
+        if (!m.landed && (saturated || m.age >= m.settleAt)) land(m);
         // A root-ready seed can lodge while passing over a viable site.
         // A failed probe in open water never anchors it. Once waterlogged
         // it waits on the bed, with all its provisioning, for a later opening.
@@ -612,10 +621,12 @@ export function createDispersal({
       if (bite) survivors.delete(body);
       return bite;
     },
-    takeJourney(body) {
-      const row = journeys?.get(body);
-      if (row) journeys.delete(body);
-      return row;
+    takeJourney(body, observation) {
+      const seed = journeys?.get(body);
+      if (!seed) return;
+      journeys.delete(body);
+      if (exposed && observation) observation.seedExposure = seed.exposure;
+      return seed.journey;
     },
     cachedGamete: (body) => snapshots.get(body),
     restoreGamete: (body, gamete) => snapshots.set(body, gamete),

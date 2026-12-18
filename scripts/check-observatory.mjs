@@ -57,7 +57,9 @@ try {
   // Large worlds can make steady progress for longer than the default
   // timeout. Give each *advance* a deadline and identify the stalled tick.
   let tick = -1;
-  while (tick < 15) {
+  // Brood timing depends on the inhabited shelves and maturity rules.
+  // Exercise an actual birth before inspecting parent and offspring.
+  while (tick < 15 || (tick < 3000 && !Number(await text('#births')))) {
     try {
       const next = await page.waitForFunction((last) => {
         const value = Number(document.querySelector('#clock')?.dataset.tick);
@@ -293,7 +295,7 @@ try {
   const dir = await mkdtemp(join(tmpdir(), 'ng-playback-'));
   try {
     const segments = [];
-    const source = await createBasin({ seed: 83, scale: 2, gpu: false });
+    const source = await createBasin({ seed: 83, scale: 2, gpu: false, rules: 93 });
     const writer = reviewSeries({directory: dir, reviewSamples: 2}, event => {
       if (event.event === 'recording') segments.push(event.file);
     });

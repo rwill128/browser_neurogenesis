@@ -1,5 +1,6 @@
 import { PERIODIC_RULES, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { lineImages } from './viewImages.mjs';
+import { EXPOSURE_LIMIT, OCEAN_RULES } from './seaExposure.mjs';
 import { validBite } from './seedDiet.mjs';
 import { bankSummary } from './bankArrivals.mjs';
 import { validJourney } from './seedJourney.mjs';
@@ -31,10 +32,41 @@ const duration = (value) => {
 };
 const row = (label, text) => `<div class="reading"><span>${label}</span><b>${text}</b></div>`;
 
+// These are disjoint fates since formation. A bitten sprout or a seed
+// deposited by deep currents contributes to just one segment.
+function outcomes(s, afloat, resting) {
+  if (!Number.isSafeInteger(s.waterlogged) || !(s.pollinated > 0)) return '';
+  const parts = [
+    ['Sprouted', s.germinated, '#66dcbb'],
+    ['Fully eaten', s.eatenSeeds, '#ffbf73'],
+    ['Afloat', afloat, '#88cfff'],
+    ['Resting', resting, '#a69add'],
+  ];
+  if (parts.some(([, n]) => !Number.isSafeInteger(n) || n < 0) ||
+      parts.reduce((sum, [, n]) => sum + n, 0) !== s.pollinated) return '';
+  return `<div class="seed-stock seed-fates">
+    <h3>Of ${s.pollinated.toLocaleString()} seeds formed</h3>
+    <div class="fate-strip" aria-hidden="true">${parts.map(([, n, color]) =>
+      `<i style="background:${color};flex:${n}"></i>`).join('')}</div>
+    ${parts.map(([title, n, color]) => {
+      const pct = n * 100 / s.pollinated;
+      return `<div class="fate-row"><i style="background:${color}"></i><span>${title}</span>
+        <b>${n.toLocaleString()}</b><small>${pct && pct < 0.1 ? '&lt;0.1' : Number(pct.toFixed(1))}%</small></div>`;
+    }).join('')}
+    <p>Deep water brought ${s.waterlogged.toLocaleString()} ${s.waterlogged === 1 ? 'seed' : 'seeds'} down.
+      Each appears above by its outcome now.</p>
+  </div>`;
+}
+
 export function seedStock({ stats, stock }) {
   if (!stock) return '';
   const { afloat, resting, oldest } = stock;
   const count = afloat + resting;
+  const fates = outcomes(stats, afloat, resting);
+  if (fates) return fates + (count || stats.germinated ? `<div class="seed-waits">
+    ${count ? row('Oldest dormant seed', duration(oldest)) : ''}
+    ${stats.oldestAtSprout > 0 ? row('Longest wait to sprout', duration(stats.oldestAtSprout)) : ''}
+  </div>` : '');
   if (!count && !stats.germinated) return '';
   const pct = count ? 100 * afloat / count : 0;
   return `<div class="seed-stock">
@@ -48,15 +80,16 @@ export function seedStock({ stats, stock }) {
   </div>`;
 }
 
-export function seedTraits(traits) {
+export function seedTraits(traits, world) {
   if (!traits || ![traits.buoyant, traits.response, traits.ready, traits.light].every(Number.isFinite)) return '';
+  const offshore = world?.rules >= OCEAN_RULES && world.habitat === 'archipelago';
   return `<section class="block seed-traits">
     <div class="sectionhead"><h2>Seed traits</h2><small>Heritable</small></div>
-    ${row('Can float for up to', seconds(traits.buoyant))}
+    ${row(offshore ? 'Calm water limit' : 'Can float for up to', seconds(traits.buoyant))}
     ${row('Halfway to current speed', seconds(traits.response * Math.LN2))}
     ${row('Roots ready at', seconds(traits.ready))}
     ${row('Minimum light', traits.light.toFixed(3))}
-    <p>Once ready, a seed can take root in passing. When it sinks, it can wait for light, nutrients and room.</p>
+    <p>${offshore ? 'Deep currents can waterlog a seed sooner. ' : ''}A ready seed can root in passing. On the bed it can wait for light, nutrients and room.</p>
   </section>`;
 }
 
@@ -97,13 +130,14 @@ export function journeyPanel(world, body, pin) {
  ${event(release, 'Pollen from #' + o.donor, gold, region(release))}
  ${event(seed, 'Seed from #' + o.parent, mint, region(seed))}
  ${bitten && bite.tick < land.tick ? meal : ''}
- ${event(land, 'First landing', blue, region(land))}
+ ${event(land, o.seedExposure === EXPOSURE_LIMIT ? 'Waterlogged' : 'First landing', blue, region(land))}
  ${bitten && bite.tick >= land.tick ? meal : ''}
  ${event(sprout, 'Sprouted', mint, attempts === 1 ? 'First attempt' : attempts + ' attempts')}
  </div>
  ${bitten ? `<p>Bites took ${energy(lost)} energy in total. The seed sprouted with ${energy(bite.remaining)} of its original ${energy(bite.provision)}.</p>` : ''}
  <div class="journey-dist"><span>Pollen <b>${units(gap(release, contact))}</b></span><span>Seed <b>${units(gap(seed, land))}</b></span></div>
  <div class="journey-dist"><span>Afloat <b>${duration((land.tick - seed.tick) / 60)}</b></span><span>Resting <b>${duration((sprout.tick - land.tick) / 60)}</b></span></div>
+ ${Number.isFinite(o.seedExposure) ? row('Deep-water exposure', units(o.seedExposure) + ' / ' + EXPOSURE_LIMIT) : ''}
  <p>Straight-line displacement in world units. ${after ? 'After landing the seed shifted ' + units(after) + ' units before sprouting in ' + region(sprout) + '.' : sprout.tick === land.tick ? 'It took root on landing.' : 'It sprouted at the landing site.'}</p>
  <button class="secondary" type="button" data-journey aria-pressed="${pin === 'journey'}">${pin === 'journey' ? 'Return to organism' : 'Show sites in world'}</button></section>`;
 }

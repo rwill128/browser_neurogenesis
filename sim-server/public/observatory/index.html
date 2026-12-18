@@ -600,7 +600,7 @@
         >
         <p id="presetText"></p>
         <label>World size<select id="worldSize"></select></label>
-        <p>Choose 4× for faster steps or 8× and up for more regions. Every organism stays active offscreen.</p>
+        <p>Choose 4× for faster steps, 8× for wider channels or 12× and up for distant island groups. All organisms stay active offscreen.</p>
         <label
           >World seed
           <div class="inputrow">
@@ -876,10 +876,17 @@
       <h3>How far can a seed travel?</h3>
       <p>
         The parents supply energy once. Drifting and resting cost a green seed no energy, however long
-        it waits. A feeding mouth can take some or all of its reserve. Pollen still has a limited life. Seed traits in the organism inspector
+        it waits. A compatible mouth or fang can take some or all of its reserve. Pollen still has a limited life. Seed traits in the organism inspector
         show how long a seed can float and how quickly its velocity adjusts to the water. The shorter its
         response time, the sooner a current can turn it. Each trait can come from either parent and mutate.
         A direct offspring can carry these traits even if it never spent time as a seed.
+      </p>
+      <p>
+        In new Archipelagos, sheltered passages preserve flotation. Travel over deep water
+        soaks the casing faster, especially in strong currents. At 600 exposure units the
+        seed sinks, even if its calm water limit is longer. Each unit of travel over the
+        deepest water adds between one and two units of exposure. Sheltered paths can be much
+        longer. The Depth map shows which ridges might connect islands.
       </p>
       <p>
         When its roots are ready, a seed checks for enough light, at least 0.58 nutrients and room for

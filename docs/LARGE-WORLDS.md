@@ -494,6 +494,24 @@ All runs used seed 1321 on Apple Silicon. The established runs resumed the tick 
 
 These are small, machine-specific improvements. Timings include fluid readback but exclude loading, display and hashing. Both versions of each workload produced identical checkpoint streams on the same backend. For an independent comparison, use the [restored world benchmark](#timing-an-established-population) with a checkout of checkpoint 129 as the baseline.
 
+### Short-lived allocations in Node
+
+Node can spend several milliseconds per step collecting temporary objects. On a machine with spare RAM, compare the same saved world with and without a larger young generation. Each command below runs the simulation in its own process. Repeat in reverse order. The benchmark prints a sampled-state digest and timing.
+
+```sh
+node --max-old-space-size=12288 node-harness/bench-world.mjs --native-gpu --resume FILE.ngz --warmup 24 --ticks 56
+node --max-old-space-size=12288 --max-semi-space-size=256 node-harness/bench-world.mjs --native-gpu --resume FILE.ngz --warmup 24 --ticks 56
+```
+
+The measurement below used Node 24.24.0 on Apple silicon and the native WebGPU runner from checkpoint 153. An 8× rules 48 save at tick 4,800 held 7,656 organisms, 61,138 points and 20,087 reproductive carriers. Four fresh processes ran in the order default, larger, larger, default. Each warmed up for 24 ticks, collected garbage, then timed 56 complete steps including water readback. Loading, rendering, saving and hashing were excluded.
+
+| Node setting | Mean ms | Median ms | p95 ms | Minor collections over 112 steps | Mean RSS after timing |
+|---|---:|---:|---:|---:|---:|
+| Default | 231.87 | 226.26 | 276.44 | 190 | 2,528 MiB |
+| `--max-semi-space-size=256` | 217.06 | 211.91 | 257.18 | 48 | 2,844 MiB |
+
+Mean step time fell by 8.2% in one order and 4.4% in the other. The same four runs also compared the full uncompressed tick 4,880 checkpoints. Each contained 1,040,596,566 bytes with SHA-256 `bbc40b44370dcb793f1ae7cb05e4ce43593e81af7f18458309d933e525269b74`. A separate trial during heavier concurrent work gave mixed timing results. These short repeats cover one trajectory, and the resident memory samples exclude possible peaks. Keep the default if memory is tight or a local comparison shows no gain.
+
 ### Dormant pollen genomes
 
 A single donor can have many grains afloat. Recognition needs the parent's identity and compatibility genes. Constructing an offspring also needs the detached spring graph and growth program. Checkpoint 153 keeps that program in the binary format already used in a save. A cross decodes the program on demand. Pollen still carries the learned imprint taken at each release, which can differ between grains from one donor. Public access to a donor restores one shared, writable object for all its grains. Saved programs remain independent of changes to the living parent.

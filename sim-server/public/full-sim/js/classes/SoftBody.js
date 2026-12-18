@@ -1,7 +1,7 @@
 import { attempts, duplicateGrow, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
 import { temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
-import { reserveBody } from './bodySlots.mjs';
+import { bodyPrefix, reserveBody } from './bodySlots.mjs';
 import { createBirthSpace } from '../engine/birthSpace.mjs';
 import { reflectAtWalls } from '../engine/arenaWalls.mjs';
 import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
@@ -130,6 +130,12 @@ function circularHueDistance(a, b) {
 // Internal dye samples belong to one body. Diagnostic calls always get
 // independent snapshots, even when the simulation advances again.
 const dyeSamples = new WeakMap();
+
+// Most numeric traits and counters start as integers. On first use, give
+// each body type the same general-purpose slots as a restored adult. This
+// avoids repeated layout changes when the first fractional values arrive.
+const preparedHeaders = new WeakMap();
+const blankField = { value: undefined, writable: true, enumerable: true, configurable: true };
 
 // --- SoftBody Class ---
 export class SoftBody {
@@ -650,7 +656,17 @@ export class SoftBody {
         this._tempVec1 = new Vec2();
         this._tempVec2 = new Vec2();
         this._tempVec3 = new Vec2();
-        if (config.NUMERIC_POLICY_INPUTS) reserveBody(this);
+        if (config.NUMERIC_POLICY_INPUTS) {
+            const fields = Object.keys(this);
+            const end = bodyPrefix(fields);
+            if (end > 0 && preparedHeaders.get(new.target) !== end) {
+                // Select the actual prototype without calling a subclass constructor.
+                const blank = Reflect.construct(SoftBody, [SoftBody.#restore], new.target);
+                for (let i = 0; i < end; i++) Object.defineProperty(blank, fields[i], blankField);
+                preparedHeaders.set(new.target, end);
+            }
+            reserveBody(this, fields, end);
+        }
     }
 
     calculateCurrentMaxEnergy() {

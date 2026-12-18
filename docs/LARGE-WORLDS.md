@@ -402,3 +402,21 @@ The comparison used separate Node 24.24 processes on Apple silicon with native W
 |100 + 500|1|70.64 → 60.55|69.11 → 59.62|86.49 → 72.74|
 
 All four short runs gave the same uncompressed checkpoint at tick 9,185. Both longer runs saw 1,071 births and 924 deaths and matched all 267,127,081 bytes at tick 9,600. Host activity varied during the longer pair. Treat the 12% reduction in the alternating runs as evidence specific to this resumed population and runtime. It says little about a fresh browser world or the cost of running many basins at once.
+
+An additional native 8× test of checkpoint 113 used the rules 34, seed 1321 save at tick 1,800. It contained 6,327 bodies and 52,139 cells. Two runs of each version, updated first and last, warmed up for 40 ticks and then measured 85. Mean tick time went from 244.96 to 204.77 ms, median from 231.42 to 200.46 and p95 from 338.51 to 247.29. The four runs emitted identical 879,374,813-byte checkpoints at tick 1,925.
+
+### Fresh populations
+
+Checkpoint 117 prepares the field layout for each constructor when it first sees a supported header. In the first 130 ticks of a fresh 4× world, the observed number of V8 layouts across all body updates fell from 14 to two. Fractional values arriving in initially integer fields had previously caused layout changes across the first few updates. The disposable blank uses the same prototype and never runs a subclass constructor, enters the population or draws a random number.
+
+The measurements below are milliseconds per full physics tick with seed 1321. All trials ran separately on the same Apple silicon machine and excluded initialization, rendering and hashing. Each GPU tick includes its wait for completed water. Timing reflects the host load and runtime version. The final uncompressed world matched by length and SHA-256 within each row.
+
+|World and backend|Warm-up + timed ticks per process|Runs per version|Mean before → after|Median before → after|
+|---|---:|---:|---:|---:|
+|4× rules 36, Node 24 native WebGPU|45 + 180|2|29.24 → 25.56|27.69 → 23.94|
+|4× rules 36, Node 24 native WebGPU|45 + 375|1|32.71 → 29.61|31.52 → 28.30|
+|4× rules 36, Node 24 CPU|45 + 150|2|35.22 → 33.66|33.60 → 32.39|
+|4× rules 37, Chrome 159 WebGPU|45 + 180|2|21.69 → 20.18|20.50 → 19.10|
+|8× rules 37, Chrome 159 WebGPU|35 + 70|2|80.69 → 75.84|76.00 → 70.95|
+
+The 8× Chrome runs finished at tick 105 with 3,216 organisms. An additional four pairs of resumed 4× Node worlds showed no clear gain from preparing a fresh layout once restoration was already optimized. Mean tick time increased 2% across those pairs but fell 0.7% in the reverse-order set. The fresh-world and restore measurements should not be added together.

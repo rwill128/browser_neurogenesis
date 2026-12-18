@@ -234,3 +234,31 @@ test('only complete non-founder bodies use the shared blank offspring allocation
     assert.deepEqual(encodeBody(copy), bytes);
   }
 });
+
+test('preparing fresh body slots leaves subclass constructors, inherited fields and random draws alone', async (t) => {
+  const w = await createBasin({ seed: 1321, scale: 1, gpu: false });
+  t.after(() => w.dispose());
+  const parent = w.population[0];
+  let calls = 0;
+  class Descendant extends SoftBody {
+    constructor(...args) {
+      super(...args);
+      calls++;
+    }
+  }
+  for (let i = 0; i < 2; i++) {
+    const make = (Type) => {
+      const rng = mulberry32(675 + i);
+      const child = withRandomSource(rng, () => new Type(i + 2000, 100, 100, parent));
+      return { child, next: rng() };
+    };
+    const expected = make(SoftBody);
+    const actual = make(Descendant);
+    assert.equal(calls, i + 1);
+    assert.equal(actual.next, expected.next);
+    assert.equal(Object.getPrototypeOf(actual.child), Descendant.prototype);
+    assert.equal(actual.child.brain.softBody, actual.child);
+    assert.deepEqual(bodyFields(actual.child), bodyFields(expected.child));
+    assert.deepEqual(actual.child.exportBlueprint(), expected.child.exportBlueprint());
+  }
+});

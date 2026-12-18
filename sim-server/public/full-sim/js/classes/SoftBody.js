@@ -1,3 +1,4 @@
+import { reserveBody } from './bodySlots.mjs';
 import { reflectAtWalls } from '../engine/arenaWalls.mjs';
 import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
 import { buildTissue } from './tissue.mjs';
@@ -595,6 +596,7 @@ export class SoftBody {
         this._tempVec1 = new Vec2();
         this._tempVec2 = new Vec2();
         this._tempVec3 = new Vec2();
+        if (config.NUMERIC_POLICY_INPUTS) reserveBody(this);
     }
 
     calculateCurrentMaxEnergy() {

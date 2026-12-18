@@ -5,6 +5,7 @@
  * so topology, fluid state, particles, and selection context can be restored.
  */
 
+import { bodyFields } from '../classes/bodySlots.mjs';
 import { resolveConfigViews } from './configViews.mjs';
 import { rebuildSpatialGrid } from './stepWorld.mjs';
 import { captureRngSnapshot, applyRngSnapshot } from './rngState.mjs';
@@ -64,10 +65,11 @@ function isSerializableValue(value) {
 /**
  * Capture own enumerable properties that can safely survive JSON serialization.
  */
-function captureSerializableOwnProps(source, excludeKeys = new Set()) {
+function captureSerializableOwnProps(source, excludeKeys = new Set(), fields = Object.keys(source || {})) {
   const out = {};
-  for (const [key, value] of Object.entries(source || {})) {
+  for (const key of fields) {
     if (excludeKeys.has(key)) continue;
+    const value = source[key];
     if (typeof value === 'function') continue;
     if (!isSerializableValue(value)) continue;
     out[key] = deepClone(value);
@@ -289,7 +291,7 @@ function serializeSoftBody(body) {
     growthGenomeSanitized: body.growthGenome?.__growthGenomeSanitized === true,
     blueprint: reproductiveBlueprint,
     phenotypeBlueprint: buildPhenotypeBlueprint(body, pointsIndex),
-    state: captureSerializableOwnProps(body, BODY_EXCLUDE_KEYS),
+    state: captureSerializableOwnProps(body, BODY_EXCLUDE_KEYS, bodyFields(body)),
     primaryEyePointIndex: body.primaryEyePoint ? pointsIndex.get(body.primaryEyePoint) : -1,
     massPoints: body.massPoints.map(serializeMassPoint),
     springs: body.springs.map((spring) => serializeSpring(spring, pointsIndex))

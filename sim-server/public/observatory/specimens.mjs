@@ -1,3 +1,4 @@
+import { bodyPrefix, reserveBody, bodyFields } from '../full-sim/js/classes/bodySlots.mjs';
 import { validCredit } from '../full-sim/js/classes/eligibility.mjs';
 import { Vec2 } from '../full-sim/js/utils.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
@@ -234,7 +235,9 @@ function encode(root, kind, scratch = independent, observations) {
     const proto = Object.getPrototypeOf(v),
       type = prototypes.indexOf(proto);
     check(type >= 0);
-    const fields = proto === MassPoint.prototype ? pointFields(v) : Object.keys(v);
+    const fields = proto === MassPoint.prototype ? pointFields(v)
+      : proto === SoftBody.prototype || proto === Founder.prototype ? bodyFields(v)
+      : Object.keys(v);
     const flags = v.__growthGenomeSanitized === true ? 1 : 0;
     // A slot only holds keys of this exact length, prototype and flags.
     const slot = (fields.length * prototypes.length + type) * 2 + flags;
@@ -300,6 +303,14 @@ function allocateRecord(proto, fields) {
   if (proto === Particle.prototype) return Particle.forRestore();
 
   const value = Object.create(proto);
+  if (proto === SoftBody.prototype || proto === Founder.prototype) {
+    const end = bodyPrefix(fields);
+    if (end > 0) {
+      for (let i = 0; i < end; i++) Object.defineProperty(value, fields[i], emptyField);
+      reserveBody(value, fields, end);
+      return value;
+    }
+  }
   // Dynamic assignment of large records can put hot bodies and
   // controllers into dictionary storage indefinitely after a restore. Define
   // all validated own fields as ordinary data properties before linking any

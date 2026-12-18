@@ -270,3 +270,30 @@ node scripts/bench-paired-worlds.mjs "$base" --rules 27
 node scripts/bench-paired-worlds.mjs "$base" --rules 27 --training
 node scripts/bench-paired-worlds.mjs "$base" --rules 27 --training --scale 4 --seed 7319 --warmup 60 --ticks 220
 ```
+
+## Timing an established population
+
+A fresh basin omits much of the work in an old ecosystem. Use two **trusted local checkouts** and the same WebGPU save. The runner imports each checkout's Chrome driver. Keep enough memory free for two copies of the loaded world. There is no live viewer during the measurement.
+
+```sh
+node scripts/bench-restored-worlds.mjs /path/to/world.ngz /path/to/previous-checkout . --warmup 60 --ticks 160 --block 20
+```
+
+Each process reopens the save independently. After warmup, they take turns advancing the same tick range, reversing first position every block. The timer inside Chrome covers each full step through fluid readback. Playwright calls, startup, rendering and saving are outside the timer. Both final uncompressed streams must have the expected tick, equal length and the same SHA-256 digest before timings are reported. Two-tick blocks are useful for small worlds but triggered long stalls on large saves when switching processes. Repeat with reversed checkout order and inspect both throughput and the distribution of tick times.
+
+### Organism storage
+
+A census of 1,541 residents at tick 4,800 had 112 object layouts. A body could acquire reproductive, growth, contact and energy fields in different orders throughout its life. Checkpoint 90 reserves sixteen optional properties on bodies with known headers and retains the order of first assignment separately. It leaves earlier and partial layouts on the ordinary property path. Both the binary and JSON writers enumerate the assigned fields in their original order.
+
+For code that needs the complete list, use `bodyFields(body)` from `classes/bodySlots.mjs`. The reserved slots have non-enumerable accessors. Direct reads and assignments work, but property existence tests also see unassigned slots and object spreads omit assigned optional fields. A shallow copy of assigned fields can use `Object.fromEntries(bodyFields(body).map(key => [key, body[key]]))`. These records are internal to the engine. Saved specimens retain their sparse fields, including explicit undefined values in binary archives.
+
+Chrome WebGPU results on Apple Silicon compared with [checkpoint 89](https://github.com/rwill128/browser_neurogenesis/commit/d79ea4bb97c46b8ad0bdfe7f4111784a7e09d3cc). Values are milliseconds per tick. The first row uses the fresh-world benchmark above. Arrows go from previous to new, including the last trial where the new checkout ran first.
+
+| Population at end | Timed ticks | Block size | Mean | Median | 95th percentile |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Fresh 8×, 3,761 | 81–320 | Same page | 107.37 → 106.61 | 94.72 → 95.68 | 156.43 → 161.08 |
+| Restored 4×, 1,576 | 4,865–5,044 | 2 | 45.75 → 43.48 | 43.05 → 40.35 | 63.00 → 59.20 |
+| Restored 8×, 9,287 | 7,253–7,416 | 2 | 527.91 → 524.03 | 347.80 → 338.70 | 1,535 → 1,467 |
+| Restored 8×, 9,296 | 7,261–7,420 | 20 | 258.22 → 257.98 | 247.25 → 234.85 | 301.00 → 287.10 |
+
+The 4× result improved by about 5%. The 8× median improved in both restored trials but mean throughput was effectively unchanged. Four separate serial 8× runs in varying machine load were less favorable, with an average of 245.77 → 259.62 ms. The longest stalls varied substantially with competing work. Do not assume a sustained speedup at 8× from this change. The last pair produced identical 1,075,548,600-byte checkpoints, and a separate 330-tick CPU check matched archived hashes across twelve rules versions.

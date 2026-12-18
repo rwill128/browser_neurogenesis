@@ -16,7 +16,7 @@ import { CENSUS_LAYER, censusGrid } from './censusMap.mjs';
 import { censusKey, refreshCensus } from './censusPanel.mjs';
 import { recoveryPanel } from './recoveryPanel.mjs';
 import { filters } from './activity.mjs';
-import { habitats, browserScales, DEFAULT_SCALE, dimensions } from './world.mjs';
+import { habitats, browserScales, DEFAULT_SCALE, dimensions, DT } from './world.mjs';
 import { ROUTES_LAYER, recordedRoutes, routeKey } from './recordedRoutes.mjs';
 import { openRecordings } from './reviewFile.mjs';
 import { reviewPlayer } from './reviewPlayer.mjs';
@@ -431,6 +431,15 @@ export function mountViewer(source) {
     pause(true);
     if (world && viable()) session.step();
   };
+  function describeSpeed(recording) {
+    for (const b of $('speed').children) {
+      const factor = parseInt(b.textContent, 10);
+      b.title = recording
+        ? 'Play up to ' + factor + (factor === 1 ? ' sample' : ' samples') + ' per second'
+        : 'Target ' + Math.round(factor / DT) + ' ticks/s. Larger populations may run slower.';
+    }
+  }
+  describeSpeed(false);
   for (const b of $('speed').children)
     b.onclick = () => {
       speed = parseInt(b.textContent, 10);
@@ -883,7 +892,7 @@ export function mountViewer(source) {
               ? 'Pausing…'
               : 'Paused'
             : rate !== undefined
-              ? rate.toFixed(1) + ' ticks/s'
+              ? rate.toFixed(1) + ' ticks/s' + (token ? '' : ' · target ' + Math.round(speed / DT))
               : 'Running');
       if (
         !document.body.classList.contains('hide-panel') &&
@@ -1049,6 +1058,7 @@ export function mountViewer(source) {
     button.innerHTML = icon(open ? 'close' : 'folder') + '<span>' + (open ? 'Close recording' : 'Worlds') + '</span>';
     button.title = open ? 'Close recording and return to the paused world' : 'Save or load a world';
     button.setAttribute('aria-label', button.title);
+    describeSpeed(open);
     $('speed').setAttribute('aria-label', open ? 'Playback speed' : 'Simulation speed');
     $('status').hidden = true;
     reviewTarget = null;

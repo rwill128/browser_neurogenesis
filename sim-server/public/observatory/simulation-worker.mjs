@@ -17,6 +17,7 @@ export function installSimulationWorker(port, recoveryOptions) {
     spare,
     timer,
     deadline = 0,
+    nextDisplay = 0,
     visible = true;
   // Yield between ticks so incoming commands are serviced. Under load there
   // is no reason to add a nested timer's minimum delay to every tick.
@@ -32,6 +33,14 @@ export function installSimulationWorker(port, recoveryOptions) {
 
   function display(reset = false) {
     if (!world || !dirty || (!reset && (inFlight || (!visible && playing)))) return;
+    // At fast-forward speeds the screen can consume far fewer snapshots
+    // than the solver can produce. Only defer ordinary running frames.
+    // Terminal ticks, edits, selections and the final pause always drain.
+    if (playing && speed > 1 && !reset) {
+      const now = performance.now();
+      if (now < nextDisplay && viable()) return;
+      nextDisplay = now + 1000 / 30;
+    }
     const { packet, transfer } = packView(world, selected, spare);
     spare = undefined;
     dirty = false;
@@ -120,7 +129,7 @@ export function installSimulationWorker(port, recoveryOptions) {
         playing = message.playing;
         speed = message.speed;
         deadline = 0;
-        if (!playing && timer != null) {
+        if (timer != null) {
           clearTimeout(timer);
           timer = undefined;
         }
@@ -171,6 +180,9 @@ export function installSimulationWorker(port, recoveryOptions) {
       default:
         throw new Error('Unknown simulation command');
     }
+    // Reset before testing backpressure. If the previous packet is still
+    // in flight, its recycle must also be able to publish this request.
+    if (op !== 'tick' && op !== 'recycle') nextDisplay = 0;
     display();
     if (id) reply(id, result ?? world.tick);
     schedule();

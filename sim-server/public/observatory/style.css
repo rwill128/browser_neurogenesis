@@ -883,11 +883,13 @@ dialog select,
     margin-bottom: 13px;
   }
 }
-@media (max-width: 1160px) {
+@media (max-width: 1240px) {
   #engine {
     bottom: 88px;
     right: 18px;
   }
+}
+@media (max-width: 1160px) {
   #tools {
     left: auto;
     transform: none;

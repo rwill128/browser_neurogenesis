@@ -58,6 +58,9 @@ export function reviewPlayer(source, current, { present, refresh, pause, notify 
     loading = null;
     target = Math.max(0, Math.min(last, to));
     if (target === index) return update();
+    // Decoding water and the selected inspector uses part of this sample's
+    // interval. Wait for both, without adding another full interval on top.
+    previousTime = performance.now();
     const request = (loading = new AbortController());
     update();
     try {
@@ -87,7 +90,6 @@ export function reviewPlayer(source, current, { present, refresh, pause, notify 
     } finally {
       if (loading === request) {
         loading = null;
-        previousTime = performance.now();
         update();
       }
     }

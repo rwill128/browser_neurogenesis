@@ -14,11 +14,15 @@ const { values, positionals } = parseArgs({
     scale: { type: 'string', default: '8' },
     ticks: { type: 'string', default: '30' },
     cpu: { type: 'boolean' },
+    speed: { type: 'string', default: '1' },
+    steady: { type: 'boolean' },
   },
 });
 const scale = Number(values.scale),
   ticks = Number(values.ticks);
 const habitat = values.habitat ?? 'basin';
+const speed = Number(values.speed);
+if (![1, 2, 4].includes(speed)) throw new Error('Use --speed 1, 2 or 4.');
 if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
 if (!browserScales(habitat).includes(scale) || !Number.isSafeInteger(ticks) || ticks < 3)
   throw new Error('Use --scale ' + browserScales(habitat).join(', ') + ', --ticks N (at least three), [--habitat NAME] [--cpu] [repo roots…]');
@@ -46,6 +50,12 @@ try {
     await page.goto(
       'http://localhost/observatory/?seed=1321&size=' + scale + '&habitat=' + habitat + (values.cpu ? '&flow=cpu' : ''),
     );
+    const button = page.locator('#speed').getByRole('button', { name: speed + '×', exact: true });
+    await page.waitForFunction(() => document.querySelector('#clock').dataset.tick !== undefined, null, {
+      timeout: 90000,
+    });
+    await button.click();
+    if (await button.getAttribute('aria-pressed') !== 'true') throw new Error('Speed control did not change.');
     await page.waitForFunction(() => Number(document.querySelector('#clock').dataset.tick) >= 6, null, {
       timeout: 90000,
     });
@@ -56,7 +66,7 @@ try {
       !launched?.startsWith(width + ' × ' + height + ' ·')
     )
       throw new Error('The source tree did not start the requested habitat and scale.');
-    const result = await page.evaluate(async (ticks) => {
+    const result = await page.evaluate(async ({ ticks, steady }) => {
       const el = (id) => document.getElementById(id);
       const frame = () => new Promise(requestAnimationFrame);
       const tick = () => Number(el('clock').dataset.tick);
@@ -69,7 +79,7 @@ try {
         if (performance.now() - start > 180000) throw new Error('Stalled viewer');
         // A real gesture on every animation frame exercises redraw as well as
         // input handling. Alternate direction to keep the same area visible.
-        el(gaps.length % 2 ? 'minus' : 'plus').click();
+        if (!steady) el(gaps.length % 2 ? 'minus' : 'plus').click();
         await frame();
         const now = performance.now();
         gaps.push(now - last);
@@ -97,9 +107,9 @@ try {
         gapsOver100ms: gaps.filter((x) => x > 100).length,
         pauseMs: round(pauseMs),
       };
-    }, ticks);
+    }, { ticks, steady: !!values.steady });
     if (errors.length) throw new Error(errors.join('\n'));
-    console.log(JSON.stringify({ directory, habitat, scale, chrome: browser.version(), ...result }));
+    console.log(JSON.stringify({ directory, habitat, scale, speed, steady: !!values.steady, chrome: browser.version(), ...result }));
     await page.close();
   }
 } finally {

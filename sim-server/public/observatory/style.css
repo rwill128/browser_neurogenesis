@@ -1883,3 +1883,20 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .routeTissue { padding: 6px 0; }
 .routeTissue .pill { white-space: nowrap; }
 .routeTissue p { margin: 3px 0 6px; }
+
+.copy-origin { color: #adc4ce; }
+.growth-route { margin: 12px 0; color: #d4e0e5; font-size: 12px; }
+.growth-route ol { padding: 0; margin: 6px 0; }
+.growth-route li {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: baseline;
+  gap: 5px;
+  padding: 6px;
+  border-left: 2px solid #355366;
+}
+.growth-route i { color: #90a9ba; font: 11px var(--mono); }
+.growth-route b { color: var(--mint); font-weight: 500; }
+.growth-route .next { border-color: var(--mint); background: #143038; }
+.growth-route .bypassed { border-left-style: dashed; }
+.growth-route .bypassed b { color: #ffc79c; }

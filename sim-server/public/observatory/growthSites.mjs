@@ -1,3 +1,4 @@
+import { growthRoutePanel, readGrowthRoute } from './growthRoute.mjs';
 import { nodeNames, tissueColor } from './tissues.mjs';
 
 // The public flags describe progress through an instruction. They cannot
@@ -185,11 +186,12 @@ function siteLinks(rows, body) {
     : '';
 }
 
-export function sitePanel(rows, pin, body) {
+export function sitePanel(rows, pin, body, route) {
   if (!rows?.length || (rows.length === 1 && rows[0].limit <= 1 && !rows[0].built && !rows[0].period))
     return '';
   const selected = selectSite(rows, pin);
   const multi = rows.length > 1;
+  const sequence = readGrowthRoute(route);
   const comparing = !!selected?.comparison;
   return (
     '<div class="growth-sites"><div class="sectionhead"><h3>Growth sites</h3>' +
@@ -202,15 +204,20 @@ export function sitePanel(rows, pin, body) {
         const pressed = selected?.key === row.key;
         const source = row.source && rows.find((r) => r.key === row.source);
         const origin = source ? ' · Copy of site ' + source.number : row.source ? ' · Copy' : '';
-        const roles = livingRoles(row, body) || (row.built ? 'No traced cells left' : 'No cells built yet');
+        const creator = comparing && row.source && /^growth-site-([0-9]+)-[0-9]+$/.exec(row.key);
+        const bypassed = sequence?.bypassed.has(row.number);
+        const roles =
+          livingRoles(row, body) ||
+          (row.built ? 'No traced cells left' : bypassed ? 'No path to this site' : 'No cells built yet');
         return `<button data-site="${row.key}" aria-pressed="${pressed}" class="site-choice">
-        <span><b${comparing ? ' style="color:' + siteHue(row) + '"' : ''}>Site ${row.number}${origin}</b><em>${duration(row)}</em></span>
+        <span><b${comparing ? ' style="color:' + siteHue(row) + '"' : ''}>Site ${row.number}${origin}</b><em>${bypassed ? 'Bypassed' : duration(row)}</em></span>
         ${multi ? '<span class="site-roles">' + roles + '</span>' : ''}
+        ${creator ? '<span class="copy-origin">Copy arose in #' + creator[1] + '</span>' : ''}
         <span><i>${events(row)}${row.period ? ' · ' + row.period + '-build cycle' : ''}</i><strong>${!pressed ? 'Track' : selected.build ? 'All builds' : 'Unpin'}</strong></span>
       </button>${pressed && row.period ? cyclePanel(row, selected) : ''}`;
       })
       .join('') +
-    (comparing ? siteLinks(rows, body) : '') +
+    (comparing ? siteLinks(rows, body) + growthRoutePanel(sequence, rows, siteHue) : '') +
     (comparing
       ? '<small>Ring colors match the site that built each living cell.</small>'
       : selected?.period

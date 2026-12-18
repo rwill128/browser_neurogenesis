@@ -94,3 +94,19 @@ Two pairs of full 4× CPU runs used seeds 1321 and 7319 through tick 1,800. Matc
 ![Organism 2000 has a physical connection from the gold-ringed fang to one cyan-ringed jet](images/growth-sites-2000.jpg)
 
 In that 4× Tidal Basin, #1656 passed both instructions to #2000 at tick 1,685, before building a jet at 1,719 and a mouth at 1,782. The child inherited a 19-try variant of the copy. At 2,100 its copy had built an attractor and three jets. At 2,191 the older site added a fang supported by one of those jets and an inherited cell. Inspect #2000 at tick 2,400 for the connection. These construction events alone tell us nothing about how well the animal could use those parts.
+
+### A pollen cross exposes a silent instruction
+
+**Compare sites** includes a growth sequence in live worlds and newly made recordings. **Next** identifies the next instruction when development is eligible. A waiting period, maturation, cooldown, a full body or death can delay or prevent a call. **Bypassed** is stricter. No route from the start leads to that instruction, even when both outcomes of every condition are allowed. A route alone cannot establish that the organism used it.
+
+![Pollen donor 1556 jumps back to the first growth site at step two](images/bypassed-site.jpg)
+
+At tick 1,447 of the 4× run above, #1556 carried a copy that first appeared in #1308. Both organisms had a jump back to step one before the copy. Across their last observations, they had made a combined 1,578 growth attempts. None could reach the copy.
+
+The stored pollen from #1556 had both sites. The other parent #1187 carried only the original. A floating embryo combined the scaffold from #1187 with the two-site program from #1556. Its second instruction now lowered a counter. The copy at step three became accessible. The repeat period also changed from three to two builds. Substituting just the counter operation for the jump in the isolated donor program changed the number of calls to the copy from zero to 838 over 840 eligible steps. This checks access without identifying the particular genetic edit or predicting which tissues would result.
+
+![Descendant 2112 has an emitter, an eye and two mouths produced by that copy](images/expressed-site.jpg)
+
+The offspring #1823 was born at tick 1,457 and reached the copy at 1,460. It produced #2112 at 1,858, before its first payment at that site at 2,147. By 2,400, #1823 had built two mouths and a jet from the copy. Its child #2112 had built an emitter, an eye and two mouths. The copy survived in another branch even after #3231 lost the original. These observations trace a growth program. Inferring a learned transfer would also require matching physical addresses and neural weights.
+
+At tick 3,600, #3172 had paid for a copy behind an energy test. At about 61.7% energy or above the test sent execution back to the first site. Lower energy allowed the copy to run. Testing only high-energy conditions would give a misleading account of its accessibility.

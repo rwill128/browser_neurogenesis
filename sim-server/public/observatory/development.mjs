@@ -1,6 +1,7 @@
 import { retentionKeys } from '../full-sim/js/classes/retention.mjs';
 import { tissueColor } from './tissues.mjs';
 export { tissueColor } from './tissues.mjs';
+import { inspectGrowthRoute } from './growthRoute.mjs';
 import { inspectSites, sitePanel, siteColor, selectSite } from './growthSites.mjs';
 import { inspectResponses } from './responses.mjs';
 import { inspectBend, inspectJoints } from './jointAngle.mjs';
@@ -37,6 +38,8 @@ export function inspectDevelopment(body) {
   const added = Number(body.growthNodesAdded) || 0;
   const active = body.maturation?.active;
   const bend = inspectBend(body);
+  const sites = inspectSites(body);
+  const route = inspectGrowthRoute(body, sites);
   return {
     planChange: body.planChange ?? null,
     ...(body.temporalGene?.keepCore !== undefined
@@ -74,7 +77,8 @@ export function inspectDevelopment(body) {
     } : null,
     added,
     lost: body.blueprintPoints.length + added - body.massPoints.length,
-    sites: inspectSites(body),
+    sites,
+    ...(route ? { route } : {}),
     attempts: Number(body.growthProgramState?.opCounts?.GROW) || 0,
     lowEnergy: Number(body.growthSuppressedByEnergy) || 0,
     blocked: Number(body.growthSuppressedByPlacement) || 0,
@@ -304,6 +308,6 @@ export function developmentPanel(body, data, reading, pin = null, alive = true) 
     ${reading('Growth events', body.growthEventsCompleted || 0)}
     ${reading('Energy spent growing', data.energy.toFixed(1))}
     ${data.halted ? '' : reading('Minimum energy to grow', Math.round(100 * data.minEnergy) + '%')}
-    ${alive ? sitePanel(data.sites, pin, body) : ''}
+    ${alive ? sitePanel(data.sites, pin, body, data.route) : ''}
     </section>`;
 }

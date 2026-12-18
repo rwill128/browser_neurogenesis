@@ -1,4 +1,4 @@
-import { cycleActivity, hasMultipleSites } from './growthSites.mjs';
+import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
 import { changedCommand, inheritedCommand } from './responses.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
@@ -32,6 +32,7 @@ export const filters = [
   ['all', 'All organisms'],
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
+  ['largeBuild', 'Four or more cells from one build'],
   ['multisite', 'Cells from multiple growth sites'],
   ['visit', 'Retrying a growth site'],
   ['cycle', 'Built from a cyclic plan'],
@@ -67,6 +68,8 @@ function matched(body, flags, filter, tick, living) {
       return body.inheritedCommand ?? inheritedCommand(body);
     case 'growing':
       return flags & GROWING;
+    case 'largeBuild':
+      return body.largeBuild ?? hasLargeBuild(body);
     case 'multisite':
       return body.multiSite ?? hasMultipleSites(body);
     case 'visit':

@@ -1507,15 +1507,23 @@ export class SoftBody {
 
             const mutateWeights = (entries, minWeight = config.GROWTH_MIN_WEIGHT, onEntry = null) => {
                 for (const e of entries || []) {
-                    if (Math.random() < mutationChance) {
+                    const roll = Math.random();
+                    if (roll < mutationChance) {
                         e.weight = Math.max(minWeight, (Number(e.weight) || minWeight) * (1 + (Math.random() - 0.5) * 2 * mutationMagnitude));
                         didMutate = true;
                     }
-                    if (onEntry) onEntry(e);
+                    if (onEntry) onEntry(e, roll);
                 }
             };
 
-            mutateWeights(profile.nodesPerGrowthWeights, config.GROWTH_MIN_WEIGHT);
+            // One quarter of changes to a build-size weight can move that
+            // interval by one cell. Preserve its position in the distribution,
+            // including when adjacent intervals now specify the same size.
+            mutateWeights(profile.nodesPerGrowthWeights, config.GROWTH_MIN_WEIGHT, (entry, roll) => {
+                if (!(config.EVOLUTION_RULES >= 47) || !mutationMagnitude || roll >= mutationChance / 4) return;
+                const delta = roll < mutationChance / 8 ? -1 : 1;
+                entry.count = Math.max(1, Math.min(5, entry.count + delta));
+            });
             mutateWeights(profile.newNodeTypeWeights, config.GROWTH_MIN_WEIGHT);
             mutateWeights(profile.anchorNodeTypeWeights, config.GROWTH_MIN_WEIGHT);
             mutateWeights(profile.edgeTypeWeights, config.GROWTH_MIN_WEIGHT);

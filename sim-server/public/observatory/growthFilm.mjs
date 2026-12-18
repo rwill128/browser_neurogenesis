@@ -11,7 +11,7 @@ export function growthSample(world, subject, number) {
   const row = sites?.find((site) => site.number === number);
   if (!row) throw new Error('Requested growth site is absent from this organism.');
   const { key, built, period, growing } = row;
-  const build = period && built ? built : null;
+  const build = row.pattern && built ? built : null;
   const cells = build
     ? row.pattern
         .filter(([use]) => use + 1 === build)
@@ -26,7 +26,7 @@ export function growthSample(world, subject, number) {
     growing,
     cells,
     build,
-    phase: build ? (build - 1) % period : null,
+    phase: build && period ? (build - 1) % period : null,
     pin: build ? key + '/' + build : key,
   };
 }
@@ -45,7 +45,7 @@ export function growthOverlay(source, id) {
     const { phase, built, build, cells, number, growing, alive } = sample;
     const color = phaseColors[phase ?? 0];
     const tag = build
-      ? 'Build ' + build + '  ·  Phase ' + 'ABC'[phase]
+      ? 'Build ' + build + (phase == null ? '' : '  ·  Phase ' + 'ABC'[phase])
       : built
         ? built + (built === 1 ? ' build' : ' builds')
         : 'Awaiting growth';

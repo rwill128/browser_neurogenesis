@@ -48,6 +48,7 @@ test('a pin follows only living cells produced at this site, without matching ne
     limit: 50,
     left: 32,
     built: 2,
+    pattern: [[1, 0, 0, 2, undefined]],
     cells: [2],
     growing: false,
   });

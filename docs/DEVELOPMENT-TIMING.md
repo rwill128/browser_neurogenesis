@@ -110,3 +110,17 @@ The stored pollen from #1556 had both sites. The other parent #1187 carried only
 The offspring #1823 was born at tick 1,457 and reached the copy at 1,460. It produced #2112 at 1,858, before its first payment at that site at 2,147. By 2,400, #1823 had built two mouths and a jet from the copy. Its child #2112 had built an emitter, an eye and two mouths. The copy survived in another branch even after #3231 lost the original. These observations trace a growth program. Inferring a learned transfer would also require matching physical addresses and neural weights.
 
 At tick 3,600, #3172 had paid for a copy behind an energy test. At about 61.7% energy or above the test sent execution back to the first site. Lower energy allowed the copy to run. Testing only high-energy conditions would give a misleading account of its accessibility.
+
+## How many cells can grow together?
+
+The original age profiles allowed one, two or three cells per proposal. The physics accepted up to five, but mutation only changed how often the three initial values were drawn. With rules 47, a quarter of the existing mutations to a size weight also try to change that entry's count by one. Either direction is equally likely. Counts stay between one and five. An entry at a boundary can stay there, so the initial profiles have more room to grow than to shrink. The intervals keep their order even when two counts coincide. No additional random draw is made. Older saves keep their previous rules.
+
+In **Development**, the build sizes are the choices at the animal's current age. Ageing can change those choices after construction. Select **Four or more cells from one build** in the finder, then select a site and a build. The rings mark surviving cells from that one payment, including mirrors. A growing bud counts when it joins the physical body. Unplaced cells and lost tissue do not count. The number of cells alone says little about whether the animal grew a long limb, a brace or multiple short tips.
+
+![Organism 972 with one repulsor, one attractor and two emitters from a single build marked in gold](images/four-cell-build.jpg)
+
+In 12,000 paired mutations cycling through 44 starting genomes from seed 2015 with random seeds 77323 through 89322, 2,539 changed at least one entry. Across base and age profiles, 1,680 counts increased and 1,141 decreased. A four-cell option appeared in 565 genomes. The rest of the genes and the random cursor matched the earlier rule on every pair.
+
+In a 4× CPU run with seed 7319 through tick 4,200, 23 proposals drew four. Eight paid for all four cells, 14 built a smaller queue and one failed. At tick 1,065, #972 still had all four cells from its first build. By then its age profile offered only one, two or three.
+
+The one five-cell proposal in this run illustrates the risk. At tick 3,303, #2163 spent 58.34 energy. An eye began growing. At 3,329, the animal lost the jet needed as an anchor for the mouth and a reference for the swimmer. The fang depended on that swimmer and a new neuron needed the jet and mouth. When the eye finished at 3,348, none of the four remaining cells could emerge. The animal had already produced two offspring. The five-cell tip in the automated test uses a deliberately constrained genome to exercise successful maturation and save recovery. It is not an observation from this run.

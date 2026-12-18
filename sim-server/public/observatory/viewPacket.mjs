@@ -1,5 +1,5 @@
 import { nodeNames } from './tissues.mjs';
-import { cycleActivity, hasMultipleSites } from './growthSites.mjs';
+import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
 import { changedCommand, inheritedCommand } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow, setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -164,11 +164,12 @@ function activityOffsets(n) {
   const elastic = revisits + step;
   const received = elastic + step;
   const multisite = received + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite };
+  const largeBuild = multisite + step;
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild };
 }
 
 export function activityBytes(n, rules) {
-  const planes = rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
+  const planes = rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
     : rules >= 34 ? 4 : rules >= 33 ? 3 : rules >= 31 ? 2 : rules >= 28 ? 1 : 0;
   return n + planes * Math.ceil(n / 8);
 }
@@ -179,7 +180,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite } = activityOffsets(n);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild } = activityOffsets(n);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -203,6 +204,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
     if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > responses && changedCommand(b)) activities[responses + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > received && inheritedCommand(b)) activities[received + (slot >>> 3)] |= 1 << (slot & 7);
+    if (activities.length > largeBuild && hasLargeBuild(b)) activities[largeBuild + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > multisite && hasMultipleSites(b)) activities[multisite + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > visits && b.growthProgramState?.growRemaining > 0) activities[visits + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > elastic && b.bends?.length) activities[elastic + (slot >>> 3)] |= 1 << (slot & 7);
@@ -454,7 +456,7 @@ class BodyView {
 function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges }) {
   const { population, living } = view;
   const version = ++view.version;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite } = activityOffsets(packet.counts.bodies);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild } = activityOffsets(packet.counts.bodies);
   let j = 0,
     k = 0,
     l = 0;
@@ -470,6 +472,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const marker = activities[i] ?? 0;
     b.activityFlags = marker & 15;
     const bit = 1 << (i & 7);
+    b.largeBuild = !!(activities[largeBuild + (i >>> 3)] & bit);
     b.multiSite = !!(activities[multisite + (i >>> 3)] & bit);
     b.inheritedCommand = !!(activities[received + (i >>> 3)] & bit);
     b.elastic = !!(activities[elastic + (i >>> 3)] & bit);

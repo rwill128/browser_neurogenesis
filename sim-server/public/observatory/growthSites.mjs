@@ -34,9 +34,20 @@ export function hasMultipleSites(body) {
   return false;
 }
 
+// Only a single paid event can qualify. Site ordinals alone conflate
+// successive builds and nested supports can name unrelated sites.
+export function hasLargeBuild(body) {
+  if (!(body.growthNodesAdded >= 4) || body.massPoints.length < 4) return false;
+  for (const row of inspectSites(body)) {
+    if (row.cells.length < 4 || !row.pattern) continue;
+    for (let i = 3; i < row.pattern.length; i++) if (row.pattern[i - 3][0] === row.pattern[i][0]) return true;
+  }
+  return false;
+}
+
 // Keep paid builds separate from what survives today. Never fill in missing
 // slots from the pattern or from another generation's cells.
-function cycleCells(body, cells, prefix, built) {
+function buildCells(body, cells, prefix, built) {
   const result = [];
   for (const index of cells) {
     const point = body.massPoints[index];
@@ -49,6 +60,7 @@ function cycleCells(body, cells, prefix, built) {
 
 export function siteColor(row, index) {
   if (row.comparison) return siteHue(row.comparison.find((site) => site.cells.includes(index)));
+  if (!row.period) return phaseColors[0];
   const cell = row.pattern?.find((entry) => entry[3] === index);
   return cell ? phaseColors[cell[0] % row.period] : phaseColors[0];
 }
@@ -83,9 +95,8 @@ export function inspectSites(body) {
       left: active && !terminal ? (state.growRemaining ?? 0) : 0,
       growing: cells.some((k) => body.massPoints[k] === body.maturation?.active?.point),
       built,
-      ...(op.patternPeriod
-        ? { period: op.patternPeriod, pattern: cycleCells(body, cells, prefix, built) }
-        : {}),
+      ...(op.patternPeriod ? { period: op.patternPeriod } : {}),
+      ...(built || op.patternPeriod ? { pattern: buildCells(body, cells, prefix, built) } : {}),
       cells,
     });
   }
@@ -104,7 +115,7 @@ export function selectSite(rows, pin) {
   if (number === undefined) return row;
   const build = Number(number);
   if (
-    !row.period ||
+    !row.pattern ||
     !Number.isSafeInteger(build) ||
     String(build) !== number ||
     build < 1 ||
@@ -133,7 +144,7 @@ function events(row) {
   return row.built + (row.built === 1 ? ' build' : ' builds');
 }
 
-function cyclePanel(row, selected) {
+function buildPanel(row, selected) {
   const byBuild = new Map();
   for (const [use, slot, mirror, , role] of row.pattern) {
     if (!byBuild.has(use)) byBuild.set(use, []);
@@ -146,12 +157,13 @@ function cyclePanel(row, selected) {
   const lines = [...byBuild]
     .sort(([a], [b]) => a - b)
     .map(([use, labels]) => {
-      const phase = use % row.period;
-      return `<button class="site-build" data-site="${row.key}/${use + 1}" aria-pressed="${selected.build === use + 1}"><b style="color:${phaseColors[phase]}">Build ${use + 1} · ${phases[phase]}</b><span>${labels.join('') || 'No traced cells'}</span></button>`;
+      const phase = row.period ? use % row.period : 0;
+      const suffix = row.period ? ' · ' + phases[phase] : '';
+      return `<button class="site-build" data-site="${row.key}/${use + 1}" aria-pressed="${selected.build === use + 1}"><b style="color:${phaseColors[phase]}">Build ${use + 1}${suffix}</b><span>${labels.join('') || 'No traced cells'}</span></button>`;
     });
   return `<div class="site-builds"><small>Choose a build to locate its living cells.</small>
     ${lines.join('') || '<small>No living cells traced to this site.</small>'}
-    <small>Ring colors show the phase. Tissues can vary within a phase.</small></div>`;
+    ${row.period ? '<small>Ring colors show the phase. Tissues can vary within a phase.</small>' : ''}</div>`;
 }
 
 function livingRoles(row, body) {
@@ -214,13 +226,13 @@ export function sitePanel(rows, pin, body, route) {
         ${multi ? '<span class="site-roles">' + roles + '</span>' : ''}
         ${creator ? '<span class="copy-origin">Copy arose in #' + creator[1] + '</span>' : ''}
         <span><i>${events(row)}${row.period ? ' · ' + row.period + '-build cycle' : ''}</i><strong>${!pressed ? 'Track' : selected.build ? 'All builds' : 'Unpin'}</strong></span>
-      </button>${pressed && row.period ? cyclePanel(row, selected) : ''}`;
+      </button>${pressed && row.pattern ? buildPanel(row, selected) : ''}`;
       })
       .join('') +
     (comparing ? siteLinks(rows, body) + growthRoutePanel(sequence, rows, siteHue) : '') +
     (comparing
       ? '<small>Ring colors match the site that built each living cell.</small>'
-      : selected?.period
+      : selected?.pattern
         ? ''
         : '<small>Track a site to mark its living cells in the water.</small>') +
     '</div>'
@@ -251,9 +263,13 @@ export function sitePlot(root) {
     }
     label.textContent = 'Site ' + row.number;
     value.textContent = row.build
-      ? 'Build ' + row.build + ' · ' + phases[(row.build - 1) % row.period]
+      ? 'Build ' + row.build + (row.period ? ' · ' + phases[(row.build - 1) % row.period] : '')
       : duration(row);
     bar.style.width = (row.left ? (100 * row.left) / row.limit : 0) + '%';
+    if (row.build && !row.period) {
+      note.textContent = livingRoles(row, body) || 'No traced cells left';
+      return;
+    }
     note.textContent =
       events(row) + ' · ' + row.cells.length + ' traced ' + (row.cells.length === 1 ? 'cell' : 'cells');
   };

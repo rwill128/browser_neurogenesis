@@ -40,6 +40,8 @@ export function inspectDevelopment(body) {
   const bend = inspectBend(body);
   const sites = inspectSites(body);
   const route = inspectGrowthRoute(body, sites);
+  const sizes = [...new Set(profile?.nodesPerGrowthWeights?.filter((e) => e.weight > 0).map((e) => e.count))]
+    .filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
   return {
     planChange: body.planChange ?? null,
     ...(body.temporalGene?.keepCore !== undefined
@@ -79,6 +81,7 @@ export function inspectDevelopment(body) {
     lost: body.blueprintPoints.length + added - body.massPoints.length,
     sites,
     ...(route ? { route } : {}),
+    ...(sizes.length ? { sizes } : {}),
     attempts: Number(body.growthProgramState?.opCounts?.GROW) || 0,
     lowEnergy: Number(body.growthSuppressedByEnergy) || 0,
     blocked: Number(body.growthSuppressedByPlacement) || 0,
@@ -305,6 +308,7 @@ export function developmentPanel(body, data, reading, pin = null, alive = true) 
     ${data.chanceMisses ? reading('Missed growth roll', data.chanceMisses.toLocaleString()) : ''}
     ${data.lowEnergy ? reading('Short of energy', data.lowEnergy.toLocaleString()) : ''}
     ${data.blocked ? reading('Failed placement', data.blocked.toLocaleString()) : ''}
+    ${data.sizes?.length ? reading('New build sizes · cells', data.sizes.join(' · ')) : ''}
     ${reading('Growth events', body.growthEventsCompleted || 0)}
     ${reading('Energy spent growing', data.energy.toFixed(1))}
     ${data.halted ? '' : reading('Minimum energy to grow', Math.round(100 * data.minEnergy) + '%')}

@@ -950,7 +950,7 @@ export function mountViewer(source) {
   function installFrame(next, reset) {
     if (reset || !world) {
       const picker = $('findTrait');
-      for (const [key, since] of [['received', 45], ['multisite', 46]]) {
+      for (const [key, since] of [['received', 45], ['multisite', 46], ['largeBuild', 47]]) {
         const option = picker.querySelector(`option[value="${key}"]`);
         option.hidden = option.disabled = !(next.rules >= since);
         if (option.disabled && picker.value === key) picker.value = 'all';

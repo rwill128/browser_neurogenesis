@@ -53,7 +53,7 @@ export function tracePath(samples) {
 export function hingePlot(panel) {
   const samples = [];
   let owner, material;
-  return (world, focus, pin) => {
+  return (world, focus, pin, identity = focus) => {
     const hinge = pinnedBend(world, focus, pin);
     if (!hinge) {
       if (!panel.hidden) panel.hidden = true;
@@ -63,8 +63,8 @@ export function hingePlot(panel) {
     }
     const { tick } = world;
     const { angle } = hinge;
-    if (owner !== focus || material !== pin || tick < samples.at(-1)?.tick) samples.length = 0;
-    owner = focus;
+    if (owner !== identity || material !== pin || tick < samples.at(-1)?.tick) samples.length = 0;
+    owner = identity;
     material = pin;
     if (samples.at(-1)?.tick === tick) return;
     while (samples.length && tick - samples[0].tick > duration) samples.shift();

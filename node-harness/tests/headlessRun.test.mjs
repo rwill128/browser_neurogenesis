@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { createGunzip, gunzipSync } from 'node:zlib';
+import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { checkpointWriter, openWebGPUWorld, parallelGzip, parseOptions, readWorld, runWorld } from '../../scripts/run-world.mjs';
 
@@ -82,7 +83,13 @@ test('headless Chrome resumes a hardware world and preserves exact actions and w
     '{"op":"stir","at":9,"x":372,"y":140,"dx":4,"dy":3}',
     '{"op":"shade","at":10,"x":130,"y":82}',
   ];
-  const final = await simulate(options, commands.slice());
+  const final = await simulate({ ...options, reviewEvery: 6 }, commands.slice());
+  const recording = events.find(e => e.event === 'recording');
+  const review = await openReview(new Blob([await readFile(recording.file)]));
+  assert.deepEqual(review.ticks, [0, 6, 12, 18]);
+  const frame = await review.frame(2);
+  assert.equal(frame.view.fluid.backend, 'WebGPU');
+  assert.equal((await frame.detail(0)).id, 0);
   const first = events.find(e => e.event === 'checkpoint');
   assert.equal(first.tick, 9);
   assert.equal(events.at(-1).tick, 18);

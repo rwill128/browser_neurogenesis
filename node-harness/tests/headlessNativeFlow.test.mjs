@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createGunzip } from 'node:zlib';
+import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
 import config from '../../sim-server/public/full-sim/js/config.js';
 import { createFlow } from '../../sim-server/public/observatory/flow.mjs';
 import { nativeFlowProvider, openNativeWorld } from '../../scripts/native-flow.mjs';
@@ -45,11 +46,17 @@ test('native Dawn preserves each completed tick, pending deposits and resumed ar
   assert.equal(globalThis.navigator?.gpu, api);
   assert.equal(globalThis.GPUBufferUsage, usage);
   const events = [];
-  const original = await runWorld(w, options, { lines: [
+  const original = await runWorld(w, { ...options, reviewEvery: 7 }, { lines: [
     '{"op":"set","at":2,"current":0,"light":75}',
     '{"op":"stir","at":9,"x":372,"y":140,"dx":4,"dy":3}',
   ] }, e => events.push(e));
   assert.equal(w.fluid.solver.published, 18);
+  const recording = events.find(e => e.event === 'recording');
+  const review = await openReview(new Blob([await readFile(recording.file)]));
+  assert.deepEqual(review.ticks, [0, 7, 14, 18]);
+  const frame = await review.frame(3);
+  assert.equal(frame.view.fluid.backend, 'WebGPU');
+  assert.equal((await frame.detail(0)).id, 0);
   const first = events.find(e => e.event === 'checkpoint');
   assert.equal(first.tick, 9);
   w.dispose();

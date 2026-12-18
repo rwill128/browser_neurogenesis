@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createReadStream, writeFileSync } from 'node:fs';
-import { link, lstat, mkdir, mkdtemp, open, unlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
@@ -14,6 +14,7 @@ import { parseArgs, promisify } from 'node:util';
 import { constants, crc32, deflateRaw } from 'node:zlib';
 import { createBasin, DEFAULT_SCALE, DT, habitats, headlessScales, worldScales } from '../sim-server/public/observatory/world.mjs';
 import { checkpointBlocks, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
+import { publishSeries } from './publish-series.mjs';
 import { watchRunnerMemory } from './runner-memory.mjs';
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
@@ -21,6 +22,7 @@ const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
          [--keep 3] [--gzip-level 6] [--stop-at-bodies N] [--no-stdin]
          [--webgpu | --native-gpu] [--viewer] [--paused]
+         [--review-every N [--review-samples 24] [--review-keep 3]]
 
 Each invocation creates a new run directory. Ticks are additional steps after
 loading. Set the checkpoint interval to 0 for final saves only, or keep to 0
@@ -30,6 +32,8 @@ Set --gzip-level 0..9 for parallel compression (default 6), or browser for seria
 Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16.
 Use --native-gpu for hardware water in Node with optional Dawn bindings, up to scale 32.
 For 24 or 32, allow a large Node heap and check memory guidance in docs/HEADLESS.md.
+Use --review-every N to record inspectable samples at launch, every N ticks and at exit.
+Each .ngv holds up to --review-samples observations. Set --review-keep 0 to keep every file.
 Use --viewer to attach the Observatory on localhost. Add --paused to wait at the first tick.
 Stdin accepts one JSON command per line, such as {"op":"set","light":50}.
 See docs/HEADLESS.md for interventions and interpretation of measurements.`;
@@ -41,7 +45,8 @@ export function parseGzipLevel(value = '6') {
 }
 
 export function parseOptions(args) {
-  const strings = ['out', 'ticks', 'scale', 'seed', 'habitat', 'resume', 'report-every', 'checkpoint-every', 'keep', 'gzip-level', 'stop-at-bodies'];
+  const strings = ['out', 'ticks', 'scale', 'seed', 'habitat', 'resume', 'report-every', 'checkpoint-every', 'keep', 'gzip-level', 'stop-at-bodies',
+    'review-every', 'review-samples', 'review-keep'];
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
     forever: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-stdin': { type: 'boolean' },
@@ -50,6 +55,8 @@ export function parseOptions(args) {
   if (v.help) return { help: true };
   if (v.webgpu && v['native-gpu']) throw new Error('Choose either --webgpu or --native-gpu.');
   if (v.paused && !v.viewer) throw new Error('--paused requires --viewer.');
+  if (v['review-every'] === undefined && (v['review-samples'] !== undefined || v['review-keep'] !== undefined))
+    throw new Error('Supply --review-every N to enable recording.');
   if (!v.out) throw new Error('Supply --out DIR for the progress log and checkpoints.');
   if (Boolean(v.forever) === (v.ticks !== undefined)) throw new Error('Choose --ticks N or --forever.');
   if (v.resume !== undefined && (!v.resume || ['seed', 'scale', 'habitat'].some(k => v[k] !== undefined))) {
@@ -71,6 +78,8 @@ export function parseOptions(args) {
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
     reportEvery: integer('report-every', 120, 1), checkpointEvery: integer('checkpoint-every', 1200),
+    reviewEvery: integer('review-every', undefined, 1),
+    reviewSamples: integer('review-samples', 24, 1), reviewKeep: integer('review-keep', 3),
     stopAtBodies: integer('stop-at-bodies', undefined, 1),
     keep: integer('keep', 3), gzipLevel: parseGzipLevel(v['gzip-level']), webgpu: Boolean(v.webgpu), nativeGpu: Boolean(v['native-gpu']),
     viewer: Boolean(v.viewer), paused: Boolean(v.paused),
@@ -202,7 +211,7 @@ function compressedCheckpoint(world, onProgress, level) {
 // A hard link publishes the complete temporary file atomically and fails if
 // the name is taken. Rotation only touches inodes published by this invocation.
 export function checkpointWriter(directory, keep, gzipLevel = 6, stream) {
-  const owned = [];
+  const publish = publishSeries(keep);
   let serial = 0;
   return async (world, onProgress, observe) => {
     const file = join(directory, `tick-${String(world.tick).padStart(12, '0')}-${++serial}.ngz`);
@@ -219,19 +228,7 @@ export function checkpointWriter(directory, keep, gzipLevel = 6, stream) {
         const source = compressed ? saveStream(world, onProgress) : compressedCheckpoint(world, onProgress, gzipLevel);
         await pipeline(source, output);
       }
-      const { dev, ino, size, mtimeNs } = await lstat(temp, { bigint: true });
-      await link(temp, file);
-      if (keep) {
-        owned.push({ file, dev, ino, size, mtimeNs });
-        while (owned.length > keep) {
-          const old = owned.shift();
-          const stat = await lstat(old.file, { bigint: true }).catch(error => {
-            if (error.code !== 'ENOENT') throw error;
-          });
-          if (stat?.dev === old.dev && stat.ino === old.ino && stat.size === old.size &&
-              stat.mtimeNs === old.mtimeNs) await unlink(old.file);
-        }
-      }
+      await publish(temp, file);
       return { file, bytes: output.bytesWritten, gzipLevel };
     } finally {
       await handle.close();
@@ -291,21 +288,23 @@ export async function openWebGPUWorld(options) {
  * can arrive during a long save, but may never touch a serializing world. */
 export async function runWorld(w, options, inbox, emit, status, watchMemory = watchRunnerMemory) {
   // With headless Chrome the simulation lives in a different V8 isolate.
+  const review = options.reviewEvery ? (await import('./review-series.mjs')).reviewSeries(options, emit) : null;
   const memory = options.webgpu ? null : watchMemory();
   try {
-    return await runLoop(w, options, inbox, emit, status, memory);
+    return await runLoop(w, options, inbox, emit, status, memory, review);
   } finally {
     memory?.close();
+    await review?.abort();
   }
 }
 
-async function runLoop(w, options, inbox, emit, status, memory) {
+async function runLoop(w, options, inbox, emit, status, memory, review) {
   const driver = options.webgpu ? w : {
     backend: w.fluid.backend, adapter: w.adapter, step: () => w.step(), census: () => census(w), intervene: c => intervene(w, c),
   };
   const write = checkpointWriter(options.directory, options.keep, options.gzipLevel, driver.stream);
   const start = performance.now(), initial = w.tick, times = [], pending = [];
-  let dirty = true, checkpoint, resource;
+  let dirty = true, checkpoint, resource, nextReview = initial;
   const log = (event, fields) => emit({ event, tick: w.tick, ...fields });
   async function report(event, fields) {
     const data = await driver.census();
@@ -365,6 +364,13 @@ async function runLoop(w, options, inbox, emit, status, memory) {
       await log('resource-stop', resource);
       break;
     }
+    // A manual viewer step and a scheduled step enter here alike. Sample
+    // the completed state before any commands assigned to this boundary.
+    if (review && !inbox.stop && w.tick === nextReview) {
+      nextReview += options.reviewEvery;
+      await review.record(w);
+      continue;
+    }
     if (inbox.lines.length) {
       for (const line of inbox.lines.splice(0)) {
         if (!line.trim()) continue;
@@ -404,6 +410,7 @@ async function runLoop(w, options, inbox, emit, status, memory) {
     await advance();
   }
   await save();
+  if (review) await review.record(w, true, !!resource);
   await report('stopped', { reason: inbox.stop || 'ticks', ...resource, checkpoint, unapplied: pending.length + inbox.lines.length });
   return checkpoint;
 }

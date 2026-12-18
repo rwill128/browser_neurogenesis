@@ -142,7 +142,7 @@ export function pairedPaths(samples, tick) {
 export function responsePlot(panel) {
   const samples = [];
   let owner, part, lastTick;
-  return (world, body, pin) => {
+  return (world, body, pin, identity = body) => {
     const row = pinnedResponse(world, body, pin);
     if (!row) {
       if (!panel.hidden) panel.hidden = true;
@@ -151,11 +151,11 @@ export function responsePlot(panel) {
       return;
     }
     const { tick } = world;
-    if (owner !== body || part !== pin || tick < lastTick) {
+    if (owner !== identity || part !== pin || tick < lastTick) {
       samples.length = 0;
       lastTick = null;
     }
-    owner = body;
+    owner = identity;
     part = pin;
     if (tick === lastTick) return;
     lastTick = tick;

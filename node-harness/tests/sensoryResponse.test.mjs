@@ -335,6 +335,14 @@ test('a pinned trace records a pair per observed decision and never joins missed
   plot({ tick: 401 }, specimen(), key);
   assert.equal(nodes.get('em').hidden, true);
   assert.equal(nodes.get('.direct').d, '');
+  // New proxy per sample, same selected animal until an ID change or rewind.
+  plot({ tick: 500 }, specimen(), key, 0);
+  plot({ tick: 502 }, specimen(), key, 0);
+  assert.equal(nodes.get('.actual').d.match(/M/g).length, 2);
+  plot({ tick: 504 }, specimen(), key, 1);
+  assert.equal(nodes.get('.actual').d.match(/M/g).length, 1);
+  plot({ tick: 498 }, specimen(), key, 1);
+  assert.equal(nodes.get('.actual').d.match(/M/g).length, 1);
   assert.deepEqual(pairedPaths([{ tick: 2, actual: 1, without: 0 }], 2), {
     actual: 'M177.00 3.00h0',
     muted: 'M177.00 47.00h0',

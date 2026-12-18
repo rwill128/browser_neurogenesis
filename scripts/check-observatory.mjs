@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openReviewWriter } from './review-writer.mjs';
+import { reviewSeries } from './review-series.mjs';
 import { createBasin } from '../sim-server/public/observatory/world.mjs';
 
 const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
@@ -198,15 +198,17 @@ try {
   // Open a broken file first. Nothing should replace the original world.
   const dir = await mkdtemp(join(tmpdir(), 'ng-playback-'));
   try {
-    const path = join(dir, 'observations.ngv');
+    const segments = [];
     const source = await createBasin({ seed: 83, scale: 2, gpu: false });
-    const writer = await openReviewWriter(path);
+    const writer = reviewSeries({directory: dir, reviewSamples: 2}, event => {
+      if (event.event === 'recording') segments.push(event.file);
+    });
     try {
       for (const tick of [0, 4, 12]) {
         while (source.tick < tick) source.step();
-        await writer.capture(source);
+        await writer.record(source, tick === 12);
       }
-      await writer.finish();
+      assert.equal(segments.length, 2);
     } finally {
       source.dispose();
       await writer.abort();
@@ -224,7 +226,7 @@ try {
     await page.setInputFiles('#reviewFile', { name: 'bad.ngv', mimeType: 'application/octet-stream', buffer: Buffer.from('bad') });
     await page.waitForFunction(() => document.querySelector('#fileStatus').textContent.includes('Invalid'));
     assert.equal(await page.isVisible('#files'), true);
-    await page.setInputFiles('#reviewFile', path);
+    await page.setInputFiles('#reviewFile', segments.reverse());
     await page.waitForSelector('#reviewControls');
     await page.waitForFunction(() => document.querySelector('#clock').dataset.tick === '0');
     assert.equal(await text('#seedLabel'), 'Seed 83');

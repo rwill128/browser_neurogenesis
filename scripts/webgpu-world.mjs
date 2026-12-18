@@ -215,6 +215,13 @@ export async function startChrome({ resume, seed, habitat, scale }, { census, in
       clearAncestry: () => world.evaluate(w => { w.clearAncestry(); }),
       stream: compressed => bridgeServer.stream(world, compressed),
       snapshot: selectedId => bridgeServer.snapshot(world, selectedId),
+      // Send a bounded range of inspectors in one protocol round trip.
+      // Avoid the per-property Playwright envelope for thousands of rows.
+      inspectGroup: async (start, end) => JSON.parse(await world.evaluate(async (w, [start, end]) => {
+        if (!w.fluid.solver) throw new Error('WebGPU device lost before inspection.');
+        const { inspectView } = await import('./observatory/viewPacket.mjs');
+        return JSON.stringify(w.population.slice(start, end).map(b => inspectView(w, b.id)));
+      }, [start, end])),
       inspectView: selectedId => world.evaluate(async (w, id) => {
         if (!w.fluid.solver) throw new Error('WebGPU device lost before inspection.');
         const { inspectView } = await import('./observatory/viewPacket.mjs');

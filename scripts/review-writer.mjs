@@ -16,7 +16,7 @@ const json = (data) => Buffer.from(JSON.stringify(data));
 
 // Keep one inspector block in flight at a time. The source world remains
 // still until all observation data have been copied. Nothing is stepped.
-export async function openReviewWriter(destination) {
+export async function openReviewWriter(destination, publish = link) {
   const target = resolve(destination);
   const temporary = target + '.' + randomUUID() + '.part';
   const file = await open(temporary, 'wx', 0o600);
@@ -61,6 +61,8 @@ export async function openReviewWriter(destination) {
       } else {
         for (let j = i; j < end; j++) group.push(inspectView(world, world.population[j].id));
       }
+      if (group.length !== end - i || group.some((detail) => !detail))
+        throw new Error('Missing organism inspection in recording.');
       await member(entry, json(group), limits.group);
     }
     if (world.tick !== tick) throw new Error('The world advanced during recording.');
@@ -89,7 +91,7 @@ export async function openReviewWriter(destination) {
       await write(tail);
       await file.sync();
       await file.close();
-      await link(temporary, target);
+      await publish(temporary, target);
       return { file: target, samples: frames.length, bytes };
     } finally {
       await abort();

@@ -108,4 +108,9 @@ test('redraws, pauses and lost selections cannot extend or contaminate an observ
   plot(world, body, key);
   plot(world, null, key);
   assert.equal(panel.hidden, true);
+  plot({ tick: 120 }, animal(), key, 0);
+  plot({ tick: 122 }, animal(), key, 0);
+  assert.match(path(), /L/);
+  plot({ tick: 124 }, animal(), key, 1);
+  assert.doesNotMatch(path(), /L/);
 });

@@ -138,7 +138,7 @@ function validate(packet, frame) {
 
 // Read the trailing directory once. Never retain a decompressed frame in
 // the file reader. Selecting an animal fetches just its group of inspectors.
-export async function openReview(file) {
+async function directory(file) {
   const end = file.size - 4 - reviewMagic.length;
   check(end > 0);
   const trailer = await file.slice(end).arrayBuffer();
@@ -149,8 +149,7 @@ export async function openReview(file) {
   const rows = JSON.parse(decoder.decode(await file.slice(start, end).arrayBuffer()));
   check(Array.isArray(rows) && rows.length > 0);
   let offset = 0,
-    previous = -1,
-    signature;
+    previous = -1;
   const limits = [reviewLimits.description, reviewLimits.maps, reviewLimits.geometry];
   const frames = rows.map((row) => {
     check(
@@ -167,15 +166,37 @@ export async function openReview(file) {
       offset += length;
       check(offset <= start);
     }
-    return { tick: row[0], parts };
+    return { file, tick: row[0], parts };
   });
   check(offset === start);
+  return frames;
+}
+
+export function openReview(file) {
+  return openRecordings([file]);
+}
+
+// A headless run may span multiple independently published files. Read
+// their compact directories in any selection order. Keep one identity
+// check for the entire sequence, including lazy seeks into a later file.
+export async function openRecordings(files) {
+  const segments = [];
+  for (const file of files) segments.push(await directory(file));
+  check(segments.length);
+  segments.sort((a, b) => a[0].tick - b[0].tick);
+  for (let i = 1; i < segments.length; i++) {
+    if (segments[i][0].tick <= segments[i - 1].at(-1).tick)
+      throw new Error('Recordings overlap. Select one sequence of files from the same run.');
+  }
+  const frames = segments.flat();
+  let signature;
   return {
     ticks: frames.map((f) => f.tick),
     async frame(index, signal) {
       check(natural(index));
       const entry = frames[index];
       check(entry);
+      const { file } = entry;
       const member = (i) => expand(file, entry.parts[i], signal);
       const packet = parse(await member(0));
       validate(packet, entry);

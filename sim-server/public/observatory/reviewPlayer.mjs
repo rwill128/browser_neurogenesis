@@ -11,6 +11,7 @@ export function reviewPlayer(source, current, { present, refresh, pause, notify 
     target = 0,
     loading,
     reading,
+    tracking,
     closed = false,
     previousTime;
   slider.max = last;
@@ -28,6 +29,7 @@ export function reviewPlayer(source, current, { present, refresh, pause, notify 
   }
 
   async function inspect(id) {
+    tracking = id;
     reading?.abort();
     reading = null;
     if (closed || id == null || id === current.view.selectedId) return;
@@ -59,6 +61,15 @@ export function reviewPlayer(source, current, { present, refresh, pause, notify 
     try {
       const frame = await source.frame(target, request.signal);
       if (loading !== request) return;
+      // Commit a tracked organism and the matching field at once. A
+      // transient empty inspector would erase the plotted history and
+      // jump the user to the top of the side panel on every observation.
+      const id = tracking;
+      if (id != null && frame.view.living.has(id)) {
+        const data = await frame.detail(id, request.signal);
+        if (loading !== request) return;
+        if (tracking === id) applyViewDetail(frame.view, data);
+      }
       reading?.abort();
       reading = null;
       current = frame;

@@ -7,7 +7,7 @@ import { censusKey, refreshCensus } from './censusPanel.mjs';
 import { recoveryPanel } from './recoveryPanel.mjs';
 import { filters } from './activity.mjs';
 import { habitats, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
-import { openReview } from './reviewFile.mjs';
+import { openRecordings } from './reviewFile.mjs';
 import { reviewPlayer } from './reviewPlayer.mjs';
 import { openSession } from './session.mjs';
 import { openRemoteSession, watchToken } from './remote-session.mjs';
@@ -657,9 +657,12 @@ export function mountViewer(source) {
     ].join();
     if (dirty || frame.drawn !== key) {
       renderer.draw(world, camera.view, layer, focus, pinnedPart);
-      plotHinge(world, focus, pinnedPart);
+      // The live worker reuses body objects. A recording replaces them on
+      // every seek, but the organism ID is stable within that one run.
+      const traceOwner = review ? focus?.id : focus;
+      plotHinge(world, focus, pinnedPart, traceOwner);
       plotSite(world, focus, pinnedPart);
-      plotResponse(world, focus, pinnedPart);
+      plotResponse(world, focus, pinnedPart, traceOwner);
       drawGrid(world, camera.view, layer === CENSUS_LAYER);
       frame.drawn = key;
     }
@@ -803,12 +806,12 @@ export function mountViewer(source) {
 
   $('openReview').onclick = () => $('reviewFile').click();
   $('reviewFile').onchange = () => {
-    const file = $('reviewFile').files[0];
+    const files = [...$('reviewFile').files];
     $('reviewFile').value = '';
-    if (!file || token || review) return;
+    if (!files.length || token || review) return;
     fileJob('Opening recording', async (progress) => {
       await syncClock();
-      const source = await openReview(file);
+      const source = await openRecordings(files);
       progress(0.15);
       const first = await source.frame(0);
       progress(1);

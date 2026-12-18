@@ -22,6 +22,9 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | `--native-gpu` | Off | Use optional Dawn bindings in Node for WebGPU water up to 32×. Choose one GPU mode. |
 | `--report-every N` | 120 | Progress interval in completed steps since launch or resume |
 | `--checkpoint-every N` | 1200 | Save interval in completed steps. Zero disables automatic intermediate saves. |
+| `--review-every N` | Off | Record the starting state and every N completed steps for interactive playback. |
+| `--review-samples N` | 24 | Publish a new .ngv file after this many samples. |
+| `--review-keep N` | 3 | Keep this many completed .ngv files from the run. Zero keeps every recording. |
 | `--keep N` | 3 | Number of recent checkpoints kept from this invocation. Zero retains all. |
 | `--gzip-level N` | 6 | Parallel gzip at level 0–9. Use `browser` for the app’s serial writer. |
 | `--viewer` | Off | Print a private Observatory link on standard error for this invocation. |
@@ -30,7 +33,22 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 
 ## Inspect a recording
 
-To revisit an evolving world quickly, select consecutive saves from one run in increasing tick order. Use the actual checkpoint paths printed in the log. For example, after a CPU run with `--checkpoint-every 600 --keep 0`, set `run` to its output directory.
+To record a running world directly, choose a sampling interval independently of the checkpoint interval.
+
+```sh
+node scripts/run-world.mjs --scale 8 --seed 1321 --out ./runs --ticks 3600 \
+  --checkpoint-every 1200 --review-every 120 --review-samples 12 --review-keep 3
+```
+
+This produces 31 observations in three independently usable files. Select all three together in **Worlds → Open recording** to see one timeline. File order does not matter. The viewer rejects overlapping tick ranges. You can inspect a completed file while the run continues. Let a file finish before copying it. Keep a separate copy of recordings you want to revisit after rotation.
+
+An `observation` event reports the tick, population, compressed bytes and capture time for a completed sample. Scheduled samples precede interventions at that tick and include manual steps. A normal stop captures the final tick if needed. A resource stop gives the checkpoint priority and finishes only the samples already recorded. A `recording` event identifies a complete file and its first and last ticks. A `recording-error` disables further captures for this invocation. Leave room for the active file and physical saves as well as the retained files.
+
+Recording has a cost. In a native WebGPU continuation of the 8× run below, 48 observations every two ticks from 3,000 through 3,094 used about 714 MB. The median capture took 640 ms and all captures together took 31.5 seconds. The run took 65.2 seconds through its final save compared with 29.5 seconds without recording on the same busy machine. The compressed final saves matched byte for byte. Use close spacing for motion and wider intervals for long ecological histories.
+
+### Build a recording from existing checkpoints
+
+Select consecutive saves from one run in increasing tick order. Use the actual checkpoint paths printed in the log. For example, after a CPU run with `--checkpoint-every 600 --keep 0`, set `run` to its output directory.
 
 ```sh
 run=./runs/run-XXXXXX

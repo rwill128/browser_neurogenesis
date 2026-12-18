@@ -163,6 +163,19 @@ Both stops log a `resource-stop` event with a `reason` of `stop-at-bodies` or `h
 
 Keep periodic checkpoints. A single step, restore or save can still exhaust memory. The heap check excludes native and GPU allocations, external buffers and other processes. It is disabled for `--webgpu`, where the world lives in Chrome and the runner's `rssBytes` covers only Node.
 
+## Loading large checkpoints
+
+For CPU and native WebGPU runs in Node, a separate worker inflates files of 16 MiB or larger while the world thread restores the previous blocks. At most four 256 KiB blocks are in transit. This limit covers the transfer queue. File buffers, the worker, gzip state, the block under construction and the restored world need additional memory. The same strict decoder checks the gzip trailer and rejects trailing bytes. A failure cancels the worker and leaves an existing live world intact. Small files, restricted runtimes, runtimes without `ReadableStream.from` and the browser still use the original path.
+
+Four fresh processes per archive each resumed an 8× world with native WebGPU on Apple Silicon and Node 24. Each reader ran twice in opposite order. Times include opening the world and restoring all simulation state. Hardware contention varied during the trials.
+
+| Basin | Living | Original mean | Worker mean | Extra peak process memory |
+| --- | ---: | ---: | ---: | ---: |
+| Seed 1321, rules 44, tick 1,800 | 6,111 | 12.29 s | 6.45 s | 107 MiB |
+| Seed 7319, rules 46, tick 1,200 | 4,845 | 7.63 s | 5.17 s | 68 MiB |
+
+For each archive, every process produced the same complete uncompressed checkpoint digest immediately after loading and again after 14 more ticks. Retained JavaScript heap and array buffers after collection differed by at most 1 MiB between readers. A separate series of 12 CPU saves also produced an identical recording with both readers. This optimization applies to loading and offline conversion.
+
 ## Checkpoint compression
 
 The runner compresses up to four 1 MiB blocks at once while the simulation is paused. The output is a single standard gzip member. Earlier readers of the same `.ngz` format can open it without any changes. Compression changes the file bytes but preserves the exact decoded frames, including all neural weights. Level 0 stores the data with no compression and can use substantially more space. Use `--gzip-level browser` to reduce CPU and memory pressure during saves.

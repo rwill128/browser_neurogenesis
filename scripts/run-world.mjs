@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /** Full physical simulation. See docs/HEADLESS.md for the JSONL protocol. */
 import { randomUUID } from 'node:crypto';
-import { once } from 'node:events';
+import { on, once } from 'node:events';
 import { createReadStream, writeFileSync } from 'node:fs';
-import { mkdir, mkdtemp, open, unlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, stat, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
@@ -11,9 +11,10 @@ import { pipeline } from 'node:stream/promises';
 import { setImmediate, setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
+import { Worker } from 'node:worker_threads';
 import { constants, crc32, deflateRaw } from 'node:zlib';
 import { createBasin, DEFAULT_SCALE, DT, habitats, headlessScales, worldScales } from '../sim-server/public/observatory/world.mjs';
-import { checkpointBlocks, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
+import { checkpointBlocks, loadFrames, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 import { publishSeries } from './publish-series.mjs';
 import { watchRunnerMemory } from './runner-memory.mjs';
 
@@ -123,12 +124,44 @@ export async function checkpointProgress(label, report, operation) {
   }
 }
 
-export async function readWorld(path, onProgress, options, observe) {
-  // Limit the bridge in chunks, not 65,536 queued stream chunks.
-  const source = createReadStream(path);
-  observe?.(source);
-  const stream = Readable.toWeb(source, { strategy: { highWaterMark: 2 } });
+// Each successful pull returns one credit. The final message is sent
+// only after the gzip checksum, trailer and end of input were validated.
+async function* inflatedBlocks(path, progress) {
+  const worker = new Worker(new URL('./inflate-world.mjs', import.meta.url), {
+    workerData: path,
+    // Do not inherit the caller's --input-type or preload scripts.
+    execArgv: [],
+  });
+  const messages = on(worker, 'message', { close: ['exit'] });
   try {
+    for (;;) {
+      const { value, done } = await messages.next();
+      if (done) throw new Error('Checkpoint decompressor stopped unexpectedly.');
+      const [message] = value;
+      progress.bytesRead = message.bytesRead;
+      if (!message.block) return;
+      yield message.block;
+      worker.postMessage(1);
+    }
+  } finally {
+    // Cancellation can happen while the worker is waiting for credit.
+    await worker.terminate();
+    await messages.return();
+  }
+}
+
+export async function readWorld(path, onProgress, options, observe) {
+  try {
+    // Keep small saves and restricted runtimes on the original reader.
+    if (typeof path === 'string' && !process.permission && typeof ReadableStream.from === 'function' &&
+        (await stat(path)).size >= 16 * 1024 ** 2) {
+      const progress = { bytesRead: 0 };
+      observe?.(progress);
+      return await loadFrames(ReadableStream.from(inflatedBlocks(path, progress)), onProgress, options);
+    }
+    const source = createReadStream(path);
+    observe?.(source);
+    const stream = Readable.toWeb(source, { strategy: { highWaterMark: 2 } });
     return await loadStream(stream, onProgress, options);
   } catch (error) {
     // Node's DecompressionStream can wrap zlib errors in a blank TypeError.

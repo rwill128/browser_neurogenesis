@@ -252,7 +252,7 @@ export function saveStream(world, onProgress) {
 }
 
 function readerFor(stream) {
-  const reader = stream.pipeThrough(new DecompressionStream('gzip')).getReader();
+  const reader = stream.getReader();
   let available = new Uint8Array(0);
   async function exact(length, target = new Uint8Array(length)) {
     let i = 0;
@@ -292,7 +292,13 @@ function readerFor(stream) {
 
 /** Decode into a distinct world. On a bad file restore the live engine's shared
  * config and references, allowing the caller to continue the original run. */
-export async function loadStream(stream, onProgress = () => {}, { maxScale = Infinity, gpu = true } = {}) {
+export async function loadStream(stream, onProgress, options) {
+  return loadFrames(stream.pipeThrough(new DecompressionStream('gzip')), onProgress, options);
+}
+
+// The Node runner inflates with the same strict gzip decoder ahead of
+// parsing. Keep all frame, specimen and world checks in this one reader.
+export async function loadFrames(stream, onProgress = () => {}, { maxScale = Infinity, gpu = true } = {}) {
   const savedConfig = { ...config },
     savedState = { ...runtimeState },
     input = readerFor(stream);

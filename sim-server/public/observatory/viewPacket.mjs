@@ -72,6 +72,25 @@ function geometry([, buffer], counts) {
   };
 }
 
+// Read only the packed pedigree columns. A whole recording can be scanned
+// without constructing any cells, brain inspectors, display proxies or maps.
+export function recordedParents(buffer, counts, regions) {
+  const { bodies } = geometry([null, buffer], counts);
+  const rows = [];
+  const ids = new Set();
+  for (let i = 0; i < bodies.length; i += BODY) {
+    const id = bodies[i], parent = bodies[i + 2], donor = bodies[i + 3], region = bodies[i + 8];
+    if (!Number.isSafeInteger(id) || id < 0 || ids.has(id) ||
+        !Number.isSafeInteger(parent) || parent < -1 || parent >= id ||
+        !Number.isSafeInteger(donor) || donor < -1 || donor >= id ||
+        !Number.isSafeInteger(region) || region < 0 || region >= regions)
+      throw new Error('Invalid recorded pedigree.');
+    ids.add(id);
+    rows.push({ id, parent, donor, region });
+  }
+  return rows;
+}
+
 // File-backed frames need stricter checks than buffers from a local
 // worker. Bound every variable-length body walk before allocating proxies.
 export function validateReviewGeometry({buffers, counts, areas, mixes}) {

@@ -143,3 +143,15 @@ Open **Compare ranges**, select two forms and choose **Activity**. Select any hi
 * **Local memory** counts animals with neural units outside the main controller. **Inherited learning** includes animals with a measured weight change at birth or when new tissue grew. **Received at growth** is the latter subset. Lifetime transfers and current actions have different time windows.
 
 The screenshot follows #9105, reached by selecting the sensory percentage for #476. In the 8× WebGPU run with rules 43 and seed 1321 at tick 1,801, all 13 living members of #476 and all five of #4128 had a member of the other form within 100 units. Two and four respectively showed a sensory effect. Twelve and four applied swimmer impulses. None and four carried local neural memory. These forms were selected for a visible contrast. Small groups observed at one instant give no indication of how persistent those differences will be.
+
+## Trace a recorded individual across generations
+
+In a [recording](HEADLESS.md#inspect-a-recording), select a living organism and choose **Trace descendants**. Select a bar to visit that observation. The panel shows the number of other living organisms connected to the selected individual through recorded parent IDs. Each path can follow either side of a cross. A descendant reached through both parents counts once. Purple marks the subset with at least one confirmed path through pollen.
+
+![604 living descendants across three regions of an 8× world](images/recorded-descent.jpg)
+
+Select a region to visit it or follow the deepest displayed chain. Inspect any descendant for one shortest known route back, with ties resolved toward the seed parent. Each link opens the first recorded sighting of that organism. These places are observations. An individual might have been born elsewhere. If an ancestor lived and died between observations, the path may be missing. The count is a lower bound. Parentage alone cannot demonstrate retained tissue, behavior, or a fitness advantage.
+
+In a rules 38 run at 8× with seed 7319, #34815 was on Open channel 5 at tick 6,600. Reading samples every 600 ticks through 16,200 reveals 604 living descendants at the final observation. Of these, 593 have at least one recorded path through pollen. The regional counts are 436 of 487 residents on Sunlit shelf 13, 139 of 402 in Open channel 5 and 29 of 1,476 on Sunlit shelf 2.
+
+To revisit a crossing in this sequence, trace #34815. At tick 12,600, enter #79022. Its pollen parent #64463 connects back to #45506. Select #45506 in the path at tick 8,400 and advance one sample. The same individual appears in a different region at tick 9,000. This crossing is directly observable. A change of region between two different individuals could also reflect pollen transport or a drifting seed.

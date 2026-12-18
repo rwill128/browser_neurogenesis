@@ -1,5 +1,5 @@
 import { dimensions } from './dimensions.mjs';
-import { geometryBytes, unpackView, validateReviewGeometry } from './viewPacket.mjs';
+import { geometryBytes, recordedParents, unpackView, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
 // Each frame has independent gzip members for its description, two typed
@@ -190,18 +190,34 @@ export async function openRecordings(files) {
   }
   const frames = segments.flat();
   let signature;
+  async function describe(index, signal) {
+    check(natural(index));
+    const entry = frames[index];
+    check(entry);
+    const { file } = entry;
+    const member = (i) => expand(file, entry.parts[i], signal);
+    const packet = parse(await member(0));
+    validate(packet, entry);
+    const key = JSON.stringify(identity(packet.meta, packet.fluid));
+    check(signature === undefined || signature === key);
+    return { entry, file, member, packet, key };
+  }
+  function accept(key) {
+    // Other reads can finish while we inflate. Only the first complete
+    // successful read may establish the identity for the sequence.
+    check(signature === undefined || signature === key);
+    signature = key;
+  }
   return {
     ticks: frames.map((f) => f.tick),
+    async parents(index, signal) {
+      const { member, packet, key } = await describe(index, signal);
+      const rows = recordedParents(await member(2), packet.counts, packet.areas.length);
+      accept(key);
+      return rows;
+    },
     async frame(index, signal) {
-      check(natural(index));
-      const entry = frames[index];
-      check(entry);
-      const { file } = entry;
-      const member = (i) => expand(file, entry.parts[i], signal);
-      const packet = parse(await member(0));
-      validate(packet, entry);
-      const key = JSON.stringify(identity(packet.meta, packet.fluid));
-      check(signature === undefined || signature === key);
+      const { entry, file, member, packet, key } = await describe(index, signal);
       packet.buffers = await Promise.all([member(1), member(2)]);
       validateReviewGeometry(packet);
       for (const label of new Uint16Array(packet.buffers[0], packet.counts.cells * 8))
@@ -212,10 +228,7 @@ export async function openRecordings(files) {
       const positions = new Map();
       for (let i = 0; i < view.population.length; i++) positions.set(view.population[i].id, i);
       check(positions.size === view.population.length);
-      // Other first-frame reads may have finished while these two buffers
-      // were inflating. Commit identity only after this frame is complete.
-      check(signature === undefined || signature === key);
-      signature = key;
+      accept(key);
       return {
         view,
         async detail(id, signal) {

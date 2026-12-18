@@ -97,6 +97,10 @@ export function reviewPlayer(source, current, { present, refresh, pause, notify 
   el('reviewNext').onclick = () => step(1);
   update();
   return {
+    source,
+    get index() { return index; },
+    get view() { return current.view; },
+    seek,
     inspect,
     step,
     play() {

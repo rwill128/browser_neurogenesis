@@ -1822,3 +1822,40 @@ dialog select,
   #reviewCount { font-size: 10px; }
   .reviewing h1 { display: none; }
 }
+
+#routeProgress {
+  bottom: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 6px 4px 14px;
+  gap: 4px;
+  font: 12px var(--mono);
+  white-space: nowrap;
+}
+.routeTotal { margin: 2px 0 10px; color: var(--dim); font-size: 13px; }
+.routeTotal strong { margin-right: 4px; font-size: 28px; font-weight: 500; color: var(--mint); }
+#routePlot { display: block; width: 100%; cursor: pointer; }
+#recordedRoutes .reading { margin-top: 10px; color: #cfb9ff; }
+#recordedRoutes .reading b { color: #cfb9ff; }
+#routeTitle { color: var(--mint); }
+#clearRoute { width: 26px; height: 26px; }
+.routeActions { display: flex; gap: 6px; margin-top: 7px; }
+.routeActions button { flex: 1; padding-inline: 6px; font-size: 12px; }
+#details > .routeActions { padding: 8px 18px 14px; }
+.routePath > div:last-child { max-height: 215px; overflow: auto; scrollbar-width: thin; }
+.routePath button { display: grid; width: 100%; gap: 3px; text-align: left; padding: 8px; justify-content: start; }
+.routePath button span { font-size: 13px; }
+.routePath button b { color: var(--mint); }
+.routePath button small { font-size: 11px; }
+.routePath button+button { border-top: 1px solid var(--edge); }
+#routeRegionRows { margin: 6px 0 11px; max-height: 145px; overflow: auto; scrollbar-width: thin; }
+#routeRegionRows button {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 2px;
+  width: 100%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#routeRegionRows b { color: var(--mint); font-weight: 550; }
+body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) { display: none; }

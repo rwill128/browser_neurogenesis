@@ -1,3 +1,4 @@
+import { routeColors, routeTint } from './recordedRoutes.mjs';
 import { siteMarks, phaseColors } from './growthSites.mjs';
 import { responseMarks } from './responseView.mjs';
 import { CENSUS_LAYER, censusColors, censusGroup } from './censusMap.mjs';
@@ -12,7 +13,7 @@ import { palette, formColor } from './pigment.mjs';
 const responseColor = { sensor: '#ffc26b', muted: '#c7aff4', direct: '#87ccff', actual: '#75f1c3' };
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const rgb = new Map(
-  [...palette, ...phaseColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(responseColor)].map((hex) => [
+  [...palette, ...phaseColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
     hex,
     [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
   ]),
@@ -21,7 +22,8 @@ const white = [0.7, 0.96, 1],
   food = [0.96, 0.82, 0.47];
 
 /** Group by measured lifetime intake even after a single founding line dominates. */
-function tintFor(body, layer, world) {
+function tintFor(body, layer, world, trace) {
+  if (trace) return routeTint(trace, body.id);
   if (layer === CENSUS_LAYER) {
     const flags = body.ancestryStatus ?? world.ancestralRegions?.status(body);
     return flags == null ? censusColors.original : censusColors[censusGroup(flags)];
@@ -173,7 +175,7 @@ export function makeRenderer(canvas) {
     batch[offset++] = a;
     batch[offset++] = b;
   }
-  function draw(world, view, layer, focus = null, pin = null) {
+  function draw(world, view, layer, focus = null, pin = null, trace = null) {
     const { x, y, z, w, h } = view,
       { fluid, state, tick } = world;
     const hw = w / (2 * z),
@@ -290,7 +292,7 @@ export function makeRenderer(canvas) {
       )
         continue;
       if (row === rows) flush();
-      const tint = rgb.get(tintFor(b, layer, world));
+      const tint = rgb.get(tintFor(b, layer, world, trace));
       const background = focus && b !== focus && layer === 0;
       for (const p of b.massPoints) {
         if (p.reefContact?.gripped)
@@ -491,7 +493,7 @@ function simpleRenderer(canvas) {
     }
     ctx.drawImage(map, 0, 0, world.width, world.height);
   }
-  function draw(world, view, layer, focus = null, pin = null) {
+  function draw(world, view, layer, focus = null, pin = null, trace = null) {
     const { state } = world;
     const { x, y, z, w, h } = view;
     const d = canvas.width / w;
@@ -524,7 +526,7 @@ function simpleRenderer(canvas) {
       if (box && (box.minX > x + w / (2 * z) + 20 || box.maxX < x - w / (2 * z) - 20 ||
           box.minY > y + h / (2 * z) + 20 || box.maxY < y - h / (2 * z) - 20)) continue;
       if (focus) ctx.globalAlpha = b !== focus && layer === 0 ? 0.47 : 1;
-      const tint = tintFor(b, layer, world);
+      const tint = tintFor(b, layer, world, trace);
       if (z >= 0.6) for (const p of b.massPoints) {
         if (p.nodeType !== 5 && p.nodeType !== 7) continue;
         const flow = motorFlow(p);

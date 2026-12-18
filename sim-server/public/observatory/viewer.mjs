@@ -7,6 +7,7 @@ import { censusKey, refreshCensus } from './censusPanel.mjs';
 import { recoveryPanel } from './recoveryPanel.mjs';
 import { filters } from './activity.mjs';
 import { habitats, worldScales, DEFAULT_SCALE, dimensions } from './world.mjs';
+import { ROUTES_LAYER, recordedRoutes, routeKey } from './recordedRoutes.mjs';
 import { openRecordings } from './reviewFile.mjs';
 import { reviewPlayer } from './reviewPlayer.mjs';
 import { openSession } from './session.mjs';
@@ -374,7 +375,7 @@ export function mountViewer(source) {
     dirty = true;
   };
   const drawGrid = censusGrid($('censusGrid'));
-  const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet', 'Dye', 'Depth', 'Ancestry'];
+  const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet', 'Dye', 'Depth', 'Ancestry', 'Descent'];
   $('layers').innerHTML = modes
     .map((name, i) => '<button aria-pressed="' + (i === 0) + '">' + name + '</button>')
     .join('');
@@ -401,13 +402,41 @@ export function mountViewer(source) {
   $('viewMode').onclick = () => showLayers($('layers').hidden);
   let pendingCensus = false,
     currentPin;
+  const routes = recordedRoutes({
+    player: () => review,
+    pause, notify,
+    showMap() {
+      world.recordedTrace = routes.trace;
+      $('layers').children[ROUTES_LAYER].hidden = false;
+      showLayer(ROUTES_LAYER, true);
+      if (!narrow.matches) togglePanel(true);
+    },
+    clearMap() {
+      if (review) world.recordedTrace = null;
+      $('layers').children[ROUTES_LAYER].hidden = true;
+      if (layer === ROUTES_LAYER) showLayer(0);
+      dirty = true;
+    },
+    async visit(index, id) {
+      const player = review;
+      if (!player) return;
+      await player.seek(index);
+      if (player !== review || player.index !== index) return;
+      const specimen = world.living.get(id);
+      if (!specimen) return notify('No sighting of #' + id + ' at this tick.');
+      showLayer(0);
+      select(specimen, true);
+    },
+  });
   const canCensus = () => review ? world.ancestryTick != null : session?.supportsAncestry;
   function showLayer(i, fromPanel = false) {
     const ancestry = i === CENSUS_LAYER;
     if (ancestry && !canCensus()) return;
-    const fit = ancestry && (layer !== i || fromPanel);
+    const descent = i === ROUTES_LAYER;
+    if (descent && !routes.trace) return;
+    const fit = (descent || ancestry) && (layer !== i || fromPanel);
     layer = i;
-    $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : keys[i];
+    $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : descent ? routeKey(routes.trace) : keys[i];
     $('viewMode').querySelector('span').textContent = modes[i];
     $('censusPanel').hidden = !ancestry;
     $('regionalMap').hidden = ancestry || !canCensus();
@@ -424,6 +453,7 @@ export function mountViewer(source) {
   }
   [...$('layers').children].forEach((button, i) => (button.onclick = () => showLayer(i)));
   $('layers').children[CENSUS_LAYER].hidden = true;
+  $('layers').children[ROUTES_LAYER].hidden = true;
   $('regionalMap').onclick = () => showLayer(CENSUS_LAYER, true);
   $('details').addEventListener('click', (e) => {
     if (e.target.closest('[data-show-census]')) showLayer(CENSUS_LAYER, true);
@@ -656,14 +686,15 @@ export function mountViewer(source) {
       layer,
     ].join();
     if (dirty || frame.drawn !== key) {
-      renderer.draw(world, camera.view, layer, focus, pinnedPart);
+      const trace = layer === ROUTES_LAYER ? routes.trace : null;
+      renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace);
       // The live worker reuses body objects. A recording replaces them on
       // every seek, but the organism ID is stable within that one run.
       const traceOwner = review ? focus?.id : focus;
       plotHinge(world, focus, pinnedPart, traceOwner);
       plotSite(world, focus, pinnedPart);
       plotResponse(world, focus, pinnedPart, traceOwner);
-      drawGrid(world, camera.view, layer === CENSUS_LAYER);
+      drawGrid(world, camera.view, layer === CENSUS_LAYER || !!trace);
       frame.drawn = key;
     }
     if (timestamp - meterStart >= 1200) {
@@ -858,6 +889,9 @@ export function mountViewer(source) {
     // Live packet versions are positive. Every independently decoded sample
     // needs a distinct field cache key, including on a backwards seek.
     next.version = --sampleVersion;
+    next.recorded = true;
+    next.recordedTrace = routes.trace;
+    routes.refresh(review.index);
     installFrame(next, reset);
     $('extinct').hidden = true;
     dirty = true;
@@ -881,6 +915,7 @@ export function mountViewer(source) {
     }
   }
   function leaveRecording() {
+    routes.clear();
     review.close();
     review = null;
     recordingControls(false);

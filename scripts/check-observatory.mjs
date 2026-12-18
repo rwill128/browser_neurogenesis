@@ -88,7 +88,13 @@ try {
   await click('#nearby');
   await page.locator('#findTrait').selectOption('growing');
   assert.ok(await match.isVisible() || await page.locator('#noMatch').isVisible());
+  await page.locator('#findTrait').selectOption('reach');
+  assert.ok(await page.isVisible('#branchHint'));
+  assert.ok(!await page.isVisible('#branchHint span'));
+  await page.locator('#findTrait').selectOption('activeTip');
+  assert.ok(await page.isVisible('#branchHint span'));
   await page.locator('#findTrait').selectOption('all');
+  assert.ok(!await page.isVisible('#branchHint'));
   assert.equal(await page.locator('#clock').getAttribute('data-tick'), paused);
   await click('#activity .specimen');
   await page.locator('#follow').waitFor({ state: 'visible', timeout: 3000 });

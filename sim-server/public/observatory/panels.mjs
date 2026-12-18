@@ -11,6 +11,7 @@ import { censusDetail } from './censusPanel.mjs';
 import { motorPanel, motionPanel } from './motorView.mjs';
 import { memoryPanel } from './neuralView.mjs';
 import { observeLife } from './activity.mjs';
+import { extendedBranch, branchLabel } from './branchReach.mjs';
 import { formColor } from './pigment.mjs';
 import { branchName, nodeNames, habitats } from './world.mjs';
 import { icon } from './icons.mjs';
@@ -120,6 +121,9 @@ export function overview(w, view, advance = false) {
   const sample = el('specimen');
   const region = el('nearby').checked ? here.id : null;
   const key = el('findTrait').value;
+  const findBranch = key === 'reach' || key === 'activeTip';
+  el('branchHint').hidden = !findBranch;
+  if (findBranch) el('branchHint').querySelector('span').hidden = key !== 'activeTip';
   const last = sample.dataset.body;
   const {learners,grips,transmitted,count,body} = observeLife(w, key, region,
     last == null ? null : Number(last), advance);
@@ -131,8 +135,10 @@ export function overview(w, view, advance = false) {
   if (body) {
     sample.dataset.body = body.id;
     const area = w.regions.areas[body.observation.regionId];
+    const branch = findBranch && extendedBranch(body);
     sample.innerHTML = `${portrait(body)}<div class="barbox">Follow #${body.id}
-      <small>${area.name} · Gen ${body.generation} · ${quantity(body.massPoints.length, 'cell')}</small></div>${icon('right')}`;
+      <small>${area.name} · Gen ${body.generation} · ${quantity(body.massPoints.length, 'cell')}</small>
+      ${branch ? '<small class="branch-label">' + branchLabel(branch) + '</small>' : ''}</div>${icon('right')}`;
   } else delete sample.dataset.body;
   el('learners').textContent = learners.toLocaleString() + ' learning';
   const ds = w.dispersal.stats;

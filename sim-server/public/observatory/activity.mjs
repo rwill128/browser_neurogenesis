@@ -1,4 +1,5 @@
 import { touchingBody } from './impactView.mjs';
+import { extendedBranch } from './branchReach.mjs';
 import { crossedRegion } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask } from './alleleSource.mjs';
@@ -38,6 +39,8 @@ export const filters = [
   ['all', 'All organisms'],
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
+  ['reach', 'Extended branch'],
+  ['activeTip', 'Active tip on extended branch'],
   ['joinedBuilds', 'Linked successive builds'],
   ['variedTurns', 'Different branch turns'],
   ['unequalBrace', 'Grew unequal brace arms'],
@@ -99,6 +102,10 @@ function matched(body, flags, filter, tick, living, regions) {
       return (body.cycleActivity ?? cycleActivity(body)) >= (filter === 'cycle' ? 1 : 2);
     case 'branch':
       return flags & BRANCH;
+    case 'reach':
+      return !!extendedBranch(body);
+    case 'activeTip':
+      return !!extendedBranch(body)?.activity;
     case 'muscle':
       return flags & TENSION;
     case 'jet':

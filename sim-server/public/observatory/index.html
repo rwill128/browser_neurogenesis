@@ -327,10 +327,12 @@
             <section class="block" id="finder">
               <div class="sectionhead"><h2>Find an organism</h2><small id="matches"></small></div>
               <div class="search-row">
-                <select id="findTrait" aria-label="Find organisms by activity or ancestry"></select>
+                <select id="findTrait" aria-label="Find organisms by anatomy, activity or ancestry"></select>
                 <button id="another" title="Show next match" aria-label="Show next match"><i data-icon="shuffle"></i></button>
               </div>
               <label class="region-scope"><input type="checkbox" id="nearby" /> <span id="nearbyLabel">This region only</span></label>
+              <p id="branchHint" hidden>Look for a chain of at least two links reaching beyond the body.
+                <span>Its tip must have seen a target, fed or pushed water at this tick.</span></p>
               <div id="activity">
                 <button class="specimen" id="specimen" hidden></button>
                 <p id="noMatch" hidden>No matches at this tick.</p>
@@ -658,6 +660,20 @@
         All builds to see the entire site. A mirrored cell belongs to the same build.
         Cells can die or lack a traceable origin. Attempts and failures cover all sites over the
         organism’s life.
+      </p>
+      <h3>Measuring an extended branch</h3>
+      <p>
+        Under Find an organism, choose “Extended branch”. The green line on the living body
+        runs from a fork to a free tip. Its straight reach must span at least 2.5 typical
+        cell diameters, with the tip sticking out 1.5 diameters beyond the other cells.
+        The scale uses that animal’s median cell diameter. At least two links share the
+        length, with no single link accounting for more than 70% of the path.
+      </p>
+      <p>
+        “Active tip on extended branch” looks for a sighting, feeding or water impulse
+        at the tip itself. If several branches qualify, the drawing favors an active tip,
+        then the one projecting farthest. A branch can fold out of view or stretch during
+        a collision. Follow it for several ticks and compare the living and inherited drawings.
       </p>
       <h3>Following a hinge</h3>
       <p>

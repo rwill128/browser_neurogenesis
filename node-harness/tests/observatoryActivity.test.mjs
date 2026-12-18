@@ -13,7 +13,10 @@ test('filtering uses independent observations, with meals expiring after a simul
   const world = { tick: 60, population: [b] };
   const count = (name) => observeLife(world, name).count;
   for (const [key] of filters) assert.equal(count(key), key === 'all' ? 1 : 0);
-  b.massPoints = [{ nodeType: 5 }, { nodeType: 7 }];
+  b.massPoints = [[6, 0, 5], [3, 0, 7], [0, 0, 2], [-2, 2, 2], [-2, -2, 2]]
+    .map(([x, y, nodeType]) => ({ pos: { x, y }, radius: 1, nodeType }));
+  b.springs = [[0, 1], [1, 2], [2, 3], [2, 4]]
+    .map(([a, c]) => ({ p1: b.massPoints[a], p2: b.massPoints[c] }));
   for (const point of b.massPoints) setMotorFlow(point, 0, -0.1);
   b.pollenParentId = 2;
   b.parentBodyId = 1;

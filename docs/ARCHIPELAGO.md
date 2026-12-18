@@ -74,6 +74,29 @@ At tick 3,136, #5665 produced #8462 and #8463. The same growth site formed a tip
 
 This is one documented exchange of inherited traits after a crossing. Current, body motion and chance can all contribute. The evidence does not establish navigation, an advantage from the inherited parameters, local adaptation or a gene flow rate. A longer study could track how often descendants persist after moving between banks and how that varies with conditions along the route.
 
+## How far can an organ reach?
+
+Choose **Ecosystem → Find an organism → Extended branch**. Open a match. A green line in the living drawing runs from a fork to a free tip. The measurement gives their straight-line separation in world units and in the animal's median cell diameters. Compare the drawing alongside it to see what was already in the inherited plan. **Active tip on extended branch** requires a sighting, feeding or water impulse at the tip itself.
+
+![An eye extension shared across generations, an animal growing a long branch and a feeding fang at the end of two newly grown eyes](images/archipelago-limbs.png)
+
+The 8× Archipelago recording with seed 1321 continued past tick 8,300. Each row counts living animals once per column. An animal can have several branches.
+
+| Tick | Living | Extended branch | Three links or more | Active tip |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 704 | 0 | 0 | 0 |
+| 3,600 | 5,218 | 245 | 58 | 46 |
+| 7,700 | 6,996 | 283 | 73 | 39 |
+| 8,300 | 7,092 | 307 | 69 | 41 |
+
+At tick 7,700 the 39 active examples included 22 eye sightings, 15 water impulses and two feeding tips. Try these IDs in the recording.
+
+* **#26538 and #28354** were parent and offspring. Both carried the same three-link eye extension in their plans. Both tips reported a target in each of seven observations from tick 7,300 to 7,900. The intervening ticks remain unknown.
+* **#25498** grew two eyes and a fang on an existing eye. The branch reached 22.2 units. The fang registered intake at tick 7,700. The exchange log paired this animal with #23590 for a total of 33.69 energy over 60 ticks. That total can cover several bites.
+* **#30135** grew from 37.5 to 60.5 units across between ticks 7,600 and 8,300. Over the whole population, median span fell from 24.0 at launch to 19.2 at tick 8,300. Span is the greatest sum of the separation between two cell centers and their two radii.
+
+The finder walks a free tip back through two-link cells to the first fork. At least two links must contribute, with none accounting for more than 70% of the chain length. Fork-to-tip reach must be at least 2.5 median cell diameters. Along that axis the outer edge of the tip must project 1.5 diameters past the other cells, excluding the branch. This measurement depends on the observed pose. A folded branch can drop out and a collision can stretch one into view. Loops, unbranched bodies and single long links fall outside this particular count. The filter changes no simulation rules.
+
 ## How connected is the water?
 
 For an example of the sensitivity to physiology, group neighbouring field cells along their four sides. Start with nutrients of at least 0.58, the local requirement for direct reproduction. Then require light times nutrients of at least 0.13614. This second threshold approximates the median resting energy balance for a sample of 1,492 light-dependent residents from an earlier world. It omits motion, reserves, other diets, depletion and the spatial extent of a body. Neither threshold controls movement.
@@ -102,7 +125,7 @@ With the [native WebGPU runner](HEADLESS.md), use a fresh output directory and i
 
 ```sh
 node scripts/run-world.mjs --native-gpu --habitat archipelago --scale 8 --seed 1321 \
-  --out ./runs --ticks 3500 --checkpoint-every 600 --keep 0 \
+  --out ./runs --ticks 8300 --checkpoint-every 600 --keep 0 \
   --review-every 100 --review-samples 6 --review-keep 0 --no-stdin
 ```
 

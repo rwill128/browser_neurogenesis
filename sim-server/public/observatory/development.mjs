@@ -1,4 +1,5 @@
 import { crossMarkers } from './crossView.mjs';
+import { extendedBranch, branchLabel } from './branchReach.mjs';
 import { inspectCross } from './alleleSource.mjs';
 import { retentionKeys } from '../full-sim/js/classes/retention.mjs';
 import { tissueColor } from './tissues.mjs';
@@ -188,6 +189,7 @@ function planChanges(data, names) {
 // frame while the live springs rotate and deform with the animal.
 export function bodyComparison(body, data, names, alive, pin = null, position = null) {
   const { marks, notes } = planChanges(data, names);
+  const branch = alive && extendedBranch(body);
   const bend = data.bend;
   const joint = data.joints?.find((row) => row.key === pin);
   const tracked = selectSite(data.sites, pin);
@@ -206,6 +208,19 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
   const a = bounds(data.points),
     b = bounds(live);
   const side = Math.max(a.span, b.span, 1) * 1.24;
+  // Indices refer only to this living mesh. Its plan may have a different
+  // number of cells, and a branch can fold back or disappear as it ages.
+  let extension = '', measure = '';
+  if (branch) {
+    const [x, y, r] = live[branch.tip];
+    const path = branch.path.map(i => live[i][0] + ',' + live[i][1]).join(' ');
+    extension = `<polyline fill="none" stroke="#6ff6c1" stroke-width="${.031 * side}" stroke-linejoin="round" points="${path}"/>
+      <circle fill="none" stroke="#6ff6c1" stroke-width="${.014 * side}" cx="${x}" cy="${y}" r="${Math.max(1.84 * r, .06 * side)}"/>`;
+    const added = data.ages[branch.tip] < body.absoluteAgeTicks;
+    measure = `<div class="branch-measure"><strong>${branchLabel(branch)}</strong>
+      <small>Tip at cell ${branch.tip + 1}${added ? ' · grew after birth' : ''}</small>
+      <small>Fork to tip · ${branch.reach.toFixed(1)} units · ${(branch.reach / branch.diameter).toFixed(1)} cell diameters</small></div>`;
+  }
   const draw = (label, points, edges, center, ages) => {
     const path = edges
       .map(([i, j]) => 'M' + points[i][0] + ' ' + points[i][1] + 'L' + points[j][0] + ' ' + points[j][1])
@@ -247,7 +262,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
       })
       .join('');
     return `<figure><svg aria-hidden="true" viewBox="${center.x - side / 2} ${center.y - side / 2} ${side} ${side}">
-      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${fibers}${ages ? '' : marks}${nodes}${ages ? '' : crossMarkers(data, side)}
+      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${ages ? extension : ''}${fibers}${ages ? '' : marks}${nodes}${ages ? '' : crossMarkers(data, side)}
       </svg><figcaption>${label} · ${points.length}</figcaption></figure>`;
   };
   for (const m of data.muscles ?? []) links[m.edge]?.push(m.capacity, m.activation, m.key);
@@ -260,7 +275,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
     ${position && data.points[position.index]?.[3] === position.role ? '<small class="plan-change">Gold ring · Traced ' + names[position.role].toLowerCase() + ' in the plan</small>' : ''}
-    ${notes}${angle}
+    ${measure}${notes}${angle}
     ${alive && angle && bend.key ? `<button class="bend-pin" data-hinge="${bend.key}" aria-pressed="${pin === bend.key}">
       <svg aria-hidden="true" width="25" height="16" viewBox="0 0 25 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 13 12 5 23 12"/><circle cx="12" cy="5" r="3" fill="#162432"/></svg>
       <span>Trace hinge</span></button>` : ''}

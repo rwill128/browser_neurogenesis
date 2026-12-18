@@ -43,3 +43,28 @@ To separate timing from extra calls, we compared 359 pairs of copies with natura
 Run `node node-harness/ecosystemCensus.mjs path/to/world.ngz`. The world and each region have a `development` record. It counts sites, nonterminal sites with longer visits, bodies carrying them, visits in progress and sites that have built tissue. Attempts, paid events, cells added and energy spent include each living resident's whole life, even before migration. The separate `sensoryHistory` counts describe current connections, lifetime updates and transfers at birth or growth. These groups can overlap.
 
 In the first 4× WebGPU run of rules 34, seed 1321, 216 of 1,564 residents at tick 3,600 carried 224 nonterminal sites with longer visits. Of those sites, 64 had produced tissue. Bodies #879, #1563, #2197 and #2570 each built from the same 55-try site across three direct births. This establishes transmission and use. The next question is how often several different sites build a persistent, functional structure in the same family.
+
+## Repeated differentiation from rules 37
+
+Even when a growth instruction successfully built two new branches, the same instruction used to draw fresh cell functions for each visit and each placement attempt. In the rules 34 Bud and Crown runs, 12 observed body/site combinations showed two surviving two-cell tip chains from the same instruction. None repeated a pair of different roles in order. That is a small sample, and loss of cells or traceable origins can hide earlier structures.
+
+A growth instruction can now gain, change or lose a cycle of one to three successful builds through mutation. The cycle reuses positions in the inherited probability distributions for cell count, construction style, cell functions, target, grip, size, link and symmetry. The same position can specify a different result when the age profile changes. A site's fidelity determines whether the pattern is expressed on a visit. A failed patterned proposal leaves a fresh retry available. Only a paid construction advances the cycle.
+
+Placement still depends on the available anchors, space, body frame and local geometry. The two organs in corresponding slots of separate builds have different material identities. Each gets its own sensory and motor channels where applicable. An offspring can inherit experience at a matching physical address. A similar-looking limb elsewhere is insufficient.
+
+### Paired developmental experiment
+
+These are tests of construction under controlled conditions. Each pair used the same initial body and simulation seed with either no period or a one-build period. The chamber provided light, nutrients and an initially full reserve. Each run advanced the actual soft body, controller and water at 60 steps per simulated second until the second build matured, the body failed or time expired. Each count includes unsuccessful trials in its denominator. The measured effect requires two real tip springs on distinct original roots, with the same ordered pair of **different** functions on both branches. Mirrored copies are excluded.
+
+|Conditions|Pairs|Two mature builds, control → cycle|Matching differentiated branches, control → cycle|
+|---|---:|---:|---:|
+|Sampled founder genes, 960 ticks|96|26 → 22|0 → 0|
+|Full expression, 24 tries, fourfold chance scale|96|74 → 77|0 → 4|
+|Same with full tip bias and continuation, depth two, no mirror|96|77 → 77|0 → 18|
+|Two-slot tip fixture, guaranteed rolls, 540 ticks|128|128 → 128|0 → 85|
+
+In the last condition, 92 controls and 93 carriers built two separately rooted chains of any composition. At seed 10 both spent 63.93 units and finished by tick 263. The control grew a jet followed by an eye and a mouth followed by a jet. The carrier grew a jet followed by an eye twice. No instruction selected those functions by name.
+
+For each repeating parent, the experiment followed the largest change from innate to live input weight on hidden row zero for each new organ. Across unmutated offspring, 297 of 340 probes reappeared with exactly a quarter of that change. Sixty offspring matched all four. Missing material addresses cannot receive the corresponding connection. This tests transfer of particular weights. It does not establish useful coordination, natural prevalence or improved survival.
+
+Run `node --test node-harness/tests/developmentModules.test.mjs` to exercise paid advances, placement vetoes, two-root construction, delayed neural transfer, a mixed seed and a full save/reload with live pollen. The paired seed sweeps above use broader conditions than this regression suite.

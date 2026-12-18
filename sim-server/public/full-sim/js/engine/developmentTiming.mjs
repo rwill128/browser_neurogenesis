@@ -22,6 +22,27 @@ export function varyAttempts(program, chance, magnitude, rng = Math.random) {
   return changed;
 }
 
+// A missing period keeps every visit independent. Mutation can enable,
+// alter or remove a repeat without changing the underlying site identity.
+const MAX_PERIOD = 3;
+export function validPeriod(n) {
+  return Number.isInteger(n) && n >= 1 && n <= MAX_PERIOD;
+}
+
+export function varyPeriods(program, chance, rng = Math.random) {
+  if (!(chance > 0)) return false;
+  let changed = false;
+  for (const item of program) {
+    if (item.op !== 'GROW' || rng() >= chance) continue;
+    const from = validPeriod(item.patternPeriod) ? item.patternPeriod : 0;
+    const next = (from + 1 + Math.floor(rng() * MAX_PERIOD)) % (MAX_PERIOD + 1);
+    if (next) item.patternPeriod = next;
+    else delete item.patternPeriod;
+    changed = true;
+  }
+  return changed;
+}
+
 // Only existing GROW insertions can be copies. The source keeps its
 // identity. Admission names the new instruction even if the copy came first.
 export function duplicateGrow(program, rng = Math.random) {
@@ -51,6 +72,8 @@ export function validGrowthTiming(body, rules) {
   if (!Array.isArray(program)) return false;
   for (const op of program) {
     const n = op?.attempts;
+    if (op?.patternPeriod !== undefined && (rules < 37 || op.op !== 'GROW' || !validPeriod(op.patternPeriod)))
+      return false;
     if (n !== undefined && (rules < 34 || op.op !== 'GROW' || !Number.isInteger(n) || n < 2 || n > MAX))
       return false;
   }

@@ -1,4 +1,4 @@
-import { attempts, duplicateGrow, editProgram, varyAttempts } from '../engine/developmentTiming.mjs';
+import { attempts, duplicateGrow, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
 import { temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
 import { reserveBody } from './bodySlots.mjs';
@@ -1302,6 +1302,7 @@ export class SoftBody {
                         op: 'GROW',
                         ...(config.EVOLUTION_RULES >= 24 && rawInstr.site ? { site: cleanSite(rawInstr.site) } : {}),
                         ...(config.EVOLUTION_RULES >= 34 && attempts(rawInstr.attempts) > 1 ? { attempts: attempts(rawInstr.attempts) } : {}),
+                        ...(config.EVOLUTION_RULES >= 37 && validPeriod(rawInstr.patternPeriod) ? { patternPeriod: rawInstr.patternPeriod } : {}),
                         newNodeType: growthTarget(rawInstr.newNodeType),
                         anchorNodeType: growthTarget(rawInstr.anchorNodeType),
                         edgeType: rawInstr.edgeType === 'rigid' ? 'rigid' : (rawInstr.edgeType === 'soft' ? 'soft' : null),
@@ -1621,6 +1622,7 @@ export class SoftBody {
         }
         if (config.EVOLUTION_RULES >= 24 && mutateSites(program, mutationChance, mutationMagnitude)) didMutate = true;
         if (config.EVOLUTION_RULES >= 34 && varyAttempts(program, mutationChance, mutationMagnitude)) didMutate = true;
+        if (config.EVOLUTION_RULES >= 37 && mutationMagnitude > 0 && varyPeriods(program, mutationChance)) didMutate = true;
         genome.growthProgram = program;
 
         return {
@@ -1797,6 +1799,7 @@ export class SoftBody {
             allowGrowth: true,
             reason: 'grow',
             site: instr.site,
+            ...(config.EVOLUTION_RULES >= 37 && instr.patternPeriod ? { patternPeriod: instr.patternPeriod } : {}),
             growPatch: {
                 newNodeType: growthTarget(instr.newNodeType),
                 anchorNodeType: growthTarget(instr.anchorNodeType),
@@ -2794,7 +2797,7 @@ export class SoftBody {
         const growthPlan = genome.growthPlan && typeof genome.growthPlan === 'object'
             ? genome.growthPlan
             : { symmetryMode: 'none', symmetryCoupling: 0.9, appendageBias: 0, branchDepthCap: 2 };
-        const development = config.EVOLUTION_RULES >= 24 && programStep.site ? expression(this, programStep.site) : null;
+        const development = config.EVOLUTION_RULES >= 24 && programStep.site ? expression(this, programStep.site, programStep.patternPeriod) : null;
         const nodesPlan = this._sampleWeightedEntry(growthProfile.nodesPerGrowthWeights, { count: 1 }, development?.roll(0));
         const maxNodesByPlan = Math.max(1, Math.floor(nodesPlan?.count || 1));
         const maxNodesByCapacity = Math.max(0, config.GROWTH_MAX_POINTS_PER_CREATURE - this.massPoints.length);

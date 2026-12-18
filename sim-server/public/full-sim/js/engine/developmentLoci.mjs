@@ -78,8 +78,8 @@ function material(p) {
   return id + '.' + p.nodeType;
 }
 // Each retry has its own field. An obstructed site can try another site and
-// always retains ordinary environmental vetoes. The final attempts stay fresh.
-export function expression(body, site) {
+// always retains ordinary environmental vetoes. The final anchor attempts stay fresh.
+export function expression(body, site, period = 0) {
   if (!site?.id) return null;
   const seen = new Set(),
     dupes = new Set();
@@ -96,9 +96,19 @@ export function expression(body, site) {
   const retries = (body.growthProgramState.siteRetries ??= new Set());
   const heritable = !retries.delete(site.id) && site.fidelity > 0 && Math.random() < site.fidelity;
   if (heritable) retries.add(site.id);
+  // Reuse a sequence of slot quantiles, never a previous organ or action.
+  // The growth profile and age still decide what each quantile expresses.
+  // The actual use number remains part of every material identity below.
+  const repeat = heritable && period > 0;
+  const phase = repeat ? mix(site.seed ^ mix((use % period) + 1)) : 0;
+  let signature = phase;
   let proposal = basis,
     patterned = heritable;
   function roll(lane) {
+    // Lanes 2–4 select anchor type, distance and side. They, and choose(),
+    // remain local to this visit and retry. Lanes 0–1 specify construction
+    // size and style. Lanes 5–11 differentiate and connect the material slots.
+    if (repeat && (lane < 2 || (lane >= 5 && lane <= 11))) return (mix(signature ^ mix(lane + 1)) + 0.5) / 4294967296;
     return patterned ? (mix(proposal ^ mix(lane + 1)) + 0.5) / 4294967296 : Math.random();
   }
   function choose(list, weighted = false) {
@@ -147,6 +157,7 @@ export function expression(body, site) {
     at(slot, attempt, n) {
       patterned = heritable && attempt < Math.ceil(n / 2);
       proposal = mix(basis ^ mix(slot + 11) ^ mix(attempt + 1001));
+      if (repeat) signature = mix(phase ^ mix(slot + 11) ^ mix(1001));
     },
     commit() {
       counts.set(site.id, use + 1);

@@ -11,7 +11,7 @@ export const DEFAULT_SCALE = 8;
 export const POPULATION_REFERENCE = 58;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 67;
+export const CURRENT_RULES = 68;
 
 // The number of drifting propagules is separate from active bodies.
 export const MOTES_PER_AREA = 576;

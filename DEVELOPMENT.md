@@ -13,6 +13,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Movement, feeding and feedback
 
+[Physical contact](docs/BODY-IMPACTS.md) must change the trajectories of both participants. Measure penetration of visible cells, crossings through the gaps in a body, momentum, spring strain and cost at population scale. Compare the same actual encounter with a fixed camera. Preserve openings, flexible tissue, glancing blows, anchored reactions and the ability to feed. Test fresh starts separately from inherited tangles.
+
 Keep [feeding on contact](docs/CONTACT-FEEDING.md) independent of neural control. A brainless body can eat. A full body leaves the remaining resource available. A grip on a feeding cell has its own control. Distinguish each approach, physical touch, positive transfer and amount stored. One held contact can supply many consecutive payments. Compare effects on first encounters and on continued access separately. A quiet interval in the energy record alone cannot prove an encounter is new.
 
 [Movement](docs/PROPULSION.md) should allow active travel, passive transport and long coasting after a push. Keep water coupling, mechanical transmission, morphology and motor control independently heritable. Measure net translation and turn of the whole body alongside local flexion. Compare matched impulses against passive drift, preserve the cost of real work and allow rest. A sensory change that alters one command, a successful encounter and a reproductive advantage need separate evidence. Never teach a prescribed role, reward a specific motion or spawn a matching behavior for a new piece of anatomy.

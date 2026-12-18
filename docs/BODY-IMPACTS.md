@@ -1,0 +1,40 @@
+# What happens when two bodies meet?
+
+In rules 68 a cell can hit another animal's cells and the struts between them. Both bodies respond on the same tick. Central impacts transfer motion. Off-center hits can turn the mesh. The local impulse can flex a limb on its next integration. Empty space between branches remains open. The simulation assigns no action or reward for hitting, dodging or following.
+
+![Replay at tick 3065. The original animals have 31 crossing links. The same animals in the new simulation turn and stay apart.](images/shared-impact.jpg)
+
+Both sides show the full simulation of Cove, 4×, seed 7319. The right side changes the impact rule after the identical observation at tick 3030. Each uses its own subsequent water, metabolism and neural decisions. The colored trails follow centers of mass. The second encounter in the comparison, #4867 and #4051, takes place near the lower wall. In another case, #4941 and #4741, the two trajectories agree through tick 3017. At tick 3034 these animals had ten simultaneous link crossings with the earlier response and zero with the new one.
+
+## Where the old force went
+
+Formerly, an animal finished integrating before it searched for other animals. It left a small force on a touched cell for the **next** integration. Its neighbor could see a different geometry on its own turn. A cell could also fit between two neighboring disks without meeting any resistance from the link.
+
+The grid still serves sensing, food and [passive feeding](CONTACT-FEEDING.md). The fang's capture surface extends beyond the solid core. Its original ordered search, one draw per fang per opponent, reserve limits and touch feedback remain intact. A bite can precede a bounce. The previous per-cell repulsion search is skipped for new worlds.
+
+## One shared mechanical pass
+
+1. Save each actual starting center while expanding the existing grid bounds. Water, grips and constraints can change the implicit Verlet velocity, so subtracting this velocity from the final position would give a different path. Include surviving cells at both ends of the step and new tissue at its first pose.
+2. Cover each swept body box with tiles. Enumerate each overlapping pair once. An unusually large envelope checks all possible partners directly instead of occupying thousands of tiles. No animals are culled by the display or distance from the viewer.
+3. For disks, solve for the first impact along the relative motion, including a complete pass through a neighbor in one tick. For a cell against a moving strut, check the closest point on the finite span and solve for the material point where a change of side occurred. The strut radius is 32% of the smaller endpoint radius. Its two ends share loads in proportion to their distance from contact.
+4. Split the response into translation, rotation and deformation. Keep 9% of the deformation component. The same projection measures the approach speed and distributes the impulse. Effective inverse mass includes the **square** of that fraction. For freely moving bodies the impulses are equal and opposite. The normal coefficient of restitution is 0.43 above 0.035 world units per tick. Slower contacts dissipate their incoming normal speed without a bounce. A fixed support absorbs its reaction.
+5. Resolve velocity once. Four alternating passes reduce penetration, closing 88% of the outstanding linearized gap per visit. Move and turn a free mesh without stretching its springs. Update both Verlet coordinates so movement to clear space adds no speed. Recheck the walls before the ordinary reef pass. New offspring first take part on their next physical tick.
+
+## Tests and limits
+
+An offline comparison starts with all 2,394 organisms from rules 67 at tick 3900. The control reproduces the original trajectory. In a second process, use the same saved state and switch only the contact rule for the following 300 ticks. The trial changes later births, resource access and movement. It does not isolate the contribution of any one evolved trait.
+
+| Observation over 300 ticks | Earlier push | Shared impacts |
+| --- | ---: | ---: |
+| New episodes of crossed links | 1,763 | 2 |
+| Pairs with crossed links at tick 4200 | 173 | 53 |
+| Deep cell overlaps per tick | 59.76 | 3.61 |
+
+An episode starts when any strut crosses a strut in another body whose links were clear on the preceding tick. Deep overlap means a center distance below half the combined radii. **163 pairs already had crossed links at the fork.** A contact solver can hold a pre-existing tangle in place. A separate rules 68 start of seed 7319 had one new crossing episode through tick 1200. Existing saves retain their own rules. The fork is a diagnostic comparison.
+
+This is a discrete approximation. A correction can push a different limb into a neighbor outside the original candidate list. A moving strut can change sides twice within a step. Rotation and position projection can leave angular momentum error, especially in deep multi-contact tangles. A rock or wall can exchange momentum with a body. Check those cases separately from the isolated tests.
+
+```sh
+node --test node-harness/tests/bodyImpacts.test.mjs node-harness/tests/contactBounds.test.mjs
+node scripts/run-world.mjs --out artifacts/impact-check --scale 4 --seed 7319 --ticks 1200 --checkpoint-every 300 --review-every 60 --no-stdin
+```

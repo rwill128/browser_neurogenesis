@@ -5125,7 +5125,10 @@ export class SoftBody {
 
         const passive = config.EVOLUTION_RULES >= 61;
         const limited = config.EVOLUTION_RULES >= 66;
-        const candidates = contactCandidates(this, grid, bounds, split, size, cols, rows);
+        // Under rules 68 all body impacts are solved together at the end
+        // of integration. Keep the ordered prey search for passive fangs.
+        const coupled = config.EVOLUTION_RULES >= 68;
+        const candidates = coupled ? null : contactCandidates(this, grid, bounds, split, size, cols, rows);
         for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
             const p1 = this.massPoints[i_p1];
             const x = p1.pos.x, y = p1.pos.y;
@@ -5199,7 +5202,7 @@ export class SoftBody {
                 p1.fedLastTick = false;
                 if (limited) p1.feedingContact = false;
             }
-            if (p1.isFixed && !contactFang) continue;
+            if ((coupled || p1.isFixed) && !contactFang) continue;
 
             const p1ExertionClamped = Math.max(0, Math.min(1, Number(p1.currentExertionLevel) || 0));
             const eaterPenaltyArmed = !passive && p1.nodeType === NodeType.EATER && p1ExertionClamped > 0.01;
@@ -5250,12 +5253,12 @@ export class SoftBody {
                         const distSq = dx * dx + dy * dy;
                         const reach = (p1.radius + (bounds ? item.radius : p2.radius)) * config.BODY_REPULSION_RADIUS_FACTOR;
                         const touching = distSq < reach * reach;
-                        // Feed at the very same surface that starts pushing
-                        // cells apart. Neither anchoring nor a grip disarms a fang.
+                        // A fang keeps its existing capture envelope even
+                        // when the mechanical response uses the solid core.
                         const feeding = contactFang ? touching : distSq < predationRadiusSq;
                         if ((!touching && !feeding) || (p2.isFixed && !contactFang) || p2.detached) continue;
 
-                        if (touching && distSq > 0.0001 && (!contactFang || (!p1.isFixed && !p2.isFixed))) {
+                        if (!coupled && touching && distSq > 0.0001 && (!contactFang || (!p1.isFixed && !p2.isFixed))) {
                             const dist = Math.sqrt(distSq);
                             const magnitude = config.BODY_REPULSION_STRENGTH * (reach - dist) * 0.5;
                             tempForceVec.x = dx / dist * magnitude;

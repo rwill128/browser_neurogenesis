@@ -5,6 +5,7 @@
  * and spatial-grid rebuilds so both runtimes execute the same simulation path.
  */
 
+import { CollisionPass } from './collisions.mjs';
 import { withRandomSource } from './randomScope.mjs';
 import { setOrganLoci } from '../classes/neuralInheritance.mjs';
 import { resolveConfigViews } from './configViews.mjs';
@@ -532,20 +533,49 @@ function includeContactPoint(bounds, k, entry, first = false) {
 // A bucket retains its original members for an entire creature pass. After
 // each body integrates, expand the old buckets to include its new positions.
 // Reading the indexed references also covers cells pruned during this update.
-function expandContactBounds(scratch, slot) {
+function expandContactBounds(scratch, slot, body) {
   const { points, starts, cells, contactGrid, contactFactor } = scratch;
   const bounds = contactGrid.contactBounds;
   let extent = contactGrid.contactExtent;
+  const impacts = scratch.impacts;
+  let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity, kept = 0;
   for (let i = starts[slot], end = starts[slot + 1]; i < end; i++) {
     const entry = points[i];
     // The index stays in the original bucket through this pass. A large
     // cell or a fast crossing can reach beyond the neighboring bucket.
-    if (contactFactor) {
+    if (contactFactor || impacts) {
       const p = entry.pointRef;
       const drift = Math.max(Math.abs(p.pos.x - entry.x), Math.abs(p.pos.y - entry.y));
       extent = Math.max(extent, drift + p.radius * contactFactor);
+      if (impacts) {
+        // prevPos may have been edited by drag, a local impulse or a
+        // rigid projection. The original bucket still has the true start.
+        const x = entry.x0 = entry.x, y = entry.y0 = entry.y;
+        if (!p.detached) {
+          xMin = Math.min(xMin, Math.min(x, p.pos.x) - p.radius);
+          xMax = Math.max(xMax, Math.max(x, p.pos.x) + p.radius);
+          yMin = Math.min(yMin, Math.min(y, p.pos.y) - p.radius);
+          yMax = Math.max(yMax, Math.max(y, p.pos.y) + p.radius);
+          kept++;
+        }
+      }
     }
     if (bounds) includeContactPoint(bounds, cells[i], entry);
+  }
+  if (impacts && !body.isUnstable) {
+    // Development appends cells after integration. A new cell has no incoming
+    // path but still occupies space at its first completed pose.
+    if (kept !== body.massPoints.length) for (const p of body.massPoints) {
+      xMin = Math.min(xMin, p.pos.x - p.radius);
+      xMax = Math.max(xMax, p.pos.x + p.radius);
+      yMin = Math.min(yMin, p.pos.y - p.radius);
+      yMax = Math.max(yMax, p.pos.y + p.radius);
+    }
+    const k = 4 * slot, box = impacts.boxes;
+    box[k] = xMin;
+    box[k + 1] = xMax;
+    box[k + 2] = yMin;
+    box[k + 3] = yMax;
   }
   contactGrid.contactExtent = extent;
 }
@@ -576,7 +606,10 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   spatialGrid.contactBounds = bounds;
   scratch.contactGrid = spatialGrid;
   const factor = scratch.contactFactor = config.EVOLUTION_RULES >= 61 ? config.BODY_REPULSION_RADIUS_FACTOR : 0;
-  const refresh = bounds || (beforeIntegration && factor);
+  const impacts = scratch.impacts = beforeIntegration && config.EVOLUTION_RULES >= 68
+    ? (scratch.collisions ??= new CollisionPass()) : null;
+  if (impacts) impacts.begin(softBodyPopulation, scratch);
+  const refresh = bounds || impacts || (beforeIntegration && factor);
   let maxRadius = 0;
   used.fill(0);
   split.fill(0);
@@ -586,6 +619,10 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   for (let b = 0; b < softBodyPopulation.length; b++) {
     const body = softBodyPopulation[b];
     if (refresh) scratch.starts[b] = nPoints;
+    if (impacts) {
+      impacts.boxes[b * 4] = Infinity;
+      impacts.boxes[b * 4 + 1] = -Infinity;
+    }
     if (body.isUnstable) continue;
     for (let i = 0; i < body.massPoints.length; i++) {
       const point = body.massPoints[i];
@@ -597,12 +634,12 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
         const slot = used[index]++;
         if (!slot) next.push(index);
         const entry = points[nPoints] ??= {
-          type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0, x: 0, y: 0, radius: 0,
+          type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0, x: 0, y: 0, radius: 0, x0: 0, y0: 0,
         };
         entry.pointRef = point;
         entry.bodyRef = body;
         entry.originalIndex = i;
-        if (factor) {
+        if (factor || impacts) {
           maxRadius = Math.max(maxRadius, point.radius);
           if (!bounds) {
             entry.x = point.pos.x;
@@ -1419,6 +1456,7 @@ export function stepWorld(state, dt, options = {}) {
       }
     : null;
   const creatureLoopStart = now();
+  const impacts = contacts?.impacts;
   const { order, reverse } = creatureExecutionPlan;
   const originalSlots = contacts && !reverse ? new Map() : null;
   if (originalSlots) {
@@ -1433,7 +1471,7 @@ export function stepWorld(state, dt, options = {}) {
     const tUpdate = now();
     const updateRng = organismDraws ? organismDraws.update(body.id, state.simulationStep) : rng;
     withRandomSource(updateRng, () => body.updateSelf(dt, state.fluidField, scatter));
-    if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot);
+    if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot, body);
     stepTiming.creatureUpdateMs += (now() - tUpdate);
     // Only this body has integrated. Other bodies may receive forces or
     // energy during contact, but their positions change on their own turn.
@@ -1531,6 +1569,13 @@ export function stepWorld(state, dt, options = {}) {
     ) {
       reproductionTelemetry.suppressedByPlacementOrOther += 1;
     }
+  }
+  if (impacts) {
+    const start = now();
+    // All surviving bodies have now moved. Dispersed and direct offspring
+    // enter the population below and take their first physical step next tick.
+    impacts.finish(population, runtimeConfig);
+    stepTiming.creatureUpdateMs += now() - start;
   }
   if (runtimeConfig.EVOLUTION_RULES >= 17 && state.spatialGrid) state.spatialGrid.growthSpace = null;
   if (contacts) state.spatialGrid.contactBounds = null;

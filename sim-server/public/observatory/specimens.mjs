@@ -71,6 +71,7 @@ function external(proto, key) {
 // The public encoders return owned bytes. A nested encode borrows separate
 // scratch space. The block writer below has a private buffer per stream.
 const independent = {};
+const nonNumeric = value => typeof value !== 'number';
 
 // Across specimens keep only bounded, immutable field layouts and their
 // schema header bytes. A frame assigns its own schema IDs in encounter order,
@@ -204,7 +205,10 @@ function encode(root, kind, scratch = independent, observations) {
         return;
       }
       let numeric = v.length >= 8;
-      if (Array.isArray(v)) for (let i = 0; numeric && i < v.length; i++) numeric = typeof v[i] === 'number';
+      // Generic indexed reads on both lists and numeric rows can cause an
+      // engine to box the entire row during a save. findIndex also visits
+      // holes, keeping sparse arrays out of the dense numeric wire format.
+      if (numeric && Array.isArray(v)) numeric = Array.prototype.findIndex.call(v, nonNumeric) < 0;
       byte(numeric ? NUMBERS : LIST);
       uint(v.length);
       if (numeric) {
@@ -356,6 +360,16 @@ function decode(bytes, state, kind) {
     slots += size;
     check(slots <= MAX_SLOTS && minimumBytes <= bytes.length - cursor);
   }
+  // A bounded lookahead only selects an allocation site. The normal reader
+  // still validates every scalar, byte boundary, and reference below.
+  function shortNumbers(at, n) {
+    for (let j = 0; j < n; j++) {
+      const code = bytes[at++];
+      if (code === NUMBER) at += 8;
+      else if (!(code >= INTEGER)) return false;
+    }
+    return true;
+  }
   const packWeights = kind === BODY && packedPolicyEnabled();
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
@@ -401,14 +415,26 @@ function decode(bytes, state, kind) {
       const n = uint();
       count(n);
       if (depth === 0) check(kind === PARTICLES && n <= 2048);
-      if (tag === NUMBERS) check(cursor + 8 * n <= bytes.length);
-      const v = inputRow && tag === NUMBERS ? new PolicyRow(n) : new Array(n);
-      refs.push(v);
       if (tag === NUMBERS) {
-        for (let i = 0; i < n; i++, cursor += 8) v[i] = view.getFloat64(cursor, true);
-      } else {
-        for (let i = 0; i < n; i++) v[i] = read(depth + 1, false, inputMatrix);
+        check(cursor + 8 * n <= bytes.length);
+        // Keep numeric rows separate from heterogeneous lists. Sharing one
+        // array allocation site can leave every restored weight boxed.
+        const row = inputRow ? new PolicyRow(n) : new Array(n);
+        refs.push(row);
+        for (let i = 0; i < n; i++, cursor += 8) row[i] = view.getFloat64(cursor, true);
+        return row;
       }
+      // The writer uses ordinary lists below eight elements. A short
+      // controller row shares the same hot loops as its wider relatives.
+      if (n > 0 && n < 8 && shortNumbers(cursor, n)) {
+        const row = new Array(n);
+        refs.push(row);
+        for (let i = 0; i < n; i++) row[i] = read(depth + 1);
+        return row;
+      }
+      const v = new Array(n);
+      refs.push(v);
+      for (let i = 0; i < n; i++) v[i] = read(depth + 1, false, inputMatrix);
       return v;
     }
     if (tag === SET || tag === MAP) {

@@ -297,3 +297,13 @@ Chrome WebGPU results on Apple Silicon compared with [checkpoint 89](https://git
 | Restored 8×, 9,296 | 7,261–7,420 | 20 | 258.22 → 257.98 | 247.25 → 234.85 | 301.00 → 287.10 |
 
 The 4× result improved by about 5%. The 8× median improved in both restored trials but mean throughput was effectively unchanged. Four separate serial 8× runs in varying machine load were less favorable, with an average of 245.77 → 259.62 ms. The longest stalls varied substantially with competing work. Do not assume a sustained speedup at 8× from this change. The last pair produced identical 1,075,548,600-byte checkpoints, and a separate 330-tick CPU check matched archived hashes across twelve rules versions.
+
+### Numeric controller rows after loading and saving
+
+A restored controller can hold the same weights as a fresh one and still use more memory. On V8, allocating mixed lists and rows of doubles in the same place caused restored rows to hold individual number objects. Even checking a row with the old generic indexing loop during a later save could trigger the same change.
+
+The reader now allocates dense numeric rows separately. For lists of one to seven entries it looks ahead at the tags to choose the allocation. The same reader still validates depth, bounds, references and values. The writer checks dense arrays with the built-in findIndex, including holes. No tags, types on disk, or arithmetic changed.
+
+- **Whole 4× world.** For seed 1321, rules 27, tick 4,800, Node with native WebGPU retained 270 → 238 MB of JavaScript heap after two explicit collections. Buffers occupied a further 103 MB in each. After 36 ticks the heap was 268 → 244 MB and both 177,301,662-byte saves matched.
+- **Sample of an 8× world.** At tick 6,600, 384 evenly spaced bodies out of 8,928 included 216 controllers. Retained heap for those bodies was 35.27 → 30.58 MB with 9.31 MB in buffers either way. After loading with the new reader and saving again, 94 of 3,960 output rows retained unboxed doubles with the old writer, compared with all 3,960 with the new writer. All 20,049,401 specimen bytes matched the source. This sample excludes the water, history, GPU and unsampled organisms.
+- **Costs.** In a paired WebGPU Chrome run from the 4× save, 42 warmup ticks followed by 130 measured ticks in alternating blocks of ten gave a mean of 45.58 → 44.07 ms per tick. Median was 40.7 → 38.6 ms and the 95th percentile worsened from 63.5 to 70.5 ms. Both complete saves at tick 4,972 matched. Across five saves of 128 sampled bodies, median process CPU time per save was 59.5 → 54.9 ms. Shared load varied. The memory result is more reliable than the speed difference, and no full-world 8× speedup was established.

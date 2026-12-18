@@ -13,7 +13,7 @@ const html = read('index.html')
   .replaceAll('./mark.svg', 'data:image/svg+xml;base64,' + read('mark.svg', 'base64'))
   .replace('<link rel="stylesheet" href="./style.css" />', () => '<style>' + read('style.css') + '</style>')
   .replace(
-    '<script type="module" src="./app.mjs"></script>',
+    '<script type="module" src="./boot.mjs"></script>',
     () => '<script>' + bundle.replace(/<\/script/gi, '<\\/script') + '</script>',
   );
 if (/(?:src|href)="\.\.?\//.test(html)) throw new Error('The offline page still references local files');

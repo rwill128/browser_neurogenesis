@@ -11,8 +11,10 @@ On macOS with Python 3, double-click **Start Neurogenesis.command**. Leave its T
 From any platform with Python 3, run this from the repository root and open [the Observatory](http://127.0.0.1:8000/observatory/).
 
 ```sh
-python3 -m http.server 8000 --bind 127.0.0.1 --directory sim-server/public
+python3 "Start Neurogenesis.command" --no-browser --port 8000
 ```
+
+The launcher serves updated modules without caching. If you were already running an older server and startup stalls at **Seeding the basin**, use Shift + Reload once. Keep the same port to retain access to browser recovery saves.
 
 The simulator runs in the browser. Chrome with hardware acceleration supports the tested WebGPU and WebGL2 paths. The field guide shows the active backends. CPU fluid and a simpler Canvas display are available when hardware acceleration is unavailable.
 

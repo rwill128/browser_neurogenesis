@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## After the environment work
+
+Study the range of body sizes and the reach of individual organs in mature, long-running Archipelago populations. Compare inherited frames with what actually grows. Measure body span relative to cell diameter and mass, lengths of articulated branches, the organs at their tips, joint motion and persistence across births. Check whether growth, collision or energy costs systematically prevent long limbs from forming before changing mutation rates.
+
+If the existing range stays narrow, investigate heritable changes to joint length, segment repetition, stiffness and the placement of particular organs at the ends of limbs. Test whether an eye, mouth, gripping organ or motor on a long joint can develop, move and transmit load. Leave the use of those structures to sensory input, learning and selection. Keep the stable reference and avoid imposing particular body designs or a fixed distribution of sizes.
+
 ## Movement, feeding and feedback
 
 [Physical contact](docs/BODY-IMPACTS.md) must change the trajectories of both participants. Measure penetration of visible cells, crossings through the gaps in a body, momentum, spring strain and cost at population scale. Compare the same actual encounter with a fixed camera. Preserve openings, flexible tissue, glancing blows, anchored reactions and the ability to feed. Test fresh starts separately from inherited tangles.

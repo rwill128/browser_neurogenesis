@@ -31,14 +31,23 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error' || /pending map|outstanding map|already mapped/i.test(m.text())) errors.push(m.text());
   });
+  let stale = true;
   await page.route('**/*', async (route) => {
     const url = route.request().url();
     if (!url.startsWith(prefix)) return route.abort();
     let name = url.slice(prefix.length).split('?')[0];
     if (!name || name.endsWith('/')) name += 'index.html';
-    const body = await readFile(new URL(name, root));
+    let body = await readFile(new URL(name, root));
+    // Reproduce a cached pre-Archipelago dependency paired with a newer stepper.
+    if (stale && name.endsWith('/engine/initWorld.mjs')) {
+      body = body.toString().replace('export function spawnParticle', 'function spawnParticle');
+    }
     return route.fulfill({ body, contentType: mime[name.split('.').at(-1)] });
   });
+  await page.goto(prefix + 'observatory/');
+  await page.getByText('Could not load the simulator.', { exact: false }).waitFor();
+  assert.equal(page.workers().length, 0);
+  stale = false;
   await page.goto(prefix);
   const click = (selector) => page.locator(selector).first().click({ timeout: 5000 });
   const text = (selector) => page.locator(selector).innerText();

@@ -1,3 +1,4 @@
+import { donorState } from './donor-state.mjs';
 import { validProofs, validPointProof } from '../full-sim/js/engine/materialIdentity.mjs';
 import { validGrowthTiming } from '../full-sim/js/engine/developmentTiming.mjs';
 import { sameRetention } from '../full-sim/js/classes/retention.mjs';
@@ -11,6 +12,7 @@ import { descentFrameCount } from './descent.mjs';
 import { ancestralRegionFrameCount, restoreAncestralRegions } from './ancestralRegions.mjs';
 import { policySize, policyTable, temporalCapacity, readTemporalSuffix } from './pollen-policy.mjs';
 import { compactRelease, releaseLength, releaseValues } from './drifting-policy.mjs';
+import { donorFrame, restDonor } from './dormant-donor.mjs';
 import { seedFrame, restSeed } from './dormant-seed.mjs';
 import {
   encodeBody,
@@ -96,7 +98,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     const genome = dispersal.cachedGamete(b);
     if (genome) donors.set(b.id, genome);
   }
-  for (const m of dispersal.motes) if (m.donor) donors.set(m.donor.record.id, m.donor);
+  for (const m of dispersal.motes) if (m.donor) donors.set(donorState(m.donor).record.id, m.donor);
   const policies = w.rules >= 3 ? policyTable(dispersal.motes) : null;
   const header = {
     version: VERSION,
@@ -143,7 +145,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   }
   onProgress(0.8);
   // Gametes are shared by all grains from a single donor, even after its death.
-  for (const donor of donors.values()) yield encodeGamete(donor);
+  for (const donor of donors.values()) yield donorFrame(donor, encodeGamete, !!reusable);
   if (policies) {
     for (const { inputs, outputs, hidden, origins, temporal, proofs, innate } of policies.rows) {
       // Absent origins leave the original layout record byte-for-byte intact.
@@ -158,7 +160,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
       const fields = Object.create(null);
       for (const key of Object.keys(m))
         if (key !== 'embryo' && key !== 'donor' && key !== 'policy') fields[key] = m[key];
-      fields.source = m.donor?.record.id;
+      fields.source = donorState(m.donor)?.record.id;
       if (m.policy) {
         fields.template = policies.ids.get(m.policy.template);
         if (m.policy.template.temporal)
@@ -478,9 +480,10 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(!donors.has(id));
       // A pinned census still needs IDs for parents of every dormant seed
       // or pollen grain, including parents absent from the living sample.
-      donors.set(id, captureReview ? { record: { id } } : donor);
+      const stored = captureReview ? { record: { id } } : restDonor(donor);
+      donors.set(id, stored);
       const living = !captureReview && w.living.get(id);
-      if (living) dispersal.restoreGamete(living, donor);
+      if (living) dispersal.restoreGamete(living, stored);
     }
     const templates = [];
     let transient;

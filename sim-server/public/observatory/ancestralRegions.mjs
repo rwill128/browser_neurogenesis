@@ -1,3 +1,4 @@
+import { donorState } from './donor-state.mjs';
 import { seedState } from './seed-state.mjs';
 
 // One comparison per world. The observation starts at a completed census.
@@ -58,7 +59,7 @@ function outside(db, offset, r) {
 function visit(population, motes, keep) {
   for (const b of population) keep(b.id);
   for (const m of motes) {
-    if (m.kind === 'pollen') keep(m.donor.record.id);
+    if (m.kind === 'pollen') keep(donorState(m.donor).record.id);
     else {
       const child = seedState(m);
       keep(child.seedParents?.[0]?.id ?? child.parentBodyId);

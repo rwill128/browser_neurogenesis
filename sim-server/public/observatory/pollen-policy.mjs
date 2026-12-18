@@ -1,3 +1,4 @@
+import { donorState } from './donor-state.mjs';
 import { sameRetention } from '../full-sim/js/classes/retention.mjs';
 import { validProofs } from '../full-sim/js/engine/materialIdentity.mjs';
 import { temporalSize, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
@@ -228,7 +229,7 @@ export function policyTable(motes) {
   for (const m of motes) {
     const source = m.policy?.template;
     if (!source || ids.has(source)) continue;
-    const id = m.donor.record.id;
+    const id = donorState(m.donor).record.id;
     let group = donors.get(id);
     if (!group) donors.set(id, group = []);
     let slot = group.find(i => sameTemplate(rows[i], source));

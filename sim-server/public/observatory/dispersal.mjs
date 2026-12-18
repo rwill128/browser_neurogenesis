@@ -1,3 +1,5 @@
+import { donorState } from './donor-state.mjs';
+import { donorForCross, restDonor } from './dormant-donor.mjs';
 import { pollenDraws } from './pollenDraws.mjs';
 import { compactRelease } from './drifting-policy.mjs';
 import { seedState } from './seed-state.mjs';
@@ -26,7 +28,12 @@ export function compatibility(a, b) {
 // Pollen must survive the donor. Keep its inherited program but no live body,
 // world references, learned weights or recursively expanding family tree.
 function captureGamete(body, rules) {
-  const genome = structuredClone(body.exportBlueprint());
+  // The binary snapshot already detaches the blueprint. Preserve the
+  // old structured clone's removal of the non-enumerable normalization
+  // marker without copying thousands of scalar profile fields twice.
+  const genome = body.exportBlueprint();
+  if (genome.growthGenome?.__growthGenomeSanitized)
+    genome.growthGenome = { ...genome.growthGenome };
   genome.shapeType = body.shapeType;
   const record = {
     id: body.id,
@@ -43,7 +50,10 @@ function captureGamete(body, rules) {
       change: body.observation?.change ?? 'Founder',
     },
   };
-  return { genome, record, genes: { ...body.dispersalGenes } };
+  const source = { genome, record, genes: { ...body.dispersalGenes } };
+  const held = restDonor(source);
+  if (held === source) source.genome = structuredClone(genome);
+  return held;
 }
 
 // Recombine connected structures as units. One parent contributes a complete
@@ -239,19 +249,22 @@ export function createDispersal({
     const y = Math.floor(m.y / config.GRID_CELL_SIZE);
     const bin = receivers[y * config.GRID_COLS + x];
     if (!bin) return null;
+    let source;
     let nearest = 2.2;
     let match = null;
     for (let i = 0; i < bin.length; i += 2) {
       const body = bin[i],
         p = bin[i + 1];
       // A successful contact resets this clock immediately, even within the same tick.
-      if (!body.ticksSinceBirth || body.id === m.donor.record.id) continue;
+      if (!body.ticksSinceBirth) continue;
       const dx = p.pos.x - m.x,
         dy = p.pos.y - m.y;
       const gap = Math.sqrt(dx * dx + dy * dy) - p.radius;
       if (gap >= nearest) continue;
+      source ??= donorState(m.donor);
+      if (body.id === source.record.id) continue;
       const g = body.dispersalGenes;
-      if (m.threshold >= compatibility(m.donor.genes, g) * (1 - g.allocation)) continue;
+      if (m.threshold >= compatibility(source.genes, g) * (1 - g.allocation)) continue;
       nearest = gap;
       match = { body, point: p };
     }
@@ -259,8 +272,8 @@ export function createDispersal({
   }
 
   function fertilize(pollen, { body, point }, dt) {
-    const mother = gamete(body);
-    const donor = pollen.donor;
+    const mother = donorForCross(gamete(body));
+    const donor = donorForCross(pollen.donor);
     // A donor releases at most once per tick and a grain is consumed on
     // first contact, including a failed fertilization. Its age already
     // includes this fixed step. Recover the release tick from saved data.

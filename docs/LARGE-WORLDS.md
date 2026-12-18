@@ -493,3 +493,19 @@ Checkpoint 130 locates the active controller while preparing the cell clocks, co
 All runs used seed 1321 on Apple Silicon. The established runs resumed the tick 9,000 archive above. The two Chrome orders timed 200 steps per run after 55 warm steps, or 90 after 35 for the new rules 39 basin. The native test used independent Node 24 processes, alternating the first to advance in each block with one active process at a time. The established test measured 72 blocks of five steps per version and favored the change in 48. The growing rules 43 world resumed tick 600 for two trials with the starting order reversed. Each process warmed for 32 steps and measured 21 blocks of four. The change won 27 of 42 blocks, while p95 increased from 186.96 to 188.38 ms. The full tick 716 checkpoint matched across all four processes, with 654,981,767 uncompressed bytes and SHA-256 `a9f915e958eb9834f9006fe9c5e694d99607eab1c284413bb9a2a30e352bd188`.
 
 These are small, machine-specific improvements. Timings include fluid readback but exclude loading, display and hashing. Both versions of each workload produced identical checkpoint streams on the same backend. For an independent comparison, use the [restored world benchmark](#timing-an-established-population) with a checkout of checkpoint 129 as the baseline.
+
+### Dormant pollen genomes
+
+A single donor can have many grains afloat. Recognition needs the parent's identity and compatibility genes. Constructing an offspring also needs the detached spring graph and growth program. Checkpoint 153 keeps that program in the binary format already used in a save. A cross decodes the program on demand. Pollen still carries the learned imprint taken at each release, which can differ between grains from one donor. Public access to a donor restores one shared, writable object for all its grains. Saved programs remain independent of changes to the living parent.
+
+Two separate Node 24 processes with native WebGPU reopened the same 16× rules 32 basin at tick 7,200. It held 43,386 organisms, 45,769 dormant seeds and 91,820 pollen grains. Each trial ran seven warmup and sixteen timed steps, excluding saves and inspection. These are binary MiB after two explicit collections, adding V8 heap in use and ArrayBuffers.
+
+| Tick | Previous | Compact | Difference |
+|---:|---:|---:|---:|
+|7,200|7,732|6,739|−993|
+|7,207|7,866|6,872|−994|
+|7,223|7,948|6,953|−995|
+
+The JS heap shrank and buffer storage grew. Peak sampled process RSS over the replay including checkpoint hashing was 9,514 MiB before and 10,272 MiB after. A process can retain pages beyond the memory occupied by live objects. Keep the existing process memory allowance. Mean step time was 1,221 and 1,161 ms respectively. Host activity varied, the timing windows were short and 8× timing comparisons varied in direction. Treat this as a reduction in retained data, with no established throughput or peak memory improvement.
+
+The replay included 879 births, 775 deaths, 1,242 fertilizations and 401 germinations. The uncompressed archives matched at both ends, including the final 4,541,737,298 bytes. Direct capture also matched all 13,320 donor snapshots from two 8× archives. Run `node --test node-harness/tests/dormantDonors.test.mjs` for public edits, capture isolation, multiple writers and the seed of an already deceased pollen donor.

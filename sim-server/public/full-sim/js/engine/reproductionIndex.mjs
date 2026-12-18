@@ -1,3 +1,17 @@
+// A nonparent's tissue must clear physical repulsion and the same absolute
+// surface gap as before. The embryo can be translated without mutating it.
+export function disksClear(points, other, dx, dy, spacing, gap) {
+  for (let j = 0; j < points.length; ++j) {
+    const p = points[j], x = p.pos.x + dx, y = p.pos.y + dy;
+    for (let k = 0; k < other.length; ++k) {
+      const q = other[k], sum = p.radius + q.radius;
+      const distance = Math.max(sum * spacing, sum + gap);
+      if ((x - q.pos.x) ** 2 + (y - q.pos.y) ** 2 < distance ** 2) return false;
+    }
+  }
+  return true;
+}
+
 /**
  * The collision grid contains individual points at the start of the tick.
  * Reproduction instead compares arithmetic centers at the instant a parent
@@ -9,6 +23,11 @@ class ReproductionIndex {
     this.population = population;
     this.order = order;
     this.maxRadius = 0;
+    this.spacing = config.EVOLUTION_RULES >= 29 ? Math.max(1, config.BODY_REPULSION_RADIUS_FACTOR || 1) : 0;
+    this.maxSpan = 0;
+    if (this.spacing && (!this.span || this.span.length < order.length)) {
+      this.span = new Float64Array(Math.max(order.length, 2 * (this.span?.length ?? 0)));
+    }
 
     // Bound the number of heads even in extremely large, sparsely seeded worlds.
     const width = Math.max(1, config.WORLD_WIDTH);
@@ -49,6 +68,20 @@ class ReproductionIndex {
     if (!Number.isFinite(center.x) || !Number.isFinite(center.y)) return;
     // This bound need only grow within a tick, even if a large body dies.
     this.maxRadius = Math.max(this.maxRadius, Math.abs(body.blueprintRadius) || 0);
+    // Refresh even within an unchanged bucket. Shedding, bending and
+    // maturation all change the body's occupied area. A square centered
+    // on the live centroid contains every repulsion-expanded disk.
+    if (this.spacing) {
+      const points = body.massPoints;
+      let span = 0;
+      for (let j = 0; j < points.length; ++j) {
+        const p = points[j];
+        const offset = Math.max(Math.abs(p.pos.x - center.x), Math.abs(p.pos.y - center.y));
+        span = Math.max(span, offset + p.radius * this.spacing);
+      }
+      this.span[i] = span;
+      this.maxSpan = Math.max(this.maxSpan, span);
+    }
     const cell = this.bucket(center.x, this.cols) + this.cols * this.bucket(center.y, this.rows);
     const old = this.cell[i];
     if (cell === old) return;
@@ -74,6 +107,37 @@ class ReproductionIndex {
 
   isSpotClear(parent, x, y, childRadius, clearance, include = null) {
     return this.query(parent, x, y, childRadius, true, clearance, include) === 0;
+  }
+
+  // Only the broad phase uses centers. The index has one slot per living
+  // body, refreshed immediately after integration, including new tissue.
+  isBodyClear(parent, points, dx, dy, gap) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let j = 0; j < points.length; ++j) {
+      const p = points[j], x = p.pos.x + dx, y = p.pos.y + dy;
+      const r = p.radius * this.spacing + gap;
+      x0 = Math.min(x0, x - r);
+      x1 = Math.max(x1, x + r);
+      y0 = Math.min(y0, y - r);
+      y1 = Math.max(y1, y + r);
+    }
+    // Widen coarse tests only. Pair distances retain the exact threshold.
+    const eps = 16 * Number.EPSILON * Math.max(1, Math.abs(x0), Math.abs(x1), Math.abs(y0), Math.abs(y1), this.maxSpan);
+    x0 -= eps; y0 -= eps; x1 += eps; y1 += eps;
+    const left = this.bucket(x0 - this.maxSpan, this.cols), right = this.bucket(x1 + this.maxSpan, this.cols);
+    const top = this.bucket(y0 - this.maxSpan, this.rows), bottom = this.bucket(y1 + this.maxSpan, this.rows);
+    for (let row = top; row <= bottom; ++row) {
+      for (let col = left; col <= right; ++col) {
+        for (let i = this.head[row * this.cols + col]; i >= 0; i = this.next[i]) {
+          const r = this.span[i];
+          if (this.x[i] < x0 - r || this.x[i] > x1 + r || this.y[i] < y0 - r || this.y[i] > y1 + r) continue;
+          const other = this.order[i];
+          if (other !== parent && !other.isUnstable &&
+              !disksClear(points, other.massPoints, dx, dy, this.spacing, gap)) return false;
+        }
+      }
+    }
+    return true;
   }
 
   // A count is order independent. Placement can short-circuit on any exact

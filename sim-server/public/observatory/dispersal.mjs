@@ -1,3 +1,5 @@
+import { createBirthSpace } from '../full-sim/js/engine/birthSpace.mjs';
+import { buildReproductionIndex } from '../full-sim/js/engine/reproductionIndex.mjs';
 import { buildTissue } from '../full-sim/js/classes/tissue.mjs';
 import { snapshotPolicy, unpackPolicy } from './pollen-policy.mjs';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
@@ -306,6 +308,7 @@ export function createDispersal({
 
   // Test the real substrate without moving the embryo, consuming resources
   // or reserving its location. This also measures pressure at the limit.
+  let nursery = null, seedIndex = null;
   function canGerminate(m, centers) {
     const child = m.embryo;
     const i = index(m);
@@ -313,6 +316,12 @@ export function createDispersal({
     const nutrient = state.nutrientField[i] * config.globalNutrientMultiplier;
     if (light < 0.08 + 0.16 * child.dispersalGenes.dormancy || nutrient < config.REPRO_RESOURCE_MIN_NUTRIENT)
       return false;
+    if (config.EVOLUTION_RULES >= 29) {
+      const population = state.softBodyPopulation, center = child.getAveragePosition();
+      nursery ??= createBirthSpace(config, fluid.reefs);
+      const index = centers ?? (seedIndex ??= buildReproductionIndex(population, population, config));
+      return nursery.canPlace(child, null, population, index, m.x - center.x, m.y - center.y);
+    }
     const r = child.blueprintRadius;
     // Occupied substrate cannot accept a dormant seed.
     if (
@@ -340,10 +349,11 @@ export function createDispersal({
     const child = m.embryo;
     const i = index(m);
     const r = child.blueprintRadius;
-    occupied(m.x, m.y, r, true); // Reserve immediately for other seeds this tick.
+    if (!nursery) occupied(m.x, m.y, r, true); // Reserve immediately for other seeds this tick.
 
     const center = child.getAveragePosition();
     child.translateBody(m.x - center.x, m.y - center.y);
+    nursery?.reserve(child);
     child.setNutrientField(state.nutrientField);
     child.setLightField(state.lightField);
     child.setSpatialGrid(state.spatialGrid);
@@ -374,6 +384,7 @@ export function createDispersal({
   function step(dt, slots, centers = null, admissions = null) {
     const queue = [];
     bins.clear();
+    nursery = seedIndex = null;
     const enabled = config.canCreaturesReproduceGlobally;
     if (enabled && motes.length) indexReceivers();
     // Compact in place to retain the renderer's reference and bound memory.

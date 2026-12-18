@@ -47,3 +47,34 @@ Two native WebGPU 4× Tidal Basin runs started with seed 1321, identical 704 ini
 In generation four, #1630 retained cells 5 and 6 from #138. Their connecting spring went from 5.2494 to 4.0897 units through three changes in four transmissions. The animal also carried a nonzero learned adjustment. Through tick 3,600 the new run recorded 2,676 transmissions in which a changed link was passed on unchanged to the next generation. That count uses the first transition after the initial change to a link along each path and counts siblings separately. All 704 starting plans and 3,846 born plans passed the internal geometry checks.
 
 Removing mutation draws changes subsequent random choices. These numbers establish that variation and inheritance happen in running populations. A single diverging pair cannot establish an advantage for larger bodies, higher population or a particular strategy. It also leaves an important question open. How much room can an elongated organism actually use when nearby adults are still represented by circles for reproductive placement?
+
+## Room to be born
+
+A long arm can leave an opening beside the body. It can also extend beyond the area covered by the original plan. Through rules 28 a single circle around an adult's current center usually decided whether a nearby birth fit. The adult could keep empty water inside that circle unavailable even after losing tissue.
+
+Rules 29 use the actual cells for direct births and germination. The spatial index first rules out distant bodies. It refreshes a conservative extent when an adult moves, grows, bends or sheds. For a close pair, let **s** be the sum of cell radii. The cells must be at least the greater of **1.65 × s** and **s + 3** apart. A direct child keeps the earlier **1.65 × s** clearance from its own parent. Newly accepted siblings and seedlings reserve their actual cells for the rest of the tick. The same half-unit margin applies at the world edge, and cells cannot enter rocks. The calculation treats the cells as disks. Springs between them still carry forces and can cross other bodies' springs.
+
+Seed placement tests the translation that germination would apply. A blocked seed stays dormant, with its original plan and the same ongoing respiration. A successful sprout pays the usual local resource debit. Initial density, fertility, the growth check, the order of attempts and the physical size of each world remain unchanged. Older saves retain the original rules.
+
+### Openings and later descendants
+
+In an 8× archive at tick 8,400, 484 landed seeds were due for a check. Of these, 136 initially had enough light and nutrients. Replaying the ordered trials from the same frozen state with the ordinary resource charges admitted seven with circles and 37 with cell tests. Each admission used 0.28 nutrient units. This measures available sites at one moment.
+
+Two 4× WebGPU comparisons started each pair with the same 704 organisms. After an admission changes, subsequent random choices can also diverge. The runs show different possible trajectories, with no target for abundance or regional distribution.
+
+| Seed | Tick | Rules | Living | Direct births | Germinations | Highest generation |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1321 | 9,600 | 28 | 3,276 | 11,552 | 3,881 | 24 |
+| 1321 | 9,600 | 29 | 2,869 | 9,441 | 4,955 | 27 |
+| 7319 | 7,800 | 28 | 2,022 | 6,320 | 2,272 | 18 |
+| 7319 | 7,800 | 29 | 2,292 | 6,717 | 3,533 | 22 |
+
+At tick 9,600 in seed 1321, mean inherited plan size among survivors rose from 6.15 to 7.47 cells. Summed living cell area divided by world area rose from 3.7% to 4.4%. This measure counts overlapping tissue twice. The median nearest gap between cells on different bodies fell from 9.14 to 6.09 world units. Admission spacing does not prevent later contact. Neither these figures nor the greater number of germinations establish a selective advantage for any particular shape.
+
+For seed 7319, the birth log recorded both parent IDs at every admission, including when pollen or seeds outlived a parent. Of the seeds sprouting during ticks 1,201–5,400, 547 of 1,104 under rules 28 and 878 of 1,971 under rules 29 had at least one grandchild within 2,400 ticks of their own birth. The larger number came with a smaller fraction, 49.5% against 44.5%. Restricting analysis to surviving parents would miss entire paths.
+
+### Following a cross
+
+Use **Ecosystem → Find an organism → Both parents alive** to visit either parent. The backcross filter requires a parent–offspring pair still alive. In the **Inheritance** panel, a saved seed can also document that relationship after one or both parents die. Each sibling counts once, including half-siblings connected only through the pollen parent. **Back** returns to the previously visited living organism. The short list of recent ancestors follows the seed parent at each cross.
+
+At tick 2,400 in the rules 28 comparison with seed 7319, 41 residents had two living parents. Sixteen were backcrosses. Organism #1473 was a parent of #2191, then supplied pollen to #2191 for #2535. This makes #2191 both a parent and a half-sibling of #2535. A single branching tree would obscure the second path.

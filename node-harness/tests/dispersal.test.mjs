@@ -18,8 +18,8 @@ function position(body, x, y) {
 
 // Two actual spring bodies with a controlled affinity and reproductive clock.
 // Hold body positions fixed to isolate water transport and substrate effects.
-async function pair(t, streamSeed = 97, beforeRelease) {
-  const world = await createBasin({ seed: 1321, gpu: false });
+async function pair(t, streamSeed = 97, beforeRelease, rules) {
+  const world = await createBasin({ seed: 1321, gpu: false, rules });
   t.after(() => world.dispose());
   const { population, state, fluid } = world;
   // Choose a pair with no passive solar uptake, independent of generated order.
@@ -213,7 +213,8 @@ test('simultaneous compatible contacts can spend a receiver’s reproductive bud
 });
 
 test('a seed index excludes clipped-out circles exactly like the original placement bins', async (t) => {
-  const fixture = await pair(t);
+  // The old rule clips by whole-plan circle. Later worlds check actual live disks.
+  const fixture = await pair(t, 97, undefined, 28);
   const { system, mother, population } = fixture;
   const seed = pollinate(fixture);
   assert.equal(system.hasReadySeed(DT), false);
@@ -343,4 +344,52 @@ test('pollen and recipient can each transmit learned connections, with no memori
     assert.deepEqual(nd.experienceBuffer, []);
   }
   assert.equal(sources.size, 2);
+});
+
+test('one fertilized seed can use a real opening inside an adult plan circle only under rules 29', async t => {
+  let reference;
+  for (const rules of [28, 29]) {
+    const fixture = await pair(t, 97, undefined, rules);
+    const { system, mother, population, state, fluid } = fixture;
+    const seed = pollinate(fixture);
+    const child = seed.embryo, c = child.getAveragePosition(), adult = mother.getAveragePosition();
+    // Find an angle for the actual unmodified mother and embryo, using an
+    // independent surface-distance test. The whole-plan circles must overlap.
+    const gap = config.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS;
+    const distance = child.blueprintRadius + mother.blueprintRadius + gap - 0.5;
+    let site;
+    for (let i = 0; i < 64 && !site; i++) {
+      const x = adult.x + distance * Math.cos(i * Math.PI / 32);
+      const y = adult.y + distance * Math.sin(i * Math.PI / 32);
+      const fits = child.massPoints.every(p => mother.massPoints.every(q => {
+        const d = Math.hypot(x + p.pos.x - c.x - q.pos.x, y + p.pos.y - c.y - q.pos.y);
+        const sum = p.radius + q.radius;
+        return d - sum > gap && d > sum * config.BODY_REPULSION_RADIUS_FACTOR;
+      }));
+      if (fits) site = {x, y};
+    }
+    assert.ok(site);
+    reference ??= site;
+    assert.deepEqual(site, reference);
+    Object.assign(seed, site, {landed:true, readyAt:seed.age});
+    const idx = fluid.IX(Math.floor(site.x / fluid.scaleX), Math.floor(site.y / fluid.scaleY));
+    const cells = child.massPoints.map(p => [p.pos.x,p.pos.y,p.prevPos.x,p.prevPos.y]);
+    const index = buildReproductionIndex(population, population, config);
+    const queue = system.step(DT,1,index);
+    if (rules === 28) {
+      assert.equal(queue.length,0);
+      assert.equal(state.nutrientField[idx],1);
+      assert.equal(system.motes[0],seed);
+      assert.deepEqual(child.massPoints.map(p => [p.pos.x,p.pos.y,p.prevPos.x,p.prevPos.y]),cells);
+    } else {
+      assert.equal(queue.length,1);
+      assert.equal(queue[0],child);
+      assert.equal(system.motes.length,0);
+      assert.ok(Math.abs(1-state.nutrientField[idx]-config.REPRO_RESOURCE_NUTRIENT_DEBIT_PER_OFFSPRING)<1e-6);
+      const final = child.getAveragePosition();
+      assert.ok(Math.hypot(final.x-site.x,final.y-site.y)<1e-8);
+      assert.equal(child.pollenParentId,0);
+      assert.equal(child.parentBodyId,1);
+    }
+  }
 });

@@ -1,3 +1,5 @@
+import { disksClear } from './reproductionIndex.mjs';
+
 // A proposed body can sit next to its parent, even within the outline of a
 // curved arm. Use the cell repulsion distance for inter-body spacing. Newborns
 // do not enter the physics or fertility indices until the tick has finished.
@@ -8,6 +10,9 @@ export function createBirthSpace(config, reefs) {
   const cols = Math.ceil(width / side);
   const occupied = new Map();
   let maxRadius = 0;
+  // Growth and pending newborns both reserve space against further growth.
+  // Only newborns are absent from the refreshed adult placement index.
+  let buds;
 
   function reserve(body, first = 0) {
     for (let i = first; i < body.massPoints.length; ++i) {
@@ -16,14 +21,16 @@ export function createBirthSpace(config, reefs) {
       let bucket = occupied.get(cell);
       if (!bucket) occupied.set(cell, bucket = []);
       bucket.push(p);
+      if (first > 0 && config.EVOLUTION_RULES >= 29) (buds ??= new WeakSet()).add(p);
       maxRadius = Math.max(maxRadius, p.radius);
     }
   }
 
   // Cells and newborns accepted earlier in this pass are absent from
   // the live contact grid until the next rebuild.
-  function clearReserved(x, y, r) {
-    const reach = (r + maxRadius) * spacing;
+  function clearReserved(x, y, r, gap = null) {
+    if (!occupied.size) return true;
+    const reach = Math.max((r + maxRadius) * spacing, r + maxRadius + (gap ?? 0));
     const left = Math.max(0, Math.floor((x - reach) / side));
     const right = Math.min(cols - 1, Math.floor((x + reach) / side));
     const bottom = Math.floor((y + reach) / side);
@@ -32,18 +39,20 @@ export function createBirthSpace(config, reefs) {
         const bucket = occupied.get(row * cols + col);
         if (!bucket) continue;
         for (const other of bucket) {
-          if ((x - other.pos.x) ** 2 + (y - other.pos.y) ** 2 < ((r + other.radius) * spacing) ** 2) return false;
+          if (gap !== null && buds?.has(other)) continue;
+          const sum = r + other.radius;
+          if ((x - other.pos.x) ** 2 + (y - other.pos.y) ** 2 < Math.max(sum * spacing, sum + (gap ?? 0)) ** 2) return false;
         }
       }
     }
     return true;
   }
 
-  function clear(body, parent = null) {
+  function clear(body, parent = null, dx = 0, dy = 0, gap = null) {
     // Match fitBodyInsideWorld's half-unit padding. A later correction must
     // not translate the newborn into a disk that it just cleared.
     for (const p of body.massPoints) {
-      const { x, y } = p.pos;
+      const x = p.pos.x + dx, y = p.pos.y + dy;
       const r = p.radius;
       if (!(x >= r + 0.5 && x <= width - r - 0.5 && y >= r + 0.5 && y <= height - r - 0.5)) return false;
       if (parent) {
@@ -51,20 +60,35 @@ export function createBirthSpace(config, reefs) {
           if ((x - other.pos.x) ** 2 + (y - other.pos.y) ** 2 < ((r + other.radius) * spacing) ** 2) return false;
         }
       }
-      if (!clearReserved(x, y, r)) return false;
+      if (!clearReserved(x, y, r, gap)) return false;
     }
     if (reefs) {
-      const nearby = reefs.visible(body.getMinX(), body.getMinY(), body.getMaxX(), body.getMaxY());
+      const nearby = reefs.visible(body.getMinX() + dx, body.getMinY() + dy, body.getMaxX() + dx, body.getMaxY() + dy);
       for (const rock of nearby) {
         for (const p of body.massPoints) {
-          if ((rock.x - p.pos.x) ** 2 + (rock.y - p.pos.y) ** 2 < (rock.radius + p.radius) ** 2) return false;
+          if ((rock.x - (p.pos.x + dx)) ** 2 + (rock.y - (p.pos.y + dy)) ** 2 < (rock.radius + p.radius) ** 2) return false;
         }
       }
     }
     return true;
   }
 
-  return { clear, clearReserved, reserve };
+  // A moved embryo is tested with the very shift that germination will
+  // commit. Failed trials never move a seed or alter its previous positions.
+  function canPlace(body, parent, population, index, dx = 0, dy = 0) {
+    const gap = Math.max(0, config.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS || 0);
+    if (index?.spacing) {
+      if (!index.isBodyClear(parent, body.massPoints, dx, dy, gap)) return false;
+    } else {
+      for (const other of population) {
+        if (other !== parent && !other.isUnstable &&
+            !disksClear(body.massPoints, other.massPoints, dx, dy, spacing, gap)) return false;
+      }
+    }
+    return clear(body, parent, dx, dy, gap);
+  }
+
+  return { clear, clearReserved, reserve, canPlace };
 }
 
 // Resolve initial overlaps before making the reefs. Use a separate stream for

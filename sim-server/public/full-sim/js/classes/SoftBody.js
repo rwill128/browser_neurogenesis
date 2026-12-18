@@ -1,4 +1,5 @@
 import { reserveBody } from './bodySlots.mjs';
+import { createBirthSpace } from '../engine/birthSpace.mjs';
 import { reflectAtWalls } from '../engine/arenaWalls.mjs';
 import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
 import { buildTissue } from './tissue.mjs';
@@ -5412,8 +5413,10 @@ export class SoftBody {
         const offspring = [];
 
         // In the reference path, snapshot other centers once per parent.
-        const existingBodiesSpatialInfo = reproductionIndex ? null : [];
-        if (!reproductionIndex) {
+        const diskPlacement = config.EVOLUTION_RULES >= 29;
+        if (diskPlacement) birthSpace ??= createBirthSpace(config, runtimeState.fluidField?.reefs);
+        const existingBodiesSpatialInfo = reproductionIndex || diskPlacement ? null : [];
+        if (existingBodiesSpatialInfo) {
             for (const body of runtimeState.softBodyPopulation) {
                 if (body !== this && !body.isUnstable) {
                     existingBodiesSpatialInfo.push({
@@ -5472,7 +5475,9 @@ export class SoftBody {
                 lastY = spawnY;
 
                 let isSpotClear = true;
-                if (reproductionIndex) {
+                if (diskPlacement) {
+                    isSpotClear = birthSpace.canPlace(potentialChild, this, runtimeState.softBodyPopulation, reproductionIndex);
+                } else if (reproductionIndex) {
                     isSpotClear = reproductionIndex.isSpotClear(this, spawnX, spawnY,
                         potentialChild.blueprintRadius, config.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS);
                 } else {
@@ -5487,9 +5492,9 @@ export class SoftBody {
                 }
                 // The adult center index omits this parent and all pending
                 // offspring. Allow close fits while excluding occupied tissue.
-                if (isSpotClear && birthSpace) isSpotClear = birthSpace.clear(potentialChild, this);
+                if (!diskPlacement && isSpotClear && birthSpace) isSpotClear = birthSpace.clear(potentialChild, this);
                 // Check against already spawned new offspring in this cycle
-                if (isSpotClear) {
+                if (!diskPlacement && isSpotClear) {
                     for (const newBorn of offspring) { // offspring contains fully created children
                         const newBornCenter = newBorn.getAveragePosition();
                         const distSq = (spawnX - newBornCenter.x)**2 + (spawnY - newBornCenter.y)**2;

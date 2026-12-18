@@ -12,10 +12,19 @@ async function open() {
   const releases = [];
   Object.assign(device, {
     lost: promise,
-    queue: { writeBuffer() {} },
+    queue: { writeBuffer() {}, submit() {} },
+    createCommandEncoder: () => ({
+      beginComputePass: () => ({ setBindGroup() {}, setPipeline() {}, dispatchWorkgroups() {}, end() {} }),
+      copyBufferToBuffer() {}, finish() {},
+    }),
     pushErrorScope() {},
     popErrorScope() {},
-    createBuffer: item => item,
+    createBuffer: item => ({
+      ...item,
+      mapAsync: async () => {},
+      getMappedRange: () => new ArrayBuffer(item.size),
+      unmap() {},
+    }),
     createBindGroupLayout() {},
     createBindGroup() {},
     createPipelineLayout() {},
@@ -28,7 +37,7 @@ async function open() {
   });
   const gpu = {
     strict: true,
-    globals: { GPUBufferUsage: {}, GPUShaderStage: {} },
+    globals: { GPUBufferUsage: {}, GPUShaderStage: {}, GPUMapMode: {} },
     api: { requestAdapter: () => ({ requestDevice: () => device }) },
   };
   const field = await createFlow({ ...config, FLUID_GRID_SIZE_CONTROL: 16 }, { gpu });
@@ -61,3 +70,46 @@ for (const cause of ['uncapturederror', 'lost']) {
     assert.deepEqual(getEventListeners(device, 'uncapturederror'), []);
   });
 }
+
+test('serial ticks reuse one readback and overlapping ticks remain bounded by two', async (t) => {
+  const { field } = await open();
+  t.after(() => field.dispose());
+  const solver = field.solver;
+  assert.equal(solver.free.length, 1);
+  const first = solver.free[0];
+  for (let i = 0; i < 3; i++) {
+    field.step(i);
+    await field.settled();
+    assert.equal(solver.free.length, 1);
+    assert.equal(solver.free[0], first);
+    assert.equal(solver.published, i + 1);
+  }
+  field.step(3);
+  field.step(4);
+  field.step(5);
+  assert.equal(solver.serial, 5);
+  assert.equal(solver.free.length, 0);
+  await field.settled();
+  assert.equal(solver.published, 6);
+  assert.equal(solver.free.length, 2);
+  const slots = new Set(solver.free);
+  assert.equal(slots.size, 2);
+  assert.ok(slots.has(first));
+  field.step(6);
+  field.step(7);
+  await field.settled();
+  assert.equal(solver.published, 8);
+  assert.equal(solver.free.length, 2);
+  assert.ok(solver.free.every(slot => slots.has(slot)));
+});
+
+test('failure to allocate an overlapping readback stops a strict native solver', async (t) => {
+  const { field, device } = await open();
+  t.after(() => field.dispose());
+  device.createBuffer = () => { throw new Error('slot limit'); };
+  field.step(0);
+  field.step(1);
+  await assert.rejects(field.settled(), /slot limit/);
+  assert.equal(field.solver, null);
+  assert.throws(() => field.step(2), /slot limit/);
+});

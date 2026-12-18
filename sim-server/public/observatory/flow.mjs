@@ -199,11 +199,13 @@ class ComputeFlow {
       const f = this.field;
       this.staging = [f.Vx0, f.Vy0, f.densityR0, f.densityG0, f.densityB0];
     }
-    this.free = [0, 1].map(() =>
-      this.staging
-        ? this.staging.map(() => buffer('Flow readback plane', bytes, COPY_DST | MAP_READ))
-        : buffer('Flow readback', 5 * bytes, COPY_DST | MAP_READ),
-    );
+    // Each regular tick awaits its water before the next one begins.
+    // Allocate a second snapshot only on an actual overlapping dispatch.
+    // A single slot at 32x holds 180 MiB of device buffers.
+    this.allocateReadback = () => this.staging
+      ? this.staging.map(() => buffer('Flow readback plane', bytes, COPY_DST | MAP_READ))
+      : buffer('Flow readback', 5 * bytes, COPY_DST | MAP_READ);
+    this.free = [this.allocateReadback()];
     this.setViscosity(this.field.viscosityField);
 
     const types = ['uniform', 'storage', 'storage', 'read-only-storage', 'read-only-storage'];
@@ -264,7 +266,17 @@ class ComputeFlow {
 
   advance(dt) {
     this.elapsed += dt;
-    if (!this.free.length || this.elapsed <= 0) return;
+    if (this.elapsed <= 0) return;
+    if (!this.free.length) {
+      if (!this.allocateReadback) return;
+      try {
+        this.free.push(this.allocateReadback());
+      } catch (error) {
+        this.fallback(error);
+        return;
+      }
+      this.allocateReadback = null;
+    }
     const { device, field, inputs, params, header, pipelines } = this;
     const n = field.size;
     // The reference size fixes the distance moved per step in cell units.

@@ -55,7 +55,9 @@ test(
     async function run(strict) {
       const field = await fieldFor(t, size, strict);
       const solver = field.solver;
-      assert.equal(Array.isArray(solver.free[0]), strict);
+      assert.equal(solver.free.length, 1);
+      const first = solver.free[0];
+      assert.equal(Array.isArray(first), strict);
       let open = 0,
         peak = 0;
       for (const buffer of solver.free.flat()) {
@@ -76,6 +78,8 @@ test(
       for (let i = 0; i < 3; i++) {
         advance(field, i);
         await field.settled();
+        assert.equal(solver.free.length, 1);
+        assert.equal(solver.free[0], first);
         assert.equal(solver.published, i + 1);
         assert.equal(open, 0);
         for (const plane of solver.planes) assert.ok(plane.some(Boolean));

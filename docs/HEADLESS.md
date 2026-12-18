@@ -136,6 +136,10 @@ node --max-old-space-size=24576 scripts/run-world.mjs --native-gpu --out ./runs 
 
 The `ready` event reports the adapter and runtime. GPU memory is additional to Node's heap. At 32× a dense input buffer can reach 288 MiB. The runner checks the adapter's limits before creating the device. A test on Apple Metal 3 injected 4,194,305 sites into a 3,072² grid in a single step, including the first site past the old dispatch limit. In a separate test, Node and Chrome each loaded and re-saved the other's WebGPU checkpoint with identical uncompressed contents. Cross-device replay can still diverge.
 
+During serial stepping, the five fields returned from the GPU share one reusable set of readback buffers. The solver allocates a second set only if another step starts while the first transfer is outstanding. Two is the limit. Serial runs now request 101.25 MiB of readback space at 24× and 180 MiB at 32×, half the previous capacity. These figures describe requested GPU buffer sizes. Actual resident memory depends on the driver.
+
+In an isolated native WebGPU test at both sizes, each step injected velocity and dye at 16,384 positions. Hashes of all five planes matched the prior solver after four serial transfers and again after two overlapping transfers. The test measured buffer capacity and numerical agreement, without estimating a whole-world speedup.
+
 ### Headless Chrome
 
 Install Google Chrome and the development dependencies in `sim-server` including `playwright-core`.

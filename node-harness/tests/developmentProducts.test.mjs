@@ -25,8 +25,8 @@ const mixedIndex = (nd, motor, j) =>
 
 // Controlled donor coefficients. Growth, pollen delivery, sensory history,
 // command application and the observer's detached replay use the live code.
-function experiment(mode) {
-  config.EVOLUTION_RULES = 39;
+function experiment(mode, rules) {
+  config.EVOLUTION_RULES = rules;
   const pair = mode === 'pair', replace = mode === 'replace';
   const seed = pair ? 13 : 202;
   const parent = run(seed, () => new Founder(65, 300, 215));
@@ -136,6 +136,7 @@ function experiment(mode) {
   }
 }
 
-for (const mode of ['pair', 'projection', 'replace', 'dark'])
-  test('detached growth audit preserves exact mixed-feature identity through remodel, ' + mode, () =>
-    withDevelopmentFamily(() => experiment(mode)));
+for (const rules of [39, 40])
+  for (const mode of ['pair', 'projection', 'replace', 'dark'])
+    test('detached growth audit keeps exact mixed signals through remodel, ' + mode + ', rules ' + rules, () =>
+      withDevelopmentFamily(() => experiment(mode, rules)));

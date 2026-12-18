@@ -158,6 +158,17 @@ export function inspectResponses(body) {
     rows: [],
   };
   if (s.products) info.products = s.products.length;
+  // Only the selected organism sends these two counts to the viewer.
+  // Pending coefficients are inert and cannot explain a current decision.
+  const dormant = nd.pendingGrowth?.temporal;
+  if (dormant) {
+    let mixed = 0;
+    if (dormant.groups) {
+      for (let i = 1; i < dormant.links.length; i += 3)
+        if (dormant.links[i] >= dormant.inputs.length) mixed++;
+    }
+    info.waiting = { links: dormant.links.length / 3, mixed };
+  }
   if (!s.weights.length) return info;
   const ids = new Map(body.massPoints.map((p, j) => [p.policyOrigin + '/' + p.nodeType, j]));
   const slot = new Map();

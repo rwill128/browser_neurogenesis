@@ -288,3 +288,23 @@ test('a pinned trace records a pair per observed decision and never joins missed
     bridges: 'M177.00 3.00V47.00',
   });
 });
+
+test('dormant combinations stay separate from active links and never affect the sampled command', () => {
+  const b = specimen();
+  const nd = b.brain.brainNode.neuronData;
+  const original = inspectResponses(b);
+  nd.pendingGrowth = { temporal: {
+    inputs: ['a', 'b'], groups: [[-1, 0, 1]], links: [0, 1, 0.4, 0, 2, -0.1, 2, 2, 0.1],
+  }};
+  const { waiting, ...after } = inspectResponses(b);
+  assert.deepEqual(after, original);
+  assert.deepEqual(waiting, { links: 3, mixed: 2 });
+  assert.match(responsePanel({ ...after, waiting }), /3 inherited links are dormant \(2 from combined signals\)/);
+  nd.temporal.weights = [];
+  nd.pendingGrowth.temporal.links.length = 3;
+  const silent = inspectResponses(b);
+  assert.equal(silent.links, 0);
+  assert.match(responsePanel(silent), /1 inherited link is dormant/);
+  delete nd.pendingGrowth;
+  assert.doesNotMatch(responsePanel(inspectResponses(b)), /dormant/);
+});

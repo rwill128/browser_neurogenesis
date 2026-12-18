@@ -76,6 +76,18 @@ export function validProofs(proofs) {
   return true;
 }
 
+// Pending records share witnesses. Keep both endpoints of a spring and
+// any already active endpoint still waiting for the other end of a link.
+export function referencedProofs(proofs, ...lists) {
+  const needed = new Set();
+  for (const list of lists) {
+    if (!list) continue;
+    for (const key of list)
+      if (key.includes('/~')) for (const id of key.match(ids) ?? []) needed.add(id);
+  }
+  return proofs.filter((row) => needed.has(row.slice(0, row.indexOf('='))));
+}
+
 function visit(key, proofs, check) {
   if (!Array.isArray(proofs)) return false;
   const found = key.match(ids);

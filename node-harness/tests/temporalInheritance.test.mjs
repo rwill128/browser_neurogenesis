@@ -1,3 +1,4 @@
+import { pruneDeferred } from '../../sim-server/public/full-sim/js/classes/pruneDeferred.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -400,4 +401,30 @@ test('a six-input projection waits for its last exact source and cannot follow a
   const row = malformed.pendingGrowth.temporal.groups[0];
   [row[1], row[2]] = [row[2], row[1]];
   assert.equal(validPendingTemporal(malformed), false);
+});
+
+test('expired material is removed without stealing a valid mixed donation or its new dictionary index', () => {
+  const g = { ...gene, mix: 34 };
+  const donor = policy([A, D, E], [...X, ...Y, ...Z], g);
+  donor.temporal.weights.fill(0.4);
+  const child = conceive(donor, g);
+  const original = structuredClone(child.pendingGrowth.temporal);
+  const body = {
+    growthProgramState: { siteUses: new Map([['site-1-0', 1]]) },
+    massPoints: [{ policyOrigin: 'locus/1/0', nodeType: 1 }],
+  };
+  pruneDeferred(body, child);
+  const t = child.pendingGrowth.temporal;
+  assert.equal(t.groups.length, 1);
+  assert.equal(t.inputs.length, 2);
+  assert.ok(!t.inputs.includes(D) && !t.outputs.includes(Y[0]));
+  assert.ok(validPendingTemporal(child));
+  assert.deepEqual(conceive(donor, g).pendingGrowth.temporal, original);
+  const after = structuredClone(child.pendingGrowth);
+  pruneDeferred(body, child);
+  assert.deepEqual(child.pendingGrowth, after);
+  grow(child, [E, A], [...X, ...Z]);
+  assert.deepEqual(child.temporal.weights, new Float64Array(6).fill(0.1));
+  assert.equal(child.deferredTemporalChanges, 5);
+  assert.equal(child.pendingGrowth, undefined);
 });

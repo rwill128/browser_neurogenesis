@@ -19,6 +19,7 @@ import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementTyp
 import {MassPoint} from "./MassPoint.js";
 import {Spring} from "./Spring.js";
 import {Brain} from "./Brain.js";
+import { pruneDeferred } from './pruneDeferred.mjs';
 import { localUnits } from './tissuePolicy.mjs';
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
 import { incidentLight, sightCandidate } from './organSenses.mjs';
@@ -2737,7 +2738,10 @@ export class SoftBody {
         if (this.maturation && config.EVOLUTION_RULES >= 19) {
             const before = this.massPoints.length;
             if (this.growthCooldownRemaining > 0) this.growthCooldownRemaining--;
-            if (!advanceMaturation(this, dt, config, fluidFieldRef?.reefs)) return false;
+            if (!advanceMaturation(this, dt, config, fluidFieldRef?.reefs)) {
+                if (!this.maturation && config.EVOLUTION_RULES >= 40) pruneDeferred(this);
+                return false;
+            }
             this._registerGrowth(before);
             return true;
         }
@@ -2763,6 +2767,9 @@ export class SoftBody {
         const energyRatio = this.currentMaxEnergy > 0 ? this.creatureEnergy / this.currentMaxEnergy : 0;
         const programStep = this._executeGrowthProgramStep(genome, energyRatio);
         if (!programStep.allowGrowth) {
+            if (config.EVOLUTION_RULES >= 40 && (programStep.reason === 'halt' || programStep.reason === 'loop_guard_halt')) {
+                pruneDeferred(this);
+            }
             return false;
         }
         const baseGrowthProfile = this._resolveGrowthProfileForAge(genome, this.absoluteAgeTicks);

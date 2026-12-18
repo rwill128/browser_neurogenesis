@@ -92,6 +92,13 @@ export function responsePanel(info, pin) {
       '</div>'
     : '';
   const received = (info.inherited ?? 0) + info.grown;
+  const pending = info.waiting;
+  const waiting = pending
+    ? '<p>' + pending.links.toLocaleString() +
+      (pending.links === 1 ? ' inherited link is dormant' : ' inherited links are dormant') +
+      (pending.mixed ? ' (' + pending.mixed.toLocaleString() + ' from combined signals)' : '') +
+      '. Activation requires matching sensors and a motor.</p>'
+    : '';
   return `<section class="block response"><div class="sectionhead"><h2>Sensory history</h2><small>Half-life ${info.halfLife.toFixed(1)} ticks</small></div>
     <div class="response-family">${info.families.join(' · ')}${info.links ? ' · ' + info.links.toLocaleString() + ' links' : ''}</div>
     ${
@@ -101,7 +108,7 @@ export function responsePanel(info, pin) {
       ${trace}${description}</button>`
         : ''
     }
-    ${choices}<p>${lead}</p>
+    ${choices}<p>${lead}</p>${waiting}
     ${info.links ? `<small>${info.updates.toLocaleString()} updates · ${received.toLocaleString()} changes inherited${info.grown ? ' (' + info.grown + ' at growth)' : ''}</small>` : ''}
     </section>`;
 }

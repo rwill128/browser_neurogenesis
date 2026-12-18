@@ -1,6 +1,7 @@
 import { initialGene, createTemporal } from './temporal.mjs';
 import { remapCredit } from './eligibility.mjs';
 import { configureTissue, finalizeLocalOrigins } from './tissuePolicy.mjs';
+import { pruneDeferred } from './pruneDeferred.mjs';
 import { collectProofs } from '../engine/materialIdentity.mjs';
 import { markSites } from '../engine/developmentLoci.mjs';
 import { inheritedSites, storeGrowthPolicy, applyGrowthPolicy } from './deferredPolicy.mjs';
@@ -310,5 +311,6 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   if (!growing && parent?.policyLayout?.proofs && (nd.pendingGrowth || nd.pendingLocal))
     nd.pendingProofs = parent.policyLayout.proofs.slice();
   if (nd.pendingProofs && !nd.pendingGrowth && !nd.pendingLocal) delete nd.pendingProofs;
+  if (config.EVOLUTION_RULES >= 40) pruneDeferred(body, nd);
   return remapped ? REMAPPED : growing && changed;
 }

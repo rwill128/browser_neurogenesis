@@ -64,3 +64,46 @@ test('exported blueprints preserve activation interval genes for points and spri
     assert.equal(Number.isFinite(Number(s.activationIntervalGene)), true);
   }
 });
+
+test('preparing controls finds the first brain and preserves the legacy draw order', () => {
+  const body = Object.create(SoftBody.prototype);
+  const p = (activationIntervalGene, predatorRadiusGene, brain = false) => ({
+    activationIntervalGene, predatorRadiusGene, neuronData: { isBrain: brain },
+    actuationCooldownRemaining: 3,
+  });
+  body.massPoints = [p(2, 0.5), p(NaN, Infinity, true), p(-2, NaN, true), p('1', 1000)];
+  const draws = [];
+  body._randomActivationIntervalGene = () => (draws.push('interval'), 2.5);
+  body._randomPredatorRadiusGene = () => (draws.push('radius'), 0.4);
+  assert.equal(body._prepareActuationStateForTick(), body.massPoints[1]);
+  assert.deepEqual(draws, ['interval', 'radius', 'radius', 'interval']);
+  const expected = [[2, 0.5], [2.5, 0.4], [-2, 0.4], [2.5, 1000]];
+  body.massPoints.forEach((point, i) => {
+    assert.equal(point.activationIntervalGene, body._sanitizeActivationIntervalGene(expected[i][0]));
+    assert.equal(point.predatorRadiusGene, body._sanitizePredatorRadiusGene(expected[i][1]));
+    assert.deepEqual(point.actuationCooldownByChannel, { node: 3 });
+    assert.equal(point.__actuationEvaluatedThisTick, false);
+  });
+});
+
+test('a malformed clock starts now, an active clock decrements once and both count independently', () => {
+  const body = Object.assign(Object.create(SoftBody.prototype), {
+    actuationIntervalSamples: 0, actuationIntervalTotal: 0,
+    actuationEvaluations: 0, actuationSkips: 0,
+    actuationEvaluationsByNodeType: {}, actuationSkipsByNodeType: {},
+  });
+  const point = {
+    nodeType: NodeType.JET, activationIntervalGene: 3,
+    actuationCooldownByChannel: { node: NaN, grabber: 2 },
+  };
+  assert.equal(body._shouldEvaluatePointActuation(point, 'node'), true);
+  assert.equal(body._shouldEvaluatePointActuation(point, 'grabber'), false);
+  assert.equal(point.actuationCooldownByChannel.node, body._computeEffectiveActuationInterval(point) - 1);
+  assert.equal(point.actuationCooldownByChannel.grabber, 1);
+  assert.equal(point.__actuationEvaluatedThisTick, true);
+  assert.equal(body.actuationIntervalSamples, 2);
+  assert.deepEqual(body.actuationEvaluationsByNodeType, { [`node_${NodeType.JET}`]: 1 });
+  assert.deepEqual(body.actuationSkipsByNodeType, { grabber: 1 });
+  assert.equal(body._getActuationTelemetryKey({ nodeType: 13 }), 'node_13');
+  assert.equal(body._getActuationTelemetryKey({ nodeType: NaN }), 'node_-1');
+});

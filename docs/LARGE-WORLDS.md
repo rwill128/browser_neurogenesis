@@ -452,3 +452,18 @@ The paired comparison used the rules 34 native WebGPU archive of the 4× Tidal B
 Both orders favored the change in each established-world comparison. The fresh result was inconclusive, with p95 rising from 134.1 to 134.7 ms. A separate native allocation sample over 45 steps fell from 30.92 to 27.81 MB per tick. All timings came from the same shared M5 Max and can vary with runtime and load.
 
 For each workload the entire uncompressed checkpoint matched before and after, including water, embryos, pending neural changes and random state. The two runtimes already differed from one another on the established archive. The final digests at tick 9,250 were `7b270f2ec76b70d03ea4b4d3e9a790bb6d51ddb9447dc6fbc2d57a49bc3b6ba7` in native Node and `951f6898737918a0ba1e4d2cf519444858c6d861b47bd5af185e8ae44d961469` in Chrome.
+
+### Motor clocks and cell storage
+
+Checkpoint 130 locates the active controller while preparing the cell clocks, computes common gene limits once per body and avoids rewriting values already in range. New cells declare their optional fields directly so the runtime can store more of them inline. Restoring a compatible record preserves field order, including the distinction between omitted and explicitly undefined values. Every creature retains its own clocks, parameters, feedback and sensory samples.
+
+| Full simulation step | Before | After | Reduction |
+| --- | ---: | ---: | ---: |
+| Established 4×, native WebGPU, alternating blocks | 66.13 ms | 64.77 ms | 2.05% |
+| Established 4×, Chrome 159 WebGPU | 42.53 ms | 41.66 ms | 2.05% |
+| New 8×, Chrome 159 WebGPU | 81.52 ms | 79.73 ms | 2.19% |
+| Growing 8×, native WebGPU, alternating blocks | 154.40 ms | 152.29 ms | 1.37% |
+
+All runs used seed 1321 on Apple Silicon. The established runs resumed the tick 9,000 archive above. The two Chrome orders timed 200 steps per run after 55 warm steps, or 90 after 35 for the new rules 39 basin. The native test used independent Node 24 processes, alternating the first to advance in each block with one active process at a time. The established test measured 72 blocks of five steps per version and favored the change in 48. The growing rules 43 world resumed tick 600 for two trials with the starting order reversed. Each process warmed for 32 steps and measured 21 blocks of four. The change won 27 of 42 blocks, while p95 increased from 186.96 to 188.38 ms. The full tick 716 checkpoint matched across all four processes, with 654,981,767 uncompressed bytes and SHA-256 `a9f915e958eb9834f9006fe9c5e694d99607eab1c284413bb9a2a30e352bd188`.
+
+These are small, machine-specific improvements. Timings include fluid readback but exclude loading, display and hashing. Both versions of each workload produced identical checkpoint streams on the same backend. For an independent comparison, use the [restored world benchmark](#timing-an-established-population) with a checkout of checkpoint 129 as the baseline.

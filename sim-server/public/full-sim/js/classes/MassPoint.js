@@ -5,29 +5,17 @@ import {EyeTargetType, MovementType, NodeType} from "./constants.js";
 // Fresh points and compatible restored body points reserve the same slots.
 // Unrecognized archives retain their original keys and insertion order.
 const originAfter = Symbol();
-const optional = new Set([
+const reserved = [
     'activationIntervalGene', 'actuationCooldownByChannel', 'swimmerActuation',
     'branchDepth', 'policyOrigin', 'tissueEnergy', '__actuationEvaluatedThisTick',
     'eyeTransmission', 'eyeDyeIndex', 'linkCount', 'rigidLinkCount',
+];
+const optional = new Set([
+    ...reserved,
     // A deep bud appends its witness after the reserved slots. Preserve
     // those slots when a pending bud wakes and acquires physics fields.
     'materialProof',
 ]);
-
-function reserveSlots(point) {
-    point[originAfter] = null;
-    point.activationIntervalGene = undefined;
-    point.actuationCooldownByChannel = undefined;
-    point.swimmerActuation = undefined;
-    point.branchDepth = undefined;
-    point.policyOrigin = undefined;
-    point.tissueEnergy = undefined;
-    point.__actuationEvaluatedThisTick = undefined;
-    point.eyeTransmission = undefined;
-    point.eyeDyeIndex = undefined;
-    point.linkCount = undefined;
-    point.rigidLinkCount = undefined;
-}
 
 // Only compact the optional tail when it can be represented in exactly
 // the same order on disk. The origin may have been assigned after funding
@@ -59,7 +47,10 @@ export function readPointFields(point, fields, read) {
     // unusual record sparse instead. At most one value per optional key.
     const tail = new Array(fields.length - start);
     for (let i = 0; i < tail.length; i++) tail[i] = read();
-    if (!tail.includes(undefined)) reserveSlots(point);
+    if (!tail.includes(undefined)) {
+        point[originAfter] = null;
+        for (const key of reserved) point[key] = undefined;
+    }
     for (let i = 0; i < tail.length; i++) {
         const key = fields[start + i];
         if (key === 'policyOrigin') assignOrigin(point, tail[i]);
@@ -135,7 +126,20 @@ export class MassPoint {
         const maxNodeAge = Math.max(minNodeAge, Math.floor(Number(config.NODE_MAX_AGE_TICKS_MAX) || minNodeAge));
         this.maxAgeTicks = minNodeAge + Math.floor(Math.random() * Math.max(1, (maxNodeAge - minNodeAge + 1)));
         this.senescenceScale = 1;
-        reserveSlots(this);
+        // Declare the frequently updated optional fields on the instance.
+        // Keep the reserved order used for compatible restored points.
+        this[originAfter] = null;
+        this.activationIntervalGene = undefined;
+        this.actuationCooldownByChannel = undefined;
+        this.swimmerActuation = undefined;
+        this.branchDepth = undefined;
+        this.policyOrigin = undefined;
+        this.tissueEnergy = undefined;
+        this.__actuationEvaluatedThisTick = undefined;
+        this.eyeTransmission = undefined;
+        this.eyeDyeIndex = undefined;
+        this.linkCount = undefined;
+        this.rigidLinkCount = undefined;
     }
 
     applyForce(f) {

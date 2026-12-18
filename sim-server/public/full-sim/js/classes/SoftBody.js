@@ -39,6 +39,10 @@ import {
     applyReproductionResourceDebit
 } from '../engine/reproductionControls.mjs';
 
+// Reuse the counter names. Each body still owns its evaluations and skips.
+const nodeKeys = [];
+for (const type of Object.values(NodeType)) nodeKeys[type] = `node_${type}`;
+
 const DEFAULT_GROWTH_NODE_TYPES = [
     NodeType.PREDATOR,
     NodeType.EATER,
@@ -982,7 +986,9 @@ export class SoftBody {
         if (channel === 'grabber') return 'grabber';
         if (channel === 'edge') return 'muscle';
         if (channel === 'default_pattern') return 'default_pattern';
-        return `node_${Number.isFinite(Number(point?.nodeType)) ? Number(point.nodeType) : -1}`;
+        const type = Number(point?.nodeType);
+        if (Number.isInteger(type) && type >= 0 && type < nodeKeys.length && nodeKeys[type]) return nodeKeys[type];
+        return `node_${Number.isFinite(type) ? type : -1}`;
     }
 
     _recordActuationDecision(point, channel, evaluated, effectiveInterval) {
@@ -1001,17 +1007,26 @@ export class SoftBody {
     }
 
     _prepareActuationStateForTick() {
+        let brainNode;
+        // Every cell in this pass sees the same limits. Leave valid genes
+        // alone and keep the legacy draw order for incomplete specimens.
+        const min = Math.max(1, Math.floor(config.ACTUATION_INTERVAL_GENE_MIN || 1));
+        const max = Math.max(min, Math.floor(config.ACTUATION_INTERVAL_GENE_MAX || min));
+        const rMin = Math.max(0.05, Number(config.PREDATOR_RADIUS_GENE_MIN) || 0.2);
+        const rMax = Math.max(rMin, Number(config.PREDATOR_RADIUS_GENE_MAX) || rMin);
         for (const point of this.massPoints) {
+            if (!brainNode && point.neuronData?.isBrain) brainNode = point;
             point.__actuationEvaluatedThisTick = false;
-            if (!Number.isFinite(point.activationIntervalGene)) {
-                point.activationIntervalGene = this._randomActivationIntervalGene();
+            const interval = point.activationIntervalGene;
+            if (!(Number.isInteger(interval) && interval >= min && interval <= max)) {
+                point.activationIntervalGene = this._sanitizeActivationIntervalGene(
+                    Number.isFinite(interval) ? interval : this._randomActivationIntervalGene());
             }
-            point.activationIntervalGene = this._sanitizeActivationIntervalGene(point.activationIntervalGene);
-
-            if (!Number.isFinite(point.predatorRadiusGene)) {
-                point.predatorRadiusGene = this._randomPredatorRadiusGene();
+            const radius = point.predatorRadiusGene;
+            if (!(Number.isFinite(radius) && radius >= rMin && radius <= rMax)) {
+                point.predatorRadiusGene = this._sanitizePredatorRadiusGene(
+                    Number.isFinite(radius) ? radius : this._randomPredatorRadiusGene());
             }
-            point.predatorRadiusGene = this._sanitizePredatorRadiusGene(point.predatorRadiusGene);
 
             if (!point.actuationCooldownByChannel || typeof point.actuationCooldownByChannel !== 'object') {
                 point.actuationCooldownByChannel = {};
@@ -1028,30 +1043,20 @@ export class SoftBody {
                 point.swimmerActuation = { magnitude: 0, angle: 0 };
             }
         }
+        return brainNode;
     }
 
     _shouldEvaluatePointActuation(point, channel = 'node') {
         const effectiveInterval = this._computeEffectiveActuationInterval(point, channel);
         const key = String(channel || 'node');
-
-        if (!point.actuationCooldownByChannel || typeof point.actuationCooldownByChannel !== 'object') {
-            point.actuationCooldownByChannel = {};
-        }
-
-        if (!Number.isFinite(point.actuationCooldownByChannel[key])) {
-            point.actuationCooldownByChannel[key] = 0;
-        }
-
-        if (point.actuationCooldownByChannel[key] <= 0) {
-            point.actuationCooldownByChannel[key] = Math.max(0, effectiveInterval - 1);
-            point.__actuationEvaluatedThisTick = true;
-            this._recordActuationDecision(point, channel, true, effectiveInterval);
-            return true;
-        }
-
-        point.actuationCooldownByChannel[key] -= 1;
-        this._recordActuationDecision(point, channel, false, effectiveInterval);
-        return false;
+        let clocks = point.actuationCooldownByChannel;
+        if (!clocks || typeof clocks !== 'object') clocks = point.actuationCooldownByChannel = {};
+        const remaining = clocks[key];
+        const evaluated = !Number.isFinite(remaining) || remaining <= 0;
+        clocks[key] = evaluated ? Math.max(0, effectiveInterval - 1) : remaining - 1;
+        if (evaluated) point.__actuationEvaluatedThisTick = true;
+        this._recordActuationDecision(point, channel, evaluated, effectiveInterval);
+        return evaluated;
     }
 
 
@@ -3883,9 +3888,7 @@ export class SoftBody {
         if (this.isUnstable) return;
 
         this._enforcePhotosyntheticPhenotypeConstraints();
-        this._prepareActuationStateForTick();
-
-        let brainNode = this.massPoints.find(p => p.neuronData && p.neuronData.isBrain);
+        const brainNode = this._prepareActuationStateForTick();
         this._updateSensoryInputsAndDefaultActivations(
             fluidFieldRef,
             this.nutrientField,

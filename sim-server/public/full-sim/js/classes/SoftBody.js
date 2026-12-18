@@ -1,3 +1,4 @@
+import { contactCandidates } from './contactCandidates.mjs';
 import { reserveBody } from './bodySlots.mjs';
 import { createBirthSpace } from '../engine/birthSpace.mjs';
 import { reflectAtWalls } from '../engine/arenaWalls.mjs';
@@ -4944,6 +4945,7 @@ export class SoftBody {
         const bounds = grid?.contactBounds;
         const cols = config.GRID_COLS, rows = config.GRID_ROWS, size = config.GRID_CELL_SIZE;
 
+        const candidates = contactCandidates(this, grid, bounds, split, size, cols, rows);
         for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
             const p1 = this.massPoints[i_p1];
             const x = p1.pos.x, y = p1.pos.y;
@@ -5020,19 +5022,24 @@ export class SoftBody {
             const predationRadius = p1.nodeType === NodeType.PREDATOR ? this._computePredatorRadius(p1) : 0;
             const predationRadiusSq = predationRadius * predationRadius;
 
-            // Keep the original nine-cell stencil, row and insertion order.
-            // Only membership is fixed at grid build: read the live positions
-            // since earlier bodies may already have moved during this pass.
+            // Walk the sorted subset in the same row and insertion order.
+            // Never add a target outside this point's original stencil.
+            const list = candidates && predationRadius <= candidates.limit ? candidates : null;
+            let cursor = 0;
             const left = Math.max(0, p1Gx - 1), right = Math.min(cols - 1, p1Gx + 1);
             const top = Math.max(0, p1Gy - 1), bottom = Math.min(rows - 1, p1Gy + 1);
             for (let gy = top; gy <= bottom; gy++) {
                 const row = gy * cols;
-                for (let cell = row + left; cell <= row + right; cell++) {
-                    const end = split ? split[cell] : grid[cell]?.length;
+                const first = list ? list.cells[cursor] : row + left;
+                if (first >= grid.length) break;
+                for (let cell = first; cell <= row + right; cell = list ? list.cells[++cursor] : cell + 1) {
+                    if (cell < row + left) continue;
+                    const begin = list ? list.slots[cursor] : 0;
+                    const end = list ? begin + 1 : split ? split[cell] : grid[cell]?.length;
                     if (!end) continue;
                     // These bounds include every live endpoint in the original
                     // bucket, even if an earlier body crossed a cell boundary.
-                    if (bounds) {
+                    if (!list && bounds) {
                         const k = cell * 5;
                         const radius = Math.max(predationRadius, (p1.radius + bounds[k + 4]) * config.BODY_REPULSION_RADIUS_FACTOR);
                         if (bounds[k] - x > radius || x - bounds[k + 1] > radius ||
@@ -5040,8 +5047,8 @@ export class SoftBody {
                     }
                     const bucket = grid[cell];
                     // A body's entries are contiguous in a freshly built bucket.
-                    if (split && bucket[0].bodyRef === this && bucket[end - 1].bodyRef === this) continue;
-                    for (let k = 0; k < end; k++) {
+                    if (!list && split && bucket[0].bodyRef === this && bucket[end - 1].bodyRef === this) continue;
+                    for (let k = begin; k < end; k++) {
                         const item = bucket[k];
                         if (!split && item.type !== 'softbody_point') continue;
                         if (item.bodyRef === this) continue;

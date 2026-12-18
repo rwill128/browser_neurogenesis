@@ -334,3 +334,16 @@ The following Chrome WebGPU runs compare [checkpoint 98](https://github.com/rwil
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 4×, seed 7319, tick 2,400 | 45 | 180 | 1,417 | 35.52 → 34.11 | 34.1 → 33.4 | 44.0 → 37.7 |
 | 8×, seed 1321, tick 1,200 | 35 | 140 | 5,916 | 167.87 → 162.83 | 164.9 → 160.9 | 184.1 → 180.9 |
+
+### Sharing contact searches within a moving body
+
+During one body's contact pass, each of its organs inspects much of the same water. The pass changes forces and energy while cell coordinates stay fixed. Checkpoint 100 builds a short list of nearby foreign cells once for that body. Each organ still visits only its original nine grid cells, in the same order. The list uses the coordinates refreshed after earlier bodies moved, grew or lost tissue. The next body builds its own list. Reach beyond the shared bound, large spans and crowded buckets fall back to the original scan. No interaction is discarded when the scratch buffer fills.
+
+In isolated timing of the finalization pass, alternating algorithms between bodies and ticks gave 473 → 381 ns per cell over 260,992 body updates in a 4× world and 929 → 822 ns over 645,001 updates at 8×. Those figures include timing outliers. Most work in the rest of the simulation is unaffected.
+
+Whole-step measurements in Chrome WebGPU compared [checkpoint 99](https://github.com/rwill128/browser_neurogenesis/commit/c223d424aad370879f5000ee2f18e54cecd07a09) and 100. These are established rules 27 worlds with seed 1321. The benchmark alternated the first process every ten ticks. Both final saves matched byte for byte at each scale.
+
+| Starting tick | Warmup | Timed ticks | End population | Mean ms | Median ms | 95th percentile ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4×, 4,800 | 50 | 220 | 1,566 | 34.84 → 33.91 | 34.6 → 33.5 | 38.8 → 37.4 |
+| 8×, 6,600 | 26 | 100 | 8,961 | 204.36 → 198.70 | 203.85 → 197.1 | 221.9 → 214.4 |

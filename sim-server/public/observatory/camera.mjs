@@ -7,6 +7,7 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
   const scale = document.querySelector('#scale'),
     hover = document.querySelector('#hover');
   let panned = false,
+    resized = false,
     start,
     lastBrush = -Infinity,
     base = 1,
@@ -20,6 +21,7 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
   }
   function resize() {
     const ratio = view.z / base;
+    if (view.w !== canvas.clientWidth || view.h !== canvas.clientHeight) resized = true;
     view.w = canvas.clientWidth;
     view.h = canvas.clientHeight;
     const dpr = Math.min(2, devicePixelRatio || 1);
@@ -41,6 +43,7 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
     y: (y - view.y) * view.z + view.h / 2,
   });
   function zoom(factor, x = view.w / 2, y = view.h / 2) {
+    resized = false;
     const p = worldPos(x, y);
     view.z = Math.max(fit, Math.min(base * 6, view.z * factor));
     const q = worldPos(x, y);
@@ -57,10 +60,23 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
     const pos = body.getAveragePosition();
     view.x = pos.x;
     view.y = pos.y;
-    if (close) {
-      const bounds = close === 'part' && body.getBoundingBox();
-      const detail = bounds && 0.45 * Math.min(view.w / bounds.width, view.h / bounds.height);
-      view.z = Math.max(view.z, base * 2.05, Math.min(base * 4.2, detail || 0));
+    if (close || resized) {
+      // Frame once on an explicit Follow or part selection. Subsequent
+      // tracking leaves manual zoom alone, even as the animal deforms.
+      const box = body.getBoundingBox();
+      if (close) {
+        const span = Math.min(view.w / box.width, view.h / box.height);
+        const detail = close === 'part' ? Math.min(5.5 * base, .45 * span) : Math.min(4.4 * base, .28 * span);
+        view.z = Math.max(view.z, 2.05 * base, detail);
+      }
+      // The centroid can lie well away from the box midpoint. Check the
+      // longer side again if the viewport changes, e.g. phone rotation.
+      const room = .4 * Math.min(
+        view.w / Math.max(pos.x - box.minX, box.maxX - pos.x),
+        view.h / Math.max(pos.y - box.minY, box.maxY - pos.y),
+      );
+      view.z = Math.max(fit, Math.min(room, view.z));
+      resized = false;
     }
     clamp();
   }

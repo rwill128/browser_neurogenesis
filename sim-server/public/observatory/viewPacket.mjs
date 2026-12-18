@@ -169,7 +169,10 @@ function writeBodies(population, { bodies, points, links, activities, ancestry }
         points[k++] = flow?.x ?? 0;
         points[k++] = flow?.y ?? 0;
       } else {
-        points[k++] = type === 3 && p.neuronData?.isBrain ? nd?.localMemory?.rows.length ?? 0 : 0;
+        // The first eye scalar was unused. Old packets carry zero.
+        // Preserve the last sampled world-space bearing, including due east.
+        if (type === 6) points[k++] = p.seesTarget ? 4 + p.nearestTargetDirection : 0;
+        else points[k++] = type === 3 && p.neuronData?.isBrain ? nd?.localMemory?.rows.length ?? 0 : 0;
         points[k++] = p.currentExertionLevel;
       }
     }
@@ -224,6 +227,11 @@ export function inspectView(world, id) {
     ancestry: world.descent.inspect(id),
     census: world.ancestralRegions?.detail(id),
     development: inspectDevelopment(b),
+    // Only a selected animal sends the last resolved contact normals.
+    anchors: b.reefGrips ? b.massPoints.flatMap((p, index) => {
+      const c = p.reefContact;
+      return c?.gripped ? [{ index, nx: c.nx, ny: c.ny }] : [];
+    }) : undefined,
     neural: nd && {
       inputVectorSize: nd.inputVectorSize,
       hiddenLayerSize: nd.hiddenLayerSize,
@@ -271,6 +279,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
     detail: inspectView(world, selectedId),
     meta: {
       motorVectors: true,
+      eyeBearings: true,
       ancestryTick: world.ancestralRegions?.tick ?? null,
       width: world.width,
       height: world.height,
@@ -406,6 +415,12 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry 
         second = points[k++];
       const type = flags >> 2;
       if ((p.nodeType === 5 || p.nodeType === 7) && type !== p.nodeType) forgetMotorFlow(p);
+      if (type === 6 || p.nodeType === 6) {
+        // Float32 conversion can put the endpoints a fraction past ±π.
+        const bearing = first - 4;
+        p.seesTarget = type === 6 && view.eyeBearings && Math.abs(bearing) <= Math.PI + 1e-6;
+        p.nearestTargetDirection = p.seesTarget ? Math.max(-Math.PI, Math.min(Math.PI, bearing)) : 0;
+      }
       p.nodeType = type;
       p.neuronData = flags & 2 ? activeBrain : null;
       p.reefContact = flags & 1 ? gripped : null;
@@ -461,6 +476,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry 
 export function applyViewDetail(view, detail) {
   view.selectedId = detail?.id ?? null;
   view.development = detail?.development ?? null;
+  view.anchors = detail?.anchors ?? null;
   view.censusDetail = detail?.census ?? null;
   view.descent.selected = detail?.ancestry ?? null;
   if (detail) {
@@ -554,6 +570,7 @@ function createView() {
 export function unpackView(packet, previousView) {
   const view = previousView ?? createView();
   Object.assign(view, packet.meta);
+  view.eyeBearings = packet.meta.eyeBearings === true;
   view.ancestryTick = packet.meta.ancestryTick ?? null;
   Object.assign(view.controls, packet.controls);
   Object.assign(view.fluid, packet.fluid);

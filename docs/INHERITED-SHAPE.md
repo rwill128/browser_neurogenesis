@@ -4,6 +4,14 @@ Choose **Ecosystem → Find an organism → Reshaped at birth**. Compare the inh
 
 **Reshaped with inherited learning** narrows the list to individuals that also received a measured change to matching neural parameters. That filter does not imply that the inherited behavior uses the changed joint or that a change improved survival. Follow what the living body does, then compare its offspring.
 
+## Observing the moving body
+
+Select **Follow** on a living individual. The camera fits its actual extent around the tracked center. Selecting an organ brings it closer. You can then adjust zoom without fighting the tracker. After substantial growth you may want to frame the organism again.
+
+In a close Natural view, compare the last sighting in each eye with the direction of water expelled by a motor. The pupil points along the measured bearing in world coordinates. The target may have moved or disappeared by the time you see the frame. A centered pupil means no direction is available, including when connected to a host that predates this measurement. On the selected animal, a gold contact pad marks a grip along the last measured rock surface normal. A bright intake flash applies to the whole body. The inner shapes distinguish tissue functions and commands. Only physical cell radii enter collisions.
+
+In a framing check on 2,601 residents from tick 10,801, the median longest visible body dimension in a 1,122 × 834 viewport went from 74 to 159 CSS pixels. The same residents fit on initial Follow in all five tested viewports, including a 320-pixel-wide phone and two landscape phones. Tracking leaves later changes in posture and manual zoom alone.
+
 ## What was missing
 
 Across 18 archived snapshots from rules 24–27, 97,217 observations included 44,498 distinct direct offspring seen with a parent. Of those, 12,133 changed an existing cell's role. Among 351,197 shared cell identities, none changed radius or relative coordinates beyond translation and the 0.001 precision of the survey. The scale mutation changed a newborn's living springs and radii after instantiation. Its descendants copied the unscaled plan. Cells could be added or lost, but existing branches had almost no way to change proportion over generations.

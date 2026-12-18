@@ -2,7 +2,7 @@ import { CENSUS_LAYER, censusColors, censusGroup } from './censusMap.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { dischargeArrow, pinnedMotor } from './motorView.mjs';
 import { pinnedNeuron } from './neuralView.mjs';
-import { inspectMuscles } from './development.mjs';
+import { inspectMuscles, tissueColor } from './development.mjs';
 import { vertex, fragment } from './shaders.mjs';
 import { palette, formColor } from './pigment.mjs';
 
@@ -57,6 +57,31 @@ function showMuscles(world, focus, zoom, pin, stroke) {
       p2.pos.y - (dy * b) / length,
       activation,
     );
+  }
+}
+
+// A zero fraction means no measured bearing. Positive fractions use
+// [1/8, 7/8] so neither end of the angular range changes the role.
+function cellCode(p) {
+  const type = p.nodeType;
+  if (type === 6) return p.seesTarget ? type + .5 + p.nearestTargetDirection * (.375 / Math.PI) : type;
+  if (type === 5 || type === 7) {
+    const flow = motorFlow(p);
+    return flow && (flow.x || flow.y) ? type + .5 + Math.atan2(flow.y, flow.x) * (.375 / Math.PI) : type;
+  }
+  if (type === 3) return type + (p.neuronData?.isBrain ? .75 : 0);
+  return type + Math.min(.999, Math.max(0, p.currentExertionLevel || 0));
+}
+
+// Reef normals face out of the rock. Draw only the occupied side of a
+// real grip, even when the detail and the latest frame arrive separately.
+function showGrips(world, focus, zoom, draw) {
+  if (!focus?.reefGrips || zoom <= 1 || (world.buffers && world.selectedId !== focus.id)) return;
+  for (let i = 0; i < focus.massPoints.length; i++) {
+    const p = focus.massPoints[i];
+    if (!p.reefContact?.gripped) continue;
+    const c = world.buffers ? world.anchors?.find((a) => a.index === i) : p.reefContact;
+    if (Number.isFinite(c?.nx) && Number.isFinite(c?.ny) && (c.nx || c.ny)) draw(p, c.nx, c.ny);
   }
 }
 
@@ -248,6 +273,7 @@ export function makeRenderer(canvas) {
     // The observed animal draws last, including across GPU batch boundaries.
     // Keep the population in its original physical and traversal order.
     const n = world.population.length;
+    const anatomy = z >= .94 && layer !== 4 && layer !== CENSUS_LAYER;
     for (let slot = 0; slot < n + (focus ? 1 : 0); slot++) {
       const b = slot === n ? focus : world.population[slot];
       if (slot < n && b === focus) continue;
@@ -295,7 +321,7 @@ export function makeRenderer(canvas) {
           (p.x + q.x) / 2,
           (p.y + q.y) / 2,
           Math.hypot(p.x - q.x, p.y - q.y) / 2,
-          1.5,
+          Math.min(1.5, Math.max(.68, .76 * Math.min(s.p1.radius, s.p2.radius))),
           tint,
           background ? 0.42 : 0.9,
           Math.atan2(p.y - q.y, p.x - q.x),
@@ -305,8 +331,8 @@ export function makeRenderer(canvas) {
       for (const p of b.massPoints) {
         cells[i++] = p.pos.x;
         cells[i++] = p.pos.y;
-        cells[i++] = p.radius * 1.11;
-        cells[i++] = p.nodeType;
+        cells[i++] = p.radius;
+        cells[i++] = anatomy ? cellCode(p) : p.nodeType;
       }
       const flash = Math.max(0, 1 - (tick - b.observation.lastMeal) / 14);
       quad(
@@ -342,6 +368,11 @@ export function makeRenderer(canvas) {
         Math.atan2(dy, dx),
         activation,
       );
+    });
+    if (layer === 0) showGrips(world, focus, z, (p, nx, ny) => {
+      const size = Math.max(.82 * p.radius, 6 / z);
+      quad(14, p.pos.x - nx * p.radius, p.pos.y - ny * p.radius, size, size * .64,
+        [1, .93, .61], 1, Math.atan2(nx, -ny), size);
     });
     const organ = pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
     if (organ) {
@@ -461,6 +492,9 @@ function simpleRenderer(canvas) {
     for (let slot = 0; slot < n + (focus ? 1 : 0); slot++) {
       const b = slot === n ? focus : world.population[slot];
       if (slot < n && b === focus) continue;
+      const box = b.getBoundingBox?.();
+      if (box && (box.minX > x + w / (2 * z) + 20 || box.maxX < x - w / (2 * z) - 20 ||
+          box.minY > y + h / (2 * z) + 20 || box.maxY < y - h / (2 * z) - 20)) continue;
       if (focus) ctx.globalAlpha = b !== focus && layer === 0 ? 0.47 : 1;
       const tint = tintFor(b, layer, world);
       if (z >= 0.6) for (const p of b.massPoints) {
@@ -491,16 +525,25 @@ function simpleRenderer(canvas) {
       }
       ctx.stroke();
       for (const p of b.massPoints) {
-        ctx.beginPath();
-        ctx.arc(p.pos.x, p.pos.y, p.radius * 1.35, 0, Math.PI * 2);
-        ctx.fill();
+        disk(p.pos, p.radius * 1.35, tint);
         if (b === focus) {
           ctx.lineWidth = 1.4 / z;
           ctx.strokeStyle = '#effffb';
           ctx.stroke();
         }
+        if (layer === 0 && z > 1.3) {
+          const r = p.radius;
+          disk(p.pos, r, '#0c2238');
+          disk(p.pos, .76 * r, tissueColor(p.nodeType));
+          if (p.nodeType === 6) {
+            const dx = p.seesTarget ? Math.cos(p.nearestTargetDirection) * .26 * r : 0;
+            const dy = p.seesTarget ? Math.sin(p.nearestTargetDirection) * .26 * r : 0;
+            disk({ x: p.pos.x + dx, y: p.pos.y + dy }, .41 * r, '#041527');
+          }
+        }
       }
     }
+    ctx.globalAlpha = 1;
     showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {
       if (pinned) {
         ctx.lineWidth = 1.6 / z;
@@ -516,6 +559,18 @@ function simpleRenderer(canvas) {
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
+      ctx.stroke();
+    });
+    if (layer === 0) showGrips(world, focus, z, (p, nx, ny) => {
+      const a = Math.atan2(-ny, -nx);
+      ctx.beginPath();
+      ctx.arc(p.pos.x, p.pos.y, p.radius, a - .62, a + .62);
+      const thickness = Math.max(2 / z, .16 * p.radius);
+      ctx.lineWidth = thickness + 2 / z;
+      ctx.strokeStyle = '#091521';
+      ctx.stroke();
+      ctx.lineWidth = thickness;
+      ctx.strokeStyle = '#ffe79b';
       ctx.stroke();
     });
     const organ = pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);

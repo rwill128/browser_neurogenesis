@@ -96,76 +96,160 @@ vec3 water() {
   if (min(edge.x,edge.y)<0.) col=vec3(.012,.020,.041);
   return col;
 }
-// Smooth union describes one scalloped, translucent membrane around live cells.
-// The data texture contains one row per visible organism.
+// Normalized to the live radius. Fine structure appears only when it is
+// resolved by the display. These are visual encodings of actual node types.
+float disk(float q, float r, float a) {
+  return 1. - smoothstep(r-a,r+a,q);
+}
+vec3 organ(vec2 p, float type, float q, float ar, float detail, float sense, vec2 axis) {
+  vec3 black = vec3(.025,.045,.105);
+  float glow = .5-.28*p.y-.34*p.x;
+  vec3 c;
+  if(type==6.) {
+    // This is the last bearing sampled by the eye. No target leaves
+    // the lens centered. It is not a reconstructed ray to a moving object.
+    bool acquired = sense>.05;
+    float angle = (sense-.5)*8.37758041;
+    vec2 iris = p - (acquired ? vec2(cos(angle), sin(angle))*.265 : vec2(0.));
+    float e=length(iris);
+    c=mix(vec3(.26,.64,.74),vec3(.89,1.,1.),glow+.26);
+    if(!acquired) c*=vec3(.72,.83,.9);
+    c=mix(c,vec3(.042,.40,.56)+vec3(.10,.15,.21)*glow,disk(e,.515,ar));
+    c+=vec3(.18,.40,.33)*band(e-.445,.01,ar)*smoothstep(-.42,.45,iris.y);
+    c=mix(c,black*.45,disk(e,acquired?.38:.3,ar));
+    c+=vec3(.83,.95,.93)*disk(length(iris+vec2(.145,.165)),.115,ar)*detail;
+    return c;
+  }
+  vec2 u = vec2(dot(p,axis),dot(p,vec2(-axis.y,axis.x)));
+  if(type==2.) {
+    // Paired lamellae are oriented in the body, with no clock rotation.
+    float leaf=length(u*vec2(.9,1.13));
+    vec3 green=mix(vec3(.36,.76,.16),vec3(.91,1.,.55),glow);
+    float folds=band(abs(u.y+.11*u.x*u.x)-.18+.16*u.x*u.x,.071,ar);
+    float stacks=.5+.5*cos(23.*u.x+3.*u.y);
+    vec3 pigment=mix(vec3(.025,.25,.16),green,.12+.29*glow+.19*stacks+folds*.51);
+    c=mix(green,pigment,detail);
+    c=mix(vec3(.06,.27,.18),c,disk(leaf,.72,ar));
+    c+=vec3(.29,.52,.25)*band(leaf-.69,.018,ar)*detail*glow;
+  } else if(type==0.) {
+    // Orifice diameter tracks the organ's current command. A feeding
+    // event is indicated separately on the whole membrane.
+    float a=atan(u.y,u.x);
+    float jaw=.5+.5*cos(3.*a+q*1.2);
+    float hole=.12+.21*sense+.14*jaw;
+    c=mix(vec3(.97,.215,.21),vec3(1.,.74,.48),glow*.66+jaw*.39);
+    c=mix(c,vec3(.21,.018,.075),disk(q,hole,ar));
+    c+=vec3(.33,.18,.13)*band(q-hole,.03,ar)*detail;
+    c-=vec3(.58,.27,.23)*smoothstep(.83,.99,jaw)*detail;
+  } else if(type==1.) {
+    c=mix(vec3(1.,.51,.16),vec3(1.,.91,.49),glow);
+    float inner=.20+.22*sense;
+    c=mix(c,vec3(.14,.045,.05),disk(q,inner,ar));
+    c+=vec3(.31,.24,.1)*band(q-inner-.05,.032,ar);
+    float cilia=.5+.5*cos(13.*atan(u.y,u.x)+q*4.);
+    c*=1.-.22*detail*band(q-.57,.13,ar)*cilia;
+  } else if(type==3.) {
+    vec3 purple=mix(vec3(.32,.092,.70),vec3(.8,.54,1.),glow);
+    float rays=.5+.5*cos(6.*atan(u.y,u.x)+q*4.);
+    c=purple+vec3(.32,.27,.45)*rays*rays*detail*max(0.,1.-q);
+    c+=vec3(.29,.19,.4)*band(q-.46+.049*rays,.025,ar)*detail;
+    c=mix(c,vec3(.99,.84,1.),disk(q,sense>.5?.39:.24,ar));
+    c=mix(c,vec3(.55,.2,.87),disk(q,.17,ar)*detail*step(.5,sense));
+  } else if(type==4.) {
+    float d=min(length(u-vec2(.26,.16)),min(length(u-vec2(-.28,.12))*.8,length(u-vec2(.04,-.34))*1.2));
+    c=mix(vec3(.92,.31,.65),vec3(1.,.60,.83),glow);
+    c=mix(c,vec3(.48,.068,.29)+vec3(.52,.21,.28)*sense,detail*.95);
+    c+=vec3(.58,.36,.47)*disk(d,.22,ar)*detail;
+    c+=vec3(.38,.31,.4)*band(d-.218,.018,ar)*detail;
+  } else if(type==5. || type==7.) {
+    // Align the actuator with the recorded water impulse when nonzero.
+    if(sense>.05) {
+      float a=(sense-.5)*8.37758041;
+      u=mat2(cos(a),-sin(a),sin(a),cos(a))*p;
+    }
+    if(type==5.) {
+      float fiber=abs(u.y+.12*u.x)-.18+.12*u.x-.21*u.x*u.x;
+      float strands=band(fiber,.069,ar)+.36*band(fiber-.17,.03,ar);
+      c=mix(vec3(.34,.89,.76),vec3(.018,.24,.27)+glow*vec3(.08,.28,.27),detail);
+      c+=vec3(.39,.84,.69)*strands*detail*(1.-.55*q);
+    } else {
+      float canal=band(u.y,.105+.30*max(0.,u.x),ar)*smoothstep(-.2,.27,u.x)*step(.05,sense);
+      c=mix(vec3(.16,.28,.72),vec3(.47,.81,1.),glow);
+      c=mix(c,vec3(.015,.086,.22),disk(q,.39,ar));
+      c+=vec3(.47,.81,.95)*max(.74*canal,band(q-.45,.049,ar)*(.40+.50*glow))*detail;
+      c+=vec3(.16,.29,.64)*disk(q,.18,ar);
+    }
+  } else {
+    // Opposite curved fibers mark the sign of the field.
+    bool pull=type==8.;
+    vec3 pigment=pull?vec3(1.,.67,.42):vec3(.85,.90,1.);
+    float d=abs(abs(u.x)-.345+(pull?-1.:1.)*(u.y*u.y-.065)*1.13);
+    float fibers=band(d,.066,ar)+.28*band(d-.16,.028,ar);
+    fibers*=1.-smoothstep(.23,.6,abs(u.y));
+    c=mix(pigment,vec3(.09,.09,.16)+pigment*(glow*.32+.12*sense),detail);
+    c+=pigment*(.54+.27*sense)*fibers*detail;
+    c+=pigment*.44*disk(q,.095+.03*sense,ar)*detail;
+  }
+  return c;
+}
+// A smooth union follows the live cells. Glass is tinted by inherited
+// form. The dark internal boundary sits on the physical cell radius.
 vec4 membrane(float aa) {
-  float d=1000.;
-  float q=1000.;
-  vec2 nearest=vec2(0.);
-  float type=0., r=1.;
+  float d=1000., q=1000., code=0., r=1.;
+  vec2 v=vec2(0.), slope=vec2(0.);
   for(int i=0; i<int(props.w); i++) {
     vec4 cell=texelFetch(cells,ivec2(i,int(props.z)),0);
-    vec2 v=pos-cell.xy;
-    float l=length(v);
-    float s=l-cell.z*1.56;
-    float h=max(2.1-abs(d-s),0.);
-    d=min(d,s)-h*h/8.4;
-    if(l/cell.z<q){ q=l/cell.z; nearest=v/cell.z; type=cell.w; r=cell.z; }
+    vec2 localPoint=pos-cell.xy;
+    float l=length(localPoint);
+    float s=l-cell.z*1.54;
+    float h=max(2.20-abs(d-s),0.);
+    // Blend normals across the same live union as the silhouette.
+    slope=mix(slope,localPoint,clamp(.5+(d-s)/4.4,0.,1.));
+    d=min(d,s)-h*h/8.80;
+    if(l/cell.z<q){q=l/cell.z;v=localPoint/cell.z;code=cell.w;r=cell.z;}
   }
   vec3 ink=color.rgb;
-  // A constant-width edge follows this animal's membrane even when
-  // its neighbors have the same pigment and enter the selection area.
-  if(props.x==9. && d>aa) {
-    float px=d*camera.z;
-    float edge=band(px-2.,.42,aa*camera.z);
-    return vec4(mix(vec3(.025,.07,.1),vec3(.89,1.,.98),edge),.90*band(px-2.,1.28,aa*camera.z));
-  }
-  float rim=band(d,.095,aa*1.2);
+  float px=d*camera.z;
   float glass=1.-smoothstep(-aa,aa,d);
-  // Preserve the true membrane silhouette when the structures inside it
-  // are subpixel. Bright organ highlights otherwise overwhelm the map key.
-  float detail=smoothstep(.14,.65,camera.z);
+  float detail=smoothstep(.24,.94,camera.z);
   if(detail==0.) return vec4(ink,glass);
-  float light=clamp(.5-(nearest.x+nearest.y)*.28,0.,1.);
-  vec3 c=ink*(.22+.17*light+.17*exp(-abs(d)*1.5));
-  c+=ink*(.13*band(d+.55,.045,aa*.73)+.06*noise(pos*4.));
-  c=mix(c,ink*.85+vec3(.22),rim*.94);
-  float ar=aa/r;
-  float core=1.-smoothstep(.72-ar,.76+ar,q);
-  vec3 nucleus=ink*(.38+.45*light)+.06;
-  float edge=band(q-.81,.026,ar);
-  float line=band(q-.55,.018,ar*.72);
-  float center=1.-smoothstep(.21,.27+ar,q);
-  float a=atan(nearest.y,nearest.x);
-  // Functional structures remain readable when the camera follows a swimmer.
-  if(type==2.) {
-    float leaf=band(q-.38-.088*cos(5.*a+time*.85),.096,ar);
-    nucleus=mix(ink*.29,vec3(.68,1.,.53),leaf*.91+center*.52);
-  } else if(type==0.) {
-    nucleus=mix(vec3(.38,.035,.08),vec3(1.,.46,.35),band(q-.45+.14*cos(3.*a),.14,ar));
-  } else if(type==1.) {
-    nucleus=mix(vec3(.13,.078,.068),vec3(1.,.77,.30),band(q-.46,.12,ar));
-  } else if(type==5.) {
-    // Paired curved fibers distinguish swimmers from jet apertures.
-    float ribs=band(abs(nearest.y)-.15-.23*nearest.x*nearest.x,.065,ar);
-    nucleus=mix(ink*.3,vec3(.5,1.,.83),ribs*(1.-smoothstep(.43,.62,q)));
-  } else if(type==7.) {
-    float nozzle=band(q-.4,.078,ar);
-    nucleus=mix(vec3(.025,.09,.21),vec3(.47,.88,1.),nozzle*.92+center*.38);
-  } else if(type==6.) {
-    nucleus=mix(vec3(.019,.044,.062),vec3(.82,1.,1.),smoothstep(.34,.47+ar,q));
-  } else if(type==3.) {
-    nucleus=vec3(.40,.17,.81)+vec3(.67,.52,.91)*(center+line);
-  } else {
-    nucleus+=ink*line*.48+vec3(.87,.98,1.)*center*.65;
+  // Keep diagnostic colors tied to the legends, including at close range.
+  bool keyed = layer==4 || layer==7;
+  float ar=min(.6,aa/r);
+  float near=smoothstep(3.6,10.,r*camera.w);
+  float rim=band(d,.072,aa*.97);
+  float light=clamp(.5-(slope.x+slope.y)*.146,0.,1.);
+  float roll=exp(-abs(d)*1.65);
+  float sheen=smoothstep(.64,1.,light);
+  vec3 c=ink*(.315+.31*light+.18*roll);
+  c+=ink*(.13*sheen+.10*noise(slope*3.2))*near;
+  c=mix(c,ink*.96+vec3(.105),rim*.93);
+  c+=vec3(.23,.34,.34)*roll*sheen*near;
+  c+=ink*.18*band(d+.39,.039,aa*.73)*near;
+  c=mix(c,vec3(.024,.053,.10)+ink*(.095+.24*light),disk(q,.99,ar)*.73);
+  c+=vec3(.22,.32,.34)*band(q-1.,.014,ar*.65)*near*(.23+.64*light);
+  if(!keyed && q<.9+ar) {
+    // Orient non-directional structures relative to the body.
+    vec2 dir=local-v*r;
+    vec2 axis=dot(dir,dir)>.0001 ? normalize(dir) : vec2(1.,0.);
+    vec3 core=organ(v,floor(code),q,ar,near,fract(code),axis);
+    core*=1.-.25*q*q;
+    core+=vec3(.087,.12,.11)*smoothstep(.50,.93,-v.x-v.y);
+    c=mix(c,core,disk(q,.795,ar+.064*near));
+    c+=vec3(.22,.29,.27)*band(q-.78,.018,ar)*near*smoothstep(.48,1.,-v.x-v.y);
   }
-  c=mix(c,nucleus,core);
-  c+=vec3(.69,.9,.94)*edge*.55+vec3(.72)*band(length(nearest+vec2(.28,.31)),.09,ar*.65);
-  float g=exp(-max(0.,d)*.63);
-  c+=ink*.11*g+vec3(.27)*color.a*glass;
-  if(layer==4) detail*=.65;
-  if(layer==7) detail*=smoothstep(.38,1.8,camera.z)*.68;
-  return mix(vec4(ink,glass),vec4(c,max(glass*.88+rim*.1, g*.36)),detail);
+  float glow=exp(-max(0.,d)*.93);
+  // Real intake is a body-level observation. Do not assign it to a
+  // particular predator or eater without knowing where transfer occurred.
+  if(keyed) c=mix(ink,c,.34*near);
+  else c+=vec3(.66,.35,.08)*color.a*glass*(.10+.85*roll);
+  vec4 result=mix(vec4(ink,glass),vec4(c,max(glass*.90+rim*.08,glow*.27)),detail);
+  if(props.x==9.) {
+    float marker=band(px-2.3,.42,aa*camera.z);
+    result=mix(result,vec4(mix(vec3(.021,.04,.066),vec3(.84,1.,.96),marker),.92),
+               band(px-2.2,1.16,aa*camera.z));
+  }
+  return result;
 }
 void main() {
   float aa=.88/camera.w;
@@ -188,9 +272,11 @@ void main() {
     frag=vec4(mix(vec3(.006,.016,.034),basalt,solid),max(solid,.5*(1.-smoothstep(1.,1.27,f))));
   } else if(kind==7 || kind==8){
     float r=length(local/vec2(bounds.x,bounds.y*(kind==7?.93:.69)));
-    float shell=band(r-.64,.07,aa/bounds.x);
-    float core=1.-smoothstep(.17,.45,r);
-    frag=vec4(color.rgb+core*.24,color.a*max(core,shell*(.64+.34*props.z)));
+    float shell=band(r-.61,.034,aa/bounds.x);
+    float core=1.-smoothstep(.14,.46,r);
+    float opacity=.35*(1.-smoothstep(.34,.7,r));
+    vec3 stain=color.rgb*(.58+.32*shell+.53*core);
+    frag=vec4(stain,color.a*min(1.,opacity+max(core*.71,shell*(.56+.36*props.z))));
   } else if(kind==1){
     float q=d/bounds.x;
     frag=vec4(color.rgb + .2*(1.-smoothstep(.0,.23,q)), color.a*(.84*band(q,.12,.17)+.32*exp(-3.5*q)));
@@ -233,11 +319,23 @@ void main() {
     float glint=band(local.y+width*.28,.04,aa)*.23;
     vec3 tint=mix(color.rgb,vec3(1.,.83,.58),.75*props.z);
     frag=vec4(tint+glint-.13*fibers*belly,alpha*color.a);
+  } else if(kind==14) {
+    vec2 p=local/props.z;
+    float t=abs(p.x);
+    float e=aa/props.z;
+    // The tangent pad sits against the contact side of the physical cell.
+    float d=max(abs(p.y+.36*t*t)-.104,t-.70);
+    float grip=1.-smoothstep(-e,e,d);
+    vec3 pad=color.rgb-vec3(.09,.20,.21)*smoothstep(.35,.56,t);
+    frag=vec4(mix(vec3(.045,.063,.095),pad,grip),1.-smoothstep(.089,.089+e,d));
   } else if(kind==3) {
-    float y=abs(local.y);
-    float t=y/bounds.y;
-    float alpha=band(t,.64,.29)*.32 + band(t-.68,.026,aa/bounds.y)*.58+band(t,.05,.19)*.36;
-    frag=vec4(color.rgb,alpha*color.a);
+    float t=local.y/bounds.y;
+    float e=aa/bounds.y;
+    float u=local.x/max(.001,bounds.x);
+    float swell=.50+.25*u*u;
+    float cord=1.-smoothstep(swell-.07,swell+.08+e,abs(t));
+    float highlight=band(t+.48*swell,.024,e);
+    frag=vec4(color.rgb*(.64+.21*highlight-.17*t),cord*color.a);
   } else {
     frag=vec4(color.rgb,band(d-props.z,.12,aa)*color.a);
   }

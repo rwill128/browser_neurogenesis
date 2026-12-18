@@ -145,3 +145,17 @@ Standard output and `progress.jsonl` contain one event per line. The `ready`, `p
 Regional population changes, births, deaths and crossings update as they happen. Energy and maternal-line counts use the most recent regional census, every 15 ticks. The divergence report carries its own observation tick, every 120 ticks. Requesting more frequent progress never advances either census. Effective founder counts use inverse Simpson diversity of retained equal-parent pedigree weights. The observer retains up to eight contributions per body and reports unresolved mass separately. Divergence evidence distinguishes provisional changes, contemporaneous reproductive branches and replacement. Those observations alone cannot establish reproductive isolation.
 
 Run `node --test node-harness/tests/headlessRun.test.mjs` for checkpoint continuation, command timing, failed writes and rotation tests. Set `BASIN_TEST_WEBGPU=1` to include the Chrome integration test, which checks the decoded bytes of a resumed world against an uninterrupted run.
+
+## Did a learned change affect the next command?
+
+For worlds with developmental inheritance (rules 24 onward), compare two consecutive checkpoints from an uninterrupted run. Use the same backend and the actual gap in ticks. Omit `--native-gpu` for CPU saves.
+
+```sh
+node scripts/audit-growth.mjs earlier.ngz --ticks 1200 --native-gpu --expected later.ngz > decisions.jsonl
+```
+
+The tool observes the first decision after matching growth channels receive a learned change. A duplicate of that organism must reproduce its real outputs, random draws, sampled actions and actuator commands exactly. A second duplicate starts with the same sensory input, memory, random state and actuator cooldowns. Only the newly received learned fraction is removed, retaining the parental baseline and the offspring’s other learning. Neither copy interacts with the running world.
+
+Each line reports a decision. The input and output counts refer to changed channels, not individual weights. `actions` lists changed samples, including whether the corresponding motor received a learned change. `physical` lists changed commands after thresholds and clamping. An empty list is meaningful. Several channels can activate together. A change can be arbitrarily small and does not establish a benefit to the organism. An organism that dies before acting contributes no decision. Activations before loading the initial checkpoint are outside the observation window.
+
+The summary on standard error includes the uncompressed final checkpoint’s SHA-256. With `--expected`, accept the output only on a successful exit with `verified` true. Interventions between saves, changes in the solver or a different world can invalidate a comparison. Without a reference checkpoint, only the individual decisions are checked.

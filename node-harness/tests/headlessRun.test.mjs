@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -201,4 +204,25 @@ test('failed streams and collisions leave no partial or replaced file, rotation 
   await assert.rejects(readFile(b.file), { code: 'ENOENT' });
   const copy = await readWorld(c.file);
   copy.dispose();
+});
+
+test('growth audit accepts the exact endpoint and rejects a different checkpoint', async t => {
+  const { w, directory } = await fixture(t);
+  const save = checkpointWriter(directory, 2);
+  w.step();
+  const first = await save(w);
+  w.step();
+  w.step();
+  const last = await save(w);
+  const audit = expected => promisify(execFile)(process.execPath, [
+    fileURLToPath(new URL('../../scripts/audit-growth.mjs', import.meta.url)),
+    first.file, '--ticks', '2', '--expected', expected,
+  ]);
+  const { stdout, stderr } = await audit(last.file);
+  assert.equal(stdout, '');
+  assert.deepEqual(JSON.parse(stderr), {
+    start: 1, ticks: 2, events: 0, changedSamples: 0, changedCommands: 0,
+    sha256: await digest(last.file), verified: true,
+  });
+  await assert.rejects(audit(first.file), /Discard the measurements/);
 });

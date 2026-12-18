@@ -1,3 +1,5 @@
+import { observeGrowthDecisions } from '../developmentEffects.mjs';
+import { sampleStandardNormal, captureRngSnapshot } from '../../sim-server/public/full-sim/js/engine/rngState.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { grow, withDevelopmentFamily } from '../fixtures/developmentFamily.mjs';
@@ -137,5 +139,51 @@ test('a grown neuron replacing a senescent controller cannot claim its predecess
     assert.equal(fresh.deferredChanges, undefined);
     const k = fresh.policyLayout.inputs.indexOf(key);
     assert.equal(fresh.weightsIH[0][k], fresh.innatePolicy.weightsIH[0][k]);
+  });
+});
+
+test('detached growth decisions preserve the live controller, RNG and pending Gaussian draw', () => {
+  withDevelopmentFamily(() => {
+    const { p, conceive } = start(13);
+    const src = policy(p);
+    const row = src.policyLayout.outputs.findIndex((key) => key.startsWith('dev/'));
+    assert.ok(row >= 0);
+    src.biasesO[row] += 0.12;
+    const born = conceive(snapshotPolicy(src));
+    const runDecision = (child) => {
+      const rng = mulberry32(1234);
+      const tip = grow(child, 433);
+      assert.equal(tip.nodeType, NodeType.SWIMMER);
+      sampleStandardNormal(rng);
+      assert.notEqual(captureRngSnapshot(rng).gaussianSpare, null);
+      const nd = policy(child);
+      child.brain.heading = 0.32;
+      withRandomSource(rng, () => {
+        child.brain._propagateBrainOutputs(new Array(nd.inputVectorSize).fill(0.125));
+        child.brain._applyBrainActionsToPoints(1 / 60);
+      });
+      return { rng, snapshot: captureRngSnapshot(rng), bytes: encodeBody(child) };
+    };
+    const baseline = runDecision(restore(born));
+    const init = born.brain.initialize;
+    const observer = observeGrowthDecisions();
+    try {
+      assert.throws(() => observeGrowthDecisions(), /already attached/);
+      const child = restore(born);
+      const actual = runDecision(child);
+      const [event, ...remaining] = observer.drain();
+      assert.equal(remaining.length, 0);
+      assert.equal(event.id, child.id);
+      assert.equal(event.outputs, 1);
+      assert.equal(event.inputs, 0);
+      assert.ok(event.actions.some((a) => a.newMotor && Math.abs(a.actual - a.control - 0.03) < 1e-12));
+      assert.ok(event.physical.some((c) => c.command.endsWith('swim magnitude')));
+      assert.deepEqual(observer.drain(), []);
+      assert.deepEqual(captureRngSnapshot(actual.rng), baseline.snapshot);
+      assert.deepEqual(encodeBody(child), baseline.bytes);
+    } finally {
+      observer.close();
+    }
+    assert.equal(born.brain.initialize, init);
   });
 });

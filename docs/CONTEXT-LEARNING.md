@@ -45,3 +45,34 @@ node node-harness/contextLearning.mjs --start 21300 --seeds 96 --ticks 6000 --he
 node node-harness/contextLearning.mjs --seeds 2 --ticks 1200 --frozen
 node --test node-harness/tests/contextLearning.test.mjs
 ```
+
+## When inheriting more hurts
+
+Rules 43 let offspring inherit different fractions of a parent's learned changes in the central network, local neurons, single sensory channels and combinations of channels. The four numbers mutate separately. They do not identify a movement, an environment or a preferred action.
+
+For each matching connection, the child starts from the parent's **innate** value plus its own fraction of the difference between the parent's **current** and innate values. Only the difference is attenuated. For example, two successive transfers at 50% and 80%, without further learning, retain 40% of the original change. Sensory connections have an innate value of zero. The recipient's genome sets the fractions at conception. Pollen captures its controller at release. As with the rest of the controller, one parent's contribution can combine with structural genes from the other. A delayed match at a growing tip applies the fraction once. Existing connections retain the animal's own experience through remodeling.
+
+Initial fractions are four independent uniform draws cubed, ranging from near zero to near one with a mean of one quarter. These use a separate random stream after the initial bodies are assembled. Each fraction can subsequently change by up to 0.2 in either direction, bounded to [0, 1], with the same mutation probability as the sensory learning rate. The inspector shows the genetic fractions even when an animal has no active controller. **Weight shift at birth** measures the actual root-mean-square change across the connections transferred then. The fractions alone cannot tell you which connections matched, whether a parent learned anything or whether a command changed.
+
+### What if the reward reverses?
+
+We trained the same mixed parent on the Select task for 6,000 ticks. Each row sets the child's fractions before the simulation's normal parameter transfer. Untrained children and grandchildren faced fresh test sequences with empty initial neural activity. Two matched children then trained for 1,200 ticks with identical stimuli and action noise. The reward in one arm favored the opposite action. Only the diagnostic supplies a task and explicit reward. The ecosystem continues to use its own energy feedback.
+
+| Fraction retained | Untrained child | Untrained grandchild | Same reward after training | Reversed after training |
+|---|---:|---:|---:|---:|
+| Zero | 49.98% | 49.98% | 61.46% | 59.48% |
+| One quarter | 56.72% | 51.28% | 66.32% | 53.46% |
+| 90% on single signals, 25% elsewhere | 63.89% | 59.24% | 70.22% | 48.60% |
+| 90% on combined signals, 25% elsewhere | 62.02% | 56.87% | 67.49% | 50.80% |
+| 90% throughout | 72.67% | 71.83% | 73.65% | 36.89% |
+
+These are means over 96 independent seeds (25000–25095), using 12 held-out blocks per seed. Moving from 25% to 90% throughout changed the score by +7.33 ± 2.53 percentage points with stable rewards and −16.57 ± 2.66 with reversed rewards. The bounds are 1.96 standard errors of paired differences across seeds. The exploratory seeds 21300–21395 gave +5.93 ± 2.47 and −16.85 ± 2.62 points.
+
+Different tasks depended on different connections. On Compare, raising only the combined signal fraction increased untrained grandchild scores from 50.78% to 57.83%. Raising only single channels produced 51.00%. On Recall, the corresponding scores were 50.98%, 50.91% and 60.34%. This assay lacks local tissue. The physical tests exercise it separately through direct reproduction, pollen, deferred growth and save files. The scores cannot establish a reproductive advantage or selection for particular fractions in open water.
+
+Run both seed ranges from the repository root. Add `--json` for the individual observations or `--frozen` to disable learning.
+
+```sh
+node node-harness/contextLearning.mjs --retention --start 21300 --seeds 96 --held 12
+node node-harness/contextLearning.mjs --retention --start 25000 --seeds 96 --held 12
+```

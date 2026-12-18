@@ -78,6 +78,10 @@ try {
   await click('#activity .specimen');
   await page.locator('#follow').waitFor({ state: 'visible', timeout: 3000 });
   assert.match(await text('#details'), /Generation/);
+  const retention = page.locator('#details .retention');
+  assert.equal(await retention.locator('.bar').count(), 4);
+  assert.match(await retention.innerText(), /Combined signals/);
+  assert.doesNotMatch(await text('#details'), /a quarter of a parent/);
   assert.equal(await page.locator('#details .anatomy-pair svg').count(), 2);
   assert.match(await text('#details .development'), /Energy spent growing/);
   await click('#follow');

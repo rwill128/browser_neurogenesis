@@ -1,5 +1,6 @@
 import { validProofs, validPointProof } from '../full-sim/js/engine/materialIdentity.mjs';
 import { validGrowthTiming } from '../full-sim/js/engine/developmentTiming.mjs';
+import { sameRetention } from '../full-sim/js/classes/retention.mjs';
 import { checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { validPendingTemporal } from '../full-sim/js/classes/deferredPolicy.mjs';
 import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -407,6 +408,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       if (gene !== undefined) {
         checkedTemporalGene(gene);
         check(gene.mix === undefined || h.rules >= 39);
+        check((gene.keepCore !== undefined) === (h.rules >= 43));
       }
     }
     function specimen(bytes) {
@@ -422,7 +424,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       if (nd?.weightsHH) check((nd.temporal !== undefined) === (h.rules >= 33));
       if (nd?.temporal) {
         const a = nd.temporal.gene, bGene = b.temporalGene;
-        check(bGene && a.mask === bGene.mask && a.halfLife === bGene.halfLife && a.rate === bGene.rate && a.mix === bGene.mix);
+        check(bGene && a.mask === bGene.mask && a.halfLife === bGene.halfLife && a.rate === bGene.rate && a.mix === bGene.mix && sameRetention(a, bGene));
       }
       if (nd?.pendingGrowth?.temporal !== undefined) {
         check(h.rules >= 33 && validPendingTemporal(nd));
@@ -464,6 +466,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       check((layout.temporal !== undefined) === (h.rules >= 33));
       check(layout.proofs === undefined || h.rules >= 38);
       check(layout.temporal?.mix === undefined || h.rules >= 39);
+      check((layout.temporal?.keepCore !== undefined) === (h.rules >= 43));
       const count = policySize(layout);
       shareLabels(layout);
       templates.push({ ...layout, innate: await parameters(count) });

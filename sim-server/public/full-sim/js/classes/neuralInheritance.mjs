@@ -12,7 +12,8 @@ import config from '../config.js';
 import { initializeMatrix, initializeVector } from '../utils.js';
 import { ORGAN_LABELS } from './organSenses.mjs';
 
-export const LEARNING_TRANSFER = 0.25;
+import { LEARNING_TRANSFER } from './retention.mjs';
+export { LEARNING_TRANSFER };
 // Output row pairs and the sampler must traverse exactly the same effectors.
 export const EFFECTOR_ROLES = Object.freeze([
   'EMITTER', 'SWIMMER', 'EATER', 'PREDATOR', 'JET', 'ATTRACTOR', 'REPULSOR', 'GRABBER_TOGGLE',
@@ -184,10 +185,13 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   if (recurrent) innate.weightsHH = weightsHH.map(row => row.slice());
 
   let count = 0, squareSum = 0, changed = false, remapped = false;
-  function transfer(dst, base, i, value, initial) {
+  const rates = config.EVOLUTION_RULES >= 43 ? body.temporalGene : null;
+  const coreRate = rates?.keepCore ?? LEARNING_TRANSFER;
+  const localRate = rates?.keepLocal ?? LEARNING_TRANSFER;
+  function transfer(dst, base, i, value, initial, rate = coreRate) {
     if (!Number.isFinite(value) || !Number.isFinite(initial)) return;
     base[i] = initial;
-    dst[i] = growing ? value : initial + LEARNING_TRANSFER * (value - initial);
+    dst[i] = growing ? value : initial + rate * (value - initial);
     squareSum += (dst[i] - initial) ** 2;
     count++;
   }
@@ -261,7 +265,8 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     delete nd.previousHiddenState;
   }
   if (config.EVOLUTION_RULES >= 25 && recurrent && config.SENSORY_CONTROL) {
-    configureTissue(body, nd, parent, growing, growing && (!changed || remapped), transfer, LEARNING_TRANSFER);
+    const copyLocal = (dst, base, i, value, initial) => transfer(dst, base, i, value, initial, localRate);
+    configureTissue(body, nd, parent, growing, growing && (!changed || remapped), copyLocal, localRate);
   }
   if (config.EVOLUTION_RULES >= 33 && recurrent && config.SENSORY_CONTROL) {
     // The first core in a founder samples its allele once. A replacement
@@ -303,7 +308,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     } else if (parent?.policyLayout && parent.innatePolicy && parent.weightsHH && recurrent) {
       const eligible = parent.policyLayout.inputs.some(s => s.includes('dev/')) && inheritedSites(body, parent.policyLayout);
       if (eligible) {
-        const p = storeGrowthPolicy(parent, nd, eligible, LEARNING_TRANSFER);
+        const p = storeGrowthPolicy(parent, nd, eligible, coreRate);
         if (!p.inputs.size && !p.outputs.size) delete nd.pendingGrowth;
       }
     }

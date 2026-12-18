@@ -38,3 +38,20 @@ test('with learning frozen, mixed, plain and unrelated-label arms agree exactly'
     assert.deepEqual(results, reference.get(seed + '/' + task), task + ' mixed=' + mixed + ' shuffled=' + shuffled);
   }
 });
+
+test('transmission schedules isolate learning and never affect an untrained controller', () => {
+  const before = { ...config };
+  const run = (frozen) => runContextLearning({ ...settings, retention: true, frozen });
+  const control = run(true), trial = run(false);
+  assert.deepEqual(config, before);
+  assert.equal(trial.rules, 43);
+  assert.equal(trial.rows.length, 21);
+  for (const task of ['relation', 'select', 'single']) {
+    const group = control.rows.filter(r => r.task === task);
+    assert.equal(new Set(group.map(({ name, ...r }) => JSON.stringify(r))).size, 1);
+    const trained = trial.rows.filter(r => r.task === task);
+    assert.equal(new Set(trained.map(r => r.trained)).size, 1);
+    assert.equal(trained.find(r => r.name === 'zero').first, group[0].first);
+    assert.ok(trained.some(r => r.first !== group[0].first));
+  }
+});

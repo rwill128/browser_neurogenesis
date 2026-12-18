@@ -304,7 +304,7 @@ test('seeds and direct births share live centers without changing a seeded check
   assert.deepEqual(await replay(true), await replay(false));
 });
 
-test('pollen and recipient can each transmit learned connections, with no memories or access to a dead donor', async t => {
+for (const rules of [42, 43]) test('pollen and recipient can each transmit learned weights after donor death, rules ' + rules, async t => {
   const sources = new Set();
   for (let stream = 1; stream <= 12 && sources.size < 2; stream++) {
     const fixture = await pair(t, stream, (father, mother) => {
@@ -316,7 +316,7 @@ test('pollen and recipient can each transmit learned connections, with no memori
       d.weightsHH[0][0] += 0.125;
       d.hiddenState[0] = 0.75;
       mother.brain.brainNode.neuronData.biasesH[0] -= 1;
-    });
+    }, rules);
     const { father, mother, pollen } = fixture;
     const donor = father.brain.brainNode.neuronData;
     const receiver = mother.brain.brainNode.neuronData;
@@ -335,9 +335,13 @@ test('pollen and recipient can each transmit learned connections, with no memori
     assert.ok(nd.inheritedParameters > 0);
     assert.equal(nd.innatePolicy.biasesH[0], expected.biasesH[0]);
     const difference = (value, base, change) => assert.ok(Math.abs(value - base - change) < 1e-12);
-    difference(nd.biasesH[0], expected.biasesH[0], pollen.passesPolicy ? 0.125 : -0.5);
-    difference(nd.weightsIH[0][0], expected.weightsIH[0][0], pollen.passesPolicy ? -0.0625 : 0);
-    difference(nd.weightsHH[0][0], expected.weightsHH[0][0], pollen.passesPolicy ? 0.03125 : 0);
+    const gene = (pollen.passesPolicy ? father : mother).temporalGene;
+    assert.deepEqual(child.temporalGene, gene);
+    assert.deepEqual(nd.temporal.gene, gene);
+    const rate = rules >= 43 ? gene.keepCore : 0.25;
+    difference(nd.biasesH[0], expected.biasesH[0], rate * (pollen.passesPolicy ? 0.5 : -2));
+    difference(nd.weightsIH[0][0], expected.weightsIH[0][0], rate * (pollen.passesPolicy ? -0.25 : 0));
+    difference(nd.weightsHH[0][0], expected.weightsHH[0][0], rate * (pollen.passesPolicy ? 0.125 : 0));
     assert.ok(nd.hiddenState.every(v => v === 0));
     assert.equal(nd.learningUpdates, 0);
     assert.equal(nd.pendingState, null);

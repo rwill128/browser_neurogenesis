@@ -1,3 +1,4 @@
+import { copyRetention, varyRetention } from './retention.mjs';
 import { productCount, productPlan, productNames, sameProduct, projectProducts } from './sensoryProducts.mjs';
 import { matchesMaterial } from '../engine/materialIdentity.mjs';
 
@@ -52,7 +53,7 @@ function checkedGene(g) {
     check(Number.isInteger(g.mix) && g.mix >= 0 && g.mix <= 0xffff_ffff);
     gene.mix = g.mix;
   }
-  return gene;
+  return copyRetention(gene, g);
 }
 
 // The first neural core samples one of the six physical channel families
@@ -66,7 +67,7 @@ export function initialGene(random, rules = 33) {
     rate: 0.06 + 0.12 * random(),
   };
   if (rules >= 39 && random() < 0.5) gene.mix = Math.floor(random() * 0x1_0000_0000);
-  return gene;
+  return rules >= 43 ? varyRetention(gene, 0, random) : gene;
 }
 
 // Scale maintenance against the incoming, recurrent and outgoing weights
@@ -93,7 +94,7 @@ export function varyGene(gene, mutation, random, rules = 33) {
     if (g.mix !== undefined && random() < 0.5) delete g.mix;
     else g.mix = Math.floor(random() * 0x1_0000_0000);
   }
-  return g;
+  return rules >= 43 ? varyRetention(g, mutation, random) : g;
 }
 
 // Compile on tissue change only. The exact eye identity includes target type.
@@ -133,8 +134,8 @@ export function temporalSize(layout, gene) {
   return (n + productCount(gene, n)) * (layout.outputs.length / 2);
 }
 
-// A new link begins at zero. A clonal/sexual descendant receives the standard
-// 25% of a matching acquired change. Its baseline remains zero. A living body
+// A new link begins at zero. A descendant retains a fraction of a matching
+// change, historically 25%. Its baseline remains zero. A living body
 // retains the whole change. Only a successfully remapped continuing window
 // can keep outstanding scores, observations and partially paid gradients.
 export function createTemporal(
@@ -207,6 +208,7 @@ export function createTemporal(
     );
   }
   function copyColumn(j, from, step, stride, dst, src) {
+    const fraction = living ? 1 : ((dst ? g.keepMixed : g.keepDirect) ?? transfer);
     for (let m = 0; m < layout.outputs.length; m += 2) {
       const mean = layout.outputs[m],
         scale = layout.outputs[m + 1];
@@ -222,7 +224,7 @@ export function createTemporal(
         continue;
       const a = dst + (m / 2) * step + j,
         b = src + (k / 2) * stride + from;
-      s.weights[a] = (living ? 1 : transfer) * source.weights[b];
+      s.weights[a] = fraction === 0 ? 0 : fraction * source.weights[b];
       if (!living && onInherit) onInherit(s.weights[a]);
       if (living && keepWindow) {
         s.trace[a] = source.trace[b];

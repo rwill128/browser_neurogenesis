@@ -44,7 +44,10 @@ function paired(keys, i) {
 // dictionaries avoid repeating long developmental names for every link.
 function storeTemporal(source, child, pending, rate) {
   const donor = source.temporal, recipient = child.temporal;
-  if (!donor?.weights?.length || !recipient || !rate) return;
+  if (!donor?.weights?.length || !recipient) return;
+  const direct = recipient.gene.keepDirect ?? rate;
+  const mixed = recipient.gene.keepMixed ?? rate;
+  if (!direct && !mixed) return;
   const layout = source.policyLayout, { inputs, outputs } = layout;
   const slots = temporalColumns(layout, donor.gene);
   const products = productCount(donor.gene, slots.length);
@@ -80,7 +83,7 @@ function storeTemporal(source, child, pending, rate) {
     for (let j = 0; j < slots.length; j++) {
       const key = inputs[slots[j]];
       if (!selected[j] || !(delayed || pending.inputs.has(key))) continue;
-      const weight = donor.weights[m / 2 * slots.length + j] * rate;
+      const weight = donor.weights[m / 2 * slots.length + j] * direct;
       if (!weight || !Number.isFinite(weight) || Math.abs(weight) > 3) continue;
       if (row == null) row = saved.outputs.push(mean, scale) - 2;
       saved.links.push(row, slot(key), weight);
@@ -88,7 +91,7 @@ function storeTemporal(source, child, pending, rate) {
     for (let j = 0; j < groups.length; j++) {
       const group = groups[j];
       if (!group || !(delayed || group.waiting)) continue;
-      const weight = donor.weights[outputs.length / 2 * slots.length + m / 2 * products + j] * rate;
+      const weight = donor.weights[outputs.length / 2 * slots.length + m / 2 * products + j] * mixed;
       if (!weight || !Number.isFinite(weight) || Math.abs(weight) > 3) continue;
       if (row == null) row = saved.outputs.push(mean, scale) - 2;
       // Temporary negative ordinals until the direct dictionary is complete.

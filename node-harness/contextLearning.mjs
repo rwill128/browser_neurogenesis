@@ -46,16 +46,16 @@ const stream = (seed, channel) =>
 const sign = x => x < 0 ? -1 : 1;
 const bit = random => sign(random() - 0.5);
 
-function controller(seed, mixed, parent = null) {
+function controller(seed, mixed, parent = null, fractions) {
   const core = { hiddenLayerSize: 10, inputVectorSize: width, outputVectorSize: 2 };
-  const body = { massPoints: [{ policyOrigin: 'probe', nodeType: 'probe', canBeGrabber: true }], springs: [] };
+  const body = { temporalGene: fractions, massPoints: [{ policyOrigin: 'probe', nodeType: 'probe', canBeGrabber: true }], springs: [] };
   withRandomSource(stream(seed, 1), () => initializeAdaptivePolicy(body, core, parent?.core));
   assert.equal(core.policyLayout.inputs.length, width);
   assert.equal(core.policyLayout.outputs.length, 2);
   assert(core.hiddenState.every(x => x === 0) && !core.eligibility && !core.learningUpdates);
   core.experienceBuffer = [];
   const source = parent && temporalImprint(parent.history);
-  const gene = source?.gene ?? { mask: LOCAL_DYE | FLOW | LIGHT, halfLife: 3, rate: 0.12 };
+  const gene = { ...(source?.gene ?? { mask: LOCAL_DYE | FLOW | LIGHT, halfLife: 3, rate: 0.12 }), ...fractions };
   if (!source && mixed) gene.mix = stream(seed, 3).getSeed();
   const history = createTemporal(layout, gene, source ? {
     previous: layout, source, transfer: LEARNING_TRANSFER,
@@ -64,7 +64,10 @@ function controller(seed, mixed, parent = null) {
   assert.equal(history.weights.length, mixed ? width + 8 : width);
   assert(history.gradient.every(x => x === 0) && history.trace.every(x => x === 0));
   if (parent) {
-    assert.deepEqual(history.weights, parent.history.weights.map(w => w * LEARNING_TRANSFER));
+    assert.deepEqual(history.weights, parent.history.weights.map((w, i) => {
+      const fraction = (i < width ? gene.keepDirect : gene.keepMixed) ?? LEARNING_TRANSFER;
+      return fraction === 0 ? 0 : w * fraction;
+    }));
   }
   return { core, history, proxy: { brainNode: { neuronData: core } } };
 }
@@ -170,13 +173,13 @@ function evaluate(source, seed, task, held, { longer = false, erase = false, mut
   return result;
 }
 
-function train(seed, task, mixed, shuffled, ticks, held) {
-  const c = controller(seed, mixed), { core, history } = c;
-  const cols = assignment(seed), random = stream(seed, 5), noise = stream(seed, 6);
+function learn(c, seed, task, shuffled, ticks, held, polarity = 1, channel = 0) {
+  const { core, history } = c;
+  const cols = assignment(seed), random = stream(seed, 5 + channel), noise = stream(seed, 6 + channel);
   const observations = {};
   for (let t = 0; t < ticks; t += windowSize) {
     const a = bit(random), b = bit(random), context = bit(random), independent = bit(random);
-    const label = cols.polarity * (shuffled ? independent : target(task, a, b, context));
+    const label = cols.polarity * polarity * (shuffled ? independent : target(task, a, b, context));
     const draw = Math.sqrt(-2 * Math.log(1 - noise())) * Math.cos(2 * Math.PI * noise());
     const batch = schedule(random, windowSize);
     const frames = sequence(batch, task, cols, a, b, context);
@@ -201,10 +204,16 @@ function train(seed, task, mixed, shuffled, ticks, held) {
     if (config.LEARNING_RATE > 0) trainTemporal(history, core.returnPower);
     core.experienceBuffer = [];
     const elapsed = t + windowSize;
-    if (elapsed === 1200 || elapsed === ticks) {
+    if (held && (elapsed === 1200 || elapsed === ticks)) {
       observations[elapsed] = evaluate(c, seed, task, held);
     }
   }
+  return observations;
+}
+
+function train(seed, task, mixed, shuffled, ticks, held) {
+  const c = controller(seed, mixed);
+  const observations = learn(c, seed, task, shuffled, ticks, held);
   // No held-out activity or training occurs between these transmissions.
   const f1 = controller(seed, mixed, c), f2 = controller(seed, mixed, f1);
   return {
@@ -218,8 +227,46 @@ function train(seed, task, mixed, shuffled, ticks, held) {
   };
 }
 
+// Matched artificial siblings isolate a transmission effect. Rates are set
+// before calling the production inheritance code. No local tissue is present
+// in this six-input assay. No one can inherit a hidden state or credit.
+const schedules = {
+  zero: [0, 0, 0], quarter: [0.25, 0.25, 0.25],
+  core: [0.9, 0.25, 0.25], direct: [0.25, 0.9, 0.25], products: [0.25, 0.25, 0.9],
+  strong: [0.9, 0.9, 0.9], selective: [0.1, 0.25, 0.9],
+};
+
+function compareRetention(seed, task, ticks, held, rows) {
+  const parent = controller(seed, true);
+  learn(parent, seed, task, false, ticks, 0);
+  const score = c => evaluate(c, seed, task, held).accuracy;
+  const trained = score(parent);
+  for (const [name, [keepCore, keepDirect, keepMixed]] of Object.entries(schedules)) {
+    const rates = { keepCore, keepLocal: keepCore, keepDirect, keepMixed };
+    const child = controller(seed, true, parent, rates);
+    const grandchild = controller(seed, true, child, rates);
+    const sibling = controller(seed, true, parent, rates);
+    const first = score(child), grand = score(grandchild);
+    // The two children experience identical stimuli and action noise. The
+    // sign of the reward is the sole intervention after birth.
+    learn(child, seed, task, false, 1200, 0, 1, 31);
+    learn(sibling, seed, task, false, 1200, 0, -1, 31);
+    rows.push({ seed, task, name, trained, first, grand, stable: score(child), switched: 1 - score(sibling) });
+  }
+}
+
+function retentionTable(rows) {
+  return tasks.flatMap(task => Object.keys(schedules).map(name => {
+    const group = rows.filter(r => r.task === task && r.name === name);
+    const result = { task, name };
+    for (const k of ['trained', 'first', 'grand', 'stable', 'switched'])
+      result[k] = (100 * mean(group.map(r => r[k]))).toFixed(2);
+    return result;
+  }));
+}
+
 export function runContextLearning({
-  start = 21300, seeds = 96, ticks = 6000, held = 24, frozen = false,
+  start = 21300, seeds = 96, ticks = 6000, held = 24, frozen = false, retention = false,
 } = {}) {
   assert(Number.isSafeInteger(start) && start >= 0, 'Expected a nonnegative starting seed.');
   assert([seeds, ticks, held].every(n => Number.isSafeInteger(n) && n > 0), 'Counts must be positive integers.');
@@ -229,6 +276,12 @@ export function runContextLearning({
   try {
     Object.assign(config, profile);
     if (frozen) config.LEARNING_RATE = 0;
+    if (retention) {
+      config.EVOLUTION_RULES = 43;
+      for (let seed = start; seed < start + seeds; seed++)
+        for (const task of tasks) compareRetention(seed, task, ticks, held, rows);
+      return { rules: 43, start, seeds, ticks, held, frozen, schedules, rows, table: retentionTable(rows) };
+    }
     for (let seed = start; seed < start + seeds; seed++) {
       for (const task of tasks) {
         for (const mixed of [false, true]) {
@@ -295,14 +348,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     options: {
       start: { type: 'string' }, seeds: { type: 'string' },
       ticks: { type: 'string' }, held: { type: 'string' },
-      json: { type: 'boolean' }, frozen: { type: 'boolean' },
+      json: { type: 'boolean' }, frozen: { type: 'boolean' }, retention: { type: 'boolean' },
     },
   });
-  const options = { frozen: values.frozen };
+  const options = { frozen: values.frozen, retention: values.retention };
   for (const key of ['start', 'seeds', 'ticks', 'held']) {
     if (values[key] !== undefined) options[key] = Number(values[key]);
   }
   const report = runContextLearning(options);
   if (values.json) console.log(JSON.stringify(report));
+  else if (values.retention) console.table(report.table);
   else printResults(report);
 }

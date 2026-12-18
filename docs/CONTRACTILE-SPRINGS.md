@@ -6,7 +6,7 @@ Rules 14 let a flexible connection acquire the ability to shorten. Every such co
 
 Each flexible spring starts with a contraction fraction of zero in a new world. At reproduction the mutation rate and the existing boolean gene mutation chance determine whether to perturb a spring. The perturbation is uniform from −0.18 to +0.18, with the result bounded between 0 and 0.30. A repeated body segment copies the source spring gene. Ordinary growth during life currently creates passive links.
 
-The recurrent controller senses strain relative to the original resting length. A contractile connection adds a sampled motor command with a mean and a spread. Its identity follows the two organ identities and their roles. A new connection receives its own motor parameters. A matching connection can receive a quarter of a parent's learned parameter changes through the existing inheritance mechanism. Activation, held commands and working memory start afresh.
+The recurrent controller senses strain relative to the original resting length. A contractile connection adds a sampled motor command with a mean and a spread. Its identity follows the two organ identities and their roles. A new connection receives its own motor parameters. A matching connection can receive a [heritable fraction](CONTEXT-LEARNING.md#when-inheriting-more-hurts) of a parent's learned parameter changes through the existing inheritance mechanism. Activation, held commands and working memory start afresh.
 
 ## Mechanics
 

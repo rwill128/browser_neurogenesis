@@ -20,6 +20,21 @@ const bar = (n, color) =>
 const reading = (key, value) => '<div class="reading"><span>' + key + '</span><b>' + value + '</b></div>';
 const metric = (label, value) => '<div>' + label + '<b>' + value + '</b></div>';
 
+function retentionPanel(rates, initial) {
+  if (!rates) return '';
+  const labels = ['Central network', 'Local neurons', 'Single sensory signals', 'Combined signals'];
+  const colors = ['#b4a2f6', '#87bce9', '#66dabf', '#e5c582'];
+  const rows = rates.map((fraction, i) => {
+    const n = 100 * fraction;
+    const pct = n > 0 && n < 0.1 ? '&lt;0.1' : n < 100 && n > 99.9 ? '&gt;99.9' : Number(n.toFixed(1));
+    return reading(labels[i], pct + '%') + bar(n, colors[i]);
+  });
+  return `<section class="block retention"><h2>Learning across generations</h2>
+    <p>These genes set how much of a parent’s learned change each matching connection can inherit.</p>
+    ${rows.join('')}
+    <p>${initial ? 'This organism began the run with no parent.' : 'Unmatched connections start fresh. A match can appear later as tissue grows.'}</p></section>`;
+}
+
 /** Miniature portraits use live geometry rather than a library of animal icons. */
 function portrait(body) {
   const { minX, minY, width, height } = body.getBoundingBox();
@@ -199,9 +214,10 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       reading('With learned changes', nd.deferredChanges ?? 0) +
       reading('Of those, motor controls', nd.deferredMotorChanges ?? 0) : ''}
     ${nd.deferredLocalChanges ? reading('Of those, local memory', nd.deferredLocalChanges) : ''}
-    <p>Memory resets at birth. Matching connections can carry a quarter of a parent’s learned change.${nd.deferredTransfers ? ' Counts include changes applied when new tissue grew, even if later learning changed them again.' : ''}</p></section>`
+    <p>Working memory resets at birth.${development?.retention || w.rules >= 43 ? '' : ' Matching connections can carry a quarter of a parent’s learned change.'}${nd.deferredTransfers ? ' Counts include changes applied when new tissue grew, even if later learning changed them again.' : ''}</p></section>`
         : ''
     }
+    ${retentionPanel(development?.retention, obs.parent == null)}
     ${alive ? responsePanel(development?.responses, pin) : ''}
     ${alive ? motorPanel(development?.motors, pin) : ''}
     ${alive ? memoryPanel(development?.memory, pin) : ''}

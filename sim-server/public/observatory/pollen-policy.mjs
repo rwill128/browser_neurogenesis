@@ -1,3 +1,4 @@
+import { sameRetention } from '../full-sim/js/classes/retention.mjs';
 import { validProofs } from '../full-sim/js/engine/materialIdentity.mjs';
 import { temporalSize, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { localWidth } from '../full-sim/js/classes/localMemory.mjs';
@@ -14,7 +15,7 @@ const maxValues = 1_000_000;
 // No reward traces, sensory activations or gradients travel in a grain.
 const widths = new WeakMap();
 function sameGene(a, b) {
-  return a === b || (a && b && a.mask === b.mask && a.rate === b.rate && a.halfLife === b.halfLife && a.mix === b.mix);
+  return a === b || (a && b && a.mask === b.mask && a.rate === b.rate && a.halfLife === b.halfLife && a.mix === b.mix && sameRetention(a, b));
 }
 
 function linkCount(layout) {

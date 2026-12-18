@@ -127,7 +127,7 @@ test('two drifting releases retain their shared local template and exact values 
   assert.deepEqual(b, second);
 });
 
-for (const rules of [32, 33]) test('pollen retains all learned layers and shares only a template, rules ' + rules, async t => {
+for (const rules of [32, 33, 43]) test('pollen retains all learned layers and shares only a template, rules ' + rules, async t => {
   const w = await createBasin({ seed: 1321, rules, gpu: false });
   t.after(() => w.dispose());
   const body = w.population[0];

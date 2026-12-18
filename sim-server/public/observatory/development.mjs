@@ -1,3 +1,4 @@
+import { retentionKeys } from '../full-sim/js/classes/retention.mjs';
 import { tissueColor } from './tissues.mjs';
 export { tissueColor } from './tissues.mjs';
 import { inspectSites, sitePanel, siteColor, selectSite } from './growthSites.mjs';
@@ -38,6 +39,8 @@ export function inspectDevelopment(body) {
   const bend = inspectBend(body);
   return {
     planChange: body.planChange ?? null,
+    ...(body.temporalGene?.keepCore !== undefined
+      ? { retention: retentionKeys.map((key) => body.temporalGene[key]) } : {}),
     ...(bend ? { bend } : {}),
     ...(body.bends?.length ? { joints: inspectJoints(body) } : {}),
     points: body.blueprintPoints.map((p) => [

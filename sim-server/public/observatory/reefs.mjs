@@ -164,7 +164,7 @@ function compatiblePin(points, p, r, prior) {
 // the same inverse inertia as a rigid body impulse. A sweep deeper than
 // the radius of gyration is mostly translation. Because 2 R |arm| <=
 // R² + arm², even a fast sweep turns at most half a radian per contact.
-function turnAtReef(points, mass, p, { nx, ny, depth }, dvx, dvy, mask) {
+function turnAtReef(points, mass, p, { nx, ny, depth }, dvx, dvy, mask, firstRock) {
   let cx = 0, cy = 0, inertia = 0;
   for (const q of points) {
     cx += q.mass * q.pos.x;
@@ -181,8 +181,9 @@ function turnAtReef(points, mass, p, { nx, ny, depth }, dvx, dvy, mask) {
   const co = Math.cos(turn) - 1, si = Math.sin(turn);
   // Cover the residual along the actual impact normal after rotation.
   const travel = Math.max(0, depth - nx * (co * rx - si * ry) - ny * (co * ry + si * rx));
+  let pending;
   // A new rotation can bury an earlier contact on the same obstacle.
-  // Commit only a pose that clears local rocks and the arena walls.
+  // Reject a new overlap. A pre-existing one must clear on the very next cell.
   for (const q of points) {
     const x = q.pos.x - cx, y = q.pos.y - cy;
     const u = q.pos.x + (travel * nx + co * x - si * y);
@@ -193,9 +194,22 @@ function turnAtReef(points, mass, p, { nx, ny, depth }, dvx, dvy, mask) {
     // The caller already chose its first collision and breaks after
     // resolving it. Reusing the local query buffer cannot skip a hit.
     for (const rock of mask.query(u, v, u, v, r)) {
-      if ((u - rock.x) ** 2 + (v - rock.y) ** 2 < (r + rock.radius - 1e-7) ** 2) return false;
+      const d2 = (u - rock.x) ** 2 + (v - rock.y) ** 2;
+      if (d2 >= (r + rock.radius - 1e-7) ** 2) continue;
+      // Let the immediately following passive cell finish an existing
+      // contact with the same rock, only if its penetration improves on
+      // both the original pose and the straight correction.
+      if (pending || rock !== firstRock || q !== points[points.indexOf(p) + 1] ||
+          q.isFixed || (q.canBeGrabber && q.isGrabbing) || q.reefContact?.gripped) return false;
+      const dx = q.pos.x - rock.x, dy = q.pos.y - rock.y;
+      if (d2 <= dx * dx + dy * dy || d2 <= (dx + depth * nx) ** 2 + (dy + depth * ny) ** 2) return false;
+      const x0 = q.prevPos.x + ((travel * nx + co * x - si * y) - dvx);
+      const y0 = q.prevPos.y + ((travel * ny + co * y + si * x) - dvy);
+      pending = { x0, y0, u, v, r, cx, cy, co, si, travel, nx, ny };
     }
   }
+  if (pending && !canFinishTurn(points, mask, firstRock, pending))
+    return false;
   for (const q of points) {
     const x = q.pos.x - cx, y = q.pos.y - cy;
     const tx = travel * nx + co * x - si * y, ty = travel * ny + co * y + si * x;
@@ -203,6 +217,35 @@ function turnAtReef(points, mass, p, { nx, ny, depth }, dvx, dvy, mask) {
     q.pos.y += ty;
     q.prevPos.x += tx - dvx;
     q.prevPos.y += ty - dvy;
+  }
+  return true;
+}
+
+// Only the immediately following cell may have an outstanding overlap.
+// Nothing else can modify this mesh or the rock before that sweep.
+function canFinishTurn(points, mask, firstRock, pending) {
+  // Demand the same next sweep the real loop will take. Requery only
+  // after the shared scratch list above has been consumed.
+  const { x0, y0, u, v, r, cx, cy, co, si, travel, nx, ny } = pending;
+  let hit;
+  for (const rock of mask.query(x0, y0, u, v, r)) {
+    hit = collision(rock, x0, y0, u, v, r);
+    if (!hit) continue;
+    if (rock !== firstRock) return false;
+    break;
+  }
+  if (!hit) return false;
+  // Its turn can only succeed if every cell clears. Confirm that its
+  // fallback translation is safe too, including the first contact.
+  for (const q of points) {
+    const x = q.pos.x - cx, y = q.pos.y - cy;
+    const a = q.pos.x + (travel * nx + co * x - si * y) + hit.depth * hit.nx;
+    const b = q.pos.y + (travel * ny + co * y + si * x) + hit.depth * hit.ny;
+    const radius = q.radius;
+    if (a < radius || a > mask.width - radius || b < radius || b > mask.height - radius) return false;
+    for (const rock of mask.query(a, b, a, b, radius)) {
+      if ((a - rock.x) ** 2 + (b - rock.y) ** 2 < (radius + rock.radius - 1e-7) ** 2) return false;
+    }
   }
   return true;
 }
@@ -241,11 +284,11 @@ function resolveBody(body, mask, dt, rules) {
       vy += dy;
       const sx = hold ? r.x + nx * (r.radius + p.radius) - p.pos.x : nx * hit.depth;
       const sy = hold ? r.y + ny * (r.radius + p.radius) - p.pos.y : ny * hit.depth;
-      // A second translation against the same rock can drive the far
-      // side through a neighbor even after the bodies separated.
-      const turned = rules >= 71 && body.reefContacts && support === r &&
+      // Even the first translation can push the far side through a
+      // neighbor. Allow passive turns while the support stays the same.
+      const turned = (rules >= 73 || (rules >= 71 && body.reefContacts)) && support === r &&
         !body.reefGrips && !gripped && hit.depth > 0 &&
-        turnAtReef(points, mass, p, hit, dx * dt, dy * dt, mask);
+        turnAtReef(points, mass, p, hit, dx * dt, dy * dt, mask, body.reefContacts ? null : r);
       if (!turned) {
         // Shift the mesh as a unit. Apply the impulse separately to Verlet
         // history so projection adds neither spring stretch nor launch speed.

@@ -236,3 +236,66 @@ test('a second rock beside the far tip can veto an otherwise safe turn', () => {
   assert.ok(distance(gap) > 3.2);
   assert.deepEqual(gap,pose(70, true));
 });
+
+test('a passive turn can leave its next cell to finish the same contact without crossing a neighbor', () => {
+  // Reduced from #756 and #1012 at t1006. Two central masses preserve the
+  // spread of the rest of the mesh. The outer link faces the neighbor.
+  function solve(rules) {
+    const f = fixture(1, rules), rock = f.oneRock(true);
+    rock.radius = 16.5;
+    const points = [
+      new MassPoint(129.5, 81.4, 2.36, 1),
+      new MassPoint(129.5, 103.3, 2.36, 1),
+      new MassPoint(126.57, 83.12, .48, 2.29),
+      new MassPoint(124.12, 77.85, .40, 1.70),
+      new MassPoint(110.49, 88.24, .28, 1.41),
+      new MassPoint(101.64, 86.58, .13, .96),
+    ];
+    const body = { massPoints: points };
+    f.state.softBodyPopulation.push(body);
+    const [, , a, b] = points;
+    const side = () => (b.pos.x - a.pos.x) * (78.66 - a.pos.y) - (b.pos.y - a.pos.y) * (127.5 - a.pos.x);
+    const span = () => Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y);
+    const length = span();
+    assert.ok(side() > 0);
+    f.step(dt);
+    assert.equal(body.reefContacts, 2);
+    assert.equal(points[4].reefContact.id, rock.id);
+    assert.equal(points[5].reefContact.id, rock.id);
+    assert.ok(Math.abs(span() - length) < 1e-10);
+    for (const p of points) {
+      assert.ok(Math.hypot(p.pos.x - rock.x, p.pos.y - rock.y) >= p.radius + rock.radius - 1e-9);
+      assert.ok(Math.hypot(p.pos.x - p.prevPos.x, p.pos.y - p.prevPos.y) < 1e-10);
+    }
+    return side();
+  }
+  assert.ok(solve(72) < 0);
+  assert.ok(solve(73) > 0);
+});
+
+test('a later rock can veto a first turn when the next straight correction would bury the far end', () => {
+  const f = fixture(1, 73), rock = f.oneRock(true);
+  rock.radius = 15.685;
+  f.rocks.push({ ...rock, id: 100, x: 80.482, y: 102.763, radius: 3 });
+  const points = [
+    [87.004, 93.954, .474, 1.436, 86.949, 94.105],
+    [102.616, 88.100, .259, 1.060, 103.794, 88.373],
+    [81.311, 123.463, .555, 1.553, 81.473, 122.173],
+    [76.206, 113.199, .914, 1.994, 75.961, 113.666],
+    [76.389, 92.016, .364, 1.258, 75.522, 91.645],
+    [81.107, 108.125, .639, 1.667, 81.916, 107.360],
+  ].map(([x, y, mass, radius, px, py]) => {
+    const p = new MassPoint(x, y, mass, radius);
+    p.prevPos.x = px;
+    p.prevPos.y = py;
+    return p;
+  });
+  f.state.softBodyPopulation.push({ massPoints: points });
+  const reach = () => Math.hypot(points[5].pos.x - points[0].pos.x, points[5].pos.y - points[0].pos.y);
+  const original = reach();
+  f.step(dt);
+  for (const p of points) for (const r of f.rocks) {
+    assert.ok(Math.hypot(p.pos.x - r.x, p.pos.y - r.y) >= p.radius + r.radius - 1e-7);
+  }
+  assert.ok(Math.abs(reach() - original) < 1e-10);
+});

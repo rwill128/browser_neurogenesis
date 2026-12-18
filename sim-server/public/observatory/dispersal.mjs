@@ -77,7 +77,9 @@ function cross(mother, father, rng) {
  * Particle convention (one flow unit = 100 world units/s). Age, remaining
  * life and settling time use seconds. A settled seed waits at its landing site.
  */
-export function createDispersal({ state, config, rng, regions }) {
+export function createDispersal({
+  state, config, rng, regions, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
+}) {
   const motes = [];
   const stats = { released: 0, pollinated: 0, germinated: 0, expiredPollen: 0, expiredSeeds: 0 };
   // Gametes share a germline snapshot. A neural imprint belongs to one
@@ -90,7 +92,6 @@ export function createDispersal({ state, config, rng, regions }) {
   }
   const fluid = state.fluidField;
   const index = (m) => fluid.IX(Math.floor(m.x / fluid.scaleX), Math.floor(m.y / fluid.scaleY));
-  const maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING);
   for (const body of state.softBodyPopulation) {
     body.dispersalGenes ??= {
       allocation: 0.12 + 0.76 * rng(), // pollen investment vs seed provisioning
@@ -303,7 +304,9 @@ export function createDispersal({ state, config, rng, regions }) {
     return false;
   }
 
-  function germinate(m, queue, centers) {
+  // Test the real substrate without moving the embryo, consuming resources
+  // or reserving its location. This also measures pressure at the limit.
+  function canGerminate(m, centers) {
     const child = m.embryo;
     const i = index(m);
     const light = incidentLight(fluid, state.lightField[i], m.x, m.y) * config.globalLightMultiplier;
@@ -330,7 +333,13 @@ export function createDispersal({ state, config, rng, regions }) {
       }
     }
     // Pending seeds exclude each other but don't enter the live body index.
-    if (occupied(m.x, m.y, clearance)) return false;
+    return !occupied(m.x, m.y, clearance);
+  }
+
+  function germinate(m, queue) {
+    const child = m.embryo;
+    const i = index(m);
+    const r = child.blueprintRadius;
     occupied(m.x, m.y, r, true); // Reserve immediately for other seeds this tick.
 
     const center = child.getAveragePosition();
@@ -348,7 +357,6 @@ export function createDispersal({ state, config, rng, regions }) {
     });
     queue.push(child);
     stats.germinated++;
-    return true;
   }
 
   // This preflight only decides whether to prepare the shared index. The
@@ -363,7 +371,7 @@ export function createDispersal({ state, config, rng, regions }) {
     return false;
   }
 
-  function step(dt, slots, centers = null) {
+  function step(dt, slots, centers = null, admissions = null) {
     const queue = [];
     bins.clear();
     const enabled = config.canCreaturesReproduceGlobally;
@@ -398,9 +406,14 @@ export function createDispersal({ state, config, rng, regions }) {
           m.landed = true;
           m.vx = m.vy = 0;
         }
-        if (enabled && queue.length < slots && m.landed && m.age >= m.readyAt) {
-          if (germinate(m, queue, centers)) continue;
-          m.readyAt = m.age + 0.25;
+        if (enabled && m.landed && m.age >= m.readyAt) {
+          if (queue.length < slots) {
+            if (canGerminate(m, centers)) {
+              germinate(m, queue);
+              continue;
+            }
+            m.readyAt = m.age + 0.25;
+          } else if (admissions && canGerminate(m, centers)) admissions.seedTicks++;
         }
       }
       motes[keep++] = m;

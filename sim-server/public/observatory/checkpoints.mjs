@@ -1,7 +1,7 @@
 import { captureRngSnapshot, applyRngSnapshot } from '../full-sim/js/engine/rngState.mjs';
 import config from '../full-sim/js/config.js';
 import { runtimeState, syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
-import { createBasin, dimensions, habitats, validateRules } from './world.mjs';
+import { createBasin, dimensions, habitats, validateRules, populationLimit, MOTES_PER_AREA } from './world.mjs';
 import { descentFrameCount } from './descent.mjs';
 import { policySize, policyTable } from './pollen-policy.mjs';
 import {
@@ -73,7 +73,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     previousIntake: checkpoint.previousIntake,
     regions: w.regions.snapshot(),
     rocks: w.rocks,
-    world: select(w, scalars),
+    world: { ...select(w, scalars), admissions: w.admissions },
     state: select(state, fields),
     history: w.history,
     events: w.events,
@@ -251,9 +251,9 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     const { area, fieldSize, founders } = dimensions(h.scale, h.rules ?? 1);
     const bounded = (n, limit) => Number.isSafeInteger(n) && n >= 0 && n <= limit;
     check(
-      bounded(h.bodies, 144 * area) &&
+      bounded(h.bodies, populationLimit(area, h.rules ?? 1)) &&
         bounded(h.particles, 1200 * area) &&
-        bounded(h.motes, 576 * area) &&
+        bounded(h.motes, MOTES_PER_AREA * area) &&
         bounded(h.donors, h.bodies + h.motes),
     );
     check(
@@ -277,6 +277,14 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     if (w.fluid.backend !== h.backend) throw new Error('Reopening this world requires a WebGPU device.');
     const { state, fluid, checkpoint, dispersal } = w;
     Object.assign(w, select(h.world, scalars));
+    if (w.admissions) {
+      const a = h.world.admissions;
+      check(a?.limit === w.admissions.limit && bounded(a.delayedTicks, w.tick) &&
+        bounded(a.parentTicks, a.delayedTicks * a.limit) &&
+        bounded(a.seedTicks, a.delayedTicks * MOTES_PER_AREA * area) &&
+        a.delayedTicks <= a.parentTicks + a.seedTicks);
+      Object.assign(w.admissions, select(a, ['delayedTicks', 'parentTicks', 'seedTicks']));
+    }
     Object.assign(state, select(h.state, fields));
     syncRuntimeState({ mutationStats: state.mutationStats });
     for (const k of ['light', 'current', 'food', 'mutation']) {

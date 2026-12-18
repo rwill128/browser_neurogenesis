@@ -875,3 +875,24 @@ test('simultaneous deaths preserve survivor order, array identity, random draws 
     }
   }
 });
+
+test('storage pressure counts only parents ready to try, including after an earlier birth fills the last place', () => {
+  const runtime = createRuntimeConfig({ CREATURE_POPULATION_CEILING: 6, canCreaturesReproduceGlobally: true });
+  const bodies = Array.from({ length: 5 }, (_, i) => new FakeSoftBody(i, 20 * i, 50));
+  for (const b of bodies) b.canReproduce = true;
+  bodies[0].canReproduce = false;
+  bodies[1].creatureEnergy = 0;
+  bodies[2].failedReproductionCooldown = 2;
+  bodies[4].reproduce = () => [new FakeSoftBody(5, 130, 50)];
+  const state = createWorldState({ runtime, softBodies: bodies });
+  const admissions = { parentTicks: 0, seedTicks: 0 };
+  const opts = { config: runtime, admissions, maintainCreatureFloor: false, maintainParticleFloor: false };
+  const first = stepWorld(state, 0.02, opts);
+  assert.equal(first.populations.creatures, 6);
+  assert.equal(first.reproductionTelemetry.suppressedByGlobalCeiling, 4);
+  assert.equal(admissions.parentTicks, 1);
+  stepWorld(state, 0.02, opts);
+  assert.equal(admissions.parentTicks, 3);
+  stepWorld(state, 0.02, { ...opts, allowReproduction: false });
+  assert.equal(admissions.parentTicks, 3);
+});

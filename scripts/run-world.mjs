@@ -273,7 +273,7 @@ function census(w) {
     bodies: w.population.length, points, springs, trained, particles: w.state.particles.length,
     fieldCells: w.fluid.size ** 2, rocks: w.rocks.length, motes: w.dispersal.motes.length,
     births: w.births, deaths: w.deaths, maxGeneration: w.maxGeneration, controls: w.controls,
-    dispersal: w.dispersal.stats, divergence: w.divergence,
+    dispersal: w.dispersal.stats, divergence: w.divergence, admissions: w.admissions,
     regionalCensusTick: w.history.at(-1)?.tick, regions: w.regions.areas,
   };
 }

@@ -110,7 +110,10 @@ export function overview(w, view, advance = false) {
   const ds = w.dispersal.stats;
   el('lifeStats').innerHTML =
     `<div class="metrics">${metric('Gripping', grips)}${metric('Pollinated', ds.pollinated)}${metric('Sprouted', ds.germinated)}</div>` +
-    reading('Carrying learned changes', transmitted);
+    reading('Carrying learned changes', transmitted) +
+    (w.admissions?.delayedTicks
+      ? `<p>The population limit delayed reproduction on ${quantity(w.admissions.delayedTicks, 'tick')} since this run began.</p>`
+      : '');
   el('events').innerHTML =
     w.events
       .slice(0, 4)

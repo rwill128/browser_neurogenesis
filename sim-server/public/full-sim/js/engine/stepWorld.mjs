@@ -1194,6 +1194,7 @@ function disabledClock() { return 0; }
  * @param {object} options - Runtime controls and injectable classes.
  * @param {boolean} [options.captureStepTiming=true] - Set false to skip phase and per-creature clock reads.
  * @param {boolean} [options.captureRemovalDetails=true] - Set false to omit deep diagnostic snapshots on death.
+ * @param {object} [options.admissions] - Count ready parent and seed turns deferred by the storage limit.
  * @param {boolean} [options.useReproductionIndex] - Force center indexing or linear reference scans. Automatic for large worlds.
  * @returns {{removedCount:number,removedBodies:object[],currentAnyUnstable:boolean,spawnTelemetry:object,reproductionTelemetry:object,computeTelemetry:object,populations:{creatures:number,particles:number}}}
  */
@@ -1208,6 +1209,7 @@ export function stepWorld(state, dt, options = {}) {
     ParticleClass = null,
     allowReproduction = true,
     dispersal = null,
+    admissions = null,
     maintainCreatureFloor = true,
     maintainParticleFloor = true,
     applyEmitters = true,
@@ -1339,7 +1341,7 @@ export function stepWorld(state, dt, options = {}) {
   const canCreaturesReproduceGlobally = allowReproduction && state.softBodyPopulation.length < creatureCeiling;
   // Dormant offspring enter the same admission queue as direct births.
   const newOffspring = allowReproduction && dispersal
-    ? dispersal.step(dt, Math.max(0, creatureCeiling - state.softBodyPopulation.length), reproductionIndex) : [];
+    ? dispersal.step(dt, Math.max(0, creatureCeiling - state.softBodyPopulation.length), reproductionIndex, admissions) : [];
   const birthSpace = runtimeConfig.EVOLUTION_RULES >= 8 && canCreaturesReproduceGlobally
     ? createBirthSpace(runtimeConfig, state.fluidField?.reefs) : null;
   if (birthSpace) for (const seedling of newOffspring) birthSpace.reserve(seedling);
@@ -1416,6 +1418,13 @@ export function stepWorld(state, dt, options = {}) {
 
     const remainingCreatureSlots = creatureCeiling - (state.softBodyPopulation.length + newOffspring.length);
     if (!canCreaturesReproduceGlobally || remainingCreatureSlots <= 0) {
+      // Count time waiting to try. Conditions at the landing site, the
+      // fertility roll and the eventual outcome are still unknown.
+      if (admissions && runtimeConfig.canCreaturesReproduceGlobally && body.canReproduce &&
+          body.creatureEnergy >= body.reproductionEnergyThreshold && !(body.failedReproductionCooldown > 0) &&
+          (!body._reproductionResourceScale || body._reproductionResourceScale(body.getAveragePosition()) > 0)) {
+        admissions.parentTicks++;
+      }
       reproductionTelemetry.suppressedByGlobalCeiling += 1;
       continue;
     }

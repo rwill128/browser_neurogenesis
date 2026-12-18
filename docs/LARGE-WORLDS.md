@@ -156,3 +156,21 @@ The 8× reduction in median time ranged from 2.2% to 9.2%. In the first unprofil
 An 8× snapshot at tick 3,606 contained 6,293 neural decisions. Of those, 97 bodies had already experienced a change in energy since the tick began. Seven of those were about to train on that change. A batch built from tick-start observations would give them different feedback. The recurrent update also changes the action in the same turn.
 
 An isolated WebGPU trial reproduced just the input-to-hidden multiplication using single precision. With weights and inputs already resident it took 1.2 ms. Repacking, transferring and reading out the real values brought the median to 23.0 ms versus 10.1 ms in the existing CPU loop. All 70,971 results differed from the double-precision reference. That approximation was never applied to live decisions. Investigate more work that can remain on the device between ticks, and keep comparing complete trajectories.
+
+## Local fertility and the population limit
+
+Rules 22 retain 44 initial organisms, 465 food particles and a maximum of 576 reproductive particles per 600 × 440 area. Increasing the separate safety limit for living bodies from 144 to 180 per area gives a 4× world 2,880 places and an 8× world 11,520. A parent’s fertility roll still responds to its neighbors within 45 units, energy, nutrients and dye. The total number of organisms elsewhere no longer lowers this probability. Placement, living-tissue checks and seed dormancy still apply. A finite storage guard can still affect distant regions when the world fills.
+
+The Ecosystem panel reports the number of ticks on which that guard deferred at least one eligible attempt. The headless progress record, save and census also contain an `admissions` object. Its `parentTicks` count includes parents ready for their fertility roll, after the local resource check. Its `seedTicks` count includes settled seeds whose light, nutrients, boundaries, substrate and spacing allow germination. A repeated wait counts again on the next tick. The `delayedTicks` field counts such ticks once even when several organisms wait. These numbers cannot establish how many extra births would have succeeded. They exclude a shortened litter when at least one place remains.
+
+### Paired replay of a crowded region
+
+Three experimental continuations started from the same 4× WebGPU snapshot at tick 8,400 with 2,142 residents, seed 1321, rules 19. Each advanced 1,200 ticks. These isolate the fertility and capacity changes from later changes to contact and learning. The first row used the original engine.
+
+| Fertility and limit | Final residents | Direct births | Germinated | Deaths | Blocked parent turns | Viable seed waits |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Global and local, 2,304 | 2,303 | 1,405 | 452 | 1,696 | 16,602 | 106 |
+| Global and local, 2,880 | 2,480 | 1,621 | 423 | 1,706 | 0 | 0 |
+| Local, 2,880 | 2,566 | 1,719 | 452 | 1,747 | 0 | 0 |
+
+In 10,902 blocked parent turns the world had space at the start of the tick and earlier births took the final slots. In 7,171 of those cases every prior admission was more than 600 units away. With one slot left, parents in the earlier half of the update order reached a roll 69.64% of the time, compared with 32.66% for the later half. That establishes a timing bias. Most parents eventually had a chance. The local run still had pronounced regional differences, ending with 1,116, 293, 409 and 748 residents. Natural differences in abundance are expected. No region has a quota.

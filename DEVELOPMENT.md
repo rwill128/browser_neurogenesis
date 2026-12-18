@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Interpreting the ecology
+
+Uneven abundance across regions is expected. A nearly empty channel and a dense reef can both be natural outcomes. Do not equalize regional headcounts, add migrants to balance a map, or favor a diet or brain type to produce a preferred distribution. Measure whether local resources, encounters, movement and heredity explain what happens. Test for artificial coupling when changing the population far away changes a local decision without any organism, substance or signal crossing the distance. Keep local sweeps, repeated adaptations, specialization and long intervals of isolation observable.
+
 ## Working method
 
 Preserve a playable version while testing more ambitious mechanisms. Keep any simplified experiments identified in the interface and separate from claims about physical or learned behavior. Do not fill a declining world with hidden immigrants. Verify outcomes in the browser and with reproducible comparisons across seeds, including adverse conditions.

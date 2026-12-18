@@ -22,7 +22,7 @@ import { createReefs } from './reefs.mjs';
 import { createDispersal } from './dispersal.mjs';
 import { Founder } from './founders.mjs';
 
-import { WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, dimensions, validateRules } from './dimensions.mjs';
+import { WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, MOTES_PER_AREA, populationLimit, dimensions, validateRules } from './dimensions.mjs';
 export * from './dimensions.mjs';
 export const DT = 1 / 60;
 
@@ -40,7 +40,6 @@ const profile = {
   GRID_CELL_SIZE: 24,
   GRID_COLS: Math.ceil(WIDTH / 24),
   GRID_ROWS: Math.ceil(HEIGHT / 24),
-  CREATURE_POPULATION_CEILING: 144,
   PARTICLE_POPULATION_FLOOR: 0,
   PARTICLE_POPULATION_CEILING: 1200,
   PARTICLE_BASE_LIFE_DECAY: 0.0005,
@@ -235,7 +234,10 @@ export async function createBasin({
     // The engine also uses this reference in growth and fertility controls.
     // The starting count is independent. Automatic replacement is disabled.
     CREATURE_POPULATION_FLOOR: POPULATION_REFERENCE * area,
-    CREATURE_POPULATION_CEILING: 144 * area,
+    CREATURE_POPULATION_CEILING: populationLimit(area, rules),
+    // Local competition still applies. A population on the other side
+    // of the world no longer changes the fertility roll of this parent.
+    REPRO_FERTILITY_GLOBAL_MIN_SCALE: rules >= 22 ? 1 : 0.1,
     PARTICLE_POPULATION_CEILING: 1200 * area,
     FLUID_GRID_SIZE_CONTROL: fieldSize,
     FLUID_REFERENCE_SIZE: 96,
@@ -279,7 +281,10 @@ export async function createBasin({
   const descent = createDescent({ rules });
   const reefs = createReefs({ state, config, rng, snapshot: resume?.rocks });
   fluid.reefs = reefs;
-  const dispersal = createDispersal({ state, config, rng, regions });
+  const dispersal = createDispersal({ state, config, rng, regions, maxMotes: MOTES_PER_AREA * area });
+  const admissions = rules >= 22
+    ? { limit: config.CREATURE_POPULATION_CEILING, delayedTicks: 0, parentTicks: 0, seedTicks: 0 }
+    : undefined;
   const history = [],
     events = [],
     ripples = [],
@@ -324,6 +329,7 @@ export async function createBasin({
     paintVersion: 0,
     tick: 0,
     births: 0,
+    admissions,
     deaths: 0,
     maxGeneration: 0,
     changed: 0,
@@ -333,6 +339,7 @@ export async function createBasin({
   };
   const opts = {
     dispersal,
+    admissions,
     config,
     rng,
     ParticleClass: Particle,
@@ -483,7 +490,9 @@ export async function createBasin({
       if (b.absoluteAgeTicks >= config.NODE_MAX_AGE_TICKS_MIN - 1) {
         b.observation.lastPosition = b.getAveragePosition();
       }
+    const delayedBefore = admissions && admissions.parentTicks + admissions.seedTicks;
     const result = withRandomSource(rng, () => stepWorld(state, DT, opts));
+    if (admissions && admissions.parentTicks + admissions.seedTicks > delayedBefore) admissions.delayedTicks++;
     reefs.step(DT);
     world.births += result.spawnTelemetry.reproductionBirths;
     world.deaths += result.removedCount;

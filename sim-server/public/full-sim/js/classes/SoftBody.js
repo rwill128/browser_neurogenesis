@@ -5274,6 +5274,19 @@ export class SoftBody {
         return { idx, nutrient, light };
     }
 
+    // A read-only check also used when recording a blocked opportunity.
+    _reproductionResourceScale(center) {
+        const sample = this._sampleReproductionResourcesAt(center.x, center.y);
+        if (!sample || sample.nutrient === null || sample.light === null) return 1;
+        const coupling = evaluateResourceCoupling({
+            nutrientValue: sample.nutrient,
+            lightValue: sample.light,
+            minNutrient: config.REPRO_RESOURCE_MIN_NUTRIENT,
+            minLight: config.REPRO_RESOURCE_MIN_LIGHT
+        });
+        return coupling.allow ? coupling.fertilityScale : 0;
+    }
+
     /**
      * Debit local nutrient/light resources when offspring are produced.
      */
@@ -5322,22 +5335,10 @@ export class SoftBody {
             localMinScale: config.REPRO_FERTILITY_LOCAL_MIN_SCALE
         });
 
-        let resourceFertilityScale = 1;
-        const resourceSample = this._sampleReproductionResourcesAt(parentAvgPos.x, parentAvgPos.y);
-        if (resourceSample && resourceSample.nutrient !== null && resourceSample.light !== null) {
-            const resourceCoupling = evaluateResourceCoupling({
-                nutrientValue: resourceSample.nutrient,
-                lightValue: resourceSample.light,
-                minNutrient: config.REPRO_RESOURCE_MIN_NUTRIENT,
-                minLight: config.REPRO_RESOURCE_MIN_LIGHT
-            });
-
-            if (!resourceCoupling.allow) {
-                this.reproductionSuppressedByResources += 1;
-                return [];
-            }
-
-            resourceFertilityScale = resourceCoupling.fertilityScale;
+        const resourceFertilityScale = this._reproductionResourceScale(parentAvgPos);
+        if (resourceFertilityScale === 0) {
+            this.reproductionSuppressedByResources += 1;
+            return [];
         }
 
         const dyeState = this._computeDyeEcologyStateAt(parentAvgPos.x, parentAvgPos.y);

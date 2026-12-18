@@ -142,7 +142,14 @@ test('a fixed biparental embryo survives both parents, settles and spends local 
   state.nutrientField[i] = 0;
   for (let j = 0; j < 30; j++) assert.deepEqual(system.step(DT, 1), []);
   state.nutrientField[i] = 1;
-  for (let j = 0; j < 30; j++) assert.deepEqual(system.step(DT, 0), []);
+  const admissions = { seedTicks: 0 };
+  seed.readyAt = seed.age + 0.5 * DT;
+  state.nutrientField[i] = 0;
+  assert.deepEqual(system.step(DT, 0, null, admissions), []);
+  assert.equal(admissions.seedTicks, 0);
+  state.nutrientField[i] = 1;
+  for (let j = 0; j < 30; j++) assert.deepEqual(system.step(DT, 0, null, admissions), []);
+  assert.equal(admissions.seedTicks, 30);
   assert.equal(state.nutrientField[i], 1);
   const queue = system.step(DT, 1);
   assert.equal(queue.length, 1);

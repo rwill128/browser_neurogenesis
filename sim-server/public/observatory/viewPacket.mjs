@@ -254,6 +254,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
       tick: world.tick,
       paintVersion: world.paintVersion,
       births: world.births,
+      admissions: world.admissions && { ...world.admissions },
       deaths: world.deaths,
       maxGeneration: world.maxGeneration,
       changed: world.changed,

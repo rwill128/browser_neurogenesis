@@ -10,7 +10,7 @@ import { seedBranches } from '../full-sim/js/engine/branches.mjs';
 import { spaceInitialPopulation } from '../full-sim/js/engine/birthSpace.mjs';
 import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
 import { createWorldState } from '../full-sim/js/engine/worldState.mjs';
-import { syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
+import { runtimeState, syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
 import {
   initializeSpatialGrid,
   initializeEnvironmentMaps,
@@ -351,7 +351,14 @@ export async function createBasin({
     changed: 0,
     step,
     brush,
-    dispose: () => fluid.dispose(),
+    dispose() {
+      fluid.dispose();
+      // A subsequent restore snapshots these legacy bindings for rollback.
+      // Release only the references this basin still owns.
+      if (runtimeState.fluidField === fluid) runtimeState.fluidField = null;
+      if (runtimeState.softBodyPopulation === population) runtimeState.softBodyPopulation = [];
+      if (runtimeState.mutationStats === state.mutationStats) runtimeState.mutationStats = {};
+    },
   };
   const opts = {
     dispersal,

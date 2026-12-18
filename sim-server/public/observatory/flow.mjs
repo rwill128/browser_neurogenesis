@@ -144,8 +144,11 @@ class Flow extends FluidField {
   // with the same arrays, marking the last visible dye for the sparse CPU pass.
   dispose() {
     if (!this.solver) return;
-    const { device, provider } = this.solver;
+    const { device, provider, onError } = this.solver;
     this.solver = null;
+    // Dawn retains registered listeners after destroy(). The callback
+    // reaches the solver, then the entire basin through field.reefs.
+    device.removeEventListener('uncapturederror', onError);
     device.destroy();
     if (provider.strict) return;
     for (let i = 0; i < this.densityR.length; i++) {
@@ -405,7 +408,8 @@ export async function createFlow(config, { gpu = true } = {}) {
     if (error) throw error;
     field.solver = solver;
     device.lost.then((info) => solver.fallback(info.message));
-    device.addEventListener('uncapturederror', (event) => solver.fallback(event.error));
+    solver.onError = (event) => solver.fallback(event.error);
+    device.addEventListener('uncapturederror', solver.onError);
   } catch (error) {
     device?.destroy();
     if (provider.strict) throw error;

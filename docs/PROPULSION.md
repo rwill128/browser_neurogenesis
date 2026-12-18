@@ -25,6 +25,16 @@ In three 4× CPU basins (seeds 7319, 1321 and 42), 1,686 of 3,369 opening motor 
 
 Reinterpreting the same 435,932 motor ticks from rules 62 at their original local energy prices reduced the immediate motor bill by 28.9%. Effort above 90% became more frequent, rising from 3.6% to 9.8%. These estimates hold draws, cooldowns and world state fixed. They measure the effect of the control curve and do not establish that the animals learned when to rest.
 
+## Sensing motion
+
+In rules 65, a brain receives three signals from its own body before it chooses an action. **Forward** and **lateral** measure motion along and across the same axis the eyes and motors use. **Turn** measures signed rotation. The inspector shows what the brain just sampled. The compass above it shows where the body is now going, after the new action and contacts.
+
+Use the current and previous Verlet positions of surviving tissue. A new cell has no measured interval and a fixed cell contributes zero displacement. Weight translation by mass. Fit the rotation between the two centered sets of positions using the angle of the summed cross and dot products. This keeps a new leading cell from reporting a fictitious half turn when the old one dies. The reading includes drift from currents and momentum retained after collision resolution. A rock can separate overlapping bodies without leaving them moving at the apparent speed of that correction.
+
+Divide the two translation components by the same square root of 0.35² plus squared speed in units per tick. Divide the rotation by the square root of 0.05² plus squared turn in radians per tick. The resulting channels run from −1 to +1 and preserve the direction of travel. Their connections start at zero. All three add neural maintenance cost, support mutation and can carry part of a parent's learned change. A newborn receives no previous observation.
+
+In a 4× CPU basin with seed 7319, repeat every freshly sampled jet and swimmer decision for the 16 ticks after 600, 1,200 and 1,800. Keep the prior recurrent state, all other inputs and the same standard Gaussian draws. A control with unmodified inputs exactly reproduced all 54,357 commands. Setting just the three current motion inputs to zero moved 1,762 vectors by at least 1% of full thrust. Across all the decisions, 18 commands fired only with the signals and 21 rested only with them. Removing just turn moved 801 vectors by at least 1%. These are immediate influences at the sampled decisions. They say nothing about whether moving that way improved survival.
+
 ## Mechanics
 
 Every mobile cell has a mass and an implicit velocity given by the difference between its current and previous position divided by the time step. At each step, project those displacements onto translation of the mass center and spin about it. Apply reduced entrainment to those two components. The residual flexing and vibration still receive the original entrainment damping. Stretch, bending, self contact, grips, rock and body collisions continue to act on the individual cells.
@@ -51,5 +61,5 @@ The same intervention in a living basin kept the rest of the motors, water, lear
 Run the deterministic controls with Node.
 
 ```sh
-node --test node-harness/tests/glide.test.mjs node-harness/tests/projectedStroke.test.mjs node-harness/tests/dispersal.test.mjs node-harness/tests/restingThrust.test.mjs node-harness/tests/idleDirection.test.mjs
+node --test node-harness/tests/glide.test.mjs node-harness/tests/projectedStroke.test.mjs node-harness/tests/dispersal.test.mjs node-harness/tests/restingThrust.test.mjs node-harness/tests/idleDirection.test.mjs node-harness/tests/selfMotion.test.mjs node-harness/tests/motionFeedback.test.mjs
 ```

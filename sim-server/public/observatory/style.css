@@ -2263,3 +2263,24 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .movement strong { display: block; color: var(--mint); font: 21px var(--mono); margin-top: 3px; }
 .movement strong small { font: 12px var(--mono); color: #b5c3d4; }
 .movement .reading, .movement p { grid-column: 1 / -1; }
+.motion-senses {
+  grid-column: 1 / -1;
+  border-top: 1px solid #2c4151;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.motion-senses h3 { margin: 0 0 10px; font-size: 13px; }
+.motion-senses > div {
+  display: grid;
+  grid-template-columns: 51px minmax(24px, 1fr) 59px 39px;
+  gap: 6px;
+  align-items: center;
+  margin-top: 7px;
+  color: #b5c3d4;
+  font-size: 11px;
+}
+.motion-senses span:first-child, .motion-senses output { text-align: right; }
+.motion-senses output { color: #e6edf7; font: 11px var(--mono); }
+.motion-senses i { position: relative; height: 5px; border-radius: 4px; background: #263e52; }
+.motion-senses i::after { content: ''; position: absolute; top: -2px; left: 50%; height: 9px; border-left: 1px solid #e6edf7; }
+.motion-senses i b { position: absolute; height: 100%; background: var(--mint); border-radius: 3px; }

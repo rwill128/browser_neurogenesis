@@ -21,10 +21,35 @@ export function inspectMotion(body) {
     dy += p.mass * (p.pos.y - p.prevPos.y);
   }
   if (!(m > 0)) return;
+  // The stored observation predates this tick's motor impulse. Looking
+  // at the current positions would show the brain one tick into its future.
+  const nd = body.brain?.brainNode?.neuronData;
+  const k = nd?.motionStart;
+  const sensed = k !== undefined && nd.pendingState && nd.rawOutputs
+    ? Array.from(nd.pendingState.slice(k, k + 3))
+    : null;
   return {
     vx: 60 * dx / m, vy: 60 * dy / m, coupling: body.waterCoupling,
     share: strokeShare(body.motorImpulseMagnitudeCap),
+    ...(sensed ? { sensed } : {}),
   };
+}
+
+function motionInputs(sensed) {
+  if (sensed?.length !== 3 || !sensed.every((v) => Number.isFinite(v) && Math.abs(v) <= 1)) return '';
+  const row = (v, low, high) => {
+    const length = 50 * Math.abs(v);
+    const label = Math.abs(v) < .005 ? '0.00' : (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2);
+    return `<div><span>${low}</span><i aria-hidden="true"><b style="left:${v < 0 ? 50 - length : 50}%;width:${length}%"></b></i>
+      <span>${high}</span><output>${label}</output></div>`;
+  };
+  return `<div class="motion-senses">
+    <h3>Motion sensed by the brain</h3>
+    ${row(sensed[0], 'Back', 'Forward')}
+    ${row(sensed[1], 'Left', 'Right')}
+    ${row(sensed[2], 'Turn left', 'Turn right')}
+    <p>Signals from −1 to +1 just before the last decision. They include drift and impacts.</p>
+  </div>`;
 }
 
 export function motionPanel(motion) {
@@ -47,7 +72,8 @@ export function motionPanel(motion) {
     </svg>
     <div class="reading"><span>Water coupling</span><b>${(coupling * 100).toFixed(1)}%</b></div>
     <div class="reading"><span>Thrust shared across body</span><b>${(share * 100).toFixed(1)}%</b></div>
-    <p>Lower coupling means less drift with the current and a longer glide after a push.</p></section>`;
+    <p>Lower coupling means less drift with the current and a longer glide after a push.</p>
+    ${motionInputs(motion.sensed)}</section>`;
 }
 
 // Only the selected body carries its command alongside physical output.

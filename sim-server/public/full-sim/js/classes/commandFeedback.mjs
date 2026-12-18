@@ -1,3 +1,4 @@
+import { MOTION_INPUTS } from './selfMotion.mjs';
 import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
 import { ORGAN_INPUTS } from './organSenses.mjs';
@@ -51,6 +52,8 @@ export const hasCommandFeedback = () =>
   config.RECURRENT_LEARNING &&
   config.SENSORY_CONTROL;
 
+export const hasMotionFeedback = () => config.EVOLUTION_RULES >= 65 && hasCommandFeedback();
+
 // The output pair names address a physical actuator and a component.
 // Preserve a held command only across an unambiguous living remap. A
 // newborn, new controller or newly added actuator has issued nothing yet.
@@ -76,14 +79,24 @@ export function remapCommands(previous, outputs, matches) {
 const feedingOutput = (s) => typeof s === 'string' && /\/(EATER|PREDATOR)\//.test(s);
 export function validCommandColumns(layout, required, start, rules) {
   if (rules >= 61 && layout.outputs.some(feedingOutput)) return false;
-  let count = 0;
+  let count = 0, motion = 0;
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
     if (typeof name !== 'string') return false;
+    if (name.startsWith('motion/')) {
+      start ??= i + MOTION_INPUTS.length;
+      if (!required || rules < 65 || i !== start - MOTION_INPUTS.length + motion ||
+          name !== MOTION_INPUTS[motion]) return false;
+      motion++;
+      continue;
+    }
     if (!name.startsWith('cmd/')) continue;
     start ??= i;
     if (!required || i !== start + count || name !== 'cmd/' + layout.outputs[2 * count]) return false;
     count++;
+  }
+  if (motion || rules >= 65) {
+    if (motion !== MOTION_INPUTS.length || !layout.inputs[start + count]?.startsWith('organ/')) return false;
   }
   return !required || count * 2 === layout.outputs.length;
 }
@@ -94,7 +107,11 @@ export function validCommands(body, rules) {
   if (nd && rules !== undefined && Boolean(nd.restingThrust) !== (rules >= 63)) return false;
   const values = nd?.commandFeedback;
   const layout = nd?.policyLayout;
-  if (values === undefined) return !layout || validCommandColumns(layout, false);
+  if (values === undefined) {
+    if (!nd) return true;
+    if (rules >= 65 || nd.motionStart !== undefined) return false;
+    return !layout || validCommandColumns(layout, false);
+  }
   if (
     !Array.isArray(values) ||
     !Array.isArray(layout?.inputs) ||
@@ -105,7 +122,10 @@ export function validCommands(body, rules) {
   )
     return false;
   const start = nd.inputVectorSize - body.massPoints.length * ORGAN_INPUTS - values.length;
-  if (start < 0 || !validCommandColumns(layout, true, start)) return false;
+  if (start < 0 || !validCommandColumns(layout, true, start, rules)) return false;
+  const offset = start - MOTION_INPUTS.length;
+  const motion = layout.inputs[offset] === MOTION_INPUTS[0];
+  if (nd.motionStart !== (motion ? offset : undefined) || (motion && !nd.restingThrust)) return false;
   for (const matrix of [nd.weightsIH, nd.innatePolicy?.weightsIH]) {
     if (matrix?.length !== nd.hiddenLayerSize || !matrix.every((row) => row?.length === nd.inputVectorSize))
       return false;

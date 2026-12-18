@@ -14,7 +14,8 @@ import { NodeType as N } from './constants.js';
 import config from '../config.js';
 import { initializeMatrix, initializeVector } from '../utils.js';
 import { ORGAN_LABELS } from './organSenses.mjs';
-import { hasCommandFeedback, remapCommands, motorOutputs } from './commandFeedback.mjs';
+import { MOTION_INPUTS } from './selfMotion.mjs';
+import { hasMotionFeedback, hasCommandFeedback, remapCommands, motorOutputs } from './commandFeedback.mjs';
 
 import { LEARNING_TRANSFER } from './retention.mjs';
 export { LEARNING_TRANSFER };
@@ -137,6 +138,7 @@ function layout(body, growing) {
     }
   }
   const outputs = motorOutputs(body, ids);
+  if (hasMotionFeedback()) inputs.push(...MOTION_INPUTS);
   if (hasCommandFeedback()) {
     for (let j = 0; j < outputs.length; j += 2) inputs.push('cmd/' + outputs[j]);
   }
@@ -172,10 +174,12 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   // New feedback weights start at zero. Preserve the initial range and
   // random draws for every other input. Inheritance can fill them below.
   const feedback = hasCommandFeedback();
-  const silent = feedback ? next.outputs.length / 2 : 0;
+  const motion = hasMotionFeedback();
+  const silent = (feedback ? next.outputs.length / 2 : 0) + (motion ? MOTION_INPUTS.length : 0);
   if (feedback) nd.inputVectorSize = next.inputs.length;
   const original = nd.inputVectorSize - silent;
   const start = original - body.massPoints.length * ORGAN_LABELS.length;
+  if (motion) nd.motionStart = start;
   const range = recurrent ? Math.sqrt(6 / (hidden + original)) : 1;
   const packed = packedPolicyEnabled() ? inputMatrices(hidden, nd.inputVectorSize, range, start, silent) : null;
   const weightsIH = packed?.live ?? initializeMatrix(hidden, original, range);

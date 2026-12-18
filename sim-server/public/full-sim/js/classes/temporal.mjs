@@ -1,3 +1,4 @@
+import { MOTION_INPUTS } from './selfMotion.mjs';
 import { copyRetention, varyRetention } from './retention.mjs';
 import { productCount, productPlan, productNames, sameProduct, projectProducts } from './sensoryProducts.mjs';
 import { matchesMaterial } from '../engine/materialIdentity.mjs';
@@ -74,14 +75,15 @@ export function initialGene(random, rules = 33) {
 // of one existing hidden unit. An unexpressed allele has no neural cost.
 export function temporalUnits(nd) {
   const s = nd.temporal;
-  const commands = nd.commandFeedback?.length ?? 0;
-  if (!s?.weights.length && !commands) return 0;
-  // One held value and one incoming weight per hidden unit for each
-  // command. Retain the old reference width for all sensory connections.
+  const feedback = (nd.commandFeedback?.length ?? 0) +
+    (nd.motionStart === undefined ? 0 : MOTION_INPUTS.length);
+  if (!s?.weights.length && !feedback) return 0;
+  // One sampled value and one incoming weight per hidden unit for each
+  // command or motion channel. Retain the old reference width for all sensory connections.
   const sensory = s?.weights.length ? s.weights.length + 2 * s.slots.length + (s.products?.length ?? 0) : 0;
   return (
-    (sensory + commands * (1 + nd.hiddenLayerSize)) /
-    (1 + nd.inputVectorSize - commands + 2 * nd.hiddenLayerSize + nd.outputVectorSize)
+    (sensory + feedback * (1 + nd.hiddenLayerSize)) /
+    (1 + nd.inputVectorSize - feedback + 2 * nd.hiddenLayerSize + nd.outputVectorSize)
   );
 }
 

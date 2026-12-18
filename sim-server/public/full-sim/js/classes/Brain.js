@@ -7,7 +7,8 @@ import {NodeType, RLRewardStrategy} from "./constants.js";
 import config from '../config.js';
 import { bindMuscles } from './muscles.mjs';
 import { EFFECTOR_ROLES, initializeAdaptivePolicy } from './neuralInheritance.mjs';
-import { hasCommandFeedback, thrustEffort } from './commandFeedback.mjs';
+import { MOTION_INPUTS, sampleSelfMotion } from './selfMotion.mjs';
+import { hasMotionFeedback, hasCommandFeedback, thrustEffort } from './commandFeedback.mjs';
 import { ORGAN_INPUTS, ORGAN_LABELS, bodyHeading, sampleBodySenses } from './organSenses.mjs';
 import {
     addVectors,
@@ -172,6 +173,7 @@ export class Brain {
                               (numAttractorPoints * config.NEURAL_OUTPUTS_PER_ATTRACTOR) +
                               (numRepulsorPoints * config.NEURAL_OUTPUTS_PER_REPULSOR);
         if (config.CONTRACTILE_SPRINGS && softBody.muscles) nd.outputVectorSize += 2 * softBody.muscles.length;
+        if (hasMotionFeedback()) nd.inputVectorSize += MOTION_INPUTS.length;
         if (hasCommandFeedback()) nd.inputVectorSize += nd.outputVectorSize / 2;
         if (config.EVOLUTION_RULES >= 63) nd.restingThrust = true;
     }
@@ -460,6 +462,17 @@ export class Brain {
                 if (labels) nd.currentFrameInputVectorWithLabels.push({ label: `Eye @P${pointIndex} Sees Target`, value: seesTargetVal });
                 if (labels) nd.currentFrameInputVectorWithLabels.push({ label: `Eye @P${pointIndex} Target Dist`, value: targetMagVal });
                 if (labels) nd.currentFrameInputVectorWithLabels.push({ label: `Eye @P${pointIndex} Target Dir`, value: targetDirVal });
+            }
+        }
+
+        // This sample describes the momentum that survived the previous
+        // integration and collisions, before issuing this tick's commands.
+        if (nd.motionStart !== undefined) {
+            cursor = sampleSelfMotion(softBody, heading, inputVector, cursor);
+            if (labels) for (let j = 0; j < MOTION_INPUTS.length; j++) {
+                nd.currentFrameInputVectorWithLabels.push({
+                    label: MOTION_INPUTS[j], value: inputVector[nd.motionStart + j]
+                });
             }
         }
 

@@ -1962,3 +1962,30 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 #pairFocus.feeding .neighbor:nth-child(2) { --tone: #ffac8f; }
 #pairFocus.feeding path { opacity: .35; stroke-width: 1; }
 #pairFocus.feeding circle { display: block; fill: none; stroke: var(--tone); stroke-width: 2.6; filter: drop-shadow(0 0 2px #041120); }
+
+#bitePanel { padding-block: 15px; }
+#bitePanel summary { cursor: pointer; color: var(--ink); font-size: 15px; font-weight: 580; }
+#bitePanel summary::marker { color: var(--mint); }
+#biteCount { float: right; font-size: 12px; color: var(--dim); font-weight: 450; }
+#bitePanel .sectionhead { margin: 9px 0 2px; }
+#biteOutcome { font-size: 13px; font-weight: 560; }
+#biteNav { display: flex; align-items: center; gap: 2px; }
+#biteNav button { width: 23px; height: 28px; }
+#bitePrev svg { transform: rotate(180deg); }
+#biteIndex { font: 11px var(--mono); white-space: nowrap; }
+#bitePanel button:disabled { opacity: .45; cursor: default; }
+.biteTime, .biteEnergy { display: flex; justify-content: space-between; font-size: 12px; color: #afc1d4; }
+.biteTime { margin-bottom: 7px; }
+#biteScene svg { display: block; width: 100%; border-radius: 9px; background: radial-gradient(ellipse, #183442, #07121f); }
+.biteLegend { display: grid; grid-template-columns: 1fr auto; gap: 4px; font-size: 12px; margin-block: 10px; }
+.biteLegend span::before { content: ''; display: inline-block; vertical-align: middle; margin-right: 7px; width: 16px; }
+.biteLegend span:first-child::before { border-radius: 50%; background: white; width: 6px; height: 6px; margin-inline: 5px 12px; }
+.biteLegend span:nth-of-type(2)::before { border-top: 2px solid var(--mint); }
+.biteLegend span:last-of-type::before { border-top: 2px dashed #ffab87; }
+.biteLegend b, .biteEnergy b { font: 550 12px var(--mono); text-align: right; color: var(--ink); }
+.biteEnergy { border-top: 1px solid var(--edge); padding-top: 9px; }
+.biteEnergy b { margin-left: 4px; }
+#bitePanel .biteHelp summary { font-size: 12px; color: #b5c5d6; font-weight: 450; margin-top: 10px; }
+.biteHelp p { font-size: 12px; line-height: 1.5; color: #b5c5d6; margin-top: 8px; }
+#biteLatest, #bitePair { margin-top: 9px; color: var(--mint); font-size: 12px; padding: 7px; }
+#bitePanel .routeActions button { min-width: 0; white-space: normal; overflow-wrap: anywhere; padding: 7px 3px; }

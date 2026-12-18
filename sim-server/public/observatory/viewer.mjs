@@ -1,3 +1,4 @@
+import { bitePanel } from './bitePanel.mjs';
 import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
 import { responsePlot } from './responseView.mjs';
@@ -415,6 +416,24 @@ export function mountViewer(source) {
     showLayer(0);
     select(specimen, true);
   }
+  const bites = bitePanel({
+    current: () => world,
+    track(a, b) {
+      if (!world.living.has(a) || !world.living.has(b)) return notify('Both animals must be present at this tick.');
+      pause(true);
+      showLayer(0);
+      pair.start(a, b);
+      if (narrow.matches) togglePanel(false);
+      dirty = true;
+    },
+    visit(id) {
+      const b = world.living.get(id);
+      if (!b) return notify('#' + id + ' is absent at this tick.');
+      pause(true);
+      showLayer(0);
+      select(b, true);
+    },
+  });
   const feeding = feedingPanel({
     player: () => review, pause, visitBody: visitRecordedBody,
     active: () => page === 'overview' && paused && !document.body.classList.contains('hide-panel'),
@@ -749,6 +768,7 @@ export function mountViewer(source) {
         pendingPanel = false;
         if (page === 'overview') {
           overview(world, camera.view);
+          bites.refresh();
           ranges.refresh(world);
           places.refresh();
           if (layer === CENSUS_LAYER) refreshCensus(world, camera.view);
@@ -989,6 +1009,7 @@ export function mountViewer(source) {
       frame.drawn = undefined;
       pair.stop();
       ranges.reset();
+      bites.reset();
       places.reset();
       delete $('specimen').dataset.body;
     }

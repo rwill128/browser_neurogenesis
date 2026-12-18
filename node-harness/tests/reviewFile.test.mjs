@@ -146,6 +146,17 @@ const json = (change) => (data) => {
   return Buffer.from(JSON.stringify(object));
 };
 
+test('bite observations are optional and malformed histories fail before any pose is drawn', async () => {
+  const withLog = change => openReview(altered((_, replace) => replace(0, json(change))));
+  const old = await withLog(p => { delete p.bites; });
+  assert.equal((await old.frame(0)).view.bites, null);
+  for (const bites of [false, [null], Array(9).fill({}), [{ tick: 1, id: 2, prey: 3 }]]) {
+    const bad = await withLog(p => { p.bites = bites; });
+    await assert.rejects(bad.frame(0), /Invalid or incomplete/);
+    assert.equal((await bad.frame(1)).view.tick, 12);
+  }
+});
+
 test('optional tissue follows population order, validates on demand and leaves older files readable', async () => {
   const r = await openReview(new Blob([bytes]));
   for (const i of [1, 0]) {

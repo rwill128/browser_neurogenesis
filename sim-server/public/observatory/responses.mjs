@@ -6,7 +6,7 @@ import { projectProducts } from '../full-sim/js/classes/sensoryProducts.mjs';
 // A paired decision, never a second simulation. Subtract the learned
 // projection from the sampled command, holding the recurrent state and
 // Gaussian residual fixed. Two consecutive draws form one vector command.
-function coreMean(nd, action) {
+export function coreMean(nd, action) {
   const i = action.outputIndex,
     row = nd.weightsHO[i];
   let dot = 0;
@@ -38,7 +38,8 @@ function distance(x, y, angle) {
 // Replay the two additions in driveTemporal, preserving row order and
 // rounding. Use the actual, already normalized direct and product signals.
 // The controller's ongoing activations and Gaussian residual stay fixed.
-function receivedDraw(s, action, base) {
+export function receivedMean(s, action, base) {
+  if (s.received === null) return base;
   const n = s.slots.length, extra = s.products?.length ?? 0;
   const motor = action.outputIndex / 2;
   let direct = 0;
@@ -50,7 +51,11 @@ function receivedDraw(s, action, base) {
     for (let j = 0; j < extra; j++) mixed += s.received[first + j] * s.senses[3 * n + j];
     mean += mixed;
   }
-  return sameDraw(action, mean);
+  return mean;
+}
+
+function receivedDraw(s, action, base) {
+  return sameDraw(action, receivedMean(s, action, base));
 }
 
 // At population scale, stop at the first visible contrast. No receptor

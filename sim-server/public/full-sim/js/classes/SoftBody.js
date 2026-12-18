@@ -5134,6 +5134,10 @@ export class SoftBody {
             let foreignTouches = 0, eaterTouchedForeignPoints = null;
             const predationRadius = p1.nodeType === NodeType.PREDATOR ? this._computePredatorRadius(p1) : 0;
             const predationRadiusSq = predationRadius * predationRadius;
+            // A viewer may compare a fresh bite against the same indexed
+            // targets before this fang draws energy. No observer in batch runs.
+            const finishBite = p1.nodeType === NodeType.PREDATOR && p1.__actuationEvaluatedThisTick &&
+                grid?.observeBite?.(this, p1, i_p1, predationRadius, p1Gx, p1Gy, cols, rows);
 
             // Walk the sorted subset in the same row and insertion order.
             // Never add a target outside this point's original stencil.
@@ -5207,6 +5211,7 @@ export class SoftBody {
             }
 
             if (p1.nodeType === NodeType.PREDATOR) {
+                if (finishBite) finishBite();
                 if (predationRadius > 0) {
                     let selfOverlaps = 0;
                     for (let selfIdx = 0; selfIdx < this.massPoints.length; selfIdx++) {

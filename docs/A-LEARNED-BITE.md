@@ -14,10 +14,20 @@ A seed from #16183 and #18969 was present at tick 4,200, with material matching 
 
 The fang started with zero direct sensory-history weights. The recurrent controller and 210 nonzero inherited sensory-history coefficients elsewhere in the animal were already available. By tick 4,800 the animal had made 51 updates and 24 of the fang's 40 coefficients were nonzero. **It had yet to extract any energy from prey.** An energy change elsewhere in the animal can update the fang's connections. The first recorded transfer came at tick 4,845, when the reserve was already full.
 
-Reproduction crossed the feeding history twice.
+Two early seeds link reproduction to this feeding history.
 
 * At 4,516 pollen from #22215 helped form a seed with #18598. At 4,848–4,850 the animal drew energy from that same mate. The pair's offspring #27603 emerged at 5,184 with #18598's controller.
-* At 4,644 #22215 formed a different seed with pollen from #22032. This embryo carried the new fang and 24 nonzero sensory-history weights for it before it had any experience of its own. It was still dormant at 5,400. Finding inherited weights in a seed establishes transfer into the embryo. Whether those weights reach a living, reproducing descendant is a separate question.
+* At 4,644 #22215 formed a different seed with pollen from #22032. This embryo carried the new fang and 24 nonzero sensory-history weights for it before it had any experience of its own. It was still dormant at 5,400. Finding inherited weights in a seed establishes transfer into the embryo. No living carrier of this particular row appeared in the ten samples from 6,000 to 11,400. A short-lived carrier could have lived between samples.
+
+Four observed grains of pollen also carried weights for the new fang. One was released at 4,953 and had reached region 12 by 5,400. Its 40 coefficients match the controller at release, including all 24 nonzero values.
+
+## Find an encounter in your own world
+
+Under **Ecosystem**, open **Bite decisions** once a qualifying encounter occurs. The list holds up to eight recent examples while the world keeps running. Choose **Show latest decisions** to update the list. **Track both now** follows the two animals if both are still present. The drawing retains the contact geometry even if they have since moved or died.
+
+The observer checks fresh fang commands under rules 45 and later. It compares the current sensory-history weights with those first received at each connection, including links added during growth. It records when only one of those two reaches includes an eligible prey cell. If both reach something, it skips the decision even if one would reach more animals. The white dot marks the closest eligible cell. Energy taken and stored counts all prey reached by this fang before self-damage.
+
+This short history starts when a display or recording first observes the world. It is separate from a physics save. A recording retains the examples present at each sample. Opening an older recording or converting isolated saves cannot recover the intervening contacts. In a 600-tick 4× CPU check with seed 1321 under rules 50, the full observer saw 66 qualifying events. Sampling the eight most recent events every 60 ticks retained 47 distinct ones. Use the viewer for examples and an every-tick replay for counts.
 
 ## Replaying one decision at a time
 

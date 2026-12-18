@@ -1,3 +1,4 @@
+import { snapshotBites } from './biteHistory.mjs';
 import { nodeNames } from './tissues.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
 import { changedCommand, inheritedCommand } from './responses.mjs';
@@ -403,6 +404,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
     buffers,
     counts,
     mixes,
+    bites: snapshotBites(world),
     detail: inspectView(world, selectedId),
     meta: {
       motorVectors: true,
@@ -716,6 +718,7 @@ export function unpackView(packet, previousView) {
   view.motorStep = packet.meta.motorVectors === true && packet.meta.motorStep !== false;
   view.ancestryTick = packet.meta.ancestryTick ?? null;
   view.rangePairs = packet.meta.rangePairs ?? null;
+  view.bites = packet.bites ?? null;
   view.hasFormIds = packet.counts.ranges === packet.counts.bodies;
   Object.assign(view.controls, packet.controls);
   Object.assign(view.fluid, packet.fluid);

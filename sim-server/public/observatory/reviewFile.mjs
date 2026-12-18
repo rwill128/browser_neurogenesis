@@ -1,3 +1,4 @@
+import { validBites } from './biteHistory.mjs';
 import { attachTissue } from './recordedTissue.mjs';
 import { dimensions } from './dimensions.mjs';
 import { attachFeeding, activityBytes, geometryBytes, recordedParents, unpackView, validateReviewGeometry } from './viewPacket.mjs';
@@ -96,6 +97,7 @@ function validate(packet, frame) {
   const { meta, fluid, counts: c, areas } = packet;
   check(Object.keys(meta).every((k) => metaKeys.has(k)));
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
+  if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));
   const d = dimensions(meta.scale, meta.rules);
   check(
     meta.tick === frame.tick &&

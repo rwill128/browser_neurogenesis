@@ -279,6 +279,35 @@
                 <div>Max gen<b id="generation"></b></div>
               </div>
             </section>
+            <section class="block" id="bitePanel" hidden>
+              <details id="biteOpen">
+                <summary>Bite decisions <small id="biteCount"></small></summary>
+                <div class="sectionhead">
+                  <b id="biteOutcome"></b>
+                  <div id="biteNav">
+                    <button class="icon" id="bitePrev" aria-label="Previous bite decision"><i data-icon="right"></i></button>
+                    <small id="biteIndex"></small>
+                    <button class="icon" id="biteNext" aria-label="Next bite decision"><i data-icon="right"></i></button>
+                  </div>
+                </div>
+                <div id="biteScene"></div>
+                <button id="biteLatest" class="secondary" hidden>Show latest decisions</button>
+                <button id="bitePair" class="secondary">Track both now</button>
+                <div class="routeActions">
+                  <button class="secondary" id="biteActor"></button>
+                  <button class="secondary" id="bitePrey"></button>
+                </div>
+                <details class="biteHelp">
+                  <summary>How reach is compared</summary>
+                  <p>The white dot marks the nearest eligible prey cell when this fang acted.
+                    The solid ring shows its actual reach. The dashed ring uses the strengths of the fang’s
+                    sensory connections when it received them, with the same inputs, neural state and random draw.</p>
+                  <p>The viewer keeps up to eight recent decisions where only one ring reached prey.
+                    The energy totals cover all prey reached by this fang, before self-damage.
+                    Inspect either animal at the current tick. The diagram stays at the earlier contact.</p>
+                </details>
+              </details>
+            </section>
             <section class="block" id="finder">
               <div class="sectionhead"><h2>Find an organism</h2><small id="matches"></small></div>
               <div class="search-row">
@@ -576,6 +605,19 @@
         Positive and negative angles show opposite directions of folding. A turquoise arrow
         shows any push that cell sends into the water. Currents and neighboring bodies can
         also bend the joint. The trace ends if either link or any of the three cells is lost.
+      </p>
+      <h3>When did learning change a bite?</h3>
+      <p>
+        Bite decisions appears in Ecosystem after a bite reaches prey only with its current sensory links
+        or only with their original strengths. Open the list to hold those examples while the world runs.
+        Choose Show latest decisions to refresh it. Track both now follows the animals at their current
+        positions. The drawing shows their positions when the fang acted.
+      </p>
+      <p>
+        Only newly sampled commands count. A fang holding an older command can still feed.
+        A full animal can take energy it cannot store. Neither the reach comparison nor the amount
+        taken tells you how the rest of the animal’s life would have unfolded. Examples start with
+        observation and clear when a save is loaded. A recording can include them at each sample.
       </p>
       <h3>How did recent sensations change a decision?</h3>
       <p>

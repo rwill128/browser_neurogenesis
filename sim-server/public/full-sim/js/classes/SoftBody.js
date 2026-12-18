@@ -1,3 +1,4 @@
+import { ELASTIC_RULES, elasticSteps, advanceElastic } from '../engine/elasticSteps.mjs';
 import { activeStroke, STROKE_RULES } from '../engine/growthStroke.mjs';
 import { proposeStrokes } from '../engine/strokeField.mjs';
 import { compactGrowth, growthPairs, copyProfile } from './growthPairs.mjs';
@@ -4453,7 +4454,9 @@ export class SoftBody {
     }
 
     _performPhysicalUpdates(dt, fluidFieldRef, dyeState = this._getDyeEcologyStateAtBodyCenter()) {
-        const restitution = 0.4; // Local constant for boundary collision restitution
+        const adaptive = config.EVOLUTION_RULES >= ELASTIC_RULES;
+        let maxWeight = fluidFieldRef ? 0 : Infinity;
+        let maxDegreePerMass = maxWeight;
         let swimmerDyeScale;
         let jetDyeScale;
         let emitterDyeScale;
@@ -4470,6 +4473,7 @@ export class SoftBody {
             }
             for (const spring of this.springs) {
                 if (!spring?.p1 || !spring.p2) continue;
+                if (adaptive) maxWeight = Math.max(maxWeight, spring.stiffness + 2 * spring.dampingFactor);
                 spring.p1.linkCount++;
                 spring.p2.linkCount++;
                 if (spring.isRigid) {
@@ -4547,6 +4551,7 @@ export class SoftBody {
             let couplingSamples = 0;
 
             for (let point of this.massPoints) {
+                if (adaptive) maxDegreePerMass = Math.max(maxDegreePerMass, point.linkCount * point.invMass);
                 // Clear the previous observation even when this motor is idle,
                 // fixed, or unable to discharge into a fast current.
                 const outflow = point.nodeType === NodeType.JET || point.nodeType === NodeType.SWIMMER
@@ -4741,18 +4746,26 @@ export class SoftBody {
             this.fluidCouplingSamples = 0;
         }
 
-        const forceAllSpringsRigid = config.FORCE_ALL_SPRINGS_RIGID === true;
-        const rigidStiffness = Number(config.RIGID_SPRING_STIFFNESS);
-        const rigidDamping = Number(config.RIGID_SPRING_DAMPING);
-
-        for (let spring of this.springs) {
-            if (forceAllSpringsRigid && spring && spring.isRigid !== true) {
+        if (config.FORCE_ALL_SPRINGS_RIGID === true) {
+            // The laboratory override can invalidate the fluid pass bound.
+            for (const spring of this.springs) {
+                if (spring.isRigid === true) continue;
                 spring.isRigid = true;
-                spring.stiffness = rigidStiffness;
-                spring.dampingFactor = rigidDamping;
+                spring.stiffness = Number(config.RIGID_SPRING_STIFFNESS);
+                spring.dampingFactor = Number(config.RIGID_SPRING_DAMPING);
+                maxWeight = Infinity;
             }
-            spring.applyForce();
         }
+        if (adaptive) {
+            const steps = elasticSteps(this, dt, maxWeight, maxDegreePerMass);
+            if (steps > 1) return advanceElastic(this, dt, steps);
+        }
+        this._advanceMesh(dt, 1, true);
+    }
+
+    _advanceMesh(dt, steps, first) {
+        const restitution = 0.4;
+        for (const spring of this.springs) spring.applyForce(steps, first);
         if (this.bends) applyBends(this, dt);
 
         let faces;
@@ -4806,7 +4819,7 @@ export class SoftBody {
                 }
                 if (config.EVOLUTION_RULES >= 44) {
                     faces = [];
-                    selfContact(this, dt, repulsionStrength * 0.5, faces);
+                    if (steps === 1) selfContact(this, dt, repulsionStrength * 0.5, faces);
                 }
             }
         }
@@ -4815,7 +4828,7 @@ export class SoftBody {
         const sanitizeNonFiniteForce = config.PHYSICS_NONFINITE_FORCE_ZERO !== false;
         const maxAcceleration = Math.max(0, Number(config.PHYSICS_MAX_ACCELERATION_MAGNITUDE) || 0);
         const maxAccelerationSq = maxAcceleration * maxAcceleration;
-        const maxImplicitVelocity = Math.max(0, Number(config.PHYSICS_MAX_IMPLICIT_VELOCITY_PER_STEP) || 0);
+        const maxImplicitVelocity = Math.max(0, Number(config.PHYSICS_MAX_IMPLICIT_VELOCITY_PER_STEP) || 0) / steps;
         const maxImplicitVelocitySq = maxImplicitVelocity * maxImplicitVelocity;
 
         for (let i = 0; i < this.massPoints.length; i++) {
@@ -4875,7 +4888,13 @@ export class SoftBody {
                     }
                 }
             }
+        }
 
+        // Predict face contacts using the loads that will actually be
+        // integrated. A later per-cell force clamp can undo the exchange.
+        if (faces && steps > 1) selfContact(this, dt, config.INTRA_BODY_REPULSION_STRENGTH * 0.5, faces);
+        for (let i = 0; i < this.massPoints.length; i++) {
+            const point = this.massPoints[i];
             point.update(dt);
 
             if (motionGuardEnabled && !point.isFixed && maxImplicitVelocitySq > 0) {

@@ -191,3 +191,26 @@ For living populations, sample the 4× CPU basin every 600 ticks through 3,600. 
 | Highest living generation at tick 3,600 | 10 | 11 |
 
 The observations include repeat sightings. The two worlds diverge after the first different placement. Long free arms remained uncommon, and these small differences in one seed do not establish a population trend. A useful next comparison follows each branch through development, damage and reproduction, including those that never reach maturity.
+
+## A light new cell on stiff supports
+
+![Five measured poses of the same six-cell animal. A light jet grows on two supports and diverges in the earlier solver.](images/jet-steps.png)
+
+In a 4× Archipelago with seed 1321, organism #45126 grew a jet at tick 58,483. Its new cell weighed 0.1. Both supporting links had stiffness 1,418.97. A single recorded jet pulse followed by zero external force reproduced runaway motion within six ticks. The body was gaining energy from a numerical oscillation. It could cross several banks and throw other bodies along the way.
+
+From rules 82, the solver estimates how quickly each mesh can oscillate. A light cell with several stiff links can need shorter integration steps even when each link looks safe in isolation. Most bodies take one step. On affected bodies, the solver repeats spring, bend, self-contact, rigid and wall calculations at shorter intervals. It applies the tick's external force over the same total time. The water, control network, motor commands, feeding, growth and reproduction still advance once per tick. The first length of a contracting spring remains the reference for muscle work. Earlier saves keep their original dynamics.
+
+The estimate uses a bound on the linearized axial spring modes, including damping. It leaves a margin below the Verlet stability limit. The solver limits subdivision to 64 steps for pathological input. Interactions with rocks and other bodies still run once per world tick. A brief contact along a curved path within that tick can go unseen. The estimate cannot guarantee stability through every possible nonlinear contact. Check the forces, incoming velocities and structure of a fast-moving organism before assigning a cause.
+
+### Replaying the incident
+
+Run `node --test node-harness/tests/elasticSteps.test.mjs` to replay five captured states and isolate the jet pulse. The [fixture](../node-harness/tests/fixtures/jet-brace.json) records the poses and applied loads just before the mechanical update. The tests check the original coordinates, momentum under applied forces, unchanged water impulses, active muscle length, save continuity and the fast estimate.
+
+In two separate native WebGPU continuations we changed only the mechanical update on existing organisms, so both sides began with the same individual and surroundings. Speed below means the largest magnitude of a cell's position minus its Verlet history, in world units per tick, sampled after each completed tick.
+
+| Organism | Start tick | Last tick checked | Earlier peak speed | Revised peak speed | Earlier acceleration clamps | Revised clamps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| #38680 | 52,480 | 54,000 | 172.32 | 0.15 | 1,906 | 0 |
+| #45126 | 58,480 | 59,120 | 169.25 | 0.91 | 923 | 0 |
+
+The earlier #45126 was last alive at tick 59,100. The revised run used more than one step on 3,770 of 843,084 body updates in that window. Around #38680 it did so on 9,847 of 1,963,063 updates. These are incident replays. Changing early motion also changes later encounters, births and the assignment of individual IDs. Independent worlds need cohort comparisons.

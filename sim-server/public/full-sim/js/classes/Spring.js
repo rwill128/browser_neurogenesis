@@ -48,13 +48,13 @@ export class Spring {
         }
         this.restLength = restLength === null ? p1.pos.sub(p2.pos).mag() : restLength;
     }
-    applyForce() {
+    applyForce(steps = 1, first = true) {
         const { p1, p2 } = this;
         const dx = p1.pos.x - p2.pos.x;
         const dy = p1.pos.y - p2.pos.y;
         const length = Math.sqrt(dx * dx + dy * dy);
         const active = config.CONTRACTILE_SPRINGS && !this.isRigid && this.muscleTension > 0;
-        if (active) this.lengthAtActivation = length;
+        if (active && first) this.lengthAtActivation = length;
         if (length === 0) return;
 
         const nx = dx / length;
@@ -63,7 +63,7 @@ export class Spring {
         const vy = (p1.pos.y - p1.prevPos.y) - (p2.pos.y - p2.prevPos.y);
         let tension = -this.stiffness * (length - this.restLength);
         if (active) tension -= this.muscleTension;
-        const damping = -this.dampingFactor * (vx * nx + vy * ny);
+        const damping = -this.dampingFactor * (vx * nx + vy * ny) * steps;
 
         // Keep the two products separate to preserve the original rounding.
         force.x = nx * tension + nx * damping;

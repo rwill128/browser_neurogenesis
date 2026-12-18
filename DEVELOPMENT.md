@@ -193,6 +193,8 @@ The web build uses private origin files where available. Some browsers expose th
 
 [Sensory history](docs/SENSORY-HISTORY.md) describes the rules 33 changes, paired feeding experiments, inheritance and the weaker effect with continuous training. Keep the distinction between a changed command, a useful choice in a chamber and reproductive success in open water. To measure the first, hold the recurrent state and actual motor noise fixed and remove only the direct sensory contribution to each freshly sampled action. Cooling actuators keep their last command.
 
+[When a new fang changes its reach](docs/A-LEARNED-BITE.md) traces one new motor, its transmission into a dormant embryo, and three decisions in a full 8× basin. Test for missed opportunities as well as successful transfers. Track what actually enters the reserve and distinguish a live descendant from an unhatched seed.
+
 ## Timing and repeated development
 
 [When a body builds a new part](docs/DEVELOPMENT-TIMING.md) follows physical structures through successive generations, tests longer visits to a growth site and describes how to audit a saved world.

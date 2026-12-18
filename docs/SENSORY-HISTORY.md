@@ -70,6 +70,10 @@ In an 8× native GPU world under rules 39, seed 1321, a snapshot at tick 600 had
 
 At tick 1,200 the same counts were 5,415 living, 2,287 wired, 1,954 nonzero, 1,490 sampled and 193 with a change at least 0.05. These are two observations of one evolving population. A difference in a motor command does not establish higher survival or reproduction.
 
+### One newly expressed fang in an 8× basin
+
+[Two encounters with the same prey](A-LEARNED-BITE.md) went in opposite directions 27 ticks apart. The comparison follows the animal from its parents through a dormant seed of its own and isolates one dye connection in a later encounter. Both a small input fixture and full-world replays are available.
+
 ### Earlier direct-link study
 
 ![Two measured encounters at a shared spatial scale with ordinary and muted fang reach](images/sensory-encounters.png)

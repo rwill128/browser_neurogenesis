@@ -599,14 +599,11 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     if (centers) centers.refresh(b);
   }
 
-  // During the creature pass, food can be eaten but does not move. A
-  // particle outside the grid can alias a neighboring row in the legacy
-  // linear index, so disable geometric pruning for that unusual tick.
-  let alignedFood = beforeIntegration;
+  // Food may be eaten but is stationary during the creature pass. The
+  // eye search checks its own span for possible aliased edge columns.
   for (const particle of particles) {
     if (particle.life <= 0) continue;
     const gx = Math.floor(particle.pos.x / gridCellSize);
-    if (gx < 0 || gx >= cols) alignedFood = false;
     const gy = Math.floor(particle.pos.y / gridCellSize);
     const index = gx + gy * cols;
     if (index >= 0 && index < spatialGrid.length) {
@@ -622,7 +619,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
       bucket[slot] = entry;
     }
   }
-  spatialGrid.stationaryFoodCellSize = alignedFood ? gridCellSize : 0;
+  spatialGrid.stationaryFoodCellSize = beforeIntegration ? gridCellSize : 0;
   // Overwrite in place, then truncate only buckets that shrank. Clearing
   // thousands of populated arrays first would discard their backing stores.
   for (const index of active) {

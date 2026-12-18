@@ -3833,6 +3833,7 @@ export class SoftBody {
         const size = config.GRID_CELL_SIZE, cols = config.GRID_COLS;
         for (const point of this.massPoints) {
             if (point.nodeType !== NodeType.EYE) continue;
+            const previous = point.nearestTargetMagnitude;
             point.seesTarget = false;
             point.nearestTargetMagnitude = 0;
             point.nearestTargetDirection = 0;
@@ -3849,21 +3850,27 @@ export class SoftBody {
             const right = Math.min(cols - 1, Math.floor((x + radius) / size));
             const top = Math.max(0, Math.floor((y - radius) / size));
             const bottom = Math.min(config.GRID_ROWS - 1, Math.floor((y + radius) / size));
-            // Try one cell width first. Stationary food within that distance
-            // must be in the surrounding 3x3 cells. For moving bodies we
-            // keep the entire stencil and prune only by the expanded bounds.
-            // A miss or blocked ray reopens the full range in original order.
-            let limited = radius > size && (food ? split && grid.stationaryFoodCellSize === size : !!bounds);
-            let local = limited && food;
+            // Last tick's distance is only a search hint. Expand it by an
+            // eighth of a bucket for motion, or start at one bucket for new
+            // eyes. A miss or blocked ray retries the full, ordered stencil.
+            const reach = previous > 0 ? previous * radius + size / 8 : size;
+            // Pad the rectangle beyond the strict distance cutoff, including
+            // for rays tangent to a rock or targets on cell boundaries.
+            const span = Math.min(radius, reach + 1);
+            // Out-of-grid food can alias a neighboring row in the linear
+            // index. It cannot lie inside a search wholly within the columns.
+            // Moving body points always use the expanded live bounds.
+            let limited = radius > size && reach < radius && (food
+                ? split && grid.stationaryFoodCellSize === size && x >= span && x + span < cols * size
+                : !!bounds);
             let trace = false, closestSq, nearest, rocks;
             for (;;) {
-                const cx = local ? Math.floor(x / size) : 0;
-                const cy = local ? Math.floor(y / size) : 0;
-                const x0 = local ? Math.max(left, cx - 1) : left;
-                const x1 = local ? Math.min(right, cx + 1) : right;
-                const y0 = local ? Math.max(top, cy - 1) : top;
-                const y1 = local ? Math.min(bottom, cy + 1) : bottom;
-                closestSq = limited ? size * size : radius * radius;
+                const local = limited && food;
+                const x0 = local ? Math.max(left, Math.floor((x - span) / size)) : left;
+                const x1 = local ? Math.min(right, Math.floor((x + span) / size)) : right;
+                const y0 = local ? Math.max(top, Math.floor((y - span) / size)) : top;
+                const y1 = local ? Math.min(bottom, Math.floor((y + span) / size)) : bottom;
+                closestSq = limited ? reach * reach : radius * radius;
                 nearest = null;
                 for (let gy = y0; gy <= y1; gy++) {
                     const row = gy * cols;
@@ -3917,15 +3924,17 @@ export class SoftBody {
                     }
                 }
                 if (limited && !nearest) {
-                    limited = local = false;
+                    limited = false;
                     continue;
                 }
                 if (!optical || !nearest || trace) break;
-                rocks = fluidFieldRef?.reefs?.visible?.(x - radius, y - radius, x + radius, y + radius);
+                const box = limited ? span : radius;
+                rocks = fluidFieldRef?.reefs?.visible?.(x - box, y - box, x + box, y + box);
                 if (sightCandidate(point, nearest, fluidFieldRef, rocks, lightField)) break;
+                if (limited) rocks = fluidFieldRef?.reefs?.visible?.(x - radius, y - radius, x + radius, y + radius);
                 // The nearest ray was blocked. Search the entire stencil in
                 // row and insertion order, including farther visible objects.
-                limited = local = false;
+                limited = false;
                 trace = true;
             }
             if (nearest) {

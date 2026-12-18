@@ -2,6 +2,14 @@
 
 These runs use the full organism model at every distance. All cells, springs, nervous systems, rock contacts, food, flowing pigment, pollen and seeds keep advancing outside the viewport. A snapshot of geometry and textures lets the camera draw a completed tick while a dedicated worker computes the next one. The viewer can discard a superseded snapshot. The physics engine still computes every tick.
 
+## Abundance
+
+Choose **Abundance** from the map menu to fit the whole basin. Look for sharp changes in population across short distances. Choose **Food** or **Prey** to see where those sources have supplied the most lifetime energy to individual organisms. A patch dominated by light can still contain a few successful hunters. A dot marks an individual with at most three others of its diet in the square around it. Tap the patch to see every animal there, with other diets dimmed. Choose **Fit world** to zoom out.
+
+Each square covers 200 × 200 world units. Each living organism counts once at the mean position of its cells, irrespective of its size. **All** includes those with no intake yet. The other three counters use the same lifetime totals as **Diet**. In an exact tie, Light takes precedence, then Food, then Prey. The numbers in the key describe the outlined square. Moving over the overview or panning the close-up changes which square is sampled.
+
+Sample centers are spaced 40 units apart. The windows overlap, so adding adjacent counts would count some animals several times. Near a wall the entire window moves inward. Colors interpolate between samples on a fixed scale from 0 to 80 or more across all sizes, filters and times. WebGL draws contours every four organisms where the spacing is visible. The exact numbers remain available even above the color range. The map reads the displayed frame and works in recordings and linked worlds without changing the simulation or requesting an animal inspection.
+
 ## Throughput and responsiveness
 
 Tests used seed 1321, Tidal Basin, an Apple M5 Max, Node 24.24.0 and Chrome 159.0.8154.108. The baseline is [checkpoint 05](https://github.com/rwill128/browser_neurogenesis/commit/88f7576). The comparison is [checkpoint 20](https://github.com/rwill128/browser_neurogenesis/commit/cfeaca83488d9fcb19adb7a2583a13af305eea73). Other experiments shared this machine, and thermal and scheduling variation can affect short trials.

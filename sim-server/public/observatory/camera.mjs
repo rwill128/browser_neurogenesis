@@ -126,6 +126,7 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
   const distance = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
   canvas.onpointerdown = (e) => {
     if (!actions.world()) return;
+    actions.survey?.(null);
     canvas.setPointerCapture(e.pointerId);
     hover.hidden = true;
     const p = point(e);
@@ -153,7 +154,12 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
     }
     if (!old) {
       const pt = worldPos(p.x, p.y);
-      const body = actions.tool() === 'inspect' && nearest(pt.x, pt.y);
+      if (tool === 'inspect' && actions.survey?.(pt)) {
+        hover.hidden = true;
+        canvas.style.cursor = 'zoom-in';
+        return;
+      }
+      const body = tool === 'inspect' && nearest(pt.x, pt.y);
       hover.hidden = !body;
       canvas.style.cursor = body ? 'pointer' : actions.tool() === 'inspect' ? 'grab' : 'crosshair';
       if (body) {
@@ -191,7 +197,7 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
     if (!pointers.delete(e.pointerId)) return;
     if (!panned && e.button === 0 && actions.tool() === 'inspect') {
       const pt = worldPos(e.offsetX, e.offsetY);
-      actions.select(nearest(pt.x, pt.y));
+      if (!actions.survey?.(pt, true)) actions.select(nearest(pt.x, pt.y));
     }
   };
   canvas.onpointercancel = (e) => {
@@ -199,6 +205,7 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
     panned = true;
   };
   canvas.onpointerleave = () => {
+    actions.survey?.(null);
     hover.hidden = true;
     document.getElementById('brush').hidden = true;
   };
@@ -215,9 +222,9 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
   document.querySelector('#minus').onclick = () => zoom(1 / 1.3);
   document.querySelector('#fit').onclick = () => reset(true);
   scale.onclick = () => reset();
-  function visit(x, y) {
+  function visit(x, y, detail = false) {
     actions.unfollow();
-    Object.assign(view, { x, y, z: Math.max(fit, base * 0.64) });
+    Object.assign(view, { x, y, z: Math.max(fit, base * 0.64, detail ? Math.max(1.25, fit * 2) : 0) });
     clamp();
   }
   function setWorld(world) {

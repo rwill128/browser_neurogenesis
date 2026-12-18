@@ -102,3 +102,23 @@ test('focusing an animal draws its cells last and leaves world order untouched',
   assert.deepEqual(tints.slice(v.population.length), first.massPoints.map(() => '#effffb'));
   assert.deepEqual(v.population.map(b => b.id), order);
 });
+
+test('Canvas abundance reuses counts on pan and restores the water map on exit', async t => {
+  const w = await createBasin({ seed: 1321, gpu: false });
+  t.after(() => w.dispose());
+  const { maps, draws, tints, draw } = canvasProbe();
+  const wide = { ...camera, z: .5 };
+  draw(w, wide, 9);
+  draw(w, { ...wide, x: 50 }, 9);
+  assert.equal(maps.length, 1);
+  assert.deepEqual(draws[0], [15, 11, 0, 0, 600, 440]);
+  assert.equal(tints.length, 0);
+  draw(w, wide, 9, null, null, null, 3);
+  assert.notDeepEqual(maps[0], maps[1]);
+  draw(w, { ...camera, z: 1.25 }, 9, null, null, null, 3);
+  assert.ok(tints.length > 0);
+  assert.equal(maps.length, 2);
+  draw(w, camera, 6);
+  assert.equal(maps.length, 3);
+  assert.deepEqual(draws.at(-1), [w.fluid.size, w.fluid.size, 0, 0, 600, 440]);
+});

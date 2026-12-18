@@ -1989,3 +1989,26 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .biteHelp p { font-size: 12px; line-height: 1.5; color: #b5c5d6; margin-top: 8px; }
 #biteLatest, #bitePair { margin-top: 9px; color: var(--mint); font-size: 12px; padding: 7px; }
 #bitePanel .routeActions button { min-width: 0; white-space: normal; overflow-wrap: anywhere; padding: 7px 3px; }
+
+/* Whole-basin counts. Leave the ocean pannable through the sample frame. */
+#layers { max-height: calc(100% - 74px); overflow-y: auto; overscroll-behavior: contain; }
+#sampleFrame {
+  position: absolute; pointer-events: none; top: 0; left: 0;
+  border: 1px solid #f3feff; box-shadow: 0 0 0 1px #031022a8, inset 0 0 0 1px #031022a8;
+}
+#layerKey:has(.abundanceKey) { pointer-events: auto; padding: 12px; }
+.abundanceKey { width: 212px; color: var(--ink); }
+.abundanceKey strong { font-weight: 550; }
+.abundanceRamp { height: 8px; margin: 9px 8px 4px; border-radius: 3px; outline: 1px solid #708caa66; }
+.abundanceScale { margin: 0 8px; display: flex; justify-content: space-between; color: #b5c5db; font: 11px var(--mono); }
+.abundanceScale span { width: 0; display: flex; justify-content: center; }
+.abundanceGroups { display: grid; grid-template-columns: repeat(4,1fr); margin: 12px 0 8px; gap: 3px; }
+.abundanceGroups button { flex-direction: column; padding: 5px 0; gap: 2px; font-size: 11px; color: #b9cbe1; background: #1c2939; }
+.abundanceGroups button[aria-pressed=true] { background: #1b403e; color: var(--mint); box-shadow: inset 0 0 0 1px #70e1bb73; }
+.abundanceGroups b { font: 600 14px var(--mono); }
+.abundanceKey small { display: block; color: #a5b7cf; text-align: center; font-size: 11px; }
+@media (max-height: 525px) {
+  #layerKey:has(.abundanceKey) { top: 55px; padding: 7px; }
+  .abundanceGroups { margin: 5px 0; }
+  .abundanceRamp { margin-top: 4px; }
+}

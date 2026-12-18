@@ -1,3 +1,4 @@
+import { ABUNDANCE_LAYER, abundance, leadingSource, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
 import { routeColors, routeTint } from './recordedRoutes.mjs';
 import { siteMarks, phaseColors, siteColors } from './growthSites.mjs';
 import { responseMarks } from './responseView.mjs';
@@ -12,6 +13,7 @@ import { palette, formColor } from './pigment.mjs';
 
 const responseColor = { sensor: '#ffc26b', received: '#ff9382', muted: '#c7aff4', direct: '#87ccff', actual: '#75f1c3' };
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
+const dietTints = [diet.unknown, diet.light, diet.food, diet.prey];
 const rgb = new Map(
   [...palette, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
     hex,
@@ -28,12 +30,7 @@ function tintFor(body, layer, world, trace) {
     const flags = body.ancestryStatus ?? world.ancestralRegions?.status(body);
     return flags == null ? censusColors.original : censusColors[censusGroup(flags)];
   }
-  if (layer !== 4) return formColor(body);
-  const light = body.energyGainedFromPhotosynthesis ?? 0,
-    food = body.energyGainedFromEating ?? 0,
-    prey = body.energyGainedFromPredation ?? 0;
-  if (!light && !food && !prey) return diet.unknown;
-  return light >= food && light >= prey ? diet.light : food >= prey ? diet.food : diet.prey;
+  return layer === 4 || layer === ABUNDANCE_LAYER ? dietTints[leadingSource(body)] : formColor(body);
 }
 
 // Keep the full-world spring buffer unchanged. Draw just the exposed
@@ -148,8 +145,13 @@ export function makeRenderer(canvas) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.uniform1i(uniform(name), slot);
   }
-  texture(0, 'ecology', gl.LINEAR);
-  texture(2, 'chemistry', gl.LINEAR);
+  // Give each sampler a complete texture even before the first use of its layer.
+  for (const [slot, name] of [[0, 'ecology'], [2, 'chemistry'], [3, 'abundanceMap']]) {
+    texture(slot, name, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  }
+  const dietGroup = uniform('dietGroup'), detailMap = uniform('detailMap');
+  let lastMap, mapVersion;
   texture(1, 'cells', gl.NEAREST);
   const stride = 32,
     rows = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)),
@@ -175,17 +177,7 @@ export function makeRenderer(canvas) {
     batch[offset++] = a;
     batch[offset++] = b;
   }
-  function draw(world, view, layer, focus = null, pin = null, trace = null) {
-    const { x, y, z, w, h } = view,
-      { fluid, state, tick } = world;
-    const hw = w / (2 * z),
-      hh = h / (2 * z);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform2f(tank, world.width, world.height);
-    gl.uniform4f(camera, x, y, z, (z * canvas.width) / w);
-    gl.uniform2f(screen, w, h);
-    gl.uniform1f(time, tick / 60);
-    gl.uniform1i(mode, layer);
+  function uploadWater(world, fluid, state) {
     gl.activeTexture(gl.TEXTURE0);
     if (!world.textures && field?.length !== fluid.size ** 2 * 4) {
       field = new Uint8ClampedArray(fluid.size ** 2 * 4);
@@ -193,6 +185,7 @@ export function makeRenderer(canvas) {
     }
     if (lastSize !== fluid.size) {
       lastSize = fluid.size;
+      lastWorld = null;
       gl.activeTexture(gl.TEXTURE2);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fluid.size, fluid.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.activeTexture(gl.TEXTURE0);
@@ -240,13 +233,49 @@ export function makeRenderer(canvas) {
         world.textures?.chemistry ?? chemistry,
       );
     }
+  }
+  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0) {
+    const heat = layer === ABUNDANCE_LAYER;
+    const { x, y, z, w, h } = view,
+      { fluid, state, tick } = world;
+    const hw = w / (2 * z),
+      hh = h / (2 * z);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(tank, world.width, world.height);
+    gl.uniform4f(camera, x, y, z, (z * canvas.width) / w);
+    gl.uniform2f(screen, w, h);
+    gl.uniform1f(time, tick / 60);
+    gl.uniform1i(mode, layer);
+    const overview = heat && abundanceOverview(world, view);
+    if (heat) {
+      if (lastWorld !== world) lastWorld = null;
+      gl.uniform1i(dietGroup, group);
+      gl.uniform1i(detailMap, overview ? 0 : 1);
+      const map = abundance(world);
+      if (lastMap !== map || mapVersion !== map.version) {
+        gl.activeTexture(gl.TEXTURE3);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, map.width, map.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, map.pixels);
+        lastMap = map;
+        mapVersion = map.version;
+      }
+    } else uploadWater(world, fluid, state);
+    let row = 0;
     offset = 0;
     quad(0, x, y, hw + 1, hh + 1, white);
+    if (overview) {
+      if (group) {
+        const points = sparseMembers(world, group);
+        const tint = rgb.get(dietTints[group]);
+        for (let i = 0; i < points.length; i += 2)
+          quad(16, points[i], points[i + 1], 3 / z, 3 / z, tint);
+      }
+      return flush();
+    }
     for (const r of world.reefs.visible(x - hw, y - hh, x + hw, y + hh)) {
       const pad = r.radius * 1.28;
       quad(6, r.x, r.y, pad, pad, r.fixed ? [0.26, 0.36, 0.43] : [0.3, 0.43, 0.47], 1, 0, r.id, r.grips);
     }
-    if (layer !== CENSUS_LAYER) for (const m of world.dispersal.motes) {
+    if (!heat && layer !== CENSUS_LAYER) for (const m of world.dispersal.motes) {
       if (Math.abs(m.x - x) > hw + 4 || Math.abs(m.y - y) > hh + 4) continue;
       const seed = m.kind === 'seed';
       const r = seed ? 3.2 : 1.65;
@@ -262,12 +291,11 @@ export function makeRenderer(canvas) {
         Number(m.landed),
       );
     }
-    if (layer !== CENSUS_LAYER) for (const p of state.particles) {
+    if (!heat && layer !== CENSUS_LAYER) for (const p of state.particles) {
       if (Math.abs(p.pos.x - x) > hw + 4 || Math.abs(p.pos.y - y) > hh + 4) continue;
       const r = Math.max(1.3 / z, p.size * 1.28);
       quad(1, p.pos.x, p.pos.y, r, r, food, (0.42 + 0.52 * p.life) * Math.min(1, z * 1.3));
     }
-    let row = 0;
     // Draw complete batches. The device texture height never limits world population.
     function flush() {
       gl.activeTexture(gl.TEXTURE1);
@@ -279,7 +307,7 @@ export function makeRenderer(canvas) {
     // The observed animal draws last, including across GPU batch boundaries.
     // Keep the population in its original physical and traversal order.
     const n = world.population.length;
-    const anatomy = z >= .94 && layer !== 4 && layer !== CENSUS_LAYER;
+    const anatomy = z >= .94 && !heat && layer !== 4 && layer !== CENSUS_LAYER;
     for (let slot = 0; slot < n + (focus ? 1 : 0); slot++) {
       const b = slot === n ? focus : world.population[slot];
       if (slot < n && b === focus) continue;
@@ -293,7 +321,7 @@ export function makeRenderer(canvas) {
         continue;
       if (row === rows) flush();
       const tint = rgb.get(tintFor(b, layer, world, trace));
-      const background = focus && b !== focus && layer === 0;
+      const background = b !== focus && ((focus && layer === 0) || (heat && group && leadingSource(b) !== group));
       for (const p of b.massPoints) {
         if (p.reefContact?.gripped)
           quad(5, p.pos.x, p.pos.y, p.radius + 1.5, p.radius + 1.5, white, 0.92, 0, p.radius * 1.35);
@@ -415,7 +443,7 @@ export function makeRenderer(canvas) {
           length / 2 + 3 / z, 9 / z, hinge ? [.5, 1, .88] : [1, .98, .8], 1, Math.atan2(uy, ux), 1 / z);
       }
     }
-    if (layer !== CENSUS_LAYER) for (const ring of world.ripples) {
+    if (!heat && layer !== CENSUS_LAYER) for (const ring of world.ripples) {
       const f = (tick - ring.tick) / 48,
         r = ring.birth ? 7 + 16 * f : 9 * (1 - f);
       quad(5, ring.x, ring.y, r + 1, r + 1, rgb.get(palette[ring.birth ? 0 : 1]), 0.65 * (1 - f), 0, r);
@@ -471,21 +499,26 @@ function paintMap(world, layer, pixels) {
 /** Emergency display for browsers with hardware acceleration disabled. */
 function simpleRenderer(canvas) {
   const ctx = canvas.getContext('2d');
-  let map, surface, image, lastWorld, lastLayer, lastVersion;
-  function drawMap(world, layer) {
-    const n = world.fluid.size;
-    if (!map || map.width !== n) {
-      map = canvas.ownerDocument?.createElement('canvas') ?? new OffscreenCanvas(n, n);
-      map.width = map.height = n;
+  let map, surface, image, lastWorld, lastLayer, lastVersion, lastGroup;
+  function drawMap(world, layer, group) {
+    const heat = layer === ABUNDANCE_LAYER ? abundance(world) : null;
+    const n = heat?.width ?? world.fluid.size;
+    const h = heat?.height ?? n;
+    if (!map || map.width !== n || map.height !== h) {
+      map = canvas.ownerDocument?.createElement('canvas') ?? new OffscreenCanvas(n, h);
+      map.width = n;
+      map.height = h;
       surface = map.getContext('2d', { alpha: false });
-      image = surface.createImageData(n, n);
+      image = surface.createImageData(n, h);
       lastWorld = null;
     }
     // A basin's depth is fixed. Pan and zoom resample the existing raster,
     // without issuing a canvas draw for every cell of a giant world.
-    const version = layer === 6 ? 0 : fieldVersion(world);
-    if (world !== lastWorld || layer !== lastLayer || version !== lastVersion) {
-      paintMap(world, layer, image.data);
+    const version = layer === 6 ? 0 : heat?.version ?? fieldVersion(world);
+    if (world !== lastWorld || layer !== lastLayer || version !== lastVersion || group !== lastGroup) {
+      if (heat) paintAbundance(heat, group, image.data);
+      else paintMap(world, layer, image.data);
+      lastGroup = group;
       surface.putImageData(image, 0, 0);
       lastWorld = world;
       lastLayer = layer;
@@ -493,7 +526,8 @@ function simpleRenderer(canvas) {
     }
     ctx.drawImage(map, 0, 0, world.width, world.height);
   }
-  function draw(world, view, layer, focus = null, pin = null, trace = null) {
+  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0) {
+    const heat = layer === ABUNDANCE_LAYER;
     const { state } = world;
     const { x, y, z, w, h } = view;
     const d = canvas.width / w;
@@ -503,7 +537,25 @@ function simpleRenderer(canvas) {
     ctx.translate(w / 2, h / 2);
     ctx.scale(z, z);
     ctx.translate(-x, -y);
-    if (layer === 5 || ramps[layer]) drawMap(world, layer);
+    if (heat) {
+      const overview = abundanceOverview(world, view);
+      ctx.globalAlpha = overview ? 1 : .35;
+      drawMap(world, layer, group);
+      ctx.globalAlpha = 1;
+      if (overview) {
+        if (group) {
+          const points = sparseMembers(world, group);
+          ctx.beginPath();
+          for (let i = 0; i < points.length; i += 2) {
+            ctx.moveTo(points[i] + 1.7 / z, points[i+1]);
+            ctx.arc(points[i], points[i+1], 1.7 / z, 0, Math.PI * 2);
+          }
+          ctx.fillStyle = dietTints[group];
+          ctx.fill();
+        }
+        return;
+      }
+    } else if (layer === 5 || ramps[layer]) drawMap(world, layer);
     else lastWorld = null;
     function disk(item, r, color) {
       ctx.fillStyle = color;
@@ -512,10 +564,10 @@ function simpleRenderer(canvas) {
       ctx.fill();
     }
     for (const r of world.rocks) disk(r, r.radius, r.fixed ? '#304551' : '#4b656e');
-    if (layer !== CENSUS_LAYER) for (const m of world.dispersal.motes)
+    if (!heat && layer !== CENSUS_LAYER) for (const m of world.dispersal.motes)
       disk(m, m.kind === 'seed' ? 2.2 : 0.8, m.kind === 'seed' ? '#98ffc2' : '#ffabe4');
     ctx.fillStyle = '#ffe19a';
-    if (layer !== CENSUS_LAYER) for (const p of state.particles) ctx.fillRect(p.pos.x, p.pos.y, 0.7, 0.7);
+    if (!heat && layer !== CENSUS_LAYER) for (const p of state.particles) ctx.fillRect(p.pos.x, p.pos.y, 0.7, 0.7);
     // The observed animal draws last, including across GPU batch boundaries.
     // Keep the population in its original physical and traversal order.
     const n = world.population.length;
@@ -525,7 +577,8 @@ function simpleRenderer(canvas) {
       const box = b.getBoundingBox?.();
       if (box && (box.minX > x + w / (2 * z) + 20 || box.maxX < x - w / (2 * z) - 20 ||
           box.minY > y + h / (2 * z) + 20 || box.maxY < y - h / (2 * z) - 20)) continue;
-      if (focus) ctx.globalAlpha = b !== focus && layer === 0 ? 0.47 : 1;
+      if (heat && group) ctx.globalAlpha = b !== focus && leadingSource(b) !== group ? .24 : 1;
+      else if (focus) ctx.globalAlpha = b !== focus && layer === 0 ? 0.47 : 1;
       const tint = tintFor(b, layer, world, trace);
       if (z >= 0.6) for (const p of b.massPoints) {
         if (p.nodeType !== 5 && p.nodeType !== 7) continue;

@@ -1,3 +1,4 @@
+import { ABUNDANCE_LAYER, abundanceShader } from './abundance.mjs';
 // All primitives share a single instanced quad. The long axis of a stroke
 // points along a live spring or swimmer, never a pre-rendered body outline.
 export const vertex = `#version 300 es
@@ -40,6 +41,8 @@ uniform vec4 camera;
 uniform vec2 tank;
 uniform float time;
 uniform int layer;
+uniform bool detailMap;
+${abundanceShader}
 float hash(vec2 p) {
   vec3 p3 = fract(p.xyx*vec3(.1031,.1030,.0973));
   p3 += dot(p3, p3.yzx + 33.33);
@@ -58,6 +61,12 @@ float grain(vec2 p, float radius) {
 }
 vec3 water() {
   vec2 uv = pos/tank;
+  if(layer==${ABUNDANCE_LAYER}){
+    vec3 c=abundanceColor(uv);
+    vec2 edge=min(pos,tank-pos);
+    if(min(edge.x,edge.y)<0.) return vec3(.012,.020,.041);
+    return detailMap ? c*.35 : c;
+  }
   vec4 field = texture(ecology, uv);
   vec4 chemicals=texture(chemistry,uv);
   vec2 p=pos*.013;
@@ -214,7 +223,7 @@ vec4 membrane(float aa) {
   float detail=smoothstep(.24,.94,camera.z);
   if(detail==0.) return vec4(ink,glass);
   // Keep diagnostic colors tied to the legends, including at close range.
-  bool keyed = layer==4 || layer==7;
+  bool keyed = layer==4 || layer==7 || layer==${ABUNDANCE_LAYER};
   float ar=min(.6,aa/r);
   float near=smoothstep(3.6,10.,r*camera.w);
   float rim=band(d,.072,aa*.97);
@@ -256,9 +265,15 @@ void main() {
   int kind=int(props.x);
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
+  if(kind==16) {
+    float r=d*camera.z;
+    vec3 tint=mix(color.rgb,vec3(.013,.036,.074),smoothstep(1.15,1.95,r));
+    frag=vec4(tint,1.-smoothstep(1.95,2.95,r));
+    return;
+  }
   if(kind==4 || kind==9 || kind==10) {
     frag=membrane(aa);
-    if(kind==10) frag.a*=.47;
+    if(kind==10) frag.a*=layer==${ABUNDANCE_LAYER} ? .24 : .47;
   } else if(kind==6){
     vec2 st=local/(bounds.x/1.28);
     float f=length(st), rim=band(f-.97,.012,aa/bounds.x);

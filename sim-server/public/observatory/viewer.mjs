@@ -1,3 +1,5 @@
+import { ABUNDANCE_LAYER, abundanceOverview, sampleAbundance } from './abundance.mjs';
+import { abundanceKey } from './abundanceKey.mjs';
 import { bitePanel } from './bitePanel.mjs';
 import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
@@ -90,12 +92,33 @@ export function mountViewer(source) {
       })
       .catch(reportError));
   }
+  const abundance = abundanceKey($('layerKey'), $('sampleFrame'), () => { dirty = true; });
   const camera = createCamera(
     $('water'),
     {
       world: () => world,
       tool: () => tool,
       select,
+      survey: (pt, visit) => {
+        if (layer !== ABUNDANCE_LAYER || !world) return false;
+        if (!pt || !abundanceOverview(world, camera.view)) {
+          abundance.pointAt(null);
+          abundance.update(world, camera);
+          return false;
+        }
+        if (visit) {
+          const sample = sampleAbundance(world, pt.x, pt.y);
+          if (sample) {
+            const x = sample.x + 100, y = sample.y + 100;
+            camera.visit(x, y, true);
+            abundance.pin(x, y, camera.view);
+          }
+        } else {
+          abundance.pointAt(camera.screenPos(pt));
+          abundance.update(world, camera);
+        }
+        return true;
+      },
       unfollow: () => {
         pair.stop();
         following = false;
@@ -379,7 +402,7 @@ export function mountViewer(source) {
     dirty = true;
   };
   const drawGrid = censusGrid($('censusGrid'));
-  const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet', 'Dye', 'Depth', 'Ancestry', 'Descent'];
+  const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet', 'Dye', 'Depth', 'Ancestry', 'Descent', 'Abundance'];
   $('layers').innerHTML = modes
     .map((name, i) => '<button aria-pressed="' + (i === 0) + '">' + name + '</button>')
     .join('');
@@ -475,9 +498,13 @@ export function mountViewer(source) {
     if (ancestry && !canCensus()) return;
     const descent = i === ROUTES_LAYER;
     if (descent && !routes.trace) return;
-    const fit = (descent || ancestry) && (layer !== i || fromPanel);
+    const heat = i === ABUNDANCE_LAYER;
+    const fit = (descent || ancestry || heat) && (layer !== i || fromPanel);
     layer = i;
-    $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : descent ? routeKey(routes.trace) : keys[i];
+    $('hover').hidden = true;
+    abundance.close();
+    if (heat) abundance.open();
+    else $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : descent ? routeKey(routes.trace) : keys[i];
     $('viewMode').querySelector('span').textContent = modes[i];
     $('censusPanel').hidden = !ancestry;
     $('regionalMap').hidden = ancestry || !canCensus();
@@ -725,10 +752,12 @@ export function mountViewer(source) {
       camera.view.w,
       camera.view.h,
       layer,
+      abundance.group,
     ].join();
     if (dirty || frame.drawn !== key) {
       const trace = layer === ROUTES_LAYER ? routes.trace : null;
-      renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace);
+      renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace, abundance.group);
+      if (layer === ABUNDANCE_LAYER) abundance.update(world, camera);
       // The live worker reuses body objects. A recording replaces them on
       // every seek, but the organism ID is stable within that one run.
       const traceOwner = review ? focus?.id : focus;

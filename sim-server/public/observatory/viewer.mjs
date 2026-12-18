@@ -127,6 +127,9 @@ export function mountViewer(source) {
       pinnedPart = null;
       session?.inspect(null);
     }
+    // Never expose the previous animal's controls while its replacement
+    // is waiting for a worker packet or the next panel refresh.
+    if (name === 'details' && world) details(world, selected, following, pinnedPart, trail.at(-1));
     page = name;
     for (const target of ['details', 'overview', 'tune']) $(target).hidden = target !== page;
     document

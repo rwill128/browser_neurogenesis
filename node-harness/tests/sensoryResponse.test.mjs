@@ -10,6 +10,7 @@ import {
   responseMarks,
   responsePlot,
 } from '../../sim-server/public/observatory/responseView.mjs';
+import { followCommand } from '../../sim-server/public/observatory/responseFilm.mjs';
 import { packView, unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { observeLife } from '../../sim-server/public/observatory/activity.mjs';
 import { ORGAN_LABELS } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
@@ -176,6 +177,49 @@ test('mixed links can cancel a turn, open a grip or change a muscle with one fix
   assert.equal(changedCommand(body), false);
 });
 
+test('the three bearings on a pinned actuator agree with the sampled decision and both omissions', () => {
+  const b = mixedSpecimen(LIGHT, 0, (s) => {
+    s.weights[2] = 1 / Math.sqrt(2);
+    s.weights[9] = 0.5;
+  });
+  const [jet] = inspectResponses(b).rows;
+  const arrows = [];
+  responseMarks({}, b, jet.key, 4, () => {}, (...args) => arrows.push(args));
+  assert.deepEqual(arrows.map((a) => a[5]), ['muted', 'direct', 'actual']);
+  const { angle, turn, directTurn } = jet.sample;
+  for (const [i, expected] of [angle - turn, angle - directTurn, angle].entries()) {
+    assert.equal(arrows[i][2], Math.cos(expected));
+    assert.equal(arrows[i][3], Math.sin(expected));
+  }
+});
+
+test('recording identifies one material motor across renumbering, cooldown, loss and replacement', () => {
+  const b = specimen();
+  const info = inspectResponses(b);
+  const [jet] = info.rows;
+  const follow = followCommand(jet.label);
+  const remote = { buffers: [], selectedId: b.id, development: { responses: info } };
+  const initial = follow({}, b);
+  assert.deepEqual(initial, follow(remote, b));
+  assert.equal(initial.pin, jet.key);
+  assert.equal(initial.source.cell, jet.sample.source.cell);
+  assert.throws(() => followCommand('Missing')({}, b), /exact label/);
+  assert.throws(() => follow({ ...remote, selectedId: b.id + 1 }, b), /Missing command detail/);
+  const replacement = { ...jet, key: jet.key + '-new' };
+  info.rows = [replacement, jet];
+  assert.throws(() => followCommand(jet.label)(remote, b), /exact label/);
+  info.rows[1] = { ...jet, label: 'Jet 2', sample: null };
+  const cool = follow(remote, b);
+  assert.equal(cool.label, 'Jet 2');
+  assert.equal(cool.pin, jet.key);
+  assert.equal(cool.sample, null);
+  info.rows.pop();
+  assert.equal(follow(remote, b).lost, true);
+  info.rows.push(jet);
+  assert.equal(follow(remote, b).lost, true);
+  assert.equal(follow(remote, null).alive, false);
+});
+
 test('omitting one normalized signal recomputes even the shared gain of all mixed projections', () => {
   const body = mixedSpecimen(LOCAL_DYE, 36, (s, d) => {
     d.biasesO[0] = 0.125;
@@ -282,9 +326,19 @@ test('a pinned trace records a pair per observed decision and never joins missed
   assert.equal(nodes.get('.actual').d, '');
   plot({ tick: 382 }, null, key);
   assert.equal(panel.hidden, true);
+  const mixed = mixedSpecimen(LIGHT, 0, (s) => { s.weights[8] = 1; });
+  const [jet] = inspectResponses(mixed).rows;
+  plot({ tick: 400 }, mixed, jet.key);
+  assert.equal(nodes.get('em').hidden, false);
+  assert.equal(nodes.get('.direct').d, 'M177.00 25.00h0');
+  assert.notEqual(nodes.get('.actual').d, nodes.get('.direct').d);
+  plot({ tick: 401 }, specimen(), key);
+  assert.equal(nodes.get('em').hidden, true);
+  assert.equal(nodes.get('.direct').d, '');
   assert.deepEqual(pairedPaths([{ tick: 2, actual: 1, without: 0 }], 2), {
     actual: 'M177.00 3.00h0',
     muted: 'M177.00 47.00h0',
+    direct: '',
     bridges: 'M177.00 3.00V47.00',
   });
 });

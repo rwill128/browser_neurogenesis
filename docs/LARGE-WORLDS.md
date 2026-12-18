@@ -125,6 +125,22 @@ BASIN_WATCH_URL="$BASIN_WATCH_URL" node scripts/record-basin.mjs --watch \
 
 The same option works with a browser `--resume` recording. For a cyclic instruction, rings follow the latest paid build. For an older or noncyclic site they show all its traced living cells. A cell can be lost or lack a traceable origin. The label and the JSON entry for each frame give only the cells that can still be identified. A return to the same phase does not prove identical expression. If the subject dies, this camera holds its last position and marks the loss instead of following a relative. The subject and site must exist at the first recorded tick.
 
+### Follow one command
+
+![A swimmer in the recorded 8× world with a polar plot of the three commanded vectors](images/swimmer-command.jpg)
+
+Choose an individual and an actuator by the label in **Sensory history**. At the first recorded tick the name must match exactly one row. The recorder keeps that material address through growth, even when its display number changes. Losing the part ends the measurements. It never switches to another organ of the same name. This works with either the paused watch link or a browser replay. Choose one overlay per recording.
+
+```sh
+BASIN_WATCH_URL="$BASIN_WATCH_URL" node scripts/record-basin.mjs --watch \
+  --fps 24 --seconds 25.04 --camera follow --follow 3628 --command 'Swimmer 1' \
+  --width 1344 --height 864 --span 68 --out swimmer.mp4 --metadata swimmer.json
+```
+
+Mint is the actual sampled command. Blue leaves out learned combinations of signals. Violet omits individual and combined sensory-history contributions. All three use the same neural state and exploration draw. Amber identifies the strongest individual omission at that decision. The polar plot uses the same orientation as the scene, with effort increasing away from the center. Dots fade over one simulated second. During cooldown the panel gives the tick of the previous command and the per-frame JSON keeps the gap. The arrows on the body appear only at a fresh decision. The live viewer also plots effort for the last six simulated seconds.
+
+The example used an 8× native WebGPU archive at tick 600, rules 39, seed 1321. The same swimmer issued 201 commands over the 601 consecutive frames. The median absolute difference in requested direction between mint and blue was 28.9°, taking the shorter arc. In 69 decisions it reached 45° or more. The tick 1,200 archive matched the uninterrupted run byte for byte after decompression. See [the sensory experiments](SENSORY-HISTORY.md) for what can be inferred from a command.
+
 ## Lower starting density and later crowding
 
 Checkpoint 45 added the 4× option, kept 8× as the default and reduced starting density from 58 to 44 organisms per 600 × 440 area. The fluid grid, material density, and the maximum count of 144 living organisms per unit area stayed fixed. A moving-camera Chrome run comparing checkpoints 44 and 46 at 8× measured 7.64 and 8.19 ticks/s before, 10.75 and 10.43 after. At 4× the two runs measured 44.88 and 44.82 ticks/s. Those are early measurements over at least 60 steps each. They include the density change as well as the faster contact search. The machine was also running long experiments.

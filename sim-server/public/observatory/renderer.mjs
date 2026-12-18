@@ -9,7 +9,7 @@ import { inspectMuscles, tissueColor } from './development.mjs';
 import { vertex, fragment } from './shaders.mjs';
 import { palette, formColor } from './pigment.mjs';
 
-const responseColor = { sensor: '#ffc26b', muted: '#c7aff4', actual: '#75f1c3' };
+const responseColor = { sensor: '#ffc26b', muted: '#c7aff4', direct: '#87ccff', actual: '#75f1c3' };
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const rgb = new Map(
   [...palette, ...phaseColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(responseColor)].map((hex) => [

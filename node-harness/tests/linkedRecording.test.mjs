@@ -194,6 +194,10 @@ test('the CLI rejects invalid links and incompatible options without printing th
     [url, ['--camera', 'reveal', '--y', '2'], /Coordinates require/],
     [url, ['--growth-site', '1'], /requires --camera follow/],
     [url, ['--camera', 'follow', '--follow', '0', '--growth-site', '0'], /Invalid --growth-site/],
+    [url, ['--command', 'Jet 1'], /--command requires/],
+    [url, ['--camera', 'follow', '--command', 'Jet 1'], /--command requires/],
+    [url, ['--camera', 'follow', '--follow', '0', '--command', ' '], /--command requires/],
+    [url, ['--camera', 'follow', '--follow', '0', '--command', 'Jet 1', '--growth-site', '1'], /without --growth-site/],
     ['', [url], /BASIN_WATCH_URL/],
   ]) {
     await assert.rejects(

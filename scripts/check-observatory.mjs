@@ -82,6 +82,19 @@ try {
   assert.match(await text('#details .development'), /Energy spent growing/);
   await click('#follow');
   await click('[data-page=overview]');
+  // A quick switch must immediately retire the old actuator controls,
+  // even before the new inspector packet or animation frame arrives.
+  const swapped = await page.evaluate(() => {
+    const next = document.querySelector('#specimen');
+    const prior = document.querySelector('#details h2').textContent;
+    if (prior === 'Organism #' + next.dataset.body) document.querySelector('#another').click();
+    const id = next.dataset.body;
+    next.click();
+    return { id, prior, current: document.querySelector('#details h2').textContent };
+  });
+  assert.notEqual(swapped.prior, swapped.current);
+  assert.equal(swapped.current, 'Organism #' + swapped.id);
+  await click('[data-page=overview]');
   await click('#environment');
   const slider = page.getByRole('slider', { name: 'Sunlight' });
   await slider.press('Home');

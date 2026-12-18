@@ -125,7 +125,7 @@ export function pinnedResponse(world, body, pin) {
 // leave empty space. Each vertical segment joins two evaluations of one draw.
 const duration = 360;
 export function pairedPaths(samples, tick) {
-  const paths = { actual: '', muted: '', bridges: '' };
+  const paths = { actual: '', muted: '', direct: '', bridges: '' };
   for (const r of samples) {
     if (tick - r.tick > duration || r.tick > tick) continue;
     const x = (177 - ((tick - r.tick) * 174) / duration).toFixed(2);
@@ -133,6 +133,7 @@ export function pairedPaths(samples, tick) {
       ghost = (47 - r.without * 44).toFixed(2);
     paths.actual += 'M' + x + ' ' + y + 'h0';
     paths.muted += 'M' + x + ' ' + ghost + 'h0';
+    if (r.direct != null) paths.direct += 'M' + x + ' ' + (47 - r.direct * 44).toFixed(2) + 'h0';
     paths.bridges += 'M' + x + ' ' + y + 'V' + ghost;
   }
   return paths;
@@ -160,16 +161,17 @@ export function responsePlot(panel) {
     lastTick = tick;
     while (samples.length && tick - samples[0].tick > duration) samples.shift();
     const s = row.sample;
-    if (s) samples.push({ tick, actual: s.actual, without: s.without });
+    if (s) samples.push({ tick, actual: s.actual, without: s.without, direct: s.direct });
     panel.hidden = false;
     panel.querySelector('span').textContent = row.label;
     panel.querySelector('strong').textContent = s ? percent(s.actual) : '—';
     const paths = pairedPaths(samples, tick);
+    panel.querySelector('em').hidden = !paths.direct;
     for (const key of Object.keys(paths)) panel.querySelector('.' + key).setAttribute('d', paths[key]);
   };
 }
 
-// Actual and muted arrows show the command in world coordinates at the
+// Command arrows show the sampled directions in world coordinates at the
 // decision. Fluid discharge and body motion have their own measurements.
 export function responseMarks(world, body, pin, zoom, ring, arrow) {
   const row = pinnedResponse(world, body, pin);
@@ -190,6 +192,7 @@ export function responseMarks(world, body, pin, zoom, ring, arrow) {
         arrow(p.pos.x + x * offset, p.pos.y + y * offset, x, y, length, kind);
       };
       draw(sample.angle - sample.turn, sample.without, 'muted');
+      if (showsInteraction(sample)) draw(sample.angle - sample.directTurn, sample.direct, 'direct');
       draw(sample.angle, sample.actual, 'actual');
     }
   }

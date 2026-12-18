@@ -219,7 +219,7 @@ async function compressBlock(block, level) {
 async function* gzipBlocks(input, level, pool) {
   yield Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255]);
   let checksum = 0, size = 0;
-  yield* Readable.from(input).map(async block => {
+  const chunks = Readable.from(input).map(async block => {
     checksum = crc32(block, checksum);
     size = (size + block.length) >>> 0;
     const result = await compressBlock(block, level);
@@ -227,6 +227,13 @@ async function* gzipBlocks(input, level, pool) {
     if (pool && block.length === blockSize && pool.length < 5) pool.push(block);
     return result;
   }, { concurrency: 4, highWaterMark: 1 });
+  try {
+    yield* chunks;
+  } finally {
+    // Readable.map can return while its input pump is still unwinding.
+    // Both inputs are async generators. Close the producer at its source.
+    await input.return();
+  }
   // A final empty fixed-Huffman block (BFINAL=1), CRC32 and ISIZE.
   const end = Buffer.from([3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   end.writeUInt32LE(checksum, 2);

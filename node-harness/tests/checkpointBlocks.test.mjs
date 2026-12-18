@@ -94,15 +94,8 @@ test('parallel gzip preserves old flush boundaries and releases oversized output
   assert.ok(parts[1].buffer.byteLength <= Math.max(Buffer.poolSize, 2 * parts[1].length));
 });
 
-test('cancel and failure stop producers, remove partial files, and leave the next save intact', async (t) => {
-  const { world, directory } = await fixture(t);
-  const progress = [];
-  const iterator = checkpointBlocks(world, (x) => progress.push(x));
-  assert.equal((await iterator.next()).done, false);
-  await iterator.return();
-  assert.ok(!progress.includes(1));
-  let closed = false,
-    produced = 0;
+test('parallel gzip waits for the producer to close on early cancellation', async () => {
+  let produced = 0, closed = 0;
   async function* source() {
     const chunk = Buffer.alloc(blockSize);
     try {
@@ -111,16 +104,55 @@ test('cancel and failure stop producers, remove partial files, and leave the nex
         yield chunk;
       }
     } finally {
+      await setImmediate(); // Cleanup can outlive the mapped stream.
+      closed++;
+    }
+  }
+  const headerOnly = parallelGzip(source(), 1);
+  await headerOnly.next();
+  await headerOnly.return();
+  assert.equal(produced, 0);
+
+  const gzip = parallelGzip(source(), 1);
+  await gzip.next();
+  await gzip.next();
+  await gzip.return();
+  assert.equal(closed, 1);
+  assert.ok(produced < 32);
+});
+
+test('cancelling with an input read in flight waits for its asynchronous cleanup', async () => {
+  const reading = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  let closed = false;
+  async function* source() {
+    try {
+      yield Buffer.alloc(blockSize);
+      reading.resolve();
+      await resume.promise;
+      yield Buffer.alloc(blockSize);
+    } finally {
+      await setImmediate();
       closed = true;
     }
   }
   const gzip = parallelGzip(source(), 1);
   await gzip.next();
   await gzip.next();
-  await gzip.return();
-  for (let i = 0; !closed && i < 20; i++) await setImmediate();
+  await reading.promise;
+  const stopped = gzip.return();
+  resume.resolve();
+  await stopped;
   assert.ok(closed);
-  assert.ok(produced < 32);
+});
+
+test('cancel and failure stop producers, remove partial files, and leave the next save intact', async (t) => {
+  const { world, directory } = await fixture(t);
+  const progress = [];
+  const iterator = checkpointBlocks(world, (x) => progress.push(x));
+  assert.equal((await iterator.next()).done, false);
+  await iterator.return();
+  assert.ok(!progress.includes(1));
 
   const save = checkpointWriter(directory, 0, 1);
   await assert.rejects(

@@ -1926,3 +1926,11 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 #placeDiet tr:nth-child(2) { --tone: #bde978; }
 #placeDiet tr:nth-child(3) { --tone: #ffd376; }
 #placeDiet tr:nth-child(4) { --tone: #ff8d78; }
+
+.build-learning { padding: 10px; margin: 9px 0; border: 1px solid #2e4852; border-radius: 9px; background: #0a141e; }
+.build-learning > strong { color: #eff7ff; font-size: 13px; }
+.build-learning > small { display: block; line-height: 1.45; margin: 4px 0 7px; }
+.build-learning > small:last-child { margin: 7px 0 1px; }
+.build-learning .command i { border-radius: 5px; width: auto; }
+.build-learning .command b { background: currentColor; }
+.build-learning .command span { color: inherit; }

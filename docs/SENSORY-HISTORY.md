@@ -192,3 +192,26 @@ In another family in the same world, #6207 learned 182 nonzero weights. Six succ
 Run `node node-harness/twoBirths.mjs` with Node 24. The [fixture](../node-harness/fixtures/two-births.json) includes the controller layouts, transfer values, measured changes and actual decision. The [verifier](../node-harness/twoBirths.mjs) checks both transfers, the digest covering 601 controller observations, the final weights and all three recorded jet directions against their water impulses. It also reports signed angles in screen coordinates and the distance between normalized command vectors.
 
 Each stored change is the difference between successive observed weights. The measurements reproduce the factual trajectory exactly. For the cleared trajectory, every endpoint weight agreed within 10⁻¹⁵ with an independent copy updated during replay. Neither path reached the clipping boundary. The verifier uses the independently recorded endpoint for the final calculation. This compact evidence omits the world state and training gradients. The archive hashes identify the source files and require the full checkpoints to verify.
+
+## Which new cells changed a command?
+
+In **Development**, track a growth site, then choose a build. The rings locate the surviving cells from that payment. When one of their sensory channels had a visible learned effect, the mint ring marks the affected actuator. For a swimmer or jet, the mint arrow shows its actual command. The coral arrow shows a replay using the original strengths of the direct links from that build for one type of signal.
+
+The viewer groups receptors by the build that made the cell and the quantity sensed. It tests each group against the commands sampled at this observation. It restores the group's direct sensory history weights to the values they had when received. A link that arrived with zero strength is distinct from a link whose history was never recorded. This leaves other direct links, combined signals, neural state and the random draw fixed. For a vector, the comparison includes both direction and magnitude. The panel shows the largest command difference for that build when visible at the displayed precision. No observation is inferred for an unsampled motor or a missing cell. The arrows show requested directions, which can be opposite to the impulse in the water.
+
+![Two directions on the older swimmer beside the four newly grown cells on organism 8997](images/learned-build-8997.jpg)
+
+In the 8× WebGPU Tidal Basin under rules 47, seed 7319, a growth instruction passed from #5223 to #6392, #7628 and #8997. The same three weights for one, two and four cells survived those births. Its expression seed changed in #6392. At tick 2,400, #8997 had one cell in its second build and three more queued. The sequence was a chloroplast, a neuron, a swimmer and a chloroplast. All four were alive at tick 3,000.
+
+At that tick an older swimmer received a command at 93.4% exertion and a world bearing of 278°. Each row below repeats that same choice, restoring only the direct connections from local light changes in the indicated cells.
+
+| Source | Receptors | Replayed exertion | Replayed bearing |
+| --- | ---: | ---: | ---: |
+| First build | 2 | 74.0% | 263° |
+| Second build | 4 | 87.9% | 292° |
+
+The two groups shifted the bearing in opposite directions. All 40 direct weights from the second group's light receptors to the ten output means began at zero and changed in life. These four cells had acquired influence over an older swimmer. This single decision tells us neither whether the turn was beneficial nor whether the same acquired response reached any offspring.
+
+A floating embryo at tick 3,000 matched the entire growth program, inherited frame, temporal and dispersal genes and both parents of #16724 at 3,600. It carried #8997’s growth site with a changed age window and slightly different weights. The pollen donor #9594 contributed the seven-cell frame and the neural policy, including 49 nonzero direct links and 56 from combined signals. This offspring received growth instructions from #8997 without the swimmer response measured above.
+
+Run `node --test node-harness/tests/buildLearning.test.mjs` for a replay from the saved specimen. The test checks both effects against the original named inputs, the angular difference, the applied motor command and an independent vector difference. It also checks that inspection preserves the encoded organism.

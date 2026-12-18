@@ -172,7 +172,69 @@ function strongest(nd, points, measure) {
   return best;
 }
 
-export function inspectResponses(body) {
+// Group live receptor columns by their outermost paid build and signal.
+// A cell's support can itself have a developmental address. inspectSites
+// has already resolved that nesting and separated repeated visits.
+function buildGroups(nd, points, sites) {
+  const s = nd.temporal;
+  if (!sites?.length || s.received === undefined) return [];
+  const first = nd.inputVectorSize - points * ORGAN_INPUTS;
+  const origins = [];
+  for (const row of sites) {
+    if (!row.pattern?.length) continue;
+    const builds = new Map();
+    for (const [visit, , , cell] of row.pattern) {
+      if (!builds.has(visit)) builds.set(visit, { row, build: visit + 1, signals: new Map() });
+      origins[cell] = builds.get(visit);
+    }
+  }
+  const groups = [];
+  if (!origins.length) return groups;
+  for (let j = 0; j < s.slots.length; j++) {
+    const slot = s.slots[j] - first;
+    const event = origins[Math.floor(slot / ORGAN_INPUTS)];
+    if (!event) continue;
+    const signal = ORGAN_LABELS[slot % ORGAN_INPUTS];
+    if (!event.signals.has(signal)) {
+      const group = { row: event.row, build: event.build, signal, columns: [] };
+      groups.push(group);
+      event.signals.set(signal, group);
+    }
+    event.signals.get(signal).columns.push(j);
+  }
+  return groups;
+}
+
+// Replay a single motor mean in the same order as driveTemporal. Restore
+// only the specified direct coefficients. A null receipt represents all
+// zeros. Product terms, including those using these signals, remain live.
+function restoredDraw(s, action, base, columns) {
+  const n = s.slots.length, m = action.outputIndex / 2;
+  let direct = 0, cursor = 0, changed = false;
+  for (let j = 0; j < n; j++) {
+    const index = m * n + j;
+    let weight = s.weights[index];
+    if (j === columns[cursor]) {
+      cursor++;
+      weight = s.received?.[index] ?? 0;
+      if (weight !== s.weights[index] && s.senses[2 * n + j]) changed = true;
+    }
+    direct += weight * s.senses[2 * n + j];
+  }
+  if (!changed) return action.sampledAction;
+  let mean = base + direct;
+  const extra = s.products?.length ?? 0;
+  if (extra) {
+    const start = (s.weights.length / (n + extra)) * n + m * extra;
+    let mixed = 0;
+    for (let j = 0; j < extra; j++) mixed += s.weights[start + j] * s.senses[3 * n + j];
+    mean += mixed;
+  }
+  return sameDraw(action, mean);
+}
+
+export function inspectResponses(body, sites) {
+  if (sites) for (const row of sites) if (row.commands) delete row.commands;
   const nd = body.brain?.brainNode?.neuronData,
     s = nd?.temporal;
   if (!s) return null;
@@ -230,12 +292,29 @@ export function inspectResponses(body) {
     slot.set(i, row);
     info.rows.push(row);
   }
-  let probe;
+  let probe, groups;
   decisions(nd, (i, k, a, second, actual, without, turn, change, base, yaw) => {
     const row = slot.get(i);
     if (!row) return;
     const angle = second ? second.sampledAction + body.brain.heading : null;
     const sample = (row.sample = { actual, without, angle, turn, change, source: null });
+    // Keep only the largest command change for each living build.
+    // All intermediate matrices stay in the simulation worker.
+    groups ??= buildGroups(nd, body.massPoints.length, sites);
+    for (const group of groups) {
+      const { row: site, build, signal, columns } = group;
+      const restored = decode(k, restoredDraw(s, a, base, columns));
+      const restoredAngle = second ? restoredDraw(s, second, yaw, columns) + body.brain.heading : null;
+      const shift = distance(actual, restored, second ? angle - restoredAngle : 0);
+      if (shift < 1e-10) continue;
+      const commands = (site.commands ??= []);
+      const prior = commands.findIndex(c => c.build === build);
+      if (prior >= 0 && commands[prior].shift >= shift) continue;
+      const result = {build, signal, receptors: columns.length, label: row.label, cells: row.cells,
+        actual, restored, angle, restoredAngle, shift};
+      if (prior < 0) commands.push(result);
+      else commands[prior] = result;
+    }
     if (s.received) {
       sample.received = decode(k, receivedDraw(s, a, base));
       const angleDraw = second ? receivedDraw(s, second, yaw) : 0;

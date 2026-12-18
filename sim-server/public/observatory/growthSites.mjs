@@ -1,3 +1,4 @@
+import { command, visibleBuildCommand } from './commandView.mjs';
 import { growthRoutePanel, readGrowthRoute } from './growthRoute.mjs';
 import { nodeNames, tissueColor } from './tissues.mjs';
 
@@ -144,6 +145,19 @@ function events(row) {
   return row.built + (row.built === 1 ? ' build' : ' builds');
 }
 
+function learningPanel(selected) {
+  const c = visibleBuildCommand(selected);
+  if (!c) return '';
+  const receptors = c.receptors === 1 ? '1 sensor' : c.receptors + ' sensors';
+  return `<div class="build-learning">
+    <strong>${c.signal} → ${c.label}</strong>
+    <small>Build ${c.build} · ${receptors} · largest effect</small>
+    ${command('Actual', c.actual, c.angle, 'actual', true)}
+    ${command('Replay', c.restored, c.restoredAngle, 'received', true)}
+    <small>Replay uses the initial strengths of these direct links. Other learning, signals and the random draw stay fixed.</small>
+  </div>`;
+}
+
 function buildPanel(row, selected) {
   const byBuild = new Map();
   for (const [use, slot, mirror, , role] of row.pattern) {
@@ -163,6 +177,7 @@ function buildPanel(row, selected) {
     });
   return `<div class="site-builds"><small>Choose a build to locate its living cells.</small>
     ${lines.join('') || '<small>No living cells traced to this site.</small>'}
+    ${learningPanel(selected)}
     ${row.period ? '<small>Ring colors show the phase. Tissues can vary within a phase.</small>' : ''}</div>`;
 }
 
@@ -266,6 +281,11 @@ export function sitePlot(root) {
       ? 'Build ' + row.build + (row.period ? ' · ' + phases[(row.build - 1) % row.period] : '')
       : duration(row);
     bar.style.width = (row.left ? (100 * row.left) / row.limit : 0) + '%';
+    const c = visibleBuildCommand(row);
+    if (c) {
+      note.textContent = c.signal + ' → ' + c.label + '\nMint is actual · Coral is replay';
+      return;
+    }
     if (row.build && !row.period) {
       note.textContent = livingRoles(row, body) || 'No traced cells left';
       return;

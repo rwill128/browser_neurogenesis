@@ -1,7 +1,7 @@
+import { command, percent, bearing, visibleBuildCommand } from './commandView.mjs';
+import { pinnedSite, inspectSites, selectSite } from './growthSites.mjs';
 import { inspectResponses } from './responses.mjs';
 
-const percent = (n) => (100 * n).toFixed(1) + '%';
-const bearing = (a) => ((Math.round((a * 180) / Math.PI) % 360) + 360) % 360;
 const fields = {
   'Local R': 'Local red',
   'Local G': 'Local green',
@@ -10,23 +10,6 @@ const fields = {
   'Target G': 'Target green',
   'Target B': 'Target blue',
 };
-
-function command(label, value, angle, style, wide = false) {
-  const degrees = angle == null ? '' : '<em>' + bearing(angle) + '°</em>';
-  return (
-    '<span class="command ' +
-    style +
-    (wide ? '"><span style="min-width:64px">' : '"><span>') +
-    label +
-    '</span><i><b style="width:' +
-    percent(value) +
-    '"></b></i><strong>' +
-    percent(value) +
-    '</strong>' +
-    degrees +
-    '</span>'
-  );
-}
 
 // Compare what is visible at the panel's precision. A jet can change
 // bearing without changing its magnitude, and a closed grip stays closed.
@@ -192,14 +175,25 @@ export function responsePlot(panel) {
 // Command arrows show the sampled directions in world coordinates at the
 // decision. Fluid discharge and body motion have their own measurements.
 export function responseMarks(world, body, pin, zoom, ring, arrow) {
-  const row = pinnedResponse(world, body, pin);
+  const build = pin?.startsWith('growth-');
+  let row;
+  if (build) {
+    if (!body || !pin.includes('/')) return;
+    if (world.buffers) row = pinnedSite(world, body, pin);
+    else {
+      const sites = inspectSites(body);
+      inspectResponses(body, sites);
+      row = selectSite(sites, pin);
+    }
+    row = visibleBuildCommand(row);
+  } else row = pinnedResponse(world, body, pin);
   if (!row) return;
-  const sample = row.sample;
+  const sample = build ? row : row.sample;
   const source = sample?.source?.cell;
   for (const j of row.cells) {
     const p = body.massPoints[j];
     if (!p) continue;
-    const radius = p.radius * 1.48 + 0.25 + 1.5 / zoom;
+    const radius = build ? p.radius * 1.57 + 0.25 + 4 / zoom : p.radius * 1.48 + 0.25 + 1.5 / zoom;
     ring(p.pos, radius, 'actual');
     if (sample?.angle != null) {
       const draw = (angle, magnitude, kind) => {
@@ -209,7 +203,8 @@ export function responseMarks(world, body, pin, zoom, ring, arrow) {
         const length = (8 + 42 * magnitude) / zoom;
         arrow(p.pos.x + x * offset, p.pos.y + y * offset, x, y, length, kind);
       };
-      draw(sample.angle - sample.turn, sample.without, 'muted');
+      if (build) draw(sample.restoredAngle, sample.restored, 'received');
+      else draw(sample.angle - sample.turn, sample.without, 'muted');
       if (showsReceipt(sample)) draw(sample.angle - sample.receivedTurn, sample.received, 'received');
       if (showsInteraction(sample)) draw(sample.angle - sample.directTurn, sample.direct, 'direct');
       draw(sample.angle, sample.actual, 'actual');

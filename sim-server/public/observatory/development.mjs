@@ -66,7 +66,7 @@ export function inspectDevelopment(body) {
     motors: inspectMotors(body),
     muscles: inspectMuscles(body),
     memory: inspectMemory(body),
-    responses: inspectResponses(body),
+    responses: inspectResponses(body, sites),
     holdCost: body.energyCostFromMuscleTension || 0,
     workCost: body.energyCostFromMuscleWork || 0,
     // All cells age at the end of integration, before the growth pass.

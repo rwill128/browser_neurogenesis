@@ -398,7 +398,7 @@ export function makeRenderer(canvas) {
     if (pin?.startsWith('growth-')) siteMarks(world, focus, pin, (pos, r, color) => {
       quad(5, pos.x, pos.y, r + 1, r + 1, rgb.get(color), 1, 0, r);
     });
-    if (pin?.startsWith('response-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
+    if (pin?.startsWith('response-') || pin?.startsWith('growth-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
       quad(5, p.x, p.y, r + 1, r + 1, rgb.get(responseColor[kind]), 1, 0, r);
     }, (x, y, ux, uy, len, kind) => {
       quad(13, x + ux * len / 2, y + uy * len / 2, len / 2 + 3 / z, 9 / z,
@@ -640,7 +640,7 @@ function simpleRenderer(canvas) {
       ctx.lineWidth = 2 / z;
       ctx.stroke();
     });
-    if (pin?.startsWith('response-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
+    if (pin?.startsWith('response-') || pin?.startsWith('growth-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.strokeStyle = responseColor[kind];

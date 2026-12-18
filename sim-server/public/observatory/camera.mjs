@@ -164,9 +164,10 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
     }
     if (!old) {
       const pt = worldPos(p.x, p.y);
-      if (tool === 'inspect' && actions.survey?.(pt)) {
+      const survey = tool === 'inspect' && actions.survey?.(pt);
+      if (survey) {
         hover.hidden = true;
-        canvas.style.cursor = 'zoom-in';
+        canvas.style.cursor = survey === 'crosshair' ? survey : 'zoom-in';
         return;
       }
       const body = tool === 'inspect' && nearest(pt.x, pt.y);

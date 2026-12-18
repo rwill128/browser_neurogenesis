@@ -1,3 +1,4 @@
+import { dyeShader } from './dyeField.mjs';
 import { ABUNDANCE_LAYER, abundanceShader } from './abundance.mjs';
 // All primitives share a single instanced quad. The long axis of a stroke
 // points along a live spring or swimmer, never a pre-rendered body outline.
@@ -43,6 +44,7 @@ uniform float time;
 uniform int layer;
 uniform bool detailMap;
 ${abundanceShader}
+${dyeShader}
 float hash(vec2 p) {
   vec3 p3 = fract(p.xyx*vec3(.1031,.1030,.0973));
   p3 += dot(p3, p3.yzx + 33.33);
@@ -69,6 +71,10 @@ vec3 water() {
   }
   vec4 field = texture(ecology, uv);
   vec4 chemicals=texture(chemistry,uv);
+  if(layer==5){
+    if(any(lessThan(min(pos,tank-pos), vec2(0.)))) return vec3(.012,.020,.041);
+    return dyeWater(chemicals.rgb);
+  }
   vec2 p=pos*.013;
   float n=noise(p + field.a*.46);
   float fog=.55*n+.30*noise(p*2.4+n)+.15*noise(p*5.2-n);
@@ -78,7 +84,6 @@ vec3 water() {
   col+=vec3(.02,.062,.095)*field.a;
   col += mix(vec3(.01,.128,.102),vec3(.008,.004,.043),chemicals.a);
   col = mix(col,chemicals.rgb,clamp(field.b*.79,0.,.79));
-  if(layer==5) col = vec3(.025,.035,.072)+chemicals.rgb*.92;
   col+=vec3(.34,.63,.68)*(grain(pos*.073+time*.013,.065)*.42+grain(pos*.207,.115)*.21);
   col+=vec3(.22,.44,.55)*grain(pos*.041+sin(time*.145)*.065,.080)*.27;
   if(layer==6) {

@@ -122,3 +122,23 @@ test('Canvas abundance reuses counts on pan and restores the water map on exit',
   assert.equal(maps.length, 3);
   assert.deepEqual(draws.at(-1), [w.fluid.size, w.fluid.size, 0, 0, 600, 440]);
 });
+
+test('Canvas enhancement changes the dye raster once per toggle without changing water or depth', () => {
+  const { maps, draw } = canvasProbe();
+  const chemistry = new Uint8ClampedArray([4, 2, 0, 180, 0, 0, 0, 255, 2, 4, 6, 0, 3, 9, 6, 170]);
+  const original = chemistry.slice();
+  const w = { width: 600, height: 440, fluid: { size: 2 }, textures: { chemistry }, state: { particles: [] }, population: [],
+    rocks: [], dispersal: { motes: [] }, tick: 0, version: 1 };
+  const paint = boost => draw(w, camera, 5, null, null, null, 0, boost);
+  paint(false);
+  const linear = maps[0].slice();
+  paint(true);
+  paint(true);
+  assert.equal(maps.length, 2);
+  assert.ok(maps[1][0] > linear[0] * 3);
+  assert.ok(Math.abs(maps[1][0] - 6 - 2 * (maps[1][1] - 9)) <= 1);
+  assert.deepEqual([...maps[1].subarray(4, 8)], [6, 9, 18, 255]);
+  paint(false);
+  assert.deepEqual(maps[2], linear);
+  assert.deepEqual(chemistry, original);
+});

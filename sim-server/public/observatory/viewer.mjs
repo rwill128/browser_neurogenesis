@@ -1,3 +1,5 @@
+import { DYE_LAYER } from './dyeField.mjs';
+import { dyeKey } from './dyeKey.mjs';
 import { familyAlbum } from './familyAlbum.mjs';
 import { journeyPlot, journeySites } from './journeyView.mjs';
 import { ABUNDANCE_LAYER, abundanceOverview, sampleAbundance } from './abundance.mjs';
@@ -103,6 +105,7 @@ export function mountViewer(source) {
       tool: () => tool,
       select,
       survey: (pt, visit) => {
+        if (layer === DYE_LAYER && world) return dye.survey(pt, visit);
         if (layer !== ABUNDANCE_LAYER || !world) return false;
         if (!pt || !abundanceOverview(world, camera.view)) {
           abundance.pointAt(null);
@@ -129,6 +132,11 @@ export function mountViewer(source) {
     },
     size,
   );
+  const dye = dyeKey($('layerKey'), $('lightPath'), {
+    current: () => world, camera, notify,
+    inspect: () => { if (tool !== 'inspect') $('tools').firstElementChild.click(); },
+    changed: () => { dirty = true; },
+  });
   installIcons();
 
   // UI ownership stays outside the stepper. A paused world still supports
@@ -415,6 +423,7 @@ export function mountViewer(source) {
   for (const b of $('tools').children)
     b.onclick = () => {
       if (review) return;
+      if (dye.measuring) { dye.clear(); dirty = true; }
       tool = b.dataset.tool;
       $('brush').hidden = true;
       for (const other of $('tools').children) other.setAttribute('aria-pressed', String(other === b));
@@ -446,7 +455,7 @@ export function mountViewer(source) {
     `<div class="dietKey"><strong>Top lifetime source</strong>
       <span style="--dot:#bde978">Light</span><span style="--dot:#ffd376">Food</span>
       <span style="--dot:#ff8d78">Prey</span><span style="--dot:#9ba9bf">None yet</span></div>`,
-    'Dye clouds obscure vision',
+    '', // Interactive dye key
     ramp('Shallow', 'Deep', '#084545', '#07071c'),
   ];
   function showLayers(open) {
@@ -550,7 +559,9 @@ export function mountViewer(source) {
     layer = i;
     $('hover').hidden = true;
     abundance.close();
+    dye.close();
     if (heat) abundance.open();
+    else if (i === DYE_LAYER) dye.open();
     else $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : descent ? routeKey(routes.trace) : keys[i];
     $('viewMode').querySelector('span').textContent = modes[i];
     $('censusPanel').hidden = !ancestry;
@@ -751,7 +762,8 @@ export function mountViewer(source) {
       if (!$('layers').hidden) {
         showLayers(false);
         $('viewMode').focus({ preventScroll: true });
-      } else select(null);
+      } else if (dye.measuring) { dye.clear(); dirty = true; }
+      else select(null);
     }
     if (review && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
@@ -801,10 +813,12 @@ export function mountViewer(source) {
       camera.view.h,
       layer,
       abundance.group,
+      dye.boost,
     ].join();
     if (dirty || frame.drawn !== key) {
       const trace = layer === ROUTES_LAYER ? routes.trace : null;
-      renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace, abundance.group);
+      renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace, abundance.group, dye.boost);
+      if (layer === DYE_LAYER) dye.update();
       if (layer === ABUNDANCE_LAYER) abundance.update(world, camera);
       // The live worker reuses body objects. A recording replaces them on
       // every seek, but the organism ID is stable within that one run.
@@ -1093,6 +1107,7 @@ export function mountViewer(source) {
     if (reset || paused) dirty = true;
     if (reset) {
       frame.drawn = undefined;
+      dye.clear();
       pair.stop();
       ranges.reset();
       bites.reset();

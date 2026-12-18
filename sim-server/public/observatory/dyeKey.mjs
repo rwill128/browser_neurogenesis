@@ -1,0 +1,152 @@
+import { dyeField, measureLight, sampleDye, strongestDye } from './dyeField.mjs';
+
+const percent = (t) => (t > 0 && t < 0.005 ? '<1%' : '≈' + Math.round(100 * t) + '%');
+const label = (node, text) => {
+  if (node.textContent !== text) node.textContent = text;
+};
+
+// Positions stay in world coordinates across zooms, moving water and seeks.
+// No organism or sensory state is inferred from this end-of-tick sample.
+export function dyeKey(key, overlay, { current, camera, inspect, changed, notify }) {
+  let boost = true,
+    measuring = false,
+    start,
+    end,
+    cursor,
+    peak,
+    controls;
+  const [line, a, b] = overlay.querySelectorAll('line,circle');
+  function clear() {
+    measuring = false;
+    start = end = cursor = peak = null;
+    overlay.hidden = true;
+    overlay.classList.remove('blocked');
+    if (controls) {
+      controls.measure.setAttribute('aria-pressed', 'false');
+      controls.measure.textContent = 'Measure light';
+    }
+  }
+  function close() {
+    controls = null;
+    clear();
+  }
+  function open() {
+    key.innerHTML = `<div class="dyeKey" aria-live="off">
+      <div class="dyeHeading"><strong>Dye in water</strong><button data-boost title="Brighten faint dye without changing the water or the readings" aria-pressed="${boost}">Enhance</button></div>
+      <div class="dyeSample" title="RGB in the displayed water cell, before enhancement. Each channel ranges from 0 to 255.">
+        <span></span><b></b><b></b><b></b>
+      </div>
+      <div class="dyeActions"><button data-find-dye title="Visit the strongest dye cell in this frame">Find dye</button>
+        <button data-measure title="Estimate light between two fixed points using this frame’s 8-bit dye and rock positions" aria-pressed="false">Measure light</button></div>
+      <div class="dyeReadout"></div>
+    </div>`;
+    const enhance = key.querySelector('[data-boost]');
+    const measure = key.querySelector('[data-measure]');
+    controls = {
+      measure,
+      sample: key.querySelector('.dyeSample span'),
+      channels: key.querySelectorAll('.dyeSample b'),
+      result: key.querySelector('.dyeReadout'),
+    };
+    enhance.onclick = () => {
+      boost = !boost;
+      enhance.setAttribute('aria-pressed', String(boost));
+      changed();
+    };
+    key.querySelector('[data-find-dye]').onclick = () => {
+      const site = strongestDye(current());
+      if (!site) return notify('No dye registered in this sample.');
+      clear();
+      peak = site;
+      const { x, y } = peak;
+      camera.frameSites([
+        { x: x - 58, y },
+        { x: x + 58, y },
+      ]);
+
+      changed();
+    };
+    measure.onclick = () => {
+      if (measuring) clear();
+      else {
+        inspect();
+        measuring = true;
+        measure.setAttribute('aria-pressed', 'true');
+        measure.textContent = 'Cancel';
+        peak = null;
+      }
+      changed();
+    };
+  }
+  function survey(pt, select) {
+    if (!controls) return false;
+    const w = current();
+    if (select || !pt) peak = null;
+    const inside = pt && pt.x >= 0 && pt.x <= w.width && pt.y >= 0 && pt.y <= w.height;
+    cursor = inside ? camera.screenPos(pt) : null;
+    if (select && measuring && inside) {
+      if (!start || end) {
+        start = pt;
+        end = null;
+      } else end = pt;
+    }
+    update();
+    return measuring ? 'crosshair' : false;
+  }
+  function update() {
+    if (!controls) return;
+    const w = current();
+    const view = camera.view;
+    const field = dyeField(w);
+    const pt = cursor && {
+      x: view.x + (cursor.x - view.w / 2) / view.z,
+      y: view.y + (cursor.y - view.h / 2) / view.z,
+    };
+    const valid = pt && pt.x >= 0 && pt.x <= w.width && pt.y >= 0 && pt.y <= w.height;
+    const tip = end || (valid && pt);
+    const rgb = sampleDye(field, tip || start || peak || view);
+    label(controls.sample, end ? 'End' : valid ? 'Here' : start ? 'Start' : peak ? 'Site' : 'Center');
+    for (let i = 0; i < 3; i++) label(controls.channels[i], 'RGB'[i] + ' ' + rgb[i]);
+    let result = 'Dye can dim an animal’s view.';
+    overlay.hidden = !start && !peak;
+    if (peak) {
+      const point = camera.screenPos(peak);
+      a.setAttribute('cx', point.x);
+      a.setAttribute('cy', point.y);
+    }
+    b.style.display = line.style.display = start && tip ? '' : 'none';
+    if (measuring) result = start ? 'Choose the other end.' : 'Choose two points in the water.';
+    if (start) {
+      label(controls.measure, 'Clear line');
+      const q = camera.screenPos(start),
+        v = camera.screenPos(tip || start);
+      for (const key of ['x', 'y']) {
+        a.setAttribute('c' + key, q[key]);
+        b.setAttribute('c' + key, v[key]);
+        line.setAttribute(key + '1', q[key]);
+        line.setAttribute(key + '2', v[key]);
+      }
+      if (!tip) overlay.classList.remove('blocked');
+      if (tip) {
+        const { distance, transmission, blocked } = measureLight(field, w.rocks, start, tip);
+        const prefix = blocked ? 'Rock blocks light' : percent(transmission) + ' transmitted';
+        result = prefix + ' · ' + distance.toFixed(1) + ' units';
+        overlay.classList.toggle('blocked', blocked);
+      }
+    }
+    label(controls.result, result);
+  }
+  return {
+    open,
+    close,
+    survey,
+    clear,
+    update,
+    get boost() {
+      return boost;
+    },
+    get measuring() {
+      return measuring;
+    },
+  };
+}

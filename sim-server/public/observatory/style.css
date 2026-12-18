@@ -2202,3 +2202,35 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
   #lineParents div { flex-wrap: wrap; }
   #lineExtent { font-size: 11px; top: 6px; right: 6px; }
 }
+
+/* Light paths are fixed in basin coordinates, independent of the camera. */
+#lightPath {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  color: #d2fff1;
+  z-index: 1;
+}
+#lightPath.blocked { color: #ffbc86; }
+#lightPath svg { overflow: hidden; filter: drop-shadow(0 1px 2px #030713); }
+#lightPath line { stroke: currentColor; stroke-width: 1.7; stroke-dasharray: 4 3; }
+#lightPath circle { stroke: currentColor; stroke-width: 2; fill: #0a1c29aa; }
+#layerKey:has(.dyeKey) { padding: 11px; pointer-events: auto; }
+.dyeKey { width: 208px; }
+.dyeHeading, .dyeActions, .dyeSample { display: flex; align-items: center; justify-content: space-between; }
+.dyeHeading strong { font-size: 13px; font-weight: 560; color: var(--ink); }
+.dyeKey button { font-size: 12px; padding: 5px 9px; border-radius: 6px; background: #1e2b3c; color: #dce6f5; }
+.dyeKey button[aria-pressed=true] { color: var(--mint); background: #1b403e; box-shadow: inset 0 0 0 1px #70e1bb73; }
+.dyeActions { gap: 5px; }
+.dyeActions button { flex-grow: 1; }
+.dyeSample { margin: 10px 0; color: #b5c5dc; }
+.dyeSample b { font: 550 12px var(--mono); white-space: pre; }
+.dyeSample b:nth-of-type(1) { color: #ffa3a5; }
+.dyeSample b:nth-of-type(2) { color: #91eac0; }
+.dyeSample b:nth-of-type(3) { color: #98cafe; }
+.dyeReadout { font-size: 11.5px; color: #c0cfe2; margin-top: 8px; text-align: center; }
+@media(max-width: 680px), (max-height: 600px) {
+  #layerKey:has(.dyeKey) { padding: 7px 9px; }
+  .dyeSample { margin: 5px 0; }
+  .dyeReadout { margin-top: 5px; }
+}

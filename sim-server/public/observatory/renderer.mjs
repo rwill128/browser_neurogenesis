@@ -1,3 +1,4 @@
+import { gains } from './dyeField.mjs';
 import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
 import { ABUNDANCE_LAYER, abundance, leadingSource, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
 import { routeColors, routeTint } from './recordedRoutes.mjs';
@@ -136,7 +137,8 @@ export function makeRenderer(canvas) {
   const camera = uniform('camera'),
     screen = uniform('screen'),
     time = uniform('time'),
-    mode = uniform('layer');
+    mode = uniform('layer'),
+    enhance = uniform('enhanceDye');
   const tank = uniform('tank');
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -247,7 +249,7 @@ export function makeRenderer(canvas) {
       );
     }
   }
-  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0) {
+  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false) {
     const heat = layer === ABUNDANCE_LAYER;
     const { x, y, z, w, h } = view,
       { fluid, state, tick } = world;
@@ -259,6 +261,7 @@ export function makeRenderer(canvas) {
     gl.uniform2f(screen, w, h);
     gl.uniform1f(time, tick / 60);
     gl.uniform1i(mode, layer);
+    if (layer === 5) gl.uniform1i(enhance, boost ? 1 : 0);
     const overview = heat && abundanceOverview(world, view);
     if (heat) {
       if (lastWorld !== world) lastWorld = null;
@@ -479,15 +482,19 @@ const ramps = {
   3: [5, 8, 19, 46, 120, 201],
   6: [8, 69, 69, 7, 7, 28],
 };
-const dye = (value) => Math.max(0, Math.min(255, value)) * 0.92;
-function paintMap(world, layer, pixels) {
+const dye = (value) => Math.max(0, Math.min(255, value));
+function paintMap(world, layer, pixels, boost) {
   const { fluid, state, textures } = world;
   const chemistry = textures?.chemistry;
   if (layer === 5) {
     for (let i = 0, j = 0; j < pixels.length; i++, j += 4) {
-      pixels[j] = 6 + dye(chemistry ? chemistry[j] : fluid.densityR[i]);
-      pixels[j + 1] = 9 + dye(chemistry ? chemistry[j + 1] : fluid.densityG[i]);
-      pixels[j + 2] = 18 + dye(chemistry ? chemistry[j + 2] : fluid.densityB[i]);
+      const r = chemistry ? chemistry[j] : dye(fluid.densityR[i]);
+      const g = chemistry ? chemistry[j + 1] : dye(fluid.densityG[i]);
+      const b = chemistry ? chemistry[j + 2] : dye(fluid.densityB[i]);
+      const gain = boost ? gains[Math.round(Math.max(r, g, b))] : 0.92;
+      pixels[j] = 6 + r * gain;
+      pixels[j + 1] = 9 + g * gain;
+      pixels[j + 2] = 18 + b * gain;
       pixels[j + 3] = 255;
     }
     return;
@@ -518,8 +525,8 @@ function paintMap(world, layer, pixels) {
 function simpleRenderer(canvas) {
   const shapeFor = makeShapeReader();
   const ctx = canvas.getContext('2d');
-  let map, surface, image, lastWorld, lastLayer, lastVersion, lastGroup;
-  function drawMap(world, layer, group) {
+  let map, surface, image, lastWorld, lastLayer, lastVersion, lastGroup, lastBoost;
+  function drawMap(world, layer, group, boost = false) {
     const heat = layer === ABUNDANCE_LAYER ? abundance(world) : null;
     const n = heat?.width ?? world.fluid.size;
     const h = heat?.height ?? n;
@@ -534,9 +541,10 @@ function simpleRenderer(canvas) {
     // A basin's depth is fixed. Pan and zoom resample the existing raster,
     // without issuing a canvas draw for every cell of a giant world.
     const version = layer === 6 ? 0 : heat?.version ?? fieldVersion(world);
-    if (world !== lastWorld || layer !== lastLayer || version !== lastVersion || group !== lastGroup) {
+    if (world !== lastWorld || layer !== lastLayer || version !== lastVersion || group !== lastGroup || boost !== lastBoost) {
       if (heat) paintAbundance(heat, group, image.data);
-      else paintMap(world, layer, image.data);
+      else paintMap(world, layer, image.data, boost);
+      lastBoost = boost;
       lastGroup = group;
       surface.putImageData(image, 0, 0);
       lastWorld = world;
@@ -545,7 +553,7 @@ function simpleRenderer(canvas) {
     }
     ctx.drawImage(map, 0, 0, world.width, world.height);
   }
-  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0) {
+  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false) {
     const heat = layer === ABUNDANCE_LAYER;
     const { x, y, z, w, h } = view;
     const d = canvas.width / w;
@@ -573,7 +581,7 @@ function simpleRenderer(canvas) {
         }
         return;
       }
-    } else if (layer === 5 || ramps[layer]) drawMap(world, layer);
+    } else if (layer === 5 || ramps[layer]) drawMap(world, layer, undefined, layer === 5 && boost);
     else lastWorld = null;
     function disk(item, r, color) {
       ctx.fillStyle = color;

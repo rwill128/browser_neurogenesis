@@ -219,3 +219,17 @@ The two groups shifted the bearing in opposite directions. All 40 direct weights
 A floating embryo at tick 3,000 matched the entire growth program, inherited frame, temporal and dispersal genes and both parents of #16724 at 3,600. It carried #8997’s growth site with a changed age window and slightly different weights. The pollen donor #9594 contributed the seven-cell frame and the neural policy, including 49 nonzero direct links and 56 from combined signals. This offspring received growth instructions from #8997 without the swimmer response measured above.
 
 Run `node --test node-harness/tests/buildLearning.test.mjs` for a replay from the saved specimen. The test checks both effects against the original named inputs, the angular difference, the applied motor command and an independent vector difference. It also checks that inspection preserves the encoded organism.
+
+## Following dye through a current
+
+Choose **Dye** in the map menu. **Find dye** visits the cell with the largest individual RGB channel in this frame. This can be a mixture left by many animals. **Enhance** applies a fixed curve to the peak channel and scales all three channels together. The same faint concentration gets the same contrast across habitats and recordings. The numeric readings stay on the unmodified 8-bit display scale. A zero can include faint traces lost to rounding.
+
+Choose **Measure light**, then tap two places. Watch a plume move through this fixed line, or step through a recording. The estimate integrates the distance inside each crossed fluid cell using the eye solver. Rocks are opaque. The measurement uses the end-of-tick field and displayed positions. An animal's eye samples the full-precision field during its decision, and the illumination at its target is a separate factor. A line drawn on a recording cannot by itself identify an emitter, recover a decision or establish signaling.
+
+### Two neighbors at tick 3,628
+
+In the 4× CPU Tidal Basin (seed 7319, rules 58), #3440 saw tissue on #3270 over a distance of 13.49 units. Full-precision path transmission was 82.76%. Including illumination at the target gave a received signal of 0.68468. At this tick #3440 sensed the water before #3270 emitted again.
+
+In a paired replay, removing only the previous tick's pigment deposit from one of #3270's cells reduced blue at the target from 29.795 to 29.149. The target was in a neighboring fluid cell. With advection of dye alone turned off for that pass, the same deposit contributed 0.286 units of blue, compared with 0.646 under the actual current. The comparison kept the original actuation, energy payments and water forcing. Suppressing all 27 preceding releases from this cell raised the received signal to 0.70536. The animal still saw the same target.
+
+At tick 3,620, substituting the eye inputs from the corresponding 19-release omission changed the jet direction by 0.57° with the same controller state, weights and draw. This measures one sensory effect on a command. The comparison leaves open whether the change affected survival or reproduction.

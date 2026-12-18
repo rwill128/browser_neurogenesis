@@ -1259,7 +1259,16 @@ dialog select,
 }
 .branch-measure strong, .specimen .branch-label { color: #83f3cb; }
 .branch-measure small { display: block; margin: 3px 0 0; line-height: 1.4; }
-#armHint, #branchHint { margin: 9px 0 5px; }
+.profile .arm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 12px;
+  line-height: 1.45;
+  font-size: 12px;
+}
+.arm-legend span { white-space: nowrap; }
+#copyHint, #armHint, #branchHint { margin: 9px 0 5px; }
 .plan-change {
   color: #ffe39a;
   font-variant-numeric: tabular-nums;

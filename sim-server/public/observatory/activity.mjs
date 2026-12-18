@@ -1,3 +1,4 @@
+import { armOrigin, differentRoles } from './armOrigins.mjs';
 import { armRank } from './frameArms.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { touchingBody } from './impactView.mjs';
@@ -42,6 +43,8 @@ export const filters = [
   ['mirroredArms', 'Mirrored arms'],
   ['radialArms', 'Radial arms'],
   ['duplicatedArm', 'Arm duplicated at birth'],
+  ['armCarrier', 'Inherited a copied arm'],
+  ['armRoles', 'Different organs on copied arms'],
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
   ['reach', 'Extended branch'],
@@ -87,7 +90,7 @@ function received(nd, flags) {
   return nd?.inheritedLearning > 0 || (flags & INHERITED_AT_GROWTH);
 }
 
-function matched(body, flags, filter, tick, living, regions) {
+function matched(body, flags, filter, tick, living, regions, founders) {
   switch (filter) {
     case 'response':
       return body.changedCommand ?? changedCommand(body);
@@ -148,6 +151,11 @@ function matched(body, flags, filter, tick, living, regions) {
       return body.elastic ?? !!body.bends?.length;
     case 'hinge':
       return body.hinged ?? hasBend(body);
+    case 'armCarrier':
+    case 'armRoles': {
+      const source = armOrigin(body, founders);
+      return source != null && source !== body.id && (filter === 'armCarrier' || !!differentRoles(body));
+    }
     case 'duplicatedArm':
       return body.duplicatedArm ?? !!body.planChange?.duplication;
     case 'reshaped':
@@ -239,7 +247,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (b.reefGrips) grips++;
     if (region != null && b.observation.regionId !== region) continue;
     const rank = ranked ? (b === pivot ? target : armRank(b, filter)) : 0;
-    if (ranked ? !rank : !matched(b, flags, filter, world.tick, world.living, world.regions)) continue;
+    if (ranked ? !rank : !matched(b, flags, filter, world.tick, world.living, world.regions, world.founders)) continue;
     count++;
     if (!first || rank > firstRank || (rank === firstRank && b.id < first.id)) {
       first = b;

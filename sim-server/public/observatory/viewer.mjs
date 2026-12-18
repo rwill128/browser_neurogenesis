@@ -1197,13 +1197,15 @@ export function mountViewer(source) {
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
-    if (reset || !world || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
+    if (reset || !world || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       const picker = $('findTrait');
       for (const [key, available] of [
         ['mirroredArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['radialArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['duplicatedArm', next.hasDuplications ?? next.rules >= DUPLICATION_RULES],
+        ['armCarrier', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
+        ['armRoles', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
         ['seedSight', next.hasSeedSight ?? next.rules >= SEED_SIGHT_RULES],
         ['survivedSeed', next.hasSeedDiet ?? next.rules >= SEED_DIET_RULES],
         ['seedMeal', next.hasSeedDiet ?? next.rules >= SEED_DIET_RULES],

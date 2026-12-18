@@ -37,3 +37,39 @@ In an ordinary WebGPU 4× Archipelago with seed 1321, two of 3,812 births throug
 In a 4× Tidal Basin with the same seed, 13 of 3,348 births through tick 3,100 introduced new arms. Seventeen later births retained a copied position from one of these changes. One seed sprouted as #1855 at tick 1,372. The inherited frame came from pollen donor #789. A swimmer and photosynthetic cell had been reflected together. The copy survived in #2359 and #2996. A seed carrying #2996's frame grew into #4041 at tick 3,094. Its copy of the photosynthetic tip had become a mouth, and it lacked a brace to the hub. The other tip still gathered light. All four birth positions and inherited frames matched when replayed from saved worlds.
 
 These are two short runs. The two populations differed in founding density, physical environment and reproductive history. Neither count predicts the long-term success rate of new structures.
+
+## Follow a copy after the first animal dies
+
+Use **Ecosystem → Find an organism → Inherited a copied arm**. It finds living descendants whose inherited plan retains at least one copied position. **Next carrier** cycles through the living animals with material from that duplication, including the individual in which it arose if still alive. The count spans the whole world even when the finder is restricted to a region. The region count describes where carriers are now. One surveyed region can contain more than one habitat island.
+
+Choose **Different organs on copied arms** to require a living pair with different roles. The gold ring marks the position on the source arm and violet marks the corresponding position on a copy. Numbers refer to cells in the current drawing. The first differing pair in living cell order is shown. Either side may have changed. A matching pair can survive even if its attachment to the hub is lost. Use the linked arm counts above the profile to check how much remains intact.
+
+The viewer reads the identity assigned to each germline position at its first admission. Initial arms have origins below the starting population size. Under rules 88 and 89 only a duplication produces a secondary ray with a new origin. An ordinary cell division clears that marker. Organ substitutions keep it. The finder groups by the birth that introduced the copies. It can follow a fragment even after the original, the axis or other fragments are gone. These are overlapping histories of physical parts and roles within the existing pedigree, independent of the named forms. A recording needs the optional origin list to offer these searches. A saved world with rules 88 or later can supply it directly.
+
+### The same tip on two islands
+
+![Parent and offspring on two islands after a seed crossing. Both original tips gathered light. The copied position became the working brain in each offspring.](images/copied-tip.jpg)
+
+In a 12× Archipelago, seed 7319 under rules 88, #5006 gained a mirrored fang and chloroplast at tick 2,541. Two descendants had a neuron in the position first assigned to the copied chloroplast, `locus/5006/8`. The original chloroplast remained in both. At the ticks shown, the copied cell was the active neural controller in each offspring. Neither parent had an active controller. Each branch gained this role at a separate direct birth.
+
+* On island 8, #5006 → #7101 → #10278. The new neuron appeared at tick 4,228. The animal made 56 learning updates by tick 4,794 and died at 5,032. Its parent had already lost the original tip by 4,794, so the drawing of the parent comes from 4,228.
+* On island 1, #5006 → #6965 → #8611 → #10276 → #15122 → #17808. The seed that grew into #6965 launched on island 8 at tick 2,837 and sprouted on island 1 at 3,258. The endpoints were 451.56 units apart. The new neuron appeared in #17808 at 5,853. The animal made 14 learning updates by 6,000.
+
+A second seed carried both positions from #7100 through pollen to #10421, which sprouted on island 1 after a displacement of 499.42 units and had offspring there. In both crossings pollination occurred on island 8. The islands are [reference banks](ARCHIPELAGO.md) defined from undepleted resource fields. The two branches share a recent ancestor. These events establish movement between islands and separate changes of role. They leave open whether either change improved survival or reproduction.
+
+Through tick 6,000 the birth log contained 37 new duplications and 154 later births retaining copied positions. Of those later births, 47 came from seeds and 30 received the frame from pollen. There were 53 living carriers at that tick. At the earlier survey at tick 5,400 four of 61 living carriers had already shed all copied tissue. The position in a body plan and the surviving anatomy answer different questions.
+
+### Did descendants use an inherited response?
+
+Back in the Tidal Basin family, the swimmer appeared in #1855. The new eye `locus/2359/10` appeared one generation later. Six connections from changes in the three color signals at that eye to effort and direction of the copied swimmer started at zero in #2359. They reached #2996 with nonzero strengths, and then reached the embryo of #4041 through pollen. Five of the six had opposite signs in the two received sets. The eye measures pigment in the water at the target, affected by light and transmission.
+
+A second child of #2996, **#4381**, made a particularly clear decision at tick 3,306. It was four ticks old at the end of this step and had made no learning updates. I replayed the world with those six coefficients set to zero during just that forward pass. The other eye, all measured inputs, hidden state, other outputs and random draws were held fixed.
+
+| Swimmer control | Effort | Water impulse magnitude | Body velocity x | Body velocity y |
+| --- | ---: | ---: | ---: | ---: |
+| As inherited | 13.53% | 0.03355 | 4.6101 | −2.8844 |
+| Six connections muted | 18.10% | 0.04507 | 4.6142 | −2.9706 |
+
+The water impulse is the vector offered to the fluid grid before mixing. The body velocity uses the mass-weighted displacement of all its cells in world units per second. The immediate effect on motion was small. A sham edit, muting and then undoing the change before evaluation, reproduced the original complete state through tick 3,308 byte for byte. This comparison does not measure an advantage over an animal's lifetime.
+
+To repeat this single-decision test on a compatible [native WebGPU setup](LARGE-WORLDS.md), run `node --expose-gc scripts/replay-copied-swimmer.mjs --from-seed`. A rules 88 checkpoint from tick 3,301 of this exact run can replace `--from-seed`. The script verifies the reference outcome and stops on a divergent replay.

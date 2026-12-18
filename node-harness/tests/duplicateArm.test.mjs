@@ -22,6 +22,7 @@ import { duplicateArm } from '../../sim-server/public/full-sim/js/engine/duplica
 import { createBasin, nodeNames } from '../../sim-server/public/observatory/world.mjs';
 import { restSeed, seedFrame } from '../../sim-server/public/observatory/dormant-seed.mjs';
 import { decodeBody, encodeBody } from '../../sim-server/public/observatory/specimens.mjs';
+import { armOrigin } from '../../sim-server/public/observatory/armOrigins.mjs';
 import { inspectArms } from '../../sim-server/public/observatory/frameArms.mjs';
 import { inspectDevelopment, bodyComparison } from '../../sim-server/public/observatory/development.mjs';
 
@@ -217,6 +218,10 @@ test('ordinary conception, dormancy and admission create independent names and o
         config.GLOBAL_MUTATION_RATE_MODIFIER = rate;
       }
     });
+    assert.equal(armOrigin(b, w.founders), b.id);
+    child.id = b.id + 100;
+    setOrganLoci(child, true);
+    assert.equal(armOrigin(child, w.founders), b.id);
     assert.deepEqual(sites(child), sites(b));
     assert.equal(child.planChange, null);
     for (const change of [

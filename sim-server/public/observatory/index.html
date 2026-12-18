@@ -331,6 +331,7 @@
                 <button id="another" title="Show next match" aria-label="Show next match"><i data-icon="shuffle"></i></button>
               </div>
               <label class="region-scope"><input type="checkbox" id="nearby" /> <span id="nearbyLabel">This region only</span></label>
+              <p id="copyHint" hidden></p>
               <p id="armHint" hidden>These patterns start in the inherited plan. At least two arms still have
                 both inner links. The living shape can bend or lose cells.</p>
               <p id="branchHint" hidden>Look for a chain of at least two links reaching beyond the body.
@@ -649,6 +650,14 @@
         Straighter arms with similar turns and reach appear near the top.
         Compare Inherited and Living to see how much of the original pattern remains.
         A fork counts as part of its arm. Growth during life can add other branches.
+      </p>
+      <p>
+        Choose “Arm duplicated at birth” for the first animal to gain a copy.
+        “Inherited a copied arm” finds later animals with at least one copied position in their plan,
+        even after the original animal dies. “Different organs on copied arms” requires two corresponding
+        cells still present with different roles. Either side may have changed.
+        Use Next carrier to visit another living animal with a copy from that same birth.
+        The count includes the original animal while it lives. Regions report current positions.
       </p>
       <h3>Following growth</h3>
       <p>

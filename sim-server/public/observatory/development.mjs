@@ -1,3 +1,4 @@
+import { armLegend, armRings } from './armOrigins.mjs';
 import { armCaption, inspectArms } from './frameArms.mjs';
 import { inspectDiet } from './seedDietView.mjs';
 import { inspectSeed } from './seedTravel.mjs';
@@ -213,7 +214,7 @@ function planChanges(data, names) {
 
 // Same spatial scale in both drawings. The inherited plan stays in its own
 // frame while the live springs rotate and deform with the animal.
-export function bodyComparison(body, data, names, alive, pin = null, position = null) {
+export function bodyComparison(body, data, names, alive, pin = null, position = null, armPair = null) {
   const { marks, notes } = planChanges(data, names);
   const branch = alive && extendedBranch(body);
   const bend = data.bend;
@@ -288,7 +289,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
       })
       .join('');
     return `<figure><svg aria-hidden="true" viewBox="${center.x - side / 2} ${center.y - side / 2} ${side} ${side}">
-      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${ages ? extension : ''}${fibers}${ages ? '' : marks}${nodes}${ages ? '' : crossMarkers(data, side)}
+      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${ages ? extension : ''}${fibers}${ages ? '' : marks}${nodes}${ages ? armRings(armPair, live, side) : crossMarkers(data, side)}
       </svg><figcaption>${label} · ${points.length}</figcaption></figure>`;
   };
   for (const m of data.muscles ?? []) links[m.edge]?.push(m.capacity, m.activation, m.key);
@@ -301,7 +302,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
     ${position && data.points[position.index]?.[3] === position.role ? '<small class="plan-change">Gold ring · Traced ' + names[position.role].toLowerCase() + ' in the plan</small>' : ''}
-    ${armCaption(data.arms, alive)}${measure}${notes}${angle}
+    ${armLegend(armPair)}${armCaption(data.arms, alive)}${measure}${notes}${angle}
     ${alive && angle && bend.key ? `<button class="bend-pin" data-hinge="${bend.key}" aria-pressed="${pin === bend.key}">
       <svg aria-hidden="true" width="25" height="16" viewBox="0 0 25 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 13 12 5 23 12"/><circle cx="12" cy="5" r="3" fill="#162432"/></svg>
       <span>Trace hinge</span></button>` : ''}

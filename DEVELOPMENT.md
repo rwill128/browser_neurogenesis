@@ -258,3 +258,7 @@ The web build uses private origin files where available. Some browsers expose th
 ## Locality of a decision
 
 [How far should a skipped action reach?](docs/LOCAL-RANDOMNESS.md) records distant-intervention tests, the motor noise change and the remaining limits of comparisons between worlds.
+
+## When a repeated part survives its first owner
+
+[Follow a copied arm](docs/REPEATED-FRAMES.md#follow-a-copy-after-the-first-animal-dies) separates new mutations, inherited positions and currently expressed organ differences. The 12× seed 7319 study shows two transfers of the same branch between reference banks and two independent changes to neural tissue. The 4× seed 1321 replay isolates an inherited sensory response on a new swimmer. Keep studying whether descendants with different functions at matching sites persist, and whether lifelong changes measurably alter movement or feeding. Preserve natural extinction and avoid assigning a premium to brain tissue or symmetry.

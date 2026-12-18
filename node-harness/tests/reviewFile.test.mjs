@@ -325,3 +325,45 @@ test('CLI builds from real saves, refuses mixed or reversed samples and cleans u
   await assert.rejects(build(failed, early, path));
   assert.deepEqual((await readdir(dir)).sort(), files);
 });
+
+test('uneven inspector groups and a large map keep the serial gzip bytes and directory order', async (t) => {
+  const dir = await temporary();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'ordered.ngv');
+  const packet = {
+    meta: { tick: 117, rules: 23 },
+    counts: { bodies: groupSize * 19 + 1 },
+    fluid: { size: 1024, backend: 'CPU' },
+  };
+  const buffers = [new ArrayBuffer(17 * 1024 ** 2), new ArrayBuffer(32)];
+  const details = Array.from({ length: packet.counts.bodies }, (_, id) => ({
+    id,
+    code: 'a'.repeat(Math.floor(id / groupSize) % 2 === 0 ? 2048 : 1),
+  }));
+  const writer = await openReviewWriter(path);
+  try {
+    await writer.capture({
+      tick: packet.meta.tick,
+      snapshot: async () => ({ ...packet, buffers }),
+      inspectGroup: async (start, end) => details.slice(start, end),
+    });
+    await writer.finish();
+  } finally {
+    await writer.abort();
+  }
+  const raw = [Buffer.from(JSON.stringify(packet)), ...buffers.map((buffer) => Buffer.from(buffer))];
+  for (let i = 0; i < details.length; i += groupSize) {
+    raw.push(Buffer.from(JSON.stringify(details.slice(i, i + groupSize))));
+  }
+  const entry = [packet.meta.tick];
+  const members = raw.map((bytes) => {
+    const compressed = gzipSync(bytes, { level: 1 });
+    entry.push(compressed.length, bytes.length);
+    return compressed;
+  });
+  const directory = Buffer.from(JSON.stringify([entry]));
+  const footer = Buffer.alloc(4 + reviewMagic.length);
+  footer.writeUInt32LE(directory.length);
+  footer.write(reviewMagic, 4);
+  assert.deepEqual(await readFile(path), Buffer.concat([...members, directory, footer]));
+});

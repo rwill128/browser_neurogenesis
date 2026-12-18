@@ -15,8 +15,43 @@ import {
 const compress = promisify(gzip);
 const json = (data) => Buffer.from(JSON.stringify(data));
 
-// Keep one inspector block in flight at a time. The source world remains
-// still until all observation data have been copied. Nothing is stepped.
+// Limit both outstanding jobs and the total raw bytes awaiting a write.
+// A single larger plane is compressed on its own. Inspector requests still
+// run one at a time and the source stays paused through the last write.
+const maxMembers = 16;
+const maxRawBytes = 16 * 1024 ** 2;
+function frameQueue(entry, write) {
+  const queue = [];
+  let pending = 0;
+  async function commit() {
+    const result = await queue.shift();
+    if ('error' in result) throw result.error;
+    const { size, zipped } = result;
+    await write(zipped);
+    entry.push(zipped.length, size);
+    pending -= size;
+  }
+  async function member(data, limit) {
+    const size = data.byteLength;
+    if (size > limit) throw new Error('Review member exceeds its size limit.');
+    while (queue.length && (queue.length >= maxMembers || pending + size > maxRawBytes)) await commit();
+    pending += size;
+    // Observe rejections immediately, even when an earlier member is
+    // still pending. A failed compressor never writes to the file.
+    queue.push(compress(data, { level: 1 }).then(
+      (zipped) => ({ size, zipped }),
+      (error) => ({ error }),
+    ));
+    if (size > maxRawBytes) await commit();
+  }
+  async function finish() {
+    while (queue.length) await commit();
+  }
+  // On an interrupted inspection or write, drain compression jobs only.
+  // No background task owns the file or can write after abort.
+  return { member, finish, settle: () => Promise.all(queue) };
+}
+
 export async function openReviewWriter(destination, publish = link) {
   const target = resolve(destination);
   const temporary = target + '.' + randomUUID() + '.part';
@@ -29,12 +64,6 @@ export async function openReviewWriter(destination, publish = link) {
   async function write(buffer) {
     await file.writeFile(buffer);
     bytes += buffer.byteLength;
-  }
-  async function member(entry, data, limit) {
-    if (data.byteLength > limit) throw new Error('Review member exceeds its size limit.');
-    const zipped = await compress(data, { level: 1 });
-    await write(zipped);
-    entry.push(zipped.length, data.byteLength);
   }
   async function capture(world) {
     if (closed || failed) throw new Error('Recording is no longer writable.');
@@ -64,21 +93,27 @@ export async function openReviewWriter(destination, publish = link) {
       delete packet.tissueV1;
       description = json(packet);
     }
-    await member(entry, description, limits.description);
-    await member(entry, Buffer.from(buffers[0]), limits.maps);
-    await member(entry, Buffer.from(buffers[1]), limits.geometry);
-    for (let i = 0; i < packet.counts.bodies; i += groupSize) {
-      const end = Math.min(packet.counts.bodies, i + groupSize);
-      const group = [];
-      if (world.snapshot) {
-        if (!world.inspectGroup) throw new Error('This runner cannot export groups of inspectors.');
-        group.push(...(await world.inspectGroup(i, end)));
-      } else {
-        for (let j = i; j < end; j++) group.push(inspectView(world, world.population[j].id));
+    const batch = frameQueue(entry, write);
+    try {
+      await batch.member(description, limits.description);
+      await batch.member(Buffer.from(buffers[0]), limits.maps);
+      await batch.member(Buffer.from(buffers[1]), limits.geometry);
+      for (let i = 0; i < packet.counts.bodies; i += groupSize) {
+        const end = Math.min(packet.counts.bodies, i + groupSize);
+        const group = [];
+        if (world.snapshot) {
+          if (!world.inspectGroup) throw new Error('This runner cannot export groups of inspectors.');
+          group.push(...(await world.inspectGroup(i, end)));
+        } else {
+          for (let j = i; j < end; j++) group.push(inspectView(world, world.population[j].id));
+        }
+        if (group.length !== end - i || group.some((detail) => !detail))
+          throw new Error('Missing organism inspection in recording.');
+        await batch.member(json(group), limits.group);
       }
-      if (group.length !== end - i || group.some((detail) => !detail))
-        throw new Error('Missing organism inspection in recording.');
-      await member(entry, json(group), limits.group);
+      await batch.finish();
+    } finally {
+      await batch.settle();
     }
     if (world.tick !== tick) throw new Error('The world advanced during recording.');
     frames.push(entry);

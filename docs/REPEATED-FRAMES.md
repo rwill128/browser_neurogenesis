@@ -73,3 +73,36 @@ A second child of #2996, **#4381**, made a particularly clear decision at tick 3
 The water impulse is the vector offered to the fluid grid before mixing. The body velocity uses the mass-weighted displacement of all its cells in world units per second. The immediate effect on motion was small. A sham edit, muting and then undoing the change before evaluation, reproduced the original complete state through tick 3,308 byte for byte. This comparison does not measure an advantage over an animal's lifetime.
 
 To repeat this single-decision test on a compatible [native WebGPU setup](LARGE-WORLDS.md), run `node --expose-gc scripts/replay-copied-swimmer.mjs --from-seed`. A rules 88 checkpoint from tick 3,301 of this exact run can replace `--from-seed`. The script verifies the reference outcome and stops on a divergent replay.
+
+## When new tissue changes the wiring at birth
+
+A brain can combine up to six changing signals in each of eight learned projections. Their identities depend on the inherited wiring seed and the names of the organs involved. Before admission a new cell has a temporary name. A seed might wait for thousands of ticks before the world assigns its permanent ID.
+
+Through rules 90 a temporary name could knock an existing connection out of competition. Even if the permanent wiring again called for that exact connection, its parent's learned weight had already been lost. The original receipt could also count weights that had since disappeared.
+
+From rules 91 the embryo first ranks the already named receptors. Any combination of existing receptors that wins after the new cells receive their names must also win among those existing receptors alone. This lets the embryo keep all possible matches in the usual eight rows. Each row records how many motor pairs matched, including zero weights. The embryo also carries the squared changes already counted on other paths. It needs no copy of a parent's brain and no knowledge of its eventual ID. The usual final rank, including every new organ, determines which rows survive. Only an exact match transfers. The new tissue receives no assigned behavior, and the parent's training state stays behind.
+
+### A decision three ticks after birth
+
+In the 4× Tidal Basin with seed 1321, #770 was born to #32 at tick 103. In the earlier world 44 of the 77 matching nonzero mixed weights reached the child. In the new world all 77 did. The same jet received a slightly different command at tick 106, before the child had made any learning updates.
+
+| Trial at tick 106 | Jet effort | Water impulse magnitude | Body velocity x | Body velocity y |
+| --- | ---: | ---: | ---: | ---: |
+| Rules 90 | 64.109% | 0.205063 | 1.89298 | −1.40093 |
+| Rules 91 | 63.955% | 0.204349 | 1.89461 | −1.39698 |
+| Rules 91 with the recovered 33 muted once | 64.109% | 0.205063 | 1.89298 | −1.40093 |
+
+Run `node --expose-gc scripts/replay-birth-learning.mjs` with [native WebGPU](LARGE-WORLDS.md). The replay compares the input, hidden state, sensory history and standardized exploration noise. Restoring the 33 weights before evaluating the decision reproduced the unmodified rules 91 world byte for byte. This identifies an effect on a decision. The sign of any effect on reproductive success is unknown.
+
+### Two birth surveys
+
+For each eligible embryo the audit detached the donor's temporal weights at conception. At admission it computed a separate transfer directly from that snapshot to the final names. It compared every coefficient, including zeros, and compared the reported number of nonzero temporal changes with those actually present. The table restricts the denominator to children with new sensor labels for which the direct transfer predicted at least one nonzero mixed weight.
+
+| Habitat and end tick | Rules | Births | Eligible children | Children missing weights | Of those, from seeds | Missing / expected mixed weights |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Tidal Basin 4×, seed 1321, 3,700 | 90 | 4,325 | 110 | 75 | 12 | 1,061 / 3,252 |
+| Tidal Basin 4×, seed 1321, 3,700 | 91 | 4,447 | 87 | 0 | 0 | 0 / 2,201 |
+| Archipelago 8×, seed 7319, 2,750 | 90 | 2,230 | 73 | 37 | 7 | 358 / 1,765 |
+| Archipelago 8×, seed 7319, 2,750 | 91 | 2,161 | 78 | 0 | 0 | 0 / 2,039 |
+
+The two corrected runs produced no unexpected nonzero connections or discrepancies in the number received among all 342 comparable children, including 87 from seeds. Once a decision changes the worlds diverge, so later births are independent observations. These runs cannot establish a population advantage. The [regression tests](../node-harness/tests/admissionProducts.test.mjs) include a mirrored duplication, a detached pollen policy, dormant storage, several permanent IDs for the same embryo and the rules 90 result.

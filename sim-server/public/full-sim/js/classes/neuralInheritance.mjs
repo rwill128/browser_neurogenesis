@@ -93,12 +93,29 @@ export function setOrganLoci(body, admitted = false) {
     nd.policyLayout = layout(body, false);
     const origin = body.brain.brainNode.policyOrigin;
     if (config.EVOLUTION_RULES >= 58 && validControllerOrigin(origin)) nd.controllerOrigin = origin;
-    // Provisional embryo names participate in the wiring rank. Once names
-    // become permanent, retain weights only for identical physical products.
+    // Only now can new organs take their final place in the wiring rank.
+    // Keep a candidate only for the identical set and order of signals.
     if (nd.temporal?.products) {
+      const { admission } = nd.temporal;
       nd.temporal = createTemporal(nd.policyLayout, nd.temporal.gene, {
         source: nd.temporal, previous, living: true, keepWindow: true,
+        onRetain(pairs) { nd.inheritedParameters += pairs; },
       });
+      // Finish the birth receipt in the same column order as a transfer
+      // directly to the final layout. A displaced candidate never counts.
+      if (admission) {
+        const { slots, products, weights } = nd.temporal;
+        const motors = nd.policyLayout.outputs.length / 2;
+        let sum = admission.squareSum;
+        for (let j = 0; j < products.length; j++) {
+          for (let m = 0; m < motors; m++) {
+            const weight = weights[slots.length * motors + m * products.length + j];
+            if (weight !== 0) nd.inheritedTemporalChanges++;
+            sum += weight * weight;
+          }
+        }
+        nd.inheritedLearning = nd.inheritedParameters ? Math.sqrt(sum / nd.inheritedParameters) : 0;
+      }
     }
     if (nd.localMemory) finalizeLocalOrigins(body, nd);
   }
@@ -300,12 +317,14 @@ export function initializeAdaptivePolicy(body, nd, parent) {
       keepWindow: growing && nd.outputVectorSize > 0 && (!changed || remapped),
       transfer: LEARNING_TRANSFER,
       recordReceipt: config.EVOLUTION_RULES >= 45,
+      awaitLoci: config.EVOLUTION_RULES >= 91 && body.id < 0,
       onInherit(weight) {
         count++;
         squareSum += weight * weight;
         if (weight !== 0) nd.inheritedTemporalChanges++;
       },
     });
+    if (nd.temporal.admission) nd.temporal.admission.squareSum = squareSum;
   }
   if (!growing || !recurrent || !nd.outputVectorSize || (changed && !remapped)) {
     if (nd.eligibility) delete nd.eligibility;

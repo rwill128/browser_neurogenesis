@@ -140,7 +140,7 @@ function unique(names) {
 // admission and restore, never send them through a gamete or save file.
 function wire(s, layout) {
   if (productCount(s.gene, s.slots.length))
-    Object.defineProperty(s, 'products', { value: productPlan(layout, s.slots, s.gene) });
+    Object.defineProperty(s, 'products', { value: productPlan(layout, s.slots, s.gene, !!s.admission) });
   return s;
 }
 
@@ -156,7 +156,7 @@ export function temporalSize(layout, gene) {
 export function createTemporal(
   layout,
   gene,
-  { source = null, previous = null, living = false, keepWindow = false, transfer = 0.25, onInherit,
+  { source = null, previous = null, living = false, keepWindow = false, transfer = 0.25, onInherit, awaitLoci = false, onRetain,
     recordReceipt = living && source?.received !== undefined } = {},
 ) {
   const g = checkedGene(gene);
@@ -179,6 +179,12 @@ export function createTemporal(
   // Null is a known zero baseline and costs no matrix for unwired animals.
   if (recordReceipt) s.received = null;
   s.senses.fill(-1, n, 2 * n); // first reading will center the receptor
+  // Only the eight ranked products can be displaced by a new name.
+  // The matrix itself holds the candidates, including any zero weights.
+  // Save the number of matched motor pairs per row for the birth receipt.
+  if (awaitLoci && !living && provisionalProducts(layout, s)) {
+    s.admission = { pairs: Array(extra).fill(0), squareSum: 0 };
+  }
   wire(s, layout);
   if (!source || !previous || !n) return s;
   const old = columns(previous, source.gene),
@@ -210,6 +216,7 @@ export function createTemporal(
         continue;
       const from = before.findIndex((candidate) => sameProduct(group, candidate));
       if (from < 0) continue;
+      if (living && source.admission) onRetain?.(source.admission.pairs[from]);
       if (living && keepWindow) s.senses[3 * n + j] = source.senses[3 * width + from];
       copyColumn(
         j,
@@ -248,7 +255,8 @@ export function createTemporal(
         const value = living ? source.received?.[b] : s.weights[a];
         if (value) (s.received ??= new Float64Array(count))[a] = value;
       }
-      if (!living && onInherit) onInherit(s.weights[a]);
+      if (s.admission && dst) s.admission.pairs[j]++;
+      else if (!living && onInherit) onInherit(s.weights[a]);
       if (living && keepWindow) {
         s.trace[a] = source.trace[b];
         s.gradient[a] = source.gradient[b];
@@ -402,6 +410,13 @@ export function restoreTemporal(layout, saved, imprint = false) {
     check(senses[n + j] === -1 || senses[n + j] >= 0);
     check(Math.abs(senses[2 * n + j]) <= 1);
   }
+  const admission = saved.admission;
+  if (admission !== undefined) {
+    check(admission && provisionalProducts(layout, { gene, slots }));
+    check(Array.isArray(admission.pairs) && admission.pairs.length === extra &&
+      admission.pairs.every((x) => Number.isSafeInteger(x) && x >= 0 && x <= layout.outputs.length / 2));
+    check(Number.isFinite(admission.squareSum) && admission.squareSum >= 0);
+  }
   return wire(
     {
       gene,
@@ -414,9 +429,51 @@ export function restoreTemporal(layout, saved, imprint = false) {
       ...(saved.received === undefined ? {} : {
         received: saved.received === null ? null : array(saved.received, count, 3),
       }),
+      ...(admission === undefined ? {} : {
+        admission: { pairs: admission.pairs.slice(), squareSum: admission.squareSum },
+      }),
     },
     layout,
   );
+}
+
+function provisionalProducts(layout, { gene, slots }) {
+  return gene.mix !== undefined && slots.length >= 5 && layout.outputs.length > 0 &&
+    slots.some((i) => layout.inputs[i].startsWith('organ/embryo/'));
+}
+
+// Only unborn tissue can carry this receipt. Dormant storage can wake a
+// body with no active world, so it must be self-consistent on its own.
+export function validAdmission(nd) {
+  const { weights, received, products, slots, admission } = nd.temporal;
+  if (!admission) return !provisionalProducts(nd.policyLayout, nd.temporal);
+  const { senses, gradient, trace } = nd.temporal;
+  const n = slots.length;
+  for (let i = 0; i < senses.length; i++) if (senses[i] !== (i >= n && i < 2 * n ? -1 : 0)) return false;
+  if (gradient.some(Boolean) || trace.some(Boolean)) return false;
+  const count = nd.inheritedParameters;
+  if (!Number.isSafeInteger(count) || count < 0 || count > Number.MAX_SAFE_INTEGER - weights.length ||
+      nd.learningUpdates !== 0 || nd.temporalUpdates !== 0 || received === undefined) return false;
+  const rms = count ? Math.sqrt(admission.squareSum / count) : 0;
+  if ((!count && admission.squareSum !== 0) || !Number.isFinite(nd.inheritedLearning) ||
+      Math.abs(nd.inheritedLearning - rms) > rms * Number.EPSILON * 2) return false;
+  const start = slots.length * (nd.policyLayout.outputs.length / 2);
+  const nonzero = new Uint32Array(products.length);
+  let direct = 0;
+  for (let i = 0; i < weights.length; i++) {
+    const value = weights[i];
+    if (value !== (received?.[i] ?? 0)) return false;
+    if (!value) continue;
+    if (i < start) direct++;
+    else nonzero[(i - start) % products.length]++;
+  }
+  if (direct > count || nd.inheritedTemporalChanges !== direct) return false;
+  for (const [i, pairs] of admission.pairs.entries()) {
+    if (nonzero[i] > pairs) return false;
+    if (pairs && products[i].slice(1).some((k) =>
+      nd.policyLayout.inputs[slots[Math.abs(k) - 1]].startsWith('organ/embryo/'))) return false;
+  }
+  return true;
 }
 
 export { columns as temporalColumns, checkedGene as checkedTemporalGene };

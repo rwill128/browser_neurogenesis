@@ -8,7 +8,7 @@ import { sharedRow, labelSize, storeDormant } from './dormant-frame.mjs';
 import { compactGrowth, writePackedPairs } from '../full-sim/js/classes/growthPairs.mjs';
 import { validBrace } from '../full-sim/js/engine/braces.mjs';
 import { validBends } from '../full-sim/js/engine/bending.mjs';
-import { restoreTemporal } from '../full-sim/js/classes/temporal.mjs';
+import { restoreTemporal, validAdmission } from '../full-sim/js/classes/temporal.mjs';
 import { validCommands } from '../full-sim/js/classes/commandFeedback.mjs';
 import { bodyPrefix, reserveBody, bodyFields, prepareHeader } from '../full-sim/js/classes/bodySlots.mjs';
 import { validCredit } from '../full-sim/js/classes/eligibility.mjs';
@@ -703,6 +703,8 @@ export function decodeBody(bytes, state, rules) {
     check(nd.policyLayout?.inputs?.length === nd.inputVectorSize &&
       nd.policyLayout?.outputs?.length === nd.outputVectorSize);
     nd.temporal = restoreTemporal(nd.policyLayout, nd.temporal);
+    if (nd.temporal.admission) check(b.id < 0 && b.absoluteAgeTicks === 0 && (rules === undefined || rules >= 91));
+    if (nd.temporal.admission || (b.id < 0 && rules >= 91)) check(validAdmission(nd));
   }
   if (nd?.eligibility != null) {
     check(Array.isArray(nd.eligibility) && validCredit(nd));

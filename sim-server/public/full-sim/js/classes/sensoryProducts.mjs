@@ -22,7 +22,7 @@ function scramble(x) {
 // For up to four inputs all distinct pairs fit. Otherwise each projection
 // independently takes the top six names by a seeded rank. An added organ
 // can displace one input without rerandomizing unrelated projections.
-export function productPlan(layout, slots, gene) {
+export function productPlan(layout, slots, gene, provisional = false) {
   const count = productCount(gene, slots.length);
   if (!count) return [];
   const labels = slots.map((i) => layout.inputs[i]);
@@ -34,13 +34,18 @@ export function productPlan(layout, slots, gene) {
       for (let k = 0; k < j; k++) out.push([-1, order[k] + 1, order[j] + 1]);
     return out;
   }
+  // A newly made organ has no permanent address until admission. An
+  // inheritable final row must consist entirely of previously named
+  // receptors. If it wins against the new organs it also wins without
+  // them. Keep exactly that candidate, with the usual order and signs.
   const keys = labels.map(hash);
+  const waiting = provisional && labels.map((name) => name.startsWith('organ/embryo/'));
   for (let k = 0; k < count; k++) {
     const salt = scramble(gene.mix + Math.imul(k, 0x9e3779b9));
     const indices = [],
       ranks = [];
     for (let i = 0; i < keys.length; i++) {
-      const rank = scramble(keys[i] ^ salt);
+      const rank = scramble(keys[i] ^ salt) + (waiting && waiting[i] ? 0x100000000 : 0);
       let j = indices.length;
       while (j && (ranks[j - 1] > rank || (ranks[j - 1] === rank && lex(i, indices[j - 1]) < 0))) j--;
       if (j >= 6) continue;

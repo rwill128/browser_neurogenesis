@@ -21,6 +21,8 @@ Preserve every surviving embryo and its inherited neural state through long wait
 
 ## Developmental genetics and body plans
 
+Rules 91 preserve [matching learned responses through birth](docs/REPEATED-FRAMES.md#when-new-tissue-changes-the-wiring-at-birth) when tissue receives permanent addresses. Keep exact material identity separate from provisional wiring rank. The small change in #770’s jet at tick 106 survives a same-noise replay and disappears when only its 33 recovered coefficients are muted. Look next at whether a controller can interpret its own motion consistently as the body bends, grows or sheds tissue.
+
 Rules 88 allow [a repeated arm to arise in an unmarked body](docs/REPEATED-FRAMES.md#where-a-new-pattern-can-come-from) through one local duplication. Continue tracing what happens to each copy through reproduction, body deformation, independent changes in organ role and the acquisition of motor control. Check both the material address and organ identity. A position can persist after its function changes.
 
 Make it possible for one heritable change to alter an entire arrangement of tissues. Investigate the earlier drawing experiment where a mutation adds, moves or erases a stroke in a texture. The texture guides physical construction. Compare that approach with a repeated, locally oriented growth program and a field evaluated at potential sites. Test reflection, several orders of rotation, repeated segments, asymmetric variation and combinations of those transformations. Let a change to a shared instruction reach multiple sites while retaining a way for one copy to diverge.

@@ -1,18 +1,8 @@
+import { shiftConnection } from './inheritedWeight.mjs';
+
 // A Gaussian command has two rows, mean and log standard deviation.
 // Use the same chance for every matched pair regardless of organ, role,
 // activity or prior success. The address within a row also includes its bias.
-const LIMIT = 3;
-function edit(base, i, live, j, amount) {
-  const next = base[i] + amount;
-  const shifted = live[j] + amount;
-  if (!(Math.abs(next) <= LIMIT && Number.isFinite(shifted))) return 0;
-  // Preserve the acquired displacement from the inherited baseline.
-  // Neither side of this edit counts towards received learning.
-  base[i] = next;
-  live[j] = shifted;
-  return 1;
-}
-
 export function varyMotorReadouts(nd, parent, matches, config, draw) {
   const chance = config.MUTATION_CHANCE_BOOL * config.GLOBAL_MUTATION_RATE_MODIFIER;
   const step = config.MUTATION_RATE_PERCENT;
@@ -29,8 +19,8 @@ export function varyMotorReadouts(nd, parent, matches, config, draw) {
     const col = Math.floor(draw() * (width + 1));
     changes +=
       col === width
-        ? edit(innate.biasesO, row, nd.biasesO, row, delta())
-        : edit(innate.weightsHO[row], col, nd.weightsHO[row], col, delta());
+        ? shiftConnection(innate.biasesO, row, nd.biasesO, row, delta())
+        : shiftConnection(innate.weightsHO[row], col, nd.weightsHO[row], col, delta());
   }
 
   // A motor can first appear much later. Mutate the embryo's own
@@ -43,7 +33,7 @@ export function varyMotorReadouts(nd, parent, matches, config, draw) {
       if (!mean || !scale || draw() >= chance) continue;
       const row = draw() < 0.5 ? mean : scale;
       const col = 2 * Math.floor(draw() * (pending.width + 1));
-      changes += edit(row, col, row, col + 1, delta());
+      changes += shiftConnection(row, col, row, col + 1, delta());
     }
   }
   return changes;

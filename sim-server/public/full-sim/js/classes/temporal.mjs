@@ -99,16 +99,25 @@ export function varyGene(gene, mutation, random, rules = 33) {
 
 // Compile on tissue change only. The exact eye identity includes target type.
 // Non-eye organs have silent eye rows. Omit those without testing amplitudes.
+// The core also receives body, strain, motion and energy signals, whether
+// or not the organ has a separate temporal receptor for a given reading.
+export function coreColumns(layout) {
+  return columns(layout, null);
+}
+
 function columns(layout, gene) {
   const eyes = new Set(),
     out = [];
   for (const name of layout.inputs) if (name.startsWith('seen/')) eyes.add('organ/' + name.slice(5));
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
-    if (!name.startsWith('organ/')) continue;
+    if (!name.startsWith('organ/')) {
+      if (gene === null) out.push(i);
+      continue;
+    }
     const split = name.lastIndexOf('/'),
       family = families.get(name.slice(split + 1));
-    if (!(family & gene.mask)) continue;
+    if (gene !== null && !(family & gene.mask)) continue;
     if ((family === SIGHT || family === RAY_DYE) && !eyes.has(name.slice(0, split))) continue;
     out.push(i);
   }

@@ -752,3 +752,25 @@ Three successive generations carried a swimmer at the same growth site. Each row
 At tick 2,400 the last swimmer was holding a command. It made a fresh decision two ticks later. In the live case a swimmer sends water opposite its command. A jet aims along its command. Current, clipping and inhibition can affect the actual impulse, reported separately in the row.
 
 The difference between the two vectors can include both learning received from a parent and learning during life. It isolates the final motor connections only. It cannot measure the effect of one mutation, reconstruct a whole untrained brain or show whether the change improved survival. Older recordings without these readings still show the original water measurements.
+
+## How inherited sensory responses can evolve
+
+In the 8× CPU world with seed 7319 under rules 55 at tick 3,600, 1,224 living offspring and their surviving neural donors still had matching core origins and widths. Of 171,845 matched sensory columns, 171,809 had exactly the same genetic weights on every unit. All 13,799 hidden biases matched too. Inheritance already transferred learned changes separately, and a new organ could start with fresh connections. A stable organ had little scope for genetic changes to how the brain read it.
+
+The distinction matters before the first training update. In a 4× world with the same seed and rules, #2570 was seven ticks old at tick 2,400. Replay its seven decisions from zero activity, using the stored observations and original motor draws. All 34 sampled values match. Now repeat the sequence with one set of connections restored to its genetic values. These are readings of the last command to the same swimmer, the sixth point in the body.
+
+| Seven-decision replay | Effort | Direction |
+| --- | ---: | ---: |
+| Received from #2291 | 60.67% | 348.94° |
+| Reset sensory input weights only | 52.26% | 306.00° |
+| Reset recurrent weights only | 58.84% | 337.36° |
+
+The comparison holds the observations fixed even when an earlier command changes. It shows how much the transmitted weights mattered for this particular decision. Whether any of these commands would lead to more descendants needs a different experiment.
+
+### Rules 56
+
+At conception each shared core unit has a 4% chance at the default settings to propose one change of +0.1 or −0.1. The target is uniform among its matching input connections, bias and matching feedback connections. A physically possible channel is eligible even if its current value is zero. A non-eye's empty sight slots are excluded. Changes reserved for a future organ can only reach that tissue through the existing material and role checks. A separate random stream keeps a silent change from shifting motor mutations, body construction or other decisions.
+
+The same increment goes to the genetic weight and the child's starting weight, leaving the received learning separate. A feedback proposal is rejected if the joint incoming strength of the core and local neural tissue would exceed the existing 0.98 bound. No neighboring weight is rescaled to fit a mutation. Growth and loading never reroll a change. Older worlds retain their own inheritance rules.
+
+By tick 1,200 the new 4× CPU world with seed 7319 had recorded 692 changes to expressed inputs, 15 to deferred inputs, 5 to core biases and 80 to recurrent connections. These counts include conceptions whose seeds may never sprout. They do not measure how often a signal was present, how a command changed or how long the change persisted.

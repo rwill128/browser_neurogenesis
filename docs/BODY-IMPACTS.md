@@ -67,6 +67,29 @@ In **Find an organism**, choose **Touching another body**. An orange ring marks 
 
 A 4× CPU run of seed 7319 over 900 ticks supplied 48,605 neural evaluations after contact. Repeating each forward pass with the same policy state and motor noise, masking only the two body contributions, gave 48,685 matched jet and swimmer commands. With touch, 12,672 had higher effort, 12,914 had lower effort, 403 moved from idle to active and 509 moved from active to idle. The transitions are subsets of the effort counts. Replaying without the observation code produced the same final checkpoint hash. This measures immediate sensitivity. Establishing whether the animals learn useful responses requires a longer intervention.
 
+## A learned response to a collision
+
+At tick 294 of a 4× Tidal Basin, Cell 6 of #562 felt a swimmer on #537. Both of #562’s blue cells were jets. The one that felt the impact reported 12% pressure. On the next tick the **other jet**, Cell 4, fired at 93% effort.
+
+![Two views of the same encounter. With the reading available Jet 4 fires. Hiding only that reading leaves Jet 4 idle.](images/learned-touch.jpg)
+
+Would it have fired anyway? Four copies of the same save let us change the sensory reading and the strength of two connections independently. All four keep the physical collision, the animal's prior experience, memory and the same exploration draw. The only input difference is the latest touch and pressure on Cell 6.
+
+| Jet 4 effort at tick 295 | Contact sensed | Contact hidden |
+| --- | ---: | ---: |
+| Current brain | 93.19% | 0.00% |
+| Restore two learned connections to their initial strengths | 20.75% | 21.18% |
+
+The two connections carry changes in touch and pressure relative to recent experience into the effort command for Jet 4. Both started at zero. By this decision their weights were 0.8874 and 1.1753. The animal retained the same cells and neural layout through all 29 core updates and 18 sensory history updates. Restoring just these two weights almost eliminated the response to this particular collision.
+
+The change in travel was modest. With subsequent contacts enabled in both runs, the two positions of #562 were **0.59 world units apart** at tick 331. This was a striking instance selected after watching many motor decisions. It demonstrates a learned change in the command. It leaves open what reinforced the change, whether it helps #562 reproduce and whether descendants use it.
+
+### Reproduce the four decisions
+
+Run `node scripts/replay-learned-touch.mjs` from the repository root. The script seeds the CPU simulation under rules 70 with seed 7319. It identifies both inputs and the motor by their inherited addresses, verifies the pre-action save in each replay, and checks the actual sensory vectors, sampled commands and water output. Reference hashes were recorded on Node 24.24.0 on Apple silicon. Cross-platform math differences can invalidate an exact replay.
+
+To keep the save and both unmodified-weight recordings, run `node scripts/replay-learned-touch.mjs --record touch-replay` with a new directory name. Allow about 260 MB. Open each recording separately in **Worlds → Open recording**. Find #562 at tick 294 and advance one sample to see the decision. The `sensed.ngv` recording keeps the touch and `hidden.ngv` removes that one reading after the first frame. Both cover ticks 294 through 331. The save keeps the original reading.
+
 ## A second contact with a rock
 
 In a 4× CPU run of seed 1321 under rules 69, a new crossing lasted 35 ticks. At tick 1512 the ordinary body pass had already left the tip of #2043 on the correct side of a strut of #1845. Two cells of #1845 then met moving rock #65. Translating that entire animal twice drove its opposite side through #2043.

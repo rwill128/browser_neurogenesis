@@ -1,3 +1,4 @@
+import { validBends } from '../full-sim/js/engine/bending.mjs';
 import { restoreTemporal } from '../full-sim/js/classes/temporal.mjs';
 import { bodyPrefix, reserveBody, bodyFields } from '../full-sim/js/classes/bodySlots.mjs';
 import { validCredit } from '../full-sim/js/classes/eligibility.mjs';
@@ -551,6 +552,7 @@ export function decodeBody(bytes, state) {
     ),
   );
   check(b.springs.every((s) => s instanceof Spring && points.has(s.p1) && points.has(s.p2)));
+  if (b.bends != null) check(validBends(b, points));
   check(!b.brain.brainNode || points.has(b.brain.brainNode));
   check(!b.primaryEyePoint || points.has(b.primaryEyePoint));
   // This birth note addresses the inherited plan. The corresponding

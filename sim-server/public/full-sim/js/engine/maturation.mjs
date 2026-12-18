@@ -1,6 +1,7 @@
 // A growth instruction buys its whole construction budget once. Place only
 // living tissue in the solver. The rest stays as a local developmental plan
 // with no mass, senses, motor outputs, energy capacity or contact footprint.
+import { bindBudBend } from './bending.mjs';
 import { carryBud, clearGrowthSite } from './growthSites.mjs';
 import { buildTissue } from '../classes/tissue.mjs';
 
@@ -107,6 +108,7 @@ function emerge(body, program, config, reefs) {
   buildTissue([point], program.perCell);
   body.massPoints.push(point);
   body.springs.push(...links);
+  if (config.EVOLUTION_RULES >= 41) bindBudBend(body, item, rods[0].end);
   program.active = { point, rods, radius, grownRadius, startMass, grownMass, seconds, elapsed: 0 };
   program.pending.shift();
   return true;

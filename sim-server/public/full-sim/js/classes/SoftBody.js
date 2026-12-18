@@ -12,6 +12,7 @@ import { varyJoints } from '../engine/intercalation.mjs';
 import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
 import { advanceMaturation, growthReference, startMaturation } from '../engine/maturation.mjs';
 import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
+import { applyBends, bending, bindBends, shedBends, varyBending } from '../engine/bending.mjs';
 import { branchGenes, duplicateBranch, mutateBranchGenes } from '../engine/branches.mjs';
 import { forage, varyAnatomy } from '../engine/foraging.mjs';
 import {convexHull, Vec2} from '../utils.js';
@@ -159,6 +160,7 @@ export class SoftBody {
 
         // The birth record stays with this organism and never becomes a gene.
         if (config.EVOLUTION_RULES >= 28) this.planChange = null;
+        if (config.EVOLUTION_RULES >= 41) this.bends = null;
 
         // Genetic blueprint
         this.blueprintPoints = []; // Array of { relX, relY, radius, mass, nodeType, movementType, dyeColor, canBeGrabber, neuronDataBlueprint, activationIntervalGene, predatorRadiusGene }
@@ -1301,6 +1303,7 @@ export class SoftBody {
             return {
                 symmetryMode,
                 ...(config.EVOLUTION_RULES >= 12 ? branchGenes(plan) : {}),
+                ...(config.EVOLUTION_RULES >= 41 ? { bending: bending(plan.bending) } : {}),
                 symmetryCoupling: clamp(Number(plan.symmetryCoupling) || 0.9, 0, 1),
                 appendageBias: clamp(Number(plan.appendageBias) || 0, -1, 1),
                 branchDepthCap: Math.max(1, Math.min(8, Math.floor(Number(plan.branchDepthCap) || 2)))
@@ -1566,6 +1569,11 @@ export class SoftBody {
         }
         if (config.EVOLUTION_RULES >= 12 && mutateBranchGenes(growthPlan, mutationChance, mutationMagnitude, Math.random)) {
             didMutate = true;
+        }
+        if (config.EVOLUTION_RULES >= 41 && mutationChance > 0 && Math.random() < mutationChance) {
+            const old = growthPlan.bending;
+            growthPlan.bending = varyBending(old, mutationMagnitude, Math.random);
+            didMutate = didMutate || growthPlan.bending !== old;
         }
         genome.growthPlan = growthPlan;
 
@@ -1875,6 +1883,7 @@ export class SoftBody {
 
             sanitizedPoints.push({
                 ...(config.EVOLUTION_RULES >= 11 ? { policyLocus: rawPoint.policyLocus } : {}),
+                ...(config.EVOLUTION_RULES >= 41 ? { bending: bending(rawPoint.bending) } : {}),
                 relX: Number(rawPoint.relX) || 0,
                 relY: Number(rawPoint.relY) || 0,
                 radius: Math.max(0.5, Math.min(12, Number(rawPoint.radius) || 1)),
@@ -2703,6 +2712,7 @@ export class SoftBody {
             }
         }
         this.springs = this.springs.filter((s) => !toRemove.has(s.p1) && !toRemove.has(s.p2));
+        if (this.bends) shedBends(this, toRemove);
 
         if (!this.primaryEyePoint) {
             const fallbackEye = this.massPoints.find((p) => p.isDesignatedEye) || this.massPoints[0] || null;
@@ -3141,10 +3151,10 @@ export class SoftBody {
                 if (localGrowth) {
                     if (!clearGrowthSite(this, springAnchors, x, y, radius, config, fluidFieldRef?.reefs)) continue;
                     carryBud(newPoint, anchor, bud);
-                    if (development && (bud || triangleAnchor)) {
+                    if ((development || config.EVOLUTION_RULES >= 41) && (bud || triangleAnchor)) {
                         const axis = bud ? (bud.source.p1 === anchor ? bud.source.p2 : bud.source.p1) : triangleAnchor;
                         if (bud) (tipAxes ??= new Map()).set(newPoint, axis);
-                        development.mark(newPoint, anchor, axis, i, bud ? 'tip' : 'brace');
+                        development?.mark(newPoint, anchor, axis, i, bud ? 'tip' : 'brace');
                     }
                 }
                 this.massPoints.push(newPoint);
@@ -3435,7 +3445,7 @@ export class SoftBody {
             if (config.EVOLUTION_RULES >= 28 && config.VARY_ANATOMY) varyGeometry(this, config, Math.random);
 
             // Step 5: Instantiate Phenotype from the finalized blueprint
-            this._instantiatePhenotypeFromBlueprint(startX, startY);
+            this._instantiatePhenotypeFromBlueprint(startX, startY, config.VARY_ANATOMY);
 
         } else { 
             // --- Initial Generation: Create Blueprint from Geometric Primitives ---
@@ -3775,7 +3785,7 @@ export class SoftBody {
         }
     }
 
-    _instantiatePhenotypeFromBlueprint(spawnX, spawnY) {
+    _instantiatePhenotypeFromBlueprint(spawnX, spawnY, mutateBends = false) {
         if (config.EVOLUTION_RULES >= 11) setOrganLoci(this);
         this.massPoints = [];
         this.springs = [];
@@ -3849,6 +3859,11 @@ export class SoftBody {
 
         if (config.EVOLUTION_RULES >= 24) {
             for (let i = 0; i < this.massPoints.length; i++) ensurePolicyOrigin(this, i, false);
+        }
+
+        if (config.EVOLUTION_RULES >= 41) {
+            const chance = mutateBends ? config.MUTATION_CHANCE_BOOL * config.GLOBAL_MUTATION_RATE_MODIFIER : 0;
+            bindBends(this, chance, Math.random);
         }
 
         // Recalculate things that depend on the final massPoints
@@ -4587,6 +4602,7 @@ export class SoftBody {
             }
             spring.applyForce();
         }
+        if (this.bends) applyBends(this, dt);
 
         if (config.INTRA_BODY_REPULSION_ENABLED !== false && this.massPoints.length > 1) {
             const repulsionStrength = Math.max(0, Number(config.INTRA_BODY_REPULSION_STRENGTH) || 0);

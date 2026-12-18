@@ -142,3 +142,27 @@ The tradeoff is additional storage for affected cells. In a controlled three-slo
 In 64 paired developmental tests, 59 last tips previously lacked a transferable address. All 59 acquired one and 55 children grew the matching input. At first expression those 55 received exactly one quarter of the measured parental weight change. Of these, 28 used direct inheritance and 27 used the pollen representation. The experiment made growth opportunities abundant. It tests the mechanism and says little about how often such structures survive in the ocean.
 
 Run `node --test node-harness/tests/deepDevelopment.test.mjs` to exercise deep chains, copied and mirrored sites, mismatched ancestry, living organ selection, queued buds, released pollen and delayed neural transfer.
+
+## How freely a joint bends
+
+In two earlier 8× archives, the median angle between unbraced arms differed from its birth angle by 42.5° and 47.5° in living animals aged 480–999 ticks. In triangles the corresponding differences were 0.73° and 0.69°. The comparison used surviving material in the rules 37 basin with seed 1321 and the rules 38 basin with seed 7319. Some motion can be useful. A loose joint also makes an inherited angle hard to sustain.
+
+Rules 41 let a pivot inherit a continuously variable resistance to bending. Zero leaves it free. A separate value in the growth program governs single-link tips built during life. Either can change through mutation. A pollen cross can combine one parent's frame with the other's growth program. A fully triangulated fan has no additional force. The founding frames store the material for possible later expression. Half of the initial draws produce zero and the rest are uniform between zero and one.
+
+For an open joint, two rods define a signed angle relative to one another. Its unloaded direction comes from the inherited geometry or a bud's own moving construction axis. The force tries to restore that opening as the animal turns. The arm remains flexible and a muscle, a collision or the current can bend it. A growing tip starts with zero load and stiffens gradually. Losing one of the three supporting cells retires the joint. A nearby cell cannot substitute for it.
+
+The [angular force](../sim-server/public/full-sim/js/engine/bending.mjs) follows the gradient of the energy K(1 − cos(θ − θ₀)). The additional drag acts on relative rotation. The three reactions balance force and torque. For unloaded lengths a and b, K is 36 times the material value times (ab/(a+b))², shared between independent openings at a frame pivot. The first spoke in each connected group of triangles serves as its reference, so inherited link order can matter at a hub. A bound using the time step, effective inertia and shared supports softens extreme loads as rods collapse. Stiffness changes during that limit and maturation. The model assumes no extra metabolic charge for the passive material.
+
+### Opposing currents
+
+A paired test used 31 intact, neurally controlled animals with an inherited terminal chain from the two earlier 8× runs. Each began at rest in its own inherited pose, at full energy, retaining its learned controller. In each 240-tick trial the only treatment was the bending value on existing pivots. We measured absolute errors relative to the inherited angle over the last 120 ticks. Motion measures absolute angle changes between observations 12 ticks apart across the trial. Each animal has equal weight.
+
+| Opposing streams | Free | Material 0.25 | Material 1 |
+| --- | ---: | ---: | ---: |
+| Mean angle error | 41.65° | 28.94° | 17.84° |
+| Mean angle change per 12 ticks | 4.54° | 3.66° | 2.88° |
+| Observations with endpoints closer than 70% of their planned separation | 13.8% | 10.8% | 5.2% |
+
+All 31 animals stayed closer to their inherited angles on average at maximum stiffness than with free joints in the opposing flows. They also moved less at those joints. These selected mechanical trials leave open which tradeoffs help an animal acquire energy or reproduce in a crowded world.
+
+Run `node --test node-harness/tests/bending.test.mjs` for the force, loss, mutation, pollen, dormancy, germination, maturation and save tests. Existing archives keep their original mechanics.

@@ -48,11 +48,13 @@ export function bodyPrefix(fields) {
     const end = fields.indexOf('_tempVec3') + 1;
     const note = fields.indexOf('planChange');
     const gene = fields.indexOf('temporalGene');
-    if (end === 141) {
+    // Rules 41 keep the live bending joints immediately after the birth note.
+    const bends = fields[8] === 'bends';
+    if (end === (bends ? 142 : 141)) {
         if (note !== 7 || gene !== end - 6) return -1;
     } else if (gene !== -1 || !(end === 139 && note === -1 || end === 140 && note === 7)) return -1;
     if (fields[0] !== 'id' || fields[1] !== 'massPoints' || fields[2] !== 'springs' ||
-        fields[note < 0 ? 7 : 8] !== 'blueprintPoints' || fields[end - 5] !== 'muscles' ||
+        fields[note < 0 ? 7 : bends ? 9 : 8] !== 'blueprintPoints' || fields[end - 5] !== 'muscles' ||
         fields[end - 4] !== 'brain' || fields[end - 3] !== '_tempVec1' ||
         fields[end - 2] !== '_tempVec2' || fields[end - 1] !== '_tempVec3') return -1;
     for (let i = 0; i < fields.length; i++) if (optional.has(fields[i]) !== (i >= end)) return -1;

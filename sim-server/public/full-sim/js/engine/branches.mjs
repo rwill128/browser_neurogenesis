@@ -12,10 +12,17 @@ const traits = [
 ];
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 
-export function seedBranches(population, rng) {
+export function seedBranches(population, rng, rules) {
   for (const body of population) {
     const plan = body.growthGenome.growthPlan;
     for (const [key, low, high] of traits) plan[key] = low + rng() * (high - low);
+  }
+  // Use the branch-only stream after all preexisting founder traits.
+  if (rules >= 41) for (const body of population) {
+    body.growthGenome.growthPlan.bending = Math.max(0, 2 * rng() - 1);
+    // Founder frames are triangulated. A latent material can be expressed
+    // later, if a descendant exposes a joint by changing its geometry.
+    for (const point of body.blueprintPoints) point.bending = Math.max(0, 2 * rng() - 1);
   }
 }
 

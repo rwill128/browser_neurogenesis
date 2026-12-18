@@ -67,6 +67,9 @@ function scaleBodyAroundCenter(body, scale, centerX, centerY) {
     }
   }
 
+  // Bending energy scales with the square of unloaded rod length.
+  if (body.bends) for (const joint of body.bends) joint.k *= scale * scale;
+
   if (Array.isArray(body?.springs)) {
     for (const spring of body.springs) {
       if (!spring) continue;

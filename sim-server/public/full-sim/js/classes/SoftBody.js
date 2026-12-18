@@ -1,3 +1,4 @@
+import { reflectAtWalls } from '../engine/arenaWalls.mjs';
 import { buildTissue } from './tissue.mjs';
 import config from '../config.js';
 import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
@@ -4613,6 +4614,11 @@ export class SoftBody {
                     ticksSinceBirth: this.ticksSinceBirth
                 });
                 return;
+            }
+
+            if (config.EVOLUTION_RULES >= 20 && !config.IS_WORLD_WRAPPING && !config.KILL_ON_OUT_OF_BOUNDS) {
+                reflectAtWalls(point, config.WORLD_WIDTH, config.WORLD_HEIGHT, restitution);
+                continue;
             }
 
             const implicitVelX = point.pos.x - point.prevPos.x;

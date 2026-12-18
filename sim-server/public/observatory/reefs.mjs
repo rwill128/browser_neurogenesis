@@ -1,3 +1,4 @@
+import { reflectAtWalls } from '../full-sim/js/engine/arenaWalls.mjs';
 import { createReefLight } from './reefLight.mjs';
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -205,6 +206,44 @@ function resolveBody(body, nearby, dt) {
   }
 }
 
+// After the rigid translation, resolve one residual contact per cell.
+// In a tight gap the mesh can compress. Never turn projection into speed.
+function boundReefContact(p, width, height, query) {
+  const { x, y } = p.pos;
+  reflectAtWalls(p, width, height);
+  const dx = x - p.pos.x, dy = y - p.pos.y;
+  if (dx && dy) return;
+  for (const rock of query(p.pos.x, p.pos.y, p.pos.x, p.pos.y, p.radius)) {
+    if (!dx && !dy) {
+      // Resolving another cell can invalidate an earlier contact. Relax
+      // only that cell, at most one radius, without adding velocity.
+      const rx = p.pos.x - rock.x, ry = p.pos.y - rock.y;
+      const reach = rock.radius + p.radius, d = Math.hypot(rx, ry);
+      if (d >= reach - 1e-7 || d < 1e-8) continue;
+      const scale = Math.min(p.radius, reach - d) / d;
+      const sx = rx * scale, sy = ry * scale;
+      p.pos.x += sx;
+      p.pos.y += sy;
+      p.prevPos.x += sx;
+      p.prevPos.y += sy;
+      reflectAtWalls(p, width, height);
+      break;
+    }
+    // A solid wall can block the normal correction. Slide toward the
+    // nearer wall/circle intersection by at most the blocked distance.
+    const normal = dx ? p.pos.x - rock.x : p.pos.y - rock.y;
+    const tangent = dx ? p.pos.y - rock.y : p.pos.x - rock.x;
+    const span2 = (p.radius + rock.radius) ** 2 - normal * normal;
+    if (!tangent || span2 <= tangent * tangent) continue;
+    const slip = Math.sign(tangent) * Math.min(Math.abs(dx || dy), Math.sqrt(span2) - Math.abs(tangent));
+    const axis = dx ? 'y' : 'x';
+    const next = clamp(p.pos[axis] + slip, p.radius, (dx ? height : width) - p.radius);
+    p.prevPos[axis] += next - p.pos[axis];
+    p.pos[axis] = next;
+    break;
+  }
+}
+
 function resolveFood(p, nearby, dt) {
   if (p.isEaten || p.life <= 0) return;
   // Particle.update integrates pos += vel * 100 * dt.
@@ -346,7 +385,15 @@ export function createReefs({ state, config, rng, snapshot }) {
     index.rebuild(rocks);
     mask.rebuild(rocks);
     light?.rebuild();
-    for (const b of state.softBodyPopulation) resolveBody(b, mask.nearby, dt);
+    const walls = config.EVOLUTION_RULES >= 20 && !config.IS_WORLD_WRAPPING && !config.KILL_ON_OUT_OF_BOUNDS;
+    for (const b of state.softBodyPopulation) {
+      resolveBody(b, mask.nearby, dt);
+      // Reef projection happens after integration. A mesh next to a wall
+      // can have a point pressed outward even if its contact was elsewhere.
+      if (walls && b.reefContacts) {
+        for (const p of b.massPoints) if (!p.isFixed) boundReefContact(p, width, height, index.query);
+      }
+    }
     for (const p of state.particles) resolveFood(p, mask.nearby, dt);
   }
   return { rocks, step, visible, light };

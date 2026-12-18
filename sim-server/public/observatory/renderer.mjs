@@ -1,3 +1,4 @@
+import { SEED_SIGHT_RULES, seedPigment } from '../full-sim/js/classes/seedPigment.mjs';
 import { markedDiet, matchCoat } from './seedDietView.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { makeContactSkin } from './contactSkin.mjs';
@@ -20,6 +21,7 @@ import { inspectMuscles, tissueColor } from './development.mjs';
 import { vertex, fragment } from './shaders.mjs';
 import { palette, formColor } from './pigment.mjs';
 
+const coreTint = [0, 0, 0], seedTint = [0.61, 1, 0.68], pollenTint = [1, 0.61, 0.85];
 const responseColor = { sensor: '#ffc26b', received: '#ff9382', muted: '#c7aff4', direct: '#87ccff', actual: '#75f1c3' };
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const dietTints = [diet.unknown, diet.light, diet.food, diet.prey];
@@ -348,16 +350,18 @@ export function makeRenderer(canvas, fallbackSurface) {
     if (!heat && layer !== CENSUS_LAYER) visitDrift(world, (m) => {
       const seed = m.kind === 'seed';
       const r = seed ? 3.2 : 1.65;
+      const pigment = seed && world.rules >= SEED_SIGHT_RULES && Number.isFinite(m.coat);
       quad(
         seed ? 8 : 7,
         m.x,
         m.y,
         r,
         r,
-        seed ? [0.61, 1, 0.68] : [1, 0.61, 0.85],
+        pigment ? seedPigment(m.coat, coreTint) : seed ? seedTint : pollenTint,
         Math.min(1, m.life ?? 1),
         Math.atan2(m.vy, m.vx),
         Number(m.landed),
+        Number(pigment),
       );
     }, (p) => {
       const r = Math.max(1.3 / z, p.size * 1.28);
@@ -682,7 +686,13 @@ function simpleRenderer(canvas) {
       const hw = w / (2 * z) + 4, hh = h / (2 * z) + 4;
       let foodStarted = false;
       visitDrift(world, (m) => {
-        disk(m, m.kind === 'seed' ? 2.2 : 0.8, m.kind === 'seed' ? '#98ffc2' : '#ffabe4');
+        if (m.kind !== 'seed') return disk(m, 0.8, '#ffabe4');
+        disk(m, 2.2, '#98ffc2');
+        if (world.rules >= SEED_SIGHT_RULES && Number.isFinite(m.coat) && z >= 0.7) {
+          const [r, g, b] = seedPigment(m.coat, coreTint);
+          disk(m, 1.65, '#142735');
+          disk(m, 1.35, `rgb(${Math.round(r*255)},${Math.round(g*255)},${Math.round(b*255)})`);
+        }
       }, (p) => {
         if (!foodStarted) ctx.fillStyle = '#ffe19a';
         foodStarted = true;

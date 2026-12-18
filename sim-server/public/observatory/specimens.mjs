@@ -18,6 +18,8 @@ import { packedPolicyEnabled, PolicyRow } from '../full-sim/js/classes/neuralInh
 import { MassPoint, pointFields, readPointFields } from '../full-sim/js/classes/MassPoint.js';
 import { Spring, assignBudMuscle, springFields } from '../full-sim/js/classes/Spring.js';
 import { Particle } from '../full-sim/js/classes/Particle.js';
+import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
+import { EyeTargetType, NodeType } from '../full-sim/js/classes/constants.js';
 import { Founder } from './founders.mjs';
 
 export { dormantFrame } from './dormant-frame.mjs';
@@ -656,6 +658,11 @@ export function decodeBody(bytes, state, rules) {
         p.pos instanceof Vec2 &&
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
+        (p.eyeSeedCoat === undefined || ((rules === undefined || rules >= SEED_SIGHT_RULES) &&
+          p.nodeType === NodeType.EYE && (p.eyeSeedCoat === -1 ||
+            (Number.isFinite(p.eyeSeedCoat) && p.eyeSeedCoat >= 0 && p.eyeSeedCoat <= 1 &&
+              p.eyeTargetType === EyeTargetType.PARTICLE && p.seesTarget === true &&
+              p.eyeTransmission > 0 && p.eyeTransmission <= 1)))) &&
         (p.impactLoad === undefined || ((rules === undefined || rules >= 70) &&
           b.absoluteAgeTicks > 0 && Number.isFinite(p.impactLoad) && p.impactLoad >= 0)) &&
         (p.fedLastTick === undefined || ((rules === undefined || rules >= 61) &&

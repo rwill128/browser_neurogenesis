@@ -1,3 +1,4 @@
+import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { SEED_DIET_RULES } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
@@ -251,11 +252,12 @@ function activityOffsets(n) {
   const crossed = largeBuild + step, combined = crossed + step;
   const unequal = combined + step, turns = unequal + step, dispersed = turns + step, restored = dispersed + step;
   const joined = restored + step, stroke = joined + step, several = stroke + step, ateSeed = several + step, survivedSeed = ateSeed + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed };
+  const seedSight = survivedSeed + step;
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight };
 }
 
 export function activityBytes(n, rules) {
-  const planes = rules >= SEED_DIET_RULES ? 21 : rules >= STROKE_RULES ? 19 : rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
+  const planes = rules >= SEED_SIGHT_RULES ? 22 : rules >= SEED_DIET_RULES ? 21 : rules >= STROKE_RULES ? 19 : rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
     : rules >= 34 ? 4 : rules >= 33 ? 3 : rules >= 31 ? 2 : rules >= 28 ? 1 : 0;
   return n + planes * Math.ceil(n / 8);
 }
@@ -266,7 +268,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed } = activityOffsets(n);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight } = activityOffsets(n);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -317,7 +319,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
       if (used) activities[cycles + (slot >>> 3)] |= 1 << (slot & 7);
       if (used === 2) activities[revisits + (slot >>> 3)] |= 1 << (slot & 7);
     }
-    activities[slot++] = activityFlags(b) | ((formColorIndex(b) + 1) << 4);
+    activities[slot] = activityFlags(b) | ((formColorIndex(b) + 1) << 4);
     bodies[j++] = b.id;
     bodies[j++] = b.lineageRootId;
     bodies[j++] = b.parentBodyId ?? -1;
@@ -365,11 +367,15 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
         // Explicit touch-only and clear samples need no extra frame bytes.
         if (type === 0 || type === 1)
           points[k++] = p.fedLastTick ? 1 : p.feedingContact === true ? 2 : p.feedingContact === false ? 3 : 0;
-        else if (type === 6) points[k++] = p.seesTarget ? 4 + p.nearestTargetDirection : 0;
-        else points[k++] = type === 3 && p.neuronData?.isBrain ? nd?.localMemory?.rows.length ?? 0 : 0;
+        else if (type === 6) {
+          points[k++] = p.seesTarget ? 4 + p.nearestTargetDirection : 0;
+          if (activities.length > seedSight && p.seesTarget && p.eyeSeedCoat >= 0)
+            activities[seedSight + (slot >>> 3)] |= 1 << (slot & 7);
+        } else points[k++] = type === 3 && p.neuronData?.isBrain ? nd?.localMemory?.rows.length ?? 0 : 0;
         points[k++] = p.currentExertionLevel;
       }
     }
+    slot++;
     // Links index the small, current body-local point array. Rebuild them
     // from real endpoints even when a rewiring leaves the counts unchanged.
     for (let i = 0; i < b.springs.length; i++) {
@@ -573,7 +579,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   const source = recording ? { points, links, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed } = activityOffsets(packet.counts.bodies);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight } = activityOffsets(packet.counts.bodies);
   let j = 0,
     k = 0,
     l = 0;
@@ -591,6 +597,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const bit = 1 << (i & 7);
     b.importedRole = !!(activities[crossed + (i >>> 3)] & bit);
     b.combinedRoles = !!(activities[combined + (i >>> 3)] & bit);
+    b.seesSeed = !!(activities[seedSight + (i >>> 3)] & bit);
     b.survivedSeed = !!(activities[survivedSeed + (i >>> 3)] & bit);
     b.ateSeed = !!(activities[ateSeed + (i >>> 3)] & bit);
     b.strokeActivity = activities[several + (i >>> 3)] & bit ? 2 : activities[stroke + (i >>> 3)] & bit ? 1 : 0;
@@ -813,6 +820,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.rangePairs = packet.meta.rangePairs ?? null;
   view.bites = packet.bites ?? null;
   view.relief = packet.relief ?? null;
+  view.hasSeedSight = view.rules >= SEED_SIGHT_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, SEED_SIGHT_RULES);
   view.hasSeedDiet = view.rules >= SEED_DIET_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, SEED_DIET_RULES);
   view.hasStrokes = view.rules >= STROKE_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, STROKE_RULES);
   view.hasBuildLinks = view.rules >= 67 && packet.counts.activities >= activityBytes(packet.counts.bodies, 67);

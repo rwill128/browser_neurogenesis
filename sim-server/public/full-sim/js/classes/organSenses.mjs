@@ -1,4 +1,5 @@
 import config from '../config.js';
+import { SEED_SIGHT_RULES, seedPigment } from './seedPigment.mjs';
 
 // Stable slot order for inherited neural input columns and the inspector.
 export const ORGAN_LABELS = [
@@ -76,20 +77,28 @@ export function incidentLight(fluid, base, x, y) {
  * The saved eyeTransmission slot is the received signal from rules 5 on.
  * rayTransmittance remains the optical contribution of the path alone. */
 export function sightCandidate(eye, target, fluid, rocks, lightField) {
-  const cell = fieldCell(fluid, target.pos);
+  return sightPosition(eye, target.pos, fluid, rocks, lightField);
+}
+
+export function sightPosition(eye, pos, fluid, rocks, lightField) {
+  const cell = fieldCell(fluid, pos);
   let signal = 1;
   if (config.EVOLUTION_RULES >= 5) {
     // Geometry-only probes without a fluid grid use uniform illumination.
     // A real grid must supply the light at the target, including local shade.
-    const light = fluid?.IX ? incidentLight(fluid, lightField?.[cell] ?? 0, target.pos.x, target.pos.y) : 1;
+    const light = fluid?.IX ? incidentLight(fluid, lightField?.[cell] ?? 0, pos.x, pos.y) : 1;
     signal = clamp01(light * (config.globalLightMultiplier ?? 1)) * clamp01(eye.senescenceScale ?? 1);
     if (!(signal >= DETECTION_THRESHOLD)) return false;
   }
-  signal *= rayTransmittance(fluid, eye.pos, target.pos, rocks);
+  signal *= rayTransmittance(fluid, eye.pos, pos, rocks);
   if (signal < DETECTION_THRESHOLD) return false;
   eye.eyeTransmission = signal;
   eye.eyeDyeIndex = cell;
   return true;
+}
+
+function surface(pigment, dye, signal) {
+  return (pigment + (1 - pigment) * clamp01((dye || 0) / 255)) * signal;
 }
 
 /** Sample the mixed dye at this point and at its visible target. The field
@@ -143,9 +152,18 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
       out[offset + 12] = blankLateral;
     } else {
       const bearing = direction - heading;
-      out[offset + 3] = (red?.[target] || 0) * transmission / 255;
-      out[offset + 4] = (green?.[target] || 0) * transmission / 255;
-      out[offset + 5] = (blue?.[target] || 0) * transmission / 255;
+      if (point.eyeSeedCoat >= 0 && config.EVOLUTION_RULES >= SEED_SIGHT_RULES) {
+        // A colored surface in dyed water. Dye at the target veils its
+        // pigment. The entire signal is attenuated along the return path.
+        seedPigment(point.eyeSeedCoat, out, offset + 3);
+        out[offset + 3] = surface(out[offset + 3], red?.[target], transmission);
+        out[offset + 4] = surface(out[offset + 4], green?.[target], transmission);
+        out[offset + 5] = surface(out[offset + 5], blue?.[target], transmission);
+      } else {
+        out[offset + 3] = (red?.[target] || 0) * transmission / 255;
+        out[offset + 4] = (green?.[target] || 0) * transmission / 255;
+        out[offset + 5] = (blue?.[target] || 0) * transmission / 255;
+      }
       out[offset + 11] = transmission * Math.cos(bearing);
       out[offset + 12] = transmission * Math.sin(bearing);
     }

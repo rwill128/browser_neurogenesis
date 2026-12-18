@@ -14,7 +14,7 @@ const optional = new Set([
     ...reserved,
     // A deep bud appends its witness after the reserved slots. Preserve
     // those slots when a pending bud wakes and acquires physics fields.
-    'materialProof', 'fedLastTick', 'feedingContact',
+    'materialProof', 'fedLastTick', 'feedingContact', 'eyeSeedCoat',
 ]);
 
 // Only compact the optional tail when it can be represented in exactly

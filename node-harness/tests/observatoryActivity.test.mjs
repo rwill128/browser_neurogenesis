@@ -46,6 +46,8 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.maturation = { active };
   b.observation.lastMeal = 1;
   b.observation.resistantCoat = 0.3;
+  assert.equal(count('seedSight'), 0);
+  b.seesSeed = true;
   assert.equal(count('seedMeal'), 0);
   b.observation.seedIntake = 0.02;
   assert.equal(count('survivedSeed'), 0);

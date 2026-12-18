@@ -1,11 +1,30 @@
 import { digestibility, halfWidth, validDiet } from './seedDiet.mjs';
-import { NodeType } from '../full-sim/js/classes/constants.js';
+import { seedPigment } from '../full-sim/js/classes/seedPigment.mjs';
+import { EyeTargetType, NodeType } from '../full-sim/js/classes/constants.js';
 
 export function inspectDiet(body) {
   const g = body.dispersalGenes;
   if (!validDiet(g)) return;
   const o = body.observation;
+  let sight;
+  for (let i = 0; i < body.massPoints.length; i++) {
+    const p = body.massPoints[i];
+    if (
+      p.nodeType !== NodeType.EYE ||
+      p.eyeTargetType !== EyeTargetType.PARTICLE ||
+      p.eyeSeedCoat === undefined
+    )
+      continue;
+    sight ??= { eyes: 0, signal: 0 };
+    sight.eyes++;
+    if (p.seesTarget && p.eyeSeedCoat >= 0 && p.eyeTransmission > sight.signal) {
+      sight.cell = i + 1;
+      sight.coat = p.eyeSeedCoat;
+      sight.signal = p.eyeTransmission;
+    }
+  }
   return {
+    ...(sight && { sight }),
     coat: g.coat,
     digestion: g.digestion,
     breadth: g.breadth,
@@ -46,7 +65,7 @@ export function feedingTotals(s) {
 // The same angular scale is used across animals. A circle keeps the
 // chemistry continuous at the zero seam. The three markers have separate
 // radii so coincident records cannot obscure one another.
-function dial(diet) {
+function dial(diet, seen) {
   const xy = (turn, radius) => {
     const phi = 2 * Math.PI * turn;
     return [56 + radius * Math.sin(phi), 56 - radius * Math.cos(phi)];
@@ -56,13 +75,20 @@ function dial(diet) {
     end = xy(diet.digestion + width, 39);
   const [u, v] = xy(diet.coat, 27),
     [a, b] = xy(diet.last ?? 0, 39),
-    [x, y] = xy(diet.missed ?? 0, 49);
+    [x, y] = xy(diet.missed ?? 0, 49),
+    [sx, sy] = xy(seen?.coat ?? 0, 39);
   return `<svg viewBox="0 0 112 112" aria-hidden="true">
     <circle cx="56" cy="56" r="39" fill="#0b1926" stroke="#273e52" stroke-width="9"/>
     <path d="M${start} A39 39 0 0 1 ${end}" stroke="#63dfbd" stroke-width="9" fill="none"/>
     <path d="M${u},${v - 4.5}l4.5,4.5 -4.5,4.5 -4.5,-4.5Z" fill="#a7c9ff"/>
     ${Number.isFinite(diet.last) ? `<circle cx="${a}" cy="${b}" r="4.5" fill="#ffdc85" stroke="#081e2d" stroke-width="1.5"/>` : ''}
     ${Number.isFinite(diet.missed) ? `<path d="M${x - 3} ${y - 3}l6 6m0 -6l-6 6" stroke="#ffadad" stroke-linecap="round" stroke-width="2"/>` : ''}
+    ${
+      seen
+        ? `<circle cx="${sx}" cy="${sy}" r="6" stroke="#061d2a" stroke-width="3.5" fill="none"/>
+    <circle cx="${sx}" cy="${sy}" r="6" stroke="white" stroke-width="1.8" fill="none"/>`
+        : ''
+    }
     <text x="56" y="60" fill="#e6fff8" font-size="13" text-anchor="middle" font-weight="600">${(width * 200).toFixed(0)}%</text>
   </svg>`;
 }
@@ -70,18 +96,39 @@ function dial(diet) {
 export function dietPanel(diet, pin) {
   if (!validDiet(diet) || !Number.isFinite(diet.intake) || !Number.isSafeInteger(diet.mouths)) return '';
   const active = pin === 'coats';
+  const s = diet.sight;
+  const watching = Number.isSafeInteger(s?.eyes) && s.eyes > 0;
+  const seen =
+    watching &&
+    Number.isSafeInteger(s.cell) &&
+    s.cell > 0 &&
+    Number.isFinite(s.coat) &&
+    s.coat >= 0 &&
+    s.coat <= 1 &&
+    Number.isFinite(s.signal) &&
+    s.signal > 0 &&
+    s.signal <= 1
+      ? s
+      : null;
+  const chip =
+    seen &&
+    seedPigment(s.coat, [])
+      .map((x) => Math.round(x * 255))
+      .join(',');
   const last = Number.isFinite(diet.last),
     missed = Number.isFinite(diet.missed);
   return `<section class="block seed-diet">
     <div class="sectionhead"><h2>Seed feeding</h2><small>${!diet.mouths ? 'No mouth' : diet.mouths === 1 ? '1 mouth' : diet.mouths + ' mouths'}</small></div>
-    <div class="coat-spectrum">${dial(diet)}
+    <div class="coat-spectrum">${dial(diet, seen)}
       <div>
         <span><i></i>${diet.mouths ? 'Digestible range' : 'Inherited range'}</span>
         <span><i>◆</i>Coat it produces</span>
+        ${watching ? `<span><i class="sight-chip" ${seen ? `style="background:rgb(${chip})"` : ''}></i>${seen ? 'Coat in sight' : 'No seed in sight'}</span>` : ''}
         ${last ? '<span><i>●</i>Last coat eaten</span>' : ''}
         ${missed ? '<span><i class="resistant">×</i>Last resistant coat</span>' : ''}
       </div>
     </div>
+    ${watching ? row(s.eyes === 1 ? 'Seed signal' : 'Strongest seed signal', seen ? `Cell ${s.cell} · ${Math.round(100 * s.signal)}%` : '—') : ''}
     <p>${diet.mouths ? 'A wider range covers more coats but slows uptake at the best match.' : 'It can pass on these traits. Feeding requires a mouth.'}</p>
     ${diet.intake || diet.mouths ? row('Energy from seeds', units(diet.intake)) + '<p>Included in food intake.</p>' : ''}
     ${

@@ -31,6 +31,7 @@ import {Brain} from "./Brain.js";
 import { pruneDeferred } from './pruneDeferred.mjs';
 import { localUnits } from './tissuePolicy.mjs';
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
+import { SEED_SIGHT_RULES } from './seedPigment.mjs';
 import { incidentLight, sightCandidate } from './organSenses.mjs';
 import { shedDisconnected } from './connectivity.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
@@ -4108,6 +4109,7 @@ export class SoftBody {
         const grid = this.spatialGrid, split = grid?.pointCounts;
         const bounds = grid?.contactBounds;
         const radius = config.EYE_DETECTION_RADIUS, optical = config.SENSORY_CONTROL;
+        const seeSeeds = optical && config.EVOLUTION_RULES >= SEED_SIGHT_RULES;
         const size = config.GRID_CELL_SIZE, cols = config.GRID_COLS;
         for (const point of this.massPoints) {
             if (point.nodeType !== NodeType.EYE) continue;
@@ -4118,6 +4120,7 @@ export class SoftBody {
             if (optical) {
                 point.eyeTransmission = 0;
                 point.eyeDyeIndex = -1;
+                if (seeSeeds) point.eyeSeedCoat = -1;
                 if (config.EVOLUTION_RULES >= 5 && config.globalLightMultiplier <= 0) continue;
             }
             const food = point.eyeTargetType === EyeTargetType.PARTICLE;
@@ -4222,10 +4225,22 @@ export class SoftBody {
                 limited = false;
                 trace = true;
             }
-            if (nearest) {
+            // Compete with the nearest visible particle. The second scan
+            // can only replace it with a strictly closer, visible seed.
+            let pos = nearest?.pos;
+            if (food && seeSeeds && grid.seedSight) {
+                const seed = grid.seedSight(point, closestSq, fluidFieldRef, lightField);
+                if (seed) {
+                    pos = seed;
+                    point.eyeSeedCoat = seed.coat;
+                    const dx = x - seed.x, dy = y - seed.y;
+                    closestSq = dx * dx + dy * dy;
+                }
+            }
+            if (pos) {
                 point.seesTarget = true;
                 point.nearestTargetMagnitude = Math.sqrt(closestSq) / radius;
-                point.nearestTargetDirection = Math.atan2(nearest.pos.y - y, nearest.pos.x - x);
+                point.nearestTargetDirection = Math.atan2(pos.y - y, pos.x - x);
             }
         }
     }

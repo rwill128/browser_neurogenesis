@@ -2212,6 +2212,8 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .coat-spectrum i { display: inline-block; width: 13px; text-align: center; font-style: normal; color: #ffdc85; }
 .coat-spectrum span:first-child i { background: #63dfbd; height: 5px; border-radius: 3px; }
 .coat-spectrum span:nth-child(2) i { color: #a7c9ff; }
+.coat-spectrum .sight-chip { box-sizing: border-box; height: 11px; width: 11px; margin-inline: 1px; border-radius: 50%; border: 1.5px solid white; }
+.coat-spectrum .sight-chip:not([style]) { opacity: .32; }
 .coat-spectrum .resistant { color: #ffadad; font-weight: 700; }
 .seed-diet .secondary { width: 100%; }
 .seed-diet .secondary[aria-pressed=true] { color: #ffdc85; border-color: #a7955c; }

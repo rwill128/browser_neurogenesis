@@ -1452,6 +1452,7 @@ export function stepWorld(state, dt, options = {}) {
       }
     : null;
   const meals = allowReproduction && contacts ? dispersal?.meals : null;
+  if (meals?.sight) state.spatialGrid.seedSight = meals.sight;
   const creatureLoopStart = now();
   const impacts = contacts?.impacts;
   const { order, reverse } = creatureExecutionPlan;
@@ -1587,6 +1588,7 @@ export function stepWorld(state, dt, options = {}) {
     stepTiming.creatureUpdateMs += now() - start;
   }
   if (runtimeConfig.EVOLUTION_RULES >= 17 && state.spatialGrid) state.spatialGrid.growthSpace = null;
+  if (meals?.sight) state.spatialGrid.seedSight = null;
   meals?.finish();
   if (contacts) state.spatialGrid.contactBounds = null;
   const creatureLoopMs = now() - creatureLoopStart;

@@ -319,6 +319,15 @@ void main() {
     float core=1.-smoothstep(.14,.46,r);
     float opacity=.35*(1.-smoothstep(.34,.7,r));
     vec3 stain=color.rgb*(.58+.32*shell+.53*core);
+    if(kind==8 && props.w>.5){
+      // Keep the green capsule legible at distance. A dark inner rim
+      // separates the coat pigment from it when the camera comes close.
+      float ink=1.-smoothstep(.32,.48,r);
+      float detail=smoothstep(1.4,4.2,bounds.x/aa);
+      vec3 capsule=vec3(.61,1.,.68)*(.58+.32*shell+.53*core);
+      stain=mix(capsule,mix(vec3(.05,.12,.19),color.rgb,ink),detail*(1.-smoothstep(.43,.54,r)));
+      opacity=max(opacity,detail*ink);
+    }
     frag=vec4(stain,color.a*min(1.,opacity+max(core*.71,shell*(.56+.36*props.z))));
   } else if(kind==1){
     float q=d/bounds.x;

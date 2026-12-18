@@ -60,6 +60,7 @@ export const filters = [
   ['impact', 'Touching another body'],
   ['grip', 'Gripping a rock'],
   ['meal', 'Fed in the last second'],
+  ['seedSight', 'Seeing a seed'],
   ['seedMeal', 'Fed on a seed'],
   ['survivedSeed', 'Sprouted after a bite'],
   ['elastic', 'Elastic joint'],
@@ -133,6 +134,8 @@ function matched(body, flags, filter, tick, living, regions) {
       return body.reefGrips > 0;
     case 'survivedSeed':
       return body.survivedSeed ?? !!body.observation.seedBite;
+    case 'seedSight':
+      return body.seesSeed ?? body.massPoints?.some(p => p.nodeType === 6 && p.seesTarget && p.eyeSeedCoat >= 0);
     case 'seedMeal':
       return body.ateSeed ?? (body.observation.seedIntake > 0);
     case 'meal':

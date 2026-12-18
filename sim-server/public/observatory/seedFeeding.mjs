@@ -1,3 +1,5 @@
+import { sightPosition } from '../full-sim/js/classes/organSenses.mjs';
+import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { digestibility } from './seedDiet.mjs';
 import { seedState } from './seed-state.mjs';
 import { SEED_RADIUS } from './seedTravel.mjs';
@@ -70,6 +72,37 @@ export function seedMeals(motes, stats, config) {
     if (x === m.x && y === m.y) return;
     marginX = Math.max(marginX, SEED_RADIUS + Math.abs(m.x - x));
     marginY = Math.max(marginY, SEED_RADIUS + Math.abs(m.y - y));
+  }
+
+  // Look through the existing contact bins at the current positions. A
+  // blocked candidate leaves the best visible ray (and its dye cell) intact.
+  // No embryo, digestive preference or meal history enters the comparison.
+  function sight(eye, best, fluid, light) {
+    const { x, y } = eye.pos;
+    const r = Math.sqrt(best);
+    const left = Math.max(0, Math.floor((x - r) / size));
+    const right = Math.min(cols - 1, Math.floor((x + r) / size));
+    const top = Math.max(0, Math.floor((y - r) / size));
+    const bottom = Math.min(rows - 1, Math.floor((y + r) / size));
+    let nearest = null,
+      rocks;
+    for (let row = top; row <= bottom; row++) {
+      for (let k = row * cols + left; k <= row * cols + right; k++) {
+        for (let j = heads[k]; j; j = next[j - 1]) {
+          const m = motes[j - 1];
+          if (m.consumed) continue;
+          const dx = m.x - x,
+            dy = m.y - y;
+          const d2 = dx * dx + dy * dy;
+          if (!(d2 < best)) continue;
+          rocks ??= fluid?.reefs?.visible?.(x - r, y - r, x + r, y + r);
+          if (!sightPosition(eye, m, fluid, rocks, light)) continue;
+          best = d2;
+          nearest = m;
+        }
+      }
+    }
+    return nearest;
   }
 
   // Reuse a short, mouth-local list of numeric slots. Grid traversal must
@@ -176,5 +209,6 @@ export function seedMeals(motes, stats, config) {
     }
     motes.length = keep;
   }
-  return { reset, index, touch, finish };
+  const visible = config.EVOLUTION_RULES >= SEED_SIGHT_RULES;
+  return { reset, index, touch, finish, sight: visible ? sight : null };
 }

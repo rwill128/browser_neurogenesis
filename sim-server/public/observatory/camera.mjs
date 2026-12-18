@@ -57,7 +57,11 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT }) 
     const pos = body.getAveragePosition();
     view.x = pos.x;
     view.y = pos.y;
-    if (close) view.z = Math.max(view.z, base * 2.05);
+    if (close) {
+      const bounds = close === 'part' && body.getBoundingBox();
+      const detail = bounds && 0.45 * Math.min(view.w / bounds.width, view.h / bounds.height);
+      view.z = Math.max(view.z, base * 2.05, Math.min(base * 4.2, detail || 0));
+    }
     clamp();
   }
   function nearest(x, y) {

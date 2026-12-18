@@ -1,3 +1,5 @@
+import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
+
 // Snapshot observations for the viewer. No queries, commands or random
 // draws go back into the simulation. One organism can match many filters.
 const GROWING = 1,
@@ -27,6 +29,8 @@ export const filters = [
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
   ['muscle', 'Tensing a muscle'],
+  ['jet', 'Discharging a jet'],
+  ['paddle', 'Pushing water with a swimmer'],
   ['grip', 'Gripping a rock'],
   ['meal', 'Fed in the last second'],
   ['hybrid', 'Two parents'],
@@ -47,6 +51,16 @@ function matched(body, flags, filter, tick) {
       return flags & BRANCH;
     case 'muscle':
       return flags & TENSION;
+    case 'jet':
+    case 'paddle': {
+      const type = filter === 'jet' ? 7 : 5;
+      for (const p of body.massPoints ?? []) {
+        if (p.nodeType !== type) continue;
+        const flow = motorFlow(p);
+        if (flow && (flow.x || flow.y)) return true;
+      }
+      return false;
+    }
     case 'grip':
       return body.reefGrips > 0;
     case 'meal':

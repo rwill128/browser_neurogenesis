@@ -144,6 +144,13 @@ vec4 membrane(float aa) {
     nucleus=mix(vec3(.38,.035,.08),vec3(1.,.46,.35),band(q-.45+.14*cos(3.*a),.14,ar));
   } else if(type==1.) {
     nucleus=mix(vec3(.13,.078,.068),vec3(1.,.77,.30),band(q-.46,.12,ar));
+  } else if(type==5.) {
+    // Paired curved fibers distinguish swimmers from jet apertures.
+    float ribs=band(abs(nearest.y)-.15-.23*nearest.x*nearest.x,.065,ar);
+    nucleus=mix(ink*.3,vec3(.5,1.,.83),ribs*(1.-smoothstep(.43,.62,q)));
+  } else if(type==7.) {
+    float nozzle=band(q-.4,.078,ar);
+    nucleus=mix(vec3(.025,.09,.21),vec3(.47,.88,1.),nozzle*.92+center*.38);
   } else if(type==6.) {
     nucleus=mix(vec3(.019,.044,.062),vec3(.82,1.,1.),smoothstep(.34,.47+ar,q));
   } else if(type==3.) {
@@ -191,6 +198,28 @@ void main() {
     float width=.34*(1.-u)+.04;
     float alpha=band(v,width,aa)*.94+band(v+u*1.45,width*.34,aa)*.4;
     frag=vec4(color.rgb,(1.-u*u)*alpha*color.a);
+  } else if(kind==12) {
+    // Diverging jet filaments follow the measured vector in world space.
+    // Narrow bright fronts move away from the orifice in simulation time.
+    float u=.5+.5*local.x/bounds.x;
+    float width=.21*bounds.y+u*u*.73*bounds.y;
+    float radial=abs(local.y)/width;
+    float plume=1.-smoothstep(.0,1.+aa/width,radial);
+    float fronts=.5+.5*cos(27.*u-radial*1.8-time*10.+props.z);
+    float rim=band(abs(local.y)-width*.55,.037,aa);
+    float central=band(local.y,.085,aa);
+    float intensity=plume*(.32+.33*fronts)+rim*(.23+.23*fronts)+central*(1.-u)*.5;
+    vec3 jet=mix(color.rgb,vec3(.44,.87,1.),.72)+.17*central;
+    frag=vec4(jet,color.a*intensity*(1.-smoothstep(.15,1.,u)));
+  } else if(kind==13) {
+    vec2 p=local/props.z;
+    float tip=bounds.x/props.z-3.;
+    float shaft=length(vec2(max(0.,abs(p.x)-tip),p.y));
+    vec2 wing=vec2(tip-p.x,abs(p.y));
+    float edge=length(wing-clamp((wing.x+wing.y)*.5,0.,5.));
+    float distanceToArrow=min(shaft,edge);
+    frag=vec4(mix(color.rgb,vec3(.03,.08,.15),smoothstep(.6,1.5,distanceToArrow)),
+              1.-smoothstep(1.55,2.4,distanceToArrow));
   } else if(kind==11) {
     // Muscle fibers thicken with measured activation. Striations follow
     // the same material coordinates as the spring changes length.

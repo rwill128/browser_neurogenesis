@@ -301,6 +301,8 @@ export async function createBasin({
     // Recovery maps and the exact PRNG cursor belong to this world.
     checkpoint: {
       rng,
+      // Keep older archive streams identical when replaying recorded runs.
+      motorSamples: resume ? resume.motorSamples === true : rules >= 26,
       // Earlier rules stored directional examples. Preserve that record for
       // exact replays, and derive the paired view only at a survey boundary.
       setSurvey(report) {

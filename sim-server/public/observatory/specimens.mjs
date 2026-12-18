@@ -91,7 +91,7 @@ function remember(slot, fields, prefix) {
   cachedBytes += prefix.length;
 }
 
-function encode(root, kind, scratch = independent) {
+function encode(root, kind, scratch = independent, observations) {
   let bytes = scratch.spare ?? new Uint8Array(4096),
     view = new DataView(bytes.buffer),
     cursor = 0;
@@ -180,6 +180,9 @@ function encode(root, kind, scratch = independent) {
       return uint(ref);
     }
     refs.set(v, refs.size);
+    // The archive can include the last display readings without mutating
+    // the live observation or changing how its graph references resolve.
+    if (observations && v === root.observation) v = observations;
     // Preserve the version-one number and patch tags byte for byte.
     if (Array.isArray(v) || v instanceof Float64Array) {
       const base = pairs.get(v);
@@ -461,12 +464,12 @@ function decode(bytes, state, kind) {
 // bodies retain their world links. Dormant embryos retain null links until
 // germination. A seed mote's embryo uses a body frame, its metadata stays
 // with the outer world. A body's seedParents and observation are local data.
-function writeBody(body, scratch) {
+function writeBody(body, scratch, observations) {
   check(body instanceof SoftBody);
-  return encode(body, BODY, scratch);
+  return encode(body, BODY, scratch, observations);
 }
-export function encodeBody(body) {
-  return writeBody(body);
+export function encodeBody(body, observations) {
+  return writeBody(body, undefined, observations);
 }
 
 export function decodeBody(bytes, state) {
@@ -529,7 +532,7 @@ export function decodeGamete(bytes) {
 export function sequentialWriter() {
   const scratch = {};
   return {
-    encodeBody: (b) => writeBody(b, scratch),
+    encodeBody: (b, observations) => writeBody(b, scratch, observations),
     encodeParticles: (p) => writeParticles(p, scratch),
     encodeGamete: (g) => writeGamete(g, scratch),
   };

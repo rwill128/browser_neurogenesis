@@ -1,3 +1,4 @@
+import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { captureRngSnapshot, applyRngSnapshot } from '../full-sim/js/engine/rngState.mjs';
 import config from '../full-sim/js/config.js';
 import { runtimeState, syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
@@ -51,6 +52,36 @@ function planes({ state, fluid, checkpoint }) {
   ];
 }
 
+// Only the motor samples in the current frame travel with a save. Point
+// indices refer to the ordered cells of this specimen at this exact tick.
+function withMotorSamples(body) {
+  let rows;
+  for (let i = 0; i < body.massPoints.length; i++) {
+    const point = body.massPoints[i];
+    if (point.nodeType !== 5 && point.nodeType !== 7) continue;
+    const flow = motorFlow(point);
+    if (flow) (rows ??= []).push(i, flow.x, flow.y);
+  }
+  return rows && { ...body.observation, motorSamples: rows };
+}
+
+function restoreMotorSamples(body) {
+  const rows = body.observation.motorSamples;
+  if (rows === undefined) return;
+  check(Array.isArray(rows) && rows.length % 3 === 0 && rows.length <= body.massPoints.length * 3);
+  let last = -1;
+  for (let i = 0; i < rows.length; i += 3) {
+    const index = rows[i], x = rows[i + 1], y = rows[i + 2];
+    check(Number.isInteger(index) && index > last && index < body.massPoints.length);
+    const p = body.massPoints[index];
+    check((p.nodeType === 5 || p.nodeType === 7) && Number.isFinite(x) && Number.isFinite(y) &&
+      Number.isFinite(Math.fround(x)) && Number.isFinite(Math.fround(y)));
+    setMotorFlow(p, x, y);
+    last = index;
+  }
+  delete body.observation.motorSamples;
+}
+
 function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGamete }) {
   const { state, fluid, checkpoint, dispersal } = w;
   const donors = new Map();
@@ -62,6 +93,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   const policies = w.rules >= 3 ? policyTable(dispersal.motes) : null;
   const header = {
     version: VERSION,
+    ...(checkpoint.motorSamples ? { motorSamples: true } : {}),
     ...(w.rules > 1 ? { rules: w.rules } : {}),
     seed: w.seed,
     habitat: w.habitat,
@@ -97,7 +129,8 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     yield encodeParticles(state.particles.slice(i, i + chunk));
   for (let i = 0; i < header.bodies; i++) {
     if (i % 128 === 0) onProgress(0.1 + (0.68 * i) / header.bodies);
-    yield encodeBody(w.population[i]);
+    const body = w.population[i];
+    yield encodeBody(body, checkpoint.motorSamples ? withMotorSamples(body) : undefined);
   }
   onProgress(0.8);
   // Gametes are shared by all grains from a single donor, even after its death.
@@ -247,6 +280,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     const h = await input.record(32 * 1024 * 1024);
     check(h.version === VERSION && Object.hasOwn(habitats, h.habitat) && Number.isSafeInteger(h.seed));
     if (Object.hasOwn(h, 'rules')) validateRules(h.rules);
+    check(h.motorSamples === undefined || (h.motorSamples === true && h.rules >= 26));
     if (h.scale > maxScale)
       throw new Error('Open this large checkpoint with the headless runner and attach the viewer.');
     const { area, fieldSize, founders } = dimensions(h.scale, h.rules ?? 1);
@@ -350,6 +384,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       const b = specimen(await input.frame());
       check(bounded(b.id, state.nextSoftBodyId - 1) && !w.living.has(b.id));
       check(typeof b.observation?.change === 'string' && !b.observation.change.includes('<'));
+      if (checkpoint.motorSamples) restoreMotorSamples(b);
       w.population.push(b);
       w.living.set(b.id, b);
     }

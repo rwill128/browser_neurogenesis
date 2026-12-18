@@ -1,3 +1,4 @@
+import { motorFlow, setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
 import { activityFlags } from './activity.mjs';
 import { inspectDevelopment } from './development.mjs';
@@ -152,11 +153,17 @@ function writeBodies(population, { bodies, points, links, activities }) {
       points[k++] = p.pos.y;
       points[k++] = p.radius;
       points[k++] = type * 4 + (p.neuronData?.isBrain ? 2 : 0) + (p.reefContact?.gripped ? 1 : 0);
-      // Neural cells have no actuation angle. Use the primary neuron's
-      // unused scalar for a finder count without widening every frame.
-      points[k++] = (type === 5 ? p.swimmerActuation?.angle : type === 7 ? p.jetData?.currentAngle :
-        type === 3 && p.neuronData?.isBrain ? nd?.localMemory?.rows.length : 0) || 0;
-      points[k++] = p.currentExertionLevel;
+      // The two motor scalars carry the signed impulse offered to the
+      // water. No extra per-cell bytes. Only a selected body needs its
+      // requested exertion and the distinction between idle and unsampled.
+      if (type === 5 || type === 7) {
+        const flow = motorFlow(p);
+        points[k++] = flow?.x ?? 0;
+        points[k++] = flow?.y ?? 0;
+      } else {
+        points[k++] = type === 3 && p.neuronData?.isBrain ? nd?.localMemory?.rows.length ?? 0 : 0;
+        points[k++] = p.currentExertionLevel;
+      }
     }
     // Links index the small, current body-local point array. Rebuild them
     // from real endpoints even when a rewiring leaves the counts unchanged.
@@ -253,6 +260,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
     mixes,
     detail: inspectView(world, selectedId),
     meta: {
+      motorVectors: true,
       width: world.width,
       height: world.height,
       scale: world.scale,
@@ -381,14 +389,20 @@ function readBodies(view, packet, { bodies, points, links, activities }) {
         y = (p.pos.y = points[k++]),
         r = (p.radius = points[k++]);
       const flags = points[k++],
-        angle = points[k++];
-      p.currentExertionLevel = points[k++];
-      p.nodeType = flags >> 2;
+        first = points[k++],
+        second = points[k++];
+      const type = flags >> 2;
+      if ((p.nodeType === 5 || p.nodeType === 7) && type !== p.nodeType) forgetMotorFlow(p);
+      p.nodeType = type;
       p.neuronData = flags & 2 ? activeBrain : null;
       p.reefContact = flags & 1 ? gripped : null;
-      if (p.nodeType === 3 && p.neuronData && b.brain) b.brain.brainNode.neuronData.localUnitCount = angle;
-      if (p.nodeType === 5) (p.swimmerActuation ??= {}).angle = angle;
-      if (p.nodeType === 7) (p.jetData ??= {}).currentAngle = angle;
+      if (type === 3 && p.neuronData && b.brain) b.brain.brainNode.neuronData.localUnitCount = first;
+      if (type === 5 || type === 7) {
+        // A legacy angle and exertion cannot establish that a jet fired.
+        if (packet.meta.motorVectors) setMotorFlow(p, first, second);
+        else forgetMotorFlow(p);
+        p.currentExertionLevel = undefined;
+      } else p.currentExertionLevel = second;
       sx += x;
       sy += y;
       x0 = Math.min(x0, x - r);

@@ -1,3 +1,5 @@
+import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
+import { dischargeArrow, pinnedMotor } from './motorView.mjs';
 import { pinnedNeuron } from './neuralView.mjs';
 import { inspectMuscles } from './development.mjs';
 import { vertex, fragment } from './shaders.mjs';
@@ -259,18 +261,25 @@ export function makeRenderer(canvas) {
         if (p.reefContact?.gripped)
           quad(5, p.pos.x, p.pos.y, p.radius + 1.5, p.radius + 1.5, white, 0.92, 0, p.radius * 1.35);
         if (p.nodeType !== 5 && p.nodeType !== 7) continue;
-        const a = (p.nodeType === 5 ? p.swimmerActuation?.angle : p.jetData?.currentAngle) || 0;
-        const len = p.radius * (2.1 + 1.9 * p.currentExertionLevel);
+        const flow = motorFlow(p);
+        if (!flow || (!flow.x && !flow.y)) continue;
+        // Both are drawn in the direction of the input to the water.
+        // For a swimmer this is opposite its applied force on the body.
+        const a = Math.atan2(flow.y, flow.x);
+        const strength = Math.min(1, Math.hypot(flow.x, flow.y) / 0.18);
+        const jet = p.nodeType === 7;
+        const len = p.radius * (jet ? 1.6 + 4.1 * strength : 2 + 3.2 * strength);
         quad(
-          2,
-          p.pos.x - Math.cos(a) * len,
-          p.pos.y - Math.sin(a) * len,
+          jet ? 12 : 2,
+          p.pos.x + Math.cos(a) * len,
+          p.pos.y + Math.sin(a) * len,
           len,
-          3.2,
+          jet ? p.radius * 1.85 : 3.2,
           tint,
-          background ? 0.4 : 0.84,
-          a + Math.PI,
+          (background ? 0.42 : 1) * Math.min(1, Math.sqrt(strength * 2.8)),
+          a,
           b.id * 1.37,
+          strength,
         );
       }
       for (const s of b.springs) {
@@ -329,10 +338,16 @@ export function makeRenderer(canvas) {
         activation,
       );
     });
-    const neuron = pinnedNeuron(world, focus, pin);
-    if (neuron) {
-      const r = neuron.radius * 1.48 + 0.25;
-      quad(5, neuron.pos.x, neuron.pos.y, r + 1, r + 1, [1, 0.98, 0.8], 1, 0, r);
+    const organ = pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
+    if (organ) {
+      const r = organ.radius * 1.48 + 0.25;
+      quad(5, organ.pos.x, organ.pos.y, r + 1, r + 1, [1, 0.98, 0.8], 1, 0, r);
+      const arrow = dischargeArrow(organ, z);
+      if (arrow) {
+        const { x, y, ux, uy, length } = arrow;
+        quad(13, x + ux * length / 2, y + uy * length / 2,
+          length / 2 + 3 / z, 9 / z, [1, .98, .8], 1, Math.atan2(uy, ux), 1 / z);
+      }
     }
     for (const ring of world.ripples) {
       const f = (tick - ring.tick) / 48,
@@ -442,7 +457,27 @@ function simpleRenderer(canvas) {
       const b = slot === n ? focus : world.population[slot];
       if (slot < n && b === focus) continue;
       if (focus) ctx.globalAlpha = b !== focus && layer === 0 ? 0.47 : 1;
-      ctx.strokeStyle = ctx.fillStyle = tintFor(b, layer);
+      const tint = tintFor(b, layer);
+      if (z >= 0.6) for (const p of b.massPoints) {
+        if (p.nodeType !== 5 && p.nodeType !== 7) continue;
+        const flow = motorFlow(p);
+        if (!flow || (!flow.x && !flow.y)) continue;
+        const strength = Math.min(1, Math.hypot(flow.x, flow.y) / 0.18);
+        const jet = p.nodeType === 7;
+        const length = 2 * p.radius * (jet ? 1.6 + 4.1 * strength : 2 + 3.2 * strength);
+        const a = Math.atan2(flow.y, flow.x);
+        const u = length * Math.cos(a), v = length * Math.sin(a);
+        const { x, y } = p.pos;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        if (jet) ctx.lineTo(x + u, y + v);
+        else ctx.bezierCurveTo(x + u * .4 - v * .3, y + v * .4 + u * .3,
+          x + u * .6 + v * .3, y + v * .6 - u * .3, x + u, y + v);
+        ctx.strokeStyle = jet ? '#8eeaff' : tint;
+        ctx.lineWidth = .23 + .65 * strength;
+        ctx.stroke();
+      }
+      ctx.strokeStyle = ctx.fillStyle = tint;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       for (const s of b.springs) {
@@ -478,13 +513,30 @@ function simpleRenderer(canvas) {
       ctx.lineTo(x2, y2);
       ctx.stroke();
     });
-    const neuron = pinnedNeuron(world, focus, pin);
-    if (neuron) {
+    const organ = pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
+    if (organ) {
       ctx.strokeStyle = '#fff7cf';
       ctx.lineWidth = 1.6 / z;
       ctx.beginPath();
-      ctx.arc(neuron.pos.x, neuron.pos.y, neuron.radius * 1.48 + 0.25, 0, 2 * Math.PI);
+      ctx.arc(organ.pos.x, organ.pos.y, organ.radius * 1.48 + 0.25, 0, 2 * Math.PI);
       ctx.stroke();
+      const arrow = dischargeArrow(organ, z);
+      if (arrow) {
+        const { x, y, ux, uy, length } = arrow;
+        const tx = x + ux * length, ty = y + uy * length;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(tx, ty);
+        ctx.moveTo(tx - (ux - uy) * 5 / z, ty - (uy + ux) * 5 / z);
+        ctx.lineTo(tx, ty);
+        ctx.lineTo(tx - (ux + uy) * 5 / z, ty - (uy - ux) * 5 / z);
+        ctx.strokeStyle = '#091521';
+        ctx.lineWidth = 4 / z;
+        ctx.stroke();
+        ctx.strokeStyle = '#fff7cf';
+        ctx.lineWidth = 2 / z;
+        ctx.stroke();
+      }
     }
   }
   return { backend: 'Canvas 2D', draw };

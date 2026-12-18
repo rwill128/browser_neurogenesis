@@ -14,7 +14,7 @@ function canvasProbe() {
   };
   const context = {
     setTransform() {}, translate() {}, scale() {}, beginPath() {}, arc() {},
-    fill() {}, fillRect() {}, moveTo() {}, lineTo() {},
+    fill() {}, fillRect() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {},
     stroke() { tints.push(this.strokeStyle); },
     drawImage(map, x, y, width, height) { draws.push([map.width, map.height, x, y, width, height]); },
   };

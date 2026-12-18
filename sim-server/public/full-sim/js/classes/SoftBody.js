@@ -16,6 +16,7 @@ import { localUnits } from './tissuePolicy.mjs';
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
 import { incidentLight, sightCandidate } from './organSenses.mjs';
 import { shedDisconnected } from './connectivity.mjs';
+import { setMotorFlow } from './motorFlow.mjs';
 import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
 import {
@@ -4249,7 +4250,7 @@ export class SoftBody {
 
             // Callers accumulate only the applied impulse magnitude. Keep
             // the capped vector local and reuse its norm when unchanged.
-            const addFluidVelocitySafe = (gx, gy, amountX, amountY, cap = baseImpulseCap) => {
+            const addFluidVelocitySafe = (gx, gy, amountX, amountY, cap = baseImpulseCap, outflow = null) => {
                 if (!Number.isFinite(Number(gx)) || !Number.isFinite(Number(gy))) return 0;
                 let safeX = clampImpulseComponent(amountX, cap);
                 let safeY = clampImpulseComponent(amountY, cap);
@@ -4262,6 +4263,10 @@ export class SoftBody {
                 }
                 if (Math.abs(safeX) + Math.abs(safeY) < minImpulseEpsilon) return 0;
                 fluidFieldRef.addVelocity(gx, gy, safeX, safeY);
+                if (outflow) {
+                    outflow.x = safeX;
+                    outflow.y = safeY;
+                }
                 return magnitude;
             };
             const rawCarryCap = Number(config.BODY_FLUID_CARRY_MAX_DISPLACEMENT_PER_STEP);
@@ -4281,6 +4286,10 @@ export class SoftBody {
             let couplingSamples = 0;
 
             for (let point of this.massPoints) {
+                // Clear the previous observation even when this motor is idle,
+                // fixed, or unable to discharge into a fast current.
+                const outflow = point.nodeType === NodeType.JET || point.nodeType === NodeType.SWIMMER
+                    ? setMotorFlow(point) : null;
                 const fluidGridX = Math.floor(point.pos.x / safeScaleX);
                 const fluidGridY = Math.floor(point.pos.y / safeScaleY);
                 if (!isFinite(fluidGridX) || !isFinite(fluidGridY)) continue;
@@ -4316,7 +4325,7 @@ export class SoftBody {
                             const angle = point.jetData.currentAngle;
                             const appliedForceX = finalMagnitude * Math.cos(angle);
                             const appliedForceY = finalMagnitude * Math.sin(angle);
-                            addFluidVelocitySafe(fluidGridX, fluidGridY, appliedForceX, appliedForceY, jetImpulseCap);
+                            addFluidVelocitySafe(fluidGridX, fluidGridY, appliedForceX, appliedForceY, jetImpulseCap, outflow);
                         }
                     }
                 }
@@ -4331,7 +4340,7 @@ export class SoftBody {
                         const swimImpulseX = -Math.cos(angle) * magnitude * swimmerFeedback;
                         const swimImpulseY = -Math.sin(angle) * magnitude * swimmerFeedback;
                         // Active swimmer impulse pushes fluid in the opposite direction.
-                        const swimImpulse = addFluidVelocitySafe(fluidGridX, fluidGridY, swimImpulseX, swimImpulseY, swimmerImpulseCap);
+                        const swimImpulse = addFluidVelocitySafe(fluidGridX, fluidGridY, swimImpulseX, swimImpulseY, swimmerImpulseCap, outflow);
                         swimToFluidImpulseAccum += swimImpulse;
                     }
                 }

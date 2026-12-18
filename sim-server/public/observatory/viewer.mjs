@@ -138,7 +138,8 @@ export function mountViewer(source) {
     const span = Math.max(box.width, box.height) * camera.view.z;
     if (pinnedPart && world.selectedId === selected.id &&
         !world.development?.muscles?.some(m => m.key === pinnedPart) &&
-        !world.development?.memory?.some(c => c.key === pinnedPart)) pinnedPart = null;
+        !world.development?.memory?.some(c => c.key === pinnedPart) &&
+        !world.development?.motors?.some(c => c.key === pinnedPart)) pinnedPart = null;
     const close = (span >= 54 || pinnedPart) && camera.view.z >= 1 &&
       x >= 0 && y >= 0 && x <= camera.view.w && y <= camera.view.h;
     const r = close ? box.height * camera.view.z / 2 + 10 : Math.max(18, span * 0.71 + 7);
@@ -163,17 +164,17 @@ export function mountViewer(source) {
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
-    const part = b.dataset.muscle ?? b.dataset.neuron;
+    const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor;
     if (part && selected && world.living.has(selected.id)) {
       pinnedPart = pinnedPart === part ? null : part;
       // Endpoint identities survive the loss of cells elsewhere in the body.
       if (pinnedPart) {
         following = true;
-        camera.focus(selected, true);
+        camera.focus(selected, 'part');
         if (narrow.matches) togglePanel(false);
       }
-      for (const row of $('details').querySelectorAll('[data-muscle], [data-neuron]'))
-        row.setAttribute('aria-pressed', (row.dataset.muscle ?? row.dataset.neuron) === pinnedPart);
+      for (const row of $('details').querySelectorAll('[data-muscle], [data-neuron], [data-motor]'))
+        row.setAttribute('aria-pressed', (row.dataset.muscle ?? row.dataset.neuron ?? row.dataset.motor) === pinnedPart);
       dirty = true;
     }
     if (b.id === 'follow') {

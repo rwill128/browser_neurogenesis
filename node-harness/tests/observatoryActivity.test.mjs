@@ -1,3 +1,4 @@
+import { setMotorFlow } from '../../sim-server/public/full-sim/js/classes/motorFlow.mjs';
 import { inspectMemory, memoryPanel, pinnedNeuron } from '../../sim-server/public/observatory/neuralView.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +13,8 @@ test('filtering uses independent observations, with meals expiring after a simul
   const world = { tick: 60, population: [b] };
   const count = (name) => observeLife(world, name).count;
   for (const [key] of filters) assert.equal(count(key), key === 'all' ? 1 : 0);
+  b.massPoints = [{ nodeType: 5 }, { nodeType: 7 }];
+  for (const point of b.massPoints) setMotorFlow(point, 0, -0.1);
   b.pollenParentId = 0;
   b.reefGrips = 1;
   b.maturation = { active };

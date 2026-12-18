@@ -1,3 +1,4 @@
+import { motorPanel } from './motorView.mjs';
 import { memoryPanel } from './neuralView.mjs';
 import { observeLife } from './activity.mjs';
 import { formColor } from './pigment.mjs';
@@ -191,6 +192,7 @@ export function details(w, body, follow, pin = null) {
     <p>Memory resets at birth. Matching connections can carry a quarter of a parent’s learned change.${nd.deferredTransfers ? ' Counts include changes applied when new tissue grew, even if later learning changed them again.' : ''}</p></section>`
         : ''
     }
+    ${alive ? motorPanel(development?.motors, pin) : ''}
     ${alive ? memoryPanel(development?.memory, pin) : ''}
     ${development ? musclePanel(body, development, nodeNames, reading, pin) : ''}
     ${development ? developmentPanel(body, development, reading) : ''}

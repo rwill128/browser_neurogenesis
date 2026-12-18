@@ -1,3 +1,4 @@
+import { inspectMotors } from './motorView.mjs';
 import { inspectMemory } from './neuralView.mjs';
 
 // The two loci survive movement, reordering, growth and the loss of
@@ -45,6 +46,7 @@ export function inspectDevelopment(body) {
         ? linkKey(body.blueprintPoints[s.p1Index].policyLocus, body.blueprintPoints[s.p2Index].policyLocus)
         : null,
     ]),
+    motors: inspectMotors(body),
     muscles: inspectMuscles(body),
     memory: inspectMemory(body),
     holdCost: body.energyCostFromMuscleTension || 0,
@@ -124,7 +126,8 @@ export function bodyComparison(body, data, names, alive, pin = null) {
       .join('');
     const nodes = points
       .map(([x, y, r, role], i) => {
-        const picked = ages && pin && data.memory?.some(c => c.index === i && c.key === pin);
+        const picked = ages && pin && (data.memory?.some(c => c.index === i && c.key === pin) ||
+          data.motors?.some(c => c.index === i && c.key === pin));
         const marker = picked ? `<circle r="${r * 1.7}" fill="none" stroke="#fff7cf" stroke-width=".65"/>` : '';
         const grown = ages && ages[i] < body.absoluteAgeTicks;
         const color = tissueColor(role);

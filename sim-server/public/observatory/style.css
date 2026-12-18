@@ -1308,3 +1308,37 @@ dialog select,
   color: #fff7cf;
   background: #2b2930;
 }
+
+.motor-sample,
+.motor-label {
+  display: grid;
+  grid-template-columns: minmax(85px, 1fr) 50px 28px 53px;
+  align-items: center;
+  padding: 4px 6px;
+  width: 100%;
+  font: 12px var(--mono);
+  text-align: right;
+  color: #c1d1e1;
+}
+.motor-label {
+  font: 11px var(--sans, sans-serif);
+  color: #9daec1;
+}
+.motor-label :last-child { grid-column: span 2; }
+.motor-sample :first-child,
+.motor-label :first-child { text-align: left; }
+.motor-sample[aria-pressed="true"] {
+  background: #2d3e46;
+  color: #fff7cf;
+}
+.motor-sample strong { color: #9fe7ff; }
+.motor-sample svg {
+  justify-self: end;
+  width: 22px;
+  height: 22px;
+  stroke: #86efd3;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

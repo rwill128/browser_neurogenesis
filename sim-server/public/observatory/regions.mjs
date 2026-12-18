@@ -52,9 +52,48 @@ function centres(width, height, rng, spacing) {
   return sites;
 }
 
+// Query in warped coordinates. For each site the farthest tile corner
+// bounds its distance to every sample here. The two smallest such bounds
+// guarantee two neighbours within the second bound. A site farther from
+// the whole tile can still matter for mixing, up to the support radius.
+export function regionIndex(sites, support2) {
+  if (sites.length < 32) return () => sites;
+  const size = 512;
+  const rows = [];
+
+  function candidates(x, y) {
+    let first = Infinity,
+      second = Infinity;
+    for (const s of sites) {
+      const dx = Math.max(x + size - s.x, s.x - x);
+      const dy = Math.max(y + size - s.y, s.y - y);
+      const far = dx ** 2 + dy ** 2;
+      if (far < first) {
+        second = first;
+        first = far;
+      } else if (far < second) second = far;
+    }
+    const limit = Math.max(support2, second);
+    // Include boundary ties. Filtering preserves the original summation order.
+    return sites.filter((s) => {
+      const dx = Math.max(0, x - s.x, s.x - (x + size));
+      const dy = Math.max(0, y - s.y, s.y - (y + size));
+      return dx ** 2 + dy ** 2 <= limit;
+    });
+  }
+
+  return (wx, wy) => {
+    const i = Math.floor(wx / size),
+      j = Math.floor(wy / size);
+    // Leave one tile for the noise displacement at the top and left.
+    const row = (rows[j + 1] ??= []);
+    return (row[i + 1] ??= candidates(i * size, j * size));
+  };
+}
+
 // Smooth overlapping basins. Channels darken and become nutrient-poor only
 // along some sections of the saddles, leaving passages even between extremes.
-function geography(x, y, sites, noise, support2) {
+function geography(x, y, sites, noise, support2, nearby) {
   const wx = x + 260 * noise(0.0014 * x + 5.4, 0.0014 * y + 9.3);
   const wy = y + 260 * noise(0.0014 * x + 83.7, 0.0014 * y + 61.3);
   let closest = Infinity,
@@ -67,7 +106,7 @@ function geography(x, y, sites, noise, support2) {
   let vx = 0,
     vy = 0,
     turn = 0;
-  for (const s of sites) {
+  for (const s of nearby(wx, wy)) {
     const d2 = (wx - s.x) ** 2 + (wy - s.y) ** 2;
     if (d2 < closest) {
       second = closest;
@@ -122,6 +161,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
   const spacing = scattered ? 815 : 1060;
   const support2 = (1.26 * spacing) ** 2;
   const sites = centres(width, height, random, spacing);
+  const nearby = regionIndex(sites, support2);
   const areas = snapshot
     ? structuredClone(snapshot.areas)
     : sites.map(({ id, x, y }) => ({
@@ -159,7 +199,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
   const stride = archipelago ? 4 : 8;
   const row = (y) =>
     Array.from({ length: Math.ceil(n / stride) + 1 }, (_, x) => {
-      const patch = geography(x * stride * scaleX, y * scaleY, sites, noise, support2);
+      const patch = geography(x * stride * scaleX, y * scaleY, sites, noise, support2, nearby);
       return shelves ? shelves(patch) : patch;
     });
   let top = row(0);
@@ -247,7 +287,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
       gy = 1 + Math.floor(random() * (n - 2));
     const x = (gx + 0.5) * scaleX,
       y = (gy + 0.5) * scaleY;
-    const patch = geography(x, y, sites, noise, support2);
+    const patch = geography(x, y, sites, noise, support2, nearby);
     currents.push({
       gx,
       gy,

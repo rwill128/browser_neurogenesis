@@ -16,7 +16,7 @@ import { CENSUS_LAYER, censusGrid } from './censusMap.mjs';
 import { censusKey, refreshCensus } from './censusPanel.mjs';
 import { recoveryPanel } from './recoveryPanel.mjs';
 import { filters } from './activity.mjs';
-import { habitats, browserScales, DEFAULT_SCALE, dimensions, DT } from './world.mjs';
+import { habitats, browserScales, DEFAULT_HABITAT, DEFAULT_SCALE, dimensions, DT } from './world.mjs';
 import { ROUTES_LAYER, recordedRoutes, routeKey } from './recordedRoutes.mjs';
 import { openRecordings } from './reviewFile.mjs';
 import { reviewPlayer } from './reviewPlayer.mjs';
@@ -49,7 +49,7 @@ export function mountViewer(source) {
   const places = regionalPanel(() => world, () => camera.view);
   const params = new URLSearchParams(location.search);
   const token = watchToken(location);
-  const habitat = Object.hasOwn(habitats, params.get('habitat')) ? params.get('habitat') : 'basin';
+  const habitat = Object.hasOwn(habitats, params.get('habitat')) ? params.get('habitat') : DEFAULT_HABITAT;
   const requestedSize = Number(params.get('size'));
   const scale = browserScales(habitat).includes(requestedSize) ? requestedSize : DEFAULT_SCALE;
   const size = dimensions(scale, undefined, habitat);
@@ -692,8 +692,8 @@ export function mountViewer(source) {
     if (!$('layers').hidden && !e.target.closest('#viewMode,#layers')) showLayers(false);
   });
   const descriptions = {
-    basin: 'Balanced sunlight and floating food, with gentle currents.',
-    archipelago: 'Scattered shallows, dark water and narrow ridges. Starts with a quarter of the usual density. Explore the light and nutrient maps to trace possible crossings.',
+    basin: 'Dense starting population. Broad sunlit water and gentle currents can support one large, crowded community.',
+    archipelago: 'Small sunlit banks separated by deep water. Narrow ridges can connect colonies. Compare Light and Nutrients to look for crossings.',
     twilight: 'Dim water favors organisms that can forage for food.',
     rapids: 'Strong currents carry organisms away from their feeding grounds.',
   };
@@ -1084,6 +1084,7 @@ export function mountViewer(source) {
       camera.reset(true);
       $('seedLabel').textContent = 'Seed ' + world.seed;
       $('habitatName').textContent = 'Recording';
+      $('worldScale').textContent = world.scale + '×';
       $('habitat').title = habitats[world.habitat].name + ' · ' + world.width + ' × ' + world.height;
       if (narrow.matches) togglePanel(false);
     } else if (reviewTarget != null) {
@@ -1117,6 +1118,7 @@ export function mountViewer(source) {
     if (world.habitat === 'archipelago') camera.reset(true);
     $('seedLabel').textContent = 'Seed ' + world.seed;
     $('habitatName').textContent = habitats[world.habitat].name;
+    $('worldScale').textContent = world.scale + '×';
     $('habitat').title = world.width + ' × ' + world.height + ' · Change habitat or world size';
     $('extinct').hidden = true;
     setPage('overview');
@@ -1203,6 +1205,7 @@ export function mountViewer(source) {
     const seed = params.has('seed') ? Number(params.get('seed')) >>> 0 : 1321;
     $('seedLabel').textContent = 'Seed ' + seed;
     $('habitatName').textContent = habitats[habitat].name;
+    $('worldScale').textContent = scale + '×';
     if (token) prepareLink();
     renderer = makeRenderer($('water'), (reason) => {
       // Keep pointer capture and resize observation on the original canvas.
@@ -1236,6 +1239,7 @@ export function mountViewer(source) {
       camera.setWorld(world);
       $('seedLabel').textContent = 'Seed ' + world.seed;
       $('habitatName').textContent = habitats[world.habitat].name;
+      $('worldScale').textContent = world.scale + '×';
       $('habitat').title = world.width + ' × ' + world.height + ' · Local runner';
     } else {
       await session.start({ seed, habitat, scale, gpu: params.get('flow') !== 'cpu' });

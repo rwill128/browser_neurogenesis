@@ -68,6 +68,8 @@ try {
   }
   assert.ok(Number(await text('#births')) > 0, 'Expected a birth by tick ' + tick);
   assert.equal(page.url(), prefix + 'observatory/');
+  assert.equal(await text('#habitatName'), 'Archipelago');
+  assert.equal(await text('#worldScale'), '8×');
   await click('#play');
   await page.waitForFunction(() => document.querySelector('#engine').textContent.includes('Paused'));
   assert.equal(page.workers().length, 1);
@@ -355,9 +357,8 @@ try {
   const hardwareFlow = (await text('#engine')).includes('WebGPU');
   await click('#habitat');
   assert.equal(await page.inputValue('#worldSize'), '8');
-  assert.deepEqual(await page.locator('#worldSize option').evaluateAll(list => list.map(o => o.value)), ['4', '8', '12', '16']);
-  await page.locator('#preset').selectOption('archipelago');
-  assert.equal(await page.inputValue('#worldSize'), '8');
+  assert.deepEqual(await page.locator('#worldSize option').evaluateAll(list => list.map(o => o.value)), ['4', '8', '12', '16', '24']);
+  assert.equal(await page.inputValue('#preset'), 'archipelago');
   assert.match(await text('#worldSize option:checked'), /704 organisms/);
   await page.locator('#worldSize').selectOption('24');
   assert.match((await text('#worldSize option:checked')).replace(/[^0-9]/g, ''), /14400105606336$/);
@@ -373,6 +374,7 @@ try {
   assert.equal(new URL(page.url()).searchParams.get('size'), '4');
   await page.waitForFunction(() => document.querySelector('#engine').textContent.includes('CPU'));
   assert.equal(await text('#habitatName'), 'Twilight Reef');
+  assert.equal(await text('#worldScale'), '4×');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('aside').waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);

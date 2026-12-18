@@ -9,15 +9,27 @@ const smooth = (x) => {
 // Only nearby banks can share a submerged ridge. Skip pairs separated by a
 // third bank and leave some gaps even between close neighbours. This geometry
 // sets the supply fields once. No routes or habitat classes exist on a body.
-export function createShelves(sites, noise, rng) {
+export function createShelves(sites, noise, rng, scattered = false) {
   const banks = sites.map((s) => {
     const regional = noise(s.x / 2480 + 11.7, s.y / 2480 + 40.2);
-    const reach = 305 + 395 * rng() + 245 * regional;
+    // Limit a bank's footprint by the distance to its closest neighbour.
+    // The coastline still warps, and a submerged ridge may bridge the gap.
+    // This only shapes the supply fields during world construction.
+    let reach;
+    if (scattered) {
+      let nearest = Infinity;
+      for (const other of sites) {
+        if (s !== other) nearest = Math.min(nearest, Math.hypot(s.x - other.x, s.y - other.y));
+      }
+      reach = Math.min(0.52 * nearest, 258 + 203 * rng() + 125 * regional);
+    } else reach = 305 + 395 * rng() + 245 * regional;
     return {
       ...s,
       reach,
       minor: reach * (0.45 + 0.53 * rng()),
-      relief: clamp(1.26 - s.depth ** 3 * 0.94 + 1.08 * regional),
+      relief: scattered
+        ? clamp(1.15 - s.depth ** 3 * 0.54 + 0.85 * regional)
+        : clamp(1.26 - s.depth ** 3 * 0.94 + 1.08 * regional),
     };
   });
   // Bin bounded footprints once so each sample only evaluates local features.
@@ -44,15 +56,16 @@ export function createShelves(sites, noise, rng) {
       const x = a.x + dx / 2,
         y = a.y + dy / 2;
       if (banks.some((c) => c !== a && c !== b && (c.x - x) ** 2 + (c.y - y) ** 2 < d2 / 4)) continue;
-      if (rng() < 0.46) continue;
-      const width = 67 + 122 * rng();
+      if (rng() < (scattered ? 0.41 : 0.46)) continue;
+      const width = scattered ? 56 + 90 * rng() : 67 + 122 * rng();
+      const ridge = scattered ? 0.23 + 0.31 * rng() : 0.33 + 0.37 * rng();
       index(x, y, Math.sqrt(d2) / 2 + width, {
         a,
         dx,
         dy,
         d2,
         width,
-        relief: (0.33 + 0.37 * rng()) * Math.min(1, a.relief + 0.09, b.relief + 0.09),
+        relief: ridge * Math.min(1, a.relief + 0.09, b.relief + 0.09),
       });
     }
   }

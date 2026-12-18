@@ -30,13 +30,13 @@ Select an animal to see **Body motion**. A swimmer pushes the body and a jet rec
 4. In **Ancestry**, choose **Pin a census**. Let the world run for several generations. Mint marks descendants with an ancestor who was in a different region at that census. Choose a body to see which regions contributed. Try comparing an isolated patch and a busy channel in the [same basin](docs/LARGE-WORLDS.md#regional-ancestry).
 5. In **Ecosystem → Compare regions**, pick two places and choose **Mark this tick**. Run forward or seek in a recording to see how [births, deaths and crossings](docs/LARGE-WORLDS.md#compare-two-regions) changed the population in each.
 6. In new worlds, try **Role choices from both parents** in the organism finder. Compare [the same inherited positions](docs/LARGE-WORLDS.md#recombination-at-shared-organ-positions) in two parents and their offspring.
-7. Open the habitat menu to try **Archipelago**, **Twilight Reef** or **Fast Channel**. Restarting replaces the population. Choose **Repeatable CPU run** for comparisons with the same seed and inputs.
+7. Open the habitat menu to try the much denser **Tidal Basin**, **Twilight Reef** or **Fast Channel**. Restarting replaces the population. Choose **Repeatable CPU run** for comparisons with the same seed and inputs.
 
 Drag to pan, scroll or pinch to zoom, and press **0** to fit the basin. **Space** pauses, **.** steps one tick and **1–4** select Inspect, Stir, Feed and Shade.
 
-Choose **4×** under **World size** for faster browser experiments, or open [the 4× basin](http://127.0.0.1:8000/observatory/?size=4) with the server above. The default remains **8×**. All sizes use the same biology and physical resolution. Older saves continue with their original populations.
+Choose **4×** under **World size** for faster browser experiments, or open [the 4× Archipelago](http://127.0.0.1:8000/observatory/?size=4&habitat=archipelago) with the server above. Fresh launches start in **8× Archipelago**. The size beside the habitat is independent of the playback speed. All sizes use the same biology and physical resolution. Older saves continue with their original populations.
 
-Open the [24× Archipelago](http://127.0.0.1:8000/observatory/?habitat=archipelago&size=24&seed=1321&paused=1) to see a whole ocean with widely separated banks. Compare **Light**, **Nutrients** and **Depth**, then watch **Abundance** as generations pass. The [Archipelago field notes](docs/ARCHIPELAGO.md) trace an actual crossing and explain what the maps measure. The original Tidal Basin is still the default.
+Open the [24× Archipelago](http://127.0.0.1:8000/observatory/?habitat=archipelago&size=24&seed=1321&paused=1) to see a whole ocean with widely separated banks. Compare **Light**, **Nutrients** and **Depth**, then watch **Abundance** as generations pass. The [Archipelago field notes](docs/ARCHIPELAGO.md) trace an actual crossing and explain what the maps measure. A URL with an explicit habitat keeps that selection. Use [Tidal Basin](http://127.0.0.1:8000/observatory/?habitat=basin&size=4) for the dense reference conditions.
 
 | Size | Connected water | Tidal Basin, Twilight Reef or Fast Channel | Archipelago | Fluid grid |
 | --- | --- | ---: | ---: | ---: |

@@ -1,6 +1,34 @@
 # Archipelago
 
-Choose **Archipelago** in the habitat menu, then select a size. Start with 8× and seed 1321 for the crossing below, or try 24× to survey 135 regions. For a 40× world with 376 regions, use the [linked viewer](HEADLESS.md#very-large-worlds). The camera opens wide. Scroll in, choose a body, and press **0** to return to the whole sea. To return to the earlier build, use [stable checkpoint 214](https://github.com/rwill128/browser_neurogenesis/tree/stable-2026-12-18-observatory-214).
+New browser and runner sessions open an **8× Archipelago**. For a quicker run, choose **4×** in the habitat menu. The seed and water dimensions fix the initial terrain. For a 40× world, use the [linked viewer](HEADLESS.md#very-large-worlds). The camera opens wide. Scroll in, choose a body, and press **0** to return to the whole sea. To return to the earlier build, use [stable checkpoint 214](https://github.com/rwill128/browser_neurogenesis/tree/stable-2026-12-18-observatory-214).
+
+## A smaller world with separate colonies
+
+Rules 78 place more, smaller banks in the same area. Each bank’s long radius is limited to 52% of the distance to its closest neighbour before warping. Submerged ridges are narrower and lower. Currents, plankton, light and nutrient availability act across the whole world. No bank boundary stops a swimmer or determines whether a child can be born.
+
+In a screen of 40 seeds at 4×, the number of substantial banks rose from an average of 2.63 to 5.15. Seven earlier maps had just one. The revised maps ranged from three to six. The largest contiguous bank accounted for 65% of productive area on average before the change and 34% afterwards. These are measurements of geography. They do not establish coexistence.
+
+For this comparison a bank is a four-neighbour component of the undepleted field where nutrients are at least 0.58 and light times nutrients is at least 0.13614. We counted components of at least 40,000 square world units. The measured fraction of the water meeting these thresholds fell from 27.8% to 18.4%. Neither threshold is an organism rule.
+
+| 4×, seed 1321, native WebGPU | At launch | At tick 2,000 | Living centers on major banks at tick 2,000 |
+| --- | ---: | ---: | --- |
+| Tidal Basin | 704 | 1,807 | 1,792 |
+| Original Archipelago | 176 | 394 | 375 |
+| Revised Archipelago | 176 | 140 | 22, 65, 32, 13 |
+
+At tick 6,000 the revised run had 205 living animals, 930 births and 901 deaths. Three of the four banks still had residents. No animal was seen on two different major banks in the 100-tick samples. With seed 7319, three such transitions occurred by tick 5,000. Sampling can miss short visits and records movement separately from successful reproduction. Populations can increase, crash or disappear. No population ceiling or artificial replacement was added.
+
+![Four colonies with broad stretches of dark water between them at tick 2,510](images/archipelago-4x.jpg)
+
+Chrome, 4× Archipelago, seed 1321. At tick 2,510 there were 174 living organisms after 305 births and 307 deaths. The initial population was 176. In a separate recording of the same starting conditions, population reached 234 at tick 3,830. Ten ticks were computed for each recorded frame.
+
+### A family on the far side
+
+In the 4× run with seed 7319, #337 was seen on bank 4 at tick 2,500 and bank 2 at tick 2,600. Five generations followed on bank 2 through #420, #480, #540, #698 and #756. A second migrant from bank 4, #606, appeared in deep water at tick 4,200. At tick 5,000, 90 of bank 2’s 97 residents traced to local ancestors and seven to bank 4. In this sampled pedigree, the two groups had yet to interbreed. A successful crossing, a surviving family and a cross between resident and incoming populations are three distinct observations.
+
+## Earlier recordings
+
+The following observations and images come from rules 77. Saved worlds resume with their original bank layout, currents and regional history. Starting a fresh world with the same seed under rules 78 generates different geography.
 
 | At launch | After 2,300 ticks |
 | --- | --- |

@@ -5,6 +5,7 @@ import {
   browserScales,
   createBasin,
   dimensions,
+  DEFAULT_HABITAT,
   habitats,
   maxBrowserScale,
 } from '../../sim-server/public/observatory/world.mjs';
@@ -26,7 +27,9 @@ test('an Archipelago trades starting density for space, keeping cell spacing and
   assert.equal(maxBrowserScale('basin'), 16);
   assert.equal(maxBrowserScale('archipelago'), 24);
   const args = ['--webgpu', '--scale', '24', '--out', '.', '--ticks', '1'];
-  assert.throws(() => parseOptions(args), /scale/);
+  assert.equal(DEFAULT_HABITAT, 'archipelago');
+  assert.equal(parseOptions(args).habitat, DEFAULT_HABITAT);
+  assert.throws(() => parseOptions([...args, '--habitat', 'basin']), /scale/);
   assert.equal(parseOptions([...args, '--habitat', 'archipelago']).scale, 24);
 });
 
@@ -112,4 +115,33 @@ test('archipelago shelves, currents, depleted fields and subsequent food proposa
   assert.deepEqual(restored.regions.labels, original.regions.labels);
   assert.deepEqual(restored.regions.currents, original.regions.currents);
   assert.equal(Buffer.compare(await advance(restored), expected), 0);
+});
+
+test('a 4× Archipelago has several banks at the same starting density as its old single-bank seed', async () => {
+  for (const [seed, rules] of [[1321, 77], [1321, 78], [7319, 78]]) {
+    const w = await createBasin({ seed, scale: 4, rules, habitat: 'archipelago', gpu: false });
+    try {
+      const sites = w.fluid.size ** 2;
+      const major = (lightSupply) => components(w, (l, n) => n >= 0.58 && l * n >= lightSupply)
+        .filter((size) => size * w.fluid.scaleX * w.fluid.scaleY >= 40000);
+      const banks = major(0.13614);
+      assert.equal(w.founders, 176);
+      if (rules === 77) {
+        assert.equal(banks.length, 1);
+        assert.ok(banks[0] > sites / 3);
+        continue;
+      }
+      assert.ok(banks.length >= 4);
+      const rich = banks.reduce((sum, size) => sum + size, 0);
+      assert.ok(rich > sites / 10 && rich < sites / 4);
+      assert.ok(banks[0] < rich / 2);
+      const poor = components(w, (l, n) => l <= 0.10 && n < 0.30);
+      assert.ok(poor.reduce((sum, size) => sum + size, 0) > sites / 2);
+      // A less demanding population could bridge some gaps in seed 7319.
+      // Neither screen is consulted by any organism.
+      if (seed === 7319) assert.ok(major(0.067).length < banks.length);
+    } finally {
+      w.dispose();
+    }
+  }
 });

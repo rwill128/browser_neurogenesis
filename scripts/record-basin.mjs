@@ -9,7 +9,7 @@
  */
 import { watchToken } from '../sim-server/public/observatory/remote-session.mjs';
 import { createHash } from 'node:crypto';
-import { browserScales } from '../sim-server/public/observatory/world.mjs';
+import { browserScales, DEFAULT_HABITAT } from '../sim-server/public/observatory/world.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -20,7 +20,7 @@ import { once } from 'node:events';
 import { pipeline } from 'node:stream/promises';
 
 const defaults = {
-  out: 'artifacts/basin.mp4', camera: 'reveal', scale: '8', seed: '1321', habitat: 'basin',
+  out: 'artifacts/basin.mp4', camera: 'reveal', scale: '8', seed: '1321', habitat: DEFAULT_HABITAT,
   width: '1440', height: '1056', seconds: '12', fps: '30', start: '0', span: '150',
 };
 // Keep the capability out of argv, logs, output metadata and child environments.
@@ -39,7 +39,7 @@ const { values, tokens } = parseArgs({
 if (values.help) {
   console.log(`Usage: node scripts/record-basin.mjs [options]
   --out FILE.mp4    --metadata FILE.json    --ffmpeg PATH    --quiet
-  --scale 8         --habitat basin          --seed 1321      --cpu (fluid)
+  --scale 8         --habitat ${DEFAULT_HABITAT}    --seed 1321      --cpu (fluid)
   --watch           Read BASIN_WATCH_URL for a paused --viewer --forever runner.
                     Capture every tick and leave it paused. Use --fps 60 for real time.
   --resume FILE.ngz   Open a saved world instead of specifying --seed, --scale, --habitat or --cpu.

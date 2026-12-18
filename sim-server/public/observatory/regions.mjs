@@ -7,12 +7,10 @@ const mix = (a, b, t) => a + t * (b - a);
 const blend = (a, b, c, d, u, v) => mix(mix(a, b, u), mix(c, d, u), v);
 const smooth = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 const traffic = () => ({ bodies: 0, pollen: 0, seeds: 0 });
-const spacing = 1060; // world units between centres, independent of fluid resolution
-const support2 = (1.26 * spacing) ** 2;
 
 // Best-candidate sampling avoids both a repeated rectangular layout and tiny
 // clusters of nearly coincident sites. Centres measure geography, not barriers.
-function centres(width, height, rng) {
+function centres(width, height, rng, spacing) {
   const count = Math.max(1, Math.round((width * height) / spacing ** 2));
   const sites = [];
   for (let id = 0; id < count; id++) {
@@ -56,7 +54,7 @@ function centres(width, height, rng) {
 
 // Smooth overlapping basins. Channels darken and become nutrient-poor only
 // along some sections of the saddles, leaving passages even between extremes.
-function geography(x, y, sites, noise) {
+function geography(x, y, sites, noise, support2) {
   const wx = x + 260 * noise(0.0014 * x + 5.4, 0.0014 * y + 9.3);
   const wy = y + 260 * noise(0.0014 * x + 83.7, 0.0014 * y + 61.3);
   let closest = Infinity,
@@ -117,7 +115,13 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
   const { noise } = createPerlinNoise(random);
   const { WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
   const { size: n, scaleX, scaleY } = state.fluidField;
-  const sites = centres(width, height, random);
+  // Keep distances physical at every scale. Even a 4× Archipelago has
+  // room for several distinct banks. Older saves rebuild the exact sites
+  // used by their depth map, regional counters and current sources.
+  const scattered = archipelago && config.EVOLUTION_RULES >= 78;
+  const spacing = scattered ? 815 : 1060;
+  const support2 = (1.26 * spacing) ** 2;
+  const sites = centres(width, height, random, spacing);
   const areas = snapshot
     ? structuredClone(snapshot.areas)
     : sites.map(({ id, x, y }) => ({
@@ -151,11 +155,11 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
 
   // Only the broad environmental gradients are interpolated. Preserve the
   // original fine-scale detail and every cell of the actual simulation grid.
-  const shelves = archipelago ? createShelves(sites, noise, random) : null;
+  const shelves = archipelago ? createShelves(sites, noise, random, scattered) : null;
   const stride = archipelago ? 4 : 8;
   const row = (y) =>
     Array.from({ length: Math.ceil(n / stride) + 1 }, (_, x) => {
-      const patch = geography(x * stride * scaleX, y * scaleY, sites, noise);
+      const patch = geography(x * stride * scaleX, y * scaleY, sites, noise, support2);
       return shelves ? shelves(patch) : patch;
     });
   let top = row(0);
@@ -243,7 +247,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
       gy = 1 + Math.floor(random() * (n - 2));
     const x = (gx + 0.5) * scaleX,
       y = (gy + 0.5) * scaleY;
-    const patch = geography(x, y, sites, noise);
+    const patch = geography(x, y, sites, noise, support2);
     currents.push({
       gx,
       gy,

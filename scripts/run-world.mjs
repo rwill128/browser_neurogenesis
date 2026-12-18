@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { constants, crc32, deflateRaw } from 'node:zlib';
-import { createBasin, DEFAULT_SCALE, DT, habitats, headlessScales, browserScales } from '../sim-server/public/observatory/world.mjs';
+import { createBasin, DEFAULT_HABITAT, DEFAULT_SCALE, DT, habitats, headlessScales, browserScales } from '../sim-server/public/observatory/world.mjs';
 import { checkpointBlocks, loadFrames, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 import { publishSeries } from './publish-series.mjs';
 import { watchRunnerMemory } from './runner-memory.mjs';
@@ -75,7 +75,7 @@ export function parseOptions(args) {
     }
     return n;
   }
-  const scale = integer('scale', DEFAULT_SCALE), habitat = v.habitat ?? 'basin';
+  const scale = integer('scale', DEFAULT_SCALE), habitat = v.habitat ?? DEFAULT_HABITAT;
   const scales = v.webgpu ? browserScales(habitat) : headlessScales;
   if (!scales.includes(scale)) throw new Error('Choose --scale ' + scales.join(', ') + '.');
   if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');

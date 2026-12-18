@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { createGunzip, gunzipSync } from 'node:zlib';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
-import { createBasin, headlessScales, worldScales } from '../../sim-server/public/observatory/world.mjs';
+import { createBasin, headlessScales, browserScales } from '../../sim-server/public/observatory/world.mjs';
 import { checkpointWriter, openWebGPUWorld, parallelGzip, parseOptions, readWorld, runWorld } from '../../scripts/run-world.mjs';
 
 async function digest(file) {
@@ -52,7 +52,7 @@ test('headless options require an explicit output and duration, and enforce back
     const flags = [...args, '--scale', String(scale)];
     assert.equal(parseOptions(flags).scale, scale);
     assert.equal(parseOptions([...flags, '--native-gpu']).scale, scale);
-    if (worldScales.includes(scale)) assert.equal(parseOptions([...flags, '--webgpu']).scale, scale);
+    if (browserScales('archipelago').includes(scale)) assert.equal(parseOptions([...flags, '--webgpu']).scale, scale);
     else assert.throws(() => parseOptions([...flags, '--webgpu']), /Choose --scale/);
   }
   assert.equal(parseOptions(['--out', '.', '--forever']).ticks, Infinity);

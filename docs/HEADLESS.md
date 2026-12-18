@@ -15,7 +15,7 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | `--ticks N` or `--forever` | Required | Run a finite number of steps or continue until stopped. Zero steps saves the initial state. |
 | `--out DIR` | Required | Parent directory for an isolated run. Use a filesystem that supports hard links. |
 | `--scale` | 8 | 4, 8, 12, 16, 24, 32 or 40. Browser hosting reaches 16× for the original habitats and 24× for Archipelago. Chrome can serve as a linked viewer at all sizes. |
-| `--habitat` | basin | basin, archipelago, twilight or rapids |
+| `--habitat` | archipelago | archipelago, basin, twilight or rapids. Use `--habitat basin` for older dense comparisons. |
 | `--seed` | 1321 | Nonnegative integer for a new run |
 | `--resume FILE.ngz` | None | Load instead of creating a world. Omit seed, habitat and scale. |
 | `--parallel-water` | Off | Run the CPU solver on a helper thread while the main thread builds the spatial index. |

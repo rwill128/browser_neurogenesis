@@ -56,3 +56,22 @@ test('new point storage preserves archive keys across activation, late naming an
     }
   }
 });
+
+test('a cell clears its own force after each free or immobilized update', () => {
+  const free = new MassPoint(5, 8, 2);
+  const immobile = new MassPoint(0, 10, 0);
+  const original = free.force;
+  const held = immobile.force;
+  assert.notEqual(held, original);
+  free.applyForce({ x: 4, y: -2 });
+  immobile.applyForce({ x: 5, y: 2 });
+  free.update(0.5);
+  assert.equal(free.force, original);
+  assert.deepEqual([original.x, original.y, held.x, held.y], [0, 0, 5, 2]);
+  immobile.update(0.5);
+  assert.equal(immobile.force, held);
+  assert.deepEqual([held.x, held.y, immobile.pos.x, immobile.pos.y], [0, 0, 0, 10]);
+  assert.deepEqual([free.pos.x, free.pos.y], [5.5, 7.75]);
+  free.update(0.5);
+  assert.deepEqual([free.pos.x, free.pos.y], [6, 7.5]);
+});

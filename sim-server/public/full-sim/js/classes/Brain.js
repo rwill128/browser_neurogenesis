@@ -36,6 +36,33 @@ const actuators = EFFECTOR_ROLES.map(role => {
         makeLabels: i => fields.map(field => name + ' @P' + i + ' ' + field) };
 });
 
+// Only the live controller owns this ring. A full training window plus
+// one pending observation can be in use. A restore or a change in topology
+// starts with fresh storage, never with rows borrowed from the saved batch.
+const observations = new WeakMap();
+
+function nextObservation(nd) {
+    const width = nd.inputVectorSize;
+    const capacity = nd.maxExperienceBufferSize + 1;
+    if (!(capacity >= 3 && capacity <= 33)) return null;
+    let ring = observations.get(nd);
+    if (!ring || ring.width !== width || ring.rows.length !== capacity) {
+        ring = { width, rows: new Array(capacity), cursor: 0 };
+        observations.set(nd, ring);
+    }
+    const index = ring.cursor;
+    ring.cursor = (index + 1) % capacity;
+    const row = ring.rows[index];
+    if (row && row !== nd.pendingState) {
+        // A skipped or externally delayed training pass can retain older rows.
+        const batch = nd.experienceBuffer;
+        let i = 0;
+        while (i < batch.length && batch[i].state !== row) i++;
+        if (i === batch.length) return row;
+    }
+    return ring.rows[index] = new Array(width);
+}
+
 function sampleAction(nd, outputIndex, label) {
     const mean = nd.rawOutputs[outputIndex];
     const raw = nd.rawOutputs[outputIndex + 1];
@@ -283,7 +310,8 @@ export class Brain {
             if (nd.weightsHH) nd.previousTransfer = this.softBody.energyTransferredToOffspring ?? 0;
         }
         const previousChange = nd.previousEnergyChangeForNN;
-        const inputVector = this._gatherBrainInputs(fluidFieldRef, nutrientField, lightField);
+        const row = delayed && nd.weightsHH && config.NUMERIC_POLICY_INPUTS ? nextObservation(nd) : null;
+        const inputVector = this._gatherBrainInputs(fluidFieldRef, nutrientField, lightField, row);
         if (delayed && nd.pendingState) {
             // The world has only now applied the previous action's energy costs,
             // feeding, movement and reproduction. Finish it before sampling again.
@@ -305,10 +333,10 @@ export class Brain {
      *
      * The ordering must remain stable because policy weights are topology-sensitive.
      */
-    _gatherBrainInputs(fluidFieldRef, nutrientField, lightField) {
+    _gatherBrainInputs(fluidFieldRef, nutrientField, lightField, row = null) {
         const nd = this.brainNode.neuronData;
         const softBody = this.softBody;
-        const inputVector = new Array(nd.inputVectorSize);
+        const inputVector = row ?? new Array(nd.inputVectorSize);
         let cursor = 0;
         // Only diagnostic views and label-based legacy rewards need hundreds of
         // named objects per animal. Numeric samples always train the controller.

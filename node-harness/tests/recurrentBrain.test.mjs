@@ -157,3 +157,42 @@ test('recurrent weights transfer partially while memory and reward history reset
     assert.ok(nd.hiddenState.every(h => h === 0));
   });
 });
+
+test('recycled observations stay private and survive until their last training update', t => {
+  trial(t, (body, nd, step) => {
+    const other = new Triangle(2, 112, 120);
+    other.rewardStrategy = RLRewardStrategy.ENERGY_CHANGE;
+    const owners = new Map();
+    const observed = new Map();
+    let reused = 0;
+    const d = other.brain.brainNode.neuronData;
+    const diagnostic = body.brain._gatherBrainInputs(null, null, null);
+    const saved = diagnostic.slice();
+    const train = body.brain._trainRecurrentPolicy.bind(body.brain);
+    body.brain._trainRecurrentPolicy = data => {
+      for (const entry of data.experienceBuffer) assert.deepEqual(entry.state, observed.get(entry.state));
+      train(data);
+    };
+    for (let i = 1; i <= 25; i++) {
+      body.creatureEnergy = i + 10;
+      other.creatureEnergy = i + 80;
+      step();
+      other.brain.process(1 / 60, null, null, null);
+      for (const state of [nd, d]) {
+        const current = state.pendingState;
+        assert.notEqual(current, diagnostic);
+        if (owners.has(current)) {
+          assert.equal(owners.get(current), state);
+          reused++;
+        }
+        owners.set(current, state);
+        assert.equal(new Set([current, ...state.experienceBuffer.map(e => e.state)]).size,
+          state.experienceBuffer.length + 1);
+        for (const entry of state.experienceBuffer) assert.deepEqual(entry.state, observed.get(entry.state));
+        observed.set(current, current.slice());
+      }
+    }
+    assert.ok(reused > 20);
+    assert.deepEqual(diagnostic, saved);
+  }, { NUMERIC_POLICY_INPUTS: true });
+});

@@ -145,7 +145,7 @@ export class MassPoint {
 
     update(dt) {
         if (this.isFixed || this.invMass === 0) { // isFixed getter now includes isGrabbing
-            this.force = new Vec2();
+            this.force.x = this.force.y = 0;
             return;
         }
 
@@ -161,7 +161,7 @@ export class MassPoint {
         this.prevPos.x = tempX;
         this.prevPos.y = tempY;
 
-        this.force = new Vec2();
+        this.force.x = this.force.y = 0;
     }
 
     draw(ctx) {

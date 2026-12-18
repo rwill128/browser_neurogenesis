@@ -321,3 +321,16 @@ The reader now allocates dense numeric rows separately. For lists of one to seve
 - **Whole 4× world.** For seed 1321, rules 27, tick 4,800, Node with native WebGPU retained 270 → 238 MB of JavaScript heap after two explicit collections. Buffers occupied a further 103 MB in each. After 36 ticks the heap was 268 → 244 MB and both 177,301,662-byte saves matched.
 - **Sample of an 8× world.** At tick 6,600, 384 evenly spaced bodies out of 8,928 included 216 controllers. Retained heap for those bodies was 35.27 → 30.58 MB with 9.31 MB in buffers either way. After loading with the new reader and saving again, 94 of 3,960 output rows retained unboxed doubles with the old writer, compared with all 3,960 with the new writer. All 20,049,401 specimen bytes matched the source. This sample excludes the water, history, GPU and unsampled organisms.
 - **Costs.** In a paired WebGPU Chrome run from the 4× save, 42 warmup ticks followed by 130 measured ticks in alternating blocks of ten gave a mean of 45.58 → 44.07 ms per tick. Median was 40.7 → 38.6 ms and the 95th percentile worsened from 63.5 to 70.5 ms. Both complete saves at tick 4,972 matched. Across five saves of 128 sampled bodies, median process CPU time per save was 59.5 → 54.9 ms. Shared load varied. The memory result is more reliable than the speed difference, and no full-world 8× speedup was established.
+
+### Reusing observations and physical samples
+
+Checkpoint 99 keeps a force vector on each cell and a temporary pigment sample on each body. Each recurrent controller can reuse its own numeric observations once learning has finished with them. A ring holds at most one training window and one pending observation. The reader never has to restore the ring. Loaded experience stays in independent arrays. Diagnostic calls still return fresh observations and dye measurements.
+
+V8 allocation sampling with 16 KiB intervals, including collected objects, estimated 26.21 → 22.79 MB allocated per tick for a 4× rules 31 world. This trades some retained memory for fewer allocations. After 30 warmup ticks and an explicit collection, the JavaScript heap measured 259 → 267 MB. From the tick 2,400 save, the full 194,787,890-byte checkpoints after 95 more ticks matched. The allocation reference used checkpoint 97.
+
+The following Chrome WebGPU runs compare [checkpoint 98](https://github.com/rwill128/browser_neurogenesis/commit/b2718266c2aebb1e7038c84c4a79a8953d8a433b) and 99 on the same machine. The benchmark alternated the first process every ten measured ticks. Both final checkpoints matched byte for byte in each pair. Other worlds were running at the same time. Treat small differences in elapsed time as estimates.
+
+| Restored Tidal Basin | Warmup | Timed ticks | End population | Mean ms | Median ms | 95th percentile ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4×, seed 7319, tick 2,400 | 45 | 180 | 1,417 | 35.52 → 34.11 | 34.1 → 33.4 | 44.0 → 37.7 |
+| 8×, seed 1321, tick 1,200 | 35 | 140 | 5,916 | 167.87 → 162.83 | 164.9 → 160.9 | 184.1 → 180.9 |

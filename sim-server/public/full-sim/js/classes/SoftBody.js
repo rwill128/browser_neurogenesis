@@ -124,6 +124,10 @@ function circularHueDistance(a, b) {
     return Math.min(da, 1 - da);
 }
 
+// Internal dye samples belong to one body. Diagnostic calls always get
+// independent snapshots, even when the simulation advances again.
+const dyeSamples = new WeakMap();
+
 // --- SoftBody Class ---
 export class SoftBody {
     constructor(id, initialX, initialY, creationData = null, isBlueprint = false, inheritedPolicy = undefined) {
@@ -785,7 +789,7 @@ export class SoftBody {
         this._sanitizeDyeEcologyGenes();
     }
 
-    _sampleLocalDyeAt(worldX, worldY) {
+    _sampleLocalDyeAt(worldX, worldY, out) {
         const fluid = runtimeState.fluidField;
         if (!fluid || !fluid.scaleX || !fluid.scaleY) {
             return { r: 0, g: 0, b: 0, intensity: 0, hue: 0, saturation: 0 };
@@ -805,10 +809,13 @@ export class SoftBody {
         const saturation = maxCh <= 1e-8 ? 0 : Math.max(0, Math.min(1, (maxCh - minCh) / Math.max(maxCh, 1e-8)));
         const hue = computeHueFromRgb(r, g, b);
 
-        return { r, g, b, intensity, hue, saturation };
+        if (!out) return { r, g, b, intensity, hue, saturation };
+        out.r = r; out.g = g; out.b = b;
+        out.intensity = intensity; out.hue = hue; out.saturation = saturation;
+        return out;
     }
 
-    _computeDyeEcologyStateAt(worldX, worldY) {
+    _computeDyeEcologyStateAt(worldX, worldY, out) {
         if (!config.DYE_ECOLOGY_ENABLED) {
             return {
                 ...this._sampleLocalDyeAt(worldX, worldY),
@@ -820,7 +827,7 @@ export class SoftBody {
             };
         }
 
-        const sample = this._sampleLocalDyeAt(worldX, worldY);
+        const sample = this._sampleLocalDyeAt(worldX, worldY, out);
         // Hue alone stays constant even as a plume fades to zero. Weight its
         // effect by absolute chroma, so clear water and gray mixtures produce
         // no hue-specific response. Total pigment still affects exposure,
@@ -851,15 +858,12 @@ export class SoftBody {
             : 0;
         const emitterInhibitionScale = Math.max(0.1, 1 - inhibNorm * inhibStrength);
 
-        return {
-            r: sample.r, g: sample.g, b: sample.b,
-            intensity: sample.intensity, hue: sample.hue, saturation: sample.saturation,
-            match,
-            preferredMatch,
-            response,
-            overexposure,
-            emitterInhibitionScale
-        };
+        sample.match = match;
+        sample.preferredMatch = preferredMatch;
+        sample.response = response;
+        sample.overexposure = overexposure;
+        sample.emitterInhibitionScale = emitterInhibitionScale;
+        return sample;
     }
 
     _resolveDyeEffectScale(state, { weight = 1, affinityKey = null, includeEmitterInhibition = false } = {}) {
@@ -885,9 +889,11 @@ export class SoftBody {
         return out;
     }
 
-    _getDyeEcologyStateAtBodyCenter() {
+    _getDyeEcologyStateAtBodyCenter(reuse = false) {
         const c = this.getAveragePosition();
-        const state = this._computeDyeEcologyStateAt(c.x, c.y);
+        const prior = reuse ? dyeSamples.get(this) : null;
+        const state = this._computeDyeEcologyStateAt(c.x, c.y, prior);
+        if (reuse && state !== prior) dyeSamples.set(this, state);
         this.lastDyeEcologyState = state;
         return state;
     }
@@ -2734,7 +2740,7 @@ export class SoftBody {
 
         const dtScale = Math.max(0.1, dt * 60);
         const baseChance = instructionGrowthChance(baseGrowthProfile, programStep.growPatch);
-        const dyeState = this._getDyeEcologyStateAtBodyCenter();
+        const dyeState = this._getDyeEcologyStateAtBodyCenter(true);
         const dyeGrowthScale = this._resolveDyeEffectScale(dyeState, {
             weight: Math.max(0, Number(config.DYE_GROWTH_EFFECT_WEIGHT) || 0.7)
         });
@@ -4056,7 +4062,7 @@ export class SoftBody {
         const hasNutrientField = this.nutrientField !== null && typeof this.nutrientField !== 'undefined';
         const hasLightField = this.lightField !== null && typeof this.lightField !== 'undefined';
 
-        const dyeState = this._getDyeEcologyStateAtBodyCenter();
+        const dyeState = this._getDyeEcologyStateAtBodyCenter(true);
         const photosynthesisDyeScale = this._resolveDyeEffectScale(dyeState, {
             affinityKey: 'PHOTOSYNTHETIC',
             weight: Math.max(0, Number(config.DYE_PHOTOSYNTHESIS_EFFECT_WEIGHT) || 0.55)
@@ -4920,7 +4926,7 @@ export class SoftBody {
         this.preyPredatedThisTick.clear(); // Keyed by "predatorPointIndex:preyBodyId" for this body's current tick
         if (this.isUnstable) return; 
 
-        const dyeState = this._getDyeEcologyStateAtBodyCenter();
+        const dyeState = this._getDyeEcologyStateAtBodyCenter(true);
         const predatorDyeScale = this._resolveDyeEffectScale(dyeState, {
             affinityKey: 'PREDATOR',
             weight: Math.max(0, Number(config.DYE_PREDATOR_EFFECT_WEIGHT) || 0.65)

@@ -69,3 +69,24 @@ test('rules 1–3 retain their original clear-water response on replay', async t
     assert.equal(fertility(sample(0, 0.001, 0)), 0.35);
   }
 });
+
+test('internal dye samples are private to the body and independent of diagnostic snapshots', async t => {
+  const w = await createBasin({ seed: 1321, gpu: false });
+  t.after(() => w.dispose());
+  const [first, second] = w.population;
+  w.fluid.densityR.fill(144);
+  const prior = first._getDyeEcologyStateAtBodyCenter(true);
+  const snapshot = first._getDyeEcologyStateAtBodyCenter();
+  const copy = { ...snapshot };
+  const neighbor = second._getDyeEcologyStateAtBodyCenter(true);
+  assert.deepEqual(prior, snapshot);
+  w.fluid.densityR.fill(0);
+  w.fluid.densityB.fill(99);
+  const next = first._getDyeEcologyStateAtBodyCenter(true);
+  assert.equal(next, prior);
+  assert.equal(next.b, 99);
+  assert.equal(next.r, 0);
+  assert.deepEqual(next, first._getDyeEcologyStateAtBodyCenter());
+  assert.equal(neighbor.r, 144);
+  assert.deepEqual(snapshot, copy);
+});

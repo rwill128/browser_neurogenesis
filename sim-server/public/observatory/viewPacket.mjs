@@ -747,12 +747,18 @@ export function unpackView(packet, previousView) {
   return readFrame(packet, previousView ?? createView(), false);
 }
 
-// Never attach lazy readers to a live worker's transferable buffers.
+// The live canvas streams drift from the current packet. Body proxies stay
+// eager so selected cells and links keep their identities across transfers.
+export function unpackDisplay(packet, previousView) {
+  return readFrame(packet, previousView ?? createView(), false, true);
+}
+
+// Only immutable recordings can keep per-body offsets into a packet.
 export function unpackRecording(packet) {
   return readFrame(packet, createView(), true);
 }
 
-function readFrame(packet, view, recording) {
+function readFrame(packet, view, recording, streamDrift = recording) {
   Object.assign(view, packet.meta);
   view.eyeBearings = packet.meta.eyeBearings === true;
   // A just-loaded world has no measured jet or swimming impulses yet.
@@ -776,6 +782,6 @@ function readFrame(packet, view, recording) {
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
   readRocks(view, packet.counts, arrays);
-  readDrift(view, arrays, recording);
+  readDrift(view, arrays, streamDrift);
   return view;
 }

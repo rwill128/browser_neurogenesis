@@ -1,4 +1,4 @@
-import { applyViewDetail, geometryBytes, geometryCapacity, unpackView } from './viewPacket.mjs';
+import { applyViewDetail, geometryBytes, geometryCapacity, unpackDisplay } from './viewPacket.mjs';
 
 // A watch link is a capability for one loopback runner. Keep it in the URL
 // fragment, never put it in the request URL or follow redirects with it.
@@ -96,7 +96,7 @@ export async function openRecording(token, selected = null) {
     });
     base = frame.base;
     counts = frame.packet.counts;
-    view = unpackView(frame.packet, view);
+    view = unpackDisplay(frame.packet, view);
   }
   await receive();
   return {
@@ -174,7 +174,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
             throw new Error('Out-of-date runner inspection.');
           applyViewDetail(view, frame.detail);
         } else {
-          view = unpackView(frame.packet, view);
+          view = unpackDisplay(frame.packet, view);
           view.waterOmitted = !!frame.omitWater;
         }
         if (reset) {

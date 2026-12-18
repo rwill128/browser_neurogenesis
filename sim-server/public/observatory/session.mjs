@@ -1,4 +1,4 @@
-import { unpackView } from './viewPacket.mjs';
+import { unpackDisplay } from './viewPacket.mjs';
 import { installSimulationWorker } from './simulation-worker.mjs';
 
 // The downloadable edition includes both entry points in one self-contained
@@ -62,7 +62,7 @@ export function openSession(source, onFrame, onError, onRecovery) {
     const { packet, reset, id, error, value, fraction } = data;
     if (packet) {
       const buffers = view?.buffers ?? [];
-      view = unpackView(packet, reset ? undefined : view);
+      view = unpackDisplay(packet, reset ? undefined : view);
       if (reset) {
         supportsAncestry = data.supportsAncestry === true;
         view.brush = (...args) => send({ op: 'brush', args });

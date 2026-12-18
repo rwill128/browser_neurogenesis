@@ -115,7 +115,7 @@ function fieldVersion(world) {
 
 /** One persistent instance stream for the background, plankton, springs,
  * flagella, organisms and birth rings. Coordinates stay in world units. */
-export function makeRenderer(canvas) {
+export function makeRenderer(canvas, fallbackSurface) {
   const gl = canvas.getContext('webgl2', {
     alpha: false,
     antialias: false,
@@ -177,8 +177,9 @@ export function makeRenderer(canvas) {
   const dietGroup = uniform('dietGroup'), detailMap = uniform('detailMap');
   let lastMap, mapVersion;
   texture(1, 'cells', gl.NEAREST);
-  const stride = 32,
-    rows = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)),
+  const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE),
+    stride = 32,
+    rows = Math.min(2048, limit),
     cells = new Float32Array(stride * rows * 4);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, stride, rows, 0, gl.RGBA, gl.FLOAT, null);
   let field, chemistry, lastField, lastWorld, lastSize;
@@ -201,19 +202,29 @@ export function makeRenderer(canvas) {
     batch[offset++] = a;
     batch[offset++] = b;
   }
+  let fallback, failedSize;
+  function supportsWater(n, heat) {
+    if (n > limit || n === failedSize) return false;
+    if (heat || n === lastSize) return true;
+    lastWorld = null;
+    for (const slot of [gl.TEXTURE2, gl.TEXTURE0]) {
+      gl.activeTexture(slot);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
+    // Even a legal size can exhaust device memory. Check only at allocation.
+    if (gl.getError() !== gl.NO_ERROR) {
+      lastSize = undefined;
+      failedSize = n;
+      return false;
+    }
+    lastSize = n;
+    return true;
+  }
   function uploadWater(world, fluid, state) {
     gl.activeTexture(gl.TEXTURE0);
     if (!world.textures && field?.length !== fluid.size ** 2 * 4) {
       field = new Uint8ClampedArray(fluid.size ** 2 * 4);
       chemistry = new Uint8ClampedArray(field.length);
-    }
-    if (lastSize !== fluid.size) {
-      lastSize = fluid.size;
-      lastWorld = null;
-      gl.activeTexture(gl.TEXTURE2);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fluid.size, fluid.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fluid.size, fluid.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     }
     // Linked static layers use only the fixed depth byte. A fresh world
     // or GL context still needs its initial upload.
@@ -265,6 +276,26 @@ export function makeRenderer(canvas) {
     const heat = layer === ABUNDANCE_LAYER;
     const { x, y, z, w, h } = view,
       { fluid, state, tick } = world;
+    if (!supportsWater(fluid.size, heat)) {
+      if (!fallback) {
+        const reason = fluid.size > limit
+          ? `This ${fluid.size} × ${fluid.size} map exceeds the WebGL limit of ${limit} per side.`
+          : `WebGL could not allocate a ${fluid.size} × ${fluid.size} map.`;
+        // A recorder reads the original canvas and must fail before capture.
+        if (!fallbackSurface) throw new Error(reason);
+        const surface = fallbackSurface(reason);
+        fallback = { surface, renderer: simpleRenderer(surface) };
+        lastWorld = lastMap = null;
+      }
+      const { surface, renderer } = fallback;
+      if (surface.width !== canvas.width) surface.width = canvas.width;
+      if (surface.height !== canvas.height) surface.height = canvas.height;
+      return renderer.draw(world, view, layer, focus, pin, trace, group, boost, waterOnly);
+    }
+    if (fallback) {
+      fallback.surface.remove();
+      fallback = null;
+    }
     const hw = w / (2 * z),
       hh = h / (2 * z);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -307,7 +338,6 @@ export function makeRenderer(canvas) {
     }
     if (layer === 5 && waterOnly) return flush();
     if (!heat && layer !== CENSUS_LAYER) visitDrift(world, (m) => {
-      if (Math.abs(m.x - x) > hw + 4 || Math.abs(m.y - y) > hh + 4) return;
       const seed = m.kind === 'seed';
       const r = seed ? 3.2 : 1.65;
       quad(
@@ -322,10 +352,9 @@ export function makeRenderer(canvas) {
         Number(m.landed),
       );
     }, (p) => {
-      if (Math.abs(p.pos.x - x) > hw + 4 || Math.abs(p.pos.y - y) > hh + 4) return;
       const r = Math.max(1.3 / z, p.size * 1.28);
       quad(1, p.pos.x, p.pos.y, r, r, food, (0.42 + 0.52 * p.life) * Math.min(1, z * 1.3));
-    });
+    }, x, y, hw + 4, hh + 4);
     // Draw complete batches. The device texture height never limits world population.
     // The common case uses one upload for both passes. If a magnified
     // viewport spans multiple batches, keep the full ones until every
@@ -515,7 +544,7 @@ export function makeRenderer(canvas) {
     markRoutes(world, trace, z, (pos, color) => quad(16, pos.x, pos.y, 3 / z, 3 / z, rgb.get(color)));
     flush();
   }
-  return { backend: 'WebGL2', draw };
+  return { get backend() { return fallback?.renderer.backend ?? 'WebGL2'; }, draw };
 }
 
 // RGB endpoints of the diagnostic ramps in shaders.mjs. The fourth byte
@@ -640,14 +669,12 @@ function simpleRenderer(canvas) {
       const hw = w / (2 * z) + 4, hh = h / (2 * z) + 4;
       let foodStarted = false;
       visitDrift(world, (m) => {
-        if (Math.abs(m.x - x) > hw || Math.abs(m.y - y) > hh) return;
         disk(m, m.kind === 'seed' ? 2.2 : 0.8, m.kind === 'seed' ? '#98ffc2' : '#ffabe4');
       }, (p) => {
-        if (Math.abs(p.pos.x - x) > hw || Math.abs(p.pos.y - y) > hh) return;
         if (!foodStarted) ctx.fillStyle = '#ffe19a';
         foodStarted = true;
         ctx.fillRect(p.pos.x, p.pos.y, 0.7, 0.7);
-      });
+      }, x, y, hw, hh);
     }
     // The observed animal draws last, including across GPU batch boundaries.
     // Keep the population in its original physical and traversal order.

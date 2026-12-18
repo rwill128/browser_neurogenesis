@@ -152,35 +152,58 @@ function readParticles(particles, a) {
   return particles;
 }
 
-export function readDrift(view, { motes, particles }, recording) {
-  if (!recording) {
+// Resolve the current packet at access time. A worker can reclaim the
+// previous buffers immediately after publication. If an inspector asks for
+// full arrays, keep its existing references up to date on subsequent frames.
+function streamDrift(view) {
+  const drift = {};
+  Object.defineProperty(view.dispersal, 'motes', {
+    get: () => (drift.seeds ??= readMotes([], drift.motes)),
+  });
+  Object.defineProperty(view.state, 'particles', {
+    get: () => (drift.food ??= readParticles([], drift.particles)),
+  });
+  return drift;
+}
+
+export function readDrift(view, { motes, particles }, stream) {
+  if (!stream) {
     readMotes(view.dispersal.motes, motes);
     readParticles(view.state.particles, particles);
     return;
   }
-  view.drift = { motes, particles };
-  let seeds, food;
-  Object.defineProperty(view.dispersal, 'motes', { get: () => (seeds ??= readMotes([], motes)) });
-  Object.defineProperty(view.state, 'particles', { get: () => (food ??= readParticles([], particles)) });
+  const drift = (view.drift ??= streamDrift(view));
+  drift.motes = motes;
+  drift.particles = particles;
+  if (drift.seeds) readMotes(drift.seeds, motes);
+  if (drift.food) readParticles(drift.food, particles);
 }
 
-// Stream drifting objects in file order without retaining a JS object per
-// particle (more than a quarter million in the opening 24× frame).
-export function visitDrift(view, mote, particle) {
+// Visit in file order. Check visibility before decoding the rest of each
+// record. Most of a large world's drift is off screen under magnification.
+export function visitDrift(view, mote, particle, x = 0, y = 0, hw = Infinity, hh = Infinity) {
   if (view.drift) {
     const { motes, particles } = view.drift;
     const m = {},
       p = { pos: {} };
     for (let j = 0; j < motes.length; j += MOTE) {
+      if (Math.abs(motes[j] - x) > hw || Math.abs(motes[j + 1] - y) > hh) continue;
       readMote(m, motes, j);
       mote(m);
     }
     for (let j = 0; j < particles.length; j += FOOD) {
+      if (Math.abs(particles[j] - x) > hw || Math.abs(particles[j + 1] - y) > hh) continue;
       readFood(p, particles, j);
       particle(p);
     }
   } else {
-    for (const m of view.dispersal.motes) mote(m);
-    for (const p of view.state.particles) particle(p);
+    for (const m of view.dispersal.motes) {
+      if (Math.abs(m.x - x) > hw || Math.abs(m.y - y) > hh) continue;
+      mote(m);
+    }
+    for (const p of view.state.particles) {
+      if (Math.abs(p.pos.x - x) > hw || Math.abs(p.pos.y - y) > hh) continue;
+      particle(p);
+    }
   }
 }

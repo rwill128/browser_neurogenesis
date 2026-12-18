@@ -1183,7 +1183,15 @@ export function mountViewer(source) {
     $('seedLabel').textContent = 'Seed ' + seed;
     $('habitatName').textContent = habitats[habitat].name;
     if (token) prepareLink();
-    renderer = makeRenderer($('water'));
+    renderer = makeRenderer($('water'), (reason) => {
+      // Keep pointer capture and resize observation on the original canvas.
+      const surface = document.createElement('canvas');
+      surface.setAttribute('aria-hidden', 'true');
+      surface.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+      $('water').after(surface);
+      notify(reason + ' Using Canvas 2D.', 6000);
+      return surface;
+    });
     notify(
       token
         ? 'Connecting to the local runner…'

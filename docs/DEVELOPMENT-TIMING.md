@@ -2,6 +2,35 @@
 
 A body inherits a spring network and a program that can add tissue over its lifetime. Pollen can bring one from each parent. A new part can change what the animal senses, which way it can push, or whether a learned connection has a physical target. Each of these is a distinct observation.
 
+## One instruction, several arms
+
+![Six living meshes from the moving-water experiment, with copies of the same growth stroke in different colors](images/growth-strokes.png)
+
+These are measured cell positions, radii and spring endpoints in six organisms from the first moving-water prototype. The rings mark flank cells. The gray cells include the older body and any material from other builds. The panels share a scale. Two details changed after this experiment. An enabled site now waits for its onset without using an attempt, and a tight cell limit cannot award the last flank to the first arm in the loop.
+
+In the Ecosystem finder choose **Multiple arms from one stroke**, open an organism and choose **Track** on a growth site in Development. The diagram aligns the roots so that the inherited geometry is easy to read. Selecting a build highlights only the cells still present. Each arm count is a distinct direction and reflection within that single paid build. A surviving flank still counts when the axial cell has gone. **Tissue from a growth stroke** also finds single arms and fragments.
+
+### How a stroke becomes tissue
+
+The [Biogenesis genetic laboratory](https://biogenesis.sourceforge.net/manual.en.php) shows how rotating or reflecting a shared segment chain makes one edit affect a whole outline. [Sims’s connected parts](https://www.karlsims.com/papers/siggraph94.pdf) illustrate how a repeated part can keep a different attachment at each use. The earlier [mesh lab](../sim-server/public/mesh-lab.js) here samples a painted field. The living model borrows ideas from all three.
+
+- A growth site carries a short curve. The body supplies a reference axis from its center toward its first off-center cell. Each copy rotates the curve and can reflect its turns. An independent angular offset can break symmetry on one copy. Each root starts on the existing outline, so an asymmetric scaffold can produce an asymmetric result.
+- Up to eight copies share one to six axial steps, a pitch, width and taper. A scalar field sums contributions from the copies. Each curve contributes its strongest local segment, including round ends. A staggered sample with density at least 9/16 can add a flank cell and two real links. Even two individually weak fields can meet that threshold together. The field is evaluated during construction, with no per-organism grid to maintain.
+- The instruction can mutate, stay silent, turn on, or be copied to a new site. Enabled sites wait at the instruction until the opening age. During the window the existing growth program controls the opportunities. Outside the window after onset, and at disabled sites, ordinary growth applies. An earlier halt, cooldown, injury, short lifetime or lack of resources can prevent expression altogether.
+- Copies share draws from the active tissue distributions. Cells have separate physical and neural state. A stroke supplies reach and turning in place of ordinary placement parameters. Chains stop at depth eight. The 24-cell body limit, contact checks, construction price and serial maturation still apply. Cells already paid for can emerge after the window closes. A later obstruction can cost a bud and its descendants.
+- A neural address retains the site, paid use, sector, step, flank, reflection and supporting material. A changed attachment can invalidate a learned transfer even if the new organ looks similar. A controlled test delivers a recognizable weight change through a direct child and a dormant pollen/seed route, while withholding it from a different support. That test checks identity and transport, leaving behavior and fitness to separate experiments.
+
+### Moving-water census
+
+Native WebGPU, Archipelago seed 1321, rules 79. Every 100 ticks an observer grouped live cells by organism, site and paid use. The table counts each individual once, by its largest simultaneous set of surviving copies. Brief appearances between samples can be missed.
+
+| World | Last tick | Observed with stroke tissue | At least two copies | At least four | Most copies | Living at end, all bodies |
+|---|---:|---:|---:|---:|---:|---:|
+| 4× | 8,200 | 137 | 74 | 0 | 3 | 287 |
+| 8× | 7,200 | 710 | 314 | 40 | 6 | 2,398 |
+
+At the final 8× census, 96 bodies still had stroke tissue and 30 had multiple copies. This is evidence of repeated construction and loss. It does not measure an advantage for any shape. Earlier worlds keep their original growth and random streams.
+
 ## What persisted in large worlds
 
 ![Five related organisms at their recorded sizes with the matching grown jet circled](images/developed-jet.png)

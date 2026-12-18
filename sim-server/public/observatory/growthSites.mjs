@@ -3,6 +3,8 @@ import { bracePanel, inspectBraces, markBraceArms, markSpan } from './braceView.
 import { command, visibleBuildCommand } from './commandView.mjs';
 import { growthRoutePanel, readGrowthRoute } from './growthRoute.mjs';
 import { nodeNames, tissueColor } from './tissues.mjs';
+import { validStroke } from '../full-sim/js/engine/growthStroke.mjs';
+import { strokeCell, strokeLabel, strokePanel, strokeTiming } from './strokeView.mjs';
 
 // The public flags describe progress through an instruction. They cannot
 // tell whether a particular proposal expressed its inherited quantiles.
@@ -81,11 +83,13 @@ export function inspectSites(body) {
     const id = op.site?.id;
     if (typeof id !== 'string' || !/^site-[0-9]+-[0-9]+$/.test(id)) continue;
     const prefix = 'dev/' + id + '/';
+    const stroke = validStroke(op.site.stroke) ? { ...op.site.stroke } : null;
     const cells = [];
     for (let k = 0; k < body.massPoints.length; k++) {
       // Only the outermost developmental origin identifies the producer.
       // A site's name can also occur inside the material references.
-      if (body.massPoints[k].policyOrigin?.startsWith(prefix)) cells.push(k);
+      const p = body.massPoints[k];
+      if (p.policyOrigin?.startsWith(prefix) && !(stroke && p.detached)) cells.push(k);
     }
     const terminal = i === program.length - 1;
     const active = state?.ip === i && !state.halted && !state.waitRemaining;
@@ -98,10 +102,11 @@ export function inspectSites(body) {
       left: active && !terminal ? (state.growRemaining ?? 0) : 0,
       growing: cells.some((k) => body.massPoints[k] === body.maturation?.active?.point),
       built,
+      ...(stroke ? { stroke } : {}),
       ...(op.site.anchorAffinity !== undefined ? { affinity: op.site.anchorAffinity } : {}),
       ...(op.site.braceSkew ? inspectBraces(body, op.site, cells) : {}),
       ...(op.patternPeriod ? { period: op.patternPeriod } : {}),
-      ...(built || op.patternPeriod ? { pattern: buildCells(body, cells, prefix, built) } : {}),
+      ...(built || op.patternPeriod || stroke ? { pattern: buildCells(body, cells, prefix, built) } : {}),
       cells,
     });
   }
@@ -164,22 +169,38 @@ function learningPanel(selected) {
 
 function buildPanel(row, selected, body, links) {
   const byBuild = new Map();
+  const plan = strokePanel(row.stroke);
   for (const [use, slot, mirror, , role] of row.pattern) {
-    if (!byBuild.has(use)) byBuild.set(use, []);
+    const cell = plan && strokeCell(slot, mirror);
+    const kind = !plan ? '' : cell ? 'Stroke' : Number.isInteger(slot) && slot >= 0 && slot <= 4 ? 'Ordinary' : '';
+    if (!byBuild.has(use)) byBuild.set(use, { labels: [], kind });
+    const build = byBuild.get(use);
+    if (build.kind !== kind) build.kind = '';
+    if (cell) {
+      // A flank may outlive its center. Count the arm once, even when
+      // several rows and both flanks from that copy still survive.
+      (build.arms ??= new Set()).add(2 * cell.ray + mirror);
+      if (cell.side !== 'center') build.flanks = (build.flanks ?? 0) + 1;
+    }
     const label = (nodeNames[role] ?? 'Cell') + (mirror ? ' (mirror)' : '');
-    byBuild
-      .get(use)
-      .push(`<span title="Slot ${slot + 1}"><i style="background:${tissueColor(role)}"></i>${label}</span>`);
+    const title = cell ? strokeLabel(cell) : Number.isSafeInteger(slot) ? 'Slot ' + (slot + 1) : 'Cell';
+    build.labels.push(`<span title="${title}"><i style="background:${tissueColor(role)}"></i>${label}</span>`);
   }
-  if (selected.build && !byBuild.has(selected.build - 1)) byBuild.set(selected.build - 1, []);
+  if (selected.build && !byBuild.has(selected.build - 1)) byBuild.set(selected.build - 1, { labels: [] });
   const lines = [...byBuild]
     .sort(([a], [b]) => a - b)
-    .map(([use, labels]) => {
+    .map(([use, { labels, kind, arms, flanks }]) => {
       const phase = row.period ? use % row.period : 0;
       const suffix = row.period ? ' · ' + phases[phase] : '';
-      return `<button class="site-build" data-site="${row.key}/${use + 1}" aria-pressed="${selected.build === use + 1}"><b style="color:${phaseColors[phase]}">Build ${use + 1}${suffix}</b><span>${labels.join('') || 'No traced cells'}</span></button>`;
+      let counts = '';
+      if (arms) {
+        const rays = arms.size + (arms.size === 1 ? ' arm' : ' arms');
+        const sides = flanks ? ' · ' + flanks + (flanks === 1 ? ' flank cell' : ' flank cells') : '';
+        counts = `<small style="flex-basis:100%;min-width:0;white-space:normal">${rays}${sides}</small>`;
+      }
+      return `<button class="site-build" data-site="${row.key}/${use + 1}" aria-pressed="${selected.build === use + 1}"><b style="color:${phaseColors[phase]}">Build ${use + 1}${suffix}${kind ? '<br>' + kind : ''}</b><span>${counts}${labels.join('') || 'No traced cells'}</span></button>`;
     });
-  return `<div class="site-builds">${connectionPanel(row, links)}<small>Choose a build to locate its living cells.</small>
+  return `<div class="site-builds">${plan}${connectionPanel(row, links)}<small>Choose a build to locate its living cells.</small>
     ${lines.join('') || '<small>No living cells traced to this site.</small>'}
     ${bracePanel(selected, body)}
     ${learningPanel(selected)}
@@ -219,7 +240,7 @@ function siteLinks(rows, body) {
 }
 
 export function sitePanel(rows, pin, body, route) {
-  if (!rows?.length || (rows.length === 1 && rows[0].limit <= 1 && !rows[0].built && !rows[0].period))
+  if (!rows?.length || (rows.length === 1 && rows[0].limit <= 1 && !rows[0].built && !rows[0].period && !validStroke(rows[0].stroke)))
     return '';
   const selected = selectSite(rows, pin);
   const multi = rows.length > 1;
@@ -234,6 +255,7 @@ export function sitePanel(rows, pin, body, route) {
     rows
       .map((row) => {
         const pressed = selected?.key === row.key;
+        const timing = strokeTiming(row.stroke, body?.absoluteAgeTicks);
         const links = buildConnections(row, body);
         const source = row.source && rows.find((r) => r.key === row.source);
         const origin = source ? ' · Copy of site ' + source.number : row.source ? ' · Copy' : '';
@@ -244,6 +266,7 @@ export function sitePanel(rows, pin, body, route) {
           (row.built ? 'No traced cells left' : bypassed ? 'No path to this site' : 'No cells built yet');
         return `<button data-site="${row.key}" aria-pressed="${pressed}" class="site-choice">
         <span><b${comparing ? ' style="color:' + siteHue(row) + '"' : ''}>Site ${row.number}${origin}</b><em>${bypassed ? 'Bypassed' : duration(row)}</em></span>
+        ${timing ? '<span class="brace-count">' + timing + '</span>' : ''}
         ${multi ? '<span class="site-roles">' + roles + '</span>' : ''}
         ${links.length ? '<span class="brace-count">' + links.length + (links.length === 1 ? ' link between builds' : ' links between builds') + '</span>' : ''}
         ${row.braces?.length ? '<span class="brace-count">' + row.braces.length + (row.braces.length === 1 ? ' unequal brace' : ' unequal braces') + '</span>' : ''}

@@ -1,3 +1,4 @@
+import { STROKE_RULES, validStroke, varyStroke } from './growthStroke.mjs';
 import { braceSkew, copyTurns, mutateAffinity, mutateShape, mutateTurns, siteAffinity } from './growthShape.mjs';
 import config from '../config.js';
 import { compactOrigin } from './materialIdentity.mjs';
@@ -20,6 +21,7 @@ export function cleanSite(gene) {
     seed: gene.seed,
     fidelity: clamp(gene.fidelity),
     ...(affinity ? { anchorAffinity: affinity } : {}),
+    ...(config.EVOLUTION_RULES >= STROKE_RULES && validStroke(gene.stroke) ? { stroke: { ...gene.stroke } } : {}),
     ...(skew ? { braceSkew: skew } : {}),
     ...(config.EVOLUTION_RULES >= 53 ? copyTurns(gene) : {}),
     ...(config.EVOLUTION_RULES >= 46 &&
@@ -73,6 +75,8 @@ export function mutateSites(program, chance, amount, rng = Math.random) {
         op.site.seed = Math.floor(rng() * 4294967296);
         mutated = true;
       }
+      if (config.EVOLUTION_RULES >= STROKE_RULES && varyStroke(op.site, chance, amount, rng.growthStroke ?? rng))
+        mutated = true;
       if (config.EVOLUTION_RULES >= 67 && mutateAffinity(op.site, chance, amount, rng.growthAnchor ?? rng))
         mutated = true;
       if (config.EVOLUTION_RULES >= 53 && mutateTurns(op.site, chance, amount, rng.growthTurns ?? rng))

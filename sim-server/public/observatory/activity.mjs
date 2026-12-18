@@ -1,3 +1,4 @@
+import { strokeActivity } from './strokeActivity.mjs';
 import { touchingBody } from './impactView.mjs';
 import { extendedBranch } from './branchReach.mjs';
 import { crossedRegion } from './seedJourney.mjs';
@@ -41,6 +42,8 @@ export const filters = [
   ['branch', 'Growing a branch'],
   ['reach', 'Extended branch'],
   ['activeTip', 'Active tip on extended branch'],
+  ['stroke', 'Tissue from a growth stroke'],
+  ['severalArms', 'Multiple arms from one stroke'],
   ['joinedBuilds', 'Linked successive builds'],
   ['variedTurns', 'Different branch turns'],
   ['unequalBrace', 'Grew unequal brace arms'],
@@ -85,6 +88,9 @@ function matched(body, flags, filter, tick, living, regions) {
       return body.inheritedCommand ?? inheritedCommand(body);
     case 'growing':
       return flags & GROWING;
+    case 'stroke':
+    case 'severalArms':
+      return (body.strokeActivity ?? strokeActivity(body)) >= (filter === 'stroke' ? 1 : 2);
     case 'joinedBuilds':
       return body.joinedBuilds ?? hasJoinedBuilds(body);
     case 'variedTurns':

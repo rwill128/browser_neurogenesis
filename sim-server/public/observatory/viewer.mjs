@@ -1,3 +1,4 @@
+import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { DYE_LAYER } from './dyeField.mjs';
 import { dyeKey } from './dyeKey.mjs';
 import { familyAlbum } from './familyAlbum.mjs';
@@ -1135,10 +1136,12 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   function installFrame(next, reset) {
-    if (reset || !world || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
+    if (reset || !world || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       const picker = $('findTrait');
       for (const [key, available] of [
+        ['stroke', next.hasStrokes ?? next.rules >= STROKE_RULES],
+        ['severalArms', next.hasStrokes ?? next.rules >= STROKE_RULES],
         ['joinedBuilds', next.hasBuildLinks ?? next.rules >= 67],
         ['restoredCore', next.hasDormantData ?? next.rules >= 58],
         ['dispersed', next.hasJourneyData ?? next.rules >= 57],

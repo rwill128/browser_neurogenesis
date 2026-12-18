@@ -1,7 +1,9 @@
 import { nodeNames, tissueColor } from './tissues.mjs';
 
 export const armColors = ['#66ebcb', '#e1b4ff'];
-const PRIMARY = /^dev\/(site-[0-9]+-[0-9]+)\/(\d+)\/\d+\/0\/brace\//;
+// Only ordinary slots use the inherited brace skew. Stroke flanks are
+// staggered samples of a density field even when their origin says brace.
+const PRIMARY = /^dev\/(site-[0-9]+-[0-9]+)\/(\d+)\/[0-4]\/0\/brace\//;
 
 // Count a brace only when both original arms and their base are present.
 // A mirrored cell can have unequal arms even in an old, centered program.
@@ -113,7 +115,8 @@ export function bracePanel(row, body) {
     .filter((r) => row.cells.includes(r?.[0]))
     .map((r) => comparison(r, body))
     .join('');
-  return `<div class="brace-shape"><b>Unequal arms</b>
+  if (row.stroke && !copies) return '';
+  return `<div class="brace-shape"><b>${row.stroke ? 'Ordinary growth · unequal arms' : 'Unequal arms'}</b>
    <small>During growth, the ${to} arm gains ${label}% of the base length from the ${from} arm.</small>
     ${copies || '<small>No intact mature primary brace in this selection.</small>'}
     ${copies ? '<small>Arm lengths in world units. Each pair shares a scale with the base held level.</small>' : ''}</div>`;

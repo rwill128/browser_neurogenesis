@@ -1,3 +1,4 @@
+import { STROKE_RULES, seedStrokes } from '../full-sim/js/engine/growthStroke.mjs';
 import { nodeNames } from './tissues.mjs';
 export { nodeNames } from './tissues.mjs';
 import { pigment } from './pigment.mjs';
@@ -284,6 +285,7 @@ export async function createBasin({
       config, rng, SoftBodyClass: Founder, count: size.founders, spawnMargin, newbornDt: DT,
     });
     if (rules >= 12) seedBranches(state.softBodyPopulation, mulberry32(seed ^ 0x54d7995d), rules);
+    if (rules >= STROKE_RULES) seedStrokes(state.softBodyPopulation, mulberry32(seed ^ 0xf1973be3));
     if (rules >= 43) seedRetention(state.softBodyPopulation, mulberry32(seed ^ 0x2dfca253));
     if (rules >= 62) seedCoupling(state.softBodyPopulation, mulberry32(seed ^ 0x464c4f57));
     if (rules >= 8) {

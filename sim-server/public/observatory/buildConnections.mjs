@@ -39,7 +39,8 @@ export const jointColor = '#80e8f4';
 export function connectionPanel(row, links) {
   const text = [];
   if (Number.isFinite(row.affinity) && row.affinity >= 0 && row.affinity <= 1) {
-    text.push('<span>Prefer previous build <b>' + (100 * row.affinity).toFixed(1) + '%</b></span>');
+    const label = row.stroke ? 'Ordinary growth · prefer previous build' : 'Prefer previous build';
+    text.push('<span>' + label + ' <b>' + (100 * row.affinity).toFixed(1) + '%</b></span>');
   }
   if (links.length) {
     const pairs = [...new Set(links.map(link => link.from))].sort((a, b) => a - b);

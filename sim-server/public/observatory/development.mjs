@@ -331,7 +331,7 @@ export function developmentPanel(body, data, reading, pin = null, alive = true) 
     ${data.chanceMisses ? reading('Missed growth roll', data.chanceMisses.toLocaleString()) : ''}
     ${data.lowEnergy ? reading('Short of energy', data.lowEnergy.toLocaleString()) : ''}
     ${data.blocked ? reading('Failed placement', data.blocked.toLocaleString()) : ''}
-    ${data.sizes?.length ? reading('New build sizes · cells', data.sizes.join(' · ')) : ''}
+    ${data.sizes?.length ? reading(data.sites?.some((row) => row.stroke) ? 'Ordinary build sizes · cells' : 'New build sizes · cells', data.sizes.join(' · ')) : ''}
     ${reading('Growth events', body.growthEventsCompleted || 0)}
     ${reading('Energy spent growing', data.energy.toFixed(1))}
     ${data.halted ? '' : reading('Minimum energy to grow', Math.round(100 * data.minEnergy) + '%')}

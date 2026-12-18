@@ -1,3 +1,5 @@
+import { activeStroke, STROKE_RULES } from '../engine/growthStroke.mjs';
+import { proposeStrokes } from '../engine/strokeField.mjs';
 import { compactGrowth, growthPairs, copyProfile } from './growthPairs.mjs';
 import { attempts, planGrowCopy, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
 import { temporalUnits, initialGene, varyGene } from './temporal.mjs';
@@ -1805,6 +1807,14 @@ export class SoftBody {
 
         const instr = program[state.ip] || { op: 'GROW' };
         const op = String(instr.op || 'GROW').toUpperCase();
+        // The instruction can be inherited long before it is expressed.
+        // Waiting for its onset spends neither a visit nor a chance roll.
+        // Like WAIT, this holds the cursor. A late arrival past the window
+        // falls through to ordinary development at the same site.
+        if (config.EVOLUTION_RULES >= STROKE_RULES && op === 'GROW'
+            && instr.site?.stroke?.enabled && this.absoluteAgeTicks < instr.site.stroke.onset) {
+            return { allowGrowth: false, reason: 'before_onset' };
+        }
         state.executed += 1;
         state.opCounts[op] = (Number(state.opCounts[op]) || 0) + 1;
         const uniqueOps = Object.keys(state.opCounts).length;
@@ -2789,6 +2799,82 @@ export class SoftBody {
         this.blueprintRadius = Math.max(this.blueprintRadius || 0, Math.sqrt(maxDistSq));
     }
 
+    // Prepare one primary cell. This includes its age draw, even when
+    // the caller later rejects the proposed links for lack of clearance.
+    _createGrowthPoint({ x, y, mass, radius, nodeType, anchor, growthProfile, development, movementChoices }) {
+        const newPoint = new MassPoint(x, y, mass, radius);
+        newPoint.nodeType = nodeType;
+        newPoint.movementType = nodeType === NodeType.SWIMMER
+            ? MovementType.NEUTRAL
+            : movementChoices[Math.floor(Math.random() * movementChoices.length)];
+        newPoint.dyeColor = [
+            Math.floor(Math.random() * 255),
+            Math.floor(Math.random() * 255),
+            Math.floor(Math.random() * 255)
+        ];
+        newPoint.canBeGrabber = (development?.roll(7) ?? Math.random()) < 0.15;
+
+        // Growth-genome driven actuation interval inheritance:
+        // anchor gene + heritable bias + jitter.
+        const intervalJitter = (Math.random() - 0.5) * 2 * (growthProfile.activationIntervalJitter || 0);
+        const inheritedNodeInterval = this._sanitizeActivationIntervalGene(
+            (anchor.activationIntervalGene ?? this._randomActivationIntervalGene()) +
+            (growthProfile.nodeActivationIntervalBias || 0) +
+            intervalJitter
+        );
+        newPoint.activationIntervalGene = inheritedNodeInterval;
+        const parentPredatorRadiusGene = this._sanitizePredatorRadiusGene(anchor.predatorRadiusGene ?? this._randomPredatorRadiusGene());
+        newPoint.predatorRadiusGene = this._sanitizePredatorRadiusGene(
+            parentPredatorRadiusGene * (0.9 + Math.random() * 0.2)
+        );
+        newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
+        newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
+        newPoint.eyeTargetType = (development?.roll(6) ?? Math.random()) < 0.5 ? EyeTargetType.PARTICLE : EyeTargetType.FOREIGN_BODY_POINT;
+        newPoint.maxEffectiveJetVelocity = this.jetMaxVelocityGene * (0.8 + Math.random() * 0.4);
+
+        if (nodeType === NodeType.NEURON) {
+            const sizeRoll = config.EVOLUTION_RULES >= 25 ? (development?.roll(11) ?? Math.random()) : Math.random();
+            newPoint.neuronData = {
+                isBrain: false,
+                hiddenLayerSize: config.DEFAULT_HIDDEN_LAYER_SIZE_MIN + Math.floor(sizeRoll * Math.max(1, (config.DEFAULT_HIDDEN_LAYER_SIZE_MAX - config.DEFAULT_HIDDEN_LAYER_SIZE_MIN + 1))),
+                sensorPointIndex: -1,
+                effectorPointIndex: -1
+            };
+        } else {
+            newPoint.neuronData = null;
+        }
+        return newPoint;
+    }
+
+    // Append the primary links and return their material for a possible
+    // reflection. Placement, identity, payment and rollback stay with the caller.
+    _appendGrowthSprings(newPoint, { anchor, springAnchors, targetRestLength, growthProfile, development, bud, split }) {
+        const edgeType = this._sampleWeightedEntry(growthProfile.edgeTypeWeights, { type: 'soft' }, development?.roll(8))?.type || 'soft';
+        const stiffness = Math.max(100, this.stiffness * growthProfile.edgeStiffnessScale * (0.8 + Math.random() * 0.4));
+        const damping = Math.max(0.1, this.springDamping * growthProfile.edgeDampingScale * (0.8 + Math.random() * 0.4));
+
+        let edgeLengthThisPlacement = 0;
+        for (const springAnchor of springAnchors) {
+            if (!springAnchor || springAnchor === newPoint) continue;
+            const length = split ? (springAnchor === anchor ? split.first : split.second) : targetRestLength;
+            const spring = new Spring(springAnchor, newPoint, stiffness, damping, length, edgeType === 'rigid');
+            if (!spring.isRigid && bud?.source.contractility > 0) assignBudMuscle(spring, bud.source.contractility);
+            const parentIntervalA = springAnchor.activationIntervalGene ?? this._randomActivationIntervalGene();
+            const parentIntervalB = newPoint.activationIntervalGene ?? this._randomActivationIntervalGene();
+            const edgeIntervalBase = (parentIntervalA + parentIntervalB) * 0.5;
+            const edgeIntervalJitter = (Math.random() - 0.5) * 2 * (growthProfile.activationIntervalJitter || 0);
+            spring.activationIntervalGene = this._sanitizeActivationIntervalGene(
+                edgeIntervalBase + (growthProfile.edgeActivationIntervalBias || 0) + edgeIntervalJitter
+            );
+            spring.actuationCooldownByChannel = { edge: 0 };
+            this.springs.push(spring);
+            // A split moves material between two rods. Charge the original
+            // half-perimeter twice to retain the exact construction price.
+            edgeLengthThisPlacement += targetRestLength;
+        }
+        return { edgeType, stiffness, damping, length: edgeLengthThisPlacement };
+    }
+
     /**
      * Growth pass: probabilistically add one or more nodes with heritable preferences.
      */
@@ -2881,6 +2967,69 @@ export class SoftBody {
             ? genome.growthPlan
             : { symmetryMode: 'none', symmetryCoupling: 0.9, appendageBias: 0, branchDepthCap: 2 };
         const development = config.EVOLUTION_RULES >= 24 && programStep.site ? expression(this, programStep.site, programStep.patternPeriod) : null;
+        const startPointCount = this.massPoints.length;
+        const startSpringCount = this.springs.length;
+        const stroke = config.EVOLUTION_RULES >= STROKE_RULES && development
+            ? activeStroke(programStep.site, this.absoluteAgeTicks) : null;
+        // A stroke replaces this visit's individual placements. Both paths
+        // pay for exactly the proposed material and mature on the same clock.
+        const proposal = stroke
+            ? proposeStrokes(this, stroke, growthProfile, development, config, fluidFieldRef?.reefs)
+            : this._proposeGrowth(growthProfile, development, growthPlan, programStep, fluidFieldRef);
+        if (!proposal) return false;
+        const { nodesAdded, totalEdgeLength, tipAxes } = proposal;
+        if (nodesAdded <= 0) {
+            this.growthSuppressedByPlacement += 1;
+            return false;
+        }
+
+        const edgesAdded = this.springs.length - startSpringCount;
+        const sizeCostMultiplier = computeGrowthSizeCostMultiplier({
+            currentPoints: this.massPoints.length,
+            // Raising the safety ceiling must not discount existing tissue.
+            maxPoints: config.GROWTH_SIZE_COST_REFERENCE ?? config.GROWTH_MAX_POINTS_PER_CREATURE,
+            exponent: config.GROWTH_SIZE_COST_EXPONENT,
+            maxMultiplier: config.GROWTH_SIZE_COST_MAX_MULTIPLIER
+        });
+        const growthCost = config.GROWTH_ENERGY_COST_SCALAR * sizeCostMultiplier * (
+            nodesAdded * config.GROWTH_COST_PER_NODE +
+            edgesAdded * config.GROWTH_COST_PER_EDGE +
+            totalEdgeLength * config.GROWTH_COST_PER_EDGE_LENGTH
+        );
+
+        if (this.creatureEnergy < growthCost) {
+            // Roll back fully if growth budget was insufficient.
+            this.massPoints.length = startPointCount;
+            this.springs.length = startSpringCount;
+            this.growthSuppressedByEnergy += 1;
+            return false;
+        }
+
+        if (config.EVOLUTION_RULES >= 19) {
+            if (!startMaturation(this, startPointCount, startSpringCount, growthCost, config, fluidFieldRef?.reefs, tipAxes)) {
+                this.growthSuppressedByPlacement++;
+                return false;
+            }
+        } else if (config.EVOLUTION_RULES >= 15) {
+            buildTissue(this.massPoints, growthCost, startPointCount);
+        }
+        this.creatureEnergy -= growthCost;
+        this.totalGrowthEnergySpent += growthCost;
+        this.growthCooldownRemaining = Math.max(1, Math.floor(growthProfile.growthCooldownTicks));
+        development?.commit();
+        // A paid construction with a live first cell completes the visit.
+        // Timeout already advanced the cursor if this was the last attempt.
+        const state = this.growthProgramState;
+        if (config.EVOLUTION_RULES >= 34 && state?.growRemaining) {
+            state.growRemaining = 0;
+            state.ip++;
+        }
+        this.growthEventsCompleted += 1;
+        this._registerGrowth(startPointCount);
+        return true;
+    }
+
+    _proposeGrowth(growthProfile, development, growthPlan, programStep, fluidFieldRef) {
         const skew = config.EVOLUTION_RULES >= 52 ? braceSkew(programStep.site?.braceSkew) : 0;
         const nodesPlan = this._sampleWeightedEntry(growthProfile.nodesPerGrowthWeights, { count: 1 }, development?.roll(0));
         const maxNodesByPlan = Math.max(1, Math.floor(nodesPlan?.count || 1));
@@ -2888,12 +3037,10 @@ export class SoftBody {
         const targetNodeAdds = Math.min(maxNodesByPlan, maxNodesByCapacity);
         if (targetNodeAdds <= 0) {
             this.growthSuppressedByNoCapacity += 1;
-            return false;
+            return null;
         }
 
         const preGrowthPoints = this.massPoints.slice();
-        const startPointCount = this.massPoints.length;
-        const startSpringCount = this.springs.length;
         let totalEdgeLength = 0;
         let nodesAdded = 0;
 
@@ -3139,47 +3286,9 @@ export class SoftBody {
                 }
                 if (collides) continue;
 
-                const newPoint = new MassPoint(x, y, mass, radius);
-                newPoint.nodeType = nodeType;
-                newPoint.movementType = nodeType === NodeType.SWIMMER
-                    ? MovementType.NEUTRAL
-                    : movementChoices[Math.floor(Math.random() * movementChoices.length)];
-                newPoint.dyeColor = [
-                    Math.floor(Math.random() * 255),
-                    Math.floor(Math.random() * 255),
-                    Math.floor(Math.random() * 255)
-                ];
-                newPoint.canBeGrabber = (development?.roll(7) ?? Math.random()) < 0.15;
-
-                // Growth-genome driven actuation interval inheritance:
-                // anchor gene + heritable bias + jitter.
-                const intervalJitter = (Math.random() - 0.5) * 2 * (growthProfile.activationIntervalJitter || 0);
-                const inheritedNodeInterval = this._sanitizeActivationIntervalGene(
-                    (anchor.activationIntervalGene ?? this._randomActivationIntervalGene()) +
-                    (growthProfile.nodeActivationIntervalBias || 0) +
-                    intervalJitter
-                );
-                newPoint.activationIntervalGene = inheritedNodeInterval;
-                const parentPredatorRadiusGene = this._sanitizePredatorRadiusGene(anchor.predatorRadiusGene ?? this._randomPredatorRadiusGene());
-                newPoint.predatorRadiusGene = this._sanitizePredatorRadiusGene(
-                    parentPredatorRadiusGene * (0.9 + Math.random() * 0.2)
-                );
-                newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
-                newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
-                newPoint.eyeTargetType = (development?.roll(6) ?? Math.random()) < 0.5 ? EyeTargetType.PARTICLE : EyeTargetType.FOREIGN_BODY_POINT;
-                newPoint.maxEffectiveJetVelocity = this.jetMaxVelocityGene * (0.8 + Math.random() * 0.4);
-
-                if (nodeType === NodeType.NEURON) {
-                    const sizeRoll = config.EVOLUTION_RULES >= 25 ? (development?.roll(11) ?? Math.random()) : Math.random();
-                    newPoint.neuronData = {
-                        isBrain: false,
-                        hiddenLayerSize: config.DEFAULT_HIDDEN_LAYER_SIZE_MIN + Math.floor(sizeRoll * Math.max(1, (config.DEFAULT_HIDDEN_LAYER_SIZE_MAX - config.DEFAULT_HIDDEN_LAYER_SIZE_MIN + 1))),
-                        sensorPointIndex: -1,
-                        effectorPointIndex: -1
-                    };
-                } else {
-                    newPoint.neuronData = null;
-                }
+                const newPoint = this._createGrowthPoint({
+                    x, y, mass, radius, nodeType, anchor, growthProfile, development, movementChoices
+                });
 
                 let springAnchors = [];
                 let targetRestLength = 0;
@@ -3224,29 +3333,11 @@ export class SoftBody {
                 }
                 this.massPoints.push(newPoint);
 
-                const edgeType = this._sampleWeightedEntry(growthProfile.edgeTypeWeights, { type: 'soft' }, development?.roll(8))?.type || 'soft';
-                const stiffness = Math.max(100, this.stiffness * growthProfile.edgeStiffnessScale * (0.8 + Math.random() * 0.4));
-                const damping = Math.max(0.1, this.springDamping * growthProfile.edgeDampingScale * (0.8 + Math.random() * 0.4));
-
-                let edgeLengthThisPlacement = 0;
-                for (const springAnchor of springAnchors) {
-                    if (!springAnchor || springAnchor === newPoint) continue;
-                    const length = split ? (springAnchor === anchor ? split.first : split.second) : targetRestLength;
-                    const spring = new Spring(springAnchor, newPoint, stiffness, damping, length, edgeType === 'rigid');
-                    if (!spring.isRigid && bud?.source.contractility > 0) assignBudMuscle(spring, bud.source.contractility);
-                    const parentIntervalA = springAnchor.activationIntervalGene ?? this._randomActivationIntervalGene();
-                    const parentIntervalB = newPoint.activationIntervalGene ?? this._randomActivationIntervalGene();
-                    const edgeIntervalBase = (parentIntervalA + parentIntervalB) * 0.5;
-                    const edgeIntervalJitter = (Math.random() - 0.5) * 2 * (growthProfile.activationIntervalJitter || 0);
-                    spring.activationIntervalGene = this._sanitizeActivationIntervalGene(
-                        edgeIntervalBase + (growthProfile.edgeActivationIntervalBias || 0) + edgeIntervalJitter
-                    );
-                    spring.actuationCooldownByChannel = { edge: 0 };
-                    this.springs.push(spring);
-                    // A split moves material between two rods. Charge the original
-                    // half-perimeter twice to retain the exact construction price.
-                    edgeLengthThisPlacement += targetRestLength;
-                }
+                const material = this._appendGrowthSprings(newPoint, {
+                    anchor, springAnchors, targetRestLength, growthProfile, development, bud, split
+                });
+                const { edgeType, stiffness, damping } = material;
+                let edgeLengthThisPlacement = material.length;
 
                 if (edgeLengthThisPlacement <= 0) {
                     this.massPoints.pop();
@@ -3340,56 +3431,7 @@ export class SoftBody {
                 continue;
             }
         }
-
-        if (nodesAdded <= 0) {
-            this.growthSuppressedByPlacement += 1;
-            return false;
-        }
-
-        const edgesAdded = this.springs.length - startSpringCount;
-        const sizeCostMultiplier = computeGrowthSizeCostMultiplier({
-            currentPoints: this.massPoints.length,
-            // Raising the safety ceiling must not discount existing tissue.
-            maxPoints: config.GROWTH_SIZE_COST_REFERENCE ?? config.GROWTH_MAX_POINTS_PER_CREATURE,
-            exponent: config.GROWTH_SIZE_COST_EXPONENT,
-            maxMultiplier: config.GROWTH_SIZE_COST_MAX_MULTIPLIER
-        });
-        const growthCost = config.GROWTH_ENERGY_COST_SCALAR * sizeCostMultiplier * (
-            nodesAdded * config.GROWTH_COST_PER_NODE +
-            edgesAdded * config.GROWTH_COST_PER_EDGE +
-            totalEdgeLength * config.GROWTH_COST_PER_EDGE_LENGTH
-        );
-
-        if (this.creatureEnergy < growthCost) {
-            // Roll back fully if growth budget was insufficient.
-            this.massPoints.length = startPointCount;
-            this.springs.length = startSpringCount;
-            this.growthSuppressedByEnergy += 1;
-            return false;
-        }
-
-        if (config.EVOLUTION_RULES >= 19) {
-            if (!startMaturation(this, startPointCount, startSpringCount, growthCost, config, fluidFieldRef?.reefs, tipAxes)) {
-                this.growthSuppressedByPlacement++;
-                return false;
-            }
-        } else if (config.EVOLUTION_RULES >= 15) {
-            buildTissue(this.massPoints, growthCost, startPointCount);
-        }
-        this.creatureEnergy -= growthCost;
-        this.totalGrowthEnergySpent += growthCost;
-        this.growthCooldownRemaining = Math.max(1, Math.floor(growthProfile.growthCooldownTicks));
-        development?.commit();
-        // A paid construction with a live first cell completes the visit.
-        // Timeout already advanced the cursor if this was the last attempt.
-        const state = this.growthProgramState;
-        if (config.EVOLUTION_RULES >= 34 && state?.growRemaining) {
-            state.growRemaining = 0;
-            state.ip++;
-        }
-        this.growthEventsCompleted += 1;
-        this._registerGrowth(startPointCount);
-        return true;
+        return { nodesAdded, totalEdgeLength, tipAxes };
     }
 
     _registerGrowth(startPointCount) {

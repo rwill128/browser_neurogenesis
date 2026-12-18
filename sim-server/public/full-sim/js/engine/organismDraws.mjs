@@ -57,6 +57,7 @@ function sequence(seed, phase) {
     draw.growthShape = birthChannel(0x20000000);
     draw.growthAnchor = birthChannel(0x28000000);
     draw.growthTurns = birthChannel(0x30000000);
+    draw.growthStroke = birthChannel(0x38000000);
   }
   return (bodyId, step) => {
     if (offset) discardGaussianSpare(draw);
@@ -69,6 +70,7 @@ function sequence(seed, phase) {
       draw.growthShape.reset();
       draw.growthAnchor.reset();
       draw.growthTurns.reset();
+      draw.growthStroke.reset();
     }
     return draw;
   };

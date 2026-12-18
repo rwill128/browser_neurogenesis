@@ -1,5 +1,6 @@
 import { inspectSites, phaseColors } from './growthSites.mjs';
 import { nodeNames } from './tissues.mjs';
+import { strokeCell } from './strokeView.mjs';
 
 // The film follows one address. A neighbor or surviving relative cannot
 // take the subject's place if this individual dies during the recording.
@@ -15,7 +16,10 @@ export function growthSample(world, subject, number) {
   const cells = build
     ? row.pattern
         .filter(([use]) => use + 1 === build)
-        .map(([, slot, mirror, , type]) => ({ slot: slot + 1, mirror: !!mirror, role: nodeNames[type] }))
+        .map(([, slot, mirror, , type]) => {
+          const stroke = row.stroke && strokeCell(slot, mirror);
+          return { ...(stroke ? { stroke } : { slot: slot + 1 }), mirror: !!mirror, role: nodeNames[type] };
+        })
     : row.cells.map((index) => ({ role: nodeNames[subject.massPoints[index].nodeType] }));
   return {
     number,
@@ -49,7 +53,10 @@ export function growthOverlay(source, id) {
       : built
         ? built + (built === 1 ? ' build' : ' builds')
         : 'Awaiting growth';
-    const roles = cells.map((c) => c.role + (c.mirror ? ' (mirror)' : '')).join('  ·  ');
+    const roles = cells.some((c) => c.stroke)
+      ? 'Stroke  ·  ' + cells.length + (cells.length === 1 ? ' living cell' : ' living cells') +
+        '  ·  ' + [...new Set(cells.map((c) => c.role))].join('  ·  ')
+      : cells.map((c) => c.role + (c.mirror ? ' (mirror)' : '')).join('  ·  ');
     ctx.save();
     ctx.translate(21 * scale, height - 112 * scale);
     ctx.scale(scale, scale);

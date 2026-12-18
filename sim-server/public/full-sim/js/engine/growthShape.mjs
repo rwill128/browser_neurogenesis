@@ -1,3 +1,4 @@
+import { STROKE_RULES, validStroke } from './growthStroke.mjs';
 // Fraction of the current support span transferred between the two arms.
 // Zero is the original centered construction, including all new sites.
 const MAX_SKEW = 0.3;
@@ -68,6 +69,8 @@ export function mutateAffinity(site, chance, amount, draw) {
 }
 
 export function validShape(op, rules) {
+  if (op?.site?.stroke !== undefined &&
+      (rules < STROKE_RULES || op.op !== 'GROW' || !validStroke(op.site.stroke))) return false;
   for (const key of components) {
     const value = op?.site?.[key];
     if (value !== undefined && (rules < 53 || op.op !== 'GROW' || value !== angle(value))) return false;

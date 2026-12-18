@@ -1,9 +1,10 @@
 import { tipTurn } from '../full-sim/js/engine/growthShape.mjs';
 import { nodeNames } from './tissues.mjs';
+import { strokeCell, strokeLabel } from './strokeView.mjs';
 
 // A reflected arm has its own attachment geometry. Only the outermost,
 // primary tip can be compared to the incoming rod's growth instruction.
-const primary = /^dev\/(site-\d+-\d+)\/(\d+)\/\d+\/0\/tip\//;
+const primary = /^dev\/(site-\d+-\d+)\/(\d+)\/(\d+)\/0\/tip\//;
 function paid(body, point) {
   const depth = point.branchDepth;
   if (!Number.isInteger(depth) || depth < 1 || depth > 8) return;
@@ -31,7 +32,8 @@ export function hasVariedTurns(body) {
 // joint's measured rest turn. Older builds can still have known site labels.
 export function inspectTurn(body, point, rest) {
   const match = paid(body, point);
-  if (!match) return;
+  // A stroke can coincide with an ordinary tip angle by chance.
+  if (!match || strokeCell(Number(match[3]), 0)) return;
   const genome = body.growthGenome;
   const bend = genome?.growthPlan?.bend;
   if (!Number.isFinite(bend)) return;
@@ -45,9 +47,11 @@ export function inspectTurn(body, point, rest) {
 export function turnSource(row, sites) {
   if (!row.grown) return;
   for (const site of sites ?? []) {
-    const cell = site.pattern?.find((entry) => entry[3] === row.right && entry[2] === 0);
+    const cell = site.pattern?.find((entry) => entry[3] === row.right &&
+      (entry[2] === 0 || (site.stroke && strokeCell(entry[1], entry[2]))));
     if (!cell) continue;
-    const depth = row.turn ? ' · Depth ' + Number(row.turn.depth) : '';
+    const stroke = site.stroke && strokeCell(cell[1], cell[2]);
+    const depth = stroke ? ' · ' + strokeLabel(stroke) : row.turn ? ' · Depth ' + Number(row.turn.depth) : '';
     return {
       role: nodeNames[cell[4]] ?? 'Growth',
       label: 'Site ' + Number(site.number) + ' · Build ' + (Number(cell[0]) + 1) + depth,

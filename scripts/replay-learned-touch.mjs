@@ -1,4 +1,4 @@
-// One observed decision, replayed with the real engine and four copies
+// Two observed decisions, each replayed with the real engine and four copies
 // of the same pre-action world. See docs/BODY-IMPACTS.md for interpretation.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -14,14 +14,24 @@ import { motorFlow } from '../sim-server/public/full-sim/js/classes/motorFlow.mj
 import { impactPressure } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 
 const args = process.argv.slice(2);
+const child = args[0] === '--offspring';
+if (child) args.shift();
+const organism = child ? 2141 : 562;
+const tick = child ? 1380 : 295;
+const end = tick + 36;
 if (args.length && (args.length !== 2 || args[0] !== '--record' || !args[1]))
-  throw new Error('Usage: node scripts/replay-learned-touch.mjs [--record NEW_DIRECTORY]');
+  throw new Error('Usage: node scripts/replay-learned-touch.mjs [--offspring] [--record NEW_DIRECTORY]');
 const recording = args[1];
 const source = 'organ/locus/562/5/7/';
 const port = 'locus/562/3/7/JET/0';
-const fork = 'c5d373495498c6912530cf26ad75b6f27ec385f3b4b0a6340bf631349ed17587';
-const observed = '15be57eb1fd7e1f2bd551470895e2c17e4399bb8c07a02375d085c5a0064b056';
-const withheld = '93074cf0c1f52b1758c6a161ba22b9d00e4fa7aa5acb3f11554a758a42c98f10';
+const parentFork = 'c5d373495498c6912530cf26ad75b6f27ec385f3b4b0a6340bf631349ed17587';
+const fork = child ? '92a078107625fce3ad7ae914807556aee0c2e2e1de8b9a2642292bf7769e1d25' : parentFork;
+const observed = child
+  ? '568c807ef321c5a8b2ae3e6c2a223284933fe1e1a5a39db4964fc351537b210b'
+  : '15be57eb1fd7e1f2bd551470895e2c17e4399bb8c07a02375d085c5a0064b056';
+const withheld = child
+  ? 'd511ac39fbed40bd1f39a4b77a55fdbb0d3b193118f5412df9c82a3a44d5b931'
+  : '93074cf0c1f52b1758c6a161ba22b9d00e4fa7aa5acb3f11554a758a42c98f10';
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, a + ' vs ' + b);
 
 async function digest(world) {
@@ -65,31 +75,74 @@ async function seed(directory) {
       assert.equal(b.massPoints.length, cells.length);
       for (const [i, p] of cells.entries()) assert.equal(b.massPoints[i], p);
     }
-    assert.equal(await digest(w), fork);
+    assert.equal(await digest(w), parentFork);
+    let inherited;
+    if (child) {
+      // Track the two named connections through the first birth which
+      // transmitted nonzero values to a matching controller.
+      while (w.tick < 1184) {
+        assert.ok(!w.living.has(organism));
+        w.step();
+      }
+      const newborn = w.living.get(organism);
+      assert.equal(newborn.parentBodyId, b.id);
+      assert.equal(newborn.absoluteAgeTicks, 0);
+      assert.equal(w.living.get(562), b);
+      assert.equal(await digest(w), '17bb6959dee94efb93caaa77ec67c2a79390c3453293d7bbd7a08ea6294b2a40');
+      const parent = wiring(b),
+        next = wiring(newborn);
+      const fraction = next.nd.temporal.gene.keepDirect;
+      close(fraction, 0.06741598160102646);
+      assert.equal(next.nd.learningUpdates, 0);
+      assert.equal(next.nd.temporalUpdates ?? 0, 0);
+      const passed = parent.values.map((x) => fraction * x);
+      assert.deepEqual(next.values, passed);
+      inherited = { birthTick: w.tick, parent: b.id, fraction, parentWeights: parent.values, passed };
+      const born = next.nd.policyLayout;
+      while (w.tick < tick - 1) {
+        w.step();
+        assert.equal(w.living.get(organism), newborn);
+        assert.equal(newborn.brain.brainNode.neuronData.policyLayout, born);
+      }
+      assert.equal(await digest(w), fork);
+    }
     const { file } = await checkpointWriter(directory, 0, 1)(w);
-    return { file, initial: start.values };
+    return { file, initial: start.values, inherited };
   } finally {
     await lane.close();
     w.dispose();
   }
 }
 
-async function replay({ file, initial }, reset, hide) {
+async function replay({ file, initial, inherited }, reset, hide) {
   const w = await readWorld(file, undefined, { gpu: false });
   const lane = await enableParallelWater(w);
   let writer;
   try {
     assert.equal(await digest(w), fork);
-    const body = w.living.get(562),
+    const body = w.living.get(organism),
       sensor = body.massPoints[5],
       jet = body.massPoints[3];
     const { nd, row, columns, indices, weights, values } = wiring(body);
-    assert.equal(nd.learningUpdates, 29);
-    assert.equal(nd.temporalUpdates, 18);
-    close(values[0], 0.8874411938193293);
-    close(values[1], 1.1753469158332301);
     const pressure = impactPressure(sensor.impactLoad);
-    close(pressure, 0.12000961704380245);
+    let without = initial;
+    if (inherited) {
+      close(pressure, 0.08804284690928117);
+      assert.equal(nd.temporalUpdates, 12);
+      const received = indices.map((k) => nd.temporal.received[k]);
+      assert.deepEqual(received, inherited.passed);
+      // Remove only the recorded contribution at decision time. Keep the
+      // child's intervening changes, including the sign reversal on touch.
+      without = values.map((value, i) => value - received[i]);
+      close(values[0], -0.1463682489065154);
+      close(values[1], 0.2726075220719809);
+    } else {
+      assert.equal(nd.learningUpdates, 29);
+      assert.equal(nd.temporalUpdates, 18);
+      close(values[0], 0.8874411938193293);
+      close(values[1], 1.1753469158332301);
+      close(pressure, 0.12000961704380245);
+    }
     assert.ok(!sensor.reefContact && !sensor.feedingContact);
     if (recording && !reset) {
       writer = await openReviewWriter(join(recording, hide ? 'hidden.ngv' : 'sensed.ngv'));
@@ -99,14 +152,14 @@ async function replay({ file, initial }, reset, hide) {
     // intact. The normal solver supplies fresh contact on the next tick.
     if (reset)
       indices.forEach((k, j) => {
-        weights[k] = initial[j];
+        weights[k] = without[j];
       });
     if (hide) sensor.impactLoad = undefined;
     w.step();
-    assert.equal(w.tick, 295);
+    assert.equal(w.tick, tick);
     if (!reset) assert.equal(await digest(w), hide ? withheld : observed);
     const after = wiring(body);
-    assert.deepEqual(after.values, reset ? initial : values);
+    assert.deepEqual(after.values, reset ? without : values);
     assert.deepEqual(
       columns.map((k) => nd.pendingState[k]),
       hide ? [0, 0] : [1, pressure],
@@ -122,9 +175,9 @@ async function replay({ file, initial }, reset, hide) {
       inputs: nd.pendingState.slice(),
     };
     if (!reset) {
-      while (w.tick <= 331) {
+      while (w.tick <= end) {
         if (writer) await writer.capture(w);
-        if (w.tick === 331) break;
+        if (w.tick === end) break;
         w.step();
       }
       const { x, y } = body.getAveragePosition();
@@ -150,23 +203,26 @@ try {
   assert.deepEqual(full.inputs, restored.inputs);
   assert.deepEqual(masked.inputs, both.inputs);
   assert.equal(full.inputs.filter((v, i) => v !== masked.inputs[i]).length, 2);
-  const expected = [0.9319440964766159, 0, 0.20753519243846738, 0.2117779972053203];
+  const expected = child
+    ? [0.3723147742085101, 0.2253973885693405, 0.27688701526152726, 0.317124865548607]
+    : [0.9319440964766159, 0, 0.20753519243846738, 0.2117779972053203];
   for (const [i, result] of results.entries()) {
     close(result.draw, full.draw);
     close(result.effort, expected[i]);
   }
   assert.ok(Math.hypot(full.flow.x, full.flow.y) > 0);
-  assert.deepEqual([masked.flow.x, masked.flow.y], [0, 0]);
+  if (!child) assert.deepEqual([masked.flow.x, masked.flow.y], [0, 0]);
   const distance = Math.hypot(full.center[0] - masked.center[0], full.center[1] - masked.center[1]);
-  close(distance, 0.5901319824668002);
+  close(distance, child ? 0.04193786917628531 : 0.5901319824668002);
   console.log(
     JSON.stringify(
       {
-        tick: 295,
-        organism: 562,
+        tick,
+        organism,
+        inherited: start.inherited,
         jetCell: 4,
         touchCell: 6,
-        centerDistanceAt331: distance,
+        ['centerDistanceAt' + end]: distance,
         decisions: results.map(({ reset, hide, effort, flow }) => ({ reset, hide, effort, flow })),
       },
       null,

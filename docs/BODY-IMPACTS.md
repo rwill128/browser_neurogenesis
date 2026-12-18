@@ -82,13 +82,39 @@ Would it have fired anyway? Four copies of the same save let us change the senso
 
 The two connections carry changes in touch and pressure relative to recent experience into the effort command for Jet 4. Both started at zero. By this decision their weights were 0.8874 and 1.1753. The animal retained the same cells and neural layout through all 29 core updates and 18 sensory history updates. Restoring just these two weights almost eliminated the response to this particular collision.
 
-The change in travel was modest. With subsequent contacts enabled in both runs, the two positions of #562 were **0.59 world units apart** at tick 331. This was a striking instance selected after watching many motor decisions. It demonstrates a learned change in the command. It leaves open what reinforced the change, whether it helps #562 reproduce and whether descendants use it.
+The change in travel was modest. With subsequent contacts enabled in both runs, the two positions of #562 were **0.59 world units apart** at tick 331. This was a striking instance selected after watching many motor decisions. It demonstrates a learned change in the command. It leaves open what reinforced the change and whether it helps #562 reproduce.
 
 ### Reproduce the four decisions
 
 Run `node scripts/replay-learned-touch.mjs` from the repository root. The script seeds the CPU simulation under rules 70 with seed 7319. It identifies both inputs and the motor by their inherited addresses, verifies the pre-action save in each replay, and checks the actual sensory vectors, sampled commands and water output. Reference hashes were recorded on Node 24.24.0 on Apple silicon. Cross-platform math differences can invalidate an exact replay.
 
 To keep the save and both unmodified-weight recordings, run `node scripts/replay-learned-touch.mjs --record touch-replay` with a new directory name. Allow about 260 MB. Open each recording separately in **Worlds → Open recording**. Find #562 at tick 294 and advance one sample to see the decision. The `sensed.ngv` recording keeps the touch and `hidden.ngv` removes that one reading after the first frame. Both cover ticks 294 through 331. The save keeps the original reading.
+
+## Can offspring use a learned connection?
+
+![Two recorded encounters. Parent #562 and offspring #2141 each sensed a collision on Cell 6. Jet 4 effort was higher with that signal in both replays.](images/inherited-touch.jpg)
+
+The first offspring of #562 was born at tick 60, when both weights were still zero. The second had no working brain at birth. The third, **#2141**, was born at tick 1184. It had an eye where its parent had an attractor. The two inputs on Cell 6 and the output on Jet 4 still had matching inherited addresses.
+
+At that birth the parent's weights were 1.4049 for touch and 2.0198 for pressure. The offspring inherited **6.74% of each**, exactly matching its retention gene before its first learning update. Its own experience then changed the weights.
+
+| Connection to Jet 4 | At birth | Just before tick 1380 |
+| --- | ---: | ---: |
+| Change in touch on Cell 6 | +0.0947 | −0.1464 |
+| Change in pressure on Cell 6 | +0.1362 | +0.2726 |
+
+At tick 1379 Cell 6 felt a collision. Four copies of that save isolate the effects of the sensory reading and the two contributions that came from the parent. Subtracting those contributions at decision time preserves the offspring's later changes to both weights, including the reversal in the first row. All four copies use the same random draw for Jet 4.
+
+| Jet 4 effort at tick 1380 | Contact sensed | Contact hidden | Effect of sensing contact |
+| --- | ---: | ---: | ---: |
+| Current brain | 37.23% | 22.54% | +14.69 points |
+| Subtract the two inherited contributions | 27.69% | 31.71% | −4.02 points |
+
+In this decision the inherited share changed even the **direction** of the response to touch. The physical effect was small. With both weights intact, sensing or missing that one touch put the animal's centers only 0.042 world units apart at tick 1416.
+
+We selected this example after screening 435 jet decisions from this animal. Of the 56 immediately following a body contact on Cell 6, subtracting those two inherited contributions changed 14 efforts by more than five percentage points. The median absolute change was 0.056 percentage points. The screen re-evaluated individual decisions with identical exploration noise. Only the selected decision received the four full replays above. These measurements leave open how the offspring would develop without that inheritance from birth and whether either response leads to more descendants.
+
+Run `node scripts/replay-learned-touch.mjs --offspring` to reproduce the birth check and the four decisions from seed. Add `--record offspring-replay` to keep the save and two recordings with the learned weights intact. Allow about 430 MB. Find #2141 at tick 1379 and advance one sample. Each recording ends at tick 1416.
 
 ## A second contact with a rock
 

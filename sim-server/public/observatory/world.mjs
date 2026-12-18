@@ -24,7 +24,7 @@ import { createReefs } from './reefs.mjs';
 import { createDispersal } from './dispersal.mjs';
 import { Founder } from './founders.mjs';
 
-import { WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, MOTES_PER_AREA, populationLimit, dimensions, validateRules } from './dimensions.mjs';
+import { WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, dispersalLimit, populationLimit, dimensions, validateRules } from './dimensions.mjs';
 export * from './dimensions.mjs';
 export const DT = 1 / 60;
 
@@ -272,8 +272,8 @@ export async function createBasin({
   const descent = createDescent({ rules });
   const reefs = createReefs({ state, config, rng, snapshot: resume?.rocks });
   fluid.reefs = reefs;
-  const dispersal = createDispersal({ state, config, rng, regions, maxMotes: MOTES_PER_AREA * area });
-  const admissions = rules >= 22
+  const dispersal = createDispersal({ state, config, rng, regions, maxMotes: dispersalLimit(area, rules) });
+  const admissions = rules >= 22 && rules < 26
     ? { limit: config.CREATURE_POPULATION_CEILING, delayedTicks: 0, parentTicks: 0, seedTicks: 0 }
     : undefined;
   const history = [],

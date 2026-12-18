@@ -49,7 +49,8 @@ test('the 4× browser basin supports distinct populated regions and full organis
   t.after(() => w.dispose());
   assert.equal(w.population.length, 704);
   assert.equal(config.CREATURE_POPULATION_FLOOR, 58 * 16);
-  assert.equal(config.CREATURE_POPULATION_CEILING, 180 * 16);
+  assert.equal(config.CREATURE_POPULATION_CEILING, 2 ** 32 - 1);
+  assert.equal(w.admissions, undefined);
   assert.equal(w.fluid.size, 384);
   assert.equal(w.state.particles.length, 7440);
   assert.equal(w.regions.areas.length, 4);

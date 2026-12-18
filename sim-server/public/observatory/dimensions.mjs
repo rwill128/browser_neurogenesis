@@ -11,12 +11,19 @@ export const DEFAULT_SCALE = 8;
 export const POPULATION_REFERENCE = 58;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 25;
+export const CURRENT_RULES = 26;
 
-// These are storage guards, independent of the density at launch. Never
-// let a change to the active population budget alter the supply of pollen.
+// The number of drifting propagules is separate from active bodies.
 export const MOTES_PER_AREA = 576;
+const MAX_ARRAY_LENGTH = 0xffff_ffff;
+export function dispersalLimit(area, rules) {
+  return rules >= 26 ? MAX_ARRAY_LENGTH : MOTES_PER_AREA * area;
+}
 export function populationLimit(area, rules) {
+  // Earlier worlds deferred births at a fixed density. Preserve their
+  // exact admission order. New worlds are bounded by the representation
+  // (maximum JS array length), with host safeguards between whole ticks.
+  if (rules >= 26) return MAX_ARRAY_LENGTH;
   return (rules >= 22 ? 180 : 144) * area;
 }
 export function validateRules(rules) {

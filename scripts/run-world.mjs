@@ -14,15 +14,18 @@ import { parseArgs, promisify } from 'node:util';
 import { constants, crc32, deflateRaw } from 'node:zlib';
 import { createBasin, DEFAULT_SCALE, DT, habitats, headlessScales, worldScales } from '../sim-server/public/observatory/world.mjs';
 import { checkpointBlocks, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
+import { watchRunnerMemory } from './runner-memory.mjs';
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
          [--scale 4|8|12|16|24|32] [--seed 1321] [--habitat basin|twilight|rapids]
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
-         [--keep 3] [--gzip-level 6] [--no-stdin] [--webgpu | --native-gpu] [--viewer] [--paused]
+         [--keep 3] [--gzip-level 6] [--stop-at-bodies N] [--no-stdin]
+         [--webgpu | --native-gpu] [--viewer] [--paused]
 
 Each invocation creates a new run directory. Ticks are additional steps after
 loading. Set the checkpoint interval to 0 for final saves only, or keep to 0
 to retain every save. SIGINT and SIGTERM save at a completed tick.
+Use --stop-at-bodies N to save and exit at the first boundary with N or more living bodies.
 Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
 Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16.
 Use --native-gpu for hardware water in Node with optional Dawn bindings, up to scale 32.
@@ -38,7 +41,7 @@ export function parseGzipLevel(value = '6') {
 }
 
 export function parseOptions(args) {
-  const strings = ['out', 'ticks', 'scale', 'seed', 'habitat', 'resume', 'report-every', 'checkpoint-every', 'keep', 'gzip-level'];
+  const strings = ['out', 'ticks', 'scale', 'seed', 'habitat', 'resume', 'report-every', 'checkpoint-every', 'keep', 'gzip-level', 'stop-at-bodies'];
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
     forever: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-stdin': { type: 'boolean' },
@@ -68,6 +71,7 @@ export function parseOptions(args) {
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
     reportEvery: integer('report-every', 120, 1), checkpointEvery: integer('checkpoint-every', 1200),
+    stopAtBodies: integer('stop-at-bodies', undefined, 1),
     keep: integer('keep', 3), gzipLevel: parseGzipLevel(v['gzip-level']), webgpu: Boolean(v.webgpu), nativeGpu: Boolean(v['native-gpu']),
     viewer: Boolean(v.viewer), paused: Boolean(v.paused),
   };
@@ -285,13 +289,23 @@ export async function openWebGPUWorld(options) {
 
 /** The only mutation boundary is between completed ticks. Signals and stdin
  * can arrive during a long save, but may never touch a serializing world. */
-export async function runWorld(w, options, inbox, emit, status) {
+export async function runWorld(w, options, inbox, emit, status, watchMemory = watchRunnerMemory) {
+  // With headless Chrome the simulation lives in a different V8 isolate.
+  const memory = options.webgpu ? null : watchMemory();
+  try {
+    return await runLoop(w, options, inbox, emit, status, memory);
+  } finally {
+    memory?.close();
+  }
+}
+
+async function runLoop(w, options, inbox, emit, status, memory) {
   const driver = options.webgpu ? w : {
     backend: w.fluid.backend, adapter: w.adapter, step: () => w.step(), census: () => census(w), intervene: c => intervene(w, c),
   };
   const write = checkpointWriter(options.directory, options.keep, options.gzipLevel, driver.stream);
   const start = performance.now(), initial = w.tick, times = [], pending = [];
-  let dirty = true, checkpoint;
+  let dirty = true, checkpoint, resource;
   const log = (event, fields) => emit({ event, tick: w.tick, ...fields });
   async function report(event, fields) {
     const data = await driver.census();
@@ -330,10 +344,25 @@ export async function runWorld(w, options, inbox, emit, status) {
       dirty = true;
     },
   };
-  await report('ready', { directory: options.directory, resume: options.resume, seed: w.seed,
+  await report('ready', { directory: options.directory, resume: options.resume, seed: w.seed, stopAtBodies: options.stopAtBodies,
     habitat: w.habitat, rules: w.rules, scale: w.scale, width: w.width, height: w.height, backend: driver.backend, adapter: driver.adapter });
   while (true) {
     await setImmediate();
+    // Initial, resumed, manual viewer and automatic steps all pass here.
+    // Preserve the exact boundary before applying any queued interventions.
+    if (!inbox.stop && options.stopAtBodies !== undefined) {
+      const bodies = options.webgpu ? w.bodyCount ?? (await driver.census()).bodies : w.population.length;
+      if (bodies >= options.stopAtBodies) resource = {
+        reason: 'stop-at-bodies', bodies, stopAtBodies: options.stopAtBodies,
+        resumeHint: 'Resume this checkpoint with --resume and omit --stop-at-bodies or raise it above the saved count.',
+      };
+    }
+    if (!inbox.stop) resource ??= memory?.check();
+    if (resource) {
+      inbox.stop = resource.reason;
+      await log('resource-stop', resource);
+      break;
+    }
     if (inbox.lines.length) {
       for (const line of inbox.lines.splice(0)) {
         if (!line.trim()) continue;
@@ -373,7 +402,7 @@ export async function runWorld(w, options, inbox, emit, status) {
     await advance();
   }
   await save();
-  await report('stopped', { reason: inbox.stop || 'ticks', checkpoint, unapplied: pending.length + inbox.lines.length });
+  await report('stopped', { reason: inbox.stop || 'ticks', ...resource, checkpoint, unapplied: pending.length + inbox.lines.length });
   return checkpoint;
 }
 

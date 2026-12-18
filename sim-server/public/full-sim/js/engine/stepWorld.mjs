@@ -1510,7 +1510,9 @@ export function stepWorld(state, dt, options = {}) {
       });
       child.__newbornStabilityApplied = true;
     }
-    state.softBodyPopulation.push(...newOffspring);
+    // A simultaneous germination wave can exceed the engine's function
+    // argument limit. Commit in the same order after all stabilization.
+    for (const child of newOffspring) state.softBodyPopulation.push(child);
   }
 
   updateEdgeLengthTelemetry(state, runtimeConfig);

@@ -189,19 +189,21 @@ export async function startChrome({ resume, seed, habitat, scale }, { census, in
     const info = await world.evaluate(w => {
       const { tick, seed, habitat, scale, width, height } = w;
       const { vendor, architecture, description } = w.fluid.solver.device.adapterInfo;
-      return { tick, seed, habitat, scale, width, height, rules: w.rules, backend: w.fluid.backend,
+      return { tick, seed, habitat, scale, width, height, rules: w.rules, bodyCount: w.population.length, backend: w.fluid.backend,
         adapter: { vendor, architecture, description } };
     });
     return {
       ...info, dispose,
       async step() {
-        this.tick = await world.evaluate(async w => {
+        const [tick, bodies] = await world.evaluate(async w => {
           if (!w.fluid.solver) throw new Error('WebGPU device lost.');
           w.step();
           await w.fluid.settled();
           if (!w.fluid.solver) throw new Error('WebGPU device lost during tick ' + w.tick);
-          return w.tick;
+          return [w.tick, w.population.length];
         });
+        this.tick = tick;
+        this.bodyCount = bodies;
       },
       async census() {
         const data = await world.evaluate(census);

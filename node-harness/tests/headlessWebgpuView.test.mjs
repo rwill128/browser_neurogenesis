@@ -14,8 +14,10 @@ test('a headless view transports both buffers and selected details independently
   // The map alone crosses the 2 MiB transport boundary at this fixture size.
   const w = await openWebGPUWorld({ seed: 1321, habitat: 'basin', scale: 5 });
   t.after(() => w.dispose());
+  assert.equal(w.bodyCount, (await w.census()).bodies);
   await w.step();
   const before = await w.census();
+  assert.equal(w.bodyCount, before.bodies);
   const [a, b] = await Promise.all([w.snapshot(0), w.snapshot(1)]);
   assert.equal(a.buffers.length, 2);
   assert.ok(a.buffers.every(buffer => buffer instanceof ArrayBuffer));
@@ -47,6 +49,7 @@ test('a headless view transports both buffers and selected details independently
   const next = unpackView(await w.snapshot(0));
   assert.equal(first.tick, 1);
   assert.equal(next.tick, 2);
+  assert.equal(next.population.length, w.bodyCount);
   assert.equal(first.living.get(0).absoluteAgeTicks + 1, next.living.get(0).absoluteAgeTicks);
 });
 

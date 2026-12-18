@@ -41,8 +41,8 @@ const digest = data => createHash('sha256').update(data).digest('hex');
 const header = raw => JSON.parse(raw.subarray(4, 4 + raw.readUInt32LE()));
 const stream = data => new Blob([gzipSync(data)]).stream();
 
-test('large save path supports an offline census, exact continuation and a preallocation scale guard', async t => {
-  const w = await createBasin({ seed: 1321, gpu: false });
+test('legacy large save path supports an offline census, exact continuation and a preallocation scale guard', async t => {
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 25 });
   t.after(() => w.dispose());
   for (let i = 0; i < 16; i++) w.step();
   const legacy = await encode(w);
@@ -66,4 +66,31 @@ test('large save path supports an offline census, exact continuation and a preal
   assert.equal(digest(await encode(restored)), digest(legacy));
   for (let i = 0; i < 15; i++) restored.step();
   assert.equal(digest(await encode(restored)), expected);
+});
+
+test('new worlds always stream the ancestry tables and reject inconsistent totals before loading', async t => {
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 26 });
+  t.after(() => w.dispose());
+  const data = await encode(w);
+  const h = header(data);
+  assert.equal(h.descent.live, w.population.length);
+  assert.equal(h.descent.frames, 2);
+  assert.equal(h.world.admissions, undefined);
+  const census = await censusStream(Readable.from([gzipSync(data)]));
+  assert.equal(census.living, w.population.length);
+  for (const edit of [
+    x => delete x.descent,
+    x => x.descent.live++,
+    x => x.descent.frames++,
+    x => x.state.nextSoftBodyId = x.bodies - 1,
+    x => x.world.admissions = { limit: 180 },
+    x => { x.world.births = x.world.deaths = -1; },
+  ]) {
+    const bad = structuredClone(h);
+    edit(bad);
+    const bytes = Buffer.from(JSON.stringify(bad));
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(bytes.length);
+    await assert.rejects(loadStream(stream(Buffer.concat([length, bytes, data.subarray(4 + data.readUInt32LE())]))));
+  }
 });

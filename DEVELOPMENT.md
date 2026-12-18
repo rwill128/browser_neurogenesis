@@ -154,3 +154,11 @@ The policy update differentiates the two directions of coupling, self connection
 Direct offspring and pollen can carry coefficients for matching units. An inherited growth program can unlock these connections when matching neural tissue develops. Each unit uses the same partial learning transfer as the primary controller. It inherits neither activations nor episodes. The pollen payload shares only the immutable baseline and the origin list. The audit in [the headless guide](docs/HEADLESS.md) also removes newly applied local deviations in its detached comparison.
 
 Finite differences on a seven-step test compare all core and local gradients against a fixed sequence of sampled actions, including idle steps and tissue that appears mid-window. This verifies credit assignment. A changed command in an ecological replay establishes an immediate effect, but neither result measures long-run selection for neural complexity.
+
+## What should limit births
+
+Variation in population density is expected. What broke the experiment in the long 4× run was a fixed count of organisms. Once a distant organism filled the last slot, local parents could lose a reproductive opportunity. Drifting pollen and seeds had a separate shared limit. When it filled, later donors in the iteration order could no longer release pollen, even with sufficient energy and open water around them.
+
+Rules 26 retain the same starting abundance and geography at each scale. Births, seed settlement and pollen release still depend on individual physiology and local conditions. Neither global count has a density cutoff. Only the JavaScript array representation has an upper bound. A shift toward smaller bodies can support more individuals, and extinctions or nearly empty areas are still possible. Existing saves continue under their original rules.
+
+The [headless runner](docs/HEADLESS.md#runner-safety-stops) can stop an entire world between ticks. It saves the completed state, including simultaneous births. This preserves the event order for a later restart on a machine with room to continue. Resource monitoring cannot guarantee a save in every failure mode. Keep periodic checkpoints. The browser worker cannot use the Node heap monitor.

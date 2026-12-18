@@ -192,3 +192,20 @@ The same 8× rules 14 snapshot at tick 3,600 contained 8,959 organisms, includin
 Two pairs of browser runs in opposite orders resumed an 8× rules 14 checkpoint with 8,959 organisms at tick 3,600. Each used 28 warmup ticks followed by 75 timed ticks. Across the two pairs, the mean time per tick fell from 224.83 to 219.39 ms (2.42%). The medians were 223.41 and 217.80 ms. The 95th percentiles were 236.77 and 234.09 ms. This is a measurement on one Mac and workload. Timings include the hardware water solve and the browser round trip.
 
 The optimization moves shared cost calculations outside the cell loop, keeps acceleration and flow samples in scalar variables, and avoids starting a reef query in cells already known to be open water. The first contact still uses the entire body’s velocity before that impact. Pinned cells continue to test their grip. All four uncompressed final checkpoint streams were identical at tick 3,703 (1,141,456,927 bytes). Separate tests check velocity sampling, energy accounting and successive impacts.
+
+## How storage limits changed reproduction
+
+In a 4× Tidal Basin run with seed 1321, rules 24 and native WebGPU, tick 8,400 had 2,663 living organisms and 7,522 drifting seeds and grains. Two experimental continuations of that save raised the body limit to 7,200. One also raised the drift limit to 65,536. Only the two limits and the check allowing this specific older save to load were changed. All three trajectories had 2,860 organisms, 17,479 cells and 8,255 drifting particles at tick 9,000. The two experimental trajectories still agreed at tick 9,600.
+
+| Limits on bodies and drift | Tick | Living | Cells | In drift | Pollen released since start | Germinations since start |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,880 and 9,216 | 10,800 | 2,879 | 15,495 | 7,117 | 94,661 | 4,788 |
+| 7,200 and 9,216 | 10,800 | 3,893 | 20,468 | 9,216 | 98,595 | 4,474 |
+| 7,200 and 65,536 | 10,800 | 3,857 | 20,355 | 10,791 | 101,078 | 4,511 |
+| 2,880 and 9,216 | 12,000 | 2,878 | 13,643 | 6,284 | 107,413 | 6,199 |
+| 7,200 and 9,216 | 12,000 | 4,595 | 21,262 | 9,216 | 115,666 | 5,598 |
+| 7,200 and 65,536 | 12,000 | 4,661 | 21,480 | 13,211 | 124,912 | 5,970 |
+
+The original run postponed reproduction on 2,790 ticks by tick 12,000. In the first experimental run the last pollen slot repeatedly filled. A controlled test showed that later donors then lost the opportunity to pay for and release pollen. A change to a single birth or release can alter subsequent random draws. Differences in the table are outcomes of divergent trajectories from one save. They cannot estimate how many extra organisms a particular region ought to contain.
+
+Rules 26 retire both density limits for new worlds. The engine keeps the full local tests and the array length bound. It streams ancestry records in batches at every scale. During a second 4× comparison of rules 25 and 26 from seed 1321, all physical and neural frames were byte-identical at ticks 1,200, 2,400 and 3,600. The ancestry tables matched after reassembling batches, and the only header differences were the rule, retired admission counters and archive layout. The same CPU fixture run for 330 ticks before and after this code change produced identical checkpoint hashes under each of rules 22–25.

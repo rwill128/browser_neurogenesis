@@ -105,6 +105,21 @@ Press Ctrl+C or send SIGTERM. Wait for the `stopped` record with the final check
 
 Allow room for the retained files and an additional save. A four-tick 8× test with seed 1321 produced a 155 MB checkpoint. Later populations and trained networks can be larger. Watch `rssBytes` and available disk space. On a machine with sufficient RAM the Node option `--max-old-space-size=12288` before the script name raises the heap limit to 12 GiB. It does not limit total process memory.
 
+### Runner safety stops
+
+Use `--stop-at-bodies N` on any backend to save and exit when at least N living bodies are present. The option is off by default. It accepts a positive integer and applies to the initial or restored state and to every completed step, including manual viewer steps. All births in the step survive the check, so the saved count can exceed N. The setting lives only in the runner. To continue the same world, omit the option or raise N above the saved count.
+
+```sh
+node scripts/run-world.mjs --out ./runs --scale 8 --forever --stop-at-bodies 12000
+node scripts/run-world.mjs --out ./runs --resume FILE.ngz --forever
+```
+
+CPU and native GPU runs also watch the simulation's [V8 heap](https://nodejs.org/docs/latest-v22.x/api/v8.html#v8getheapstatistics). The runner looks for two separate [major garbage collection notifications](https://nodejs.org/api/perf_hooks.html#garbage-collection-gc-details) with at most 25% and then 20% of the heap limit available. It checks again for at most 20% at a tick boundary. Recovery above 25% clears the warning. It never forces collection. Before resuming after a heap stop, check available RAM and increase Node's `--max-old-space-size` if the machine can support it.
+
+Both stops log a `resource-stop` event with a `reason` of `stop-at-bodies` or `heap-headroom` and a `resumeHint`. Wait for `stopped` and use its `checkpoint` path. The check comes before queued commands at that boundary. Resubmit unapplied commands on restart.
+
+Keep periodic checkpoints. A single step, restore or save can still exhaust memory. The heap check excludes native and GPU allocations, external buffers and other processes. It is disabled for `--webgpu`, where the world lives in Chrome and the runner's `rssBytes` covers only Node.
+
 ## Checkpoint compression
 
 The runner compresses up to four 1 MiB blocks at once while the simulation is paused. The output is a single standard gzip member. Earlier readers of the same `.ngz` format can open it without any changes. Compression changes the file bytes but preserves the exact decoded frames, including all neural weights. Level 0 stores the data with no compression and can use substantially more space. Use `--gzip-level browser` to reduce CPU and memory pressure during saves.

@@ -1,7 +1,7 @@
 import { captureRngSnapshot, applyRngSnapshot } from '../full-sim/js/engine/rngState.mjs';
 import config from '../full-sim/js/config.js';
 import { runtimeState, syncRuntimeState } from '../full-sim/js/engine/runtimeState.js';
-import { createBasin, dimensions, habitats, validateRules, populationLimit, MOTES_PER_AREA } from './world.mjs';
+import { createBasin, dimensions, habitats, validateRules, populationLimit, dispersalLimit, MOTES_PER_AREA } from './world.mjs';
 import { descentFrameCount } from './descent.mjs';
 import { policySize, policyTable } from './pollen-policy.mjs';
 import {
@@ -88,7 +88,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   };
   // At the largest scales the pedigree alone can exceed the original
   // 192 MiB frame. Keep legacy worlds byte-compatible with existing saves.
-  const archive = w.scale > 16 ? w.descent.archive() : null;
+  const archive = w.rules >= 26 || w.scale > 16 ? w.descent.archive() : null;
   if (archive) header.descent = archive.meta;
   yield json(header);
   for (const plane of planes(w)) yield raw(plane);
@@ -254,7 +254,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     check(
       bounded(h.bodies, populationLimit(area, h.rules ?? 1)) &&
         bounded(h.particles, 1200 * area) &&
-        bounded(h.motes, MOTES_PER_AREA * area) &&
+        bounded(h.motes, dispersalLimit(area, h.rules ?? 1)) &&
         bounded(h.donors, h.bodies + h.motes),
     );
     check(
@@ -266,6 +266,15 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     check(['CPU', 'WebGPU'].includes(h.backend) && h.world.tick === h.state.simulationStep);
     if (gpu?.strict && h.backend !== 'WebGPU') throw new Error('Use CPU mode to open CPU saves.');
     check(h.bodies === founders + h.world.births - h.world.deaths);
+    if (h.rules >= 26) {
+      // Decode one specimen at a time. The claimed count must already
+      // agree with the world and its segmented live ancestry index.
+      check(h.descent !== undefined && h.world.admissions === undefined &&
+        bounded(h.world.births, Number.MAX_SAFE_INTEGER - founders) &&
+        bounded(h.world.deaths, founders + h.world.births) &&
+        bounded(h.state.nextSoftBodyId, Number.MAX_SAFE_INTEGER) &&
+        h.state.nextSoftBodyId >= h.bodies);
+    }
     check(h.rules >= 3 ? bounded(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
     descentFrameCount(h.descent, h.bodies);
     w = await createBasin({

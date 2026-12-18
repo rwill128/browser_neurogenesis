@@ -1,7 +1,7 @@
 // Read-only audit of the observations stored in Neurogenesis/1 archives.
 // Run in tick order. No engine imports, stepping, or mutable world state.
 import { distances as gaps, profileSize } from '../sim-server/public/observatory/formProfile.mjs';
-import { dimensions, populationLimit, MOTES_PER_AREA } from '../sim-server/public/observatory/dimensions.mjs';
+import { dimensions, populationLimit, dispersalLimit } from '../sim-server/public/observatory/dimensions.mjs';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
@@ -42,7 +42,7 @@ async function readArchive(chunks) {
   const area = h.scale ** 2, plane = area * 96 ** 2 * 4;
   check(h.version === VERSION && ['CPU', 'WebGPU'].includes(h.backend) &&
     count(h.scale, 32) && h.scale > 0 && count(h.bodies, populationLimit(area, h.rules ?? 1)) &&
-    count(h.particles, 1200 * area) && count(h.motes, MOTES_PER_AREA * area) &&
+    count(h.particles, 1200 * area) && count(h.motes, dispersalLimit(area, h.rules ?? 1)) &&
     count(h.donors, h.motes + h.bodies) && count(h.world.tick) &&
     h.state.simulationStep === h.world.tick && h.bodies === dimensions(h.scale, h.rules ?? 1).founders + h.world.births - h.world.deaths);
   check(h.rules >= 3 ? count(h.policyTemplates, h.motes) : h.policyTemplates === undefined);

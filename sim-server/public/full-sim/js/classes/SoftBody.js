@@ -5,6 +5,7 @@ import { bodyPrefix, reserveBody, prepareHeader } from './bodySlots.mjs';
 import { createBirthSpace } from '../engine/birthSpace.mjs';
 import { selfContact, supportLoad } from '../engine/selfContact.mjs';
 import { reflectAtWalls } from '../engine/arenaWalls.mjs';
+import { braceSkew, splitBrace } from '../engine/growthShape.mjs';
 import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
 import { buildTissue } from './tissue.mjs';
 import config from '../config.js';
@@ -2851,6 +2852,7 @@ export class SoftBody {
             ? genome.growthPlan
             : { symmetryMode: 'none', symmetryCoupling: 0.9, appendageBias: 0, branchDepthCap: 2 };
         const development = config.EVOLUTION_RULES >= 24 && programStep.site ? expression(this, programStep.site, programStep.patternPeriod) : null;
+        const skew = config.EVOLUTION_RULES >= 52 ? braceSkew(programStep.site?.braceSkew) : 0;
         const nodesPlan = this._sampleWeightedEntry(growthProfile.nodesPerGrowthWeights, { count: 1 }, development?.roll(0));
         const maxNodesByPlan = Math.max(1, Math.floor(nodesPlan?.count || 1));
         const maxNodesByCapacity = Math.max(0, config.GROWTH_MAX_POINTS_PER_CREATURE - this.massPoints.length);
@@ -2951,6 +2953,7 @@ export class SoftBody {
                 let bud = null;
                 let triangleAnchor = null;
                 let triangleEdgeRestLength = null;
+                let split = null;
 
                 if (useTriangulatedGrowth) {
                     const edgeNeighbors = [];
@@ -3057,8 +3060,15 @@ export class SoftBody {
                             const sector = Math.round((anchorAngle / (Math.PI * 2)) * 3);
                             sideSign = (sector % 2 === 0) ? 1 : -1;
                         }
-                        x = midX + nx * height * sideSign;
-                        y = midY + ny * height * sideSign;
+                        if (skew) {
+                            split = splitBrace(baseLen, sideLength, height, skew, sideSign, config);
+                            if (!split) continue;
+                            x = midX + ny * split.shift + nx * split.rise * sideSign;
+                            y = midY - nx * split.shift + ny * split.rise * sideSign;
+                        } else {
+                            x = midX + nx * height * sideSign;
+                            y = midY + ny * height * sideSign;
+                        }
                         triangleEdgeRestLength = sideLength;
                     }
                 } else {
@@ -3186,7 +3196,8 @@ export class SoftBody {
                 let edgeLengthThisPlacement = 0;
                 for (const springAnchor of springAnchors) {
                     if (!springAnchor || springAnchor === newPoint) continue;
-                    const spring = new Spring(springAnchor, newPoint, stiffness, damping, targetRestLength, edgeType === 'rigid');
+                    const length = split ? (springAnchor === anchor ? split.first : split.second) : targetRestLength;
+                    const spring = new Spring(springAnchor, newPoint, stiffness, damping, length, edgeType === 'rigid');
                     if (!spring.isRigid && bud?.source.contractility > 0) assignBudMuscle(spring, bud.source.contractility);
                     const parentIntervalA = springAnchor.activationIntervalGene ?? this._randomActivationIntervalGene();
                     const parentIntervalB = newPoint.activationIntervalGene ?? this._randomActivationIntervalGene();
@@ -3197,6 +3208,8 @@ export class SoftBody {
                     );
                     spring.actuationCooldownByChannel = { edge: 0 };
                     this.springs.push(spring);
+                    // A split moves material between two rods. Charge the original
+                    // half-perimeter twice to retain the exact construction price.
                     edgeLengthThisPlacement += targetRestLength;
                 }
 

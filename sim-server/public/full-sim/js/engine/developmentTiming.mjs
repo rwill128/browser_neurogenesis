@@ -1,3 +1,5 @@
+import { validShape } from './growthShape.mjs';
+
 // One visit consumes at most this many eligible instruction ticks. A
 // terminal GROW still executes repeatedly as it did before the extension.
 const MAX = 512;
@@ -85,6 +87,7 @@ export function validGrowthTiming(body, rules) {
   const program = body.growthGenome?.growthProgram ?? [];
   if (!Array.isArray(program)) return false;
   for (const op of program) {
+    if (!validShape(op, rules)) return false;
     const n = op?.attempts;
     if (op?.patternPeriod !== undefined && (rules < 37 || op.op !== 'GROW' || !validPeriod(op.patternPeriod)))
       return false;

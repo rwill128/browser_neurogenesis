@@ -617,3 +617,24 @@ node scripts/run-world.mjs --out artifacts/shared-roles --scale 4 --seed 7319 \
 ```
 
 Through tick 2,400 in the same run, 365 seed-born offspring entered the water. Of those, 237 had parents with at least one shared position, 177 retained a copied position and 129 retained more than one. Only 24 retained a role that differed from the frame parent's at a copied position. Two showed distinct contributions from both parents, including #2277. Seven of the 24 had already become a parent of an admitted offspring. This short, single-seed observation establishes that the combinations can occur and reproduce. It cannot establish long-run coexistence or selection for any particular combination.
+
+## Growth on unequal supports
+
+A triangular brace joins a new cell to both ends of an existing spring. At tick 4,800 in an 8× rules 51 world, all 738 intact, mature primary braces had exactly equal arm lengths. In the inherited frames of the same population, 23,248 of 24,078 triangles had three different lengths. Equal arms were a consequence of how new material was placed. Mirrored cells already found their own supports separately.
+
+Starting with rules 52, a growth instruction can inherit a signed fraction of the base length to transfer from one arm to the other. New instructions start centered. A duplicate copies the current fraction and can then change independently. Growth mutations use their own sequence within each birth or fertilization event. The fraction is bounded at ±0.30. It specifies neither an organ nor a controller output.
+
+For a base of length d and the old arm length L, the new arms measure L + zd and L − zd, where z incorporates the side of the base being built on. Reversing the two supports while keeping the same face gives the same physical triangle. Construction still costs exactly 2L of spring material. An offset proposal outside the permitted reach fails. Cells, springs, rocks and other bodies can still obstruct it. A reflected copy has to find, fit and pay for its own connections. Each arm grows to its own unloaded length. Forces and movement can make the live lengths different.
+
+### From a saved body to its offspring
+
+In the 8× Tidal Basin with seed 7319 and CPU water, #5724 carried a fraction of −0.05609 at site 1769-0. At tick 2,280 a mature attractor at that site had arms measuring 7.504 and 8.396. In a cross with #5198, #5724 supplied the growth program and #5198 the frame. At tick 2,400 their offspring #6967 had used the same site for a mouth (7.503 and 8.395) and a swimmer (7.163 and 6.402). The longer arm connected to the first anchor in one case and to the second in the other. The offspring's arms are unloaded lengths from the checkpoint.
+
+At that tick, 89 of 3,543 living bodies in the 8× world carried 146 visibly connected, mature primary braces with unequal target lengths out of 646 eligible braces. A 4× run with the same seed yielded 47 of 224 on 31 of 1,186 living bodies. These counts require both arms, the base, and a traceable primary growth position. They omit developing, reflected, detached and unmarked cells. They establish that variation was expressed and transmitted. They do not measure a fitness benefit.
+
+To reproduce with this revision, use Node 24 and the following command. Save files retain their original rules.
+
+```sh
+node scripts/run-world.mjs --out artifacts/unequal-arms --scale 8 --seed 7319 \
+  --ticks 2400 --checkpoint-every 120 --review-every 120 --no-stdin
+```

@@ -30,11 +30,26 @@ function sequence(seed, phase) {
     }
     return words[offset++ & 3] / WORD;
   }
+  // Morphology uses its own counter so even a silent mutation leaves
+  // unrelated traits and later siblings on the same sequence. High ID
+  // bits 001 are distinct from 000 (motor/pollen), 01 (tracts) and 1x.
+  const shapeWords = new Uint32Array(4);
+  let shapeOffset;
+  draw.growthShape = () => {
+    if (!(shapeOffset & 3)) {
+      philox4x32(
+        id | 0, (id / WORD) | 0 | 0x20000000,
+        tick | 0, (tick / WORD) | 0,
+        seed | 0, phase | (shapeOffset >>> 2), shapeWords,
+      );
+    }
+    return shapeWords[shapeOffset++ & 3] / WORD;
+  };
   return (bodyId, step) => {
     if (offset) discardGaussianSpare(draw);
     id = bodyId;
     tick = step;
-    offset = 0;
+    offset = shapeOffset = 0;
     return draw;
   };
 }

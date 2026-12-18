@@ -28,3 +28,13 @@ The integer implementation is checked against the [Random123 reference vectors](
 ### Scope
 
 A channel keeps the same noise at the same age on the same identified animal. A different sequence of births may change future IDs. The same action can have very different effects when an encounter, current or contact changes. Rules 35 still use shared draws for other events. For instance, after brushing food into one region, 487 matched remote animals kept all 2,732 motor samples, while the changed pollen release sequence altered 13 other animals' energy inputs. Random particle motion also shifted on the following tick. Older archives keep their original shared draws and any pending second normal.
+
+## Local particle motion from rules 36
+
+Before this change a particle could affect a distant animal simply by disappearing. The update visited each particle in reverse order and drew random motion and decay from a single stream. One extra particle moved every subsequent draw. Placing food by hand could also shift which animals released pollen and paid the energy cost.
+
+Each parcel now keeps a 53-bit key derived from its two launch draws and its own update count. A Philox block supplies the two small velocity changes and a decay sample. Detritus keeps its own key even when it takes on a dead cell's velocity. Advection, collisions, decay rates, capture and nutritional value work as before. The feed brush draws from a separate stream keyed by seed, tick and the saved intervention number. Neither particle motion nor the brush advances the main stream. The same two fields also let a parcel resume midway through its life.
+
+In the same seeded 4× CPU basin, brushing 15 particles near #521 at tick eight left all 7,430 previously present parcels on their unedited paths for that step. Of the animals making decisions more than 600 units away, all 500 on the first tick and 429 on the second kept their original inputs, actions and physical endpoints. Three of six nearby animals making fresh decisions on the second tick had changed inputs. One nearby grain had already moved slightly in the changed water. The regression test checks who released pollen throughout the basin and compares positions only for distant grains.
+
+Run `node --test node-harness/tests/particleLocality.test.mjs` for these checks, particle reordering and a second intervention after saving. The scope is deliberately small. Pollen release, development, mutation and other biological events can still share random draws. Longer comparisons must also allow physical consequences to spread.

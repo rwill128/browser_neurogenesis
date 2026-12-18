@@ -1,6 +1,7 @@
 import { pigment } from './pigment.mjs';
 export { palette, pigment } from './pigment.mjs';
 import config from '../full-sim/js/config.js';
+import { philox4x32 } from '../full-sim/js/engine/counterRandom.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { seedBranches } from '../full-sim/js/engine/branches.mjs';
 import { spaceInitialPopulation } from '../full-sim/js/engine/birthSpace.mjs';
@@ -454,20 +455,28 @@ export async function createBasin({
   if (!resume) sample();
 
   // Passive inflow feeds the detritus cycle. Dead bodies return a few edible particles.
-  function feed(x, y, count, spread) {
+  function feed(x, y, count, spread, source = rng) {
     for (let i = 0; i < count && state.particles.length < config.PARTICLE_POPULATION_CEILING; i++) {
-      const a = rng() * Math.PI * 2,
-        r = Math.sqrt(rng()) * spread;
+      const a = source() * Math.PI * 2,
+        r = Math.sqrt(source()) * spread;
       const px = Math.max(2, Math.min(width - 2, x + r * Math.cos(a)));
       const py = Math.max(2, Math.min(height - 2, y + r * Math.sin(a)));
-      state.particles.push(withRandomSource(rng, () => new Particle(px, py, fluid)));
+      state.particles.push(withRandomSource(source, () => new Particle(px, py, fluid)));
     }
   }
 
   /** Local interventions affect the same fields sampled by SoftBody. */
   function brush(tool, x, y, dx = 0, dy = 0) {
     world.paintVersion++;
-    if (tool === 'feed') return feed(x, y, 15, 17);
+    if (tool === 'feed') {
+      if (rules < 36) return feed(x, y, 15, 17);
+      // Isolate user-added particles from pollen, growth and other
+      // decisions. Both the tick and intervention serial survive a save.
+      const words = new Uint32Array(4), serial = world.paintVersion;
+      philox4x32(world.tick | 0, (world.tick / 2 ** 32) | 0, serial | 0, (serial / 2 ** 32) | 0,
+        seed | 0, 0x46454544, words);
+      return feed(x, y, 15, 17, mulberry32(words[0]));
+    }
     const cx = Math.floor(x / fluid.scaleX),
       cy = Math.floor(y / fluid.scaleY);
     const radius = tool === 'shade' ? 9 : 4;

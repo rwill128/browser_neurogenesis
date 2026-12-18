@@ -372,6 +372,11 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     for (let i = 0; i < h.particles; i += chunk) {
       const batch = decodeParticles(await input.frame(), state);
       check(batch.length === Math.min(chunk, h.particles - i));
+      for (const p of batch) {
+        if (h.rules >= 36)
+          check(bounded(p.walkKey, Number.MAX_SAFE_INTEGER) && bounded(p.walkAge, Number.MAX_SAFE_INTEGER));
+        else check(p.walkKey === undefined && p.walkAge === undefined);
+      }
       state.particles.push(...batch);
     }
     // Related cells inherit many identical channel names. Restore that

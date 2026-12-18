@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { motorKeys, motorNoise, philox4x32 } from '../../sim-server/public/full-sim/js/engine/motorNoise.mjs';
+import { philox4x32 } from '../../sim-server/public/full-sim/js/engine/counterRandom.mjs';
+import { motorKeys, motorNoise } from '../../sim-server/public/full-sim/js/engine/motorNoise.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import {
   checkpointFrames,

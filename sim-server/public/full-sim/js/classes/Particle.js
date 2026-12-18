@@ -1,5 +1,11 @@
+import { philox4x32 } from '../engine/counterRandom.mjs';
 import config from '../config.js';
 import {Vec2} from "../utils.js";
+
+// One local random block supplies two kicks and a decay draw. Allocate no
+// callbacks or arrays per step. The scratch words never escape the update.
+const randomWords = new Uint32Array(4);
+const WORD = 4294967296;
 
 // --- Particle Class (for fluid visualization) ---
 export class Particle {
@@ -12,7 +18,14 @@ export class Particle {
     constructor(x, y, fluidFieldRef) {
         if (x === Particle.#restore) return;
         this.pos = new Vec2(x, y);
-        this.vel = new Vec2(Math.random() * 0.2 - 0.1, Math.random() * 0.2 - 0.1);
+        const u = Math.random(), v = Math.random();
+        this.vel = new Vec2(u * 0.2 - 0.1, v * 0.2 - 0.1);
+        if (config.EVOLUTION_RULES >= 36) {
+            // Reuse the two birth draws, including for detritus whose
+            // launch velocity is later replaced by the tissue velocity.
+            this.walkKey = Math.floor(u * 0x200000) * WORD + Math.floor(v * WORD);
+            this.walkAge = 0;
+        }
         this.fluidField = fluidFieldRef;
         this.life = 1.0;
         this.lifeDecay = config.PARTICLE_BASE_LIFE_DECAY + Math.random() * config.PARTICLE_LIFE_DECAY_RANDOM_FACTOR;
@@ -42,8 +55,19 @@ export class Particle {
 
         this.vel.x = this.vel.x * (1.0 - config.PARTICLE_FLUID_INFLUENCE) + fluidVelX * config.PARTICLE_FLUID_INFLUENCE;
         this.vel.y = this.vel.y * (1.0 - config.PARTICLE_FLUID_INFLUENCE) + fluidVelY * config.PARTICLE_FLUID_INFLUENCE;
-        this.vel.x += (Math.random() - 0.5) * 0.05;
-        this.vel.y += (Math.random() - 0.5) * 0.05;
+        const local = this.walkKey !== undefined;
+        let decay;
+        if (local) {
+            const age = this.walkAge++;
+            philox4x32(age | 0, (age / WORD) | 0, 0, 0x57414c4b,
+                this.walkKey | 0, (this.walkKey / WORD) | 0, randomWords);
+            this.vel.x += (randomWords[0] / WORD - 0.5) * 0.05;
+            this.vel.y += (randomWords[1] / WORD - 0.5) * 0.05;
+            decay = randomWords[2] / WORD;
+        } else {
+            this.vel.x += (Math.random() - 0.5) * 0.05;
+            this.vel.y += (Math.random() - 0.5) * 0.05;
+        }
 
         // Preserve the previous position for any observer holding it while
         // avoiding a second, temporary Vec2 for every displacement.
@@ -73,7 +97,7 @@ export class Particle {
         }
 
         if (!config.IS_PARTICLE_LIFE_INFINITE) {
-            this.life -= (config.PARTICLE_BASE_LIFE_DECAY + Math.random() * config.PARTICLE_LIFE_DECAY_RANDOM_FACTOR) * dt * 60;
+            this.life -= (config.PARTICLE_BASE_LIFE_DECAY + (local ? decay : Math.random()) * config.PARTICLE_LIFE_DECAY_RANDOM_FACTOR) * dt * 60;
             if (this.life <=0) {
                // To be removed in updatePhysics
             }

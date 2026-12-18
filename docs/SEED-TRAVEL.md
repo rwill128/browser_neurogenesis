@@ -14,11 +14,26 @@ The engine integrates the proposed drift through every crossed depth cell before
 
 The distance limit is specific to the water being crossed. A continuously deep path at depth 0.9 or greater permits at most 600 units of drift, less in rapid currents. A dry shallow route has no such limit. Other habitats and older saves retain their own travel rules.
 
+## What happens on descent
+
+From rules 95 in Archipelago, a seed that sinks in deep water can rupture under pressure. The test runs once when the casing saturates or the inherited flotation time ends. It uses the depth at the actual landing site. Let `f` be the fraction of the 600 units accumulated through drift. The casing fails if `depth × (1 + 0.25 f²) > 1`. A dry casing can reach any bed intact. A saturated one can reach a depth of 0.8. A passing seed that roots early on suitable ground avoids this descent. An intact seed on the bed is never retested, even if the ridge later subsides. It can still wait indefinitely without paying for metabolism.
+
+Only the remaining reserve becomes debris, split into food particles at the landing site. Energy that cannot be placed because the particle pool is full is recorded as buried. No feeding cell is credited. The first landing still counts in the crossing survey. **Ruptured on descent** and **Ruptured after a bite** separate this outcome from full consumption and successful germination.
+
+| Full WebGPU run at tick 12,000 | Seed bank | Resting at depth ≥ 0.9 outside rich patches | Fully eaten | Ruptured | Sprouted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4× 1321, rules 94 | 2,510 | 1,153 | 1,049 | — | 2,734 |
+| 4× 1321, rules 95 | 1,252 | 139 | 1,196 | 1,643 | 2,719 |
+| 8× 7319, rules 94 | 4,103 | 1,879 | 533 | — | 2,875 |
+| 8× 7319, rules 95 | 1,578 | 206 | 773 | 1,432 | 2,314 |
+
+Both new runs could place all the released reserve. Of the ruptures, 345 at 4× and 128 at 8× followed partial meals. In the 8× comparison, 165 sprouts in each run had moved between banks as seeds. The trajectories diverge once debris affects feeding and subsequent births. These two cases still have growing seed banks, so they do not establish a long-run equilibrium.
+
 ## Four questions about the same seed
 
 1. **Who pays?** The pollen donor and the recipient pay at release and fertilization. The embryo is formed once, including its inherited neural state. Floating or waiting costs no energy. There is no age limit on a dormant seed. Pollen still expires.
 2. **How does it move?** After the initial impulse, the seed samples four nearby cells of moving water. The target velocity uses the same conversion from fluid velocity to world distance as dye transport. A strong current can carry one seed away while a slower-responding seed continues along its launch direction. The inspector reports the time to halve the difference from a steady current. Rocks can deflect the seed. From rules 86, [opposite edges join](CONTINUOUS-WORLDS.md). A floating seed keeps its momentum when it crosses and can make several circuits. A seed can still catch on a rock. Earlier worlds retain their solid shores.
-3. **When does it stop?** A root-ready seed can lodge as it passes a suitable site. Otherwise it drifts until it loses buoyancy and then waits on the bed. Buoyancy and inertia are independent loci. At a cross each can come from either parent. Direct offspring copy them, with mutation where enabled. The flotation limit ranges from half a second to 256 simulated seconds. The velocity response time constant ranges from 0.08 to 2.56 seconds. Both scales are geometric.
+3. **When does it stop?** A root-ready seed can lodge as it passes a suitable site. Otherwise it drifts until it loses buoyancy. A seed that lands intact waits on the bed. Buoyancy and inertia are independent loci. At a cross each can come from either parent. Direct offspring copy them, with mutation where enabled. The flotation limit ranges from half a second to 256 simulated seconds. The velocity response time constant ranges from 0.08 to 2.56 seconds. Both scales are geometric.
 4. **What lets it sprout?** The existing dormancy gene determines when the roots are ready (1.8–6.6 seconds after fertilization) and the light threshold (0.08–0.24). A probe needs sufficient light after shading, at least 0.58 effective nutrients and room for the actual embryo. Earlier admissions occupy space. A failed probe costs no resources and leaves a floating seed free to continue. It checks again about a quarter of a second later. The journey counts attempts starting at first landing. Germination debits the local substrate once.
 
 The times and thresholds are simulation parameters. A favorable destination is never selected in advance. The same genes can have very different outcomes depending on the water, the seed's launch position, nearby bodies and the order of arrivals.

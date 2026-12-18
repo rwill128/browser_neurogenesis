@@ -63,7 +63,8 @@ export function feedingTotals(s) {
     ${row('Fully eaten while afloat', number(s.eatenAfloat))}
     ${row('Fully eaten on the bed', number(s.eatenSeeds - s.eatenAfloat))}
     ${row('Sprouted after a bite', number(s.sproutedAfterBite))}
-    ${row('Still dormant after a bite', number(s.bittenSeeds - s.eatenSeeds - s.sproutedAfterBite))}
+    ${Number.isSafeInteger(s.rupturedAfterBite) ? row('Ruptured after a bite', number(s.rupturedAfterBite)) : ''}
+    ${row('Still dormant after a bite', number(s.bittenSeeds - s.eatenSeeds - s.sproutedAfterBite - (s.rupturedAfterBite ?? 0)))}
     <p>Each seed counts once. The last bite determines where it was eaten. A partially eaten seed can still sprout.</p>
   </div>`;
 }

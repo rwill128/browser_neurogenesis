@@ -39,6 +39,7 @@ function outcomes(s, afloat, resting) {
   const parts = [
     ['Sprouted', s.germinated, '#66dcbb'],
     ['Fully eaten', s.eatenSeeds, '#ffbf73'],
+    ...(Number.isSafeInteger(s.ruptured) ? [['Ruptured on descent', s.ruptured, '#ee94aa']] : []),
     ['Afloat', afloat, '#88cfff'],
     ['Resting', resting, '#a69add'],
   ];
@@ -53,8 +54,8 @@ function outcomes(s, afloat, resting) {
       return `<div class="fate-row"><i style="background:${color}"></i><span>${title}</span>
         <b>${n.toLocaleString()}</b><small>${pct && pct < 0.1 ? '&lt;0.1' : Number(pct.toFixed(1))}%</small></div>`;
     }).join('')}
-    <p>Deep water brought ${s.waterlogged.toLocaleString()} ${s.waterlogged === 1 ? 'seed' : 'seeds'} down.
-      Each appears above by its outcome now.</p>
+    <p>${s.waterlogged.toLocaleString()} ${s.waterlogged === 1 ? 'seed sank' : 'seeds sank'} at full exposure.
+      ${Number.isSafeInteger(s.ruptured) ? 'A casing can also rupture when its own flotation runs out over deep water.' : 'Each appears above by its outcome now.'}</p>
   </div>`;
 }
 

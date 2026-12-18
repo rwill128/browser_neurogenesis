@@ -16,7 +16,7 @@ One example from a 12× rules 88 Archipelago, seed 7319 at tick 10,600, is #4259
 - In **Organism → Seed feeding**, the mint arc shows the inherited digestive range. The diamond is the coat this individual makes. A gold dot marks the last coat that supplied energy. A cross marks the last resistant coat touched. A mouth can also touch a compatible seed while full.
 - **Mark matching coats** returns to Natural view. The gold rings follow seeds the selected organism could digest. Zoom out to include more water. The rings describe chemistry alone. There is no remote feeding or steering toward seeds.
 - Choose **Sprouted after a bite** to find the other side of an encounter. **Seed journey** records the first animal to take energy, whether the seed had landed, and the reserve before any feeding and at sprouting. Select the feeder's number while it is alive to inspect its diet, then use Back to return. Other feeding cells may have taken part of the total.
-- **Ecosystem → Life in the water** counts each bitten seed once. It is either fully eaten afloat, fully eaten on the bed, sprouted after a bite, or still waiting with a reduced reserve. The final bite determines the location of a complete loss. The waiting count includes both moving and resting seeds.
+- **Ecosystem → Life in the water** counts each bitten seed once. It is either fully eaten afloat, fully eaten on the bed, sprouted after a bite, [ruptured during descent](SEED-TRAVEL.md#what-happens-on-descent) in an Archipelago from rules 95, or still waiting with a reduced reserve. The final bite determines the location of a complete loss. The waiting count includes both moving and resting seeds.
 
 ## What can an eye see?
 

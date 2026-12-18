@@ -21,6 +21,8 @@ Keep testing the user's two linked concerns in the ordinary Archipelago. Large g
 
 [Grouped banks and deep channels](docs/ARCHIPELAGO.md#deep-straits-and-short-local-crossings) in rules 94 limit some waterborne routes while retaining short-range exchange. Follow crossings to successful reproduction. Compare seeds still on the bed, seeds fully eaten and actual sprouts at matched times. A seed that first sank in deep water may later meet an eater or a changing ridge.
 
+Rules 95 test [casing pressure at first descent](docs/SEED-TRAVEL.md#what-happens-on-descent) in Archipelago. Keep the distinction between a broken casing, an actual meal and a seed staying dormant for a long time. Continue tracking stock, nutrient return and establishment over multiple generations. Neither this nor an increased feeding rate guarantees an equilibrium.
+
 Rules 93 let [fang and mouth anatomy](docs/SEED-FEEDING.md) exploit the same inherited range of compatible coats. Compare first contact, filling up, partial meals and full depletion. Identify where seeds accumulate beyond the reach of feeding tissue.
 
 The parent pays to make a seed. [A dormant seed](docs/SEED-TRAVEL.md) has effectively zero metabolic cost whether it is drifting or resting. Time alone must never consume its stored energy or end its viability. Evolve dispersal and germination traits separately. Watch for long journeys, quick local establishment, viable seeds that wait through changing conditions and populations that meet after generations apart. Keep actual contact, landing, germination and descendants in the receiving habitat distinct.

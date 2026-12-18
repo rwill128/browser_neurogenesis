@@ -1,4 +1,5 @@
 import { PERIODIC_RULES, binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { PRESSURE_RULES, ruptures, sinkReserve } from './seedPressure.mjs';
 import { OCEAN_RULES, wetSeed } from './seaExposure.mjs';
 import { SEED_DIET_RULES, seedDiet, inheritDiet } from './seedDiet.mjs';
 import { seedMeals } from './seedFeeding.mjs';
@@ -131,6 +132,8 @@ export function createDispersal({
   const stats = { released: 0, pollinated: 0, germinated: 0, expiredPollen: 0, expiredSeeds: 0 };
   if (persistent) stats.oldestAtSprout = 0;
   if (exposed) stats.waterlogged = 0;
+  const pressure = exposed && config.EVOLUTION_RULES >= PRESSURE_RULES;
+  if (pressure) Object.assign(stats, { ruptured: 0, rupturedAfterBite: 0, ruptureEnergy: 0, buriedEnergy: 0 });
   const meals = edible ? seedMeals(motes, stats, config) : null;
   // Gametes share a germline snapshot. A neural imprint belongs to one
   // release, since learning can continue after a grain has drifted away.
@@ -578,10 +581,16 @@ export function createDispersal({
       } else {
         if (!persistent) seedState(m).creatureEnergy *= Math.exp(-0.018 * dt);
         if (saturated) stats.waterlogged++;
-        if (!m.landed && (saturated || m.age >= m.settleAt)) land(m);
+        if (!m.landed && (saturated || m.age >= m.settleAt)) {
+          land(m);
+          if (pressure && ruptures(state.depthField[index(m)], m.exposure)) {
+            sinkReserve(m, stats, state, config);
+            continue;
+          }
+        }
         // A root-ready seed can lodge while passing over a viable site.
         // A failed probe in open water never anchors it. Once waterlogged
-        // it waits on the bed, with all its provisioning, for a later opening.
+        // an intact seed waits on the bed with its remaining provisioning.
         if (enabled && (persistent || m.landed) && m.age >= m.readyAt) {
           if (queue.length < slots) {
             const fits = canGerminate(m, centers);

@@ -1,6 +1,7 @@
 import { PASSAGE_RULES } from './passages.mjs';
 import { SEED_DIET_RULES, SEED_JAW_RULES, validBite, validDiet } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES, validSeedGenes, responseTime } from './seedTravel.mjs';
+import { PRESSURE_RULES } from './seedPressure.mjs';
 import { OCEAN_RULES, EXPOSURE_LIMIT } from './seaExposure.mjs';
 import { validJourney } from './seedJourney.mjs';
 import { retainMotorChoices } from './motorChoice.mjs';
@@ -574,6 +575,14 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     }
     const exposed = h.habitat === 'archipelago' && h.rules >= OCEAN_RULES;
     if (exposed) check(bounded(h.dispersion.waterlogged, h.dispersion.pollinated));
+    const pressure = exposed && h.rules >= PRESSURE_RULES;
+    if (pressure) {
+      const s = h.dispersion;
+      check(bounded(s.ruptured, s.pollinated - s.eatenSeeds - s.germinated) &&
+        bounded(s.rupturedAfterBite, s.ruptured) && Number.isFinite(s.ruptureEnergy) &&
+        s.ruptureEnergy >= 0 && (s.ruptureEnergy > 0) === (s.ruptured > 0) &&
+        Number.isFinite(s.buriedEnergy) && s.buriedEnergy >= 0 && s.buriedEnergy <= s.ruptureEnergy);
+    }
     if (h.passages !== undefined) checkpoint.restorePassages(h.passages);
     else check(h.rules < PASSAGE_RULES || h.habitat !== 'archipelago');
     const donors = new Map();
@@ -629,7 +638,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       });
     }
     check(dormantTemplates === (h.dormantTemplates ?? 0));
-    let bitten = 0;
+    let bitten = 0, dormant = 0;
     for (let i = 0; i < h.motes; i += chunk) {
       const batch = await input.record();
       check(batch.length === Math.min(chunk, h.motes - i));
@@ -658,6 +667,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           if (!captureReview) m.policy = compactRelease({ template: ref.template, live });
         } else check(temporalSize === undefined);
         if (m.kind === 'seed') {
+          dormant++;
+          if (pressure) check(m.journey !== undefined);
           if (exposed) check(Number.isFinite(m.exposure) && m.exposure >= 0 &&
             (m.exposure < EXPOSURE_LIMIT || (m.exposure === EXPOSURE_LIMIT && m.landed)));
           const child = specimen(await input.frame());
@@ -695,7 +706,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     }
     if (h.rules >= SEED_DIET_RULES) {
       const s = h.dispersion;
-      check(s.bittenSeeds - s.eatenSeeds - s.sproutedAfterBite === bitten);
+      if (pressure) check(s.pollinated === s.germinated + s.eatenSeeds + s.ruptured + dormant);
+      check(s.bittenSeeds - s.eatenSeeds - s.sproutedAfterBite - (pressure ? s.rupturedAfterBite : 0) === bitten);
     }
     onProgress(0.92);
     if (h.descent !== undefined) await w.descent.restoreArchive(h.descent, input.record, w.living);

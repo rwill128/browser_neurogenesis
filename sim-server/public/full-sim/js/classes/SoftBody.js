@@ -8,6 +8,7 @@ import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mj
 import { buildTissue } from './tissue.mjs';
 import config from '../config.js';
 import { varyGeometry, canAttach } from '../engine/inheritedGeometry.mjs';
+import { varyBrace } from '../engine/braces.mjs';
 import { varyJoints } from '../engine/intercalation.mjs';
 import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
 import { advanceMaturation, growthReference, startMaturation } from '../engine/maturation.mjs';
@@ -3443,6 +3444,8 @@ export class SoftBody {
             // Reshape the inherited mesh itself. Both seed and direct offspring
             // use the same validated rest frame before constructing the body.
             if (config.EVOLUTION_RULES >= 28 && config.VARY_ANATOMY) varyGeometry(this, config, Math.random);
+
+            if (config.EVOLUTION_RULES >= 42 && config.VARY_ANATOMY) varyBrace(this, config, Math.random);
 
             // Step 5: Instantiate Phenotype from the finalized blueprint
             this._instantiatePhenotypeFromBlueprint(startX, startY, config.VARY_ANATOMY);

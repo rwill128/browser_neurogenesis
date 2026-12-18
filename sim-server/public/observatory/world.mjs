@@ -186,6 +186,7 @@ export function compareTraits(parent, child) {
   if (child.planChange?.tissue) changes.push('Tissue redistributed');
   if (Number.isInteger(child.planChange?.division)) changes.push('Cell divided along a link');
   if (child.planChange?.fusion) changes.push('Joint fused');
+  if (child.planChange?.brace) changes.push(child.planChange.brace.added ? 'Added a brace' : 'Released a brace');
   if (!anatomyChanged && parent.reproductionCooldownGene !== child.reproductionCooldownGene) {
     changes.push('Maturity gene ' + parent.reproductionCooldownGene + ' → ' + child.reproductionCooldownGene);
   }

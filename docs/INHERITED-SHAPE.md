@@ -192,3 +192,17 @@ BASIN_WATCH_URL="$BASIN_WATCH_URL" node scripts/record-basin.mjs --watch \
 ```
 
 The recording contained 601 distinct frame hashes. The selected material key remained constant and its final checkpoint matched the tick 1,200 digest above.
+
+## A brace can appear or disappear
+
+Starting with rules 42, two cells that share a pivot can gain or lose a passive connecting spring at conception. Their two original links to the pivot stay intact. A mutation can unlock part of a frame while leaving all its cells and muscles in place. Whether the joint resists bending depends on the stiffness it inherits. The inspector marks a new brace in solid gold and a removed one with gold dashes on the inherited drawing.
+
+A proposal picks a pivot and two different neighbors once. Adding the brace leaves the pivot's degree unchanged, so selecting this particular pair is equally likely on the reverse proposal. Only an empty triangle with no other route around the pivot qualifies. A muscle cannot be removed this way. Both directions check the closed geometry for cell intersections, crossed springs and excessive span. The new spring begins at rest and adds a new strain input. Other connections still match their inherited material.
+
+![Four successive relatives lose and regain a brace, with a separate matched flow comparison below](images/brace-family.png)
+
+The four plans above come from the deterministic CPU regression basin with rules 42 and seed 2015. At ticks 1,445, 1,791, 2,268 and 2,617, inspect the newborns in the diagram. The connection between `locus/199/5` and `locus/0/1` disappears in #248 and returns in #373. All four lack neural control. The sequence illustrates inheritance and reversibility. It says little about the frequency or fitness of either configuration in large worlds.
+
+For the separate mechanical comparison, 40 neural donors from two 8× archives supplied four versions of the same body each. Each set started with the same pose and flow. The open joint carried either zero stiffness or a bending gene of 0.7. Over the last 120 of 240 ticks, the elastic joint deviated less from its inherited angle than the free one in 39 of 40 sets. Restoring the brace reduced mean deviation again in 38. Two free specimens and one elastic specimen showed crossing springs at some point in the measurement window. Birth geometry alone cannot keep flexible bodies from folding across themselves during motion.
+
+The initial mesh has many more opportunities to release braces than to add them. A seeded sample of 12,000 conceptions from early parents produced 388 releases and 36 additions. In a separate control applying only this mutation to fixed sets of cells, all 132 starting frames had gained a brace at least once by 256 proposals per frame. Those repeated proposals omit selection, other mutations and life history. Measure changes in shape and reproduction separately in the full simulation.

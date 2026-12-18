@@ -101,7 +101,7 @@ function bounds(points) {
 // Only the inherited drawing uses these birth indices. Live cells may
 // since have been shed, added, or reindexed by development.
 function planChanges(data, names) {
-  const { joint, tissue, scale, division, fusion } = data.planChange ?? {};
+  const { joint, tissue, scale, division, fusion, brace } = data.planChange ?? {};
   const lines = [];
   let marks = '';
   if (Number.isInteger(division) && data.points[division]) {
@@ -112,6 +112,12 @@ function planChanges(data, names) {
     lines.push('Blue ring · New cell along an inherited spring');
   }
   if (fusion) lines.push('A two-link cell fused into a neighbor');
+  if (brace && data.points[brace.a] && data.points[brace.b]) {
+    const [x, y] = data.points[brace.a], [u, v] = data.points[brace.b];
+    const dash = brace.added ? '' : ' stroke-dasharray="1 0.8"';
+    marks += `<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="#ffe39a" stroke-width=".85"${dash}/>`;
+    lines.push(brace.added ? 'Gold link · Brace added at birth' : 'Gold dashes · Brace released at birth');
+  }
   if (Number.isFinite(scale)) lines.push('Frame spacing ×' + scale.toFixed(2));
   if (
     joint &&

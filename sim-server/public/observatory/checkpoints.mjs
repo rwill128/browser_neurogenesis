@@ -412,6 +412,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     function specimen(bytes) {
       const b = decodeBody(bytes, state);
       germline(b);
+      if (b.planChange?.brace !== undefined) check(h.rules >= 42);
       const nd = b.brain.brainNode?.neuronData;
       if (h.rules >= 38) {
         for (const p of b.massPoints) check(validPointProof(p));

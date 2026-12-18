@@ -1,3 +1,4 @@
+import { validBrace } from '../full-sim/js/engine/braces.mjs';
 import { validBends } from '../full-sim/js/engine/bending.mjs';
 import { restoreTemporal } from '../full-sim/js/classes/temporal.mjs';
 import { bodyPrefix, reserveBody, bodyFields } from '../full-sim/js/classes/bodySlots.mjs';
@@ -558,6 +559,7 @@ export function decodeBody(bytes, state) {
   // This birth note addresses the inherited plan. The corresponding
   // living point may have been lost, or its index reused by a later bud.
   const note = b.planChange;
+  if (note?.brace !== undefined) check(note.brace && validBrace(b));
   if (note?.fusion !== undefined) check(note.fusion === true && note.division === undefined);
   if (note?.division !== undefined) {
     const site = note.division;

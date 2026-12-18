@@ -4,7 +4,8 @@ import { nodeNames } from './tissues.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
 import { changedCommand, inheritedCommand } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
-import { motorFlow, setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
+import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift } from './displayGeometry.mjs';
+import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { activityFlags } from './activity.mjs';
@@ -16,11 +17,7 @@ import { inspectDevelopment } from './development.mjs';
  * installed, then return the retired buffers to the worker for reuse.
  * Pass no previous view when opening a different world (body IDs can repeat).
  */
-const BODY = 22,
-  POINT = 6,
-  ROCK = 6,
-  MOTE = 7,
-  FOOD = 4;
+const BODY = 22, ROCK = 6;
 
 // Geometry grows with the population. The two RGBA textures and the survey
 // labels have a fixed size for the life of a world.
@@ -466,27 +463,8 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
   return { packet, transfer: buffers };
 }
 
-const gripped = Object.freeze({ gripped: true });
-const activeBrain = Object.freeze({ isBrain: true });
-
-class BodyView {
-  constructor(id) {
-    this.id = id;
-    this.massPoints = [];
-    this.springs = [];
-    this.observation = { ancestors: [] };
-    this.center = { x: 0, y: 0 };
-    this.bounds = { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 };
-  }
-  getAveragePosition() {
-    return this.center;
-  }
-  getBoundingBox() {
-    return this.bounds;
-  }
-}
-
-function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges }) {
+function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges }, recording) {
+  const source = recording ? { points, links, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined } = activityOffsets(packet.counts.bodies);
@@ -497,7 +475,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const id = bodies[j++];
     let b = living.get(id);
     if (!b) {
-      b = new BodyView(id);
+      b = recording ? new RecordedBody(id, source, k, l) : new BodyView(id);
       living.set(id, b);
     }
     population[i] = b;
@@ -558,31 +536,18 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       x1 = -Infinity,
       y1 = -Infinity;
     for (let n = 0; n < cellCount; n++) {
-      const p = (b.massPoints[n] ??= { pos: {} });
-      const x = (p.pos.x = points[k++]),
-        y = (p.pos.y = points[k++]),
-        r = (p.radius = points[k++]);
-      const flags = points[k++],
-        first = points[k++],
-        second = points[k++];
+      const x = points[k++], y = points[k++], r = points[k++];
+      const flags = points[k++], first = points[k++], second = points[k++];
       const type = flags >> 2;
-      if ((p.nodeType === 5 || p.nodeType === 7) && type !== p.nodeType) forgetMotorFlow(p);
-      if (type === 6 || p.nodeType === 6) {
-        // Float32 conversion can put the endpoints a fraction past ±π.
-        const bearing = first - 4;
-        p.seesTarget = type === 6 && view.eyeBearings && Math.abs(bearing) <= Math.PI + 1e-6;
-        p.nearestTargetDirection = p.seesTarget ? Math.max(-Math.PI, Math.min(Math.PI, bearing)) : 0;
+      if (type === 3 && (flags & 2) && b.brain) b.brain.brainNode.neuronData.localUnitCount = first;
+      if (recording) {
+        // The finder can count measured jet and swimmer impulses without
+        // materializing every animal just to test its motor activity.
+        if ((type === 5 || type === 7) && source.motorVectors && (first || second)) b.flowMask |= 1 << type;
+      } else {
+        const p = (b.massPoints[n] ??= { pos: {} });
+        readPoint(p, x, y, r, flags, first, second, view.eyeBearings, packet.meta.motorVectors);
       }
-      p.nodeType = type;
-      p.neuronData = flags & 2 ? activeBrain : null;
-      p.reefContact = flags & 1 ? gripped : null;
-      if (type === 3 && p.neuronData && b.brain) b.brain.brainNode.neuronData.localUnitCount = first;
-      if (type === 5 || type === 7) {
-        // A legacy angle and exertion cannot establish that a jet fired.
-        if (packet.meta.motorVectors) setMotorFlow(p, first, second);
-        else forgetMotorFlow(p);
-        p.currentExertionLevel = undefined;
-      } else p.currentExertionLevel = second;
       sx += x;
       sy += y;
       x0 = Math.min(x0, x - r);
@@ -590,7 +555,6 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       x1 = Math.max(x1, x + r);
       y1 = Math.max(y1, y + r);
     }
-    b.massPoints.length = cellCount;
     b.center.x = cellCount ? sx / cellCount : view.width / 2;
     b.center.y = cellCount ? sy / cellCount : view.height / 2;
     const bounds = b.bounds;
@@ -600,6 +564,13 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     bounds.maxY = cellCount ? y1 : 0;
     bounds.width = bounds.maxX - bounds.minX;
     bounds.height = bounds.maxY - bounds.minY;
+    if (recording) {
+      b.cellCount = cellCount;
+      b.springCount = springCount;
+      l += springCount * 2;
+      continue;
+    }
+    b.massPoints.length = cellCount;
     for (let s = 0; s < springCount; s++) {
       const spring = (b.springs[s] ??= {});
       spring.p1 = b.massPoints[links[l++]];
@@ -638,7 +609,7 @@ export function applyViewDetail(view, detail) {
   }
 }
 
-function readObjects(view, counts, { rocks, motes, particles }) {
+function readRocks(view, counts, { rocks }) {
   let j = 0;
   for (let i = 0; i < counts.rocks; i++) {
     const r = (view.rocks[i] ??= {});
@@ -650,27 +621,6 @@ function readObjects(view, counts, { rocks, motes, particles }) {
     r.grips = rocks[j++];
   }
   view.rocks.length = counts.rocks;
-  j = 0;
-  for (let i = 0; i < counts.motes; i++) {
-    const m = (view.dispersal.motes[i] ??= {});
-    m.x = motes[j++];
-    m.y = motes[j++];
-    m.vx = motes[j++];
-    m.vy = motes[j++];
-    m.life = motes[j++];
-    m.kind = motes[j++] ? 'seed' : 'pollen';
-    m.landed = !!motes[j++];
-  }
-  view.dispersal.motes.length = counts.motes;
-  j = 0;
-  for (let i = 0; i < counts.particles; i++) {
-    const p = (view.state.particles[i] ??= { pos: {} });
-    p.pos.x = particles[j++];
-    p.pos.y = particles[j++];
-    p.size = particles[j++];
-    p.life = particles[j++];
-  }
-  view.state.particles.length = counts.particles;
 }
 
 function createView() {
@@ -720,7 +670,15 @@ function createView() {
 
 /** Reuse proxies only within one world. The returned view never steps or saves. */
 export function unpackView(packet, previousView) {
-  const view = previousView ?? createView();
+  return readFrame(packet, previousView ?? createView(), false);
+}
+
+// Never attach lazy readers to a live worker's transferable buffers.
+export function unpackRecording(packet) {
+  return readFrame(packet, createView(), true);
+}
+
+function readFrame(packet, view, recording) {
   Object.assign(view, packet.meta);
   view.eyeBearings = packet.meta.eyeBearings === true;
   // A just-loaded world has no measured jet or swimming impulses yet.
@@ -737,7 +695,8 @@ export function unpackView(packet, previousView) {
   view.regions.areas = packet.areas;
   view.dispersal.stats = packet.stats;
   const arrays = geometry(packet.buffers, packet.counts);
-  readBodies(view, packet, arrays);
-  readObjects(view, packet.counts, arrays);
+  readBodies(view, packet, arrays, recording);
+  readRocks(view, packet.counts, arrays);
+  readDrift(view, arrays, recording);
   return view;
 }

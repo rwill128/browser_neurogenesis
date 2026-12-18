@@ -1,7 +1,8 @@
+import { expand } from './reviewInflate.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
 import { dimensions } from './dimensions.mjs';
-import { attachFeeding, activityBytes, geometryBytes, recordedParents, unpackView, validateReviewGeometry } from './viewPacket.mjs';
+import { attachFeeding, activityBytes, geometryBytes, recordedParents, unpackRecording, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
 // Each frame has independent gzip members for its description, two typed
@@ -45,25 +46,6 @@ function parse(data) {
     if (typeof v === 'number') check(Number.isFinite(v));
     return v;
   });
-}
-
-async function expand(file, member, signal) {
-  const { offset, length, raw } = member;
-  signal?.throwIfAborted();
-  const stream = file
-    .slice(offset, offset + length)
-    .stream()
-    .pipeThrough(new DecompressionStream('gzip'), { signal });
-  const out = new Uint8Array(raw);
-  let used = 0;
-  for await (const part of stream) {
-    check(used + part.length <= raw);
-    out.set(part, used);
-    used += part.length;
-  }
-  check(used === raw);
-  signal?.throwIfAborted();
-  return out.buffer;
 }
 
 const metaKeys = new Set([
@@ -237,11 +219,11 @@ export async function openRecordings(files) {
       const { entry, file, member, packet, key } = await describe(index, signal);
       packet.buffers = await Promise.all([member(1), member(2)]);
       validateReviewGeometry(packet);
-      for (const label of new Uint16Array(packet.buffers[0], packet.counts.cells * 8))
-        check(label < packet.areas.length);
+      const labels = new Uint16Array(packet.buffers[0], packet.counts.cells * 8);
+      for (let i = 0; i < labels.length; i++) check(labels[i] < packet.areas.length);
       // A fresh view isolates failures and keeps stale observations from
       // leaking into a different frame when the user seeks backwards.
-      const view = unpackView(packet);
+      const view = unpackRecording(packet);
       const positions = new Map();
       for (let i = 0; i < view.population.length; i++) positions.set(view.population[i].id, i);
       check(positions.size === view.population.length);

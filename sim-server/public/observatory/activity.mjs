@@ -87,6 +87,7 @@ function matched(body, flags, filter, tick, living) {
     case 'jet':
     case 'paddle': {
       const type = filter === 'jet' ? 7 : 5;
+      if (body.flowMask != null) return !!(body.flowMask & (1 << type));
       for (const p of body.massPoints ?? []) {
         if (p.nodeType !== type) continue;
         const flow = motorFlow(p);

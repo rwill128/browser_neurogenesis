@@ -1,3 +1,4 @@
+import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
 import { ABUNDANCE_LAYER, abundance, leadingSource, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
 import { routeColors, routeTint } from './recordedRoutes.mjs';
 import { siteMarks, phaseColors, siteColors } from './growthSites.mjs';
@@ -104,6 +105,7 @@ export function makeRenderer(canvas) {
     powerPreference: 'high-performance',
   });
   if (!gl) return simpleRenderer(canvas);
+  const shapeFor = makeShapeReader();
   const program = gl.createProgram();
   for (const [type, src] of [
     [gl.VERTEX_SHADER, vertex],
@@ -275,8 +277,8 @@ export function makeRenderer(canvas) {
       const pad = r.radius * 1.28;
       quad(6, r.x, r.y, pad, pad, r.fixed ? [0.26, 0.36, 0.43] : [0.3, 0.43, 0.47], 1, 0, r.id, r.grips);
     }
-    if (!heat && layer !== CENSUS_LAYER) for (const m of world.dispersal.motes) {
-      if (Math.abs(m.x - x) > hw + 4 || Math.abs(m.y - y) > hh + 4) continue;
+    if (!heat && layer !== CENSUS_LAYER) visitDrift(world, (m) => {
+      if (Math.abs(m.x - x) > hw + 4 || Math.abs(m.y - y) > hh + 4) return;
       const seed = m.kind === 'seed';
       const r = seed ? 3.2 : 1.65;
       quad(
@@ -290,12 +292,11 @@ export function makeRenderer(canvas) {
         Math.atan2(m.vy, m.vx),
         Number(m.landed),
       );
-    }
-    if (!heat && layer !== CENSUS_LAYER) for (const p of state.particles) {
-      if (Math.abs(p.pos.x - x) > hw + 4 || Math.abs(p.pos.y - y) > hh + 4) continue;
+    }, (p) => {
+      if (Math.abs(p.pos.x - x) > hw + 4 || Math.abs(p.pos.y - y) > hh + 4) return;
       const r = Math.max(1.3 / z, p.size * 1.28);
       quad(1, p.pos.x, p.pos.y, r, r, food, (0.42 + 0.52 * p.life) * Math.min(1, z * 1.3));
-    }
+    });
     // Draw complete batches. The device texture height never limits world population.
     function flush() {
       gl.activeTexture(gl.TEXTURE1);
@@ -320,9 +321,10 @@ export function makeRenderer(canvas) {
       )
         continue;
       if (row === rows) flush();
+      const { massPoints, springs } = shapeFor(b);
       const tint = rgb.get(tintFor(b, layer, world, trace));
       const background = b !== focus && ((focus && layer === 0) || (heat && group && leadingSource(b) !== group));
-      for (const p of b.massPoints) {
+      for (const p of massPoints) {
         if (p.reefContact?.gripped)
           quad(5, p.pos.x, p.pos.y, p.radius + 1.5, p.radius + 1.5, white, 0.92, 0, p.radius * 1.35);
         if (p.nodeType !== 5 && p.nodeType !== 7) continue;
@@ -347,7 +349,7 @@ export function makeRenderer(canvas) {
           strength,
         );
       }
-      for (const s of b.springs) {
+      for (const s of springs) {
         const p = s.p1.pos,
           q = s.p2.pos;
         quad(
@@ -362,7 +364,7 @@ export function makeRenderer(canvas) {
         );
       }
       let i = row * stride * 4;
-      for (const p of b.massPoints) {
+      for (const p of massPoints) {
         cells[i++] = p.pos.x;
         cells[i++] = p.pos.y;
         cells[i++] = p.radius;
@@ -379,7 +381,7 @@ export function makeRenderer(canvas) {
         flash,
         0,
         row++,
-        b.massPoints.length,
+        massPoints.length,
       );
     }
     showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {
@@ -498,6 +500,7 @@ function paintMap(world, layer, pixels) {
 
 /** Emergency display for browsers with hardware acceleration disabled. */
 function simpleRenderer(canvas) {
+  const shapeFor = makeShapeReader();
   const ctx = canvas.getContext('2d');
   let map, surface, image, lastWorld, lastLayer, lastVersion, lastGroup;
   function drawMap(world, layer, group) {
@@ -528,7 +531,6 @@ function simpleRenderer(canvas) {
   }
   function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0) {
     const heat = layer === ABUNDANCE_LAYER;
-    const { state } = world;
     const { x, y, z, w, h } = view;
     const d = canvas.width / w;
     ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -564,10 +566,19 @@ function simpleRenderer(canvas) {
       ctx.fill();
     }
     for (const r of world.rocks) disk(r, r.radius, r.fixed ? '#304551' : '#4b656e');
-    if (!heat && layer !== CENSUS_LAYER) for (const m of world.dispersal.motes)
-      disk(m, m.kind === 'seed' ? 2.2 : 0.8, m.kind === 'seed' ? '#98ffc2' : '#ffabe4');
-    ctx.fillStyle = '#ffe19a';
-    if (!heat && layer !== CENSUS_LAYER) for (const p of state.particles) ctx.fillRect(p.pos.x, p.pos.y, 0.7, 0.7);
+    if (!heat && layer !== CENSUS_LAYER) {
+      const hw = w / (2 * z) + 4, hh = h / (2 * z) + 4;
+      let foodStarted = false;
+      visitDrift(world, (m) => {
+        if (Math.abs(m.x - x) > hw || Math.abs(m.y - y) > hh) return;
+        disk(m, m.kind === 'seed' ? 2.2 : 0.8, m.kind === 'seed' ? '#98ffc2' : '#ffabe4');
+      }, (p) => {
+        if (Math.abs(p.pos.x - x) > hw || Math.abs(p.pos.y - y) > hh) return;
+        if (!foodStarted) ctx.fillStyle = '#ffe19a';
+        foodStarted = true;
+        ctx.fillRect(p.pos.x, p.pos.y, 0.7, 0.7);
+      });
+    }
     // The observed animal draws last, including across GPU batch boundaries.
     // Keep the population in its original physical and traversal order.
     const n = world.population.length;
@@ -579,8 +590,9 @@ function simpleRenderer(canvas) {
           box.minY > y + h / (2 * z) + 20 || box.maxY < y - h / (2 * z) - 20)) continue;
       if (heat && group) ctx.globalAlpha = b !== focus && leadingSource(b) !== group ? .24 : 1;
       else if (focus) ctx.globalAlpha = b !== focus && layer === 0 ? 0.47 : 1;
+      const { massPoints, springs } = shapeFor(b);
       const tint = tintFor(b, layer, world, trace);
-      if (z >= 0.6) for (const p of b.massPoints) {
+      if (z >= 0.6) for (const p of massPoints) {
         if (p.nodeType !== 5 && p.nodeType !== 7) continue;
         const flow = motorFlow(p);
         if (!flow || (!flow.x && !flow.y)) continue;
@@ -602,12 +614,12 @@ function simpleRenderer(canvas) {
       ctx.strokeStyle = ctx.fillStyle = tint;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      for (const s of b.springs) {
+      for (const s of springs) {
         ctx.moveTo(s.p1.pos.x, s.p1.pos.y);
         ctx.lineTo(s.p2.pos.x, s.p2.pos.y);
       }
       ctx.stroke();
-      for (const p of b.massPoints) {
+      for (const p of massPoints) {
         disk(p.pos, p.radius * 1.35, tint);
         if (b === focus) {
           ctx.lineWidth = 1.4 / z;

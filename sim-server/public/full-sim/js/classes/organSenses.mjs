@@ -121,7 +121,9 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     out[offset] = (red?.[local] || 0) / 255;
     out[offset + 1] = (green?.[local] || 0) / 255;
     out[offset + 2] = (blue?.[local] || 0) / 255;
-    out[offset + 6] = point.reefContact ? 1 : 0;
+    // A feeding surface reports a completed local transfer on the next
+    // observation. The aggregate energy channel still measures net reserves.
+    out[offset + 6] = point.reefContact || (config.EVOLUTION_RULES >= 61 && point.fedLastTick) ? 1 : 0;
     out[offset + 7] = Math.tanh((vx * cos + vy * sin) / scale);
     out[offset + 8] = Math.tanh((vy * cos - vx * sin) / scale);
     out[offset + 9] = point.reefContact?.pressure ?? 0;

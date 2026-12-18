@@ -16,10 +16,11 @@ export const EFFECTOR_ROLES = Object.freeze([
 
 // This also lets the save reader validate addresses against the actual
 // anatomy independently of the names supplied in the policy.
-export function motorOutputs(body, ids, muscles = config.CONTRACTILE_SPRINGS) {
+export function motorOutputs(body, ids, muscles = config.CONTRACTILE_SPRINGS, rules = config.EVOLUTION_RULES) {
   const points = body.massPoints,
     outputs = [];
   for (const role of EFFECTOR_ROLES) {
+    if (rules >= 61 && (role === 'EATER' || role === 'PREDATOR')) continue;
     for (const p of points) {
       if (role === 'GRABBER_TOGGLE' ? !p.canBeGrabber : p.nodeType !== N[role]) continue;
       const prefix = ids.get(p) + '/' + role + '/';
@@ -65,7 +66,9 @@ export function remapCommands(previous, outputs, matches) {
 
 // Pollen has a layout but carries no current commands. The command block
 // is contiguous and has exactly one entry per Gaussian pair.
-export function validCommandColumns(layout, required, start) {
+const feedingOutput = (s) => typeof s === 'string' && /\/(EATER|PREDATOR)\//.test(s);
+export function validCommandColumns(layout, required, start, rules) {
+  if (rules >= 61 && layout.outputs.some(feedingOutput)) return false;
   let count = 0;
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
@@ -78,7 +81,7 @@ export function validCommandColumns(layout, required, start) {
   return !required || count * 2 === layout.outputs.length;
 }
 
-export function validCommands(body) {
+export function validCommands(body, rules) {
   const nd = body.brain.brainNode?.neuronData;
   const values = nd?.commandFeedback;
   const layout = nd?.policyLayout;
@@ -99,7 +102,10 @@ export function validCommands(body) {
       return false;
   }
   const ids = new Map(body.massPoints.map((p) => [p, p.policyOrigin + '/' + p.nodeType]));
-  const names = motorOutputs(body, ids, true);
+  // A detached frame has no world header. Accept either complete layout,
+  // independently of whichever world happens to be bound to the runtime.
+  const version = rules ?? (layout.outputs.some(feedingOutput) ? 60 : 61);
+  const names = motorOutputs(body, ids, true, version);
   if (names.length !== layout.outputs.length || names.some((name, i) => name !== layout.outputs[i]))
     return false;
   for (let i = 0; i < values.length; i++) {

@@ -7,8 +7,8 @@ import { createBasin, DT } from '../../sim-server/public/observatory/world.mjs';
 
 // Use the real reverse update. The first body to integrate moves and sheds
 // a point before the next body queries its original bucket.
-async function contact({ before = 73, x = 63, radius = 1, reach = 0, width = 0, count = 1, alias = false }, bounded) {
-  const w = await createBasin({ seed: 17, scale: 1, gpu: false });
+async function contact({ rules = 60, before = 73, x = 63, radius = 1, reach = 0, width = 0, count = 1, alias = false }, bounded) {
+  const w = await createBasin({ rules, seed: 17, scale: 1, gpu: false });
   const cols = config.GRID_COLS;
   try {
     if (alias) config.GRID_COLS = 2;
@@ -55,7 +55,7 @@ async function contact({ before = 73, x = 63, radius = 1, reach = 0, width = 0, 
       maintainCreatureFloor: false, maintainParticleFloor: false, applyEmitters: false,
       applySelectedPointPush: false,
     });
-    assert.equal(calls, 1);
+    assert.equal(calls, rules >= 61 ? 0 : 1);
     assert.equal(w.state.spatialGrid.contactBounds, null);
     return { taken: initial - prey.creatureEnergy, force: a.force.x };
   } finally {
@@ -84,4 +84,22 @@ test('a long predator reach and crowded or sprawling bodies retain the full scan
   assert.ok((await compare({ x: 69, reach: 10 })).taken > 0);
   assert.ok((await compare({ count: 129, x: 61 })).force < 0);
   assert.ok((await compare({ width: 140, x: 61 })).force < 0);
+});
+
+test('passive fangs feed at the collision surface with and without body pruning', async () => {
+  for (const extra of [{}, { count: 129 }, { width: 140 }]) {
+    const hit = await compare({ rules: 61, ...extra, x: 63.3 - 2 ** -45 });
+    assert.ok(hit.taken > 0 && hit.force < 0);
+    const miss = await compare({ rules: 61, ...extra, x: 63.3 + 2 ** -45, reach: 10 });
+    assert.deepEqual(miss, { taken: 0, force: 0 });
+  }
+});
+
+test('a moving or enlarged endpoint can reach a passive fang from two buckets away', async () => {
+  for (const state of [{ before: 97, x: 63 }, { before: 97, x: 97, radius: 22 }]) {
+    const hit = await compare({ ...state, rules: 61 });
+    assert.ok(hit.taken > 0 && hit.force < 0);
+  }
+  const outside = await compare({ rules: 61, before: 97, x: 97, radius: 21 });
+  assert.deepEqual(outside, { taken: 0, force: 0 });
 });

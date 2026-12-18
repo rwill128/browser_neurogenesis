@@ -36,7 +36,7 @@ test('bounded and unbounded contacts preserve bodies, training, food and all sev
 });
 
 async function movingPrey(t, { x, radius, predationRadius }) {
-  const w = await createBasin({ seed: 17, gpu: false });
+  const w = await createBasin({ rules: 60, seed: 17, gpu: false });
   t.after(() => w.dispose());
   const [hunter, prey] = w.population;
   w.population.length = 2;

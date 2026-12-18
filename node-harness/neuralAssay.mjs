@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Paired physical foraging assay. A rooted three-cell filter feeder has a
+ * Historical active-mouth assay (through rules 60). A rooted three-cell filter feeder has a
  * spring-mounted mouth and a functioning eye. A pump maintains a uniform
  * current. Packets of food pass at varying offsets, independently of actions.
  * Mouth exertion affects both capture radius and real metabolic expenditure.
@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import config from '../js/config.js';
-import { CURRENT_RULES, learningDiscount, validateRules } from '../sim-server/public/observatory/world.mjs';
+import { learningDiscount, validateRules } from '../sim-server/public/observatory/world.mjs';
 import { FluidField } from '../js/classes/FluidField.js';
 import { Particle } from '../js/classes/Particle.js';
 import { SoftBody } from '../js/classes/SoftBody.js';
@@ -166,8 +166,9 @@ function summarize(rows, first, second) {
   };
 }
 
-export function runNeuralAssay({ seeds = 64, start = 1001, training = 1200, evaluation = 600, rate = 0.01, rules = CURRENT_RULES } = {}) {
+export function runNeuralAssay({ seeds = 64, start = 1001, training = 1200, evaluation = 600, rate = 0.01, rules = 60 } = {}) {
   validateRules(rules);
+  if (rules >= 61) throw new Error('This assay requires a motorized mouth (rules 1–60). Newer mouths feed on contact.');
   assert.ok(Number.isSafeInteger(seeds) && seeds >= 2 && Number.isSafeInteger(start));
   assert.ok([training, evaluation].every(v => Number.isSafeInteger(v) && v > 0));
   assert.ok(Number.isFinite(rate) && rate >= 0);

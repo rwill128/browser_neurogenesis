@@ -146,8 +146,8 @@ vec3 organ(vec2 p, float type, float q, float ar, float detail, float sense, vec
     c=mix(vec3(.06,.27,.18),c,disk(leaf,.72,ar));
     c+=vec3(.29,.52,.25)*band(leaf-.69,.018,ar)*detail*glow;
   } else if(type==0.) {
-    // Orifice diameter tracks the organ's current command. A feeding
-    // event is indicated separately on the whole membrane.
+    // Feeding opens the orifice for the observed transfer. Through
+    // rules 60 the same scalar displayed the issued feeding command.
     float a=atan(u.y,u.x);
     float jaw=.5+.5*cos(3.*a+q*1.2);
     float hole=.12+.21*sense+.14*jaw;

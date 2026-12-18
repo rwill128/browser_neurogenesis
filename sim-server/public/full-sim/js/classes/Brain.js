@@ -148,8 +148,8 @@ export class Brain {
 
         const numEmitterPoints = softBody.numEmitterNodes;
         const numSwimmerPoints = softBody.numSwimmerNodes;
-        const numEaterPoints = softBody.numEaterNodes;
-        const numPredatorPoints = softBody.numPredatorNodes;
+        const numEaterPoints = config.EVOLUTION_RULES >= 61 ? 0 : softBody.numEaterNodes;
+        const numPredatorPoints = config.EVOLUTION_RULES >= 61 ? 0 : softBody.numPredatorNodes;
         const numEyeNodes = softBody.numEyeNodes;
         const numJetNodes = softBody.numJetNodes;
         const numPotentialGrabberPoints = softBody.numPotentialGrabberNodes;
@@ -558,6 +558,7 @@ export class Brain {
         let cursor = 0;
         for (const actuator of actuators) {
             const { type, grab } = actuator;
+            if (config.EVOLUTION_RULES >= 61 && (type === NodeType.EATER || type === NodeType.PREDATOR)) continue;
             const width = config[actuator.width];
             for (let i = 0; i < points.length; i++) {
                 const p = points[i];

@@ -43,3 +43,7 @@ test('paired held-out physical streams reveal learning and partial transmission 
     assert.ok(contrast.pairedStandardError > 0);
   }
 });
+
+test('the historical active-mouth assay cannot imply a neural effect in a passive feeder', () => {
+  assert.throws(() => runNeuralAssay({ rules: 61 }), /feed on contact/);
+});

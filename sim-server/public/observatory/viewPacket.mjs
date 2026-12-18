@@ -333,7 +333,9 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
       } else {
         // The first eye scalar was unused. Old packets carry zero.
         // Preserve the last sampled world-space bearing, including due east.
-        if (type === 6) points[k++] = p.seesTarget ? 4 + p.nearestTargetDirection : 0;
+        // Feeding cells use their free scalar for an actual transfer.
+        if (type === 0 || type === 1) points[k++] = p.fedLastTick ? 1 : 0;
+        else if (type === 6) points[k++] = p.seesTarget ? 4 + p.nearestTargetDirection : 0;
         else points[k++] = type === 3 && p.neuronData?.isBrain ? nd?.localMemory?.rows.length ?? 0 : 0;
         points[k++] = p.currentExertionLevel;
       }

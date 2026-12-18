@@ -22,6 +22,7 @@ import { forage, varyAnatomy } from '../engine/foraging.mjs';
 import {convexHull, Vec2} from '../utils.js';
 import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementType } from './constants.js';
 import {MassPoint} from "./MassPoint.js";
+import { MAX_PARTICLE_RADIUS } from './Particle.js';
 import {Spring, assignBudMuscle} from "./Spring.js";
 import {Brain} from "./Brain.js";
 import { pruneDeferred } from './pruneDeferred.mjs';
@@ -4263,12 +4264,14 @@ export class SoftBody {
                     break;
                 }
                 case NodeType.EATER: {
+                    if (config.EVOLUTION_RULES >= 61) break;
                     const eaterCostThisFrame = splitActuationCost(config.EATER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
                     currentFrameEnergyCost += eaterCostThisFrame;
                     this.energyCostFromEaterNodes += eaterCostThisFrame * dt;
                     break;
                 }
                 case NodeType.PREDATOR: {
+                    if (config.EVOLUTION_RULES >= 61) break;
                     const predatorCostThisFrame = splitActuationCost(config.PREDATOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
                     currentFrameEnergyCost += predatorCostThisFrame;
                     this.energyCostFromPredatorNodes += predatorCostThisFrame * dt;
@@ -5084,6 +5087,7 @@ export class SoftBody {
         const bounds = grid?.contactBounds;
         const cols = config.GRID_COLS, rows = config.GRID_ROWS, size = config.GRID_CELL_SIZE;
 
+        const passive = config.EVOLUTION_RULES >= 61;
         const candidates = contactCandidates(this, grid, bounds, split, size, cols, rows);
         for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
             const p1 = this.massPoints[i_p1];
@@ -5153,24 +5157,29 @@ export class SoftBody {
             }
 
 
-            if (p1.isFixed) continue;
+            const contactFang = passive && p1.nodeType === NodeType.PREDATOR;
+            if (passive && (contactFang || p1.nodeType === NodeType.EATER)) p1.fedLastTick = false;
+            if (p1.isFixed && !contactFang) continue;
 
             const p1ExertionClamped = Math.max(0, Math.min(1, Number(p1.currentExertionLevel) || 0));
-            const eaterPenaltyArmed = p1.nodeType === NodeType.EATER && p1ExertionClamped > 0.01;
+            const eaterPenaltyArmed = !passive && p1.nodeType === NodeType.EATER && p1ExertionClamped > 0.01;
             let foreignTouches = 0, eaterTouchedForeignPoints = null;
-            const predationRadius = p1.nodeType === NodeType.PREDATOR ? this._computePredatorRadius(p1) : 0;
+            const predationRadius = !passive && p1.nodeType === NodeType.PREDATOR ? this._computePredatorRadius(p1) : 0;
             const predationRadiusSq = predationRadius * predationRadius;
             // A viewer may compare a fresh bite against the same indexed
             // targets before this fang draws energy. No observer in batch runs.
-            const finishBite = p1.nodeType === NodeType.PREDATOR && (p1.__actuationEvaluatedThisTick & NODE_EVALUATED) &&
+            const finishBite = !passive && p1.nodeType === NodeType.PREDATOR && (p1.__actuationEvaluatedThisTick & NODE_EVALUATED) &&
                 grid?.observeBite?.(this, p1, i_p1, predationRadius, p1Gx, p1Gy, cols, rows);
 
-            // Walk the sorted subset in the same row and insertion order.
-            // Never add a target outside this point's original stencil.
-            const list = candidates && predationRadius <= candidates.limit ? candidates : null;
+            // The pooled three-by-three list is exact for ordinary-sized
+            // contacts. Widen only when a large or already moved endpoint
+            // can reach farther. Hand-built grids lack the extent bound.
+            const span = passive ? Math.max(1, Math.ceil(((grid.contactExtent ?? Infinity) +
+                p1.radius * config.BODY_REPULSION_RADIUS_FACTOR) / size)) : 1;
+            const list = span === 1 && candidates && predationRadius <= candidates.limit ? candidates : null;
             let cursor = 0;
-            const left = Math.max(0, p1Gx - 1), right = Math.min(cols - 1, p1Gx + 1);
-            const top = Math.max(0, p1Gy - 1), bottom = Math.min(rows - 1, p1Gy + 1);
+            const left = Math.max(0, p1Gx - span), right = Math.min(cols - 1, p1Gx + span);
+            const top = Math.max(0, p1Gy - span), bottom = Math.min(rows - 1, p1Gy + span);
             for (let gy = top; gy <= bottom; gy++) {
                 const row = gy * cols;
                 const first = list ? list.cells[cursor] : row + left;
@@ -5201,10 +5210,12 @@ export class SoftBody {
                         const distSq = dx * dx + dy * dy;
                         const reach = (p1.radius + (bounds ? item.radius : p2.radius)) * config.BODY_REPULSION_RADIUS_FACTOR;
                         const touching = distSq < reach * reach;
-                        const feeding = distSq < predationRadiusSq;
-                        if ((!touching && !feeding) || p2.isFixed || p2.detached) continue;
+                        // Feed at the very same surface that starts pushing
+                        // cells apart. Neither anchoring nor a grip disarms a fang.
+                        const feeding = contactFang ? touching : distSq < predationRadiusSq;
+                        if ((!touching && !feeding) || (p2.isFixed && !contactFang) || p2.detached) continue;
 
-                        if (touching && distSq > 0.0001) {
+                        if (touching && distSq > 0.0001 && (!contactFang || (!p1.isFixed && !p2.isFixed))) {
                             const dist = Math.sqrt(distSq);
                             const magnitude = config.BODY_REPULSION_STRENGTH * (reach - dist) * 0.5;
                             tempForceVec.x = dx / dist * magnitude;
@@ -5226,14 +5237,20 @@ export class SoftBody {
                                 affinityKey: 'PREDATOR',
                                 weight: Math.max(0, Number(config.DYE_PREDATOR_EFFECT_WEIGHT) || 0.65)
                             });
+                            // The inherited tooth dimension now scales the
+                            // transfer at contact, never a remote capture radius.
+                            const strength = contactFang
+                                ? this._sanitizePredatorRadiusGene(p1.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX
+                                : p1ExertionClamped;
                             const sap = (config.ENERGY_SAPPED_PER_PREDATION_BASE +
-                                config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS * p1ExertionClamped) * predatorDyeScale;
+                                config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS * strength) * predatorDyeScale;
                             const energy = Math.min(prey.creatureEnergy, sap);
                             if (energy > 0) {
                                 prey.creatureEnergy -= energy;
                                 this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energy);
                                 this.energyGainedFromPredation += energy;
                                 this.preyPredatedThisTick.add(key);
+                                if (contactFang) p1.fedLastTick = true;
                             }
                         }
                     }
@@ -5242,7 +5259,7 @@ export class SoftBody {
 
             if (p1.nodeType === NodeType.PREDATOR) {
                 if (finishBite) finishBite();
-                if (predationRadius > 0) {
+                if (contactFang || predationRadius > 0) {
                     let selfOverlaps = 0;
                     for (let selfIdx = 0; selfIdx < this.massPoints.length; selfIdx++) {
                         if (selfIdx === i_p1) continue;
@@ -5250,13 +5267,19 @@ export class SoftBody {
                         if (!selfPoint) continue;
 
                         tempDiffVec.copyFrom(p1.pos).subInPlace(selfPoint.pos);
-                        if (tempDiffVec.magSq() < predationRadiusSq) {
+                        // Self injury requires actual tissue overlap, using
+                        // the same inner surface as intra-body repulsion.
+                        const selfReach = contactFang ? (p1.radius + selfPoint.radius) *
+                            config.INTRA_BODY_REPULSION_RADIUS_FACTOR : predationRadius;
+                        if (tempDiffVec.magSq() < selfReach * selfReach) {
                             selfOverlaps += 1;
                         }
                     }
 
                     if (selfOverlaps > 0) {
-                        const exertion = Math.max(0, Math.min(1, Number(p1.currentExertionLevel) || 0));
+                        const exertion = contactFang
+                            ? this._sanitizePredatorRadiusGene(p1.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX
+                            : p1ExertionClamped;
                         const maxOverlaps = Math.max(1, Math.floor(Number(config.PREDATOR_SELF_DAMAGE_MAX_OVERLAPS_PER_TICK) || 1));
                         const overlapFactor = Math.min(selfOverlaps, maxOverlaps);
                         const damagePerOverlap = (Number(config.PREDATOR_SELF_DAMAGE_BASE) || 0)
@@ -5301,11 +5324,14 @@ export class SoftBody {
 
         // Eating Logic
         for (let point of this.massPoints) {
-            if (point.isFixed) continue; 
-            if (point.nodeType === NodeType.EATER) { 
+            if (!passive && point.isFixed) continue;
+            if (point.nodeType === NodeType.EATER) {
                 const pointExertion = point.currentExertionLevel || 0;
                 const effectiveEatingRadiusMultiplier = config.EATING_RADIUS_MULTIPLIER_BASE + (config.EATING_RADIUS_MULTIPLIER_MAX_BONUS * pointExertion);
-                const eatingRadius = point.radius * effectiveEatingRadiusMultiplier;
+                // Search with the largest possible food disk, then test the
+                // actual particle radius. Include particles across bucket edges.
+                const eatingRadius = passive ? point.radius + MAX_PARTICLE_RADIUS
+                    : point.radius * effectiveEatingRadiusMultiplier;
                 const eatingRadiusSq = eatingRadius * eatingRadius;
 
                 // Determine the grid cell range to check based on eatingRadius
@@ -5328,7 +5354,8 @@ export class SoftBody {
                                         // Squared distance avoids a square root in the particle loop.
                                         this._tempVec1.copyFrom(point.pos).subInPlace(particle.pos);
                                         const distSq = this._tempVec1.magSq();
-                                        if (distSq < eatingRadiusSq) {
+                                        const reach = passive ? point.radius + (particle.radius ?? 0) : eatingRadius;
+                                        if (passive ? distSq <= reach * reach : distSq < eatingRadiusSq) {
                                             particle.isEaten = true;
                                             particle.life = 0; 
 
@@ -5351,6 +5378,7 @@ export class SoftBody {
                                             }
                                             this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energyGain); // Use currentMaxEnergy
                                             this.energyGainedFromEating += energyGain;
+                                            if (passive && energyGain > 0) point.fedLastTick = true;
                                         }
                                     }
                                 }
@@ -5854,8 +5882,8 @@ export class SoftBody {
         const nd = brainNode.neuronData;
         const numEmitterPoints = this.numEmitterNodes;
         const numSwimmerPoints = this.numSwimmerNodes;
-        const numEaterPoints = this.numEaterNodes;
-        const numPredatorPoints = this.numPredatorNodes;
+        const numEaterPoints = config.EVOLUTION_RULES >= 61 ? 0 : this.numEaterNodes;
+        const numPredatorPoints = config.EVOLUTION_RULES >= 61 ? 0 : this.numPredatorNodes;
         const numEyeNodes = this.numEyeNodes;
         const numJetNodes = this.numJetNodes;
         const numPotentialGrabberPoints = this.numPotentialGrabberNodes;

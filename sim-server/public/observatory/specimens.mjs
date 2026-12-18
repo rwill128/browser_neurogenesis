@@ -615,7 +615,7 @@ export function dormantFrame({ bytes, offset, creatureEnergy: energy }) {
   return copy;
 }
 
-export function decodeBody(bytes, state) {
+export function decodeBody(bytes, state, rules) {
   const b = decode(bytes, state, BODY);
   check(b instanceof SoftBody && b.brain instanceof Brain && b.brain.softBody === b);
   check(Array.isArray(b.massPoints) && Array.isArray(b.springs));
@@ -626,7 +626,9 @@ export function decodeBody(bytes, state) {
         p instanceof MassPoint &&
         p.pos instanceof Vec2 &&
         p.prevPos instanceof Vec2 &&
-        p.force instanceof Vec2,
+        p.force instanceof Vec2 &&
+        (p.fedLastTick === undefined || ((rules === undefined || rules >= 61) &&
+          (p.nodeType === 0 || p.nodeType === 1) && typeof p.fedLastTick === 'boolean')),
     ),
   );
   check(b.springs.every((s) => s instanceof Spring && points.has(s.p1) && points.has(s.p2)));
@@ -653,7 +655,7 @@ export function decodeBody(bytes, state) {
     check(degree === 2);
   }
   const nd = b.brain.brainNode?.neuronData;
-  check(validCommands(b));
+  check(validCommands(b, rules));
   if (nd?.temporal !== undefined) {
     check(nd.policyLayout?.inputs?.length === nd.inputVectorSize &&
       nd.policyLayout?.outputs?.length === nd.outputVectorSize);

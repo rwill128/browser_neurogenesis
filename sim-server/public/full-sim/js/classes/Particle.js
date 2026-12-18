@@ -7,6 +7,8 @@ import {Vec2} from "../utils.js";
 const randomWords = new Uint32Array(4);
 const WORD = 4294967296;
 
+export const MAX_PARTICLE_RADIUS = 2;
+
 // --- Particle Class (for fluid visualization) ---
 export class Particle {
     // The reader supplies every field. Skip defaults and random draws.
@@ -29,7 +31,7 @@ export class Particle {
         this.fluidField = fluidFieldRef;
         this.life = 1.0;
         this.lifeDecay = config.PARTICLE_BASE_LIFE_DECAY + Math.random() * config.PARTICLE_LIFE_DECAY_RANDOM_FACTOR;
-        this.size = Math.random() * 1.5 + 0.5;
+        this.size = Math.random() * (MAX_PARTICLE_RADIUS - 0.5) + 0.5;
         // Boundary tests use the same radius as the visible particle.
         this.radius = this.size;
         this.isEaten = false;

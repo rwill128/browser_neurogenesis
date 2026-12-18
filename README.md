@@ -16,6 +16,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory sim-server/public
 
 The simulator runs in the browser. Chrome with hardware acceleration supports the tested WebGPU and WebGL2 paths. The field guide shows the active backends. CPU fluid and a simpler Canvas display are available when hardware acceleration is unavailable.
 
+In new worlds, **mouths and fangs feed automatically**. A gold mouth catches food when the two disks meet. A red fang draws energy at the surface where animals start pushing each other apart. Watch the opening widen as food or prey passes. The same tissue works without a brain. With a brain, a feeding cell reports contact on the next reading, so steering can change future encounters. [How contact feeding works](docs/CONTACT-FEEDING.md)
+
 ## Try this first
 
 1. Choose a region in **Ecosystem**. Select a body in the water or use **Find an organism** to follow one anywhere in the world. Inspect its energy sources, sensory network, inherited changes and recent ancestors. A ring marks a birth. A flash marks a meal.

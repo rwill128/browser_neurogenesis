@@ -140,7 +140,7 @@ function observer(world, log) {
 // opened as a recording cannot reconstruct interactions between samples.
 export function snapshotBites(world) {
   const grid = world.state?.spatialGrid;
-  if (!(world.rules >= 45) || !grid) return;
+  if (!(world.rules >= 45) || world.rules >= 61 || !grid) return;
   let log = histories.get(grid);
   if (!log) {
     log = [];

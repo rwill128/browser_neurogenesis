@@ -70,10 +70,10 @@ test('dense observations and fused recurrent layers preserve every sensor and th
   }
 });
 
-test('all effectors keep their labeled Gaussian draws and rows across skipped node and grabber commands', t => {
-  const { TRANSMIT_LEARNING, SENSORY_CONTROL } = config;
-  t.after(() => Object.assign(config, { TRANSMIT_LEARNING, SENSORY_CONTROL }));
-  Object.assign(config, { TRANSMIT_LEARNING: true, SENSORY_CONTROL: true });
+test('rules 60 effectors keep their labeled Gaussian draws and rows across skipped node and grabber commands', t => {
+  const { TRANSMIT_LEARNING, SENSORY_CONTROL, EVOLUTION_RULES } = config;
+  t.after(() => Object.assign(config, { TRANSMIT_LEARNING, SENSORY_CONTROL, EVOLUTION_RULES }));
+  Object.assign(config, { TRANSMIT_LEARNING: true, SENSORY_CONTROL: true, EVOLUTION_RULES: 60 });
   const points = [N.PREDATOR, N.EATER, N.EMITTER, N.JET, N.SWIMMER, N.REPULSOR, N.ATTRACTOR, N.EATER, N.EMITTER]
     .map((nodeType, i) => ({ nodeType, i, canBeGrabber: i === 0 || i === 3, dyeColor: [], jetData: {} }));
   const d = { rawOutputs: Array.from({ length: 38 }, (_, i) => (i % 9) - 4.125) };

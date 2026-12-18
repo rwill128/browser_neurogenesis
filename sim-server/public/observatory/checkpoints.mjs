@@ -7,6 +7,7 @@ import { validGrowthTiming } from '../full-sim/js/engine/developmentTiming.mjs';
 import { sameRetention } from '../full-sim/js/classes/retention.mjs';
 import { checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { validPendingTemporal } from '../full-sim/js/classes/deferredPolicy.mjs';
+import { MAX_PARTICLE_RADIUS } from '../full-sim/js/classes/Particle.js';
 import { validCommandColumns } from '../full-sim/js/classes/commandFeedback.mjs';
 import { dormantSize, validDormantController } from '../full-sim/js/classes/dormantCore.mjs';
 import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -418,6 +419,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const batch = decodeParticles(await input.frame(), state);
       check(batch.length === Math.min(chunk, h.particles - i));
       for (const p of batch) {
+        if (h.rules >= 61) check(Number.isFinite(p.radius) && p.radius > 0 && p.radius <= MAX_PARTICLE_RADIUS);
         if (h.rules >= 36)
           check(bounded(p.walkKey, Number.MAX_SAFE_INTEGER) && bounded(p.walkAge, Number.MAX_SAFE_INTEGER));
         else check(p.walkKey === undefined && p.walkAge === undefined);
@@ -455,8 +457,15 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       }
     }
     function specimen(bytes) {
-      const b = decodeBody(bytes, state);
+      const b = decodeBody(bytes, state, h.rules ?? 1);
       germline(b);
+      if (h.rules >= 61) {
+        for (const p of b.massPoints) {
+          if (p.nodeType !== 0 && p.nodeType !== 1) continue;
+          check(p.ageTicks > 0 ? typeof p.fedLastTick === 'boolean' : p.fedLastTick === undefined);
+        }
+        for (const { point } of b.maturation?.pending ?? []) check(point.fedLastTick === undefined);
+      }
       check(validSource(b, h.rules));
       if (b.planChange?.brace !== undefined) check(h.rules >= 42);
       const nd = b.brain.brainNode?.neuronData;
@@ -537,7 +546,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(layout.temporal?.mix === undefined || h.rules >= 39);
       check((layout.temporal?.keepCore !== undefined) === (h.rules >= 43));
       const count = policySize(layout);
-      check(validCommandColumns(layout, h.rules >= 60));
+      check(validCommandColumns(layout, h.rules >= 60, undefined, h.rules));
       const capacity = layout.temporal ? temporalCapacity(layout) : null;
       const innate = await parameters(count, !!captureReview);
       if (layout.dormant !== undefined) {

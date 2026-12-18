@@ -533,10 +533,21 @@ function includeContactPoint(bounds, k, entry, first = false) {
 // each body integrates, expand the old buckets to include its new positions.
 // Reading the indexed references also covers cells pruned during this update.
 function expandContactBounds(scratch, slot) {
-  const { points, starts, cells, bounds } = scratch;
+  const { points, starts, cells, contactGrid, contactFactor } = scratch;
+  const bounds = contactGrid.contactBounds;
+  let extent = contactGrid.contactExtent;
   for (let i = starts[slot], end = starts[slot + 1]; i < end; i++) {
-    includeContactPoint(bounds, cells[i], points[i]);
+    const entry = points[i];
+    // The index stays in the original bucket through this pass. A large
+    // cell or a fast crossing can reach beyond the neighboring bucket.
+    if (contactFactor) {
+      const p = entry.pointRef;
+      const drift = Math.max(Math.abs(p.pos.x - entry.x), Math.abs(p.pos.y - entry.y));
+      extent = Math.max(extent, drift + p.radius * contactFactor);
+    }
+    if (bounds) includeContactPoint(bounds, cells[i], entry);
   }
+  contactGrid.contactExtent = extent;
 }
 
 function updateSpatialGrid(state, config, constants, beforeIntegration = false, trackContacts = false, centers = null, indexReceiver = null) {
@@ -552,6 +563,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     };
     gridScratch.set(spatialGrid, scratch);
     Object.defineProperty(spatialGrid, 'pointCounts', { value: scratch.split, configurable: true });
+    Object.defineProperty(spatialGrid, 'contactExtent', { value: 0, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'growthSpace', { value: null, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'contactBounds', { value: null, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'stationaryFoodCellSize', { value: 0, writable: true, configurable: true });
@@ -562,6 +574,10 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   const { active, next, split, used, points, food } = scratch;
   const bounds = trackContacts ? (scratch.bounds ??= new Float64Array(spatialGrid.length * 5)) : null;
   spatialGrid.contactBounds = bounds;
+  scratch.contactGrid = spatialGrid;
+  const factor = scratch.contactFactor = config.EVOLUTION_RULES >= 61 ? config.BODY_REPULSION_RADIUS_FACTOR : 0;
+  const refresh = bounds || (beforeIntegration && factor);
+  let maxRadius = 0;
   used.fill(0);
   split.fill(0);
   let nPoints = 0, nFood = 0;
@@ -569,7 +585,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
 
   for (let b = 0; b < softBodyPopulation.length; b++) {
     const body = softBodyPopulation[b];
-    if (bounds) scratch.starts[b] = nPoints;
+    if (refresh) scratch.starts[b] = nPoints;
     if (body.isUnstable) continue;
     for (let i = 0; i < body.massPoints.length; i++) {
       const point = body.massPoints[i];
@@ -586,6 +602,13 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
         entry.pointRef = point;
         entry.bodyRef = body;
         entry.originalIndex = i;
+        if (factor) {
+          maxRadius = Math.max(maxRadius, point.radius);
+          if (!bounds) {
+            entry.x = point.pos.x;
+            entry.y = point.pos.y;
+          }
+        }
         if (bounds) {
           const k = index * 5;
           scratch.cells[nPoints] = k;
@@ -633,8 +656,9 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   // Do not keep departed organisms alive through a pool's unused tail.
   points.length = nPoints;
   food.length = nFood;
-  if (bounds) scratch.starts[softBodyPopulation.length] = nPoints;
-  return bounds ? scratch : null;
+  spatialGrid.contactExtent = maxRadius * factor;
+  if (refresh) scratch.starts[softBodyPopulation.length] = nPoints;
+  return refresh ? scratch : null;
 }
 
 /**
@@ -1396,6 +1420,10 @@ export function stepWorld(state, dt, options = {}) {
     : null;
   const creatureLoopStart = now();
   const { order, reverse } = creatureExecutionPlan;
+  const originalSlots = contacts && !reverse ? new Map() : null;
+  if (originalSlots) {
+    for (let i = 0; i < population.length; i++) originalSlots.set(population[i], i);
+  }
   const indexBirths = options.useReproductionIndex ?? (order.length >= 128);
   for (let i = 0, count = order.length; i < count; i++) {
     const slot = reverse ? count - 1 - i : i;
@@ -1405,7 +1433,7 @@ export function stepWorld(state, dt, options = {}) {
     const tUpdate = now();
     const updateRng = organismDraws ? organismDraws.update(body.id, state.simulationStep) : rng;
     withRandomSource(updateRng, () => body.updateSelf(dt, state.fluidField, scatter));
-    if (contacts) expandContactBounds(contacts, slot);
+    if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot);
     stepTiming.creatureUpdateMs += (now() - tUpdate);
     // Only this body has integrated. Other bodies may receive forces or
     // energy during contact, but their positions change on their own turn.

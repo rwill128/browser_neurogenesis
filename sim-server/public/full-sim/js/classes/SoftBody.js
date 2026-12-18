@@ -74,6 +74,23 @@ function growthTarget(value) {
     return Number.isFinite(Number(value)) ? Math.floor(Number(value)) : null;
 }
 
+// Sanitizing the parent has already detached every weight and age interval.
+// Only small instruction records still need the old JSON conversions (such
+// as omitting an invalid site). Preserve the full conversion for imported
+// range labels with nested data and type IDs carrying a negative zero.
+function prepareGrowthMutation(genome) {
+    const ordinary = profile =>
+        profile.distanceRangeWeights.every(range => typeof range.key === 'string') &&
+        profile.newNodeTypeWeights.every(entry => !Object.is(entry.nodeType, -0)) &&
+        profile.anchorNodeTypeWeights.every(entry => !Object.is(entry.nodeType, -0));
+    if (!ordinary(genome) || !genome.growthStages.every(stage => ordinary(stage.profile))) {
+        return JSON.parse(JSON.stringify(genome));
+    }
+    genome.growthPlan = JSON.parse(JSON.stringify(genome.growthPlan));
+    genome.growthProgram = JSON.parse(JSON.stringify(genome.growthProgram));
+    return genome;
+}
+
 function randomGrowthTarget() {
     if (Math.random() >= 0.5) return null;
     if (config.EVOLUTION_RULES >= 7) {
@@ -1496,7 +1513,7 @@ export class SoftBody {
             return { genome: this._createRandomGrowthGenome(), didMutate: false };
         }
 
-        const genome = JSON.parse(JSON.stringify(this._sanitizeGrowthGenome(parentGenome)));
+        const genome = prepareGrowthMutation(this._sanitizeGrowthGenome(parentGenome));
         const mutationChance = Math.max(0, Math.min(1, config.GROWTH_GENE_MUTATION_CHANCE * config.GLOBAL_MUTATION_RATE_MODIFIER));
         const mutationMagnitude = Math.max(0, config.GROWTH_GENE_MUTATION_MAGNITUDE * config.GLOBAL_MUTATION_RATE_MODIFIER);
         let didMutate = false;
@@ -1879,13 +1896,6 @@ export class SoftBody {
     _bumpMutationStat(key, amount = 1) {
         if (!runtimeState.mutationStats || typeof runtimeState.mutationStats !== 'object') return;
         runtimeState.mutationStats[key] = (runtimeState.mutationStats[key] || 0) + amount;
-    }
-
-    _cloneBlueprintSnapshot(points = this.blueprintPoints, springs = this.blueprintSprings) {
-        return {
-            points: JSON.parse(JSON.stringify(Array.isArray(points) ? points : [])),
-            springs: JSON.parse(JSON.stringify(Array.isArray(springs) ? springs : []))
-        };
     }
 
     _sanitizeBlueprintDataInPlace() {
@@ -3441,10 +3451,11 @@ export class SoftBody {
         if (parentBody) {
             // --- Reproduction: Inherit and Mutate Blueprint ---
 
-            // 1. Deep copy blueprint from parent
-            this.blueprintPoints = JSON.parse(JSON.stringify(parentBody.blueprintPoints));
-            this.blueprintSprings = JSON.parse(JSON.stringify(parentBody.blueprintSprings));
-            const parentBlueprintSnapshot = this._cloneBlueprintSnapshot(this.blueprintPoints, this.blueprintSprings);
+            const copyParentBlueprint = () => {
+                this.blueprintPoints = JSON.parse(JSON.stringify(parentBody.blueprintPoints));
+                this.blueprintSprings = JSON.parse(JSON.stringify(parentBody.blueprintSprings));
+            };
+            copyParentBlueprint();
 
             const branching = config.EVOLUTION_RULES >= 12;
             if (config.VARY_ANATOMY) varyAnatomy(this, config.GLOBAL_MUTATION_RATE_MODIFIER, branching);
@@ -3491,8 +3502,9 @@ export class SoftBody {
                 if (viability.reasons.harvest) this._bumpMutationStat('offspringViabilityRejectedHarvest');
                 if (viability.reasons.actuator) this._bumpMutationStat('offspringViabilityRejectedActuator');
 
-                this.blueprintPoints = JSON.parse(JSON.stringify(parentBlueprintSnapshot.points));
-                this.blueprintSprings = JSON.parse(JSON.stringify(parentBlueprintSnapshot.springs));
+                // Construction is synchronous. Only the child's private copy
+                // was edited, so the parent still has the original template.
+                copyParentBlueprint();
                 this._sanitizeBlueprintDataInPlace();
                 if (config.EVOLUTION_RULES >= 31) this.planChange = null;
                 this._bumpMutationStat('offspringViabilityFallbackToParent');

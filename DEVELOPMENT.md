@@ -11,7 +11,15 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
-## After the environment work
+## Developmental genetics and body plans
+
+Make it possible for one heritable change to alter an entire arrangement of tissues. Investigate the earlier drawing experiment where a mutation adds, moves or erases a stroke in a texture. The texture guides physical construction. Compare that approach with a repeated, locally oriented growth program and a field evaluated at potential sites. Test reflection, several orders of rotation, repeated segments, asymmetric variation and combinations of those transformations. Let a change to a shared instruction reach multiple sites while retaining a way for one copy to diverge.
+
+Permit an intact module to pass through generations without expression and later reappear through regulatory change. Age, developmental state and local conditions can gate expression. Test the same genotype before and after a regulatory change. Follow its descendants, including pollen crosses, through growth, injury, saving and reloading. Preserve stable neural identities where the same tissue recurs. New limbs can carry any compatible organ. Their usefulness must emerge from physics, sensation, learning and selection.
+
+Measure intended geometry, actual construction, energy and space constraints separately. Compare the physical organisms in the same large worlds with the stable rules, including failed proposals and dying lineages. Inspect symmetry in a body-relative frame through development. Avoid imposing symmetry on the movements of a grown animal or giving it a scripted response.
+
+## Reach and allometry
 
 Study the range of body sizes and the reach of individual organs in mature, long-running Archipelago populations. Compare inherited frames with what actually grows. Measure body span relative to cell diameter and mass, lengths of articulated branches, the organs at their tips, joint motion and persistence across births. Check whether growth, collision or energy costs systematically prevent long limbs from forming before changing mutation rates.
 

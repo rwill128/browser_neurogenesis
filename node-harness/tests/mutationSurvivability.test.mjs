@@ -208,10 +208,14 @@ test('offspring falls back to parent blueprint when viability guardrails reject 
     const parent = new SoftBody(1105, 300, 300, null, false);
     runtimeState.softBodyPopulation = [parent];
 
+    const original = structuredClone([parent.blueprintPoints, parent.blueprintSprings]);
     const child = new SoftBody(1106, 320, 320, parent, false);
 
     assert.equal((runtimeState.mutationStats.offspringViabilityFallbackToParent || 0) >= 1, true);
     assert.equal(child.blueprintPoints.length, parent.blueprintPoints.length);
+    child.blueprintPoints[0].relX += 100;
+    child.blueprintSprings[0].restLength += 50;
+    assert.deepEqual([parent.blueprintPoints, parent.blueprintSprings], original);
   } finally {
     Object.assign(config, cfgBackup);
     runtimeState.mutationStats = runtimeBackup.mutationStats;

@@ -62,8 +62,8 @@
         <canvas id="censusGrid" width="0" height="0" aria-hidden="true" hidden></canvas>
         <div id="focus" hidden><span></span></div>
         <div id="pairFocus" hidden>
-          <div class="neighbor"><button type="button"></button><svg aria-hidden="true"><path /></svg></div>
-          <div class="neighbor"><button type="button"></button><svg aria-hidden="true"><path /></svg></div>
+          <div class="neighbor"><button type="button"></button><svg aria-hidden="true"><path /><circle /></svg></div>
+          <div class="neighbor"><button type="button"></button><svg aria-hidden="true"><path /><circle /></svg></div>
           <button type="button" id="stopPair" aria-label="Stop following both organisms">Stop tracking ×</button>
         </div>
         <div id="hingeTrace" hidden>
@@ -159,6 +159,33 @@
         </nav>
         <div class="scroll">
           <div id="overview">
+            <section class="block" id="feedingPairs" hidden>
+              <div class="sectionhead">
+                <h2>Feeding differences</h2>
+                <div id="feedingNav" hidden>
+                  <button class="icon" id="feedingPrev" aria-label="Previous feeding comparison"><i data-icon="right"></i></button>
+                  <small id="feedingIndex" aria-live="polite"></small>
+                  <button class="icon" id="feedingNext" aria-label="Next feeding comparison"><i data-icon="right"></i></button>
+                </div>
+              </div>
+              <p id="feedingStatus" role="status"></p>
+              <button id="feedingScan" class="secondary">Find relatives</button>
+              <div id="feedingEvidence" hidden>
+                <div id="feedingIntake"></div>
+                <div class="routeActions">
+                  <button id="feedingStart" class="secondary"></button>
+                  <button id="feedingEnd" class="secondary"></button>
+                </div>
+                <button id="feedingAncestor" class="secondary"></button>
+                <details>
+                  <summary>How the pair was found</summary>
+                  <p id="feedingProof"></p>
+                  <p>Each ring marks the only cell that could supply that kind of food during this interval.
+                    The bars show each source’s share of energy gained before storage limits.
+                    The numbers count the fewest births that kept each role across all possible paths.</p>
+                </details>
+              </div>
+            </section>
             <section class="block" id="recordedRoutes" hidden>
               <div class="sectionhead">
                 <h2 id="routeTitle"></h2>
@@ -694,6 +721,14 @@
         cannot tell you whether a creature learned a useful action.
       </p>
       <h3>Navigation</h3>
+      <p>
+        In a recording with inherited cell markers, choose Find relatives under Ecosystem.
+        This looks for a mouth and a fang at the same inherited position in two relatives.
+        Each must have gained energy that way between two observations, with no cells added or lost.
+        A mouth takes particles, including detritus. A fang takes energy from living prey.
+        The pair must be within 100 units at both ends. A recording cannot show what happened in between
+        or establish which individual supplied a meal. Gaps in the family tree can hide matches.
+      </p>
       <p>
         Drag to pan, scroll or pinch to zoom. Right-drag pans with any tool. Space pauses, a period advances
         one tick and 0 fits the world. Keys 1–4 select tools.

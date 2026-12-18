@@ -2,6 +2,7 @@ import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
 import { responsePlot } from './responseView.mjs';
 import { pairTracker } from './pairTracker.mjs';
+import { feedingPanel } from './feedingPanel.mjs';
 import { rangePanel } from './rangePanel.mjs';
 import { CENSUS_LAYER, censusGrid } from './censusMap.mjs';
 import { censusKey, refreshCensus } from './censusPanel.mjs';
@@ -404,6 +405,34 @@ export function mountViewer(source) {
   $('viewMode').onclick = () => showLayers($('layers').hidden);
   let pendingCensus = false,
     currentPin;
+  async function visitRecordedBody(index, id) {
+    const player = review;
+    if (!player) return;
+    await player.seek(index);
+    if (player !== review || player.index !== index) return;
+    const specimen = world.living.get(id);
+    if (!specimen) return notify('No sighting of #' + id + ' at this tick.');
+    showLayer(0);
+    select(specimen, true);
+  }
+  const feeding = feedingPanel({
+    player: () => review, pause, visitBody: visitRecordedBody,
+    active: () => page === 'overview' && paused && !document.body.classList.contains('hide-panel'),
+    async visitPair(item, index) {
+      const player = review;
+      if (!player) return;
+      pair.stop();
+      await player.seek(index);
+      if (player !== review || player.index !== index || page !== 'overview') return;
+      if (!world.living.has(item.eater.id) || !world.living.has(item.predator.id))
+        return notify('One of these relatives is absent from the sample.');
+      showLayer(0);
+      $('reviewId').value = '';
+      pair.start(item.eater.id, item.predator.id, item);
+      if (narrow.matches) togglePanel(false);
+      dirty = true;
+    },
+  });
   const routes = recordedRoutes({
     player: () => review,
     pause, notify,
@@ -419,16 +448,7 @@ export function mountViewer(source) {
       if (layer === ROUTES_LAYER) showLayer(0);
       dirty = true;
     },
-    async visit(index, id) {
-      const player = review;
-      if (!player) return;
-      await player.seek(index);
-      if (player !== review || player.index !== index) return;
-      const specimen = world.living.get(id);
-      if (!specimen) return notify('No sighting of #' + id + ' at this tick.');
-      showLayer(0);
-      select(specimen, true);
-    },
+    visit: visitRecordedBody,
   });
   const canCensus = () => review ? world.ancestryTick != null : session?.supportsAncestry;
   function showLayer(i, fromPanel = false) {
@@ -875,6 +895,7 @@ export function mountViewer(source) {
     select(body, true);
   };
   function recordingControls(open) {
+    feeding.open(open ? review.source : null);
     document.body.classList.toggle('reviewing', open);
     $('reviewControls').hidden = !open;
     $('reviewId').value = '';
@@ -895,6 +916,7 @@ export function mountViewer(source) {
     next.recorded = true;
     next.recordedTrace = routes.trace;
     routes.refresh(review.index);
+    feeding.refresh(review.index);
     installFrame(next, reset);
     $('extinct').hidden = true;
     dirty = true;

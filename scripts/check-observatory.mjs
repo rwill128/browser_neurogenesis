@@ -232,6 +232,10 @@ try {
     assert.equal(await text('#seedLabel'), 'Seed 83');
     assert.equal(await page.isVisible('#tools'), false);
     assert.equal(await page.isVisible('#environment'), false);
+    await click('#feedingScan');
+    await page.waitForFunction(() => document.querySelector('#feedingScan').hidden);
+    assert.match(await text('#feedingStatus'), /No matching pair/);
+    assert.equal(await page.locator('#clock').getAttribute('data-tick'), '0');
     await page.keyboard.press('3');
     await page.fill('#reviewId', '#0');
     await page.press('#reviewId', 'Enter');
@@ -277,6 +281,7 @@ try {
     await click('#archive');
     await page.waitForFunction(t => document.querySelector('#clock').dataset.tick === t, paused);
     assert.equal(await page.isVisible('#reviewControls'), false);
+    assert.equal(await page.isVisible('#feedingPairs'), false);
     assert.equal(await page.isVisible('#tools'), true);
     assert.equal(page.workers()[0], worker);
     assert.equal(await page.getAttribute('#speed button:first-child', 'aria-pressed'), 'true');

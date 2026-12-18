@@ -187,3 +187,47 @@ test('tracking locks both living IDs and ends on death without selecting a repla
   assert.ok(root.hidden);
   assert.equal(marks[0].firstElementChild.onclick, null);
 });
+
+test('a feeding pair marks only its two organs and opens the current sample after a seek', (t) => {
+  const marks = [0, 1].map(() => {
+    const ring = {};
+    return {
+      ring,
+      firstElementChild: { style: {}, setAttribute() {} },
+      querySelector: (name) => ({ setAttribute(key, value) { if (name === 'circle') ring[key] = value; } }),
+    };
+  });
+  const root = { hidden: true, querySelectorAll: () => marks };
+  const old = globalThis.document;
+  globalThis.document = { getElementById: (id) => (id === 'pairFocus' ? root : {}) };
+  t.after(() => {
+    if (old) globalThis.document = old;
+    else delete globalThis.document;
+  });
+  const camera = {
+    screenPos: p => p, framePair() {},
+    view: { w: 800, h: 450, z: 1, x: 0, y: 0 },
+  };
+  function sample(tick) {
+    const living = new Map([0, 1].map(id => [id, {
+      id, tick,
+      massPoints: [0, 1, 2].map(nodeType => ({ pos: { x: 100 * nodeType + id, y: tick }, radius: 2, nodeType })),
+      getBoundingBox: () => ({ minY: tick - 2, maxY: tick + 2 }),
+      getAveragePosition: () => ({ x: 100, y: tick }),
+    }]));
+    return { tick, version: -tick, living };
+  }
+  let seen;
+  const tracker = pairTracker(b => { seen = b; });
+  tracker.start(0, 1, { start: 11, end: 23 });
+  tracker.update(sample(23), camera);
+  assert.deepEqual(marks.map(m => m.ring.cx), [100, 1]);
+  const earlier = sample(11);
+  tracker.update(earlier, camera);
+  marks[0].firstElementChild.onclick();
+  assert.equal(seen, earlier.living.get(0));
+  assert.deepEqual(marks.map(m => m.ring.cy), [11, 11]);
+  tracker.update(sample(44), camera);
+  assert.equal(tracker.active, false);
+  assert.ok(root.hidden);
+});

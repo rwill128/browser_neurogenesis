@@ -91,6 +91,30 @@ export function recordedParents(buffer, counts, regions) {
   return rows;
 }
 
+// Optional columns for matched feeding windows. Validate counts and indices
+// before walking the point plane. Only scalar values survive this call.
+export function attachFeeding(rows, buffer, packet) {
+  validateReviewGeometry({ ...packet, buffers: [null, buffer] });
+  const { bodies, points } = geometry([null, buffer], packet.counts);
+  let offset = 0;
+  for (let j = 0; j < rows.length; j++) {
+    const i = j * BODY, age = bodies[i + 5], count = bodies[i + 6], growth = bodies[i + 18];
+    const light = bodies[i + 15], food = bodies[i + 16], prey = bodies[i + 17];
+    if (!Number.isSafeInteger(age) || age < 0 || !count || !Number.isSafeInteger(growth) || growth < 0 ||
+        !(light >= 0 && food >= 0 && prey >= 0 && Number.isFinite(light + food + prey)))
+      throw new Error('Invalid feeding record.');
+    let x = 0, y = 0, eaters = 0, predators = 0;
+    for (let k = 0; k < count; k++, offset += POINT) {
+      x += points[offset];
+      y += points[offset + 1];
+      const type = points[offset + 3] >> 2;
+      if (type === 0) predators++;
+      if (type === 1) eaters++;
+    }
+    Object.assign(rows[j], { x: x/count, y: y/count, count, age, growth, light, food, prey, eaters, predators });
+  }
+}
+
 // File-backed frames need stricter checks than buffers from a local
 // worker. Bound every variable-length body walk before allocating proxies.
 export function validateReviewGeometry({buffers, counts, areas, mixes}) {

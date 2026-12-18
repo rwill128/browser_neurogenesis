@@ -168,6 +168,47 @@ test('optional tissue follows population order, validates on demand and leaves o
   }
 });
 
+test('feeding scans match real display bodies without reading maps, details or a previous frame', async () => {
+  const file = new Blob([bytes]);
+  const reads = [];
+  const source = await openReview({
+    size: file.size,
+    slice(start, end) {
+      reads.push([start, end]);
+      return file.slice(start, end);
+    },
+  });
+  for (const i of [1, 0]) {
+    const plain = await source.parents(i);
+    assert.ok(!('food' in plain[0]));
+    reads.length = 0;
+    const rows = await source.parents(i, undefined, true);
+    assert.equal(reads.length, 2);
+    const { view } = await source.frame(i);
+    assert.equal(rows.length, view.population.length);
+    for (const row of rows) {
+      const b = view.living.get(row.id);
+      assert.deepEqual({ x: row.x, y: row.y }, b.getAveragePosition());
+      assert.equal(row.age, b.absoluteAgeTicks);
+      assert.equal(row.count, b.massPoints.length);
+      assert.equal(row.growth, b.growthEventsCompleted);
+      assert.equal(row.predators, b.massPoints.filter(p => p.nodeType === 0).length);
+      assert.equal(row.eaters, b.massPoints.filter(p => p.nodeType === 1).length);
+      assert.equal(row.light, b.energyGainedFromPhotosynthesis);
+      assert.equal(row.food, b.energyGainedFromEating);
+      assert.equal(row.prey, b.energyGainedFromPredation);
+    }
+  }
+  for (const [field, value] of [[5, -1], [15, NaN], [16, -1], [17, Infinity], [18, 3.5]]) {
+    const bad = await openReview(altered((rows, replace) => replace(2, data => {
+      data.writeDoubleLE(value, 8 * field);
+      return data;
+    })));
+    await assert.rejects(bad.parents(0, undefined, true), /feeding record/);
+    assert.ok((await bad.parents(1, undefined, true)).length);
+  }
+});
+
 test('the first fully validated frame establishes run identity even when two seeks overlap', async () => {
   let mapOffset;
   const file = altered((rows, replace) => {

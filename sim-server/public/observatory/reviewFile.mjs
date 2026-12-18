@@ -1,6 +1,6 @@
 import { attachTissue } from './recordedTissue.mjs';
 import { dimensions } from './dimensions.mjs';
-import { activityBytes, geometryBytes, recordedParents, unpackView, validateReviewGeometry } from './viewPacket.mjs';
+import { attachFeeding, activityBytes, geometryBytes, recordedParents, unpackView, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
 // Each frame has independent gzip members for its description, two typed
@@ -211,9 +211,11 @@ export async function openRecordings(files) {
   }
   return {
     ticks: frames.map((f) => f.tick),
-    async parents(index, signal) {
+    async parents(index, signal, feeding = false) {
       const { member, packet, key } = await describe(index, signal);
-      const rows = recordedParents(await member(2), packet.counts, packet.areas.length);
+      const buffer = await member(2);
+      const rows = recordedParents(buffer, packet.counts, packet.areas.length);
+      if (feeding) attachFeeding(rows, buffer, packet);
       if (packet.tissueV1 !== undefined) {
         const s = packet.tissueV1;
         check(packet.meta.rules >= 24 && typeof s === 'string' && s.length % 4 === 0);

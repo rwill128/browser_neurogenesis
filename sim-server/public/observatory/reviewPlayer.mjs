@@ -9,6 +9,7 @@ export function reviewPlayer(source, current, { present, refresh, pause, notify 
   const slider = el('reviewSeek');
   let index = 0,
     target = 0,
+    revision = 0,
     loading,
     reading,
     tracking,
@@ -51,6 +52,7 @@ export function reviewPlayer(source, current, { present, refresh, pause, notify 
 
   async function seek(to, manual = true) {
     if (closed) return;
+    revision++;
     if (manual) pause(true);
     loading?.abort();
     loading = null;
@@ -99,6 +101,9 @@ export function reviewPlayer(source, current, { present, refresh, pause, notify 
   return {
     source,
     get index() { return index; },
+    // A background scan may navigate only if no seek was in flight at
+    // its start and nobody sought elsewhere while it was reading.
+    get settledRevision() { return loading || closed ? null : revision; },
     get view() { return current.view; },
     seek,
     inspect,

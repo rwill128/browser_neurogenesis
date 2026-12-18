@@ -165,3 +165,28 @@ A cross can take its physical frame from either parent. A cell name identifies t
 In the same 8× recording at tick 16,200, 556 of the 604 descendants had such a link, and 547 still carried matching tissue. On Sunlit shelf 13, 436 of 487 residents were linked by parentage, 399 had retained a role in their plan and 392 still expressed one on their body. Between ticks 12,000 and 18,000, every one of the shelf’s 417 original residents disappeared from the living population. The number of residents carrying a verified plan rose from 99 to 358. There were 424 residents at the end. This describes a particular history of transmission. It cannot establish that a retained role was useful or that a learned response accompanied it.
 
 Only cells in the inherited frame take part in this measurement. Growth sites have separate identities. Losing a physical cell during life need not remove it from a future offspring’s plan. An inherited change of role breaks the chain even if a later mutation restores the old function. Recordings made before the marker data were added, or from worlds prior to rules 24, still support parent tracing. A selection of files must come from the same uninterrupted run. If any occupied sample lacks the marker data, only the parent trace is available.
+
+## Find relatives that feed differently
+
+Open a [recording](HEADLESS.md#inspect-a-recording) and choose **Ecosystem → Feeding differences → Find relatives**. Use the arrows to compare examples. Start and End show the two recorded observations. A green ring marks a mouth, which eats particles including detritus. A coral ring marks a fang, which draws energy from living organisms. Select either ID in the water to inspect the organism, or visit the first recorded sighting of their common ancestor. Returning to Ecosystem keeps the comparison available.
+
+![Two relatives on a sunlit shelf, with their corresponding mouth and fang marked and energy gains shown at right](images/inherited-feeding.jpg)
+
+The two organisms above both descend from #74556. Their body plans retain the same eye through every compatible parent at position 2401/1. At another position, 2401/6, one has a mouth and the other has a fang. The first number names the organism where the position arose. The second identifies its slot there. We can compare the two branches even though both animals still carry the same broader form label.
+
+| Tick 27,600 to 28,200 | Light | Particles | Live prey | Minimum consecutive births retaining this role |
+|---|---:|---:|---:|---:|
+| #236468, mouth at 2401/6 | 401.94 | 305.87 | 0 | 18 |
+| #237046, fang at 2401/6 | 451.74 | 48.51 | 211.12 | 10 |
+
+These are differences of gross lifetime counters, including energy above the storage cap. The second organism had a separate mouth at 2401/5. Its two particle meals were visible in an independent replay at ticks 27,746 and 28,098. That replay recorded positive predation at 89 steps, each with #232510 as the sole target. The observer ran after each complete step and the 1,216,546,107 uncompressed bytes at tick 28,200 matched the original save. A pair of recording samples alone cannot identify the prey, measure learned skill or show an adaptive advantage.
+
+### What counts as evidence
+
+The search streams the geometry and inherited tissue markers once. Nearby bodies must be within 100 world units at both observations, and present with unchanged live cell count and no further construction during the interval. Each focal cell must be present at both ends, be its body's only cell of that feeding type, and earn energy from its source. The mouth bearer must have a larger particle share and the fang bearer a larger prey share. Either animal can still eat other foods.
+
+The search considers both parents at every cross. An unseen candidate stays possible. Only positions in the child's inherited graph that a parent could not have supplied can rule that parent out. Both paths must lead to the same recorded ancestor, retain a separate shared role and show at least one transmission of each feeding role. The search retains up to 32 confirmed ancestors per body and a conservative count of consecutive transmissions per role. A long gap, an earlier start to a branch or an ambiguity about a donor can hide a match.
+
+The viewer offers up to 12 examples. It alternates between short and long transmission histories, favors the larger of the observed contrasts within each group, and shows distinct positions first. The contrast is the smaller of the two differences in food shares. Repeated intervals with the same organisms can count as separate matches. This is a way to locate examples for inspection. It does not estimate the frequency of divergence in a population.
+
+The 8× rules 38 Tidal Basin with seed 7319 yielded 174 matching pair intervals at 23 distinct positions over 40 samples spaced 600 ticks apart, from 6,600 through 30,000. The example above appeared fourth. The last 20 samples alone yielded 44 matches and missed this pair because #74556 was first observed at tick 12,000. A short recording can miss a connection even when it shows both living relatives.

@@ -16,6 +16,9 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.massPoints = [{ nodeType: 5 }, { nodeType: 7 }];
   for (const point of b.massPoints) setMotorFlow(point, 0, -0.1);
   b.pollenParentId = 0;
+  b.planChange = {scale:1.04};
+  assert.equal(count('reshaped'),1);
+  assert.equal(count('reshapedLearned'),0);
   b.reefGrips = 1;
   b.maturation = { active };
   b.observation.lastMeal = 1;

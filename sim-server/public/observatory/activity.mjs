@@ -33,6 +33,8 @@ export const filters = [
   ['paddle', 'Pushing water with a swimmer'],
   ['grip', 'Gripping a rock'],
   ['meal', 'Fed in the last second'],
+  ['reshaped', 'Reshaped at birth'],
+  ['reshapedLearned', 'Reshaped with inherited learning'],
   ['hybrid', 'Two parents'],
   ['transfer', 'Inherited learning'],
   ['developed', 'Learning inherited at growth'],
@@ -65,6 +67,10 @@ function matched(body, flags, filter, tick) {
       return body.reefGrips > 0;
     case 'meal':
       return body.observation.lastMeal >= 0 && tick - body.observation.lastMeal < 60;
+    case 'reshaped':
+      return body.reshaped ?? !!body.planChange;
+    case 'reshapedLearned':
+      return (body.reshaped ?? !!body.planChange) && received(body.brain?.brainNode?.neuronData, flags);
     case 'hybrid':
       return body.pollenParentId != null;
     case 'distributed': {

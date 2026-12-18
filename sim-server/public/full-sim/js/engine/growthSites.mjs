@@ -83,6 +83,12 @@ export function clearGrowthSite(body, anchors, x, y, r, config, reefs) {
   const pad = r + 0.5;
   if (!(x >= pad && y >= pad && x <= config.WORLD_WIDTH - pad && y <= config.WORLD_HEIGHT - pad))
     return false;
+  // A bud may clear both endpoints while overlapping the link between them.
+  if (config.EVOLUTION_RULES >= 28) {
+    for (const { p1, p2 } of body.springs) {
+      if (touchesDisk(p1.pos, p2.pos.x, p2.pos.y, x, y, r)) return false;
+    }
+  }
   for (const anchor of anchors) {
     if (!clearLink(body, anchor, x, y)) return false;
     const a = anchor.pos;

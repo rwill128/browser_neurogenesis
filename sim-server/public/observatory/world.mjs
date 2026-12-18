@@ -187,7 +187,12 @@ export function compareTraits(parent, child) {
   before.forEach((n, i) => {
     if (n) changes.push((n > 0 ? 'Gained ' : 'Lost ') + nodeNames[i].toLowerCase());
   });
+  // The historical changed counter measures cell mixes. Report shape
+  // separately so a brace can move without becoming a new organ type.
   const anatomyChanged = changes.length > 0;
+  if (child.planChange?.scale) changes.push('Frame resized');
+  if (child.planChange?.joint) changes.push('Joint reshaped');
+  if (child.planChange?.tissue) changes.push('Tissue redistributed');
   if (!anatomyChanged && parent.reproductionCooldownGene !== child.reproductionCooldownGene) {
     changes.push('Maturity gene ' + parent.reproductionCooldownGene + ' → ' + child.reproductionCooldownGene);
   }
@@ -400,7 +405,7 @@ export async function createBasin({
       tick: world.tick,
       root: b.lineageRootId,
       id: b.id,
-      text: traits.anatomyChanged ? traits.description : 'Born · Generation ' + b.generation,
+      text: traits.anatomyChanged || b.planChange ? traits.description : 'Born · Generation ' + b.generation,
     });
     if (events.length > 36) events.pop();
     ripples.push({

@@ -31,6 +31,7 @@ export function inspectDevelopment(body) {
   const added = Number(body.growthNodesAdded) || 0;
   const active = body.maturation?.active;
   return {
+    planChange: body.planChange ?? null,
     points: body.blueprintPoints.map((p) => [
       Number(p.relX),
       Number(p.relY),
@@ -100,9 +101,68 @@ function bounds(points) {
   return { x: (l + r) / 2, y: (t + b) / 2, span: Math.max(r - l, b - t) };
 }
 
+// Only the inherited drawing uses these birth indices. Live cells may
+// since have been shed, added, or reindexed by development.
+function planChanges(data, names) {
+  const { joint, tissue, scale } = data.planChange ?? {};
+  const lines = [];
+  let marks = '';
+  if (Number.isFinite(scale)) lines.push('Frame spacing ×' + scale.toFixed(2));
+  if (
+    joint &&
+    data.points[joint.a] &&
+    data.points[joint.b] &&
+    [joint.before, joint.after, joint.bend].every(Number.isFinite)
+  ) {
+    const [x, y] = data.points[joint.a],
+      [u, v] = data.points[joint.b];
+    marks +=
+      '<line x1="' +
+      x +
+      '" y1="' +
+      y +
+      '" x2="' +
+      u +
+      '" y2="' +
+      v +
+      '" stroke="#ffe39a" stroke-width="1.15"/>';
+    const turn = Math.round((Math.abs(joint.bend) * 180) / Math.PI);
+    lines.push(
+      'Gold link · ' +
+        joint.before.toFixed(2) +
+        ' → ' +
+        joint.after.toFixed(2) +
+        (turn ? ' · ' + turn + '° turn' : ''),
+    );
+  }
+  if (tissue && data.points[tissue.from] && data.points[tissue.to] && Number.isFinite(tissue.fraction)) {
+    const [x, y, r, type] = data.points[tissue.to];
+    marks +=
+      '<circle cx="' +
+      x +
+      '" cy="' +
+      y +
+      '" r="' +
+      r * 1.34 +
+      '" stroke="#ffe39a" stroke-width=".4" fill="none"/>';
+    const donor = names[data.points[tissue.from][3]] ?? 'cell';
+    lines.push(
+      'Gold ring · ' +
+        donor +
+        ' → ' +
+        (names[type] ?? 'Cell') +
+        ' · ' +
+        Math.round(tissue.fraction * 100) +
+        '% of donor mass',
+    );
+  }
+  return { marks, notes: lines.map((s) => '<small class="plan-change">' + s + '</small>').join('') };
+}
+
 // Same spatial scale in both drawings. The inherited plan stays in its own
 // frame while the live springs rotate and deform with the animal.
 export function bodyComparison(body, data, names, alive, pin = null) {
+  const { marks, notes } = planChanges(data, names);
   const live = body.massPoints.map((p) => [p.pos.x, p.pos.y, p.radius, p.nodeType]);
   const links = body.springs.map((s) => [body.massPoints.indexOf(s.p1), body.massPoints.indexOf(s.p2)]);
   const a = bounds(data.points),
@@ -142,7 +202,7 @@ export function bodyComparison(body, data, names, alive, pin = null) {
       })
       .join('');
     return `<figure><svg aria-hidden="true" viewBox="${center.x - side / 2} ${center.y - side / 2} ${side} ${side}">
-      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${fibers}${nodes}
+      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${fibers}${ages ? '' : marks}${nodes}
       </svg><figcaption>${label} · ${points.length}</figcaption></figure>`;
   };
   for (const m of data.muscles ?? []) links[m.edge]?.push(m.capacity, m.activation, m.key);
@@ -154,6 +214,7 @@ export function bodyComparison(body, data, names, alive, pin = null) {
     : names[live[growth.index][3]] + ' growing · ' + Math.floor(growth.fraction * 100) + '%');
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
+    ${notes}
     ${detail ? `<small class="growth-now">${detail}</small>` : ''}
     ${hasMuscles ? '<small class="muscle-key">Coral links brighten as muscles activate</small>' : ''}
     ${grown ? '<small class="grown-key">White rings mark cells grown after birth</small>' : ''}`;

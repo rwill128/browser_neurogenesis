@@ -1157,6 +1157,12 @@ dialog select,
   font-size: 12px;
   margin-top: 5px;
 }
+.plan-change {
+  color: #ffe39a;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
 .muscle-key {
   margin: -4px 0 5px;
   color: #ffae95;

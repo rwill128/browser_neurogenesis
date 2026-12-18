@@ -2,6 +2,7 @@ import { reflectAtWalls } from '../engine/arenaWalls.mjs';
 import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
 import { buildTissue } from './tissue.mjs';
 import config from '../config.js';
+import { varyGeometry, canAttach } from '../engine/inheritedGeometry.mjs';
 import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
 import { advanceMaturation, growthReference, startMaturation } from '../engine/maturation.mjs';
 import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
@@ -113,6 +114,9 @@ export class SoftBody {
         this.lightField = null;
         this.particles = null;
         this.spatialGrid = null;
+
+        // The birth record stays with this organism and never becomes a gene.
+        if (config.EVOLUTION_RULES >= 28) this.planChange = null;
 
         // Genetic blueprint
         this.blueprintPoints = []; // Array of { relX, relY, radius, mass, nodeType, movementType, dyeColor, canBeGrabber, neuronDataBlueprint, activationIntervalGene, predatorRadiusGene }
@@ -520,7 +524,7 @@ export class SoftBody {
 
             // 2. Body Scale Mutation (if offspring)
             const parentBodyForMutation = isBlueprint ? null : creationData;
-            if (parentBodyForMutation && Math.random() < config.BODY_SCALE_MUTATION_CHANCE) {
+            if (parentBodyForMutation && !(config.EVOLUTION_RULES >= 28) && Math.random() < config.BODY_SCALE_MUTATION_CHANCE) {
                 const scaleFactor = 1.0 + (Math.random() - 0.5) * 2 * config.BODY_SCALE_MUTATION_MAGNITUDE;
                 if (scaleFactor > 0.1 && Math.abs(scaleFactor - 1.0) > 0.001) { // Check if it actually scaled
                     this.springs.forEach(spring => {
@@ -2111,6 +2115,9 @@ export class SoftBody {
             }
             if (blocked) continue;
 
+            if (config.EVOLUTION_RULES >= 28 && !canAttach(
+                points, springs, { relX: newX, relY: newY, radius: newRadius }, [idxA, idxB]
+            )) continue;
             const sourcePoint = Math.random() < 0.5 ? pA : pB;
             const nodeType = Number.isFinite(Number(sourcePoint?.nodeType))
                 ? Math.max(NodeType.PREDATOR, Math.min(NodeType.REPULSOR, Math.floor(Number(sourcePoint.nodeType))))
@@ -3309,6 +3316,10 @@ export class SoftBody {
                 this._sanitizeBlueprintDataInPlace();
                 this._bumpMutationStat('offspringViabilityFallbackToParent');
             }
+
+            // Reshape the inherited mesh itself. Both seed and direct offspring
+            // use the same validated rest frame before constructing the body.
+            if (config.EVOLUTION_RULES >= 28 && config.VARY_ANATOMY) varyGeometry(this, config, Math.random);
 
             // Step 5: Instantiate Phenotype from the finalized blueprint
             this._instantiatePhenotypeFromBlueprint(startX, startY);

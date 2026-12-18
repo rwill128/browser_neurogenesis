@@ -184,3 +184,7 @@ The web build uses private origin files where available. Some browsers expose th
 ## Observe regional persistence and exchange
 
 [Regional ancestry](docs/LARGE-WORLDS.md#regional-ancestry) follows both parental paths from a user-chosen tick, independently of branch naming. A comparison still works when all the individuals originally observed have died. Compare at several timescales. A single widespread ancestor can eventually connect most of a basin. Distinguish a crossing, repeated local reproduction, and the lasting transmission of a trait. Only the second has a specific consecutive-birth indicator here. Uneven abundance is expected and the observer has no effect on reproduction, settlement, energy or training.
+
+## Heritable changes within a body plan
+
+[Inherited shape](docs/INHERITED-SHAPE.md) reports the original geometric restriction, new mutation operators, clearances and a controlled pilot. Look at the distribution of reach, degree, tissue allocation and mechanical leverage *within* comparable inherited cell counts. Keep changes to physical structure independent of selection for any behavior. Confirm actual motor use and learned transfer separately. Test adult placement with real disks because an empty bend inside a long arm can be large enough for a newly placed organism.

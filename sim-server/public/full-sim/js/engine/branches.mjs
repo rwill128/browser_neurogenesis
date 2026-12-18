@@ -1,3 +1,4 @@
+import { canAttach } from './inheritedGeometry.mjs';
 import { newOrganLocus } from '../classes/neuralInheritance.mjs';
 
 // A repeated segment is defined relative to the incoming edge, never to a
@@ -113,6 +114,8 @@ export function duplicateBranch(body, config, rng) {
         config.GROWTH_DISTANCE_MAX,
       );
       if (!tip || !fits(points, edges, anchor, tip, config.GROWTH_MIN_POINT_CLEARANCE_FACTOR)) break;
+      if (config.EVOLUTION_RULES >= 28 &&
+          !canAttach(points,edges,{relX:tip.x,relY:tip.y,radius:tip.radius},[anchor])) break;
       const cell = newOrganLocus(structuredClone(p));
       cell.relX = tip.x;
       cell.relY = tip.y;

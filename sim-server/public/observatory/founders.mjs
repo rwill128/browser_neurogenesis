@@ -1,3 +1,5 @@
+import config from '../full-sim/js/config.js';
+import { canAttach } from '../full-sim/js/engine/inheritedGeometry.mjs';
 import {
   NodeType as N,
   MovementType as M,
@@ -15,6 +17,12 @@ function scaffold(count, random) {
     [1, 0],
   ];
   const edges = [[0, 1]];
+  // Roles and actual radii are drawn later. Reserve just the maximum
+  // possible normalized cell radius while extending the starter mesh.
+  const strict = config.EVOLUTION_RULES >= 28;
+  const disk = ([relX, relY]) => ({ relX, relY, radius: 0.322 });
+  const cells = strict ? points.map(disk) : [];
+  const links = [{ p1Index: 0, p2Index: 1 }];
   const front = [
     [0, 1],
     [1, 0],
@@ -34,7 +42,12 @@ function scaffold(count, random) {
     const along = 0.18 + 0.64 * random();
     const p = x + dx * along - (dy * h) / d,
       q = y + dy * along + (dx * h) / d;
-    if (points.some(([px, py]) => (p - px) ** 2 + (q - py) ** 2 < 0.54 ** 2)) continue;
+    if (strict) {
+      const tip = disk([p, q]);
+      if (!canAttach(cells, links, tip, [a, b])) continue;
+      links.push({ p1Index: a, p2Index: cells.length }, { p1Index: cells.length, p2Index: b });
+      cells.push(tip);
+    } else if (points.some(([px, py]) => (p - px) ** 2 + (q - py) ** 2 < 0.54 ** 2)) continue;
     const i = points.push([p, q]) - 1;
     edges.push([a, i], [i, b]);
     const left = [a, i],
@@ -53,7 +66,12 @@ export class Founder extends SoftBody {
     const angle = rand() * 2 * Math.PI,
       size = 4.7 + rand() * 2.8;
     const count = 7 + Math.floor(rand() * 6);
-    const { points, edges } = scaffold(count, rand);
+    let mesh = scaffold(count, rand);
+    // A narrow scaffold can close both sides of its first edge. Keep
+    // enough sites for the same independently sampled starting traits.
+    for (let attempt = 0; config.EVOLUTION_RULES >= 28 && mesh.points.length < 5 && attempt < 16; attempt++)
+      mesh = scaffold(count, rand);
+    const { points, edges } = mesh;
     const cx = points.reduce((s, p) => s + p[0], 0) / points.length,
       cy = points.reduce((s, p) => s + p[1], 0) / points.length;
     // Independent distributions. Each founder can sense and spend energy

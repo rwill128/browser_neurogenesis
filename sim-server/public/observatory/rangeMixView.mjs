@@ -1,3 +1,4 @@
+import { rangeActivities, rangeActivity } from './activity.mjs';
 import { compareMix } from './rangeMix.mjs';
 import { nodeNames } from './tissues.mjs';
 
@@ -11,51 +12,103 @@ function percent(value) {
   return Math.round(value * 100) + '%';
 }
 
-export function rangeMixView(root, refresh) {
-  const controls = root.querySelectorAll('button');
+export function rangeMixView(root, refresh, follow) {
+  const controls = root.querySelectorAll('#mixMode button');
   const rows = root.querySelector('tbody');
   const find = (name) => root.querySelector('#mix' + name);
   const nearby = find('Nearby');
   const table = root.querySelector('table');
   nearby.onchange = refresh;
   let cells = false,
+    activity = false,
     entries = [];
-
-  function select(showCells) {
-    cells = showCells;
-    controls[0].setAttribute('aria-pressed', String(!cells));
-    controls[1].setAttribute('aria-pressed', String(cells));
-    find('Context').textContent = cells
-      ? 'Each organism counts equally. Cell shares reflect its body now.'
-      : 'Each organism counts equally. Lifetime intake includes passive feeding and energy above storage limits.';
-    entries = (cells ? nodeNames : intake).map((name) => {
+  const head = table.querySelector('thead th');
+  const key = find('Key'),
+    originalKey = key.textContent;
+  function select(mode) {
+    cells = mode === 1;
+    activity = mode === 2;
+    controls.forEach((button, i) => button.setAttribute('aria-pressed', String(mode === i)));
+    for (const row of table.querySelectorAll('tfoot tr:not(:first-child)')) row.hidden = activity;
+    head.textContent = activity ? 'Living share' : 'Mean share';
+    table.setAttribute(
+      'aria-label',
+      activity ? 'Activity of living members' : 'Average shares and pair differences',
+    );
+    key.textContent = activity
+      ? 'Sensory effect means muting sensory history links shifts a sampled command by at least 5% of maximum. Meals cover the last simulated second. A dash means no observation yet.'
+      : originalKey;
+    find('Context').textContent = activity
+      ? 'Select a percentage to follow an example. An organism can count in several rows.'
+      : cells
+        ? 'Each organism counts equally. Cell shares reflect its body now.'
+        : 'Each organism counts equally. Lifetime intake includes passive feeding and energy above storage limits.';
+    const labels = activity ? rangeActivities.map(([, name]) => name) : cells ? nodeNames : intake;
+    entries = labels.map((name) => {
       const row = document.createElement('tr');
       const label = document.createElement('th');
       label.scope = 'row';
       label.textContent = name;
       row.append(label);
-      return { row, left: row.insertCell(), right: row.insertCell() };
+      function column() {
+        const td = row.insertCell();
+        if (activity) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'watchActivity';
+          button.onclick = () => {
+            if (button.dataset.example !== undefined) follow(Number(button.dataset.example));
+          };
+          td.append(button);
+        }
+        return td;
+      }
+      return { row, name, left: column(), right: column() };
     });
     rows.replaceChildren(...entries.map((entry) => entry.row));
   }
   controls.forEach((button, i) => {
     button.onclick = () => {
-      select(i === 1);
+      select(i);
       refresh();
     };
   });
-  select(false);
+  select(0);
 
   function cell(element, value) {
     element.textContent = percent(value);
     element.style.setProperty('--share', (value ?? 0) * 100 + '%');
   }
+  function renderActivity(world, group, side, suffix, form) {
+    const { n, counts, examples } = rangeActivity(world, group);
+    find('Count' + suffix).textContent = n.toLocaleString();
+    entries.forEach(({ name, [side]: td }, i) => {
+      const button = td.firstChild;
+      const kind = rangeActivities[i][0];
+      const waiting = (kind === 'jet' || kind === 'paddle') && world.motorStep === false;
+      const id = waiting ? null : examples[i],
+        value = n && !waiting ? counts[i] / n : null;
+      const label =
+        name +
+        ' · Form #' +
+        form +
+        ' · ' +
+        (waiting ? 'Advance the world to measure flow' : counts[i] + ' of ' + n);
+      button.disabled = id == null;
+      if (id == null) delete button.dataset.example;
+      else button.dataset.example = String(id);
+      button.textContent = percent(value);
+      button.title = label + (id == null ? '' : ' · Follow #' + id);
+      button.setAttribute('aria-label', button.title);
+      td.style.setProperty('--share', (value ?? 0) * 100 + '%');
+    });
+  }
   return {
     reset() {
       nearby.checked = false;
-      select(false);
+      select(0);
     },
-    update(living, members, neighbors) {
+    update(world, members, neighbors) {
       const { left, right } = members;
       const { a, b } = nearby.checked ? neighbors : members;
       const empty = !a.length || !b.length;
@@ -65,9 +118,15 @@ export function rangeMixView(root, refresh) {
       find('Excluded').hidden = true;
       find('Context').hidden = empty;
       if (empty) return;
-      const result = compareMix(living, a, b, cells ? nodeNames.length : 0);
+
       find('A').textContent = '#' + left;
       find('B').textContent = '#' + right;
+      if (activity) {
+        renderActivity(world, a, 'left', 'A', left);
+        renderActivity(world, b, 'right', 'B', right);
+        return;
+      }
+      const result = compareMix(world.living, a, b, cells ? nodeNames.length : 0);
       for (let i = 0; i < entries.length; i++) {
         const row = entries[i],
           x = result.a.mean?.[i],

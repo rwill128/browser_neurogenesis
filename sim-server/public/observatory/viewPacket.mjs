@@ -112,7 +112,7 @@ function writeFields(world, { field, chemistry, labels }) {
 }
 
 function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census) {
-  let slot = 0;
+  let slot = 0, motorStep = false;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
@@ -189,6 +189,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
       // requested exertion and the distinction between idle and unsampled.
       if (type === 5 || type === 7) {
         const flow = motorFlow(p);
+        if (flow) motorStep = true;
         points[k++] = flow?.x ?? 0;
         points[k++] = flow?.y ?? 0;
       } else {
@@ -207,7 +208,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
       links[l++] = nodes.indexOf(s.p2);
     }
   }
-  return mixes;
+  return { mixes, motorStep };
 }
 
 function writeObjects(world, { rocks, motes, particles }) {
@@ -308,7 +309,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
   const buffers = storage(counts, reusableBuffers, exactGeometry);
   const arrays = geometry(buffers, counts);
   writeFields(world, planes(buffers, counts.cells));
-  const mixes = writeBodies(population, arrays, world.ancestralRegions);
+  const { mixes, motorStep } = writeBodies(population, arrays, world.ancestralRegions);
   writeObjects(world, arrays);
 
   // Small immutable histories and reports are cloned by postMessage. Include
@@ -320,6 +321,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
     detail: inspectView(world, selectedId),
     meta: {
       motorVectors: true,
+      motorStep,
       eyeBearings: true,
       ancestryTick: world.ancestralRegions?.tick ?? null,
       width: world.width,
@@ -627,6 +629,8 @@ export function unpackView(packet, previousView) {
   const view = previousView ?? createView();
   Object.assign(view, packet.meta);
   view.eyeBearings = packet.meta.eyeBearings === true;
+  // A just-loaded world has no measured jet or swimming impulses yet.
+  view.motorStep = packet.meta.motorVectors === true && packet.meta.motorStep !== false;
   view.ancestryTick = packet.meta.ancestryTick ?? null;
   view.rangePairs = packet.meta.rangePairs ?? null;
   view.hasFormIds = packet.counts.ranges === packet.counts.bodies;

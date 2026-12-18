@@ -51,7 +51,7 @@ Coral connections in a selected body are [muscles](docs/CONTRACTILE-SPRINGS.md).
 
 **Diverging forms** tracks inherited differences that persist across generations. An established split needs continuing reproduction on both sides. Each pair counts once even when both forms have diverged from an earlier one. New pairs can arise repeatedly among descendants of a single survivor. See [the branch audit](docs/BRANCH-EVIDENCE.md). The observations include both parents after pollination. A cell mix describes inherited cell roles and ignores shape. Neither measure proves reproductive isolation. No new organisms are added to rescue an extinct population.
 
-To watch a split over time, open **Ecosystem → Compare ranges** and pin a pair. You can also choose two living forms from individual inspectors under **Inheritance**. The comparison follows their current members as generations turn over, even if the survey lists different partners. [Two branches from the same parent](docs/BRANCH-EVIDENCE.md#two-siblings-two-distant-populations) illustrate how their ranges can separate.
+To watch a split over time, open **Ecosystem → Compare ranges** and pin a pair. You can also choose two living forms from individual inspectors under **Inheritance**. The comparison follows their current members as generations turn over, even if the survey lists different partners. In [Activity](docs/BRANCH-EVIDENCE.md#activity-among-neighbors), select a percentage to follow a member showing that observation. [Two branches from the same parent](docs/BRANCH-EVIDENCE.md#two-siblings-two-distant-populations) illustrate how their ranges can separate.
 
 ## Keep a world running
 

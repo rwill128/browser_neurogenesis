@@ -116,8 +116,8 @@ export function rangePanel(follow, track) {
   let pin = null, first = null;
   const extents = [...el('rangeZoom').querySelectorAll('button')];
   const mix = rangeMixView(el('rangeMix'), () => {
-    if (world && members && observation) mix.update(world.living, members, observation.neighbors);
-  });
+    if (world && members && observation) mix.update(world, members, observation.neighbors);
+  }, follow);
   let extent = 'world';
   for (const button of extents)
     button.onclick = () => {
@@ -347,7 +347,7 @@ export function rangePanel(follow, track) {
     }
     const { overlap, nearA, nearB, nearest, sharedRegion } = observation;
     paint(a, b, nearest);
-    mix.update(world.living, members, observation.neighbors);
+    mix.update(world, members, observation.neighbors);
     visit(visitA, left, a, nearest?.a, members.joinedA);
     visit(visitB, right, b, nearest?.b, members.joinedB);
     canvas.setAttribute(

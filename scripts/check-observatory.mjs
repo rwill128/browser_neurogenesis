@@ -116,6 +116,22 @@ try {
   await page.locator('#rangeMap').waitFor();
   assert.equal(await page.inputValue('#rangePair'), first + '/' + second);
   assert.ok(await page.isDisabled('#rangePair'));
+  const activity = page.locator('#mixMode').getByRole('button', { name: 'Activity' });
+  await activity.click();
+  assert.equal(await page.locator('#rangeMix .watchActivity').count(), 20);
+  assert.ok(await page.locator('#mixAcross').isHidden());
+  assert.match(await text('#mixContext'), /follow an example/);
+  const sample = page.locator('#rangeMix .watchActivity:enabled').first();
+  if (await sample.isVisible()) {
+    const id = await sample.getAttribute('data-example');
+    await sample.click();
+    await page.locator('#follow').waitFor();
+    assert.equal(await page.locator('#details h2').first().innerText(), 'Organism #' + id);
+    await click('[data-page=overview]');
+    assert.equal(await page.inputValue('#rangePair'), first + '/' + second);
+  }
+  await page.locator('#mixMode').getByRole('button', { name: 'Cell types' }).click();
+  assert.ok(await page.locator('#mixAcross').isVisible());
   await click('#pinRange');
   assert.equal(await page.getAttribute('#clock', 'data-tick'), paused);
   await click('#environment');

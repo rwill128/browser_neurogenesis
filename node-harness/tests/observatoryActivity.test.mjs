@@ -2,7 +2,7 @@ import { setMotorFlow } from '../../sim-server/public/full-sim/js/classes/motorF
 import { inspectMemory, memoryPanel, pinnedNeuron } from '../../sim-server/public/observatory/neuralView.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { observeLife, activityFlags, filters } from '../../sim-server/public/observatory/activity.mjs';
+import { observeLife, activityFlags, filters, rangeActivities, rangeActivity } from '../../sim-server/public/observatory/activity.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { packView, unpackView, geometryBytes } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { formColor, palette, pigment } from '../../sim-server/public/observatory/pigment.mjs';
@@ -206,4 +206,43 @@ test('local memory finder and cell pins follow selected archived geometry withou
   assert.equal(observeLife(v, 'distributed').count, match.count - 1);
   assert.equal(v.development.memory.length, 1);
   assert.equal(data.localUnitCount, 0);
+});
+
+test('two forms can compare overlapping observations with stable examples in a restricted neighborhood', () => {
+  const zero = make(0), large = make(2 ** 42 + 111), other = make(42);
+  zero.changedCommand = large.changedCommand = true;
+  large.reefGrips = 1;
+  other.observation.lastMeal = 111;
+  large.observation.lastMeal = 110;
+  const population = [large, other, zero];
+  const world = { tick: 170, population, living: new Map(population.map(b => [b.id, b])) };
+  function lookup(group, kind) {
+    const i = rangeActivities.findIndex(([key]) => key === kind);
+    const { counts, examples, n } = rangeActivity(world, group);
+    return [n, counts[i], examples[i]];
+  }
+  const group = [large, { id: 999 }, zero];
+  assert.deepEqual(lookup(group, 'response'), [2, 2, 0]);
+  assert.deepEqual(lookup(group, 'grip'), [2, 1, large.id]);
+  assert.deepEqual(lookup(group, 'meal'), [2, 0, null]);
+  assert.deepEqual(lookup([other], 'meal'), [1, 1, 42]);
+  assert.deepEqual(lookup([], 'meal'), [0, 0, null]);
+  world.living.delete(0);
+  assert.deepEqual(lookup(group, 'response'), [1, 1, large.id]);
+});
+
+test('the displayed activity comparison agrees with the live finder, without inventing flow after loading', async t => {
+  const w = await createBasin({ seed: 1321, gpu: false, rules: 43 });
+  t.after(() => w.dispose());
+  const initial = unpackView(packView(w).packet);
+  assert.equal(initial.motorStep, false);
+  for (let i = 0; i < 27; i++) w.step();
+  const v = unpackView(packView(w).packet, initial);
+  assert.equal(v.motorStep, true);
+  const expected = rangeActivity(w, w.population);
+  assert.deepEqual(rangeActivity(v, v.population), expected);
+  for (let i = 0; i < rangeActivities.length; i++) {
+    const [kind] = rangeActivities[i];
+    assert.equal(expected.counts[i], observeLife(w, kind).count, kind);
+  }
 });

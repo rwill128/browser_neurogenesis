@@ -1610,7 +1610,21 @@ dialog select,
 }
 #rangeZoom button, #mixMode button { font-size: 12px; padding: 6px 1px; border-radius: 5px; color: #afbdd0; }
 #rangeZoom button[aria-pressed="true"], #mixMode button[aria-pressed="true"] { color: var(--mint); background: #1b3541; }
-#mixMode { grid-template-columns: 1fr 1fr; }
+#mixMode { grid-template-columns: 1.32fr 1fr .9fr; }
+#rangeMix .watchActivity {
+  display: block;
+  width: 100%;
+  min-height: 26px;
+  padding: 4px 3px;
+  text-align: right;
+  border-radius: 4px;
+  color: var(--tone);
+  font: inherit;
+  font-weight: 600;
+}
+#rangeMix .watchActivity:not(:disabled)::after { content: ' ↗'; }
+#rangeMix .watchActivity:not(:disabled):hover { background: #ffffff16; }
+#rangeMix .watchActivity:disabled { color: var(--dim); cursor: default; }
 #rangeMix { margin-top: 12px; border-top: 1px solid var(--edge); padding-top: 3px; }
 #rangeMix .mix-scope {
   display: flex;

@@ -113,6 +113,39 @@ function matched(body, flags, filter, tick, living) {
   }
 }
 
+// Independent observations can overlap. Keep the same predicates as the
+// organism finder and choose a stable example even when IDs exceed 32 bits.
+export const rangeActivities = [
+  ['response', 'Sensory effect'],
+  ['jet', 'Jet flow'],
+  ['paddle', 'Swimmer flow'],
+  ['muscle', 'Tensing muscle'],
+  ['grip', 'Holding rock'],
+  ['meal', 'Fed recently'],
+  ['branch', 'Growing branch'],
+  ['distributed', 'Local memory'],
+  ['transfer', 'Inherited learning'],
+  ['developed', 'Received at growth'],
+];
+
+export function rangeActivity(world, members) {
+  const counts = rangeActivities.map(() => 0);
+  const examples = rangeActivities.map(() => null);
+  let n = 0;
+  for (const { id } of members) {
+    const body = world.living.get(id);
+    if (!body) continue;
+    n++;
+    const flags = body.activityFlags ?? activityFlags(body);
+    for (let i = 0; i < rangeActivities.length; i++) {
+      if (!matched(body, flags, rangeActivities[i][0], world.tick, world.living)) continue;
+      counts[i]++;
+      if (examples[i] == null || id < examples[i]) examples[i] = id;
+    }
+  }
+  return { n, counts, examples };
+}
+
 // Walk the same population once for summary metrics and a stable result.
 // An ID can be zero. No reliance on scratch-array order, sort or full
 // candidate list. If a match disappears, continue to the next living ID.

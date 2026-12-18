@@ -1,3 +1,5 @@
+import { pigment } from './pigment.mjs';
+export { palette, pigment } from './pigment.mjs';
 import config from '../full-sim/js/config.js';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { seedBranches } from '../full-sim/js/engine/branches.mjs';
@@ -135,20 +137,6 @@ export const nodeNames = [
   'Attractor',
   'Repulsor',
 ];
-export const palette = [
-  '#65f4cf',
-  '#ff8d78',
-  '#b398ff',
-  '#ffd376',
-  '#66c5ff',
-  '#ff8ac1',
-  '#bde978',
-  '#85a5ff',
-  '#f3a469',
-  '#59e3ea',
-  '#e493ff',
-  '#92e9bc',
-];
 const names = [
   'Aster',
   'Calyx',
@@ -174,7 +162,7 @@ export function branchName(id) {
     (page ? ' · ' + (page + 1) : '')
   );
 }
-export const pigment = (id) => palette[id % palette.length];
+
 
 /** A cell mix counts inherited roles, independent of ordering, geometry and aging. */
 export function cellMix(body) {

@@ -2,7 +2,8 @@
 // draws go back into the simulation. One organism can match many filters.
 const GROWING = 1,
   BRANCH = 2,
-  TENSION = 4;
+  TENSION = 4,
+  INHERITED_AT_GROWTH = 8;
 
 export function activityFlags(body) {
   const point = body.maturation?.active?.point;
@@ -17,6 +18,7 @@ export function activityFlags(body) {
         break;
       }
     }
+  if (body.brain?.brainNode?.neuronData?.deferredChanges > 0) flags |= INHERITED_AT_GROWTH;
   return flags;
 }
 
@@ -29,7 +31,12 @@ export const filters = [
   ['meal', 'Fed in the last second'],
   ['hybrid', 'Two parents'],
   ['transfer', 'Inherited learning'],
+  ['developed', 'Learning inherited at growth'],
 ];
+
+function received(nd, flags) {
+  return nd?.inheritedLearning > 0 || (flags & INHERITED_AT_GROWTH);
+}
 
 function matched(body, flags, filter, tick) {
   switch (filter) {
@@ -45,8 +52,10 @@ function matched(body, flags, filter, tick) {
       return body.observation.lastMeal >= 0 && tick - body.observation.lastMeal < 60;
     case 'hybrid':
       return body.pollenParentId != null;
+    case 'developed':
+      return flags & INHERITED_AT_GROWTH;
     case 'transfer':
-      return body.brain?.brainNode?.neuronData?.inheritedLearning > 0;
+      return received(body.brain?.brainNode?.neuronData, flags);
     default:
       return true;
   }
@@ -66,10 +75,10 @@ export function observeLife(world, filter = 'all', region = null, current = null
   for (const b of world.population) {
     const nd = b.brain?.brainNode?.neuronData;
     if (nd?.learningUpdates) learners++;
-    if (nd?.inheritedLearning > 0) transmitted++;
+    const flags = b.activityFlags ?? activityFlags(b);
+    if (received(nd, flags)) transmitted++;
     if (b.reefGrips) grips++;
     if (region != null && b.observation.regionId !== region) continue;
-    const flags = b.activityFlags ?? activityFlags(b);
     if (!matched(b, flags, filter, world.tick)) continue;
     count++;
     if (!first || b.id < first.id) first = b;

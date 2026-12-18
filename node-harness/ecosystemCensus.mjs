@@ -108,6 +108,8 @@ function sample() {
     lightOnlyBody: 0,
     noNeuronBody: 0,
     inheritedLearning: 0,
+    inheritedAtGrowth: 0,
+    inheritedMotorAtGrowth: 0,
     lightOnlyIntake: 0,
     noIntake: 0,
     paired: 0,
@@ -129,7 +131,10 @@ function observe(s, b, plan, body, brain) {
   count(s, plan, brain);
   if (body.lightOnly) s.lightOnlyBody++;
   if (body.noNeuron) s.noNeuronBody++;
+  // Keep the original birth-only series comparable across rulesets.
   if (brain?.inheritedLearning > 0) s.inheritedLearning++;
+  if (brain?.deferredChanges > 0) s.inheritedAtGrowth++;
+  if (brain?.deferredMotorChanges > 0) s.inheritedMotorAtGrowth++;
   if (b.pollenParentId != null) {
     s.paired++;
     if (b.pollenRootId != null && b.pollenRootId !== b.lineageRootId) s.distinctRootsPaired++;

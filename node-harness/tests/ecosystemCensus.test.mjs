@@ -41,7 +41,7 @@ test('separates present organs, inherited roles, realized intake, mating and sha
     blueprintPoints: points(2),
     absoluteAgeTicks: 10,
     massPoints: points(2, 3),
-    brain: { brainNode: { neuronData: { isBrain: true, learningUpdates: 1 } } },
+    brain: { brainNode: { neuronData: { isBrain: true, learningUpdates: 1, deferredChanges: 6, deferredMotorChanges: 2 } } },
     observation: { tick: 1190, regionId: 1, cellMix: '2', descent: { ancestry: [1, 0.5, 0, 0.5] } },
   });
   census.body({
@@ -69,6 +69,11 @@ test('separates present organs, inherited roles, realized intake, mating and sha
   assert.equal(r.noBrainDespiteNeuronPlan, 1);
   assert.equal(r.brainWithoutNeuronPlan, 1);
   assert.equal(r.trained, 1);
+  assert.equal(r.inheritedLearning, 0);
+  assert.equal(r.inheritedAtGrowth, 1);
+  assert.equal(r.inheritedMotorAtGrowth, 1);
+  assert.equal(r.geography.areas[0].inheritedAtGrowth, 0);
+  assert.equal(r.geography.areas[1].inheritedAtGrowth, 1);
   assert.equal(r.distinctRootsPaired, 1);
   assert.equal(r.mixed, 1);
   assert.equal(r.recentBirthSurvivors120Ticks.living, 1);

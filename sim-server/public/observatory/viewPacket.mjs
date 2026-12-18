@@ -1,3 +1,4 @@
+import { formColorIndex } from './pigment.mjs';
 import { activityFlags } from './activity.mjs';
 import { inspectDevelopment } from './development.mjs';
 
@@ -117,7 +118,9 @@ function writeBodies(population, { bodies, points, links, activities }) {
       mixes.push(o.cellMix);
     }
     const nd = b.brain?.brainNode?.neuronData;
-    activities[slot++] = activityFlags(b);
+    // Low four bits are observations. Zero in the upper nibble means
+    // a legacy frame without form colors. Keep the wire size unchanged.
+    activities[slot++] = activityFlags(b) | ((formColorIndex(b) + 1) << 4);
     bodies[j++] = b.id;
     bodies[j++] = b.lineageRootId;
     bodies[j++] = b.parentBodyId ?? -1;
@@ -208,6 +211,9 @@ export function inspectView(world, id) {
       outputVectorSize: nd.outputVectorSize,
       memoryStrength: nd.memoryStrength,
       lastReward: nd.lastReward,
+      deferredTransfers: nd.deferredTransfers ?? 0,
+      deferredChanges: nd.deferredChanges ?? 0,
+      deferredMotorChanges: nd.deferredMotorChanges ?? 0,
     },
   };
 }
@@ -324,7 +330,9 @@ function readBodies(view, packet, { bodies, points, links, activities }) {
     }
     population[i] = b;
     b.version = version;
-    b.activityFlags = activities[i] ?? 0;
+    const marker = activities[i] ?? 0;
+    b.activityFlags = marker & 15;
+    b.formColorIndex = marker >> 4 ? (marker >> 4) - 1 : undefined;
     const o = b.observation;
     b.lineageRootId = bodies[j++];
     const parent = bodies[j++],

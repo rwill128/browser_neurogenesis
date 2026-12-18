@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { observeLife, activityFlags, filters } from '../../sim-server/public/observatory/activity.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { packView, unpackView, geometryBytes } from '../../sim-server/public/observatory/viewPacket.mjs';
+import { formColor, palette, pigment } from '../../sim-server/public/observatory/pigment.mjs';
 const make = (id, regionId = 0) => ({ id, generation: 1, observation: { regionId, lastMeal: -100 } });
 const active = { point: { branchDepth: 1 } };
 test('filtering uses independent observations, with meals expiring after a simulated second', () => {
@@ -14,7 +15,7 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.reefGrips = 1;
   b.maturation = { active };
   b.observation.lastMeal = 1;
-  b.brain = { brainNode: { neuronData: { inheritedLearning: 0.03, learningUpdates: 0 } } };
+  b.brain = { brainNode: { neuronData: { inheritedLearning: 0.03, learningUpdates: 0, deferredChanges: 7 } } };
   b.muscles = [{ activation: 0.8, muscleTension: 4 }];
   for (const [key] of filters) assert.equal(count(key), 1, key);
   assert.equal(observeLife(world).learners, 0);
@@ -82,4 +83,49 @@ test('observation bits follow live frames through transfer, reuse, load and loss
   assert.equal(v.living.get(b.id), seen);
   assert.equal(seen.activityFlags, 0);
   assert.equal(observeLife(v, 'branch').count, 0);
+});
+
+test('color and growth inheritance share one byte and survive reusable views independently', async (t) => {
+  const w = await createBasin({ seed: 1321, scale: 1, rules: 24, gpu: false });
+  t.after(() => w.dispose());
+  const b = w.population.find((b) => b.brain?.brainNode?.neuronData);
+  const nd = b.brain.brainNode.neuronData;
+  // A re-expressed innate channel alone is not a learned transfer.
+  Object.assign(nd, { deferredTransfers: 11, deferredChanges: 0, inheritedLearning: 0 });
+  assert.equal(observeLife(w, 'developed').count, 0);
+  assert.equal(observeLife(w, 'transfer').count, 0);
+  nd.deferredChanges = 7;
+  nd.deferredMotorChanges = 4;
+  assert.ok(palette.length <= 15, 'reserve upper nibble zero for legacy packets');
+  const send = (old, legacy = false) => {
+    const { packet } = packView(w, b.id, old?.buffers, { exactGeometry: true });
+    if (legacy) {
+      const tail = new Uint8Array(packet.buffers[1], geometryBytes(packet.counts) - packet.counts.activities);
+      for (let i = 0; i < tail.length; i++) tail[i] &= 7;
+    }
+    return unpackView(packet, old);
+  };
+  let v;
+  for (let i = 0; i < palette.length; i++) {
+    b.observation.descent = { ...b.observation.descent, form: palette.length + i };
+    v = send(v);
+    const seen = v.living.get(b.id);
+    assert.equal(seen.lineageRootId, b.lineageRootId);
+    assert.equal(formColor(b), palette[i]);
+    assert.equal(formColor(seen), palette[i]);
+    assert.equal(observeLife(v, 'developed').body, seen);
+    assert.equal(observeLife(v, 'transfer').body, seen);
+    assert.equal(observeLife(v).transmitted, 1);
+    const detail = seen.brain.brainNode.neuronData;
+    assert.equal(detail.deferredChanges, 7);
+    assert.equal(detail.deferredMotorChanges, 4);
+    assert.equal(detail.deferredTransfers, 11);
+    assert.ok(!('pendingGrowth' in detail));
+  }
+  nd.inheritedLearning = 0.2;
+  assert.equal(observeLife(w).transmitted, 1);
+  v = send(v, true);
+  assert.equal(formColor(v.living.get(b.id)), pigment(b.lineageRootId));
+  assert.equal(observeLife(v, 'developed').count, 0);
+  assert.equal(observeLife(v, 'transfer').count, 1);
 });

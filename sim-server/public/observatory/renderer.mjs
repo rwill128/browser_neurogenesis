@@ -1,6 +1,6 @@
 import { inspectMuscles } from './development.mjs';
 import { vertex, fragment } from './shaders.mjs';
-import { palette, pigment } from './world.mjs';
+import { palette, formColor } from './pigment.mjs';
 
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const rgb = new Map(
@@ -14,7 +14,7 @@ const white = [0.7, 0.96, 1],
 
 /** Group by measured lifetime intake even after a single founding line dominates. */
 function tintFor(body, layer) {
-  if (layer !== 4) return pigment(body.lineageRootId);
+  if (layer !== 4) return formColor(body);
   const light = body.energyGainedFromPhotosynthesis ?? 0,
     food = body.energyGainedFromEating ?? 0,
     prey = body.energyGainedFromPredation ?? 0;
@@ -331,7 +331,7 @@ export function makeRenderer(canvas) {
     for (const ring of world.ripples) {
       const f = (tick - ring.tick) / 48,
         r = ring.birth ? 7 + 16 * f : 9 * (1 - f);
-      quad(5, ring.x, ring.y, r + 1, r + 1, rgb.get(ring.color), 0.65 * (1 - f), 0, r);
+      quad(5, ring.x, ring.y, r + 1, r + 1, rgb.get(palette[ring.birth ? 0 : 1]), 0.65 * (1 - f), 0, r);
     }
     flush();
   }

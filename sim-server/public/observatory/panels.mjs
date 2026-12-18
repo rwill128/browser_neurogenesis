@@ -1,5 +1,6 @@
 import { observeLife } from './activity.mjs';
-import { branchName, nodeNames, pigment, habitats } from './world.mjs';
+import { formColor } from './pigment.mjs';
+import { branchName, nodeNames, habitats } from './world.mjs';
 import { icon } from './icons.mjs';
 import { bodyComparison, developmentPanel, inspectDevelopment, musclePanel, tissueColor } from './development.mjs';
 
@@ -17,7 +18,7 @@ const metric = (label, value) => '<div>' + label + '<b>' + value + '</b></div>';
 function portrait(body) {
   const { minX, minY, width, height } = body.getBoundingBox();
   const size = Math.max(width, height, 1) * 1.24;
-  const color = pigment(body.lineageRootId);
+  const color = formColor(body);
   const links = body.springs
     .map(({ p1: a, p2: b }) => 'M' + a.pos.x + ',' + a.pos.y + 'L' + b.pos.x + ',' + b.pos.y)
     .join('');
@@ -110,7 +111,7 @@ export function overview(w, view, advance = false) {
   const ds = w.dispersal.stats;
   el('lifeStats').innerHTML =
     `<div class="metrics">${metric('Gripping', grips)}${metric('Pollinated', ds.pollinated)}${metric('Sprouted', ds.germinated)}</div>` +
-    reading('Carrying learned changes', transmitted) +
+    reading('Received learned changes', transmitted) +
     (w.admissions?.delayedTicks
       ? `<p>The population limit delayed reproduction on ${quantity(w.admissions.delayedTicks, 'tick')} since this run began.</p>`
       : '');
@@ -119,7 +120,7 @@ export function overview(w, view, advance = false) {
       .slice(0, 4)
       .map(
         (e) =>
-          `<button class="log" data-body="${e.id}" data-root="${e.root}">${dot(pigment(e.root))}<span><strong>Organism #${e.id}</strong>${e.text}</span><time>${clock(e.tick)}</time></button>`,
+          `<button class="log" data-body="${e.id}" data-root="${e.root}">${dot(w.living.has(e.id) ? formColor(w.living.get(e.id)) : '#8197aa')}<span><strong>Organism #${e.id}</strong>${e.text}</span><time>${clock(e.tick)}</time></button>`,
       )
       .join('') || '<p>The first birth will appear here.</p>';
 }
@@ -141,7 +142,7 @@ export function details(w, body, follow, pin = null) {
       '</h2><p>Reading the next complete observation…</p></section>';
     return;
   }
-  const { observation: obs, lineageRootId: root, id } = body;
+  const { observation: obs, id } = body;
   const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body);
   const policySource = body.policyParentId ?? obs.policyParentId;
   const alive = w.living.has(id),
@@ -163,7 +164,7 @@ export function details(w, body, follow, pin = null) {
   for (const p of body.massPoints) counts.set(p.nodeType, (counts.get(p.nodeType) || 0) + 1);
   pane.innerHTML = `<section class="block profile">
     ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive, pin) : portrait(body)) : ''}
-    <h2 style="color:${pigment(root)}">Organism #${id}</h2>
+    <h2 style="color:${formColor(body)}">Organism #${id}</h2>
     <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
@@ -180,9 +181,12 @@ export function details(w, body, follow, pin = null) {
     ${reading('Learning updates', nd.learningUpdates ?? 0)}
     ${reading('Memory activity', (nd.memoryStrength || 0).toFixed(3))}
     ${reading('Last energy feedback', (nd.lastReward || 0).toFixed(3))}
-    ${reading('Inherited weight shift', (nd.inheritedLearning || 0).toPrecision(3))}
+    ${reading('Weight shift at birth', (nd.inheritedLearning || 0).toPrecision(3))}
     ${Number.isSafeInteger(policySource) ? reading('Neural inheritance', (policySource === obs.donor ? 'Pollen' : 'Recipient') + ' #' + policySource) : ''}
-    <p>Memory resets at birth. Matching connections can carry a quarter of a parent’s learned change.</p></section>`
+    ${nd.deferredTransfers ? reading('Weights and biases set at growth', nd.deferredTransfers) +
+      reading('With learned changes', nd.deferredChanges ?? 0) +
+      reading('Of those, motor controls', nd.deferredMotorChanges ?? 0) : ''}
+    <p>Memory resets at birth. Matching connections can carry a quarter of a parent’s learned change.${nd.deferredTransfers ? ' Counts include changes applied when new tissue grew, even if later learning changed them again.' : ''}</p></section>`
         : ''
     }
     ${development ? musclePanel(body, development, nodeNames, reading, pin) : ''}

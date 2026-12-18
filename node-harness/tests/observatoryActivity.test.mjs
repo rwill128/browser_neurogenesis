@@ -22,6 +22,8 @@ test('filtering uses independent observations, with meals expiring after a simul
   assert.equal(count('elastic'), 0);
   b.elastic = true;
   b.changedCommand = true;
+  assert.equal(count('received'), 0);
+  b.inheritedCommand = true;
   b.growthGenome = { growthProgram: [{ op: 'GROW', site: { id: 'site-0-0' }, patternPeriod: 2 }] };
   b.growthProgramState = { growRemaining: 3, siteUses: new Map([['site-0-0', 3]]) };
   b.planChange = {scale:1.04};

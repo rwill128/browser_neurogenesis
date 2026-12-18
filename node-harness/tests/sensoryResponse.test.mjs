@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { encodeBody } from '../../sim-server/public/observatory/specimens.mjs';
-import { changedCommand, inspectResponses } from '../../sim-server/public/observatory/responses.mjs';
+import { changedCommand, inheritedCommand, inspectResponses } from '../../sim-server/public/observatory/responses.mjs';
 import {
   pinnedResponse,
   pairedPaths,
@@ -347,6 +347,7 @@ test('a pinned trace records a pair per observed decision and never joins missed
     actual: 'M177.00 3.00h0',
     muted: 'M177.00 47.00h0',
     direct: '',
+    received: '',
     bridges: 'M177.00 3.00V47.00',
   });
 });
@@ -369,4 +370,57 @@ test('dormant combinations stay separate from active links and never affect the 
   assert.match(responsePanel(silent), /1 inherited link is dormant/);
   delete nd.pendingGrowth;
   assert.doesNotMatch(responsePanel(inspectResponses(b)), /dormant/);
+});
+
+test('received sensory weights show an inherited turn even when later learning cancels it', () => {
+  const body = specimen(), d = body.brain.brainNode.neuronData;
+  d.temporal.received = Float64Array.from(d.temporal.weights);
+  d.temporal.weights.fill(0);
+  d.currentFrameActionDetails = d.currentFrameActionDetails.slice(0, 2);
+  d.currentFrameActionDetails[1].mean = d.rawOutputs[2] = 0;
+  d.currentFrameActionDetails[1].sampledAction = 0.25;
+  const before = structuredClone(body);
+  const info = inspectResponses(body);
+  const row = info.rows[0];
+  assert.equal(info.retained, 3);
+  assert.equal(row.sample.actual, row.sample.without);
+  assert.equal(row.sample.received, row.sample.actual);
+  assert.equal(row.sample.receivedTurn, -Math.PI / 2);
+  assert.ok(Math.abs(row.sample.receivedShift - Math.SQRT1_2) < 1e-12);
+  assert.equal(row.sample.lifetimeShift, row.sample.receivedShift);
+  assert.equal(changedCommand(body), false);
+  assert.equal(observeLife({ population: [body], tick: 80 }, 'received').count, 1);
+  assert.match(responsePanel(info), /Inherited.*133°/s);
+  const arrows = [];
+  responseMarks({}, body, row.key, 1, () => {}, (...args) => arrows.push(args));
+  assert.deepEqual(arrows.map(a => a.at(-1)), ['muted', 'received', 'actual']);
+  assert.deepEqual(before, body);
+});
+
+test('the inherited response finder and paired inspector agree before and after a buffer is reused', async (t) => {
+  const w = await createBasin({ seed: 1321, scale: 1, gpu: false, rules: 45 });
+  t.after(() => w.dispose());
+  for (let i = 0; i < 600; i++) w.step();
+  const hit = observeLife(w, 'received');
+  assert.ok(hit.count > 0 && hit.count < w.population.length);
+  const b = hit.body, before = encodeBody(b);
+  const { packet, transfer } = packView(w, b.id);
+  const n = w.population.length;
+  assert.equal(packet.counts.activities, n + 8 * Math.ceil(n / 8));
+  const remote = unpackView(structuredClone(packet, { transfer }));
+  assert.equal(hit.count, observeLife(remote, 'received').count);
+  assert.deepEqual(remote.development.responses, inspectResponses(b));
+  assert.ok(remote.development.responses.rows.some((r) => r.sample?.receivedShift >= 0.05));
+  for (const a of w.population) {
+    const view = remote.living.get(a.id);
+    assert.equal(view.inheritedCommand, inheritedCommand(a));
+    assert.equal(view.inheritedCommand, !!inspectResponses(a)?.rows.some((r) => r.sample?.receivedShift >= 0.05));
+    assert.equal(view.brain?.brainNode?.neuronData?.temporal, undefined);
+  }
+  assert.deepEqual(encodeBody(b), before);
+  for (const a of w.population) {
+    const nd = a.brain.brainNode?.neuronData;
+    if (nd) nd.currentFrameActionDetails = [];
+  }
+  assert.equal(observeLife(unpackView(packView(w, null, remote.buffers).packet, remote), 'received').count, 0);
 });

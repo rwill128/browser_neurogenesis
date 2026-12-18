@@ -141,7 +141,8 @@ export function temporalSize(layout, gene) {
 export function createTemporal(
   layout,
   gene,
-  { source = null, previous = null, living = false, keepWindow = false, transfer = 0.25, onInherit } = {},
+  { source = null, previous = null, living = false, keepWindow = false, transfer = 0.25, onInherit,
+    recordReceipt = living && source?.received !== undefined } = {},
 ) {
   const g = checkedGene(gene);
   check(layout.outputs.length % 2 === 0 && Number.isFinite(transfer) && transfer >= 0 && transfer <= 1);
@@ -159,6 +160,9 @@ export function createTemporal(
     trace: new Float64Array(count),
     gradient: new Float64Array(count),
   };
+  // Observation only. Undefined means an older world without a reference.
+  // Null is a known zero baseline and costs no matrix for unwired animals.
+  if (recordReceipt) s.received = null;
   s.senses.fill(-1, n, 2 * n); // first reading will center the receptor
   wire(s, layout);
   if (!source || !previous || !n) return s;
@@ -225,6 +229,10 @@ export function createTemporal(
       const a = dst + (m / 2) * step + j,
         b = src + (k / 2) * stride + from;
       s.weights[a] = fraction === 0 ? 0 : fraction * source.weights[b];
+      if (recordReceipt) {
+        const value = living ? source.received?.[b] : s.weights[a];
+        if (value) (s.received ??= new Float64Array(count))[a] = value;
+      }
       if (!living && onInherit) onInherit(s.weights[a]);
       if (living && keepWindow) {
         s.trace[a] = source.trace[b];
@@ -387,6 +395,9 @@ export function restoreTemporal(layout, saved, imprint = false) {
       weights,
       trace: array(saved.trace, count),
       gradient: array(saved.gradient, count),
+      ...(saved.received === undefined ? {} : {
+        received: saved.received === null ? null : array(saved.received, count, 3),
+      }),
     },
     layout,
   );

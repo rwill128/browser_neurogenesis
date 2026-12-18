@@ -219,6 +219,10 @@ function applyTemporal(nd, p, delivered) {
       const fresh = group ? group.fresh : delivered.has(input);
       if ((fresh || (delivered.has(a) && delivered.has(b))) && circuit.weights[at] === 0) {
         circuit.weights[at] = value;
+        // Its first expression can be many ticks after birth. Preserve the
+        // received value only on this new channel, never reset other rows.
+        if (circuit.received !== undefined && value)
+          (circuit.received ??= new Float64Array(circuit.weights.length))[at] = value;
         changes++;
       }
     } else if ((sensor || group?.waiting || (!cols.has(input) && p.inputs.has(input))) &&

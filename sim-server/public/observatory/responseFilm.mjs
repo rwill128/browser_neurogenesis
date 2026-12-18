@@ -39,11 +39,14 @@ const mint = '#75f1c3',
   amber = '#ffc26b';
 const rows = [
   ['Actual', mint, 'actual'],
+  ['Inherited', '#ff9382', 'received'],
   ['Direct only', ice, 'direct'],
   ['Muted', violet, 'without'],
 ];
 const bearing = (angle) => String(((Math.round((angle * 180) / Math.PI) % 360) + 360) % 360) + '°';
-const angle = (s, k) => s.angle - (k === 'direct' ? s.directTurn : k === 'without' ? s.turn : 0);
+const angle = (s, k) => s.angle - (
+  k === 'direct' ? s.directTurn : k === 'received' ? s.receivedTurn : k === 'without' ? s.turn : 0
+);
 
 // A fixed instrument for the current decision. Dots retain recent
 // observations in world coordinates, with no invented in-between samples.
@@ -110,7 +113,7 @@ export function commandOverlay(source, id) {
       ctx.restore();
       return target;
     }
-    const shown = s.direct != null ? rows : [rows[0], rows[2]];
+    const shown = rows.filter(([, , k]) => s[k] != null && (k !== 'received' || s.receivedShift > 0));
     const left = vector ? 145 : 18,
       end = vector ? 274 : 334;
     if (vector) {
@@ -144,7 +147,7 @@ export function commandOverlay(source, id) {
       ctx.restore();
     }
     for (const [j, [name, color, k]] of shown.entries()) {
-      const y = shown.length === 2 ? 65 + 34 * j : 56 + 26 * j;
+      const y = shown.length === 2 ? 65 + 34 * j : shown.length === 3 ? 56 + 26 * j : 49 + 21 * j;
       text(name, left, y, color, 14, 600);
       line(left + 85, y, end, y, '#2b4154', 5);
       if (s[k]) line(left + 85, y, left + 85 + (end - left - 85) * s[k], y, color, 5);

@@ -280,6 +280,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
       source: oldTemporal, previous: oldLayout, living: growing,
       keepWindow: growing && nd.outputVectorSize > 0 && (!changed || remapped),
       transfer: LEARNING_TRANSFER,
+      recordReceipt: config.EVOLUTION_RULES >= 45,
       onInherit(weight) {
         count++;
         squareSum += weight * weight;

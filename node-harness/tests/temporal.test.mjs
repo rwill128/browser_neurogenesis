@@ -171,3 +171,36 @@ test('A partially settled save restores exactly and rejects invalid shapes or nu
     assert.throws(() => restoreTemporal(layout, bad));
   }
 });
+
+test('received direct and mixed weights are an independent reference for each generation', () => {
+  const g = { ...gene, mix: 71 };
+  const donor = createTemporal(layout, g, { recordReceipt: true });
+  assert.equal(donor.received, null);
+  donor.weights.set([2, -2, 1, -1, 0.5, -0.5]);
+  const child = createTemporal(layout, g, {
+    source: donor, previous: layout, recordReceipt: true, transfer: 0.25,
+  });
+  const original = child.weights.slice();
+  assert.deepEqual(child.received, original);
+  child.gradient.fill(1);
+  assert.ok(trainTemporal(child, 1));
+  assert.notDeepEqual(child.weights, original);
+  assert.deepEqual(child.received, original);
+  const imprint = temporalImprint(child);
+  assert.equal(imprint.received, undefined);
+  const next = createTemporal(layout, g, {
+    source: imprint, previous: layout, recordReceipt: true, transfer: 0.5,
+  });
+  assert.deepEqual(next.received, child.weights.map(x => x / 2));
+  const restored = restoreTemporal(layout, child);
+  assert.deepEqual(restored.received, original);
+  assert.notEqual(restored.received, child.received);
+  for (const received of [[1], [0,0,0,0,0,Infinity], [0,0,0,0,0,-3.01]]) {
+    assert.throws(() => restoreTemporal(layout, { ...child, received }));
+  }
+  const lost = createTemporal({ ...layout, inputs: [] }, g, {
+    source: restored, previous: layout, living: true,
+  });
+  assert.equal(lost.received, null);
+  assert.equal(restoreTemporal(layout, createTemporal(layout, g)).received, undefined);
+});

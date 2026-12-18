@@ -1687,6 +1687,7 @@ dialog select,
 .response-title span { font-size: 11px; color: #87e5cb; }
 .command { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 0; }
 .command > span { min-width: 39px; }
+.command.received, #responseTrace u { color: #ff9382; text-decoration: none; }
 .command.direct, #responseTrace em { color: #87ccff; font-style: normal; }
 .command.actual, #responseTrace b, #responseTrace strong { color: #75f1c3; }
 .command.muted, #responseTrace i { font-style: normal; color: #c7aff4; }

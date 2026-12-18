@@ -127,12 +127,13 @@ test('alleles, total dimensions, sparse indices and dense weights are bounded be
   assert.throws(() => snapshotPolicy(d));
 });
 
-function conceive(donor, g = gene) {
+function conceive(donor, g = gene, recordReceipt = false) {
   const source = unpackPolicy(snapshotPolicy(donor)),
     child = policy([A], X, g);
   child.temporal = createTemporal(child.policyLayout, g, {
     source: source.temporal,
     previous: source.policyLayout,
+    recordReceipt,
     transfer: 0.25,
   });
   storeGrowthPolicy(source, child, eligible, 0.25);
@@ -150,6 +151,28 @@ function grow(child, inputs, outputs) {
   });
   return applyGrowthPolicy(child, previous);
 }
+
+test('received values follow organs through reordering and dormant growth without copying subsequent updates', () => {
+  const donor = policy();
+  donor.temporal.weights.set(Array.from({ length: 9 }, (_, i) => (i + 1) / 8));
+  const child = conceive(donor, gene, true);
+  assert.equal(child.temporal.received[0], 1 / 32);
+  child.temporal.weights[0] = 1.78;
+  grow(child, [D, A], X);
+  grow(child, [D, A], [...Z, ...X]);
+  grow(child, [E, D, A], [...Z, ...Y, ...X]);
+  assert.equal(child.temporal.weights[8], 1.78);
+  assert.deepEqual(child.temporal.received, Float64Array.from([9, 8, 7, 6, 5, 4, 3, 2, 1], x => x / 32));
+  grow(child, [E], Y);
+  assert.deepEqual(child.temporal.received, Float64Array.of(6 / 32));
+  const late = policy();
+  late.temporal.weights[4] = 0.48;
+  const next = conceive(late, gene, true);
+  assert.equal(next.temporal.received, null);
+  next.temporal.weights[0] = -1;
+  grow(next, [A, D], [...X, ...Y]);
+  assert.deepEqual(next.temporal.received, Float64Array.of(0, 0, 0, 0.12));
+});
 
 test('exact matches activate once when both endpoints arrive in either order, including muscle pairs', () => {
   const donor = policy();

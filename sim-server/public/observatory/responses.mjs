@@ -35,10 +35,28 @@ function distance(x, y, angle) {
   return angle ? Math.hypot(x - y * Math.cos(angle), y * Math.sin(angle)) : Math.abs(x - y);
 }
 
+// Replay the two additions in driveTemporal, preserving row order and
+// rounding. Use the actual, already normalized direct and product signals.
+// The controller's ongoing activations and Gaussian residual stay fixed.
+function receivedDraw(s, action, base) {
+  const n = s.slots.length, extra = s.products?.length ?? 0;
+  const motor = action.outputIndex / 2;
+  let direct = 0;
+  for (let j = 0; j < n; j++) direct += s.received[motor * n + j] * s.senses[2 * n + j];
+  let mean = base + direct;
+  if (extra) {
+    const first = s.received.length / (n + extra) * n + motor * extra;
+    let mixed = 0;
+    for (let j = 0; j < extra; j++) mixed += s.received[first + j] * s.senses[3 * n + j];
+    mean += mixed;
+  }
+  return sameDraw(action, mean);
+}
+
 // At population scale, stop at the first visible contrast. No receptor
 // matrices or action histories cross the display bridge. A remapped
 // controller has no valid sampled outputs until its next neural turn.
-function decisions(nd, visit) {
+function decisions(nd, visit, inherited = false) {
   if (!nd?.temporal?.weights.length || !nd.rawOutputs || !nd.pendingState) return false;
   if (!(nd.temporalUpdates || nd.inheritedTemporalChanges || nd.deferredTemporalChanges)) return false;
   const actions = nd.currentFrameActionDetails;
@@ -54,6 +72,12 @@ function decisions(nd, visit) {
     const actual = decode(k, a.sampledAction),
       without = decode(k, sameDraw(a, base));
     const turn = second ? second.sampledAction - sameDraw(second, yaw) : 0;
+    if (inherited) {
+      const value = decode(k, receivedDraw(nd.temporal, a, base));
+      const angle = second ? receivedDraw(nd.temporal, second, yaw) - sameDraw(second, yaw) : 0;
+      if (distance(value, without, angle) >= 0.05) return true;
+      continue;
+    }
     const change = distance(actual, without, turn);
     if (!visit && change >= 0.05) return true;
     if (visit) visit(i, k, a, second, actual, without, turn, change, base, yaw);
@@ -63,6 +87,11 @@ function decisions(nd, visit) {
 
 export function changedCommand(b) {
   return decisions(b.brain?.brainNode?.neuronData);
+}
+
+export function inheritedCommand(b) {
+  const nd = b.brain?.brainNode?.neuronData;
+  return !!nd?.temporal?.received && decisions(nd, null, true);
 }
 
 const families = [
@@ -158,6 +187,10 @@ export function inspectResponses(body) {
     rows: [],
   };
   if (s.products) info.products = s.products.length;
+  if (s.received !== undefined) {
+    info.retained = 0;
+    if (s.received) for (const w of s.received) if (w) info.retained++;
+  }
   // Only the selected organism sends these two counts to the viewer.
   // Pending coefficients are inert and cannot explain a current decision.
   const dormant = nd.pendingGrowth?.temporal;
@@ -203,6 +236,13 @@ export function inspectResponses(body) {
     if (!row) return;
     const angle = second ? second.sampledAction + body.brain.heading : null;
     const sample = (row.sample = { actual, without, angle, turn, change, source: null });
+    if (s.received) {
+      sample.received = decode(k, receivedDraw(s, a, base));
+      const angleDraw = second ? receivedDraw(s, second, yaw) : 0;
+      sample.receivedTurn = second ? second.sampledAction - angleDraw : 0;
+      sample.receivedShift = distance(sample.received, without, second ? angleDraw - sameDraw(second, yaw) : 0);
+      sample.lifetimeShift = distance(actual, sample.received, sample.receivedTurn);
+    }
     if (s.products) {
       probe ??= mixedProbe(s);
       sample.direct = decode(k, probe(a, base));

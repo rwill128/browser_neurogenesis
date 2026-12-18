@@ -145,3 +145,24 @@ Rules 40 retire a missing address after the corresponding paid build finishes, i
 Applied to a copy of the rules 39 snapshot at tick 1,800, the check reduced stored sensory links from 60,302 to 45,606 and combined groups from 2,061 to 1,445. Of 5,790 bodies, 364 had smaller records. The saving was 3,641,495 of 418,727,452 uncompressed living-body bytes. Old worlds keep their storage rules. Some future addresses may still be unreachable for other reasons such as placement or energy.
 
 A second check replayed the same 8× world from tick 600 to 1,200 with pruning enabled, retaining the old header for comparison. The two endpoints had 1,378 accumulated sensory deliveries on the living controllers. All 5,415 living bodies matched byte for byte after excluding dormant rows and their proofs. Trimming both endpoints once at the end still left differences in 14 living bodies, all in the middle of a later build when cleanup deliberately waits. Fourteen of 1,166 drifting embryos also had different dormant records. Once those were excluded the embryos matched, and all remaining checkpoint frames agreed, including water, particles, pollen and ancestry. This check covers one interval.
+
+## Separate inherited responses from later learning
+
+In **Ecosystem → Find an organism**, select **Inherited sensory response**. This comparison is available for worlds created under rules 45 and later. Pause on a match and select **Track command** under **Sensory history**.
+
+![Jet 7 on organism 6605 with four evaluations of one command](images/inherited-response.jpg)
+
+At tick 1,200 of an 8× WebGPU basin with seed 1321, #6605 had completed 22 updates. The arrows at Jet 7 use the same readings, current recurrent state, motor scale and random draw. Only the sensory history projection changes.
+
+| Reading | Strength | Bearing | Calculation |
+| --- | ---: | ---: | --- |
+| Actual | 63.0% | 101° | The command the organism sampled |
+| Inherited | 58.5% | 36° | Restore each active sensory history link to the value it received |
+| Direct only | 64.9% | 115° | Keep current direct weights and omit combinations |
+| Muted | 59.6% | 143° | Remove the sensory history projection |
+
+The finder tests **Inherited** against **Muted**. It requires a difference of at least 0.05 of full command range, including direction for a jet or swimmer. It can find an inherited effect even when later learning cancels it. At tick 600, #3136 would have commanded Grip 2 on with the inherited weights. After 50 updates the actual command was off, as was the muted command. A command alone cannot establish that a grip took hold.
+
+The diagram hides alternate readings that agree at display precision. A cell can arrive long after birth. Its matching weights enter the record at first expression. Remaining cells keep their values through reordering. New links start at zero, and a missing endpoint removes that link from the comparison. The reference goes into the save, stays out of the learning calculation and never travels through pollen. Offspring receive a fraction of the parent's current weights. The viewer does not rewind the animal's posture, internal state, experiences or other forms of learning. This comparison answers a question about one command.
+
+At tick 1,800 in that run, 590 of 6,111 living organisms met the finder criterion. The reference arrays used 4,605,784 bytes across 3,149 active controllers. At ticks 600, 1,200 and 1,800, removing only the measurement fields and normalizing the rules number in a test copy reproduced the rules 44 checkpoint hashes exactly. The compressed file at tick 1,200 grew from 595,514,099 to 597,726,411 bytes.

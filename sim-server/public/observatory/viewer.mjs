@@ -948,6 +948,12 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   function installFrame(next, reset) {
+    if (reset || !world) {
+      const picker = $('findTrait');
+      const received = picker.querySelector('option[value="received"]');
+      received.hidden = received.disabled = !(next.rules >= 45);
+      if (received.disabled && picker.value === 'received') picker.value = 'all';
+    }
     world = next;
     showCensusState(reset);
     pendingPanel = true;

@@ -1,5 +1,5 @@
 import { cycleActivity } from './growthSites.mjs';
-import { changedCommand } from './responses.mjs';
+import { changedCommand, inheritedCommand } from './responses.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -37,6 +37,7 @@ export const filters = [
   ['revisit', 'Revisited a growth phase'],
   ['muscle', 'Tensing a muscle'],
   ['response', 'Responding to sensory history'],
+  ['received', 'Inherited sensory response'],
   ['jet', 'Discharging a jet'],
   ['paddle', 'Pushing water with a swimmer'],
   ['grip', 'Gripping a rock'],
@@ -61,6 +62,8 @@ function matched(body, flags, filter, tick, living) {
   switch (filter) {
     case 'response':
       return body.changedCommand ?? changedCommand(body);
+    case 'received':
+      return body.inheritedCommand ?? inheritedCommand(body);
     case 'growing':
       return flags & GROWING;
     case 'visit':

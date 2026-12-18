@@ -423,6 +423,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       } else check(nd?.policyLayout?.proofs === undefined && nd?.pendingProofs === undefined);
       if (nd?.weightsHH) check((nd.temporal !== undefined) === (h.rules >= 33));
       if (nd?.temporal) {
+        check((nd.temporal.received !== undefined) === (h.rules >= 45));
         const a = nd.temporal.gene, bGene = b.temporalGene;
         check(bGene && a.mask === bGene.mask && a.halfLife === bGene.halfLife && a.rate === bGene.rate && a.mix === bGene.mix && sameRetention(a, bGene));
       }

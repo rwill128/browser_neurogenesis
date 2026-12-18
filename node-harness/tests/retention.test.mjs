@@ -204,3 +204,27 @@ test('offspring, seeds and pollen replay exactly and a conflicting brain or germ
   b.temporalGene.keepCore = b.temporalGene.keepCore === 0 ? 1 : 0;
   await assert.rejects(loadStream(saveStream(saved)), /checkpoint/);
 });
+
+test('a received reference stays with its owner across save and resume, including dormant seeds', async (t) => {
+  const w = await createBasin({ scale: 1, seed: 1321, rules: 45, gpu: false });
+  t.after(() => w.dispose());
+  for (let i = 0; i < 600; i++) w.step();
+  const carriers = w.population.filter(b => policy(b)?.temporal?.received);
+  assert.ok(carriers.length);
+  assert.ok(w.dispersal.motes.some(m => m.kind === 'seed'));
+  const b = carriers[0], s = policy(b).temporal;
+  const original = s.received.slice();
+  const a = await digest(w);
+  const stream = saveStream(w);
+  const bytes = await new Response(stream).arrayBuffer();
+  for (let i = 0; i < 30; i++) w.step();
+  const continued = await digest(w);
+  const copy = await loadStream(new Blob([bytes]).stream());
+  t.after(() => copy.dispose());
+  assert.equal(await digest(copy), a);
+  const nd = policy(copy.living.get(b.id));
+  assert.deepEqual(nd.temporal.received, original);
+  assert.notEqual(nd.temporal.received, nd.temporal.weights);
+  for (let i = 0; i < 30; i++) copy.step();
+  assert.equal(await digest(copy), continued);
+});

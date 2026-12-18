@@ -38,9 +38,18 @@ function showsInteraction(s) {
   );
 }
 
-function explanation(info, sample, showDirect) {
+function showsReceipt(s) {
+  return s?.receivedShift > 0 && (percent(s.received) !== percent(s.without) ||
+    (s.angle != null && bearing(s.angle - s.receivedTurn) !== bearing(s.angle - s.turn)));
+}
+
+function explanation(info, sample, showDirect, showReceipt) {
   if (!info.links) return 'No matching sensors and actuators are active.';
   if (!sample) return 'No fresh command in this observation.';
+  if (showReceipt)
+    return 'Inherited uses the strength of each sensory link when it arrived, including links received during growth. ' +
+      (showDirect ? 'Direct only drops combinations from the current links. ' : '') +
+      'Muted drops all sensory history links. Each reading uses the same neural state, signals and random draw.';
   if (showDirect)
     return 'Direct only keeps individual sensory links and drops their learned combinations. Muted drops both. The neural state and random draw stay fixed.';
   if (info.products)
@@ -56,7 +65,9 @@ export function responsePanel(info, pin) {
     : [];
   // A combination can cancel the direct response. That is still a
   // visible change, even when Actual and Muted happen to coincide.
-  let row = pinned ?? mixed[0];
+  const receivedRows = info.rows.filter(r => showsReceipt(r.sample))
+    .sort((a, b) => b.sample.receivedShift - a.sample.receivedShift);
+  let row = pinned ?? (receivedRows[0]?.sample.receivedShift >= 0.05 ? receivedRows[0] : mixed[0]);
   if (!row)
     for (const candidate of info.rows) {
       if (candidate.sample && (!row || candidate.sample.change > row.sample.change)) row = candidate;
@@ -64,14 +75,19 @@ export function responsePanel(info, pin) {
   const sample = row?.sample;
   const source = sample?.source;
   const showDirect = showsInteraction(sample);
-  const lead = explanation(info, sample, showDirect);
+  const showReceipt = showsReceipt(sample);
+  const wide = showReceipt || showDirect;
+  const lead = explanation(info, sample, showDirect, showReceipt);
+  const inherited = showReceipt
+    ? command('Inherited', sample.received, sample.angle == null ? null : sample.angle - sample.receivedTurn, 'received', true)
+    : '';
   const direct = showDirect
     ? command('Direct only', sample.direct, sample.angle == null ? null : sample.angle - sample.directTurn, 'direct', true)
     : '';
   const trace = sample
-    ? command('Actual', sample.actual, sample.angle, 'actual', showDirect) +
-      direct +
-      command('Muted', sample.without, sample.angle == null ? null : sample.angle - sample.turn, 'muted', showDirect)
+    ? command('Actual', sample.actual, sample.angle, 'actual', wide) +
+      inherited + direct +
+      command('Muted', sample.without, sample.angle == null ? null : sample.angle - sample.turn, 'muted', wide)
     : '';
   const cell = source ? (fields[source.sense] ?? source.sense) : null;
   const description = source
@@ -83,9 +99,9 @@ export function responsePanel(info, pin) {
         ? ' had the largest effect when omitted. Combinations were recalculated with the other signals held fixed.</small>'
         : ' had the largest individual effect</small>')
     : '';
-  const others = mixed.filter((r) => r !== row);
+  const others = [...new Set([...mixed, ...receivedRows])].filter((r) => r !== row);
   const choices = others.length
-    ? '<div class="response-family" style="margin-top:8px">Combinations changed ' +
+    ? '<div class="response-family" style="margin-top:8px">' + (receivedRows.length ? 'Compare ' : 'Combinations changed ') +
       others
         .map((r) => `<button data-response="${r.key}" aria-pressed="false"><u>${r.label}</u></button>`)
         .join(' · ') +
@@ -109,7 +125,7 @@ export function responsePanel(info, pin) {
         : ''
     }
     ${choices}<p>${lead}</p>${waiting}
-    ${info.links ? `<small>${info.updates.toLocaleString()} updates · ${received.toLocaleString()} changes inherited${info.grown ? ' (' + info.grown + ' at growth)' : ''}</small>` : ''}
+    ${info.links ? `<small>${info.updates.toLocaleString()} updates · ${received.toLocaleString()} changes inherited${info.grown ? ' (' + info.grown + ' at growth)' : ''}${info.retained < received ? ' · ' + info.retained.toLocaleString() + ' still wired' : ''}</small>` : ''}
     </section>`;
 }
 
@@ -125,7 +141,7 @@ export function pinnedResponse(world, body, pin) {
 // leave empty space. Each vertical segment joins two evaluations of one draw.
 const duration = 360;
 export function pairedPaths(samples, tick) {
-  const paths = { actual: '', muted: '', direct: '', bridges: '' };
+  const paths = { actual: '', muted: '', direct: '', received: '', bridges: '' };
   for (const r of samples) {
     if (tick - r.tick > duration || r.tick > tick) continue;
     const x = (177 - ((tick - r.tick) * 174) / duration).toFixed(2);
@@ -133,6 +149,7 @@ export function pairedPaths(samples, tick) {
       ghost = (47 - r.without * 44).toFixed(2);
     paths.actual += 'M' + x + ' ' + y + 'h0';
     paths.muted += 'M' + x + ' ' + ghost + 'h0';
+    if (r.received != null) paths.received += 'M' + x + ' ' + (47 - r.received * 44).toFixed(2) + 'h0';
     if (r.direct != null) paths.direct += 'M' + x + ' ' + (47 - r.direct * 44).toFixed(2) + 'h0';
     paths.bridges += 'M' + x + ' ' + y + 'V' + ghost;
   }
@@ -161,12 +178,13 @@ export function responsePlot(panel) {
     lastTick = tick;
     while (samples.length && tick - samples[0].tick > duration) samples.shift();
     const s = row.sample;
-    if (s) samples.push({ tick, actual: s.actual, without: s.without, direct: s.direct });
+    if (s) samples.push({ tick, actual: s.actual, without: s.without, direct: s.direct, received: showsReceipt(s) ? s.received : undefined });
     panel.hidden = false;
     panel.querySelector('span').textContent = row.label;
     panel.querySelector('strong').textContent = s ? percent(s.actual) : '—';
     const paths = pairedPaths(samples, tick);
     panel.querySelector('em').hidden = !paths.direct;
+    panel.querySelector('u').hidden = !paths.received;
     for (const key of Object.keys(paths)) panel.querySelector('.' + key).setAttribute('d', paths[key]);
   };
 }
@@ -192,6 +210,7 @@ export function responseMarks(world, body, pin, zoom, ring, arrow) {
         arrow(p.pos.x + x * offset, p.pos.y + y * offset, x, y, length, kind);
       };
       draw(sample.angle - sample.turn, sample.without, 'muted');
+      if (showsReceipt(sample)) draw(sample.angle - sample.receivedTurn, sample.received, 'received');
       if (showsInteraction(sample)) draw(sample.angle - sample.directTurn, sample.direct, 'direct');
       draw(sample.angle, sample.actual, 'actual');
     }

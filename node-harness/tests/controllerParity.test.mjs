@@ -35,6 +35,17 @@ test('dense observations and fused recurrent layers preserve every sensor and th
     brain._propagateBrainOutputs(input);
     assert.equal(d.previousHiddenState, previous);
     assert.deepEqual(d.hiddenState, hidden);
+    // Adapted receptor changes contribute independently to means. Scales
+    // and the core's inputs, hidden state and reduction order stay unchanged.
+    if (d.temporal) {
+      const { senses, slots, weights } = d.temporal;
+      const width = slots.length;
+      for (let i = 0; i < outputs.length; i += 2) {
+        let change = 0;
+        for (let j = 0; j < width; j++) change += senses[2 * width + j] * weights[i / 2 * width + j];
+        outputs[i] += change;
+      }
+    }
     assert.deepEqual(d.rawOutputs, outputs);
     assert.equal(d.memoryStrength, Math.sqrt(hidden.reduce((s, h) => s + h * h, 0) / hidden.length));
   }

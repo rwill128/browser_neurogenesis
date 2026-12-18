@@ -1,3 +1,4 @@
+import { temporalColumns, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { localWidth } from '../full-sim/js/classes/localMemory.mjs';
 
 // A pollen grain can outlive its parent. Capture trainable parameters
@@ -6,10 +7,72 @@ import { localWidth } from '../full-sim/js/classes/localMemory.mjs';
 // copy and the channel names. Only learned values are different per release.
 const templates = new WeakMap();
 const maxRows = 512;
+const maxValues = 1_000_000;
+
+// Temporal baselines are zero. The shared template needs only its allele.
+// No reward traces, sensory activations or gradients travel in a grain.
+const widths = new WeakMap();
+function sameGene(a, b) {
+  return a === b || (a && b && a.mask === b.mask && a.rate === b.rate && a.halfLife === b.halfLife);
+}
+
+function linkCount(layout) {
+  if (layout.temporal === undefined) return 0;
+  const gene = checkedTemporalGene(layout.temporal);
+  if (Object.keys(layout.temporal).length !== 3 || layout.outputs.length % 2)
+    throw new Error('Invalid temporal pollen template.');
+  return temporalColumns(layout, gene).length * (layout.outputs.length / 2);
+}
+
+// Each learned value is stored exactly. Use sorted (index, value) pairs
+// only when they occupy fewer doubles than the dense, row-major suffix.
+// Preserve -0 where present, including on emission after a restart.
+function encodedLength(weights) {
+  let active = 0;
+  for (const value of weights) {
+    if (!Number.isFinite(value) || Math.abs(value) > 3) throw new Error('Invalid temporal pollen weight.');
+    if (!Object.is(value, 0)) active++;
+  }
+  return Math.min(active * 2, weights.length);
+}
+
+export function temporalCapacity(template) {
+  if (template.temporal === undefined) return 0;
+  if (!widths.has(template)) policySize(template);
+  return widths.get(template);
+}
+
+// Check without expanding sparse data during a restore. Materialize only
+// the one grain that is being consumed, never a world of dense matrices.
+export function temporalSuffix(template, live, expand = false) {
+  const start = template.innate.length, size = live.length - start, count = temporalCapacity(template);
+  if (size < 0 || size > count || (size !== count && size % 2))
+    throw new Error('Inconsistent temporal pollen dimensions.');
+  if (size === count) {
+    const tail = live.subarray(start);
+    if (encodedLength(tail) !== count) throw new Error('Noncanonical dense temporal pollen.');
+    return expand ? tail : undefined;
+  }
+  const weights = expand ? new Float64Array(count) : undefined;
+  let last = -1;
+  for (let i = start; i < live.length; i += 2) {
+    const index = live[i], value = live[i + 1];
+    if (!Number.isInteger(index) || Object.is(index, -0) || index <= last || index >= count ||
+        !Number.isFinite(value) || Object.is(value, 0) || Math.abs(value) > 3)
+      throw new Error('Invalid sparse temporal pollen.');
+    if (weights) weights[index] = value;
+    last = index;
+  }
+  return weights;
+}
 
 function pack(nd, template, rows, field) {
   const size = template.innate?.length ?? policySize(template);
-  const values = new Float64Array(size);
+  const links = field === 'theta' ? nd.temporal?.weights : null;
+  if (field === 'theta' && (links?.length ?? 0) !== temporalCapacity(template))
+    throw new Error('Inconsistent temporal pollen dimensions.');
+  const suffix = links ? encodedLength(links) : 0;
+  const values = new Float64Array(size + suffix);
   let offset = 0;
   function put(row) {
     values.set(row, offset);
@@ -35,6 +98,14 @@ function pack(nd, template, rows, field) {
     }
   }
   if (offset !== size) throw new Error('Inconsistent neural dimensions.');
+  if (suffix === links?.length) put(links);
+  else if (suffix) {
+    for (let j = 0; j < links.length; j++) {
+      if (Object.is(links[j], 0)) continue;
+      values[offset++] = j;
+      values[offset++] = links[j];
+    }
+  }
   return values;
 }
 
@@ -49,13 +120,14 @@ export function snapshotPolicy(nd) {
   if (nd.localMemory != null && (!Array.isArray(rows) || rows.length > maxRows))
     throw new Error('Invalid local policy rows.');
   let template = templates.get(nd.innatePolicy);
-  if (!template) {
+  if (!template || !sameGene(template.temporal, nd.temporal?.gene)) {
     template = {
       inputs: nd.policyLayout.inputs.slice(),
       outputs: nd.policyLayout.outputs.slice(),
       hidden: nd.hiddenLayerSize,
     };
     if (rows?.length) template.origins = rows.map(row => row?.origin);
+    if (nd.temporal) template.temporal = checkedTemporalGene(nd.temporal.gene);
     template.innate = pack(nd.innatePolicy, template, rows, 'innate');
     templates.set(nd.innatePolicy, template);
   }
@@ -67,8 +139,10 @@ export function snapshotPolicy(nd) {
 export function unpackPolicy(snapshot) {
   if (!snapshot) return null;
   const { inputs, outputs, hidden, innate, origins } = snapshot.template;
-  if (origins !== undefined && (policySize(snapshot.template) !== innate.length || snapshot.live.length !== innate.length))
-    throw new Error('Inconsistent local policy dimensions.');
+  const gene = snapshot.template.temporal;
+  if ((origins !== undefined || gene !== undefined) &&
+      (policySize(snapshot.template) !== innate.length || (gene === undefined && snapshot.live.length !== innate.length)))
+    throw new Error('Inconsistent pollen policy dimensions.');
   function arrays(values) {
     let cursor = 0;
     const take = n => {
@@ -100,9 +174,14 @@ export function unpackPolicy(snapshot) {
       }),
     };
   }
+  if (gene !== undefined) policy.temporal = {
+    gene: checkedTemporalGene(gene), weights: temporalSuffix(snapshot.template, snapshot.live, true),
+  };
   return policy;
 }
 
+// Exact shared innate prefix, including local rows. The live-only temporal
+// suffix is bounded by the same total policy allocation ceiling.
 export function policySize(layout) {
   const valid = a => Array.isArray(a) && a.length <= 16384 && a.every(x => typeof x === 'string');
   const origins = layout?.origins;
@@ -116,9 +195,12 @@ export function policySize(layout) {
     }
   }
   if (!Number.isSafeInteger(layout?.hidden) || layout.hidden < 1 || layout.hidden > 128 ||
-      !valid(layout.inputs) || !valid(layout.outputs) || sizeOf(layout) > 1000000)
+      !valid(layout.inputs) || !valid(layout.outputs))
     throw new Error('Invalid pollen policy layout.');
-  return sizeOf(layout);
+  const prefix = sizeOf(layout), suffix = linkCount(layout);
+  if (prefix + suffix > maxValues) throw new Error('Invalid pollen policy layout.');
+  if (layout.temporal !== undefined) widths.set(layout, suffix);
+  return prefix;
 }
 
 // A restored parent can emit another grain with a newly allocated but
@@ -127,7 +209,7 @@ export function policySize(layout) {
 function sameTemplate(a, b) {
   const same = (x, y) => x === y || (x && y && x.length === y.length && x.every((value, i) => Object.is(value, y[i])));
   return a.hidden === b.hidden && same(a.inputs, b.inputs) && same(a.outputs, b.outputs) &&
-    same(a.origins, b.origins) && same(a.innate, b.innate);
+    same(a.origins, b.origins) && sameGene(a.temporal, b.temporal) && same(a.innate, b.innate);
 }
 
 export function policyTable(motes) {

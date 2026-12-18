@@ -1,3 +1,4 @@
+import { driveTemporal, settleTemporal, trainTemporal, clearTemporalCredit } from './temporal.mjs';
 import { advanceLocal } from './localMemory.mjs';
 import { trainRecurrentPolicy, UPDATE } from './recurrentLearning.mjs';
 import { REMAPPED } from './remodelMemory.mjs';
@@ -524,6 +525,7 @@ export class Brain {
         }
         const outputs = new Array(weightsHO.length);
         for (let j = 0; j < outputs.length; j++) outputs[j] = dot(weightsHO[j], hidden) + biasesO[j];
+        if (nd.temporal) driveTemporal(nd.temporal, inputVector, outputs);
         nd.rawOutputs = outputs;
     }
 
@@ -704,6 +706,12 @@ export class Brain {
                     actionDetails[detail.outputIndex / 2] = detail;
                 }
                 nd.lastReward = reward;
+                // Resolve the previous action before updating the receptor
+                // history. No future reading may enter its action score.
+                if (nd.temporal && config.LEARNING_RATE > 0) {
+                    settleTemporal(nd.temporal, nd.currentFrameActionDetails,
+                        reward - nd.rewardBaseline, config.DISCOUNT_FACTOR_GAMMA);
+                }
                 const step = { state: inputVector, actionDetails, reward };
                 if (nd.weightsHH) {
                     step.prior = nd.previousHiddenState;
@@ -755,6 +763,10 @@ export class Brain {
 
     _trainRecurrentPolicy(nd) {
         trainRecurrentPolicy(nd);
+        if (nd.temporal) {
+            if (!(config.LEARNING_RATE > 0)) clearTemporalCredit(nd.temporal);
+            else if (trainTemporal(nd.temporal, nd.returnPower)) nd.temporalUpdates++;
+        }
     }
 
     /**

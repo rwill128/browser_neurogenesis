@@ -188,3 +188,7 @@ The web build uses private origin files where available. Some browsers expose th
 ## Heritable changes within a body plan
 
 [Inherited shape](docs/INHERITED-SHAPE.md) reports the original geometric restriction, new mutation operators, clearances and a controlled pilot. Look at the distribution of reach, degree, tissue allocation and mechanical leverage *within* comparable inherited cell counts. Keep changes to physical structure independent of selection for any behavior. Confirm actual motor use and learned transfer separately. Test adult placement with real disks because an empty bend inside a long arm can be large enough for a newly placed organism.
+
+## Learning from changing sensations
+
+[Sensory history](docs/SENSORY-HISTORY.md) describes the rules 33 changes, paired feeding experiments, inheritance and the weaker effect with continuous training. Keep the distinction between a changed command, a useful choice in a chamber and reproductive success in open water. To measure the first, hold the recurrent state and actual motor noise fixed and remove only the direct sensory contribution to each freshly sampled action. Cooling actuators keep their last command.

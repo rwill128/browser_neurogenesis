@@ -30,12 +30,13 @@ function sparse(type, fields) {
 
 test('family history and birth notes use the layout of the actual specimen', async (t) => {
   const records = [];
-  for (const rules of [1, 13, 14, 27, 28]) {
+  for (const rules of [1, 13, 14, 27, 28, 32, 33]) {
     const w = await createBasin({ seed: 1321, rules, gpu: false });
     try {
       const b = w.population[0];
       const fields = bodyFields(b);
-      const end = rules < 14 ? -1 : rules < 28 ? 139 : 140;
+      const end = rules < 14 ? -1 : rules < 28 ? 139 : rules < 33 ? 140 : 141;
+      assert.equal(fields.includes('temporalGene'), rules >= 33);
       assert.equal(bodyPrefix(fields), end);
       assert.equal(fields.includes('planChange'), rules >= 28);
       records.push({ fields, end, bytes: encodeBody(b) });

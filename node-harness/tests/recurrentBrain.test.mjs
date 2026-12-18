@@ -7,6 +7,9 @@ import { mulberry32 } from '../../js/engine/random.mjs';
 import { withRandomSource } from '../../js/engine/randomScope.mjs';
 import { ORGAN_INPUTS } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
 
+import { CONTACT, createTemporal, temporalUnits } from '../../sim-server/public/full-sim/js/classes/temporal.mjs';
+import { snapshotPolicy, unpackPolicy } from '../../sim-server/public/observatory/pollen-policy.mjs';
+
 class Triangle extends SoftBody {
   createShape(x, y) {
     this.blueprintPoints = [N.NEURON, N.SWIMMER, N.EATER].map((nodeType, i) => ({
@@ -195,4 +198,79 @@ test('recycled observations stay private and survive until their last training u
     assert.ok(reused > 20);
     assert.deepEqual(diagnostic, saved);
   }, { NUMERIC_POLICY_INPUTS: true });
+});
+
+test('a settled contact learns from an earlier sample and survives birth but its sensory history does not', t => {
+  trial(t, (body, nd, step) => {
+    const gene = { mask: CONTACT, rate: 0.12, halfLife: 2 };
+    assert.ok(nd.temporal && nd.temporal.weights.every(v => v === 0));
+    body.temporalGene = { ...gene };
+    nd.temporal = createTemporal(nd.policyLayout, gene);
+    const { slots, senses, weights, trace } = nd.temporal;
+    const where = slots.findLastIndex(i => nd.policyLayout.inputs[i].endsWith('/Contact'));
+    assert.ok(where >= 0 && temporalUnits(nd) > 0);
+    const tip = body.massPoints[2];
+    step();
+    tip.reefContact = { id: 1, pressure: 0.9, nx: 1, ny: 0, fixed: true, gripped: false };
+    step();
+    const choice = nd.currentFrameActionDetails[0], offset = choice.outputIndex / 2 * slots.length + where;
+    const residual = choice.sampledAction - choice.mean;
+    const response = senses[2 * slots.length + where];
+    assert.ok(response > 0 && residual !== 0);
+    tip.reefContact = null;
+    for (const p of body.massPoints) p.actuationCooldownByChannel = { node: 20, grabber: 20 };
+    step();
+    assert.ok(senses[2 * slots.length + where] < 0);
+    assert.equal(trace[offset], residual * response);
+    assert.equal(nd.temporalUpdates, 0);
+    step();
+    body.creatureEnergy += 1;
+    step();
+    assert.equal(nd.temporalUpdates, 1);
+    assert.ok(weights[offset] * residual > 0);
+    assert.equal(nd.currentFrameActionDetails.length, 0);
+    const release = snapshotPolicy(nd);
+    for (const [i, donor] of [undefined, unpackPolicy(release)].entries()) {
+      const child = new SoftBody(2 + i, 120, 150, body, false, donor);
+      const cn = child.brain.brainNode.neuronData, copy = cn.temporal;
+      assert.deepEqual(copy.gene, gene);
+      assert.deepEqual(copy.weights, weights.map(v => v * 0.25));
+      assert.equal(cn.inheritedTemporalChanges, weights.filter(Boolean).length);
+      assert.equal(cn.temporalUpdates, 0);
+      assert.ok(copy.trace.every(v => v === 0) && copy.gradient.every(v => v === 0));
+      assert.deepEqual(copy.senses, createTemporal(cn.policyLayout, gene).senses);
+      assert.equal(cn.pendingState, null);
+    }
+    const learned = weights.slice();
+    config.LEARNING_RATE = 0;
+    for (let i = 0; i < 8; i++) {
+      body.creatureEnergy -= 0.1;
+      step();
+    }
+    assert.deepEqual(nd.temporal.weights, learned);
+    assert.ok(trace.every(x => x === 0));
+  }, { EVOLUTION_RULES: 33 });
+});
+
+test('the inherited integration time survives loss of the last neural cell, with no surviving learned links', t => {
+  trial(t, (body, nd) => {
+    const original = { ...body.temporalGene };
+    nd.temporal.weights.fill(0.3);
+    const lost = body.brain.brainNode;
+    lost.ageTicks = lost.maxAgeTicks - 1;
+    body._applyNodeAgingAndSenescence();
+    body._recountNodeTypeCaches();
+    body.initializeBrain();
+    assert.equal(body.brain.brainNode, null);
+    assert.deepEqual(body.exportBlueprint().temporalGene, original);
+    for (let id = 1; id <= 2; id++) {
+      const copy = new SoftBody(id, 100, 100, body);
+      const fresh = copy.brain.brainNode.neuronData;
+      assert.deepEqual(copy.temporalGene, original);
+      assert.notEqual(copy.temporalGene, body.temporalGene);
+      assert.deepEqual(fresh.temporal.gene, original);
+      assert.equal(fresh.inheritedParameters, 0);
+      assert.ok(fresh.temporal.weights.every(w => w === 0));
+    }
+  }, { EVOLUTION_RULES: 33 });
 });

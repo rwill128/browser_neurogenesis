@@ -127,8 +127,8 @@ test('two drifting releases retain their shared local template and exact values 
   assert.deepEqual(b, second);
 });
 
-test('separate releases retain all learned layers at release time and share only an immutable template', async t => {
-  const w = await createBasin({ seed: 1321, gpu: false });
+for (const rules of [32, 33]) test('pollen retains all learned layers and shares only a template, rules ' + rules, async t => {
+  const w = await createBasin({ seed: 1321, rules, gpu: false });
   t.after(() => w.dispose());
   const body = w.population[0];
   const d = body.brain.brainNode.neuronData;
@@ -139,7 +139,15 @@ test('separate releases retain all learned layers at release time and share only
   assert.equal(after.template, before.template);
   assert.notDeepEqual(after.live, before.live);
   assert.notEqual(after.live.buffer, before.live.buffer);
-  assert.equal(policySize(after.template), after.live.length);
+  assert.equal(policySize(after.template), after.template.innate.length);
+  if (rules < 33) assert.equal(after.live.length, after.template.innate.length);
+  else {
+    const t = unpackPolicy(after).temporal;
+    assert.deepEqual(t.gene, d.temporal.gene);
+    assert.deepEqual(t.weights, d.temporal.weights);
+    assert.ok(unpackPolicy(before).temporal.weights.every(v => v === 0));
+    assert.ok(after.live.length >= after.template.innate.length);
+  }
   assert.equal(snapshotPolicy(null), null);
   assert.equal(unpackPolicy(null), null);
   assert.throws(() => policySize({ ...after.template, hidden: 1000000000 }));

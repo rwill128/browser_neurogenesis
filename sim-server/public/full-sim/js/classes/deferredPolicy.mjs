@@ -1,3 +1,5 @@
+import { temporalColumns } from './temporal.mjs';
+
 // Intersect the actual donor program and material with this embryo. A
 // crossed seed can inherit a growth program and scaffold from different animals.
 export function inheritedSites(body) {
@@ -33,6 +35,128 @@ function paired(keys, i) {
   if (a.slice(0, j) !== b.slice(0, b.lastIndexOf('/') + 1)) return false;
   return u === 'mean' ? v === 'scale' : Number.isInteger(+u) && +u % 2 === 0 && +v === +u + 1;
 }
+
+// An unexpressed connection may have one dormant endpoint, or two that
+// appear in either order. Retain only nonzero inherited changes. The two
+// dictionaries avoid repeating long developmental names for every link.
+function storeTemporal(source, child, pending, rate) {
+  const donor = source.temporal, recipient = child.temporal;
+  if (!donor?.weights?.length || !recipient || !rate) return;
+  const layout = source.policyLayout, { inputs, outputs } = layout;
+  const slots = temporalColumns(layout, donor.gene);
+  if (2 * donor.weights.length !== slots.length * outputs.length) return;
+  const expressed = new Set(temporalColumns(layout, recipient.gene));
+  const sensors = unique(inputs), motors = unique(outputs);
+  const live = unique(child.policyLayout.inputs), actions = unique(child.policyLayout.outputs);
+  const active = new Set(recipient.slots);
+  const selected = slots.map(i => {
+    const key = inputs[i];
+    return expressed.has(i) && sensors.get(key) === i && (pending.inputs.has(key) || active.has(live.get(key)));
+  });
+  const ids = new Map(), saved = { inputs: [], outputs: [], links: [] };
+  for (let m = 0; m < outputs.length; m += 2) {
+    const mean = outputs[m], scale = outputs[m + 1], at = actions.get(mean);
+    const delayed = pending.outputs.has(mean) && pending.outputs.has(scale);
+    if (!paired(outputs, m) || motors.get(mean) !== m || motors.get(scale) !== m + 1 ||
+        (!delayed && (!(at >= 0) || at % 2 || actions.get(scale) !== at + 1))) continue;
+    let row;
+    for (let j = 0; j < slots.length; j++) {
+      const key = inputs[slots[j]];
+      if (!selected[j] || !(delayed || pending.inputs.has(key))) continue;
+      const weight = donor.weights[m / 2 * slots.length + j] * rate;
+      if (!weight || !Number.isFinite(weight) || Math.abs(weight) > 3) continue;
+      if (row == null) row = saved.outputs.push(mean, scale) - 2;
+      if (!ids.has(key)) ids.set(key, saved.inputs.push(key) - 1);
+      saved.links.push(row, ids.get(key), weight);
+    }
+  }
+  if (saved.links.length) pending.temporal = saved;
+}
+
+// Decode as ordinary arrays. Reject duplicate or broken edges, non-finite
+// coefficients, and references outside the controller's actual/pending plan.
+export function validPendingTemporal(nd) {
+  const p = nd?.pendingGrowth;
+  if (p?.temporal === undefined) return true;
+  const t = p.temporal;
+  const names = a => Array.isArray(a) && a.length <= 16384 && a.every(k => typeof k === 'string' && k.length);
+  const labels = a => names(a) && new Set(a).size === a.length;
+  if (!nd.temporal?.gene || !(p.inputs instanceof Map) || !(p.outputs instanceof Map) ||
+      p.inputs.size > 16384 || p.outputs.size > 16384 ||
+      !names(nd.policyLayout?.inputs) || !names(nd.policyLayout.outputs) ||
+      !labels(t?.inputs) || !labels(t.outputs) || t.outputs.length % 2 || Object.keys(t).length !== 3 ||
+      !Array.isArray(t.links) || !t.links.length || t.links.length > 1_000_000 || t.links.length % 3) return false;
+  const all = [...nd.policyLayout.inputs, ...p.inputs.keys()];
+  if (!all.every(k => typeof k === 'string')) return false;
+  const selected = new Set(Array.from(temporalColumns({ inputs: all }, nd.temporal.gene), i => all[i]));
+  const inputs = unique(nd.policyLayout.inputs), outputs = unique(nd.policyLayout.outputs);
+  // A saved endpoint is either live, eligible but dormant, or unusable.
+  // Classify once per distinct label, even if a long name has many links.
+  const active = 1, waiting = 2;
+  const sensors = t.inputs.map(k => {
+    if (!selected.has(k)) return 0;
+    if (p.inputs.has(k)) return !inputs.has(k) && k.startsWith('organ/dev/') ? waiting : 0;
+    return inputs.get(k) >= 0 ? active : 0;
+  });
+  const motors = new Uint8Array(t.outputs.length);
+  for (let i = 0; i < motors.length; i += 2) {
+    const a = t.outputs[i], b = t.outputs[i + 1], j = outputs.get(a);
+    if (!paired(t.outputs, i)) return false;
+    if (p.outputs.has(a) || p.outputs.has(b)) {
+      if (p.outputs.has(a) && p.outputs.has(b) && !outputs.has(a) && !outputs.has(b) && a.includes('dev/'))
+        motors[i] = waiting;
+    } else if (j >= 0 && j % 2 === 0 && outputs.get(b) === j + 1) motors[i] = active;
+  }
+  // Rows are emitted in donor order. The surviving subset stays ordered.
+  const lastRow = new Uint16Array(sensors.length);
+  let prior = -1;
+  for (let i = 0; i < t.links.length; i += 3) {
+    const row = t.links[i], col = t.links[i + 1], w = t.links[i + 2];
+    if (!Number.isInteger(row) || row < prior || !motors[row] ||
+        !Number.isInteger(col) || !sensors[col] || lastRow[col] === row + 1 ||
+        (motors[row] !== waiting && sensors[col] !== waiting) ||
+        !Number.isFinite(w) || !w || Math.abs(w) > 3) return false;
+    prior = row;
+    lastRow[col] = row + 1;
+  }
+  return true;
+}
+
+function applyTemporal(nd, p, delivered) {
+  const circuit = nd.temporal, { inputs, outputs, links } = p.temporal;
+  if (!circuit) {
+    delete p.temporal;
+    return 0;
+  }
+  const now = nd.policyLayout;
+  const cols = unique(Array.from(circuit.slots, i => now.inputs[i])), motors = unique(now.outputs);
+  let left = 0, changes = 0;
+  for (let i = 0; i < links.length; i += 3) {
+    const row = links[i], col = links[i + 1], value = links[i + 2];
+    const input = inputs[col], a = outputs[row], b = outputs[row + 1];
+    const j = cols.get(input), m = motors.get(a);
+    const sensor = j >= 0, motor = m >= 0 && m % 2 === 0 && motors.get(b) === m + 1;
+    if (sensor && motor) {
+      // A late expression can only fill a newly created connection.
+      const at = m / 2 * circuit.slots.length + j;
+      if ((delivered.has(input) || (delivered.has(a) && delivered.has(b))) && circuit.weights[at] === 0) {
+        circuit.weights[at] = value;
+        changes++;
+      }
+    } else if ((sensor || (!cols.has(input) && p.inputs.has(input))) &&
+               (motor || (!motors.has(a) && !motors.has(b) && p.outputs.has(a) && p.outputs.has(b)))) {
+      // Drop a lost or ambiguous counterpart instead of allowing its index
+      // to be reused by an unrelated body part later.
+      links[left++] = row;
+      links[left++] = col;
+      links[left++] = value;
+    }
+  }
+  links.length = left;
+  if (!left) delete p.temporal;
+  return changes;
+}
+
 export function storeGrowthPolicy(source, nd, eligible, rate) {
   const width = Math.min(source.biasesH.length, nd.biasesH.length);
   const pending = { width, inputs: new Map(), outputs: new Map() };
@@ -64,6 +188,7 @@ export function storeGrowthPolicy(source, nd, eligible, rate) {
       if (values.every(Number.isFinite)) pending[name].set(k, values);
     }
   }
+  if (pending.inputs.size || pending.outputs.size) storeTemporal(source, nd, pending, rate);
   nd.pendingGrowth = pending;
   return pending;
 }
@@ -74,6 +199,7 @@ export function applyGrowthPolicy(nd, old) {
     delete nd.pendingGrowth;
     return 0;
   }
+  const delivered = pending.temporal ? new Set() : null;
   let n = 0,
     changed = 0,
     motorChanges = 0;
@@ -117,7 +243,14 @@ export function applyGrowthPolicy(nd, old) {
         apply(nd.biasesO, nd.innatePolicy.biasesO, j);
       }
       pending[name].delete(k);
+      delivered?.add(k);
     }
+  }
+  if (delivered) {
+    const extra = applyTemporal(nd, pending, delivered);
+    n += extra;
+    changed += extra;
+    if (extra) nd.deferredTemporalChanges = (nd.deferredTemporalChanges ?? 0) + extra;
   }
   if (!pending.inputs.size && !pending.outputs.size) delete nd.pendingGrowth;
   if (n) {

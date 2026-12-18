@@ -1,3 +1,4 @@
+import { initialGene, createTemporal } from './temporal.mjs';
 import { remapCredit } from './eligibility.mjs';
 import { configureTissue, finalizeLocalOrigins } from './tissuePolicy.mjs';
 import { markSites } from '../engine/developmentLoci.mjs';
@@ -151,6 +152,8 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   let fromInputs, fromOutputs;
   const next = layout(body, growing);
   const source = growing ? nd : parent;
+  const oldTemporal = source?.temporal;
+  const oldLayout = source?.policyLayout;
   const hidden = nd.hiddenLayerSize;
   const recurrent = Boolean(config.RECURRENT_LEARNING);
   // Fan-aware initialization prevents a wide sensory array saturating tanh.
@@ -248,6 +251,25 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   }
   if (config.EVOLUTION_RULES >= 25 && recurrent && config.SENSORY_CONTROL) {
     configureTissue(body, nd, parent, growing, growing && (!changed || remapped), transfer, LEARNING_TRANSFER);
+  }
+  if (config.EVOLUTION_RULES >= 33 && recurrent && config.SENSORY_CONTROL) {
+    // The first core in a founder samples its allele once. A replacement
+    // core draws no new mutation and starts with an empty sensory history.
+    const gene = body.temporalGene ??= initialGene(Math.random);
+    if (!growing) {
+      nd.inheritedTemporalChanges = 0;
+      nd.temporalUpdates = 0;
+    }
+    nd.temporal = createTemporal(next, gene, {
+      source: oldTemporal, previous: oldLayout, living: growing,
+      keepWindow: growing && nd.outputVectorSize > 0 && (!changed || remapped),
+      transfer: LEARNING_TRANSFER,
+      onInherit(weight) {
+        count++;
+        squareSum += weight * weight;
+        if (weight !== 0) nd.inheritedTemporalChanges++;
+      },
+    });
   }
   if (!growing || !recurrent || !nd.outputVectorSize || (changed && !remapped)) {
     if (nd.eligibility) delete nd.eligibility;

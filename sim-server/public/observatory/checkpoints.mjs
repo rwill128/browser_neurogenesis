@@ -1,3 +1,5 @@
+import { checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
+import { validPendingTemporal } from '../full-sim/js/classes/deferredPolicy.mjs';
 import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { captureRngSnapshot, applyRngSnapshot } from '../full-sim/js/engine/rngState.mjs';
 import config from '../full-sim/js/config.js';
@@ -5,7 +7,7 @@ import { runtimeState, syncRuntimeState } from '../full-sim/js/engine/runtimeSta
 import { createBasin, dimensions, habitats, validateRules, populationLimit, dispersalLimit, MOTES_PER_AREA } from './world.mjs';
 import { descentFrameCount } from './descent.mjs';
 import { ancestralRegionFrameCount, restoreAncestralRegions } from './ancestralRegions.mjs';
-import { policySize, policyTable } from './pollen-policy.mjs';
+import { policySize, policyTable, temporalCapacity, temporalSuffix } from './pollen-policy.mjs';
 import {
   encodeBody,
   decodeBody,
@@ -139,9 +141,9 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   // Gametes are shared by all grains from a single donor, even after its death.
   for (const donor of donors.values()) yield encodeGamete(donor);
   if (policies) {
-    for (const { inputs, outputs, hidden, origins, innate } of policies.rows) {
+    for (const { inputs, outputs, hidden, origins, temporal, innate } of policies.rows) {
       // Absent origins leave the original layout record byte-for-byte intact.
-      yield json({ inputs, outputs, hidden, origins });
+      yield json({ inputs, outputs, hidden, origins, temporal });
       yield raw(innate);
     }
   }
@@ -149,6 +151,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     const group = dispersal.motes.slice(i, i + chunk);
     yield json(group.map(({ donor, embryo, policy, ...m }) => ({
       ...m, source: donor?.record.id, template: policy ? policies.ids.get(policy.template) : undefined,
+      temporalSize: policy?.template.temporal ? policy.live.length - policy.template.innate.length : undefined,
     })));
     for (const m of group) {
       if (m.embryo) yield encodeBody(m.embryo);
@@ -379,9 +382,25 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
         }
       }
     }
+    function germline(body) {
+      const gene = body.temporalGene;
+      check((gene !== undefined) === (h.rules >= 33));
+      if (gene !== undefined) checkedTemporalGene(gene);
+    }
     function specimen(bytes) {
       const b = decodeBody(bytes, state);
-      shareLabels(b.brain.brainNode?.neuronData?.policyLayout);
+      germline(b);
+      const nd = b.brain.brainNode?.neuronData;
+      if (nd?.weightsHH) check((nd.temporal !== undefined) === (h.rules >= 33));
+      if (nd?.temporal) {
+        const a = nd.temporal.gene, bGene = b.temporalGene;
+        check(bGene && a.mask === bGene.mask && a.halfLife === bGene.halfLife && a.rate === bGene.rate);
+      }
+      if (nd?.pendingGrowth?.temporal !== undefined) {
+        check(h.rules >= 33 && validPendingTemporal(nd));
+        shareLabels(nd.pendingGrowth.temporal);
+      }
+      shareLabels(nd?.policyLayout);
       return b;
     }
     for (let i = 0; i < h.bodies; i++) {
@@ -399,6 +418,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     for (let i = 0; i < h.donors; i++) {
       const donor = decodeGamete(await input.frame());
       const id = donor.record.id;
+      germline(donor.genome);
       check(!donors.has(id));
       donors.set(id, donor);
       const living = w.living.get(id);
@@ -413,6 +433,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     }
     for (let i = 0; i < (h.policyTemplates ?? 0); i++) {
       const layout = await input.record();
+      check((layout.temporal !== undefined) === (h.rules >= 33));
       const count = policySize(layout);
       shareLabels(layout);
       templates.push({ ...layout, innate: await parameters(count) });
@@ -420,14 +441,17 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
     for (let i = 0; i < h.motes; i += chunk) {
       const batch = await input.record();
       check(batch.length === Math.min(chunk, h.motes - i));
-      for (const { source, template, ...m } of batch) {
+      for (const { source, template, temporalSize, ...m } of batch) {
         check(!Object.hasOwn(m, 'policy'));
         if (h.rules >= 3 && m.kind === 'pollen') check(typeof m.passesPolicy === 'boolean');
         if (template !== undefined) {
           check(m.kind === 'pollen' && m.passesPolicy === true && bounded(template, templates.length - 1));
           const ref = templates[template];
-          m.policy = { template: ref, live: await parameters(ref.innate.length) };
-        }
+          check(ref.temporal ? bounded(temporalSize, temporalCapacity(ref)) : temporalSize === undefined);
+          const live = await parameters(ref.innate.length + (temporalSize ?? 0));
+          if (ref.temporal) temporalSuffix(ref, live);
+          m.policy = { template: ref, live };
+        } else check(temporalSize === undefined);
         if (m.kind === 'seed') m.embryo = specimen(await input.frame());
         else {
           check(m.kind === 'pollen' && donors.has(source));

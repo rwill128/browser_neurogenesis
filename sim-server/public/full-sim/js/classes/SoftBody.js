@@ -1,3 +1,4 @@
+import { temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
 import { reserveBody } from './bodySlots.mjs';
 import { createBirthSpace } from '../engine/birthSpace.mjs';
@@ -620,7 +621,21 @@ export class SoftBody {
         // direct reproduction the single parent's live policy is available.
         const parentPolicy = inheritedPolicy === undefined
             ? creationData?.brain?.brainNode?.neuronData : inheritedPolicy;
+        // Keep sensory plasticity in the germline even when a body loses
+        // its core or does not grow one. Only a live policy supplies weights.
+        const hasGene = config.EVOLUTION_RULES >= 33 && config.RECURRENT_LEARNING && config.SENSORY_CONTROL;
+        if (hasGene) {
+            // Reserve the same field before Brain binds muscles, regardless
+            // of whether the first core will need to draw a new allele.
+            this.temporalGene = null;
+            const gene = parentPolicy?.temporal?.gene ?? creationData?.temporalGene;
+            if (gene) {
+                const mutation = isBlueprint ? 0 : config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER;
+                this.temporalGene = varyGene(gene, mutation, Math.random);
+            }
+        }
         this.brain = new Brain(this, !isBlueprint && config.TRANSMIT_LEARNING ? parentPolicy : null);
+        if (hasGene) this.temporalGene ??= initialGene(Math.random);
 
         // Temporary vectors for calculations to reduce allocations
         this._tempVec1 = new Vec2();
@@ -4186,6 +4201,9 @@ export class SoftBody {
                 if (point.neuronData && point.neuronData.isBrain) {
                     neuronCostThisFrame = config.NEURON_NODE_ENERGY_COST * 5 * costMultiplier;
                     neuronCostThisFrame += (point.neuronData.hiddenLayerSize || 0) * config.NEURON_NODE_ENERGY_COST * 0.1 * costMultiplier;
+                    if (point.neuronData.temporal) {
+                        neuronCostThisFrame += temporalUnits(point.neuronData) * config.NEURON_NODE_ENERGY_COST * 0.1 * costMultiplier;
+                    }
                 } else {
                     neuronCostThisFrame = config.NEURON_NODE_ENERGY_COST * costMultiplier;
                     if (this.brain?.brainNode?.neuronData?.localMemory) {
@@ -6012,6 +6030,7 @@ export class SoftBody {
             rlAlgorithmType: this.rlAlgorithmType,
             rewardStrategy: this.rewardStrategy,
             growthGenome: this.growthGenome,
+            ...(this.temporalGene && { temporalGene: { ...this.temporalGene } }),
             dyePreferredHue: this.dyePreferredHue,
             dyeHueTolerance: this.dyeHueTolerance,
             dyeResponseGain: this.dyeResponseGain,

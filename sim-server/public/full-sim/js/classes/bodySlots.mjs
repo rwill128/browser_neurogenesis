@@ -43,11 +43,14 @@ const layout = Object.fromEntries([...optional].map(name => [name, {
 export function bodyPrefix(fields) {
     if (!config.NUMERIC_POLICY_INPUTS || !config.EVOLUTION_RULES) return -1;
     // Rules 14–27 have a 139-field header through the scratch vectors.
-    // Rules 28 add the birth note before the blueprint. Avoid inferring the
-    // wire layout from current rules when inspecting a historical specimen.
+    // Rules 28 add a birth note and 33 add a germline sensory gene.
+    // Avoid inferring the wire layout from current rules when inspecting a historical specimen.
     const end = fields.indexOf('_tempVec3') + 1;
     const note = fields.indexOf('planChange');
-    if (!(end === 139 && note === -1 || end === 140 && note === 7)) return -1;
+    const gene = fields.indexOf('temporalGene');
+    if (end === 141) {
+        if (note !== 7 || gene !== end - 6) return -1;
+    } else if (gene !== -1 || !(end === 139 && note === -1 || end === 140 && note === 7)) return -1;
     if (fields[0] !== 'id' || fields[1] !== 'massPoints' || fields[2] !== 'springs' ||
         fields[note < 0 ? 7 : 8] !== 'blueprintPoints' || fields[end - 5] !== 'muscles' ||
         fields[end - 4] !== 'brain' || fields[end - 3] !== '_tempVec1' ||

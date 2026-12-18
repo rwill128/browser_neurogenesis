@@ -246,6 +246,11 @@ export function createDispersal({
     const transmit = config.EVOLUTION_RULES >= 3 && config.TRANSMIT_LEARNING;
     const policy = !transmit ? null : pollen.passesPolicy
       ? unpackPolicy(pollen.policy) : body.brain?.brainNode?.neuronData ?? null;
+    // The sensory allele segregates with the selected neural parent.
+    // A missing live controller can still contribute the unexpressed gene.
+    if (config.EVOLUTION_RULES >= 33) {
+      hybrid.temporalGene = (pollen.passesPolicy ? donor : mother).genome.temporalGene;
+    }
     const child = withRandomSource(rng, () => new SoftBody(-1, point.pos.x, point.pos.y, hybrid, false, policy));
     if (policy && child.brain?.brainNode?.neuronData?.inheritedParameters > 0) {
       child.policyParentId = pollen.passesPolicy ? donor.record.id : body.id;

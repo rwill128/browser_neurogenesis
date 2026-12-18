@@ -393,3 +393,28 @@ test('one fertilized seed can use a real opening inside an adult plan circle onl
     }
   }
 });
+
+test('a missing neural core can pass its sensory allele through pollen without sending a learned policy', async t => {
+  const sources = new Set();
+  for (let stream = 1; stream <= 12 && sources.size < 2; stream++) {
+    const fixture = await pair(t, stream, (father, mother) => {
+      // Both live controllers have disappeared. The germline still encodes
+      // their original tissue, including two distinct learning time scales.
+      father.brain.brainNode = mother.brain.brainNode = null;
+      father.temporalGene = { mask: 8, rate: 0.13, halfLife: 1 };
+      mother.temporalGene = { mask: 4, rate: 0.11, halfLife: 11 };
+    }, 33);
+    const { pollen, mother, father } = fixture;
+    assert.equal(pollen.policy, undefined);
+    sources.add(pollen.passesPolicy);
+    const expected = { ...(pollen.passesPolicy ? father : mother).temporalGene };
+    father.temporalGene.halfLife = 30;
+    const child = pollinate(fixture).embryo;
+    assert.deepEqual(child.temporalGene, expected);
+    const nd = child.brain.brainNode.neuronData;
+    assert.deepEqual(nd.temporal.gene, expected);
+    assert.ok(nd.temporal.weights.every(x => x === 0));
+    assert.equal(nd.inheritedParameters, 0);
+  }
+  assert.equal(sources.size, 2);
+});

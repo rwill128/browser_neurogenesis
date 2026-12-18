@@ -33,23 +33,37 @@ function sequence(seed, phase) {
   // Morphology uses its own counter so even a silent mutation leaves
   // unrelated traits and later siblings on the same sequence. High ID
   // bits 001 are distinct from 000 (motor/pollen), 01 (tracts) and 1x.
-  const shapeWords = new Uint32Array(4);
-  let shapeOffset;
-  draw.growthShape = () => {
-    if (!(shapeOffset & 3)) {
-      philox4x32(
-        id | 0, (id / WORD) | 0 | 0x20000000,
-        tick | 0, (tick / WORD) | 0,
-        seed | 0, phase | (shapeOffset >>> 2), shapeWords,
-      );
+  // The next address bit separates brace lengths and tip turns.
+  function morphology(channel) {
+    const block = new Uint32Array(4);
+    let index = 0;
+    function next() {
+      if (!(index & 3)) {
+        philox4x32(
+          id | 0, (id / WORD) | 0 | channel,
+          tick | 0, (tick / WORD) | 0,
+          seed | 0, phase | (index >>> 2), block,
+        );
+      }
+      return block[index++ & 3] / WORD;
     }
-    return shapeWords[shapeOffset++ & 3] / WORD;
-  };
+    next.reset = () => { index = 0; };
+    return next;
+  }
+  const birth = phase === 0x40000000 || phase === 0x80000000;
+  if (birth) {
+    draw.growthShape = morphology(0x20000000);
+    draw.growthTurns = morphology(0x30000000);
+  }
   return (bodyId, step) => {
     if (offset) discardGaussianSpare(draw);
     id = bodyId;
     tick = step;
-    offset = shapeOffset = 0;
+    offset = 0;
+    if (birth) {
+      draw.growthShape.reset();
+      draw.growthTurns.reset();
+    }
     return draw;
   };
 }

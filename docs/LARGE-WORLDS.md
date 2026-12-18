@@ -646,3 +646,26 @@ In Ecosystem, choose **Grew unequal brace arms** under Find an organism. Follow 
 The finder requires a paid growth site, a mature primary cell, both unequal arms and the connection between the supports. It ignores reflected additions and lost structures. Carrying a gene is insufficient. A new frame costs one extra bit per organism plus the selected body's details. Older recordings lacking that measurement still play with the finder option hidden. Load the full save to measure the existing anatomy.
 
 In the same 8× run at tick 4,800, the saved population had 4,447 organisms. Of those, 1,709 had at least one offset instruction, but only 174 had a qualifying brace. Of the 600 intact, mature primary braces, 264 had unequal arms. Other carriers can have unexpressed instructions, tips, unfinished structures or lost parts.
+
+## Turns along a growing branch
+
+In the 8× rules 51 sample at tick 4,800, all 618 measurable elastic joints on primary grown tips shared their own body's one inherited rest turn. Free joints could swing but had no return angle. More than one tip could grow in a single purchase. Of 152 traceable tip-to-tip links, 107 joined cells in the same build. Giving an instruction a different turn only on its next use would leave those sequences unchanged.
+
+In rules 53, each growth instruction can transmit three signed changes to the body's original turn. One sets a local offset. One varies the turn over successive paid builds. The third varies it along the branch. Let u count previous purchases at this site and d be the new segment's depth, starting at 1. The proposal in radians is
+
+```
+bend + offset + drift × u / (u + 1) + gradient × (d − 1) / d
+```
+
+Each term starts neutral except the existing body bend. The three changes can mutate separately. Each is limited to ±90°, as is the final turn. Both gradients approach a limit so later uses can still respond to changes in the other terms. Retries, rejection and waiting leave the build number alone. All cells in one paid build share u. A site copy inherits the coefficients with a fresh counter. A new organism starts again at zero.
+
+The incoming spring supplies the local axis. A turn changes the proposed position and can therefore change what fits. The same costs, shortening, taper and local clearance rules apply. Reflected cells attach in their own geometry. An elastic joint acquires a reference angle during growth. Free joints can rotate away from the original proposal. The controller receives no chosen posture, behavior or fitness reward from these genes.
+
+### Observe two kinds of variation in one body
+
+In the rules 53 Tidal Basin with CPU water, scale 4 and seed 7319, look for #1284 at tick 1,440. The first build at site 84-0 added an attractor at −13.03°. A later build added an attractor at −8.91° and a neuron extending from it at −11.00°. These measurements use the elastic joints' stored reference directions. The living body can bend under external and internal forces. This example shows that both terms can affect real tissue. It cannot establish that either change improves survival.
+
+```sh
+node scripts/run-world.mjs --out artifacts/branch-turns --scale 4 --seed 7319 \
+  --ticks 1440 --review-every 120 --checkpoint-every 0 --no-stdin
+```

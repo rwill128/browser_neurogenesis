@@ -5,7 +5,52 @@ export function braceSkew(value) {
   return Number.isFinite(value) ? Math.max(-MAX_SKEW, Math.min(MAX_SKEW, value)) : 0;
 }
 
+// Radians relative to the incoming rod. These independent site genes are
+// optional so a new instruction can express the body's original turn.
+const LIMIT = Math.PI / 2;
+const components = ['turnOffset', 'turnDrift', 'turnGradient'];
+const angle = (value) => (Number.isFinite(value) ? Math.max(-LIMIT, Math.min(LIMIT, value)) : 0);
+
+export function copyTurns(site) {
+  const result = {};
+  for (const key of components) {
+    const value = angle(site?.[key]);
+    if (value) result[key] = value;
+  }
+  return result;
+}
+
+export function mutateTurns(site, chance, amount, draw) {
+  if (!(chance > 0 && amount > 0)) return false;
+  let changed = false;
+  for (const key of components) {
+    if (draw() >= chance) continue;
+    const before = angle(site[key]);
+    const next = angle(before + (2 * draw() - 1) * amount * LIMIT);
+    if (next === before) continue;
+    if (next) site[key] = next;
+    else delete site[key];
+    changed = true;
+  }
+  return changed;
+}
+
+// A visit starts at zero. A second segment on a chain has depth two,
+// even if both segments were paid for together. Saturation keeps long
+// sequences responsive to the other terms. Clamp only the combined turn.
+export function tipTurn(bend, site, use, depth) {
+  const visit = use / (use + 1);
+  const position = (depth - 1) / depth;
+  return angle(
+    bend + angle(site.turnOffset) + visit * angle(site.turnDrift) + position * angle(site.turnGradient),
+  );
+}
+
 export function validShape(op, rules) {
+  for (const key of components) {
+    const value = op?.site?.[key];
+    if (value !== undefined && (rules < 53 || op.op !== 'GROW' || value !== angle(value))) return false;
+  }
   const skew = op?.site?.braceSkew;
   return skew === undefined || (rules >= 52 && op.op === 'GROW' && skew === braceSkew(skew));
 }

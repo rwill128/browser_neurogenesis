@@ -2893,6 +2893,10 @@ export class SoftBody {
         const branchDepthCap = Math.max(1, Math.min(8, Math.floor(Number(growthPlan.branchDepthCap) || 2)));
         const branching = localGrowth && useTriangulatedGrowth && (development?.roll(1) ?? Math.random()) < (1 + appendageBias) / 2;
         const branchPlan = branching ? { ...branchGenes(growthPlan), branchDepthCap } : null;
+        if (branchPlan && development && config.EVOLUTION_RULES >= 53) {
+            branchPlan.site = programStep.site;
+            branchPlan.use = development.use;
+        }
         let budTip = null;
         let tipAxes;
         const maxAnchorNorm = Math.min(1, 0.15 + 0.12 * branchDepthCap);

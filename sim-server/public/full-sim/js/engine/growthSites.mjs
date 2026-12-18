@@ -1,5 +1,6 @@
 // Geometry for growth during an organism's life. A bud has positions and
 // lengths only. Addition, payment and any rollback belong to SoftBody.
+import { tipTurn } from './growthShape.mjs';
 import { extendSegment } from './branches.mjs';
 
 // The direction follows the current pose. The inherited length ratio acts
@@ -18,7 +19,7 @@ export function budSite(anchor, source, plan, range) {
     dx * scale,
     dy * scale,
     anchor.radius,
-    plan,
+    plan.site ? { ...plan, bend: tipTurn(plan.bend, plan.site, plan.use, depth) } : plan,
     range.min,
     range.max,
   );

@@ -1,4 +1,4 @@
-import { braceSkew, mutateShape } from './growthShape.mjs';
+import { braceSkew, copyTurns, mutateShape, mutateTurns } from './growthShape.mjs';
 import config from '../config.js';
 import { compactOrigin } from './materialIdentity.mjs';
 import { assignOrigin } from '../classes/MassPoint.js';
@@ -19,6 +19,7 @@ export function cleanSite(gene) {
     seed: gene.seed,
     fidelity: clamp(gene.fidelity),
     ...(skew ? { braceSkew: skew } : {}),
+    ...(config.EVOLUTION_RULES >= 53 ? copyTurns(gene) : {}),
     ...(config.EVOLUTION_RULES >= 46 &&
     typeof gene.copiedFrom === 'string' &&
     gene.copiedFrom !== gene.id &&
@@ -70,6 +71,8 @@ export function mutateSites(program, chance, amount, rng = Math.random) {
         op.site.seed = Math.floor(rng() * 4294967296);
         mutated = true;
       }
+      if (config.EVOLUTION_RULES >= 53 && mutateTurns(op.site, chance, amount, rng.growthTurns ?? rng))
+        mutated = true;
       if (config.EVOLUTION_RULES >= 52 && mutateShape(op.site, chance, amount, rng.growthShape ?? rng))
         mutated = true;
     }
@@ -169,6 +172,7 @@ export function expression(body, site, period = 0) {
     } else if (origin.length <= 216) assignOrigin(point, origin);
   }
   return {
+    use,
     roll,
     choose,
     mark,

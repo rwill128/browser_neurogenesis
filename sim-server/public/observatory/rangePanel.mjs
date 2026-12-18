@@ -6,6 +6,18 @@ import { compareRanges, NEIGHBOR_RADIUS } from './rangeStats.mjs';
 const colorA = '#ffbd63',
   colorB = '#54e6d5';
 const keyOf = (a, b) => a + '/' + b;
+const formOf = (body) => body.formId ?? body.observation?.descent?.form;
+const pairLabel = (key) => 'Form #' + key.replace('/', ' × #');
+
+// IDs are exact integers, including zero. Neither a shared founder nor
+// a listing in today's survey is required for a manual comparison.
+export function formKey(first, second) {
+  const ids = [first, second].map((value) => value.trim().replace(/^#/, ''));
+  if (!ids.every((s) => /^\d+$/.test(s) && Number.isSafeInteger(Number(s)))) return null;
+  const [a, b] = ids.map(Number);
+  return a === b ? null : keyOf(a, b);
+}
+
 const percent = (n) =>
   n > 0 && n < 0.005 ? '<1%' : n < 1 && n >= 0.995 ? '>99%' : Math.round(n * 100) + '%';
 
@@ -14,7 +26,7 @@ const percent = (n) =>
 export function livingPairs(world) {
   const counts = new Map();
   for (const body of world.population) {
-    const id = body.formId;
+    const id = formOf(body);
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   const pairs = [];
@@ -27,17 +39,39 @@ export function livingPairs(world) {
   return pairs.sort((x, y) => y.smaller - x.smaller || y.total - x.total || x.a - y.a || x.b - y.b);
 }
 
-export function rangeMembers(world, key) {
+export function rangeMembers(world, key, pinTick = null) {
   const [left, right] = key.split('/').map(Number);
   const a = [],
     b = [];
+  let joinedA = 0,
+    joinedB = 0;
   for (const body of world.population) {
-    const group = body.formId === left ? a : body.formId === right ? b : null;
+    const form = formOf(body);
+    const group = form === left ? a : form === right ? b : null;
     if (!group) continue;
+    // Admission is tick minus absolute age. Count living recruits only,
+    // even if the viewer was closed for several generations.
+    if (pinTick !== null && body.absoluteAgeTicks < world.tick - pinTick) {
+      if (group === a) joinedA++;
+      else joinedB++;
+    }
     const { x, y } = body.getAveragePosition();
     group.push({ x, y, id: body.id, region: body.observation.regionId });
   }
-  return { left, right, a, b };
+  return { left, right, a, b, joinedA, joinedB };
+}
+
+// A missing optional ID plane from an older runner cannot establish
+// disappearance. With a pin, the survey is context only.
+export function rangeComparison(world, key, pinTick = null) {
+  const members = rangeMembers(world, key, pinTick);
+  const { left, right, a, b } = members;
+  const listed = !!world.rangePairs?.some(
+    ([l, r]) => (l === left && r === right) || (l === right && r === left),
+  );
+  const unknown = world.hasFormIds === false && world.population.length > 0;
+  const observation = !unknown && (pinTick !== null || listed) ? compareRanges(a, b, true) : null;
+  return { members, listed, unknown, observation };
 }
 
 // One small fixed background per open world. Use the actual region labels
@@ -75,7 +109,11 @@ export function rangePanel(follow, track) {
   const visitA = el('visitA'),
     visitB = el('visitB'),
     next = el('nextRange');
+  const ids = el('rangeIds'),
+    pinButton = el('pinRange'),
+    missing = el('rangeMissing');
   let world, base, contours, tick, survey, members, selection, view, observation;
+  let pin = null, first = null;
   const extents = [...el('rangeZoom').querySelectorAll('button')];
   const mix = rangeMixView(el('rangeMix'), () => {
     if (world && members && observation) mix.update(world.living, members, observation.neighbors);
@@ -88,15 +126,32 @@ export function rangePanel(follow, track) {
     };
 
   function choices() {
-    const pairs = livingPairs(world);
+    chooser.disabled = !!pin;
+    next.disabled = true;
+    if (pin) {
+      chooser.replaceChildren(new Option(pairLabel(pin.key), pin.key));
+      return;
+    }
+    const pairs = world.rangePairs?.length ? livingPairs(world) : [];
     const desired = chooser.value;
-    const options = pairs.map(({ a, b, key }) => new Option('Form #' + a + '  ×  #' + b, key));
-    // A selection should never jump to a different pair without notice.
-    if (desired && !pairs.some((p) => p.key === desired))
-      options.unshift(new Option('#' + desired.replace('/', ' × #') + ' · unavailable', desired));
+    const options = pairs.map(({ key }) => new Option(pairLabel(key), key));
+    // Preserve an unlisted selection until the user chooses another.
+    if (desired && desired !== 'ids' && !pairs.some((p) => p.key === desired))
+      options.unshift(new Option(pairLabel(desired) + ' · unlisted', desired));
+    options.push(new Option('Enter form IDs…', 'ids'));
     chooser.replaceChildren(...options);
-    if (desired) chooser.value = desired;
-    next.disabled = chooser.options.length < 2;
+    const editing = ids.matches(':focus-within') || ids.elements.first.value || ids.elements.second.value;
+    if (desired && (desired !== 'ids' || editing || !pairs.length)) chooser.value = desired;
+    next.disabled = !pairs.length || (pairs.length === 1 && pairs[0].key === chooser.value);
+  }
+
+  function setPin(key) {
+    first = null;
+    pin = key ? { key, tick: world.tick } : null;
+    if (!pin && !world.rangePairs?.some(([a, b]) => keyOf(a, b) === chooser.value))
+      chooser.replaceChildren();
+    survey = tick = null;
+    refresh(world);
   }
 
   function paint(a, b, nearest) {
@@ -228,43 +283,73 @@ export function rangePanel(follow, track) {
     ctx.restore();
   }
 
-  function visit(button, form, group, id) {
+  function visit(button, form, group, id, joined) {
     const who = id ?? group[0].id;
     button.innerHTML = '<b>#' + form + '</b><span>' + group.length.toLocaleString() + ' living ↗</span>';
     button.title = 'Follow organism #' + who;
+    const turnover = pin ? joined.toLocaleString() + ' joined since pin' : '';
+    if (turnover) {
+      const note = document.createElement('small');
+      note.textContent = turnover;
+      button.append(note);
+    }
     button.setAttribute(
       'aria-label',
-      'Follow organism #' + who + ' from form #' + form + ', ' + group.length + ' living',
+      'Follow organism #' + who + ' from form #' + form + ', ' + group.length + ' living' +
+        (turnover ? ', ' + turnover : ''),
     );
     button.onclick = () => follow(who);
   }
 
   function update() {
     if (!world || !panel.open || panel.hidden) return;
-    if (survey !== world.divergence.tick) {
+    const latest = world.divergence?.tick ?? 0;
+    if (survey !== latest) {
       choices();
-      survey = world.divergence.tick;
+      survey = latest;
+      tick = null;
     }
-    if (tick === world.tick && selection === chooser.value) return;
+    const key = pin?.key ?? chooser.value;
+    if (tick === world.tick && selection === key) return;
     tick = world.tick;
-    selection = chooser.value;
-    members = rangeMembers(world, selection);
-    const { left, right, a, b } = members;
-    const result = (observation = compareRanges(a, b, true));
-    const available = !!result && world.rangePairs.some(([l, r]) => l === left && r === right);
-    el('rangeResult').hidden = !available;
-    el('rangeMissing').hidden = available;
-    if (!available) {
-      el('rangeMissing').textContent = !result
-        ? 'This pair no longer has two living groups.'
-        : 'This pair no longer qualifies at the latest survey. Choose another pair.';
+    const changed = selection !== key;
+    selection = key;
+    ids.hidden = key !== 'ids';
+    el('rangeKeep').hidden = !ids.hidden;
+    if (!ids.hidden) {
+      members = observation = null;
+      el('rangeResult').hidden = true;
+      if (changed) {
+        missing.hidden = false;
+        missing.textContent = 'Find each form ID under Inheritance when inspecting an organism.';
+      }
       return;
     }
-    const { overlap, nearA, nearB, nearest, sharedRegion } = result;
+    const comparison = rangeComparison(world, key, pin?.tick);
+    const { listed, unknown } = comparison;
+    ({ members, observation } = comparison);
+    const { left, right, a, b } = members;
+    pinButton.textContent = pin ? 'Unpin' : 'Pin pair';
+    pinButton.disabled = !pin && (unknown || !a.length || !b.length);
+    el('rangeStatus').textContent = pin
+      ? 'Pinned at tick ' + pin.tick.toLocaleString() + (listed ? ' · In latest survey' : ' · Outside latest survey')
+      : 'Keep comparing these IDs as the survey changes.';
+    el('rangeResult').hidden = !observation;
+    missing.hidden = !!observation;
+    if (!observation) {
+      if (unknown) missing.textContent = 'This frame has no form IDs. Living counts are unknown.';
+      else if (!a.length || !b.length)
+        missing.textContent =
+          '#' + left + ' has ' + a.length.toLocaleString() + ' living. #' + right + ' has ' +
+          b.length.toLocaleString() + ' living. A dormant seed could still hatch.';
+      else missing.textContent = 'Outside the latest survey. Pin this pair to keep comparing it.';
+      return;
+    }
+    const { overlap, nearA, nearB, nearest, sharedRegion } = observation;
     paint(a, b, nearest);
     mix.update(world.living, members, observation.neighbors);
-    visit(visitA, left, a, nearest?.a);
-    visit(visitB, right, b, nearest?.b);
+    visit(visitA, left, a, nearest?.a, members.joinedA);
+    visit(visitB, right, b, nearest?.b, members.joinedB);
     canvas.setAttribute(
       'aria-label',
       a.length +
@@ -276,6 +361,8 @@ export function rangePanel(follow, track) {
         right +
         '. Each dot marks one living organism.',
     );
+    if (pin && tick === pin.tick) pin.overlap = overlap;
+    el('rangeStart').textContent = pin?.overlap == null ? '' : '· ' + percent(pin.overlap) + ' at pin';
     el('rangeOverlap').textContent = percent(overlap);
     el('rangeFill').style.width = overlap * 100 + '%';
     el('rangeNeighbors').replaceChildren(
@@ -307,13 +394,40 @@ export function rangePanel(follow, track) {
   }
 
   panel.ontoggle = update;
-  chooser.onchange = update;
-  next.onclick = () => {
-    chooser.selectedIndex = (chooser.selectedIndex + 1) % chooser.options.length;
+  chooser.onchange = () => {
+    // The final option is the manual form, never a target of Next.
+    next.disabled = chooser.options.length <= (chooser.value === 'ids' ? 1 : 2);
     update();
   };
+  next.onclick = () => {
+    if (pin || next.disabled) return;
+    const count = chooser.options.length - 1;
+    chooser.selectedIndex = chooser.value === 'ids' ? 0 : (chooser.selectedIndex + 1) % count;
+    chooser.onchange();
+  };
+  pinButton.onclick = () => setPin(pin ? null : selection);
+  ids.onsubmit = (event) => {
+    event.preventDefault();
+    const key = formKey(ids.elements.first.value, ids.elements.second.value);
+    missing.hidden = false;
+    if (!key) {
+      missing.textContent = 'Enter two different numeric form IDs.';
+      return;
+    }
+    if (world.hasFormIds === false && world.population.length) {
+      missing.textContent = 'This frame has no form IDs. Living counts are unknown.';
+      return;
+    }
+    const { a, b, left, right } = rangeMembers(world, key);
+    if (!a.length || !b.length) {
+      missing.textContent = 'No living members found for form #' + (!a.length ? left : right) + '.';
+      return;
+    }
+    setPin(key);
+    ids.reset();
+  };
   canvas.onclick = (e) => {
-    if (!members) return;
+    if (!observation) return;
     const box = canvas.getBoundingClientRect();
     const scale = (((canvas.width - 48) / view.width) * box.width) / canvas.width;
     const x = view.x + view.width / 2 + (e.clientX - box.left - box.width / 2) / scale;
@@ -321,15 +435,35 @@ export function rangePanel(follow, track) {
     const chosen = nearestDot(view, [members.a, members.b], x, y, 12 / scale);
     if (chosen !== null) follow(chosen);
   };
+  function refresh(frame) {
+    world = frame;
+    panel.hidden = !pin && !world.rangePairs?.length && !(world.hasFormIds && world.population.length);
+    update();
+  }
   return {
-    refresh(view) {
-      world = view;
-      panel.hidden = !world.rangePairs?.length;
-      update();
+    refresh,
+    get first() { return first; },
+    // Retain only the form ID. The chosen individual may die before the
+    // observer visits a second population on the far side of the basin.
+    choose(frame, id) {
+      if (id === null || id === first) {
+        first = null;
+        return false;
+      }
+      if (first === null) {
+        first = id;
+        return false;
+      }
+      world = frame;
+      panel.open = true;
+      setPin(keyOf(first, id));
+      return true;
     },
     reset() {
       world = base = contours = tick = survey = members = selection = view = observation = null;
       extent = 'world';
+      first = pin = null;
+      ids.reset();
       panel.open = false;
       panel.hidden = true;
       mix.reset();

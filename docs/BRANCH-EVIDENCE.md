@@ -56,7 +56,13 @@ The tissue comparison and four-domain rule remain in force. Several measurements
 
 ## Where two forms live
 
-Choose **Ecosystem → Diverging forms → Compare ranges** once the first comparison qualifies. The menu lists all qualifying pairs with living members on both sides, including pairs outside the short list of specimens. The numbers are form IDs. A form can outlive the organism that started it. At each survey the menu puts the pairs with the largest smaller population first. An open selection keeps its identity when the order changes.
+Choose **Ecosystem → Diverging forms → Compare ranges**. The menu lists all qualifying pairs with living members on both sides, including pairs outside the short list of specimens. The numbers are form IDs. A form can outlive the organism that started it. At each survey the menu puts the pairs with the largest smaller population first. An open selection keeps its identity when the order changes.
+
+**Pin pair** keeps these two IDs in the current viewer even if the survey chooses other partners. The overlap at the pin tick stays beside the current value. **Joined since pin** counts current members admitted after the pin tick. It excludes anyone who has since died. A form temporarily without living members can return from a dormant seed. Loading or restarting a world clears the pin. Other viewers and checkpoints are unaffected.
+
+To pick a pair in the water, inspect an individual and choose **Compare ranges with another form** under **Inheritance**. Visit any other form and choose **Compare** in its inspector. This pins the pair and opens the map. The original individual can die during the search. Only the form ID is retained.
+
+Choose **Enter form IDs…** to compare any two living forms in the same world. Find their numbers under **Inheritance** when inspecting individual organisms. Enter them in the order you want the colors to appear. A manual comparison implies neither shared ancestry nor a qualifying divergence.
 
 Each dot marks a current body center on a map of the whole basin. The amber and turquoise colors only distinguish the two sides of this comparison. They need not match the palette on the Natural map. Choose a dot to visit that individual. The two form buttons visit the closest neighbors within 100 units when available. **Follow both neighbors** tracks that particular pair in the water, even if others move closer. Choose an ID to inspect it. Pan or stop tracking to let go. Losing an individual ends tracking.
 
@@ -65,7 +71,7 @@ The three map extents use the same observations. **World** shows the entire basi
 - **Regional overlap** asks how similar their distributions are. For each region, divide the local count of each form by its own worldwide count. Add the smaller of the two shares across regions. Equal distributions give 100% however different their population sizes.
 - **Within 100 units** asks how many living members have at least one neighbor of the other form that close. The amber percentage uses all amber members as its denominator. The turquoise one uses all turquoise members. Distance is measured center to center in the displayed geometry, including across a regional boundary. This does not test line of sight, crossing a rock or mating.
 
-The survey determines which pairs qualify. Counts, positions and distances reflect the displayed tick and can change between surveys. The viewer builds the comparison on demand. The only per-body addition to a frame with qualifying pairs is an eight-byte identifier, after the existing optional data. A headless run with no connected viewer does no new spatial analysis. The observer does not affect fertility, dispersal or competition.
+The survey determines which pairs qualify. Counts, positions and distances reflect the displayed tick and can change between surveys. The viewer builds the comparison on demand. Each new viewer frame carries one eight-byte form ID per living body, including when the survey lists no pairs. A headless run with no connected viewer does no new spatial analysis. The observer does not affect fertility, dispersal or competition.
 
 ### A persistent contrast in a historical 8× world
 
@@ -107,3 +113,21 @@ In a 4× rules 34 save at tick 9,600, the 55 contributors in form #4999 averaged
 |![Energy sources for seven and six nearby members](images/near-intake.png)|![Cell shares for those same individuals](images/near-cells.png)|
 
 The viewer reuses the existing spatial search and display data. Per-component sorted gaps count how many pairs span each difference without allocating a matrix of all pairs. Run `node --test node-harness/tests/rangeMix.test.mjs node-harness/tests/rangeStats.test.mjs` to compare against direct enumeration.
+
+### Two siblings, two distant populations
+
+![Living ranges of two inherited forms at three surveys in Hinge](images/sibling-ranges.png)
+
+In one 8× Tidal Basin run under rules 31, seed 1321, #6149 and #6148 had the same parent, #5270, and entered at tick 845. Follow the first through #7023, #8837, #13352 and #16078 to #18385, which gained a mouth. Follow the second through #7166 to #19501, which gained a swimmer. Its other parent was #11410. Both new forms were on Sunlit shelf 1 at 3,600.
+
+Choose **#18385 × #19501** at tick 10,800 in this run. The forms had 170 and 205 living members. By 13,200 all 375 had turned over, and each form appeared in the survey against a different partner, #28988. Both forms continued recording inherited births in every 600-tick interval through 18,000. At that last sample, 11 of 17 were in Deep basin 5 and 237 of 251 in Open channel 7. The closest centers were 1,108 units apart. Some members descend from both original siblings.
+
+Across the twelve intervals, 355 of 396 and 115 of 904 young survivors gained particle energy. At each start, take members under 600 ticks old, match their IDs to the next snapshot and count a gain above 0.01. These are gross receipts across different conditions, with deaths before the second observation excluded. They cannot establish intentional behavior or local adaptation.
+
+### Crossing a boundary and leaving descendants
+
+In another 8× Tidal Basin run under rules 38, seed 7319, Open channel 5 recorded 17 body, 127 pollen and 13 seed entries from tick 2,400 through 6,600. All 220 final residents traced to ancestors living in that channel at 2,400 on every recorded path. In Open channel 9, 647 of 651 had at least one ancestor elsewhere at the starting census. Neither channel retained any original resident. Median generations advanced from 3 to 11 and 3 to 9 respectively.
+
+To check this on a saved series, label living IDs with their region at 2,400. At each 600-tick snapshot, process new IDs in admission order. Union the earlier regions of both parents and propagate any missing links as unknown. Count a resident as local only when all paths are known and lead to the current region. The separate **Compare ancestry** tool can capture this comparison prospectively. Departures and arrivals can include repeat crossings.
+
+These cases were chosen after inspecting the runs. The original archives are local. To revisit a snapshot, load its file and enter the two form IDs again. For the Hinge pair, compare the survey listings using `node node-harness/branchEvidence.mjs --details artifacts/hinge-10800.ngz artifacts/hinge-13200.ngz artifacts/hinge-18000.ngz`. The CLI audits survey evidence. The parent links, movement and intake comparisons above use individual saved records. Different rules and seeds give no controlled comparison between runs.

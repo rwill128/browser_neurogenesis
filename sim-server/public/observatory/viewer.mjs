@@ -129,7 +129,7 @@ export function mountViewer(source) {
     }
     // Never expose the previous animal's controls while its replacement
     // is waiting for a worker packet or the next panel refresh.
-    if (name === 'details' && world) details(world, selected, following, pinnedPart, trail.at(-1));
+    if (name === 'details' && world) details(world, selected, following, pinnedPart, trail.at(-1), ranges.first);
     page = name;
     for (const target of ['details', 'overview', 'tune']) $(target).hidden = target !== page;
     document
@@ -199,6 +199,21 @@ export function mountViewer(source) {
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
+    if (b.dataset.form != null || b.classList.contains('clearForm')) {
+      const form = b.dataset.form == null ? null : Number(b.dataset.form);
+      if (form !== null && (!selected || !world.living.has(selected.id) || selected.formId !== form))
+        return notify('This observation has changed. Choose a living member.');
+      if (ranges.choose(world, form)) {
+        setPage('overview');
+        $('ranges').scrollIntoView({ block: 'start' });
+        notify('Comparing living members of both forms.');
+      } else {
+        details(world, selected, following, pinnedPart, trail.at(-1), ranges.first);
+        notify(ranges.first === null ? 'Comparison cancelled.' :
+          'Form #' + form + ' selected. Inspect another form and choose Compare under Inheritance.', 4800);
+      }
+      return;
+    }
     const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor ?? b.dataset.hinge ?? b.dataset.response ?? b.dataset.site;
     if (part && selected && world.living.has(selected.id)) {
       const parentSite = b.dataset.site?.includes('/') ? part.split('/')[0] : null;
@@ -641,7 +656,7 @@ export function mountViewer(source) {
         }
         if (page === 'details') {
           while (trail.length && !world.living.has(trail.at(-1))) trail.pop();
-          details(world, selected, following, pinnedPart, trail.at(-1));
+          details(world, selected, following, pinnedPart, trail.at(-1), ranges.first);
         }
       }
       lastPaint = timestamp;

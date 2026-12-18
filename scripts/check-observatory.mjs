@@ -94,7 +94,26 @@ try {
   });
   assert.notEqual(swapped.prior, swapped.current);
   assert.equal(swapped.current, 'Organism #' + swapped.id);
-  await click('[data-page=overview]');
+  const compare = page.locator('#details [data-form]');
+  await compare.waitFor();
+  const first = await compare.getAttribute('data-form');
+  await compare.click();
+  assert.match(await compare.innerText(), /Cancel comparison/);
+  let second = first;
+  for (let i = 0; i < 8 && first === second; i++) {
+    await click('[data-page=overview]');
+    await click('#another');
+    await click('#specimen');
+    await compare.waitFor();
+    second = await compare.getAttribute('data-form');
+  }
+  assert.notEqual(first, second);
+  await compare.click();
+  await page.locator('#rangeMap').waitFor();
+  assert.equal(await page.inputValue('#rangePair'), first + '/' + second);
+  assert.ok(await page.isDisabled('#rangePair'));
+  await click('#pinRange');
+  assert.equal(await page.getAttribute('#clock', 'data-tick'), paused);
   await click('#environment');
   const slider = page.getByRole('slider', { name: 'Sunlight' });
   await slider.press('Home');

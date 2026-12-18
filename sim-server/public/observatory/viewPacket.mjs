@@ -295,7 +295,10 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
   };
   if (world.ancestralRegions) counts.ancestry = population.length;
   const rangePairs = pairsFor(world);
-  if (rangePairs?.length) counts.ranges = population.length;
+  // A viewer can keep a comparison after the last ranked pair disappears,
+  // or choose two living forms by ID. Carry the same eight-byte ID through
+  // the existing packing pass even on a survey with zero qualifying pairs.
+  if (world.descent?.rangePairs) counts.ranges = population.length;
   for (const b of population) {
     counts.points += b.massPoints.length;
     counts.springs += b.springs.length;
@@ -622,6 +625,7 @@ export function unpackView(packet, previousView) {
   view.eyeBearings = packet.meta.eyeBearings === true;
   view.ancestryTick = packet.meta.ancestryTick ?? null;
   view.rangePairs = packet.meta.rangePairs ?? null;
+  view.hasFormIds = packet.counts.ranges === packet.counts.bodies;
   Object.assign(view.controls, packet.controls);
   Object.assign(view.fluid, packet.fluid);
   view.buffers = packet.buffers;

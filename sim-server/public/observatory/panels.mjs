@@ -130,7 +130,7 @@ export function overview(w, view, advance = false) {
       .join('') || '<p>The first birth will appear here.</p>';
 }
 
-export function details(w, body, follow, pin = null, previousId = null) {
+export function details(w, body, follow, pin = null, previousId = null, firstForm = null) {
   const pane = el('details');
   if (!body) {
     // The empty inspector has no live values. Keep its focus and hit target
@@ -153,6 +153,7 @@ export function details(w, body, follow, pin = null, previousId = null) {
   const alive = w.living.has(id);
   const nd = body.brain?.brainNode?.neuronData;
   const evidence = w.descent.inspect(body.id)?.evidence;
+  const formId = body.formId ?? obs.descent?.form;
   const kin = livingKin(w.population, body);
   const youngerParent = backcrossChild(body, w.living);
   const olderParent = youngerParent === obs.parent ? obs.donor : obs.parent;
@@ -206,6 +207,14 @@ export function details(w, body, follow, pin = null, previousId = null) {
     ${development ? developmentPanel(body, development, reading, pin, alive) : ''}
     <section class="block"><h2>Inheritance</h2>
     ${reading('Region', w.regions.areas[obs.regionId].name)}
+    ${Number.isSafeInteger(formId) ? reading('Inherited form', '#' + formId) : ''}
+    ${alive && Number.isSafeInteger(formId) && w.hasFormIds ? `<div class="compareForms">
+      <button class="secondary" data-form="${formId}">${firstForm === null
+        ? 'Compare ranges with another form'
+        : firstForm === formId ? 'Cancel comparison of #' + firstForm
+        : 'Compare #' + firstForm + ' with #' + formId}</button>
+      ${firstForm !== null && firstForm !== formId ? '<button type="button" class="clearForm" aria-label="Cancel form comparison" title="Cancel form comparison">×</button>' : ''}
+    </div>` : ''}
     ${
       evidence
         ? `<h3>${evidence.status === 'branch' ? branchName(evidence.form) : 'Evidence of change'}</h3>

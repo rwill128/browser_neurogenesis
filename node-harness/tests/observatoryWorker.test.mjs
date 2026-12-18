@@ -44,6 +44,7 @@ test('a stalled viewer drops only display frames, preserves every step and drain
   await drained();
   const first = sent[0].packet;
   assert.equal(first.meta.tick, 0);
+  assert.equal(first.counts.ranges, first.counts.bodies);
   enqueue('inspect', { body: 0 });
   for (let i = 0; i < 18; i++) enqueue('step');
   enqueue('clock', { playing: false, speed: 1 });
@@ -87,6 +88,8 @@ test('the viewer can inspect, paint, stream, restore and recover from a truncate
   assert.equal(view.tick, 2);
   assert.equal(view.controls.light, 27);
   assert.equal(view.selectedId, 0);
+  assert.equal(view.hasFormIds, true);
+  assert.equal(view.living.get(0).formId, 0);
   const blob = await session.save();
   session.step();
   await session.clock(false, 1);

@@ -71,6 +71,8 @@ test('linked inspection reuses only acknowledged frames across commands and reco
     }
   };
   await session.start();
+  assert.equal(view.hasFormIds, true);
+  assert.equal(view.living.get(1).formId, world.living.get(1).observation.descent.form);
   const version = view.version, maps = view.buffers[0], cells = world.fieldSize ** 2;
   assert.equal(replies[0].maps, cells * 10);
   assert.equal(replies[0].geometry, replies[0].used);
@@ -84,6 +86,7 @@ test('linked inspection reuses only acknowledged frames across commands and reco
   assert.deepEqual(published, [null, 1]);
   assert.deepEqual(replies.slice(-2), [{ detail: 0 }, { detail: 1 }]);
   assert.deepEqual(view.descent.inspect(1), inspectView(world, 1).ancestry);
+  assert.equal(view.living.get(1).formId, world.living.get(1).observation.descent.form);
   assert.equal(view.version, version);
 
   await session.clock(true);

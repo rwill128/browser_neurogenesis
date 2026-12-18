@@ -1078,6 +1078,9 @@ dialog select,
   margin-bottom: 8px;
 }
 .kin-back svg { width: 15px; height: 15px; transform: rotate(180deg); }
+.compareForms { display: flex; gap: 6px; margin-bottom: 12px; }
+.compareForms .secondary { padding: 8px; color: var(--mint); }
+.clearForm { color: #ccdae5; min-width: 34px; font-size: 19px; }
 .relation {
   width: 100%;
   justify-content: space-between;
@@ -1534,7 +1537,7 @@ dialog select,
 #ranges summary:focus-visible { outline: 2px solid var(--mint); }
 #ranges[open] summary { margin-bottom: 10px; }
 .rangeSelect, #rangeVisits { display: flex; gap: 7px; }
-#rangePair, #nextRange, #rangeVisits button {
+#rangePair, #nextRange, #rangeVisits button, #rangeKeep button, #rangeIds :is(input, button) {
   padding: 7px;
   font-size: 12px;
   background-color: #172535;
@@ -1543,6 +1546,15 @@ dialog select,
   font-variant-numeric: tabular-nums;
 }
 #rangePair { min-width: 0; flex: 1; }
+#rangeKeep, #rangeIds { display: flex; align-items: center; gap: 7px; margin-top: 7px; }
+#rangeKeep button, #rangeIds button { flex: none; color: var(--mint); min-width: 74px; }
+#rangeKeep button:enabled:hover, #rangeIds button:hover { background: #203548; }
+#rangeKeep button:disabled { opacity: .48; cursor: default; }
+#rangeIds input { min-width: 0; width: 100%; color: var(--ink); }
+#rangePair:disabled { opacity: 1; color: var(--ink); cursor: default; }
+#rangeStatus { font-size: 11px; line-height: 1.4; text-wrap: pretty; }
+#rangeVisits small, #rangeStart { font-size: 11px; }
+#rangeVisits :is(small, b) { white-space: normal; overflow-wrap: anywhere; }
 #nextRange { width: 34px; color: var(--mint); }
 #nextRange:disabled { opacity: .38; cursor: default; }
 #nextRange:enabled:hover, #rangeVisits button:hover { background-color: #203548; }

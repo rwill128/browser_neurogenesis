@@ -239,7 +239,16 @@
                   <select id="rangePair" aria-label="Choose two inherited forms"></select>
                   <button type="button" id="nextRange" aria-label="Next pair" title="Next pair"><i data-icon="right"></i></button>
                 </div>
-                <p id="rangeMissing" hidden></p>
+                <form id="rangeIds" hidden>
+                  <input name="first" inputmode="numeric" aria-label="First form ID" placeholder="First ID" required />
+                  <input name="second" inputmode="numeric" aria-label="Second form ID" placeholder="Second ID" required />
+                  <button type="submit">Pin pair</button>
+                </form>
+                <div id="rangeKeep">
+                  <button id="pinRange" type="button">Pin pair</button>
+                  <small id="rangeStatus"></small>
+                </div>
+                <p id="rangeMissing" role="status" hidden></p>
                 <div id="rangeResult" hidden>
                   <div id="rangeZoom" role="group" aria-label="Map extent">
                     <button type="button" data-extent="world" aria-pressed="true">World</button>
@@ -252,7 +261,7 @@
                     <button type="button" id="visitA"></button>
                     <button type="button" id="visitB"></button>
                   </div>
-                  <div class="reading"><span>Regional overlap</span><b id="rangeOverlap"></b></div>
+                  <div class="reading"><span>Regional overlap <small id="rangeStart"></small></span><b id="rangeOverlap"></b></div>
                   <div class="rangeTrack"><div id="rangeFill"></div></div>
                   <div class="reading"><span>Within 100 units</span><b id="rangeNeighbors"></b></div>
                   <p id="rangeNote"></p>
@@ -532,7 +541,14 @@
         appear in several pairs, and the groups may still interbreed.
       </p>
       <p>
-        Open Compare ranges to see the current members of any qualifying pair on the same map.
+        In an organism’s Inheritance section, choose Compare ranges with another form. Inspect an
+        organism of a different form and choose Compare there to pin both. You can also pick a
+        survey pair or choose Enter form IDs in Compare ranges.
+        Find an organism’s form ID under Inheritance. Pin pair keeps the comparison in this viewer
+        even if the survey changes partners. Joined since pin counts living members born after that
+        tick. Loading or starting a world clears the pin. Choosing two IDs does not establish kinship.
+      </p>
+      <p>
         Each dot marks one organism. The numbers identify forms. Regional overlap adds up the smaller
         share of each form in every region. Equal distributions give 100% even when one form is rare.
         Within 100 units shows the share of each form with a member of the other that close, measured

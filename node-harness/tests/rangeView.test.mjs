@@ -8,7 +8,7 @@ import {
   packView,
   unpackView,
 } from '../../sim-server/public/observatory/viewPacket.mjs';
-import { livingPairs, rangeMembers } from '../../sim-server/public/observatory/rangePanel.mjs';
+import { formKey, livingPairs, rangeComparison, rangeMembers } from '../../sim-server/public/observatory/rangePanel.mjs';
 import { pairTracker } from '../../sim-server/public/observatory/pairTracker.mjs';
 
 test('live choices use the smaller cohort, keep ID zero and ignore dead forms', () => {
@@ -49,7 +49,9 @@ test('live form IDs stay independent of roots, colors, selection and a pinned ce
   t.after(() => world.dispose());
   world.pinAncestry();
   const legacy = packView(world, 0).packet;
-  assert.equal(legacy.counts.ranges, undefined);
+  assert.equal(legacy.counts.ranges, world.population.length);
+  // Old frames omit the optional range ID tail when no pairs qualified.
+  delete legacy.counts.ranges;
   const high = 2 ** 43 + 25;
   const one = world.population[1];
   one.observation.descent = { ...one.observation.descent, form: high };
@@ -72,11 +74,68 @@ test('live form IDs stay independent of roots, colors, selection and a pinned ce
   assert.equal(frame.buffers[1], empty.buffers[1]);
   unpackView(empty, view);
   assert.equal(view.rangePairs, null);
-  assert.equal(old.formId, undefined);
+  assert.equal(old.formId, high);
+  assert.equal(view.hasFormIds, true);
+  assert.equal(rangeComparison(view, '0/' + high, 0).members.b[0].id, one.id);
   delete legacy.meta.rangePairs;
   unpackView(legacy, view);
   assert.equal(view.rangePairs, null);
   assert.equal(old.formId, undefined);
+  assert.equal(view.hasFormIds, false);
+  assert.equal(rangeComparison(view, '0/' + high, 0).unknown, true);
+});
+
+test('manual form IDs preserve order and reject aliases, duplicate IDs and inexact numbers', () => {
+  assert.equal(formKey(' #9007199254740991 ', '0'), '9007199254740991/0');
+  assert.equal(formKey('000', '001'), '0/1');
+  for (const id of ['-1', '', ' ', '#', '1.1', '3e2', '0x10', 'a', '9007199254740992', '002'])
+    assert.equal(formKey('2', id), null);
+});
+
+test('a pinned comparison follows forms through turnover, missing rankings and temporary absence', () => {
+  const body = (id, form, x, regionId, age) => ({
+    id,
+    lineageRootId: id % 3,
+    observation: { descent: { form }, regionId },
+    absoluteAgeTicks: age,
+    getAveragePosition: () => ({ x, y: 10 }),
+  });
+  const key = formKey('12', '0');
+  const world = {
+    tick: 0,
+    rangePairs: [[0, 12]],
+    population: [body(1, 0, 110, 1, 0), body(2, 12, 10, 1, 0)],
+  };
+  const initial = rangeComparison(world, key, 0);
+  assert.ok(initial.listed);
+  assert.equal(initial.members.joinedA, 0);
+  assert.deepEqual(initial.observation.nearest, { a: 2, b: 1, distance: 100 });
+  // The tick-zero resident has age 120 and is not counted as a recruit.
+  world.tick = 120;
+  world.rangePairs = [[0, 40], [12, 40]];
+  world.population = [
+    body(8, 40, 1, 2, 1), body(7, 12, 150, 2, 1), body(6, 12, 15, 1, 119), body(1, 0, 0, 1, 120),
+  ];
+  assert.equal(rangeComparison(world, key).observation, null);
+  const current = rangeComparison(world, key, 0);
+  assert.equal(current.listed, false);
+  assert.equal(current.members.joinedA, 2);
+  assert.equal(current.members.joinedB, 0);
+  assert.equal(current.observation.overlap, 0.5);
+  assert.deepEqual(current.observation.neighbors.a.map((p) => p.id), [6]);
+  assert.equal(current.observation.nearA, 0.5);
+  world.rangePairs = null;
+  world.population.pop();
+  const absent = rangeComparison(world, key, 0);
+  assert.equal(absent.unknown, false);
+  assert.equal(absent.observation, null);
+  assert.equal(absent.members.b.length, 0);
+  world.population.push(body(9, 0, 450, 3, 0));
+  const later = rangeComparison(world, key, 0);
+  assert.equal(later.observation.nearest, null);
+  assert.deepEqual(later.observation.neighbors, { a: [], b: [] });
+  assert.equal(later.members.joinedB, 1);
+  assert.equal(later.observation.overlap, 0);
 });
 
 test('tracking locks both living IDs and ends on death without selecting a replacement', (t) => {

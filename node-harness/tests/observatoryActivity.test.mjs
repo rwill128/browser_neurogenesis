@@ -78,8 +78,9 @@ test('observation bits follow live frames through transfer, reuse, load and loss
     p = b.massPoints.at(-1);
   const send = (old, legacy = false) => {
     const { packet, transfer } = packView(w, null, old?.buffers, { exactGeometry: true });
-    const before = geometryBytes(packet.counts);
     if (legacy) {
+      delete packet.counts.ranges;
+      const before = geometryBytes(packet.counts);
       delete packet.counts.activities;
       assert.equal(before - geometryBytes(packet.counts), w.population.length);
     }
@@ -122,7 +123,10 @@ test('color and growth inheritance share one byte and survive reusable views ind
   const send = (old, legacy = false) => {
     const { packet } = packView(w, b.id, old?.buffers, { exactGeometry: true });
     if (legacy) {
-      const tail = new Uint8Array(packet.buffers[1], geometryBytes(packet.counts) - packet.counts.activities);
+      // Legacy displays had no ID plane after the activity bytes.
+      delete packet.counts.ranges;
+      const { activities } = packet.counts;
+      const tail = new Uint8Array(packet.buffers[1], geometryBytes(packet.counts) - activities, activities);
       for (let i = 0; i < tail.length; i++) tail[i] &= 7;
     }
     return unpackView(packet, old);

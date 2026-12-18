@@ -1,3 +1,4 @@
+import { changedCommand } from './responses.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -31,6 +32,7 @@ export const filters = [
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
   ['muscle', 'Tensing a muscle'],
+  ['response', 'Responding to sensory history'],
   ['jet', 'Discharging a jet'],
   ['paddle', 'Pushing water with a swimmer'],
   ['grip', 'Gripping a rock'],
@@ -52,6 +54,8 @@ function received(nd, flags) {
 
 function matched(body, flags, filter, tick, living) {
   switch (filter) {
+    case 'response':
+      return body.changedCommand ?? changedCommand(body);
     case 'growing':
       return flags & GROWING;
     case 'branch':

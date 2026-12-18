@@ -2,6 +2,14 @@
 
 A particle keeps moving after a pulse of water has passed. An animal at a fixed feeding site can feel the pulse and later experience perfectly still water. If the particle is out of sight, the last reading alone cannot say which way to reach.
 
+## Inspect a choice
+
+In **Ecosystem → Find an organism**, select **Responding to sensory history**. Pause on a match. Under **Organism → Sensory history**, choose **Track command**. The mint ring follows that actuator by its inherited material identity. Amber marks the sensor with the largest individual effect among the direct links. A muscle has two highlighted endpoints. The input may change with each decision.
+
+The viewer reconstructs the recurrent mean, keeps the sampled noise and compares the actual motor command with the one obtained by muting the direct sensory projection. The same nonlinear decoder maps both to a scalar level, grip state, or a two-dimensional effort vector. A turn can count even if effort is unchanged. The finder threshold is 0.05 of full scale, using Euclidean distance for a vector. It applies only to sampled commands. Pinning follows the same output through later changes and gaps. A lost output ends the trace.
+
+The additional six-second plot uses one pair per observed decision, with a vertical line joining the same draw. Its height is effort or channel level. Arrows in the water also show the direction of a vector. A requested command can differ from the impulse actually delivered to the water. The comparison has no effect on the animal and gives no estimate of future fitness.
+
 ## What evolves
 
 Starting with rules 33, each body inherits a set of receptor families, a sensory half-life and a learning rate. An initial body draws one family or none with equal probability. Local pigment, pigment seen at a distance, contact and pressure, flow relative to the body, light and sight can each be gained or lost. A family needing eyes is silent until the relevant tissue exists. Mutation can change sensitivity to the recent past independently of the tissue itself.

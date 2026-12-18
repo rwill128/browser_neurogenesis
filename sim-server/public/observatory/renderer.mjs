@@ -1,3 +1,4 @@
+import { responseMarks } from './responseView.mjs';
 import { CENSUS_LAYER, censusColors, censusGroup } from './censusMap.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { dischargeArrow, pinnedMotor } from './motorView.mjs';
@@ -7,9 +8,10 @@ import { inspectMuscles, tissueColor } from './development.mjs';
 import { vertex, fragment } from './shaders.mjs';
 import { palette, formColor } from './pigment.mjs';
 
+const responseColor = { sensor: '#ffc26b', muted: '#c7aff4', actual: '#75f1c3' };
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const rgb = new Map(
-  [...palette, ...Object.values(diet), ...Object.values(censusColors)].map((hex) => [
+  [...palette, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(responseColor)].map((hex) => [
     hex,
     [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
   ]),
@@ -384,6 +386,12 @@ export function makeRenderer(canvas) {
           [1, .9, .6], 1, Math.atan2(y, x), 1 / z);
       }
     }
+    if (pin?.startsWith('response-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
+      quad(5, p.x, p.y, r + 1, r + 1, rgb.get(responseColor[kind]), 1, 0, r);
+    }, (x, y, ux, uy, len, kind) => {
+      quad(13, x + ux * len / 2, y + uy * len / 2, len / 2 + 3 / z, 9 / z,
+        rgb.get(responseColor[kind]), 1, Math.atan2(uy, ux), 1 / z);
+    });
     const organ = hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
     if (organ) {
       const r = organ.radius * 1.48 + 0.25;
@@ -601,6 +609,27 @@ function simpleRenderer(canvas) {
         }
       }
     }
+    if (pin?.startsWith('response-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = responseColor[kind];
+      ctx.lineWidth = 2 / z;
+      ctx.stroke();
+    }, (x, y, ux, uy, len, kind) => {
+      const tx = x + ux * len, ty = y + uy * len;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(tx, ty);
+      ctx.lineTo(tx - (ux - uy) * 5 / z, ty - (uy + ux) * 5 / z);
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - (ux + uy) * 5 / z, ty - (uy - ux) * 5 / z);
+      ctx.strokeStyle = '#091521';
+      ctx.lineWidth = 4 / z;
+      ctx.stroke();
+      ctx.strokeStyle = responseColor[kind];
+      ctx.lineWidth = 2 / z;
+      ctx.stroke();
+    });
     const organ = hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
     if (organ) {
       ctx.strokeStyle = '#fff7cf';

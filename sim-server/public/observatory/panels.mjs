@@ -1,3 +1,4 @@
+import { responsePanel } from './responseView.mjs';
 import { backcrossChild, livingKin } from './kinship.mjs';
 import { censusDetail } from './censusPanel.mjs';
 import { motorPanel } from './motorView.mjs';
@@ -198,6 +199,7 @@ export function details(w, body, follow, pin = null, previousId = null) {
     <p>Memory resets at birth. Matching connections can carry a quarter of a parent’s learned change.${nd.deferredTransfers ? ' Counts include changes applied when new tissue grew, even if later learning changed them again.' : ''}</p></section>`
         : ''
     }
+    ${alive ? responsePanel(development?.responses, pin) : ''}
     ${alive ? motorPanel(development?.motors, pin) : ''}
     ${alive ? memoryPanel(development?.memory, pin) : ''}
     ${development ? musclePanel(body, development, nodeNames, reading, pin) : ''}

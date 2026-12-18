@@ -1,3 +1,4 @@
+import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 
@@ -34,6 +35,7 @@ export const filters = [
   ['paddle', 'Pushing water with a swimmer'],
   ['grip', 'Gripping a rock'],
   ['meal', 'Fed in the last second'],
+  ['hinge', 'Living hinge from the plan'],
   ['reshaped', 'Reshaped at birth'],
   ['reshapedLearned', 'Reshaped with inherited learning'],
   ['hybrid', 'Two parents'],
@@ -70,6 +72,8 @@ function matched(body, flags, filter, tick, living) {
       return body.reefGrips > 0;
     case 'meal':
       return body.observation.lastMeal >= 0 && tick - body.observation.lastMeal < 60;
+    case 'hinge':
+      return body.hinged ?? hasBend(body);
     case 'reshaped':
       return body.reshaped ?? !!body.planChange;
     case 'reshapedLearned':

@@ -1,3 +1,4 @@
+import { inspectBend } from './jointAngle.mjs';
 import { inspectMotors } from './motorView.mjs';
 import { inspectMemory } from './neuralView.mjs';
 
@@ -30,8 +31,10 @@ export function inspectDevelopment(body) {
   const profile = stages[current]?.profile ?? genome;
   const added = Number(body.growthNodesAdded) || 0;
   const active = body.maturation?.active;
+  const bend = inspectBend(body);
   return {
     planChange: body.planChange ?? null,
+    ...(bend ? { bend } : {}),
     points: body.blueprintPoints.map((p) => [
       Number(p.relX),
       Number(p.relY),
@@ -104,9 +107,17 @@ function bounds(points) {
 // Only the inherited drawing uses these birth indices. Live cells may
 // since have been shed, added, or reindexed by development.
 function planChanges(data, names) {
-  const { joint, tissue, scale } = data.planChange ?? {};
+  const { joint, tissue, scale, division, fusion } = data.planChange ?? {};
   const lines = [];
   let marks = '';
+  if (Number.isInteger(division) && data.points[division]) {
+    const [x, y, r] = data.points[division];
+    marks +=
+      '<circle cx="' + x + '" cy="' + y + '" r="' + r * 1.34 +
+      '" stroke="#8be9eb" stroke-width=".4" fill="none"/>';
+    lines.push('Blue ring · New cell along an inherited spring');
+  }
+  if (fusion) lines.push('A two-link cell fused into a neighbor');
   if (Number.isFinite(scale)) lines.push('Frame spacing ×' + scale.toFixed(2));
   if (
     joint &&
@@ -163,6 +174,14 @@ function planChanges(data, names) {
 // frame while the live springs rotate and deform with the animal.
 export function bodyComparison(body, data, names, alive, pin = null) {
   const { marks, notes } = planChanges(data, names);
+  const bend = data.bend;
+  const angle = bend && Number.isFinite(bend.plan) && Number.isFinite(bend.now)
+    ? '<small class="plan-change joint-bend">Blue ring · ' + (bend.loop ? 'Loop' : 'Open chain') +
+      ' bend from straight · ' + Math.round(bend.plan) + '° in plan → ' + Math.round(bend.now) +
+      (alive ? '° now' : '° last seen') +
+      (bend.overlap > 0.05 ? ' · Ends overlap by ' + Math.round(bend.overlap * 100) + '% of combined radii' : '') +
+      '</small>'
+    : '';
   const live = body.massPoints.map((p) => [p.pos.x, p.pos.y, p.radius, p.nodeType]);
   const links = body.springs.map((s) => [body.massPoints.indexOf(s.p1), body.massPoints.indexOf(s.p2)]);
   const a = bounds(data.points),
@@ -189,6 +208,9 @@ export function bodyComparison(body, data, names, alive, pin = null) {
         const picked = ages && pin && (data.memory?.some(c => c.index === i && c.key === pin) ||
           data.motors?.some(c => c.index === i && c.key === pin));
         const marker = picked ? `<circle r="${r * 1.7}" fill="none" stroke="#fff7cf" stroke-width=".65"/>` : '';
+        const tracking = bend && (ages ? bend.living === i : bend.inherited === i && data.planChange?.division !== i)
+          ? `<circle r="${r * 1.34}" fill="none" stroke="#8be9eb" stroke-width=".4"/>`
+          : '';
         const grown = ages && ages[i] < body.absoluteAgeTicks;
         const color = tissueColor(role);
         const extending = ages && data.growth?.index === i;
@@ -197,7 +219,7 @@ export function bodyComparison(body, data, names, alive, pin = null) {
           : '';
         const ring = grown ? `<circle r="${r * 1.45}" fill="none" stroke="#f3fcff" stroke-width=".35"/>` : '';
         return `<g transform="translate(${x} ${y})"><title>${names[role]}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
-        ${marker}${arc}${ring}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
+        ${tracking}${marker}${arc}${ring}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
         <circle r="${r * 0.67}" fill="${color}"/></g>`;
       })
       .join('');
@@ -214,7 +236,7 @@ export function bodyComparison(body, data, names, alive, pin = null) {
     : names[live[growth.index][3]] + ' growing · ' + Math.floor(growth.fraction * 100) + '%');
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
-    ${notes}
+    ${notes}${angle}
     ${detail ? `<small class="growth-now">${detail}</small>` : ''}
     ${hasMuscles ? '<small class="muscle-key">Coral links brighten as muscles activate</small>' : ''}
     ${grown ? '<small class="grown-key">White rings mark cells grown after birth</small>' : ''}`;

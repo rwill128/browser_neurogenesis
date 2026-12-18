@@ -186,7 +186,7 @@ export function varyGeometry(body, config, rng) {
         mass: p.mass,
       }));
       if (accept(body, next, limit)) {
-        body.planChange = { scale };
+        (body.planChange ??= {}).scale = scale;
         body._bumpMutationStat('bodyScale');
       }
     }

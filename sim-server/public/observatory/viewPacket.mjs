@@ -1,6 +1,7 @@
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow, setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
+import { hasBend } from './jointAngle.mjs';
 import { activityFlags } from './activity.mjs';
 import { inspectDevelopment } from './development.mjs';
 
@@ -107,10 +108,11 @@ function writeFields(world, { field, chemistry, labels }) {
 
 function writeBodies(population, { bodies, points, links, activities, ancestry }, census) {
   let slot = 0;
-  // The existing color and activity byte is full. Use an optional bit
-  // per resident at the end of the same array. Only inspection sends
+  // The color/activity byte is full. Optional bit planes at the tail
+  // carry birth changes and living hinges. Only inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
-  const n=population.length;
+  const n = population.length;
+  const hinges = n + Math.ceil(n / 8);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -130,6 +132,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry }
     // a legacy frame without form colors.
     if (census) ancestry[slot] = census.status(b);
     if (b.planChange) activities[n + (slot >>> 3)] |= 1 << (slot & 7);
+    if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
     activities[slot++] = activityFlags(b) | ((formColorIndex(b) + 1) << 4);
     bodies[j++] = b.id;
     bodies[j++] = b.lineageRootId;
@@ -255,7 +258,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
   const { population, fluid, state } = world;
   const counts = {
     bodies: population.length,
-    activities: population.length + (world.rules >= 28 ? Math.ceil(population.length / 8) : 0),
+    activities: population.length + (world.rules >= 31 ? 2 : world.rules >= 28 ? 1 : 0) * Math.ceil(population.length / 8),
     points: 0,
     springs: 0,
     rocks: world.rocks.length,
@@ -368,6 +371,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry 
     b.version = version;
     const marker = activities[i] ?? 0;
     b.activityFlags = marker & 15;
+    const hinges = packet.counts.bodies + Math.ceil(packet.counts.bodies / 8);
+    b.hinged = !!(activities[hinges + (i >>> 3)] & (1 << (i & 7)));
     b.reshaped = !!(activities[packet.counts.bodies + (i >>> 3)] & (1 << (i & 7)));
     b.ancestryStatus = ancestry[i];
     b.formColorIndex = marker >> 4 ? (marker >> 4) - 1 : undefined;

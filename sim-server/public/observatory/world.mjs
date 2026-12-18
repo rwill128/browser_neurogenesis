@@ -193,6 +193,8 @@ export function compareTraits(parent, child) {
   if (child.planChange?.scale) changes.push('Frame resized');
   if (child.planChange?.joint) changes.push('Joint reshaped');
   if (child.planChange?.tissue) changes.push('Tissue redistributed');
+  if (Number.isInteger(child.planChange?.division)) changes.push('Cell divided along a link');
+  if (child.planChange?.fusion) changes.push('Joint fused');
   if (!anatomyChanged && parent.reproductionCooldownGene !== child.reproductionCooldownGene) {
     changes.push('Maturity gene ' + parent.reproductionCooldownGene + ' → ' + child.reproductionCooldownGene);
   }

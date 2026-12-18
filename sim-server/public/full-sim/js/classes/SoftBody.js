@@ -5,6 +5,7 @@ import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mj
 import { buildTissue } from './tissue.mjs';
 import config from '../config.js';
 import { varyGeometry, canAttach } from '../engine/inheritedGeometry.mjs';
+import { varyJoints } from '../engine/intercalation.mjs';
 import { roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
 import { advanceMaturation, growthReference, startMaturation } from '../engine/maturation.mjs';
 import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
@@ -3291,6 +3292,7 @@ export class SoftBody {
                 }
             }
 
+            if (config.EVOLUTION_RULES >= 31 && config.VARY_ANATOMY) varyJoints(this, config, Math.random);
             if (config.EVOLUTION_RULES >= 2) varyOrganGenes(this, config);
             if (config.CONTRACTILE_SPRINGS) varyMuscles(this.blueprintSprings, config);
             // Structural changes can shift the centroid. Keep the placement
@@ -3317,6 +3319,7 @@ export class SoftBody {
                 this.blueprintPoints = JSON.parse(JSON.stringify(parentBlueprintSnapshot.points));
                 this.blueprintSprings = JSON.parse(JSON.stringify(parentBlueprintSnapshot.springs));
                 this._sanitizeBlueprintDataInPlace();
+                if (config.EVOLUTION_RULES >= 31) this.planChange = null;
                 this._bumpMutationStat('offspringViabilityFallbackToParent');
             }
 

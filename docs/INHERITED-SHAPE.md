@@ -99,3 +99,32 @@ Replay the 2,002 living organisms in a rules 28 save at tick 7,200 (4×, seed 73
 The strongest tested coefficient best limited deep penetration. None of the four continuations triggered a motion safeguard among the original bodies. The small differences in births do not establish a reproductive advantage.
 
 Starting fresh with the same seed, 14 of 1,434 residents exceeded 25% under rules 30 at tick 2,400, including one above 50%. Under rules 29 the counts were 95 of 1,466 and 38 respectively. Mean living cell count was 7.98 and 7.95. Different outcomes in the two histories can change later random draws. Use the paired trial for the immediate mechanical effect.
+
+## A hinge that can pass through pollen
+
+Choose **Ecosystem → Find an organism → Living hinge from the plan**. A blue ring locates the joint on the two drawings. The bend measures the departure from a straight line between the adjacent cells. It is unsigned, so turning the whole organism or viewing a mirror image leaves it unchanged. A loop has a second route between the endpoints through living links. An open chain lacks that route. If the ends press into each other, a separate percentage describes that pair alone.
+
+Rules 31 allow a cell to divide along a link at conception. It gives the new cell a fraction of its mass and cross-sectional area. Both shorter links inherit the original role, split its rest length and share the load in series. Their individual stiffness and damping remain bounded by the usual material limits. Even two rigid links can now turn around the middle cell. A different mutation can absorb a two-link cell into a neighbor and join the remaining endpoints. The same geometry, tissue, viability and placement checks apply. The mutation makes one proposal and can fail. There is no assigned function for a hinge.
+
+A divided cell gets a new origin even when it copies an organ type. Unchanged sensory, motor and memory channels can inherit the parent's learned changes. A new cell does not acquire a sibling's private channels by appearing at the same array index. Tests exercise all four combinations of which parent supplied the body and which supplied the controller. They also check a growing bud through save, maturation, reproduction and fusion.
+
+The finder checks both links and all three cell identities. It prefers a recorded division. In descendants without that birth note it tracks the straightest inherited two-link corner with no direct link between the tips and a second route around the joint. This is a geometric observation. It cannot identify every ancestral division, especially on an open chain. Only the selected body sends detailed angles. One extra bit per organism carries availability in the viewer.
+
+### Following a material origin
+
+A 4× WebGPU trial with seed 7319 started with 704 organisms. In 7,200 ticks, 9,144 births included 35 new divisions and seven fusions. Of 121 newborns with a cycle outside the span of triangular faces, 88 carried one without a new division. All 88 had a recorded parent with such a cycle. In 23 cases there were two parents, and in four of those only the pollen parent had one. At the final tick 55 residents still carried these plans. A living resident can have lost the relevant cells during development.
+
+The first divided link appeared at tick 18 in #719. Its joint was a jet. #719 gave rise to #1078, then #1078 gave rise to #1399. Those two parents produced #2792. The identifying mark on the joint is still `locus/719/7`. Another seed, #2503, acquired the same joint from #719 through pollen. Each of these births is in the trial's admission log. A single trial establishes a possible route through generations, without establishing how often it will persist.
+
+### Which way does it fold?
+
+Starting at tick 2,400 in the same saved world, replay 900 native WebGPU steps. For #2792 only, temporarily set the discharge speed limit of selected jets to zero during the physical update. Keep sensing, command generation and ordinary expenditure active. The controller and environment can respond to the changed motion. Track the same two rigid links by the three cell origins. Here the angle is **signed** to distinguish opposite sides of the straight position. Each trial began at +17.4°. No spring recorded active muscle tension.
+
+| Jets allowed to discharge | Tick 2,700 | Tick 3,000 | Tick 3,300 |
+| --- | ---: | ---: | ---: |
+| All three | +30.5° | +103.2° | +117.2° |
+| Two outside the joint | −98.9° | −106.0° | −115.2° |
+| Only the joint | +109.8° | +131.5° | +129.9° |
+| None | −97.5° | −114.0° | −96.7° |
+
+The jet affected the direction of folding in this particular environment. A bend on its own says little about the source of motion. The animal also bent with every jet blocked. These trials do not establish that the controller learned to use the joint or that the motion benefited reproduction. Compare runs within the same backend. The Chrome recording and native replay agreed early on but the joint positions differed by 2.76 world units at tick 3,261.

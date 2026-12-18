@@ -527,6 +527,24 @@ export function decodeBody(bytes, state) {
   check(b.springs.every((s) => s instanceof Spring && points.has(s.p1) && points.has(s.p2)));
   check(!b.brain.brainNode || points.has(b.brain.brainNode));
   check(!b.primaryEyePoint || points.has(b.primaryEyePoint));
+  // This birth note addresses the inherited plan. The corresponding
+  // living point may have been lost, or its index reused by a later bud.
+  const note = b.planChange;
+  if (note?.fusion !== undefined) check(note.fusion === true && note.division === undefined);
+  if (note?.division !== undefined) {
+    const site = note.division;
+    check(Number.isSafeInteger(site) && site >= 2 && Array.isArray(b.blueprintPoints) &&
+      site === b.blueprintPoints.length - 1 && Array.isArray(b.blueprintSprings));
+    let first = -1, degree = 0;
+    for (const edge of b.blueprintSprings) {
+      if (edge?.p1Index !== site && edge?.p2Index !== site) continue;
+      const other = edge.p1Index === site ? edge.p2Index : edge.p1Index;
+      check(Number.isSafeInteger(other) && other >= 0 && other < site && other !== first);
+      first = other;
+      degree++;
+    }
+    check(degree === 2);
+  }
   const nd = b.brain.brainNode?.neuronData;
   if (nd?.eligibility != null) {
     check(Array.isArray(nd.eligibility) && validCredit(nd));

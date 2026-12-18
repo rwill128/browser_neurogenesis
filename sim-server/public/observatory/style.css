@@ -1189,6 +1189,9 @@ dialog select,
   line-height: 1.5;
   margin-bottom: 8px;
 }
+.joint-bend {
+  color: #8be9eb;
+}
 .muscle-key {
   margin: -4px 0 5px;
   color: #ffae95;

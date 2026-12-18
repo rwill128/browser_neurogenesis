@@ -1,3 +1,4 @@
+import { remapExperience, REMAPPED } from './remodelMemory.mjs';
 import { assignOrigin } from './MassPoint.js';
 import { NodeType as N } from './constants.js';
 import config from '../config.js';
@@ -157,7 +158,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   };
   if (recurrent) innate.weightsHH = weightsHH.map(row => row.slice());
 
-  let count = 0, squareSum = 0, changed = false;
+  let count = 0, squareSum = 0, changed = false, remapped = false;
   function transfer(dst, base, i, value, initial) {
     if (!Number.isFinite(value) || !Number.isFinite(initial)) return;
     base[i] = initial;
@@ -201,7 +202,14 @@ export function initializeAdaptivePolicy(body, nd, parent) {
         if (j != null) transfer(weightsIH[h], innate.weightsIH[h], i, source.weightsIH[h][j], baseline.weightsIH[h][j]);
       });
     }
-    match(old.outputs, next.outputs).forEach((j, i) => {
+    const outputs = match(old.outputs, next.outputs);
+    // Only a living, unchanged recurrent core can retain its own experience.
+    // A parent donates weights but never observations, actions or memory.
+    if (config.EVOLUTION_RULES >= 21 && growing && changed && recurrent &&
+        source.weightsHH && common === hidden && source.biasesH.length === hidden) {
+      remapped = remapExperience(nd, old, inputs, outputs);
+    }
+    outputs.forEach((j, i) => {
       if (j == null) return;
       transfer(biasesO, innate.biasesO, i, source.biasesO[j], baseline.biasesO[j]);
       for (let h = 0; h < common; h++) {
@@ -212,7 +220,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   Object.assign(nd, { weightsIH, biasesH, weightsHO, biasesO, policyLayout: next, innatePolicy: innate });
   if (recurrent) {
     nd.weightsHH = weightsHH;
-    if (!growing || changed) {
+    if (!growing || (changed && !remapped)) {
       nd.hiddenState = Array(hidden).fill(0);
       nd.previousHiddenState = null;
       nd.memoryStrength = 0;
@@ -230,5 +238,5 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     nd.inheritedLearning = count ? Math.sqrt(squareSum / count) : 0;
     nd.pendingState = null;
   }
-  return growing && changed;
+  return remapped ? REMAPPED : growing && changed;
 }

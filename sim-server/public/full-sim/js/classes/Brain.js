@@ -1,3 +1,4 @@
+import { REMAPPED } from './remodelMemory.mjs';
 import {NodeType, RLRewardStrategy} from "./constants.js";
 import config from '../config.js';
 import { bindMuscles } from './muscles.mjs';
@@ -72,8 +73,10 @@ export class Brain {
             const topologyChanged = this._initializeBrainWeightsAndBiases(parentPolicy);
             this._initializeBrainRLComponents();
 
-            // If topology changed, clear stale on-policy experience from old action/state shape.
-            if (topologyChanged) {
+            if (topologyChanged === REMAPPED) {
+                this.softBody.rlBufferRemapsDueToTopology = (this.softBody.rlBufferRemapsDueToTopology || 0) + 1;
+                this.softBody.nnTopologyVersion = (this.softBody.nnTopologyVersion || 0) + 1;
+            } else if (topologyChanged) {
                 this._resetExperienceForTopologyChange();
             }
         }
@@ -151,7 +154,7 @@ export class Brain {
      * Existing rows/cols keep their values; only newly introduced slices are
      * random-initialized. This supports topology growth without wiping policy.
      *
-     * @returns {boolean} true when topology dimensions changed.
+     * Return REMAPPED for preserved experience, true for a required reset.
      */
     _initializeBrainWeightsAndBiases(parentPolicy) {
         const nd = this.brainNode.neuronData;

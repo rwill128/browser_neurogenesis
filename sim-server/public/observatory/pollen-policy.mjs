@@ -47,7 +47,13 @@ export function temporalCapacity(template) {
 // Check without expanding sparse data during a restore. Materialize only
 // the one grain that is being consumed, never a world of dense matrices.
 export function temporalSuffix(template, live, expand = false) {
-  const start = template.innate.length, size = live.length - start, count = temporalCapacity(template);
+  return readTemporalSuffix(live, template.innate.length, temporalCapacity(template), expand);
+}
+
+// After validating a template, the recording converter only needs its two
+// dimensions to check each grain. It can release the entire parameter table.
+export function readTemporalSuffix(live, start, count, expand = false) {
+  const size = live.length - start;
   if (size < 0 || size > count || (size !== count && size % 2))
     throw new Error('Inconsistent temporal pollen dimensions.');
   if (size === count) {

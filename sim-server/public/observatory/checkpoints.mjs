@@ -10,7 +10,7 @@ import { runtimeState, syncRuntimeState } from '../full-sim/js/engine/runtimeSta
 import { createBasin, dimensions, habitats, validateRules, populationLimit, dispersalLimit, MOTES_PER_AREA } from './world.mjs';
 import { descentFrameCount } from './descent.mjs';
 import { ancestralRegionFrameCount, restoreAncestralRegions } from './ancestralRegions.mjs';
-import { policySize, policyTable, temporalCapacity, temporalSuffix } from './pollen-policy.mjs';
+import { policySize, policyTable, temporalCapacity, readTemporalSuffix } from './pollen-policy.mjs';
 import { compactRelease, releaseLength, releaseValues } from './drifting-policy.mjs';
 import { seedFrame, restSeed } from './dormant-seed.mjs';
 import {
@@ -298,12 +298,13 @@ export async function loadStream(stream, onProgress, options) {
 
 // The Node runner inflates with the same strict gzip decoder ahead of
 // parsing. Keep all frame, specimen and world checks in this one reader.
-export async function loadFrames(stream, onProgress = () => {}, { maxScale = Infinity, gpu = true } = {}) {
+export async function loadFrames(stream, onProgress = () => {}, { maxScale = Infinity, gpu = true, captureReview } = {}) {
   const savedConfig = { ...config },
     savedState = { ...runtimeState },
     input = readerFor(stream);
   let w;
   try {
+    if (captureReview !== undefined) check(typeof captureReview === 'function');
     const h = await input.record(32 * 1024 * 1024);
     check(h.version === VERSION && Object.hasOwn(habitats, h.habitat) && Number.isSafeInteger(h.seed));
     if (Object.hasOwn(h, 'rules')) validateRules(h.rules);
@@ -446,6 +447,14 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(bounded(b.id, state.nextSoftBodyId - 1) && !w.living.has(b.id));
       check(typeof b.observation?.change === 'string' && !b.observation.change.includes('<'));
       if (checkpoint.motorSamples) restoreMotorSamples(b);
+      // Offline recordings inspect each body but never advance it. Release
+      // training-only allocations *after* the same validation as a resume.
+      // Keep recurrent activations, output weights and sensory projections.
+      const nd = captureReview && b.brain.brainNode?.neuronData;
+      if (nd) {
+        nd.weightsIH = nd.weightsHH = nd.innatePolicy = null;
+        nd.eligibility = nd.experienceBuffer = null;
+      }
       w.population.push(b);
       w.living.set(b.id, b);
     }
@@ -457,13 +466,17 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const id = donor.record.id;
       germline(donor.genome);
       check(!donors.has(id));
-      donors.set(id, donor);
-      const living = w.living.get(id);
+      // A pinned census still needs IDs for parents of every dormant seed
+      // or pollen grain, including parents absent from the living sample.
+      donors.set(id, captureReview ? { record: { id } } : donor);
+      const living = !captureReview && w.living.get(id);
       if (living) dispersal.restoreGamete(living, donor);
     }
     const templates = [];
-    async function parameters(count) {
-      const data = new Float64Array(count);
+    let transient;
+    async function parameters(count, borrow = false) {
+      if (borrow && (!transient || transient.length < count)) transient = new Float64Array(count);
+      const data = borrow ? transient.subarray(0, count) : new Float64Array(count);
       await input.frame(8 * count, raw(data));
       check(data.every(Number.isFinite));
       return data;
@@ -475,8 +488,13 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(layout.temporal?.mix === undefined || h.rules >= 39);
       check((layout.temporal?.keepCore !== undefined) === (h.rules >= 43));
       const count = policySize(layout);
-      shareLabels(layout);
-      templates.push({ ...layout, innate: await parameters(count) });
+      const capacity = layout.temporal ? temporalCapacity(layout) : null;
+      const innate = await parameters(count, !!captureReview);
+      if (!captureReview) shareLabels(layout);
+      templates.push({
+        count, capacity,
+        template: captureReview ? null : { ...layout, innate },
+      });
     }
     for (let i = 0; i < h.motes; i += chunk) {
       const batch = await input.record();
@@ -487,13 +505,17 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         if (template !== undefined) {
           check(m.kind === 'pollen' && m.passesPolicy === true && bounded(template, templates.length - 1));
           const ref = templates[template];
-          check(ref.temporal ? bounded(temporalSize, temporalCapacity(ref)) : temporalSize === undefined);
-          const live = await parameters(ref.innate.length + (temporalSize ?? 0));
-          if (ref.temporal) temporalSuffix(ref, live);
-          m.policy = compactRelease({ template: ref, live });
+          check(ref.capacity !== null ? bounded(temporalSize, ref.capacity) : temporalSize === undefined);
+          const live = await parameters(ref.count + (temporalSize ?? 0), !!captureReview);
+          if (ref.capacity !== null) readTemporalSuffix(live, ref.count, ref.capacity);
+          if (!captureReview) m.policy = compactRelease({ template: ref.template, live });
         } else check(temporalSize === undefined);
         if (m.kind === 'seed') {
-          restSeed(m, specimen(await input.frame()));
+          const child = specimen(await input.frame());
+          if (captureReview) {
+            const { seedParents, parentBodyId, pollenParentId } = child;
+            m.embryo = { seedParents, parentBodyId, pollenParentId };
+          } else restSeed(m, child);
         } else {
           check(m.kind === 'pollen' && donors.has(source));
           m.donor = donors.get(source);
@@ -510,6 +532,16 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     check(decode.decode(await input.frame(128)) === VERSION);
     await input.finish();
     onProgress(1);
+    if (captureReview) {
+      // Never return a partial simulation. The writer owns no world references
+      // after the capture, and failure still takes the cleanup path below.
+      w.step = w.checkpoint = undefined;
+      const result = await captureReview(w);
+      w.dispose();
+      Object.assign(config, savedConfig);
+      syncRuntimeState(savedState);
+      return result;
+    }
     return w;
   } catch (error) {
     w?.dispose();

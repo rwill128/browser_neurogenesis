@@ -22,15 +22,8 @@ export async function buildReview(args, report = console.log) {
   const writer = await openReviewWriter(values.out);
   try {
     for (const path of positionals) {
-      let world = await readWorld(path, undefined, options);
-      try {
-        report(JSON.stringify(await writer.capture(world)));
-      } finally {
-        world.dispose();
-        // V8 can keep this async local alive through the next awaited
-        // restore. Drop the disposed population before reading more.
-        world = null;
-      }
+      const frame = await readWorld(path, undefined, { ...options, captureReview: writer.capture });
+      report(JSON.stringify(frame));
     }
     report(JSON.stringify(await writer.finish()));
   } finally {

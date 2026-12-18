@@ -161,6 +161,19 @@ export class FluidField {
     _markTileAroundCell(tileTracker, gx, gy) {
         const tx = Math.floor((Math.max(0, Math.min(this.size - 1, Math.floor(gx))) / this.activeTileSize));
         const ty = Math.floor((Math.max(0, Math.min(this.size - 1, Math.floor(gy))) / this.activeTileSize));
+        // Clip the rectangle once. Clamping each neighbour separately
+        // repeats the edge tiles, and activation is idempotent until
+        // decay. Keep the same first-hit row and column order.
+        const halo = this.activeTileHalo, cols = this.activeTileCols;
+        if (Number.isInteger(halo) && tx >= 0 && tx < cols && ty >= 0 && ty < this.activeTileRows) {
+            const left = Math.max(0, tx - halo), right = Math.min(cols - 1, tx + halo);
+            const bottom = Math.min(this.activeTileRows - 1, ty + halo);
+            for (let y = Math.max(0, ty - halo); y <= bottom; y++) {
+                const end = y * cols + right;
+                for (let id = y * cols + left; id <= end; id++) this._trackerActivate(tileTracker, id);
+            }
+            return;
+        }
         for (let oy = -this.activeTileHalo; oy <= this.activeTileHalo; oy++) {
             for (let ox = -this.activeTileHalo; ox <= this.activeTileHalo; ox++) {
                 this._markTileByCoord(tileTracker, tx + ox, ty + oy);

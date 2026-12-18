@@ -1325,7 +1325,7 @@ export function stepWorld(state, dt, options = {}) {
 
   if (state.fluidField) {
     if (typeof state.fluidField.seedCarrierTilesFromBodies === 'function') {
-      state.fluidField.seedCarrierTilesFromBodies(state.softBodyPopulation);
+      state.fluidField.seedCarrierTilesFromBodies(state.softBodyPopulation, reproductionIndex);
     }
     const fluidStepEvery = Math.max(1, Math.floor(Number(runtimeConfig.FLUID_STEP_EVERY_N_TICKS) || 1));
     // The shared world stores a one-based simulationStep. Without this fallback

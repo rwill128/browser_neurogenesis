@@ -75,8 +75,19 @@ class Flow extends FluidField {
     return this.solver ? 'WebGPU' : 'CPU';
   }
 
-  seedCarrierTilesFromBodies(bodies) {
-    if (!this.solver) super.seedCarrierTilesFromBodies(bodies);
+  seedCarrierTilesFromBodies(bodies, centers) {
+    if (this.solver) return;
+    if (!centers || centers.order !== bodies) return super.seedCarrierTilesFromBodies(bodies);
+    // The basin has only advanced emitters and particles since it indexed
+    // these centers. Stable slots are exact, before integration and growth.
+    const sx = Math.max(1e-6, this.scaleX), sy = Math.max(1e-6, this.scaleY);
+    for (let i = 0; i < bodies.length; i++) {
+      if (!(centers.cell[i] >= 0)) {
+        if (bodies[i] && !bodies[i].isUnstable) super.seedCarrierTilesFromBodies([bodies[i]]);
+        continue;
+      }
+      this.markCarrierCell(Math.floor(centers.x[i] / sx), Math.floor(centers.y[i] / sy));
+    }
   }
 
   addVelocity(x, y, vx, vy) {

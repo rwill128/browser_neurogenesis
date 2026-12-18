@@ -31,6 +31,7 @@ export const filters = [
   ['all', 'All organisms'],
   ['growing', 'Growing a cell'],
   ['branch', 'Growing a branch'],
+  ['visit', 'Retrying a growth site'],
   ['muscle', 'Tensing a muscle'],
   ['response', 'Responding to sensory history'],
   ['jet', 'Discharging a jet'],
@@ -58,6 +59,8 @@ function matched(body, flags, filter, tick, living) {
       return body.changedCommand ?? changedCommand(body);
     case 'growing':
       return flags & GROWING;
+    case 'visit':
+      return body.midVisit ?? (body.growthProgramState?.growRemaining > 0);
     case 'branch':
       return flags & BRANCH;
     case 'muscle':

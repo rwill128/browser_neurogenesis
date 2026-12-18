@@ -1,3 +1,4 @@
+import { inspectSites, sitePanel } from './growthSites.mjs';
 import { inspectResponses } from './responses.mjs';
 import { inspectBend } from './jointAngle.mjs';
 import { inspectMotors } from './motorView.mjs';
@@ -67,6 +68,11 @@ export function inspectDevelopment(body) {
     } : null,
     added,
     lost: body.blueprintPoints.length + added - body.massPoints.length,
+    sites: inspectSites(body),
+    attempts: Number(body.growthProgramState?.opCounts?.GROW) || 0,
+    lowEnergy: Number(body.growthSuppressedByEnergy) || 0,
+    blocked: Number(body.growthSuppressedByPlacement) || 0,
+    chanceMisses: Number(body.growthSuppressedByChanceRoll) || 0,
     energy: Number(body.totalGrowthEnergySpent) || 0,
     stage: current,
     windows: stages.map((s) => [Number(s.startAgeTicks), Number(s.endAgeTicks)]),
@@ -177,6 +183,7 @@ function planChanges(data, names) {
 export function bodyComparison(body, data, names, alive, pin = null) {
   const { marks, notes } = planChanges(data, names);
   const bend = data.bend;
+  const tracked = pin && data.sites?.find(row => row.key === pin);
   const currentAngle = pin && bend?.key === pin && Number.isFinite(bend.signed)
     ? Math.round(bend.signed)
     : Math.round(bend?.now);
@@ -212,7 +219,8 @@ export function bodyComparison(body, data, names, alive, pin = null) {
       .map(([x, y, r, role], i) => {
         const picked = ages && pin && (data.memory?.some(c => c.index === i && c.key === pin) ||
           data.motors?.some(c => c.index === i && c.key === pin));
-        const marker = picked ? `<circle r="${r * 1.7}" fill="none" stroke="#fff7cf" stroke-width=".65"/>` : '';
+        const traced = ages && tracked?.cells.includes(i);
+        const marker = traced ? `<circle r="${r * 1.79}" fill="none" stroke="#ffd378" stroke-width=".7"/>` : picked ? `<circle r="${r * 1.7}" fill="none" stroke="#fff7cf" stroke-width=".65"/>` : '';
         const tracking = bend && (ages ? bend.living === i : bend.inherited === i && data.planChange?.division !== i)
           ? `<circle r="${r * 1.34}" fill="none" stroke="#8be9eb" stroke-width=".4"/>`
           : '';
@@ -270,7 +278,7 @@ export function musclePanel(body, data, names, reading, pin = null) {
     </section>`;
 }
 
-export function developmentPanel(body, data, reading) {
+export function developmentPanel(body, data, reading, pin = null, alive = true) {
   const age = body.absoluteAgeTicks;
   const last = Math.max(age + 1, 1, ...data.windows.map((s) => s[1] + 1));
   const schedule = data.windows
@@ -293,8 +301,13 @@ export function developmentPanel(body, data, reading) {
     <small>${progress}</small>
     ${reading('Cells added · lost', data.added + ' · ' + data.lost)}
     ${data.growth?.pending ? reading('Buds yet to emerge', data.growth.pending) : ''}
+    ${data.attempts != null ? reading('Growth attempts', data.attempts.toLocaleString()) : ''}
+    ${data.chanceMisses ? reading('Missed growth roll', data.chanceMisses.toLocaleString()) : ''}
+    ${data.lowEnergy ? reading('Short of energy', data.lowEnergy.toLocaleString()) : ''}
+    ${data.blocked ? reading('Failed placement', data.blocked.toLocaleString()) : ''}
     ${reading('Growth events', body.growthEventsCompleted || 0)}
     ${reading('Energy spent growing', data.energy.toFixed(1))}
     ${data.halted ? '' : reading('Minimum energy to grow', Math.round(100 * data.minEnergy) + '%')}
+    ${alive ? sitePanel(data.sites, pin) : ''}
     </section>`;
 }

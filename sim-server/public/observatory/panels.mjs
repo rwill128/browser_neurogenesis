@@ -203,7 +203,7 @@ export function details(w, body, follow, pin = null, previousId = null) {
     ${alive ? motorPanel(development?.motors, pin) : ''}
     ${alive ? memoryPanel(development?.memory, pin) : ''}
     ${development ? musclePanel(body, development, nodeNames, reading, pin) : ''}
-    ${development ? developmentPanel(body, development, reading) : ''}
+    ${development ? developmentPanel(body, development, reading, pin, alive) : ''}
     <section class="block"><h2>Inheritance</h2>
     ${reading('Region', w.regions.areas[obs.regionId].name)}
     ${

@@ -1,3 +1,4 @@
+import { siteMarks } from './growthSites.mjs';
 import { responseMarks } from './responseView.mjs';
 import { CENSUS_LAYER, censusColors, censusGroup } from './censusMap.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -386,6 +387,9 @@ export function makeRenderer(canvas) {
           [1, .9, .6], 1, Math.atan2(y, x), 1 / z);
       }
     }
+    if (pin?.startsWith('growth-')) siteMarks(world, focus, pin, (pos, r) => {
+      quad(5, pos.x, pos.y, r + 1, r + 1, [1, .83, .47], 1, 0, r);
+    });
     if (pin?.startsWith('response-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
       quad(5, p.x, p.y, r + 1, r + 1, rgb.get(responseColor[kind]), 1, 0, r);
     }, (x, y, ux, uy, len, kind) => {
@@ -609,6 +613,13 @@ function simpleRenderer(canvas) {
         }
       }
     }
+    if (pin?.startsWith('growth-')) siteMarks(world, focus, pin, (pos, r) => {
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffd378';
+      ctx.lineWidth = 2 / z;
+      ctx.stroke();
+    });
     if (pin?.startsWith('response-')) responseMarks(world, focus, pin, z, (p, r, kind) => {
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);

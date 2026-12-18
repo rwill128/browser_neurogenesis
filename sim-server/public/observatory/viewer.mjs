@@ -1,3 +1,4 @@
+import { sitePlot } from './growthSites.mjs';
 import { responsePlot } from './responseView.mjs';
 import { pairTracker } from './pairTracker.mjs';
 import { rangePanel } from './rangePanel.mjs';
@@ -17,6 +18,7 @@ import { overview, details, tune, clock } from './panels.mjs';
 export function mountViewer(source) {
   const $ = (id) => document.getElementById(id);
   const plotResponse = responsePlot($('responseTrace'));
+  const plotSite = sitePlot($('siteTrace'));
   const plotHinge = hingePlot($('hingeTrace'));
   const pair = pairTracker((body) => select(body, true));
   const ranges = rangePanel((id) => {
@@ -168,6 +170,7 @@ export function mountViewer(source) {
         !world.development?.memory?.some(c => c.key === pinnedPart) &&
         world.development?.bend?.key !== pinnedPart &&
         !world.development?.responses?.rows.some(m => m.key === pinnedPart) &&
+        !world.development?.sites?.some(c => c.key === pinnedPart) &&
         !world.development?.motors?.some(c => c.key === pinnedPart)) pinnedPart = null;
     const close = (span >= 54 || pinnedPart) && camera.view.z >= 1 &&
       x >= 0 && y >= 0 && x <= camera.view.w && y <= camera.view.h;
@@ -193,7 +196,7 @@ export function mountViewer(source) {
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
-    const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor ?? b.dataset.hinge ?? b.dataset.response;
+    const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor ?? b.dataset.hinge ?? b.dataset.response ?? b.dataset.site;
     if (part && selected && world.living.has(selected.id)) {
       pinnedPart = pinnedPart === part ? null : part;
       // Endpoint identities survive the loss of cells elsewhere in the body.
@@ -202,8 +205,8 @@ export function mountViewer(source) {
         camera.focus(selected, 'part');
         if (narrow.matches) togglePanel(false);
       }
-      for (const row of $('details').querySelectorAll('[data-muscle], [data-neuron], [data-motor], [data-hinge], [data-response]'))
-        row.setAttribute('aria-pressed', (row.dataset.muscle ?? row.dataset.neuron ?? row.dataset.motor ?? row.dataset.hinge ?? row.dataset.response) === pinnedPart);
+      for (const row of $('details').querySelectorAll('[data-muscle], [data-neuron], [data-motor], [data-hinge], [data-response], [data-site]'))
+        row.setAttribute('aria-pressed', (row.dataset.muscle ?? row.dataset.neuron ?? row.dataset.motor ?? row.dataset.hinge ?? row.dataset.response ?? row.dataset.site) === pinnedPart);
       dirty = true;
     }
     if (b.id === 'follow') {
@@ -594,6 +597,7 @@ export function mountViewer(source) {
     if (dirty || frame.drawn !== key) {
       renderer.draw(world, camera.view, layer, focus, pinnedPart);
       plotHinge(world, focus, pinnedPart);
+      plotSite(world, focus, pinnedPart);
       plotResponse(world, focus, pinnedPart);
       drawGrid(world, camera.view, layer === CENSUS_LAYER);
       frame.drawn = key;

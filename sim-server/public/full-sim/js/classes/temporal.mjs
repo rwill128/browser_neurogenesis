@@ -74,10 +74,14 @@ export function initialGene(random, rules = 33) {
 // of one existing hidden unit. An unexpressed allele has no neural cost.
 export function temporalUnits(nd) {
   const s = nd.temporal;
-  if (!s?.weights.length) return 0;
+  const commands = nd.commandFeedback?.length ?? 0;
+  if (!s?.weights.length && !commands) return 0;
+  // One held value and one incoming weight per hidden unit for each
+  // command. Retain the old reference width for all sensory connections.
+  const sensory = s?.weights.length ? s.weights.length + 2 * s.slots.length + (s.products?.length ?? 0) : 0;
   return (
-    (s.weights.length + 2 * s.slots.length + (s.products?.length ?? 0)) /
-    (1 + nd.inputVectorSize + 2 * nd.hiddenLayerSize + nd.outputVectorSize)
+    (sensory + commands * (1 + nd.hiddenLayerSize)) /
+    (1 + nd.inputVectorSize - commands + 2 * nd.hiddenLayerSize + nd.outputVectorSize)
   );
 }
 

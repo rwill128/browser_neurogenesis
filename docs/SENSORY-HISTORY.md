@@ -237,3 +237,30 @@ In the 4× CPU Tidal Basin (seed 7319, rules 58), #3440 saw tissue on #3270 over
 In a paired replay, removing only the previous tick's pigment deposit from one of #3270's cells reduced blue at the target from 29.795 to 29.149. The target was in a neighboring fluid cell. With advection of dye alone turned off for that pass, the same deposit contributed 0.286 units of blue, compared with 0.646 under the actual current. The comparison kept the original actuation, energy payments and water forcing. Suppressing all 27 preceding releases from this cell raised the received signal to 0.70536. The animal still saw the same target.
 
 At tick 3,620, substituting the eye inputs from the corresponding 19-release omission changed the jet direction by 0.57° with the same controller state, weights and draw. This measures one sensory effect on a command. The comparison leaves open whether the change affected survival or reproduction.
+
+## Knowing which command was issued
+
+Two animals may see the same water and feel no contact despite having issued opposite grip commands. In rules 60, the next observation includes a copy of what each motor actually commanded. This is often called an *efference copy*. The controller can learn how the result of its own action depends on earlier actions and the surrounding conditions. A command to close a grip can be followed by no contact at all.
+
+The input for each grip is +1 for closed, −1 for open and zero before the first command. A jet or swimmer supplies the forward and lateral components of normalized thrust in the body's frame **when issued**. The components stay constant through a turn until a new command. A dye emitter supplies three color settings and effort. A muscle supplies excitation. Other organs supply their effort. Those settings range from zero to one. These are the commands before contact, load, aging, water forces or other constraints affect the outcome.
+
+The new connections into the recurrent network start at zero. This preserves the starting weights and random draws on the older channels. Each command costs one held value and one connection per hidden unit, using the same reference cost as the sensory connections. Selection can change the weights through mutation and partial inheritance of learned changes. A new organ starts with an empty reading. Surviving organs keep their readings through a change in body shape, keyed by material and role. A muscle must retain both endpoints. A living animal's save includes the held commands. Neither a newborn nor a pollen grain inherits the parent's last action.
+
+### One grip on a drifting rock
+
+In a 4× CPU basin, seed 7319, we compared decisions at tick 1,201 with the same observations, recurrent state, policy and exploration draws. For the alternate calculation we restored just the input weights from prior commands to their innate values. Of 747 newly sampled grips, three switched sides of the closing threshold. These are two calculations of a single decision. They say nothing by themselves about contact or reproductive success.
+
+A follow-up screened ticks 1,201–1,800 for bodies with a grip due at or near a rock. Of 6,246 grip samples on those bodies, 35 switched. Two of the changed grips had contact at the start or end of the tick. Organism #1566 kept its hold on fixed rock #51 at tick 1,678. In a paired replay using the alternate grip it released. Organism #1768 brushed drifting rock #127 at tick 1,683 and kept its grip open. With the alternate choice it caught the rock.
+
+For #1768 we replayed the decision four ways. Both calculations began with the same prior neural state. We kept the ordinary hidden state and substituted only the indicated motor outputs for this decision, before sampling. All later choices and the rest of the world ran normally.
+
+| Outputs replaced for one decision | Grip on rock #127 | Rock position difference after 60 ticks |
+| --- | --- | ---: |
+| None | Open | 0 |
+| Just this grip | Closed | 0.50692 units |
+| Other outputs only | Open | 0.00047 units |
+| All outputs | Closed | 0.50671 units |
+
+We then used the same method with only the learned weights from cell 1’s previous grip command restored to their innate values. The sampled command for cell 11 changed from −0.00596 to +0.00372, enough to close it. The difference after 60 ticks was 0.50666 units. This is a selected near-threshold case. It shows a physical consequence of a learned connection. It does not establish that grabbing, releasing or carrying this connection was advantageous.
+
+Run `node --test node-harness/tests/commandFeedback.test.mjs` for initial conditions, costs, cooldowns, motor readings, growth, muscle replacement, pollen, later expression and saved state.

@@ -46,6 +46,7 @@ export function atAdmission(b) {
       !n.pendingState &&
       !n.experienceBuffer?.length &&
       !n.currentFrameActionDetails?.length &&
+      !n.commandFeedback?.some(Boolean) &&
       !n.eligibility &&
       !n.hiddenState.some(Boolean) &&
       !n.localMemory?.now?.some(Boolean),

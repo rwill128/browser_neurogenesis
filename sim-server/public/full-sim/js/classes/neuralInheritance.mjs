@@ -14,13 +14,11 @@ import { NodeType as N } from './constants.js';
 import config from '../config.js';
 import { initializeMatrix, initializeVector } from '../utils.js';
 import { ORGAN_LABELS } from './organSenses.mjs';
+import { hasCommandFeedback, remapCommands, motorOutputs } from './commandFeedback.mjs';
 
 import { LEARNING_TRANSFER } from './retention.mjs';
 export { LEARNING_TRANSFER };
-// Output row pairs and the sampler must traverse exactly the same effectors.
-export const EFFECTOR_ROLES = Object.freeze([
-  'EMITTER', 'SWIMMER', 'EATER', 'PREDATOR', 'JET', 'ATTRACTOR', 'REPULSOR', 'GRABBER_TOGGLE',
-]);
+export { EFFECTOR_ROLES } from './commandFeedback.mjs';
 
 // The widest matrix is input → hidden. Keep both copies in one private
 // allocation, with disjoint row views and the same row-major RNG sequence.
@@ -33,10 +31,17 @@ export function packedPolicyEnabled() {
   return config.TRANSMIT_LEARNING && config.RECURRENT_LEARNING && config.NUMERIC_POLICY_INPUTS;
 }
 
-function inputMatrices(rows, cols, range) {
+function inputMatrices(rows, cols, range, start, silent) {
   const count = rows * cols;
   const values = new Float64Array(2 * count);
-  for (let i = 0; i < count; i++) values[i] = (Math.random() * 2 - 1) * range;
+  if (silent) {
+    for (let h = 0; h < count; h += cols) {
+      for (let i = h; i < h + start; i++) values[i] = (Math.random() * 2 - 1) * range;
+      for (let i = h + start + silent; i < h + cols; i++) values[i] = (Math.random() * 2 - 1) * range;
+    }
+  } else {
+    for (let i = 0; i < count; i++) values[i] = (Math.random() * 2 - 1) * range;
+  }
   values.copyWithin(count, 0, count);
   const live = new Array(rows), innate = new Array(rows);
   const stride = cols * Float64Array.BYTES_PER_ELEMENT;
@@ -112,7 +117,6 @@ export function ensurePolicyOrigin(body, i, grown) {
 // Order must follow Brain._gatherBrainInputs and _applyBrainActionsToPoints.
 function layout(body, growing) {
   const inputs = Array.from({ length: config.NEURAL_INPUT_SIZE_BASE }, (_, i) => 'body/' + i);
-  const outputs = [];
   const points = body.massPoints;
   const ids = new Map(points.map((p, i) => {
     const origin = ensurePolicyOrigin(body, i, growing);
@@ -132,25 +136,16 @@ function layout(body, growing) {
       inputs.push('seen/' + eye, 'distance/' + eye, 'angle/' + eye);
     }
   }
+  const outputs = motorOutputs(body, ids);
+  if (hasCommandFeedback()) {
+    for (let j = 0; j < outputs.length; j += 2) inputs.push('cmd/' + outputs[j]);
+  }
+  // Per-cell sensors always occupy the last block, including after growth.
   if (config.SENSORY_CONTROL) {
     for (const p of points) {
       const id = p.nodeType === N.EYE ? ids.get(p) + '/' + p.eyeTargetType : ids.get(p);
-      // Share the long coordinate prefix between all channels on each point.
       const prefix = 'organ/' + id + '/';
       for (const name of ORGAN_LABELS) inputs.push(prefix + name);
-    }
-  }
-  for (const role of EFFECTOR_ROLES) {
-    for (const p of points) {
-      if (role === 'GRABBER_TOGGLE' ? !p.canBeGrabber : p.nodeType !== N[role]) continue;
-      const prefix = ids.get(p) + '/' + role + '/';
-      for (let j = 0; j < config['NEURAL_OUTPUTS_PER_' + role]; j++) outputs.push(prefix + j);
-    }
-  }
-  if (config.CONTRACTILE_SPRINGS && body.muscles) {
-    for (const s of body.muscles) {
-      const key = 'muscle/' + [ids.get(s.p1), ids.get(s.p2)].sort().join(':');
-      outputs.push(key + '/mean', key + '/scale');
     }
   }
   const proofs = config.EVOLUTION_RULES >= 38 && collectProofs(points);
@@ -174,9 +169,17 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   const hidden = nd.hiddenLayerSize;
   const recurrent = Boolean(config.RECURRENT_LEARNING);
   // Fan-aware initialization prevents a wide sensory array saturating tanh.
-  const range = recurrent ? Math.sqrt(6 / (hidden + nd.inputVectorSize)) : 1;
-  const packed = packedPolicyEnabled() ? inputMatrices(hidden, nd.inputVectorSize, range) : null;
-  const weightsIH = packed?.live ?? initializeMatrix(hidden, nd.inputVectorSize, range);
+  // New feedback weights start at zero. Preserve the initial range and
+  // random draws for every other input. Inheritance can fill them below.
+  const feedback = hasCommandFeedback();
+  const silent = feedback ? next.outputs.length / 2 : 0;
+  if (feedback) nd.inputVectorSize = next.inputs.length;
+  const original = nd.inputVectorSize - silent;
+  const start = original - body.massPoints.length * ORGAN_LABELS.length;
+  const range = recurrent ? Math.sqrt(6 / (hidden + original)) : 1;
+  const packed = packedPolicyEnabled() ? inputMatrices(hidden, nd.inputVectorSize, range, start, silent) : null;
+  const weightsIH = packed?.live ?? initializeMatrix(hidden, original, range);
+  if (!packed && silent) for (const row of weightsIH) row.splice(start, 0, ...Array(silent).fill(0));
   const biasesH = initializeVector(hidden, recurrent ? 0.1 : 1);
   const weightsHO = initializeMatrix(nd.outputVectorSize, hidden,
     recurrent ? Math.sqrt(6 / (hidden + nd.outputVectorSize)) : 1);
@@ -189,7 +192,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   };
   if (recurrent) innate.weightsHH = weightsHH.map(row => row.slice());
 
-  let count = 0, squareSum = 0, changed = false, remapped = false;
+  let count = 0, squareSum = 0, changed = false, remapped = false, commandMatches;
   const rates = config.EVOLUTION_RULES >= 43 ? body.temporalGene : null;
   const coreRate = rates?.keepCore ?? LEARNING_TRANSFER;
   const localRate = rates?.keepLocal ?? LEARNING_TRANSFER;
@@ -237,6 +240,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
       });
     }
     const outputs = match(old.outputs, next.outputs);
+    if (feedback && growing) commandMatches = outputs;
     if (!growing) {
       fromInputs = inputs;
       fromOutputs = outputs;
@@ -260,6 +264,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     });
   }
   Object.assign(nd, { weightsIH, biasesH, weightsHO, biasesO, policyLayout: next, innatePolicy: innate });
+  if (feedback) nd.commandFeedback = remapCommands(nd.commandFeedback, next.outputs, commandMatches);
   if (recurrent) {
     nd.weightsHH = weightsHH;
     if (!growing || (changed && !remapped)) {

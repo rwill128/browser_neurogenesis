@@ -2,6 +2,7 @@ import { compactGrowth, writePackedPairs } from '../full-sim/js/classes/growthPa
 import { validBrace } from '../full-sim/js/engine/braces.mjs';
 import { validBends } from '../full-sim/js/engine/bending.mjs';
 import { restoreTemporal } from '../full-sim/js/classes/temporal.mjs';
+import { validCommands } from '../full-sim/js/classes/commandFeedback.mjs';
 import { bodyPrefix, reserveBody, bodyFields, prepareHeader } from '../full-sim/js/classes/bodySlots.mjs';
 import { validCredit } from '../full-sim/js/classes/eligibility.mjs';
 import { Vec2 } from '../full-sim/js/utils.js';
@@ -652,6 +653,7 @@ export function decodeBody(bytes, state) {
     check(degree === 2);
   }
   const nd = b.brain.brainNode?.neuronData;
+  check(validCommands(b));
   if (nd?.temporal !== undefined) {
     check(nd.policyLayout?.inputs?.length === nd.inputVectorSize &&
       nd.policyLayout?.outputs?.length === nd.outputVectorSize);

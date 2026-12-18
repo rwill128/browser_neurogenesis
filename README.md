@@ -45,6 +45,8 @@ Choose **Responding to sensory history** to inspect a sampled action. Under [Sen
 
 Choose **Inherited sensory response** to [compare one command before and after learning](docs/SENSORY-HISTORY.md#separate-inherited-responses-from-later-learning). The coral arrow shows what the same signals and random draw would produce using the sensory connections as the animal received them. The mint arrow shows its actual command.
 
+A creature can also learn from [what it just commanded](docs/SENSORY-HISTORY.md#knowing-which-command-was-issued). In one 4× replay, the memory of one cell’s grip affected whether a different cell caught a drifting rock. The physical result still depends on contact.
+
 Use the [newborn comparison](docs/HEADLESS.md#does-inherited-learning-change-a-life) to replay an individual’s life with its inherited learning removed at admission. Follow the [same cross through three possible seed outcomes](docs/HEADLESS.md#one-seed-three-outcomes).
 
 Under **Learning across generations**, compare how much of a parent’s learning each kind of connection can retain. These fractions evolve. [A change in the reward](docs/CONTEXT-LEARNING.md#when-inheriting-more-hurts) can reverse the advantage of retaining more. Working memory always starts fresh.

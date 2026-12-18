@@ -7,6 +7,7 @@ import { validGrowthTiming } from '../full-sim/js/engine/developmentTiming.mjs';
 import { sameRetention } from '../full-sim/js/classes/retention.mjs';
 import { checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { validPendingTemporal } from '../full-sim/js/classes/deferredPolicy.mjs';
+import { validCommandColumns } from '../full-sim/js/classes/commandFeedback.mjs';
 import { dormantSize, validDormantController } from '../full-sim/js/classes/dormantCore.mjs';
 import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { captureRngSnapshot, applyRngSnapshot } from '../full-sim/js/engine/rngState.mjs';
@@ -467,7 +468,10 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         for (const item of b.maturation?.pending ?? []) check(validPointProof(item.point));
         check(validProofs(nd?.policyLayout?.proofs) && validProofs(nd?.pendingProofs));
       } else check(nd?.policyLayout?.proofs === undefined && nd?.pendingProofs === undefined);
-      if (nd?.weightsHH) check((nd.temporal !== undefined) === (h.rules >= 33));
+      if (nd?.weightsHH) {
+        check((nd.temporal !== undefined) === (h.rules >= 33));
+        check(Array.isArray(nd.commandFeedback) === (h.rules >= 60));
+      }
       if (nd?.temporal) {
         check((nd.temporal.received !== undefined) === (h.rules >= 45));
         const a = nd.temporal.gene, bGene = b.temporalGene;
@@ -533,6 +537,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(layout.temporal?.mix === undefined || h.rules >= 39);
       check((layout.temporal?.keepCore !== undefined) === (h.rules >= 43));
       const count = policySize(layout);
+      check(validCommandColumns(layout, h.rules >= 60));
       const capacity = layout.temporal ? temporalCapacity(layout) : null;
       const innate = await parameters(count, !!captureReview);
       if (layout.dormant !== undefined) {

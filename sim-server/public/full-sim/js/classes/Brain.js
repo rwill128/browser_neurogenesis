@@ -7,6 +7,7 @@ import {NodeType, RLRewardStrategy} from "./constants.js";
 import config from '../config.js';
 import { bindMuscles } from './muscles.mjs';
 import { EFFECTOR_ROLES, initializeAdaptivePolicy } from './neuralInheritance.mjs';
+import { hasCommandFeedback } from './commandFeedback.mjs';
 import { ORGAN_INPUTS, ORGAN_LABELS, bodyHeading, sampleBodySenses } from './organSenses.mjs';
 import {
     addVectors,
@@ -171,6 +172,7 @@ export class Brain {
                               (numAttractorPoints * config.NEURAL_OUTPUTS_PER_ATTRACTOR) +
                               (numRepulsorPoints * config.NEURAL_OUTPUTS_PER_REPULSOR);
         if (config.CONTRACTILE_SPRINGS && softBody.muscles) nd.outputVectorSize += 2 * softBody.muscles.length;
+        if (hasCommandFeedback()) nd.inputVectorSize += nd.outputVectorSize / 2;
     }
 
     /**
@@ -460,6 +462,17 @@ export class Brain {
             }
         }
 
+        // Read a copy of the prior issued command before any motor samples
+        // this tick. A cooling motor retains that same reading.
+        if (nd.commandFeedback) {
+            const commands = nd.commandFeedback;
+            for (let i = 0; i < commands.length; i++) {
+                inputVector[cursor++] = commands[i];
+                if (labels) nd.currentFrameInputVectorWithLabels.push({
+                    label: 'Prior command ' + nd.policyLayout.outputs[2 * i], value: commands[i]
+                });
+            }
+        }
         if (organInputs) {
             // Preserve the inspector buffer and its checkpoint field order.
             const readings = this.organReadings ??= [];
@@ -540,6 +553,7 @@ export class Brain {
         const body = this.softBody;
         const points = body.massPoints;
         const keys = config.EVOLUTION_RULES >= 35 && nd.policyLayout ? motorKeys(nd.policyLayout.outputs) : null;
+        const commands = nd.commandFeedback;
         nd.currentFrameActionDetails = [];
         let cursor = 0;
         for (const actuator of actuators) {
@@ -557,15 +571,25 @@ export class Brain {
                 const labels = actuator.labels[i] ??= actuator.makeLabels(i);
                 if (grab) {
                     p.isGrabbing = sigmoid(sampleAction(nd, start, labels[0], body, keys)) > 0.5;
+                    if (commands) commands[start / 2] = p.isGrabbing ? 1 : -1;
                 } else if (type === NodeType.EMITTER) {
                     for (let j = 0; j < 3; j++) {
                         p.dyeColor[j] = sigmoid(sampleAction(nd, start + 2 * j, labels[j], body, keys)) * 255;
+                        if (commands) commands[start / 2 + j] = p.dyeColor[j] / 255;
                     }
                     p.currentExertionLevel = sigmoid(sampleAction(nd, start + 6, labels[3], body, keys));
+                    if (commands) commands[start / 2 + 3] = p.currentExertionLevel;
                 } else if (type === NodeType.SWIMMER || type === NodeType.JET) {
                     const magnitude = sampleAction(nd, start, labels[0], body, keys);
-                    const angle = sampleAction(nd, start + 2, labels[1], body, keys) + (hasOrganSenses() ? this.heading : 0);
+                    const direction = sampleAction(nd, start + 2, labels[1], body, keys);
+                    const angle = direction + (hasOrganSenses() ? this.heading : 0);
                     p.currentExertionLevel = sigmoid(magnitude);
+                    if (commands) {
+                        // Normalized thrust in the body's frame at issuance.
+                        // A later turn must not change a held measurement.
+                        commands[start / 2] = p.currentExertionLevel * Math.cos(direction);
+                        commands[start / 2 + 1] = p.currentExertionLevel * Math.sin(direction);
+                    }
                     if (type === NodeType.SWIMMER) {
                         if (!p.swimmerActuation) p.swimmerActuation = { magnitude: 0, angle: 0 };
                         p.swimmerActuation.magnitude = p.currentExertionLevel * config.MAX_SWIMMER_OUTPUT_MAGNITUDE;
@@ -576,6 +600,7 @@ export class Brain {
                     }
                 } else {
                     p.currentExertionLevel = sigmoid(sampleAction(nd, start, labels[0], body, keys));
+                    if (commands) commands[start / 2] = p.currentExertionLevel;
                 }
             }
         }
@@ -587,6 +612,7 @@ export class Brain {
                 if (!body._shouldEvaluatePointActuation(s, 'edge')) continue;
                 const command = sampleAction(nd, j, 'Contraction', body, keys);
                 s.excitation = Math.max(0, Math.tanh(command));
+                if (commands) commands[j / 2] = s.excitation;
             }
         }
     }

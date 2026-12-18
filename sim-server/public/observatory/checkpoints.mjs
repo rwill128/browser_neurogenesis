@@ -1,3 +1,4 @@
+import { validGrowthTiming } from '../full-sim/js/engine/developmentTiming.mjs';
 import { checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { validPendingTemporal } from '../full-sim/js/classes/deferredPolicy.mjs';
 import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -383,6 +384,7 @@ export async function loadStream(stream, onProgress = () => {}, { maxScale = Inf
       }
     }
     function germline(body) {
+      check(validGrowthTiming(body, h.rules));
       const gene = body.temporalGene;
       check((gene !== undefined) === (h.rules >= 33));
       if (gene !== undefined) checkedTemporalGene(gene);

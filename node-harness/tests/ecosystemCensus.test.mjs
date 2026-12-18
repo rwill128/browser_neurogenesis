@@ -41,7 +41,21 @@ test('separates present organs, inherited roles, realized intake, mating and sha
     blueprintPoints: points(2),
     absoluteAgeTicks: 10,
     massPoints: points(2, 3),
-    brain: { brainNode: { neuronData: { isBrain: true, learningUpdates: 1, deferredChanges: 6, deferredMotorChanges: 2 } } },
+    growthGenome: { growthProgram: [
+      {op: 'GROW', attempts: 12, site: {id: 'a'}},
+      {op: 'WAIT', ticks: 30},
+      {op: 'GROW', attempts: 15, site: {id: 'b'}},
+      {op: 'GROW', attempts: 22, site: {id: 'last'}},
+    ] },
+    growthProgramState: {
+      ip: 2, growRemaining: 11, opCounts: {GROW: 10}, siteUses: new Map([['a',1]]),
+    },
+    growthEventsCompleted: 1, growthNodesAdded: 2, totalGrowthEnergySpent: 23.5,
+    brain: { brainNode: { neuronData: {
+      isBrain: true, learningUpdates: 1, deferredChanges: 6, deferredMotorChanges: 2,
+      temporal: {weights: new Float64Array(3)}, temporalUpdates: 1,
+      inheritedTemporalChanges: 3, deferredTemporalChanges: 1,
+    } } },
     observation: { tick: 1190, regionId: 1, cellMix: '2', descent: { ancestry: [1, 0.5, 0, 0.5] } },
   });
   census.body({
@@ -72,6 +86,14 @@ test('separates present organs, inherited roles, realized intake, mating and sha
   assert.equal(r.inheritedLearning, 0);
   assert.equal(r.inheritedAtGrowth, 1);
   assert.equal(r.inheritedMotorAtGrowth, 1);
+  assert.deepEqual(r.development, {
+    sites: 3, boundedSites: 2, boundedBodies: 1, midVisit: 1, builtAtBoundedSites: 1,
+    attempts: 10, grew: 1, events: 1, added: 2, energy: 23.5,
+  });
+  assert.deepEqual(r.sensoryHistory, { connected: 1, updated: 1, inherited: 1, inheritedAtGrowth: 1 });
+  assert.equal(r.geography.areas[0].development.sites, 0);
+  assert.deepEqual(r.geography.areas[1].development, r.development);
+  assert.deepEqual(r.geography.areas[1].sensoryHistory, r.sensoryHistory);
   assert.equal(r.geography.areas[0].inheritedAtGrowth, 0);
   assert.equal(r.geography.areas[1].inheritedAtGrowth, 1);
   assert.equal(r.distinctRootsPaired, 1);

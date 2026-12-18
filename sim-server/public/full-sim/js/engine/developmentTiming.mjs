@@ -1,0 +1,71 @@
+// One visit consumes at most this many eligible instruction ticks. A
+// terminal GROW still executes repeatedly as it did before the extension.
+const MAX = 512;
+export function attempts(n) {
+  return Number.isFinite(n) ? Math.max(1, Math.min(MAX, Math.floor(n))) : 1;
+}
+
+// Attempts are per-site, inherited independently of the live instruction
+// cursor. No field is needed for the historical single-call behavior.
+export function varyAttempts(program, chance, magnitude, rng = Math.random) {
+  if (!(chance > 0 && magnitude > 0)) return false;
+  let changed = false;
+  for (const item of program) {
+    if (item.op !== 'GROW' || rng() >= chance) continue;
+    const from = attempts(item.attempts);
+    const next = attempts(from + Math.round((rng() * 2 - 1) * magnitude * MAX));
+    if (from === next) continue;
+    if (next === 1) delete item.attempts;
+    else item.attempts = next;
+    changed = true;
+  }
+  return changed;
+}
+
+// Only existing GROW insertions can be copies. The source keeps its
+// identity. Admission names the new instruction even if the copy came first.
+export function duplicateGrow(program, rng = Math.random) {
+  const sites = program.filter((op) => op.op === 'GROW' && op.site);
+  if (!sites.length) return null;
+  const source = sites[Math.floor(rng() * sites.length)];
+  return { ...source, site: { ...source.site, id: null } };
+}
+
+// Preserve the target instruction of every existing absolute jump. If the
+// target itself was deleted, fall through, saturating at the last line.
+export function editProgram(program, i, insert = null) {
+  const size = program.length;
+  for (const op of program) {
+    if (!Number.isInteger(op.line)) continue;
+    const line = Math.min(size - 1, op.line);
+    op.line = insert ? line + Number(line >= i) : Math.min(size - 2, line - Number(line > i));
+  }
+  if (insert) program.splice(i, 0, insert);
+  else program.splice(i, 1);
+}
+
+// Check both the inherited program (also carried in pollen and seeds)
+// and progress within a visit. A consumed counter may persist at zero.
+export function validGrowthTiming(body, rules) {
+  const program = body.growthGenome?.growthProgram ?? [];
+  if (!Array.isArray(program)) return false;
+  for (const op of program) {
+    const n = op?.attempts;
+    if (n !== undefined && (rules < 34 || op.op !== 'GROW' || !Number.isInteger(n) || n < 2 || n > MAX))
+      return false;
+  }
+  const state = body.growthProgramState;
+  const left = state?.growRemaining;
+  if (left === undefined) return true;
+  if (rules < 34 || !Number.isInteger(left) || left < 0) return false;
+  if (!left) return true;
+  const { ip, halted, waitRemaining } = state;
+  return (
+    Number.isInteger(ip) &&
+    ip >= 0 &&
+    ip < program.length - 1 &&
+    !halted &&
+    !waitRemaining &&
+    left < program[ip]?.attempts
+  );
+}

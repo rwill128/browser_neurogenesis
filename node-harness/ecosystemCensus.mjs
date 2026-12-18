@@ -106,6 +106,11 @@ function count(group, plan, brain) {
 function sample() {
   return {
     ...cohort(),
+    development: {
+      sites: 0, boundedSites: 0, boundedBodies: 0, midVisit: 0, builtAtBoundedSites: 0,
+      attempts: 0, grew: 0, events: 0, added: 0, energy: 0,
+    },
+    sensoryHistory: { connected: 0, updated: 0, inherited: 0, inheritedAtGrowth: 0 },
     lightOnlyBody: 0,
     noNeuronBody: 0,
     inheritedLearning: 0,
@@ -130,6 +135,33 @@ function sample() {
 
 function observe(s, b, plan, body, brain) {
   count(s, plan, brain);
+  // Resident lifetime totals, including cells that have since been lost.
+  // A terminal GROW repeats forever regardless of its inherited duration.
+  const d = s.development;
+  const program = b.growthGenome?.growthProgram ?? [];
+  const state = b.growthProgramState;
+  let bounded = false;
+  for (let i = 0; i < program.length; i++) {
+    const op = program[i];
+    if (op.op !== 'GROW') continue;
+    d.sites++;
+    if (!(op.attempts > 1 && i < program.length - 1)) continue;
+    bounded = true;
+    d.boundedSites++;
+    if (state?.siteUses?.get(op.site?.id) > 0) d.builtAtBoundedSites++;
+  }
+  if (bounded) d.boundedBodies++;
+  if (state?.growRemaining > 0) d.midVisit++;
+  d.attempts += state?.opCounts?.GROW ?? 0;
+  if (b.growthEventsCompleted > 0) d.grew++;
+  d.events += b.growthEventsCompleted ?? 0;
+  d.added += b.growthNodesAdded ?? 0;
+  d.energy += b.totalGrowthEnergySpent ?? 0;
+  const history = s.sensoryHistory;
+  if (brain?.temporal?.weights.length) history.connected++;
+  if (brain?.temporalUpdates > 0) history.updated++;
+  if (brain?.inheritedTemporalChanges > 0) history.inherited++;
+  if (brain?.deferredTemporalChanges > 0) history.inheritedAtGrowth++;
   if (body.lightOnly) s.lightOnlyBody++;
   if (body.noNeuron) s.noNeuronBody++;
   // Keep the original birth-only series comparable across rulesets.

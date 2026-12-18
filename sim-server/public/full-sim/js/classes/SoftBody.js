@@ -1,3 +1,4 @@
+import { attempts, duplicateGrow, editProgram, varyAttempts } from '../engine/developmentTiming.mjs';
 import { temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
 import { reserveBody } from './bodySlots.mjs';
@@ -1292,6 +1293,7 @@ export class SoftBody {
                     out.push({
                         op: 'GROW',
                         ...(config.EVOLUTION_RULES >= 24 && rawInstr.site ? { site: cleanSite(rawInstr.site) } : {}),
+                        ...(config.EVOLUTION_RULES >= 34 && attempts(rawInstr.attempts) > 1 ? { attempts: attempts(rawInstr.attempts) } : {}),
                         newNodeType: growthTarget(rawInstr.newNodeType),
                         anchorNodeType: growthTarget(rawInstr.anchorNodeType),
                         edgeType: rawInstr.edgeType === 'rigid' ? 'rigid' : (rawInstr.edgeType === 'soft' ? 'soft' : null),
@@ -1585,8 +1587,10 @@ export class SoftBody {
         }
         if (Math.random() < mutationChance * 0.5 && program.length < 32) {
             const insertAt = Math.floor(Math.random() * (program.length + 1));
-            const op = Math.random() < 0.7 ? 'GROW' : 'GOTO';
-            const instr = op === 'GOTO'
+            const roll = Math.random();
+            const op = roll < 0.7 ? 'GROW' : 'GOTO';
+            const copy = config.EVOLUTION_RULES >= 34 && roll < 0.35 ? duplicateGrow(program) : null;
+            const instr = copy ?? (op === 'GOTO'
                 ? { op: 'GOTO', line: Math.floor(Math.random() * Math.max(1, program.length + 1)) }
                 : {
                     op: 'GROW',
@@ -1596,15 +1600,19 @@ export class SoftBody {
                     distanceKey: Math.random() < 0.4 ? (['near', 'mid', 'far'][Math.floor(Math.random() * 3)]) : null,
                     chanceScale: Math.max(0.1, Math.min(4, 0.8 + Math.random() * 1.6)),
                     cooldownScale: Math.max(0.2, Math.min(4, 0.8 + Math.random() * 1.6))
-                };
-            program.splice(insertAt, 0, instr);
+                });
+            if (config.EVOLUTION_RULES >= 34) editProgram(program, insertAt, instr);
+            else program.splice(insertAt, 0, instr);
             didMutate = true;
         }
         if (Math.random() < mutationChance * 0.3 && program.length > 2) {
-            program.splice(Math.floor(Math.random() * program.length), 1);
+            const index = Math.floor(Math.random() * program.length);
+            if (config.EVOLUTION_RULES >= 34) editProgram(program, index);
+            else program.splice(index, 1);
             didMutate = true;
         }
         if (config.EVOLUTION_RULES >= 24 && mutateSites(program, mutationChance, mutationMagnitude)) didMutate = true;
+        if (config.EVOLUTION_RULES >= 34 && varyAttempts(program, mutationChance, mutationMagnitude)) didMutate = true;
         genome.growthProgram = program;
 
         return {
@@ -1769,9 +1777,14 @@ export class SoftBody {
             return { allowGrowth: false, reason: 'halt' };
         }
 
-        // Default/GROW
+        // Charge one attempt before any energy, chance or placement failure.
+        // Ineligible times (maturation, cooldown, cap) cannot execute a step.
         state.backwardsJumpsInWindow = 0;
-        state.ip = Math.min(program.length - 1, state.ip + 1);
+        if (config.EVOLUTION_RULES >= 34 && instr.attempts > 1 && state.ip < program.length - 1) {
+            const remaining = attempts(state.growRemaining || instr.attempts);
+            state.growRemaining = remaining - 1;
+            if (!state.growRemaining) state.ip++;
+        } else state.ip = Math.min(program.length - 1, state.ip + 1);
         return {
             allowGrowth: true,
             reason: 'grow',
@@ -3255,6 +3268,13 @@ export class SoftBody {
         this.totalGrowthEnergySpent += growthCost;
         this.growthCooldownRemaining = Math.max(1, Math.floor(growthProfile.growthCooldownTicks));
         development?.commit();
+        // A paid construction with a live first cell completes the visit.
+        // Timeout already advanced the cursor if this was the last attempt.
+        const state = this.growthProgramState;
+        if (config.EVOLUTION_RULES >= 34 && state?.growRemaining) {
+            state.growRemaining = 0;
+            state.ip++;
+        }
         this.growthEventsCompleted += 1;
         this._registerGrowth(startPointCount);
         return true;

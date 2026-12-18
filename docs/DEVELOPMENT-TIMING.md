@@ -1,0 +1,45 @@
+# When a body builds a new part
+
+A body inherits a spring network and a program that can add tissue over its lifetime. Pollen can bring one from each parent. A new part can change what the animal senses, which way it can push, or whether a learned connection has a physical target. Each of these is a distinct observation.
+
+## What persisted in large worlds
+
+![Five related organisms at their recorded sizes with the matching grown jet circled](images/developed-jet.png)
+
+All five started without a jet. At ages 279, 147, 497, 413 and 135 ticks they built one using site `site-2087-0`, the same two material references and the same orientation. Each jet appeared before the next offspring in the series arrived. The last two births involved two relatives carrying the same site. Either could have supplied it. A matching structure tells us where to look for a learned transfer. Establishing that it changed a decision requires a comparison of the controller's outputs.
+
+![A divided spring forms a four-sided loop in successive descendants](images/inherited-loop.png)
+
+A different family inherited a new cell between two neighbors. All four edges recurred along 11 parent-child links while the new cell's role changed. Across this run, 193 observed divisions formed a polygon. Of those, 91 had a sampled descendant with the same polygon and 29 had at least five. We tracked one shortest path connecting the old neighbors around the inserted cell, requiring every edge in each intervening birth plan. The chosen family is an example of persistence. Some bodies subsequently lost an edge as they aged.
+
+Both runs used 8× Tidal Basin, seed 1321, WebGPU, with snapshots 600 ticks apart. The jet series used rules 28 and the loop series used rules 31. Sampling misses short lives and tissues lost between snapshots. Relatives share both genes and local conditions. These examples precede the changes below.
+
+## Why finite programs so rarely grew
+
+A plan could try once, wait, try a different site once and finish. A small chance per tick made a successful one-off attempt unlikely. In contrast a simple loop could run hundreds of times. At tick 6,600 in the loop study we isolated 527 plans whose owners were age 600–1,159 and had executed GROW only one to five times.
+
+Each plan ran twice with independent growth draws. We reused those two streams for each treatment. The copies began at full charge in an empty arena with no feeding or replenishment. Only development advanced for 1,000 ticks. Site clearance, energy, chance, maturation and cooldown remained active.
+
+|Maximum tries per visit|Copies that built tissue, out of 1,054|
+|---:|---:|
+|1|2|
+|96|242|
+|256|495|
+|512|718|
+
+Another 262 plans that had never reached GROW still failed to grow in every treatment. On 931 simple loops the average number of actual attempts rose from 466 to 885 with a 96-try limit. Less time on jumps gives a loop more opportunities as well.
+
+To separate timing from extra calls, we compared 359 pairs of copies with naturally different sites that reached 512 calls per copy under every treatment. An experimental clock prevented the new program from trying earlier than the corresponding original call. About 90% of the calls coincided exactly. With visits of up to 512 attempts the number of pairs building matching tissue on matching material supports went from 46 to 59. Matching at least two such parts went from 14 to 24. In a separate control with two initially identical sites the material matches barely changed, from 154 to 155 among 929 pairs, even though exact site identities matched more often. These isolated trials cannot establish a survival advantage or predict how often long windows evolve.
+
+## Rules 34
+
+* A nonterminal GROW can inherit a limit of 1–512 eligible attempts per visit. New founders still start at one. At 80% mutation, each site has a 9.6% chance of a signed change of up to 102 attempts, rounded and clamped. At one, a negative step has no effect.
+* Each eligible tick can try once. A failed energy check, chance roll or placement consumes an attempt. Active maturation, a full body and cooldown suspend execution. Payment and the first live bud or expiration of the visit advance to the next instruction exactly once. Later buds can still fail. A final GROW already repeats and ignores the limit.
+* Half of GROW insertions try to copy an existing site, including its timing and pattern. A copy gets its own identity and cannot claim the old site's learned connections. Other branch targets follow their instructions through edits. Removing the target redirects to its successor or the last line.
+* Each offspring starts at the beginning. A saved individual retains its current progress. Earlier worlds keep their original mutation draws and execution rules.
+
+## Reading a run
+
+Run `node node-harness/ecosystemCensus.mjs path/to/world.ngz`. The world and each region have a `development` record. It counts sites, nonterminal sites with longer visits, bodies carrying them, visits in progress and sites that have built tissue. Attempts, paid events, cells added and energy spent include each living resident's whole life, even before migration. The separate `sensoryHistory` counts describe current connections, lifetime updates and transfers at birth or growth. These groups can overlap.
+
+In the first 4× WebGPU run of rules 34, seed 1321, 216 of 1,564 residents at tick 3,600 carried 224 nonterminal sites with longer visits. Of those sites, 64 had produced tissue. Bodies #879, #1563, #2197 and #2570 each built from the same 55-try site across three direct births. This establishes transmission and use. The next question is how often several different sites build a persistent, functional structure in the same family.

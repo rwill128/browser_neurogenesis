@@ -205,6 +205,15 @@ export async function startChrome({ resume, seed, habitat, scale }, { census, in
         this.tick = tick;
         this.bodyCount = bodies;
       },
+      async contactProbe() {
+        // Keep the complete mesh and previous pair map in the browser.
+        // Only small counters and examples cross the Playwright bridge.
+        const probe = await world.evaluateHandle(async w => {
+          const { contactAudit } = await import('./observatory/contactAudit.mjs');
+          return contactAudit(w);
+        });
+        return () => probe.evaluate(sample => sample());
+      },
       async census() {
         const data = await world.evaluate(census);
         data.chromeHeapBytes = await page.evaluate(() => performance.memory?.usedJSHeapSize);

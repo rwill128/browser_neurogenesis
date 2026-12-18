@@ -22,7 +22,7 @@ const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever
          [--scale 4|8|12|16|24|32] [--seed 1321] [--habitat basin|twilight|rapids]
          [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
          [--keep 3] [--gzip-level 6] [--stop-at-bodies N] [--no-stdin]
-         [--webgpu | --native-gpu | --parallel-water] [--viewer] [--paused]
+         [--webgpu | --native-gpu | --parallel-water] [--viewer] [--paused] [--audit-contacts]
          [--review-every N [--review-samples 24] [--review-keep 3]]
 
 Each invocation creates a new run directory. Ticks are additional steps after
@@ -34,6 +34,7 @@ Use --parallel-water to overlap CPU water and spatial indexing on two cores.
 Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16.
 Use --native-gpu for hardware water in Node with optional Dawn bindings, up to scale 32.
 For 24 or 32, allow a large Node heap and check memory guidance in docs/HEADLESS.md.
+Use --audit-contacts to measure crossed links and cell overlap after every completed step.
 Use --review-every N to record inspectable samples at launch, every N ticks and at exit.
 Each .ngv holds up to --review-samples observations. Set --review-keep 0 to keep every file.
 Use --viewer to attach the Observatory on localhost. Add --paused to wait at the first tick.
@@ -51,6 +52,7 @@ export function parseOptions(args) {
     'review-every', 'review-samples', 'review-keep'];
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
+    'audit-contacts': { type: 'boolean' },
     forever: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-stdin': { type: 'boolean' },
     'parallel-water': { type: 'boolean' }, webgpu: { type: 'boolean' }, 'native-gpu': { type: 'boolean' }, viewer: { type: 'boolean' }, paused: { type: 'boolean' },
   } });
@@ -78,7 +80,7 @@ export function parseOptions(args) {
   if (!scales.includes(scale)) throw new Error('Choose --scale ' + scales.join(', ') + '.');
   if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
   return {
-    parallelWater: Boolean(v['parallel-water']),
+    parallelWater: Boolean(v['parallel-water']), auditContacts: Boolean(v['audit-contacts']),
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
     reportEvery: integer('report-every', 120, 1), checkpointEvery: integer('checkpoint-every', 1200),
@@ -346,6 +348,12 @@ async function runLoop(w, options, inbox, emit, status, memory, review) {
     backend: w.fluid.backend, adapter: w.adapter, step: () => w.step(), census: () => census(w), intervene: c => intervene(w, c),
   };
   const write = checkpointWriter(options.directory, options.keep, options.gzipLevel, driver.stream);
+  let audit, contact;
+  if (options.auditContacts) {
+    audit = options.webgpu ? await w.contactProbe() :
+      (await import('../sim-server/public/observatory/contactAudit.mjs')).contactAudit(w);
+    contact = await audit();
+  }
   const start = performance.now(), initial = w.tick, times = [], pending = [];
   let dirty = true, checkpoint, resource, nextReview = initial;
   const log = (event, fields) => emit({ event, tick: w.tick, ...fields });
@@ -357,7 +365,7 @@ async function runLoop(w, options, inbox, emit, status, memory, review) {
     await log(event, {
       simulatedSeconds: w.tick * DT, elapsedSeconds: seconds, ticksPerSecond: (w.tick - initial) / Math.max(seconds, 1e-9),
       p50ms: percentile(0.50), p95ms: percentile(0.95), rssBytes: process.memoryUsage().rss,
-      ...data, ...fields,
+      ...data, ...(contact && { contactAudit: contact.totals }), ...fields,
     });
   }
   async function save() {
@@ -375,6 +383,12 @@ async function runLoop(w, options, inbox, emit, status, memory, review) {
     await driver.step();
     dirty = true;
     times[(w.tick - initial - 1) % 120] = performance.now() - begin;
+    // Measure after all moves, including terrain and admission. Exclude
+    // this optional diagnostic from step percentiles but include it in elapsed time.
+    if (audit) {
+      contact = await audit();
+      if (contact.change) await log('contact-change', contact.change);
+    }
     if ((w.tick - initial) % options.reportEvery === 0) await report('progress');
   }
   const actions = {
@@ -391,6 +405,7 @@ async function runLoop(w, options, inbox, emit, status, memory, review) {
   await report('ready', { directory: options.directory, resume: options.resume, seed: w.seed, stopAtBodies: options.stopAtBodies,
     parallelWater: w.fluid?.overlap ? true : undefined,
     habitat: w.habitat, rules: w.rules, scale: w.scale, width: w.width, height: w.height, backend: driver.backend, adapter: driver.adapter });
+  if (contact?.change) await log('contact-change', contact.change);
   while (true) {
     await setImmediate();
     // Initial, resumed, manual viewer and automatic steps all pass here.

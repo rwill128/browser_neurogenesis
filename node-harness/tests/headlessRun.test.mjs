@@ -33,6 +33,8 @@ async function fixture(t) {
 test('headless options require an explicit output and duration, and enforce backend-specific scales', () => {
   const args = ['--out', 'my-worlds', '--ticks', '3'];
   assert.equal(parseOptions(args).scale, 8);
+  assert.equal(parseOptions(args).auditContacts, false);
+  assert.equal(parseOptions([...args, '--audit-contacts']).auditContacts, true);
   assert.equal(parseOptions(args).parallelWater, false);
   assert.equal(parseOptions([...args, '--parallel-water']).parallelWater, true);
   for (const mode of ['--webgpu', '--native-gpu'])
@@ -117,7 +119,10 @@ test('headless Chrome resumes a hardware world and preserves exact actions and w
     '{"op":"stir","at":9,"x":372,"y":140,"dx":4,"dy":3}',
     '{"op":"shade","at":10,"x":130,"y":82}',
   ];
-  const final = await simulate({ ...options, reviewEvery: 6 }, commands.slice());
+  const final = await simulate({ ...options, auditContacts: true, reviewEvery: 6 }, commands.slice());
+  assert.equal(events[0].contactAudit.steps, 0);
+  assert.equal(events.at(-1).contactAudit.steps, 18);
+  assert.ok(events.at(-1).contactAudit.bodyTicks > 0);
   const recording = events.find(e => e.event === 'recording');
   const review = await openReview(new Blob([await readFile(recording.file)]));
   assert.deepEqual(review.ticks, [0, 6, 12, 18]);
@@ -176,7 +181,8 @@ test('scheduled commands and periodic saves preserve the complete resumed world 
     'invalid',
   ] };
   const options = { directory, keep: 2, ticks: 18, checkpointEvery: 9, reportEvery: 6 };
-  const final = await runWorld(w, options, inbox, e => events.push(structuredClone(e)));
+  const final = await runWorld(w, { ...options, auditContacts: true }, inbox, e => events.push(structuredClone(e)));
+  assert.deepEqual(events.filter(e => e.contactAudit).map(e => e.contactAudit.steps), [0, 6, 12, 18, 18]);
   const first = events.find(e => e.event === 'checkpoint');
   assert.equal(first.tick, 9);
   assert.equal(first.gzipLevel, 6);

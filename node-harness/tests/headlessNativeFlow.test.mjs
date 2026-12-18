@@ -47,11 +47,14 @@ test('native Dawn preserves each completed tick, pending deposits and resumed ar
   assert.equal(globalThis.navigator?.gpu, api);
   assert.equal(globalThis.GPUBufferUsage, usage);
   const events = [];
-  const original = await runWorld(w, { ...options, reviewEvery: 7 }, { lines: [
+  const original = await runWorld(w, { ...options, auditContacts: true, reviewEvery: 7 }, { lines: [
     '{"op":"set","at":2,"current":0,"light":75}',
     '{"op":"stir","at":9,"x":372,"y":140,"dx":4,"dy":3}',
   ] }, e => events.push(e));
   assert.equal(w.fluid.solver.published, 18);
+  assert.equal(events[0].contactAudit.steps, 0);
+  assert.equal(events.at(-1).contactAudit.steps, 18);
+  assert.ok(events.at(-1).contactAudit.bodyTicks > 0);
   const recording = events.find(e => e.event === 'recording');
   const review = await openReview(new Blob([await readFile(recording.file)]));
   assert.deepEqual(review.ticks, [0, 7, 14, 18]);

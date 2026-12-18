@@ -21,6 +21,7 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | `--parallel-water` | Off | Run the CPU solver on a helper thread while the main thread builds the spatial index. |
 | `--webgpu` | Off | Run WebGPU water in headless Chrome, up to 16×. |
 | `--native-gpu` | Off | Use optional Dawn bindings in Node for WebGPU water up to 32×. Choose one GPU mode. |
+| `--audit-contacts` | Off | Check [link crossings and tissue overlap](#do-animals-pass-through-one-another) every completed step. |
 | `--report-every N` | 120 | Progress interval in completed steps since launch or resume |
 | `--checkpoint-every N` | 1200 | Save interval in completed steps. Zero disables automatic intermediate saves. |
 | `--review-every N` | Off | Record the starting state and every N completed steps for interactive playback. |
@@ -247,6 +248,33 @@ Standard output and `progress.jsonl` contain one event per line. The `ready`, `p
 Regional population changes, births, deaths and crossings update as they happen. Energy and maternal-line counts use the most recent regional census, every 15 ticks. The divergence report carries its own observation tick, every 120 ticks. Requesting more frequent progress never advances either census. Effective founder counts use inverse Simpson diversity of retained equal-parent pedigree weights. The observer retains up to eight contributions per body and reports unresolved mass separately. Divergence evidence distinguishes provisional changes, contemporaneous reproductive branches and replacement. Those observations alone cannot establish reproductive isolation.
 
 Run `node --test node-harness/tests/headlessRun.test.mjs` for checkpoint continuation, command timing, failed writes and rotation tests. Set `BASIN_TEST_WEBGPU=1` to include the Chrome integration test, which checks the decoded bytes of a resumed world against an uninterrupted run.
+
+## Do animals pass through one another?
+
+Add `--audit-contacts` to check the entire population at the end of every step. It works with each water backend. For example, run a basin and keep a recording for context.
+
+```sh
+node scripts/run-world.mjs --out ./runs --seed 1321 --scale 8 --ticks 2400 \
+  --audit-contacts --report-every 120 --review-every 30 --review-keep 0
+```
+
+A recording taken every 30 ticks can miss a brief crossing. The audit checks all 30 poses. It sees the final geometry after terrain and births. It cannot detect passage that starts and finishes between two observations. It measures [link intersections and cell overlap](BODY-IMPACTS.md) independently of the collision solver and the glow drawn around a cell. It adds work when enabled. Elapsed throughput includes this work during the run, while step percentiles exclude it.
+
+Look for `contact-change` events in `progress.jsonl`. A pair enters when the interiors of two of its links first intersect. It exits on the first clear observation or when a participant disappears. Changing which links cross within a pair keeps the episode going. A new crossing after a clear tick starts another episode. Counts are exact. Each event shows up to eight entries with the two IDs, number of crossed links and one intersection in world coordinates, and up to eight exits with the first and last observed crossing ticks. A baseline event lists existing pairs at startup.
+
+The `contactAudit` in every progress report and the final report counts from this invocation's starting tick. The initial pose identifies existing tangles. Only subsequent completed steps add to the cumulative counts.
+
+| Field | How to read it |
+| --- | --- |
+| `initialPairs`, `initialPairTicks` | Pairs already tangled at launch or resume, and the subsequent pair-ticks before their first clear observation |
+| `onsets`, `activePairs` | New crossing episodes so far and all pairs currently crossed |
+| `pairTicks`, `linkTicks` | Total crossed pairs and individual link intersections summed over steps, including continuing tangles |
+| `longest` | Longest new episode observed, including one that is still open. The first to reach a tied duration is retained. |
+| `overlaps`, `deepOverlaps` | Intersecting cell pairs from different bodies summed over steps. A deep overlap means the distance is less than half the combined radii. |
+| `deepest` | Maximum fraction of combined radii overlapped, with tick, body IDs and zero-based cell indices at that instant |
+| `bodyTicks` | Sum of living headcounts across the measured steps. Divide onsets by this to compare runs with different populations and durations. |
+
+A sustained tangle of two animals for 100 ticks adds one onset and 100 pair-ticks if it began during the run. If it was present when loading the save, it adds zero onsets, 100 pair-ticks and 100 initial pair-ticks. Counters live outside the simulation. Restarting a measurement from a checkpoint starts a new baseline and leaves the saved trajectory unchanged.
 
 ## Did a learned change affect the next command?
 

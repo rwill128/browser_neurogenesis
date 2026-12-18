@@ -37,6 +37,12 @@ A separate pair at a rock still crossed at tick 2082. Starting at tick 1800 inst
 
 In an independent 4× CPU replay from tick 900, the original pair #312 and #1099 stayed clear, but two other animals crossed for seven ticks through tick 1240. Neither had used the new joint response. The world total went **up** from three to seven crossed pair-ticks. Changes to one encounter can change which animals meet later. The test of the fork isolates a specific failure. Other contacts can still tangle.
 
+## Finding the next persistent tangle
+
+The [optional end-of-step audit](HEADLESS.md#do-animals-pass-through-one-another) tracks every pair after the terrain and birth passes. It separates episodes already in the starting save from new ones. A pair can have several crossing links on one tick. Each such link intersection counts once, but the pair contributes only one pair-tick.
+
+The audit replayed the original 8× save above, ticks 1932–2085, with no rule changes. It found #7340 and #8032 at tick 1932, then #6881 and #11023 at tick 2082. The first episode lasted 151 ticks. The second was still open at the end. Across 1,203,022 living body-ticks the audit counted 155 crossed pair-ticks and 986 individual link intersections, agreeing with a separate scan of every completed step. The deepest disk overlap was 84.01% between cells 1 and 11 of the first pair at tick 1940. Four warmed 8× snapshots with 7,966–8,511 animals took a median of 8.7–10.1 ms per scan on the test machine. The ordinary runner skips the scan.
+
 ## Where the old force went
 
 Formerly, an animal finished integrating before it searched for other animals. It left a small force on a touched cell for the **next** integration. Its neighbor could see a different geometry on its own turn. A cell could also fit between two neighboring disks without meeting any resistance from the link.

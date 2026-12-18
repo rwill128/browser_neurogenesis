@@ -294,6 +294,7 @@ export function packView(world, selectedId = null, reusableBuffers, { exactGeome
       area: world.area,
       seed: world.seed,
       habitat: world.habitat,
+      rules: world.rules,
       founders: world.founders,
       fieldSize: fluid.size,
       tick: world.tick,

@@ -250,7 +250,17 @@ const settings = {
   ],
 };
 export function tune(world) {
-  el('settings').innerHTML = Object.entries(settings)
+  const controls =
+    world.rules >= 32
+      ? {
+          ...settings,
+          mutation: [
+            'Mutation strength',
+            'Scales mutations at conception. At 0%, parents can still combine traits, and offspring still grow and learn.',
+          ],
+        }
+      : settings;
+  el('settings').innerHTML = Object.entries(controls)
     .map(
       ([key, [label, hint]]) =>
         `<label><div class="sectionhead">${label}<output id="${key}Value">${world.controls[key]}%</output></div>

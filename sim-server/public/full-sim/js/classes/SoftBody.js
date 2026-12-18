@@ -64,6 +64,23 @@ function randomGrowthTarget() {
 
 const DYE_AFFINITY_KEYS = ['EATER', 'PREDATOR', 'PHOTOSYNTHETIC', 'SWIMMER', 'JET', 'EMITTER'];
 
+// Calibrate formerly independent draws to the same 80% reference in all
+// habitats. At reference strength keep every old draw and result unchanged.
+const MUTATION_REFERENCE = 0.8;
+function variationScale() {
+    return config.EVOLUTION_RULES >= 32 ? config.GLOBAL_MUTATION_RATE_MODIFIER / MUTATION_REFERENCE : 1;
+}
+
+// Flooring an arbitrarily small signed change loses a tick half the time.
+// Below the reference thin whole interval proposals instead. Conditional on
+// a hit the same uniform draw supplies the original signed perturbation.
+function varyInterval(value, amount, reference, scale) {
+    const draw = Math.random();
+    if (scale >= 1) return value * (1 + (draw - 0.5) * 2 * amount);
+    if (draw >= scale) return value;
+    return value * (1 + (draw / scale - 0.5) * 2 * reference);
+}
+
 // Only the chance is needed until the growth roll succeeds.
 function instructionGrowthChance(profile, patch) {
     const chance = patch
@@ -328,8 +345,10 @@ export class SoftBody {
                 this.springDamping = parentBody.springDamping * (1 + (Math.random() - 0.5) * 2 * (config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER));
                 if (this.springDamping !== parentBody.springDamping) runtimeState.mutationStats.springDamping = (runtimeState.mutationStats.springDamping || 0) + 1;
 
+                const scale = variationScale();
                 let oldMotorInterval = parentBody.motorImpulseInterval;
-                this.motorImpulseInterval = parentBody.motorImpulseInterval * (1 + (Math.random() - 0.5) * 2 * (config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER));
+                this.motorImpulseInterval = varyInterval(oldMotorInterval, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER,
+                    config.MUTATION_RATE_PERCENT * MUTATION_REFERENCE, scale);
                 if (Math.floor(this.motorImpulseInterval) !== Math.floor(oldMotorInterval)) runtimeState.mutationStats.motorInterval = (runtimeState.mutationStats.motorInterval || 0) + 1;
 
                 let oldMotorCap = parentBody.motorImpulseMagnitudeCap;
@@ -365,7 +384,9 @@ export class SoftBody {
                     const angleMutation = (Math.random() - 0.5) * Math.PI * 0.2 * config.GLOBAL_MUTATION_RATE_MODIFIER;
                     const cosA = Math.cos(angleMutation);
                     const sinA = Math.sin(angleMutation);
-                    this.emitterDirection = new Vec2(parentBody.emitterDirection.x * cosA - parentBody.emitterDirection.y * sinA, parentBody.emitterDirection.x * sinA + parentBody.emitterDirection.y * cosA).normalize();
+                    this.emitterDirection = scale === 0
+                        ? new Vec2(oldEmitterDirX, parentBody.emitterDirection.y)
+                        : new Vec2(parentBody.emitterDirection.x * cosA - parentBody.emitterDirection.y * sinA, parentBody.emitterDirection.x * sinA + parentBody.emitterDirection.y * cosA).normalize();
                     if (this.emitterDirection.x !== oldEmitterDirX) runtimeState.mutationStats.emitterDirection = (runtimeState.mutationStats.emitterDirection || 0) + 1; // Simplified check
                 } else {
                     this.emitterDirection = new Vec2(Math.random()*2-1, Math.random()*2-1).normalize();
@@ -378,18 +399,20 @@ export class SoftBody {
                 // Mutation of reproductionEnergyThreshold happens later, after currentMaxEnergy is set for the offspring
 
                 // Inherit and mutate activation pattern properties
-                if (Math.random() < config.ACTIVATION_PATTERN_MUTATION_CHANCE) {
+                if (Math.random() < config.ACTIVATION_PATTERN_MUTATION_CHANCE * scale) {
                     const patterns = Object.values(config.ActivationPatternType);
                     this.defaultActivationPattern = patterns[Math.floor(Math.random() * patterns.length)];
                 } else {
                     this.defaultActivationPattern = parentBody.defaultActivationPattern;
                 }
-                this.defaultActivationLevel = parentBody.defaultActivationLevel * (1 + (Math.random() - 0.5) * 2 * config.ACTIVATION_PARAM_MUTATION_MAGNITUDE);
-                this.defaultActivationPeriod = parentBody.defaultActivationPeriod * (1 + (Math.random() - 0.5) * 2 * config.ACTIVATION_PARAM_MUTATION_MAGNITUDE);
-                this.defaultActivationPhaseOffset = parentBody.defaultActivationPhaseOffset + (Math.random() - 0.5) * (parentBody.defaultActivationPeriod * 0.2); 
+                const amplitude = config.ACTIVATION_PARAM_MUTATION_MAGNITUDE * scale;
+                this.defaultActivationLevel = parentBody.defaultActivationLevel * (1 + (Math.random() - 0.5) * 2 * amplitude);
+                this.defaultActivationPeriod = varyInterval(parentBody.defaultActivationPeriod, amplitude,
+                    config.ACTIVATION_PARAM_MUTATION_MAGNITUDE, scale);
+                this.defaultActivationPhaseOffset = parentBody.defaultActivationPhaseOffset + (Math.random() - 0.5) * (parentBody.defaultActivationPeriod * 0.2) * scale;
 
                 // Inherit/Mutate Reward Strategy
-                if (Math.random() < config.RLRewardStrategy_MUTATION_CHANCE) {
+                if (Math.random() < config.RLRewardStrategy_MUTATION_CHANCE * scale) {
                     const strategies = Object.values(RLRewardStrategy);
                     let newStrategy = strategies[Math.floor(Math.random() * strategies.length)];
                     if (newStrategy !== parentBody.rewardStrategy) {
@@ -711,7 +734,8 @@ export class SoftBody {
         const gainMin = Math.max(0, Number(config.DYE_RECEPTOR_RESPONSE_GAIN_MIN) || 0.25);
         const gainMax = Math.max(gainMin, Number(config.DYE_RECEPTOR_RESPONSE_GAIN_MAX) || 1.5);
 
-        this.dyePreferredHue = ((Number(this.dyePreferredHue) || 0) % 1 + 1) % 1;
+        const hue = Number(this.dyePreferredHue) || 0;
+        this.dyePreferredHue = variationScale() === 0 && hue >= 0 && hue < 1 ? hue : (hue % 1 + 1) % 1;
         this.dyeHueTolerance = clampNumber(this.dyeHueTolerance, tolMin, tolMax);
         this.dyeResponseGain = clampNumber(this.dyeResponseGain, gainMin, gainMax);
         this.dyeResponseSign = Number(this.dyeResponseSign) < 0 ? -1 : 1;
@@ -730,7 +754,7 @@ export class SoftBody {
         this.dyeResponseSign = Number(parentBody.dyeResponseSign) < 0 ? -1 : 1;
         this.dyeNodeTypeAffinity = this._sanitizeDyeAffinityMap(parentBody.dyeNodeTypeAffinity || {});
 
-        const mutationChance = Math.max(0, Math.min(1, Number(config.DYE_RECEPTOR_MUTATION_CHANCE) || 0));
+        const mutationChance = Math.max(0, Math.min(1, (Number(config.DYE_RECEPTOR_MUTATION_CHANCE) || 0) * variationScale()));
         const mutationMagnitude = Math.max(0, Number(config.DYE_RECEPTOR_MUTATION_MAGNITUDE) || 0);
 
         if (Math.random() < mutationChance) {
@@ -1173,9 +1197,14 @@ export class SoftBody {
         }
 
         const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+        // Reapplying a minimum to normalized probabilities can itself change
+        // the inherited program. At zero copy a valid distribution exactly.
+        const preserve = variationScale() === 0;
         const normalizeWeights = (entries, mapFn) => {
             const out = (entries || []).map(mapFn).filter(Boolean);
             if (out.length === 0) return [];
+            if (preserve && out.every(e => e.weight >= 0) &&
+                Math.abs(out.reduce((sum, e) => sum + e.weight, 0) - 1) < 1e-12) return out;
             let total = 0;
             for (const e of out) {
                 e.weight = Math.max(config.GROWTH_MIN_WEIGHT, Number(e.weight) || config.GROWTH_MIN_WEIGHT);
@@ -1207,6 +1236,7 @@ export class SoftBody {
                 total += weight;
             }
             if (out.length === 0) return [];
+            if (preserve && Math.abs(total - 1) < 1e-12) return out;
             if (total <= 0) {
                 const equal = 1 / out.length;
                 out.forEach((e) => { e.weight = equal; });
@@ -1793,7 +1823,8 @@ export class SoftBody {
                 neuronDataBlueprint,
                 activationIntervalGene: this._sanitizeActivationIntervalGene(rawPoint.activationIntervalGene ?? this._randomActivationIntervalGene()),
                 predatorRadiusGene: this._sanitizePredatorRadiusGene(rawPoint.predatorRadiusGene ?? this._randomPredatorRadiusGene()),
-                eyeTargetType: nodeType === NodeType.EYE
+                // Founders can carry a latent target before a cell becomes an eye.
+                eyeTargetType: nodeType === NodeType.EYE || (variationScale() === 0 && rawPoint.eyeTargetType != null)
                     ? (Number(rawPoint.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
                         : EyeTargetType.PARTICLE)

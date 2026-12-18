@@ -106,6 +106,11 @@ export function createDispersal({
   function inherit(child, parent, donor = null) {
     const a = parent.dispersalGenes;
     const b = donor?.dispersalGenes ?? a;
+    // Adding one and wrapping can round an already valid affinity.
+    if (!donor && config.EVOLUTION_RULES >= 32 && config.GLOBAL_MUTATION_RATE_MODIFIER === 0) {
+      child.dispersalGenes = { ...a };
+      return;
+    }
     const mutate = () => (rng() - rng()) * 0.09 * config.GLOBAL_MUTATION_RATE_MODIFIER;
     const trait = (key) => blend(a[key], b[key], 0.25 + 0.5 * rng()) + mutate();
     child.dispersalGenes = {

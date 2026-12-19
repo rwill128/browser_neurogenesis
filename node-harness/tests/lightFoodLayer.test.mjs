@@ -8,6 +8,10 @@ import { LIGHT_FOOD_LAYER, foodDensity, sampleLightFood } from '../../sim-server
 import { abundanceKey } from '../../sim-server/public/observatory/abundanceKey.mjs';
 
 const point = (x, y, life = 1) => ({ pos: { x, y }, size: 1, life });
+const resident = (x, y, light = 0, food = 0, prey = 0) => ({
+  getAveragePosition: () => ({ x, y }),
+  energyGainedFromPhotosynthesis: light, energyGainedFromEating: food, energyGainedFromPredation: prey,
+});
 
 test('the fixed food scale gives sparse and dense patches separate colors and never caps the reading', () => {
   const w = { width: 600, height: 440, rules: 86, tick: 0, state: {} };
@@ -86,8 +90,58 @@ test('mean illumination weights partial texels on both seams, independent of the
   w.textures = { field: Uint8Array.of(255, 0, 0, 0, ...Array(12).fill(0)) };
   assert.deepEqual(sampleLightFood(w, 0, 0), sample);
   w.rules = 85;
-  assert.deepEqual(sampleLightFood(w, 0, 0), { x: 0, y: 0, count: 1, light: 1 });
+  assert.deepEqual(sampleLightFood(w, 0, 0), { x: 0, y: 0, count: 1, light: 1, residents: [0, 0, 0, 0] });
   assert.equal(sampleLightFood(w, -1, 0), undefined);
+});
+
+test('one visit per organism indexes lifetime sources for all hovered windows, with exact ties and seams', () => {
+  let visits = 0;
+  const population = [
+    resident(-1, -1), resident(0, 0, 3, 3, 3), resident(59.9, 59.9, 0, 2, 2),
+    resident(60, 60, 0, 0, 7), resident(100, 100), resident(599, 439, 1, 1, 2),
+    resident(600, 440), resident(NaN, 0),
+  ];
+  for (const b of population) {
+    const center = b.getAveragePosition;
+    b.getAveragePosition = () => { visits++; return center(); };
+  }
+  const w = {
+    width: 600, height: 440, rules: 86, tick: 0, fluid: { size: 1 }, textures: { field: [0] },
+    population, state: { particles: [] },
+  };
+  const read = (x, y) => sampleLightFood(w, x, y).residents;
+  assert.deepEqual(read(0, 0), [2, 1, 1, 1]);
+  assert.deepEqual(read(60, 60), [1, 0, 1, 1]);
+  assert.deepEqual(read(300, 220), [0, 0, 0, 0]);
+  for (let i = 0; i < 500; i++) read(i, i);
+  assert.equal(visits, population.length);
+  w.rules = 85;
+  assert.deepEqual(read(0, 0), [0, 1, 1, 1]);
+  assert.deepEqual(read(600, 440), [1, 0, 0, 1]);
+  w.tick++;
+  w.population = Array.from({ length: 310 }, () => resident(10, 20, 0, 0, 1));
+  assert.deepEqual(read(0, 0), [0, 0, 0, 310]);
+  assert.deepEqual(read(600, 440), [0, 0, 0, 0]);
+});
+
+test('same-tick seeks refresh resident counts without opening archived body geometry', async t => {
+  const w = await createBasin({ gpu: false, seed: 1321 });
+  t.after(() => w.dispose());
+  const body = w.population[0], { x, y } = body.getAveragePosition();
+  body.energyGainedFromEating = 1000;
+  const read = v => sampleLightFood(v, x, y).residents;
+  const first = packView(w).packet, view = unpackDisplay(first), recording = unpackRecording(first);
+  const before = read(w);
+  assert.ok(before[2] > 0);
+  for (const v of [view, unpackView(first), recording]) assert.deepEqual(read(v), before);
+  assert.ok(recording.population.every(b => b.shape === null));
+  body.energyGainedFromPhotosynthesis = 2000;
+  unpackDisplay(packView(w).packet, view);
+  const [none, light, food, prey] = before;
+  assert.deepEqual(read(view), [none, light + 1, food - 1, prey]);
+  unpackDisplay(first, view);
+  assert.deepEqual(read(view), before);
+  assert.deepEqual(read(recording), before);
 });
 
 const camera = { x: 300, y: 220, w: 600, h: 440, z: 1 };
@@ -98,8 +152,10 @@ test('the shared survey draws split square edges, zooms to that sample, then all
   const w = {
     width: 600, height: 440, rules: 86, tick: 0, fluid: { size: 1 }, textures: { field: [51] },
     state: { particles: [point(599, 439)] },
+    population: [resident(1, 1, 7), resident(599, 1), resident(2, 2, 0, 0, 3)],
   };
-  const counters = [{}, {}], hint = {}, key = { querySelectorAll: () => counters, querySelector: () => hint };
+  const counters = Array.from({ length: 6 }, () => ({})), hint = {};
+  const key = { querySelectorAll: () => counters, querySelector: () => hint };
   let d;
   const frame = { style: {}, querySelector: () => ({ setAttribute: (_, value) => { d = value; } }) };
   const survey = abundanceKey(key, frame, noop);
@@ -108,7 +164,8 @@ test('the shared survey draws split square edges, zooms to that sample, then all
   survey.open(LIGHT_FOOD_LAYER);
   assert.equal(survey.survey(w, cam, pt, false), true);
   assert.equal(d.match(/M/g).length, 8);
-  assert.deepEqual(counters.map(el => el.textContent), ['1', '20%']);
+  assert.deepEqual(counters.map(el => el.textContent), ['1', '20%', '1', '0', '1', '1']);
+  assert.equal(hint.textContent, '3 organisms · Tap to zoom');
   assert.equal(survey.survey(w, cam, pt, true), true);
   assert.equal(view.x, 10);
   assert.equal(view.y, 10);

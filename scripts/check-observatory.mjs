@@ -204,9 +204,13 @@ try {
   await page.mouse.move(420, 315);
   const resourceSample = page.locator('.lightFoodKey b');
   await page.waitForFunction(() => document.querySelector('.lightFoodKey b')?.textContent.length > 0);
-  const [particles, illumination] = await resourceSample.allTextContents();
+  const [particles, illumination, ...diets] = await resourceSample.allTextContents();
   assert.match(particles, /^\d+$/);
   assert.match(illumination, /^(?:100|\d{1,2})%$/);
+  assert.equal(diets.length, 4);
+  for (const n of diets) assert.match(n, /^\d+$/);
+  const headcount = parseInt(await text('.lightFoodKey [data-sample]'), 10);
+  assert.equal(diets.reduce((n, v) => n + Number(v), 0), headcount);
   assert.equal(await page.getAttribute('#clock', 'data-tick'), paused);
   await map('Abundance');
   const abundanceCounts = () => page.locator('.abundanceGroups b').allTextContents();
@@ -430,7 +434,8 @@ try {
   assert.ok(keyBox.x >= habitatBox.x + habitatBox.width && keyBox.x + keyBox.width <= 390);
   await map('Light & food');
   const comparison = await page.locator('#layerKey').boundingBox();
-  assert.ok(comparison.x > 0 && comparison.x + comparison.width <= 390);
+  assert.ok(comparison.x > 0 && comparison.x + comparison.width <= 390 && comparison.y + comparison.height <= 844);
+  assert.ok(await page.isVisible('.lightFoodKey .residentMix'));
   await map('Abundance');
   const group = page.locator('.abundanceGroups button').nth(2);
   await group.click();

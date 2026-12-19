@@ -15,6 +15,8 @@ Start an 8× Archipelago with seed 1321 and choose **Light & food** from the map
 
 The map smooths adjoining samples. The outlined square reports the actual number of particles there, including detritus, and the area-weighted mean of the displayed light. A partly eaten particle counts once. Seeds and pollen are separate. In close-up the background dims to keep the bodies visible. **Nutrients** shows the substrate that influences upkeep, food yield and reproduction. It cannot tell you how many drifting particles are present.
 
+**Top lifetime source** counts the organisms whose centers lie inside this same square. Each gets one vote for its largest source of gross intake so far, including energy gained elsewhere. Eating includes particles, detritus and seeds. Prey counts direct predation. Exact positive ties favor sunlight, then eating, matching the Diet layer. Individuals with zero intake have their own count. A sun-fed animal in dim water may have drifted in recently. Follow it over time before interpreting the reading as local success.
+
 New Archipelago worlds under rules 103 have independent patterns of water clarity and incoming plankton. Either can vary within a bank. The two inputs still share the geography. Relief limits illumination, while plankton production requires nutrient supply and ends at 82% depth. Currents can carry particles farther. Shade from rocks or the brush affects the actual light without turning down plankton production. Direct reproduction still requires nutrients. Seeds also need light to germinate, so the darkest shelves can support a family without being suitable for its seeds.
 
 The clear-water reference plane still identifies banks for the crossing survey. The clarity pattern filters light on initialization and every recovery step, including when a ridge rises. Reloading reconstructs this pattern from the geography seed and keeps the actual depleted and shaded fields. Older worlds keep their original supply rules. The comparison layer can read existing recordings.
@@ -58,6 +60,14 @@ done
 ```
 
 The [audit](../scripts/audit-food-light.mjs) samples depth, incident light and food every 12 ticks. At least half the area of a square must be at depth 0.45 or shallower. Means use the shallow portion. Intake is attributed each tick at the previous body center, including the last tick of life. Eating can include detritus and seed intake. Light is gross production before storage limits. Birthplaces use the new child's center. A body's cells can reach outside its center's square.
+
+### Do these communities persist?
+
+Two additional 8× oceans ran to tick 6,000 with those same cutoffs. In seed 7919 the dim, food-rich squares had 21 direct births and one sprout. In seed 424242 there were 130 such square observations with no births at all. The latter world still had 51 direct births and three sprouts in bright, food-poor squares. Distinct resource patterns do not guarantee settlement.
+
+We continued seed 1321 from tick 9,600 to 19,200. Dim, food-rich water had nine direct births, two sprouts and 22 deaths over that interval. Eating supplied 33.2% of gross intake there, compared with 54.8% from sunlight and 12.0% from predation. At the end, six residents occupied these squares, against 229 in bright, food-poor water. The center of a body in a dim square can still have photosynthetic tissue in brighter water. A square's light and plankton measurements are averages over 600 ticks.
+
+Another family spread near the edge of a bank. Among the eight living descendants traced to #1822 at tick 19,200, seven had gained energy entirely by eating. The eighth had just been born. [Replay the choices of three generations](LEARNING-REPLAY.md) to see how movement and feeding diverged in the same ocean.
 
 ## Deep straits and short local crossings
 

@@ -2236,7 +2236,29 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .lightFoodKey section b { display: block; color: #67e0ee; font: 600 14px var(--mono); margin-top: 2px; }
 .lightFoodKey section span + span { border-left: 1px solid #304254; }
 .lightFoodKey section span + span b { color: #ffd683; }
+.lightFoodKey .residentTitle { margin: 5px 0 1px; color: var(--ink); font-weight: 550; }
+.residentMix {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 14px;
+  margin: 0;
+  font-size: 11px;
+}
+.residentMix div { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; }
+.residentMix dd { margin: 0; color: #bde978; font: 600 12px var(--mono); }
+.residentMix div:nth-child(2) dd { color: #ffd376; }
+.residentMix div:nth-child(3) dd { color: #ff8d78; }
+.residentMix div:last-child dd { color: #9ba9bf; }
 .lightFoodKey small[data-sample] { text-align: center; }
+@media (max-height: 525px), (max-width: 540px) {
+  .lightFoodKey { row-gap: 1px; line-height: 1.2; }
+  .lightFoodKey > div { height: 9px; }
+  .lightFoodKey strong { margin-bottom: 2px; }
+  .lightFoodKey section { margin-top: 2px; padding: 3px 0; }
+  .lightFoodKey .residentTitle { margin-top: 3px; }
+  .residentMix { row-gap: 0; }
+}
 #layerKey:has(.abundanceKey) { pointer-events: auto; padding: 12px; }
 .abundanceKey { width: 212px; color: var(--ink); }
 .abundanceKey strong { font-weight: 550; }

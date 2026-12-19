@@ -1,5 +1,6 @@
 import { PERIODIC_RULES, wrap } from '../full-sim/js/engine/topology.mjs';
 import { FOOD } from './displayGeometry.mjs';
+import { leadingSource } from './abundance.mjs';
 
 export const LIGHT_FOOD_LAYER = 10;
 const step = 20;
@@ -55,6 +56,18 @@ function soften({ pixels, rows, width, periodic }) {
   }
 }
 
+// Particle centers and organism centers use identical half-open bins. Only
+// the outside edge of a legacy tank belongs to the final bin.
+function bin(field, x, y) {
+  const { width, height, periodic } = field;
+  if (periodic) {
+    x = wrap(x, width * step);
+    y = wrap(y, height * step);
+  }
+  if (!(x >= 0 && x <= width * step && y >= 0 && y <= height * step)) return -1;
+  return Math.min(height - 1, Math.floor(y / step)) * width + Math.min(width - 1, Math.floor(x / step));
+}
+
 // Count particles, including detritus, independent of particle size, energy,
 // substrate nutrients and the separate seed/pollen arrays. Read packed frames
 // directly to keep their large object-form particle lists lazy.
@@ -70,12 +83,8 @@ export function foodDensity(world) {
   const { counts, rows, xs, ys, pixels } = field;
   counts.fill(0);
   function add(x, y) {
-    if (periodic) {
-      x = wrap(x, world.width);
-      y = wrap(y, world.height);
-    }
-    if (!(x >= 0 && x <= world.width && y >= 0 && y <= world.height)) return;
-    counts[Math.min(height - 1, Math.floor(y / step)) * width + Math.min(width - 1, Math.floor(x / step))]++;
+    const k = bin(field, x, y);
+    if (k >= 0) counts[k]++;
   }
   const packed = world.drift?.particles;
   if (packed) {
@@ -104,6 +113,37 @@ export function foodDensity(world) {
   field.paint = world.paintVersion;
   field.version++;
   return field;
+}
+
+// After smoothing, row scratch is free to index occupied bins. Only those
+// bins need four counters. A new pointer position sums 25 bins even when
+// thousands of organisms are concentrated in the same patch.
+function residentsIn(world, field, i, j) {
+  const { rows, xs, ys, version } = field;
+  if (field.indexed !== version) {
+    const population = world.population ?? [];
+    const capacity = Math.min(rows.length, population.length);
+    if (!field.sources || field.sources.length < 4 * capacity)
+      field.sources = new Uint32Array(4 * Math.min(rows.length, Math.ceil(capacity * 1.25)));
+    rows.fill(0);
+    field.sources.fill(0, 0, 4 * capacity);
+    let slots = 0;
+    for (const body of population) {
+      const { x, y } = body.getAveragePosition();
+      const k = bin(field, x, y);
+      if (k < 0) continue;
+      const slot = rows[k] ||= ++slots;
+      field.sources[4 * (slot - 1) + leadingSource(body)]++;
+    }
+    field.indexed = version;
+  }
+  const totals = [0, 0, 0, 0]; // no intake, sunlight, eating, prey
+  for (let y = j * 5; y < j * 5 + 5; y++)
+    for (let x = i * 5; x < i * 5 + 5; x++) {
+      const slot = rows[ys[y] + xs[x]];
+      if (slot) for (let k = 0; k < 4; k++) totals[k] += field.sources[4 * (slot - 1) + k];
+    }
+  return totals;
 }
 
 // As in the Light layer, packed water already includes both the light
@@ -136,7 +176,8 @@ function meanLight(world, x, y) {
 }
 
 export function sampleLightFood(world, x, y) {
-  const { periodic, width, height, counts } = foodDensity(world);
+  const field = foodDensity(world);
+  const { periodic, width, height, counts } = field;
   if (periodic) {
     x = wrap(x, world.width);
     y = wrap(y, world.height);
@@ -146,7 +187,7 @@ export function sampleLightFood(world, x, y) {
   const j = periodic ? Math.floor(y / step) : Math.max(2, Math.min(height - 3, Math.floor(y / step)));
   x = (i - 2) * step;
   y = (j - 2) * step;
-  return { x, y, count: counts[j * width + i], light: meanLight(world, x, y) };
+  return { x, y, count: counts[j * width + i], light: meanLight(world, x, y), residents: residentsIn(world, field, i, j) };
 }
 
 // The same four corners drive the legend, fragment shader and Canvas fallback.
@@ -169,6 +210,13 @@ export const lightFoodKey = `<div class="lightFoodKey">
   <footer>Dim<span>Bright</span></footer>
   <small>Smoothed · incl. detritus</small>
   <section><span>Particles<b></b></span><span>Mean light<b></b></span></section>
+  <small class="residentTitle">Top lifetime source</small>
+  <dl class="residentMix" aria-label="Organisms by top lifetime source">
+    <div><dt>Sunlight</dt><dd><b></b></dd></div>
+    <div><dt>Eating</dt><dd><b></b></dd></div>
+    <div><dt>Prey</dt><dd><b></b></dd></div>
+    <div><dt>No intake</dt><dd><b></b></dd></div>
+  </dl>
   <small data-sample></small>
 </div>`;
 

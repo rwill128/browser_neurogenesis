@@ -84,17 +84,22 @@ export function abundanceKey(key, frame, changed) {
       frame.style.transform = 'translate(' + x + 'px,' + y + 'px)';
       frame.style.width = frame.style.height = span * view.z + 'px';
     }
-    const labels = comparison ? [sample.count, Math.round(100 * sample.light) + '%'] : sample.totals;
-    counters.forEach((el, i) => {
-      const value = String(labels[i]);
-      if (el.textContent !== value) el.textContent = value;
-    });
-    let text = 'In square';
-    if (!comparison) {
+    let labels = sample.totals, text = 'In square';
+    if (comparison) {
+      const [none, light, food, prey] = sample.residents;
+      const n = light + food + prey + none;
+      labels = [sample.count, Math.round(100 * sample.light) + '%', light, food, prey, none];
+      text = n + (n === 1 ? ' organism' : ' organisms');
+      if (!wide) text += ' in square';
+    } else {
       const [total, light, food, prey] = sample.totals;
       const none = total - light - food - prey;
       if (none) text = none + ' with no intake';
     }
+    counters.forEach((el, i) => {
+      const value = String(labels[i]);
+      if (el.textContent !== value) el.textContent = value;
+    });
     if (wide) text += ' · Tap to zoom';
     else if (!comparison) text += ' · Top source';
     if (hint.textContent !== text) hint.textContent = text;

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { createBasin, CURRENT_RULES } from '../sim-server/public/observatory/world.mjs';
 import config from '../js/config.js';
+import { CREDIT_TIME_RULES, discountFromTicks, validDiscount } from '../sim-server/public/full-sim/js/classes/creditTime.mjs';
 import { Brain } from '../js/classes/Brain.js';
 import { initializeAdaptivePolicy } from '../sim-server/public/full-sim/js/classes/neuralInheritance.mjs';
 import { RLRewardStrategy } from '../js/classes/constants.js';
@@ -15,6 +16,7 @@ import { withRandomSource } from '../js/engine/randomScope.mjs';
 const { values: v } = parseArgs({
   options: {
     rules: { type: 'string' },
+    'credit-half-life': { type: 'string' },
     start: { type: 'string', default: '400' },
     seeds: { type: 'string', default: '96' },
     ticks: { type: 'string', default: '1200' },
@@ -34,6 +36,10 @@ const delays = v.delays.split(',').map(Number),
 assert(Number.isSafeInteger(first) && first >= 0);
 assert([steps, held, period, ...delays, seeds].every((x) => Number.isSafeInteger(x) && x > 0));
 assert(seeds >= 2 && period <= steps && delays.every((d) => d <= steps));
+const halfLife = v['credit-half-life'] === undefined ? null : Number(v['credit-half-life']);
+if (halfLife !== null) {
+  assert(rules >= CREDIT_TIME_RULES && validDiscount(discountFromTicks(halfLife)), 'Use rules 102 or newer and a credit half-life of 2 to 256 ticks.');
+}
 const setup = await createBasin({ gpu: false, scale: 1, seed: 1321, rules });
 setup.dispose();
 // Isolate transmitted learning from changes to the inherited coefficients.
@@ -94,6 +100,7 @@ function fixture(index, parent = null) {
     // Leave room for every possible payout. Since rules 35 the keyed
     // motor draw also requires an identity and an advancing age.
     id: index,
+    ...(parent?.temporal && rules >= CREDIT_TIME_RULES && { temporalGene: { ...parent.temporal.gene } }),
     absoluteAgeTicks: 0,
     creatureEnergy: 1e6,
     currentMaxEnergy: 1e6 + steps,
@@ -105,6 +112,11 @@ function fixture(index, parent = null) {
   };
   const d = { hiddenLayerSize: 12, inputVectorSize: 26, outputVectorSize: 2 };
   withRandomSource(mulberry32(sources(index).init), () => initializeAdaptivePolicy(body, d, parent));
+  if (halfLife !== null) {
+    const discount = discountFromTicks(halfLife);
+    if (!parent) d.temporal.gene.creditDecay = body.temporalGene.creditDecay = discount;
+    assert.equal(d.temporal.gene.creditDecay, discount);
+  }
   const brain = Object.assign(Object.create(Brain.prototype), {
     brainNode: { neuronData: d },
     softBody: body,
@@ -246,4 +258,4 @@ const results = delays.map((delay) => {
   if (v.json) result.rows = rows;
   return result;
 });
-console.log(JSON.stringify({ rules, first, seeds, steps, held, period, results }, null, 2));
+console.log(JSON.stringify({ rules, first, seeds, steps, held, period, ...(halfLife !== null && { halfLife }), results }, null, 2));

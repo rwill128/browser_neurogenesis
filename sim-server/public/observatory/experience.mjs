@@ -1,3 +1,5 @@
+import { creditTicks, validDiscount } from '../full-sim/js/classes/creditTime.mjs';
+
 // These observations only describe a living parent. A gamete or a resting
 // embryo is not a child in the population until it germinates.
 export function recordChild(parent, id, route) {
@@ -94,5 +96,28 @@ export function investmentPanel(r) {
     ${row('Automatic spending', r.cost)}
     ${row('Energy feedback', r.feedback)}
     <small>The body paid these costs. The brain adds them back when evaluating its actions.</small>
+  </div>`;
+}
+
+// This curve describes the inherited decay of the delayed part of
+// feedback. The extra immediate term has no tail.
+export function creditPanel(discount) {
+  if (!validDiscount(discount)) return '';
+  const half = creditTicks(discount);
+  const percent = 100 * discount ** 60;
+  const kept = percent < 1 ? '&lt;1%' : Math.round(percent) + '%';
+  const y = (t) => (45 - 42 * discount ** t).toFixed(2);
+  let curve = 'M0 3';
+  for (let t = 1; t <= 120; t += t < 10 ? 1 : 5) curve += 'L' + 2 * t + ' ' + y(t);
+  return `<div class="credit-time">
+    <div class="reading"><span>Earlier choices</span><b>Half in ${half.toFixed(1)} ticks</b></div>
+    <svg viewBox="0 0 240 48" width="100%" height="48" preserveAspectRatio="none" aria-hidden="true">
+      <path d="${curve}V45H0Z" fill="#74d7ef" opacity=".12"/>
+      <path d="M0 45H240M120 45V${y(60)}" stroke="#516477" fill="none"/>
+      <path d="${curve}" fill="none" stroke="#89d8ef" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <circle cx="120" cy="${y(60)}" r="3" fill="#a6f6e3"/>
+    </svg>
+    <div class="credit-scale"><span>Now</span><span>60</span><span>120 ticks ago</span></div>
+    <p>After 60 ticks, a choice retains ${kept} of its weight in delayed feedback.</p>
   </div>`;
 }

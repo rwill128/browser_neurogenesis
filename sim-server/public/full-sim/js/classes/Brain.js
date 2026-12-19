@@ -800,7 +800,7 @@ export class Brain {
                 // history. No future reading may enter its action score.
                 if (nd.temporal && config.LEARNING_RATE > 0) {
                     settleTemporal(nd.temporal, samples,
-                        reward - forecast, config.DISCOUNT_FACTOR_GAMMA);
+                        reward - forecast, nd.temporal.gene.creditDecay ?? config.DISCOUNT_FACTOR_GAMMA);
                 }
                 const step = { state: inputVector, actionDetails, reward };
                 if (predict) step.forecast = forecast;

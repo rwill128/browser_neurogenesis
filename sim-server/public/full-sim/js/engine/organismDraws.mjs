@@ -54,6 +54,7 @@ function sequence(seed, phase) {
   if (birth) {
     draw.seedDiet = birthChannel(0x04000000);
     draw.seedTravel = birthChannel(0x08000000);
+    draw.creditTime = birthChannel(0x0c000000);
     draw.motorReadouts = birthChannel(0x10000000);
     draw.coreInputs = birthChannel(0x18000000);
     draw.growthShape = birthChannel(0x20000000);
@@ -69,6 +70,7 @@ function sequence(seed, phase) {
     if (birth) {
       draw.seedDiet.reset();
       draw.seedTravel.reset();
+      draw.creditTime.reset();
       draw.motorReadouts.reset();
       draw.coreInputs.reset();
       draw.growthShape.reset();

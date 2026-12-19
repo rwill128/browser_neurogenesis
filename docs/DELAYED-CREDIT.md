@@ -2,6 +2,47 @@
 
 A feeding organ may keep acting on its last command while a meal drifts into range. A swimming stroke can take a body past a sheltered rock long after the motor has stopped firing. A learning update every ten ticks used to impose an arbitrary deadline on both events. A benefit on tick eleven could train the newest command while having no effect on one sampled on tick ten.
 
+## Which past movements could matter?
+
+In a new world, select an animal with a brain and open **Organism → Neural activity → Earlier choices**. The curve shows the weight given to past actions when a later outcome arrives. A half-life of 30 ticks means half the weight remains after 30 ticks and a quarter after 60. This applies to a loss as well as a gain. The curve describes the delayed part of feedback. There is also an immediate term on the tick an action settles.
+
+Two animals can look nearly identical and give the very same meal very different interpretations. When feedback comes quickly, a long record of past choices can reinforce unrelated movements. With a very short record, a turn that brought food within reach may have almost no influence left. The simulation assigns no label to that turn. The resulting change also depends on the observations, sampled actions and other outcomes in that animal's history.
+
+The **weight of a past action**, **how long a sensory signal persists**, **how long an organ holds a command** and **how much learned wiring reaches offspring** are separate quantities. An animal can retain a sensory impression briefly but give an early action weight for much longer.
+
+### Inheritance and timing in rules 102
+
+The older 0.98 discount corresponds to a 34.31-tick half-life. Founders now draw a continuous time scale from a quarter to four times that value, uniformly in log time. This uses its own random stream after the initial bodies are built. During reproduction, one mutation can halve or double the interval or make a smaller change between those limits. The allowed range is 2 to 256 ticks. These are modeling choices that allow both short and long intervals, including times beyond the ones tested below.
+
+The gene travels with the neural traits of the parent supplying the policy. A seed can receive it from a pollen donor, and a body without a functioning brain still carries the gene. The lifetime of the trace can be inherited. The trace itself, recent actions and unpaid outcomes cannot. Replacement neural tissue can express the same gene after the original brain is lost.
+
+For a half-life h the per-tick discount g is 2 raised to −1/h. The same discount applies to sensory and recurrent learning, both within and across ten-tick training windows. For the scale of the update, compute the usual squared returns at the reference discount of 0.98. Multiply that power by the ratio of Q(g) to Q(0.98), where Q(g) = 4 + g²/(1 − g²). This sums the squared weights of a double immediate contribution followed by g, g² and so on. The correction makes nominal scales comparable for independent centered contributions. Correlated actions, different histories and gradient clipping can still change update sizes.
+
+### Paired cue experiment
+
+The table shows the mean probability in percent of the right sign on held-out cues after 3,600 training ticks. Each column used the same 96 initial controllers, cues and exploration draws. New choices occurred every four ticks. Chance is 50%. The cue is visible at the original decision. The test measures how much that choice learns from a later outcome.
+
+| Delay in ticks | 10-tick half-life | 34.31 ticks | 70 ticks | 140 ticks |
+|---:|---:|---:|---:|---:|
+| 1 | 98.13 | 98.96 | 97.82 | 93.78 |
+| 10 | 92.77 | 90.08 | 82.41 | 73.98 |
+| 30 | 64.66 | 77.95 | 74.68 | 68.02 |
+| 60 | 52.45 | 64.16 | 67.67 | 66.04 |
+| 120 | 54.43 | 55.58 | 59.76 | 61.20 |
+| 240 | 51.46 | 51.83 | 54.92 | 55.88 |
+
+At delay 120, the 140-tick setting gained 5.62 percentage points over the reference, with paired standard error 1.66. The offspring tested before training scored 54.85% versus 51.78%. At delay 10 the long setting lost 16.10 points, paired standard error 1.29. Offspring scored 59.42% versus 63.59%. This task isolates credit and transmission with mutations disabled. It cannot establish a fitness advantage in an open basin.
+
+Run the command below with the half-life option omitted for the reference and with 10, 70 or 140 to compare the alternatives. The separate controlled fixture leaves room for all payouts.
+
+```sh
+node node-harness/delayedCredit.mjs --rules 102 --start 1700 --seeds 96 --ticks 3600 --delays 1,10,30,60,120,240 --credit-half-life 70 --json
+```
+
+### A real encounter
+
+In a rules 100 CPU Archipelago, 4×, seed 1321, #214 caught a food particle at tick 2,539. With the same prior state and ordinary energy charges, withholding just that animal's propulsion on ticks 2,530–2,539 prevented it catching the particle through 2,569. Withholding propulsion on ticks 2,510–2,539 instead brought a different mouth into contact at 2,523. Restoring only the earlier neural weights for the last fresh jet command still led to the meal on the original tick. These comparisons show how prior movements can matter. They do not establish that the latest learning step made the capture possible.
+
 ## What changes in rules 27
 
 A living controller retains a fading record of how changes in its connections would have affected the commands it actually sampled. This record is an eligibility trace. It covers the sensory, recurrent, motor and additional neural tissue parameters. It has no categories for particular behaviors. The immediate energy change and the longer discounted return both contribute to learning. Energy put into offspring still counts as a transfer.

@@ -17,7 +17,7 @@ const maxValues = 1_000_000;
 // No reward traces, sensory activations or gradients travel in a grain.
 const widths = new WeakMap();
 function sameGene(a, b) {
-  return a === b || (a && b && a.mask === b.mask && a.rate === b.rate && a.halfLife === b.halfLife && a.mix === b.mix && sameRetention(a, b));
+  return a === b || (a && b && a.mask === b.mask && a.rate === b.rate && a.halfLife === b.halfLife && a.mix === b.mix && a.creditDecay === b.creditDecay && sameRetention(a, b));
 }
 
 function linkCount(layout) {

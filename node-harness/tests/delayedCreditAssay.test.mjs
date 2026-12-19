@@ -5,7 +5,7 @@ import test from 'node:test';
 
 test('with room for all payouts the delayed credit assay trains identically across storage rules', () => {
   const script = fileURLToPath(new URL('../delayedCredit.mjs', import.meta.url));
-  const run = (rules) =>
+  const run = (rules, ...options) =>
     JSON.parse(
       execFileSync(
         process.execPath,
@@ -24,13 +24,17 @@ test('with room for all payouts the delayed credit assay trains identically acro
           '--held',
           '24',
           '--json',
+          ...options,
         ],
         { encoding: 'utf8' },
       ),
     ).results;
   const earlier = run(100);
   const later = run(101);
-  for (const trial of [...earlier, ...later]) {
+  const standard = run(102);
+  const brief = run(102, '--credit-half-life', '10');
+  const long = run(102, '--credit-half-life', '140');
+  for (const trial of [...earlier, ...later, ...standard, ...brief, ...long]) {
     for (const row of trial.rows) {
       assert.equal(row.choices, 50);
       assert.ok(row.updates >= 14);
@@ -39,4 +43,10 @@ test('with room for all payouts the delayed credit assay trains identically acro
     }
   }
   assert.deepEqual(later, earlier);
+  assert.deepEqual(standard, later);
+  for (const [i, a] of brief.entries()) {
+    assert.deepEqual(a.frozen, long[i].frozen);
+    assert.notDeepEqual(a.trained, long[i].trained);
+    assert.notDeepEqual(a.inherited, long[i].inherited);
+  }
 });

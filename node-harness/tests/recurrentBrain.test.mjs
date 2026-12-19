@@ -368,3 +368,27 @@ test('a changing storage limit, a newly paid investment and a negative baseline 
     assert.equal(nd.experienceBuffer.at(-1).forecast, -0.4);
   }, { EVOLUTION_RULES: 101 });
 });
+
+test('one inherited decay governs both sensory and recurrent credit while all commands are held', t => {
+  trial(t, (body, nd, step) => {
+    const g = 2 ** (-1 / 8);
+    nd.temporal = createTemporal(nd.policyLayout, { mask: CONTACT, rate: 0.12, halfLife: 2, creditDecay: g });
+    step();
+    body.massPoints[2].reefContact = { id: 1, pressure: 0.9, nx: 1, ny: 0, fixed: true, gripped: false };
+    step();
+    for (const p of body.massPoints) p.actuationCooldownByChannel = { node: 30, grabber: 30 };
+    step();
+    step();
+    step();
+    assert.equal(nd.temporal.adaptation, 1 - 2 ** (-1 / 2));
+    const prior = nd.eligibility.slice(0, nd.hiddenLayerSize + nd.outputVectorSize);
+    const sensory = nd.temporal.trace.slice();
+    for (const row of [prior, sensory]) assert.ok(row.some(x => x !== 0));
+    for (let i = 0; i < 4; i++) step();
+    assert.equal(nd.currentFrameActionDetails.length, 0);
+    assert.equal(nd.learningUpdates, 0);
+    for (const [before, after] of [[prior, nd.eligibility], [sensory, nd.temporal.trace]]) {
+      before.forEach((x, i) => assert.ok(Math.abs(after[i] - x * g ** 4) < 1e-12));
+    }
+  }, { EVOLUTION_RULES: 102 });
+});

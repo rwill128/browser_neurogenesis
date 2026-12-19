@@ -57,6 +57,7 @@ export function inspectDevelopment(body, rules) {
   return {
     planChange: body.planChange ?? null,
     ...(body.observation?.experience && { experience: inspectExperience(body) }),
+    ...(body.temporalGene?.creditDecay !== undefined && { creditDecay: body.temporalGene.creditDecay }),
     ...(body.observation?.path && { path: copyPath(body.observation.path) }),
     ...(body.alleleSource ? { cross: inspectCross(body) } : {}),
     ...(body.temporalGene?.keepCore !== undefined

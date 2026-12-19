@@ -1,3 +1,4 @@
+import { CREDIT_TIME_RULES, seedCreditTime } from '../full-sim/js/classes/creditTime.mjs';
 import { PATH_RULES, startPath, extendPath, markFirstChild } from './lifePath.mjs';
 import { PERIODIC_RULES, wrap, wrapDelta, wrapBody } from '../full-sim/js/engine/topology.mjs';
 import { PASSAGE_RULES, passageSurvey } from './passages.mjs';
@@ -310,6 +311,7 @@ export async function createBasin({
     });
     if (rules >= 12) seedBranches(state.softBodyPopulation, mulberry32(seed ^ 0x54d7995d), rules);
     if (rules >= STROKE_RULES) seedStrokes(state.softBodyPopulation, mulberry32(seed ^ 0xf1973be3));
+    if (rules >= CREDIT_TIME_RULES) seedCreditTime(state.softBodyPopulation, mulberry32(seed ^ 0x43524454));
     if (rules >= 43) seedRetention(state.softBodyPopulation, mulberry32(seed ^ 0x2dfca253));
     if (rules >= 62) seedCoupling(state.softBodyPopulation, mulberry32(seed ^ 0x464c4f57));
     if (rules >= 8) {

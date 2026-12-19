@@ -1,3 +1,4 @@
+import { STANDARD_DISCOUNT, creditPowerRatio } from './creditTime.mjs';
 import { advanceCredit } from './eligibility.mjs';
 import config from '../config.js';
 import { recurrentInputKernel, accumulateInputs, pairedBackward, settleCredit } from './recurrentInput.mjs';
@@ -153,15 +154,18 @@ export function trainRecurrentPolicy(nd) {
   // earlier movements can also receive credit for reaching capacity.
   // Earlier rules use one baseline for the window.
   const baseline = nd.rewardBaseline;
+  const inherited = nd.temporal?.gene?.creditDecay;
+  const reference = inherited === undefined ? config.DISCOUNT_FACTOR_GAMMA : STANDARD_DISCOUNT;
+  const gamma = inherited ?? reference;
   if (returnScratch.length < n) returnScratch = new Float64Array(n);
   const returns = returnScratch;
   // Keep the same scale for a change in energy. Quiet periods at full
   // reserves must not amplify the first small expense after a meal.
   let running = 0,
-    adjusted = false;
+    adjusted = gamma !== reference;
   for (let t = n - 1; t >= 0; t--) {
     adjusted ||= batch[t].forecast !== undefined && batch[t].forecast !== baseline;
-    running = batch[t].reward - baseline + config.DISCOUNT_FACTOR_GAMMA * running;
+    running = batch[t].reward - baseline + reference * running;
     returns[t] = running;
   }
   let sumSquares = 0,
@@ -176,7 +180,7 @@ export function trainRecurrentPolicy(nd) {
     running = 0;
     sumReturns = 0;
     for (let t = n - 1; t >= 0; t--) {
-      running = batch[t].reward - (batch[t].forecast ?? baseline) + config.DISCOUNT_FACTOR_GAMMA * running;
+      running = batch[t].reward - (batch[t].forecast ?? baseline) + gamma * running;
       returns[t] = running;
       sumReturns += running;
     }
@@ -187,7 +191,7 @@ export function trainRecurrentPolicy(nd) {
   // An immediate cost or gain belongs only to that tick's choices.
   const past = returns[0];
   if (delayed) for (let t = 0; t < n; t++) returns[t] += batch[t].reward - (batch[t].forecast ?? baseline);
-  const power = sumSquares / n;
+  const power = (sumSquares / n) * (gamma === reference ? 1 : creditPowerRatio(gamma));
   // Normalizing each window independently turns even a tiny correction
   // to the baseline into a full-strength penalty after an isolated payout.
   if (delayed) nd.returnPower = nd.returnPower > 0 ? 0.9 * nd.returnPower + 0.1 * power : power;
@@ -224,7 +228,6 @@ export function trainRecurrentPolicy(nd) {
     // Freeze each choice's gradient while its original weights and hidden
     // history are available. Its first unpaid reward is at the start of
     // the next window, n - t ticks away. Idle time ages the score too.
-    const gamma = config.DISCOUNT_FACTOR_GAMMA;
     if (discounts.length < n) discounts = new Float64Array(n);
     let discount = 1;
     for (let t = n - 1; t >= 0; t--) discounts[t] = discount *= gamma;

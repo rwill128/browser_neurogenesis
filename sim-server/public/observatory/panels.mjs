@@ -1,5 +1,5 @@
 import { showCohorts } from './cohortPanel.mjs';
-import { experiencePanel, investmentPanel } from './experience.mjs';
+import { experiencePanel, investmentPanel, creditPanel } from './experience.mjs';
 import { islandLink } from './isletPanel.mjs';
 import { showRelief } from './seabedPanel.mjs';
 import { showPassages } from './passagePanel.mjs';
@@ -262,6 +262,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${reading('Last energy feedback', (nd.lastReward || 0).toFixed(3))}
     ${Number.isFinite(nd.lastForecast) ? reading('Expected before acting', nd.lastForecast.toFixed(3)) +
       reading('Difference', (nd.lastReward - nd.lastForecast).toFixed(3)) : ''}
+    ${creditPanel(development?.creditDecay)}
     ${investmentPanel(nd.lastInvestment)}
     ${reading('Weight shift at birth', (nd.inheritedLearning || 0).toPrecision(3))}
     ${Number.isSafeInteger(policySource) ? reading('Neural inheritance', (policySource === obs.donor ? 'Pollen' : 'Recipient') + ' #' + policySource) : ''}

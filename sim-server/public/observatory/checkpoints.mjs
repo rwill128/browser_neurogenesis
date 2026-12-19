@@ -1,3 +1,4 @@
+import { CREDIT_TIME_RULES } from '../full-sim/js/classes/creditTime.mjs';
 import { PATH_RULES, validPath } from './lifePath.mjs';
 import { INVESTMENT_RULES, validInvestment } from '../full-sim/js/classes/investment.mjs';
 import { LIFE_RULES } from '../full-sim/js/engine/germline.mjs';
@@ -14,7 +15,7 @@ import { donorState } from './donor-state.mjs';
 import { validProofs, validPointProof } from '../full-sim/js/engine/materialIdentity.mjs';
 import { validGrowthTiming } from '../full-sim/js/engine/developmentTiming.mjs';
 import { sameRetention } from '../full-sim/js/classes/retention.mjs';
-import { checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
+import { checkedTemporalGene, validSeedLearning } from '../full-sim/js/classes/temporal.mjs';
 import { validPendingTemporal } from '../full-sim/js/classes/deferredPolicy.mjs';
 import { validCoupling } from '../full-sim/js/classes/propulsion.mjs';
 import { MAX_PARTICLE_RADIUS } from '../full-sim/js/classes/Particle.js';
@@ -483,6 +484,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check((gene !== undefined) === (h.rules >= 33));
       if (gene !== undefined) {
         checkedTemporalGene(gene);
+        check((gene.creditDecay !== undefined) === (h.rules >= CREDIT_TIME_RULES));
         check(gene.mix === undefined || h.rules >= 39);
         check((gene.keepCore !== undefined) === (h.rules >= 43));
       }
@@ -536,7 +538,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       if (nd?.temporal) {
         check((nd.temporal.received !== undefined) === (h.rules >= 45));
         const a = nd.temporal.gene, bGene = b.temporalGene;
-        check(bGene && a.mask === bGene.mask && a.halfLife === bGene.halfLife && a.rate === bGene.rate && a.mix === bGene.mix && sameRetention(a, bGene));
+        check(bGene && a.mask === bGene.mask && a.halfLife === bGene.halfLife && a.rate === bGene.rate && a.mix === bGene.mix && a.creditDecay === bGene.creditDecay && sameRetention(a, bGene));
       }
       if (nd?.pendingGrowth?.temporal !== undefined) {
         check(h.rules >= 33 && validPendingTemporal(nd));
@@ -608,10 +610,19 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     if (h.passages !== undefined) checkpoint.restorePassages(h.passages);
     else check(h.rules < PASSAGE_RULES || h.habitat !== 'archipelago');
     const donors = new Map();
+    // A donor can be gone when its pollen drifts into another habitat.
+    // Retain this one trait for the cross-check even in a review import.
+    const donorDiscount = h.rules >= CREDIT_TIME_RULES ? new Map() : null;
     for (let i = 0; i < h.donors; i++) {
       const donor = decodeGamete(await input.frame(), h.rules);
       const id = donor.record.id;
       germline(donor.genome);
+      if (donorDiscount) {
+        const live = w.living.get(id);
+        const discount = donor.genome.temporalGene.creditDecay;
+        check(!live || live.temporalGene.creditDecay === discount);
+        donorDiscount.set(id, discount);
+      }
       if (h.rules >= SEED_TRAVEL_RULES) check(validSeedGenes(donor.genes));
       if (h.rules >= SEED_DIET_RULES) check(validDiet(donor.genes));
       check(!donors.has(id));
@@ -639,6 +650,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check((layout.temporal !== undefined) === (h.rules >= 33));
       check(layout.proofs === undefined || h.rules >= 38);
       check(layout.temporal?.mix === undefined || h.rules >= 39);
+      check((layout.temporal?.creditDecay !== undefined) === (h.rules >= CREDIT_TIME_RULES));
       check((layout.temporal?.keepCore !== undefined) === (h.rules >= 43));
       const count = policySize(layout);
       check(validCommandColumns(layout, h.rules >= 60, undefined, h.rules));
@@ -655,7 +667,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       }
       if (!captureReview) shareLabels(layout);
       templates.push({
-        count, capacity,
+        count, capacity, creditDecay: layout.temporal?.creditDecay,
         template: captureReview ? null : { ...layout, innate },
       });
     }
@@ -683,6 +695,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         if (template !== undefined) {
           check(m.kind === 'pollen' && m.passesPolicy === true && bounded(template, templates.length - 1));
           const ref = templates[template];
+          if (donorDiscount) check(ref.creditDecay === donorDiscount.get(source));
           check(ref.capacity !== null ? bounded(temporalSize, ref.capacity) : temporalSize === undefined);
           const live = await parameters(ref.count + (temporalSize ?? 0), !!captureReview);
           if (ref.capacity !== null) readTemporalSuffix(live, ref.count, ref.capacity);
@@ -694,6 +707,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           if (exposed) check(Number.isFinite(m.exposure) && m.exposure >= 0 &&
             (m.exposure < EXPOSURE_LIMIT || (m.exposure === EXPOSURE_LIMIT && m.landed)));
           const child = specimen(await input.frame());
+          if (h.rules >= CREDIT_TIME_RULES) check(validSeedLearning(child));
           if (h.rules >= SEED_TRAVEL_RULES) {
             check(Number.isFinite(m.age) && m.age >= 0 && Number.isFinite(m.readyAt) && m.readyAt >= 0);
             check(typeof m.landed === 'boolean');

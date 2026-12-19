@@ -1,3 +1,4 @@
+import { CREDIT_TIME_RULES, STANDARD_DISCOUNT, validDiscount, varyCreditTime } from './creditTime.mjs';
 import { MOTION_INPUTS } from './selfMotion.mjs';
 import { copyRetention, varyRetention } from './retention.mjs';
 import { productCount, productPlan, productNames, sameProduct, projectProducts } from './sensoryProducts.mjs';
@@ -54,6 +55,10 @@ function checkedGene(g) {
     check(Number.isInteger(g.mix) && g.mix >= 0 && g.mix <= 0xffff_ffff);
     gene.mix = g.mix;
   }
+  if (g.creditDecay !== undefined) {
+    check(validDiscount(g.creditDecay));
+    gene.creditDecay = g.creditDecay;
+  }
   return copyRetention(gene, g);
 }
 
@@ -68,6 +73,7 @@ export function initialGene(random, rules = 33) {
     rate: 0.06 + 0.12 * random(),
   };
   if (rules >= 39 && random() < 0.5) gene.mix = Math.floor(random() * 0x1_0000_0000);
+  if (rules >= CREDIT_TIME_RULES) gene.creditDecay = STANDARD_DISCOUNT;
   return rules >= 43 ? varyRetention(gene, 0, random) : gene;
 }
 
@@ -100,6 +106,8 @@ export function varyGene(gene, mutation, random, rules = 33) {
     if (g.mix !== undefined && random() < 0.5) delete g.mix;
     else g.mix = Math.floor(random() * 0x1_0000_0000);
   }
+  if (rules >= CREDIT_TIME_RULES) g.creditDecay = varyCreditTime(g, mutation, random);
+  else if (g.creditDecay !== undefined) delete g.creditDecay;
   return rules >= 43 ? varyRetention(g, mutation, random) : g;
 }
 
@@ -442,15 +450,32 @@ function provisionalProducts(layout, { gene, slots }) {
     slots.some((i) => layout.inputs[i].startsWith('organ/embryo/'));
 }
 
+function untrainedSenses({ senses, slots, gradient, trace }) {
+  const n = slots.length;
+  for (let i = 0; i < senses.length; i++) if (senses[i] !== (i >= n && i < 2 * n ? -1 : 0)) return false;
+  return !gradient.some(Boolean) && !trace.some(Boolean);
+}
+
+// A seed may carry learned connections but has made no decisions of
+// its own. This also covers brains without provisional sensory products.
+export function validSeedLearning(body) {
+  if (body.id !== -1 || body.absoluteAgeTicks !== 0) return false;
+  const nd = body.brain.brainNode?.neuronData;
+  if (!nd) return true;
+  return nd.learningUpdates === 0 && nd.temporalUpdates === 0 &&
+    nd.returnPower === undefined && nd.eligibility === undefined &&
+    nd.pendingState === null && nd.lastForecast === undefined &&
+    nd.rewardBaseline === 0 && nd.lastReward === 0 &&
+    nd.experienceBuffer?.length === 0 && !nd.currentFrameActionDetails?.length &&
+    !nd.hiddenState?.some(Boolean) && !!nd.temporal && untrainedSenses(nd.temporal);
+}
+
 // Only unborn tissue can carry this receipt. Dormant storage can wake a
 // body with no active world, so it must be self-consistent on its own.
 export function validAdmission(nd) {
   const { weights, received, products, slots, admission } = nd.temporal;
   if (!admission) return !provisionalProducts(nd.policyLayout, nd.temporal);
-  const { senses, gradient, trace } = nd.temporal;
-  const n = slots.length;
-  for (let i = 0; i < senses.length; i++) if (senses[i] !== (i >= n && i < 2 * n ? -1 : 0)) return false;
-  if (gradient.some(Boolean) || trace.some(Boolean)) return false;
+  if (!untrainedSenses(nd.temporal)) return false;
   const count = nd.inheritedParameters;
   if (!Number.isSafeInteger(count) || count < 0 || count > Number.MAX_SAFE_INTEGER - weights.length ||
       nd.learningUpdates !== 0 || nd.temporalUpdates !== 0 || received === undefined) return false;

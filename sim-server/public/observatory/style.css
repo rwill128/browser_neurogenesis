@@ -2548,3 +2548,9 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .path-stats span { font-size: 11px; color: #b5c3d4; }
 .path-stats b { display: block; color: #cbe8ff; font: 16px var(--mono); margin-top: 4px; }
 .path-stats span:last-child:nth-child(3) b { color: #ffd486; }
+
+.credit-time { margin: 12px 0; }
+.credit-time svg { display: block; overflow: visible; }
+.credit-scale { display: grid; grid-template-columns: 1fr auto 1fr; font-size: 11px; color: #a8bbcf; }
+.credit-scale span:last-child { text-align: right; }
+.credit-time p { margin: 6px 0; }

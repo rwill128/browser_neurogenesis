@@ -14,6 +14,23 @@ In an 8× Archipelago with seed 2015, **#733 and its great-grandchild #828** pre
 
 **Those same teeth also struck one another.** During ticks 4,791–4,909, #733 struck #828's fang 30 times, with 28 blocked. #828 struck #733's fang 34 times, with 29 blocked. A third relative, #774, took energy from two other cells on #828. The evidence supports a benefit from shared wear in a crowded patch. It does not establish cooperative hunting, recognition of relatives or a learned tactic.
 
+## Did the animal react?
+
+On **tick 4,817**, one step after the first strike, a signal from the damaged mouth changed #738's neural commands and the water pushed by a different cell. We repeated the same 119 ticks in the full world with only the mouth's contribution from shell damage muted during sensory sampling. The same cell could still feel a collision, feeding contact or rock. Its wear, repair clock and real losses stayed in force.
+
+| Further training in #738 | Mouth senses wear | Strikes on this mouth | Last strike | Energy lost through mouth | Whole animal reserve at 4,909 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ordinary | Yes | 49 | 4,844 | 47.39 | 1,885.92 |
+| Ordinary | Muted | 50 | 4,845 | 48.81 | 1,884.40 |
+| Frozen | Yes | 48 | 4,843 | 47.31 | 1,888.53 |
+| Frozen | Muted | 48 | 4,843 | 47.26 | 1,888.15 |
+
+The observer matched the digest of an uninterrupted fifth run. The first changed command used the same motor port and exploration draw. As a negative control, muting wear on another cell that took no strikes gave identical whole-world digests within each training condition.
+
+**This animal responded to injury. Evidence for learning to escape is inconclusive.** The sensory change was worth about one strike during ordinary training. The two frozen runs still had different water output on tick 4,817. Both ended the encounter earlier. The freeze retains previously learned behavior and completes the first training batch at tick 4,792. It rolls back later parameter updates in the subject alone. Its first effect on movement came at 4,802, before the first bite. That can change what opportunities the animal encounters.
+
+There was no consistent advantage to feeling an injury in this small sample. With ordinary training, muting #733's bitten fang changed its commands but left the strike count at 34. Muting #828's fang changed its water output, and it took 30 strikes on that fang either way. #828 died by the end of the window in all four treatments. A different motor command alone is a poor measure of defensive success.
+
 ## How rare was that?
 
 All three worlds started with 704 animals. The table compares the first 3,600 ticks of each 8× Archipelago using native WebGPU water and the full soft-body simulation. Each energy column is gross energy transferred by fangs over the whole world. The comparison in the middle changes the founders' coat gene to zero once, retaining the new contact geometry. Descendants can still evolve a coat. The last four columns describe ordinary rules 104.
@@ -52,6 +69,7 @@ node scripts/audit-surfaces.mjs --native-gpu --resume start.ngz --ticks 6000 --e
 node scripts/audit-surfaces.mjs --native-gpu --resume start.ngz --ticks 1190 --save before.ngz
 node scripts/audit-surfaces.mjs --native-gpu --resume before.ngz --ticks 119 --record every-tick.ngv --record-every 1
 node scripts/replay-shell.mjs --native-gpu --resume before.ngz --id 738 --locus locus/376/4 --breach 4826 --ticks 20
+node scripts/replay-shell-touch.mjs --native-gpu --resume before.ngz --id 738 --locus locus/376/4 --ticks 119
 node scripts/record-basin.mjs --resume before.ngz --camera follow --follow 738 --shell locus/376/4 --span 58 --width 1280 --height 800 --seconds 8 --fps 15 --ticks-per-frame 1 --out encounter.mp4 --metadata encounter.json
 ```
 
@@ -59,8 +77,10 @@ Use **Worlds → Open recording** and enter **738** in the ID field. Sample **38
 
 For the reciprocal contacts, repeat the film command with each of the IDs 733 and 828 and the locus `locus/479/6`, using distinct output names. The metadata lists every strike on the selected physical cell even when several occur between frames. For the early eye encounter, replace `--resume before.ngz` with `--scale 8 --seed 2015 --start 32` and use `--follow 512 --shell locus/512/10 --span 55 --seconds 9`. For the population controls, repeat the fresh run for each seed with `--rules 103` or with `--rules 104 --bare-founders` and omit the save.
 
+The [touch replay](../scripts/replay-shell-touch.mjs) uses the untouched cell `locus/376/6` on #738 for the negative control when supplied as the locus. Supply `locus/479/6` with each attacker's ID to repeat the two fang trials. The comparison records only the first differing command, measured discharge, tracked point and reserve while both copies live. A frozen run counts batches whose parameter changes it reverted.
+
 ## Cost and next checks
 
 In separate native processes with exchange observation enabled, an 8× seed 1321 run took median 13.49 and 14.09 ms per step on rules 104, versus 12.82 and 13.40 on rules 103. The 95th percentiles were 24.75 and 25.93 versus 23.36 and 24.89 ms. Order was 104, 103, 103, 104. Each used ticks 61–300 after 60 warmup steps, without drawing. Mean occupancy was 658 versus 662. A separate run that switched rules within a busy process gave highly variable medians of 48–90 ms. These are local measurements of different trajectories, with no guarantee of browser throughput.
 
-The next question is whether animals can learn to turn an armored end toward contact or pull an exposed organ away. Replay the same saved encounters with ordinary touch, delayed touch and frozen learning. Match exposure and opportunities to move. Measure time to separate, energy after repair and later reproduction. Check which morphologies can make a living from predation across independent worlds before changing a reward or the length of a tooth.
+The next question is whether animals can learn to turn an armored end toward contact or pull an exposed organ away. Test across independent encounters. Match exposure and opportunities to move. Compare the effect of previous learning at a common starting pose, add delayed touch and measure separation, energy after repair and later reproduction. Check which morphologies can make a living from predation across independent worlds before changing a reward or the length of a tooth.

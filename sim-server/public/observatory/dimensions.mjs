@@ -19,7 +19,7 @@ export const DEFAULT_SCALE = 8;
 export const POPULATION_REFERENCE = 58;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 102;
+export const CURRENT_RULES = 103;
 export const DEFAULT_HABITAT = 'archipelago';
 
 // The number of drifting propagules is separate from active bodies.
@@ -55,7 +55,8 @@ export function dimensions(scale, rules = CURRENT_RULES, habitat = 'basin') {
     // Starting density only. Resources, reproductive limits and all physical
     // spacing stay unchanged. Prior archives retain their original count.
     founders: (habitat === 'archipelago' ? 11 : rules >= 6 ? 44 : POPULATION_REFERENCE) * area,
-    // Ambient source proposals. Archipelago filters these by local supply.
+    // Baseline ambient proposal count. R103 shelves make two independent
+    // attempts per unit of this budget, each filtered by local supply.
     particles: 465 * area,
   };
 }

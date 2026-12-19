@@ -7,6 +7,7 @@ import { showImpacts } from './impactView.mjs';
 import { gains } from './dyeField.mjs';
 import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
 import { ABUNDANCE_LAYER, abundance, leadingSource, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
+import { LIGHT_FOOD_LAYER, foodDensity, lightFoodRaster, liveLight } from './lightFoodLayer.mjs';
 import { routeColors, routeTint } from './recordedRoutes.mjs';
 import { jointColor } from './buildConnections.mjs';
 import { armColors } from './braceView.mjs';
@@ -348,25 +349,27 @@ export function makeRenderer(canvas, fallbackSurface) {
     gl.uniform1i(mode, layer);
     gl.uniform1i(archipelago, world.habitat === 'archipelago' ? 1 : 0);
     if (layer === 5) gl.uniform1i(enhance, boost ? 1 : 0);
-    const overview = heat && abundanceOverview(world, view);
-    if (heat) {
+    const comparison = layer === LIGHT_FOOD_LAYER;
+    const overview = (heat || comparison) && abundanceOverview(world, view);
+    if (!heat) uploadWater(world, fluid, state, layer === 6 || layer === CENSUS_LAYER);
+    if (heat || comparison) {
       if (lastWorld !== world) lastWorld = null;
       gl.uniform1i(dietGroup, group);
       gl.uniform1i(detailMap, overview ? 0 : 1);
-      const map = abundance(world);
+      const map = heat ? abundance(world) : foodDensity(world);
       if (lastMap !== map || mapVersion !== map.version) {
         gl.activeTexture(gl.TEXTURE3);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, map.width, map.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, map.pixels);
         lastMap = map;
         mapVersion = map.version;
       }
-    } else uploadWater(world, fluid, state, layer === 6 || layer === CENSUS_LAYER);
+    }
     const close = skin.begin(canvas, view, layer);
     let row = 0, pending;
     offset = 0;
     quad(0, x, y, hw + 1, hh + 1, white);
     if (overview) {
-      if (group) {
+      if (heat && group) {
         const points = sparseMembers(world, group);
         const tint = rgb.get(dietTints[group]);
         for (let i = 0; i < points.length; i += 2)
@@ -396,6 +399,7 @@ export function makeRenderer(canvas, fallbackSurface) {
         Number(pigment),
       );
     }, (p) => {
+      if (comparison && !(p.life > 0)) return;
       const r = Math.max(1.3 / z, p.size * 1.28);
       quad(1, p.pos.x, p.pos.y, r, r, food, (0.42 + 0.52 * p.life) * Math.min(1, z * 1.3));
     }, x, y, hw + 4, hh + 4);
@@ -629,21 +633,23 @@ function paintMap(world, layer, pixels, boost) {
     }
     return;
   }
+  const compare = layer === LIGHT_FOOD_LAYER ? lightFoodRaster(world) : null;
+  if (compare) layer = 1; // Reuse the exact Light calculation including reef shadows.
   const [r, g, b, endR, endG, endB] = ramps[layer];
   const packed = layer === 6 ? chemistry : textures?.field;
   const channel = layer === 1 ? 0 : layer === 2 ? 1 : 3;
   for (let i = 0, j = 0; j < pixels.length; i++, j += 4) {
     let v;
     if (packed) v = packed[j + channel] / 255;
-    else if (layer === 1) {
-      v = (state.lightField[i] * world.controls.light) / 100;
-      if (world.reefs?.light)
-        v *= world.reefs.light.transmission(
-          (i % fluid.size + 0.5) * fluid.scaleX, (Math.floor(i / fluid.size) + 0.5) * fluid.scaleY);
-    } else if (layer === 2) v = (state.nutrientField[i] * 155) / 255;
+    else if (layer === 1) v = liveLight(world, i);
+    else if (layer === 2) v = (state.nutrientField[i] * 155) / 255;
     else if (layer === 3) v = (Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430) / 255;
     else v = state.depthField?.[i] ?? 0.5;
     v = Math.max(0, Math.min(1, v));
+    if (compare) {
+      compare(i, v, pixels, j);
+      continue;
+    }
     pixels[j] = r + (endR - r) * v;
     pixels[j + 1] = g + (endG - g) * v;
     pixels[j + 2] = b + (endB - b) * v;
@@ -715,13 +721,14 @@ function simpleRenderer(canvas) {
       ctx.moveTo(p.x + dx + 1.7 / z, p.y + dy);
       ctx.arc(p.x + dx, p.y + dy, 1.7 / z, 0, Math.PI * 2);
     }
-    if (heat) {
+    const comparison = layer === LIGHT_FOOD_LAYER;
+    if (heat || comparison) {
       const overview = abundanceOverview(world, view);
-      ctx.globalAlpha = overview ? 1 : .35;
+      ctx.globalAlpha = overview ? 1 : heat ? .35 : .4;
       drawMap(world, layer, group);
       ctx.globalAlpha = 1;
       if (overview) {
-        if (group) {
+        if (heat && group) {
           const points = sparseMembers(world, group);
           ctx.beginPath();
           for (let i = 0; i < points.length; i += 2) {
@@ -768,7 +775,9 @@ function simpleRenderer(canvas) {
         foodStarted = true;
         ctx.fillRect(pos.x + dx, pos.y + dy, 0.7, 0.7);
       }
-      visitDrift(world, m => at(m, 2.2, drift), p => at(p.pos, .7, plankton), x, y, hw, hh);
+      visitDrift(world, m => at(m, 2.2, drift), p => {
+        if (!comparison || p.life > 0) at(p.pos, .7, plankton);
+      }, x, y, hw, hh);
     }
     // The observed animal draws last, including across GPU batch boundaries.
     // Keep the population in its original physical and traversal order.

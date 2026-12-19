@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Light and particle supply
+
+[Rules 103](docs/ARCHIPELAGO.md#where-light-and-food-diverge) let water clarity and drifting food vary independently on the same shelf. Check the field, actual local intake and offspring separately. At 8× the clearest contrasting examples were a four-armed family eating on contact at 2% light and a three-armed photosynthetic family with no mouths. Keep that difference free to emerge or disappear. Never select a diet, behavior or population size based on an observer's map category.
+
+Next, follow dim-water families across longer intervals, including deaths, incoming adults and seed germination near the margins. Test active learning against a matched continuation with further weight changes withheld in animals with working sensory and motor tissue. Preserve the whole ocean, recurrent state, random innovations, development and physical costs. Keep the unmodified replay as a byte-level control. Compare decisions, contact, energy acquired, survival and living descendants. Count a successful animal without neurons as a valid outcome.
+
 ## Time to learn before reproducing
 
 [Life history](docs/LIFE-HISTORY.md) in rules 96 measures time, fresh decisions and actual recurrent updates through an animal’s first admitted child and beyond. A longer common maturation period and a larger reserve give the same physics and controllers more ticks. Keep evaluating colony expansion and adult displacement. Test whether learning changes behavior usefully with matched observations and interventions that preserve the same draws. Keep late development and successful reproduction without a brain as legitimate outcomes.

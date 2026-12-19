@@ -1,0 +1,180 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { makeRenderer } from '../../sim-server/public/observatory/renderer.mjs';
+import { packView, unpackDisplay, unpackRecording, unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
+import { ABUNDANCE_LAYER, abundance } from '../../sim-server/public/observatory/abundance.mjs';
+import { LIGHT_FOOD_LAYER, foodDensity, sampleLightFood } from '../../sim-server/public/observatory/lightFoodLayer.mjs';
+import { abundanceKey } from '../../sim-server/public/observatory/abundanceKey.mjs';
+
+const point = (x, y, life = 1) => ({ pos: { x, y }, size: 1, life });
+
+test('the fixed food scale gives sparse and dense patches separate colors and never caps the reading', () => {
+  const w = { width: 600, height: 440, rules: 86, tick: 0, state: {} };
+  for (const [count, value] of [[0, 0], [2, 85], [8, 170], [24, 219], [36, 255], [60, 255]]) {
+    w.tick++;
+    w.state.particles = Array.from({ length: count }, () => point(0, 0));
+    const map = foodDensity(w);
+    assert.equal(map.counts[0], count);
+    assert.equal(map.pixels[0], value);
+  }
+});
+
+for (const rules of [85, 86]) test('100 × 100 food samples count particle centers, rules ' + rules, () => {
+  const particles = [
+    point(0, 0), point(599, 439), point(59.9, 59.9), point(60, 60),
+    { ...point(99.9, 99.9, .01), size: 42, isDetritus: true },
+    point(100, 100), point(345, 368), point(10, 10, 0), point(10, 10, -1), point(10, 10, NaN),
+  ];
+  const w = { width: 600, height: 440, rules, state: { particles }, tick: 3 };
+  const { counts, width, height } = foodDensity(w);
+  function inside(x, start, size) {
+    if (rules >= 86) return (x - start + size) % size < 100;
+    const low = Math.max(0, Math.min(size - 100, start));
+    return low <= x && x < low + 100;
+  }
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const n = particles.filter(p => p.life > 0 &&
+      inside(p.pos.x, x * 20 - 40, 600) && inside(p.pos.y, y * 20 - 40, 440)).length;
+    assert.equal(counts[y * width + x], n, `at ${x},${y}`);
+  }
+});
+
+test('food agrees in living, linked, streamed and recorded views, including paused edits and reverse seeks', async t => {
+  const w = await createBasin({ gpu: false, seed: 1321 });
+  t.after(() => w.dispose());
+  const first = packView(w).packet, view = unpackDisplay(first), before = foodDensity(w).counts.slice();
+  for (const v of [view, unpackView(first), unpackRecording(first)]) {
+    assert.deepEqual(foodDensity(v).counts, before);
+    assert.equal(v.drift?.food, undefined);
+  }
+  const cached = foodDensity(view);
+  const { version } = cached;
+  assert.equal(foodDensity(view).version, version);
+  w.brush('feed', 1, 1);
+  const after = foodDensity(w).counts.slice();
+  assert.equal(after[0], before[0] + 15);
+  assert.equal(after.at(-1), before.at(-1) + 15);
+  unpackDisplay(packView(w).packet, view);
+  assert.equal(foodDensity(view), cached);
+  assert.deepEqual(cached.counts, after);
+  assert.equal(cached.version, version + 1);
+  unpackDisplay(first, view);
+  assert.deepEqual(foodDensity(view).counts, before);
+  assert.equal(view.drift.food, undefined);
+});
+
+test('mean illumination weights partial texels on both seams, independent of the smoothed particle color', () => {
+  // Only the upper left quadrant is bright. The indicated square runs
+  // from -40 to +60 on each axis, so precisely 36% of its area is lit.
+  const w = {
+    width: 600, height: 440, rules: 86, tick: 0, fluid: { size: 2, scaleX: 300, scaleY: 220 },
+    state: { particles: [point(599, 439), point(5, 5)], lightField: [1, 0, 0, 0] },
+    controls: { light: 100 },
+  };
+  const sample = sampleLightFood(w, 0, 0);
+  assert.equal(sample.count, 2);
+  assert.ok(Math.abs(sample.light - .36) < 1e-12);
+  assert.deepEqual(sample, sampleLightFood(w, 600, 440));
+  const field = foodDensity(w);
+  // The square to the right starts at x=20. Only the interpolated
+  // color extends into it. The numerical readout must remain exact.
+  assert.equal(sampleLightFood(w, 60, 0).count, 0);
+  assert.ok(field.pixels[3 * 4] > 0);
+  w.reefs = { light: { transmission: () => .5 } };
+  assert.ok(Math.abs(sampleLightFood(w, 0, 0).light - .18) < 1e-12);
+  w.textures = { field: Uint8Array.of(255, 0, 0, 0, ...Array(12).fill(0)) };
+  assert.deepEqual(sampleLightFood(w, 0, 0), sample);
+  w.rules = 85;
+  assert.deepEqual(sampleLightFood(w, 0, 0), { x: 0, y: 0, count: 1, light: 1 });
+  assert.equal(sampleLightFood(w, -1, 0), undefined);
+});
+
+const camera = { x: 300, y: 220, w: 600, h: 440, z: 1 };
+const noop = () => {};
+const mock = methods => new Proxy(methods, { get: (o, key) => o[key] ?? noop });
+
+test('the shared survey draws split square edges, zooms to that sample, then allows organism picks', () => {
+  const w = {
+    width: 600, height: 440, rules: 86, tick: 0, fluid: { size: 1 }, textures: { field: [51] },
+    state: { particles: [point(599, 439)] },
+  };
+  const counters = [{}, {}], hint = {}, key = { querySelectorAll: () => counters, querySelector: () => hint };
+  let d;
+  const frame = { style: {}, querySelector: () => ({ setAttribute: (_, value) => { d = value; } }) };
+  const survey = abundanceKey(key, frame, noop);
+  const view = { ...camera }, pt = { x: 1, y: 1 };
+  const cam = { view, screenPos: p => p, visit(x, y) { Object.assign(view, { x, y, z: 2 }); } };
+  survey.open(LIGHT_FOOD_LAYER);
+  assert.equal(survey.survey(w, cam, pt, false), true);
+  assert.equal(d.match(/M/g).length, 8);
+  assert.deepEqual(counters.map(el => el.textContent), ['1', '20%']);
+  assert.equal(survey.survey(w, cam, pt, true), true);
+  assert.equal(view.x, 10);
+  assert.equal(view.y, 10);
+  assert.equal(survey.survey(w, cam, pt, true), false);
+  survey.close();
+  assert.equal(frame.hidden, true);
+});
+
+test('Canvas compares actual Light, including shadows, against living particles independently of nutrients', () => {
+  const images = [];
+  const ctx = mock({
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(4 * w * h) }),
+    putImageData: ({ data }) => images.push([...data.subarray(0, 4)]),
+  });
+  const renderer = makeRenderer({
+    width: 600, height: 440, getContext: kind => kind === '2d' ? ctx : null,
+    ownerDocument: { createElement: () => ({ getContext: () => ctx }) },
+  });
+  const w = {
+    width: 600, height: 440, rules: 86, tick: 0, controls: { light: 0 },
+    state: { lightField: [1], particles: [] }, fluid: { size: 1, scaleX: 600, scaleY: 440 },
+    reefs: { light: { transmission: () => .5 } },
+  };
+  function draw() { renderer.draw(w, camera, LIGHT_FOOD_LAYER); }
+  draw();
+  draw(); // Same display frame reuses the raster.
+  w.controls.light = 200;
+  draw();
+  w.controls.light = 100;
+  draw();
+  w.state.particles = Array.from({ length: 45 }, () => point(300, 220));
+  w.tick++;
+  draw();
+  assert.equal(foodDensity(w).counts[11 * 30 + 15], 45); // Scale caps color only.
+  w.textures = { field: [0, 255, 0, 0] };
+  w.tick++;
+  draw();
+  w.textures.field = [255, 0, 0, 0]; // Packed Light already includes scene attenuation.
+  w.tick++;
+  draw();
+  assert.deepEqual(images, [
+    [9, 17, 39, 255], [255, 188, 51, 255], [132, 102, 45, 255],
+    [130, 224, 218, 255], [14, 193, 216, 255], [245, 255, 220, 255],
+  ]);
+});
+
+test('WebGL refreshes both shared textures when switching from Abundance and reuses them while panning', async t => {
+  const w = await createBasin({ gpu: false, seed: 7319 });
+  t.after(() => w.dispose());
+  const view = unpackRecording(packView(w).packet), maps = [], light = [];
+  const gl = mock({
+    NO_ERROR: 0, getError: () => 0, getParameter: () => 2048,
+    getShaderParameter: () => true, getProgramParameter: () => true,
+    texImage2D(...args) { if (args.at(-1) instanceof Uint8Array) maps.push(args.at(-1)); },
+    texSubImage2D(...args) { if (args.at(-1) === view.textures.field) light.push(view.version); },
+  });
+  const renderer = makeRenderer({ width: 600, height: 440, getContext: () => gl });
+  renderer.draw(view, camera, ABUNDANCE_LAYER);
+  assert.equal(light.length, 0);
+  renderer.draw(view, camera, LIGHT_FOOD_LAYER);
+  renderer.draw(view, { ...camera, x: 10 }, LIGHT_FOOD_LAYER);
+  renderer.draw(view, camera, ABUNDANCE_LAYER);
+  renderer.draw(view, camera, LIGHT_FOOD_LAYER);
+  assert.equal(light.length, 1);
+  assert.equal(maps.length, 4);
+  for (const [i, map] of maps.entries())
+    assert.equal(map, (i % 2 ? foodDensity(view) : abundance(view)).pixels);
+  assert.equal(view.drift.food, undefined);
+});

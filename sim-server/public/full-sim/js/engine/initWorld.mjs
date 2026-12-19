@@ -70,6 +70,7 @@ export function initializePopulation(worldState, {
 // Each attempt spends one unit of ambient supply, including proposals that
 // fall in unproductive water. Local recycling has its own source coordinates.
 export function spawnParticle(state, config, ParticleClass, rng) {
+  if (state.ambientDraw) rng = state.ambientDraw();
   const x = rng() * config.WORLD_WIDTH;
   const y = rng() * config.WORLD_HEIGHT;
   if (state.ambientFood && !state.ambientFood(x, y, rng)) return;

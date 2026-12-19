@@ -10,8 +10,9 @@ import { DYE_LAYER } from './dyeField.mjs';
 import { dyeKey } from './dyeKey.mjs';
 import { familyAlbum } from './familyAlbum.mjs';
 import { journeyPlot, journeySites } from './journeyView.mjs';
-import { ABUNDANCE_LAYER, abundanceOverview, sampleAbundance } from './abundance.mjs';
+import { ABUNDANCE_LAYER } from './abundance.mjs';
 import { abundanceKey } from './abundanceKey.mjs';
+import { LIGHT_FOOD_LAYER } from './lightFoodLayer.mjs';
 import { bitePanel } from './bitePanel.mjs';
 import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
@@ -129,24 +130,8 @@ export function mountViewer(source) {
       select,
       survey: (pt, visit) => {
         if (layer === DYE_LAYER && world && !world.waterOmitted) return dye.survey(pt, visit);
-        if (layer !== ABUNDANCE_LAYER || !world) return false;
-        if (!pt || !abundanceOverview(world, camera.view)) {
-          abundance.pointAt(null);
-          abundance.update(world, camera);
-          return false;
-        }
-        if (visit) {
-          const sample = sampleAbundance(world, pt.x, pt.y);
-          if (sample) {
-            const x = sample.x + 100, y = sample.y + 100;
-            camera.visit(x, y, true);
-            abundance.pin(x, y, camera.view);
-          }
-        } else {
-          abundance.pointAt(camera.screenPos(pt));
-          abundance.update(world, camera);
-        }
-        return true;
+        if (!world || (layer !== ABUNDANCE_LAYER && layer !== LIGHT_FOOD_LAYER)) return false;
+        return abundance.survey(world, camera, pt, visit);
       },
       unfollow: () => {
         pair.stop();
@@ -587,7 +572,7 @@ export function mountViewer(source) {
     dirty = true;
   };
   const drawGrid = censusGrid($('censusGrid'));
-  const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet', 'Dye', 'Depth', 'Ancestry', 'Descent', 'Abundance'];
+  const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet', 'Dye', 'Depth', 'Ancestry', 'Descent', 'Abundance', 'Light & food'];
   $('layers').innerHTML = modes
     .map((name, i) => '<button aria-pressed="' + (i === 0) + '">' + name + '</button>')
     .join('');
@@ -721,7 +706,7 @@ export function mountViewer(source) {
     $('hover').hidden = true;
     abundance.close();
     dye.close();
-    if (heat) abundance.open();
+    if (heat || i === LIGHT_FOOD_LAYER) abundance.open(i);
     else if (i === DYE_LAYER) dye.open();
     else $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : descent ? routeKey(routes.trace) : keys[i];
     $('viewMode').querySelector('span').textContent = modes[i];
@@ -808,7 +793,7 @@ export function mountViewer(source) {
   });
   const descriptions = {
     basin: 'Dense starting population. Broad sunlit water and gentle currents can support one large, crowded community.',
-    archipelago: 'Sunlit banks separated by deep water. Ridges rise and sink over many generations, opening and closing passages.',
+    archipelago: 'Bright shoals and shaded feeding grounds separated by deep water. Ridges rise and sink over many generations.',
     twilight: 'Dim water favors organisms that can forage for food.',
     rapids: 'Strong currents carry organisms away from their feeding grounds.',
   };
@@ -981,7 +966,7 @@ export function mountViewer(source) {
       if (waterOnly) $('hover').hidden = true;
       renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace, abundance.group, dye.boost, waterOnly);
       if (layer === DYE_LAYER && !world.waterOmitted) dye.update();
-      if (layer === ABUNDANCE_LAYER) abundance.update(world, camera);
+      if (layer === ABUNDANCE_LAYER || layer === LIGHT_FOOD_LAYER) abundance.update(world, camera);
       // The live worker reuses body objects. A recording replaces them on
       // every seek, but the organism ID is stable within that one run.
       const traceOwner = review ? focus?.id : focus;
@@ -1387,6 +1372,7 @@ export function mountViewer(source) {
       pause(params.get('paused') === '1');
     }
     if (world.habitat === 'archipelago') camera.reset(true);
+    if (!token && params.get('layer') === 'light-food') showLayer(LIGHT_FOOD_LAYER);
     // A link to the opening population can point straight at one individual.
     // Local runners, restored worlds and later restarts have their own view.
     const follow = params.get('follow');

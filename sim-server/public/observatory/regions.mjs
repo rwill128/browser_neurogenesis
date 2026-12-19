@@ -3,6 +3,7 @@ import { OCEAN_RULES } from './seaExposure.mjs';
 import { buildSeabed } from './geology.mjs';
 import { TERRAIN_RULES } from './terrainEpoch.mjs';
 import { createPerlinNoise } from '../full-sim/js/engine/environmentFields.js';
+import { FOOD_LIGHT_RULES, transmissionField } from './foodLight.mjs';
 import { createShelves } from './archipelago.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 
@@ -218,6 +219,8 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
     throw new RangeError('Region snapshot does not match this ocean');
   const labels = new Uint16Array(n * n);
   const depth = (state.depthField = new Float32Array(n * n));
+  const transmission = archipelago && config.EVOLUTION_RULES >= FOOD_LIGHT_RULES
+    ? transmissionField(seed, state.fluidField) : null;
   const { lightField, nutrientField, viscosityField } = state;
 
   // Only the broad environmental gradients are interpolated. Preserve the
@@ -292,7 +295,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
           const area = areas[id];
           area.sites++;
           area.depth += z;
-          area.light += lightField[idx];
+          area.light += transmission ? Math.fround(lightField[idx] * transmission[idx] / 255) : lightField[idx];
           area.nutrients += nutrientField[idx];
           area.viscosity += viscosityField[idx];
         }
@@ -409,6 +412,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
 
   return {
     labels,
+    transmission,
     seabed: seabed?.finish(depth),
     areas,
     currents,

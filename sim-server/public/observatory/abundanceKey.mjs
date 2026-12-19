@@ -1,21 +1,31 @@
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { lineImages } from './viewImages.mjs';
 import { abundanceOverview, groups, levels, sampleAbundance, shades } from './abundance.mjs';
+import { LIGHT_FOOD_LAYER, foodWindow, lightFoodKey, sampleLightFood } from './lightFoodLayer.mjs';
 
-// The raster is interpolated between samples. The frame and its four
-// counters always use an exact, whole window, including at the basin walls.
+// Both rasters are interpolated between samples. The frame and counters
+// always use an exact, whole window, including at the basin walls.
 export function abundanceKey(key, frame, changed) {
   let group = 0,
     point,
     target,
     counters,
     hint;
-  let outlines;
+  let outlines, comparison, sampleAt, span;
   function close() {
     frame.hidden = true;
     point = target = counters = hint = null;
   }
-  function open() {
+  function open(layer) {
+    comparison = layer === LIGHT_FOOD_LAYER;
+    sampleAt = comparison ? sampleLightFood : sampleAbundance;
+    span = comparison ? foodWindow : 200;
+    if (comparison) {
+      key.innerHTML = lightFoodKey;
+      counters = key.querySelectorAll('b');
+      hint = key.querySelector('[data-sample]');
+      return;
+    }
     key.innerHTML = `<div class="abundanceKey">
       <strong>Organisms per 200 × 200</strong>
       <div class="abundanceRamp" style="background:linear-gradient(to right,${shades.join(',')})"></div>
@@ -44,13 +54,13 @@ export function abundanceKey(key, frame, changed) {
     if (target && (view.x !== target.cx || view.y !== target.cy || view.z !== target.z)) target = null;
     const pt =
       target ||
-      (wide &&
+      ((wide || comparison) &&
         point && {
           x: view.x + (point.x - view.w / 2) / view.z,
           y: view.y + (point.y - view.h / 2) / view.z,
         }) ||
       view;
-    const sample = sampleAbundance(world, pt.x, pt.y) ?? sampleAbundance(world, view.x, view.y);
+    const sample = sampleAt(world, pt.x, pt.y) ?? sampleAt(world, view.x, view.y);
     frame.hidden = false;
     if (world.rules >= PERIODIC_RULES) {
       if (!outlines) {
@@ -58,7 +68,7 @@ export function abundanceKey(key, frame, changed) {
         frame.innerHTML = '<svg width="100%" height="100%"><path stroke="#f3feff" fill="none"/></svg>';
         outlines = frame.querySelector('path');
       }
-      const corners = [[0,0], [200,0], [200,200], [0,200]].map(([dx,dy]) =>
+      const corners = [[0,0], [span,0], [span,span], [0,span]].map(([dx,dy]) =>
         camera.screenPos({ x: sample.x + dx, y: sample.y + dy }));
       let path = '';
       for (let i = 0; i < 4; i++) lineImages(world, view, corners[i], corners[(i + 1) % 4],
@@ -72,33 +82,51 @@ export function abundanceKey(key, frame, changed) {
       }
       const { x, y } = camera.screenPos(sample);
       frame.style.transform = 'translate(' + x + 'px,' + y + 'px)';
-      frame.style.width = frame.style.height = 200 * view.z + 'px';
+      frame.style.width = frame.style.height = span * view.z + 'px';
     }
+    const labels = comparison ? [sample.count, Math.round(100 * sample.light) + '%'] : sample.totals;
     counters.forEach((el, i) => {
-      const value = String(sample.totals[i]);
+      const value = String(labels[i]);
       if (el.textContent !== value) el.textContent = value;
     });
-    const [total, light, food, prey] = sample.totals;
-    const none = total - light - food - prey;
-    const text =
-      (none ? none + ' with no intake' : 'In square') + (wide ? ' · Tap to zoom' : ' · Top source');
+    let text = 'In square';
+    if (!comparison) {
+      const [total, light, food, prey] = sample.totals;
+      const none = total - light - food - prey;
+      if (none) text = none + ' with no intake';
+    }
+    if (wide) text += ' · Tap to zoom';
+    else if (!comparison) text += ' · Top source';
     if (hint.textContent !== text) hint.textContent = text;
+  }
+  function survey(world, camera, pt, visit) {
+    const { view } = camera;
+    const wide = abundanceOverview(world, view);
+    if (pt && wide && visit) {
+      const sample = sampleAt(world, pt.x, pt.y);
+      if (sample) {
+        const x = sample.x + span / 2, y = sample.y + span / 2;
+        camera.visit(x, y, true);
+        // At a wall the camera may have to center elsewhere. Keep the
+        // tapped square until the next pan or explicit hover.
+        point = null;
+        target = { x, y, cx: view.x, cy: view.y, z: view.z };
+      }
+    } else {
+      point = pt && (wide || comparison) ? camera.screenPos(pt) : null;
+      if (point) target = null;
+      update(world, camera);
+    }
+    // In detail mode inspection still selects the organism under the pointer.
+    return !!pt && wide;
   }
   return {
     open,
     close,
     update,
+    survey,
     get group() {
       return group;
-    },
-    // Clamping the camera against a wall can move its center several
-    // windows from the spot tapped. Keep that spot until the next pan.
-    pin(x, y, view) {
-      point = null;
-      target = { x, y, cx: view.x, cy: view.y, z: view.z };
-    },
-    pointAt(pt) {
-      point = pt;
     },
   };
 }

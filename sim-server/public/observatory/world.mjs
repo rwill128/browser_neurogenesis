@@ -36,6 +36,7 @@ import { releaseBindings } from './basinBindings.mjs';
 import { createDescent } from './descent.mjs';
 import { pinAncestralRegions } from './ancestralRegions.mjs';
 import { drawNutrients, nutrientFootprint } from './nutrients.mjs';
+import { advanceInitialStock, particleDraws, planktonFlux, PROPOSALS } from './foodLight.mjs';
 import { planktonSource } from './archipelago.mjs';
 import { createRegions } from './regions.mjs';
 import { createReefs } from './reefs.mjs';
@@ -301,9 +302,24 @@ export async function createBasin({
     baseLight, baseNutrients, config.MIN_NUTRIENT_VALUE, config.MAX_NUTRIENT_VALUE,
   );
   const targetLight = terrain?.light ?? baseLight, targetNutrients = terrain?.nutrients ?? baseNutrients;
-  if (archipelago) state.ambientFood = planktonSource(fluid, targetLight, targetNutrients);
+  // baseLight describes the clear-water potential used to identify banks.
+  // Actual light includes transmission both at startup and during recovery.
+  // Restores load the existing shade and depletion after this setup.
+  const { transmission } = regions;
+  const ambient = transmission ? particleDraws(seed) : null;
+  if (transmission) {
+    if (!resume) {
+      advanceInitialStock(rng, width, height, size.particles, planktonSource(fluid, baseLight, baseNutrients));
+      for (let i = 0; i < baseLight.length; i++) state.lightField[i] = baseLight[i] * transmission[i] / 255;
+    }
+    const flux = planktonFlux(seed, fluid, state.depthField, targetNutrients);
+    state.ambientFood = (x, y, draw) => draw() < flux(x, y);
+    state.ambientDraw = ambient.next;
+  } else if (archipelago) state.ambientFood = planktonSource(fluid, targetLight, targetNutrients);
   fluid.setViscosityField(state.viscosityField);
-  if (!resume) initializeParticles(state, { config, rng, ParticleClass: Particle, count: size.particles });
+  if (!resume) initializeParticles(state, {
+    config, rng, ParticleClass: Particle, count: size.particles * (ambient ? PROPOSALS : 1),
+  });
   if (!resume) {
     const spawnMargin = periodic ? 0 : 19;
     initializePopulation(state, {
@@ -625,7 +641,8 @@ export async function createBasin({
     // communities thousands of units away.
     config.globalNutrientMultiplier = 1;
     config.GLOBAL_MUTATION_RATE_MODIFIER = controls.mutation / 100;
-    config.PARTICLES_PER_SECOND = (42 * area * controls.food) / 100;
+    ambient?.start(world.tick);
+    config.PARTICLES_PER_SECOND = (42 * area * controls.food) / 100 * (ambient ? PROPOSALS : 1);
     for (const { gx, gy, phase, rate, strength } of regions.currents) {
       const a = phase + rate * t,
         f = strength * controls.current * 0.002;
@@ -641,7 +658,8 @@ export async function createBasin({
     if (world.tick % 12 === 0) {
       for (let i = 0; i < baseLight.length; i++) {
         state.nutrientField[i] += (targetNutrients[i] - state.nutrientField[i]) * nutrientRecovery;
-        state.lightField[i] += (targetLight[i] - state.lightField[i]) * 0.012;
+        const light = transmission ? targetLight[i] * transmission[i] / 255 : targetLight[i];
+        state.lightField[i] += (light - state.lightField[i]) * 0.012;
       }
       for (const b of population)
         drawNutrients(state.nutrientField, fluid, uptake, b.getAveragePosition(), b.massPoints.length);

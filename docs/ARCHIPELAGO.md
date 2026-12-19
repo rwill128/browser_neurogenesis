@@ -2,6 +2,63 @@
 
 New browser and runner sessions open an **8× Archipelago**. For a quicker run, choose **4×** in the habitat menu. The seed and water dimensions fix the initial terrain. For a 40× world, use the [linked viewer](HEADLESS.md#very-large-worlds). The camera opens wide. Scroll in, choose a body, and press **0** to return to the whole sea. To return to the earlier build, use [stable checkpoint 214](https://github.com/rwill128/browser_neurogenesis/tree/stable-2026-12-18-observatory-214).
 
+## Where light and food diverge
+
+Start an 8× Archipelago with seed 1321 and choose **Light & food** from the map menu. A link ending in `?size=8&habitat=archipelago&seed=1321&layer=light-food&paused=1` opens that view. Move over a bank to sample a 100 × 100 square or tap it with Inspect to zoom in. Compare with **Diet** to see what the residents have actually relied on over their lifetimes.
+
+| Water in the overview | Sunlight | Loose food |
+| --- | --- | --- |
+| Gold | Bright | Scarce |
+| Turquoise | Dim | Abundant |
+| Pale | Bright | Abundant |
+| Dark blue | Dim | Scarce |
+
+The map smooths adjoining samples. The outlined square reports the actual number of particles there, including detritus, and the area-weighted mean of the displayed light. A partly eaten particle counts once. Seeds and pollen are separate. In close-up the background dims to keep the bodies visible. **Nutrients** shows the substrate that influences upkeep, food yield and reproduction. It cannot tell you how many drifting particles are present.
+
+New Archipelago worlds under rules 103 have independent patterns of water clarity and incoming plankton. Either can vary within a bank. The two inputs still share the geography. Relief limits illumination, while plankton production requires nutrient supply and ends at 82% depth. Currents can carry particles farther. Shade from rocks or the brush affects the actual light without turning down plankton production. Direct reproduction still requires nutrients. Seeds also need light to germinate, so the darkest shelves can support a family without being suitable for its seeds.
+
+The clear-water reference plane still identifies banks for the crossing survey. The clarity pattern filters light on initialization and every recovery step, including when a ridge rises. Reloading reconstructs this pattern from the geography seed and keeps the actual depleted and shaded fields. Older worlds keep their original supply rules. The comparison layer can read existing recordings.
+
+### Two families in the same sea
+
+These views come from the same native WebGPU run at tick 9,600. The on-screen squares show the selected area at that instant. The measurements below use fixed squares over the preceding 600 ticks.
+
+| [Four arms in dim water](images/food-shelf.png) | [Three arms on a bright shoal](images/light-shelf.png) |
+| --- | --- |
+| ![Organism 922 near its child with 30 food particles and 2% light](images/food-shelf.png) | ![Organism 1471 on a shelf with 94% light and no food particles](images/light-shelf.png) |
+
+At (2800, 2300), the water averaged 1.8% light. Organism #922 and its child #1584 accounted for all 822 ticks of residence. They gained 999.23 energy from eating and 9.63 from light, with no seed intake or predation. The child was born here at tick 9,378. Its grandparent #727 had a neuron at a site where both descendants had a mouth. Neither needed a neural decision to eat on contact. In a further 250 ticks, #1584 consumed two ordinary particles and #922 consumed one.
+
+At (400, 3100), the water averaged 95.4% light. There were no particles at any of the 50 samples. Organism #1471 and its child #1597 were born here. Each carried three photosynthetic sites and no mouths. Together they gained 1,187.73 energy from light over the same interval and none from eating or predation. These examples establish local reproduction with contrasting energy sources. They do not isolate a benefit of learning or of any particular mutation.
+
+### Comparing releases
+
+We ran the full 8× Archipelago on native WebGPU for 6,000 ticks each with seeds 1321, 7319 and 2015 under rules 102 and 103. Each pair started with matching bodies, reserves, rocks, currents and seabed. The new source uses twice as many candidate positions so local rates can exceed the old peak. Each attempt has a dedicated random stream. Rejecting one candidate leaves later positions and particle properties intact. The realized amount of food varies between worlds.
+
+We divided each run into ten 600-tick windows. The table counts 100 × 100 squares in each window, so a persistent patch appears more than once. Each row draws from 3,760 square observations across three worlds. For this descriptive comparison we chose the following extremes after inspecting the first maps. Dim patches had under 15% light and over 15 non-detritus particles per 10,000 shallow units. Bright patches had over 50% light and fewer than five. All other combinations were left out of the table.
+
+| Rules and conditions | Square observations | Direct births | Sprouts | Main share of gross intake |
+| --- | ---: | ---: | ---: | --- |
+| 102 · dim, food-rich | 0 | 0 | 0 | No observations |
+| 103 · dim, food-rich | 562 | 32 | 0 | 87.5% eating |
+| 102 · bright, food-poor | 87 | 8 | 0 | 92.6% light |
+| 103 · bright, food-poor | 674 | 144 | 23 | 96.5% light |
+
+Dim, food-rich squares had 12, 19 and 1 direct births respectively. At 16×, seed 7319, another run reached 732 residents at tick 4,200, with 18 direct births in those conditions. Residents can deplete the very food used to classify a patch. A location's current density, a body's gross intake and a lasting evolutionary advantage are different measurements.
+
+Reproduce the 8× measurements with the [optional native bindings](HEADLESS.md#node-with-dawn). For each output, use the per-square records in `boxes`, skipping tick zero. The default summary groups use broader cuts than the extremes in the table.
+
+```sh
+for rules in 102 103; do
+  for seed in 1321 7319 2015; do
+    node scripts/audit-food-light.mjs --rules "$rules" --scale 8 --seed "$seed" \
+      --ticks 6000 --every 600 --boxes --native-gpu > "shelf-$rules-$seed.jsonl"
+  done
+done
+```
+
+The [audit](../scripts/audit-food-light.mjs) samples depth, incident light and food every 12 ticks. At least half the area of a square must be at depth 0.45 or shallower. Means use the shallow portion. Intake is attributed each tick at the previous body center, including the last tick of life. Eating can include detritus and seed intake. Light is gross production before storage limits. Birthplaces use the new child's center. A body's cells can reach outside its center's square.
+
 ## Deep straits and short local crossings
 
 Try **8×, seed 7319** in a new Archipelago. From rules 94, shallow sites rise in groups. Each group can have nearby feeding grounds, narrow ridges and several independent banks. Other sites stay submerged. Their currents and regional names remain. Choose **Depth** to see the gaps, then **Ecosystem → Life in the water → Pollen and seed crossings** to see where offspring actually established. The smaller **4×, seed 1321** still has four large banks and a changing ridge. Its shortest chain connecting all rich patches needs a hop of about 456 world units, up from 267. A wide gap at this size can still be crossable.

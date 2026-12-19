@@ -2208,6 +2208,35 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
   position: absolute; pointer-events: none; top: 0; left: 0;
   border: 1px solid #f3feff; box-shadow: 0 0 0 1px #031022a8, inset 0 0 0 1px #031022a8;
 }
+.lightFoodKey {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  align-items: center;
+  min-width: 146px;
+  color: #bfd1e5;
+}
+.lightFoodKey strong, .lightFoodKey small { grid-column: 1 / -1; }
+.lightFoodKey strong { font-weight: 550; color: var(--ink); margin-bottom: 5px; }
+.lightFoodKey > span { text-align: right; font: 11px var(--mono); }
+.lightFoodKey > div { height: 12px; border-radius: 2px; outline: 1px solid #8cabca26; }
+.lightFoodKey footer { grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; }
+.lightFoodKey small { color: #a5b7cf; font-size: 11px; margin-top: 3px; }
+.lightFoodKey section {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 5px;
+  background: #192839;
+  border-radius: 5px;
+  font-size: 11px;
+  padding: 5px 0;
+  text-align: center;
+}
+.lightFoodKey section b { display: block; color: #67e0ee; font: 600 14px var(--mono); margin-top: 2px; }
+.lightFoodKey section span + span { border-left: 1px solid #304254; }
+.lightFoodKey section span + span b { color: #ffd683; }
+.lightFoodKey small[data-sample] { text-align: center; }
 #layerKey:has(.abundanceKey) { pointer-events: auto; padding: 12px; }
 .abundanceKey { width: 212px; color: var(--ink); }
 .abundanceKey strong { font-weight: 550; }

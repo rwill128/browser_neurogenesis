@@ -1,6 +1,7 @@
 import { contactShader } from './contactSkin.mjs';
 import { dyeShader } from './dyeField.mjs';
 import { ABUNDANCE_LAYER, abundanceShader } from './abundance.mjs';
+import { LIGHT_FOOD_LAYER, lightFoodShader } from './lightFoodLayer.mjs';
 // All primitives share a single instanced quad. The long axis of a stroke
 // points along a live spring or swimmer, never a pre-rendered body outline.
 export const vertex = `#version 300 es
@@ -48,6 +49,7 @@ uniform bool archipelago;
 uniform bool periodic;
 ${contactShader}
 ${abundanceShader}
+${lightFoodShader}
 ${dyeShader}
 float hash(vec2 p) {
   vec3 p3 = fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -85,6 +87,11 @@ vec3 water() {
     return detailMap ? c*.35 : c;
   }
   vec4 field = texture(ecology, uv);
+  if(layer==${LIGHT_FOOD_LAYER}){
+    if(!periodic && any(lessThan(min(pos,tank-pos), vec2(0.)))) return vec3(.012,.020,.041);
+    vec3 c=lightFoodColor(field.r, texture(abundanceMap, uv).r);
+    return detailMap ? c*.4 : c;
+  }
   vec4 chemicals=texture(chemistry,uv);
   if(layer==5){
     if(!periodic && any(lessThan(min(pos,tank-pos), vec2(0.)))) return vec3(.012,.020,.041);

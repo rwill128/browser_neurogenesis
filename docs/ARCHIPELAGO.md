@@ -2,6 +2,8 @@
 
 New browser and runner sessions open an **8× Archipelago**. For a quicker run, choose **4×** in the habitat menu. The seed and water dimensions fix the initial terrain. For a 40× world, use the [linked viewer](HEADLESS.md#very-large-worlds). The camera opens wide. Scroll in, choose a body, and press **0** to return to the whole sea. To return to the earlier build, use [stable checkpoint 214](https://github.com/rwill128/browser_neurogenesis/tree/stable-2026-12-18-observatory-214).
 
+Under **Natural**, zoom in on an animal and select it. [Living shell](LIVING-SURFACES.md) explains pale rims, copper marks and the inherited tradeoff between protection and feeding in new worlds.
+
 ## Where light and food diverge
 
 Start an 8× Archipelago with seed 1321 and choose **Light & food** from the map menu. A link ending in `?size=8&habitat=archipelago&seed=1321&layer=light-food&paused=1` opens that view. Move over a bank to sample a 100 × 100 square or tap it with Inspect to zoom in. Compare with **Diet** to see what the residents have actually relied on over their lifetimes.

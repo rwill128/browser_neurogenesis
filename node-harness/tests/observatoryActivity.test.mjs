@@ -42,6 +42,11 @@ test('filtering uses independent observations, with meals expiring after a simul
   assert.equal(count('reshaped'),1);
   assert.equal(count('reshapedLearned'),0);
   b.massPoints[0].impactLoad = 0;
+  b.massPoints[1].shellHit = world.tick - 24;
+  b.massPoints[1].shell = .01;
+  assert.equal(count('shellHit'), 1);
+  assert.equal(count('shellBreach'), 0);
+  b.massPoints[1].shell = 0;
   b.reefGrips = 1;
   b.maturation = { active };
   b.observation.lastMeal = 1;
@@ -70,6 +75,8 @@ test('filtering uses independent observations, with meals expiring after a simul
   world.tick++;
   assert.equal(count('seedMeal'), 1);
   assert.equal(count('meal'), 0);
+  assert.equal(count('shellHit'), 0);
+  assert.equal(count('shellBreach'), 0);
   b.maturation.active = { point: {} };
   assert.equal(count('growing'), 1);
   assert.equal(count('branch'), 0);

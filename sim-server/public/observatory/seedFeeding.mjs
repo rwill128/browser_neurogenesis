@@ -2,6 +2,7 @@ import { PERIODIC_RULES, nearestImage, binRuns } from '../full-sim/js/engine/top
 import { sightPosition } from '../full-sim/js/classes/organSenses.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
+import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { digestibility, SEED_JAW_RULES } from './seedDiet.mjs';
 import { seedState } from './seed-state.mjs';
 import { SEED_RADIUS } from './seedTravel.mjs';
@@ -201,6 +202,9 @@ export function seedMeals(motes, stats, config) {
       weight: Math.max(0, Number(fang ? config.DYE_PREDATOR_EFFECT_WEIGHT : config.DYE_EATER_EFFECT_WEIGHT) || 0.65),
     });
     let work = budget * scale;
+    // A covered mouth or fang presents less working surface. This can
+    // slow a compatible meal but never changes which coats are digestible.
+    if (config.EVOLUTION_RULES >= SURFACE_RULES && p.shell) work *= 1 - .3 * p.shell;
     if (jaws) {
       // A mouth can surround a seed. Scale processing by the circumference
       // swept at contact, relative to a single coat. A fang exposes only

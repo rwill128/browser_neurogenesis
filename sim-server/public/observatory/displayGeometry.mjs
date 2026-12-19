@@ -1,5 +1,6 @@
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { readImpact, readFrameSite } from './impactView.mjs';
+import { readShell } from './surfaceView.mjs';
 import { setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 
 export const POINT = 6,
@@ -84,7 +85,7 @@ export class RecordedBody extends BodySummary {
 }
 
 function readShape(body, shape, cells = shape.massPoints, edges = shape.springs) {
-  const { points, links, eyeBearings, motorVectors } = body.source;
+  const { points, links, eyeBearings, motorVectors, surface, tick } = body.source;
   const { massPoints, springs } = shape;
   let k = body.pointOffset;
   for (let i = 0; i < body.cellCount; i++, k += POINT) {
@@ -100,6 +101,8 @@ function readShape(body, shape, cells = shape.massPoints, edges = shape.springs)
       eyeBearings,
       motorVectors,
     );
+    if (surface) readShell(p, surface, 2 * (k / POINT), tick);
+    else if (p.shell !== undefined) p.shell = p.shellHit = undefined;
     massPoints[i] = p;
   }
   massPoints.length = body.cellCount;

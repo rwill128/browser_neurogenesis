@@ -1,0 +1,151 @@
+// R104. All distances are in world units. The capsule follows the current
+// mesh, so a bent or missing support changes the next contact immediately.
+export const TOOTH_REACH = 2.2;
+export const REPAIR_DELAY = 24;
+
+export function coverageGoal(genes, degree) {
+  const end = Math.max(0, Math.min(1, (4 - degree) / 3));
+  return genes.coat * (1 - .8 * Math.abs(end - genes.bias));
+}
+
+// Price by area. Repair draws from the same reserve as locomotion and is
+// throttled when reserves fall. No stored food value is minted on shedding.
+// Use the live degree counts already built for hydrodynamics.
+export function depositShell(body, dt, tick) {
+  const g = body.surfaceGenes;
+  if (!g || !(dt > 0 && body.creatureEnergy > 0)) return;
+  const rate = .30 * dt * Math.min(1, body.creatureEnergy / 50);
+  const cost = (5 + 4 * g.hardness) / 4;
+  let spent = 0;
+  for (const p of body.massPoints) {
+    const target = coverageGoal(g, p.linkCount);
+    const old = p.shell ?? 0;
+    if (old > target) {
+      // An old tip can become an interior joint as its arm develops.
+      p.shell = Math.max(target, old - .12 * dt);
+    } else if (old < target && (p.shellHit === undefined || tick - p.shellHit > REPAIR_DELAY)) {
+      const unit = cost * p.radius * p.radius;
+      const amount = Math.min(target - old, rate, (body.creatureEnergy - spent) * .1 / unit);
+      if (!(amount > 0)) continue;
+      p.shell = Math.min(target, old + amount);
+      spent += (p.shell - old) * unit;
+    }
+  }
+  if (spent > 0) {
+    body.creatureEnergy -= spent;
+    body.energyCostFromBaseNodes += spent;
+  }
+}
+
+// Intact meshes are unwrapped across seams. Average unit vectors so long
+// joints don't overwhelm short ones. With no resultant, only the actual
+// core is available, with no arbitrary preferred world direction.
+export function toothAxis(body, fang, strength) {
+  let x = 0, y = 0;
+  for (const s of body.springs) {
+    const q = s.p1 === fang ? s.p2 : s.p2 === fang ? s.p1 : null;
+    if (!q || q.detached) continue;
+    const dx = fang.pos.x - q.pos.x, dy = fang.pos.y - q.pos.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1e-8) { x += dx / d; y += dy / d; }
+  }
+  const n = Math.sqrt(x * x + y * y);
+  const tip = n > 1e-8 ? fang.radius * (.2 + .58 * strength) : 0;
+  return { ux: tip ? x / n : 0, uy: tip ? y / n : 0, tip, strength,
+    length: tip ? TOOTH_REACH * fang.radius - tip : fang.radius, first: Infinity, item: null };
+}
+
+// Earliest intersection of a rounded tooth and a circular surface. Never
+// inspect material or available energy to decide which cell is in front.
+function entryAlongAxis(tooth, dx, dy, radius) {
+  const along = dx * tooth.ux + dy * tooth.uy;
+  if (along <= 0) return Infinity;
+  const side = dx * tooth.uy - dy * tooth.ux;
+  const r = radius + tooth.tip;
+  return Math.abs(side) <= r ? along - Math.sqrt(r * r - side * side) : Infinity;
+}
+
+// x,y are the already wrapped displacements *toward* the other cell.
+export function considerSurface(tooth, item, x, y, d2, radius) {
+  const t = tooth.tip ? entryAlongAxis(tooth, x, y, radius) : Math.sqrt(d2) - radius;
+  if (t > tooth.length || t > tooth.first) return;
+  if (t === tooth.first) {
+    const old = tooth.item;
+    // Geometry first, stable identity only for coincident surfaces.
+    const order = d2 - tooth.d2 || x - tooth.x || y - tooth.y ||
+      item.bodyRef.id - old.bodyRef.id || item.originalIndex - old.originalIndex;
+    if (!(order < 0)) return;
+  }
+  tooth.first = t;
+  tooth.item = item;
+  tooth.x = x;
+  tooth.y = y;
+  tooth.d2 = d2;
+  tooth.radius = radius;
+}
+
+// Suppress a hit through the animal's own folded limb or through rock.
+// Only query the reef index for a tooth which has found an actual target.
+export function exposed(tooth, body, fang, reefs) {
+  const { x, y } = fang.pos;
+  if (!tooth.tip) {
+    const n = Math.sqrt(tooth.d2);
+    if (!n) return true;
+    tooth.ux = tooth.x / n;
+    tooth.uy = tooth.y / n;
+  }
+  const blocked = (px, py, radius) => {
+    const dx = px - x, dy = py - y;
+    const t = entryAlongAxis(tooth, dx, dy, radius);
+    return t <= tooth.first;
+  };
+  for (const p of body.massPoints) {
+    if (p !== fang && !p.detached && blocked(p.pos.x, p.pos.y, p.radius)) return false;
+  }
+  const r = tooth.length + tooth.tip;
+  const rocks = reefs?.visible?.(x - r, y - r, x + r, y + r) ?? reefs?.rocks;
+  if (rocks) for (const rock of rocks) if (blocked(rock.x, rock.y, rock.radius)) return false;
+  return true;
+}
+
+// The first tissue pays at most once per tooth and step. Wear uses the
+// fraction of a stroke the predator has room for. Only residual work after
+// breaking the covering can reach liquid reserves, even at a glancing hit.
+export function strike(tooth, body, fang, grid, sap) {
+  const { pointRef: target, bodyRef: prey } = tooth.item;
+  fang.feedingContact = true;
+  const cap = body.currentMaxEnergy - body.creatureEnergy;
+  if (!(cap > 0 && prey.creatureEnergy > 0 && sap > 0)) return;
+  const r = tooth.radius + tooth.tip;
+  const side = (tooth.x * tooth.uy - tooth.y * tooth.ux) / r;
+  const normal = Math.sqrt(Math.max(0, 1 - side * side));
+  const power = sap * (.35 + .65 * normal) * (1 - .3 * (fang.shell ?? 0));
+  const potential = Math.min(cap, prey.creatureEnergy, power);
+  if (!(body.creatureEnergy + potential > body.creatureEnergy)) return;
+  const before = target.shell ?? 0;
+  let paid = potential;
+  if (before > 0) {
+    const hard = prey.surfaceGenes.hardness;
+    // Raking needs relative motion along the target's tangent. A narrow
+    // head-on point instead concentrates load on a brittle plate.
+    const nx = tooth.ux * normal + tooth.uy * side;
+    const ny = tooth.uy * normal - tooth.ux * side;
+    const dx = (fang.pos.x - fang.prevPos.x) - (target.pos.x - target.prevPos.x);
+    const dy = (fang.pos.y - fang.prevPos.y) - (target.pos.y - target.prevPos.y);
+    const slide = Math.min(1, Math.abs(dx * ny - dy * nx) / (.15 * r));
+    const puncture = (1 - tooth.strength) * hard * normal * normal;
+    const rake = tooth.strength * (1 - hard) * (.25 + .75 * slide);
+    const wear = (.006 + .06 * (puncture + rake)) * (.3 + .7 * normal) * (potential / power);
+    target.shell = Math.max(0, before - wear);
+    target.shellHit = grid.surfaceTick;
+    paid = before >= wear ? 0 : potential * (1 - before / wear);
+  }
+  if (paid > 0 && body.creatureEnergy + paid > body.creatureEnergy && prey.creatureEnergy - paid < prey.creatureEnergy) {
+    prey.creatureEnergy -= paid;
+    body.creatureEnergy = Math.min(body.currentMaxEnergy, body.creatureEnergy + paid);
+    body.energyGainedFromPredation += paid;
+    fang.fedLastTick = true;
+    grid.observeExchange?.(body, prey, paid, fang, target, tooth.d2, fang.radius + tooth.radius);
+  } else paid = 0;
+  grid.observeStrike?.(body, prey, fang, target, paid, before, target.shell ?? 0, potential);
+}

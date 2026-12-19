@@ -18,6 +18,8 @@ import { reflectAtWalls } from '../engine/arenaWalls.mjs';
 import { braceSkew, splitBrace } from '../engine/growthShape.mjs';
 import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
 import { buildTissue } from './tissue.mjs';
+import { SURFACE_RULES, validSurface } from './surfaceGenes.mjs';
+import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, depositShell } from './livingSurface.mjs';
 import config from '../config.js';
 import { varyGeometry, canAttach } from '../engine/inheritedGeometry.mjs';
 import { varyBrace } from '../engine/braces.mjs';
@@ -723,6 +725,9 @@ export class SoftBody {
                 this.fluidEntrainment = config.BODY_FLUID_ENTRAINMENT_FACTOR;
                 this.fluidCurrentStrength = config.FLUID_CURRENT_STRENGTH_ON_BODY;
             }
+        }
+        if (isBlueprint && config.EVOLUTION_RULES >= SURFACE_RULES && validSurface(creationData?.surfaceGenes)) {
+            this.surfaceGenes = { ...creationData.surfaceGenes };
         }
     }
 
@@ -4411,7 +4416,8 @@ export class SoftBody {
                             affinityKey: 'PHOTOSYNTHETIC',
                             weight: Math.max(0, Number(config.DYE_PHOTOSYNTHESIS_EFFECT_WEIGHT) || 0.55)
                         });
-                        const energyGainThisPoint = effectiveLightValue * config.PHOTOSYNTHESIS_EFFICIENCY * (point.radius / 5) * dt * photosynthesisDyeScale;
+                        let energyGainThisPoint = effectiveLightValue * config.PHOTOSYNTHESIS_EFFICIENCY * (point.radius / 5) * dt * photosynthesisDyeScale;
+                        if (config.EVOLUTION_RULES >= SURFACE_RULES && point.shell) energyGainThisPoint *= 1 - .28 * point.shell;
                         currentFrameEnergyGain += energyGainThisPoint;
                         this.energyGainedFromPhotosynthesis += energyGainThisPoint; // Lifetime total
                         this.energyGainedFromPhotosynthesisThisTick += energyGainThisPoint; // Current tick total
@@ -4536,6 +4542,7 @@ export class SoftBody {
                 }
             }
 
+            if (config.EVOLUTION_RULES >= SURFACE_RULES) depositShell(this, dt, this.spatialGrid?.surfaceTick);
             const softDrag = Math.max(0, Number(config.BODY_FLUID_DRAG_COEFF_SOFT) || 0.5);
             const rigidDrag = Math.max(0, Number(config.BODY_FLUID_DRAG_COEFF_RIGID) || 1.0);
             const softFeedback = Math.max(0, Number(config.BODY_TO_FLUID_FEEDBACK_SOFT) || 0.02);
@@ -5351,6 +5358,8 @@ export class SoftBody {
 
 
             const contactFang = passive && p1.nodeType === NodeType.PREDATOR;
+            const directional = contactFang && config.EVOLUTION_RULES >= SURFACE_RULES;
+            let tooth;
             if (passive && (contactFang || p1.nodeType === NodeType.EATER)) {
                 p1.fedLastTick = false;
                 if (limited) p1.feedingContact = false;
@@ -5370,8 +5379,9 @@ export class SoftBody {
             // The pooled three-by-three list is exact for ordinary-sized
             // contacts. Widen only when a large or already moved endpoint
             // can reach farther. Hand-built grids lack the extent bound.
+            const reachFactor = directional ? TOOTH_REACH : config.BODY_REPULSION_RADIUS_FACTOR;
             const span = passive ? Math.max(1, Math.ceil(((grid.contactExtent ?? Infinity) +
-                p1.radius * config.BODY_REPULSION_RADIUS_FACTOR) / size)) : 1;
+                p1.radius * reachFactor) / size)) : 1;
             const list = span === 1 && candidates && predationRadius <= candidates.limit ? candidates : null;
             let cursor = 0;
             const left = Math.max(0, p1Gx - span), right = Math.min(cols - 1, p1Gx + span);
@@ -5393,7 +5403,8 @@ export class SoftBody {
                     // bucket, even if an earlier body crossed a cell boundary.
                     if (!count && !list && bounds) {
                         const k = cell * 5;
-                        const radius = Math.max(predationRadius, (p1.radius + bounds[k + 4]) * config.BODY_REPULSION_RADIUS_FACTOR);
+                        const radius = directional ? p1.radius * TOOTH_REACH + bounds[k + 4]
+                            : Math.max(predationRadius, (p1.radius + bounds[k + 4]) * config.BODY_REPULSION_RADIUS_FACTOR);
                         if (bounds[k] - x > radius || x - bounds[k + 1] > radius ||
                             bounds[k + 2] - y > radius || y - bounds[k + 3] > radius) continue;
                     }
@@ -5409,6 +5420,16 @@ export class SoftBody {
                         const dx = count ? wrapDelta(x - pos.x,width) : x - pos.x;
                         const dy = count ? wrapDelta(y - pos.y,height) : y - pos.y;
                         const distSq = dx * dx + dy * dy;
+                        if (directional) {
+                            const radius = bounds ? item.radius : p2.radius;
+                            const envelope = p1.radius * TOOTH_REACH + radius;
+                            if (distSq <= envelope * envelope && !p2.detached && !item.bodyRef.isUnstable) {
+                                tooth ??= toothAxis(this, p1, this._sanitizePredatorRadiusGene(p1.predatorRadiusGene) /
+                                    config.PREDATOR_RADIUS_GENE_MAX);
+                                considerSurface(tooth, item, -dx, -dy, distSq, radius);
+                            }
+                            continue;
+                        }
                         const reach = (p1.radius + (bounds ? item.radius : p2.radius)) * config.BODY_REPULSION_RADIUS_FACTOR;
                         const touching = distSq < reach * reach;
                         // A fang keeps its existing capture envelope even
@@ -5466,6 +5487,16 @@ export class SoftBody {
                         }
                     }
                 }
+            }
+
+            if (tooth?.item && exposed(tooth, this, p1, runtimeState.fluidField?.reefs)) {
+                predatorDyeScale ??= this._resolveDyeEffectScale(dyeState, {
+                    affinityKey: 'PREDATOR',
+                    weight: Math.max(0, Number(config.DYE_PREDATOR_EFFECT_WEIGHT) || 0.65)
+                });
+                const sap = (config.ENERGY_SAPPED_PER_PREDATION_BASE +
+                    config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS * tooth.strength) * predatorDyeScale;
+                strike(tooth, this, p1, grid, sap);
             }
 
             if (p1.nodeType === NodeType.PREDATOR) {
@@ -5598,6 +5629,7 @@ export class SoftBody {
                                                 weight: Math.max(0, Number(config.DYE_EATER_EFFECT_WEIGHT) || 0.65)
                                             });
                                             energyGain *= eaterDyeScale;
+                                            if (config.EVOLUTION_RULES >= SURFACE_RULES && point.shell) energyGain *= 1 - .3 * point.shell;
                                             if (limited) {
                                                 energyGain = takeFood(particle, energyGain, this.creatureEnergy, this.currentMaxEnergy);
                                                 if (!(energyGain > 0)) continue;
@@ -6433,6 +6465,7 @@ export class SoftBody {
             motorImpulseInterval: this.motorImpulseInterval,
             motorImpulseMagnitudeCap: this.motorImpulseMagnitudeCap,
             ...(this.waterCoupling !== undefined && { waterCoupling: this.waterCoupling }),
+            ...(this.surfaceGenes && { surfaceGenes: { ...this.surfaceGenes } }),
             ...(this.restAxis !== undefined && { restAxis: this.restAxis }),
             emitterStrength: this.emitterStrength,
             emitterDirection: { x: this.emitterDirection.x, y: this.emitterDirection.y },

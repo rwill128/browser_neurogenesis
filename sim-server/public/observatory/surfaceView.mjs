@@ -1,0 +1,87 @@
+import { SURFACE_RULES, validSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { coverageGoal, REPAIR_DELAY } from '../full-sim/js/classes/livingSurface.mjs';
+
+// The rim is a short-lived cue on the struck cell. No contact direction
+// or split in the material is inferred from the timestamp.
+const hitAge = (p, tick) => p.shellHit === undefined ? Infinity : tick - p.shellHit;
+
+export function shellFlash(p, tick) {
+  const age = hitAge(p, tick);
+  return age >= 0 && age <= REPAIR_DELAY ? 1 - .65 * age / REPAIR_DELAY : 0;
+}
+
+// Two bytes per living cell. Keep even a very thin film distinct from a
+// bare cell. The selected inspector carries the unrounded measurements.
+export function shellByte(p) {
+  return p.shell > 0 ? Math.max(1, Math.round(255 * p.shell)) : 0;
+}
+
+export function writeShell(bytes, offset, p, tick) {
+  bytes[offset] = shellByte(p);
+  const age = hitAge(p, tick);
+  bytes[offset + 1] = age >= 0 && age <= REPAIR_DELAY ? age + 1 : 0;
+}
+
+export function readShell(p, bytes, offset, tick) {
+  p.shell = bytes[offset] / 255;
+  p.shellHit = recordedHit(bytes[offset + 1], tick);
+}
+
+export function recordedHit(code, tick) {
+  return code && code <= REPAIR_DELAY + 1 && code <= tick + 1 ? tick - code + 1 : undefined;
+}
+
+// A naturally bare mouth or a growing bud does not count as a breach.
+export function recentlyStruck(body, tick, breached) {
+  if (body.recentShell !== undefined) return body.recentShell >= (breached ? 2 : 1);
+  return body.massPoints?.some(p => (!breached || p.shell === 0) && shellFlash(p, tick) > 0);
+}
+
+export function inspectSurface(body, rules) {
+  if (!(rules >= SURFACE_RULES) || !validSurface(body.surfaceGenes)) return;
+  const { coat, bias, hardness } = body.surfaceGenes;
+  let amount = 0, coated = 0, hit = -1, cell;
+  for (let i = 0; i < body.massPoints.length; i++) {
+    const p = body.massPoints[i];
+    amount += p.shell ?? 0;
+    if (p.shell > 0) coated++;
+    if (p.shellHit > hit) {
+      hit = p.shellHit;
+      cell = i + 1;
+    }
+  }
+  return { coat, bias, hardness, coated, mean: amount / Math.max(1, body.massPoints.length),
+    ...(cell && { hit, cell }) };
+}
+
+const percent = (x) => x > 0 && x < .005 ? '&lt;1%' : Math.round(100 * x) + '%';
+
+// A tendency is a target for a given number of links, not a claim that
+// this animal has such a joint or has paid to reach its target yet.
+function favoredTissue(data) {
+  const goals = [1, 2, 3, 4].map(degree => coverageGoal(data, degree));
+  const best = Math.max(...goals);
+  if (!best) return 'None';
+  const i = goals.indexOf(best);
+  if (goals.lastIndexOf(best) !== i) return 'Mixed';
+  return ['Free ends', '2-link cells', '3-link joints', '4+ links'][i];
+}
+
+export function surfacePanel(data, count, tick, reading) {
+  if (!validSurface(data) || !(data.mean >= 0 && data.mean <= 1) || !Number.isFinite(data.mean) ||
+      !Number.isSafeInteger(data.coated) || data.coated < 0 || data.coated > count) return '';
+  const { coat, hardness, mean, coated, hit, cell } = data;
+  const last = Number.isSafeInteger(hit) && hit >= 0 && hit <= tick &&
+    Number.isSafeInteger(cell) && cell > 0 && cell <= count;
+  const material = hardness >= .5
+    ? 'Hard shells resist scraping but a fine point can pierce them.'
+    : 'Soft films resist fine points but a broad tooth can tear them.';
+  return `<section class="block">
+    <div class="sectionhead"><h2>Living shell</h2><small>${coated} of ${count} cells coated</small></div>
+    ${reading('Mean thickness', percent(mean))}
+    ${reading('Inherited coat', percent(coat) + ' · ' + favoredTissue(data))}
+    ${reading('Hardness', percent(hardness))}
+    ${last ? reading('Last hit on live cells', 'Cell ' + cell + ' · t' + hit) : ''}
+    <p>Pale rims absorb bites before energy is lost. ${last ? 'Copper flecks mark cells waiting to repair. ' : ''}${material}</p>
+  </section>`;
+}

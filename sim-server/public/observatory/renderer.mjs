@@ -4,6 +4,8 @@ import { markedDiet, matchCoat } from './seedDietView.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { makeContactSkin } from './contactSkin.mjs';
 import { showImpacts } from './impactView.mjs';
+import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { shellByte, shellFlash } from './surfaceView.mjs';
 import { gains } from './dyeField.mjs';
 import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
 import { ABUNDANCE_LAYER, abundance, leadingSource, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
@@ -35,6 +37,12 @@ const rgb = new Map(
 );
 const white = [0.7, 0.96, 1],
   food = [0.96, 0.82, 0.47];
+
+// Only the ordinary, close-up anatomy layer carries the material tint.
+// Fade with CSS resolution so the overview and the diagnostic keys stay clear.
+function shellDetail(world, layer, zoom) {
+  return layer === 0 && world.rules >= SURFACE_RULES ? Math.min(1, Math.max(0, (zoom - 1.4) / 1.6)) : 0;
+}
 
 // At basin scale even a whole animal can be smaller than a pixel. Put
 // a fixed-size dot at each confirmed location after the last body batch.
@@ -190,6 +198,11 @@ export function makeRenderer(canvas, fallbackSurface) {
     rows = Math.min(2048, limit),
     cells = new Float32Array(stride * rows * 4);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, stride, rows, 0, gl.RGBA, gl.FLOAT, null);
+  // One optional RG8 lookup for the nearest cell. Keep the measured bearing
+  // and activation in the anatomy texture at their existing precision.
+  const shellScale = uniform('shellScale'), shells = new Uint8Array(stride * rows * 2);
+  texture(5, 'shells', gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, stride, rows, 0, gl.RG, gl.UNSIGNED_BYTE, null);
   let field, chemistry, lastField, lastTerrain, lastWorld, lastSize;
   // A shape near the chart cut can be visible at both ends. Duplicate
   // only those instances, never the scene or the texture upload.
@@ -364,6 +377,8 @@ export function makeRenderer(canvas, fallbackSurface) {
         mapVersion = map.version;
       }
     }
+    const surface = shellDetail(world, layer, z);
+    gl.uniform1f(shellScale, surface);
     const close = skin.begin(canvas, view, layer);
     let row = 0, pending;
     offset = 0;
@@ -407,28 +422,32 @@ export function makeRenderer(canvas, fallbackSurface) {
     // The common case uses one upload for both passes. If a magnified
     // viewport spans multiple batches, keep the full ones until every
     // neighboring surface has contributed, even across a batch boundary.
-    function upload(points, count, quads) {
+    function upload(points, count, quads, film) {
       gl.activeTexture(gl.TEXTURE1);
       if (count) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, stride, count, gl.RGBA, gl.FLOAT, points);
+      if (surface && count) {
+        gl.activeTexture(gl.TEXTURE5);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, stride, count, gl.RG, gl.UNSIGNED_BYTE, film);
+      }
       gl.bufferData(gl.ARRAY_BUFFER, quads, gl.DYNAMIC_DRAW);
     }
     function paint(size) {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, size / 12);
     }
     function flush(more = false) {
-      upload(cells, row, batch.subarray(0, offset));
+      upload(cells, row, batch.subarray(0, offset), shells);
       paint(offset);
       if (close) {
         if (more) {
-          (pending ??= []).push({ points: cells.slice(), quads: batch.slice(0, offset) });
+          (pending ??= []).push({ points: cells.slice(), quads: batch.slice(0, offset), film: surface ? shells.slice() : null });
         } else {
           skin.finish();
           if (pending) {
             for (const part of pending) {
-              upload(part.points, rows, part.quads);
+              upload(part.points, rows, part.quads, part.film);
               paint(part.quads.length);
             }
-            upload(cells, row, batch.subarray(0, offset));
+            upload(cells, row, batch.subarray(0, offset), shells);
           }
           paint(offset);
         }
@@ -499,8 +518,12 @@ export function makeRenderer(canvas, fallbackSurface) {
       else images(frame, box.minX - 9, box.minY - 9, box.maxX + 9, box.maxY + 9, membrane);
       function membrane(dx, dy) {
         if (row === rows) flush(true);
-        let i = row * stride * 4;
+        let i = row * stride * 4, j = i / 2;
         for (const p of massPoints) {
+          if (surface) {
+            shells[j++] = shellByte(p);
+            shells[j++] = Math.round(255 * shellFlash(p, tick));
+          }
           cells[i++] = p.pos.x + dx;
           cells[i++] = p.pos.y + dy;
           cells[i++] = p.radius;
@@ -700,6 +723,7 @@ function simpleRenderer(canvas) {
   function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false, waterOnly = false) {
     const heat = layer === ABUNDANCE_LAYER;
     const { x, y, z, w, h } = view;
+    const surface = shellDetail(world, layer, z);
     const d = canvas.width / w;
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.fillStyle = '#091521';
@@ -847,6 +871,32 @@ function simpleRenderer(canvas) {
             const dx = p.seesTarget ? Math.cos(p.nearestTargetDirection) * .26 * r : 0;
             const dy = p.seesTarget ? Math.sin(p.nearestTargetDirection) * .26 * r : 0;
             disk({ x: p.pos.x + dx, y: p.pos.y + dy }, .41 * r, '#041527');
+          }
+          if (surface && (p.shell > 0 || p.shellHit !== undefined)) {
+            const fade = shellFlash(p, world.tick);
+            const amount = Math.sqrt(shellByte(p) / 255);
+            const alpha = ctx.globalAlpha;
+            const width = r * (.035 + .13 * amount);
+            const radius = r - width / 2;
+            if (amount) {
+              ctx.globalAlpha = alpha * surface * (.2 + .72 * amount) * (1 - .7 * fade);
+              ctx.beginPath();
+              ctx.arc(p.pos.x, p.pos.y, radius, 0, Math.PI * 2);
+              ctx.strokeStyle = '#b7edf1';
+              ctx.lineWidth = width;
+              ctx.stroke();
+            }
+            if (fade) {
+              ctx.globalAlpha = alpha * surface * fade;
+              ctx.strokeStyle = '#ff9261';
+              ctx.lineWidth = .14 * r;
+              for (let i = 0; i < 8; i++) {
+                ctx.beginPath();
+                ctx.arc(p.pos.x, p.pos.y, .925 * r, (i + .25) * Math.PI / 4, (i + .75) * Math.PI / 4);
+                ctx.stroke();
+              }
+            }
+            ctx.globalAlpha = alpha;
           }
         }
       }

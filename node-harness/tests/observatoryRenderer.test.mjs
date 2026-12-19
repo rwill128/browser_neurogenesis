@@ -13,6 +13,7 @@ function canvasProbe() {
     putImageData: ({ data }) => maps.push(data.slice()),
   };
   const context = {
+    save() {}, restore() {}, rect() {}, clip() {},
     setTransform() {}, translate() {}, scale() {}, beginPath() {}, arc() {},
     fill() {}, fillRect() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {},
     stroke() { tints.push(this.strokeStyle); },
@@ -27,6 +28,24 @@ function canvasProbe() {
   return { maps, tints, draws, draw: renderer.draw };
 }
 const camera = { x: 300, y: 220, w: 600, h: 440, z: 1 };
+
+test('Canvas shows a living shell and damage only in the close anatomy view, including a stripped cell', async t => {
+  const w = await createBasin({ rules: 104, scale: 1, seed: 1321, habitat: 'basin', gpu: false });
+  t.after(() => w.dispose());
+  const body = w.population[0], [a, b] = body.massPoints;
+  a.shell = .45;
+  b.shell = 0;
+  b.shellHit = w.tick;
+  for (const world of [w, unpackView(packView(w).packet)]) {
+    const { draw, tints } = canvasProbe();
+    const close = { ...camera, ...body.getAveragePosition(), z: 5 };
+    draw(world, camera, 0);
+    draw(world, close, 4);
+    assert.ok(!tints.includes('#b7edf1') && !tints.includes('#ff9261'));
+    draw(world, close, 0);
+    assert.ok(tints.includes('#b7edf1') && tints.includes('#ff9261'));
+  }
+});
 
 test('Canvas diagnostics use live and packed field channels, including opaque depth and RGB dye', async t => {
   const w = await createBasin({ seed: 1321, gpu: false, rules: 85 });

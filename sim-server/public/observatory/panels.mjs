@@ -4,6 +4,7 @@ import { islandLink } from './isletPanel.mjs';
 import { showRelief } from './seabedPanel.mjs';
 import { showPassages } from './passagePanel.mjs';
 import { impactLabel } from './impactView.mjs';
+import { surfacePanel } from './surfaceView.mjs';
 import { exchangePanel } from './exchangePanel.mjs';
 import { feedingRows } from './feedingWatch.mjs';
 import { dietPanel, feedingTotals } from './seedDietView.mjs';
@@ -236,6 +237,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
+    ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading) : ''}
     ${alive ? experiencePanel(development?.experience, w.living) : ''}
     ${armGroupPanel(group, relation)}
     ${alive ? motionPanel(development?.motion, development?.path, pin) : ''}

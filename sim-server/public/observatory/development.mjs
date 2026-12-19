@@ -3,6 +3,7 @@ import { inspectExperience } from './experience.mjs';
 import { armLegend, armRings } from './armOrigins.mjs';
 import { armCaption, inspectArms } from './frameArms.mjs';
 import { inspectDiet } from './seedDietView.mjs';
+import { inspectSurface } from './surfaceView.mjs';
 import { inspectSeed } from './seedTravel.mjs';
 import { crossMarkers } from './crossView.mjs';
 import { extendedBranch, branchLabel } from './branchReach.mjs';
@@ -50,6 +51,7 @@ export function inspectDevelopment(body, rules) {
   const arms = inspectArms(body);
   const seed = inspectSeed(body.dispersalGenes);
   const diet = inspectDiet(body, rules);
+  const surface = inspectSurface(body, rules);
   const sites = inspectSites(body);
   const route = inspectGrowthRoute(body, sites);
   const sizes = [...new Set(profile?.nodesPerGrowthWeights?.filter((e) => e.weight > 0).map((e) => e.count))]
@@ -66,6 +68,7 @@ export function inspectDevelopment(body, rules) {
     ...(arms ? { arms } : {}),
     ...(seed ? { seed } : {}),
     ...(diet ? { diet } : {}),
+    ...(surface ? { surface } : {}),
     ...(body.bends?.length ? { joints: inspectJoints(body) } : {}),
     points: body.blueprintPoints.map((p) => [
       Number(p.relX),

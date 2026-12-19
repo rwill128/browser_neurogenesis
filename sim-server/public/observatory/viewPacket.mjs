@@ -22,6 +22,8 @@ import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mj
 import { changedCommand, inheritedCommand } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift } from './displayGeometry.mjs';
+import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { writeShell, readShell, recordedHit } from './surfaceView.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
 import { hasBend } from './jointAngle.mjs';
@@ -39,8 +41,8 @@ const BODY = 22, ROCK = 6;
 
 // Geometry grows with the population. The two RGBA textures and the survey
 // labels have a fixed size for the life of a world.
-export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0, ranges = 0 }) {
-  return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) + activities + ancestry + 8 * ranges;
+export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0, ranges = 0, surface = 0 }) {
+  return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) + activities + ancestry + 8 * ranges + 2 * surface;
 }
 
 export function geometryCapacity(bytes) {
@@ -88,7 +90,9 @@ function geometry([, buffer], counts) {
     ancestry: take(Uint8Array, counts.ancestry ?? 0),
     // Earlier optional planes are byte-aligned. Use a DataView to preserve
     // the complete JS integer ID without moving any existing offsets.
-    ranges: counts.ranges ? new DataView(buffer, offset, counts.ranges * 8) : null,
+    ranges: counts.ranges ? take(DataView, counts.ranges * 8) : null,
+    // Keep the existing point stride and every earlier plane in place.
+    surface: counts.surface ? take(Uint8Array, counts.surface * 2) : null,
   };
 }
 
@@ -274,7 +278,7 @@ export function activityBytes(n, rules) {
   return n + planes * Math.ceil(n / 8);
 }
 
-function writeBodies(population, { bodies, points, links, activities, ancestry, ranges }, census, regions, tagged, armOrigins, founders, arrivals, bankArrival, islands) {
+function writeBodies(population, { bodies, points, links, activities, ancestry, ranges, surface }, census, regions, tagged, armOrigins, founders, arrivals, bankArrival, islands, tick) {
   let slot = 0, motorStep = false;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
@@ -370,6 +374,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
     for (let i = 0; i < nodes.length; i++) {
       const p = nodes[i],
         type = p.nodeType;
+      if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
       if (islands) { cx += p.pos.x; cy += p.pos.y; }
       points[k++] = p.pos.x;
       points[k++] = p.pos.y;
@@ -533,6 +538,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     counts.points += b.massPoints.length;
     counts.springs += b.springs.length;
   }
+  if (world.rules >= SURFACE_RULES) counts.surface = counts.points;
   const mapBytes = depthOnly ? counts.cells : omitWater ? 0 : counts.cells * 10;
   const buffers = storage(counts, reusableBuffers, exactGeometry, mapBytes);
   const arrays = geometry(buffers, counts);
@@ -543,7 +549,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const islands = collectIslets(world.referenceBanks);
   const { mixes, motorStep } = writeBodies(
     population, arrays, world.ancestralRegions, world.regions, world.rules >= FRAME_RULES,
-    armOrigins, world.founders, arrivals, world.bankArrival, islands,
+    armOrigins, world.founders, arrivals, world.bankArrival, islands, world.tick,
   );
   const stock = writeObjects(world, arrays);
 
@@ -618,8 +624,8 @@ export function packView(world, selectedId = null, reusableBuffers, {
   return { packet, transfer: buffers };
 }
 
-function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges }, recording) {
-  const source = recording ? { points, links, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
+function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges, surface }, recording) {
+  const source = recording ? { points, links, surface, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
   view.hasArrivals = unpackArrivals(packet);
@@ -719,6 +725,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       x1 = -Infinity,
       y1 = -Infinity;
     b.hasImpact = false;
+    if (recording) b.recentShell = 0;
     for (let n = 0; n < cellCount; n++) {
       const x = points[k++], y = points[k++], r = points[k++];
       const flags = points[k++], first = points[k++], second = points[k++];
@@ -729,9 +736,15 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
         // The finder can count measured jet and swimmer impulses without
         // materializing every animal just to test its motor activity.
         if ((type === 5 || type === 7) && source.motorVectors && (first || second)) b.flowMask |= 1 << type;
+        if (surface && b.recentShell < 2) {
+          const at = 2 * (k / POINT - 1);
+          if (recordedHit(surface[at + 1], view.tick) !== undefined) b.recentShell = surface[at] ? 1 : 2;
+        }
       } else {
         const p = (b.massPoints[n] ??= { pos: {} });
         readPoint(p, x, y, r, flags, first, second, view.eyeBearings, packet.meta.motorVectors);
+        if (surface) readShell(p, surface, 2 * (k / POINT - 1), view.tick);
+        else if (p.shell !== undefined) p.shell = p.shellHit = undefined;
       }
       sx += x;
       sy += y;

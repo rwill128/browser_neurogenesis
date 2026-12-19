@@ -1,4 +1,5 @@
 import { CREDIT_TIME_RULES } from '../full-sim/js/classes/creditTime.mjs';
+import { SURFACE_RULES, sameSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { PATH_RULES, validPath } from './lifePath.mjs';
 import { INVESTMENT_RULES, validInvestment } from '../full-sim/js/classes/investment.mjs';
 import { LIFE_RULES } from '../full-sim/js/engine/germline.mjs';
@@ -415,6 +416,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       Object.assign(w.admissions, select(a, ['delayedTicks', 'parentTicks', 'seedTicks']));
     }
     Object.assign(state, select(h.state, fields));
+    // A paused read can sample contact before the first grid rebuild.
+    if (h.rules >= SURFACE_RULES)
+      Object.defineProperty(state.spatialGrid, 'surfaceTick', { value: w.tick, writable: true, configurable: true });
     restoreLedger(fluid, state.mutationStats);
     for (const k of ['light', 'current', 'food', 'mutation']) {
       check(Number.isFinite(h.controls[k]) && h.controls[k] >= 0 && h.controls[k] <= 200);
@@ -617,8 +621,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const donor = decodeGamete(await input.frame(), h.rules);
       const id = donor.record.id;
       germline(donor.genome);
+      const live = w.living.get(id);
+      if (live && h.rules >= SURFACE_RULES) check(sameSurface(donor.genome.surfaceGenes, live.surfaceGenes));
       if (donorDiscount) {
-        const live = w.living.get(id);
         const discount = donor.genome.temporalGene.creditDecay;
         check(!live || live.temporalGene.creditDecay === discount);
         donorDiscount.set(id, discount);

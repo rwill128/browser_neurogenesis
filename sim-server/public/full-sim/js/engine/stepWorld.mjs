@@ -9,6 +9,7 @@ import { PERIODIC_RULES, wrap } from './topology.mjs';
 import { NodeType } from '../classes/constants.js';
 import { spawnParticle } from './initWorld.mjs';
 import { CollisionPass } from './collisions.mjs';
+import { SURFACE_RULES } from '../classes/surfaceGenes.mjs';
 import { withRandomSource } from './randomScope.mjs';
 import { setOrganLoci } from '../classes/neuralInheritance.mjs';
 import { resolveConfigViews } from './configViews.mjs';
@@ -609,12 +610,14 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     Object.defineProperty(spatialGrid, 'contactExtent', { value: 0, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'growthSpace', { value: null, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'contactBounds', { value: null, writable: true, configurable: true });
+    Object.defineProperty(spatialGrid, 'surfaceTick', { value: 0, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'stationaryFoodCellSize', { value: 0, writable: true, configurable: true });
     for (let i = 0; i < spatialGrid.length; i++) {
       if (!spatialGrid[i] || spatialGrid[i].length) spatialGrid[i] = [];
     }
   }
   const { prior, split, used, points, food } = scratch;
+  if (config.EVOLUTION_RULES >= SURFACE_RULES) spatialGrid.surfaceTick = state.simulationStep;
   const bounds = trackContacts ? (scratch.bounds ??= new Float64Array(spatialGrid.length * 5)) : null;
   spatialGrid.contactBounds = bounds;
   scratch.contactGrid = spatialGrid;

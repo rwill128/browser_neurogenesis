@@ -28,6 +28,7 @@ function readFrame(bytes, previous, validate, allowOmission = false) {
     (frame.omitLabels && previous?.buffers[0].byteLength !== counts.cells * 10) ||
     (counts.ancestry !== undefined && counts.ancestry !== counts.bodies) ||
     (counts.ranges !== undefined && counts.ranges !== counts.bodies) ||
+    (counts.surface !== undefined && counts.surface !== counts.points) ||
     geometry < geometryBytes(counts)
   ) throw new Error('Incomplete runner buffers.');
   validate?.(frame);
@@ -85,7 +86,9 @@ export async function openRecording(token, selected = null) {
     const deadline = performance.now() + 10000;
     let response;
     do {
-      response = await post(token, { op: 'frame', selected, version: null, base });
+      // Request a complete current geometry tail, including the shell plane
+      // after optional census and form IDs. No observer is started here.
+      response = await post(token, { op: 'frame', selected, version: null, base, ancestryRevision: null });
       if (response.status !== 204) break;
       // Another viewer can hold the outgoing buffer. Only retry reads.
       if (performance.now() > deadline) throw new Error('Timed out waiting for a runner frame.');

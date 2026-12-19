@@ -30,7 +30,7 @@ const { values, tokens } = parseArgs({
   tokens: true,
   options: {
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
-    'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' },
+    'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
     'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     x: { type: 'string' }, y: { type: 'string' },
     watch: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
@@ -52,6 +52,8 @@ if (values.help) {
                     Sensory history label (for example "Swimmer 1"). Keep the same motor after growth.
   --growth-site N   With --camera follow --follow ID, mark the latest build of a cyclic site
                     or the site's living cells. Include a synchronized label and per-frame metadata.
+  --shell LOCUS     Follow an R104 cell by the exact locus from audit-surfaces. Use --camera follow
+                    --follow ID on a local run or save. Measure actual strikes from frame one onward.
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
@@ -103,6 +105,12 @@ if (values.joint != null) {
   if (options.growthSite || options.command || values.camera !== 'follow' || options.follow === null)
     throw new Error('--joint requires --camera follow and --follow ID, without --command or --growth-site.');
   options.joint = integer('joint');
+}
+if (values.shell != null) {
+  if (values.watch || options.growthSite || options.command || options.joint || !values.shell.trim() ||
+      options.camera !== 'follow' || options.follow === null)
+    throw new Error('--shell requires a local --camera follow and --follow ID, without other overlays.');
+  options.shell = values.shell;
 }
 if (values.camera === 'fixed') {
   const x = Number(values.x), y = Number(values.y);
@@ -168,8 +176,9 @@ try {
     const response = opts.command ? await import('/observatory/responseFilm.mjs') : null;
     const sampleCommand = response?.followCommand(opts.command);
     const hinges = opts.joint ? await import('/observatory/jointFilm.mjs') : null;
+    const tissue = opts.shell ? await import('/observatory/surfaceFilm.mjs') : null;
     const sampleJoint = hinges?.followJoint(opts.joint);
-    const overlay = hinges?.jointOverlay(canvas, opts.follow) ??
+    const overlay = tissue?.surfaceOverlay(canvas, opts.follow) ?? hinges?.jointOverlay(canvas, opts.follow) ??
       response?.commandOverlay(canvas, opts.follow) ?? film?.growthOverlay(canvas, opts.follow);
     const remote = opts.linked
       ? await (await import('/observatory/remote-session.mjs')).openRecording(opts.token, overlay ? opts.follow : null)
@@ -180,6 +189,7 @@ try {
         )
       : await createBasin({ seed, habitat, scale, gpu });
     const originTick = world.tick;
+    let followSurface;
     const backend = world.fluid.backend;
     if (!remote && !opts.resumed && gpu && backend !== 'WebGPU') throw new Error('WebGPU unavailable. Use --cpu to request CPU water.');
     if (!remote && !opts.resumed && world.scale !== scale) throw new Error('The requested physical world scale was not initialized');
@@ -209,10 +219,11 @@ try {
       if (!i && opts.follow !== null) {
         subject = world.living.get(opts.follow);
         if (!subject) throw new Error('Requested body is absent at the start tick');
+        if (tissue) followSurface = tissue.trackSurface(world, subject, opts.shell);
       }
       if (!opts.site && (!subject || !world.living.has(subject.id))) subject = overlay ? null : choose(subject);
       if (subject) {
-        const p = subject.getAveragePosition();
+        const p = followSurface?.position() ?? subject.getAveragePosition();
         const ease = i === 0 ? 1 : 1 - Math.exp(-6 / opts.fps);
         focus.x += (p.x - focus.x) * ease;
         focus.y += (p.y - focus.y) * ease;
@@ -244,13 +255,15 @@ try {
       const growth = film?.growthSample(world, subject, opts.growthSite);
       const command = sampleCommand?.(world, subject);
       const joint = sampleJoint?.(world, subject);
-      renderer.draw(world, view, 0, overlay ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin);
+      const shell = followSurface?.sample();
+      if (i === opts.frames - 1) followSurface?.stop();
+      renderer.draw(world, view, 0, overlay && !shell ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin);
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
       // Read while this exact draw is still the current WebGL drawing buffer.
-      const image = (overlay ? overlay(joint ?? command ?? growth, target) : canvas).toDataURL('image/png').split(',')[1];
+      const image = (overlay ? overlay(shell ?? joint ?? command ?? growth, target, view) : canvas).toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
       const sample = remote || overlay || i % opts.fps === 0 || i === opts.frames - 1 ? {
-        growth, command, joint, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
+        growth, command, joint, shell, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
         dispersal: world.dispersal?.stats, branches: world.divergence?.branches,

@@ -3,6 +3,7 @@ import { armOrigin, differentRoles } from './armOrigins.mjs';
 import { armRank } from './frameArms.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { touchingBody } from './impactView.mjs';
+import { recentlyStruck } from './surfaceView.mjs';
 import { extendedBranch } from './branchReach.mjs';
 import { crossedRegion } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
@@ -72,6 +73,8 @@ export const filterGroups = [
     ['jet', 'Discharging a jet'],
     ['paddle', 'Pushing water with a swimmer'],
     ['impact', 'Touching another body'],
+    ['shellHit', 'Shell recently struck'],
+    ['shellBreach', 'Shell broken through'],
     ['grip', 'Gripping a rock'],
   ]],
   ['Feeding', [
@@ -151,6 +154,9 @@ function matched(body, flags, filter, tick, living, regions, founders) {
     }
     case 'impact':
       return touchingBody(body);
+    case 'shellHit':
+    case 'shellBreach':
+      return recentlyStruck(body, tick, filter === 'shellBreach');
     case 'grip':
       return body.reefGrips > 0;
     case 'survivedSeed':

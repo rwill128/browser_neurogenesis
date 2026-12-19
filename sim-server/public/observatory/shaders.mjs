@@ -40,6 +40,8 @@ out vec4 frag;
 uniform sampler2D ecology;
 uniform sampler2D chemistry;
 uniform sampler2D cells;
+uniform sampler2D shells;
+uniform float shellScale;
 uniform vec4 camera;
 uniform vec2 tank;
 uniform float time;
@@ -243,6 +245,7 @@ vec3 organ(vec2 p, float type, float q, float ar, float detail, float sense, vec
 // form. The dark internal boundary sits on the physical cell radius.
 vec4 membrane(float aa) {
   float gap=7., d=1000., q=1000., code=0., r=1.;
+  int nearest=0;
   vec2 v=vec2(0.), slope=vec2(0.);
   for(int i=0; i<int(props.w); i++) {
     vec4 cell=texelFetch(cells,ivec2(i,int(props.z)),0);
@@ -254,7 +257,7 @@ vec4 membrane(float aa) {
     // Blend normals across the same live union as the silhouette.
     slope=mix(slope,localPoint,clamp(.5+(d-s)/4.4,0.,1.));
     d=min(d,s)-h*h/8.80;
-    if(l/cell.z<q){q=l/cell.z;v=localPoint/cell.z;code=cell.w;r=cell.z;}
+    if(l/cell.z<q){q=l/cell.z;v=localPoint/cell.z;code=cell.w;r=cell.z;nearest=i;}
   }
   float boundary=0.;
   if(compressSkin) boundary=contactRim(gap,r,d);
@@ -293,6 +296,24 @@ vec4 membrane(float aa) {
   // particular predator or eater without knowing where transfer occurred.
   if(keyed) c=mix(ink,c,.34*near);
   else c+=vec3(.66,.35,.08)*color.a*glass*(.10+.85*roll);
+  // Lay the shell inside the cell's own radius. A recent blow interrupts
+  // the sheen around that cell, even when it stripped the last material.
+  if(shellScale>0. && q>.81-ar && q<1.+ar) {
+    vec2 film=texelFetch(shells,ivec2(nearest,int(props.z)),0).rg;
+    float coat=sqrt(film.r), hit=film.g;
+    if(coat>0.) {
+      float halfWidth=.0175+.065*coat;
+      float rim=band(q-1.+halfWidth,halfWidth,ar*.71);
+      float gloss=clamp(.48-.38*v.y-.26*v.x,0.,1.);
+      vec3 pearl=mix(vec3(.25,.58,.66),vec3(.92,1.,.97),gloss);
+      c=mix(c,pearl,rim*shellScale*(.20+.72*coat)*(1.-.70*hit));
+    }
+    if(hit>0.) {
+      float arc=fract(atan(v.y,v.x)*1.27323954);
+      float fleck=band(arc-.5,.18,.09)*band(q-.925,.07,ar*.66);
+      c=mix(c,vec3(1.,.57,.38),hit*fleck*shellScale);
+    }
+  }
   vec4 result=mix(vec4(ink,glass),vec4(c,max(glass*.90+rim*.08,glow*.27)),detail);
   if(props.x==9.) {
     float marker=band(px-2.3,.42,aa*camera.z);

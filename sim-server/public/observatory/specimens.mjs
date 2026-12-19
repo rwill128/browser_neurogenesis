@@ -1,4 +1,5 @@
 import { validForecast } from '../full-sim/js/classes/energyForecast.mjs';
+import { validSurfacePlan, validShell } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { validAxis, validRestAxis } from '../full-sim/js/classes/materialAxis.mjs';
 import { validFrame } from '../full-sim/js/engine/embryonicStroke.mjs';
 import {
@@ -436,7 +437,7 @@ function rememberNames(view, start, size, names) {
   nameBytes += size;
 }
 
-function decode(bytes, state, kind) {
+function decode(bytes, state, kind, rules) {
   check(bytes instanceof Uint8Array && bytes.length <= MAX_BYTES);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const refs = [],
@@ -600,7 +601,7 @@ function decode(bytes, state, kind) {
     const v = allocateRecord(proto, fields);
     refs.push(v);
     if (kind === BODY && proto === MassPoint.prototype) {
-      readPointFields(v, fields, () => read(depth + 1));
+      readPointFields(v, fields, () => read(depth + 1), rules);
     } else for (const field of fields) {
       if (external(proto, field)) {
         const link = byte();
@@ -650,11 +651,13 @@ export function captureDormant(body, record) {
 }
 
 export function decodeBody(bytes, state, rules) {
-  const b = decode(bytes, state, BODY);
+  const b = decode(bytes, state, BODY, rules);
   check(b instanceof SoftBody && b.brain instanceof Brain && b.brain.softBody === b);
   check(Array.isArray(b.massPoints) && Array.isArray(b.springs));
   check(validFrame(b, rules));
   check(validAxis(b, rules));
+  check(validSurfacePlan(b, rules));
+  for (const { point } of b.maturation?.pending ?? []) check(validShell(point, rules, undefined, true));
   const points = new Set(b.massPoints);
   check(
     b.massPoints.every(
@@ -663,6 +666,7 @@ export function decodeBody(bytes, state, rules) {
         p.pos instanceof Vec2 &&
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
+        validShell(p, rules, state.simulationStep, b.id < 0) &&
         (p.eyeSeedCoat === undefined || ((rules === undefined || rules >= SEED_SIGHT_RULES) &&
           p.nodeType === NodeType.EYE && (p.eyeSeedCoat === -1 ||
             (Number.isFinite(p.eyeSeedCoat) && p.eyeSeedCoat >= 0 && p.eyeSeedCoat <= 1 &&
@@ -752,6 +756,7 @@ export function decodeGamete(bytes, rules) {
   check(Number.isSafeInteger(donor?.record?.id) && Array.isArray(donor.genome?.blueprintPoints));
   check(validFrame(donor.genome, rules));
   check(validRestAxis(donor.genome.restAxis, rules));
+  check(validSurfacePlan(donor.genome, rules));
   return donor;
 }
 

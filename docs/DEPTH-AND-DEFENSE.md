@@ -1,5 +1,7 @@
 # Who can make a living in deep water?
 
+This study describes rules 103. The first experiment is now running in [rules 104](LIVING-SURFACES.md), including directional bites, inherited shell, paid repair and local touch. The proposed pressure and chemical adaptations below remain open questions.
+
 An animal can inherit a good way to feed in darkness. Adults in rules 103 have no physiological setting for depth itself. The **Depth** layer measures the relief underneath a two-dimensional world. Animals move across that relief. There is no vertical swimming axis. The neural input called **Contact pressure** comes from impacts and contact with rocks.
 
 The distinction matters for the [four-armed grazers](ARCHIPELAGO.md#two-families-in-the-same-sea). At tick 9,600, #922 and its child #1584 experienced just 1.7% and 1.9% sunlight at their centers. Both stood over depth zero to three decimal places. They lived on a dark **shallow** bank.
@@ -33,7 +35,7 @@ At tick 19,200 the offshore band covered 490,576 of 589,824 field cells (83.2%) 
 
 ## What a fang actually hits
 
-The current fang feeds passively. Its inherited tooth size and its own dye response affect how much reserve it can draw. The victim pays from its whole reserve. The first eligible point of that victim encountered in the spatial search supplies the contact. The search makes no distinction between a neighboring eye, a neuron or a plated surface. One fang can draw once per victim per tick, including from several victims.
+The rules 103 fang feeds passively. Its inherited tooth size and its own dye response affect how much reserve it can draw. The victim pays from its whole reserve. The first eligible point of that victim encountered in the spatial search supplies the contact. The search makes no distinction between a neighboring eye, a neuron or a plated surface. One fang can draw once per victim per tick, including from several victims.
 
 | World 1321, all depths | Paid transfers | Selected pair farther apart than the sum of radii | Additional victims of the same fang on the same tick |
 | --- | ---: | ---: | ---: |

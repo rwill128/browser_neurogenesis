@@ -1,6 +1,7 @@
 import config from '../config.js';
 import { materialHeading } from './materialAxis.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from './seedPigment.mjs';
+import { SURFACE_RULES } from './surfaceGenes.mjs';
 
 // Stable slot order for inherited neural input columns and the inspector.
 export const ORGAN_LABELS = [
@@ -126,6 +127,7 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
   const light = config.globalLightMultiplier ?? 1;
   const red = fluid?.densityR, green = fluid?.densityG, blue = fluid?.densityB;
   const count = single ? 1 : body.massPoints.length;
+  const surfaceTick = config.EVOLUTION_RULES >= SURFACE_RULES ? body.spatialGrid?.surfaceTick : undefined;
   for (let i = 0; i < count; i++, offset += ORGAN_INPUTS) {
     const point = single ?? body.massPoints[i];
     const local = fieldCell(fluid, point.pos);
@@ -138,7 +140,10 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     // A full organ still feels contact. Reserve change remains a separate input.
     const feeding = config.EVOLUTION_RULES >= 66 ? point.feedingContact : config.EVOLUTION_RULES >= 61 && point.fedLastTick;
     const load = config.EVOLUTION_RULES >= 70 ? point.impactLoad : undefined;
-    out[offset + 6] = point.reefContact || feeding || load !== undefined ? 1 : 0;
+    // A tooth can reach the coating before the solid cores collide. Hold
+    // the local touch through the following step whichever animal ran first.
+    const touched = point.shellHit !== undefined && surfaceTick >= point.shellHit && surfaceTick - point.shellHit <= 1;
+    out[offset + 6] = point.reefContact || feeding || load !== undefined || touched ? 1 : 0;
     out[offset + 7] = Math.tanh((vx * cos + vy * sin) / scale);
     out[offset + 8] = Math.tanh((vy * cos - vx * sin) / scale);
     const reef = point.reefContact?.pressure ?? 0;

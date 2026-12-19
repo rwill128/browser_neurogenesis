@@ -83,6 +83,11 @@ test('recording retries a busy frame, advances once per tick and recycles viewer
   await player.advanceTo(4);
   assert.equal(player.view.buffers[0], maps);
   assert.equal(player.counts.bodies, w.population.length);
+  assert.equal(player.counts.surface, player.counts.points);
+  const coated = w.population.find(b => b.massPoints.some(p => p.shell > 0));
+  assert.ok(coated);
+  assert.deepEqual(player.view.living.get(coated.id).massPoints.map(p => p.shell),
+    coated.massPoints.map(p => p.shell ? Math.max(1, Math.round(p.shell * 255)) / 255 : 0));
   assert.equal(
     player.counts.points,
     w.population.reduce((n, b) => n + b.massPoints.length, 0),

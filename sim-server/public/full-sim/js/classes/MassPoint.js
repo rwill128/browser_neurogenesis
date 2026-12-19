@@ -1,6 +1,7 @@
 import config from '../config.js';
 import {Vec2} from "../utils.js";
 import {EyeTargetType, MovementType, NodeType} from "./constants.js";
+import { SURFACE_RULES } from './surfaceGenes.mjs';
 
 // Fresh points and compatible restored body points reserve the same slots.
 // Unrecognized archives retain their original keys and insertion order.
@@ -15,8 +16,17 @@ const reserved = [
 ];
 const optional = new Set([
     ...reserved,
-    'fedLastTick', 'feedingContact', 'eyeSeedCoat',
+    'shell', 'shellHit', 'fedLastTick', 'feedingContact', 'eyeSeedCoat',
 ]);
+
+// Shell and wear may first appear several ticks apart. Reserve their
+// wire order before feeding and vision add role-specific keys.
+function reserveSurface(point, rules = config.EVOLUTION_RULES) {
+    if (rules >= SURFACE_RULES) {
+        point.shell = undefined;
+        point.shellHit = undefined;
+    }
+}
 
 // Only compact the optional tail when it can be represented in exactly
 // the same order on disk. The origin may have been assigned after funding
@@ -35,7 +45,7 @@ function hasKnownOrder(fields, start) {
 
 // The reader has already registered this point, so cycles and aliases
 // can refer to it while its fields are being restored.
-export function readPointFields(point, fields, read) {
+export function readPointFields(point, fields, read, rules) {
     const start = fields.indexOf('activationIntervalGene');
     if (start < 1 || !hasKnownOrder(fields, start)) {
         for (const key of fields) point[key] = read();
@@ -51,6 +61,7 @@ export function readPointFields(point, fields, read) {
     if (!tail.includes(undefined)) {
         point[originAfter] = null;
         for (const key of reserved) point[key] = undefined;
+        reserveSurface(point, rules);
     }
     for (let i = 0; i < tail.length; i++) {
         const key = fields[start + i];
@@ -143,6 +154,7 @@ export class MassPoint {
         this.rigidLinkCount = undefined;
         this.impactLoad = undefined;
         this.materialProof = undefined;
+        reserveSurface(this);
     }
 
     applyForce(f) {
@@ -255,4 +267,4 @@ export class MassPoint {
         }
         // ctx.closePath(); // Already closed by fill()
     }
-} 
+}

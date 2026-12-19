@@ -2539,3 +2539,12 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .cohort-key b, .cohort-key small, .cohort-medians b { font-variant-numeric: tabular-nums; }
 .cohort-axis, .cohort-medians { font-size: 11px; color: var(--dim); }
 .cohort-medians b { display: block; font-weight: 550; color: var(--ink); font-size: 16px; }
+
+.life-path { grid-column: 1 / -1; border-top: 1px solid #283748; margin-top: 5px; padding-top: 13px; }
+.life-path h3 { font-size: 13px; margin: 0; }
+.life-path .sectionhead { align-items: baseline; }
+.life-path .secondary { width: 100%; margin-top: 8px; }
+.path-stats { display: flex; justify-content: space-between; gap: 6px; margin: 12px 0; }
+.path-stats span { font-size: 11px; color: #b5c3d4; }
+.path-stats b { display: block; color: #cbe8ff; font: 16px var(--mono); margin-top: 4px; }
+.path-stats span:last-child:nth-child(3) b { color: #ffd486; }

@@ -83,3 +83,17 @@ In the 4× CPU Archipelago with seed 1321 under rules 98, select #165 at tick 88
 | Feedback | −0.131 |
 
 In a separate replay of the earlier policy through tick 1,200, 155 of 95,678 feedback intervals contained these charges. In 60 of those the old feedback was below −0.01 and the corrected value on the same events exceeded +0.01. Removing this source of negative feedback can change propulsion, survival and later births in either direction. A change in the learning signal by itself gives no evidence of an evolutionary advantage.
+
+## Following a life path
+
+Select an animal in a world started under rules 99 or later. In **Organism → Body motion**, choose **Show life path**. The camera frames its travels. Blue shows the trip from birth until the first live offspring. Green shows subsequent travel. Labels give ages in ticks. Click **Return to organism** to follow it again. A first-child marker locates the parent at admission, even if its seed sprouted on another island. The seed’s journey before germination is a separate map.
+
+One body length is the maximum distance between the outer edges of two cells at birth, including the single-cell case. It remains fixed as the body grows or sheds tissue.
+
+- **Path length** sums changes in the mean position of all living cells, using the nearest image across each world edge.
+- **Farthest** retains the largest straight-line distance from birth by the shortest route around the world. A complete lap adds to path length even if the animal comes home.
+- **By first child** freezes that maximum as of the first birth. It can be much greater than the distance from home at that moment.
+
+The marker positions, exact sums and maximum are independent of display sampling. The map starts with one sample every 12 ticks. At 64 intervals it keeps every second sample and doubles the spacing. The marker for the greatest excursion and the first-child site survive that change. The map joins samples by straight segments, so small loops may disappear. Saved worlds retain this bounded history for each living body. The live display receives the path only for the selected animal.
+
+An example from 4× CPU Archipelago, seed 1321, rules 99, is #33. At age 1,500 it had traveled 10.61 body lengths and reached 2.86 from birth. #128 reached only 0.46 lengths by its first child but reached 8.13 by age 4,200. Neither measurement isolates swimming. Shape changes, drift and contacts also move the center. The speed dial above the path uses the mass-weighted instantaneous velocity.

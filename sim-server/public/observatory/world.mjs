@@ -1,3 +1,4 @@
+import { PATH_RULES, startPath, extendPath, markFirstChild } from './lifePath.mjs';
 import { PERIODIC_RULES, wrap, wrapDelta, wrapBody } from '../full-sim/js/engine/topology.mjs';
 import { PASSAGE_RULES, passageSurvey } from './passages.mjs';
 import { TERRAIN_INTERVAL } from './terrainEpoch.mjs';
@@ -487,13 +488,20 @@ export async function createBasin({
       if (bite) b.observation.seedBite = bite;
     }
     b.observation.descent = descent.birth(b, world.tick);
+    if (rules >= PATH_RULES) b.observation.path = startPath(b, b.getAveragePosition(), world);
     regions.register(b);
     world.ancestralRegions?.admit(b);
     living.set(b.id, b);
     if (!parent) return;
     survey?.birth(b);
-    if (living.has(parent.id)) recordChild(parent, b.id, donor ? 'seed' : 'direct');
-    if (donor && living.has(donor.id)) recordChild(donor, b.id, 'pollen');
+    if (living.has(parent.id)) {
+      recordChild(parent, b.id, donor ? 'seed' : 'direct');
+      if (rules >= PATH_RULES) markFirstChild(parent, world);
+    }
+    if (donor && living.has(donor.id)) {
+      recordChild(donor, b.id, 'pollen');
+      if (rules >= PATH_RULES) markFirstChild(donor, world);
+    }
     cohorts?.admit(b);
     world.maxGeneration = Math.max(world.maxGeneration, b.generation);
     if (traits.anatomyChanged) world.changed++;
@@ -592,7 +600,10 @@ export async function createBasin({
   function observeBody(b) {
     if (periodic) wrapBody(b, width, height);
     if (!b.observation) register(b);
-    else regions.track(b);
+    else {
+      const center = regions.track(b);
+      if (rules >= PATH_RULES && center) extendPath(b.observation.path, center, world.tick - b.observation.tick, world);
+    }
     const obs = b.observation;
     if (b.energyGainedFromEating > obs.eaten || b.energyGainedFromPredation > obs.prey) {
       obs.lastMeal = world.tick;

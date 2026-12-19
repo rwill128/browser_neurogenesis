@@ -1,3 +1,4 @@
+import { PATH_RULES, validPathData } from './lifePath.mjs';
 import { FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
@@ -284,6 +285,11 @@ export async function openRecordings(files) {
               Array.isArray(data.observation.ancestors) &&
               data.development,
           );
+          const { path, experience } = data.development;
+          if (view.rules >= PATH_RULES) {
+            check(experience && experience.age <= view.tick &&
+              validPathData(path, view, experience.age, experience.first));
+          } else check(path === undefined);
           return data;
         },
       };

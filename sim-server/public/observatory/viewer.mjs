@@ -1,3 +1,4 @@
+import { lifePath, pathSites } from './lifePathView.mjs';
 import { isletPanel } from './isletPanel.mjs';
 import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
@@ -241,8 +242,8 @@ export function mountViewer(source) {
       if (!review || reviewTarget == null) following = false;
       return;
     }
-    if (pinnedPart === 'journey') {
-      if (selected.observation.journey) {
+    if (pinnedPart === 'journey' || pinnedPart === 'life-path') {
+      if (pinnedPart === 'journey' ? selected.observation.journey : lifePath(world, selected)) {
         $('focus').hidden = true;
         return null;
       }
@@ -311,16 +312,16 @@ export function mountViewer(source) {
   };
 
   // Delegate actions so live charts can refresh without per-row listeners.
-  function toggleJourney() {
+  function toggleJourney(mode = 'journey') {
     if (!world || !selected || !world.living.has(selected.id)) return;
-    const sites = journeySites(world, selected);
+    const sites = mode === 'life-path' ? pathSites(lifePath(world, selected)) : journeySites(world, selected);
     if (!sites) return;
-    if (pinnedPart === 'journey') {
+    if (pinnedPart === mode) {
       pinnedPart = null;
       following = true;
       camera.focus(selected, true);
     } else {
-      pinnedPart = 'journey';
+      pinnedPart = mode;
       camera.frameSites(sites);
       if (narrow.matches) togglePanel(false);
     }
@@ -351,7 +352,7 @@ export function mountViewer(source) {
       dirty = true;
     }
   }
-  $('closeJourney').onclick = toggleJourney;
+  $('closeJourney').onclick = () => toggleJourney(pinnedPart);
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
@@ -385,6 +386,7 @@ export function mountViewer(source) {
       return;
     }
     if (b.dataset.journey != null) return toggleJourney();
+    if (b.dataset.lifePath != null) return toggleJourney('life-path');
     if (b.dataset.coats != null && selected && world.living.has(selected.id)) {
       pair.stop();
       pinnedPart = pinnedPart === 'coats' ? null : 'coats';
@@ -432,7 +434,7 @@ export function mountViewer(source) {
     }
     if (b.id === 'follow') {
       pair.stop();
-      if (pinnedPart === 'journey') pinnedPart = null;
+      if (pinnedPart === 'journey' || pinnedPart === 'life-path') pinnedPart = null;
       following = !following;
       if (following) camera.focus(selected, true);
       if (following && narrow.matches) togglePanel(false);
@@ -956,7 +958,8 @@ export function mountViewer(source) {
       notify(review ? 'This sample does not contain both neighbors.' : 'Tracking ended when one of the neighbors died.');
     const focus = showSelection();
     islets.draw(world, camera, page === 'overview' && !pair.active);
-    plotJourney(world, selected, camera, pinnedPart === 'journey' && world.living.has(selected?.id));
+    const mapPin = pinnedPart === 'journey' || pinnedPart === 'life-path';
+    plotJourney(world, selected, camera, mapPin && world.living.has(selected?.id) && pinnedPart);
     const waterOnly = layer === DYE_LAYER && dye.overview;
     // Idle frames need no draw call unless the camera, fields or layer changed.
     const key = [

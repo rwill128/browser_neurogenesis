@@ -1,3 +1,4 @@
+import { copyPath } from './lifePath.mjs';
 import { inspectExperience } from './experience.mjs';
 import { armLegend, armRings } from './armOrigins.mjs';
 import { armCaption, inspectArms } from './frameArms.mjs';
@@ -56,6 +57,7 @@ export function inspectDevelopment(body, rules) {
   return {
     planChange: body.planChange ?? null,
     ...(body.observation?.experience && { experience: inspectExperience(body) }),
+    ...(body.observation?.path && { path: copyPath(body.observation.path) }),
     ...(body.alleleSource ? { cross: inspectCross(body) } : {}),
     ...(body.temporalGene?.keepCore !== undefined
       ? { retention: retentionKeys.map((key) => body.temporalGene[key]) } : {}),

@@ -356,6 +356,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
   function track(body) {
     const p = body.massPoints.length ? body.getAveragePosition() : body.observation.lastPosition;
     if (p) move(body.observation, regionAt(p.x, p.y), 'bodies');
+    return p;
   }
 
   function register(body) {

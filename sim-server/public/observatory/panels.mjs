@@ -238,7 +238,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     </section>
     ${alive ? experiencePanel(development?.experience, w.living) : ''}
     ${armGroupPanel(group, relation)}
-    ${alive ? motionPanel(development?.motion) : ''}
+    ${alive ? motionPanel(development?.motion, development?.path, pin) : ''}
     ${alive ? journeyPanel(w, body, pin) : ''}
     ${alive ? seedTraits(development?.seed, w) : ''}
     ${alive ? dietPanel(development?.diet, pin) : ''}

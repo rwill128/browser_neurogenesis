@@ -1,3 +1,4 @@
+import { lifePath, pathSites, pathDrawing } from './lifePathView.mjs';
 import { PERIODIC_RULES, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { lineImages } from './viewImages.mjs';
 import { EXPOSURE_LIMIT, OCEAN_RULES } from './seaExposure.mjs';
@@ -171,12 +172,13 @@ function label(stops, p, text, color, width, height) {
    <text x="${x + w / 2}" y="${y + 16}" text-anchor="middle" fill="${color}">${text}</text></g>`;
 }
 
-// The water keeps running. Only the five historical positions are marked.
+// Shared map overlay for reproductive sites and movement after birth.
 export function journeyPlot(el) {
   let previous;
   const svg = el.querySelector('svg');
   return function plot(world, body, camera, active) {
-    const sites = active && journeySites(world, body);
+    const life = active === 'life-path' && lifePath(world, body);
+    const sites = active && (active === 'life-path' ? pathSites(life) : journeySites(world, body));
     if (!sites) {
       if (previous) {
         el.hidden = true;
@@ -186,9 +188,14 @@ export function journeyPlot(el) {
       return;
     }
     const { w, h, x, y, z } = camera.view;
-    const key = [body.id, w, h, x, y, z, ...body.observation.journey].join();
+    const key = [body.id, w, h, x, y, z, ...(life ? ['path', world.tick, life.x, life.y] : body.observation.journey)].join();
     if (key === previous) return;
     previous = key;
+    if (life) {
+      svg.innerHTML = pathDrawing(world, camera, sites, life, label);
+      el.hidden = false;
+      return;
+    }
     const positions = sites.map((p) => camera.screenPos(p));
     const [a, b, c, d, e] = positions;
     const line = (p, q, tone) => {

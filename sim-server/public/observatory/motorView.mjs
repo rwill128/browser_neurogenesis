@@ -1,3 +1,4 @@
+import { pathPanel } from './lifePathView.mjs';
 import { WIDTH, HEIGHT } from './dimensions.mjs';
 import { strokeShare } from '../full-sim/js/classes/propulsion.mjs';
 import { inspectChoice, choicePanel } from './motorChoice.mjs';
@@ -55,7 +56,7 @@ function motionInputs(sensed) {
   </div>`;
 }
 
-export function motionPanel(motion) {
+export function motionPanel(motion, path, pin) {
   if (!motion) return '';
   const { vx, vy, coupling, share } = motion;
   if (![vx, vy, coupling, share].every(Number.isFinite)) return '';
@@ -86,6 +87,7 @@ export function motionPanel(motion) {
     <div class="reading"><span>Water coupling</span><b>${(coupling * 100).toFixed(1)}%</b></div>
     <div class="reading"><span>Thrust shared across body</span><b>${(share * 100).toFixed(1)}%</b></div>
     <p>Lower coupling means less drift with the current and a longer glide after a push.</p>
+    ${pathPanel(path, pin)}
     ${motionInputs(motion.sensed)}</section>`;
 }
 

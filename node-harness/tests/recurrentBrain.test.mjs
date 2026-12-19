@@ -274,3 +274,27 @@ test('the inherited integration time survives loss of the last neural cell, with
     }
   }, { EVOLUTION_RULES: 33 });
 });
+
+test('the energy sensor sees the full charge and the preceding action keeps just its own cost', t => {
+  trial(t, (body, nd, step) => {
+    body.autonomousInvestment = 12;
+    body.energyTransferredToOffspring = 10;
+    step(); // No feedback for expenditure before the first observation.
+    assert.equal(nd.lastInvestment, undefined);
+    body.creatureEnergy -= 27;
+    body.autonomousInvestment += 5;
+    body.energyTransferredToOffspring += 20;
+    const reserves = body.creatureEnergy;
+    step();
+    assert.equal(body.creatureEnergy, reserves);
+    assert.equal(nd.previousEnergyChangeForNN, -27);
+    assert.equal(nd.lastReward, -2);
+    assert.equal(nd.experienceBuffer.at(-1).reward, -2);
+    assert.deepEqual(nd.lastInvestment, {age: body.absoluteAgeTicks, change:-27, gift:20, cost:5, feedback:-2});
+    const paid = nd.lastInvestment;
+    body.creatureEnergy += 1;
+    step();
+    assert.equal(nd.lastReward, 1);
+    assert.equal(nd.lastInvestment, paid);
+  }, { EVOLUTION_RULES: 98 });
+});

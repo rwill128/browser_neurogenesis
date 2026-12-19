@@ -1,3 +1,4 @@
+import { INVESTMENT_RULES, invest } from '../full-sim/js/classes/investment.mjs';
 import { PERIODIC_RULES, binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { LIFE_RULES, pollenRateScale } from '../full-sim/js/engine/germline.mjs';
 import { PRESSURE_RULES, ruptures, sinkReserve } from './seedPressure.mjs';
@@ -242,6 +243,7 @@ export function createDispersal({
     const point = body.massPoints[Math.floor(draw() * body.massPoints.length)];
     const cost = body.currentMaxEnergy * (0.008 + 0.018 * allocation);
     body.creatureEnergy -= cost;
+    if (config.EVOLUTION_RULES >= INVESTMENT_RULES) invest(body, cost);
     const grain = launch('pollen', body, point, 6 + 4 * allocation, draw);
     const donor = gamete(body);
     grain.energy = cost * 0.5;
@@ -372,6 +374,7 @@ export function createDispersal({
     if (body.creatureEnergy <= cost) return null;
     body.creatureEnergy -= cost;
     body.energyTransferredToOffspring = (body.energyTransferredToOffspring || 0) + reserve;
+    if (config.EVOLUTION_RULES >= INVESTMENT_RULES) invest(body, cost - reserve);
     body.ticksSinceBirth = 0;
     body.canReproduce = false;
     body.justReproduced = true;

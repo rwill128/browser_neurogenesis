@@ -1,3 +1,4 @@
+import { INVESTMENT_RULES, rememberInvestment } from './investment.mjs';
 import { motorKeys, motorNoise } from '../engine/motorNoise.mjs';
 import { driveTemporal, settleTemporal, trainTemporal, clearTemporalCredit } from './temporal.mjs';
 import { advanceLocal } from './localMemory.mjs';
@@ -319,6 +320,7 @@ export class Brain {
         if (delayed && !nd.pendingState) {
             nd.previousEnergyForReward = this.softBody.creatureEnergy;
             if (nd.weightsHH) nd.previousTransfer = this.softBody.energyTransferredToOffspring ?? 0;
+            if (nd.weightsHH && config.EVOLUTION_RULES >= INVESTMENT_RULES) nd.previousInvestment = this.softBody.autonomousInvestment ?? 0;
         }
         const previousChange = nd.previousEnergyChangeForNN;
         const row = delayed && nd.weightsHH && config.NUMERIC_POLICY_INPUTS ? nextObservation(nd) : null;
@@ -673,6 +675,14 @@ export class Brain {
                     reward = softBody.creatureEnergy - nd.previousEnergyForReward;
                     if (nd.weightsHH) reward += (softBody.energyTransferredToOffspring ?? 0) - nd.previousTransfer;
                     else reward -= softBody.energyGainedFromPhotosynthesisThisTick;
+                    // Involuntary construction, provisioning overhead and pollen
+                    // costs stay in the reserves and senses. The last motor
+                    // command did not choose to spend them.
+                    if (nd.weightsHH && config.EVOLUTION_RULES >= INVESTMENT_RULES) {
+                        const paid = (softBody.autonomousInvestment ?? 0) - nd.previousInvestment;
+                        reward += paid;
+                        if (paid > 0) rememberInvestment(softBody, nd, paid, reward);
+                    }
                     break;
                 case RLRewardStrategy.REPRODUCTION_EVENT:
                     if (softBody.justReproduced) {
@@ -805,6 +815,7 @@ export class Brain {
         }
         nd.previousEnergyForReward = softBody.creatureEnergy;
         if (nd.weightsHH) nd.previousTransfer = softBody.energyTransferredToOffspring ?? 0;
+        if (nd.weightsHH && config.EVOLUTION_RULES >= INVESTMENT_RULES) nd.previousInvestment = softBody.autonomousInvestment ?? 0;
     }
 
     /**

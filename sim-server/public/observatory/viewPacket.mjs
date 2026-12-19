@@ -485,6 +485,7 @@ export function inspectView(world, id) {
       outputVectorSize: nd.outputVectorSize,
       memoryStrength: nd.memoryStrength,
       lastReward: nd.lastReward,
+      ...(nd.lastInvestment && { lastInvestment: { ...nd.lastInvestment } }),
       ...(nd.dormantTransfers && { dormantTransfers: nd.dormantTransfers }),
       deferredTransfers: nd.deferredTransfers ?? 0,
       deferredChanges: nd.deferredChanges ?? 0,

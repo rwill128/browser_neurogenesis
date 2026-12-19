@@ -1,3 +1,4 @@
+import { INVESTMENT_RULES, invest } from './investment.mjs';
 import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading, anchorSurvivors } from './materialAxis.mjs';
 import { duplicateArm } from '../engine/duplicateArm.mjs';
 import { FRAME_RULES, DUPLICATION_RULES, frameSite } from '../engine/embryonicStroke.mjs';
@@ -3030,6 +3031,7 @@ export class SoftBody {
         }
         this.creatureEnergy -= growthCost;
         this.totalGrowthEnergySpent += growthCost;
+        if (config.EVOLUTION_RULES >= INVESTMENT_RULES) invest(this, growthCost);
         this.growthCooldownRemaining = Math.max(1, Math.floor(growthProfile.growthCooldownTicks));
         development?.commit();
         // A paid construction with a live first cell completes the visit.
@@ -6008,6 +6010,9 @@ export class SoftBody {
             this.creatureEnergy *= (1 - config.REPRODUCTION_ADDITIONAL_COST_FACTOR);
             if (this.creatureEnergy < 0) this.creatureEnergy = 0;
             if (config.EVOLUTION_RULES >= 15) {
+                if (config.EVOLUTION_RULES >= INVESTMENT_RULES) {
+                    invest(this, beforeCost - this.creatureEnergy);
+                }
                 const overhead = (beforeCost - this.creatureEnergy) / offspring.length;
                 for (const child of offspring) buildTissue(child.massPoints, overhead);
             }

@@ -58,3 +58,28 @@ The first 20 newborns after the start of each run were followed for 3,000 ticks 
 Across all 175 new animals admitted by tick 5,400 under rules 96, 75 survived to age 3,000. Of 108 with a child in that window, 13 had never run a controller before the birth. A count of updates alone cannot establish that learning improved survival, navigation or reproduction.
 
 In separate full WebGPU runs at tick 12,000, 4× seed 1321 went from 855 living organisms to 360 and 8× seed 7319 went from 1,260 to 387. A trial with a fivefold increase of the entire wait and triple storage left only two animals at tick 15,000 on the latter map. The chosen timing left 516. Some compact worlds remained dominated by one bank. These examples compare combined changes over limited horizons. They give no guarantee of long-term survival.
+
+## What feedback did the preceding action receive?
+
+On a new world, open **Organism → Neural activity**. The latest feedback changes as the animal acts. **Last growth or reproduction cost** stays on the most recent interval in which the current brain encountered one of those charges. Its time is the animal’s age at that decision boundary. It can be much earlier than the latest sample.
+
+Growth, direct reproduction, seed formation and pollen release run on their own clocks. A brain can influence the conditions for these events, but it has no command to spend that energy. In rules 98 a recurrent brain using energy feedback receives the following quantity when it closes the previous decision interval.
+
+    reserve change + reserves transferred to offspring + automatic construction and release costs
+
+The body pays the full cost once. Its energy sensors still see the full change. The extra terms enter only the learning signal and are measured from actual spending since the previous decision. Failed builds and failed placements contribute nothing. Provisioning ten offspring at once would enter as the total transfer and the actual overhead charged once. A new controller starts with the current totals. It cannot claim earlier investments.
+
+Movement, ordinary upkeep, damage, predation, food intake and sunlight still change feedback through reserves. A saturated animal can receive no credit for surplus intake. Nothing rewards selecting a particular action, body shape, direction of travel or destination.
+
+### Reading one seed payment
+
+In the 4× CPU Archipelago with seed 1321 under rules 98, select #165 at tick 880. Its previous seed payment appears at age 867. The values below are rounded after calculating feedback.
+
+| Energy in that interval | Amount |
+| --- | ---: |
+| Change in actual reserves | −449.353 |
+| Transferred to the seed | +408.383 |
+| Construction paid at fertilization | +40.838 |
+| Feedback | −0.131 |
+
+In a separate replay of the earlier policy through tick 1,200, 155 of 95,678 feedback intervals contained these charges. In 60 of those the old feedback was below −0.01 and the corrected value on the same events exceeded +0.01. Removing this source of negative feedback can change propulsion, survival and later births in either direction. A change in the learning signal by itself gives no evidence of an evolutionary advantage.

@@ -1,5 +1,5 @@
 import { showCohorts } from './cohortPanel.mjs';
-import { experiencePanel } from './experience.mjs';
+import { experiencePanel, investmentPanel } from './experience.mjs';
 import { islandLink } from './isletPanel.mjs';
 import { showRelief } from './seabedPanel.mjs';
 import { showPassages } from './passagePanel.mjs';
@@ -260,6 +260,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${reading(development?.experience ? 'Updates in this brain' : 'Learning updates', nd.learningUpdates ?? 0)}
     ${development?.memory ? '' : reading('Memory activity', (nd.memoryStrength || 0).toFixed(3))}
     ${reading('Last energy feedback', (nd.lastReward || 0).toFixed(3))}
+    ${investmentPanel(nd.lastInvestment)}
     ${reading('Weight shift at birth', (nd.inheritedLearning || 0).toPrecision(3))}
     ${Number.isSafeInteger(policySource) ? reading('Neural inheritance', (policySource === obs.donor ? 'Pollen' : 'Recipient') + ' #' + policySource) : ''}
     ${nd.deferredTransfers ? reading(nd.dormantTransfers ? 'From parent at growth' : 'Weights and biases set at growth', nd.deferredTransfers) +

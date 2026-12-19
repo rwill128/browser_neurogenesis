@@ -1,3 +1,4 @@
+import { INVESTMENT_RULES, validInvestment } from '../full-sim/js/classes/investment.mjs';
 import { LIFE_RULES } from '../full-sim/js/engine/germline.mjs';
 import { validExperience } from './experience.mjs';
 import { PASSAGE_RULES } from './passages.mjs';
@@ -550,6 +551,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(typeof b.observation?.change === 'string' && !b.observation.change.includes('<'));
       if (h.rules >= LIFE_RULES) check(validExperience(b, state.nextSoftBodyId));
       else check(!Object.hasOwn(b.observation, 'experience'));
+      if (h.rules >= INVESTMENT_RULES) check(validInvestment(b));
       if (b.observation.journey !== undefined) check(validJourney(b.observation.journey, w.tick));
       if (checkpoint.motorSamples) restoreMotorSamples(b);
       // Offline recordings inspect each body but never advance it. Release

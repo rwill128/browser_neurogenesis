@@ -81,3 +81,18 @@ export function experiencePanel(life, living) {
     <p>${mature ? 'Still needs energy, room and suitable conditions.' : 'Growth can extend this cycle. Pollen and seeds can come earlier.'}</p>
   </section>`;
 }
+
+export function investmentPanel(r) {
+  if (!r || ![r.age, r.change, r.gift, r.cost, r.feedback].every(Number.isFinite)) return '';
+  const amount = (v) => (v > 0.0005 ? '+' : '') + (Math.abs(v) < 0.0005 ? 0 : v).toFixed(3);
+  const row = (label, v) => `<div class="reading"><span>${label}</span><b>${amount(v)}</b></div>`;
+  return `<div class="build-learning investment">
+    <strong>Last growth or reproduction cost</strong>
+    <small>Feedback at age ${r.age.toLocaleString('en-US')} ${r.age === 1 ? 'tick' : 'ticks'}</small>
+    ${row('Reserve change', r.change)}
+    ${r.gift ? row('Passed to offspring', r.gift) : ''}
+    ${row('Automatic spending', r.cost)}
+    ${row('Energy feedback', r.feedback)}
+    <small>The body paid these costs. The brain adds them back when evaluating its actions.</small>
+  </div>`;
+}

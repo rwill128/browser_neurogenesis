@@ -9,7 +9,7 @@ const extension = Symbol('ordinary property');
 const optional = new Set([
     'restAxis', 'waterCoupling', 'dispersalGenes', '__newbornStabilityApplied', 'reefGrips', 'reefContacts', 'observation',
     'energyCostFromMuscleTension', 'energyCostFromMuscleWork', 'preyPredatedThisTick',
-    'maturation', 'rlBufferRemapsDueToTopology', 'energyTransferredToOffspring',
+    'maturation', 'rlBufferRemapsDueToTopology', 'energyTransferredToOffspring', 'autonomousInvestment',
     'energyLostToShedding', 'policyParentId', 'pollenParentId', 'pollenRootId', 'seedParents', 'alleleSource',
 ]);
 

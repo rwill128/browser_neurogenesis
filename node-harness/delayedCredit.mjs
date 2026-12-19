@@ -36,6 +36,8 @@ assert([steps, held, period, ...delays, seeds].every((x) => Number.isSafeInteger
 assert(seeds >= 2 && period <= steps && delays.every((d) => d <= steps));
 const setup = await createBasin({ gpu: false, scale: 1, seed: 1321, rules });
 setup.dispose();
+// Isolate transmitted learning from changes to the inherited coefficients.
+config.GLOBAL_MUTATION_RATE_MODIFIER = 0;
 const windowSize = config.TRAINING_INTERVAL_FRAMES;
 assert.equal(steps % windowSize, 0, 'Use a whole number of training windows.');
 function sources(index) {
@@ -89,7 +91,12 @@ function fixture(index, parent = null) {
   const body = {
     massPoints: [point('p0')],
     springs: [],
+    // Leave room for every possible payout. Since rules 35 the keyed
+    // motor draw also requires an identity and an advancing age.
+    id: index,
+    absoluteAgeTicks: 0,
     creatureEnergy: 1e6,
+    currentMaxEnergy: 1e6 + steps,
     energyTransferredToOffspring: 0,
     rewardStrategy: RLRewardStrategy.ENERGY_CHANGE,
     _shouldEvaluatePointActuation(p) {
@@ -126,6 +133,7 @@ function fixture(index, parent = null) {
     current = x;
     body.enabled = who;
     brain.process(1 / 60, null, null, null);
+    body.absoluteAgeTicks++;
     assert.equal(d.currentFrameActionDetails.length, who ? 1 : 0);
     waiting = true;
     owed = 0;

@@ -260,6 +260,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${reading(development?.experience ? 'Updates in this brain' : 'Learning updates', nd.learningUpdates ?? 0)}
     ${development?.memory ? '' : reading('Memory activity', (nd.memoryStrength || 0).toFixed(3))}
     ${reading('Last energy feedback', (nd.lastReward || 0).toFixed(3))}
+    ${Number.isFinite(nd.lastForecast) ? reading('Expected before acting', nd.lastForecast.toFixed(3)) +
+      reading('Difference', (nd.lastReward - nd.lastForecast).toFixed(3)) : ''}
     ${investmentPanel(nd.lastInvestment)}
     ${reading('Weight shift at birth', (nd.inheritedLearning || 0).toPrecision(3))}
     ${Number.isSafeInteger(policySource) ? reading('Neural inheritance', (policySource === obs.donor ? 'Pollen' : 'Recipient') + ' #' + policySource) : ''}

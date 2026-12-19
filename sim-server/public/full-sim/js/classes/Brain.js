@@ -1,3 +1,4 @@
+import { FORECAST_RULES, predictChange } from './energyForecast.mjs';
 import { INVESTMENT_RULES, rememberInvestment } from './investment.mjs';
 import { motorKeys, motorNoise } from '../engine/motorNoise.mjs';
 import { driveTemporal, settleTemporal, trainTemporal, clearTemporalCredit } from './temporal.mjs';
@@ -230,6 +231,7 @@ export class Brain {
         if (nd.eligibility) delete nd.eligibility;
         if (nd.returnPower !== undefined) delete nd.returnPower;
         if (config.TRANSMIT_LEARNING) nd.pendingState = null;
+        if (nd.pendingForecast !== undefined) delete nd.pendingForecast;
         nd.framesSinceLastTrain = 0;
         nd.currentFrameInputVectorWithLabels = [];
         nd.currentFrameActionDetails = [];
@@ -330,6 +332,10 @@ export class Brain {
             // feeding, movement and reproduction. Finish it before sampling again.
             this._updateBrainTrainingBuffer(nd.pendingState, previousChange);
             this._triggerBrainPolicyUpdateIfNeeded();
+        }
+        if (delayed && config.EVOLUTION_RULES >= FORECAST_RULES && nd.weightsHH &&
+            this.softBody.rewardStrategy === RLRewardStrategy.ENERGY_CHANGE) {
+            nd.pendingForecast = predictChange(this.softBody, nd.rewardBaseline);
         }
         this._propagateBrainOutputs(inputVector);
         this._applyBrainActionsToPoints(dt);
@@ -786,13 +792,18 @@ export class Brain {
                     }
                 }
                 nd.lastReward = reward;
+                const predict = config.EVOLUTION_RULES >= FORECAST_RULES && nd.weightsHH &&
+                    softBody.rewardStrategy === RLRewardStrategy.ENERGY_CHANGE;
+                const forecast = predict ? nd.pendingForecast ?? nd.rewardBaseline : nd.rewardBaseline;
+                if (predict) nd.lastForecast = forecast;
                 // Resolve the previous action before updating the receptor
                 // history. No future reading may enter its action score.
                 if (nd.temporal && config.LEARNING_RATE > 0) {
                     settleTemporal(nd.temporal, samples,
-                        reward - nd.rewardBaseline, config.DISCOUNT_FACTOR_GAMMA);
+                        reward - forecast, config.DISCOUNT_FACTOR_GAMMA);
                 }
                 const step = { state: inputVector, actionDetails, reward };
+                if (predict) step.forecast = forecast;
                 if (nd.weightsHH) {
                     step.prior = nd.previousHiddenState;
                     step.hidden = nd.hiddenState;

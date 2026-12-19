@@ -84,6 +84,18 @@ In the 4× CPU Archipelago with seed 1321 under rules 98, select #165 at tick 88
 
 In a separate replay of the earlier policy through tick 1,200, 155 of 95,678 feedback intervals contained these charges. In 60 of those the old feedback was below −0.01 and the corrected value on the same events exceeded +0.01. Removing this source of negative feedback can change propulsion, survival and later births in either direction. A change in the learning signal by itself gives no evidence of an evolutionary advantage.
 
+## Learning with full reserves
+
+In new worlds from rules 101, compare **Expected before acting** and **Last energy feedback** under **Neural activity**. Both describe the same interval. The expected change is the brain’s recent average feedback, limited by the storage space available when it issued the command. A negative estimate stays negative. The readings round separately.
+
+Suppose the average gain is 2 units but the animal has room for only 0.25. Storing 0.25 meets the estimate. Losing 1 produces a difference of −1.25. If the animal starts full, usually gains energy and stays full with zero feedback, the difference is zero. A meal, an injury or new storage capacity arriving after the decision cannot change that estimate.
+
+The difference informs immediate and delayed learning, including sensory memory. Earlier choices may receive different credit when a later interval starts full. A decision made during a quiet spell can still receive credit for a later event. The running mean and the scale used to normalize the training step still use the original feedback and its uncapped average. This avoids magnifying the next small cost simply because so many estimates were zero. The simulation changes neither the animal's physical reserves nor the energy readings it senses.
+
+In two independent runs of 4× CPU Archipelago seed 1321 through tick 1,800, rules 100 produced 698 ten-tick training windows spent entirely at capacity with zero feedback. All 698 changed recurrent weights. With rules 101, all 679 such windows left those weights alone and retained the trace of prior choices. The populations diverged. These counts measure a change in learning, not a survival benefit.
+
+In a separate paired check, the same three animals each continued for 1,200 ticks from a saved state. Only the selected controller used the new estimate. All three survived in both branches with the same number of children. Two ended farther from the starting point and one ended closer. Motion includes drift. These trials do not establish purposeful navigation.
+
 ## Following a life path
 
 Select an animal in a world started under rules 99 or later. In **Organism → Body motion**, choose **Show life path**. The camera frames its travels. Blue shows the trip from birth until the first live offspring. Green shows subsequent travel. Labels give ages in ticks. Click **Return to organism** to follow it again. A first-child marker locates the parent at admission, even if its seed sprouted on another island. The seed’s journey before germination is a separate map.

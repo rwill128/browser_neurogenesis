@@ -485,6 +485,7 @@ export function inspectView(world, id) {
       outputVectorSize: nd.outputVectorSize,
       memoryStrength: nd.memoryStrength,
       lastReward: nd.lastReward,
+      ...(nd.lastForecast !== undefined && { lastForecast: nd.lastForecast }),
       ...(nd.lastInvestment && { lastInvestment: { ...nd.lastInvestment } }),
       ...(nd.dormantTransfers && { dormantTransfers: nd.dormantTransfers }),
       deferredTransfers: nd.deferredTransfers ?? 0,
@@ -790,7 +791,14 @@ export function applyViewDetail(view, detail) {
   if (detail) {
     const b = view.living.get(detail.id);
     Object.assign(b.observation, detail.observation);
-    if (detail.neural) Object.assign(b.brain.brainNode.neuronData, detail.neural);
+    if (detail.neural) {
+      const nd = b.brain.brainNode.neuronData;
+      // Older packets and earlier frames may predate either reading.
+      // A seek can reuse the same body object in both directions.
+      if (detail.neural.lastForecast === undefined && nd.lastForecast !== undefined) delete nd.lastForecast;
+      if (!detail.neural.lastInvestment && nd.lastInvestment) delete nd.lastInvestment;
+      Object.assign(nd, detail.neural);
+    }
   }
 }
 

@@ -148,13 +148,19 @@ export function trainRecurrentPolicy(nd) {
   const batch = nd.experienceBuffer;
   const n = batch.length,
     H = nd.hiddenLayerSize;
-  // Use only prior windows for the baseline. Centering the current
-  // trajectory can punish the early action that produced a late gain.
+  // Each stored forecast saw only the reserves available at issuance.
+  // Use the same prediction error for immediate and delayed credit, so
+  // earlier movements can also receive credit for reaching capacity.
+  // Earlier rules use one baseline for the window.
   const baseline = nd.rewardBaseline;
   if (returnScratch.length < n) returnScratch = new Float64Array(n);
   const returns = returnScratch;
-  let running = 0;
+  // Keep the same scale for a change in energy. Quiet periods at full
+  // reserves must not amplify the first small expense after a meal.
+  let running = 0,
+    adjusted = false;
   for (let t = n - 1; t >= 0; t--) {
+    adjusted ||= batch[t].forecast !== undefined && batch[t].forecast !== baseline;
     running = batch[t].reward - baseline + config.DISCOUNT_FACTOR_GAMMA * running;
     returns[t] = running;
   }
@@ -166,12 +172,21 @@ export function trainRecurrentPolicy(nd) {
     sumRewards += batch[t].reward;
     sumReturns += returns[t];
   }
+  if (adjusted) {
+    running = 0;
+    sumReturns = 0;
+    for (let t = n - 1; t >= 0; t--) {
+      running = batch[t].reward - (batch[t].forecast ?? baseline) + config.DISCOUNT_FACTOR_GAMMA * running;
+      returns[t] = running;
+      sumReturns += running;
+    }
+  }
   const delayed = config.EVOLUTION_RULES >= 27;
   // Combine the immediate energy surprise with the longer discounted
   // return. Keep the latter separate for decisions from earlier windows.
   // An immediate cost or gain belongs only to that tick's choices.
   const past = returns[0];
-  if (delayed) for (let t = 0; t < n; t++) returns[t] += batch[t].reward - baseline;
+  if (delayed) for (let t = 0; t < n; t++) returns[t] += batch[t].reward - (batch[t].forecast ?? baseline);
   const power = sumSquares / n;
   // Normalizing each window independently turns even a tiny correction
   // to the baseline into a full-strength penalty after an isolated payout.

@@ -1,3 +1,4 @@
+import { validForecast } from '../full-sim/js/classes/energyForecast.mjs';
 import { validAxis, validRestAxis } from '../full-sim/js/classes/materialAxis.mjs';
 import { validFrame } from '../full-sim/js/engine/embryonicStroke.mjs';
 import {
@@ -701,6 +702,7 @@ export function decodeBody(bytes, state, rules) {
   }
   const nd = b.brain.brainNode?.neuronData;
   check(validCommands(b, rules));
+  check(validForecast(b, rules));
   if (nd?.temporal !== undefined) {
     check(nd.policyLayout?.inputs?.length === nd.inputVectorSize &&
       nd.policyLayout?.outputs?.length === nd.outputVectorSize);

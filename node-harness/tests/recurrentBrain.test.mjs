@@ -298,3 +298,73 @@ test('the energy sensor sees the full charge and the preceding action keeps just
     assert.equal(nd.lastInvestment, paid);
   }, { EVOLUTION_RULES: 98 });
 });
+
+test('full reserves quiet both learners without discarding a score that can still earn a later loss', t => {
+  trial(t, (body, nd, step) => {
+    body.creatureEnergy = body.currentMaxEnergy;
+    nd.rewardBaseline = 2;
+    nd.returnPower = 1;
+    const tip = body.massPoints[2];
+    nd.temporal = createTemporal(nd.policyLayout, { mask: CONTACT, rate: 0.12, halfLife: 2 });
+    const before = nd.biasesO.slice();
+    step();
+    tip.reefContact = { id: 1, pressure: 0.9, nx: 1, ny: 0, fixed: true, gripped: false };
+    step();
+    assert.equal(nd.lastForecast, 0);
+    assert.equal(nd.lastReward, 0);
+    const chosen = nd.currentFrameActionDetails[0];
+    assert.ok(chosen);
+    for (const p of body.massPoints) p.actuationCooldownByChannel = { node: 20, grabber: 20 };
+    step();
+    step();
+    step();
+    assert.equal(nd.learningUpdates, 0);
+    assert.deepEqual(nd.biasesO, before);
+    assert.ok(nd.temporal.weights.every(v => v === 0));
+    assert.ok(nd.eligibility.some(v => v !== 0));
+    assert.ok(nd.temporal.trace.some(v => v !== 0));
+    assert.equal(nd.rewardBaseline, 1.96);
+    // The learner keeps its usual scale even as all signed errors vanish.
+    let raw = 0;
+    const returns = [];
+    for (let i = 0; i < 4; i++) returns.unshift(raw = -2 + 0.95 * raw);
+    assert.equal(nd.returnPower, 0.9 + 0.1 * (returns.reduce((s, v) => s + v * v, 0) / 4));
+    assert.equal(nd.lastAvgNormalizedReward, 0);
+    body.creatureEnergy -= 1;
+    step();
+    assert.equal(nd.lastReward, -1);
+    assert.equal(nd.lastForecast, 0);
+    assert.equal(nd.pendingForecast, 1);
+    step();
+    step();
+    step();
+    assert.equal(nd.currentFrameActionDetails.length, 0);
+    assert.equal(nd.learningUpdates, 1);
+    assert.notDeepEqual(nd.biasesO, before);
+    assert.ok(nd.temporal.weights.some(v => v !== 0));
+  }, { EVOLUTION_RULES: 101 });
+});
+
+test('a changing storage limit, a newly paid investment and a negative baseline cannot rewrite an issued forecast', t => {
+  trial(t, (body, nd, step) => {
+    body.creatureEnergy = body.currentMaxEnergy - 0.25;
+    nd.rewardBaseline = 1;
+    step();
+    assert.equal(nd.pendingForecast, 0.25);
+    body.currentMaxEnergy += 100;
+    body.creatureEnergy -= 5;
+    body.autonomousInvestment = 7;
+    step();
+    assert.equal(nd.lastForecast, 0.25);
+    assert.equal(nd.lastReward, 2);
+    assert.equal(nd.experienceBuffer[0].forecast, 0.25);
+    assert.equal(nd.pendingForecast, 1);
+    body.creatureEnergy = body.currentMaxEnergy;
+    nd.rewardBaseline = -0.4;
+    step();
+    assert.equal(nd.lastForecast, 1);
+    assert.equal(nd.pendingForecast, -0.4);
+    step();
+    assert.equal(nd.experienceBuffer.at(-1).forecast, -0.4);
+  }, { EVOLUTION_RULES: 101 });
+});

@@ -45,7 +45,7 @@ const contactRuns = [];
 import { shedDisconnected } from './connectivity.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
 import { AGING_JET_RULES, senescenceScale } from './senescence.mjs';
-import { Propulsion, varyCoupling } from './propulsion.mjs';
+import { Propulsion, varyCoupling, STROKE_GATE_RULES, JET_MIN_EFFORT, SWIMMER_MIN_STRENGTH, swimStrength } from './propulsion.mjs';
 import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
 import {
@@ -4500,6 +4500,13 @@ export class SoftBody {
         return dyeState;
     }
 
+    _swimmerDyeScale(dyeState) {
+        return this._resolveDyeEffectScale(dyeState, {
+            affinityKey: 'SWIMMER',
+            weight: Math.max(0, Number(config.DYE_SWIMMER_EFFECT_WEIGHT) || 0.35)
+        });
+    }
+
     _performPhysicalUpdates(dt, fluidFieldRef, dyeState = this._getDyeEcologyStateAtBodyCenter()) {
         const adaptive = config.EVOLUTION_RULES >= ELASTIC_RULES;
         let maxWeight = fluidFieldRef ? 0 : Infinity;
@@ -4580,10 +4587,12 @@ export class SoftBody {
             const carryCapPerStep = Number.isFinite(rawCarryCap) && rawCarryCap > 0 ? rawCarryCap : null;
             const safeDt = Math.max(dt, 1e-6);
             const coupling = config.EVOLUTION_RULES >= 62 ? this.waterCoupling ?? 1 : 1;
+            if (config.EVOLUTION_RULES >= STROKE_GATE_RULES && this.numSwimmerNodes)
+                swimmerDyeScale = this._swimmerDyeScale(dyeState);
             const stroke = config.EVOLUTION_RULES >= 62 && swimmerFeedback > 0 &&
                 config.MAX_SWIMMER_OUTPUT_MAGNITUDE > 0 && config.MAX_JET_OUTPUT_MAGNITUDE > 0 &&
                 (coupling < 1 || this.numSwimmerNodes || this.numJetNodes)
-                ? new Propulsion(this, safeScaleX, safeScaleY, swimmerFeedback, config) : null;
+                ? new Propulsion(this, safeScaleX, safeScaleY, swimmerFeedback, config, swimmerDyeScale, minImpulseEpsilon) : null;
 
             let carryDisplacementAccum = 0;
             let softCarryDisplacementAccum = 0;
@@ -4637,7 +4646,7 @@ export class SoftBody {
                 if (point.nodeType === NodeType.JET) {
                     const ageScale = this._getNodeSenescenceScale(point);
                     const exertion = (point.currentExertionLevel || 0) * ageScale;
-                    if (exertion > 0.01) {
+                    if (exertion > JET_MIN_EFFORT) {
                         const currentFluidSpeedSq = fluidVx ** 2 + fluidVy ** 2;
                         if (currentFluidSpeedSq < point.maxEffectiveJetVelocity ** 2) {
                             jetDyeScale ??= this._resolveDyeEffectScale(dyeState, {
@@ -4664,13 +4673,10 @@ export class SoftBody {
                 }
 
                 if (point.nodeType === NodeType.SWIMMER && !point.isFixed) {
-                    swimmerDyeScale ??= this._resolveDyeEffectScale(dyeState, {
-                        affinityKey: 'SWIMMER',
-                        weight: Math.max(0, Number(config.DYE_SWIMMER_EFFECT_WEIGHT) || 0.35)
-                    });
-                    const magnitude = Math.max(0, (Number(point.swimmerActuation?.magnitude) || 0) * this._getNodeSenescenceScale(point) * swimmerDyeScale);
+                    swimmerDyeScale ??= this._swimmerDyeScale(dyeState);
+                    const magnitude = swimStrength(point, this._getNodeSenescenceScale(point), swimmerDyeScale);
                     const angle = Number(point.swimmerActuation?.angle) || 0;
-                    if (magnitude > 0.0001) {
+                    if (magnitude > SWIMMER_MIN_STRENGTH) {
                         if (stroke) {
                             stroke.prepare(point, magnitude, angle, false);
                             const wake = addFluidVelocitySafe(fluidGridX, fluidGridY, stroke.wx, stroke.wy, swimmerImpulseCap, outflow);

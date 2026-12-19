@@ -98,3 +98,11 @@ Run the deterministic controls with Node.
 ```sh
 node --test node-harness/tests/glide.test.mjs node-harness/tests/projectedStroke.test.mjs node-harness/tests/dispersal.test.mjs node-harness/tests/restingThrust.test.mjs node-harness/tests/idleDirection.test.mjs node-harness/tests/selfMotion.test.mjs node-harness/tests/motionFeedback.test.mjs
 ```
+
+## When a command is too weak to move water
+
+Several motors can push the same mesh on a single tick. The solver bounds their combined translation and rotation before it applies the first impulse. Through rules 99, even a tiny positive command could use part of this allowance while producing no wake. Starting with rules 100, it omits the motor from that calculation if it cannot reach the existing physical threshold. Its cell retains its full mass, inertia, contacts and drag.
+
+The jet threshold uses age-adjusted effort. The swimmer threshold includes both aging and local dye. For a swimmer near the water solver’s minimum impulse, the calculation also checks the strongest wake possible under the shared limit. Only strokes certain to fall short are omitted. The water-speed test for a jet still happens at discharge, since earlier cells can change the local current on the same tick.
+
+One 4× CPU Archipelago example with seed 1321 was animal #41 at tick 234 under rules 98. A jet had effort 0.002496, below the 0.01 minimum. With the rest of the body and water held fixed, reducing that effort to zero increased a swimmer’s output by 30.3%. The revised solver gives identical swimmer output for the two settings. This fixes a local interaction. It makes no prediction about the optimal direction or frequency of travel.

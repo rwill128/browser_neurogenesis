@@ -22,11 +22,17 @@ export function crossCoupling(a, b, weight) {
   return Math.max(MIN_COUPLING, Math.min(1, Math.exp((1 - weight) * Math.log(a) + weight * Math.log(b))));
 }
 
+export const STROKE_GATE_RULES = 100;
+export const JET_MIN_EFFORT = 0.01;
+export const SWIMMER_MIN_STRENGTH = 0.0001;
+export const swimStrength = (point, age, dye) =>
+  Math.max(0, (Number(point.swimmerActuation?.magnitude) || 0) * age * dye);
+
 // The surviving mesh is connected. Split the stroke into rigid translation,
 // rotation and a residual deformation. Keep both components of momentum.
 // Accumulate the rigid share of every motor before visiting the cells once.
 export class Propulsion {
-  constructor(body, sx, sy, swimmerFeedback, config) {
+  constructor(body, sx, sy, swimmerFeedback, config, swimmerDye = 1, minImpulse = 0) {
     this.points = body.massPoints;
     let mass = 0,
       x = 0,
@@ -46,6 +52,10 @@ export class Propulsion {
     this.inverseMass = mass > 0 ? 1 / mass : 0;
     this.dx = tx * this.inverseMass;
     this.dy = ty * this.inverseMass;
+    const gated = config.EVOLUTION_RULES >= STROKE_GATE_RULES;
+    this.share = strokeShare(body.motorImpulseMagnitudeCap);
+    const local = (1 - this.share) ** 2;
+    this.swimmerWater = Math.sqrt(sx * sy) * swimmerFeedback;
     let inertia = 0,
       motors = 0,
       levers = 0,
@@ -63,7 +73,27 @@ export class Propulsion {
         else if (p.nodeType === NodeType.JET && p.jetData?.currentMagnitude > 0)
           angle = Number(p.jetData.currentAngle) || 0;
         else continue;
-        const arm = dx * Math.sin(angle) - dy * Math.cos(angle);
+        const sin = Math.sin(angle),
+          cos = Math.cos(angle);
+        // A silent organ still contributes mass and inertia, but should not
+        // reduce the gain of another motor. Flow can change during the pass,
+        // so never reject a jet here using the starting water velocity.
+        if (gated) {
+          const age = body._getNodeSenescenceScale(p);
+          if (p.nodeType === NodeType.JET) {
+            if (!((p.currentExertionLevel || 0) * age > JET_MIN_EFFORT) || !p.maxEffectiveJetVelocity)
+              continue;
+          } else {
+            const strength = swimStrength(p, age, swimmerDye);
+            if (!(strength > SWIMMER_MIN_STRENGTH)) continue;
+            // The eventual cost is at least local. Even at maximum possible
+            // gain this stroke must reach the water's component-sum cutoff.
+            const water = this.swimmerWater;
+            const maxWake = strength * Math.sqrt((p.invMass + water) / (local * p.invMass + water)) * water;
+            if (Math.abs((maxWake * cos) / sx) + Math.abs((maxWake * sin) / sy) < minImpulse) continue;
+          }
+        }
+        const arm = dx * sin - dy * cos;
         motors += p.mass;
         levers += p.mass * arm * arm;
       }
@@ -73,8 +103,6 @@ export class Propulsion {
     // bounded by both 1 and its trace. This is exact for one motor and
     // keeps simultaneous aligned strokes within their summed kick budgets.
     const bound = Math.min(1, motors * this.inverseMass + levers * this.inverseInertia);
-    this.share = strokeShare(body.motorImpulseMagnitudeCap);
-    const local = (1 - this.share) ** 2;
     this.cost = local + (1 - local) * bound;
 
     // Equal nominal kinetic work per unit of chemical effort at rest.
@@ -84,7 +112,6 @@ export class Propulsion {
     this.jetScale =
       (config.MAX_SWIMMER_OUTPUT_MAGNITUDE / config.MAX_JET_OUTPUT_MAGNITUDE) *
       (ratio > 0 && Number.isFinite(ratio) ? Math.sqrt(ratio) : 1);
-    this.swimmerWater = Math.sqrt(sx * sy) * swimmerFeedback;
     this.jetWater = Math.sqrt(sx * sy) / this.jetScale;
     this.sx = sx;
     this.sy = sy;

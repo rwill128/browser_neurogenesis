@@ -21,6 +21,8 @@ New Archipelago worlds under rules 103 have independent patterns of water clarit
 
 The clear-water reference plane still identifies banks for the crossing survey. The clarity pattern filters light on initialization and every recovery step, including when a ridge rises. Reloading reconstructs this pattern from the geography seed and keeps the actual depleted and shaded fields. Older worlds keep their original supply rules. The comparison layer can read existing recordings.
 
+For a crossing into deep water and back, [follow #713 and compare offshore births with uninterrupted residence](DEPTH-AND-DEFENSE.md#crossing-settling-and-reproducing). A low light reading alone cannot distinguish a deep strait from a shaded bank.
+
 ### Two families in the same sea
 
 These views come from the same native WebGPU run at tick 9,600. The on-screen squares show the selected area at that instant. The measurements below use fixed squares over the preceding 600 ticks.

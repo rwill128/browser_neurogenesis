@@ -5456,7 +5456,10 @@ export class SoftBody {
                                 prey.creatureEnergy -= energy;
                                 this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energy);
                                 this.energyGainedFromPredation += energy;
-                                if (limited) grid.observeExchange?.(this, prey, energy);
+                                // Give observers the exact pair selected by this scan. Later
+                                // positions may have moved, especially across a periodic seam.
+                                if (limited) grid.observeExchange?.(this, prey, energy, p1, p2,
+                                    distSq, p1.radius + (bounds ? item.radius : p2.radius));
                                 this.preyPredatedThisTick.add(key);
                                 if (contactFang) p1.fedLastTick = true;
                             }

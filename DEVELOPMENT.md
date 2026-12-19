@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Depth, defenses and perception
+
+[The depth and defense study](docs/DEPTH-AND-DEFENSE.md) distinguishes dark banks from deep channels and follows animals through actual crossings. Keep large unproductive gaps. Check whether pressure tolerance, uptake of scarce material and the ability to provision offspring can evolve separately. Measure locally born parents reproducing in turn. Use the same accounting for food, repair, lost tissue and seed provision.
+
+The Color Mod comparison suggests starting with which exposed surface a fang can reach. Test geometry, shielding and depletion before changing rewards. Let a wound, stain or repaired plate affect the next encounter, including a different animal's opportunity to feed. Keep color tied to physical state and give neural controllers only the signals that reach their organs. The study lists proposed experiments. Rules 103 remain unchanged.
+
 ## Light and particle supply
 
 [Rules 103](docs/ARCHIPELAGO.md#where-light-and-food-diverge) let water clarity and drifting food vary independently on the same shelf. Check the field, actual local intake and offspring separately. At 8× the clearest contrasting examples were a four-armed family eating on contact at 2% light and a three-armed photosynthetic family with no mouths. Keep that difference free to emerge or disappear. Never select a diet, behavior or population size based on an observer's map category.

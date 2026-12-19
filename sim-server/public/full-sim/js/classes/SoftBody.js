@@ -5603,6 +5603,9 @@ export class SoftBody {
                                             }
                                             this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energyGain); // Use currentMaxEnergy
                                             this.energyGainedFromEating += energyGain;
+                                            // A particle can pay out in small bites over many ticks.
+                                            // Offline observers need the exact object before removal.
+                                            if (energyGain > 0) this.onParticleBite?.(point, particle, energyGain);
                                             if (passive && energyGain > 0) point.fedLastTick = true;
                                         }
                                     }

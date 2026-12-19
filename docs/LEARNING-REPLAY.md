@@ -1,5 +1,7 @@
 # What did learning change for one family?
 
+The [follow-up on finding plankton](FORAGING.md) replays individual encounters, changes only the food signals reaching a chosen animal and compares its acquired weights with the exact ones it received at birth.
+
 At tick 9,600 in an 8× Archipelago, 508 animals were alive. Just three had eaten food during their lives and gained exactly zero energy from sunlight. They belonged to three consecutive generations. Each had four eyes connected to a recurrent controller, a jet, at least one swimmer and several mouths. None had eaten a seed or taken energy by predation yet.
 
 We used the [same world](ARCHIPELAGO.md#two-families-in-the-same-sea) as the two contrasting shelf examples. Selection used the original save before inspecting the outcomes below. These are three related animals in one place, so a shared response could reflect a single inherited trait or environment.

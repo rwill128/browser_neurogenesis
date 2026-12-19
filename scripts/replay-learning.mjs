@@ -1,7 +1,7 @@
 // Compare further motor learning in a saved ocean. All interventions live
 // here, in a sequential offline process. The source save is never written.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { advance, digest } from './replay-world.mjs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,18 +10,11 @@ import { readWorld } from './run-world.mjs';
 import { openReviewWriter } from './review-writer.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
-import { checkpointBlocks } from '../sim-server/public/observatory/checkpoints.mjs';
 import { Brain } from '../sim-server/public/full-sim/js/classes/Brain.js';
 import { Propulsion } from '../sim-server/public/full-sim/js/classes/propulsion.mjs';
 import { motorKeys, motorNoise } from '../sim-server/public/full-sim/js/engine/motorNoise.mjs';
 
-async function digest(w) {
-  const hash = createHash('sha256');
-  for await (const block of checkpointBlocks(w)) hash.update(block);
-  return hash.digest('hex');
-}
-
-function parameters(nd) {
+export function parameters(nd) {
   return [nd.biasesH, nd.biasesO, ...nd.weightsIH, ...nd.weightsHH, ...nd.weightsHO,
     ...(nd.localMemory?.rows ?? []).map(r => r.theta), ...(nd.temporal ? [nd.temporal.weights] : [])];
 }
@@ -192,11 +185,7 @@ async function run(source, gpu, ids, ticks, mode, expectedStart, recording) {
     }
     while (w.tick < end) {
       const next = w.state.nextSoftBodyId;
-      w.step();
-      if (gpu) {
-        await w.fluid.settled();
-        if (!w.fluid.solver) throw w.fluid.failure ?? new Error('Lost WebGPU device');
-      }
+      await advance(w, gpu);
       for (const o of subjects.values()) o.afterStep(w);
       if (subjects.size && w.state.nextSoftBodyId !== next) {
         for (const child of w.population) if (child.id >= next) {

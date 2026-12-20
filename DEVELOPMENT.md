@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## How long can a creature hold on?
+
+[Checkpoint 337](docs/GRIPS.md) makes grip cells latch in new worlds. Switching costs one activation, holding costs no grip energy, and attachment still requires physical contact. [Three recorded encounters](docs/rock-grips.html) show a moving rock, a slip and a release. Median holds rose in all three comparisons. Separate the mechanical effect from learning by replaying the same grip opportunities with the learner enabled and frozen. Check what a hold buys in intake, displacement and survival before interpreting it as an adaptation.
+
 ## Why do so many successful bodies still look like clumps?
 
 [Checkpoint 336](docs/ARM-DIVISIONS.md#when-the-number-of-arms-changes) adds a mutation of the number of radial arms. Follow #53 → #268 → #371 → #976 in [the recordings](docs/arm-divisions.html). Pollen supplied the four-armed frame in the last birth. #976 sprouted with five arms and died young. Compare #441 and its child #687 to see how much a body can change after birth. Test descendants and longer occupancy before attributing fitness to an isolated change. Admission, expression and persistence are different observations.

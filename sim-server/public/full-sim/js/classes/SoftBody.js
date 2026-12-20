@@ -58,6 +58,7 @@ const contactRuns = [];
 import { shedDisconnected } from './connectivity.mjs';
 import { noteFeeding, WAKE, TOUCH, ATE } from './firstMeals.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
+import { GRIP_SWITCHED, LATCH_RULES } from './gripLatch.mjs';
 import { AGING_JET_RULES, senescenceScale } from './senescence.mjs';
 import { Propulsion, varyCoupling, STROKE_GATE_RULES, JET_MIN_EFFORT, SWIMMER_MIN_STRENGTH, swimStrength } from './propulsion.mjs';
 import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
@@ -4066,11 +4067,11 @@ export class SoftBody {
         if (brainNode) {
             this._processBrain(brainNode, dt, fluidFieldRef, this.nutrientField, this.lightField); // Removed particles argument
         } else if (config.SENSORY_CONTROL) {
-            // Loss of neural tissue removes voluntary action. Clear held
-            // motor commands, while passive exchange and metabolism continue.
+            // Loss of neural tissue removes active propulsion. A mechanical
+            // latch keeps its state even without a controller to reopen it.
             for (const point of this.massPoints) {
                 point.currentExertionLevel = 0;
-                point.isGrabbing = false;
+                if (!(config.EVOLUTION_RULES >= LATCH_RULES)) point.isGrabbing = false;
                 if (point.swimmerActuation) point.swimmerActuation.magnitude = 0;
                 if (point.jetData) point.jetData.currentMagnitude = 0;
             }
@@ -4552,8 +4553,16 @@ export class SoftBody {
                 this.energyCostFromNeuronNodes += neuronCostThisFrame * dt;
             }
 
-            // Grabbing cost (independent of NodeType, depends on isGrabbing state)
-            if (point.isGrabbing) {
+            // Charge one motor event on a mechanical transition, in either
+            // direction. Contact, slipping and waiting do not move the latch.
+            if (config.EVOLUTION_RULES >= LATCH_RULES) {
+                if (point.__actuationEvaluatedThisTick & GRIP_SWITCHED) {
+                    const cost = config.GRABBING_NODE_ENERGY_COST * costMultiplier * activationMultiplier;
+                    currentFrameEnergyCost += cost;
+                    this.energyCostFromGrabbingNodes += cost * dt;
+                    this.energyCostFromActuationEvents += cost * dt;
+                }
+            } else if (point.isGrabbing) {
                 const gripEvaluated = config.EVOLUTION_RULES >= 59
                     ? (point.__actuationEvaluatedThisTick & GRIP_EVALUATED) !== 0 : wasActuationEvaluated;
                 const grabbingCostThisFrame = splitActuationCost(config.GRABBING_NODE_ENERGY_COST * costMultiplier, gripEvaluated);

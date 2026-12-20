@@ -1,4 +1,5 @@
 import { thrustEffort } from './classes/commandFeedback.mjs';
+import { gripClosed } from './classes/gripLatch.mjs';
 import config from './config.js';
 import {
     initializeSpatialGrid,
@@ -634,8 +635,7 @@ function updateInfoPanel() {
                                 const idle = point.neuronData.restingThrust && actions[i - 1]?.sampledAction <= 0;
                                 finalValueDisplay = idle ? "Idle" : `${(action.sampledAction).toFixed(2)} rad`;
                             } else if (action.label.includes("Toggle")) {
-                                // Boolean based on sigmoid
-                                finalValueDisplay = sigmoid(action.sampledAction) > 0.5 ? "ON" : "OFF";
+                                finalValueDisplay = gripClosed(action.sampledAction, action.gripThreshold) ? "ON" : "OFF";
                             }
                             else {
                                 // Default to sigmoid for exertion and color channels

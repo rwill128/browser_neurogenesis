@@ -24,6 +24,7 @@ import { compactGrowth, writePackedPairs } from '../full-sim/js/classes/growthPa
 import { validBrace } from '../full-sim/js/engine/braces.mjs';
 import { validBends } from '../full-sim/js/engine/bending.mjs';
 import { restoreTemporal, validAdmission, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
+import { LATCH_RULES, validGripHistory } from '../full-sim/js/classes/gripLatch.mjs';
 import { validCommands } from '../full-sim/js/classes/commandFeedback.mjs';
 import { bodyPrefix, reserveBody, bodyFields, prepareHeader } from '../full-sim/js/classes/bodySlots.mjs';
 import { validCredit } from '../full-sim/js/classes/eligibility.mjs';
@@ -803,6 +804,9 @@ export function decodeBody(bytes, state, rules) {
     b.massPoints.every(
       (p) =>
         p instanceof MassPoint &&
+        (!(rules >= LATCH_RULES) || (typeof p.isGrabbing === 'boolean' &&
+          (!p.isGrabbing || (p.canBeGrabber && b.id >= 0)) &&
+          (!p.reefContact?.gripped || p.isGrabbing))) &&
         p.pos instanceof Vec2 &&
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
@@ -864,7 +868,7 @@ export function decodeBody(bytes, state, rules) {
     check(degree === 2);
   }
   const nd = b.brain.brainNode?.neuronData;
-  check(validCommands(b, rules));
+  check(validCommands(b, rules) && validGripHistory(nd, rules));
   check(validForecast(b, rules));
   if (nd?.temporal !== undefined) {
     check(nd.policyLayout?.inputs?.length === nd.inputVectorSize &&

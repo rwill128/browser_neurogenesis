@@ -5,6 +5,7 @@ import { FRINGE_RULES, FRINGE_SLOT, strongestFringe } from './mouthFringe.mjs';
 import { CHANGE_RULES, CHANGE_SLOT } from './traceAdaptation.mjs';
 import { TRACE_RULES, TRACE_SLOT } from './foodScent.mjs';
 import { RETINAL_RULES, writeRetinalChange } from './retinalMotion.mjs';
+import { LATCH_RULES, GRIP_SWITCHED, GRIP_THRESHOLD, gripClosed } from './gripLatch.mjs';
 import { MOTOR_SCORE_RULES } from './motorScore.mjs';
 import { DIRECTION_SCORE_RULES } from './directionScore.mjs';
 import { EXPECTATION_RULES, ANTICIPATION_RULES, blendForecast, issueExpectation, settleExpectation } from './expectation.mjs';
@@ -694,7 +695,19 @@ export class Brain {
                     !body._shouldEvaluatePointActuation(p, grab ? 'grabber' : 'node')) continue;
                 const labels = actuator.labels[i] ??= actuator.makeLabels(i);
                 if (grab) {
-                    p.isGrabbing = sigmoid(sampleAction(nd, start, labels[0], body, keys)) > 0.5;
+                    const sample = sampleAction(nd, start, labels[0], body, keys);
+                    if (config.EVOLUTION_RULES >= LATCH_RULES) {
+                        // A command to close an already closed latch does no work.
+                        // Record the previous state so later credit and replays
+                        // can evaluate the same decision after the hand moves.
+                        const closed = !!p.isGrabbing;
+                        const threshold = closed ? -GRIP_THRESHOLD : GRIP_THRESHOLD;
+                        nd.currentFrameActionDetails.at(-1).gripThreshold = threshold;
+                        p.isGrabbing = gripClosed(sample, threshold);
+                        if (p.isGrabbing !== closed) p.__actuationEvaluatedThisTick |= GRIP_SWITCHED;
+                    } else {
+                        p.isGrabbing = gripClosed(sample);
+                    }
                     if (commands) commands[start / 2] = p.isGrabbing ? 1 : -1;
                 } else if (type === NodeType.EMITTER) {
                     for (let j = 0; j < 3; j++) {

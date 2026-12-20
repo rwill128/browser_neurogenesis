@@ -1,3 +1,4 @@
+import { commandText } from './commandView.mjs';
 import { inspectResponses } from './responses.mjs';
 
 // Resolve the human-readable label once. If a neighboring organ takes
@@ -151,7 +152,7 @@ export function commandOverlay(source, id) {
       text(name, left, y, color, 14, 600);
       line(left + 85, y, end, y, '#2b4154', 5);
       if (s[k]) line(left + 85, y, left + 85 + (end - left - 85) * s[k], y, color, 5);
-      text((100 * s[k]).toFixed(1) + '%', vector ? 342 : 397, y, color, 14, 550, 'right');
+      text(commandText(s[k], s), vector ? 342 : 397, y, color, 14, 550, 'right');
       if (vector && s[k]) text(bearing(angle(s, k)), 397, y, color, 14, 550, 'right');
     }
     const cue = reading.source;

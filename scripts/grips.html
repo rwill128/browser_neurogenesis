@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Holding on · Browser Neurogenesis</title>
+<style>
+:root{color-scheme:dark;--ink:#e7f3fa;--soft:#a6bdd0;--edge:#264157;--mint:#6ee4c7;--gold:#ffd07e}
+*{box-sizing:border-box}
+body{margin:0;background:#081420;color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:clamp(18px,4vw,46px)}
+header,nav,.playback,.top,.readings{display:flex;justify-content:space-between;align-items:center;gap:10px}
+header{color:var(--soft);font-size:13px;padding-bottom:13px;border-bottom:1px solid var(--edge)}
+strong{font:600 12px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--mint)}
+h1{font:500 clamp(32px,4.6vw,51px)/1.1 Georgia,serif;letter-spacing:-.03em;margin:20px 0}
+nav{justify-content:flex-start;flex-wrap:wrap;margin:0 0 15px}
+button{background:#0e2031;border:1px solid var(--edge);color:var(--ink);font:inherit;border-radius:8px;padding:8px 15px;cursor:pointer}
+button[aria-pressed=true]{color:var(--mint);background:#143033;border-color:#59b9ab}
+button:hover{border-color:#8fb8d4}button:focus-visible,input:focus-visible{outline:2px solid white;outline-offset:3px}
+section{display:grid;grid-template-columns:1.08fr 1fr;align-items:center;border-radius:12px;overflow:hidden;background:#102335;border:1px solid var(--edge)}
+aside{padding:20px 24px}
+canvas{display:block;width:100%}
+#scene{height:400px;background:#0a1a2b}
+.top{font:14px ui-monospace,monospace;color:var(--soft)}
+h2{font-size:21px;letter-spacing:-.02em;margin:12px 0 7px}
+p{margin:0;color:#c5d7e5}
+.readings{margin:17px 0 6px;padding-top:13px;border-top:1px solid var(--edge);font-size:12px;color:var(--soft)}
+b{display:block;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+#grip{color:var(--mint)}#touch{color:var(--gold)}
+#plot{height:96px;cursor:pointer}small,footer{display:block;color:var(--soft);font-size:13px}
+.playback{margin:18px 0}
+#play{width:90px;background:var(--mint);color:#062332;font-weight:650}
+input{flex:1;width:70px;accent-color:var(--mint);cursor:pointer}
+output{font-variant-numeric:tabular-nums;min-width:88px;text-align:right}
+footer{padding-top:14px;border-top:1px solid var(--edge)}
+@media(max-width:750px){section{grid-template-columns:1fr}#scene{height:305px}aside{padding:16px 18px}
+header{font-size:11px}nav{gap:6px}nav button{padding:7px 10px;font-size:13px}.top{font-size:12px}}
+</style>
+<main>
+<header><strong>Browser Neurogenesis</strong><span>Archipelago 4× · Seed 1321 · Rules 142</span></header>
+<h1>Holding on</h1>
+<nav aria-label="Recorded rock encounters"></nav>
+<section>
+<canvas id="scene" aria-label="Recorded animal and rock in world coordinates"></canvas>
+<aside>
+<div class="top"><span id="animal"></span><span id="rock"></span></div>
+<h2></h2><p id="caption"></p>
+<div class="readings">
+<span>Motor signal<b id="signal"></b></span>
+<span>Gripper<b id="grip"></b></span>
+<span>Attachment<b id="touch"></b></span>
+</div>
+<canvas id="plot" aria-label="Sampled motor signals and periods of attachment"></canvas>
+<small>Each dot is a decision. The shaded band leaves the grip unchanged. Gold marks time spent holding the rock.</small>
+</aside>
+</section>
+<div class="playback"><button id="play">Play</button><input type="range" min="0" value="0" aria-label="Recorded tick"><output></output></div>
+<footer>The extra ring marks the gripper. A signal above +2 closes it. A signal below −2 opens it. Switching costs energy once. A closed gripper can catch a passing rock, slip and catch it again. The view shows one animal and one rock from a full simulation. Grid dots are five world units apart. Drag the slider or click the chart to inspect a tick.</footer>
+</main>
+<script>
+const {subjects,names,colors} = /*RECORDING*/;
+const $=s=>document.querySelector(s), slider=$('input');
+const examples=[
+  ['Drifting rock','Close once and ride the current','The gripper closes at tick 4,158, fourteen ticks before it catches the rock. The rock carries the animal for 124 ticks. A signal below −2 then opens the grip.'],
+  ['Slip and catch','A 714-tick hold','The grip slips when keeping it would push another cell into the rock. It stays closed and catches the same rock again 31 ticks later.'],
+  ['Release','A signal lets go','After holding the rock for 480 ticks, the gripper receives a signal of −2.082 at tick 4,280. It opens and the animal drifts away.']
+];
+let job, index, span, playing=false, last=0;
+function setup(el){
+  const w=el.clientWidth,h=el.clientHeight,k=window.devicePixelRatio||1;
+  if(el.width!==Math.round(k*w)||el.height!==Math.round(k*h)){
+    el.width=Math.round(k*w);el.height=Math.round(k*h);
+  }
+  const c=el.getContext('2d');
+  c.setTransform(k,0,0,k,0,0); c.clearRect(0,0,w,h);
+  return [c,w,h];
+}
+function circle(c,x,y,r,fill,edge,width=1){
+  c.beginPath();c.arc(x,y,r,0,Math.PI*2);
+  if(fill){c.fillStyle=fill;c.fill()}
+  if(edge){c.strokeStyle=edge;c.lineWidth=width;c.stroke()}
+}
+function line(c,x,y,u,v,color,width){
+  c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.lineWidth=width;c.strokeStyle=color;c.stroke();
+}
+function stage(f){
+  const [c,w,h]=setup($('#scene')), [left,right,top,bottom]=span;
+  const s=.88*Math.min(w/(right-left),h/(bottom-top));
+  const x=v=>w/2+s*(v-(left+right)/2),y=v=>h/2+s*(v-(top+bottom)/2);
+  for(let a=w/2% (s*5);a<w;a+=s*5)for(let b=h/2%(s*5);b<h;b+=s*5)circle(c,a,b,.8,'#2a455b');
+  const rx=x(f.rock[0]),ry=y(f.rock[1]),r=job.radius*s;
+  const grad=c.createRadialGradient(rx-r*.34,ry-r*.42,0,rx,ry,r);
+  grad.addColorStop(0,'#44657a');grad.addColorStop(1,'#1c354a');
+  circle(c,rx,ry,r,grad,'#62829a',1.2);
+  c.font='12px system-ui';c.textAlign='center';c.fillStyle='#d6e1ea';
+  c.fillText(job.fixed?'Fixed':'Drifting',rx,ry+4);
+  const pts=f.mesh.cells.map(([radius,t,g],i)=>[x(f.xy[i*2]),y(f.xy[i*2+1]),s*radius,t,g]);
+  for(const [i,j] of f.mesh.links)line(c,pts[i][0],pts[i][1],pts[j][0],pts[j][1],'#86a9c3',Math.max(1.6,s*.3));
+  for(const [u,v,a,t,g] of pts){
+    if(g)circle(c,u,v,a+4,null,f.held?'#ffd07e':f.closed?'#6ee4c7':'#edf5f9',2.5);
+    circle(c,u,v,a,t===1?'#102335':colors[t],t===1?colors[t]:'#0a1826',t===1?2:1);
+    if(g&&f.held){
+      const q=a/Math.hypot(u-rx,v-ry);
+      circle(c,u+(rx-u)*q,v+(ry-v)*q,3.8,'#ffd07e','#5d441e');
+    }
+  }
+}
+function plot(){
+  const [c,w,h]=setup($('#plot'));
+  const u=i=>26+i*(w-30)/(job.frames.length-1),v=s=>h*.43-s*h*.083;
+  c.fillStyle='#1d4050'; c.fillRect(26,v(2),w-30,v(-2)-v(2));
+  c.font='11px ui-monospace,monospace'; c.fillStyle='#b5cfde';
+  for(const s of [2,-2]){line(c,26,v(s),w-4,v(s),'#568299',1);c.fillText(s>0?'+2':'−2',1,v(s)+4)}
+  for(const [i,f] of job.frames.entries()){
+    if(f.held)line(c,u(i),h-6,u(i+1),h-6,'#ffd07e',5);
+    if(f.sample!==null)circle(c,u(i),Math.max(3,Math.min(h-15,v(f.sample))),1.75,Math.abs(f.sample)>2?'#ffb788':'#86dfd0');
+  }
+  line(c,u(index),1,u(index),h-2,'#fff',1.5);
+}
+function render(){
+  const f=job.frames[index];slider.value=index;
+  $('#signal').textContent=f.sample===null?'No sample':(f.sample>0?'+':'')+f.sample.toFixed(3);
+  $('#grip').textContent=f.closed?'Closed':'Open';
+  $('#touch').textContent=f.held?'Holding':'Free';
+  $('output').textContent='Tick '+(job.first+index).toLocaleString('en-US');
+  stage(f);plot();
+}
+function playback(on){
+  last=0;playing=on;
+  if(on && index===job.frames.length-1) index=0;
+  $('#play').textContent=on?'Pause':'Play';
+}
+function select(i){
+  job=subjects[i];index=0;slider.max=job.frames.length-1;
+  let mesh;span=[Infinity,-Infinity,Infinity,-Infinity];
+  function add(x,y,r){
+    span=[Math.min(span[0],x-r),Math.max(span[1],x+r),Math.min(span[2],y-r),Math.max(span[3],y+r)];
+  }
+  for(const f of job.frames){
+    mesh=f.mesh??mesh;f.mesh=mesh;add(...f.rock,job.radius);
+    mesh.cells.forEach(([r],j)=>add(f.xy[2*j],f.xy[2*j+1],r));
+  }
+  const cells=job.frames[0].mesh.cells, k=cells.findIndex(q=>q[2]);
+  $('#animal').textContent='#'+job.id+' · Cell '+(k+1)+' · '+names[cells[k][1]];
+  $('#rock').textContent='Rock '+job.rock;
+  $('h2').textContent=examples[i][1];$('#caption').textContent=examples[i][2];
+  document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+  playback(!matchMedia('(prefers-reduced-motion: reduce)').matches);render();
+}
+examples.forEach(([name],i)=>{
+  const b=document.createElement('button');b.textContent=name;b.onclick=()=>select(i);$('nav').append(b);
+});
+$('#play').onclick=()=>playback(!playing);
+slider.oninput=()=>{playback(false);index=+slider.value;render()};
+$('#plot').onclick=e=>{
+  playback(false);
+  index=Math.round(Math.min(1,Math.max(0,(e.offsetX-26)/(e.target.clientWidth-30)))*slider.max);render();
+};
+function frame(t){
+  if(playing&&t-last>=32){
+    if(last)index++;
+    if(index>=job.frames.length-1)playback(false);
+    render();last=t;
+  }
+  requestAnimationFrame(frame);
+}
+select(0);window.addEventListener('resize',render);requestAnimationFrame(frame);
+</script>
+</html>

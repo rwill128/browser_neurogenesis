@@ -1288,8 +1288,9 @@
         Mint shows the actual command. Blue keeps individual sensory links and removes learned
         combinations. Purple drops both. Each comparison keeps the same neural state and random draw.
         Only the actual command enters the world.
-        Arrows show the requested direction and effort. The plot shows effort over six simulated
-        seconds. Gaps can occur while a motor waits or the viewer misses a decision.
+        Arrows show the requested direction and effort. The plot covers six simulated
+        seconds. For a grip, the top means closed and the bottom means open. Each comparison
+        starts from the same grip state. Gaps can occur while a motor waits or the viewer misses a decision.
       </p>
       <p>
         Responding to sensory history requires a shift of at least five percent of full scale, including changes in direction.
@@ -1723,8 +1724,14 @@
       <p>
         In new worlds every draw that leaves the motor at zero effort carries
         the same lesson for that decision. The brain can learn from resting.
-        It can also learn from closing or opening a grip, regardless of how far
-        the signal crossed the switch threshold.
+        For a grip it learns from the resulting open or closed state.
+      </p>
+      <p>
+        From rules 142, a motor signal above +2 closes a grip and one below −2 opens it.
+        In between, at either threshold or without a new command, the grip keeps its state.
+        Even losing the brain leaves the grip as it was. A closed grip can hold only
+        where it touches a rock. The gold pad shows an actual hold, which can still slip.
+        Earlier worlds decide open or closed on every draw at a single threshold.
       </p>
       <h3>Where does the water go?</h3>
       <p>
@@ -1850,7 +1857,8 @@
         coating. Neural tissue and Eyes show the extra cost of those organs. From
         rules 118, each living eye pays its local rate even in darkness. Earlier
         rules charged only one eye. Spending on movement and grip includes muscle
-        tension and work. Emission appears under Other organs. These readings omit
+        tension and work. From rules 142, a grip costs energy once when it opens or closes.
+        Earlier grips cost energy while closed. Emission appears under Other organs. These readings omit
         injuries, growth and transfers to offspring, so they cannot explain every
         change in the animal’s reserve.
       </p>

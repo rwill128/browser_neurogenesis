@@ -161,8 +161,8 @@ function learningPanel(selected) {
   return `<div class="build-learning">
     <strong>${c.signal} → ${c.label}</strong>
     <small>Build ${c.build} · ${receptors} · largest effect</small>
-    ${command('Actual', c.actual, c.angle, 'actual', true)}
-    ${command('Replay', c.restored, c.restoredAngle, 'received', true)}
+    ${command('Actual', c.actual, c.angle, 'actual', true, c)}
+    ${command('Replay', c.restored, c.restoredAngle, 'received', true, c)}
     <small>Replay uses the initial strengths of these direct links. Other learning, signals and the random draw stay fixed.</small>
   </div>`;
 }

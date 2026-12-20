@@ -1,4 +1,4 @@
-import { command, percent, bearing, visibleBuildCommand } from './commandView.mjs';
+import { command, commandText, percent, bearing, visibleBuildCommand } from './commandView.mjs';
 import { pinnedSite, inspectSites, selectSite } from './growthSites.mjs';
 import { inspectResponses } from './responses.mjs';
 import { cues } from './historyCues.mjs';
@@ -60,12 +60,12 @@ function omissionRows(info, sample) {
   let result = '';
   if (sample?.omissions?.length) result = '<span class="omit-sense">Mute one history group at a time</span>' +
     sample.omissions.map(({value,turn}, i) => command(info.families[i], value,
-      sample.angle == null ? null : sample.angle - turn, 'omitted')).join('');
+      sample.angle == null ? null : sample.angle - turn, 'omitted', false, sample)).join('');
   if (sample?.parts && info.cues) {
     const keys=info.cues.filter(k=>k!=='flow' && Object.hasOwn(cues,k));
     if (keys.length===sample.parts.length) result+='<span class="omit-sense">Mute just one kind of reading</span>'+
       sample.parts.map(({value,turn}, i) => command(cues[keys[i]][0],value,
-        sample.angle==null ? null : sample.angle-turn,'omitted')).join('');
+        sample.angle==null ? null : sample.angle-turn,'omitted', false, sample)).join('');
   }
   return result;
 }
@@ -91,17 +91,20 @@ export function responsePanel(info, pin) {
   const showDirect = showsInteraction(sample);
   const showReceipt = showsReceipt(sample);
   const wide = showReceipt || showDirect;
-  const lead = explanation(info, sample, showDirect, showReceipt);
+  const grip = typeof sample?.gripWasClosed === 'boolean'
+    ? 'Each reading starts ' + (sample.gripWasClosed ? 'closed' : 'open') + '. A closed grip needs rock contact to hold. '
+    : '';
+  const lead = grip + explanation(info, sample, showDirect, showReceipt);
   const inherited = showReceipt
-    ? command('Inherited', sample.received, sample.angle == null ? null : sample.angle - sample.receivedTurn, 'received', true)
+    ? command('Inherited', sample.received, sample.angle == null ? null : sample.angle - sample.receivedTurn, 'received', true, sample)
     : '';
   const direct = showDirect
-    ? command('Direct only', sample.direct, sample.angle == null ? null : sample.angle - sample.directTurn, 'direct', true)
+    ? command('Direct only', sample.direct, sample.angle == null ? null : sample.angle - sample.directTurn, 'direct', true, sample)
     : '';
   const trace = sample
-    ? command('Actual', sample.actual, sample.angle, 'actual', wide) +
+    ? command('Actual', sample.actual, sample.angle, 'actual', wide, sample) +
       inherited + direct +
-      command('Muted', sample.without, sample.angle == null ? null : sample.angle - sample.turn, 'muted', wide)
+      command('Muted', sample.without, sample.angle == null ? null : sample.angle - sample.turn, 'muted', wide, sample)
     : '';
   const cell = source ? (fields[source.sense] ?? source.sense) : null;
   const description = source
@@ -197,7 +200,7 @@ export function responsePlot(panel) {
     if (s) samples.push({ tick, actual: s.actual, without: s.without, direct: s.direct, received: showsReceipt(s) ? s.received : undefined });
     panel.hidden = false;
     panel.querySelector('span').textContent = row.label;
-    panel.querySelector('strong').textContent = s ? percent(s.actual) : '—';
+    panel.querySelector('strong').textContent = s ? commandText(s.actual, s) : '—';
     const paths = pairedPaths(samples, tick);
     panel.querySelector('em').hidden = !paths.direct;
     panel.querySelector('u').hidden = !paths.received;

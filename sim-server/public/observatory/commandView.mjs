@@ -1,6 +1,11 @@
 export const percent = (n) => (100 * n).toFixed(1) + '%';
 export const bearing = (a) => ((Math.round((a * 180) / Math.PI) % 360) + 360) % 360;
-export function command(label, value, angle, style, wide = false) {
+// Older recordings have only the numeric level, including binary grips.
+export function commandText(value, sample) {
+  return typeof sample?.gripWasClosed === 'boolean' ? (value ? 'Closed' : 'Open') : percent(value);
+}
+
+export function command(label, value, angle, style, wide = false, sample) {
   const degrees = angle == null || !value ? '' : '<em>' + bearing(angle) + '°</em>';
   return (
     '<span class="command ' +
@@ -10,7 +15,7 @@ export function command(label, value, angle, style, wide = false) {
     '</span><i><b style="width:' +
     percent(value) +
     '"></b></i><strong>' +
-    percent(value) +
+    commandText(value, sample) +
     '</strong>' +
     degrees +
     '</span>'

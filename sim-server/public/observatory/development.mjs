@@ -7,6 +7,7 @@ import { inspectFangs } from './fangView.mjs';
 import { inspectProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { inspectMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { EXCHANGE_RULES, validExchange } from '../full-sim/js/classes/recycling.mjs';
+import { LATCH_RULES } from '../full-sim/js/classes/gripLatch.mjs';
 import { inspectExpenses } from './metabolismView.mjs';
 import { copyPath } from './lifePath.mjs';
 import { inspectExperience } from './experience.mjs';
@@ -69,6 +70,20 @@ function livingSuffix(body, count) {
     body.massPoints.findIndex(p => policyLocus && !p.detached && p.policyOrigin === policyLocus));
 }
 
+// A gripper is a second function of a cell. Its latch stays readable even
+// if the brain is gone or no command was sampled in the displayed frame.
+function inspectGrips(points) {
+  let rows;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i], hit = p.reefContact;
+    if (!p.canBeGrabber || p.detached || typeof p.isGrabbing !== 'boolean') continue;
+    if (hit?.gripped && (!p.isGrabbing || typeof hit.fixed !== 'boolean')) continue;
+    const state = hit?.gripped ? (hit.fixed ? 2 : 3) : Number(p.isGrabbing);
+    (rows ??= []).push([i, state]);
+  }
+  return rows;
+}
+
 // Only the selected organism sends a plan. No controller, genotype object,
 // live point reference or whole-population history crosses the worker boundary.
 export function inspectDevelopment(body, rules, fluid) {
@@ -81,6 +96,7 @@ export function inspectDevelopment(body, rules, fluid) {
   const active = body.maturation?.active;
   const bend = inspectBend(body);
   const arms = inspectArms(body);
+  const grips = rules >= LATCH_RULES && inspectGrips(body.massPoints);
   const buds = budReceipt(body.planChange?.buds, body.blueprintPoints.length);
   const ray = rayReceipt(body.planChange?.ray, body.blueprintPoints.length);
   const seed = inspectSeed(body.dispersalGenes);
@@ -118,6 +134,7 @@ export function inspectDevelopment(body, rules, fluid) {
       ? { retention: retentionKeys.map((key) => body.temporalGene[key]) } : {}),
     ...(bend ? { bend } : {}),
     ...(arms ? { arms } : {}),
+    ...(grips && { grips }),
     ...(seed ? { seed } : {}),
     ...(diet ? { diet } : {}),
     ...(surface ? { surface } : {}),
@@ -280,10 +297,35 @@ function planChanges(data, names) {
   return { marks, notes: lines.map((s) => '<small class="plan-change">' + s + '</small>').join('') };
 }
 
+const gripLabels = ['open', 'closed, free', 'holding a fixed rock', 'holding a drifting rock'];
+const gripColors = ['#b5c3d4', '#79ebce', '#ffe39a', '#ffe39a'];
+
+function gripKey(rows, points, alive) {
+  if (!Array.isArray(rows) || !rows.length || rows.length > points.length) return;
+  const cells = [], groups = [[], [], [], []];
+  let previous = -1;
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== 2) return;
+    const [i, state] = row;
+    if (!Number.isInteger(i) || i <= previous || i >= points.length ||
+        !Number.isInteger(state) || state < 0 || state >= groups.length ||
+        (state >= 2) !== !!points[i].reefContact?.gripped) return;
+    previous = i;
+    cells[i] = state;
+    groups[state].push(i + 1);
+  }
+  const labels = [2, 3, 1, 0].filter(s => groups[s].length).map(s =>
+    `<span style="color:${gripColors[s]}"><b>${groups[s].join(', ')}</b> ${gripLabels[s]}</span>`);
+  const title = alive ? 'Grip cells' : 'Grip cells last seen';
+  return { cells, html: `<small class="plan-change grip-cells" style="display:flex;flex-wrap:wrap;justify-content:center;gap:0 12px">
+    <b>${title}</b>${labels.join('')}</small>` };
+}
+
 // Same spatial scale in both drawings. The inherited plan stays in its own
 // frame while the live springs rotate and deform with the animal.
 export function bodyComparison(body, data, names, alive, pin = null, position = null, armPair = null, feedingCell = null) {
   const { marks, notes } = planChanges(data, names);
+  const grips = gripKey(data.grips, body.massPoints, alive);
   const buds = budReceipt(data.planChange?.buds, data.points.length);
   const budCells = buds && Array.isArray(data.budCells) && data.budCells.length === buds.copies ? data.budCells : [];
   const budNote = buds ? `<small class="plan-change"><span style="color:#ff9cce">Pink rings</span> · ${buds.copies} arms ${buds.fork ? 'forked' : 'extended'} at birth from row ${buds.row}</small>` : '';
@@ -357,14 +399,17 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
         const daughter = buds && (ages ? budCells.includes(i) : i >= points.length - buds.copies);
         const copy = ray && (ages ? rayCells?.has(i) : i >= points.length - ray.cells);
         const tip = daughter || copy ? `<circle r="${Math.max(r * 1.78, .046 * side)}" fill="none" stroke="${copy ? '#ffb15e' : '#ff9cce'}" stroke-width="${.016 * side}"/>` : '';
+        const grip = ages && grips?.cells[i];
+        const latch = grip == null ? '' : `<circle r="${Math.max(1.48 * r, .039 * side)}" fill="none"
+          stroke="${gripColors[grip]}" stroke-width="${.015 * side}"${grip === 0 ? ' pathLength="12" stroke-dasharray="2 1"' : ''}/>`;
         const color = tissueColor(role);
         const extending = ages && data.growth?.index === i;
         const arc = extending
           ? `<circle r="${Math.max(r * 1.85, 1.25)}" fill="none" stroke="#6df4c3" stroke-width=".5" pathLength="1" stroke-dasharray="${data.growth.fraction} 1" transform="rotate(-90)"/>`
           : '';
         const ring = grown ? `<circle r="${r * 1.45}" fill="none" stroke="#f3fcff" stroke-width=".35"/>` : '';
-        return `<g transform="translate(${x} ${y})"><title>${names[role]}${copy ? ' · new radial arm at birth' : daughter ? ' · added by arm division at birth' : ''}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
-        ${locus}${tracking}${marker}${arc}${ring}${tip}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
+        return `<g transform="translate(${x} ${y})"><title>${names[role]}${copy ? ' · new radial arm at birth' : daughter ? ' · added by arm division at birth' : ''}${grip == null ? '' : ' · Grip ' + (i + 1) + ' · ' + gripLabels[grip]}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
+        ${locus}${tracking}${marker}${arc}${ring}${tip}${latch}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
         <circle r="${r * 0.67}" fill="${role === N.PREDATOR ? '#ec443e' : color}"/>
         ${role === N.EATER ? `<circle r="${r*.37}" fill="#060c19"/>` :
           role === N.PREDATOR ? `<circle r="${r*.26}" fill="#ffdfb2"/>` : ''}</g>`;
@@ -383,6 +428,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
     : names[live[growth.index][3]] + ' growing · ' + Math.floor(growth.fraction * 100) + '%');
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
+    ${grips?.html ?? ''}
     ${position && data.points[position.index]?.[3] === position.role ? '<small class="plan-change">Gold ring · Traced ' + names[position.role].toLowerCase() + ' in the plan</small>' : ''}
     ${budNote}${rayNote}${armLegend(armPair)}${armCaption(data.arms, alive)}${measure}${notes}${angle}
     ${alive && angle && bend.key ? `<button class="bend-pin" data-hinge="${bend.key}" aria-pressed="${pin === bend.key}">

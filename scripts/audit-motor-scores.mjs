@@ -10,7 +10,8 @@ import { createBasin } from '../sim-server/public/observatory/world.mjs';
 import { CURRENT_RULES } from '../sim-server/public/observatory/dimensions.mjs';
 import { Brain } from '../sim-server/public/full-sim/js/classes/Brain.js';
 import { MOTOR_SCORE_RULES } from '../sim-server/public/full-sim/js/classes/motorScore.mjs';
-import { logPdfGaussian, sigmoid } from '../sim-server/public/full-sim/js/utils.js';
+import { GRIP_THRESHOLD, LATCH_RULES, gripClosed } from '../sim-server/public/full-sim/js/classes/gripLatch.mjs';
+import { logPdfGaussian } from '../sim-server/public/full-sim/js/utils.js';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { advance, digest } from './replay-world.mjs';
 
@@ -25,25 +26,31 @@ export function alternateSample(a, port, restingThrust) {
   const muscle = port.startsWith('muscle/') && port.endsWith('/mean');
   const thrust = restingThrust && (port.endsWith('/JET/0') || port.endsWith('/SWIMMER/0'));
   if (!grab && !(raw <= 0 && (thrust || muscle))) return a;
-  const on = grab && sigmoid(raw) > .5;
+  const on = grab && gripClosed(raw, a.gripThreshold);
   const sampledAction = raw + (on ? 1 : -1) * a.stdDev / 2;
   assert.ok(Number.isFinite(sampledAction) && sampledAction !== raw);
-  assert.equal(grab ? sigmoid(sampledAction) > .5 : sampledAction > 0, on);
+  assert.equal(grab ? gripClosed(sampledAction, a.gripThreshold) : sampledAction > 0, on);
   return { ...a, sampledAction, logProb: logPdfGaussian(sampledAction, a.mean, a.stdDev) };
 }
 
-function trainingProbe() {
+function trainingProbe(rules) {
   const attached = new Set(), changed = new Set(), values = new Set();
   const counts = { idleJet: 0, idleSwimmer: 0, idleMuscle: 0, gripOn: 0, gripOff: 0 };
+  if (rules >= LATCH_RULES) counts.gripChangedByLatch = 0;
   function settle(...args) {
     const d = this.brainNode.neuronData;
     const original = d.currentFrameActionDetails;
     d.currentFrameActionDetails = original.map(a => {
       const port = d.policyLayout.outputs[a.outputIndex];
+      if (rules >= LATCH_RULES && port.endsWith('/GRABBER_TOGGLE/0')) {
+        assert.equal(Math.abs(a.gripThreshold), GRIP_THRESHOLD);
+        if (gripClosed(a.sampledAction, a.gripThreshold) !== gripClosed(a.sampledAction))
+          counts.gripChangedByLatch++;
+      }
       const copy = alternateSample(a, port, d.restingThrust);
       if (copy !== a) {
         const key = port.endsWith('/JET/0') ? 'idleJet' : port.endsWith('/SWIMMER/0') ? 'idleSwimmer' :
-          port.startsWith('muscle/') ? 'idleMuscle' : sigmoid(a.sampledAction) > .5 ? 'gripOn' : 'gripOff';
+          port.startsWith('muscle/') ? 'idleMuscle' : gripClosed(a.sampledAction, a.gripThreshold) ? 'gripOn' : 'gripOff';
         counts[key]++;
         values.add(copy.sampledAction);
         changed.add(this.softBody.id);
@@ -122,7 +129,7 @@ export async function auditMotorScores({ seed = 1321, scale = 1, ticks = 120, ru
   assert.ok(Number.isInteger(rules) && rules >= 111 && rules <= CURRENT_RULES, `Expected rules 111–${CURRENT_RULES}`);
   const options = { seed, scale, rules, habitat: 'archipelago', gpu };
   const ordinary = await run(options, ticks);
-  const alternate = await run(options, ticks, trainingProbe());
+  const alternate = await run(options, ticks, trainingProbe(rules));
   assert.equal(ordinary.early, alternate.early, 'Poses or reserves changed before the first update');
   const identical = ordinary.digest === alternate.digest;
   assert.equal(identical, rules >= MOTOR_SCORE_RULES, 'Unexpected outcome after the altered records cleared');

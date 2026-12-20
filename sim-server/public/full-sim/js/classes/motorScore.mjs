@@ -1,5 +1,5 @@
-import { sigmoid } from '../utils.js';
 import { directionScore } from './directionScore.mjs';
+import { gripClosed } from './gripLatch.mjs';
 
 export const MOTOR_SCORE_RULES = 112;
 
@@ -11,7 +11,7 @@ export function actionScores(action, port, circular) {
   if (direction) return direction;
   const conditional = conditionalZ(action, port);
   const z = conditional ?? (action.sampledAction - action.mean) / action.stdDev;
-  const q = conditional === undefined ? z*z - 1 : (-action.mean / action.stdDev) * z;
+  const q = conditional === undefined ? z*z - 1 : cutoff(action, port) * z;
   return { z, q };
 }
 
@@ -46,15 +46,22 @@ export function idleChance(mean, stdDev) {
   return x < 0 ? 1 - tail : tail;
 }
 
-// Condition the existing two Gaussian score components on the command
-// actually sent. For X = mean + stdDev * Z and c = -mean / stdDev,
-// E[Z | X > 0] = phi(c)/P(Z > c). Reflect for X <= 0. On either side
-// E[Z² - 1 | side] = c * E[Z | side]. Preserve the sample for inspection,
-// and only average over draws indistinguishable to the physical motor.
+// The latch's previous state selects one effective threshold. The neutral
+// region and a command renewing the same state have identical consequences.
+// Use the threshold saved at issuance, even if the grip has changed since.
+function cutoff(action, port) {
+  if (action.gripThreshold !== undefined && port?.endsWith('/GRABBER_TOGGLE/0'))
+    return (action.gripThreshold - action.mean) / action.stdDev;
+  return -action.mean / action.stdDev;
+}
+
+// For X = mean + stdDev * Z and c = (threshold - mean) / stdDev,
+// E[Z | X > threshold] = phi(c)/P(Z > c). Reflect for the other side.
+// On either side E[Z² - 1 | side] = c * E[Z | side].
 export function conditionalZ(action, port) {
   if (port?.endsWith('/GRABBER_TOGGLE/0')) {
-    const side = sigmoid(action.sampledAction) > .5 ? 1 : -1;
-    return side * normalHazard(-side * action.mean / action.stdDev);
+    const side = gripClosed(action.sampledAction, action.gripThreshold) ? 1 : -1;
+    return side * normalHazard(side * cutoff(action, port));
   }
   if (action.sampledAction <= 0 &&
       (port?.endsWith('/JET/0') || port?.endsWith('/SWIMMER/0') ||

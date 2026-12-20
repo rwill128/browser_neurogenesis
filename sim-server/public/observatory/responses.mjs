@@ -1,4 +1,5 @@
 import { cues, historyGroups, withoutCue } from './historyCues.mjs';
+import { gripClosed } from '../full-sim/js/classes/gripLatch.mjs';
 import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
 import { ORGAN_INPUTS, ORGAN_LABELS } from '../full-sim/js/classes/organSenses.mjs';
 import { sigmoid } from '../full-sim/js/utils.js';
@@ -27,10 +28,12 @@ function kind(key) {
   return 'level';
 }
 
-function decode(nd, k, sample) {
+// Each alternative starts at the grip state *before* this draw. Reading
+// isGrabbing here would put the actual switch into its own comparison.
+function decode(nd, k, action, sample = action.sampledAction) {
   if (k === 'vector') return thrustEffort(nd, sample);
   if (k === 'spring') return Math.max(0, Math.tanh(sample));
-  if (k === 'grip') return Number(sigmoid(sample) > 0.5);
+  if (k === 'grip') return Number(gripClosed(sample, action.gripThreshold));
   return sigmoid(sample);
 }
 
@@ -95,11 +98,11 @@ function decisions(nd, visit, inherited = false) {
     if (k === 'vector' && second?.outputIndex !== i + 2) continue;
     const base = coreMean(nd, a),
       yaw = second ? coreMean(nd, second) : 0;
-    const actual = decode(nd, k, a.sampledAction),
-      without = decode(nd, k, sameDraw(a, base));
+    const actual = decode(nd, k, a),
+      without = decode(nd, k, a, sameDraw(a, base));
     const turn = second ? second.sampledAction - sameDraw(second, yaw) : 0;
     if (inherited) {
-      const value = decode(nd, k, receivedDraw(nd.temporal, a, base));
+      const value = decode(nd, k, a, receivedDraw(nd.temporal, a, base));
       const angle = second ? receivedDraw(nd.temporal, second, yaw) - sameDraw(second, yaw) : 0;
       if (distance(value, without, angle) >= 0.05) return true;
       continue;
@@ -396,13 +399,14 @@ export function inspectResponses(body, sites) {
     if (!row) return;
     const angle = second ? second.sampledAction + body.brain.heading : null;
     const sample = (row.sample = { actual, without, angle, turn, change, source: null });
+    if (k === 'grip' && a.gripThreshold !== undefined) sample.gripWasClosed = a.gripThreshold < 0;
     // One omission per expressed family, in the same order as info.families.
     // Reuse each reduced projection for all actuators. An inactive family
     // leaves the sampled command unchanged, including its random residual.
     function measure(remaining) {
       if (!remaining) return { value:actual, turn:0, shift:0 };
       const draw = (action,core) => sameDraw(action, projectedMean(remaining,action,core,remaining.weights));
-      const value = decode(nd,k,draw(a,base));
+      const value = decode(nd,k,a,draw(a,base));
       const radians = second ? second.sampledAction - draw(second,yaw) : 0;
       return { value, turn:radians, shift:distance(actual,value,radians) };
     }
@@ -420,7 +424,7 @@ export function inspectResponses(body, sites) {
     groups ??= buildGroups(nd, sources, sites);
     for (const group of groups) {
       const { row: site, build, signal, columns } = group;
-      const restored = decode(nd, k, restoredDraw(s, a, base, columns));
+      const restored = decode(nd, k, a, restoredDraw(s, a, base, columns));
       const restoredAngle = second ? restoredDraw(s, second, yaw, columns) + body.brain.heading : null;
       const shift = distance(actual, restored, second ? angle - restoredAngle : 0);
       if (shift < 1e-10) continue;
@@ -429,11 +433,12 @@ export function inspectResponses(body, sites) {
       if (prior >= 0 && commands[prior].shift >= shift) continue;
       const result = {build, signal, receptors: columns.length, label: row.label, cells: row.cells,
         actual, restored, angle, restoredAngle, shift};
+      if (sample.gripWasClosed !== undefined) result.gripWasClosed = sample.gripWasClosed;
       if (prior < 0) commands.push(result);
       else commands[prior] = result;
     }
     if (s.received) {
-      sample.received = decode(nd, k, receivedDraw(s, a, base));
+      sample.received = decode(nd, k, a, receivedDraw(s, a, base));
       const angleDraw = second ? receivedDraw(s, second, yaw) : 0;
       sample.receivedTurn = second ? second.sampledAction - angleDraw : 0;
       sample.receivedShift = distance(sample.received, without, second ? angleDraw - sameDraw(second, yaw) : 0);
@@ -441,7 +446,7 @@ export function inspectResponses(body, sites) {
     }
     if (s.products) {
       probe ??= mixedProbe(s);
-      sample.direct = decode(nd, k, probe(a, base));
+      sample.direct = decode(nd, k, a, probe(a, base));
       sample.directTurn = second ? second.sampledAction - probe(second, yaw) : 0;
       sample.interaction = distance(actual, sample.direct, sample.directTurn);
     }
@@ -449,13 +454,13 @@ export function inspectResponses(body, sites) {
       offset = (i / 2) * n;
     sample.source = strongest(nd, sources, (j, response) => {
       if (probe) {
-        const level = decode(nd, k, probe(a, base, j));
+        const level = decode(nd, k, a, probe(a, base, j));
         const radians = second ? second.sampledAction - probe(second, yaw, j) : 0;
         return distance(actual, level, radians);
       }
       const drive = response * s.weights[offset + j];
       const radians = second ? response * s.weights[offset + n + j] : 0;
-      return distance(actual, decode(nd, k, a.sampledAction - drive), radians);
+      return distance(actual, decode(nd, k, a, a.sampledAction - drive), radians);
     });
   });
   return info;
@@ -505,7 +510,7 @@ export function mapDecisions(body) {
       let muted=without, difference=turn, shift=change;
       if (remaining) {
         const draw=(action,core)=>sameDraw(action,projectedMean(remaining,action,core,remaining.weights));
-        muted=decode(nd,k,draw(a,base));
+        muted=decode(nd,k,a,draw(a,base));
         difference=second.sampledAction-draw(second,yaw);
         shift=distance(actual,muted,difference);
       }

@@ -1,3 +1,4 @@
+import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -496,7 +497,7 @@ function decode(bytes, state, kind, rules) {
   }
   const packWeights = kind === BODY && packedPolicyEnabled();
   const shared = new Set();
-  let polarityOwner, forecastOwner;
+  let polarityOwner, forecastOwner, mobilizationOwner, openingOwner;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
@@ -619,7 +620,13 @@ function decode(bytes, state, kind, rules) {
       const fit = !memory && fields.includes('fringe');
       if (fields.includes('fringe')) check(!(rules < FRINGE_RULES) && (!fit || kind === BODY));
       else if (memory) check(!(rules >= FRINGE_RULES));
-      schema = { proto, flags, fields, polarity, fit };
+      // The mouth forecast also calls its starting balance 'opening'.
+      // The seed receipt belongs only to the post-admission observation.
+      const mobilization = fields.includes('mobilization');
+      const opening = fields.includes('opening') && fields.includes('journey');
+      if (mobilization || opening) check(!(rules < OPENING_RULES) && kind !== PARTICLES);
+      check(!fields.includes('solarWork'));
+      schema = { proto, flags, fields, polarity, fit, mobilization, opening };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -631,6 +638,14 @@ function decode(bytes, state, kind, rules) {
     const v = allocateRecord(proto, fields);
     // Only one body-wide recipe per specimen or donor. Checking the
     // owner also covers nested plans, pending buds and parent records.
+    if (schema.mobilization) {
+      check(!mobilizationOwner);
+      mobilizationOwner = v;
+    }
+    if (schema.opening) {
+      check(kind === BODY && !openingOwner);
+      openingOwner = v;
+    }
     if (schema.fit) {
       check(!forecastOwner);
       forecastOwner = v;
@@ -665,6 +680,11 @@ function decode(bytes, state, kind, rules) {
   check(byte() === VERSION && byte() === kind);
   const root = read(0);
   check(cursor === bytes.length);
+  if (mobilizationOwner) check(mobilizationOwner === (kind === BODY ? root.dispersalGenes : root.genes) &&
+    validMobilization(mobilizationOwner,OPENING_RULES));
+  else check(kind === PARTICLES || !(rules >= OPENING_RULES));
+  if (openingOwner) check(openingOwner === root.observation && root.id >= 0 &&
+    mobilizationOwner && validOpening(openingOwner.opening,mobilizationOwner));
   if (forecastOwner) check(forecastOwner === root?.brain?.brainNode?.neuronData?.expectation &&
     forecastOwner.fringe && typeof forecastOwner.fringe === 'object');
   if (polarityOwner) check(polarityOwner === (kind === BODY ? root?.surfaceGenes : root?.genome?.surfaceGenes) &&

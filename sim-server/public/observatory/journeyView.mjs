@@ -1,3 +1,5 @@
+import { OPENING_RULES, reserveShare, validMobilization } from './seedOpening.mjs';
+import { openingPanel } from './openingView.mjs';
 import { lifePath, pathSites, pathDrawing } from './lifePathView.mjs';
 import { PERIODIC_RULES, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { lineImages } from './viewImages.mjs';
@@ -83,15 +85,20 @@ export function seedStock({ stats, stock }) {
 }
 
 export function seedTraits(traits, world) {
-  if (!traits || ![traits.buoyant, traits.response, traits.ready, traits.light].every(Number.isFinite)) return '';
+  const prepaid = world?.rules >= OPENING_RULES;
+  if (!traits || ![traits.buoyant, traits.response, traits.ready].every(Number.isFinite) ||
+      (prepaid ? !validMobilization(traits,world.rules) : !Number.isFinite(traits.light))) return '';
   const offshore = world?.rules >= OCEAN_RULES && world.habitat === 'archipelago';
   return `<section class="block seed-traits">
     <div class="sectionhead"><h2>Seed traits</h2><small>Heritable</small></div>
     ${row(offshore ? 'Calm water limit' : 'Can float for up to', seconds(traits.buoyant))}
     ${row('Halfway to current speed', seconds(traits.response * Math.LN2))}
     ${row('Roots ready at', seconds(traits.ready))}
-    ${row('Minimum light', traits.light.toFixed(3))}
-    <p>${offshore ? 'Deep currents can waterlog a seed sooner. ' : ''}A ready seed can root in passing. On the bed it can wait for light, nutrients and room.</p>
+    ${prepaid ? row('Reserve available to open', (100*reserveShare(traits.mobilization)).toFixed(1)+'%') :
+      row('Minimum light', traits.light.toFixed(3))}
+    <p>${offshore ? 'Deep currents can waterlog a seed sooner. ' : ''}A ready seed can root in passing. ${prepaid ?
+      'Light collectors can pay toward opening. A seed can spend up to its inherited share of the remaining reserve to cover the rest. Waiting is free.' :
+      'On the bed it can wait for light, nutrients and room.'}</p>
   </section>`;
 }
 
@@ -136,7 +143,8 @@ export function journeyPanel(world, body, pin) {
  ${bitten && bite.tick >= land.tick ? meal : ''}
  ${event(sprout, 'Sprouted', mint, attempts === 1 ? 'First attempt' : attempts + ' attempts')}
  </div>
- ${bitten ? `<p>Bites took ${energy(lost)} energy in total. The seed sprouted with ${energy(bite.remaining)} of its original ${energy(bite.provision)}.</p>` : ''}
+ ${bitten ? `<p>Bites took ${energy(lost)} energy in total. ${o.opening ? 'Before opening, the seed kept' : 'The seed sprouted with'} ${energy(bite.remaining)} of its original ${energy(bite.provision)}.</p>` : ''}
+ ${world.rules >= OPENING_RULES ? openingPanel(o.opening,sprout.tick) : ''}
  <div class="journey-dist"><span>Pollen <b>${units(gap(release, contact))}</b></span><span>Seed <b>${units(gap(seed, land))}</b></span></div>
  <div class="journey-dist"><span>Afloat <b>${duration((land.tick - seed.tick) / 60)}</b></span><span>Resting <b>${duration((sprout.tick - land.tick) / 60)}</b></span></div>
  ${Number.isFinite(o.seedExposure) ? row('Deep-water exposure', units(o.seedExposure) + ' / ' + EXPOSURE_LIMIT) : ''}

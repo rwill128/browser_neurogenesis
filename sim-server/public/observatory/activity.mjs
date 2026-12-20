@@ -1,3 +1,4 @@
+import { openingFilters, dimOpening, deepOpening } from './seedOpening.mjs';
 import { OUTLOOK_RULES } from '../full-sim/js/classes/mouthOutlook.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { changedForecast, completedOutlook } from './fringeView.mjs';
@@ -111,6 +112,7 @@ export const filterGroups = [
   ]],
   ['Reproduction and dispersal', [
     ['hybrid', 'Two parents'],
+    ...openingFilters,
     ...arrivalFilters,
     ['dispersed', 'Pollen or seed crossed regions'],
     ['importedRole', 'Organ role from the other parent'],
@@ -215,6 +217,9 @@ function matched(body, flags, filter, tick, living, regions, founders) {
       return recentlyStruck(body, tick, filter === 'shellBreach');
     case 'grip':
       return body.reefGrips > 0;
+    case 'dimSprout': return body.dimSprout ?? dimOpening(body.observation.opening);
+    case 'deepSprout': return body.deepSprout ?? deepOpening(body.observation.opening);
+    case 'reserveSprout': return body.reserveSprout ?? (body.observation.opening?.paid > 0);
     case 'survivedSeed':
       return body.survivedSeed ?? !!body.observation.seedBite;
     case 'seedSight':

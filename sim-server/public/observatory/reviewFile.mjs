@@ -1,3 +1,5 @@
+import { OPENING_RULES, validOpening, validMobilization, dimOpening, deepOpening } from './seedOpening.mjs';
+import { validJourney } from './seedJourney.mjs';
 import { PATH_RULES, validPathData } from './lifePath.mjs';
 import { FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
@@ -301,7 +303,19 @@ export async function openRecordings(files) {
               Array.isArray(data.observation.ancestors) &&
               data.development,
           );
-          const { path, experience } = data.development;
+          const { path, experience, seed } = data.development;
+          const { opening, journey, seedBite } = data.observation;
+          check(validMobilization(seed,view.rules));
+          if (view.rules >= OPENING_RULES) {
+            const b = view.living.get(id);
+            if (journey !== undefined) check(b.pollenParentId != null && validJourney(journey,view.tick) &&
+              journey[12] === view.tick-experience?.age && validOpening(opening,seed) &&
+              path?.energy?.[0] === opening.before-opening.paid &&
+              (!seedBite || seedBite.remaining === opening.before));
+            else check(opening === undefined);
+            check(b.dimSprout === dimOpening(opening) && b.deepSprout === deepOpening(opening) &&
+              b.reserveSprout === (opening?.paid > 0));
+          } else check(opening === undefined);
           if (view.rules >= PATH_RULES) {
             check(experience && experience.age <= view.tick &&
               validPathData(path, view, experience.age, experience.first));

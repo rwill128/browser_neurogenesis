@@ -1,3 +1,4 @@
+import { OPENING_RULES, canOpen, openingQuote, gatherOpeningLight } from './seedOpening.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -127,6 +128,8 @@ export function createDispersal({
   const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
   const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
   const runs = [];
+  const opening = config.EVOLUTION_RULES >= OPENING_RULES
+    ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x524f4f54) : null;
   const persistent = config.EVOLUTION_RULES >= SEED_TRAVEL_RULES;
   const exposed = config.EVOLUTION_RULES >= OCEAN_RULES && archipelago;
   const edible = config.EVOLUTION_RULES >= SEED_DIET_RULES;
@@ -193,6 +196,7 @@ export function createDispersal({
       dormancy: rng(),
     };
     if (persistent) {
+      if (opening) body.dispersalGenes.mobilization ??= opening() ** 2;
       body.dispersalGenes.buoyancy ??= founders();
       body.dispersalGenes.inertia ??= founders();
       if (edible) seedDiet(body.dispersalGenes, dietFounders);
@@ -242,6 +246,8 @@ export function createDispersal({
       tolerance: clamp(trait('tolerance'), 0.025, 0.5),
       dormancy: clamp(trait('dormancy')),
     };
+    if (opening) child.dispersalGenes.mobilization = inheritAllele(
+      a,b,config.GLOBAL_MUTATION_RATE_MODIFIER,draw.mobilization ?? opening,'mobilization');
     if (edible) inheritDiet(child.dispersalGenes, a, b, config.GLOBAL_MUTATION_RATE_MODIFIER, draw.seedDiet ?? draw);
     if (persistent) inheritTravel(child.dispersalGenes, a, b, config.GLOBAL_MUTATION_RATE_MODIFIER, draw.seedTravel ?? draw);
   }
@@ -453,6 +459,7 @@ export function createDispersal({
     const seed = launch('seed', body, point, persistent ? null : 11 + 14 * delay, draw);
     seed.settleAt = persistent ? floatingTime(child.dispersalGenes.buoyancy) : 1.1 + 1.6 * delay;
     seed.readyAt = rootingTime(delay);
+    if (opening) seed.solarWork = 0;
     if (exposed) seed.exposure = 0;
     if (persistent) seed.response = responseTime(child.dispersalGenes.inertia);
     if (edible) {
@@ -500,14 +507,21 @@ export function createDispersal({
   // Test the real substrate without moving the embryo, consuming resources
   // or reserving its location. This also measures pressure at the limit.
   let nursery = null, seedIndex = null;
-  function canGerminate(m, centers) {
+  function canGerminate(m, centers, quote) {
     const i = index(m);
-    // Even fully illuminated tissue cannot root on depleted substrate.
-    const nutrient = state.nutrientField[i] * config.globalNutrientMultiplier;
-    if (nutrient < config.REPRO_RESOURCE_MIN_NUTRIENT) return false;
     const child = seedState(m);
-    const light = incidentLight(fluid, state.lightField[i], m.x, m.y) * config.globalLightMultiplier;
-    if (light < rootingLight(child.dispersalGenes.dormancy)) return false;
+    if (opening) {
+      if (!canOpen(quote,config.REPRO_RESOURCE_NUTRIENT_DEBIT_PER_OFFSPRING)) return false;
+      // A floating casing must survive descent before lodging voluntarily.
+      // A failed probe leaves it in the current. Forced landings above
+      // undergo the existing rupture and detritus accounting exactly once.
+      if (pressure && !m.landed && ruptures(quote.depth,m.exposure)) return false;
+    } else {
+      const nutrient = state.nutrientField[i] * config.globalNutrientMultiplier;
+      if (nutrient < config.REPRO_RESOURCE_MIN_NUTRIENT) return false;
+      const light = incidentLight(fluid, state.lightField[i], m.x, m.y) * config.globalLightMultiplier;
+      if (light < rootingLight(child.dispersalGenes.dormancy)) return false;
+    }
     if (config.EVOLUTION_RULES >= 29) {
       const population = state.softBodyPopulation, center = child.getAveragePosition();
       nursery ??= createBirthSpace(config, fluid.reefs);
@@ -537,8 +551,12 @@ export function createDispersal({
     return !occupied(m.x, m.y, clearance);
   }
 
-  function germinate(m, queue) {
+  function germinate(m, queue, quote) {
     const child = m.embryo;
+    if (quote) {
+      child.creatureEnergy -= quote.paid;
+      m.opening = quote;
+    }
     // An editor may place a seed directly on the bed. Without a measured
     // first landing, never present a partial route as a complete one.
     if (journeys && m.journey?.length === 12) {
@@ -561,13 +579,13 @@ export function createDispersal({
       lightField: state.lightField,
       index: i,
       nutrientDebit: config.REPRO_RESOURCE_NUTRIENT_DEBIT_PER_OFFSPRING,
-      lightDebit: config.REPRO_RESOURCE_LIGHT_DEBIT_PER_OFFSPRING,
+      lightDebit: opening ? 0 : config.REPRO_RESOURCE_LIGHT_DEBIT_PER_OFFSPRING,
     });
     queue.push(child);
     if (persistent) stats.oldestAtSprout = Math.max(stats.oldestAtSprout, m.age);
     if (edible && m.bitten) {
       stats.sproutedAfterBite++;
-      survivors.set(child, { ...m.bitten, remaining: child.creatureEnergy });
+      survivors.set(child, { ...m.bitten, remaining: quote?.before ?? child.creatureEnergy });
     }
     stats.germinated++;
   }
@@ -658,21 +676,23 @@ export function createDispersal({
             continue;
           }
         }
+        if (opening) gatherOpeningLight(m,state,config,index(m),dt);
         // A root-ready seed can lodge while passing over a viable site.
         // A failed probe in open water never anchors it. Once waterlogged
         // an intact seed waits on the bed with its remaining provisioning.
         if (enabled && (persistent || m.landed) && m.age >= m.readyAt) {
+          const quote = opening ? openingQuote(m,state,config) : undefined;
           if (queue.length < slots) {
-            const fits = canGerminate(m, centers);
+            const fits = canGerminate(m, centers, quote);
             if (fits && !m.landed) land(m);
             // The journey counts attempts at or after actual landing.
             if (journeys && m.journey?.length === 12) m.journey[11]++;
             if (fits) {
-              germinate(m, queue);
+              germinate(m, queue, quote);
               continue;
             }
             m.readyAt = m.age + 0.25;
-          } else if (admissions && canGerminate(m, centers)) admissions.seedTicks++;
+          } else if (admissions && canGerminate(m, centers, quote)) admissions.seedTicks++;
         }
         meals?.index(keep, m, x0, y0);
       }
@@ -704,6 +724,7 @@ export function createDispersal({
       const seed = journeys?.get(body);
       if (!seed) return;
       journeys.delete(body);
+      if (observation && seed.opening) observation.opening = seed.opening;
       if (exposed && observation) observation.seedExposure = seed.exposure;
       return seed.journey;
     },

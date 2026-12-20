@@ -61,6 +61,7 @@ function sequence(seed, phase) {
     draw.anticipation = birthChannel(0x0e000000);
     draw.motorReadouts = birthChannel(0x10000000);
     draw.fringe = birthChannel(0x12000000);
+    draw.mobilization = birthChannel(0x16000000);
     draw.surface = birthChannel(0x14000000);
     draw.membrane = birthChannel(0x1c000000);
     draw.coreInputs = birthChannel(0x18000000);
@@ -88,6 +89,7 @@ function sequence(seed, phase) {
       draw.anticipation.reset();
       draw.motorReadouts.reset();
       draw.fringe.reset();
+      draw.mobilization.reset();
       draw.surface.reset();
       draw.membrane.reset();
       draw.coreInputs.reset();

@@ -1,3 +1,4 @@
+import { OPENING_RULES, foldedCollectors } from './seedOpening.mjs';
 import { captureDormant, decodeBody } from './specimens.mjs';
 import { dormantFrame } from './dormant-frame.mjs';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
@@ -54,6 +55,12 @@ function captureSeed(b, rules, restored) {
   s.creatureEnergy = b.creatureEnergy;
   s.blueprintRadius = b.blueprintRadius;
   s.dispersalGenes = b.dispersalGenes;
+  if (rules >= OPENING_RULES) {
+    const {collectors,aperture} = foldedCollectors(b);
+    s.collectors = collectors;
+    s.aperture = aperture;
+    s.surfaceGenes = b.surfaceGenes;
+  }
   // Loaded embryos already have separate, self-contained frames. Their
   // parent records and policy labels share nothing with the live world.
   // Keep unusual detached parent IDs for the dormant ancestry scan.

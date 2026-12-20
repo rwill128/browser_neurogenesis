@@ -1,3 +1,4 @@
+import { livingSprouts } from './openingView.mjs';
 import { traceTurnPanel } from './traceTurnView.mjs';
 import { encounterButton } from './encounterView.mjs';
 import { mealLessonPanel } from './mealLessonView.mjs';
@@ -194,7 +195,7 @@ export function overview(w, view, advance = false) {
   el('lifeStats').innerHTML =
     `<div class="metrics">${metric('Gripping', grips)}${metric('Pollinated', ds.pollinated)}${metric('Sprouted', ds.germinated)}</div>` +
     reading('Received learned changes', transmitted) +
-    seedStock(w.dispersal) + feedingTotals(ds) +
+    seedStock(w.dispersal) + livingSprouts(w) + feedingTotals(ds) +
     (w.admissions?.delayedTicks
       ? `<p>The population limit delayed reproduction on ${quantity(w.admissions.delayedTicks, 'tick')} since this run began.</p>`
       : '');

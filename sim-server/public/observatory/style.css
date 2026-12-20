@@ -3001,3 +3001,15 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
   .grain-jump { gap: 4px; }
   #grainStage > p { font-size: 13px; }
 }
+.seed-opening { background:#0a1623; border:1px solid #284055; border-radius:10px; padding:12px; margin:12px 0; }
+.seed-opening h3 { margin:0; font-weight:600; font-size:14px; }
+.opening-site { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:12px 0; }
+.opening-site span { display:grid; gap:4px; color:var(--dim); font-size:11px; }
+.opening-site b { color:#c5e6ff; font:14px var(--mono); }
+.opening-site span:nth-child(2) b { color:#ffda86; }
+.opening-site span:last-child b { color:var(--mint); }
+.opening-bar { background:var(--mint); height:7px; overflow:hidden; border-radius:5px; margin:9px 0 7px; }
+.opening-bar i { display:block; height:100%; background:#ffda86; }
+.opening-split { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; font-size:12px; color:#ffda86; margin-bottom:12px; }
+.opening-split span + span { color:var(--mint); }
+.seed-opening p { margin:10px 0 0; }

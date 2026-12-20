@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { OPENING_RULES, openingQuote, validOpening } from '../../sim-server/public/observatory/seedOpening.mjs';
+import { EXPOSURE_LIMIT } from '../../sim-server/public/observatory/seaExposure.mjs';
 import { reproductionWait } from '../../sim-server/public/full-sim/js/engine/germline.mjs';
 import { createHash } from 'node:crypto';
 import { buildReproductionIndex } from '../../sim-server/public/full-sim/js/engine/reproductionIndex.mjs';
@@ -20,7 +22,7 @@ function position(body, x, y) {
 
 // Two actual spring bodies with a controlled affinity and reproductive clock.
 // Hold body positions fixed to isolate water transport and substrate effects.
-async function pair(t, streamSeed = 97, beforeRelease, rules) {
+async function pair(t, streamSeed = 97, beforeRelease, rules, archipelago = false) {
   const world = await createBasin({ seed: 1321, gpu: false, rules });
   t.after(() => world.dispose());
   const { population, state, fluid } = world;
@@ -31,7 +33,10 @@ async function pair(t, streamSeed = 97, beforeRelease, rules) {
   fluid.reefs = null; // isolate the reproductive gate from rock occupancy
 
   const [father, mother] = population;
-  const system = createDispersal({ state, config, rng: mulberry32(streamSeed) });
+  const rng = mulberry32(streamSeed);
+  // The reserve allele has its own birth stream, separate from release timing.
+  rng.mobilization = mulberry32(streamSeed ^ 0x524f4f54);
+  const system = createDispersal({ state, config, archipelago, rng });
   config.GLOBAL_MUTATION_RATE_MODIFIER = 0;
   father.reproductionCooldownGene = 220;
   mother.reproductionCooldownGene = 100;
@@ -41,7 +46,7 @@ async function pair(t, streamSeed = 97, beforeRelease, rules) {
     assert.ok(body.massPoints.every(p => p.nodeType !== NodeType.PHOTOSYNTHETIC));
     body.creatureEnergy = body.currentMaxEnergy;
     body.ticksSinceBirth = Math.ceil(0.6 * body.effectiveReproductionCooldown);
-    body.dispersalGenes = { allocation: 0, affinity: 0.02, tolerance: 0.25, dormancy: 0.2 };
+    body.dispersalGenes = { ...(world.rules >= OPENING_RULES ? {mobilization: 1} : {}), allocation: 0, affinity: 0.02, tolerance: 0.25, dormancy: 0.2 };
   }
   father.dispersalGenes.allocation = 1;
   father.dispersalGenes.dormancy = 0.8;
@@ -504,10 +509,10 @@ test('surface coupling crosses through dormant pollen and survives a dead donor'
   assert.equal(embryo.exportBlueprint().waterCoupling, embryo.waterCoupling);
 });
 
-test('a provisioned embryo can drift through poor water, then root before sinking', async (t) => {
+test('R136 a provisioned embryo can drift through poor water, then root before sinking', async (t) => {
   const fixture = await pair(t, 97, (a, b) => {
     for (const parent of [a, b]) Object.assign(parent.dispersalGenes, { buoyancy: 1, inertia: 0 });
-  });
+  }, 136);
   const { system, population, fluid, state, mother, pollen } = fixture;
   const before = mother.creatureEnergy;
   const seed = pollinate(fixture);
@@ -551,10 +556,10 @@ test('a provisioned embryo can drift through poor water, then root before sinkin
   assert.equal(system.motes.length, 0);
 });
 
-test('a landed seed keeps every unit of reserved energy through long shade and crowding', async (t) => {
+test('R136 a landed seed keeps every unit of reserved energy through long shade and crowding', async (t) => {
   const fixture = await pair(t, 97, (a, b) => {
     for (const parent of [a, b]) Object.assign(parent.dispersalGenes, { buoyancy: 0, inertia: 1 });
-  });
+  }, 136);
   const { system, population, state, mother, fluid } = fixture;
   const seed = pollinate(fixture);
   const energy = seed.embryo.creatureEnergy;
@@ -591,24 +596,115 @@ test('a landed seed keeps every unit of reserved energy through long shade and c
   assert.ok(state.nutrientField.some(x => x < 1));
 });
 
-test('a dead donor and the recipient independently pass flotation and inertia to the seed', async (t) => {
-  const outcomes = new Set();
+test('a dead donor and the recipient independently pass flotation, inertia and reserve access to the seed', async (t) => {
+  const outcomes = new Set(), shares = new Set();
   // Release timing also consumes this stream. Exercise a broader fixed
   // sample of crosses while requiring all four independent combinations.
   for (let seed = 97; seed < 129; seed++) {
     const f = await pair(t, seed, (a, b) => {
-      Object.assign(a.dispersalGenes, { buoyancy: 0.9, inertia: 0.1 });
-      Object.assign(b.dispersalGenes, { buoyancy: 0.2, inertia: 0.8 });
+      Object.assign(a.dispersalGenes, { buoyancy: 0.9, inertia: 0.1, mobilization: .85 });
+      Object.assign(b.dispersalGenes, { buoyancy: 0.2, inertia: 0.8, mobilization: .15 });
     });
     f.father.dispersalGenes.buoyancy = 0;
+    f.father.dispersalGenes.mobilization = 0;
     const m = pollinate(f);
     const { buoyancy, inertia } = m.embryo.dispersalGenes;
     assert.ok(buoyancy === 0.9 || buoyancy === 0.2);
     assert.ok(inertia === 0.1 || inertia === 0.8);
+    shares.add(m.embryo.dispersalGenes.mobilization);
     outcomes.add([buoyancy, inertia].join('/'));
     const direct = {};
     f.system.inherit(direct, m.embryo);
     assert.deepEqual(direct.dispersalGenes, m.embryo.dispersalGenes);
   }
+  assert.deepEqual(shares, new Set([.85,.15]));
   assert.equal(outcomes.size, 4);
+});
+
+async function openingSite(t, mobilization, sea = false) {
+  const f = await pair(t, 97, (a,b) => {
+    for (const body of [a,b]) Object.assign(body.dispersalGenes, {buoyancy:1, inertia:0, mobilization});
+  }, OPENING_RULES, sea);
+  const seed = pollinate(f);
+  const {state, system, population} = f;
+  population.length = 0;
+  rebuildSpatialGrid(state,config);
+  Object.assign(seed,{x:100,y:220,vx:0,vy:0,age:seed.readyAt});
+  state.lightField.fill(0);
+  state.depthField.fill(.96);
+  const step = (slots=1) => { state.simulationStep++; return system.step(DT,slots); };
+  return {...f,seed,child:seed.embryo,step};
+}
+
+test('R137 dark opening debits the folded body once, only after water, space and a slot are available', async t => {
+  const {seed,child,step,state,system,population,mother} = await openingSite(t,1);
+  const energy = child.creatureEnergy;
+  assert.equal(child.dispersalGenes.mobilization,1);
+  state.nutrientField.fill(.27);
+  for (let i=0;i<18000;i++) assert.equal(step().length,0);
+  assert.ok(seed.landed);
+  assert.equal(child.creatureEnergy,energy);
+  assert.equal(seed.solarWork,0);
+  assert.equal(system.stats.expiredSeeds,0);
+  position(mother,seed.x,seed.y);
+  population.push(mother);
+  rebuildSpatialGrid(state,config);
+  state.nutrientField.fill(1);
+  for (let i=0;i<60;i++) assert.equal(step().length,0);
+  population.length=0;
+  rebuildSpatialGrid(state,config);
+  for (let i=0;i<60;i++) assert.equal(step(0).length,0);
+  assert.equal(child.creatureEnergy,energy);
+  assert.ok(state.nutrientField.every(n=>n===1));
+  const expected=openingQuote(seed,state,config);
+  assert.ok(validOpening(expected,child.dispersalGenes,child,config));
+  assert.equal(expected.collectors,0);
+  assert.equal(expected.paid,expected.work);
+  assert.equal(step()[0]?.id,child.id);
+  const observation={};
+  assert.ok(system.takeJourney(child,observation));
+  assert.deepEqual(observation.opening,expected);
+  assert.equal(child.creatureEnergy,energy-expected.work);
+  assert.deepEqual([...state.nutrientField].filter(n=>n!==1),[Math.fround(1-.28)]);
+  assert.equal(step().length,0);
+  assert.equal(system.stats.germinated,1);
+});
+
+test('R137 collectors prepay an opening without adding edible reserve or consuming light twice', async t => {
+  const {seed,child,step,state,system} = await openingSite(t,0);
+  const energy = child.creatureEnergy;
+  state.lightField.fill(1);
+  state.nutrientField.fill(2);
+  Object.assign(child.surfaceGenes,{affinity:0,optimum:state.depthField[0]});
+  for (let i=0;i<120;i++) assert.equal(step().length,0);
+  assert.equal(seed.solarWork,0);
+  child.massPoints[0].nodeType = NodeType.PHOTOSYNTHETIC;
+  for (let i=0;i<600;i++) assert.equal(step(0).length,0);
+  assert.equal(seed.solarWork,child.massPoints.length*config.BASE_NODE_EXISTENCE_COST);
+  assert.equal(child.creatureEnergy,energy);
+  const q = openingQuote(seed,state,config);
+  assert.equal(q.solar,q.work);
+  assert.equal(q.limit,0);
+  assert.equal(step()[0]?.id,child.id);
+  const observation={};
+  assert.ok(system.takeJourney(child,observation));
+  assert.deepEqual(observation.opening,q);
+  assert.equal(child.creatureEnergy,energy);
+  assert.ok(state.lightField.every(n=>n===1));
+});
+
+test('R137 a wet casing keeps drifting over an unsafe bed but still ruptures on forced descent', async t => {
+  const {seed,child,step,state,system} = await openingSite(t,1,true);
+  seed.exposure=.9*EXPOSURE_LIMIT;
+  assert.ok(validOpening(openingQuote(seed,state,config)));
+  const before=child.creatureEnergy;
+  assert.equal(step().length,0);
+  assert.equal(seed.landed,false);
+  assert.equal(child.creatureEnergy,before);
+  seed.settleAt=seed.age;
+  assert.equal(step().length,0);
+  assert.equal(system.stats.ruptured,1);
+  assert.equal(system.stats.ruptureEnergy,before);
+  assert.equal(system.motes.length,0);
+  assert.ok(state.nutrientField.every(n=>n===1));
 });

@@ -17,6 +17,7 @@ import { LIFE_RULES } from '../full-sim/js/engine/germline.mjs';
 import { validExperience } from './experience.mjs';
 import { PASSAGE_RULES } from './passages.mjs';
 import { SEED_DIET_RULES, SEED_JAW_RULES, validBite, validDiet } from './seedDiet.mjs';
+import { OPENING_RULES, validOpening, validSolarWork } from './seedOpening.mjs';
 import { SEED_TRAVEL_RULES, validSeedGenes, responseTime } from './seedTravel.mjs';
 import { PRESSURE_RULES } from './seedPressure.mjs';
 import { OCEAN_RULES, EXPOSURE_LIMIT } from './seaExposure.mjs';
@@ -528,10 +529,20 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     function specimen(bytes) {
       const b = decodeBody(bytes, state, h.rules);
       germline(b);
+      // Only a cold cache can supply the precomputed collector geometry.
+      check(b.collectors === undefined && b.aperture === undefined);
+      const o = b.observation;
+      if (h.rules >= OPENING_RULES && b.id >= 0 && o?.journey !== undefined) {
+        const q = o.opening;
+        // The trail retains the reserve at admission, even after thinning.
+        check(bounded(b.pollenParentId, b.id - 1) && o.donor === b.pollenParentId && o.journey?.[12] === o.tick &&
+          validOpening(q, b.dispersalGenes, b, fluid.config) &&
+          (o.seedBite === undefined || o.seedBite?.remaining === q.before) &&
+          o.path?.energy?.[0] === q.before - q.paid);
+      } else check(o?.opening === undefined);
       if (h.rules >= SEED_TRAVEL_RULES) check(validSeedGenes(b.dispersalGenes));
       if (h.rules >= SEED_DIET_RULES) {
         check(validDiet(b.dispersalGenes));
-        const o = b.observation;
         if (o?.seedIntake !== undefined || o?.lastCoat !== undefined)
           check(Number.isFinite(o.seedIntake) && o.seedIntake > 0 &&
             Number.isFinite(o.lastCoat) && o.lastCoat >= 0 && o.lastCoat <= 1);
@@ -657,6 +668,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const id = donor.record.id;
       const gene = germline(donor.genome);
       const live = w.living.get(id);
+      if (live && h.rules >= OPENING_RULES)
+        check(donor.genes.mobilization === live.dispersalGenes.mobilization);
       if (live && h.rules >= DIRECTIONAL_RULES)
         check(donor.genome.surfaceGenes.directionality === live.surfaceGenes.directionality);
       if (live && h.rules >= RECYCLING_RULES)
@@ -731,7 +744,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(batch.length === Math.min(chunk, h.motes - i));
       for (const { source, template, temporalSize, ...m } of batch) {
         check(!Object.hasOwn(m, 'policy') && m.reclaim === undefined && m.tracePolarity === undefined &&
-          m.traceMemory === undefined && m.traceBaseline === undefined && m.fringe === undefined);
+          m.traceMemory === undefined && m.traceBaseline === undefined && m.fringe === undefined &&
+          m.opening === undefined && m.mobilization === undefined &&
+          (m.kind === 'seed' || m.solarWork === undefined));
         // A single invalid start or end point can poison the swept index
         // margin, hiding every other seed from every mouth in the world.
         if (h.rules >= SEED_DIET_RULES) {
@@ -766,6 +781,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           if (exposed) check(Number.isFinite(m.exposure) && m.exposure >= 0 &&
             (m.exposure < EXPOSURE_LIMIT || (m.exposure === EXPOSURE_LIMIT && m.landed)));
           const child = specimen(await input.frame());
+          check(validSolarWork(m, child, fluid.config));
           if (h.rules >= RECYCLING_RULES) check(child.id === -1);
           if (h.rules >= MEMBRANE_RULES) check(child.tunedDepth === child.surfaceGenes.optimum);
           if (h.rules >= CREDIT_TIME_RULES) check(validSeedLearning(child));

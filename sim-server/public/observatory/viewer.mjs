@@ -1,3 +1,4 @@
+import { OPENING_RULES, openingFilters } from './seedOpening.mjs';
 import { openEncounter } from './encounterView.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
@@ -531,6 +532,8 @@ export function mountViewer(source) {
       if (target && b.id === 'specimen') {
         const grain = selectors.find(p => p.value === 'grainCaught' || p.value === 'grainMissed')?.value;
         if (grain) pendingSignal = { id: target.id, grain };
+        else if (selectors.some(p => openingFilters.some(([key]) => p.value === key)))
+          pendingSignal = {id:target.id, panel:'seedOpening'};
         else if (selectors.some(p => p.value === 'biteCommands')) pendingSignal = {id:target.id, panel:'biteCommand'};
         else if (selectors.some(p => p.value === 'biteInputs')) pendingSignal = {id:target.id, panel:'coatedBite'};
         else if (selectors.some(p => p.value === 'mouthOutlook')) pendingSignal = {id:target.id, panel:'mouthOutlook'};
@@ -1419,6 +1422,7 @@ export function mountViewer(source) {
       $('biteOption').hidden = next.rules < SURFACE_RULES;
       $('arrivalLinks').hidden = !arrivals;
       for (const [key, available] of [
+        ...openingFilters.map(([key]) => [key, next.rules >= OPENING_RULES]),
         ...arrivalFilters.map(([key]) => [key, arrivals]),
         ['impact', next.rules >= 70],
         ['biteInputs', biteInputOption === true],

@@ -24,7 +24,7 @@ export function inspectSeed(g) {
     buoyant: floatingTime(g.buoyancy),
     response: responseTime(g.inertia),
     ready: rootingTime(g.dormancy),
-    light: rootingLight(g.dormancy),
+    ...(g.mobilization === undefined ? {light:rootingLight(g.dormancy)} : {mobilization:g.mobilization}),
   };
 }
 

@@ -24,6 +24,8 @@ Select an animal to see **Body motion**. A swimmer pushes the body and a jet rec
 
 ## Try this first
 
+[Follow a seed that opened in deep water](docs/seed-opening.html). Choose **Ecosystem → Find an organism → Reproduction and dispersal → Sprouted in deep water**. Under **At sprouting**, compare what the seed gathered from light with what it spent from its reserve. [What lets it open in darkness?](docs/SEED-OPENING.md) · [Did its offspring stay offshore?](docs/LOCAL-RECRUITMENT.md)
+
 [Watch an offspring bite its parent](docs/bite-response-435.html). In the Observatory, try **Ecosystem → Find an organism → Movement and contact → Motor test after a bite**. Pause and follow a match. Compare the actual push with the same decision missing one signal. [How much did the signal matter in 81 replays?](docs/BITE-RESPONSE.md)
 
 Choose **Ecosystem → Find an organism → Movement and contact → Both brains after a bite**. Pause and follow a match. The diagram shows the size and motion of the fang. The table shows [what each brain actually received](docs/FANG-LOADS.md#compare-the-collision-with-the-two-brains). [Replay the same contact with friction switched off](docs/fang-96.html).

@@ -68,6 +68,13 @@
         <canvas id="nutrientMarks" width="0" height="0" aria-hidden="true" hidden></canvas>
         <canvas id="sightMarks" width="0" height="0" aria-hidden="true" hidden></canvas>
         <canvas id="biteMarks" width="0" height="0" aria-hidden="true" hidden></canvas>
+        <div id="supportMarks" aria-hidden="true" hidden>
+          <svg fill="none" stroke="#081929" stroke-linecap="round">
+            <path stroke-width="2.8" opacity=".55"/><path stroke="#7ce9c8" stroke-width="1.2" opacity=".86"/>
+            <path stroke-width="4" opacity=".8"/><path stroke="#ff9987" stroke-width="2"/>
+            <path stroke-width="4.8"/><path stroke="#ffda87" stroke-width="2.5"/>
+          </svg>
+        </div>
         <div id="isletPin" aria-hidden="true" hidden></div>
         <button type="button" id="hideIslet" aria-label="Hide island outline" hidden></button>
         <div id="focus" hidden><span></span></div>
@@ -984,6 +991,18 @@
         angles. Select a joint to see how the body's bend, the site, earlier builds and depth along
         the branch contribute to the turn. A single build can produce several depths.
         The finder excludes reflected tips and cells still growing.
+      </p>
+      <h3>Which cells hold a branch together?</h3>
+      <p>
+        Choose Cell support in the organism panel. Tap a cell to see what would happen if just
+        that cell expired now. Gold picks out the cell you chose. The largest group still joined
+        by springs stays together in mint. Coral marks the cells that would break away.
+        If two groups tie, the one containing the first remaining cell in the list stays.
+      </p>
+      <p>
+        Choose Mark in water to follow the same cells as the animal moves. The marks clear when
+        the body grows or loses cells. Either change can alter which piece would stay together.
+        Testing a cell here leaves the animal untouched.
       </p>
       <h3>Arms present at birth</h3>
       <p>

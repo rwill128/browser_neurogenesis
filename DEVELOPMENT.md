@@ -21,6 +21,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Why do so many successful bodies still look like clumps?
 
+[Checkpoint 341](docs/SUPPORT.md) adds **Organism → Cell support → Mark in water**. In 17 matched replays, withholding further renewal from a single support cut the time with the original at-risk tissue attached in 12 animals. Survival was unchanged over 120 ticks. In #163 earlier breaks reversed which side detached. The diagram tests a single loss now. Six supports had no assigned arm site.
+
 Checkpoint 340 adds **Cells past their original lifespan** to the normal finder. In the 4× Archipelago with seed 1321, rules 143, tick 5,200, the finder returned 12 animals. Adding **Radial arms** returned three, led by #85 with five cells at or beyond their original lifetimes. This checks two properties of the same animal. The old cells can be anywhere in the body. Earlier recordings that lack the counts hide the option.
 
 [Checkpoint 339](docs/RENEWAL.md) lets aging cells spend their own surplus recycled material and energy to slow wear. [Compare the same three animals with and without renewal](docs/renewal.html). In four paired worlds, 32 of 779 animals were still alive with two linked arms at age 5,000, up from 16. Both groups had 37 survivors in any shape. At 6,000, five retained two arms, up from zero, while overall survival went from 25 to 23. This measures preservation. It leaves open whether the retained limbs enable useful work or give later generations an advantage.
@@ -31,7 +33,7 @@ Checkpoint 340 adds **Cells past their original lifespan** to the normal finder.
 
 Keep the common, irregular bodies in view. In the longer 4× run, only 84 of 246 living animals had two connected arms at tick 12,000. Two irregular body plans accounted for 301 of the last 519 admissions. Separate how often a plan is constructed, fits at birth, survives, reproduces and persists through seed dispersal. Compare actual living silhouettes and unlabelled branches as well as inherited addresses. Do not reward an arm count or a shape.
 
-Next, separate the value of keeping a limb from the cost of keeping the whole body. Follow the same cell through motion, feeding, contact and a break. Test a saved animal with renewal suppressed in just one supporting cell and in a comparable non-supporting cell. Include unmarked branches and watch the actual mesh. Losing a hub can drive the count of linked arms to zero while braces still hold the surrounding cells together. Measure seed and pollen contributions separately in later cohorts. The first comparison includes only 18 post-founding births with a full observation window.
+Next, isolate the motion caused by each retained motor while leaving its mass, links and command cost in place. Follow the same physical cells through breaks. Separate movement from useful steering, feeding and reproductive success. Count seed and pollen contributions separately in later cohorts.
 
 Two other questions are open. How easily can a dense, unmarked mesh acquire a new repeat? How do newly grown joints keep their reach under load? In the original branch initialization, half the draws clamp the material of postnatal growth to zero. Compare a continuous starting distribution under the same draws, keep flexibility reachable and check what happens to movement, feeding, survival and the rest of the ecology over several worlds.
 

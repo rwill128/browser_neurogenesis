@@ -1,0 +1,26 @@
+N/S/C = ordinary / support renewal off / comparison renewal off. Due is the support deadline.
+  Seed/ID Start  Due    S     C Shed Extra Plan        Fate    Cell-ticks        Push   Sight         Light           Food              Work
+  1321/#2  5200 5236  due   due  3/0     3    3   0/0/0/3/0       24/0/24       0/0/0   0/0/0   0.0/0.0/0.0    0.0/0.0/0.0    0.30/0.29/0.27
+ 1321/#85  5200 5514  due   due  3/0     2    2   0/0/0/2/0     240/0/240       0/0/0   0/0/0   0.3/0.0/0.3    0.0/0.0/0.0    2.19/1.58/2.01
+ 1321/#94  5200 5556 shed   due  0/0     0    2   2/0/0/0/0         0/0/0       0/0/0   0/0/0   0.0/0.0/0.0    0.0/0.0/0.0    0.39/0.39/0.33
+1321/#163  5200 5463  due   due  3/0     3    6   0/0/0/0/6   720/720/720 145/145/147   0/0/0   0.0/0.0/0.0 21.7/32.5/21.4    0.10/0.07/0.10
+ 1321/#26  6000 6091  due later  4/0     4    4   0/0/0/4/0     364/0/364     65/0/65   0/0/0   0.0/0.0/0.0    0.0/0.0/0.0    5.15/4.85/4.71
+1321/#148  6000 6158  due   due  2/0     2    3   1/0/0/2/0     228/0/228       0/0/0   0/0/0 18.0/0.0/18.0    0.0/0.0/0.0    1.35/0.72/1.12
+1321/#186  6000 6386  due   due  2/0     2    2   0/0/0/2/0     240/0/240       0/0/0   0/0/0   0.0/0.0/0.0    0.0/0.0/0.0    0.68/0.52/0.67
+1321/#189  6000 6293  due   due  3/0     3    3   0/0/0/3/0     204/0/204       0/0/0   0/0/0   4.6/0.0/4.6    0.0/0.0/0.0    0.84/0.74/0.82
+ 6113/#43  5200 5593  due   due  2/0     2    2   0/0/0/2/0     198/0/198       0/0/0   0/0/0   0.0/0.0/0.0    0.0/0.0/0.0    0.39/0.29/0.34
+6113/#647  5200 5569  due   due  1/0     1    2   1/0/0/1/0       78/0/78       0/0/0   0/0/0   0.0/0.0/0.0    0.0/0.0/0.0    0.36/0.28/0.28
+ 6113/#83  6000 6352  due   due  0/0     0    3   3/0/0/0/0         0/0/0       0/0/0   0/0/0   0.0/0.0/0.0    0.0/0.0/0.0    1.12/0.89/0.91
+6113/#567  6500 6530  due   due  2/0     2    2   0/0/0/2/0       18/0/18       0/0/0   0/0/0   0.0/0.0/0.0    0.0/0.0/0.0    0.16/0.14/0.12
+6113/#712  6500 6746  due   due  2/0     2    2   0/0/0/2/0     152/0/152       0/0/0   0/0/0   1.6/0.0/1.6    0.0/0.0/0.0    0.89/0.71/0.81
+6113/#732  6500 6781  due   due  3/0     3    3   0/0/0/3/0     201/0/201     67/0/46   0/0/0   0.0/0.0/0.0    0.0/0.0/0.0    0.68/0.59/0.68
+6113/#739  6500 6870  due   due  0/0     0    3   3/0/0/0/0         0/0/0       0/0/0   0/0/0   0.0/0.0/0.0    0.0/0.0/0.0    0.90/0.77/0.84
+6113/#742  6500 6739  due   due  2/0     2    2   0/0/0/2/0       66/0/66       0/0/0 33/0/33   0.0/0.0/0.0    0.0/0.0/0.0    0.11/0.09/0.10
+8053/#132  5200 5562 dead  dead  0/0     0    3   0/3/0/0/0         0/0/0       0/0/0   0/0/0   0.0/0.0/0.0    0.0/0.0/0.0    0.00/0.00/0.00
+   All 17              15    15 32/0    31   47 10/3/0/28/6 2733/720/2733 277/145/258 33/0/33 24.5/0.0/24.5 21.7/32.5/21.4 15.60/12.90/14.12
+S and C show each withheld cell at its own deadline. Totals count on-time expirations. Later means beyond follow-up.
+Shed counts other non-expiring cells at each on-time loss (S/C). Extra counts those in S still present in N.
+Fate of planned cells in S = lost earlier / died with body / expired on deadline / shed on deadline / retained.
+Next 120 ticks (N/S/C) include zeros after death. Push and sight count cell-ticks. Light and food are gross branch gains.
+Work is whole-body renewal energy. End-of-tick support presence 1131/0/1131. Survived 16/16/16. Same tissue type in 6 pairs.
+On-time losses with collateral (S/C) 13/0. Cases with fewer planned cell-ticks in S than N 12.

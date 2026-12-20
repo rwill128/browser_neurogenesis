@@ -50,6 +50,8 @@ import { reviewPlayer } from './reviewPlayer.mjs';
 import { openSession } from './session.mjs';
 import { openRemoteSession, watchToken } from './remote-session.mjs';
 import { hingePlot } from './hingeTrace.mjs';
+import { SUPPORT_PIN, markSupport, matchesSupport } from './structuralView.mjs';
+import { plotSupport } from './supportMarks.mjs';
 import { makeRenderer } from './renderer.mjs';
 import { createCamera } from './camera.mjs';
 import { installIcons, icon } from './icons.mjs';
@@ -62,6 +64,7 @@ export function mountViewer(source) {
   const plotFeeding = feedingWatch($('feedingTrace'));
   const plotSite = sitePlot($('siteTrace'));
   const plotHinge = hingePlot($('hingeTrace'));
+  const supportLayer = $('supportMarks');
   const plotVision = visionLayer($('sightMarks'));
   const plotBites = biteLayer($('biteMarks'));
   const pair = pairTracker((body) => select(body, true));
@@ -97,6 +100,7 @@ export function mountViewer(source) {
     renderer,
     selected = null,
     pinnedPart = null,
+    support = null,
     following = false,
     speed = 1,
     paused = false;
@@ -178,7 +182,8 @@ export function mountViewer(source) {
     $('status').hidden = false;
     if (timeout) statusTimer = setTimeout(() => ($('status').hidden = true), timeout);
   }
-  function togglePanel(open) {
+  function togglePanel(open, revealMark = false) {
+    if (!open && !revealMark && pinnedPart === SUPPORT_PIN) pinnedPart = null;
     document.body.classList.toggle('hide-panel', !open);
     $('panel').setAttribute('aria-pressed', String(open));
     dirty = true;
@@ -233,6 +238,7 @@ export function mountViewer(source) {
   }
   function setPage(name) {
     if (review && name === 'tune') return;
+    if (name !== 'details' && pinnedPart === SUPPORT_PIN) pinnedPart = null;
     pair.stop();
     if (name === 'overview' && page === 'details' && following) camera.reset();
     if (name !== 'details') pendingSignal = undefined;
@@ -303,7 +309,7 @@ export function mountViewer(source) {
     const box = selected.getBoundingBox();
     const { x, y } = camera.screenPos({ x: box.minX + box.width / 2, y: box.minY + box.height / 2 });
     const span = Math.max(box.width, box.height) * camera.view.z;
-    if (pinnedPart && world.selectedId === selected.id &&
+    if (pinnedPart && pinnedPart !== SUPPORT_PIN && world.selectedId === selected.id &&
         !markedDiet(world, pinnedPart) &&
         !world.development?.muscles?.some(m => m.key === pinnedPart) &&
         !world.development?.memory?.some(c => c.key === pinnedPart) &&
@@ -320,7 +326,8 @@ export function mountViewer(source) {
     ring.hidden = false;
     ring.classList.toggle('contour', close);
     Object.assign(ring.style, { left: x + 'px', top: y + 'px', width: r * 2 + 'px', height: r * 2 + 'px' });
-    ring.firstElementChild.textContent = 'Organism #' + selected.id;
+    ring.firstElementChild.textContent = 'Organism #' + selected.id + (support && close
+      ? ' · Test cell ' + (support.index + 1) + ' · ' + support.lost.size + ' at risk' : '');
     return close ? selected : null;
   }
 
@@ -827,7 +834,7 @@ export function mountViewer(source) {
     $('viewMode').removeAttribute('title');
     const fit = (descent || ancestry || heat) && (layer !== i || fromPanel);
     layer = i;
-    if (i !== 0 && pinnedPart === 'coats') pinnedPart = null;
+    if (i !== 0 && (pinnedPart === 'coats' || pinnedPart === SUPPORT_PIN)) pinnedPart = null;
     $('hover').hidden = true;
     abundance.close();
     dye.close();
@@ -876,6 +883,26 @@ export function mountViewer(source) {
   $('layers').children[TRACE_LAYER].hidden = true;
   $('regionalMap').onclick = () => showLayer(CENSUS_LAYER, true);
   $('details').addEventListener('click', (e) => {
+    const toggle = e.target.closest('[data-support-mark]');
+    if (toggle || (pinnedPart === SUPPORT_PIN && e.target.closest('[data-support-cell],[data-support-step],[data-support-reset]'))) {
+      const clear = toggle && pinnedPart === SUPPORT_PIN;
+      support = clear ? null : markSupport(world, selected, $('cellSupport'));
+      if (support) {
+        pinnedPart = SUPPORT_PIN;
+        if (toggle) {
+          pair.stop();
+          if (layer !== 0) showLayer(0);
+          following = true;
+          camera.focus(selected, 'part');
+          if (narrow.matches) togglePanel(false, true);
+        }
+      } else {
+        if (pinnedPart === SUPPORT_PIN) pinnedPart = null;
+        if (!clear) notify('The cell layout changed. Pick a cell in the new diagram.');
+      }
+      if (toggle) toggle.setAttribute('aria-pressed', String(!!support));
+      dirty = true;
+    }
     if (e.target.closest('[data-sensor],[data-step-cell],[data-sense]')) dirty=true;
     if (e.target.closest('[data-show-trace]')) showLayer(TRACE_LAYER, true);
     if (e.target.closest('[data-show-census]')) showLayer(CENSUS_LAYER, true);
@@ -1097,6 +1124,15 @@ export function mountViewer(source) {
       if (!review && !token && !paused) pause(true);
       $('extinct').hidden = false;
     }
+    if (pinnedPart === SUPPORT_PIN && (pair.active || !matchesSupport(world, selected, support))) {
+      pinnedPart = null;
+      dirty = true;
+    }
+    if (support && pinnedPart !== SUPPORT_PIN) {
+      support = null;
+      // A narrow inspector may have folded before the next details paint.
+      $('cellSupport')?.querySelector('[data-support-mark]')?.setAttribute('aria-pressed', 'false');
+    }
     const showBites = layer === 0 && biteToggle.checked && !pinnedPart;
     const biteId = world.living.has(selected?.id) ? selected.id : null;
     if (pair.active && !pair.update(world, camera, showBites))
@@ -1139,6 +1175,7 @@ export function mountViewer(source) {
       plotSite(world, focus, pinnedPart);
       plotFeeding(world, focus, pinnedPart);
       plotResponse(world, focus, pinnedPart, traceOwner);
+      if (support || !supportLayer.hidden) plotSupport(supportLayer, world, camera.view, focus, support);
       drawGrid(world, camera.view, layer === CENSUS_LAYER || !!trace);
       plotVision(world, camera.view, sightToggle.checked && !pair.active && !pinnedPart &&
         (layer === 0 || layer === LIGHT_FOOD_LAYER) ? focus : null,
@@ -1172,7 +1209,7 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button, #energyTrail button, #watchGrain)')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button, #cellSupport button, #energyTrail button, #watchGrain)')
       ) {
         pendingPanel = false;
         if (page === 'overview') {

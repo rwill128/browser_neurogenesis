@@ -4404,6 +4404,9 @@ export class SoftBody {
         const capacity = reclaimCapacity(trait);
         const renewal = recycling && config.EVOLUTION_RULES >= RENEWAL_RULES
             ? this.spatialGrid?.expressRenewal?.(this, membrane.renewal) ?? membrane.renewal : 0;
+        // Offline paired replays follow the actual cell through compaction.
+        // Never change its gene or cancel maintenance it has already paid for.
+        const trial = this.spatialGrid?.renewalTrial;
         let exposure = 0;
         for (const point of this.massPoints) {
             let costMultiplier = 1.0;
@@ -4447,7 +4450,7 @@ export class SoftBody {
                 const raw = observeRecycling && basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost);
                 let work = 0;
                 if (point.renewalStep) point.renewalStep = 0;
-                if (renewal && point.ageTicks * 5 > 3 * point.maxAgeTicks) {
+                if (renewal && point.ageTicks * 5 > 3 * point.maxAgeTicks && point !== trial?.omit) {
                     work = renewCell(point, renewal, dt, reused, baseNodeCostThisFrame);
                     if (work > 0) {
                         // A subtotal of base upkeep, charged exactly once.
@@ -4530,6 +4533,7 @@ export class SoftBody {
                         currentFrameEnergyGain += energyGainThisPoint;
                         this.energyGainedFromPhotosynthesis += energyGainThisPoint; // Lifetime total
                         this.energyGainedFromPhotosynthesisThisTick += energyGainThisPoint; // Current tick total
+                        trial?.light?.(this, point, energyGainThisPoint);
                     }
                     break;
                 }

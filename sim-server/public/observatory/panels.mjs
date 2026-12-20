@@ -21,6 +21,7 @@ import { lastMembraneSample } from './membraneHistory.mjs';
 import { energyTrailPanel } from './energyTrailView.mjs';
 import { membraneSignals } from './membraneSampleView.mjs';
 import { metabolismPanel } from './metabolismView.mjs';
+import { structuralView } from './structuralView.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { provisionPanel } from './provisionView.mjs';
 import { PROVISION_RULES } from '../full-sim/js/classes/provisions.mjs';
@@ -271,6 +272,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const lesson = alive && mealLessonPanel(w,body);
   const signals = sample && membraneSignals(sample, w.rules, w.tick, id, el('membraneSignals'));
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
+  const support = alive && structuralView(body, w.rules, development, el('cellSupport'), pin);
   const provisions = w.rules >= PROVISION_RULES;
   const bites = alive ? recentBites(w, body) : '';
   const group = alive ? armGroup(w, body) : null;
@@ -308,6 +310,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Meal &amp; thrust</span><b>${lesson.label}</b>${icon('right')}</button>` : ''}
     ${upkeep ? `<button class="upkeep-link" type="button" aria-controls="upkeep" title="Inspect the cost of keeping these cells alive">
       <span>Base upkeep</span><b>${development.membrane.basal.current.toFixed(1)} /s</b>${icon('right')}</button>` : ''}
+    ${support ? `<button class="sense-link" type="button" aria-controls="cellSupport" title="Test which single cell loss would shed the most other cells">
+      <span>Cell support</span><b>${support.summary}</b>${icon('right')}</button>` : ''}
     ${signals ? `<button class="sense-link" type="button" aria-controls="membraneSignals" title="Inspect the last measured neural inputs by cell">
       <span>Membrane signals</span><b>${signals.range}</b>${icon('right')}</button>` : ''}
     ${turn ? `<button class="sense-link" type="button" aria-controls="traceTurn">
@@ -330,6 +334,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${turn?.html ?? ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric, w.rules) : ''}
     ${upkeep || ''}
+    ${support?.html ?? ''}
     ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar, w.rules) : ''}
     ${alive ? experiencePanel(development?.experience, w.living) : ''}
     ${armGroupPanel(group, relation)}
@@ -426,6 +431,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     <h3>Cell functions</h3>${[...counts].map(([type, n]) => '<span class="pill">' + dot(tissueColor(type)) + nodeNames[type] + ' × ' + n + '</span>').join('')}
     </section>`;
   if (signals) signals.bind(el('membraneSignals'));
+  if (support) support.bind(el('cellSupport'));
   if (feedFocus && /^feed-[\d-]+$/.test(feedFocus.dataset.feed)) {
     const container = feedFocus.closest('.feed-map') ? '.feed-map' : '.feeding-watch';
     pane.querySelector(container + ' [data-feed="' + feedFocus.dataset.feed + '"]')?.focus({preventScroll:true});

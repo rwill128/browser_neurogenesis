@@ -227,6 +227,7 @@ main {
 }
 #nutrientMarks,
 #sightMarks,
+#supportMarks,
 #biteMarks {
   position: absolute;
   inset: 0;
@@ -2828,6 +2829,42 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .sense-picker button { background: #192b3e; color: #c2dcfb; width: 38px; height: 32px; }
 .sense-picker button:first-child svg { transform: rotate(180deg); }
 .sense-picker span { text-align: center; flex: 1; font-size: 13px; }
+#cellSupport:focus { outline-offset: -3px; }
+#cellSupport .sectionhead { flex-wrap: wrap; }
+#cellSupport [data-support-reset] {
+  padding: 6px 9px; background: #1e3042; color: #dce6f5; font-size: 12px; border-radius: 6px;
+}
+#cellSupport [data-support-reset][aria-pressed=true] { background: #393227; color: #ffda91; }
+#cellSupport [data-support-reset]:hover, #cellSupport .sense-picker button:hover { background: #30506b; }
+#cellSupport > small { display: block; margin-top: 9px; }
+#supportMarks svg { display: block; width: 100%; height: 100%; }
+#cellSupport [data-support-mark] {
+  width: 100%; margin-top: 8px; padding: 7px 9px; font-size: 13px;
+  background: #172c40; color: #c5e4ff; border: 1px solid #324d66;
+}
+#cellSupport [data-support-mark]:hover { background: #213e55; }
+#cellSupport [data-support-mark][aria-pressed=true] { color: #ffda91; background: #393227; border-color: #927240; }
+.support-mesh {
+  display: grid; grid-template-columns: minmax(0, 1fr) 83px; align-items: center;
+  background: radial-gradient(ellipse at 32% 44%, #1b3447, #0f1e2d 74%); border-radius: 10px;
+  padding: 6px 0; margin: 10px 0 8px;
+}
+.support-mesh .cut { color: #ffcf80; }
+.support-mesh .kept { color: var(--mint); }
+.support-mesh .lost { color: #ff9987; }
+.support-mesh svg { display: block; width: 100%; height: auto; max-height: 190px; }
+.support-mesh path { stroke: currentColor; opacity: .58; }
+.support-mesh path.cut { stroke-dasharray: 3 3; opacity: .95; }
+.support-mesh [data-support-cell] { cursor: pointer; }
+.support-mesh [data-support-cell] circle { fill: currentColor; stroke: #0a1a28; }
+.support-mesh [data-support-cell].lost circle { stroke: #592b37; stroke-dasharray: 2 2; }
+.support-mesh [data-support-cell]:hover circle { stroke: white; stroke-width: 1.7; }
+.support-mesh text { fill: #0a2131; font: bold 9px var(--mono); text-anchor: middle; pointer-events: none; }
+.support-mesh > div { border-left: 1px solid #293f51; padding: 0 8px 0 13px; font-size: 12px; }
+.support-mesh b { display: block; font: 600 16px/1.2 var(--mono); }
+.support-mesh b:not(:last-child) { margin-bottom: 5px; }
+.support-roles { color: #c7d5e5; font-size: 12px; line-height: 1.5; }
+.support-roles b { color: #ff9987; margin-right: 4px; font-weight: 550; }
 .metabolism .cost-map {
   display: block;
   width: 100%;

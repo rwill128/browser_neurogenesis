@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## How much of this machine can one world use?
+
+[Checkpoint 350](docs/CONCURRENT-WORLDS.md) measures 81.6 ticks/s alone versus 143 combined in two Chrome viewers. Test parallel work **within one world** against the same starting save and ticks. Preserve observation and contact order, exact learned weights, births, all fluid passes and off-camera activity. Count wall time including transfers, waits and slow ticks. Verify complete uncompressed checkpoints and inspect intermediate results.
+
 ## What happened in a fight?
 
 [Checkpoint 338](docs/LIVING-SURFACES.md) replaces “Held” with the energy outcome for each animal. The shield marks a blocked bite. A bite can damage a coating without taking energy. A gripper catching a rock is a separate mechanical event.

@@ -33,6 +33,7 @@ export const swimStrength = (point, age, dye) =>
 // Accumulate the rigid share of every motor before visiting the cells once.
 export class Propulsion {
   constructor(body, sx, sy, swimmerFeedback, config, swimmerDye = 1, minImpulse = 0) {
+    this.body = body;
     this.points = body.massPoints;
     let mass = 0,
       x = 0,
@@ -139,12 +140,17 @@ export class Propulsion {
   recoil(p, out, dt) {
     if (p.isFixed || !(p.invMass > 0)) return;
     const x = (-out.x * this.sx) / this.water,
-      y = (-out.y * this.sy) / this.water;
+      y = (-out.y * this.sy) / this.water,
+      angular = (p.pos.x - this.cx) * y - (p.pos.y - this.cy) * x;
     p.force.x += ((1 - this.share) * x) / dt;
     p.force.y += ((1 - this.share) * y) / dt;
     this.px += x;
     this.py += y;
-    this.angular += (p.pos.x - this.cx) * y - (p.pos.y - this.cy) * x;
+    this.angular += angular;
+    // Total local + shared impulse before integration (mass × world units/s).
+    // Angular impulse is about the mobile mass center, clockwise on screen.
+    this.body.spatialGrid?.observeRecoil?.(this.body, p, x, y, angular, this.cx, this.cy,
+      this.inverseMass, this.inverseInertia);
   }
 
   apply(dt) {

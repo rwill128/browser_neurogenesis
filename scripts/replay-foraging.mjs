@@ -135,7 +135,7 @@ function instrument(w, b, trial, stats, witness) {
     if (this.softBody !== b) return gather.apply(this, args);
     witness?.input(w, b);
     if (trial.vision === 'blank') {
-      const eyes = b.massPoints.filter(looseImage);
+      const eyes = b.massPoints.filter(p => looseImage(p) && (!witness?.selectEye || witness.selectEye(p)));
       if (eyes.length) stats.sightTicks++;
       return blankTarget(eyes, () => gather.apply(this, args));
     }
@@ -167,7 +167,7 @@ function instrument(w, b, trial, stats, witness) {
   };
   Propulsion.prototype.recoil = function (p, out, dt) {
     if (this.points === b.massPoints && !p.isFixed && p.invMass > 0) {
-      if (trial.noRecoil) {
+      if (trial.noRecoil || witness?.omitPush?.(w,b,p)) {
         stats.suppressed++;
         return;
       }

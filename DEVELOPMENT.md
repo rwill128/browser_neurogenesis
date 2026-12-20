@@ -49,6 +49,8 @@ Keep watching whether predatory lineages can persist. Across three 8× Archipela
 
 ## Light and particle supply
 
+[Checkpoint 286](docs/STROKES.md) replays individual motor impulses and whole commands. Across 47 first sightings all nine natural catches survived hiding the tracked particle. #722 missed without propulsion, yet every one of its 34 pushes could be omitted separately. Removing one three-tick command delayed the catch by eight ticks. Removing a different one advanced it by two. Compare movement, use of sight and improved performance with practice separately.
+
 [Checkpoint 285](docs/BODY-MAP.md) gives each controller the location of its cells and a body-relative projection of what each eye detects. View the sampled positions in **Organism → Body map**. Withholding pose changed 498 of 49,916 fresh decisions by at least 5% of full effort. Across 75 first-sight comparisons, later weights gained one catch and lost one relative to earlier weights. #704 sometimes benefited from vision but earlier weights caught more often in a separate set of draws. Next check whether body position helps time a particular stroke, keeping sensory response, useful movement and improvement with practice distinct.
 
 [Checkpoint 283](docs/ONSET.md) starts each fork immediately before a new particle first reaches an eye. In the earlier study 21 of 22 animals had already seen their target. In the new sample the same 11 of 66 later-weight trials succeeded with accurate, scrambled or absent food vision. Recoil gained three catches and lost two. #722 lived entirely on loose food and needed a push for both of its catches. Look for what distinguishes a productive stroke from drift before crediting the controller with pursuit.

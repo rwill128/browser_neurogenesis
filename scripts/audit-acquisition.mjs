@@ -121,13 +121,14 @@ export async function enroll(w, { history, ticks, gpu, diet = 'no-solar', screen
 }
 
 const point = p => [p.pos.x, p.pos.y, p.radius];
-function observe(first, film) {
+export function trackEncounter(first, film) {
   let target;
   const record = { gained: 0, bites: 0, caught: null, rewired: null,
     thrustDraws:0, positiveThrust:0, ...(film && { frames: [] }) };
   let layout, meal = 0;
   return {
     record,
+    get particle() { return target; },
     // Count sampled effort only, never a held command or a direction draw.
     // A positive command can still fall below the actual stroke threshold.
     command(port, value) {
@@ -187,7 +188,7 @@ export async function runCohort(blocks, selected, header, { gpu, only, film }, r
   for (const { id, first, prior } of selected) {
     if (only !== undefined && id !== only) continue;
     async function run(policy, vision, key, noRecoil = false) {
-      const witness = observe(first, film);
+      const witness = trackEncounter(first, film);
       const row = await trialRun(open, { id, ticks, gpu, witness }, { policy, vision, key, noRecoil }, prior, header);
       if (policy === 'online') assert.equal(row.endHash, header.end, 'Recording changed the original world');
       report({ ...row, target: witness.record });

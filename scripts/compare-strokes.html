@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stroke study · Neurogenesis</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--ink:#eaf4fb;--soft:#adc4d7;--mint:#80e8ca;--gold:#ffcd73;--line:#294052}
+body{margin:0;background:#07121e;color:var(--ink);font:15px/1.42 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1320px;margin:auto;padding:24px clamp(14px,3.2vw,48px)}h1,h2,p{margin:0}
+header,.bar,nav,.meta,.tools,.legend,article header,article footer,.jump,.options{display:flex;align-items:center;gap:10px}
+header,.meta,article footer{justify-content:space-between}header,.options,.legend{flex-wrap:wrap}
+.meta,.num,output{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}
+.meta{color:var(--soft);letter-spacing:.04em;flex-wrap:wrap;gap:4px}
+.meta strong{color:var(--mint);font-weight:600;letter-spacing:.14em;font-size:12px}
+h1{font-size:clamp(22px,2.6vw,35px);line-height:1.16;letter-spacing:-.04em;margin:10px 0 18px;font-weight:620}
+button,select{background:#0f2234;border:1px solid #304b61;color:inherit;font:inherit;font-size:14px;cursor:pointer;min-height:38px;border-radius:8px;padding:6px 12px}
+button:hover:not(:disabled),select:hover{border-color:var(--mint);background-color:#173348}
+button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+button:disabled{opacity:.42;cursor:default}
+.options{justify-content:space-between;gap:12px;margin:0 0 16px}
+label{color:var(--soft);font-size:13px}select{min-width:0;max-width:100%}
+.bar{gap:6px}#choice{min-width:285px}#before,#after{font-size:22px;line-height:1;padding:4px 11px}
+#panes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+article{border-radius:14px;border:1px solid #243b50;overflow:hidden;background:#0e1f30;--tone:var(--mint)}
+article:nth-child(2){--tone:#ffbd8c}article:nth-child(3){--tone:#a8c8ed}
+article header,article footer{padding:12px 15px;gap:6px}
+article header{display:block}
+h2{font-size:17px;font-weight:620;letter-spacing:-.02em}h2:before{content:'';display:inline-block;margin-right:8px;border-radius:20px;width:4px;height:13px;background:var(--tone)}
+article header p{font-size:13px;color:var(--soft);margin-top:2px}
+canvas{display:block;width:100%;aspect-ratio:1.23;background:radial-gradient(ellipse at 54% 50%,#0d3041,#081827 85%);border-block:1px solid #233a4d}
+article footer{align-items:center;min-height:66px;flex-wrap:wrap}
+output{font-size:15px}article output.paid{color:var(--mint)}
+article small{display:block;color:var(--soft);font-size:12px}
+.jump{font-size:12px;min-height:33px;color:var(--tone);gap:4px;padding:5px 8px;background:#102538}
+.jump:after{content:' ↗';font-size:13px}
+nav{margin:14px 0 0;padding:12px 0;gap:12px}
+.tools{gap:6px}#play{font-weight:650;background:var(--mint);color:#022a24;border:0;min-width:74px}#play:hover{background:#acf4dc}
+#seek{accent-color:var(--mint);display:block;width:100%;margin:0;cursor:pointer;min-height:34px}
+.track{position:relative;flex:1}#marks{position:absolute;inset:0 8px;pointer-events:none}
+#marks i{position:absolute;height:7px;width:2px;top:0;background:#ffbd8c;border-radius:4px}
+#marks .catch{top:auto;bottom:0;background:var(--mint)}
+#clock{white-space:nowrap;text-align:right;min-width:98px}
+#pulse{display:flex;align-items:center;flex-wrap:wrap;gap:10px;min-height:46px;color:#bbcede;font-size:13px}
+#pulse svg{border-radius:50%;background:#172c3c;flex:none;width:30px;height:30px}
+#pulse button{color:#ffcb9b;min-height:32px;padding:4px 9px}
+#pulse [hidden],[hidden]{display:none!important}
+.legend{border-top:1px solid var(--line);margin:15px 0 10px;padding-top:14px;color:var(--soft);font-size:13px;gap:7px 17px}
+.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{display:inline-block;border-radius:50%;width:11px;height:11px;border:2px solid var(--color)}
+.legend span:last-child{margin-left:auto}
+details{font-size:13px;color:var(--soft);max-width:99ch}summary{cursor:pointer;color:#c5deed}details p{margin-top:8px}
+@media(max-width:970px){main{padding:18px}article header,article footer{padding:10px 12px}#panes{gap:8px}
+.tools{gap:4px}article footer{display:block}article footer button{margin-top:6px}
+h2{font-size:15px}.options{gap:7px}.bar label{display:none}button,select{font-size:13px}}
+@media(max-width:720px){
+main{padding:13px}.meta{font-size:11px}h1{margin:9px 0 13px}#panes{grid-template-columns:1fr}
+.options{display:grid;gap:7px;margin-bottom:10px}.options .bar{width:100%;min-width:0}
+#choice{flex:1;min-width:0}#control{flex:1}label[for=control]{display:block}
+article{display:grid;grid-template-columns:min(52%,246px) minmax(0,1fr);align-items:center}
+article header{padding:8px 9px 0;align-self:end}article footer{padding:5px 9px 8px;align-self:start}
+article header p,article small{font-size:11px}article footer button{margin-top:5px;font-size:11px;min-height:26px;padding:3px 7px}
+canvas{grid-column:1;grid-row:1/3;border-block:0}output{font-size:13px}
+nav{position:sticky;bottom:0;background:#07121ef7;padding:9px 0;gap:7px;flex-wrap:wrap;z-index:2;margin:4px 0}
+.track{min-width:100%;order:-1}nav button{padding:5px 8px;min-height:34px}#clock{margin-left:auto;min-width:auto}
+#play{min-width:60px}.legend span:last-child{margin-left:0}#pulse{gap:7px;font-size:12px}
+}
+</style>
+<main inert>
+<div class="meta"><strong>NEUROGENESIS · STROKE STUDY</strong><span id="who"></span></div>
+<h1 id="title" aria-live="polite">Opening the recorded encounter…</h1>
+<div class="options">
+  <div class="bar"><label for="choice" id="chooseLabel">Omission</label>
+    <button id="before" aria-label="Previous comparison">‹</button>
+    <select id="choice"></select>
+    <button id="after" aria-label="Next comparison">›</button>
+  </div>
+  <div class="bar"><label for="control">Third view</label><select id="control"></select></div>
+</div>
+<section id="panes" aria-label="Synchronized replays"></section>
+<nav aria-label="Playback">
+  <div class="tools"><button id="play">Play</button><button id="start">First sight</button>
+    <button id="back" aria-label="Back one tick">−1</button><button id="next" aria-label="Forward one tick">+1</button></div>
+  <div class="track"><input id="seek" aria-label="Recorded tick" type="range"><div id="marks"></div></div>
+  <output id="clock"></output>
+</nav>
+<div id="pulse">
+  <button id="jump"></button>
+  <svg viewBox="-15 -15 30 30" id="compass" role="img" aria-label="Direction of the first selected impulse">
+    <path d="M-10 0H8M2 -5L9 0 2 5" id="arrow" fill="none" stroke="#ffcb9b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <span id="impulse"></span>
+</div>
+<div class="legend">
+  <span><i style="--color:#ffcd73;background:#ffcd73"></i><b id="kind"></b></span>
+  <span><i style="--color:#81f1ce"></i>Mouth</span><span><i style="--color:#78ccff"></i>Eye</span>
+  <span><i style="--color:#d3aeff"></i>Motor</span><span><i style="--color:#7996bc"></i>Other tissue</span>
+  <span>Shared scale · 5 world units per square</span>
+</div>
+<details><summary>How to read these replays</summary>
+  <p>Each view starts from the same world. All three keep learning. Only the pictured animal and the original particle are drawn. Other animals, currents and terrain still affect them. The gold trail follows that particle.</p>
+  <p>A catch means energy actually changed hands. The first payment sets the time. The energy counter adds up all receipts from that particle. Rim gaps use the nearest mouth at the end of a tick, after feeding and movement. An overlap alone cannot prove a catch.</p>
+  <p id="how"></p>
+  <p>Hiding a target or reversing its bearing changes only this particle’s signal to the brain. An eye can still physically detect it. <span id="poseNote" hidden>Muting the pose inputs removes the extra cell coordinates while leaving the visual image in place.</span> Later actions and water motion can diverge. A single replay cannot establish intent or learned steering.</p>
+  <p id="source"></p>
+</details>
+</main>
+<template id="card"><article>
+  <header><h2></h2><p></p></header>
+  <canvas width="840" height="683"></canvas>
+  <footer><div><output></output><small></small></div><button class="jump"></button></footer>
+</article></template>
+<script type="application/json" id="study"><!--study--></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const d = JSON.parse($('study').textContent), live = d.runs.live;
+const fmt = n => n.toLocaleString('en-US');
+const ticks = n => fmt(n)+(n===1?' tick':' ticks');
+const noun = d.kind==='plankton'?'Plankton':'Remains';
+const first = d.start+1, last=d.start+d.ticks;
+const labels = { live:'Natural motion', single:'One push omitted', command:'No recoil from one command',
+  drift:'No motor recoil', hidden:'Target signal hidden', reversed:'Bearing reversed', pose:'Pose inputs muted' };
+const panes = Array.from({length:3}, () => {
+  const el=$('card').content.firstElementChild.cloneNode(true);
+  $('panes').append(el);
+  return { el, ctx:el.querySelector('canvas').getContext('2d'), out:el.querySelector('output'),
+    note:el.querySelector('small'), jump:el.querySelector('button') };
+});
+$('who').textContent='#'+d.id+'   /   Seed '+d.seed+'   /   '+d.scale+'×   /   Rules '+d.rules;
+document.title='Stroke study · #'+d.id+' · Neurogenesis';
+$('kind').textContent=noun;
+$('poseNote').hidden=!d.controls.includes('pose');
+$('source').textContent='Ticks '+fmt(first)+'–'+fmt(last)+' · '+d.width+' × '+d.height+' world units · Natural replay verified against the original ending checkpoint.';
+$('how').textContent='Omitting recoil removes a push on the body only. The motor still spends energy and disturbs the water.'+
+  (d.choices.length?' A held command may push across several ticks. The arrow shows the first selected impulse on the body. Positive y points down and positive angular impulse turns clockwise. Orange marks above the timeline show omitted pushes. Mint marks below show first payments.':'');
+$('seek').min=first; $('seek').max=last;
+let now=live.caught ?? live.closest?.tick ?? first, timer, epoch=0, natural;
+const motor=p=>(p.jet?'Jet':'Swimmer')+' · cell '+p.cell;
+for(const k of d.controls)$('control').add(new Option(labels[k],k));
+$('control').value=d.control;
+if(d.choices.length){
+  for(const mode of ['command','single']){
+    const group=document.createElement('optgroup');
+    group.label=mode==='command'?'Held commands':'Single pushes';
+    for(const k of d.choices){
+      const r=d.runs[k]; if(r.mode!==mode)continue;
+      const p=r.pulse, n=r.omitted.length;
+      const at=fmt(p.tick)+(n>1?'–'+fmt(r.omitted.at(-1)):'');
+      const change=r.caught&&live.caught?r.caught-live.caught:null;
+      group.append(new Option(motor(p)+' · '+at+' · '+(change===null?(r.caught?'caught':'no catch'):
+        change===0?'same tick':(change>0?'+':'−')+ticks(Math.abs(change))),k));
+    }
+    if(group.children.length)$('choice').append(group);
+  }
+} else {
+  $('chooseLabel').textContent='Second view';
+  for(const k of d.controls)$('choice').add(new Option(labels[k],k));
+  $('pulse').hidden=true;
+}
+$('choice').value=d.selected;
+function pause(){clearInterval(timer);timer=null;$('play').textContent='Play'}
+function seek(tick){pause();show(tick)}
+const wrap=(x,span)=>x-span*Math.floor((x+span/2)/span);
+const delta=(p,a)=>[wrap(p[0]-a[0],d.width),wrap(p[1]-a[1],d.height)];
+async function expand(r){
+  if(r===live&&natural)return natural;
+  const bytes=Uint8Array.from(atob(r.frames),s=>s.charCodeAt(0));
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const rows=await new Response(stream).json();
+  let energy=0;
+  const frames=r.prefix?natural.slice(0,r.prefix):[];
+  for(const [k,xy,food,meal] of rows){
+    const [tissue,links]=d.meshes[k];
+    const cells=tissue.map(([type,r],j)=>[xy[j*2],xy[j*2+1],r,type]);
+    energy+=meal;
+    frames.push({cells,links,food,energy});
+  }
+  return frames;
+}
+function camera(frames){
+  const points=frames.flatMap(f=>f.food?[...f.cells,f.food]:f.cells);
+  const origin=points[0]||[0,0], center=[...origin];
+  let width=38;
+  for(let i=0;i<2;i++){
+    let lo=0,hi=0;
+    for(const p of points){
+      const n=delta(p,origin)[i];lo=Math.min(lo,n-p[2]);hi=Math.max(hi,n+p[2]);
+    }
+    center[i]+=(lo+hi)/2;
+    width=Math.max(width,(hi-lo+6)*(i?840/683:1));
+  }
+  return {center,scale:840/width};
+}
+function paint(p,i,{center,scale}){
+  const {ctx:c,row:r,frames}=p, f=frames[i];
+  const project=([x,y])=>[420+scale*x,341.5+scale*y], xy=point=>project(delta(point,center));
+  c.clearRect(0,0,840,683);
+  c.beginPath();
+  const step=5*scale;
+  for(const axis of [0,1]){
+    const length=axis?683:840;
+    for(let z=((length/2-center[axis]*scale)%step+step)%step;z<length;z+=step){
+      if(axis){c.moveTo(0,z);c.lineTo(840,z)}else{c.moveTo(z,0);c.lineTo(z,683)}
+    }
+  }
+  c.strokeStyle='#93d5e21c';c.lineWidth=1.4;c.stroke();
+  function circle(point,radius,fill,stroke,line=3){
+    c.beginPath();c.arc(...xy(point),radius,0,Math.PI*2);
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(stroke){c.strokeStyle=stroke;c.lineWidth=line;c.stroke()}
+  }
+  const mint='#81f1ce',gold='#ffcd73';
+  if(f.food){
+    // Accumulate short world-space segments backwards from the particle's
+    // current image. Never join a wrapped trail through the whole viewport.
+    const v=delta(f.food,center);
+    c.setLineDash([4,8]);c.lineCap='round';c.lineWidth=3;c.strokeStyle='#ffcf7aab';
+    c.beginPath();c.moveTo(...project(v));
+    for(let k=i-1;k>=Math.max(0,i-32)&&frames[k].food;k--){
+      const [x,y]=delta(frames[k].food,frames[k+1].food);
+      v[0]+=x;v[1]+=y;c.lineTo(...project(v));
+    }
+    c.stroke();c.setLineDash([]);
+  }
+  c.beginPath();
+  for(const [a,b] of f.links){c.moveTo(...xy(f.cells[a]));c.lineTo(...xy(f.cells[b]))}
+  c.lineWidth=5;c.strokeStyle='#6b8aa7';c.stroke();
+  let distance=Infinity;
+  for(const q of f.cells){
+    const [, , radius,type]=q, mouth=type===d.mouth, eye=type===d.eye, motor=type===d.swimmer||type===d.jet;
+    const edge=mouth?mint:eye?'#78ccff':motor?'#d3aeff':'#7996bc';
+    circle(q,radius*scale,mouth?'#205659':eye?'#164d68':motor?'#47355f':'#253e56',edge,mouth?5:3);
+    if(mouth||eye)circle(q,radius*scale*(mouth ? .55 : .34),'#091e2b',edge,2);
+    if(mouth&&f.food)distance=Math.min(distance,Math.hypot(...delta(q,f.food))-radius-f.food[2]);
+  }
+  if(f.food){
+    const radius=scale*f.food[2];
+    circle(f.food,radius+7,null,gold,2);
+    circle(f.food,radius,gold,'#41351f');
+  }
+  p.out.className=f.energy?'paid':'';
+  p.out.textContent=f.energy?'+'+f.energy.toFixed(2)+' energy':!f.cells.length?'Animal died':
+    !f.food?'Particle gone':distance===Infinity?'No mouth':'Rim gap '+distance.toFixed(2);
+  p.note.textContent=f.energy?(f.cells.length?'First bite · mouth '+r.mouth:'Animal died after feeding'):
+    r.omitted?.includes(now)?'Push omitted now':now===last?'No payment recorded':'No payment yet';
+}
+function show(tick){
+  now=Math.max(first,Math.min(tick,last));
+  const i=now-first, view=camera(panes.map(p=>p.frames[i]));
+  for(const p of panes)paint(p,i,view);
+  $('clock').textContent='Tick '+fmt(now);$('seek').value=now;
+  $('back').disabled=now===first;$('next').disabled=now===last;
+  if(now===last)pause();
+}
+function mark(tick,cls){
+  const el=document.createElement('i');el.className=cls;
+  el.style.left=100*(tick-first)/Math.max(1,last-first)+'%';$('marks').append(el);
+}
+async function setup(changed){
+  pause();
+  const serial=++epoch;
+  if(!d.choices.length){
+    const other=changed==='control'?'choice':'control';
+    if($('choice').value===$('control').value)$(other).value=d.controls.find(k=>k!==$(changed).value);
+  }
+  const choice=d.runs[$('choice').value], control=d.runs[$('control').value];
+  const rows=[live,choice,control], data=await Promise.all(rows.map(expand));
+  if(serial!==epoch)return;
+  $('marks').replaceChildren();
+  rows.forEach((r,j)=>{
+    const p=panes[j];
+    p.row=r; p.frames=data[j];
+    p.el.querySelector('h2').textContent=labels[r.mode];
+    p.ctx.canvas.setAttribute('aria-label',labels[r.mode]+' · Recorded cells and '+noun.toLowerCase());
+    p.el.querySelector('header p').textContent=r.caught?'First payment at '+fmt(r.caught):
+      'No payment through '+fmt(last);
+    const target=r.caught??r.closest?.tick;
+    p.jump.hidden=!target;
+    p.jump.textContent=(r.caught?'Catch':'Closest')+' '+fmt(target||first);
+    p.jump.onclick=()=>seek(target);
+    if(r.caught)mark(r.caught,'catch');
+  });
+  const p=choice.pulse;
+  const intro={ drift:'Without motor recoil', hidden:'With the particle hidden', reversed:'With the bearing reversed',
+    pose:'With pose inputs muted' };
+  let title=p?'Without '+(choice.omitted.length===1?'one push':fmt(choice.omitted.length)+' pushes'):intro[choice.mode];
+  if(choice.caught&&live.caught){
+    const delay=choice.caught-live.caught;
+    title+=', the catch came '+(delay===0?'at the same tick':ticks(Math.abs(delay))+(delay>0?' later':' earlier'));
+  } else if(choice.caught)title+=', the animal caught the particle';
+  else if(live.caught)title+=', there was no payment in this replay';
+  else title='One particle, three paths through the water';
+  $('title').textContent=title;
+  if(p){
+    for(const t of choice.omitted)mark(t,'omit');
+    $('jump').textContent=motor(p)+' · '+fmt(p.tick);
+    $('jump').onclick=()=>seek(p.tick);
+    $('arrow').setAttribute('transform','rotate('+(Math.atan2(p.y,p.x)*180/Math.PI)+')');
+    $('impulse').textContent=(choice.omitted.length>1?'First impulse':'Impulse')+' ('+p.x.toFixed(2)+', '+p.y.toFixed(2)+
+      ')  ·  Angular impulse '+p.turn.toFixed(2)+'  ·  '+(p.draw==null?'Held before first sight':'Command issued at '+fmt(p.draw));
+  }
+  show(now);
+  document.querySelector('main').inert=false;
+}
+function fail(err){pause();$('title').textContent='Cannot open this replay. Use a browser with gzip stream support.';console.error(err)}
+$('choice').onchange=()=>setup('choice').catch(fail);
+$('control').onchange=()=>setup('control').catch(fail);
+for(const [key,dir] of [['before',-1],['after',1]])$(key).onclick=()=>{
+  const s=$('choice');s.selectedIndex=(s.selectedIndex+s.length+dir)%s.length;s.onchange();
+};
+$('play').onclick=()=>{
+  if(timer)return pause();
+  if(now===last)show(first);
+  $('play').textContent='Pause';timer=setInterval(()=>show(now+1),105);
+};
+$('start').onclick=()=>seek(first);$('back').onclick=()=>seek(now-1);$('next').onclick=()=>seek(now+1);
+$('seek').oninput=e=>seek(+e.target.value);
+expand(live).then(a=>{natural=a;return setup()}).catch(fail);
+</script>
+</html>

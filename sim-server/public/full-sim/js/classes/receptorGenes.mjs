@@ -3,6 +3,7 @@ import { MIN_RESPONSE } from './photoreceptor.mjs';
 
 export const RECEPTOR_RULES = 111;
 export const DIRECTIONAL_RULES = 115;
+export const EYE_UPKEEP_RULES = 118;
 
 // Each body-wide allele segregates independently, even without eyes.
 // Pigment, scan origin and facing belong to each living eye separately.

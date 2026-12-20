@@ -4,6 +4,7 @@ import { inspectEyes } from './receptorView.mjs';
 import { inspectFangs } from './fangView.mjs';
 import { inspectProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { inspectMembrane } from '../full-sim/js/classes/membrane.mjs';
+import { inspectExpenses } from './metabolismView.mjs';
 import { copyPath } from './lifePath.mjs';
 import { inspectExperience } from './experience.mjs';
 import { armLegend, armRings } from './armOrigins.mjs';
@@ -90,7 +91,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(mapChoice && { mapChoice }),
     ...(fangs && { fangs }),
     ...(circulation && { circulation }),
-    ...(membrane ? { membrane } : {}),
+    ...(membrane ? { membrane, ...(membrane.basal && { expenses: inspectExpenses(body, rules) }) } : {}),
     ...(provisions ? { provisions } : {}),
     ...(body.bends?.length ? { joints: inspectJoints(body) } : {}),
     points: body.blueprintPoints.map((p) => [

@@ -1,5 +1,5 @@
 import { PROVISION_RULES, FOOD_YIELD, emptyProvisions, packMeal, needed, spendProvisions } from './provisions.mjs';
-import { MEMBRANE_RULES, acclimate, membraneUpkeep, transport } from './membrane.mjs';
+import { MEMBRANE_RULES, acclimate, basalRate, membraneUpkeep, transport } from './membrane.mjs';
 import { INVESTMENT_RULES, invest } from './investment.mjs';
 import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading, anchorSurvivors } from './materialAxis.mjs';
 import { duplicateArm } from '../engine/duplicateArm.mjs';
@@ -45,7 +45,7 @@ import { localUnits } from './tissuePolicy.mjs';
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
 import { SEED_SIGHT_RULES } from './seedPigment.mjs';
 import { incidentLight, sightCandidate, exposeEye } from './organSenses.mjs';
-import { RECEPTOR_RULES, DIRECTIONAL_RULES } from './receptorGenes.mjs';
+import { RECEPTOR_RULES, DIRECTIONAL_RULES, EYE_UPKEEP_RULES } from './receptorGenes.mjs';
 import { aimEyes } from './eyeAperture.mjs';
 import { receiveMeal, UPTAKE_RULES } from './uptake.mjs';
 import { MIN_RESPONSE, receptorGain } from './photoreceptor.mjs';
@@ -4370,6 +4370,9 @@ export class SoftBody {
         const membrane = config.EVOLUTION_RULES >= MEMBRANE_RULES && fluidFieldRef?.depthField && this.surfaceGenes;
         const tuned = membrane ? this.tunedDepth : 0;
         const poreCost = membrane ? membraneUpkeep(membrane) : 0;
+        // An offline control can change the price of cellular work alone.
+        // Sensing, acclimation, digestion and the water keep their own readings.
+        const quoteMaintenance = this.spatialGrid?.quoteMaintenance;
         let exposure = 0;
         for (const point of this.massPoints) {
             let costMultiplier = 1.0;
@@ -4397,12 +4400,14 @@ export class SoftBody {
                         const depth = fluidFieldRef.depthField[mapIdx];
                         exposure += depth;
                         costMultiplier = 1 / transport(membrane, tuned, depth, n);
+                        if (quoteMaintenance)
+                            costMultiplier = quoteMaintenance(this, point, depth, n, costMultiplier) ?? costMultiplier;
                     } else costMultiplier = 1.0 / n;
                 }
             }
 
 
-            const baseNodeCostThisFrame = config.BASE_NODE_EXISTENCE_COST * costMultiplier * (1 + poreCost);
+            const baseNodeCostThisFrame = basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost);
             currentFrameEnergyCost += baseNodeCostThisFrame;
             this.energyCostFromBaseNodes += baseNodeCostThisFrame * dt;
 
@@ -4508,8 +4513,9 @@ export class SoftBody {
                 this.energyCostFromGrabbingNodes += grabbingCostThisFrame * dt;
             }
 
-            // Eye cost (independent of NodeType, depends on isDesignatedEye state)
-            if (point.isDesignatedEye) {
+            // Every eye has its own receptor. The legacy "primary" marker
+            // follows array order and used to leave every other eye free.
+            if (config.EVOLUTION_RULES >= EYE_UPKEEP_RULES ? point.nodeType === NodeType.EYE : point.isDesignatedEye) {
                  const eyeCostThisFrame = config.EYE_NODE_ENERGY_COST * costMultiplier;
                  currentFrameEnergyCost += eyeCostThisFrame;
                  this.energyCostFromEyeNodes += eyeCostThisFrame * dt;

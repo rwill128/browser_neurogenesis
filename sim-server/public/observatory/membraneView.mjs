@@ -38,7 +38,7 @@ export function membranePanel(data, reading, metric, rules) {
     <p>Depth under each cell stands in for pressure. Tolerance and the ability to acclimate add
       ${percent(membraneUpkeep(data))} to base cell upkeep.
       ${rules >= PLANKTON_RULES
-        ? 'Higher affinity helps extract energy from dilute food at the expense of richer meals. A particle keeps its concentration as it drifts.'
+        ? 'High affinity lowers upkeep in nutrient-poor water and raises it in rich water. It can help digest dilute food, up to the energy it carries, but limits uptake from rich meals.'
         : 'Higher affinity improves uptake in nutrient-poor water and reduces it in rich water.'}</p>
   </section>`;
 }

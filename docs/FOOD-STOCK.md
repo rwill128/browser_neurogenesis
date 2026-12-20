@@ -13,6 +13,8 @@ We started both continuations at the animal's birth on tick 7,161. The whole wor
 
 Neither left an observed descendant by tick 7,555. This example was chosen after seeing the four meals. It shows a particular consequence of changing one grain. The 32 extra ticks include effects of subsequent meals. The paths alone cannot tell us whether the animal steered toward food.
 
+[What did it cost to stay alive?](UPKEEP.md) follows #1348 and fifteen other offshore births with shallower siblings. It separates the costs of depth mismatch and low dissolved nutrients.
+
 ## Reading the map
 
 In **Light & food**, switch between **Particles** and **Energy**. The white square in this frame holds 15 particles with 677.8 energy left between them. Each partly eaten particle still counts once. Gold dots show plankton and coral dots show remains. The background smooths neighboring samples. The numbers refer to the outlined 100 × 100 square, including across a world seam.

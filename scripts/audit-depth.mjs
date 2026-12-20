@@ -63,7 +63,7 @@ export function depthCensus(w) {
     const r = rows[location(w, b)];
     r.residents++;
     if (!membranes) continue;
-    const m = inspectMembrane(b, w.rules, fluid);
+    const m = inspectMembrane(b, w.rules, fluid, false);
     assert.ok(m, 'Missing membrane or depth field for a living animal');
     r.membrane.depth += m.depth;
     r.membrane.optimum += m.optimum;

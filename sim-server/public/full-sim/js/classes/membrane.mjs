@@ -67,17 +67,52 @@ export function transport(g, tuned, depth, nutrient) {
 // are costly even when the animal is at its optimum.
 export const membraneUpkeep = g => .16 * g.breadth ** 2 + .12 * g.plasticity ** 2;
 
-export function inspectMembrane(body, rules, fluid) {
+// The engine already has the reciprocal for the other organ charges.
+// Preserve the order of operations in the per-second base charge.
+export const basalRate = (baseRate, costMultiplier, poreCost) => baseRate * costMultiplier * (1 + poreCost);
+
+export function basalQuote(g, tuned, z, n, baseRate, poreCost = membraneUpkeep(g)) {
+  return basalRate(baseRate, 1 / transport(g, tuned, z, n), poreCost);
+}
+
+export function inspectMembrane(body, rules, fluid, includeBasal = true) {
   const plane = fluid?.depthField;
   if (!(rules >= MEMBRANE_RULES && plane && body.massPoints.length && body.surfaceGenes)) return;
-  const { optimum, breadth, plasticity, affinity } = body.surfaceGenes;
+  const g = body.surfaceGenes;
+  const { optimum, breadth, plasticity, affinity } = g;
   const tuned = body.tunedDepth;
+  // Quote this pose in its own basin, even if another world is active.
+  // Older inspections may lack water fields. Never fill gaps with N=1.
+  const { BASE_NODE_EXISTENCE_COST: rate, MIN_NUTRIENT_VALUE: floor, globalNutrientMultiplier: multiplier } = fluid.config ?? {};
+  let basal;
+  if (includeBasal && body.nutrientField && [rate, floor, multiplier].every(Number.isFinite) &&
+      rate >= 0 && floor > 0 && multiplier >= 0 && fraction(tuned) && loci.every(k => fraction(g[k])))
+    basal = { current: 0, matched: 0, reference: 0, cells: [] };
+  const pores = basal && membraneUpkeep(g);
+  // At perfect pressure fit conductance is 1. Reuse the N=1 supply
+  // with each cell's observed conductance for the reference quote.
+  const unitSupply = basal && transport(g, tuned, tuned, 1);
   let depth = 0, flow = 0;
   for (const p of body.massPoints) {
-    const z = plane[fluid.IX(Math.floor(p.pos.x / fluid.scaleX), Math.floor(p.pos.y / fluid.scaleY))];
+    const i = fluid.IX(Math.floor(p.pos.x / fluid.scaleX), Math.floor(p.pos.y / fluid.scaleY));
+    const z = plane[i], c = conductance(g, tuned, z);
     depth += z;
-    flow += conductance(body.surfaceGenes, tuned, z);
+    flow += c;
+    if (!basal) continue;
+    const water = body.nutrientField[i];
+    if (!fraction(z) || !Number.isFinite(water) || water < 0) {
+      basal = undefined;
+      continue;
+    }
+    const nutrient = Math.max(floor, water * multiplier);
+    const here = basalQuote(g, tuned, z, nutrient, rate, pores);
+    basal.cells.push(here);
+    basal.current += here;
+    basal.matched += tuned === z ? here : basalQuote(g, z, z, nutrient, rate, pores);
+    basal.reference += basalRate(rate, 1 / (unitSupply * c), pores);
   }
   const n = body.massPoints.length;
-  return { optimum, breadth, plasticity, affinity, tuned, depth: depth / n, conductance: flow / n };
+  if (basal && ![basal.current, basal.matched, basal.reference].every(Number.isFinite)) basal = undefined;
+  return { optimum, breadth, plasticity, affinity, tuned, depth: depth / n, conductance: flow / n,
+    ...(basal && { basal }) };
 }

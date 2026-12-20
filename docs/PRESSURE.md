@@ -6,6 +6,8 @@ Choose **Ecosystem → Find an organism → In deep water** to follow an animal 
 
 The [rules 107 follow-up](PROVISIONS.md) tests whether stored food can support direct births in nutrient-poor water. The comparisons below preserve the original rules.
 
+[The later sibling study](UPKEEP.md) holds the water fixed and changes how much one animal pays for the mismatch. It also tests the cost of low dissolved nutrients separately.
+
 ## A crossing with a surprise
 
 ![Two continuations of the same animal just after the birth on the right](images/acclimation.jpg)

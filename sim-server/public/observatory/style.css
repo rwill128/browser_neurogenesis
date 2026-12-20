@@ -2693,3 +2693,37 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .credit-scale { display: grid; grid-template-columns: 1fr auto 1fr; font-size: 11px; color: #a8bbcf; }
 .credit-scale span:last-child { text-align: right; }
 .credit-time p { margin: 6px 0; }
+
+.upkeep-link {
+  width: 100%;
+  padding: 7px 9px;
+  color: #bdd3de;
+  background: #122433;
+  font-size: 13px;
+}
+.upkeep-link b { margin-left: auto; font: 12px var(--mono); color: var(--mint); }
+.upkeep-link:hover { background: #163542; }
+.metabolism:focus { outline-offset: -3px; }
+.metabolism .cost-map {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  border-radius: 9px;
+  background: radial-gradient(ellipse at 25% 50%, #1b3246, #101c2d 70%);
+}
+.cost-rate {
+  display: grid;
+  grid-template-columns: 106px 1fr 50px;
+  gap: 7px;
+  align-items: center;
+  color: #bdccdf;
+  margin: 7px 0;
+  font-size: 12px;
+}
+.cost-rate b { text-align: right; font: 12px var(--mono); color: var(--ink); }
+.cost-rate i { display: block; height: 6px; background: #243549; border-radius: 5px; }
+.metabolism > small, .cost-ledger > small { display: block; margin-top: 10px; line-height: 1.45; }
+.cost-ledger { border-top: 1px solid var(--edge); padding-top: 13px; margin-top: 14px; }
+.cost-ledger h3 { margin: 0; }
+.cost-total { display: flex; height: 7px; border-radius: 3px; overflow: hidden; margin: 11px 0 10px; }
+.cost-ledger .reading { margin-top: 6px; font-size: 12px; }

@@ -20,7 +20,7 @@ export async function followDepth(w, { id, ticks, every, hold = false, capture }
   const children = [];
   let death = null, births = w.births;
   function sample() {
-    const m = inspectMembrane(b, w.rules, w.fluid);
+    const m = inspectMembrane(b, w.rules, w.fluid, false);
     const pos = b.getAveragePosition();
     samples.push({ tick: w.tick, x: pos.x, y: pos.y, depth: m.depth, tuned: m.tuned, conductance: m.conductance,
       reserve: b.creatureEnergy, base: b.energyCostFromBaseNodes, light: b.energyGainedFromPhotosynthesis,

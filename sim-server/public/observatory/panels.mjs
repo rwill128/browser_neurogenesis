@@ -11,6 +11,7 @@ import { impactLabel } from './impactView.mjs';
 import { surfacePanel } from './surfaceView.mjs';
 import { circulationPanel } from './circulationView.mjs';
 import { membranePanel } from './membraneView.mjs';
+import { metabolismPanel } from './metabolismView.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { provisionPanel } from './provisionView.mjs';
 import { PROVISION_RULES } from '../full-sim/js/classes/provisions.mjs';
@@ -215,6 +216,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules, w.state?.fluidField);
   const policySource = body.policyParentId ?? obs.policyParentId;
   const alive = w.living.has(id);
+  const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const provisions = w.rules >= PROVISION_RULES;
   const bites = alive ? recentBites(w, body) : '';
   const group = alive ? armGroup(w, body) : null;
@@ -246,6 +248,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
+    ${upkeep ? `<button class="upkeep-link" type="button" aria-controls="upkeep" title="Inspect the cost of keeping these cells alive">
+      <span>Base upkeep</span><b>${development.membrane.basal.current.toFixed(1)} /s</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
     ${bites}
@@ -257,6 +261,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? foodPanel(w, body, reading) : ''}
     ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules) : ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric, w.rules) : ''}
+    ${upkeep || ''}
     ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar) : ''}
     ${alive ? experiencePanel(development?.experience, w.living) : ''}
     ${armGroupPanel(group, relation)}

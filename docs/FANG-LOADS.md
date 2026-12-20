@@ -66,6 +66,8 @@ node scripts/audit-fang-width.mjs --resume at86.ngz --id 106 --cell 12 --genes 0
 
 ### Can a wider tip get through a hard coating?
 
+[Replay the bite at 17 widths](fang-336.html) in a browser. Try gene 2, the original fang and gene 7. The widths are alternate runs of the same encounter. The animal cannot identify the shape of an incoming fang. The solver measures the motion of the surfaces. Even when friction matters, the only damage stored for this cell is how much coating remains.
+
 **Yes.** At tick 223 of seed 4093 under rules 113, fang 5 on #336 hit cell 8 of #457. Hardness was 86.26% and 20.19% of a full coating was present. The original fang left 2.00% and took nothing. In 16 other replays we changed the expressed gene of that fang for the contact pass of that tick only. The three narrowest tips missed. **A wider tip** struck the same cell at a less glancing angle and took 29.25 energy.
 
 ![The wider projection at gene 7. Closing alone would leave 12.37% coating. With friction, the work exceeds the white mark.](images/hard-coating.jpg)

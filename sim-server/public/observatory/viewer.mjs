@@ -350,6 +350,12 @@ export function mountViewer(source) {
     const b = e.target.closest('button');
     if (!b || !world) return;
     if (b.dataset.startPassages != null) return startPassages(b);
+    if (b.classList.contains('upkeep-link')) {
+      const panel = $('upkeep');
+      panel?.focus({ preventScroll: true });
+      panel?.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (b.dataset.island && selected) {
       const id = selected.id;
       setPage('overview');

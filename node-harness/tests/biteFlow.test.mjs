@@ -155,3 +155,36 @@ test('natural blocked and paid strikes agree with the independent ledgers and pr
     w.dispose();
   }
 });
+
+test('the newest strike follows its original material frame across reindexing until expiry', () => {
+  const { w, grid } = scene(50, 130);
+  startBiteFlow(w);
+  const a = w.living.get(0), b = w.living.get(1), target = b.massPoints[1];
+  b.surfaceGenes = { hardness: .5 };
+  const hit = (patch) => grid.observeBiteFlow(a, b, a.massPoints[0], target,
+    1, 0, 0, 1, 1, 0, 0, 0, null, 0, { patch, width: 1, work: .01 });
+  const latest = () => snapshotBiteFlow(w).rows[0];
+  w.tick++;
+  target.ring = { angle: -1 };
+  hit({ start: 6, count: 2 });
+  hit({ start: 31, count: 3 });
+  b.massPoints.shift();
+  target.ring.angle += .7;
+  w.tick += 11;
+  assert.equal(latest().target, 0);
+  assert.deepEqual(latest().footprint, [31, 3]);
+  assert.deepEqual(latest().footprint, [31, 3]);
+  w.tick++;
+  assert.equal(latest().footprint, undefined);
+  hit({ start: 0, count: 8 });
+  assert.deepEqual(latest().footprint, [0, 8]);
+  target.ring = { ...target.ring };
+  assert.equal(latest().footprint, undefined);
+  hit({ start: 2, count: 4 });
+  hit(undefined);
+  assert.equal(latest().footprint, undefined);
+  hit({ start: 4, count: 5 });
+  target.detached = true;
+  assert.equal(latest().footprint, undefined);
+  assert.equal(latest().target, -1);
+});

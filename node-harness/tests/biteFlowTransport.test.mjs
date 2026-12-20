@@ -158,3 +158,33 @@ test('description limit omits entire optional fields, preferring the preexisting
   assert.ok(result.biteFlowSkipped && result.tissueSkipped);
   assert.throws(() => reviewDescription(packet, size(base) - 1), /size limit/);
 });
+
+test('sector footprints require a surviving local frame and round-trip through backward seeks', async t => {
+  const w = await basin(t, 130), recorder = await movie(t);
+  await recorder.capture(w);
+  let row;
+  for (let i = 0; i < 200 && !row; i++) {
+    w.step();
+    row = packView(w).packet.biteFlow?.rows.find(r => r.footprint);
+  }
+  assert.ok(row);
+  await recorder.capture(w);
+  const file = await recorder.open();
+  for (const i of [1, 0, 1]) {
+    const { view } = await file.frame(i);
+    assert.ok(view.population.every(b => b.shape === null));
+    if (i) {
+      assert.deepEqual(view.biteFlow.rows.find(r => r.footprint), row);
+      assert.ok(view.living.get(row.b).massPoints[row.target].ring);
+    } else assert.equal(view.biteFlow, null);
+  }
+  const { packet } = packView(w);
+  const meta = packet.meta, flow = packet.biteFlow;
+  assert.ok(validBiteFlow(flow, meta));
+  for (const footprint of [[], [0, 0], [0, 17], [-1, 2], [32, 1], [1.1, 2], [0, 1, 2], null])
+    assert.ok(!validBiteFlow({ since: flow.since, rows: [{ ...row, footprint }] }, meta));
+  assert.ok(!validBiteFlow(flow, { ...meta, rules:124 }));
+  assert.ok(!validBiteFlow(flow, { ...meta, tick:row.last + 12 }));
+  delete packet.rings;
+  assert.throws(() => unpackDisplay(packet), /Missing coating frame/);
+});

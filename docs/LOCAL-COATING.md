@@ -12,6 +12,50 @@ A fang is a **rounded projection**. An inherited value and the cell radius deter
 
 Hardness makes **both** sources of wear less effective. The work to clear the contact is `0.015 × tip diameter × (1 + 3 × hardness) × mean thickness under the tip`. A narrower tip needs proportionally less work at identical thickness and hardness. Changing the actual gene can also change which cell the tip reaches and how much it can take. See the [19-width experiment](fang-497.html). There is no sharp edge, fracture or special advantage against hard tissue. The constants and the use of diameter are modeling choices.
 
+## When the cell turns after a bite
+
+[Replay a blocked hit and a bite that took 41.18 energy](where-it-hit.html). Choose **Last tick** to compare the direction toward the fang cell with the location of the same patch a few ticks later. **Impact** shows the rounded tip where it first touched the target. The tip has no independent body between strikes.
+
+The old overlay centered a fixed 120° arc on the line to the fang cell. That line can already miss the true contact at impact. A projecting tip can reach around the side of the disk. Later the target can turn while the two bodies move apart.
+
+In close Natural view, a short gold arc shows which sectors were touched in a blocked strike. A coral arc marks the footprint of a strike that took energy. The white arrow shows the direction of payment. The arc can include sectors that were already bare. A complete halo identifies a participant without implying a contact direction. The on-screen balances add up to 60 ticks of transfers. The symbols last at most 12 ticks and use only the latest attempt for each attacker and target.
+
+### Two individual strikes
+
+| 8× Archipelago 5417, rules 130 | #884 on #790 | #1048 on #1031 |
+| --- | ---: | ---: |
+| Tick | 7,392 | 7,624 |
+| Fang cell → struck cell | 15 → 4 | 7 → 10 |
+| Tip diameter | 1.395 | 1.514 |
+| Hardness | 39.91% | 91.78% |
+| Sectors touched out of 32 | 5 | 4 |
+| Local thickness at impact | 3.75% | 19.18% |
+| Work needed to clear the layer | 0.001724 | 0.016349 |
+| Work from closing | 0.000043 | 0.013224 |
+| Additional work from friction | 0.001149 | 0.014693 |
+| Local thickness after the strike | 1.16% | 0% |
+| Energy taken | 0 | 41.18 |
+| Thickness remaining with friction off | 3.66% | 3.67% |
+| Energy taken with friction off | 0 | 0 |
+
+The wider tip took energy through the harder coating in this pair of examples. It also delivered far more work. To isolate width, use the [matched width experiment](fang-497.html).
+
+For each control, the simulation resumed from tick 7,200 with all organisms present. We matched the complete state immediately before the hit. In a separate test build we removed the friction impulse on only that fang for that tick. The target, tip geometry, starting coating, slip and closing work matched. Without the intervention, the measured tick matched an uninstrumented run exactly. The two sequences include all 21 poses from the two short windows. The whole-world replay then matched the existing tick 9,600 state.
+
+### How often did the center line miss?
+
+We used three saved 8× Archipelagos. The intervals were ticks 2,871–3,000 in 4093 under rules 125, 7,026–7,200 in 9533 under rules 126 and 7,200–9,600 in 5417 under rules 130. We counted the most recent feeding attempt per directed pair each tick. This includes blocked attempts with a feeding budget. Contact by a full animal can wear coating without entering this display. At zoom 8 the proximity limit is three fang radii plus the target radius plus one world unit. All three final states matched independent saves.
+
+| Time since last attempt | Nearby with both cells alive | Same coating frame still available | Direction to fang missed the contacted sectors |
+| --- | ---: | ---: | ---: |
+| At impact | 11,556 | 10,536 | 2,097 (19.9%) |
+| Five ticks | 1,390 | 1,290 | 367 (28.4%) |
+| Ten ticks | 997 | 937 | 313 (33.4%) |
+
+For the same 937 attempts still visible after ten ticks, the center line missed 225 times at impact. Even when the line missed, the old broad arc usually still overlapped the struck sectors. It missed completely in three of the 937 final observations. The same animals can appear repeatedly, and most observations come from 5417. These figures describe a display error in those recordings.
+
+The [observer](../sim-server/public/observatory/biteFlow.mjs) records the start and count of sectors from the actual contact. It checks that the same cell and its original coating frame still exist when producing a display packet. The [painter](../sim-server/public/observatory/biteMarks.mjs) uses the current angle of that frame. A newer strike elsewhere cannot relocate the mark. A replacement cell, a fresh coating frame or an older recording without the measurement gets no directional mark.
+
 ## One collision, 32 orientations
 
 Fang 12 on #727 met cell 5 of #735. The tip was 1.166 world units across. Hardness was 95.23% and the average thickness around that cell was 11.36% of a full layer. The solver measured 0.003795 work from closing and 0.002431 from friction. Closing alone would have cleared the actual patch. Even the combined work of 0.006226 fell short on the opposite side.

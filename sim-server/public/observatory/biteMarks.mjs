@@ -1,6 +1,8 @@
 // Observed tissue-to-tissue transfers only. A full reserve, photosynthesis,
 // a seed meal and an impact are all independent of the balance shown here.
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { SECTOR_ANGLE } from '../full-sim/js/classes/shellRing.mjs';
+import { CONTACT_TICKS } from './biteFlow.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
 import { drawFangs } from './fangView.mjs';
 
@@ -127,36 +129,47 @@ function shield(ctx, x, y, size) {
   ctx.restore();
 }
 
-function contact(ctx, fang, wound, amount, tick, age, zoom, reciprocal) {
+// The arc belongs to the struck material, so it follows that cell's
+// rotation. A uniform halo only identifies a participant. Never infer an
+// impact location from a later pose or from an unrelated patch of wear.
+function markTissue(ctx, cell, footprint, width, color) {
+  const local = footprint && cell.angle !== undefined;
+  const start = local ? cell.angle + (footprint[0] - .5) * SECTOR_ANGLE : 0;
+  const end = local ? start + footprint[1] * SECTOR_ANGLE : 2 * Math.PI;
+  ctx.save();
+  if (!local) ctx.globalAlpha *= .69;
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.arc(cell.x, cell.y, cell.r + 2, start, end);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = local ? width + 3 : width * .6 + 1.5;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = local ? width : width * .6;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function contact(ctx, fang, wound, row, tick, age, zoom, reciprocal) {
   const x = wound.x, y = wound.y, dx = fang.x - x, dy = fang.y - y;
   const d = Math.hypot(dx, dy);
   if (d < .1) return;
   ctx.save();
-  ctx.globalAlpha = Math.min(1, (12 - age) / 9);
+  ctx.globalAlpha = Math.min(1, (CONTACT_TICKS - age) / 4);
+  const width = Math.min(5, 2 + zoom * .21);
+  markTissue(ctx, wound, row.footprint, width, row.paid > 0 ? coral : gold);
+  if (row.paid > 0) markTissue(ctx, fang, null, width, mint);
+  // Only the exchange symbols move between centers. Never offset a
+  // measured patch to make space for a simultaneous reciprocal transfer.
   ctx.translate(x, y);
   ctx.rotate(Math.atan2(dy, dx));
-  // Opposite strikes at the same two cells need separate lines of travel.
   if (reciprocal) ctx.translate(0, Math.min(7, d * .2));
-  const r = Math.min(d * .6, wound.r + 2);
-  const f = Math.min(d * .6, fang.r + 2);
-  const width = Math.min(3.5, 1.6 + zoom * .12);
-  function rim(at, radius, side, color) {
-    ctx.beginPath();
-    ctx.arc(at, 0, radius, side - 1.05, side + 1.05);
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = width + 2;
-    ctx.stroke();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.stroke();
-  }
-  if (amount > 0) {
-    // The chevron always points from the tissue losing energy to the fang.
-    // Phase is tied to simulation time so pause and seek stay exact.
-    rim(0, r, 0, coral);
-    rim(d, f, Math.PI, mint);
+  // At tangency the midpoint often lies on top of the struck material.
+  // Leave enough room to see it, even when the two radii differ.
+  const clear = row.footprint ? Math.min(d * .88, wound.r + 14) : 0;
+  if (row.paid > 0) {
     const part = (tick % 9) / 9;
-    const mid = d * (.36 + .28 * part);
+    const mid = Math.max(clear, d * (.36 + .28 * part));
     const size = Math.min(7, d * .22);
     ctx.beginPath();
     ctx.moveTo(mid - size * .55, -size * .78); ctx.lineTo(mid + size * .46, 0);
@@ -164,8 +177,7 @@ function contact(ctx, fang, wound, amount, tick, age, zoom, reciprocal) {
     ctx.lineWidth = 5.5; ctx.strokeStyle = ink; ctx.stroke();
     ctx.lineWidth = 2.7; ctx.strokeStyle = '#f1fff9'; ctx.stroke();
   } else {
-    rim(0, r, 0, gold);
-    ctx.translate(r, 0); ctx.rotate(-Math.atan2(dy, dx));
+    ctx.translate(Math.max(clear, d / 2), 0); ctx.rotate(-Math.atan2(dy, dx));
     shield(ctx, 0, 0, Math.min(1.05, .55 + zoom * .045));
   }
   ctx.restore();
@@ -230,9 +242,9 @@ export function bitePainter() {
   function endpoint(world, v, subject, index) {
     if (index < 0) return;
     const cell = subject.cells?.[index];
-    if (cell) return { x: cell.x, y: cell.y, r: cell.r - 3 };
+    if (cell) return { x: cell.x, y: cell.y, r: cell.r - 3, angle: cell.angle };
     const p = read(subject.body).massPoints[index];
-    if (p) return { ...position(p.pos, world, v), r: p.radius * v.z };
+    if (p) return { ...position(p.pos, world, v), r: p.radius * v.z, angle: p.ring?.angle };
   }
   return (ctx, world, v, flow, selectedId, pair = null, reduced = false) => {
     if (!flow || flow.since >= world.tick || flow.since < world.tick - 60 || (!pair && v.z < 1.25)) {
@@ -256,7 +268,7 @@ export function bitePainter() {
       if (selected) selection = { x, y: y + h + 25, w: 65, h: 14 };
       const distance = Math.hypot(x - v.w/2, y - v.h/2);
       const priority = (selected ? 1e5 : 0) +
-        (age < 12 ? 500 : 0) - distance - age * 4 + (prior.has(r.id) ? 60 : 0);
+        (age < CONTACT_TICKS ? 500 : 0) - distance - age * 4 + (prior.has(r.id) ? 60 : 0);
       visible.set(r.id, { ...r, x, y, w, h, age, body, priority, reserve: reserveFraction(body) });
     }
     if (!visible.size) { prior.clear(); return false; }
@@ -269,6 +281,7 @@ export function bitePainter() {
       for (const p of read(subject.body).massPoints) {
         const xy = position(p.pos, world, v);
         xy.r = p.radius * v.z + 3;
+        xy.angle = p.ring?.angle;
         subject.cells.push(xy);
         cells.push(xy);
       }
@@ -288,7 +301,7 @@ export function bitePainter() {
         if (subject?.cells && r.last === subject.last && !subject.anchor)
           subject.anchor = subject.cells[id === r.a ? r.fang : r.target];
       }
-      if (!visible.has(r.a) || !visible.has(r.b) || world.tick - r.last >= 12) continue;
+      if (!visible.has(r.a) || !visible.has(r.b) || world.tick - r.last >= CONTACT_TICKS) continue;
       const fang = endpoint(world, v, visible.get(r.a), r.fang);
       const wound = endpoint(world, v, visible.get(r.b), r.target);
       if (!fang || !wound) continue;
@@ -300,7 +313,7 @@ export function bitePainter() {
     for (const { r, fang, wound } of contacts.values()) {
       const reverse = contacts.get(r.b + '/' + r.a)?.r;
       const reciprocal = reverse?.fang === r.target && reverse.target === r.fang;
-      contact(ctx, fang, wound, r.paid, reduced ? 4 : world.tick, world.tick - r.last, v.z, reciprocal);
+      contact(ctx, fang, wound, r, reduced ? 4 : world.tick, world.tick - r.last, v.z, reciprocal);
       drawn = true;
     }
     // Pair tracking already has two individually positioned buttons. Put

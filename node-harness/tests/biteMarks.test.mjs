@@ -47,12 +47,14 @@ function scene() {
     const ctx = new Proxy({
       measureText: text => ({ width: text.length * 7 }),
       fillText: text => labels.push(text),
-      arc: (x, y, radius, start, end) => { if (end - start < Math.PI) arcs.push([x, y, radius]); },
+      // Ignore the tiny filled dots that attach the labels.
+      arc: (x, y, radius, start, end) => { if (radius > 3) arcs.push([x, y, radius, start, end]); },
       translate: (x, y) => shifts.push([x, y]),
       roundRect: (x, y, w, h) => boxes.push([x, y, w, h]),
     }, { get: (obj, key) => obj[key] ?? (() => {}) });
     const flow = rows && { since: options.since ?? 40, rows };
     if (options.dead) living.delete(1);
+    if (options.ring) living.get(1).massPoints[0].ring = options.ring;
     const shown = draw(ctx, world, { ...v, ...options.view }, flow, options.id, options.pair);
     return { labels, arcs, shifts, shown, boxes };
   };
@@ -64,7 +66,10 @@ test('paint across the periodic seam with separate arrows for reciprocal fangs a
   assert.ok(shown);
   assert.ok(labels.includes('Bites · #0 · 60 ticks'));
   assert.ok(['#0', '#1', '+4.0', '−4.0'].every(text => labels.includes(text)));
-  assert.deepEqual(arcs.map(a => a[0]), [0, 24, 0, 24]);
+  // Both offered endpoints are known but the old recording has no
+  // local sectors. Do not imply a location on either side of either cell.
+  assert.deepEqual(arcs.map(a => a[0]), [437, 413, 413, 437]);
+  assert.ok(arcs.every(a => a[4] - a[3] === 2 * Math.PI));
   assert.equal(shifts.filter(([x, y]) => x === 0 && y > 0).length, 2);
   const [a, b] = boxes;
   assert.ok(a[0]+a[2] < b[0] || b[0]+b[2] < a[0] || a[1]+a[3] < b[1] || b[1]+b[3] < a[1]);
@@ -89,4 +94,25 @@ test('quiet, distant and stale views clear, and lost tissue cannot inherit a con
   assert.deepEqual(survivor.arcs, []);
   assert.ok(survivor.labels.includes('+5.0'));
   assert.ok(!survivor.labels.includes('#1'));
+});
+
+test('a glancing contact follows the struck sectors as they turn, even with a new hit elsewhere', () => {
+  const draw = scene(), step = Math.PI / 16;
+  const hit = { ...strike(0, 1, 3, 92), footprint: [31, 4] };
+  // Another fang has since hit sector 12. The observed pair still points
+  // at its own footprint, crossing sector zero, in both display modes.
+  const ring = { start: 12, count: 1, angle: -.67 };
+  for (const opts of [{ id: 0 }, { pair: { a: 0, b: 1 } }]) {
+    ring.angle += 1;
+    const { arcs: [target, source] } = draw([hit], { ...opts, ring });
+    assert.deepEqual(target.slice(0,3), [437,245,14]);
+    assert.equal(target[3], ring.angle + 30.5 * step);
+    assert.equal(target[4], target[3] + 4 * step);
+    assert.equal(source[4] - source[3], 2 * Math.PI);
+  }
+  const result = draw([{ ...strike(0, 1, 0), footprint: [0, 16] }], { ring });
+  assert.equal(result.arcs.length, 1);
+  assert.equal(result.arcs[0][3], ring.angle - step / 2);
+  assert.equal(result.arcs[0][4], ring.angle - step / 2 + Math.PI);
+  assert.ok(result.shifts.some(([x,y]) => x === 24 * .88 && y === 0));
 });

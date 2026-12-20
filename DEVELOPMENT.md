@@ -13,6 +13,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Depth, defenses and perception
 
+[Checkpoint 310](docs/LOCAL-COATING.md#when-the-cell-turns-after-a-bite) ties each bite arc to the actual sectors on the turning cell. [Compare two contacts one tick at a time](docs/where-it-hit.html). In 19.9% of 10,536 measured contacts the line between cell centers already missed those sectors at impact. With friction removed from #1048’s fang for one tick, 3.67% coating remained and the meal fell from 41.18 to zero. No contact or feeding rule changed.
+
 [Checkpoint 309](docs/REVIEW-TRAILS.md) compresses the reserve histories in new recordings. At tick 7,200 in 8× Archipelago 5417, the recording shrank by 6.7% and all 119,460 values survived exactly. Use the current viewer for new films. Legacy recordings still open.
 
 [Checkpoint 308](docs/FOUR-MOUTHS.md) follows [three generations born in deep water](docs/four-mouths.html). When the new mouth on #989 could touch food but could take none, other mouths recovered three of four objects and both births still occurred. Blocking any older mouth separately left no observed descendants through tick 9,600, even though the parent lived longer in all three runs. Two transfers could still be in dormant seeds.

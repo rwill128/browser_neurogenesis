@@ -19,7 +19,7 @@ import { hasVariedTurns } from './turnView.mjs';
 import { roleMask, TRACTS } from './alleleSource.mjs';
 import { snapshotBites } from './biteHistory.mjs';
 import { startRecoilHistory } from './recoilHistory.mjs';
-import { snapshotBiteFlow, startBiteFlow, validShellContact, validSide } from './biteFlow.mjs';
+import { CONTACT_TICKS, snapshotBiteFlow, startBiteFlow, validShellContact, validSide } from './biteFlow.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { packNutrientSites } from './nutrientSites.mjs';
 import { nodeNames } from './tissues.mjs';
@@ -35,7 +35,7 @@ import { PLANKTON_RULES, looseStock } from '../full-sim/js/classes/plankton.mjs'
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { writeShell, recordedHit } from './surfaceView.mjs';
-import { RING_RULES, breached } from '../full-sim/js/classes/shellRing.mjs';
+import { RING_RULES, SECTORS, breached } from '../full-sim/js/classes/shellRing.mjs';
 import { packRing, readRings } from './shellPacket.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
@@ -1021,6 +1021,12 @@ export function validBiteFlow(flow, { rules, tick }) {
   for (const row of flow.rows) {
     if (!row) return false;
     const { a, b, gain, blocked, hits, last, paid, fang, target } = row;
+    if (row.footprint !== undefined) {
+      const p = row.footprint;
+      if (!(rules >= RING_RULES && target >= 0 && tick - last < CONTACT_TICKS &&
+          Array.isArray(p) && p.length === 2 && count(p[0]) && p[0] < SECTORS &&
+          count(p[1]) && p[1] > 0 && p[1] <= SECTORS / 2)) return false;
+    }
     if (row.contact !== undefined && !validShellContact(row, flow.since, rules)) return false;
     if (row.side !== undefined && !validSide(row, flow.since, rules)) return false;
     if (!count(a) || !count(b) || a === b ||
@@ -1040,11 +1046,17 @@ export function validBiteFlow(flow, { rules, tick }) {
 // on a recording must not materialize the shapes of every animal in a fight.
 function readBiteFlow(flow, living) {
   if (flow === undefined) return null;
-  for (const { a, b, fang, target } of flow.rows) {
+  for (const { a, b, fang, target, footprint } of flow.rows) {
     const attacker = living.get(a), prey = living.get(b);
     if ((!attacker && !prey) || fang >= (attacker?.cellCount ?? attacker?.massPoints.length ?? 0) ||
         target >= (prey?.cellCount ?? prey?.massPoints.length ?? 0))
       throw new Error('Invalid bite endpoint in display frame.');
+    if (footprint) {
+      const ring = prey instanceof RecordedBody
+        ? prey.source.rings?.get(prey.pointOffset / POINT + target)
+        : prey?.massPoints[target]?.ring;
+      if (!ring) throw new Error('Missing coating frame for bite footprint.');
+    }
     if (fang >= 0) {
       const role = attacker instanceof RecordedBody
         ? attacker.source.points[attacker.pointOffset + POINT * fang + 3] >> 2

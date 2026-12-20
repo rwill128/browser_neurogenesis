@@ -6,7 +6,8 @@ import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { FRICTION, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 
 const sessions = new WeakMap();
-const span = 60, wearStride = 15, loadStride = wearStride + 6;
+const span = 60, wearStride = 15, loadStride = wearStride + 6, eventStride = 8;
+export const CONTACT_TICKS = 12;
 
 // Identity follows a surviving point through reindexing. Neither a replacement
 // at its old slot nor a copy with its inherited locus can acquire the marker.
@@ -53,7 +54,11 @@ function observer(session) {
       if (load.work <= unit * other)
         (slot.sides ??= []).push(slot.events.length,prey.massPoints.indexOf(target)+1,before,other,load.work,unit);
     }
-    slot.events.push(attacker.id, prey.id, paid, tag(fang), tag(target));
+    // The local coordinates cease to be meaningful if the layer becomes
+    // uniform and a later strike starts a different material frame.
+    const patch = load?.patch, ring = patch && target.ring;
+    slot.events.push(attacker.id, prey.id, paid, tag(fang), tag(target),
+      ring ? tag(ring) : 0, patch?.start ?? 0, patch?.count ?? 0);
   };
 }
 
@@ -100,7 +105,7 @@ export function snapshotBiteFlow(world) {
     if (slot?.tick !== t) continue;
     const data = slot.events, wear = slot.wear;
     let next = 0, side = 0;
-    for (let i = 0; i < data.length; i += 5) {
+    for (let i = 0; i < data.length; i += eventStride) {
       const a = data[i], b = data[i + 1], paid = data[i + 2];
       const k = wear?.[next] === i ? next : -1;
       if (k !== -1) next += stride;
@@ -122,15 +127,21 @@ export function snapshotBiteFlow(world) {
       row.paid = paid;
       row.fang = data[i + 3];
       row.target = data[i + 4];
+      // Only the final strike can supply the on-map footprint. A contact
+      // on a bare spot may have no entry in the coating-loss history.
+      if (tick - t < CONTACT_TICKS) {
+        if (data[i + 5]) row.footprint = [data[i + 6], data[i + 7], data[i + 5]];
+        else if (row.footprint) delete row.footprint;
+      }
       if (j !== -1) {
         const s = slot.sides;
-        row.side = {tick:t, order:i/5, paid, cell:s[j+1], before:s[j+2], opposite:s[j+3], work:s[j+4], unit:s[j+5]};
+        row.side = {tick:t, order:i/eventStride, paid, cell:s[j+1], before:s[j+2], opposite:s[j+3], work:s[j+4], unit:s[j+5]};
       }
       // A later hit on bare tissue need not erase the preceding breach.
       if (k !== -1) {
         const c = row.contact ??= {};
         c.tick = t;
-        c.order = i / 5;
+        c.order = i / eventStride;
         c.before = wear[k+1];
         c.after = wear[k+2];
         c.hardness = wear[k+3];
@@ -165,6 +176,10 @@ export function snapshotBiteFlow(world) {
   for (const row of rows) {
     row.fang = index(living.get(row.a), tags, row.fang);
     row.target = index(living.get(row.b), tags, row.target);
+    if (row.footprint) {
+      const ring = living.get(row.b)?.massPoints[row.target]?.ring;
+      if (!ring || tags.get(ring) !== row.footprint.pop()) delete row.footprint;
+    }
   }
   rows.sort((p, q) => p.a - q.a || p.b - q.b);
   return { since, rows };

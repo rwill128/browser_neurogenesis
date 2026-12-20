@@ -4,6 +4,7 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { newMeter, countThrust, mealWindow, pay, seeAgain, touch } from './mealWindow.mjs';
 import { compareBearing, compareThrust } from './foodBearing.mjs';
 import { UPTAKE_RULES, UPTAKE_SLOT, uptakeSignal } from '../full-sim/js/classes/uptake.mjs';
 import { ORGAN_INPUTS } from '../full-sim/js/classes/organSenses.mjs';
@@ -38,7 +39,7 @@ export function approach(w, startMouth, startFood, mouth, food) {
 function observation(session, b) {
   let r = session.animals.get(b);
   if (!r) {
-    r = { particles: new WeakMap(), seen: 0, prior: 0, same: 0, unseen: 0 };
+    r = { particles: new WeakMap(), meter:newMeter(), seen: 0, prior: 0, same: 0, unseen: 0 };
     session.animals.set(b,r);
   }
   return r;
@@ -85,33 +86,55 @@ function observer(session) {
       const tick = session.state.deref()?.simulationStep;
       if (!(tick > session.start)) return;
       const r = observation(session,b);
-      if (r.particles.has(particle)) {
+      let first = r.particles.get(particle);
+      if (typeof first === 'number') return; // already paid
+      if (first?.tick) {
+        seeAgain(first,tick);
         const p = r.pending;
-        if (p?.first.tick === tick && p.first === r.particles.get(particle) && !p.eyes.includes(eye))
-          p.eyes.push(eye);
+        if (p?.first === first && first.tick === tick && !p.eyes.includes(eye)) p.eyes.push(eye);
         return;
       }
-      // Multiple eyes share one opportunity. Only a mouth already present
-      // at first sight can have a measured displacement to the meal.
+      // First sight can come after an earlier, unpaid contact.
+      if (!first) r.particles.set(particle, first = {});
       const mouths = new WeakMap();
-      for (const p of b.massPoints) if (p.nodeType === NodeType.EATER && !p.detached)
-        mouths.set(p, { x: p.pos.x, y: p.pos.y });
+      let clearance = Infinity;
+      for (const p of b.massPoints) if (p.nodeType === NodeType.EATER && !p.detached) {
+        mouths.set(p, { x:p.pos.x, y:p.pos.y });
+        clearance = Math.min(clearance,gap(p.pos,particle.pos,session)-p.radius-particle.radius);
+      }
       r.seen++;
-      const first = { tick, mouths, x: particle.pos.x, y: particle.pos.y,
-        light: eye.eyeIrradiance, signal: eye.eyeTransmission };
-      r.particles.set(particle, first);
+      Object.assign(first,{ tick, mouths, x:particle.pos.x, y:particle.pos.y,
+        light:eye.eyeIrradiance, signal:eye.eyeTransmission, eye:b.massPoints.indexOf(eye)+1,
+        gap:Number.isFinite(clearance) ? clearance : null, choices:r.meter.choices,
+        strokes:r.meter.strokes, views:1, lastView:tick });
       // Compare at most one new object per animal and tick. Use the first
       // in eye order, independent of the command and any eventual meal.
       if (r.pending?.first.tick !== tick)
         r.pending = { first, eyes: [eye], particle };
     },
+    contact(b, mouth, particle) {
+      const tick = session.state.deref()?.simulationStep;
+      if (!(tick > session.start)) return;
+      const r = observation(session,b);
+      let entry = r.particles.get(particle);
+      if (typeof entry === 'number' || entry?.contact) return;
+      if (!entry) r.particles.set(particle,entry = {});
+      entry.detritus = particle.detritusEnergy !== undefined;
+      touch(entry,r.meter,tick,b.massPoints.indexOf(mouth)+1);
+    },
     decision(brain, input) {
-      const uptake = session.uptake && compareReceipt(session,brain,input);
+      const uptake = session.uptake ? compareReceipt(session,brain,input) : undefined;
       const r = session.animals.get(brain.softBody);
-      if (!r?.pending) return uptake || undefined;
+      if (!r?.seen) return uptake || undefined;
+      const tick = session.state.deref()?.simulationStep;
+      const tally = () => {
+        countThrust(r.meter,brain.brainNode.neuronData,tick);
+        uptake?.();
+      };
+      if (!r.pending) return tally;
       const { first, eyes, particle } = r.pending;
       r.pending = null;
-      if (first.tick !== session.state.deref()?.simulationStep) return uptake || undefined;
+      if (first.tick !== tick) return tally;
       const bearing = compareBearing(brain, input, eyes, result => {
         const reading = { tick: first.tick, detritus: particle.detritusEnergy !== undefined, ...result };
         r.latest = { first, reading, ref: new WeakRef(particle) };
@@ -121,19 +144,31 @@ function observer(session) {
           r.shift = r.latest;
         }
       });
-      if (!uptake) return bearing;
-      return () => { bearing?.(); uptake(); };
+      if (!bearing) return tally;
+      return () => { bearing(); tally(); };
     },
     bite(b, mouth, particle, amount) {
       const tick = session.state.deref()?.simulationStep;
       if (!(amount > 0) || !(tick > session.start)) return;
       const r = observation(session,b), first = r.particles.get(particle);
-      if (first === null) return;
-      // A partially eaten particle cannot become a new catch on a later
-      // tick. Drop the old mouth positions as soon as a payment is recorded.
-      r.particles.set(particle,null);
-      if (!first) { r.unseen++; return; }
-      const match = r.latest?.first === first ? r.latest : r.shift?.first === first ? r.shift : null;
+      // Discard all pose data except a compact category on payment. The
+      // particle can remain alive and pay other mouths over several ticks.
+      if (typeof first === 'number') {
+        if (first >= 0) pay(r.meter,first,tick,amount);
+        session.onMeal?.(b,particle,amount,first,null);
+        return;
+      }
+      if (!first?.contact) r.meter.incomplete = true;
+      const group = first?.contact ? pay(r.meter,first,tick,amount) : -1;
+      r.particles.set(particle,group);
+      if (session.onMeal) {
+        const origin = first?.mouths?.get(mouth);
+        const closure = origin && approach(session,origin,first,mouth.pos,particle.pos);
+        session.onMeal(b,particle,amount,group,group < 0 ? null : { ...r.meter.last, closure });
+      }
+      const match = first?.tick && (r.latest?.first === first ? r.latest : r.shift?.first === first ? r.shift : null);
+      r.match = match?.reading;
+      if (!first?.tick) { r.unseen++; return; }
       if (match) {
         match.reading.bite = tick;
         match.reading.amount = amount;
@@ -157,16 +192,16 @@ function observer(session) {
   };
 }
 
-export function startFoodHistory(world) {
+export function startFoodHistory(world, { onMeal } = {}) {
   const grid = world.state?.spatialGrid;
   if (!grid || !(world.rules >= RECEPTOR_RULES)) return false;
   const current = sessions.get(grid);
-  if (current && grid.observeFood === current.observer) return true;
+  if (current && grid.observeFood === current.observer) return !onMeal || current.onMeal === onMeal;
   if ('observeFood' in grid) return false;
   // A linked frame can be a temporary shallow copy. The physical step counter
   // belongs to the shared state and advances before sight and feeding.
   const session = { state: new WeakRef(world.state), width:world.width, height:world.height,
-    start:world.tick, animals:new WeakMap(), uptake:world.rules >= UPTAKE_RULES };
+    start:world.tick, onMeal, animals:new WeakMap(), uptake:world.rules >= UPTAKE_RULES };
   session.observer = observer(session);
   Object.defineProperty(grid,'observeFood',{ value:session.observer, configurable:true });
   sessions.set(grid,session);
@@ -202,7 +237,8 @@ export function foodDetail(world, body, options) {
       if (p?.life > 0 && !p.isEaten) bearing.mark = { x: p.pos.x, y: p.pos.y };
     }
   }
-  return { since:Math.max(session.start, body.observation?.tick ?? 0), seen, prior, same, unseen,
+  const window = mealWindow(r.meter,!!event && r.match === event.reading);
+  return { ...(window && {window}), since:Math.max(session.start, body.observation?.tick ?? 0), seen, prior, same, unseen,
     ...(uptake && { uptake:{ ...uptake } }),
     ...(bearing && { bearing, compared: r.compared, changed: r.changed ?? 0 }),
     ...(last && { last:{...last, ...(last.motion && {motion:{...last.motion}})} }) };

@@ -22,7 +22,7 @@ const signed = n => Math.abs(n) < .005 ? '0' : (n < 0 ? '−' : '+') + Math.abs(
 
 // The gap is center to center. Use a common map scale and only the two
 // sampled endpoints. A held shape in a current can still move a long way.
-function diagram(m, w) {
+function diagram(m, w, showClearance) {
   if (!m) return '';
   const {x,y,mx,my,fx,fy,mouth,food} = m;
   const limit = Math.hypot(w.width,w.height);
@@ -48,7 +48,8 @@ function diagram(m, w) {
       <g fill="${gold}"><text x="148" y="75">Food</text><text x="275" text-anchor="end" y="75">${signed(food)}</text></g>
       <text x="148" y="105" fill="#cfdded">Gap ${a.toFixed(1)} → ${b.toFixed(1)}</text>
     </svg>
-    <figcaption>Open circles mark first sight. Solid dots mark the first bite. Negative values widened the gap. Currents can move both.</figcaption>
+    <figcaption>${showClearance ? 'Gap measures center to center. Open circles mark first sight, solid dots the first bite.' :
+      'Open circles mark first sight. Solid dots mark the first bite.'} Negative values widened the gap. Currents can move both.</figcaption>
   </figure>`;
 }
 
@@ -142,7 +143,7 @@ export function uptakePanel(w,body,reading) {
   </section>`;
 }
 
-export function bearingPanel(r, tick, reading) {
+export function bearingPanel(r, tick, reading, latest) {
   if (!validBearing(r,tick)) return '';
   const a = r.bearing;
   const eye = 'Eye ' + a.eye + (a.eyes > 1 ? ' +' + (a.eyes - 1) : '');
@@ -154,6 +155,7 @@ export function bearingPanel(r, tick, reading) {
     'Latest shift of 5% or more' : 'Latest comparison';
   return `<div class="food-bearing">
     <div class="sectionhead"><h3>Food bearing</h3><small>Tick ${a.tick.toLocaleString()}</small></div>
+    ${latest ? `<small class="meal-link">${latest.bearing ? 'Same particle as the latest catch' : 'Different particle from the latest catch'}</small>` : ''}
     <small>${eye} → ${motor} at sighting${a.motors > 1 ? ' · largest of ' + a.motors + ' shifts' : ''}</small>
     <div class="bearing-pair">
       ${bearingDial('As seen', a.actual, a.angle, a.direction, '#78ebd1')}
@@ -168,25 +170,96 @@ export function bearingPanel(r, tick, reading) {
   </div>`;
 }
 
+// An older recording can tell us when food paid, but not when it first
+// touched a mouth. Never derive one from the other, even for a single bite.
+function mealWindow(r, w) {
+  const data = r.window, a = data?.last;
+  if (!a) return;
+  const {advance,arrival,late,blind,energy} = data;
+  const counts = [advance,arrival,late,blind];
+  if (!counts.every(count)) return;
+  const eaten = advance + arrival + late + blind;
+  if (!positive(eaten) || eaten !== r.prior+r.same+r.unseen ||
+      blind !== r.unseen || advance > r.prior || !Array.isArray(energy) || energy.length !== 4 ||
+      !counts.every((n,i) => Number.isFinite(energy[i]) && (n ? energy[i] > 0 : energy[i] === 0))) return;
+  const {sight,contact,bite,eye,mouth,gap,views,choices,strokes} = a;
+  if (![contact,bite,views,choices,strokes].every(count) || contact <= r.since ||
+      contact > bite || bite > w.tick || r.last?.bite > bite || !positive(mouth) ||
+      typeof a.detritus !== 'boolean' || typeof a.bearing !== 'boolean') return;
+  if (sight === null) {
+    if (!blind || eye !== null || gap !== null || a.bearing) return;
+  } else {
+    if (!count(sight) || sight <= r.since || sight > bite || !positive(eye) ||
+        !(sight < contact ? advance : sight === contact ? arrival : late) ||
+        (gap !== null && !(Number.isFinite(gap) && Math.abs(gap) <= Math.hypot(w.width,w.height)))) return;
+    if (sight === bite ? !r.same :
+        r.last?.sight !== sight || r.last.bite !== bite || r.last.detritus !== a.detritus) return;
+  }
+  const lead = sight === null ? 0 : Math.max(0,contact-sight);
+  if (views > lead || (lead && !views) || choices > lead || strokes > choices) return;
+  // Never identify two particles only because their time stamps agree.
+  const b = r.bearing;
+  if (a.bearing && (!b || b.tick !== sight || b.bite !== bite || b.eye !== eye || b.detritus !== a.detritus)) return;
+  return data;
+}
+
+function mealSummary(data,reading) {
+  const {advance,arrival,late,blind,energy,last:a} = data;
+  const counts = [advance,arrival,late,blind];
+  const total = counts.reduce((sum,n) => sum+n);
+  const labels = ['Before contact','On contact tick','After contact','No sighting'];
+  const rows = counts.map((n,i) => `<tr><th scope="row">${labels[i]}</th>
+    <td><i aria-hidden="true" style="width:${100*n/total}%"></i>${n.toLocaleString()}</td>
+    <td>${n ? amt(energy[i]) : '0'}</td></tr>`).join('');
+  const stamp = (name,tick) => `<div><dt>${name}</dt><dd>${tick === null ? 'None' : 't'+tick.toLocaleString()}</dd></div>`;
+  const sight = stamp(a.eye ? 'Sight · Eye '+a.eye : 'Sight',a.sight);
+  const touch = stamp('Touch · Mouth '+a.mouth,a.contact);
+  const lead = a.sight === null ? 0 : a.contact-a.sight;
+  const clearance = a.gap === null ? 'No mouth' : a.gap === 0 ? 'Touching' :
+    amt(Math.abs(a.gap)) + (a.gap > 0 ? ' apart' : ' overlap');
+  return `<table class="meal-totals" aria-label="Particles eaten by time of first sight">
+      <thead><tr><th scope="col">First sight</th><th scope="col">Eaten</th><th scope="col">Energy</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <small>Each particle counts once. Energy includes repeat bites. Sight requires an active brain.</small>
+    <div class="meal-latest">
+      <div class="sectionhead"><h3>Latest catch</h3><small>${a.detritus ? 'Remains' : 'Plankton'}</small></div>
+      <dl>${lead < 0 ? touch+sight : sight+touch}${stamp('First bite',a.bite)}</dl>
+      ${a.sight === null ? '' : reading('Nearest mouth at sight',clearance)}
+      ${lead > 0 ? `<small>Before contact · ${lead.toLocaleString()} tick${lead === 1 ? '' : 's'} from first sight</small>
+        <dl><div><dt>In sight</dt><dd>${a.views.toLocaleString()}</dd></div>
+          <div><dt>New commands</dt><dd>${a.choices.toLocaleString()}</dd></div>
+          <div><dt>With effort</dt><dd>${a.strokes.toLocaleString()}</dd></div></dl>
+        <small>Counts ticks with fresh jet or swimmer commands, including idle choices.</small>` : ''}
+    </div>`;
+}
+
 export function foodPanel(w, body, reading) {
   if (!(w.rules >= RECEPTOR_RULES) || !w.living.has(body.id)) return '';
   const r = history(w,body);
   if (!valid(r,w.tick)) return '';
+  const data = mealWindow(r,w);
   const a = r.last;
   const lead = a ? a.bite-a.sight : 0;
-  const match = a ? `<div class="sectionhead"><h3>${a.detritus ? 'Remains' : 'Plankton'} · t${a.bite.toLocaleString()}</h3>
-    <small>${lead} tick${lead===1?'':'s'} after sight</small></div>
-    ${diagram(a.motion,w)}
+  const latest = data?.last;
+  const earlier = latest && (latest.sight === null || latest.sight === latest.bite);
+  const heading = latest ? (earlier ? 'Earlier catch' : 'Mouth &amp; food') :
+    a && (a.detritus ? 'Remains' : 'Plankton')+' · t'+a.bite.toLocaleString();
+  const match = a ? `<div class="sectionhead"><h3>${heading}</h3>
+    <small>${earlier ? 't'+a.bite.toLocaleString()+' · ' : ''}${lead} tick${lead===1?'':'s'} after sight</small></div>
+    ${diagram(a.motion,w,latest)}
     ${reading('Light → eye signal at sight',percent(a.light)+' → '+percent(a.signal))}
     ${reading('First bite',amt(a.amount)+' energy')}` : '';
+  const bearing = bearingPanel(r,w.tick,reading,latest);
+  const summary = data ? mealSummary(data,reading) :
+    `${reading('Eaten on a later tick',r.prior.toLocaleString())}
+    ${reading('Eaten on first sight',r.same.toLocaleString())}
+    ${reading('Eaten with no sighting',r.unseen.toLocaleString())}
+    <p>Each particle counts once. Sightings count up to the first bite and require an active brain.</p>`;
   return `<section class="block food-history">
     <div class="sectionhead"><h2>Loose food</h2><small>Since t${r.since.toLocaleString()}</small></div>
     ${reading('Particles seen',r.seen.toLocaleString())}
-    ${reading('Eaten on a later tick',r.prior.toLocaleString())}
-    ${reading('Eaten on first sight',r.same.toLocaleString())}
-    ${reading('Eaten with no sighting',r.unseen.toLocaleString())}
-    <p>Each particle counts once. Sightings count up to the first bite and require an active brain.</p>
-    ${bearingPanel(r,w.tick,reading)}
-    ${match}
+    ${summary}
+    ${data ? match + bearing : bearing + match}
   </section>`;
 }

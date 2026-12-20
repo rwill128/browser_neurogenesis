@@ -5695,6 +5695,9 @@ export class SoftBody {
                                         if (passive ? distSq <= reach * reach : distSq < eatingRadiusSq) {
                                             if (limited) {
                                                 point.feedingContact = true;
+                                                // A full animal still touches the disk. Observe it before
+                                                // rejecting the transfer or shrinking the remaining food.
+                                                grid.observeFood?.contact?.(this, point, particle);
                                                 if (this.creatureEnergy >= this.currentMaxEnergy) continue;
                                             } else {
                                                 particle.isEaten = true;

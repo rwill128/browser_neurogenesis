@@ -1575,6 +1575,42 @@ dialog select,
 .bearing-pair strong { color: var(--ink); font: 11px var(--mono); }
 .food-bearing .reading { margin-top: 7px; font-size: 12px; }
 .food-bearing .reading b { font-size: 11px; white-space: normal; text-align: right; }
+.food-bearing .meal-link { color: #ffd080; }
+.meal-totals {
+  margin: 10px 0 7px;
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font: 12px/1.55 var(--mono);
+}
+.meal-totals th {
+  font: 12px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #bfccdb;
+  text-align: left;
+  padding: 3px 0;
+}
+.meal-totals thead th { font-size: 11px; color: var(--dim); border-bottom: 1px solid var(--edge); }
+.meal-totals th + th { text-align: right; }
+.meal-totals td { padding: 3px 0 3px 5px; overflow-wrap: anywhere; }
+.meal-totals td:nth-child(2) { position: relative; min-width: 43px; padding-right: 4px; }
+.meal-totals i { position: absolute; inset: 3px auto 3px 0; border-radius: 3px; background: #7ce9c826; }
+.meal-totals tr:first-child td { color: var(--mint); }
+.meal-totals + small, .meal-latest > small { display: block; font-size: 11px; }
+.meal-latest { border-block: 1px solid var(--edge); padding: 12px 0; margin: 12px 0; }
+.meal-latest h3, .meal-latest + .sectionhead h3 { margin: 0; }
+.meal-latest dl {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 7px 0;
+  color: #adc0d3;
+  font-size: 11px;
+}
+.meal-latest dl > div { min-width: 0; overflow-wrap: anywhere; }
+.meal-latest dd { margin: 2px 0 0; font: 13px var(--mono); color: var(--ink); }
+.meal-latest dl > div:last-child { text-align: right; }
+.meal-latest .reading { margin-top: 6px; font-size: 12px; }
+.meal-latest .reading + small { margin-top: 10px; color: var(--mint); }
 
 .motor-sample,
 .motor-label {

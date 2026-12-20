@@ -108,4 +108,4 @@ node scripts/audit-surfaces.mjs --native-gpu --scale 8 --rules 123 --seed 9533 -
 node scripts/first-sight.mjs --native-gpu --resume bay.ngz --diet exclusive --search 120 --ticks 180
 ```
 
-**Next question.** How often are the particles the eye reports even the ones a mouth later contacts? Follow every eye and mouth in this family over longer windows. Count never-seen food, short-lived sightings, and food already in reach before testing whether relative movement helps predict which sight matters.
+[Follow the family for another 1,200 ticks](BEFORE-CONTACT.md). The four animals ate 23 particles. Eleven had been in sight before mouth contact. The largest mouth contribution came from #1010 at tick 8,192.

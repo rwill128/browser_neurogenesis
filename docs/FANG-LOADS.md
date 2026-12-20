@@ -180,7 +180,7 @@ Read the last row of each continuation's audit under `loads.coatedTips`. A conta
 
 ## Can either brain identify a scrape?
 
-No. In the [rules 120 replay of #497](fang-497.html), the gold circle is the rounded end of a fang. Its radius comes from the fang cell’s radius and one inherited value. Its direction and extension depend on the live joints. A tooth is a contact shape attached to a cell. It has no independent mass, sharp edge or actuator.
+Neither brain receives an attack label. Whether either can infer sliding from its other inputs is untested. In the [rules 120 replay of #497](fang-497.html), the gold circle is the rounded end of a fang. Its radius comes from the fang cell’s radius and one inherited value. Its direction and extension depend on the live joints. A tooth is a contact shape attached to a cell. It has no independent mass, sharp edge or actuator.
 
 The [contact solver](../sim-server/public/full-sim/js/engine/toothLoad.mjs) uses the motion of the two surfaces where they meet. A closing contact can do work. Sideways slip can add work through friction when both sides have support. The [coating model](../sim-server/public/full-sim/js/classes/livingSurface.mjs) divides that work by a chosen material cost proportional to contact diameter and hardness. It stores **one thickness per cell**. The next bite can come from the opposite side and find the same depleted coating. The brain can receive touch, impact and changes in energy. It receives no tip diameter, friction reading or wound category.
 

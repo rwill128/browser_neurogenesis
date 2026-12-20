@@ -658,7 +658,7 @@ export class Brain {
         }
         const outputs = new Array(weightsHO.length);
         for (let j = 0; j < outputs.length; j++) outputs[j] = dot(weightsHO[j], hidden) + biasesO[j];
-        if (nd.temporal) driveTemporal(nd.temporal, inputVector, outputs);
+        if (nd.temporal) driveTemporal(nd.temporal, inputVector, outputs, this.softBody?.[TRIAL]?.history);
         nd.rawOutputs = outputs;
     }
 

@@ -4,6 +4,7 @@ import trialRoutes from './trialRoutes.mjs';
 import { saveTrial } from './trialExport.mjs';
 import { compareWorld } from './session.mjs';
 import { icon } from './icons.mjs';
+import { cues } from './historyCues.mjs';
 
 const options = {
   bearing: ['Reverse one food bearing', 'Follow the first new food particle this animal sees outside the reach of its mouths. For up to 60 ticks, the second brain receives the opposite direction whenever it sees that particle. Distance and brightness stay true. The particle moves freely in both worlds.', 'Direction reversed', 'ticks with a reversed bearing'],
@@ -12,6 +13,13 @@ const options = {
   vision: ['Mute food vision', 'Blank only this animal’s optical readings of plankton and remains before the brain samples them. Food stays in the water. The animal can still feel, smell and eat it.', 'Food vision muted', 'ticks with a reading hidden'],
 };
 const full=n=>n.toLocaleString('en-US');
+
+export function historyTreatment(key) {
+  const [label,meaning]=cues[key];
+  return ['Mute '+label.toLowerCase()+' history',meaning+
+    ' In the second copy, mute only its normalized changes on the short path to the motors. The recurrent brain still gets the reading. Both animals keep learning.',
+    label+' history muted','ticks with a nonzero signal muted'];
+}
 
 export async function trialDialog({source,session,world,id,syncClock}) {
   const dialog=document.getElementById('trialDialog'), stage=document.getElementById('trialStage');
@@ -31,6 +39,10 @@ export async function trialDialog({source,session,world,id,syncClock}) {
   const b=world.living.get(id), start=world.tick;
   if (!b) { el('h2').textContent='This animal died before the pause.'; return; }
   const available=world.development?.trialOptions ?? [];
+  const keys=world.development?.responses?.cues?.filter(k=>Object.hasOwn(cues,k)) ?? [];
+  const history=keys.length && available.includes('learning')
+    ? '<optgroup label="Mute one sensory history">'+keys.map(k=>'<option value="history-'+k+'">'+historyTreatment(k)[0]+'</option>').join('')+'</optgroup>'
+    : '';
   if (!available.length) {
     el('h2').textContent='No controller or propulsion to test yet.';
     return;
@@ -38,16 +50,18 @@ export async function trialDialog({source,session,world,id,syncClock}) {
   stage.innerHTML=`<div class="trial-header"><div>EXPERIMENT　/　#${id}　·　TICK ${full(start)}</div>
     <h2 id="trialTitle">Two futures for one animal</h2></div>
     <form class="trial-form">
-      <label>Change in the second copy<select id="trialMode">${available.map(k=>'<option value="'+k+'">'+options[k][0]+'</option>').join('')}</select></label>
+      <label>Change in the second copy<select id="trialMode">${available.map(k=>'<option value="'+k+'">'+options[k][0]+'</option>').join('')}${history}</select></label>
       <label>Duration<select id="trialTicks">${[120,300,600].map(t=>'<option value="'+t+'">'+t+' ticks</option>').join('')}</select></label>
       <button class="primary" id="trialRun" type="submit">Run both</button>
     </form>
     <p id="trialExplain"></p>
     <div id="trialOutput"></div>`;
   const output=el('#trialOutput'), mode=el('#trialMode'), ticks=el('#trialTicks'), run=el('#trialRun');
+  const selectedCue=()=>mode.value.startsWith('history-') ? mode.value.slice(8) : undefined;
+  const treatment=()=>selectedCue() ? historyTreatment(selectedCue()) : options[mode.value];
   function reset() {
     job?.abort();
-    el('#trialExplain').textContent=options[mode.value][1];
+    el('#trialExplain').textContent=treatment()[1];
     output.innerHTML='<p class="trial-info">Your world stays paused. Two temporary copies run one at a time with all organisms, water and physics active. Large worlds can take several minutes. Close to discard the copies and return to the same tick.</p>';
     run.textContent='Run both';
   }
@@ -71,11 +85,12 @@ export async function trialDialog({source,session,world,id,syncClock}) {
       show('Copying the starting world',0);
       file??=await session.save(f=>show('Copying the starting world',f));
       if (signal.aborted) return;
-      const result=await compareWorld(source,file,{id,mode:mode.value,ticks:Number(ticks.value),start},signal,
+      const cue=selectedCue(), description=treatment();
+      const result=await compareWorld(source,file,{id,mode:cue?'history':mode.value,cue,ticks:Number(ticks.value),start},signal,
         ({phase,loading,fraction})=>show((phase?'2 / 2　':'1 / 2　')+
-          (loading?'Restoring the starting world':phase?options[mode.value][2]:'Ordinary'),fraction));
+          (loading?'Restoring the starting world':phase?description[2]:'Ordinary'),fraction));
       if (signal.aborted) return;
-      const assets={ N, icons:{play:icon('play'),pause:icon('pause')}, treatment:options[result.mode] };
+      const assets={ N, icons:{play:icon('play'),pause:icon('pause')}, treatment:description };
       playTrial(output,result,signal,assets,trialRoutes);
       const save=document.createElement('button');
       save.id='trialSave';

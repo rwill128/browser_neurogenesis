@@ -1,3 +1,4 @@
+import { cues, historyGroups, withoutCue } from './historyCues.mjs';
 import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
 import { ORGAN_INPUTS, ORGAN_LABELS } from '../full-sim/js/classes/organSenses.mjs';
 import { sigmoid } from '../full-sim/js/utils.js';
@@ -357,6 +358,11 @@ export function inspectResponses(body, sites) {
     info.waiting = { links: dormant.links.length / 3, mixed };
   }
   if (!s.weights.length) return info;
+  const channels=historyGroups(nd);
+  if (channels.size) info.cues=Object.keys(cues).filter(key=>channels.has(key));
+  // Flow already has its own row. Split the broader contact and chemical
+  // families into their physical readings, even on a one-family brain.
+  const parts=info.cues?.filter(key=>key!=='flow');
   const ids = new Map(body.massPoints.map((p, j) => [p.policyOrigin + '/' + p.nodeType, j]));
   const slot = new Map();
   const outputs = nd.policyLayout.outputs;
@@ -384,7 +390,7 @@ export function inspectResponses(body, sites) {
     slot.set(i, row);
     info.rows.push(row);
   }
-  let probe, groups, sources, omissions;
+  let probe, groups, sources, omissions, components;
   decisions(nd, (i, k, a, second, actual, without, turn, change, base, yaw) => {
     const row = slot.get(i);
     if (!row) return;
@@ -393,15 +399,20 @@ export function inspectResponses(body, sites) {
     // One omission per expressed family, in the same order as info.families.
     // Reuse each reduced projection for all actuators. An inactive family
     // leaves the sampled command unchanged, including its random residual.
+    function measure(remaining) {
+      if (!remaining) return { value:actual, turn:0, shift:0 };
+      const draw = (action,core) => sameDraw(action, projectedMean(remaining,action,core,remaining.weights));
+      const value = decode(nd,k,draw(a,base));
+      const radians = second ? second.sampledAction - draw(second,yaw) : 0;
+      return { value, turn:radians, shift:distance(actual,value,radians) };
+    }
     if (wiredFamilies.length > 1) {
       omissions ??= wiredFamilies.map(([bit]) => muteFamily(nd,bit));
-      sample.omissions = omissions.map(remaining => {
-        if (!remaining) return { value:actual, turn:0, shift:0 };
-        const draw = (action,core) => sameDraw(action, projectedMean(remaining,action,core,remaining.weights));
-        const value = decode(nd,k,draw(a,base));
-        const radians = second ? second.sampledAction - draw(second,yaw) : 0;
-        return { value, turn:radians, shift:distance(actual,value,radians) };
-      });
+      sample.omissions = omissions.map(measure);
+    }
+    if (parts?.length > 1) {
+      components ??= parts.map(key=>withoutCue(s,channels.get(key)));
+      sample.parts=components.map(measure);
     }
     // Keep only the largest command change for each living build.
     // All intermediate matrices stay in the simulation worker.
@@ -510,4 +521,40 @@ export function mapDecisions(body) {
     compare('slip',slip);
   });
   return results;
+}
+
+// Record fresh propulsion draws on the ordinary branch. Rank them by
+// the effect of removing this cue on just this draw. On the other branch,
+// follow the same material motor if it was sampled on that tick. The
+// observed motor key is never passed into the animal's controller.
+export function strokeForCue(body, cue, matching) {
+  const nd=body.brain.brainNode.neuronData, s=nd.temporal;
+  const columns=historyGroups(nd).get(cue);
+  const signals=matching ? null : columns && withoutCue(s,columns);
+  if (!signals && !matching) return;
+  const actions=nd.currentFrameActionDetails;
+  let best;
+  for (let j=0;j+1<actions.length;j++) {
+    const a=actions[j], i=a.outputIndex, key=nd.policyLayout.outputs[i];
+    const jet=key.endsWith('/JET/0');
+    if (matching && key!==matching.key) continue;
+    if (!jet && !key.endsWith('/SWIMMER/0')) continue;
+    const second=actions[++j];
+    if (second.outputIndex!==i+2) continue;
+    const effort=thrustEffort(nd,a.sampledAction), angle=second.sampledAction+body.brain.heading+(jet?Math.PI:0);
+    let local;
+    if (!matching) {
+      const draw=action=>action.sampledAction+
+        (projectedMean(signals,action,coreMean(nd,action),signals.weights)-action.mean);
+      const muted=thrustEffort(nd,draw(a)), turn=second.sampledAction-draw(second);
+      const shift=Math.hypot(effort-muted*Math.cos(turn),muted*Math.sin(turn));
+      if (shift<=(best?.shift ?? 1e-10)) continue;
+      local={muted,turn,shift};
+    }
+    const index=body.massPoints.findIndex(p=>key===p.policyOrigin+'/'+p.nodeType+(jet?'/JET/0':'/SWIMMER/0'));
+    if (index<0) continue;
+    const {x,y}=body.massPoints[index].pos;
+    best={key,jet,x,y,cell:index+1,effort,angle,...local};
+  }
+  return best;
 }

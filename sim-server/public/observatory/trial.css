@@ -116,3 +116,20 @@
   .route-plot .trial-chart { margin:2px 8px }
   .route-plot canvas { height:180px }
 }
+
+.cue-sample { margin:8px 13px 0; padding-bottom:7px; display:grid; gap:2px; border-bottom:1px solid #25384c; color:#ffdc78; font:12px var(--mono) }
+.cue-sample b { color:var(--arm); font-weight:550 }
+.cue-compare { margin:10px 0; padding:9px 13px; border:1px solid #304457; border-radius:9px; background:#0c1d2b }
+.cue-compare div { display:flex; flex-wrap:wrap; align-items:center; gap:6px; justify-content:space-between; color:#dceefb; margin-bottom:4px }
+.cue-compare button { padding:4px 8px; border-radius:6px; color:#80eed4; background:#163338; font-size:12px }
+.cue-compare > span { font:12px/1.5 var(--mono); color:#c2d7e4 }
+.cue-steps { display:flex; align-items:center; gap:6px; margin:8px 0 }
+.cue-steps small { color:#afc5d9; margin-right:auto; font-size:12px; line-height:1.4 }
+.cue-steps button { flex:none; color:#dceefb; background:#233a50; font-size:12px; padding:7px 10px; border-radius:6px }
+.cue-steps button:disabled { opacity:.4 }
+@media(max-width:570px) {
+  .cue-sample { margin:6px 8px 0; font-size:11px; min-height:50px }
+  .cue-compare { font-size:12px; padding:8px }
+  .cue-steps small { font-size:11px }
+  .cue-steps button { padding:8px 7px }
+}

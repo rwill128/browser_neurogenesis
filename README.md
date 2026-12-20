@@ -26,6 +26,8 @@ Select an animal to see **Body motion**. A swimmer pushes the body and a jet rec
 
 ## Try this first
 
+[Did a mouth change the next meal?](docs/FEEDING-CUES.md) In **Run an experiment → Two futures**, mute nearby food sensed by mouths, actual mouth intake or fang intake. The available choices follow the animal’s wiring. [Follow one mouth through three meals](docs/fringe-744.html) or [watch a jet respond after a bite](docs/intake-809.html). Step through a recording one tick at a time.
+
 [Which senses changed a stroke?](docs/SENSORY-FAMILIES.md) Try **Ecosystem → Find an organism → Learning → Multiple senses in memory**. Open a match and track a command. Each gold row shows what that motor would have done with one group of recent sensations muted. A swimmer can turn without changing its effort.
 
 [Run two futures for one animal](docs/PAIRED-TRIALS.md). Select a creature and choose **Run an experiment → Two futures**. Try **Reverse one food bearing** to [follow one grain from eye to mouth](docs/FOOD-BEARINGS.md). You can also mute loose food vision, block propulsion or hold later learning updates. Save a side-by-side replay to play offline. Your original world stays paused.

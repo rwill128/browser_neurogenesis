@@ -377,7 +377,7 @@ export function clearTemporalCredit(s) {
 // Just before the ordinary Gaussian draw. Do not overwrite the core's inputs.
 // The lagged mean and gain control are independent for each physical input.
 // Normalize across the expressed channels so growth need not amplify learning.
-export function driveTemporal(s, input, outputs) {
+export function driveTemporal(s, input, outputs, history) {
   const { slots, senses, weights, adaptation } = s,
     n = slots.length;
   if (!n || !weights.length) return;
@@ -399,6 +399,10 @@ export function driveTemporal(s, input, outputs) {
     const divisor = Math.sqrt(norm);
     for (let j = 2 * n; j < 3 * n; j++) senses[j] /= divisor;
   }
+  // A disposable trial can silence specific normalized features here.
+  // Both the motor draw and next settlement see the same features and
+  // recomputed products. Adaptation and the recurrent inputs stay intact.
+  history?.();
   const direct = n * (outputs.length / 2);
   for (let m = 0, row = 0; row < direct; m += 2, row += n) {
     let value = 0;

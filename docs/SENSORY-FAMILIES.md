@@ -10,6 +10,8 @@ Open a match. In **Sensory history**, press **Track command** to pin the actuato
 
 ## Did it help the animal?
 
+You can now [follow separate signals into later encounters](FEEDING-CUES.md). The inspector separates mouth fringe, mouth intake, fang intake, pressure and touch within the broader contact group. **Two futures** can mute one of these across a full continuation.
+
 We returned to tick 599 and changed just the magnitude and bearing means for that swimmer’s next draw. We let the whole world continue, including normal learning and feedback. The ordinary run matched the original world digest at 600. The interventions agreed with the viewer to within 10⁻¹² on both effort and angle in radians.
 
 | History withheld for one stroke | Effort | Bearing | Largest separation of body centers from ordinary | Death tick |

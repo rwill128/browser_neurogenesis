@@ -1,6 +1,7 @@
 import { command, percent, bearing, visibleBuildCommand } from './commandView.mjs';
 import { pinnedSite, inspectSites, selectSite } from './growthSites.mjs';
 import { inspectResponses } from './responses.mjs';
+import { cues } from './historyCues.mjs';
 
 const fields = {
   'Local R': 'Local red',
@@ -56,10 +57,17 @@ function jointShift(row) {
 }
 
 function omissionRows(info, sample) {
-  if (!sample?.omissions?.length) return '';
-  return '<span class="omit-sense">Mute one history group at a time</span>' +
+  let result = '';
+  if (sample?.omissions?.length) result = '<span class="omit-sense">Mute one history group at a time</span>' +
     sample.omissions.map(({value,turn}, i) => command(info.families[i], value,
       sample.angle == null ? null : sample.angle - turn, 'omitted')).join('');
+  if (sample?.parts && info.cues) {
+    const keys=info.cues.filter(k=>k!=='flow' && Object.hasOwn(cues,k));
+    if (keys.length===sample.parts.length) result+='<span class="omit-sense">Mute just one kind of reading</span>'+
+      sample.parts.map(({value,turn}, i) => command(cues[keys[i]][0],value,
+        sample.angle==null ? null : sample.angle-turn,'omitted')).join('');
+  }
+  return result;
 }
 
 export function responsePanel(info, pin) {

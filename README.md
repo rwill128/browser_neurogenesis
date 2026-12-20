@@ -24,6 +24,8 @@ Select an animal to see **Body motion**. A swimmer pushes the body and a jet rec
 
 ## Try this first
 
+Did a meal change how an animal swam? [Replay two meals in the life of #744](docs/lesson-744.html) or try **Ecosystem → Find an organism → Learning → Meal feedback changed thrust**. Follow a match and compare the two requested pushes in **Organism → Meal & thrust**. [See what happened to 97 animals](docs/MEAL-LESSONS.md).
+
 Choose **Food trace → Find change** to see which cells sense a rise or fall from their recent exposure. [Follow one swimmer in five replays](docs/trace-744.html) or [compare catches across three worlds](docs/TRACE-CHANGE.md).
 
 1. Choose a region in **Ecosystem**. Select a body in the water or use **Find an organism** to follow one anywhere in the world. Inspect its energy sources, sensory network, inherited changes and recent ancestors. A ring marks a birth. A flash marks a meal.

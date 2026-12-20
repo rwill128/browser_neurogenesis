@@ -161,7 +161,7 @@ export function uptakePanel(w,body,reading) {
   const where = a.to ? label + a.to : 'Signal off';
   const turn = Math.acos(Math.cos(a.angle-a.alternateAngle))*180/Math.PI;
   return `<section class="block uptake-choice">
-    <div class="sectionhead"><h2>Meal feedback</h2><small>${a.jet ? 'Jet ' : 'Swimmer '}${a.cell}</small></div>
+    <div class="sectionhead"><h2>Intake signal</h2><small>${a.jet ? 'Jet ' : 'Swimmer '}${a.cell}</small></div>
     ${reading(label + a.from + ' at tick ' + (a.tick-1).toLocaleString(), amt(a.amount) + ' energy')}
     ${reading('Signal at tick ' + a.tick.toLocaleString(), percent(uptakeSignal(a.amount)))}
     <div class="bearing-pair">

@@ -1,5 +1,7 @@
 # One swimmer, one fading trail
 
+[Follow #744 after it eats](MEAL-LESSONS.md) to see how much of the next push depends on the reward from that catch.
+
 [Play five paths past one grain](trace-744.html). Choose **Sensor inputs** at tick 3,894. All nine cells that can sense the food trace are reading less than usual. Select **Motion** and jump to **Meal**. On the left, mouth 5 of #744 collects 11.65 energy. On the right, the same grain drifts past it.
 
 Only one decision differed at the start. We withheld the nine changes in chemical response from #744 for that sample. Every cell still reported its current level. The animal had no eye tuned to loose food. The rest of the 8× ocean kept running in each replay.

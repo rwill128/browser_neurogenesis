@@ -4,7 +4,7 @@ In Archipelago 8123, mouth 14 on #690 took in 41.55 units at tick 2,432. On the 
 
 ![The actual and alternate commands for jet 12, with the meal and decision one tick apart](images/meal-feedback.jpg)
 
-**Find an organism → Feeding → Intake changed a command** looks back 180 ticks. In **Organism → Meal feedback**, the left dial shows what the animal asked a motor to do. The right dial shows the strongest difference on that decision if we move the signal to the preceding organ of the same kind in cell order, wrapping around. With just one mouth or fang of its kind, we silence that input. Only the actual command goes into the live world.
+**Find an organism → Feeding → Intake changed a command** looks back 180 ticks. In **Organism → Intake signal**, the left dial shows what the animal asked a motor to do. The right dial shows the strongest difference on that decision if we move the signal to the preceding organ of the same kind in cell order, wrapping around. With just one mouth or fang of its kind, we silence that input. Only the actual command goes into the live world.
 
 A reading must come from a single feeding cell that gained energy. The comparison holds the brain, memory, other inputs and random draw fixed. It uses newly sampled commands, skipping motors on cooldown. It measures the distance between two vectors whose lengths are requested effort from 0 to 1. A difference of at least 0.05 qualifies for the finder. Cell numbers refer to the time of the decision. Tissue can grow or disappear afterward.
 

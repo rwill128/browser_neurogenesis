@@ -355,6 +355,8 @@
                 <button type="button" id="addTrait" aria-controls="otherTrait">+ Add condition</button>
               </div>
               <p id="bankHint" hidden></p>
+              <p id="lessonHint" hidden>Find a push command that shifted by at least 5% of full scale
+                in the last 180 ticks. Follow a match to compare learning with and without the meal’s feedback.</p>
               <p id="copyHint" hidden></p>
               <p id="armHint" hidden>These patterns start in the inherited plan. At least two arms still have
                 both inner links. The living shape can bend or lose cells.</p>
@@ -1102,7 +1104,7 @@
       </p>
       <p>
         Choose Intake changed a command to find an animal that responded in the
-        last 180 ticks. Meal feedback compares a fresh jet or swimmer command with
+        last 180 ticks. Intake signal compares a fresh jet or swimmer command with
         the same draw after moving the signal to another mouth or another fang.
         If there is only one of that kind, the comparison silences the reading.
         Both tests start with the same body, brain, contact and energy. Only the
@@ -1272,6 +1274,21 @@
         adjust feedback for a fresh choice. Earlier choices
         still get delayed feedback based on the running mean. Neither forecast changes
         reserves, tells an animal how to move or identifies what caused a meal.
+      </p>
+      <h3>Did a meal change the next command after training?</h3>
+      <p>
+        From rules 134, choose Learning → Meal feedback changed thrust. Open a match to see
+        Meal &amp; thrust. The viewer replays one training update, subtracting the first
+        paid tick’s loose food from the feedback the brain learns from. The animal keeps
+        the food, its intake signals and any later payments. The replay also updates the
+        brain’s predictions using the changed feedback.
+      </p>
+      <p>
+        The dials compare fresh jet or swimmer commands at the first choice after that update.
+        Only the actual command ran. The finder looks back 180 ticks for a difference of at
+        least 5% of the full command range from idle to maximum effort. A turn counts even if effort stays the same. Opposite pushes
+        at full effort differ by 200%. This comparison cannot tell us whether the change helped.
+        Older recordings can lack it.
       </p>
       <h3>Which past choices can a meal reinforce?</h3>
       <p>

@@ -351,6 +351,7 @@ export class Brain {
         if (delayed && nd.pendingState) {
             // The world has only now applied the previous action's energy costs,
             // feeding, movement and reproduction. Finish it before sampling again.
+            this.softBody.spatialGrid?.observeFood?.settling?.(this);
             this._updateBrainTrainingBuffer(nd.pendingState, previousChange);
             this._triggerBrainPolicyUpdateIfNeeded();
         }

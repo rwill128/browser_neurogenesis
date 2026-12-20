@@ -1,6 +1,8 @@
 // Optional observation between complete display frames. The keys are actual
 // animals, particles and mouth cells. No spatial re-query, IDs in neural
 // channels, object references on the solver's cells or save-file dependency.
+import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
+import { noteMeal, settleMeal, compareMeal } from './mealLesson.mjs';
 import { watchMembranes, forgetMembranes } from './membraneHistory.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
@@ -17,6 +19,10 @@ const sessions = new WeakMap();
 export const BEARING_WINDOW = 180;
 export const BEARING_THRESHOLD = .05;
 export const BITE_MARK_TICKS = 18;
+const recentLesson = (a,tick) => !!a && a.tick <= tick && tick - a.tick < BEARING_WINDOW;
+export function hasMealLesson(world, body) {
+  return recentLesson(sessions.get(world.state?.spatialGrid)?.animals.get(body)?.lessonShift,world.tick);
+}
 export function hasPressureShift(world, body) {
   const a = sessions.get(world.state?.spatialGrid)?.animals.get(body)?.pressureShift;
   return !!a && a.tick <= world.tick && world.tick - a.tick < BEARING_WINDOW;
@@ -169,6 +175,10 @@ function observer(session) {
       entry.detritus = particle.detritusEnergy !== undefined;
       touch(entry,r.meter,tick,b.massPoints.indexOf(mouth)+1);
     },
+    settling:session.lessons ? brain => {
+      const r = session.animals.get(brain.softBody);
+      if (r?.lessonPending) settleMeal(r,brain,session.state.deref()?.simulationStep);
+    } : undefined,
     decision(brain, input) {
       const contrast = session.membranes?.(brain,input);
       const receipt = session.uptake ? compareReceipt(session,brain,input) : undefined;
@@ -183,8 +193,14 @@ function observer(session) {
         }
       }) : undefined;
       const afterContact = pressure && receipt ? () => { pressure(); receipt(); } : pressure || receipt;
-      const uptake = contrast && afterContact ? () => { contrast(); afterContact(); } : contrast || afterContact;
+      const other = contrast && afterContact ? () => { contrast(); afterContact(); } : contrast || afterContact;
       const r = session.animals.get(brain.softBody);
+      const lesson = r?.lessonPending && compareMeal(r,brain,session.state.deref()?.simulationStep,input,reading=>{
+        r.lesson = reading;
+        if (reading.shift >= BEARING_THRESHOLD) r.lessonShift = reading;
+        session.onLesson?.(brain.softBody,reading);
+      });
+      const uptake = lesson && other ? () => { lesson(); other(); } : lesson || other;
       if (!r?.seen) return uptake || undefined;
       const tick = session.state.deref()?.simulationStep;
       const tally = () => {
@@ -211,6 +227,7 @@ function observer(session) {
       const tick = session.state.deref()?.simulationStep;
       if (!(amount > 0) || !(tick > session.start)) return;
       const r = observation(session,b), first = r.particles.get(particle);
+      if (session.lessons) noteMeal(r,b,tick,amount);
       // Discard all pose data except a compact category on payment. The
       // particle can remain alive and pay other mouths over several ticks.
       if (typeof first === 'number') {
@@ -252,17 +269,19 @@ function observer(session) {
   };
 }
 
-export function startFoodHistory(world, { onMeal, onPressure } = {}) {
+export function startFoodHistory(world, { onMeal, onPressure, onLesson } = {}) {
   const grid = world.state?.spatialGrid;
   if (!grid || !(world.rules >= RECEPTOR_RULES)) return false;
   const current = sessions.get(grid);
   if (current && grid.observeFood === current.observer)
-    return (!onMeal || current.onMeal === onMeal) && (!onPressure || current.onPressure === onPressure);
+    return (!onMeal || current.onMeal === onMeal) && (!onPressure || current.onPressure === onPressure) &&
+      (!onLesson || current.onLesson === onLesson);
   if ('observeFood' in grid) return false;
   // A linked frame can be a temporary shallow copy. The physical step counter
   // belongs to the shared state and advances before sight and feeding.
   const session = { state: new WeakRef(world.state), width:world.width, height:world.height,
     start:world.tick, onMeal, onPressure, animals:new WeakMap(), uptake:world.rules >= UPTAKE_RULES,
+    onLesson, lessons:world.rules >= CHANGE_RULES,
     directional:world.rules >= BEARING_RULES, membranes:watchMembranes(world) };
   session.observer = observer(session);
   Object.defineProperty(grid,'observeFood',{ value:session.observer, configurable:true });
@@ -285,6 +304,7 @@ export function foodDetail(world, body, options) {
   const session = sessions.get(world.state?.spatialGrid), r = session?.animals.get(body);
   if (!r) return;
   const { seen, prior, same, unseen, last } = r;
+  const lesson = !options?.latest && recentLesson(r.lessonShift,world.tick) ? r.lessonShift : r.lesson;
   const uptake = !options?.latest && hasUptakeShift(world,body) ? r.uptakeShift : r.uptake;
   const pressure = !options?.latest && hasPressureShift(world,body) ? r.pressureShift : r.pressure;
   // The finder emphasizes a recent large shift. Offline checks can enroll
@@ -303,6 +323,7 @@ export function foodDetail(world, body, options) {
   }
   const window = mealWindow(r.meter,!!event && r.match === event.reading);
   return { ...(window && {window}), since:Math.max(session.start, body.observation?.tick ?? 0), seen, prior, same, unseen,
+    ...(recentLesson(lesson,world.tick) && { lesson:{...lesson} }),
     ...(uptake && { uptake:{ ...uptake } }),
     ...(pressure && pressure.tick<=world.tick && world.tick-pressure.tick<BEARING_WINDOW &&
       { pressure:{ ...pressure,...(pressure.pose && {pose:{cells:pressure.pose.cells.slice(),

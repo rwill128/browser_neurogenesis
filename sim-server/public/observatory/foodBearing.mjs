@@ -88,9 +88,9 @@ export function compareBearing(brain, input, eyes, publish) {
 
 // Offline observations can withhold other channels at the same decision
 // boundary. A caller supplies the alternative, never a replacement action.
-export function compareThrust(brain, alternate, publish) {
+export function compareThrust(brain, alternate, publish, policy) {
   const b = brain.softBody, nd = brain.brainNode.neuronData;
-  const shadow = previewState(nd, alternate);
+  const shadow = previewState(policy ?? nd, alternate);
   const reversed = shadow.rawOutputs;
   const ports = nd.policyLayout.outputs, keys = motorKeys(ports);
   return () => {

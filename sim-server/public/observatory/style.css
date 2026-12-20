@@ -1325,7 +1325,7 @@ dialog select,
   font-size: 12px;
 }
 .arm-legend span { white-space: nowrap; }
-#copyHint, #armHint, #branchHint { margin: 9px 0 5px; }
+#copyHint, #armHint, #branchHint, #lessonHint { margin: 9px 0 5px; }
 .plan-change {
   color: #ffe39a;
   font-variant-numeric: tabular-nums;
@@ -1612,6 +1612,39 @@ dialog select,
 .meal-latest dl > div:last-child { text-align: right; }
 .meal-latest .reading { margin-top: 6px; font-size: 12px; }
 .meal-latest .reading + small { margin-top: 10px; color: var(--mint); }
+
+#mealLesson:focus { outline-offset: -3px; }
+#mealLesson .sectionhead small { color: #bed0e4; }
+.lesson-times {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 10px;
+  align-items: baseline;
+  margin: 9px 0 12px;
+  font-size: 12px;
+  color: #c4d2e3;
+}
+.lesson-times span { font: 11px var(--mono); color: #9cb5cc; }
+.lesson-times b { color: #e5effa; font-weight: 550; }
+#mealLesson table {
+  width: 100%;
+  table-layout: fixed;
+  padding: 8px 4px;
+  border-spacing: 0 2px;
+  border-radius: 10px;
+  background: #0a1523;
+  text-align: center;
+  font-size: 12px;
+}
+#mealLesson th:first-child { width: 28%; text-align: left; padding-left: 5px; color: #afc1d7; font-weight: 400; }
+#mealLesson tr > :nth-child(2) { color: var(--mint); }
+#mealLesson tr > :last-child { color: #ffcf80; }
+#mealLesson td { font: 12px var(--mono); overflow-wrap: anywhere; }
+#mealLesson svg { display: block; width: 100%; max-width: 92px; margin: 0 auto; }
+.lesson-shift { display: flex; align-items: baseline; justify-content: space-between; margin-top: 10px; }
+.lesson-shift span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.lesson-shift small { display: block; }
+#mealLesson p { font-size: 12px; }
 
 .motor-sample,
 .motor-label {

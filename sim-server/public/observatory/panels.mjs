@@ -1,4 +1,5 @@
 import { traceTurnPanel } from './traceTurnView.mjs';
+import { mealLessonPanel } from './mealLessonView.mjs';
 import { bodyMapPanel } from './bodyMapView.mjs';
 import { visionPanel } from './receptorView.mjs';
 import { foodPanel, pressurePanel, uptakePanel } from './foodView.mjs';
@@ -149,6 +150,7 @@ export function overview(w, view, advance = false) {
   const main = el('findTrait').value, also = el('andTrait').value;
   const crossing = !!w.passages && (arrivalMask.has(main) || arrivalMask.has(also));
   const includes = key => main === key || also === key;
+  el('lessonHint').hidden = !includes('mealLesson');
   el('bankHint').hidden = !crossing;
   if (crossing) el('bankHint').textContent = 'Living arrivals since tick ' + w.passages.start.toLocaleString() +
     '. Banks follow the starting resource map. The region filter uses current location.';
@@ -225,6 +227,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path');
   const trailFocus = energy && el('energyTrail')?.querySelector?.('button:focus-visible');
   const turn = sample && traceTurnPanel(sample.turn,w.rules,w.tick);
+  const lesson = alive && mealLessonPanel(w,body);
   const signals = sample && membraneSignals(sample, w.rules, w.tick, id, el('membraneSignals'));
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const provisions = w.rules >= PROVISION_RULES;
@@ -258,6 +261,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
+    ${lesson ? `<button class="sense-link" type="button" aria-controls="mealLesson">
+      <span>Meal &amp; thrust</span><b>${lesson.label}</b>${icon('right')}</button>` : ''}
     ${upkeep ? `<button class="upkeep-link" type="button" aria-controls="upkeep" title="Inspect the cost of keeping these cells alive">
       <span>Base upkeep</span><b>${development.membrane.basal.current.toFixed(1)} /s</b>${icon('right')}</button>` : ''}
     ${signals ? `<button class="sense-link" type="button" aria-controls="membraneSignals" title="Inspect the last measured neural inputs by cell">
@@ -268,6 +273,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Food &amp; reserves</span><b>${development.path.age.toLocaleString('en-US')} ticks</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
+    ${lesson?.html ?? ''}
     ${bites}
     ${alive ? pressurePanel(w, body, reading) : ''}
     ${alive ? circulationPanel(body, development?.circulation, reading, w.rules) : ''}

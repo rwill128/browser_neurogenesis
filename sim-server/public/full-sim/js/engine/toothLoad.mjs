@@ -53,7 +53,7 @@ function rotation(rows, body, p, tooth, normalArm, tangentArm) {
 // The two contact velocity rows are also the impulse response directions
 // by virtual work. Use the same contact point on both sides in the chosen
 // periodic image. The arm extends to first tangency, not through the prey.
-export function toothLoad(tooth, body, fang, apply = true) {
+export function toothLoad(tooth, body, fang, apply = true, omitFriction = false) {
   const { ux, uy, tip, first, radius, x, y } = tooth;
   const { bodyRef: prey, pointRef: target } = tooth.item;
   if (tip ? first < 0 : !(tooth.d2 > 0)) return null;
@@ -85,7 +85,7 @@ export function toothLoad(tooth, body, fang, apply = true) {
   const signed = lateral - j0 * cross;
   const mobility = kt - coupling * cross;
   const cap = FRICTION * j0 / Math.max(1, 1 + FRICTION * Math.sign(signed) * coupling);
-  const friction = grip && mobility > 1e-12 ? Math.min(Math.abs(signed) / mobility, cap) : 0;
+  const friction = !omitFriction && grip && mobility > 1e-12 ? Math.min(Math.abs(signed) / mobility, cap) : 0;
   const jt = Math.sign(signed) * friction, impulse = j0 - coupling * jt;
   const normalWork = .5 * j0 * closing;
   const work = normalWork + friction * (Math.abs(signed) - .5 * friction * mobility);

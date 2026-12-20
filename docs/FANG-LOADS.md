@@ -1,5 +1,9 @@
 # Ten ticks of contact
 
+**Does a cell know the shape of the fang?** No. The simulation uses the fang’s size and an inherited trait to set the diameter of a rounded end. When it projects beyond the cell, that diameter ranges from about 21% to 78% of the cell’s diameter. The target can feel pressure. Neither animal gets a label for the shape or the motion. [See the inputs after two actual contacts](#what-reached-the-two-brains).
+
+Rules 104–108 explicitly favored a narrow tip against hard coating and a wide one against soft coating. Those were design choices. From rules 109 onward hardness increases the work needed to remove any coating. At the same thickness and hardness, halving the width halves the required work. Changing the width can also move the contact point or cause a miss.
+
 [See how a wound changes a bite under rules 133](CONTINUOUS-COATING.md) or [inspect the rules 132 readings in both brains](#what-reached-the-two-brains). The original ten-tick comparison predates rules 125. [Local coating](LOCAL-COATING.md) explains how wear now stays on the part of a cell the fang touched. The rounded tip and friction calculations below still apply.
 
 In seed 1321, the same fang on #372 reached the same cell on #659 for ten consecutive ticks under both rules. The two worlds started with the same seed. The pose at each later tick could change in response to the new physics.
@@ -31,14 +35,33 @@ On ticks 3,237 and 3,238 fang 3 on #746 wore away some of the coating on swimmer
 
 Stopping the approach supplied 0.000237 work. The patch required 0.000441. Friction contributed another 0.000313. **The fang took 2.44 energy from the cell.** An independent fork started at 3,238 and removed friction from only that tooth against that cell for one tick. The geometry and closing work matched. The patch kept 0.374% coating and the fang took zero. The target's reserve supplied the meal. Mechanical work only determined access to it.
 
-At the next neural observation, tick 3,240, we recorded these input values directly.
+We repeated the test on the [continuous coating of #729](CONTINUOUS-COATING.md) in rules 133, also in seed 8219. At tick 3,785 fang 3 on #749 took **30.615 energy** from photosynthetic cell 4 on #729. Without friction, 0.504% of a full layer remained on that patch and the fang took zero.
 
-| Cell | Contact | Pressure | Forward | Lateral | Intake | Whole-body energy change signal |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Fang 3 on #746 | 1 | 0.04700 | 0.00420 | −0.04681 | 0.70932 | +0.35849 |
-| Swimmer 2 on #780 | 1 | 0.04509 | 0.03327 | 0.03044 | No intake channel | −0.11076 |
+**Both animals still felt contact in every replay.** Each struck animal's energy-change signal switched sign. These are the actual neural inputs one tick after each strike, at 3,240 and 3,786.
 
-Pressure combines all recent impacts in each cell's own body frame. Intake encodes energy received as amount divided by one plus amount. The last column includes the whole animal's other earnings and expenses. These signals can influence a learned response. They do not identify the source, its geometry or its intent. Both brains also sampled food trace through the coating. [See the same swimmer later in the encounter](RECEPTOR-PLACEMENT.md).
+| Cell | Friction at this hit | Pressure | Forward | Lateral | Intake | Whole-body energy change signal |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Fang 3 on #746 | Ordinary | 0.04700 | 0.00420 | −0.04681 | 0.70932 | +0.35849 |
+| | Removed | 0.04247 | 0.00380 | −0.04230 | 0 | +0.13039 |
+| Swimmer 2 on #780 | Ordinary | 0.04509 | 0.03327 | 0.03044 | — | −0.11076 |
+| | Removed | 0.04075 | 0.03006 | 0.02751 | — | +0.13202 |
+| Fang 3 on #749 | Ordinary | 0.10796 | 0.06685 | −0.08477 | 0.96837 | +0.98573 |
+| | Removed | 0.09596 | 0.05942 | −0.07535 | 0 | +0.11217 |
+| Photosynthetic cell 4 on #729 | Ordinary | 0.16326 | −0.01843 | 0.04453 | — | −0.98458 |
+| | Removed | 0.15554 | −0.02617 | 0.04316 | — | +0.12182 |
+
+Pressure combines impacts at that cell. Forward and lateral are components in the animal's body frame. The joints couple sideways and inward motion, so removing the sideways impulse can also change the normal impulse and the pressure reading. Intake encodes the cell's gross intake divided by one plus that amount. A dash means the cell has no intake channel. The last column includes the whole animal's other earnings and expenses. Neither animal receives a friction reading or a wound category. These two selected contacts show what reached the controllers. They do not establish that the animals learned to exploit the difference. [See the same swimmer later in the encounter](RECEPTOR-PLACEMENT.md).
+
+### Replay a single contact without friction
+
+Start at the end of the preceding tick. Cell numbers start at one. For the following two examples use the [checkpoint creation commands](CONTINUOUS-COATING.md) for `old.ngz` and `before.ngz`.
+
+```sh
+node scripts/replay-fang-friction.mjs --resume old.ngz --native-gpu --attacker 746 --fang 3 --prey 780 --target 2
+node scripts/replay-fang-friction.mjs --resume before.ngz --native-gpu --attacker 749 --fang 3 --prey 729 --target 4
+```
+
+The [replay](../scripts/replay-fang-friction.mjs) checks that the observed ordinary world matches the untouched checkpoint digest after both ticks. It compares the animals' earlier inputs and sampled actions, poses, velocities, coating and closing work across runs. Only the selected contact loses friction. The solver recomputes recoil, wear and payment, then resumes ordinary physics for the next tick, even if the same fang hits again. Read `original.next` and `frictionless.next` for the two sensory samples. A missing sample is `null` if that brain didn't sample the tissue on the following tick.
 
 ### Where the approximation shows
 

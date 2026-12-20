@@ -44,6 +44,11 @@ test('filtering uses independent observations, with meals expiring after a simul
   assert.equal(count('pressureShift'), 0);
   world.rules = 126;
   assert.equal(count('pressureShift'), 1);
+  b.mealLesson = true;
+  world.rules = 133;
+  assert.equal(count('mealLesson'), 0);
+  world.rules = 134;
+  assert.equal(count('mealLesson'), 1);
   assert.equal(count('received'), 0);
   b.inheritedCommand = true;
   b.growthGenome = { growthProgram: [{ op: 'GROW', site: { id: 'site-0-0' }, patternPeriod: 2 }] };

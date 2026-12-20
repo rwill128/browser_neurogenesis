@@ -513,6 +513,10 @@ export function mountViewer(source) {
         trail.push(selected.id);
       }
       select(latest, true, navigating);
+      if (target && b.id === 'specimen' && selectors.some(p => p.value === 'mealLesson')) {
+        pendingSignal = {id:target.id, panel:'mealLesson'};
+        revealSignal();
+      }
     }
   });
 
@@ -1356,7 +1360,7 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   // The live worker reuses its view object when a crossing survey starts.
-  let arrivalOptions, dimSightOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions;
+  let arrivalOptions, dimSightOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
@@ -1366,11 +1370,12 @@ export function mountViewer(source) {
     const seenMeal = next.hasSeenMeal ?? next.rules >= RECEPTOR_RULES;
     const bearingShift = next.hasBearingShift === true;
     const pressureShift = next.hasPressureShift === true;
+    const lesson = next.hasMealLesson === true;
     const uptakeShift = next.hasUptakeShift === true;
     const slip = next.hasSlipChange ?? next.rules >= RETINAL_RULES;
     const mapChanges = next.hasMapChanges ?? next.rules >= MAP_HISTORY_RULES;
     if (reset || !world || world.rules !== next.rules || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
-        bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || mapChangeOptions !== mapChanges || slipOption !== slip || splitSightOption !== splitSight ||
+        bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || mapChangeOptions !== mapChanges || slipOption !== slip || splitSightOption !== splitSight ||
         next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       arrivalOptions = arrivals;
@@ -1380,6 +1385,7 @@ export function mountViewer(source) {
       bearingShiftOption = bearingShift;
       uptakeShiftOption = uptakeShift;
       pressureShiftOption = pressureShift;
+      lessonOption = lesson;
       mapChangeOptions = mapChanges;
       slipOption = slip;
       $('sightOption').hidden = !dimSight;
@@ -1401,6 +1407,7 @@ export function mountViewer(source) {
         ['bearingShift', bearingShift],
         ['uptakeShift', uptakeShift],
         ['pressureShift', pressureShift],
+        ['mealLesson', lesson],
         ['seenMeal', seenMeal],
         ['imageChange', mapChanges],
         ['poseChange', mapChanges],

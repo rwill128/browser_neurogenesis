@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Did flooding the water with green help the producers?
+
+[Checkpoint 355](docs/GREEN-PLUME.md) reconstructs the 8× Archipelago from seed 1321. Blocking the dominant colony's deposits early reduced green coverage from 44.1% to 1.2%. Later, the 84 active producers left 41 living direct children with or without continued emission. The five comparisons in this one world show no consistent advantage to green. Before changing dye mechanics, compare emitting and non-emitting relatives across independent worlds starting before a plume forms. Keep existing water and distinguish emitter work from the effect of the dye itself.
+
 ## When does a brain help?
 
 [Checkpoint 354](docs/ADAPTIVE-RHYTHMS.md) starts the Observatory with Adaptive rhythms and Parallel WebGPU when supported. Let anatomy, expression, influence, plasticity and transmission vary independently. Keep all three controllers available and preserve saves. In 12 matched 4× Archipelagos through tick 2,400, five single-parent births gained neural tissue compared with the parent at birth, six lost it and 32 changed their inherited influence limit. The ordinary run beat frozen learning on births in six seeds and lost six. Test whether a particular sensory response increases food intake after motor costs and raises descendant survival in later generations. Keep the same starting bodies, world, brain upkeep and exploratory draws in the controls. Count lost and dormant lineages too.

@@ -12,6 +12,38 @@ In seed 1321, the same fang on #372 reached the same cell on #659 for ten consec
 
 The cell started the encounter with 19.98% of a full layer. Under rules 108 it lost the last coating at tick 117 and paid 2.640 energy through tick 119. With rules 109 the tip pressed inward on ticks 110 and 111. Eight more ticks in reach produced no further wear or meal. The target kept 16.17% of a full layer. No one had to classify the interaction as a scrape, puncture or attack.
 
+## What did #791 feel?
+
+[Replay one contact with and without friction, then try 17 widths](fang-96.html). In 8× Archipelago 4517 under rules 135, fang 11 on #96 landed on cell 6 of #791 at tick 2,947. The coating was already uneven. The contact spanned 45.1° with 11.46% of a layer left on average. The same span on the opposite side held 81.66%.
+
+At the original diameter of 1.518, inward motion supplied 0.005106 work. Clearing this part of the rim took 0.006511. Friction supplied another 0.001966 and #96 drew 10.69 energy from #791. In a second full run we disabled friction for just this contact. The inward push left 2.47% of a full layer and no energy changed hands through that fang. Both runs started with the same controller inputs, actions, pose, reserves, coating and random state. The instrumented original matched an untouched world after the contact and again one tick later.
+
+At tick 2,948 **both cells reported touch in both runs**. On #791 the pressure reading was 0.172 with friction and 0.180 without. Its normalized energy change was −0.764 and −0.034 respectively. These inputs can include other events. The animal has no direct input for the shape of the tip or the frictional work. Whether the animal can learn to infer either from experience remains open.
+
+In a separate test we kept friction enabled and changed the fang gene during the contact pass. At diameter 1.539 the tip drew 4.97 energy. At 1.553 the tip covered more intact coating and drew zero. At 0.689 it fit into a bare gap and drew 8.07. The narrowest tip took less than the original because the same gene affects the feeding rate. This experiment does not isolate diameter from feeding rate.
+
+We chose this encounter because friction affected the outcome. To put it in context, we counted every projecting tip doing positive work against some coating during ticks 2,401–3,000. The last column asks whether inward motion alone fell short of leaving any work for feeding, holding prior wear and approach fixed. Only the selected contact above received the two full replays.
+
+| Seed | Loaded tip contacts on coating | Transferred energy | Needed friction to transfer energy |
+| --- | ---: | ---: | ---: |
+| 4517 | 294 | 137 | 32 |
+| 7433 | 490 | 15 | 2 |
+| 9109 | 81 | 18 | 6 |
+| Total | 865 | 170 | 40 |
+
+These are repeated contacts. Just 12 of 865 had hardness at least 75%. Nine of those 12 transferred energy and all nine had enough inward work to do so. The observations cannot establish a general advantage against hard coating or deliberate use of sliding.
+
+To reproduce, use the [native WebGPU saves at tick 2,400](MOUTH-FORECAST.md#reproduce). Sum the four hardness bins in the final row under `loads.coatedTips` for each 600-tick run.
+
+```sh
+for seed in 4517 7433 9109
+do
+  node "$ROOT/scripts/audit-surfaces.mjs" --native-gpu --resume "$seed.ngz" --ticks 600 > "$seed.contacts.jsonl"
+done
+node "$ROOT/scripts/audit-surfaces.mjs" --native-gpu --resume 4517.ngz --ticks 546 --save at2946.ngz
+node "$ROOT/scripts/audit-fang-width.mjs" --native-gpu --resume at2946.ngz --id 96 --cell 11 --compare-friction --genes 0.2,1,2,3,4,5,6,6.25,6.4,6.5,7,8,9,10,12,14 --html > fang-96.html
+```
+
 ## What moves
 
 The [tooth](../sim-server/public/full-sim/js/classes/livingSurface.mjs) is a massless rounded projection. Its axis is the normalized sum of unit vectors pointing from each live support toward the fang. One support gives full reach. If the sum has length below one, the available extension of the tip center falls in the same proportion. When the tip fits inside the cell the engine falls back to the core. The first exposed cell, folded limbs, struts, rocks and periodic images use the same search as before.

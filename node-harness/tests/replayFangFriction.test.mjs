@@ -7,6 +7,8 @@ import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { readWorld } from '../../scripts/run-world.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
+import { compareWidths } from '../../scripts/audit-fang-width.mjs';
+import { widthReport } from '../../scripts/fang-width-report.mjs';
 import { replayFangFriction } from '../../scripts/replay-fang-friction.mjs';
 
 const pair = { attacker: 25, fang: 10, prey: 26, target: 6 };
@@ -94,4 +96,21 @@ test('invalid addresses and a neighboring cell cannot substitute for the selecte
   await assert.rejects(run({ target: 0 }), /one-based/);
   await assert.rejects(run({ fang: 100 }), /living fang/);
   await assert.rejects(run({ target: 5 }), /No matching contact/);
+});
+
+test('the width study keeps the measured brain inputs tied to the original contact', async t => {
+  const { source } = await checkpoint(t);
+  const study = await compareWidths(() => readWorld(source, undefined, { gpu: false }), pair.attacker, pair.fang, [0.2, 14]);
+  const friction = await replayFangFriction({ source, ...pair });
+  assert.equal(study.initial, friction.initial);
+  assert.equal(study.end, friction.referenceImpact);
+  const html = widthReport({ ...study, friction });
+  assert.match(html, /#26 · cell 6 · inputs at tick 89/);
+  assert.equal(html.match(/Touch<\/th><td>1<\/td><td>1<\/td>/g)?.length, 2);
+  assert.equal(html.match(/<button /g)?.length, 3);
+  assert.ok(html.includes('Intake signal</th><td>' + (+friction.original.next.attacker.uptake.toPrecision(4)) + '</td><td>0</td>'));
+  assert.doesNotMatch(widthReport(study), /Intake signal/);
+  assert.throws(() => widthReport({ ...study, friction: { ...friction, at: 89 } }), /different contact/);
+  friction.frictionless.next.prey = null;
+  assert.match(widthReport({ ...study, friction }), /Touch<\/th><td>1<\/td><td>—<\/td>/);
 });

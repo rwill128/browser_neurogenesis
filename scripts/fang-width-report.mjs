@@ -62,7 +62,45 @@ function hardnessTest(r, i) {
   </fieldset>`;
 }
 
-export function widthReport({seed,scale,rules,rows}) {
+// Values in this table come from two whole-world runs at the original
+// width. A missing sensory sample must never look like a zero reading.
+function sameBite(row, pair, rules) {
+  if (!pair) return '';
+  const { attacker, prey, fang, target, at, original, frictionless }=pair;
+  const h=row.hit;
+  if (attacker!==row.id || prey!==h?.victim || fang!==row.cell || target!==h.target ||
+      at!==row.tick || original.paid!==h.paid || original.work!==h.work ||
+      pair.contact.width!==row.diameter || pair.contact.before!==h.before)
+    throw new Error('The friction comparison belongs to a different contact');
+  const diagram=contactDiagram({...h,load:{friction:h.friction,width:row.diameter}},rules);
+  const show=x=>Number.isFinite(x)?String(+x.toPrecision(4)):'—';
+  const percent=x=>show(100*x)+'%';
+  const line=(name,read,fmt=show)=>'<tr><th scope="row">'+name+'</th><td>'+fmt(read(original))+
+    '</td><td>'+fmt(read(frictionless))+'</td></tr>';
+  const group=t=>'<tr><th colspan="3" scope="rowgroup">'+t+'</th></tr>';
+  const samples=(key,id,cell)=>'<tbody>'+group('#'+id+' · cell '+cell+' · inputs at tick '+(at+1))+
+    line('Touch',r=>r.next[key]?.contact)+line('Pressure',r=>r.next[key]?.pressure)+
+    line('Energy change',r=>r.next[key]?.energyChange)+
+    (key==='attacker'?line('Intake signal',r=>r.next[key]?.uptake):'')+'</tbody>';
+  return `<h1>What did the two animals feel?</h1>
+    <div class="trial"><article><h2>#${attacker} bit #${prey}</h2>
+    <p>Both runs began with the same movements and coating. We switched off friction at this contact in the second run. The inward push remained.</p>
+    ${diagram}
+    <p>The fang’s joints aim a rounded tip, ${show(row.diameter)} units across. The tip must push inward for friction to add wear. The fang can take energy only after clearing the coating under the copper arc. It cannot cut into the cell.</p>
+    <p>Neither brain receives a width, a friction measurement or an attack type. Other contacts and energy changes can affect the same readings.</p></article>
+    <article><table aria-label="Contact and selected inputs at the original width">
+    <thead><tr><th scope="col">Original width</th><th scope="col">Ordinary</th><th scope="col">No friction</th></tr></thead>
+    <tbody>${group('Contact at tick '+at)}
+    ${line('Inward work',()=>pair.contact.normalWork)}
+    ${line('Friction work',r=>r.frictionWork)}
+    ${line('Work to clear',()=>pair.contact.cost)}
+    ${line('Coating left',r=>r.remaining,percent)}
+    ${line('Energy taken',r=>r.paid)}</tbody>
+    ${samples('attacker',attacker,fang)}${samples('prey',prey,target)}</table>
+    <small>Brain inputs use a normalized scale. A dash means no reading was available. Food energy comes from the target’s reserves.</small></article></div>`;
+}
+
+export function widthReport({seed,scale,rules,rows,friction}) {
   const original=rows[0], {id,cell,tick}=original;
   const sorted=rows.slice().sort((a,b)=>a.gene-b.gene);
   const max=Math.max(1e-12,...rows.map(r=>r.hit?Math.max(r.hit.clear,r.hit.work):0));
@@ -123,17 +161,25 @@ fieldset output{font:600 13px/1.45 ui-monospace,monospace;color:#a8f2df}
 fieldset input[type=range]{accent-color:#76efd0;display:block;width:100%;margin:7px 0 13px}
 fieldset input[type=button]{cursor:pointer;color:#c3dcf7;background:#12283b;border:1px solid #355069;padding:6px 9px;border-radius:6px;margin-top:9px}
 fieldset p{font-size:12px;margin:9px 0 0}
+.trial{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:18px;margin:24px 0 40px}
+.trial article{padding:20px}.trial article p:last-child{margin-bottom:0}
+.trial figure{margin:16px 0}.trial figcaption{font-size:13px}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+th,td{font-weight:400;padding:4px 6px}th[scope=rowgroup]{padding:14px 6px 6px;font-weight:600;border-bottom:1px solid #2a4156;color:#b3d8fa}
+td,thead th+th{text-align:right;font:13px/1.4 ui-monospace,monospace}td:first-of-type,thead th:nth-child(2){color:#76efd0}
+.trial+h2{font-size:26px;letter-spacing:-.03em}
+@media(max-width:780px){.trial{grid-template-columns:1fr;gap:10px}.trial article{padding:12px}table{font-size:13px}td,thead th+th{font-size:12px}td,th{padding:5px 2px}}
 @media(max-width:780px){main{padding:18px 10px}.layout{grid-template-columns:1fr;gap:10px}article,aside{padding:10px}button,.columns{font-size:11px;padding:7px 4px;grid-template-columns:5em 5.4em 1fr 4.6em;gap:4px}}
 </style><main>
 <header>NEUROGENESIS　 /　SEED ${seed}　 /　${scale}×　 /　RULES ${rules}　 /　TICK ${tick}</header>
-<h1>One bite at different fang widths</h1>
-<p>Select a replay of fang ${cell} on #${id}. Each begins with the same moving bodies. Only this fang’s gene changes during contact.</p>
+${friction?sameBite(original,friction,rules)+'<h2>Change the fang’s width</h2>':'<h1>One bite at different fang widths</h1>'}
+<p>Select a replay of fang ${cell} on #${id}. Each begins with the same moving bodies. Only this fang’s gene changes during contact. It affects both tip width and feeding strength. Friction is enabled throughout this series.</p>
 <div class="layout"><article>
 <div class="columns"><span>Gene</span><span>Width</span><span>Motion energy lost</span><span>Intake</span></div>
 ${picks.join('')}
 <small><span style="color:#ffd18a">■ Closing</span>　 <span style="color:#65e2cc">■ Friction</span>　 <span style="color:white">│ Work to clear coating</span></small>
 </article><aside id="details" aria-live="polite">${details.join('')}</aside></div>
-<footer>The bar must pass the white mark for a bite to draw energy. The gene affects feeding strength and, when a tip projects, its diameter. Core marks the full diameter of the fang cell. Changing width can change which cell is reached. Each replay recalculates contact, slip and coating loss. The target’s reserve supplies the meal.
+<footer>The bar must pass the white mark for a bite to draw energy. A narrower tip needs less work to clear equally thick coating of the same hardness. Core marks the full diameter of the fang cell. Changing width can change which cell is reached. Each replay recalculates contact, slip and coating loss. The target’s reserve supplies the meal.
 ${rows.some(r=>r.rim && !r.rim.arcs)?'<p>The simulation rounds contact width to whole sections of a 32-part rim and averages their coating. A small width change can bring a thick or bare section into the average all at once. Neither brain gets the diagram, a width reading or a wound type.</p>':''}</footer>
 </main><script>
 for(const box of document.querySelectorAll('fieldset')) {

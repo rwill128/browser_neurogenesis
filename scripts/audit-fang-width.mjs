@@ -13,6 +13,7 @@ import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.
 import { readWorld } from './run-world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { widthReport } from './fang-width-report.mjs';
+import { replayFangFriction } from './replay-fang-friction.mjs';
 import { advance, digest } from './replay-world.mjs';
 
 // A historical comparison starts with the actual pre-contact material,
@@ -155,9 +156,9 @@ export async function compareWidths(open,id,cell,genes,compareArcs=false) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const options=Object.fromEntries(['resume','id','cell','genes'].map(k=>[k,{type:'string'}]));
-  const {values:v}=parseArgs({options:{...options,'compare-arcs':{type:'boolean'},'native-gpu':{type:'boolean'},html:{type:'boolean'},help:{type:'boolean'}}});
+  const {values:v}=parseArgs({options:{...options,'compare-arcs':{type:'boolean'},'compare-friction':{type:'boolean'},'native-gpu':{type:'boolean'},html:{type:'boolean'},help:{type:'boolean'}}});
   if (v.help || !v.resume || !v.id || !v.cell) {
-    console.error('node scripts/audit-fang-width.mjs --resume PREVIOUS.ngz --id 106 --cell 12 [--genes 0.2,3,7,10,14 --native-gpu --html | --compare-arcs]');
+    console.error('node scripts/audit-fang-width.mjs --resume PREVIOUS.ngz --id 106 --cell 12 [--genes 0.2,3,7,10,14 --native-gpu --html --compare-friction | --compare-arcs]');
     if (!v.help) process.exitCode=1;
   } else {
     const gpu=v['native-gpu']?await nativeFlowProvider():false;
@@ -172,6 +173,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const genes=(v.genes??'0.2,3,7,10,14').split(',').map(Number);
     assert.ok(!(v.html && v['compare-arcs']),'The paired arc comparison emits JSON only');
     const study=await compareWidths(open,Number(v.id),Number(v.cell),genes,v['compare-arcs']);
+    if (v['compare-friction']) {
+      const {id,cell,hit}=study.rows[0];
+      assert.ok(hit?.friction>0,'Select a contact with friction at the original width');
+      // A second, independent control. Never combine the altered width
+      // with a change in friction or infer new brain inputs from work.
+      study.friction=await replayFangFriction({ source:v.resume,gpu,attacker:id,fang:cell,
+        prey:hit.victim,target:hit.target });
+      assert.equal(study.friction.initial,study.initial);
+      assert.equal(study.friction.referenceImpact,study.end);
+    }
     console.log(v.html?widthReport(study):JSON.stringify(study));
   }
 }

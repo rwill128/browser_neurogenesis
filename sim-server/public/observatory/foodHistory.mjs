@@ -170,7 +170,7 @@ function observer(session) {
       touch(entry,r.meter,tick,b.massPoints.indexOf(mouth)+1);
     },
     decision(brain, input) {
-      session.membranes?.(brain,input);
+      const contrast = session.membranes?.(brain,input);
       const receipt = session.uptake ? compareReceipt(session,brain,input) : undefined;
       const pressure = session.directional ? comparePressure(brain,input,reading=>{
         const tick=session.state.deref()?.simulationStep;
@@ -182,7 +182,8 @@ function observer(session) {
           row.pressureShift={...row.pressure,pose:pressurePose(brain.softBody,reading.source)};
         }
       }) : undefined;
-      const uptake = pressure && receipt ? () => { pressure(); receipt(); } : pressure || receipt;
+      const afterContact = pressure && receipt ? () => { pressure(); receipt(); } : pressure || receipt;
+      const uptake = contrast && afterContact ? () => { contrast(); afterContact(); } : contrast || afterContact;
       const r = session.animals.get(brain.softBody);
       if (!r?.seen) return uptake || undefined;
       const tick = session.state.deref()?.simulationStep;

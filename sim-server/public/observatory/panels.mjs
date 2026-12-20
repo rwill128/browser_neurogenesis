@@ -1,3 +1,4 @@
+import { traceTurnPanel } from './traceTurnView.mjs';
 import { bodyMapPanel } from './bodyMapView.mjs';
 import { visionPanel } from './receptorView.mjs';
 import { foodPanel, pressurePanel, uptakePanel } from './foodView.mjs';
@@ -223,6 +224,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const sample = alive && (w.buffers ? development?.membraneSample : lastMembraneSample(w, body));
   const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path');
   const trailFocus = energy && el('energyTrail')?.querySelector?.('button:focus-visible');
+  const turn = sample && traceTurnPanel(sample.turn,w.rules,w.tick);
   const signals = sample && membraneSignals(sample, w.rules, w.tick, id, el('membraneSignals'));
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const provisions = w.rules >= PROVISION_RULES;
@@ -260,6 +262,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Base upkeep</span><b>${development.membrane.basal.current.toFixed(1)} /s</b>${icon('right')}</button>` : ''}
     ${signals ? `<button class="sense-link" type="button" aria-controls="membraneSignals" title="Inspect the last measured neural inputs by cell">
       <span>Membrane signals</span><b>${signals.range}</b>${icon('right')}</button>` : ''}
+    ${turn ? `<button class="sense-link" type="button" aria-controls="traceTurn">
+      <span>Food trace &amp; thrust</span><b>${turn.label}</b>${icon('right')}</button>` : ''}
     ${energy ? `<button class="trail-link" type="button" aria-controls="energyTrail">
       <span>Food &amp; reserves</span><b>${development.path.age.toLocaleString('en-US')} ticks</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
@@ -274,6 +278,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? foodPanel(w, body, reading) : ''}
     ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules) : ''}
     ${signals?.html ?? ''}
+    ${turn?.html ?? ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric, w.rules) : ''}
     ${upkeep || ''}
     ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar, w.rules) : ''}

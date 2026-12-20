@@ -1,4 +1,5 @@
 import { contactDiagram } from './contactDiagram.mjs';
+import { biteSenses } from './surfaceView.mjs';
 import { validShellContact, validSide } from './biteFlow.mjs';
 import { exchangeDetail } from './exchanges.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
@@ -121,7 +122,7 @@ function shellContact(row, rules) {
     ${reading(rules >= RING_RULES ? 'Coating at contact' : 'Target coating', show(c.before) + ' → ' + show(c.after))}
     <div class="shell-loss" aria-hidden="true"><i style="width:${100*c.after}%"></i><i style="width:${100*(c.before-c.after)}%"></i></div>
     ${wearNote(c, rules, show)}
-    ${load ? '<p>A brain can sense touch and impact at the struck cell. It receives no tip width or attack type.</p>' : ''}
+    ${load ? biteSenses(rules) : ''}
   </div>`;
 }
 

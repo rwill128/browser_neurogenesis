@@ -183,7 +183,13 @@ export function mountViewer(source) {
   // selection clears it. Never hold on to a dead body or its neural state.
   const trail = [];
   let trailAge = null;
-  let awaitingInspector = null;
+  let awaitingInspector = null, pendingSignal;
+  function revealSignal() {
+    if (!pendingSignal || !selected || selected.id !== pendingSignal.id || world.selectedId !== selected.id) return;
+    const panel = $(pendingSignal.panel);
+    pendingSignal = undefined;
+    if (panel) panel.scrollIntoView({block:'start'});
+  }
   function inspect(id) {
     awaitingInspector = review ? null : id;
     if (review) {
@@ -219,6 +225,7 @@ export function mountViewer(source) {
   $('environment').onclick = () => setPage(page === 'tune' ? 'overview' : 'tune');
 
   function select(b, follow = false, navigating = false) {
+    pendingSignal = undefined;
     if (!navigating) trail.length = 0;
     selected = b;
     trailAge = null;
@@ -628,16 +635,20 @@ export function mountViewer(source) {
     <div class="traceTicks"><span>0</span><span>0.01</span><span>0.1</span><span>1</span></div>
     <small>Plankton and remains leave a trail. It can drift past the food.</small>
     <button type="button" data-find-trace title="Follow a brain receiving different signals across its cells">Find contrast</button>
+    <button type="button" data-find-turn title="Find a motor that responded to differences in food trace across the body">Find response</button>
   </div>`;
   $('layerKey').addEventListener('click', e => {
-    if (layer !== TRACE_LAYER || !e.target.closest('[data-find-trace]')) return;
-    const ids = world.traceBodies;
+    if (layer !== TRACE_LAYER || !e.target.closest('[data-find-trace],[data-find-turn]')) return;
+    const turn = !!e.target.closest('[data-find-turn]');
+    const ids = turn ? world.traceTurns : world.traceBodies;
+    if (turn && !ids?.length) return notify('No recent change in thrust recorded for a brain with food trace memory.');
     if (!ids?.length) return notify(review ? 'No recorded contrast in this frame.' :
       'No measured contrast in this frame. Advance the world to sample more cells.');
     const b = world.living.get(ids[(ids.indexOf(selected?.id)+1) % ids.length]);
     pair.stop();
     select(b,true);
-    if (narrow.matches) togglePanel(false);
+    pendingSignal = {id:b.id,panel:turn?'traceTurn':'membraneSignals'};
+    revealSignal();
     dirty = true;
   });
   function showLayers(open) {
@@ -1103,6 +1114,7 @@ export function mountViewer(source) {
         if (page === 'details') {
           while (trail.length && !world.living.has(trail.at(-1))) trail.pop();
           details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge);
+          revealSignal();
         }
       }
       lastPaint = timestamp;
@@ -1400,7 +1412,7 @@ export function mountViewer(source) {
     // The selection click may already have painted the waiting message.
     // Let the first matching answer through the panel's 260 ms throttle,
     // retaining the normal focus guard and cadence for later updates.
-    if (reset) awaitingInspector = null;
+    if (reset) { awaitingInspector = null; pendingSignal = undefined; }
     if (awaitingInspector != null &&
         (next.selectedId === awaitingInspector || !next.living.has(awaitingInspector))) {
       awaitingInspector = null;

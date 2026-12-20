@@ -646,10 +646,11 @@ export function packView(world, selectedId = null, reusableBuffers, {
 
   // Small immutable histories and reports are cloned by postMessage. Include
   // no body references, genomes, experience buffers or motes' payloads.
-  const examples = traceExamples(world);
+  const examples = traceExamples(world), turns = traceExamples(world,true);
   const packet = {
     buffers,
     ...(examples?.length && { traceBodies: examples }),
+    ...(turns?.length && { traceTurns: turns }),
     counts,
     mixes,
     ...(rings && { rings }),
@@ -1106,12 +1107,14 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.islets = readIslets(packet);
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
-  const examples = packet.traceBodies;
-  if (examples !== undefined && (!(view.rules >= TRACE_RULES) || !Array.isArray(examples) ||
-      !examples.length || examples.length > 12 || new Set(examples).size !== examples.length ||
-      !examples.every(id => Number.isSafeInteger(id) && view.living.has(id))))
-    throw new Error('Invalid food trace selection');
-  view.traceBodies = examples;
+  for (const name of ['traceBodies','traceTurns']) {
+    const examples = packet[name];
+    if (examples !== undefined && (!(view.rules >= TRACE_RULES) || !Array.isArray(examples) ||
+        !examples.length || examples.length > 12 || new Set(examples).size !== examples.length ||
+        !examples.every(id => Number.isSafeInteger(id) && view.living.has(id))))
+      throw new Error('Invalid food trace selection');
+    view[name] = examples;
+  }
   view.biteFlow = readBiteFlow(packet.biteFlow, view.living);
   readRocks(view, packet.counts, arrays);
   readDrift(view, arrays, streamDrift);

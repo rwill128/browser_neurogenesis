@@ -132,6 +132,13 @@ test('core hits and unsupported targets can slide without friction, and earlier 
   assert.doesNotMatch(recentBites(w, a), /no tip width/);
   const fresh = contact();
   assert.match(recentBites(fresh.w, fresh.b), /touch and impact.*no tip width or attack type/);
+  assert.doesNotMatch(surface(125), /direction of pressure/);
+  assert.doesNotMatch(recentBites(fresh.w, fresh.b), /direction of pressure/);
+  fresh.w.rules = 126;
+  for (const panel of [surface(126), recentBites(fresh.w, fresh.b)]) {
+    assert.match(panel, /Non-eye cells.*combined direction of pressure from fangs, bodies and rocks/);
+    assert.match(panel, /no tip width or attack type.*no direct reading of friction/);
+  }
 });
 
 test('reject invalid loads, including impossible geometry and excessive friction, before presentation', () => {

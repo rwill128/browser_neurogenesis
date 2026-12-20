@@ -2825,3 +2825,21 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
   #layerKey:has(.traceKey) { padding: 8px; }
   .traceKey { gap: 5px; width: 155px; }
 }
+
+.turn-panel:focus { outline-offset: -3px; }
+.turn-pose, .turn-key, .turn-charts, .turn-dial > div { display: flex; align-items: center; }
+.turn-pose { margin-top: 10px; gap: 16px; padding: 6px; border-radius: 9px; background: #112234; }
+.turn-pose svg { width: 46%; }
+.turn-pose div { display: grid; gap: 3px; font: 12px var(--mono); color: #bdcce0; }
+.turn-pose b { font: 600 14px system-ui; color: var(--ink); margin-bottom: 3px; }
+.turn-key, .turn-dial > div { justify-content: space-between; }
+.turn-key { margin: 14px 0 10px; font-size: 12px; }
+.turn-key span:first-child, .turn-dial span:first-child { color: #75e6c2; }
+.turn-key span:last-child, .turn-dial span:last-child { color: #ffcf80; }
+.turn-key span::before { content: ""; display: inline-block; width: 17px; margin: 0 5px 3px 0; border-top: 2px solid; }
+.turn-key span:last-child::before { border-top-style: dashed; }
+.turn-charts { gap: 8px; }
+.turn-dial { text-align: center; font-size: 12px; padding: 8px; flex: 1; min-width: 0; background: #112234; border-radius: 9px; }
+.turn-dial svg { display: block; width: 100%; max-width: 116px; margin: 3px auto; }
+.turn-dial strong { font-size: 14px; }
+.turn-dial > div { margin-top: 5px; font: 11px var(--mono); }

@@ -1,6 +1,7 @@
 import { SURFACE_RULES, validSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { coverageGoal, REPAIR_DELAY } from '../full-sim/js/classes/livingSurface.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
 import { RING_RULES, breached as hasGap } from '../full-sim/js/classes/shellRing.mjs';
 import { rimDiagram } from './rimDiagram.mjs';
 
@@ -72,6 +73,14 @@ function favoredTissue(data) {
   return ['Free ends', '2-link cells', '3-link joints', '4+ links'][i];
 }
 
+export function biteSenses(rules) {
+  const direction = rules >= BEARING_RULES
+    ? ' Non-eye cells also report the combined direction of pressure from fangs, bodies and rocks.'
+    : '';
+  return '<p>The brain can sense touch and impact.' + direction +
+    ' It gets no tip width or attack type, and no direct reading of friction.</p>';
+}
+
 export function surfacePanel(data, count, tick, reading, rules) {
   if (!validSurface(data) || !(data.mean >= 0 && data.mean <= 1) || !Number.isFinite(data.mean) ||
       !Number.isSafeInteger(data.coated) || data.coated < 0 || data.coated > count) return '';
@@ -90,7 +99,7 @@ export function surfacePanel(data, count, tick, reading, rules) {
       : '<p>Pale rims show coating. ' + (last ? 'Copper flecks mark recent wear. ' : '') +
         'Each cell has one layer. Wear on one side thins the whole layer. A bite can take energy only after the coating is gone.</p>'}
     ${rules >= LOAD_RULES
-      ? '<p>Cell size and a gene set the width of a rounded tip. Joints aim and turn it. Closing motion can wear the coating. Friction can add wear when a projecting tip slides against a supported cell during impact. Sliding alone causes no wear. A harder coating resists both.</p><p>The model uses a simple rule. At the same thickness and hardness, a tip half as wide needs half the work to clear the layer. It makes no hole. The brain can sense impact but gets no tip width or attack type.</p>'
+      ? '<p>Cell size and a gene set the width of a rounded tip. Joints aim and turn it. Closing motion can wear the coating. Friction can add wear when a projecting tip slides against a supported cell during impact. Sliding alone causes no wear. A harder coating resists both.</p><p>At the same thickness and hardness, a tip half as wide needs half the work to clear the layer. The model removes coating without cutting a hole in the cell.</p>' + biteSenses(rules)
       : `<p>A fang gene sets the width of a rounded tip. The joints set its direction. If they give no clear direction, only the cell itself can bite.
       Wear depends on hardness, fang width, angle and how fast the cells move sideways past each other. These older rules give narrow tips extra wear against hard coating and broad tips extra wear against soft coating. Neither animal senses an attack type.</p>`}
   </section>`;

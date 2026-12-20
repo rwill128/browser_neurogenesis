@@ -7,7 +7,7 @@ import { nodeNames } from './tissues.mjs';
 // A single scale across animals and across time. Never stretch a flat
 // response to the full color range just because the cells differ slightly.
 const colors = ['#6555ae', '#558fed', '#34c7db', '#69e6b5', '#b6ed83', '#ffe483', '#ffcf82', '#ffbf88', '#ffb28f'];
-function tint(n) {
+export function tint(n) {
   const a = Math.min(7, Math.floor(n * 8)), t = n * 8 - a;
   const channel = (i, j) => parseInt(colors[i].slice(j, j + 2), 16);
   return 'rgb(' + [1, 3, 5].map(j => Math.round(channel(a, j) * (1 - t) + channel(a + 1, j) * t)).join(',') + ')';
@@ -129,7 +129,7 @@ export function membraneSignals(data, rules, tick, id, previous) {
         template.innerHTML = next.html;
         section.replaceChildren(...template.content.firstElementChild.childNodes);
         next.bind(section);
-        const summary = section.ownerDocument.querySelector('.sense-link b');
+        const summary = section.ownerDocument.querySelector('[aria-controls="membraneSignals"] b');
         if (summary) summary.textContent = next.range;
         section.querySelector('[data-sense="' + section.dataset.sense + '"]').focus({ preventScroll:true });
         return;

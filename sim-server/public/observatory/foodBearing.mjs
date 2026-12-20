@@ -50,19 +50,23 @@ export function reversedInput(brain, input, eyes) {
   return copy;
 }
 
-export function previewOutputs(nd, input) {
+export function previewState(nd, input) {
   // The pass replaces hidden vectors and local prior/now. The sensory
   // trace, in contrast, is advanced in place. Share the read-only weights.
   const shadow = {
     weightsIH: nd.weightsIH, weightsHH: nd.weightsHH, weightsHO: nd.weightsHO,
     biasesH: nd.biasesH, biasesO: nd.biasesO,
-    hiddenState: nd.hiddenState, hiddenLayerSize: nd.hiddenLayerSize,
+    hiddenState: nd.hiddenState, hiddenLayerSize: nd.hiddenLayerSize, restingThrust: nd.restingThrust,
     localMemory: nd.localMemory && { ...nd.localMemory },
     // products is a non-enumerable plan rebuilt for each neural layout.
     temporal: nd.temporal && { ...nd.temporal, products: nd.temporal.products, senses: nd.temporal.senses.slice() },
   };
   Brain.prototype._propagateBrainOutputs.call({ brainNode: { neuronData: shadow } }, input);
-  return shadow.rawOutputs;
+  return shadow;
+}
+
+export function previewOutputs(nd, input) {
+  return previewState(nd, input).rawOutputs;
 }
 
 function draw(output, i, z) {
@@ -86,11 +90,12 @@ export function compareBearing(brain, input, eyes, publish) {
 // boundary. A caller supplies the alternative, never a replacement action.
 export function compareThrust(brain, alternate, publish) {
   const b = brain.softBody, nd = brain.brainNode.neuronData;
-  const reversed = previewOutputs(nd, alternate);
+  const shadow = previewState(nd, alternate);
+  const reversed = shadow.rawOutputs;
   const ports = nd.policyLayout.outputs, keys = motorKeys(ports);
   return () => {
     const actions = nd.currentFrameActionDetails;
-    let best, motors = 0;
+    let best, bestIndex, bestEffortDraw, bestYawDraw, motors = 0;
     for (let j = 0; j < actions.length; j++) {
       const effort = actions[j], i = effort.outputIndex, port = ports[i];
       const jet = port.endsWith('/JET/0');
@@ -112,9 +117,15 @@ export function compareThrust(brain, alternate, publish) {
       const shift = Math.hypot(actual * Math.cos(angle) - other * Math.cos(reversedAngle),
         actual * Math.sin(angle) - other * Math.sin(reversedAngle));
       motors++;
-      if (!best || shift > best.shift)
+      if (!best || shift > best.shift) {
+        bestIndex = i;
+        bestEffortDraw = ze;
+        bestYawDraw = za;
         best = { cell: cell + 1, jet, actual, reversed: other, angle, reversedAngle, shift };
+      }
     }
-    if (best) publish({ ...best, motors });
+    // Optional extra arguments are transient. No model or read-only
+    // weight reference belongs in a recording or a retained event.
+    if (best) publish({ ...best, motors }, shadow, bestIndex, bestEffortDraw, bestYawDraw);
   };
 }

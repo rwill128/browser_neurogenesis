@@ -109,7 +109,9 @@ function compare(w, control, f, pair) {
   pair.through = tick;
 }
 
-async function follow(w, body, until, mode, control) {
+// Shared with the offline trace-learning comparison. The optional
+// checkpoint samples one intermediate world without pausing the trial.
+export async function followFoodTrace(w, body, until, mode, control, checkpoint) {
   const grid = w.state.spatialGrid, { id } = body, opening = totals(body);
   const frames = [], children = [], foods = new WeakSet();
   const stats = { decisions: 0, firstSignal: null, firstContrast: null, peak: 0, peakSpan: 0,
@@ -118,7 +120,12 @@ async function follow(w, body, until, mode, control) {
   const pair = { firstInput: null, firstCommand: null, firstThrust: null, firstThrust05: null,
     firstIntake: null, firstReserve: null, firstSeparation: null, firstUnit: null, maxSeparation: 0,
     draws: 0, unmatched: 0, thrustPairs: 0, changedThrust: 0, over05: 0, peak: null };
-  let f, death = null, index = 0;
+  let f, death = null, index = 0, interim;
+  function gains() {
+    const delta = totals(body);
+    for (const k of Object.keys(delta)) delta[k] -= opening[k];
+    return delta;
+  }
   const hooks = {
     observeTraceInputs(b, input, start, stride) {
       if (b !== body) return;
@@ -176,6 +183,10 @@ async function follow(w, body, until, mode, control) {
         const child = admission(b, id, w.tick);
         if (child) children.push(child);
       }
+      if (w.tick === checkpoint) {
+        interim = { tick: w.tick, ...gains(), distinct: meals.distinct, lost: meals.lost,
+          reserve: w.living.get(id) === body ? body.creatureEnergy : null, digest: await digest(w) };
+      }
       if (death !== null) continue;
       const { x, y } = body.observation.path;
       f.alive = w.living.get(id) === body;
@@ -192,12 +203,12 @@ async function follow(w, body, until, mode, control) {
   } finally {
     for (const k of names) delete grid[k];
   }
-  const delta = totals(body);
-  for (const k of Object.keys(delta)) delta[k] -= opening[k];
+  const delta = gains();
   assert.ok(Math.abs(delta.loose - meals.plankton - meals.detritus) < 1e-8 * Math.max(delta.loose, 1));
   for (const child of children) child.aliveAtEnd = w.living.has(child.id);
   return { frames, arm: { mode, ...delta, meals, stats, death, cause: death === null ? null : body.unstableReason ?? 'unknown',
-    endReserve: death === null ? body.creatureEnergy : null, children, ...(control && { pair }), end: await digest(w) } };
+    endReserve: death === null ? body.creatureEnergy : null, children, ...(control && { pair }),
+    ...(interim && { interim }), end: await digest(w) } };
 }
 
 export async function replayFoodTrace({ source, id, ticks = 240, gpu = false, expect }) {
@@ -229,7 +240,7 @@ export async function replayFoodTrace({ source, id, ticks = 240, gpu = false, ex
     const w = await open();
     try {
       assert.equal(await digest(w), result.initial, 'The source checkpoint changed');
-      const { frames, arm } = await follow(w, w.living.get(id), result.until, mode, control);
+      const { frames, arm } = await followFoodTrace(w, w.living.get(id), result.until, mode, control);
       if (mode === 'ordinary') control = frames;
       if (!arm.stats.changes) assert.equal(arm.end, expect, 'Untreated replay diverged');
       result.arms[mode] = arm;

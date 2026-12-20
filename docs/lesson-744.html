@@ -185,7 +185,7 @@ h3{font-size:13px;line-height:1.3;gap:5px}h3:before{width:13px}.line{padding:10p
         <button id="prev" aria-label="Previous tick" title="Previous tick (left arrow)"><svg viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M5 4v12M15 4l-7 6 7 6Z"/></svg></button>
         <button id="next" aria-label="Next tick" title="Next tick (right arrow)"><svg viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M15 4v12M5 4l7 6-7 6Z"/></svg></button>
       </div>
-      <select aria-label="Playback speed" id="speed"><option value="7.5">¼×</option><option value="15">½×</option><option value="30" selected>1×</option><option value="60">2×</option><option value="120">4×</option></select>
+      <select aria-label="Playback speed" id="speed"><option value="7.5">⅛×</option><option value="15">¼×</option><option value="30" selected>½×</option><option value="60">1×</option><option value="120">2×</option></select>
       <div class="clock">Tick <output id="tick" for="scrub"></output></div>
     </div>
     <span id="chartTitle">Drag to seek</span>
@@ -214,7 +214,7 @@ h3{font-size:13px;line-height:1.3;gap:5px}h3:before{width:13px}.line{padding:10p
   <p id="method"></p>
   <p>All ten cells and their physical links use recorded end-of-tick coordinates. Both views use the same scale and follow the midpoint between the two runs. The center is the arithmetic mean of the cell positions. The faint outlines show the other body once the centers differ by more than 0.025 units. Trails follow the recent centers. The arrow at swimmer 6 shows the issued direction and effort before movement. Water, joints, contact and other forces also affect the path.</p>
   <p>The latest food payment stays visible with its tick. A gold ring marks the grain’s recorded location only on the tick it paid. The grain can touch before the end-of-tick pose. The other animals, loose particles and currents continued in the full simulation and are omitted from this drawing. Later intake sums gross loose food after the selected meal. Reserve also includes other sources and expenses. Motion cost includes the swimmer, jet and muscle bills.</p>
-  <p>Each meal restarts from its own earlier checkpoint in the ordinary run. Food, reserve and sensory inputs matched through the first update, as did the motor noise. Later decisions and learning continued independently. Observer-free world digests matched both ordinary runs. Positions are stored to 0.00001 world units. The clock advances at 30 ticks per second at 1×.</p>
+  <p>Each meal restarts from its own earlier checkpoint in the ordinary run. Food, reserve and sensory inputs matched through the first update, as did the motor noise. Later decisions and learning continued independently. Observer-free world digests matched both ordinary runs. Positions are stored to 0.00001 world units. At 1× the replay shows 60 ticks per second.</p>
 </details>
 <footer><span>8× Archipelago · #744 · native WebGPU replay</span><span>Space to play or pause · ← → one tick · Shift + arrow ten ticks</span></footer>
 </main>

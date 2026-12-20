@@ -3,8 +3,9 @@ import { NodeType } from '../full-sim/js/classes/constants.js';
 
 // A historical decision, in map orientation. Both cell numbers are from
 // this sample, independent of the current pose or any later growth.
-export function touchPose({pose,source,cell,jet},direction) {
+export function touchPose({pose,source,cell,jet,intake},direction) {
   if (!pose) return '';
+  if (intake) direction=0;
   const {cells,links}=pose, f=n=>n.toFixed(2);
   if (!Array.isArray(cells) || !Array.isArray(links) || cells.length%4 || links.length%2 ||
       !Number.isFinite(direction) || ![source,cell].every(i=>Number.isSafeInteger(i) && i>0 && i<=cells.length/4) ||
@@ -38,15 +39,16 @@ export function touchPose({pose,source,cell,jet},direction) {
   const name=nodeNames[cells[sensor]]+' '+source, port=nodeNames[cells[motor]]+' '+cell;
   const pivot=radius(sensor)+4;
   return `<figure class="contact-diagram touch-pose"><svg viewBox="0 0 288 108" role="img"
-    aria-label="${name} felt pressure. ${port} issued the compared command.">
+    aria-label="${name} ${intake ? 'registered intake' : 'felt pressure'}. ${port} issued the compared command.">
     <path d="${edges}" fill="none" stroke="#588192" stroke-width="3" stroke-linecap="round"/>
     ${dots}
     <circle cx="${x(motor)}" cy="${y(motor)}" r="${f(radius(motor)+2)}" fill="none" stroke="${mint}" stroke-width="2"/>
     <g transform="translate(${x(sensor)} ${y(sensor)}) rotate(${f(direction*180/Math.PI)})" fill="${gold}">
-      <circle r="2.5"/><path d="M${f(.77*pivot)} ${f(-.64*pivot)} A${f(pivot)} ${f(pivot)} 0 0 1 ${f(.77*pivot)} ${f(.64*pivot)}"
-       fill="none" stroke="${gold}" stroke-linecap="round" stroke-width="3.5"/>
+      ${intake ? `<circle r="${f(pivot)}" fill="none" stroke="${gold}" stroke-width="2"/>` :
+        `<circle r="2.5"/><path d="M${f(.77*pivot)} ${f(-.64*pivot)} A${f(pivot)} ${f(pivot)} 0 0 1 ${f(.77*pivot)} ${f(.64*pivot)}"
+       fill="none" stroke="${gold}" stroke-linecap="round" stroke-width="3.5"/>`}
     </g>
-    <g font-size="12" fill="#a9c1d1"><text x="152" y="23">Felt pressure</text>
+    <g font-size="12" fill="#a9c1d1"><text x="152" y="23">${intake ? 'Felt intake' : 'Felt pressure'}</text>
       <text x="152" y="41" fill="${gold}" font-weight="600">${name}</text>
       <text x="152" y="70">Fresh command</text>
       <text x="152" y="88" fill="${mint}" font-weight="600">${port}</text>

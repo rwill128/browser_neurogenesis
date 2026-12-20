@@ -12,6 +12,10 @@ In seed 1321, the same fang on #372 reached the same cell on #659 for ten consec
 
 The cell started the encounter with 19.98% of a full layer. Under rules 108 it lost the last coating at tick 117 and paid 2.640 energy through tick 119. With rules 109 the tip pressed inward on ticks 110 and 111. Eight more ticks in reach produced no further wear or meal. The target kept 16.17% of a full layer. No one had to classify the interaction as a scrape, puncture or attack.
 
+## Does sensing a hit change the next push?
+
+[Watch a bitten jet and swimmer](bite-response-435.html) or run **Motor test after a bite** under Movement and contact. The comparison removes a single reading at one physical cell while keeping the impact and training in place. In [81 first-strike trials](BITE-RESPONSE.md), one missed direction reading turned a jet command by 2.08°. Most effects were tiny. No trial changed survival over the next 120 ticks.
+
 ## Compare the collision with the two brains
 
 Under **Ecosystem → Find an organism → Movement and contact**, choose **Both brains after a bite**. Pause, then follow a match. In **Last bite on coating** the gold circle is the rounded tip. The mint arrow indicates relative motion along the surface before friction. The white line across the bars marks the work needed to clear the patch under the tip. Exactly 100% leaves no work for feeding. The two percentages here compare work with the cost of removing coating. Farther down, the percentages under **Motion energy lost** show how closing and friction divide the total work.

@@ -355,6 +355,8 @@
                 <button type="button" id="addTrait" aria-controls="otherTrait">+ Add condition</button>
               </div>
               <p id="bankHint" hidden></p>
+              <p id="biteCommandsHint" hidden>Pause to compare a new jet or swimmer command with the same
+                decision missing one signal. Idle motors count if the brain just chose to rest.</p>
               <p id="biteInputsHint" hidden>Pause to compare one bite with the signals both brains
                 received a tick later. A new hit can replace it.</p>
               <p id="grainHint" hidden>Watch the latest encounter completed in the last 360 ticks.
@@ -889,6 +891,25 @@
         A dash means the channel or sample was unavailable. If both cells disappear
         or neither controller runs on the next tick, there is no table.
         Older recordings can lack these readings.
+      </p>
+      <p>
+        Motor test after a bite compares the actual command with a second calculation
+        that omits one signal from the contacted cell. For pressure, it removes both
+        direction components and keeps pressure strength. For a feeding fang, a separate
+        test removes intake. The hit and the energy transfer stay in place. The brain
+        has already finished any training due that tick. Only the original command
+        affects the animal. A difference can come from inherited wiring or learning.
+      </p>
+      <p>
+        After the bite shows the largest change for this animal in the last 60 ticks.
+        Only jets and swimmers taking a new command on the tick immediately after
+        a bite qualify. The diagrams show requested push on the body, opposite the
+        exhaust for a jet. Each outer circle is full effort. Command difference measures
+        the distance between the endpoints of the two arrows on that scale. Actual
+        impulse measures the push that reached the body after limits on water flow.
+        Later bites count attempts in the same direction between the same two animals
+        after the original tick. This comparison can include bare tissue. The latest
+        bite on coating may be a different encounter.
       </p>
       <p>
         From rules 110, a fang can take only the reserve available in the cell it hits.

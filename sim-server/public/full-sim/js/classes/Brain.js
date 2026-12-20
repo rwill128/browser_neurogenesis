@@ -356,7 +356,6 @@ export class Brain {
         const previousChange = nd.previousEnergyChangeForNN;
         const row = delayed && nd.weightsHH && config.NUMERIC_POLICY_INPUTS ? nextObservation(nd) : null;
         const inputVector = this._gatherBrainInputs(fluidFieldRef, nutrientField, lightField, row, true);
-        this.softBody.spatialGrid?.observeBiteFlow?.inputs?.(this, inputVector);
         if (delayed && nd.pendingState) {
             // The world has only now applied the previous action's energy costs,
             // feeding, movement and reproduction. Finish it before sampling again.
@@ -380,9 +379,11 @@ export class Brain {
         // Optional sensory comparisons. Sample after training and
         // before advancing memory, then match only motors sampled here.
         const compare = this.softBody.spatialGrid?.observeFood?.decision?.(this, inputVector);
+        const compareBite = this.softBody.spatialGrid?.observeBiteFlow?.inputs?.(this, inputVector);
         this._propagateBrainOutputs(inputVector);
         this._applyBrainActionsToPoints(dt);
         compare?.();
+        compareBite?.();
         // Count a tick once, even if the controller resampled several
         // organs. Held actions and empty training windows count zero.
         // The body keeps its history when it loses or replaces a brain.

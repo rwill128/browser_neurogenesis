@@ -1,5 +1,6 @@
 // Match the exact cell on the immediately following sensory pass. The
 // contact pose and the current position in the neural layout can differ.
+import { testBiteCommand } from './biteCommands.mjs';
 import { ORGAN_INPUTS, organLabels } from '../full-sim/js/classes/organSenses.mjs';
 import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
 
@@ -44,7 +45,26 @@ export function validBiteInputs(c, rules, tick) {
 export function watchBiteInputs(session, rules) {
   if (!(rules >= BEARING_RULES)) return;
   const pending = new WeakMap();
+  // Multiple contacted cells can affect one motor. Rotate the whole map
+  // together so a motor that goes idle cannot pin its last pose for life.
+  let thrust, sampledAt;
+  function track(point, trial) {
+    const tick = session.clock.deref().tick;
+    if (tick !== sampledAt) {
+      sampledAt = tick;
+      thrust = new WeakMap();
+    }
+    let trials = thrust.get(point);
+    if (!trials) thrust.set(point, trials = []);
+    trials.push(trial);
+  }
   return {
+    recoil(point, x, y) {
+      const trials = thrust?.get(point);
+      if (trials && sampledAt === session.clock.deref()?.tick) {
+        for (const trial of trials) { trial.x += x; trial.y += y; }
+      }
+    },
     wait(body, tag, tick, offset) {
       let p = pending.get(body);
       if (p?.tick !== tick) pending.set(body, p = { tick, rows:[] });
@@ -57,13 +77,24 @@ export function watchBiteInputs(session, rules) {
       if (session.clock.deref()?.tick !== p.tick+1) return;
       const slot = session.slots[p.tick % session.slots.length];
       if (slot?.tick !== p.tick) return;
-      const points = body.massPoints;
+      const points = body.massPoints, tests = new Map();
       for (let j=0; j<p.rows.length; j+=2) {
         const i = points.findIndex(q => session.tags.get(q) === p.rows[j]);
         if (i < 0) continue;
         const s = sample(brain, input, i, rules);
-        if (s) (slot.inputs ??= new Map()).set(p.rows[j+1],s);
+        if (!s) continue;
+        const offset = p.rows[j+1], attacking = offset % 2 === 0;
+        (slot.inputs ??= new Map()).set(offset,s);
+        const key = 2*i + Number(attacking);
+        if (!tests.has(key)) tests.set(key, { offsets:[], run:testBiteCommand(brain,input,s,attacking,track) });
+        tests.get(key).offsets.push(offset);
       }
+      if (tests.size) return () => {
+        for (const {offsets,run} of tests.values()) {
+          const result = run?.();
+          if (result) for (const offset of offsets) (slot.tests ??= new Map()).set(offset,result);
+        }
+      };
     }
   };
 }

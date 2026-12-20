@@ -99,6 +99,7 @@ function validate(packet, frame) {
   if (meta.frameSites !== undefined) check(meta.rules >= FRAME_RULES && meta.frameSites === true);
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));
   if (packet.biteFlow !== undefined) check(validBiteFlow(packet.biteFlow, meta));
+  if (packet.biteCommands !== undefined) check(packet.biteInputs === true && packet.biteCommands === true);
   if (packet.biteInputs !== undefined) check(meta.rules >= BEARING_RULES && packet.biteInputs === true);
   const d = dimensions(meta.scale, meta.rules, meta.habitat);
   if (packet.stock !== undefined) {

@@ -1,6 +1,7 @@
 // Optional observation between complete display frames. The keys are actual
 // animals, particles and mouth cells. No spatial re-query, IDs in neural
 // channels, object references on the solver's cells or save-file dependency.
+import { pressurePose } from './sensoryPose.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { noteMeal, settleMeal, compareMeal } from './mealLesson.mjs';
 import { encounterWatch, recentEncounter } from './encounters.mjs';
@@ -122,20 +123,6 @@ export function comparePressure(brain,input,publish) {
   copy[slot]=-forward;
   copy[slot+1]=-lateral;
   return compareThrust(brain,copy,result=>publish({source,forward,lateral,pressure,heading,...result}));
-}
-
-// Keep a small pose only for the events in the finder. The decision can
-// long outlast this shape or even the sensory cell. Store no live objects.
-function pressurePose(body,source) {
-  const points=body.massPoints, origin=points[source-1].pos;
-  const cells=[], links=[], ids=new Map();
-  for (const [i,p] of points.entries()) {
-    ids.set(p,i);
-    cells.push(p.nodeType,p.pos.x-origin.x,p.pos.y-origin.y,p.radius);
-  }
-  for (const s of body.springs) if (!s.detached && ids.has(s.p1) && ids.has(s.p2))
-    links.push(ids.get(s.p1),ids.get(s.p2));
-  return {cells,links};
 }
 
 function observer(session) {

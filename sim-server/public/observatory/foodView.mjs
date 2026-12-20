@@ -97,7 +97,7 @@ export function foodMark(w, v, body) {
 }
 
 const degrees = a => a % (2 * Math.PI) * 180 / Math.PI;
-function bearingDial(label, effort, angle, direction, color) {
+export function bearingDial(label, effort, angle, direction, color) {
   const length = 39 * effort;
   const vector = effort ? `<g transform="rotate(${degrees(angle)})" stroke="${color}" stroke-width="3">
     <path d="M0 0H${length}"/><circle cx="${length}" r="2.5" fill="${color}"/></g>` : '';

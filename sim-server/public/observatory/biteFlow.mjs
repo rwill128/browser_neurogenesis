@@ -4,6 +4,7 @@ import { TOOTH_REACH, layerWork } from '../full-sim/js/classes/livingSurface.mjs
 import { RING_RULES } from '../full-sim/js/classes/shellRing.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { FRICTION, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { collectCommand } from './biteCommands.mjs';
 import { watchBiteInputs, validBiteInputs } from './biteInputs.mjs';
 
 const sessions = new WeakMap();
@@ -42,15 +43,16 @@ function observer(session) {
       // Copy while the solver owns the contact. A zero closing speed is
       // reserved for an absent reading, never a measured loading event.
       if (stride === loadStride) {
-        if (load && session.senses) {
-          session.senses.wait(attacker,tag(fang),tick,slot.events.length);
-          session.senses.wait(prey,tag(target),tick,slot.events.length+1);
-        }
         // Friction can change the final normal impulse through the joints.
         // Only the solver has the work done before that correction.
         if (load) slot.wear.push(load.closing, load.impulse, load.friction, load.work, load.width, load.normalWork);
         else slot.wear.push(0, 0, 0, 0, 0, 0);
       }
+    }
+    // A bare patch can transmit pressure just as a coated one can.
+    if (load && session.senses) {
+      session.senses.wait(attacker,tag(fang),tick,slot.events.length);
+      session.senses.wait(prey,tag(target),tick,slot.events.length+1);
     }
     // A later bite through an already bare spot has no new wear to report.
     // Keep that payment separate from the contact that first exposed it.
@@ -77,7 +79,10 @@ export function startBiteFlow(world) {
     stride: world.rules >= LOAD_RULES ? loadStride : wearStride };
   session.observe = observer(session);
   session.senses = watchBiteInputs(session,world.rules);
-  if (session.senses) session.observe.inputs = session.senses.inputs;
+  if (session.senses) {
+    session.observe.inputs = session.senses.inputs;
+    session.observe.recoil = session.senses.recoil;
+  }
   Object.defineProperty(grid, 'observeBiteFlow', { value: session.observe, configurable: true });
   sessions.set(grid, session);
   return true;
@@ -127,6 +132,10 @@ export function snapshotBiteFlow(world) {
         rows.push(row);
         victims.set(b, row);
       }
+      if (row.fangTest || slot.tests?.has(i))
+        collectCommand(row, 'fangTest', slot.tests?.get(i), t, paid);
+      if (row.targetTest || slot.tests?.has(i+1))
+        collectCommand(row, 'targetTest', slot.tests?.get(i+1), t, paid);
       row.gain += paid;
       row.hits++;
       if (paid === 0) row.blocked++;

@@ -81,3 +81,6 @@
   stroke-linejoin: round;
 }
 .contact-diagram figcaption { margin-top: 6px; color: var(--dim); font-size: 11px; line-height: 1.45; }
+
+#biteCommand .bearing-pair { margin-block: 10px; }
+#biteCommand > small { display: block; margin-top: 8px; color: var(--dim); line-height: 1.45; font-size: 11px; }

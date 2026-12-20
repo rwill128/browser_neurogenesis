@@ -151,6 +151,7 @@ export class Propulsion {
     // Angular impulse is about the mobile mass center, clockwise on screen.
     this.body.spatialGrid?.observeRecoil?.(this.body, p, x, y, angular, this.cx, this.cy,
       this.inverseMass, this.inverseInertia);
+    this.body.spatialGrid?.observeBiteFlow?.recoil?.(p, x, y);
   }
 
   apply(dt) {

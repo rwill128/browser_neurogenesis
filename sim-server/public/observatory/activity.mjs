@@ -12,7 +12,8 @@ import { armRank } from './frameArms.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { touchingBody } from './impactView.mjs';
 import { recentlyStruck } from './surfaceView.mjs';
-import { pairedBiteInputs } from './biteFlow.mjs';
+import { bestBiteCommands } from './biteCommands.mjs';
+import { pairedBiteInputs, snapshotBiteFlow } from './biteFlow.mjs';
 import { extendedBranch } from './branchReach.mjs';
 import { crossedRegion } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
@@ -90,6 +91,7 @@ export const filterGroups = [
     ['paddle', 'Pushing water with a swimmer'],
     ['impact', 'Touching another body'],
     ['biteInputs', 'Both brains after a bite'],
+    ['biteCommands', 'Motor test after a bite'],
     ['shellHit', 'Shell recently struck'],
     ['shellBreach', 'Shell broken through'],
     ['grip', 'Gripping a rock'],
@@ -309,8 +311,10 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const mask = (arrivalMask.get(filter) ?? 0) | (arrivalMask.get(also) ?? 0);
   const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
   const extra = also !== 'all' && also !== filter && !arrivalMask.has(also);
-  let compared, decision, bites;
+  let compared, decision, bites, commands;
   const check = (b, flags, key) => {
+    if (key === 'biteCommands') return (commands ??= bestBiteCommands(
+      world.biteFlow ?? (!world.buffers && snapshotBiteFlow(world)),world.rules,world.tick)).has(b.id);
     if (key === 'biteInputs') return (bites ??= pairedBiteInputs(world)).has(b.id);
     if (key === 'deepWater') return inDeepWater(world, b);
     if (key === 'grainCaught' || key === 'grainMissed')

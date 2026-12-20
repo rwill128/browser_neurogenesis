@@ -1,3 +1,4 @@
+import { biteCommandView } from './biteCommandView.mjs';
 import { contactDiagram } from './contactDiagram.mjs';
 import { biteSenses } from './surfaceView.mjs';
 import { validShellContact, validSide, moreRecentContact } from './biteFlow.mjs';
@@ -256,6 +257,7 @@ export function recentBites(w, body) {
       ${pairs.size > 1 ? `<tfoot><tr><th scope="row">All</th>${amounts({ received, lost })}</tr></tfoot>` : ''}
     </table></div>
     <small>Bars under tags show energy in reserve.</small>
+    ${biteCommandView(flow,w.rules,tick,id,reading,energy)}
     ${wornSide(side)}
     ${shellContact(latest, w.rules)}
   </section>`;

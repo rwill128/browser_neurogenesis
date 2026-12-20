@@ -23,6 +23,7 @@ import { hasVariedTurns } from './turnView.mjs';
 import { roleMask, TRACTS } from './alleleSource.mjs';
 import { snapshotBites } from './biteHistory.mjs';
 import { startRecoilHistory } from './recoilHistory.mjs';
+import { validBiteCommands } from './biteCommands.mjs';
 import { CONTACT_TICKS, snapshotBiteFlow, startBiteFlow, validShellContact, validSide } from './biteFlow.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { packNutrientSites } from './nutrientSites.mjs';
@@ -680,7 +681,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(islands ? { islets: islands.finish() } : {}),
     bites: snapshotBites(world),
     ...(biteFlow ? { biteFlow } : {}),
-    ...(world.rules >= BEARING_RULES && world.state.spatialGrid?.observeBiteFlow?.inputs ? { biteInputs:true } : {}),
+    ...(world.rules >= BEARING_RULES && world.state.spatialGrid?.observeBiteFlow?.inputs ? { biteInputs:true, biteCommands:true } : {}),
     ...(sites && { nutrientSites: sites }),
     ...(world.terrain ? { relief: world.terrain.relief } : {}),
     detail: inspectView(world, selectedId),
@@ -1066,6 +1067,7 @@ export function validBiteFlow(flow, { rules, tick }) {
           Array.isArray(p) && p.length === 2 && validFootprint(p[0], p[1], rules))) return false;
     }
     if (row.contact !== undefined && !validShellContact(row, flow.since, rules, tick)) return false;
+    if (!validBiteCommands(row,flow.since,rules,tick)) return false;
     if (row.side !== undefined && !validSide(row, flow.since, rules)) return false;
     if (!count(a) || !count(b) || a === b ||
         (previous && (a < previous.a || (a === previous.a && b <= previous.b))) ||
@@ -1108,6 +1110,7 @@ function readBiteFlow(flow, living) {
 function readFrame(packet, view, recording, streamDrift = recording) {
   Object.assign(view, packet.meta);
   view.eyeBearings = packet.meta.eyeBearings === true;
+  view.hasBiteCommands = view.rules >= BEARING_RULES && packet.biteCommands === true;
   view.hasBiteInputs = view.rules >= BEARING_RULES && packet.biteInputs === true;
   view.hasFrameArms = view.rules >= FRAME_RULES && packet.meta.frameSites === true;
   // A just-loaded world has no measured jet or swimming impulses yet.

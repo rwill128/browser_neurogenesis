@@ -5,6 +5,7 @@ import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { loadStream } from './checkpoints.mjs';
 import { maxBrowserScale } from './world.mjs';
 import { motionCharge, otherCharge } from './energyTrail.mjs';
+import { observeSupply, supplyStats } from './supplyTrial.mjs';
 import { createBearingPursuit } from './bearingPursuit.mjs';
 
 export const modes = ['learning','motor','vision','bearing'];
@@ -50,7 +51,7 @@ export function viewOfBody(w,b) {
   return {x,y,reach,cells,links,food:nearby.slice(0,160).flat()};
 }
 
-export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,match) {
+export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing:match,supply=false,reference}={}) {
   const b=w.living.get(id), grid=w.state.spatialGrid;
   if (w.rules<137 || !b) throw new Error('Select a living animal in a world using rules 137 or later.');
   if (mode!=='ordinary' && !modes.includes(mode)) throw new Error('Unknown comparison.');
@@ -61,6 +62,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,match) {
   // No search by position after the two paths diverge. The paired arm
   // verifies the opening sighting, then each follows its own live disk.
   const watch=mode==='bearing' || match ? createBearingPursuit(w,b,match) : null;
+  const survey=supply ? observeSupply(w,b,reference,capture) : null;
   const eyes=[];
   let rays=[], views=0, transfers;
   let batches=0, changed=0, first=null, encounters=0, meals=0, pushes=0, particles=0, receipts=0;
@@ -90,6 +92,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,match) {
     }},
   };
   const hooks={
+    feeding:survey?.feeding,
     sight(body,point,p) {
       if (body!==b || !p) return;
       eye=true;
@@ -165,7 +168,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,match) {
   const pursuit=watch?.summary();
   if (match && 'target' in match && !!match.target!==!!pursuit)
     throw new Error('Could not reproduce the same first sighting in both worlds.');
-  return {start,mode,first,changed,batches,death:dead?w.tick:null,...(watch && {pursuit,views}),frames};
+  return {start,mode,first,changed,batches,...(survey && {route:survey.route}),death:dead?w.tick:null,...(watch && {pursuit,views}),frames};
 }
 
 export async function pairedTrial(file, {id,ticks,mode,start}, report, gpu=true) {
@@ -181,8 +184,10 @@ export async function pairedTrial(file, {id,ticks,mode,start}, report, gpu=true)
       Object.assign(result,{width:w.width,height:w.height,backend:w.fluid.backend,seed:w.seed});
       update(false,0);
       const match=mode==='bearing' ? (phase ? {target:result.arms[0].pursuit?.target ?? null} : {}) : undefined;
-      result.arms.push(await runArm(w,id,ticks,name,f=>update(false,f),true,match));
+      const study={bearing:match,supply:mode==='motor',reference:result.arms[0]?.route};
+      result.arms.push(await runArm(w,id,ticks,name,f=>update(false,f),true,study));
     } finally { w.dispose(); }
   }
+  if (mode==='motor') result.supply=supplyStats(result.arms[0].route,result.arms[1].route);
   return result;
 }

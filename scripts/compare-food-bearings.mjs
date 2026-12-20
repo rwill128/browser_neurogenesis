@@ -55,7 +55,7 @@ export async function compareBearing(file,id,gpu,reference) {
         }
       } else assert.equal(await digest(w),initial);
       const match=arms.length ? {target:arms[0].pursuit?.target ?? null} : {};
-      const a=await runArm(w,id,120,mode,undefined,false,match);
+      const a=await runArm(w,id,120,mode,undefined,false,{bearing:match});
       const f=a.frames.at(-1);
       arms.push({mode,views:a.views,changes:a.changed,first:a.first,death:a.death,
         loose:f.loose,propulsion:f.pushes,cost:f.movement,pursuit:a.pursuit});

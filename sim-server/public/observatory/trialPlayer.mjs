@@ -1,7 +1,7 @@
 // This function also travels with downloaded HTML replays. Keep all
 // bindings local or pass them in the fixed presentation data. It reads
 // poses and receipts only. It cannot resume or mutate a world.
-export default function playTrial(root,r,signal,{N,icons,treatment}) {
+export default function playTrial(root,r,signal,{N,icons,treatment},routeRenderer) {
   const wrapDelta=(d,span)=>d-Math.floor((d+span*.5)/span)*span;
   const palette=['#fc806e','#ffd16d','#a5df76','#c5a6fb','#f197dc','#7ce6cb','#87cafa','#4adebf','#e6a675','#cbb5ff'];
   const colors=['#6fe4ca','#f7b97c'];
@@ -150,6 +150,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
   function playback() {
     const other=r.arms[1], titles=['Ordinary',treatment[2]];
     const end=Math.max(...r.arms.map(a=>a.frames.length-1));
+    const paths=!!(r.supply?.samples && routeRenderer);
     const studied=r.mode==='bearing', target=other.pursuit?.target;
     // One fixed zoom for both arms, sized to contain the opening sight.
     const first=target && r.arms[0].frames[target.tick-r.start].pose;
@@ -178,7 +179,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
       <button id="trialFirst" type="button">First sight · +${target.tick-r.start}</button></div>
       <p>At first sight, mouth ${target.cell} was ${fmt(target.gap,2)} units away. Gold marks the particle. The arrow shows the direction reported to the brain.</p>
       <div>${r.arms.map(outcome).join('')}</div></div>` : '';
-    root.innerHTML=`<div class="trial-pair">${titles.map((title,i)=>`
+    root.innerHTML=`${paths?'<div class="route-tools" role="group" aria-label="Replay view"></div><div class="route-plot" hidden></div>':''}<div class="trial-pair">${titles.map((title,i)=>`
       <section style="--arm:${colors[i]}">
         <h3><i></i>${title}</h3><canvas width="760" height="406" aria-label="${title} recorded body and nearby food"></canvas>
         <div class="trial-earn"><span>${studied?'All loose food':'Loose food'}</span><strong></strong></div>
@@ -198,6 +199,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
       <details><summary>What this test measures</summary>
       <p>${treatment[1]} Both copies use the same starting world, solver and random draws for corresponding motors. Only the selected animal receives the intervention. Its actions can change the world around it. One comparison cannot establish a strategy.</p>
       ${studied?'<p>New means unseen and untouched by this animal since the split. Each copy follows the particle even after it leaves sight. Each arrow starts at an eye before the body moves and shows direction only. The dotted gold line points to the true sighting. The gold ring follows the particle after movement. A changed direction can affect later motion readings.</p><p>The gap runs from the nearest mouth edge to the particle after movement. They can overlap before the next feeding pass. A white ring and mouth number mark an actual transfer from that particle. The two buttons show the total from that particle during tracking. The graph and arrows beside the slider cover all loose meals.</p>':''}
+      ${paths?'<p><b>Food along both paths</b> compares the two routes in the water from the blocked run. The teal ring follows the ordinary body center at the same tick. The orange diamond follows the animal that lives in this copy. Trails show up to 120 ticks. The moving camera stays between the two positions.</p><p>Each circle counts energy left in loose particles whose centers are inside it just before this animal feeds. Gold marks plankton and coral marks remains. Larger dots have more energy. Dim dots are outside both circles. A shared particle counts in both circles. The display draws up to 160 nearby dots. All particles contribute to the measurements. A wide radius can include food well beyond a mouth.</p><p>The averages use only ticks when both animals reached a feeding pass. A gap means a missing observation. The largest leads compare nearby supply on a single tick. The intake and movement figures below the slider still describe the two actual worlds.</p>':''}
       <p>Each view follows the body at the same scale. Gold rings mark mouths and red disks mark fangs. Yellow dots show plankton and copper dots show remains. A flash marks a transfer from a loose particle. “Food in view” refers to the optical sample before movement. It can be a different particle from the one eaten. The dotted line traces the center. Up to 160 nearby food disks appear. Neighbors, currents, rocks and seeds still interact in the full simulation outside this drawing.</p>
       <p>The graph counts energy from plankton and remains. Other intake includes light, seeds and prey. Particles eaten counts each disk with a positive transfer once, including partial meals. Each feeding tick counts once, even if several mouths fed. Upkeep includes movement. Reproduction, investment and losses also affect reserves. A copy stops at death.</p></details>`;
     const el=s=>root.querySelector(s), slider=el('#trialTime'), marker=el('#trialMark'), play=el('#trialPlay');
@@ -214,9 +216,10 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
     ];
     el('.trial-ledger').innerHTML=rows.map(([label])=>'<div><span>'+label+'</span><b></b><b></b></div>').join('');
     const values=[...root.querySelectorAll('.trial-ledger b')];
-    let anim;
+    let anim, routes;
     function update(t) {
       slider.value=t;
+      routes?.(t);
       slider.setAttribute('aria-valuetext','Tick '+(r.start+t));
       el('#trialAt').textContent='Tick '+full(r.start+t)+'   ·   +'+full(t);
       marker.setAttribute('x1',720*t/end);marker.setAttribute('x2',720*t/end);
@@ -255,6 +258,10 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
     for (const b of root.querySelectorAll('[data-when]')) b.onclick=()=>{stop();update(+b.dataset.when);};
     for (const [selector,dir] of [['#trialPrev',-1],['#trialNext',1]])
       el(selector).onclick=()=>{stop();update(seek(+slider.value,dir));};
+    if (paths) {
+      routes=routeRenderer(root,r,t=>{stop();update(t);},fmt,colors);
+      window.addEventListener('resize',()=>routes(+slider.value),{signal});
+    }
     update(target ? target.tick-r.start : end);
   }
   playback();

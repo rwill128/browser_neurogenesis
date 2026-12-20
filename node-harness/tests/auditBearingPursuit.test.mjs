@@ -158,7 +158,7 @@ test('identical CPU restores see the same grain, then changing its bearing can c
   async function trial(mode, match) {
     const w = await loadStream(file.stream(),undefined,{gpu:false});
     try {
-      const arm = await runArm(w,5,PURSUIT_TICKS,mode,undefined,true,match);
+      const arm = await runArm(w,5,PURSUIT_TICKS,mode,undefined,true,{bearing:match});
       if (mode === 'ordinary') assert.equal(await digest(w),reference);
       return arm;
     } finally { w.dispose(); }
@@ -185,7 +185,7 @@ test('identical CPU restores see the same grain, then changing its bearing can c
 test('seeing the particle again cannot paint sight lines into intervening blank frames', async t => {
   const w = await createBasin({seed:15,habitat:'archipelago',scale:1,rules:138,gpu:false});
   t.after(()=>w.dispose());
-  const {views,frames,pursuit} = await runArm(w,9,PURSUIT_TICKS,'ordinary',undefined,true,{});
+  const {views,frames,pursuit} = await runArm(w,9,PURSUIT_TICKS,'ordinary',undefined,true,{bearing:{}});
   const scans = frames.filter(f=>f.focus?.rays.length);
   assert.equal(pursuit.reason,'elapsed');
   assert.equal(scans.length,views);
@@ -237,11 +237,11 @@ test('without an eligible sighting both continuations have the same complete wor
   t.after(()=>w.dispose());
   const id = w.population.find(b=>!b.numEaterNodes).id;
   const file = await new Response(saveStream(w)).blob();
-  const normal = await runArm(w,id,5,'ordinary',undefined,false,{});
+  const normal = await runArm(w,id,5,'ordinary',undefined,false,{bearing:{}});
   assert.equal(normal.pursuit,null);
   const copy = await loadStream(file.stream(),undefined,{gpu:false});
   t.after(()=>copy.dispose());
-  const other = await runArm(copy,id,5,'bearing',undefined,false,{target:null});
+  const other = await runArm(copy,id,5,'bearing',undefined,false,{bearing:{target:null}});
   assert.equal(other.changed,0);
   assert.deepEqual(other.frames,normal.frames);
   assert.equal(await digest(copy),await digest(w));

@@ -28,6 +28,8 @@ Select an animal to see **Body motion**. A swimmer pushes the body and a jet rec
 
 [Run two futures for one animal](docs/PAIRED-TRIALS.md). Select a creature and choose **Run an experiment → Two futures**. Try **Reverse one food bearing** to [follow one grain from eye to mouth](docs/FOOD-BEARINGS.md). You can also mute loose food vision, block propulsion or hold later learning updates. Save a side-by-side replay to play offline. Your original world stays paused.
 
+[Did swimming keep it near food?](docs/FOOD-PATHS.md) In the [recording of #743](docs/paths-743.html), choose **Food along both paths**. Move the slider to compare the same water at two positions, then change the radius.
+
 [Did learning help it catch that grain?](docs/VISUAL-HISTORY-TRIALS.md) In the [recording of #746](docs/vision-746.html), choose **All four** and motor draw **2**, then jump to the first meal. Switch back to **Original** at the same tick.
 
 [Watch a parent and offspring feed side by side](docs/offshore-pair.html). They started with four mouths each. One ate 14 grains, the other two. In a new world choose **Ecosystem → Find an organism → Feeding → First meals · compare a parent**. Follow a match and jump between meals to compare what the brain sensed with what the animal ate. [What changed when we blocked the jet or froze later learning?](docs/FIRST-MEALS.md)

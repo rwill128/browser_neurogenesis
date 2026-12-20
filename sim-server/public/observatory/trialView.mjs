@@ -1,5 +1,6 @@
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import playTrial from './trialPlayer.mjs';
+import trialRoutes from './trialRoutes.mjs';
 import { saveTrial } from './trialExport.mjs';
 import { compareWorld } from './session.mjs';
 import { icon } from './icons.mjs';
@@ -7,7 +8,7 @@ import { icon } from './icons.mjs';
 const options = {
   bearing: ['Reverse one food bearing', 'Follow the first new food particle this animal sees outside the reach of its mouths. For up to 60 ticks, the second brain receives the opposite direction whenever it sees that particle. Distance and brightness stay true. The particle moves freely in both worlds.', 'Direction reversed', 'ticks with a reversed bearing'],
   learning: ['Hold later learning', 'Keep the first training batch in both copies. Then undo new policy weights for this animal alone. Its senses, memory, energy forecasts and exploratory choices stay active.', 'Later learning held', 'training batches rolled back'],
-  motor: ['Block propulsion', 'Let this animal command its jets and swimmers and pay for the effort. Block their push on the body and on the water. Currents, muscles and collisions still move it.', 'Propulsion blocked', 'motor requests blocked'],
+  motor: ['Block propulsion', 'Let this animal command its jets and swimmers and pay for the effort. Block their push on the body and on the water. Currents, muscles and collisions still move it. If both copies have mouths, compare food along their paths.', 'Propulsion blocked', 'motor requests blocked'],
   vision: ['Mute food vision', 'Blank only this animal’s optical readings of plankton and remains before the brain samples them. Food stays in the water. The animal can still feel, smell and eat it.', 'Food vision muted', 'ticks with a reading hidden'],
 };
 const full=n=>n.toLocaleString('en-US');
@@ -75,7 +76,7 @@ export async function trialDialog({source,session,world,id,syncClock}) {
           (loading?'Restoring the starting world':phase?options[mode.value][2]:'Ordinary'),fraction));
       if (signal.aborted) return;
       const assets={ N, icons:{play:icon('play'),pause:icon('pause')}, treatment:options[result.mode] };
-      playTrial(output,result,signal,assets);
+      playTrial(output,result,signal,assets,trialRoutes);
       const save=document.createElement('button');
       save.id='trialSave';
       save.className='secondary';

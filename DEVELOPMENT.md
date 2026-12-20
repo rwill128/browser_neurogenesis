@@ -281,6 +281,8 @@ Explore emitters as physical organs whose secretions move with the fluid and can
 
 ## Fidelity takes precedence over real time
 
+[Checkpoint 333](docs/CELL-LAYOUT.md) reserves the remaining eye and feeding fields in the shared cell layout. Full Chrome checkpoints were identical in both orders in two 8× worlds. Median time per tick improved in all four comparisons, but two tail measurements got worse. Native WebGPU step time fell about 4% in restored worlds. Check memory as active cell and seed counts grow. On this Node build the extra storage averaged about 41 bytes per active point.
+
 Scale the original continuous physical simulation. Every creature at every distance keeps its mass points, deformable springs, neural state, physical controls, aging and reproduction. Food, fluid, force and contact remain active outside the viewport. Keep useful broad-phase acceleration, GPU compute and renderer culling. Never replace organisms with a lattice, proxy agents, regional population estimates or an easier interaction model to hit a count. Report the actual number of simulated bodies, points, springs, particles, field cells and ticks. Slower time is acceptable. Record complete simulation runs for smooth later viewing and distinguish a visual playback from a resumable world save.
 
 Use the [branch audit](docs/BRANCH-EVIDENCE.md) for turnover, continued births on each side, robustness to a single loss, and confirmed pairings. A form can persist after its original members die or its comparator changes. A count of inherited differences alone cannot establish an ecological niche or a species boundary.

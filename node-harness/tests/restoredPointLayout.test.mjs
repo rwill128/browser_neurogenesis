@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { encodeBody, decodeBody } from '../../sim-server/public/observatory/specimens.mjs';
-import { MassPoint, assignOrigin, pointFields } from '../../js/classes/MassPoint.js';
+import { MassPoint, assignOrigin, pointFields, readPointFields } from '../../js/classes/MassPoint.js';
+import { NodeType as N } from '../../js/classes/constants.js';
+import { receiveMeal, startLateContact } from '../../sim-server/public/full-sim/js/classes/uptake.mjs';
+import { CHANGE_RULES } from '../../sim-server/public/full-sim/js/classes/traceAdaptation.mjs';
 import { withRandomSource } from '../../js/engine/randomScope.mjs';
 
 test('restored body points share the fresh layout and maintain exact wire order as they age', async (t) => {
@@ -50,6 +53,8 @@ test('odd order, unknown slots and explicit undefined retain the original sparse
   for (const data of [
     { ...prefix, policyOrigin: undefined },
     { ...prefix, materialProof: undefined },
+    { ...prefix, intakeLastTick: undefined },
+    { ...prefix, eyeSeedCoat: undefined },
     { ...prefix, fedLastTick: true, feedingContact: true, materialProof: 'late' },
     { ...prefix, eyeSeedCoat: 0.5, materialProof: 'late' },
     { ...prefix, extension: false, linkCount: 1 },
@@ -63,4 +68,51 @@ test('odd order, unknown slots and explicit undefined retain the original sparse
     assert.deepEqual(Reflect.ownKeys(copy.example), Object.keys(data));
     assert.deepEqual(encodeBody(copy), bytes);
   }
+});
+
+test('a first meal or seed sight leaves cell layout stable and writes only the active fields', async (t) => {
+  const w = await createBasin({ seed: 1321, scale: 1, rules: 139, gpu: false });
+  t.after(() => w.dispose());
+  const body = w.population[0];
+  const slots = ['fedLastTick', 'intakeLastTick', 'feedingContact', 'eyeSeedCoat'];
+  const layout = Reflect.ownKeys(body.massPoints[0]);
+  for (const type of [N.EATER, N.PREDATOR, N.EYE]) {
+    const p = withRandomSource(() => 0.125, () => new MassPoint(31, 12));
+    p.nodeType = type;
+    p.activationIntervalGene = 1;
+    const sparse = Object.assign(MassPoint.forRestore(), Object.fromEntries(pointFields(p).map(k => [k, p[k]])));
+    assert.deepEqual(Reflect.ownKeys(p), layout);
+    for (const key of slots) {
+      assert.ok(Object.hasOwn(p, key));
+      assert.ok(!Object.hasOwn(sparse, key));
+    }
+    for (const point of [p, sparse]) {
+      if (type === N.EYE) point.eyeSeedCoat = 0.5;
+      else {
+        startLateContact(point, w.rules);
+        point.feedingContact = true;
+        receiveMeal(point, 2.5, 1, type === N.EATER ? 'plankton' : 'prey');
+      }
+    }
+    assert.deepEqual(Reflect.ownKeys(p), layout);
+    assert.deepEqual(pointFields(p), Object.keys(sparse));
+    body.example = sparse;
+    const bytes = encodeBody(body);
+    body.example = p;
+    assert.deepEqual(encodeBody(body), bytes);
+    const restored = decodeBody(bytes, w.state, w.rules);
+    assert.deepEqual(Reflect.ownKeys(restored.example), layout);
+    for (const key of slots) assert.equal(restored.example[key], sparse[key]);
+    assert.deepEqual(encodeBody(restored), bytes);
+  }
+});
+
+test('a known earlier rules header leaves an unused meal and vision tail sparse', () => {
+  const fields = ['senescenceScale', 'activationIntervalGene'];
+  const point = MassPoint.forRestore();
+  readPointFields(point, fields, () => 1, CHANGE_RULES - 1);
+  for (const key of ['fedLastTick', 'intakeLastTick', 'feedingContact', 'eyeSeedCoat']) {
+    assert.ok(!Object.hasOwn(point, key));
+  }
+  assert.deepEqual(pointFields(point), fields);
 });

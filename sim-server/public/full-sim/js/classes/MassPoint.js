@@ -49,7 +49,15 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
             point.pressureX = undefined;
             point.pressureY = undefined;
         }
-        if (rules >= CHANGE_RULES) point.traceBaseline = undefined;
+        if (rules >= CHANGE_RULES) {
+            point.traceBaseline = undefined;
+            // Eyes and feeding cells would otherwise change shape on their
+            // first update. pointFields omits unused slots from the save.
+            point.fedLastTick = undefined;
+            point.intakeLastTick = undefined;
+            point.feedingContact = undefined;
+            point.eyeSeedCoat = undefined;
+        }
     }
 }
 

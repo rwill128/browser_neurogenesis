@@ -1,6 +1,7 @@
 // A passive trace in the water. It is a cue, never an energy or nutrient
 // source. The sensory column belongs to each non-visual cell independently.
 export const TRACE_RULES = 131;
+export const POLARITY_RULES = 132;
 export const TRACE_SLOT = 4;
 export const TRACE_LABEL = 'Food trace';
 

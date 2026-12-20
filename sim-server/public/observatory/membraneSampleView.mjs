@@ -1,4 +1,5 @@
-import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
+import { POLARITY_RULES, TRACE_RULES, traceResponse } from '../full-sim/js/classes/foodScent.mjs';
+import { arc, percent, placement, signal, validSites } from './traceSiteView.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { MEMBRANE_SENSE_RULES } from '../full-sim/js/classes/membraneSense.mjs';
 import { icon } from './icons.mjs';
@@ -15,9 +16,7 @@ export function tint(n) {
 
 const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
 const fixed = n => n.toFixed(2);
-const signal = n => n > 0 && n < .0005 ? '&lt;0.001' : n.toFixed(3);
 const label = (c, i) => 'Cell ' + (i + 1) + ' · ' + nodeNames[c[0]];
-
 // This pose belongs to the neural observation. The living animal may
 // already have moved or shed a cell, even at the very same world tick.
 export function membraneSignals(data, rules, tick, id, previous) {
@@ -60,7 +59,8 @@ export function membraneSignals(data, rules, tick, id, previous) {
       return type === NodeType.EYE ? sample === null :
         Array.isArray(sample) && sample.length === 3 && sample.every(fraction);
     });
-  const chemical = available && !(same && previous.dataset.sense === 'nutrients');
+  const polar = available && rules >= POLARITY_RULES && validSites(trace);
+  const chemical = available && (rules < POLARITY_RULES || polar) && !(same && previous.dataset.sense === 'nutrients');
   const valueAt = i => chemical ? trace.cells[i]?.[0] ?? null : cells[i][4];
   let peak = sensed[0], low = 1;
   for (const i of sensed) {
@@ -78,13 +78,16 @@ export function membraneSignals(data, rules, tick, id, previous) {
     return `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r)}"
       ${eye ? 'fill="#192c40" stroke="#a4b5ce" stroke-dasharray="2 2"' :
         'data-sensor="' + i + '" fill="' + tint(value) + '" stroke="#091d31"'}>
-      <title>${label(cells[i], i)}${eye ? ' · Vision' : ' · Signal ' + signal(value)}</title></circle>`;
+      <title>${label(cells[i], i)}${eye ? ' · Vision' : ' · Signal ' + signal(value)}</title></circle>` +
+      (chemical && polar && trace.density ? arc(trace.sites[i],x,y,r) : '');
   }).join('');
 
   const selected = () => sensed.includes(picked) ? picked : peak;
   function picture(i) {
     const [x, y, r] = pose[i], [,,,,, nutrient, depth] = cells[i], value = valueAt(i);
-    const readings = chemical
+    const readings = chemical && polar
+      ? `<div class="sense-row">Cell only <b>${signal(traceResponse(trace.cells[i][1],trace.density,trace.cells[i][2]))}</b></div>
+         <div class="sense-row">Density <b>${percent(trace.density)}</b></div>` : chemical
       ? `<div class="sense-row">Trace <b>${signal(trace.cells[i][1])}</b></div>
          <div class="sense-row">Coating <b>${Math.round(trace.cells[i][2] * 100)}%</b></div>`
       : `<div class="sense-row">Nutrients <b>${nutrient === null ? '—' : nutrient > 0 && nutrient < .005 ? '&lt;0.01' : fixed(nutrient)}</b></div>
@@ -103,7 +106,7 @@ export function membraneSignals(data, rules, tick, id, previous) {
   const step = (by, name) => sensed.length > 1 ?
     `<button type="button" data-step-cell="${by}" aria-label="${name} sampled cell">${icon('right')}</button>` : '';
   const range = min === max ? max : min + '–' + max;
-  const tabs = available ? `<div class="sense-tabs">
+  const tabs = available && (rules < POLARITY_RULES || polar) ? `<div class="sense-tabs">
     <button type="button" data-sense="trace" aria-pressed="${chemical}">Food trace</button>
     <button type="button" data-sense="nutrients" aria-pressed="${!chemical}">Nutrients</button>
   </div>` : '';
@@ -112,9 +115,10 @@ export function membraneSignals(data, rules, tick, id, previous) {
     ${tabs}
     <div class="sense-map">${picture(i)}</div>
     <div class="sense-picker">${step(-1, 'Previous')}<span>${label(cells[i], i)}</span>${step(1, 'Next')}</div>
-    ${chemical ? `<div class="sense-trace"><span>Receptor density <b>${Math.round(trace.density * 100)}%</b></span>
+    ${chemical && polar ? `<div class="sense-placement">${placement(trace,i)}</div>` : ''}
+    ${chemical ? `<div class="sense-trace"><span>${polar?'Max rim share <b>'+percent(Math.abs(2*trace.polarity-1))+'</b>':'Receptor density <b>'+Math.round(trace.density*100)+'%</b>'}</span>
       <button type="button" data-show-trace>Show on map</button></div>` : ''}
-    <p>${chemical ? 'Each colored cell samples the local food trace. Coating weakens the signal. The food may already be gone.' :
+    <p>${chemical && polar && !trace.density ? 'Receptor density is zero. The brain receives zero food trace from these cells.' : chemical && polar ? 'Gold marks the receptor patch. Pale bars show coating, enlarged for clarity. Cell only uses water at the center and average coating. The brain gets one combined signal.' : chemical ? 'Each colored cell samples the local food trace. Coating weakens the signal. The food may already be gone.' :
       'Before uptake, each colored cell sent the brain one signal combining local nutrients, affinity and pressure fit.'}${sensed.length < cells.length ? ' Hollow circles mark eyes.' : ''}</p>
   </section>`;
   function bind(section) {
@@ -142,6 +146,7 @@ export function membraneSignals(data, rules, tick, id, previous) {
         Number(cell.dataset.sensor);
       section.dataset.picked = picked;
       section.querySelector('.sense-map').innerHTML = picture(picked);
+      if (chemical && polar) section.querySelector('.sense-placement').innerHTML = placement(trace,picked);
       section.querySelector('.sense-picker span').textContent = label(cells[picked], picked);
     };
   }

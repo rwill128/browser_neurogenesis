@@ -3,6 +3,28 @@
 import { layerWork } from '../sim-server/public/full-sim/js/classes/livingSurface.mjs';
 import { contactDiagram } from '../sim-server/public/observatory/contactDiagram.mjs';
 
+// Unroll the whole rim in material order. Hold the seam fixed when the
+// same cell is reached again, even if the number of touched sectors changes.
+function coatingStrip(r, original) {
+  if (!r.rim) return '';
+  const {start,count,thickness}=r.rim, n=thickness.length;
+  const anchor=original.rim && original.hit.victim===r.hit.victim && original.hit.target===r.hit.target
+    ? original.rim : r.rim;
+  const first=(anchor.start+Math.floor(anchor.count/2)+n/2)%n;
+  let bars='';
+  for (let j=0;j<n;j++) {
+    const i=(first+j)%n, t=thickness[i], touched=(i-start+n)%n<count;
+    const x=4+9*j, h=48*Math.sqrt(t);
+    bars+='<g><title>Section '+(i+1)+' · '+(100*t).toPrecision(3)+'% coating'+(touched?' · contacted':'')+'</title>'+
+      '<rect x="'+x+'" y="5" width="8" height="50" fill="'+(touched?'#4a3924':'#17283c')+'"/>'+
+      '<rect x="'+x+'" y="'+(55-h)+'" width="8" height="'+h+'" fill="'+(touched?'#ffce79':'#9cc8ef')+'"/>'+
+      (touched?'<rect x="'+x+'" y="58" width="8" height="3" fill="#ffce79"/>':'')+'</g>';
+  }
+  return '<figure class="rim-strip"><svg viewBox="0 0 296 65" role="img" aria-label="Before contact, '+
+    count+' of '+n+' rim sections under the fang">'+bars+'</svg>'+
+    '<figcaption>Rim before contact, unrolled. The gold line marks the sections under the fang, including bare ones. Bar height uses a square root scale to show thin coating.</figcaption></figure>';
+}
+
 // A local calculation, separate from the replay rows. Interpolate between
 // the simulator's two endpoint costs. The work per layer is affine in
 // hardness. Keep the observed material price exact at the original setting.
@@ -48,7 +70,7 @@ export function widthReport({seed,scale,rules,rows}) {
       h?target+drawing+
       (r.core?'<p>The tip is retracted. The cell’s own diameter sets the contact width. Only closing motion can cause wear here.</p>':'')+
       '<div>Measured hardness<b>'+pc(h.hardness)+'</b></div>'+
-      (h.sectors ? '<div>Rim sections touched<b>'+h.sectors+'</b></div>'+
+      (h.sectors ? '<div>Rim sections touched<b>'+h.sectors+'</b></div>'+coatingStrip(r,original)+
         '<div>Opposite side before contact<b>'+pc(h.opposite)+'</b></div>' : '')+
       (h.pose && !r.core && Number.isFinite(h.normal)
         ? '<div>Angle from head-on<b>'+(Math.acos(h.normal)*180/Math.PI).toFixed(1)+'°</b></div>':'')+
@@ -92,7 +114,8 @@ fieldset p{font-size:12px;margin:9px 0 0}
 ${picks.join('')}
 <small><span style="color:#ffd18a">■ Closing</span>　 <span style="color:#65e2cc">■ Friction</span>　 <span style="color:white">│ Work to clear coating</span></small>
 </article><aside id="details" aria-live="polite">${details.join('')}</aside></div>
-<footer>The bar must pass the white mark for a bite to draw energy. The gene affects feeding strength and, when a tip projects, its diameter. Core marks the full diameter of the fang cell. Changing width can change which cell is reached. Each replay recalculates contact, slip and coating loss. The target’s reserve supplies the meal.</footer>
+<footer>The bar must pass the white mark for a bite to draw energy. The gene affects feeding strength and, when a tip projects, its diameter. Core marks the full diameter of the fang cell. Changing width can change which cell is reached. Each replay recalculates contact, slip and coating loss. The target’s reserve supplies the meal.
+${rows.some(r=>r.rim)?'<p>The simulation rounds contact width to whole sections of a 32-part rim and averages their coating. A small width change can bring a thick or bare section into the average all at once. Neither brain gets the diagram, a width reading or a wound type.</p>':''}</footer>
 </main><script>
 for(const box of document.querySelectorAll('fieldset')) {
   const slider=box.querySelector('input[type=range]');

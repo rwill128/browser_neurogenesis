@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { NodeType as N, EyeTargetType } from '../sim-server/public/full-sim/js/classes/constants.js';
-import { TRACE_LABEL, TRACE_RULES, TRACE_SLOT, traceAt, traceResponse } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
+import { POLARITY_RULES, TRACE_LABEL, TRACE_RULES, TRACE_SLOT, traceAt, traceResponse } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
+import { SECTOR_ANGLE, SECTORS } from '../sim-server/public/full-sim/js/classes/shellRing.mjs';
+import { SITE_SECTORS } from '../sim-server/public/full-sim/js/classes/traceSites.mjs';
 import { ORGAN_INPUTS } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { motorKeys, motorNoise } from '../sim-server/public/full-sim/js/engine/motorNoise.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
@@ -17,6 +19,39 @@ import { readWorld } from './run-world.mjs';
 
 const modes = ['ordinary', 'muted', 'mean'];
 const thrust = key => /\/(JET|SWIMMER)\/0$/.test(key);
+
+// Independent scalar reconstruction for replay audits. Find this cell's
+// neighbors directly and intersect the arc with every sector. Never trust
+// the transient observation buffer we are trying to verify.
+export function checkTraceReading(w, b, p, value) {
+  const {chemoreception:density,tracePolarity} = b.surfaceGenes;
+  const center = traceResponse(traceAt(w.fluid,p.pos.x,p.pos.y),density,p.shell ?? 0);
+  if (w.rules < POLARITY_RULES) return assert.equal(value,center);
+  let x=0, y=0;
+  for (const link of b.springs) {
+    const q = link.p1===p ? link.p2 : link.p2===p ? link.p1 : null;
+    if (!q || link.detached || q.detached || p.detached) continue;
+    const dx=p.pos.x-q.pos.x, dy=p.pos.y-q.pos.y, r=Math.sqrt(dx*dx+dy*dy);
+    if (r>1e-8) { x+=dx/r; y+=dy/r; }
+  }
+  const n=Math.sqrt(x*x+y*y), bias=tracePolarity*2-1;
+  if (n<=1e-8 || !bias) return assert.equal(value,center);
+  const share=Math.abs(bias)*Math.min(n,1);
+  x*=Math.sign(bias)/n; y*=Math.sign(bias)/n;
+  let coat=p.shell ?? 0;
+  if (p.ring) {
+    coat=0;
+    const angle=Math.atan2(y,x)-p.ring.angle;
+    for (const [i,thickness] of p.ring.thickness.entries()) {
+      const a=angle-i*SECTOR_ANGLE;
+      const d=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))/SECTOR_ANGLE;
+      coat+=thickness*Math.min(1,Math.max(0,(SITE_SECTORS+1)/2-d))/SITE_SECTORS;
+    }
+  }
+  const rim=traceAt(w.fluid,p.pos.x+p.radius*x,p.pos.y+p.radius*y);
+  assert.ok(Math.abs(value-((1-share)*center+share*traceResponse(rim,density,coat))) < 1e-10,
+    'Local trace signal disagrees with the measured pose and coating');
+}
 
 // Average the actual receptor responses, after binding and coating. A
 // spatially uniform signal must survive the mean control exactly, even
@@ -134,8 +169,7 @@ export async function followFoodTrace(w, body, until, mode, control, checkpoint)
       for (const [i, p] of b.massPoints.entries()) if (p.nodeType !== N.EYE) {
         const j = start + i * stride + TRACE_SLOT;
         assert.ok(layout[j].endsWith('/' + TRACE_LABEL), 'Wrong sensory column');
-        const c = traceAt(w.fluid, p.pos.x, p.pos.y);
-        assert.equal(input[j], traceResponse(c, b.surfaceGenes.chemoreception, p.shell ?? 0));
+        checkTraceReading(w, b, p, input[j]);
       }
       const raw = f.sample = traceSample(b, input, start, stride, mode);
       if (raw.mean > 0) stats.firstSignal ??= w.tick;

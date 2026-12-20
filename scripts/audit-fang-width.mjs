@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { layerWork } from '../sim-server/public/full-sim/js/classes/livingSurface.mjs';
-import { RING_RULES } from '../sim-server/public/full-sim/js/classes/shellRing.mjs';
+import { RING_RULES, SECTORS } from '../sim-server/public/full-sim/js/classes/shellRing.mjs';
 import { FangPass, projectFang } from '../sim-server/public/full-sim/js/engine/fangPass.mjs';
 import { LOAD_RULES } from '../sim-server/public/full-sim/js/engine/toothLoad.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
@@ -22,14 +22,33 @@ export async function measureFang(w, id, cell, gene) {
   assert.ok(fang && fang.nodeType === NodeType.PREDATOR, 'Select a fang in the starting world');
   assert.ok(!('observeLoad' in grid));
   const row={ id, cell, tick:w.tick+1, hit:null };
+  // The callback runs after wear. Keep thickness just before this hit,
+  // including material already removed by earlier fangs in the same pass.
+  const rims = new WeakMap();
+  function remember(p) {
+    if (p.ring) rims.set(p,p.ring.thickness.slice());
+    else rims.delete(p);
+  }
   function record(a, prey, p, target, tooth, load, before, after, paid) {
-    if (a !== body || p !== fang) return;
+    if (a !== body || p !== fang) {
+      if (load?.patch && !row.hit) remember(target);
+      return;
+    }
     assert.equal(row.hit,null);
     const hardness=prey.surfaceGenes.hardness;
     const { x,y,ux,uy,first,tip,radius }=tooth;
     // A geometric contact without a closing load has no sampled footprint.
     // A whole-cell mean would misstate the material the tip met.
     const resolved=w.rules<RING_RULES || !!load?.patch;
+    if (load?.patch) {
+      const {start,count,meanBefore}=load.patch;
+      const thickness=rims.get(target) ?? Array(SECTORS).fill(meanBefore);
+      const mean=k=>Array.from({length:count},(_,j)=>thickness[(k+j)%SECTORS])
+        .reduce((a,b)=>a+b,0)/count;
+      assert.ok(Math.abs(mean(start)-before)<1e-12);
+      assert.ok(Math.abs(mean(start+SECTORS/2)-load.patch.opposite)<1e-12);
+      row.rim={start,count,thickness};
+    }
     row.hit={ victim:prey.id, target:prey.massPoints.indexOf(target)+1, hardness, paid,
       ...(resolved ? { before, after, clear:before * layerWork(row.diameter,hardness) } : { clear:null }),
       ...(load?.patch && { sectors:load.patch.count, opposite:load.patch.opposite }),
@@ -58,6 +77,10 @@ export async function measureFang(w, id, cell, gene) {
         row.strength=tooth.strength;
         row.baseSap=config.ENERGY_SAPPED_PER_PREDATION_BASE +
           config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS*tooth.strength;
+        // Turning the rim changes its angle only. The ordered material
+        // array and the solver's contact indices use the same frame.
+        if (w.rules>=RING_RULES) for (const b of population)
+          for (const p of b.massPoints) if (p.ring) remember(p);
         Object.defineProperty(grid,'observeLoad',{configurable:true,value:record});
         return original.apply(this,arguments);
       } finally {

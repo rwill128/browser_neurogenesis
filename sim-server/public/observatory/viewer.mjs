@@ -811,6 +811,7 @@ export function mountViewer(source) {
   $('layers').children[TRACE_LAYER].hidden = true;
   $('regionalMap').onclick = () => showLayer(CENSUS_LAYER, true);
   $('details').addEventListener('click', (e) => {
+    if (e.target.closest('[data-sensor],[data-step-cell],[data-sense]')) dirty=true;
     if (e.target.closest('[data-show-trace]')) showLayer(TRACE_LAYER, true);
     if (e.target.closest('[data-show-census]')) showLayer(CENSUS_LAYER, true);
   });
@@ -1070,7 +1071,8 @@ export function mountViewer(source) {
       plotResponse(world, focus, pinnedPart, traceOwner);
       drawGrid(world, camera.view, layer === CENSUS_LAYER || !!trace);
       plotVision(world, camera.view, sightToggle.checked && !pair.active && !pinnedPart &&
-        (layer === 0 || layer === LIGHT_FOOD_LAYER) ? focus : null);
+        (layer === 0 || layer === LIGHT_FOOD_LAYER) ? focus : null,
+        layer === TRACE_LAYER && !pinnedPart ? focus : null, layer === TRACE_LAYER ? $('membraneSignals')?.dataset : null);
       plotBites(world, camera.view, showBites && (!pair.active || !!pair.bitePair), biteId, pair.bitePair);
       frame.drawn = key;
     }

@@ -1,4 +1,5 @@
-import { TRACE_RULES, TRACE_SLOT, TRACE_LABEL, traceAt, traceResponse } from './foodScent.mjs';
+import { POLARITY_RULES, TRACE_RULES, TRACE_SLOT, TRACE_LABEL, traceAt, traceResponse } from './foodScent.mjs';
+import { aimTraceSites, sampleTraceSite } from './traceSites.mjs';
 import { MEMBRANE_SENSE_RULES, MEMBRANE_LABEL, MEMBRANE_SLOT, membraneResponse } from './membraneSense.mjs';
 import config from '../config.js';
 import { MIN_RESPONSE as DETECTION_THRESHOLD, adaptPigment, receptorSignal } from './photoreceptor.mjs';
@@ -191,6 +192,8 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
   const count = single ? 1 : body.massPoints.length;
   const directional = config.EVOLUTION_RULES >= BEARING_RULES;
   const density = config.EVOLUTION_RULES >= TRACE_RULES && fluid?.foodTrace && body.surfaceGenes?.chemoreception;
+  const polar = config.EVOLUTION_RULES >= POLARITY_RULES && fluid?.foodTrace && body.surfaceGenes?.tracePolarity !== undefined;
+  if (polar) aimTraceSites(body,single);
   const membrane = config.EVOLUTION_RULES >= MEMBRANE_SENSE_RULES && fluid?.depthField && body.nutrientField && body.surfaceGenes;
   const surfaceTick = config.EVOLUTION_RULES >= SURFACE_RULES ? body.spatialGrid?.surfaceTick : undefined;
   for (let i = 0; i < count; i++, offset += ORGAN_INPUTS) {
@@ -224,7 +227,7 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
       out[offset + MEMBRANE_SLOT] = membrane && local >= 0
         ? membraneResponse(membrane, body.tunedDepth, fluid.depthField[local], body.nutrientField[local])
         : 0;
-      out[offset + TRACE_SLOT] = density
+      out[offset + TRACE_SLOT] = polar ? sampleTraceSite(point,fluid,density,body.surfaceGenes.tracePolarity) : density
         ? traceResponse(traceAt(fluid, point.pos.x, point.pos.y), density, point.shell ?? 0) : 0;
       out[offset + 5] = 0;
       if (pressure || reef) readPressure(point,out,offset+PRESSURE_FORWARD,cos,sin,pressure,reef);

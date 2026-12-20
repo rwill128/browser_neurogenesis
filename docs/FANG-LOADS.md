@@ -1,6 +1,6 @@
 # Ten ticks of contact
 
-The original ten-tick comparison predates rules 125. [Local coating](LOCAL-COATING.md) explains how wear now stays on the part of a cell the fang touched. The rounded tip and friction calculations below still apply.
+[See a current bite and the readings in both brains](#what-reached-the-two-brains). The original ten-tick comparison predates rules 125. [Local coating](LOCAL-COATING.md) explains how wear now stays on the part of a cell the fang touched. The rounded tip and friction calculations below still apply.
 
 In seed 1321, the same fang on #372 reached the same cell on #659 for ten consecutive ticks under both rules. The two worlds started with the same seed. The pose at each later tick could change in response to the new physics.
 
@@ -16,10 +16,45 @@ At first tangency the [solver](../sim-server/public/full-sim/js/engine/toothLoad
 
 1. The solver computes how each connected point contributes to the normal and sideways contact velocities. It uses those same coefficients to send the reaction back to the points, weighted by inverse mass. A turning limb can drive the tip inward while the centers move apart.
 2. It arrests positive normal approach without rebound. A second impulse resists residual sliding while keeping normal speed zero. Its magnitude is at most 0.45 times the normal impulse. Each contact reads velocities after preceding impulses in the [stable contact order](../sim-server/public/full-sim/js/engine/fangPass.mjs). Positions stay fixed during this pass. The next step carries the velocity changes into the mesh. Fixed supports can absorb momentum.
-3. The decrease in kinetic energy pays for coating wear. The cost per full layer is 0.015 × contact diameter × (1 + 3 × hardness). Narrow tips concentrate the same work over a smaller width. Hardness resists both normal and frictional wear. These are chosen material parameters. Coating is still one amount per cell. There is no simulated cut, crack, stored elastic energy in the tooth or independent tooth mass.
+3. The decrease in kinetic energy pays for coating wear. The cost per full layer is 0.015 × contact diameter × (1 + 3 × hardness). Narrow tips concentrate the same work over a smaller width. Hardness resists both normal and frictional wear. These are chosen material parameters. Rules 109–124 use one coating amount per cell. From rules 125 the work depends on the average material under the tip. There is no simulated cut, crack, stored elastic energy in the tooth or independent tooth mass.
 4. In rules 109, the work remaining after coating removal sets the fraction of the old feeding capacity available on that tick. The fraction is 1 − exp(−remaining work / (0.00025 × diameter)). A full attacker still pushes and can wear a coating. Only a positive feeding budget enters the bite ledger. The meal comes from the target's existing reserve. Dissipated motion energy never becomes food.
 
 Under **Ecosystem → Population → Watch bite**, select an animal and inspect **Recent bites**. The arrow shows relative slip after arresting normal motion and before friction. The displayed speeds are instantaneous rates in world units per tick. The controller receives ordinary local impact and touch feedback. The counterfactual omits friction for this contact alone.
+
+## What reached the two brains
+
+[Replay #746 against #780 at 20 fang widths](fang-746.html). This rules 132 encounter took place in the 8× Archipelago, seed 8219. Select **Original** for the measured fang. The bar compares mechanical work with the amount required to remove the coating at that width. The right panel shows the entire rim before the hit. The pale bars measure coating and the gold line marks the sections the tip touched.
+
+![The projection and slip shown beside the actual animals, with matching gain and loss of 2.44 energy](images/contact-746.jpg)
+
+On ticks 3,237 and 3,238 fang 3 on #746 wore away some of the coating on swimmer 2 of #780. At 3,239 the tip was 2.416 world units across. It pressed inward at 0.0416 units per tick, with 0.0785 units per tick of sideways slip before friction. The tip covered six of 32 sections, with only 0.81% of a full layer on average. The opposite patch still had 34.57%.
+
+Stopping the approach supplied 0.000237 work. The patch required 0.000441. Friction contributed another 0.000313. **The fang took 2.44 energy from the cell.** An independent fork started at 3,238 and removed friction from only that tooth against that cell for one tick. The geometry and closing work matched. The patch kept 0.374% coating and the fang took zero. The target's reserve supplied the meal. Mechanical work only determined access to it.
+
+At the next neural observation, tick 3,240, we recorded these input values directly.
+
+| Cell | Contact | Pressure | Forward | Lateral | Intake | Whole-body energy change signal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fang 3 on #746 | 1 | 0.04700 | 0.00420 | −0.04681 | 0.70932 | +0.35849 |
+| Swimmer 2 on #780 | 1 | 0.04509 | 0.03327 | 0.03044 | No intake channel | −0.11076 |
+
+Pressure combines all recent impacts in each cell's own body frame. Intake encodes energy received as amount divided by one plus amount. The last column includes the whole animal's other earnings and expenses. These signals can influence a learned response. They do not identify the source, its geometry or its intent. Both brains also sampled food trace through the coating. [See the same swimmer later in the encounter](RECEPTOR-PLACEMENT.md).
+
+### Where the approximation shows
+
+All 20 widths reached the same cell. Raising the fang gene from 6.25 to 6.5 widened the tip from 2.358 to 2.411 units. It included a sixth, bare section and the average thickness dropped. Intake rose from 0.81 to 2.46. At 2.943 units the seventh section was thick enough to block feeding altogether. **Whole sections produce abrupt changes.** Width also affects the feeding rate. The hardness slider holds contact geometry and the measured motion fixed and recomputes only the coating left.
+
+In a separate 24× world with seed 8219 through tick 480 there were 1,372 loaded contacts by projecting tips against coating. Of the 384 that drew energy, 107 had insufficient closing work to pay for the layer on their own. That is a per-contact calculation holding all earlier wear fixed. Repeated contacts on the same cell count separately.
+
+To inspect the recorded bite in the app, open the film below, seek to sample 4, track #780 and select **Organism → Recent bites → Last bite on coating**. To regenerate the width comparison, start each branch from the end of tick 3,238.
+
+```sh
+node scripts/audit-surfaces.mjs --rules 132 --seed 8219 --scale 8 --ticks 3236 --native-gpu --save pre.ngz
+node scripts/audit-surfaces.mjs --resume pre.ngz --native-gpu --ticks 5 --record contact.ngv --record-every 1
+node scripts/audit-surfaces.mjs --resume pre.ngz --native-gpu --ticks 2 --save contact.ngz
+node scripts/audit-fang-width.mjs --resume contact.ngz --native-gpu --id 746 --cell 3 \
+  --genes 0.2,1,2,3,4,5,6,6.25,6.5,6.75,7,7.5,8,9,10,11,12,13,14 --html > fang-746.html
+```
 
 ## Did sliding matter?
 

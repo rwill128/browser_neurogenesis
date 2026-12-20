@@ -1,4 +1,5 @@
 import { splitSightPair } from './splitSight.mjs';
+import { drawSites, siteMarks } from './traceSiteView.mjs';
 import { retinalPanel } from './retinalView.mjs';
 import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { EYE_REACH } from './dimensions.mjs';
@@ -136,10 +137,11 @@ export function scanRays(world, v, body, includeBlank = false) {
 
 export function visionLayer(canvas) {
   let ctx;
-  return (world, v, body) => {
+  return (world, v, body, chemical, picker) => {
     const rays = v.z >= 1 && body ? scanRays(world, v, body, true) : [];
     const mark = v.z >= 1 && body && foodMark(world,v,body);
-    canvas.hidden = !rays.length && !mark;
+    const sites = chemical && siteMarks(world,v,chemical,picker);
+    canvas.hidden = !rays.length && !mark && !sites?.length;
     if (canvas.hidden) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
     const w = Math.round(v.w*dpr), h = Math.round(v.h*dpr);
@@ -148,6 +150,7 @@ export function visionLayer(canvas) {
     ctx ??= canvas.getContext('2d');
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,v.w,v.h);
+    if (sites) drawSites(ctx,sites);
     for (const p of rays) if (p.axisX !== undefined) {
       ctx.save();
       ctx.translate(p.x,p.y);

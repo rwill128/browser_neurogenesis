@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { NodeType as N } from '../sim-server/public/full-sim/js/classes/constants.js';
-import { TRACE_RULES, TRACE_LABEL, TRACE_SLOT, traceAt, traceResponse } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
+import { TRACE_RULES, TRACE_LABEL, TRACE_SLOT } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
 import { ORGAN_INPUTS } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { thrustEffort } from '../sim-server/public/full-sim/js/classes/commandFeedback.mjs';
 import { looseStock } from '../sim-server/public/full-sim/js/classes/plankton.mjs';
@@ -14,11 +14,12 @@ import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs'
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { coreMean, projectedMean } from '../sim-server/public/observatory/responses.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
-import { traceSample } from './replay-food-trace.mjs';
+import { checkTraceReading, traceSample } from './replay-food-trace.mjs';
+import { currentPulse } from './current-pulse.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { readWorld } from './run-world.mjs';
 
-const usage = `node scripts/replay-trace-stroke.mjs --resume WORLD.ngz --id ID --cell N --ticks N [--native-gpu] [--expect END_DIGEST]
+const usage = `node scripts/replay-trace-stroke.mjs --resume WORLD.ngz --id ID --cell N --ticks N [--native-gpu] [--expect END_DIGEST] [--particle N] [--pulse-rms=SIGNED_SPEED]
 
 Start one tick before a fresh swimmer command. Cell and opening particle numbers
 are one-based. Mean equalizes current non-eye trace responses once. Received
@@ -30,6 +31,9 @@ A command can be held for several physics steps. All arms continue learning.
 Angles are radians clockwise from +x. Recoil is the selected cell's first-tick
 impulse before integration. Costs cover all swimmers. Receipts follow the
 first loose particle to pay the ordinary subject, only if present at opening.
+Use --particle to follow a fixed one-based opening particle in every flow,
+even if it never pays. The optional signed RMS pulse in world units/s changes
+only the water after the first tick, preserving the sampled decision.
 This retrospective comparison tests one decision, not a navigation strategy.`;
 
 const disk = p => [p.pos.x, p.pos.y, p.radius];
@@ -112,7 +116,7 @@ function decide(w, brain, input, p, mode, result, shared, arm) {
     if (q.nodeType === N.EYE) continue;
     const j = start + i * ORGAN_INPUTS + TRACE_SLOT;
     assert.equal(nd.policyLayout.inputs[j], 'organ/' + q.policyOrigin + '/' + q.nodeType + '/' + TRACE_LABEL);
-    assert.equal(input[j], traceResponse(traceAt(w.fluid, q.pos.x, q.pos.y), b.surfaceGenes.chemoreception, q.shell ?? 0));
+    checkTraceReading(w,b,q,input[j]);
   }
   const opening = { input: input.slice(), heading: brain.heading, age: b.absoluteAgeTicks };
   if (mode === 'ordinary') {
@@ -156,7 +160,7 @@ function swimmer(w, { id, cell }) {
 
 async function branch(w, result, mode, shared) {
   const { b, p } = swimmer(w, result), grid = w.state.spatialGrid;
-  const { contact, bite, food } = followFood(w, b, result, mode === 'ordinary');
+  const { contact, bite, food } = followFood(w, b, result, mode === 'ordinary' && !result.target);
   const arm = { food, recoil: null, death: null };
   const swim = b.energyCostFromSwimmerNodes, gpu = !!w.fluid.solver;
   const hooks = {
@@ -185,6 +189,7 @@ async function branch(w, result, mode, shared) {
       if (w.tick === result.start + 1) {
         assert.ok(arm.command, 'No decision on the first tick');
         arm.firstSwimmerCost = b.energyCostFromSwimmerNodes - swim;
+        if (result.pulseRms) arm.pulse = await pulse(w,result.pulseRms);
       }
     }
     arm.swimmerCost = b.energyCostFromSwimmerNodes - swim;
@@ -196,10 +201,14 @@ async function branch(w, result, mode, shared) {
   }
 }
 
-export async function replayTraceStroke({ source, id, cell, ticks, gpu = false, expect }) {
+const pulse = (w,speed) => currentPulse(w,{sign:Math.sign(speed),amplitude:Math.abs(speed)/10});
+
+export async function replayTraceStroke({ source, id, cell, ticks, gpu = false, expect, particle, pulseRms=0 }) {
   assert.ok(Number.isSafeInteger(id) && id >= 0, 'Invalid individual');
   assert.ok(Number.isSafeInteger(cell) && cell > 0, 'Invalid cell');
   assert.ok(Number.isSafeInteger(ticks) && ticks > 0, 'Invalid horizon');
+  assert.ok(Number.isFinite(pulseRms) && (!pulseRms || ticks>1), 'Pulse needs a finite speed and a later tick');
+  assert.ok(particle===undefined || (Number.isSafeInteger(particle) && particle>0), 'Invalid particle');
   const open = () => readWorld(source, undefined, { gpu, maxScale: MAX_HEADLESS_SCALE });
   const result = { id, cell, ticks, target: null, arms: {} }, shared = {};
   for (const mode of ['reference', 'ordinary', 'mean', 'received', 'receivedMean', 'motor']) {
@@ -210,8 +219,18 @@ export async function replayTraceStroke({ source, id, cell, ticks, gpu = false, 
       const initial = await digest(w);
       if (mode === 'reference') {
         swimmer(w, result);
+        if (particle!==undefined) {
+          const grain=w.state.particles[particle-1];
+          assert.ok(grain && Number.isSafeInteger(grain.walkKey), 'Missing opening particle');
+          result.target={number:particle,walkKey:grain.walkKey};
+        }
         assert.ok(Number.isSafeInteger(w.tick + ticks), 'Invalid end tick');
         Object.assign(result, { initial, seed: w.seed, rules: w.rules, start: w.tick, until: w.tick + ticks });
+        if (pulseRms) {
+          result.pulseRms=pulseRms;
+          await advance(w, !!gpu);
+          result.pulse=await pulse(w,pulseRms);
+        }
         while (w.tick < result.until) await advance(w, !!gpu);
         result.reference = await digest(w);
         if (expect !== undefined) assert.equal(result.reference, expect, 'Unexpected end digest');
@@ -227,13 +246,14 @@ export async function replayTraceStroke({ source, id, cell, ticks, gpu = false, 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values: v } = parseArgs({ options: {
-    ...Object.fromEntries(['resume', 'id', 'cell', 'ticks', 'expect'].map(k => [k, { type: 'string' }])),
+    ...Object.fromEntries(['resume', 'id', 'cell', 'ticks', 'expect', 'particle', 'pulse-rms'].map(k => [k, { type: 'string' }])),
     'native-gpu': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
   } });
   if (v.help) console.log(usage);
   else {
     if (!v.resume || !v.id || !v.cell || !v.ticks) throw new Error(usage);
     console.log(JSON.stringify(await replayTraceStroke({ source: v.resume, id: Number(v.id), cell: Number(v.cell),
+      particle: v.particle===undefined ? undefined : Number(v.particle), pulseRms: Number(v['pulse-rms'] ?? 0),
       ticks: Number(v.ticks), gpu: v['native-gpu'] ? await nativeFlowProvider() : false, expect: v.expect })));
   }
 }

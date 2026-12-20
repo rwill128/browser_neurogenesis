@@ -1,4 +1,4 @@
-import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
+import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { validReceptorPlan, validEyeState } from '../full-sim/js/classes/receptorGenes.mjs';
 import { RECYCLING_RULES, reclaimCapacity, EXCHANGE_RULES, validExchange } from '../full-sim/js/classes/recycling.mjs';
@@ -494,6 +494,7 @@ function decode(bytes, state, kind, rules) {
   }
   const packWeights = kind === BODY && packedPolicyEnabled();
   const shared = new Set();
+  let polarityOwner;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
@@ -604,7 +605,7 @@ function decode(bytes, state, kind, rules) {
         check(kind === BODY && (proto === SoftBody.prototype || proto === Founder.prototype) && !(rules < EXCHANGE_RULES));
       if (fields.includes('reclaim'))
         check(kind === BODY && proto === MassPoint.prototype && !(rules < RECYCLING_RULES));
-      schema = { proto, flags, fields };
+      schema = { proto, flags, fields, polarity: fields.includes('tracePolarity') };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -614,6 +615,12 @@ function decode(bytes, state, kind, rules) {
     const { proto, fields, flags } = schema;
     count(fields.length);
     const v = allocateRecord(proto, fields);
+    // Only one body-wide recipe per specimen or donor. Checking the
+    // owner also covers nested plans, pending buds and parent records.
+    if (schema.polarity) {
+      check(!polarityOwner && kind !== PARTICLES && !(rules < POLARITY_RULES));
+      polarityOwner = v;
+    }
     refs.push(v);
     if (kind === BODY && proto === MassPoint.prototype) {
       readPointFields(v, fields, () => read(depth + 1), rules);
@@ -640,6 +647,10 @@ function decode(bytes, state, kind, rules) {
   check(byte() === VERSION && byte() === kind);
   const root = read(0);
   check(cursor === bytes.length);
+  if (polarityOwner) check(polarityOwner === (kind === BODY ? root?.surfaceGenes : root?.genome?.surfaceGenes) &&
+    Number.isFinite(polarityOwner.tracePolarity) && polarityOwner.tracePolarity >= 0 && polarityOwner.tracePolarity <= 1 &&
+    polarityOwner.chemoreception !== undefined);
+  else check(kind === PARTICLES || !(rules >= POLARITY_RULES));
   if (packWeights && root?.growthGenome) root.growthGenome = compactGrowth(root.growthGenome, shared);
   return root;
 }
@@ -851,7 +862,7 @@ export function encodeGamete(gamete) {
   return writeGamete(gamete);
 }
 export function decodeGamete(bytes, rules) {
-  const donor = decode(bytes, {}, GAMETE);
+  const donor = decode(bytes, {}, GAMETE, rules);
   check(Number.isSafeInteger(donor?.record?.id) && Array.isArray(donor.genome?.blueprintPoints));
   checkTemporalPlan(donor.genome.temporalGene, rules);
   check(validFrame(donor.genome, rules));

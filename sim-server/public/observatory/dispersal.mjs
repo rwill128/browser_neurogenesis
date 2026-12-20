@@ -1,4 +1,4 @@
-import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
+import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { PROVISION_RULES, seedProvisions, inheritProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { RECYCLING_RULES } from '../full-sim/js/classes/recycling.mjs';
@@ -141,6 +141,8 @@ export function createDispersal({
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x44495245) : null;
   const trace = config.EVOLUTION_RULES >= TRACE_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x54524345) : null;
+  const polarity = config.EVOLUTION_RULES >= POLARITY_RULES
+    ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x504f4c52) : null;
   const recycling = config.EVOLUTION_RULES >= RECYCLING_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52454359) : null;
   const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
@@ -175,6 +177,7 @@ export function createDispersal({
     if (directionality) body.surfaceGenes.directionality ??= directionality();
     if (recycling) body.surfaceGenes.recycling ??= recycling();
     if (trace) body.surfaceGenes.chemoreception ??= trace();
+    if (polarity) body.surfaceGenes.tracePolarity ??= polarity();
     body.dispersalGenes ??= {
       allocation: 0.12 + 0.76 * rng(), // pollen investment vs seed provisioning
       affinity: rng(),
@@ -206,6 +209,9 @@ export function createDispersal({
     if (trace) child.surfaceGenes.chemoreception = inheritAllele(
       parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.trace ?? trace, 'chemoreception');
+    if (polarity) child.surfaceGenes.tracePolarity = inheritAllele(
+      parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
+      config.GLOBAL_MUTATION_RATE_MODIFIER, draw.tracePolarity ?? polarity, 'tracePolarity');
     if (recycling) child.surfaceGenes.recycling = inheritAllele(
       parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.recycling ?? recycling, 'recycling');

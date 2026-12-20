@@ -109,6 +109,27 @@ test('uniform water and an unchanged receipt leave the whole trajectory alone', 
   assert.equal(r.target, null);
 });
 
+test('follow an opening grain through a water pulse after the first stroke', async t => {
+  const { w, args, save } = await fixture(t);
+  const particle = 2, walkKey = w.state.particles[particle - 1].walkKey;
+  await save();
+  const plain = await replayTraceStroke({ ...args, particle });
+  const kicked = await replayTraceStroke({ ...args, particle, pulseRms: -10 });
+  assert.deepEqual(kicked.target, { number: particle, walkKey });
+  assert.equal(kicked.initial, plain.initial);
+  assert.notEqual(kicked.reference, plain.reference);
+  assert.equal(kicked.arms.ordinary.end, kicked.reference);
+  for (const [mode, arm] of Object.entries(kicked.arms)) {
+    assert.deepEqual(arm.command, plain.arms[mode].command);
+    assert.deepEqual(arm.physical, plain.arms[mode].physical);
+    assert.deepEqual(arm.recoil, plain.arms[mode].recoil);
+    assert.equal(arm.pulse.sign, -1);
+    assert.ok(Math.abs(arm.pulse.pulseRms - 10) < .0001);
+  }
+  await assert.rejects(replayTraceStroke({ ...args, particle: w.state.particles.length + 1 }), /Missing opening particle/);
+  await assert.rejects(replayTraceStroke({ ...args, pulseRms: 10, ticks: 1 }), /later tick/);
+});
+
 test('rejects a different digest, an unsupported organ, or an already held command', async t => {
   const { args, save } = await fixture(t, 33);
   await save();

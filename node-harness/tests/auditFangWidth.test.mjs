@@ -30,11 +30,21 @@ test('a width replay carries moving gaps with the joints and measures only loade
   assert.deepEqual([wide.hit.victim,wide.hit.target,wide.hit.sectors],[26,6,6]);
   assert.ok(wide.hit.before>0 && wide.hit.clear>wide.hit.work && wide.hit.work>0);
   assert.equal(wide.hit.paid,0);
+  assert.deepEqual(actual.rim.thickness,wide.rim.thickness);
+  assert.equal(actual.rim.thickness.length,32);
+  for (const {rim,hit} of [actual,wide]) {
+    const patch=Array.from({length:rim.count},(_,i)=>rim.thickness[(rim.start+i)%32]);
+    assert.equal(patch.reduce((a,b)=>a+b,0)/patch.length,hit.before);
+  }
+  assert.equal(unloaded.rim,undefined);
   assert.equal(unloaded.hit.work,0);
   assert.equal(unloaded.hit.clear,null);
   assert.equal(unloaded.hit.before,undefined);
   const html=widthReport(r);
   assert.equal(html.match(/Rim sections touched/g).length,2);
+  assert.equal(html.match(/class="rim-strip"/g).length,2);
+  assert.equal(html.match(/ · contacted/g).length,10);
+  assert.match(html,/rounds contact width to whole sections/);
   assert.match(html,/No patch was sampled/);
   assert.doesNotMatch(html,/undefined|NaN|Infinity/);
 });
@@ -61,6 +71,7 @@ test('changing the actual fang gene rechecks reach, cost and transfer from the s
   assert.equal(html.match(/<button /g).length,4);
   assert.equal(html.match(/aria-pressed="true"/g).length,1);
   assert.match(html,/No exposed cell/);
+  assert.doesNotMatch(html,/rim-strip|32-part rim/);
   assert.equal(html.match(/<fieldset /g).length,3);
   assert.equal(html.match(/Angle from head-on/g).length,3);
   assert.match(html,/Coating left after closing alone/);

@@ -1,4 +1,4 @@
-import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
+import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { SOLUTE_LIMIT, SOLUTE_RULES } from './solute.mjs';
 import { PROVISION_RULES, FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 import { PLANKTON_RULES } from '../full-sim/js/classes/plankton.mjs';
@@ -660,6 +660,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       if (live && h.rules >= RECYCLING_RULES)
         check(donor.genome.surfaceGenes.recycling === live.surfaceGenes.recycling);
       if (live && h.rules >= TRACE_RULES) check(donor.genome.surfaceGenes.chemoreception === live.surfaceGenes.chemoreception);
+      if (live && h.rules >= POLARITY_RULES) check(donor.genome.surfaceGenes.tracePolarity === live.surfaceGenes.tracePolarity);
       if (live && h.rules >= RECEPTOR_RULES) check(donor.genome.surfaceGenes.sensitivity === live.surfaceGenes.sensitivity);
       if (live && h.rules >= PROVISION_RULES) check(donor.genome.surfaceGenes.packing === live.surfaceGenes.packing);
       if (live && h.rules >= MEMBRANE_RULES) check(sameMembrane(donor.genome.surfaceGenes, live.surfaceGenes));
@@ -725,7 +726,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const batch = await input.record();
       check(batch.length === Math.min(chunk, h.motes - i));
       for (const { source, template, temporalSize, ...m } of batch) {
-        check(!Object.hasOwn(m, 'policy') && m.reclaim === undefined);
+        check(!Object.hasOwn(m, 'policy') && m.reclaim === undefined && m.tracePolarity === undefined);
         // A single invalid start or end point can poison the swept index
         // margin, hiding every other seed from every mouth in the world.
         if (h.rules >= SEED_DIET_RULES) {

@@ -54,6 +54,7 @@ function sequence(seed, phase) {
   if (birth) {
     draw.trace = birthChannel(0x02000000);
     draw.seedDiet = birthChannel(0x04000000);
+    draw.tracePolarity = birthChannel(0x06000000);
     draw.seedTravel = birthChannel(0x08000000);
     draw.creditTime = birthChannel(0x0c000000);
     draw.anticipation = birthChannel(0x0e000000);
@@ -78,6 +79,7 @@ function sequence(seed, phase) {
     if (birth) {
       draw.trace.reset();
       draw.seedDiet.reset();
+      draw.tracePolarity.reset();
       draw.seedTravel.reset();
       draw.creditTime.reset();
       draw.anticipation.reset();

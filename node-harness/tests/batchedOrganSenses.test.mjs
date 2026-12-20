@@ -36,15 +36,37 @@ function scalar(body, p, f, light, heading) {
   }
   let second = (f.densityG[target] || 0) * t / 255;
   if (config.EVOLUTION_RULES >= 131 && p.nodeType !== N.EYE) {
-    const u = p.pos.x / f.scaleX - .5, v = p.pos.y / f.scaleY - .5;
-    const col = Math.floor(u), row = Math.floor(v);
-    const line = y => {
-      const a = f.foodTrace[f.IX(col,y)], b = f.foodTrace[f.IX(col+1,y)];
-      return a + (u-col) * (b-a);
+    const sample = (x,y,coat) => {
+      const u = x / f.scaleX - .5, v = y / f.scaleY - .5;
+      const col = Math.floor(u), row = Math.floor(v);
+      const line = y => {
+        const a = f.foodTrace[f.IX(col,y)], b = f.foodTrace[f.IX(col+1,y)];
+        return a + (u-col) * (b-a);
+      };
+      const concentration = line(row) * (1-(v-row)) + line(row+1) * (v-row);
+      const bound = concentration * body.surfaceGenes.chemoreception * (1-.8*coat);
+      return bound / (.012 + bound);
     };
-    const concentration = line(row) * (1-(v-row)) + line(row+1) * (v-row);
-    const bound = concentration * body.surfaceGenes.chemoreception * (1-.8*(p.shell ?? 0));
-    second = bound / (.012 + bound);
+    second=sample(p.pos.x,p.pos.y,p.shell ?? 0);
+    if (config.EVOLUTION_RULES>=132) {
+      // This short fixture has no damaged sectors. Reconstruct each
+      // axis from this point alone, independently of the batch sweep.
+      assert.equal(p.ring,undefined);
+      let x=0, y=0;
+      for (const link of body.springs) {
+        const q=link.p1===p ? link.p2 : link.p2===p ? link.p1 : null;
+        if (!q || q.detached || link.detached || p.detached) continue;
+        const u=p.pos.x-q.pos.x, v=p.pos.y-q.pos.y, d=Math.sqrt(u*u+v*v);
+        if (d>1e-8) { x+=u/d; y+=v/d; }
+      }
+      const bias=2*body.surfaceGenes.tracePolarity-1, length=Math.sqrt(x*x+y*y);
+      if (length>1e-8 && bias) {
+        const share=Math.min(length,1)*Math.abs(bias);
+        const rim=sample(p.pos.x+p.radius*(Math.sign(bias)*x/length),
+          p.pos.y+p.radius*(Math.sign(bias)*y/length),p.shell ?? 0);
+        second=share===1 ? rim : second+share*(rim-second);
+      }
+    }
   }
   return [
     (f.densityR[i] || 0) / 255, (f.densityG[i] || 0) / 255, (f.densityB[i] || 0) / 255,
@@ -60,8 +82,8 @@ function scalar(body, p, f, light, heading) {
   ];
 }
 
-test('batched organ inputs preserve every scalar after motion, including signed zero and occlusion', async t => {
-  const w = await createBasin({ seed: 77, gpu: false });
+for (const rules of [131,132]) test('R'+rules+' batched inputs preserve every scalar after motion, including signed zero and occlusion', async t => {
+  const w = await createBasin({ seed: 77, rules, gpu: false });
   t.after(() => w.dispose());
   for (let i = 0; i < 8; i++) w.step();
   const { fluid: f, state: { lightField: light } } = w;

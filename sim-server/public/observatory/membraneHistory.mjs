@@ -4,7 +4,8 @@ import { MEMBRANE_SENSE_RULES, MEMBRANE_SLOT } from '../full-sim/js/classes/memb
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { compareTraceTurn, recentTraceTurn } from './traceTurn.mjs';
 import { ORGAN_INPUTS } from '../full-sim/js/classes/organSenses.mjs';
-import { TRACE_RULES, TRACE_SLOT, traceAt } from '../full-sim/js/classes/foodScent.mjs';
+import { POLARITY_RULES, TRACE_RULES, TRACE_SLOT, traceAt } from '../full-sim/js/classes/foodScent.mjs';
+import { traceSite } from '../full-sim/js/classes/traceSites.mjs';
 
 const histories = new WeakMap();
 const width = 7;
@@ -13,6 +14,7 @@ export function watchMembranes(world) {
   if (!(world.rules >= MEMBRANE_SENSE_RULES && world.fluid?.depthField)) return;
   const samples = new WeakMap(), f = world.fluid, state = world.state;
   const trace = world.rules >= TRACE_RULES && f.foodTrace;
+  const polar = trace && world.rules >= POLARITY_RULES;
   histories.set(state.spatialGrid, samples);
   return (brain, input) => {
     const b = brain.softBody, points = b.massPoints, layout = brain.brainNode.neuronData.policyLayout;
@@ -22,6 +24,8 @@ export function watchMembranes(world) {
       for (const s of b.springs) if (!s.detached && ids.has(s.p1) && ids.has(s.p2))
         links.push([ids.get(s.p1), ids.get(s.p2)]);
       samples.set(b, r = { layout, links, turn:r?.turn, trace:trace ? new Float64Array(3 * points.length) : null,
+        sites:polar ? new Float64Array(5 * points.length) : null,
+        rims:polar ? new Array(points.length) : null,
         data: new Float64Array(points.length * width), tick:0 });
     }
     const a = r.data;
@@ -44,8 +48,24 @@ export function watchMembranes(world) {
       if (r.trace) {
         const response = input[j + TRACE_SLOT - MEMBRANE_SLOT];
         r.trace[3*i] = response;
-        r.trace[3*i+1] = traceAt(f,x,y);
+        const site = polar && traceSite(p);
+        r.trace[3*i+1] = site ? site.center : traceAt(f,x,y);
         r.trace[3*i+2] = p.shell ?? 0;
+        if (site) {
+          const j = i*5;
+          r.sites[j] = site.x;
+          r.sites[j+1] = site.y;
+          r.sites[j+2] = site.share;
+          r.sites[j+3] = site.trace;
+          r.sites[j+4] = site.coat;
+          // A bite later in the same tick can remove or rotate the
+          // material. Preserve exactly the ring the receptor sampled.
+          if (p.ring) {
+            const rim = r.rims[i] ??= new Float64Array(1+p.ring.thickness.length);
+            rim[0] = p.ring.angle;
+            rim.set(p.ring.thickness,1);
+          } else r.rims[i] = undefined;
+        }
         total += response;
         count++;
         lo = Math.min(lo, response);
@@ -55,6 +75,7 @@ export function watchMembranes(world) {
     if (r.trace) {
       r.span = hi-lo;
       r.density = b.surfaceGenes.chemoreception;
+      if (polar) r.polarity = b.surfaceGenes.tracePolarity;
       if (hi > lo) return compareTraceTurn(brain,input,r,total/count);
     }
   };
@@ -75,6 +96,15 @@ export function lastMembraneSample(world,body) {
   const sample = { tick:r.tick, cells, links:r.links.map(pair => pair.slice()) };
   if (r.trace) sample.trace = { density:r.density, cells:cells.map(([type],i) =>
     type === NodeType.EYE ? null : [r.trace[3*i],r.trace[3*i+1],r.trace[3*i+2]]) };
+  if (r.sites) {
+    sample.trace.polarity = r.polarity;
+    sample.trace.sites = cells.map(([type],i) => {
+      if (type === NodeType.EYE) return null;
+      const a = [r.sites[5*i],r.sites[5*i+1],r.sites[5*i+2],r.sites[5*i+3],r.sites[5*i+4]];
+      if (r.rims[i]) a.push(Array.from(r.rims[i]));
+      return a;
+    });
+  }
   if (recentTraceTurn(r.turn,world.tick)) sample.turn = r.turn;
   return sample;
 }

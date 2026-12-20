@@ -73,7 +73,7 @@ test('the last coated bite preserves measured joint motion, exact work and the n
   assert.equal(saved.order, 0);
   grid.observeBiteFlow(a, b, fang, target, 0, .2, .1, 0, 1, 0, 0, .1);
   assert.equal(snapshot().load, undefined);
-  assert.doesNotMatch(recentBites(w, a), /Closing speed|Motion energy|no sideways motion|Without friction/);
+  assert.doesNotMatch(recentBites(w, a), /Closing speed|Motion energy|no sideways motion|Without friction|Work to clear/);
   assert.equal(contact({ shell: 0 }).c, undefined);
 });
 
@@ -89,6 +89,8 @@ test('core hits and unsupported targets can slide without friction, and earlier 
   const light = contact({ closing: 1e-9, shell: 1, free: true });
   assert.equal(light.c.after, light.c.before);
   assert.match(recentBites(light.w, light.a), /No measurable coating loss/);
+  assert.match(recentBites(light.w, light.a), /Work shortfall/);
+  assert.doesNotMatch(recentBites(light.w, light.a), /Work left after wear/);
   const { w, a, c } = contact();
   w.rules = 108;
   assert.equal(validBiteFlow(w.biteFlow, w), false);

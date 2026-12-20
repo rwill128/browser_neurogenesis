@@ -128,6 +128,12 @@ function shellWear(strength, hard, normal, slide, potential, power) {
 const LAYER_WORK = .015;
 const OPEN_WORK = .00025;
 
+// A full coating on one cell. Multiplying by its remaining fraction gives
+// the work needed before this contact can draw any reserve.
+export function layerWork(width, hardness) {
+  return width * LAYER_WORK * (1 + 3 * hardness);
+}
+
 // Physical contact can wear material even when the attacker has no room to
 // eat. Only encounters with a positive feeding budget enter the bite ledger.
 function press(tooth, body, fang, grid, sap, limit, load) {
@@ -135,7 +141,7 @@ function press(tooth, body, fang, grid, sap, limit, load) {
   if (load.fangLoad > 0) fang.impactLoad = (fang.impactLoad ?? 0) + load.fangLoad;
   if (load.targetLoad > 0) target.impactLoad = (target.impactLoad ?? 0) + load.targetLoad;
   const before = target.shell ?? 0;
-  const price = before ? load.width * LAYER_WORK * (1 + 3 * prey.surfaceGenes.hardness) : 0;
+  const price = before ? layerWork(load.width, prey.surfaceGenes.hardness) : 0;
   const spent = before * price;
   let stationary = 0;
   if (before > 0) {

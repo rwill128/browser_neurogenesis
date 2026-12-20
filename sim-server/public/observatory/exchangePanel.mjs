@@ -2,6 +2,7 @@ import { contactDiagram } from './contactDiagram.mjs';
 import { validShellContact } from './biteFlow.mjs';
 import { exchangeDetail } from './exchanges.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { layerWork } from '../full-sim/js/classes/livingSurface.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
@@ -48,6 +49,18 @@ function workSplit(load) {
   </div>`;
 }
 
+// Both numbers are mechanical work. Compare with the actual remaining
+// layer, using the width at impact even if the arm has since folded.
+function removalCost(c) {
+  const needed = c.before * layerWork(c.load.width, c.hardness);
+  if (!(needed > 0 && Number.isFinite(needed))) return '';
+  const unit = 'mass × (world units/tick)²';
+  const balance = c.load.work - needed;
+  const label = balance >= 0 ? 'Work left after wear' : 'Work shortfall';
+  return reading('Work to clear coating', measure(needed, unit)) +
+    reading(label, measure(Math.abs(balance), unit));
+}
+
 function wearNote(c, rules, show) {
   if (rules >= LOAD_RULES) {
     if (!c.load) return '';
@@ -92,6 +105,7 @@ function shellContact(row, rules) {
       reading('Friction impulse', measure(load.friction, 'mass × world units/tick')) +
       reading('Motion energy lost', measure(load.work, 'mass × (world units/tick)²')) + workSplit(load) : ''}
     ${reading('Target hardness', pct(c.hardness))}
+    ${load ? removalCost(c) : ''}
     ${reading('Target coating', show(c.before) + ' → ' + show(c.after))}
     <div class="shell-loss" aria-hidden="true"><i style="width:${100*c.after}%"></i><i style="width:${100*(c.before-c.after)}%"></i></div>
     ${wearNote(c, rules, show)}

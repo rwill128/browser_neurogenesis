@@ -29,6 +29,33 @@ To reproduce this hit, run `node scripts/audit-surfaces.mjs --rules 112 --seed 4
 
 Through tick 2,400 the same world had 545 recorded strikes on coated cells. Of 68 that removed the last coating, 13 would have left material in place without friction on that strike. The calculation keeps the approach, earlier wear and shape fixed. A second run collecting the measurements every tick matched the checkpoint digest.
 
+## Does tip width actually change a bite?
+
+The old description implied that a cell could tell a scrape from a puncture. In the original rules 104–108 the solver measured sideways motion of the cell centers, then applied two chosen wear terms. The broader fang retained a quarter of its sliding term even when the surfaces had zero relative sideways speed. A hard coating increased the narrow tip term. Neither term detected a cut. Old saves retain that rule.
+
+For the strike above, we changed the expressed fang gene on #106 for one contact pass in 15 forks of the tick 86 world, including the original. Every setting reached cell 12 on #479. **Increasing the rounded diameter from 1.707 to 1.761 units left 0.57% of a full coating on the cell and blocked the entire meal.** Both contacts began with 43.5% coating and 3.51% hardness. This was a relatively soft surface.
+
+![Fifteen replays of the same strike. The original bar barely passes the white threshold. A slightly wider tip falls short.](images/fang-width.jpg)
+
+| Gene | Diameter | Motion energy lost | Work to clear coating | Energy taken |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.2 | 0.818 | 0.015205 | 0.005897 | 22.77 |
+| 5 | 1.598 | 0.012971 | 0.011526 | 34.77 |
+| 5.666 (original) | 1.707 | 0.012678 | 0.012307 | 21.80 |
+| 6 | 1.761 | 0.012532 | 0.012699 | 0 |
+| 14 | 3.062 | 0.009373 | 0.022082 | 0 |
+
+The same gene changes potential intake. That helps explain why the smallest tip took less than the one with gene 5. Changing the diameter also changes where contact occurs and the forces acting through the joints. These measurements describe one encounter. They cannot establish an optimal width for a lineage.
+
+Under **Recent bites → Last bite on coating**, compare **Motion energy lost** with **Work to clear coating**. The latter is the remaining fraction of coating multiplied by the work per full layer at that diameter and hardness. At equality all coating is gone and the bite still has no work left for feeding. The animal receives local physical feedback. The panel does the accounting for the observer.
+
+To make the interactive comparison, save the tick before contact. The [audit](../scripts/audit-fang-width.mjs) reloads the same world each time, checks that the unmodified replay preserves the world digest, and changes one gene only during contact resolution. Every branch searches for an exposed cell and resolves competing contacts again. Other poses can yield a miss or a different target. Omit `--html` for numeric records.
+
+```sh
+node scripts/audit-surfaces.mjs --rules 112 --seed 4093 --scale 8 --native-gpu --ticks 86 --save at86.ngz
+node scripts/audit-fang-width.mjs --resume at86.ngz --id 106 --cell 12 --genes 0.2,2,3,4,5,6,7,8,9,10,11,12,13,14 --native-gpu --html > width.html
+```
+
 ### An earlier encounter under rules 109
 
 At tick 1,763 in an 8× Archipelago with seed 1321, #731 took 0.08 energy from #441. The tip was 39.5% of the fang cell’s diameter. The two surfaces approached at 0.0117 units per tick and slipped sideways at 0.035. Stopping their approach accounted for **28.9%** of the motion energy lost. Friction accounted for **71.1%**. With only the first contribution, about 0.1% of a full layer would have remained, enough to block this bite.

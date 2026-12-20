@@ -1,0 +1,109 @@
+// Change one expressed gene for just the contact pass of one real tick.
+// Each fork loads the same save. The whole pass runs again, including
+// occlusion, competing strikes, recoil, coating wear and cell reserves.
+import assert from 'node:assert/strict';
+import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
+import { layerWork } from '../sim-server/public/full-sim/js/classes/livingSurface.mjs';
+import { FangPass, projectFang } from '../sim-server/public/full-sim/js/engine/fangPass.mjs';
+import { LOAD_RULES } from '../sim-server/public/full-sim/js/engine/toothLoad.mjs';
+import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
+import { readWorld } from './run-world.mjs';
+import { nativeFlowProvider } from './native-flow.mjs';
+import { widthReport } from './fang-width-report.mjs';
+import { advance, digest } from './replay-world.mjs';
+
+export async function measureFang(w, id, cell, gene) {
+  assert.ok(w.rules >= LOAD_RULES && Number.isSafeInteger(id) && id >= 0 && Number.isSafeInteger(cell) && cell > 0);
+  const grid=w.state.spatialGrid, original=FangPass.prototype.finish;
+  const body=w.living.get(id), fang=body?.massPoints[cell-1];
+  assert.ok(fang && fang.nodeType === NodeType.PREDATOR, 'Select a fang in the starting world');
+  assert.ok(!('observeLoad' in grid));
+  const row={ id, cell, tick:w.tick+1, hit:null };
+  function record(a, prey, p, target, tooth, load, before, after, paid) {
+    if (a !== body || p !== fang) return;
+    assert.equal(row.hit,null);
+    const hardness=prey.surfaceGenes.hardness;
+    const { x,y,ux,uy,first,tip,radius }=tooth;
+    row.hit={ victim:prey.id, target:prey.massPoints.indexOf(target)+1, hardness, before, after, paid,
+      clear:before * layerWork(row.diameter,hardness),
+      ...(load && { pose:{fang:p.radius,target:radius,first,signed:load.signed,
+        x:tip?x*ux+y*uy:Math.sqrt(tooth.d2),y:tip?y*ux-x*uy:0},tipRatio:tip/p.radius,friction:load.friction }),
+      work:load?.work ?? 0, closingWork:load?.normalWork ?? 0, slip:load?.signed ?? null };
+  }
+  // The pass is synchronous. Release this offline probe before waiting
+  // for any GPU readback. Never edit an animal in another world.
+  let finished;
+  try {
+    FangPass.prototype.finish=function(population,config,g,reefs) {
+      if (g !== grid) return original.call(this,population,config,g,reefs);
+      assert.ok(population.includes(body) && !fang.detached && body.massPoints.includes(fang));
+      assert.equal(row.gene,undefined);
+      const previous=fang.predatorRadiusGene;
+      row.gene=gene ?? previous;
+      assert.equal(body._sanitizePredatorRadiusGene(row.gene),row.gene,'Outside the gene range');
+      try {
+        fang.predatorRadiusGene=row.gene;
+        const tooth=projectFang(body,fang,config);
+        row.diameter=2*(tooth.tip || fang.radius);
+        row.core=!tooth.tip;
+        row.strength=tooth.strength;
+        row.baseSap=config.ENERGY_SAPPED_PER_PREDATION_BASE +
+          config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS*tooth.strength;
+        Object.defineProperty(grid,'observeLoad',{configurable:true,value:record});
+        return original.call(this,population,config,g,reefs);
+      } finally {
+        delete grid.observeLoad;
+        fang.predatorRadiusGene=previous;
+      }
+    };
+    finished=advance(w,!!w.fluid.solver);
+  } finally { FangPass.prototype.finish=original; }
+  await finished;
+  assert.notEqual(row.gene,undefined,'The animal did not reach the contact pass');
+  return row;
+}
+
+export async function compareWidths(open,id,cell,genes) {
+  const baseline=await open();
+  let initial,end,seed,scale,rules;
+  try {
+    ({seed,scale,rules}=baseline);
+    initial=await digest(baseline);
+    await advance(baseline,!!baseline.fluid.solver);
+    end=await digest(baseline);
+  } finally { baseline.dispose(); }
+  const rows=[];
+  for (const gene of [undefined,...genes]) {
+    const w=await open();
+    try {
+      assert.equal(await digest(w),initial,'Source changed');
+      rows.push(await measureFang(w,id,cell,gene));
+      if (gene === undefined) assert.equal(await digest(w),end,'Observer changed the original world');
+    } finally { w.dispose(); }
+  }
+  return {seed,scale,rules,initial,end,rows};
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const options=Object.fromEntries(['resume','id','cell','genes'].map(k=>[k,{type:'string'}]));
+  const {values:v}=parseArgs({options:{...options,'native-gpu':{type:'boolean'},html:{type:'boolean'},help:{type:'boolean'}}});
+  if (v.help || !v.resume || !v.id || !v.cell) {
+    console.error('node scripts/audit-fang-width.mjs --resume PREVIOUS.ngz --id 106 --cell 12 [--genes 0.2,3,7,10,14 --native-gpu --html]');
+    if (!v.help) process.exitCode=1;
+  } else {
+    const gpu=v['native-gpu']?await nativeFlowProvider():false;
+    const open=async()=>{
+      const w=await readWorld(v.resume,undefined,{gpu,maxScale:MAX_HEADLESS_SCALE});
+      if (!!w.fluid.solver !== !!gpu) {
+        w.dispose();
+        throw new Error('Match solver to save');
+      }
+      return w;
+    };
+    const genes=(v.genes??'0.2,3,7,10,14').split(',').map(Number);
+    const study=await compareWidths(open,Number(v.id),Number(v.cell),genes);
+    console.log(v.html?widthReport(study):JSON.stringify(study));
+  }
+}

@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { compareWidths, measureFang } from '../../scripts/audit-fang-width.mjs';
+import { widthReport } from '../../scripts/fang-width-report.mjs';
+import { FangPass } from '../../sim-server/public/full-sim/js/engine/fangPass.mjs';
+import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { startBiteFlow, snapshotBiteFlow } from '../../sim-server/public/observatory/biteFlow.mjs';
+import { recentBites } from '../../sim-server/public/observatory/exchangePanel.mjs';
+
+async function beforeHit() {
+  const w=await createBasin({rules:109,scale:1,habitat:'basin',seed:13,gpu:false});
+  while (w.tick<33) w.step();
+  return w;
+}
+
+test('changing the actual fang gene rechecks reach, cost and transfer from the same complete pose',async()=>{
+  const r=await compareWidths(beforeHit,39,6,[.2,5,14]);
+  assert.notEqual(r.initial,r.end);
+  const [actual,narrow,middle,broad]=r.rows;
+  for (const row of [actual,narrow,middle]) {
+    const h=row.hit;
+    assert.equal(row.tick,34);
+    assert.deepEqual([h.victim,h.target],[26,3]);
+    assert.equal(h.clear,h.before*(row.diameter*.015*(1+3*h.hardness)));
+    assert.ok(h.work>h.clear && h.paid>0 && h.work>h.closingWork);
+    assert.equal(h.after,0);
+    assert.equal(h.pose.fang,actual.hit.pose.fang);
+    assert.equal(h.pose.x,actual.hit.pose.x);
+    assert.equal(h.pose.y,actual.hit.pose.y);
+  }
+  assert.ok(narrow.diameter<middle.diameter && middle.diameter<actual.diameter);
+  assert.ok(narrow.baseSap<middle.baseSap && narrow.hit.paid<middle.hit.paid);
+  assert.equal(broad.hit,null);
+  const html=widthReport(r);
+  assert.equal(html.match(/<button /g).length,4);
+  assert.equal(html.match(/aria-pressed="true"/g).length,1);
+  assert.match(html,/No exposed cell/);
+  assert.doesNotMatch(html,/undefined|Infinity|NaN/);
+  const w=await beforeHit();
+  try {
+    startBiteFlow(w);
+    const b=w.living.get(39), f=b.massPoints[5];
+    const prior=f.predatorRadiusGene;
+    const altered=await measureFang(w,39,6,5);
+    assert.deepEqual(altered,middle);
+    assert.equal(f.predatorRadiusGene,prior);
+    w.biteFlow=snapshotBiteFlow(w);
+    const panel=recentBites(w,b);
+    assert.ok(panel.includes('Work to clear coating') && panel.includes('title="'+altered.hit.clear+' mass'));
+    assert.ok(panel.includes('Work left after wear'));
+  } finally { w.dispose(); }
+});
+
+test('a rejected gene leaves the contact solver and observers intact',async()=>{
+  const w=await beforeHit(), finish=FangPass.prototype.finish;
+  try {
+    const f=w.living.get(39).massPoints[5], prior=f.predatorRadiusGene;
+    await assert.rejects(measureFang(w,39,6,15),/Outside the gene range/);
+    assert.equal(f.predatorRadiusGene,prior);
+    assert.equal(FangPass.prototype.finish,finish);
+    assert.equal('observeLoad' in w.state.spatialGrid,false);
+  } finally { w.dispose(); }
+});

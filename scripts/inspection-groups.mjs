@@ -18,6 +18,8 @@ export function chromeInspectors(world) {
           if (group.length !== end - start) throw new Error('Missing organism inspection in recording.');
           for (const detail of group)
             if (!detail) throw new Error('Missing organism inspection in recording.');
+          const { recordingGroup } = await import('./observatory/reviewTrail.mjs');
+          return JSON.stringify(recordingGroup(group));
         }
         return JSON.stringify(group);
       },

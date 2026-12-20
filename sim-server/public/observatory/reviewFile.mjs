@@ -11,6 +11,7 @@ import { validPassages } from './passages.mjs';
 import { validRelief } from './seabedPanel.mjs';
 import { TERRAIN_RULES } from './terrainEpoch.mjs';
 import { expand } from './reviewInflate.mjs';
+import { inspectorAt } from './reviewTrail.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
 import { dimensions, MAX_HEADLESS_SCALE } from './dimensions.mjs';
@@ -288,9 +289,9 @@ export async function openRecordings(files) {
           const i = positions.get(id);
           if (i === undefined) return null;
           const block = entry.parts[3 + Math.floor(i / groupSize)];
-          const details = parse(await expand(file, block, signal));
-          check(Array.isArray(details) && details.length <= groupSize);
-          const data = details[i % groupSize];
+          const group = parse(await expand(file, block, signal));
+          const slot = i % groupSize;
+          const data = inspectorAt(group, slot, Math.min(groupSize, positions.size - (i - slot)), view.rules);
           check(
             data?.id === id &&
               data.observation &&

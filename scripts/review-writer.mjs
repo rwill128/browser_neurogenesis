@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { extractTissue, tissueField } from '../sim-server/public/observatory/recordedTissue.mjs';
+import { recordingGroup } from '../sim-server/public/observatory/reviewTrail.mjs';
 import { packView, inspectView } from '../sim-server/public/observatory/viewPacket.mjs';
 import {
   identity,
@@ -131,7 +132,7 @@ export async function openReviewWriter(destination, publish = link) {
         }
         if (group.length !== end - i || group.some((detail) => !detail))
           throw new Error('Missing organism inspection in recording.');
-        await batch.member(json(group), limits.group);
+        await batch.member(json(recordingGroup(group)), limits.group);
       }
       await batch.finish();
     } finally {

@@ -13,6 +13,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Depth, defenses and perception
 
+[Checkpoint 309](docs/REVIEW-TRAILS.md) compresses the reserve histories in new recordings. At tick 7,200 in 8× Archipelago 5417, the recording shrank by 6.7% and all 119,460 values survived exactly. Use the current viewer for new films. Legacy recordings still open.
+
 [Checkpoint 308](docs/FOUR-MOUTHS.md) follows [three generations born in deep water](docs/four-mouths.html). When the new mouth on #989 could touch food but could take none, other mouths recovered three of four objects and both births still occurred. Blocking any older mouth separately left no observed descendants through tick 9,600, even though the parent lived longer in all three runs. Two transfers could still be in dormant seeds.
 
 [Checkpoint 307](docs/FOOD-AND-RESERVES.md) follows intake, upkeep and offspring transfers from birth, including time away from the camera. In **Organism → Food & reserves**, select the age of a change and choose **Show interval on map**. All nine comparisons with the preceding worlds matched after removing the new observational data. A 282-animal recording sample took 0.67 MB more.

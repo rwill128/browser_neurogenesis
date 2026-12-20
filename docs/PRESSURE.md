@@ -4,6 +4,8 @@ In rules 106, yes. Can its descendants live there for generations? So far we hav
 
 Choose **Ecosystem → Find an organism → In deep water** to follow an animal whose center is in the deepest 18% of the displayed depth scale. Select **Organism → Cell membranes** to see the inherited optimum, the animal’s current setting and the mean depth beneath its living cells. The three marks can move apart. The finder uses the 8-bit display map. The simulation and offline audit use the original floating-point field. Near a boundary, a long arm and the animal's center can be in different water.
 
+The [rules 107 follow-up](PROVISIONS.md) tests whether stored food can support direct births in nutrient-poor water. The comparisons below preserve the original rules.
+
 ## A crossing with a surprise
 
 ![Two continuations of the same animal just after the birth on the right](images/acclimation.jpg)

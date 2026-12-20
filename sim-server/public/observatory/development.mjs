@@ -1,3 +1,4 @@
+import { inspectProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { inspectMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { copyPath } from './lifePath.mjs';
 import { inspectExperience } from './experience.mjs';
@@ -54,6 +55,7 @@ export function inspectDevelopment(body, rules, fluid) {
   const diet = inspectDiet(body, rules);
   const surface = inspectSurface(body, rules);
   const membrane = inspectMembrane(body, rules, fluid);
+  const provisions = inspectProvisions(body, rules, fluid);
   const sites = inspectSites(body);
   const route = inspectGrowthRoute(body, sites);
   const sizes = [...new Set(profile?.nodesPerGrowthWeights?.filter((e) => e.weight > 0).map((e) => e.count))]
@@ -72,6 +74,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(diet ? { diet } : {}),
     ...(surface ? { surface } : {}),
     ...(membrane ? { membrane } : {}),
+    ...(provisions ? { provisions } : {}),
     ...(body.bends?.length ? { joints: inspectJoints(body) } : {}),
     points: body.blueprintPoints.map((p) => [
       Number(p.relX),

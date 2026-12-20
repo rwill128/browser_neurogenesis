@@ -1,3 +1,4 @@
+import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { validMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { validForecast } from '../full-sim/js/classes/energyForecast.mjs';
 import { validSurfacePlan, validShell } from '../full-sim/js/classes/surfaceGenes.mjs';
@@ -657,6 +658,7 @@ export function decodeBody(bytes, state, rules) {
   check(Array.isArray(b.massPoints) && Array.isArray(b.springs));
   check(validFrame(b, rules));
   check(validAxis(b, rules));
+  check(validProvisions(b, rules));
   check(validSurfacePlan(b, rules) && validMembrane(b, rules));
   for (const { point } of b.maturation?.pending ?? []) check(validShell(point, rules, undefined, true));
   const points = new Set(b.massPoints);
@@ -757,6 +759,7 @@ export function decodeGamete(bytes, rules) {
   check(Number.isSafeInteger(donor?.record?.id) && Array.isArray(donor.genome?.blueprintPoints));
   check(validFrame(donor.genome, rules));
   check(validRestAxis(donor.genome.restAxis, rules));
+  check(validProvisions(donor.genome, rules, true));
   check(validSurfacePlan(donor.genome, rules) && validMembrane(donor.genome, rules, true));
   return donor;
 }

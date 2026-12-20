@@ -1,3 +1,4 @@
+import { PROVISION_RULES, FOOD_YIELD, emptyProvisions, packMeal, needed, spendProvisions } from './provisions.mjs';
 import { MEMBRANE_RULES, acclimate, membraneUpkeep, transport } from './membrane.mjs';
 import { INVESTMENT_RULES, invest } from './investment.mjs';
 import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading, anchorSurvivors } from './materialAxis.mjs';
@@ -731,6 +732,7 @@ export class SoftBody {
         if (isBlueprint && config.EVOLUTION_RULES >= SURFACE_RULES && validSurface(creationData?.surfaceGenes)) {
             this.surfaceGenes = { ...creationData.surfaceGenes };
             if (config.EVOLUTION_RULES >= MEMBRANE_RULES) this.tunedDepth = this.surfaceGenes.optimum;
+            if (config.EVOLUTION_RULES >= PROVISION_RULES) this.provisions = emptyProvisions();
         }
     }
 
@@ -5671,6 +5673,7 @@ export class SoftBody {
                                             }
                                             this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energyGain); // Use currentMaxEnergy
                                             this.energyGainedFromEating += energyGain;
+                                            if (config.EVOLUTION_RULES >= PROVISION_RULES) packMeal(this, 'particles', energyGain);
                                             // A particle can pay out in small bites over many ticks.
                                             // Offline observers need the exact object before removal.
                                             if (energyGain > 0) this.onParticleBite?.(point, particle, energyGain);
@@ -5849,11 +5852,12 @@ export class SoftBody {
     }
 
     // A read-only check also used when recording a blocked opportunity.
-    _reproductionResourceScale(center) {
-        const sample = this._sampleReproductionResourcesAt(center.x, center.y);
+    _reproductionResourceScale(center, sample = this._sampleReproductionResourcesAt(center.x, center.y)) {
         if (!sample || sample.nutrient === null || sample.light === null) return 1;
+        const stored = config.EVOLUTION_RULES >= PROVISION_RULES && this.provisions?.held > 0 &&
+            this.provisions.held >= needed(sample.nutrient, config.REPRO_RESOURCE_MIN_NUTRIENT);
         const coupling = evaluateResourceCoupling({
-            nutrientValue: sample.nutrient,
+            nutrientValue: stored ? Math.max(sample.nutrient, config.REPRO_RESOURCE_MIN_NUTRIENT) : sample.nutrient,
             lightValue: sample.light,
             minNutrient: config.REPRO_RESOURCE_MIN_NUTRIENT,
             minLight: config.REPRO_RESOURCE_MIN_LIGHT
@@ -5864,7 +5868,7 @@ export class SoftBody {
     /**
      * Debit local nutrient/light resources when offspring are produced.
      */
-    _applyReproductionResourceDebitAt(worldX, worldY) {
+    _applyReproductionResourceDebitAt(worldX, worldY, carried = 0) {
         const sample = this._sampleReproductionResourcesAt(worldX, worldY);
         if (!sample) return;
 
@@ -5872,7 +5876,7 @@ export class SoftBody {
             nutrientField: this.nutrientField,
             lightField: this.lightField,
             index: sample.idx,
-            nutrientDebit: config.REPRO_RESOURCE_NUTRIENT_DEBIT_PER_OFFSPRING,
+            nutrientDebit: config.REPRO_RESOURCE_NUTRIENT_DEBIT_PER_OFFSPRING - carried / FOOD_YIELD,
             lightDebit: config.REPRO_RESOURCE_LIGHT_DEBIT_PER_OFFSPRING,
             nutrientMin: config.REPRO_RESOURCE_FIELD_MIN_CLAMP,
             lightMin: config.REPRO_RESOURCE_FIELD_MIN_CLAMP
@@ -5909,7 +5913,11 @@ export class SoftBody {
             localMinScale: config.REPRO_FERTILITY_LOCAL_MIN_SCALE
         });
 
-        const resourceFertilityScale = this._reproductionResourceScale(parentAvgPos);
+        // As before, the parent samples its own location once per brood.
+        // Each sibling needs a separate payment and an actual open site.
+        const supply = config.EVOLUTION_RULES >= PROVISION_RULES
+            ? this._sampleReproductionResourcesAt(parentAvgPos.x, parentAvgPos.y) : undefined;
+        const resourceFertilityScale = this._reproductionResourceScale(parentAvgPos, supply);
         if (resourceFertilityScale === 0) {
             this.reproductionSuppressedByResources += 1;
             return [];
@@ -5954,11 +5962,14 @@ export class SoftBody {
             }
         }
 
+        const carried = supply && supply.light !== null
+            ? needed(supply.nutrient, config.REPRO_RESOURCE_MIN_NUTRIENT) : 0;
         const maxOffspringInt = maxOffspring != null && Number.isFinite(Number(maxOffspring)) ? Math.max(0, Math.floor(Number(maxOffspring))) : null;
         const targetOffspring = (maxOffspringInt === null) ? this.numOffspring : Math.min(this.numOffspring, maxOffspringInt);
 
         for (let i = 0; i < targetOffspring; i++) {
             if (this.creatureEnergy < energyForOneOffspring) break; // Not enough energy for this one
+            if (carried > 0 && !(this.provisions?.held >= carried)) break;
 
             let placedThisOffspring = false, closedSites;
             let potentialChild = null, lastX = 0, lastY = 0;
@@ -6055,7 +6066,8 @@ export class SoftBody {
                     this.creatureEnergy -= energyForOneOffspring;
                     if (config.RECURRENT_LEARNING) this.energyTransferredToOffspring =
                         (this.energyTransferredToOffspring || 0) + energyForOneOffspring;
-                    this._applyReproductionResourceDebitAt(spawnX, spawnY);
+                    if (carried > 0) spendProvisions(this, potentialChild, carried);
+                    this._applyReproductionResourceDebitAt(spawnX, spawnY, carried);
 
                     // Optimization: tempChild becomes the finalChild
                     // The world allocates a unique ID when admitting this offspring.

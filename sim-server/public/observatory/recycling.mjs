@@ -11,6 +11,10 @@ export function recycle(body, state, config, rng, dt) {
   // This is a terminal transfer. Any share that cannot enter the water
   // dissipates, even if another caller still holds the removed animal.
   body.creatureEnergy = 0;
+  if (body.provisions) {
+    left += body.provisions.held;
+    body.provisions.held = 0;
+  }
   for (const point of cells) left += takeTissue(point);
   if (!(left > 0 && Number.isFinite(left))) return;
   const count = Math.min(cells.length, Math.ceil(left / config.ENERGY_PER_PARTICLE));

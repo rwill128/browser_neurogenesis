@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NodeType } from '../../sim-server/public/full-sim/js/classes/constants.js';
+import { emptyProvisions } from '../../sim-server/public/full-sim/js/classes/provisions.mjs';
 import { stepWorld } from '../../sim-server/public/full-sim/js/engine/stepWorld.mjs';
 import { createReefs } from '../../sim-server/public/observatory/reefs.mjs';
 import { createDispersal } from '../../sim-server/public/observatory/dispersal.mjs';
@@ -99,6 +100,30 @@ test('one mouth shares its dose across seeds, respects capacity and leaves stabl
   assert.equal(motes.length, 5);
   meals.finish();
   assert.deepEqual(motes, [pollen, far]);
+});
+
+test('R107 stores only the compatible part of a seed meal that fits in reserve', () => {
+  const p = cell(40, 40), b = body(7, p);
+  b.surfaceGenes = { packing: 1 };
+  b.provisions = emptyProvisions();
+  b.observation = {};
+  b.currentMaxEnergy = 14;
+  const resistant = seed(40, 40, { coat: 0 }), matched = seed(40, 40);
+  const stats = {}, meals = seedMeals([resistant, matched], stats, { ...config, EVOLUTION_RULES: 107 });
+  meals.reset(1 / 60, 2, 1);
+  meals.index(0, resistant, 40, 40);
+  meals.index(1, matched, 40, 40);
+  meals.touch(b, p, 40, 40);
+  assert.equal(stats.seedContacts, 2);
+  assert.equal(stats.matchedContacts, 1);
+  assert.equal(resistant.embryo.creatureEnergy, 12);
+  assert.equal(matched.embryo.creatureEnergy, 8);
+  assert.equal(stats.seedIntake, 4);
+  assert.equal(b.observation.seedIntake, 4);
+  assert.equal(b.energyGainedFromEating, 4);
+  assert.equal(b.creatureEnergy, 13);
+  assert.deepEqual(b.provisions, { ...emptyProvisions(), held: 1, seeds: 1 });
+  assert.equal(b.autonomousInvestment, 1);
 });
 
 function arena(population, mode = 'legacy_reverse', bounded = false) {

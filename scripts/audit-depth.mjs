@@ -11,9 +11,10 @@ import { FOOD_LIGHT_RULES } from '../sim-server/public/observatory/foodLight.mjs
 import { rootingLight } from '../sim-server/public/observatory/seedTravel.mjs';
 import { incidentLight } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { inspectMembrane, MEMBRANE_RULES } from '../sim-server/public/full-sim/js/classes/membrane.mjs';
+import { PROVISION_RULES } from '../sim-server/public/full-sim/js/classes/provisions.mjs';
 import config from '../sim-server/public/full-sim/js/config.js';
 
-const supported = rules => Number.isInteger(rules) && rules >= FOOD_LIGHT_RULES && rules <= MEMBRANE_RULES;
+const supported = rules => Number.isInteger(rules) && rules >= FOOD_LIGHT_RULES && rules <= PROVISION_RULES;
 const bands = ['shelf', 'slope', 'offshore'];
 // Match the shallow sample cut from audit-food-light and the end of the
 // R103 plankton source. Neither cut labels an organism or restricts travel.
@@ -98,6 +99,16 @@ export function residence(w) {
     light: 0, eating: 0, fromSeeds: 0, predation: 0, longest: 0, longestId: null,
     longestBornHere: 0, longestNewcomer: 0, throughWindow: 0, uninterruptedDirectBirths: 0,
   }));
+  // Attribute a receipt to the newborn's band. A parent's center on the
+  // previous step can be in another band, even without either body moving.
+  // Track every paid child for up to 600 steps, including departures and
+  // deaths. The eligibility denominator excludes all late births equally.
+  const funded = w.rules >= PROVISION_RULES ? byBand(() => new Set()) : null;
+  const cohort = new Map();
+  if (funded) for (const row of Object.values(rows)) row.provisions = {
+    births: 0, spent: 0, parents: 0, sameBand: 0, uninterrupted: 0,
+    observed600: 0, alive600: 0, stayed600: 0, becameDirectParents: 0, localDirectChildren: 0,
+  };
   const records = new Map();
   function track(b, entry, band = location(w, b)) {
     records.set(b.id, { body: b, band, entry, ticks: 0, light: b.energyGainedFromPhotosynthesis,
@@ -117,7 +128,23 @@ export function residence(w) {
       if (b.pollenParentId == null) {
         row.direct++;
         const parent = records.get(b.parentBodyId);
-        if (parent?.entry === 'birth' && parent.band === band) row.uninterruptedDirectBirths++;
+        const local = parent?.entry === 'birth' && parent.band === band;
+        if (local) row.uninterruptedDirectBirths++;
+        if (funded && b.provisions.fromParent > 0) {
+          const stats = row.provisions;
+          stats.births++;
+          stats.spent += b.provisions.fromParent;
+          stats.parents = funded[band].add(b.parentBodyId).size;
+          if (parent?.band === band) stats.sameBand++;
+          if (local) stats.uninterrupted++;
+          cohort.set(b.id, { stats, born: w.tick, reproduced: false });
+        }
+        const source = cohort.get(b.parentBodyId);
+        if (source) {
+          if (!source.reproduced) source.stats.becameDirectParents++;
+          source.reproduced = true;
+          if (local) source.stats.localDirectChildren++;
+        }
       } else row.sprouts++;
       newBodies.push(b);
     }
@@ -153,6 +180,16 @@ export function residence(w) {
       r.ticks = 0;
     }
     for (const b of newBodies) track(b, 'birth');
+    for (const [id, c] of cohort) {
+      const r = records.get(id);
+      if (w.tick === c.born + 600) {
+        c.stats.observed600++;
+        if (r) c.stats.alive600++;
+        if (r?.entry === 'birth') c.stats.stayed600++;
+        c.followed = true;
+      }
+      if (c.followed && !r) cohort.delete(id);
+    }
   }
   function finish() {
     assert.equal(previous, w.tick);
@@ -230,7 +267,7 @@ export function offshoreVisits(w, id) {
 }
 
 export async function auditDepth(w, ticks, id) {
-  assert.ok(supported(w.rules) && w.habitat === 'archipelago', 'Requires an R103–106 Archipelago');
+  assert.ok(supported(w.rules) && w.habitat === 'archipelago', 'Requires an R103–107 Archipelago');
   assert.ok(Number.isSafeInteger(ticks) && ticks >= 0);
   assert.ok(id == null || (Number.isSafeInteger(id) && id >= 0));
   const gpu = !!w.fluid.solver, before = depthCensus(w), history = residence(w);
@@ -268,13 +305,13 @@ async function main() {
   } });
   if (v.help) {
     console.log('node scripts/audit-depth.mjs [--resume WORLD.ngz | --seed 1321 --scale 8 --rules 103] [--ticks 1200] [--id 713] [--native-gpu] [--expect SHA256]');
-    console.log('Rules 103–106 supported. R106 adds mean membrane traits per living resident at both endpoints.');
+    console.log('Rules 103–107 supported. R106 adds membrane traits. R107 tracks funded children by birth band. Resource passes always use ambient nutrients alone.');
     return;
   }
   if (v.resume && (v.seed != null || v.scale != null || v.rules != null))
     throw new Error('The save already defines its seed, size and rules.');
   const rules = Number(v.rules ?? FOOD_LIGHT_RULES);
-  if (!supported(rules)) throw new Error('Expected an integer rules version from 103 through 106.');
+  if (!supported(rules)) throw new Error('Expected an integer rules version from 103 through 107.');
   const seed = Number(v.seed ?? 1321), scale = Number(v.scale ?? 8), ticks = Number(v.ticks ?? 1200);
   const id = v.id == null ? undefined : Number(v.id);
   if (seed > 0xffffffff || ![seed, ticks, id ?? 0].every(n => Number.isSafeInteger(n) && n >= 0))

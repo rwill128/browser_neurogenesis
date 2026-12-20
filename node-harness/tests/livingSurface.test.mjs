@@ -5,6 +5,8 @@ import config from '../../sim-server/public/full-sim/js/config.js';
 import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { sampleOrganSenses } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { advanceMaturation } from '../../sim-server/public/full-sim/js/engine/maturation.mjs';
+import { FangPass } from '../../sim-server/public/full-sim/js/engine/fangPass.mjs';
+import { emptyProvisions } from '../../sim-server/public/full-sim/js/classes/provisions.mjs';
 import {
   considerSurface, coverageGoal, depositShell, exposed, REPAIR_DELAY, strike, toothAxis,
 } from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
@@ -103,6 +105,34 @@ test('a chip persists across attackers, only remaining work pays, and a full fan
   assert.equal(q.shell, 0);
   assert.equal(q.shellHit, 6);
   near(a.body.creatureEnergy + b.body.creatureEnergy + a.prey.creatureEnergy, 70);
+});
+
+test('R107 stores only the payment left after shell wear in the shared fang pass', () => {
+  const { body, fang, prey } = jaw(), target = point(5, 0);
+  Object.assign(fang, { nodeType: N.PREDATOR, predatorRadiusGene: 7 });
+  Object.assign(body, { id: 1, surfaceGenes: { packing: 1 }, provisions: emptyProvisions(),
+    _sanitizePredatorRadiusGene: n => n, _resolveDyeEffectScale: () => 1 });
+  Object.assign(prey, { massPoints: [target], springs: [], currentMaxEnergy: 100 });
+  target.shell = .03;
+  const pass = new FangPass(), paid = [];
+  const grid = { surfaceTick: 1, observeExchange: (a, b, energy) => paid.push(energy) };
+  const settings = { ...config, EVOLUTION_RULES: 107, WORLD_WIDTH: 600, WORLD_HEIGHT: 440,
+    ENERGY_SAPPED_PER_PREDATION_BASE: 2, ENERGY_SAPPED_PER_PREDATION_MAX_BONUS: 0 };
+  pass.finish([body, prey], settings, grid);
+  assert.ok(fang.feedingContact && target.shell > 0 && target.shell < .03);
+  assert.deepEqual(paid, []);
+  assert.deepEqual(body.provisions, emptyProvisions());
+
+  grid.surfaceTick++;
+  pass.finish([body, prey], settings, grid);
+  assert.equal(target.shell, 0);
+  assert.ok(paid.length === 1 && paid[0] > 0 && paid[0] < 2);
+  const stored = paid[0] / 4;
+  near(50 - prey.creatureEnergy, paid[0]);
+  near(body.creatureEnergy - 10, paid[0] - stored);
+  assert.equal(body.energyGainedFromPredation, paid[0]);
+  assert.deepEqual(body.provisions, { ...emptyProvisions(), held: stored, prey: stored });
+  assert.equal(body.autonomousInvestment, stored);
 });
 
 test('deposition follows the mesh, costs reserve, waits after injury and dilutes with bud growth', () => {

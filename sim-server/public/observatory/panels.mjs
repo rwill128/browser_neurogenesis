@@ -7,6 +7,8 @@ import { impactLabel } from './impactView.mjs';
 import { surfacePanel } from './surfaceView.mjs';
 import { membranePanel } from './membraneView.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
+import { provisionPanel } from './provisionView.mjs';
+import { PROVISION_RULES } from '../full-sim/js/classes/provisions.mjs';
 import { exchangePanel, recentBites } from './exchangePanel.mjs';
 import { feedingRows } from './feedingWatch.mjs';
 import { dietPanel, feedingTotals } from './seedDietView.mjs';
@@ -208,6 +210,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules, w.state?.fluidField);
   const policySource = body.policyParentId ?? obs.policyParentId;
   const alive = w.living.has(id);
+  const provisions = w.rules >= PROVISION_RULES;
   const bites = alive ? recentBites(w, body) : '';
   const group = alive ? armGroup(w, body) : null;
   const position = w.recordedTrace?.tissueMode && w.recordedTrace.paths.get(id)?.position;
@@ -224,7 +227,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   }
   const sources = [
     ['Light', body.energyGainedFromPhotosynthesis, '#bde978'],
-    ['Food', body.energyGainedFromEating, '#ffd376'],
+    [provisions ? 'Food including seeds' : 'Food', body.energyGainedFromEating, '#ffd376'],
     ['Predation', body.energyGainedFromPredation, '#ff8d78'],
   ];
   const sum = sources.reduce((n, s) => n + s[1], 0);
@@ -243,6 +246,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${bites}
     ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading) : ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric) : ''}
+    ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar) : ''}
     ${alive ? experiencePanel(development?.experience, w.living) : ''}
     ${armGroupPanel(group, relation)}
     ${alive ? motionPanel(development?.motion, development?.path, pin) : ''}
@@ -255,7 +259,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? censusDetail(w, body) : ''}
     <section class="block"><div class="sectionhead"><h2>Energy</h2><small>${Math.round(body.creatureEnergy)} / ${Math.round(body.currentMaxEnergy)}</small></div>
     ${bar((body.creatureEnergy * 100) / Math.max(1, body.currentMaxEnergy), '#7ce9c8')}
-    <p>${alive ? 'Reproduction threshold · ' + Math.round(body.reproductionEnergyThreshold) + ' energy' : 'Lifetime intake'}</p>
+    ${alive ? '<p>Reproduction threshold · ' + Math.round(body.reproductionEnergyThreshold) + ' energy</p>' : ''}
+    ${provisions ? '<p>Gross lifetime intake, before setting any aside</p>' : alive ? '' : '<p>Lifetime intake</p>'}
     ${sum ? sources.map(([s, v, c]) => reading(dot(c) + s, Math.round((v * 100) / sum) + '%')).join('') : '<small>No energy collected yet.</small>'}
     ${alive ? feedingRows(w, body, development?.ages, pin) : ''}
     ${alive ? exchangePanel(w, body, !bites) : ''}

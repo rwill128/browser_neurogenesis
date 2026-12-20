@@ -1,3 +1,4 @@
+import { PROVISION_RULES, seedProvisions, inheritProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { MEMBRANE_RULES, seedMembrane, inheritMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { INVESTMENT_RULES, invest } from '../full-sim/js/classes/investment.mjs';
 import { PERIODIC_RULES, binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
@@ -129,6 +130,8 @@ export function createDispersal({
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x53524643) : null;
   const membrane = config.EVOLUTION_RULES >= MEMBRANE_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x504f5245) : null;
+  const packing = config.EVOLUTION_RULES >= PROVISION_RULES
+    ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5041434b) : null;
   const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
@@ -156,6 +159,7 @@ export function createDispersal({
   for (const body of state.softBodyPopulation) {
     if (surface) body.surfaceGenes ??= seedSurface(surface);
     if (membrane && body.surfaceGenes.optimum === undefined) seedMembrane(body, membrane);
+    if (packing && body.surfaceGenes.packing === undefined) seedProvisions(body, packing);
     body.dispersalGenes ??= {
       allocation: 0.12 + 0.76 * rng(), // pollen investment vs seed provisioning
       affinity: rng(),
@@ -176,6 +180,8 @@ export function createDispersal({
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.surface ?? surface);
     if (membrane) inheritMembrane(child, parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.membrane ?? membrane);
+    if (packing) inheritProvisions(child, parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
+      config.GLOBAL_MUTATION_RATE_MODIFIER, draw.packing ?? packing);
     // Adding one and wrapping can round an already valid affinity.
     if (!donor && config.EVOLUTION_RULES >= 32 && config.GLOBAL_MUTATION_RATE_MODIFIER === 0) {
       child.dispersalGenes = { ...a };

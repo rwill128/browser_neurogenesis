@@ -4,6 +4,7 @@ import config from '../../js/config.js';
 import { NodeType as N, MovementType as M } from '../../js/classes/constants.js';
 import { createBasin, DT } from '../../sim-server/public/observatory/world.mjs';
 import { sampleOrganSenses } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
+import { emptyProvisions } from '../../sim-server/public/full-sim/js/classes/provisions.mjs';
 import { encodeBody, decodeBody } from '../../sim-server/public/observatory/specimens.mjs';
 import { packView, unpackView, unpackRecording } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { snapshotBites } from '../../sim-server/public/observatory/biteHistory.mjs';
@@ -57,6 +58,29 @@ test('passive mouth catches the rim of a drifting grain across a bucket edge, in
   assert.equal(miss.isEaten, false);
   assert.equal(body.creatureEnergy, 52);
   assert.equal(sampleOrganSenses(body, p)[6], 0);
+});
+
+test('R107 stores a share of the particle actually taken after the reserve limit', async (t) => {
+  const { body, p, food, step } = await chamber(t, N.EATER, 107);
+  const grain = food(25, 1.5);
+  delete grain.detritusEnergy;
+  p.shell = 0;
+  body.surfaceGenes.packing = .5;
+  body.currentMaxEnergy = body.creatureEnergy;
+  const initial = body.autonomousInvestment ?? 0;
+  step();
+  assert.ok(p.feedingContact && !p.fedLastTick);
+  assert.equal(grain.foodFraction, undefined);
+  assert.deepEqual(body.provisions, emptyProvisions());
+
+  body.currentMaxEnergy += 8;
+  step();
+  assert.ok(p.fedLastTick && !grain.isEaten);
+  assert.equal(grain.foodFraction, (config.ENERGY_PER_PARTICLE - 8) / config.ENERGY_PER_PARTICLE);
+  assert.equal(body.energyGainedFromEating, 8);
+  assert.equal(body.creatureEnergy, 57);
+  assert.deepEqual(body.provisions, { ...emptyProvisions(), held: 1, particles: 1 });
+  assert.equal(body.autonomousInvestment - initial, 1);
 });
 
 test('passive fang feeds once per prey and tick even at rest, with no long-range bite', async (t) => {

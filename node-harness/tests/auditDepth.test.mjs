@@ -144,7 +144,7 @@ test('the depth audit leaves the same checkpoint bytes as ordinary CPU stepping'
   } finally { w.dispose(); }
 });
 
-for (const rules of [105, 106]) test(`R${rules} reports both endpoints without changing the world`, async () => {
+for (const rules of [105, 106, 107]) test(`R${rules} reports both endpoints without changing the world`, async () => {
   const options = { seed: 1321, habitat: 'archipelago', scale: 1, rules, gpu: false };
   const plain = await createBasin(options);
   let expected;
@@ -169,4 +169,28 @@ for (const rules of [105, 106]) test(`R${rules} reports both endpoints without c
       }
     }
   } finally { w.dispose(); }
+});
+
+test('funded births follow the child, separating moves, deaths, late births and later reproduction', () => {
+  const w = scene();
+  w.rules = 107;
+  const h = residence(w);
+  const next = () => { w.tick++; h.observe(); };
+  const add = (id, parentBodyId, amount = 2) => {
+    const b = { ...animal(id, 15, w.tick + 1), parentBodyId, provisions: { fromParent: amount } };
+    w.births++; w.population.push(b); w.living.set(id, b);
+    return b;
+  };
+  add(1, 0); const moved = add(2, 0); add(3, 0);
+  next();
+  moved.observation.path.x = 5;
+  w.deaths++; w.population.pop(); w.living.delete(3);
+  next();
+  moved.observation.path.x = 15;
+  add(4, 1, 0); add(5, 1, 3); next();
+  while (w.tick < 601) next();
+  const stats = h.finish().offshore.provisions;
+  assert.deepEqual(stats, { births: 4, spent: 9, parents: 2, sameBand: 1, uninterrupted: 1,
+    observed600: 3, alive600: 2, stayed600: 1, becameDirectParents: 1, localDirectChildren: 2 });
+  assert.deepEqual(h.finish().offshore.provisions, stats);
 });

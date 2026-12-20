@@ -1,3 +1,4 @@
+import { PROVISION_RULES, packMeal } from '../full-sim/js/classes/provisions.mjs';
 import { PERIODIC_RULES, nearestImage, binRuns } from '../full-sim/js/engine/topology.mjs';
 import { sightPosition } from '../full-sim/js/classes/organSenses.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
@@ -238,6 +239,7 @@ export function seedMeals(motes, stats, config) {
       child.creatureEnergy -= amount;
       body.creatureEnergy = Math.min(body.currentMaxEnergy, body.creatureEnergy + amount);
       body.energyGainedFromEating += amount;
+      if (config.EVOLUTION_RULES >= PROVISION_RULES) packMeal(body, 'seeds', amount);
       p.fedLastTick = true;
       stats.seedIntake += amount;
       if (fang) stats.fangSeedIntake += amount;

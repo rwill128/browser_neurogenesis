@@ -1,3 +1,4 @@
+import { FOOD_YIELD, BIRTH_DEBIT } from '../full-sim/js/classes/provisions.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES, seedCreditTime } from '../full-sim/js/classes/creditTime.mjs';
 import { PATH_RULES, startPath, extendPath, markFirstChild } from './lifePath.mjs';
@@ -113,7 +114,7 @@ const profile = {
   PREDATOR_SELF_DAMAGE_MAX_BONUS: 0.007,
   ENERGY_SAPPED_PER_PREDATION_BASE: 1.0,
   ENERGY_SAPPED_PER_PREDATION_MAX_BONUS: 1.7,
-  ENERGY_PER_PARTICLE: 62,
+  ENERGY_PER_PARTICLE: FOOD_YIELD,
   PHOTOSYNTHESIS_EFFICIENCY: 88,
   BASE_NODE_EXISTENCE_COST: 1.05,
   SWIMMER_NODE_ENERGY_COST: 3,
@@ -133,7 +134,7 @@ const profile = {
   // Let light act through photosynthetic intake. Grazers can breed in darkness.
   REPRO_RESOURCE_MIN_NUTRIENT: 0.58,
   REPRO_RESOURCE_MIN_LIGHT: 0,
-  REPRO_RESOURCE_NUTRIENT_DEBIT_PER_OFFSPRING: 0.28,
+  REPRO_RESOURCE_NUTRIENT_DEBIT_PER_OFFSPRING: BIRTH_DEBIT,
   REPRO_LOCAL_DENSITY_RADIUS: 45,
   REPRO_FERTILITY_LOCAL_SOFT_NEIGHBORS: 2,
   REPRO_FERTILITY_LOCAL_HARD_NEIGHBORS: 7,

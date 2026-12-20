@@ -9,6 +9,7 @@ import { link, open, unlink } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { PROVISION_RULES } from '../sim-server/public/full-sim/js/classes/provisions.mjs';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { MEMBRANE_RULES } from '../sim-server/public/full-sim/js/classes/membrane.mjs';
 import { SURFACE_RULES } from '../sim-server/public/full-sim/js/classes/surfaceGenes.mjs';
@@ -275,7 +276,7 @@ function residents(w, start) {
 }
 
 export async function auditSurfaces(w, { ticks, every = 600, movie, recordEvery = 120, report = () => {} }) {
-  assert.ok([103, SURFACE_RULES, FANG_PASS_RULES, MEMBRANE_RULES].includes(w.rules) && w.habitat === 'archipelago');
+  assert.ok([103, SURFACE_RULES, FANG_PASS_RULES, MEMBRANE_RULES, PROVISION_RULES].includes(w.rules) && w.habitat === 'archipelago');
   assert.ok([ticks, every, recordEvery].every(n => Number.isSafeInteger(n) && n > 0));
   const start = w.tick, gpu = !!w.fluid.solver, grid = w.state.spatialGrid;
   const before = gains(w), firstDeaths = w.deaths, entries = admissions(w), contacts = contactLedger(w);
@@ -334,7 +335,7 @@ export async function main(args, report = row => console.log(JSON.stringify(row)
     'native-gpu': { type: 'boolean' }, 'bare-founders': { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (v.help) {
-    console.log('node scripts/audit-surfaces.mjs [--rules 103|104|105|106 --scale 4 --seed 1321 | --resume FILE.ngz] [--ticks 3600 --every 600] [--native-gpu] [--record FILE.ngv --record-every 120] [--save FILE.ngz]\n--bare-founders sets only the starting coat gene to zero in a fresh R104 or R105 comparison. Descendants can still mutate.');
+    console.log('node scripts/audit-surfaces.mjs [--rules 103|104|105|106|107 --scale 4 --seed 1321 | --resume FILE.ngz] [--ticks 3600 --every 600] [--native-gpu] [--record FILE.ngv --record-every 120] [--save FILE.ngz]\n--bare-founders sets only the starting coat gene to zero in a fresh R104 or R105 comparison. Descendants can still mutate.');
     return;
   }
   if (v.resume && (v.seed || v.scale || v.rules)) throw new Error('The save defines the seed, size and rules.');

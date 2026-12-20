@@ -1,3 +1,4 @@
+import { packMeal } from './provisions.mjs';
 // R104. All distances are in world units. The capsule follows the current
 // mesh, so a bent or missing support changes the next contact immediately.
 export const TOOTH_REACH = 2.2;
@@ -155,6 +156,7 @@ export function strike(tooth, body, fang, grid, sap, limit = Infinity) {
     prey.creatureEnergy -= paid;
     body.creatureEnergy = Math.min(body.currentMaxEnergy, body.creatureEnergy + paid);
     body.energyGainedFromPredation += paid;
+    if (body.provisions) packMeal(body, 'prey', paid);
     fang.fedLastTick = true;
     grid.observeExchange?.(body, prey, paid, fang, target, tooth.d2, fang.radius + tooth.radius);
   } else paid = 0;

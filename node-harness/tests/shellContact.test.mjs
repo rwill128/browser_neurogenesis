@@ -40,6 +40,11 @@ test('the zero-slide reading matches a stationary bite and rejects shared drift 
   assert.ok(c.stationary>0 && c.after===0 && c.paid>0);
   assert.equal(still.first.paid,0);
   assert.match(recentBites(moving.w,moving.a),/no sideways motion/);
+  assert.match(recentBites(moving.w,moving.a),/would have blocked this bite/);
+  assert.match(recentBites(drift.w,drift.a),/Contact alone caused the wear/);
+  const thin=encounter({coating:.0001,slip:1});
+  assert.equal(thin.first.contact.stationary,0);
+  assert.match(recentBites(thin.w,thin.a),/even without sideways motion/);
   assert.match(recentBites(moving.w,moving.b),/#1 bit #2/);
 });
 
@@ -94,6 +99,7 @@ test('the panel distinguishes added wear from a breach when both bites are block
   assert.equal(first.paid,0);
   const html=recentBites(w,a);
   assert.match(html,/With no sideways motion/);
+  assert.doesNotMatch(html,/would have blocked this bite/);
   assert.ok(html.includes((100*first.contact.stationary).toFixed(1)+'% coating would have remained'));
 });
 

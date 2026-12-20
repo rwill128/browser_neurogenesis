@@ -79,8 +79,8 @@ export function surfacePanel(data, count, tick, reading) {
     ${reading('Inherited coat', percent(coat) + ' · ' + favoredTissue(data))}
     ${reading('Hardness', percent(hardness))}
     ${last ? reading('Last hit on live cells', 'Cell ' + cell + ' · t' + hit) : ''}
-    <p>Pale rims show coating. A bite wears down the struck cell’s coating before it can drain energy.
-      ${last ? 'Copper flecks mark recent hits. ' : ''}The wear rule favors narrow, head-on bites against hard coatings.
-      Sliding adds the most wear when a broad fang touches a soft coating.</p>
+    <p>Pale rims show coating. ${last ? 'Copper flecks mark recent hits. ' : ''}A bite can drain energy only after it wears through the coating on the cell it hits.</p>
+    <p>A fang gene sets the width of a rounded tip. The joints set its direction. If they give no clear direction, only the cell itself can bite.
+      Wear depends on hardness, fang width, angle and how fast the cells move sideways past each other.</p>
   </section>`;
 }

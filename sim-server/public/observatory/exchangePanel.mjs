@@ -39,14 +39,16 @@ function shellContact(row) {
     <div class="sectionhead"><h3>Last bite on coating</h3><small>Tick ${c.tick.toLocaleString()}</small></div>
     ${reading('#' + row.a + ' bit #' + row.b, c.paid ? energy(c.paid) + ' taken' : 'Blocked')}
     ${contactDiagram(c)}
-    ${c.tipRatio ? reading('Tip width', pct(c.tipRatio) + ' of fang cell') +
+    ${c.tipRatio ? reading('Tip width (projected)', pct(c.tipRatio) + ' of fang cell') +
       reading('Angle from head-on', angle.toFixed(1) + '°') : reading('Fang', 'Core contact')}
     ${reading('Sideways speed', slip + ' units/tick')}
     ${reading('Target hardness', pct(c.hardness))}
     ${reading('Target coating', pct(c.before) + ' → ' + pct(c.after))}
     <div class="shell-loss" aria-hidden="true"><i style="width:${100*c.after}%"></i><i style="width:${100*(c.before-c.after)}%"></i></div>
     ${c.stationary > c.after
-      ? `<p>With no sideways motion, ${pct(c.stationary)} coating would have remained.</p>` : ''}
+      ? `<p>With no sideways motion, ${pct(c.stationary)} coating would have remained.${c.paid ? ' That would have blocked this bite.' : ''}</p>`
+      : c.lateral === 0 ? '<p>The cells had no relative sideways motion. Contact alone caused the wear.</p>'
+      : c.after === 0 ? '<p>This contact would have removed the last coating even without sideways motion.</p>' : ''}
   </div>`;
 }
 

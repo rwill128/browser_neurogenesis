@@ -176,7 +176,7 @@ Through tick 2,400 the same world had 545 recorded strikes on coated cells. Of 6
 
 ## Does tip width actually change a bite?
 
-The old description implied that a cell could tell a scrape from a puncture. In the original rules 104–108 the solver measured sideways motion of the cell centers, then applied two chosen wear terms. The broader fang retained a quarter of its sliding term even when the surfaces had zero relative sideways speed. A hard coating increased the narrow tip term. Neither term detected a cut. Old saves retain that rule.
+The old inspector picked “hard” or “soft” at 50% inherited hardness, even before any contact. Its wording made two wear bonuses sound like physical cuts. In the original rules 104–108 the solver measured sideways motion of the cell centers, then applied two chosen wear terms. The broader fang retained a quarter of its sliding term even when the surfaces had zero relative sideways speed. A hard coating increased the narrow tip term. Neither term detected a cut. Old saves retain that rule.
 
 For the strike above, we changed the expressed fang gene on #106 for one contact pass in 15 forks of the tick 86 world, including the original. Every setting reached cell 12 on #479. **Increasing the rounded diameter from 1.707 to 1.761 units left 0.57% of a full coating on the cell and blocked the entire meal.** Both contacts began with 43.5% coating and 3.51% hardness. This was a relatively soft surface.
 

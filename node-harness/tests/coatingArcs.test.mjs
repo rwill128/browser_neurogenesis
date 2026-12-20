@@ -3,6 +3,7 @@ import test from 'node:test';
 import { ARC_RULES, SECTOR_ANGLE, arcMean, breached, contactPatch, diluteShell, renewRing,
   validArcs, validRing, wearPatch } from '../../sim-server/public/full-sim/js/classes/shellRing.mjs';
 import { MAX_ARCS } from '../../sim-server/public/full-sim/js/classes/coatingArcs.mjs';
+import { layerWork } from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
 import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { siteCoat } from '../../sim-server/public/full-sim/js/classes/traceSites.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
@@ -18,6 +19,22 @@ const patch=(p,offset,width,rules=ARC_RULES)=>{
   const angle=offset*SECTOR_ANGLE;
   return contactPatch(p,{nx:-Math.cos(angle),ny:-Math.sin(angle),width:p.radius*SECTOR_ANGLE*width},rules);
 };
+
+test('half the diameter halves clearance work only at equal contact thickness and hardness',()=>{
+  const p=point();
+  const d=p.radius*SECTOR_ANGLE;
+  const cost=(span,h)=>layerWork(d*span,h)*patch(p,0,span).before;
+  for (const h of [0,.25,.5,1]) {
+    near(cost(2,h),.015*2*d*(1+3*h)*.5);
+    assert.equal(cost(2,h),cost(4,h)/2);
+  }
+  // Both widths span the same bare gap. The wider patch now includes
+  // three times as much intact coating, even though its diameter doubled.
+  wearPatch(p,patch(p,0,1),0,1);
+  near(cost(1,.5),0);
+  near(cost(2,.5),.015*d*2.5*.5);
+  near(cost(4,.5),3*cost(2,.5));
+});
 
 test('a narrow grazing hit exposes only its own arc, even inside one map pixel',()=>{
   const p=point();

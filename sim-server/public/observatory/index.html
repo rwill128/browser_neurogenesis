@@ -576,7 +576,8 @@
         <div><dt>Population</dt><dd id="runningCount"></dd></div>
         <div><dt>Ticks per second</dt><dd id="runningRate"></dd></div>
       </dl>
-      <p>Keep this tab visible for the best speed. Chrome may slow the simulation in a hidden tab.</p>
+      <p id="runningNote" role="status">Keep this tab visible for the best speed. Chrome may slow the simulation in a hidden tab.</p>
+      <button id="runRetry" class="primary" hidden>Retry connection</button>
       <button id="renderOn" class="primary" autofocus>Return to world</button>
       <button id="pauseReturn">Pause and return</button>
     </dialog>
@@ -2188,9 +2189,11 @@
       </p>
       <p>
         While a local world is playing, choose the crossed-out eye beside 4× to run without rendering.
-        The simulation keeps its speed setting and updates every organism. The counters refresh once a second.
-        Press Escape to return, or choose Pause and return to inspect the latest tick.
-        Keeping the tab visible can be faster than switching away.
+        When you see Running in the background, a local process is running the world at full speed.
+        Keep the launcher open and the computer awake. You can close this tab and reopen the same
+        address in the same browser profile. Press Escape to return at your previous speed,
+        or choose Pause and return to inspect the latest tick. Without the launcher the simulation
+        stays in the browser, where switching tabs can slow it down.
       </p>
       <p>
         Open a recording under Worlds. Left and right arrows move one sample at a time.

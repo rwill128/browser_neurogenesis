@@ -160,6 +160,8 @@ export function openSession(source, onFrame, onError, onRecovery) {
     pinAncestry: () => census('pinAncestry'),
     clearAncestry: () => census('clearAncestry'),
     load: (file, progress) => request({ op: 'load', file }, progress),
+    resumeLocal: (file, expected, parallel, progress) =>
+      request({ op: 'load', file, expected, parallel }, progress),
     listRecovery: () => request({ op: 'listRecovery' }),
     enableRecovery: progress => request({ op: 'enableRecovery' }, progress),
     writeRecovery: progress => request({ op: 'writeRecovery' }, progress),

@@ -97,9 +97,20 @@ export function installSimulationWorker(port, recoveryOptions) {
         if (op === 'recover') {
           ({ world, result } = await recovery.restore(message.runId, progress(id), { maxScale }));
         } else {
-          world = op === 'start'
+          const next = op === 'start'
             ? await createBasin(message.options)
             : await loadStream(message.file.stream(), progress(id), { maxScale });
+          if (op === 'load' && message.expected) {
+            const expected = message.expected;
+            if (next.tick < expected.start || (expected.tick !== undefined && next.tick !== expected.tick) ||
+                next.scale !== expected.scale || next.seed !== expected.seed || next.habitat !== expected.habitat ||
+                next.rules !== expected.rules || next.fluid.backend !== expected.backend) {
+              next.dispose();
+              throw new Error('The returned checkpoint does not match the background world.');
+            }
+            parallel = !!message.parallel;
+          }
+          world = next;
           if (prior) await recovery.disable().catch(() => {});
         }
         if (op === 'start') parallel = !!message.options.parallel;

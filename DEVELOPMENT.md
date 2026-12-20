@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can the world keep running without the tab?
+
+[Checkpoint 357](docs/RENDERING.md#letting-the-launcher-run-the-world) hands the complete world to a local process when the eye button is clicked. With the application tab closed, the same 8× world reached 35.85 ticks/s over a 35-second interval versus 37.43 directly. Both tested browser returns matched the local saves and uninterrupted runs. Preserve single ownership during failures and retain the in-tab option when the launcher is unavailable. Longer tests should measure memory and periodic checkpoint cost on larger saves.
+
 ## How much does the live view cost?
 
 [Checkpoint 356](docs/RENDERING.md) adds **Run without rendering** beside 4×. The existing 8× green plume save advanced at 28.1 ticks/s normally and 39.1 with the counter alone. Every checkpoint matched. Drawing alone accounted for little of the difference. Profile worker snapshot construction next. A genuinely hidden Chrome tab ran at 7.6 ticks/s in a separate comparison. Keep the tab visible or use the independent runner for long unattended runs.

@@ -5,10 +5,16 @@ from errno import EADDRINUSE
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import os
+import signal
+import sys
 import webbrowser
 
+sys.dont_write_bytecode = True
+from scripts.background_server import API, BackgroundRequests, BackgroundRuns
 
-class LocalFiles(SimpleHTTPRequestHandler):
+
+class LocalFiles(BackgroundRequests, SimpleHTTPRequestHandler):
     # Module imports must agree across checkpoints. The default server lets
     # Chrome reuse old JavaScript based on the age of Last-Modified alone.
     def send_head(self):
@@ -25,7 +31,7 @@ class LocalFiles(SimpleHTTPRequestHandler):
 
     def log_request(self, code="-", size="-"):
         # Keep the long-running server independent of terminal output buffers.
-        if int(code) >= 400:
+        if int(code) >= 400 and not getattr(self, "path", "").startswith(API):
             super().log_request(code, size)
 
 
@@ -51,6 +57,9 @@ except OSError as error:
     print("Return to the original address to see its recovery saves.")
 
 with server:
+    folder = os.environ.get("NEUROGENESIS_BACKGROUND_DIR")
+    server.background = BackgroundRuns(root.parents[1], Path(folder) if folder else None)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     url = f"http://127.0.0.1:{server.server_port}/observatory/"
     print(f"Neurogenesis is running at {url}\nPress Control-C to stop.", flush=True)
     if not options.no_browser:
@@ -59,3 +68,5 @@ with server:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        server.background.close()

@@ -233,10 +233,15 @@ export async function createBasin({
   gpu = true,
   scale = 1,
   resume = null,
+  controller = resume?.controller ?? 'neural',
   beforeBind,
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
 } = {}) {
   validateRules(rules);
+  const genetic = controller === 'genetic';
+  if ((!genetic && controller !== 'neural') || (genetic && rules < 147) ||
+      (resume && controller !== (resume.controller ?? 'neural')))
+    throw new Error('Invalid controller for this world.');
   const periodic = rules >= PERIODIC_RULES;
   const size = dimensions(scale, rules, habitat);
   const archipelago = habitat === 'archipelago';
@@ -373,6 +378,7 @@ export async function createBasin({
   let survey, cohorts;
   const living = new Map();
   const dispersal = createDispersal({
+    genetic,
     archipelago,
     onPollination: row => survey?.pollination(row),
     onLanding: row => survey?.landing(row),
@@ -388,6 +394,7 @@ export async function createBasin({
     ripples = [];
   const world = {
     ...size,
+    ...(genetic && { controller }),
     rules,
     descent,
     // Optional observation only. Pin at a complete tick boundary, without

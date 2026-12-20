@@ -61,6 +61,8 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
   const b=w.living.get(id), grid=w.state.spatialGrid;
   if (w.rules<137 || !b) throw new Error('Select a living animal in a world using rules 137 or later.');
   if (mode!=='ordinary' && !modes.includes(mode)) throw new Error('Unknown comparison.');
+  if (b.motionGene && (!['ordinary','motor','mouth'].includes(mode) || asReceived || onset || cue!==undefined || match))
+    throw new Error('This comparison requires a neural controller.');
   const receipt=mode==='receipt' || asReceived;
   const studyHistory = receipt || mode==='history' || cue!==undefined;
   if (mode==='mouth' && mouth===undefined) throw new Error('Choose an opening mouth.');

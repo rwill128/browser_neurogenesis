@@ -39,7 +39,7 @@ function band(g, current) {
       .join('')}</button>`;
 }
 
-export function cohortPanel(report, from) {
+export function cohortPanel(report, from, genetic = false) {
   const { groups, horizon, span } = report;
   const g = chosen(groups, from);
   if (!g || !groups.some((x) => x.admitted)) {
@@ -66,10 +66,10 @@ export function cohortPanel(report, from) {
         ? `<h3>Medians at first child</h3>
      <div class="cohort-medians">
       <span>Age in ticks<b>${format(m.age)}</b></span>
-      <span>Decision ticks<b>${format(m.choices)}</b></span>
-      <span>Updates<b>${format(m.updates)}</b></span>
+      <span>${genetic ? 'Command ticks' : 'Decision ticks'}<b>${format(m.choices)}</b></span>
+      ${genetic ? '' : `<span>Updates<b>${format(m.updates)}</b></span>`}
      </div>
-     <p>Parents with no learning updates by then · ${format(g.noUpdates)} of ${format(g.reproduced)}</p>`
+     ${genetic ? '' : `<p>Parents with no learning updates by then · ${format(g.noUpdates)} of ${format(g.reproduced)}</p>`}`
         : `<p>${g.complete ? 'No offspring within the first 1,800 ticks.' : 'No offspring recorded yet.'}</p>`
     }
      ${g.complete || !m ? '' : '<p>The median can rise as slower parents have their first child.</p>'}`
@@ -100,7 +100,7 @@ export function showCohorts(el, w) {
     surveys.set(el, s);
     const render = () => {
       if (!s.report || !el.open) return;
-      const html = cohortPanel(s.report, s.from);
+      const html = cohortPanel(s.report, s.from, s.genetic);
       if (s.html === html) return;
       const active = s.body.contains(document.activeElement) ? document.activeElement.dataset.born : null;
       s.body.innerHTML = s.html = html;
@@ -119,6 +119,7 @@ export function showCohorts(el, w) {
   s.key = w.seed;
   s.tick = w.tick;
   s.report = report;
+  s.genetic = w.controller === 'genetic';
   const title = headline(report);
   if (s.label.textContent !== title) s.label.textContent = title;
   s.render();

@@ -13,7 +13,7 @@ export function openMeals(w,b) {
   if (!log || !validMeals(log,w.rules,w.tick,b.absoluteAgeTicks,b.parentBodyId,b.pollenParentId,true) ||
       !seconds(log.own)) return false;
   const stage=document.getElementById('mealStage'), dialog=document.getElementById('mealDialog');
-  showHistory(stage,log,{own:b.id,parent:b.parentBodyId,donor:b.pollenParentId});
+  showHistory(stage,log,{own:b.id,parent:b.parentBodyId,donor:b.pollenParentId},w.controller === 'genetic');
   dialog.showModal();
   return true;
 }
@@ -44,8 +44,9 @@ function ticks(s, mask, age) {
   return path;
 }
 
-function timeline(s, r, age, id, role) {
+function timeline(s, r, age, id, role, genetic) {
   const tracks = rows.map(([name,mask,key,color])=>{
+    if (genetic && mask===SIGNAL) return '';
     const value = mask===SIGNAL && !r.sampled ? '—' : r[key];
     const path = ticks(s,mask,age);
     const samples = mask===SIGNAL ? ticks(s,SAMPLED,age) : '';
@@ -63,19 +64,19 @@ function timeline(s, r, age, id, role) {
   </section>`;
 }
 
-function figure(entries, n) {
+function figure(entries, n, genetic) {
   const age=n*SECOND;
   const lives=entries.map(([s,id,role])=>({s,id,role,r:mealTotals(s,n)}));
   const metric=(name,get)=>`<tr><th scope="row">${name}</th>${lives.map(({s,r})=>'<td>'+get(s,r)+'</td>').join('')}</tr>`;
   return `<div class="meal-ages"><span>Age in ticks</span><div><b>0</b><b>${age/2}</b><b>${age}</b></div><span>Total</span></div>
-    ${lives.map(({s,id,r,role})=>timeline(s,r,age,id,role)).join('')}
-    <div class="meal-key">Totals count ticks, even when several mouths fed. The dark teal band marks ticks when a brain sampled a mouth.</div>
+    ${lives.map(({s,id,r,role})=>timeline(s,r,age,id,role,genetic)).join('')}
+    <div class="meal-key">Totals count ticks, even when several mouths fed.${genetic ? '' : ' The dark teal band marks ticks when a brain sampled a mouth.'}</div>
     <table class="meal-compare">
       <thead><tr><th scope="col">First ${age} ticks</th>${lives.map(({id})=>'<th scope="col">#'+id+'</th>').join('')}</tr></thead>
       <tbody>
         ${metric('Mouths at birth',s=>s.mouths)}
-        ${metric('Mouth sampled · ticks',(_,r)=>r.sampled)}
-        ${metric('Food overlapping at sensing · ticks',(_,r)=>r.sampled ? r.overlap : '—')}
+        ${genetic ? '' : metric('Mouth sampled · ticks',(_,r)=>r.sampled)}
+        ${genetic ? '' : metric('Food overlapping at sensing · ticks',(_,r)=>r.sampled ? r.overlap : '—')}
         ${metric('Loose food',(_,r)=>energy(r.loose))}
         ${metric('Other intake',(_,r)=>energy(r.other))}
         ${metric('Upkeep',(_,r)=>energy(r.upkeep))}
@@ -88,7 +89,7 @@ function figure(entries, n) {
 
 // Both lives always begin at birth. A parent is the snapshot available
 // when this child was born, even when the parent has since died.
-export function showHistory(stage, log, ids) {
+export function showHistory(stage, log, ids, genetic = false) {
   const relatives=['parent','donor'].filter(key=>log[key]);
   const options = relatives.length ? [...relatives,'own'] : [];
   const role = key => key==='parent' && ids.donor!=null ? 'Seed parent' : label[key];
@@ -111,8 +112,8 @@ export function showHistory(stage, log, ids) {
     </div>
     <div class="meal-figure"></div>
     <details><summary>How to read the tracks</summary>
-      <p>Use the lower slider or tap the tracks to inspect one tick. The arrows jump to the previous or next feeding tick in either life. A mouth signal means the brain received a positive reading at a mouth before movement. “Near” means the strongest reading came from the extended fringe. “Overlap” means a food disk already touched a mouth when the brain sampled it. A dash means no mouth was sampled. Motor wake marks a jet or swimmer pushing water. Drift, growth and body motion can all change the distance traveled.</p>
-      <p>Touch and eating are measured later in the tick, on contact with plankton or remains. Signals and payments can come from different particles or mouths. Their timing alone cannot establish pursuit. Light, seeds and prey count toward other intake. Growth, reproduction and losses also change the reserve.</p>
+      <p>Use the lower slider or tap the tracks to inspect one tick. The arrows jump to the previous or next feeding tick in either life.${genetic ? '' : ' A mouth signal means the brain received a positive reading at a mouth before movement. “Near” means the strongest reading came from the extended fringe. “Overlap” means a food disk already touched a mouth when the brain sampled it. A dash means no mouth was sampled.'} Motor wake marks a jet or swimmer pushing water. Drift, growth and body motion can all change the distance traveled.</p>
+      <p>Touch and eating are measured later in the tick, on contact with plankton or remains.${genetic ? '' : ' Signals and payments can come from different particles or mouths. Their timing alone cannot establish pursuit.'} Light, seeds and prey count toward other intake. Growth, reproduction and losses also change the reserve.</p>
       <p>Every column starts at that animal’s birth. The display uses complete 60-tick seconds up to age 600. A parent’s record ends before the child’s birth, even if the parent lives longer. Parents absent at birth have no comparison.</p>
     </details>`;
   const range=stage.querySelector('#mealAge'), out=stage.querySelector('.meal-age output'), chart=stage.querySelector('.meal-figure');
@@ -136,7 +137,7 @@ export function showHistory(stage, log, ids) {
       const s=entries[i][0], v=atTick(s,t-1);
       const cue=v&OVERLAP ? 'Overlap' : v&SIGNAL ? 'Near' : v&SAMPLED ? 'No signal' : 'Unsampled';
       const outcome=v&ATE ? 'Ate' : v&TOUCH ? 'Touch only' : 'No contact';
-      node.innerHTML='<span>t'+count(s.born+t)+'</span><span>'+cue+'</span><span>'+
+      node.innerHTML='<span>t'+count(s.born+t)+'</span>'+(genetic ? '' : '<span>'+cue+'</span>')+'<span>'+
         (v&WAKE?'Wake':'No wake')+'</span><b>' + outcome + '</b>';
     });
   }
@@ -153,7 +154,7 @@ export function showHistory(stage, log, ids) {
     const n=Number(range.value);
     out.textContent=n*SECOND+' ticks';
     range.setAttribute('aria-valuetext',out.textContent);
-    chart.innerHTML=figure(entries,n);
+    chart.innerHTML=figure(entries,n,genetic);
     cursor.max=n*SECOND;
     seek(jump(1,0)??1);
   };

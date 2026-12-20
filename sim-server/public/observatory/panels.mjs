@@ -23,6 +23,7 @@ import { membraneSignals } from './membraneSampleView.mjs';
 import { metabolismPanel } from './metabolismView.mjs';
 import { structuralView } from './structuralView.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
 import { provisionPanel } from './provisionView.mjs';
 import { PROVISION_RULES } from '../full-sim/js/classes/provisions.mjs';
 import { exchangePanel, recentBites } from './exchangePanel.mjs';
@@ -55,6 +56,45 @@ const bar = (n, color) =>
   '<div class="bar" style="--tone:' + color + '"><div style="width:' + Math.min(100, n) + '%"></div></div>';
 const reading = (key, value) => '<div class="reading"><span>' + key + '</span><b>' + value + '</b></div>';
 const metric = (label, value) => '<div>' + label + '<b>' + value + '</b></div>';
+
+function rhythmPanel(rhythm, age, counts, motors, pin) {
+  if (!rhythm) return '';
+  const { period, phase, drive, pulse, touch, sight } = rhythm;
+  if (!Number.isSafeInteger(period) || period < 1 || ![phase, drive, pulse, touch, sight, age].every(Number.isFinite)) return '';
+  const signed = n => (n > 0 ? '+' : '') + n.toFixed(2);
+  const outlets = (motors ?? []).filter(m => Number.isSafeInteger(m.index) && Number.isFinite(m.command) &&
+    Number.isFinite(m.offset) && typeof m.key === 'string' && /^motor-[a-zA-Z0-9%_.!~*'()-]+$/.test(m.key));
+  const selected = outlets.find(m => m.key === pin);
+  const label = m => (m.jet ? 'Jet ' : 'Swimmer ') + (m.index + 1);
+  // Age increments after actuation. Plot the drive at the last simulated
+  // tick. A motor's actual effort can still reflect an earlier command.
+  const t = (Math.max(0, age - 1) % period) / period;
+  function curve(offset, color) {
+    const y = x => (26 - 11 * (drive + pulse * Math.sin(phase + 2 * Math.PI * x + offset))).toFixed(2);
+    const wave = Array.from({ length: 65 }, (_, i) => (4 + 4 * i) + ',' + y(i / 64)).join(' ');
+    return `<polyline points="${wave}" fill="none" stroke="${color}" stroke-width="1.7"/>
+      <circle cx="${4 + t * 256}" cy="${y(t)}" r="3" fill="${color}"/>`;
+  }
+  return `<section class="block inherited-rhythm">
+    <div class="sectionhead"><h2>Inherited rhythm</h2><small>${period} ticks per cycle</small></div>
+    <p>Genes set the rhythm. Touch and sight can change effort. This pattern stays fixed for life.</p>
+    <svg viewBox="0 0 264 52" role="img" aria-label="One cycle of motor drive before sensory input. The dot marks the current age within the cycle.">
+      <path d="M4 26H260" stroke="#445872" stroke-dasharray="3 3"/>
+      <path d="M${4 + t * 256} 4V48" stroke="#536982"/>
+      ${curve(0, 'var(--mint)')}
+      ${selected ? curve(selected.offset, '#ffd376') : ''}
+    </svg>
+    <small>Mint shows one cycle before sensory input.${selected ? ' Gold shows the timing of ' + label(selected) + '.' : ''}</small>
+    ${outlets.length ? `<div class="rhythm-effort">${outlets.map(m =>
+      `<button data-motor="${m.key}" aria-pressed="${m === selected}">${label(m)} <b>${Math.round(100*m.command)}%</b></button>`).join('')}</div>
+      <small>Choose a motor to see its timing and location. Effort can hold between commands.</small>` : ''}
+    ${reading('Base drive', signed(drive))}
+    ${reading('Pulse amplitude', pulse.toFixed(2))}
+    ${reading('Touch response', signed(touch))}
+    ${reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
+    <p>Positive responses increase drive. Negative responses reduce it.${counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
+  </section>`;
+}
 
 function retentionPanel(rates, initial) {
   if (!rates) return '';
@@ -196,11 +236,12 @@ export function overview(w, view, advance = false) {
       ${past ? '<small class="branch-label">' + quantity(past, 'cell') + ' past the original limit</small>' : ''}
       ${branch ? '<small class="branch-label">' + branchLabel(branch) + '</small>' : ''}</div>${icon('right')}`;
   } else delete sample.dataset.body;
-  el('learners').textContent = learners.toLocaleString() + ' learning';
+  const genetic = w.controller === 'genetic';
+  el('learners').textContent = genetic ? 'Genetic rhythms' : learners.toLocaleString() + ' learning';
   const ds = w.dispersal.stats;
   el('lifeStats').innerHTML =
     `<div class="metrics">${metric('Gripping', grips)}${metric('Pollinated', ds.pollinated)}${metric('Sprouted', ds.germinated)}</div>` +
-    reading('Received learned changes', transmitted) +
+    (genetic ? '' : reading('Received learned changes', transmitted)) +
     seedStock(w.dispersal) + livingSprouts(w) + feedingTotals(ds) +
     (w.admissions?.delayedTicks
       ? `<p>The population limit delayed reproduction on ${quantity(w.admissions.delayedTicks, 'tick')} since this run began.</p>`
@@ -260,18 +301,19 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   }
   const { observation: obs, id } = body;
   const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules, w.state?.fluidField);
-  const policySource = body.policyParentId ?? obs.policyParentId;
-  const waiting = body.waitingPolicy ?? !!body.latePolicy;
+  const genetic = w.controller === 'genetic';
+  const policySource = genetic ? null : body.policyParentId ?? obs.policyParentId;
+  const waiting = !genetic && (body.waitingPolicy ?? !!body.latePolicy);
   const sourceName = policySource === obs.donor ? 'Pollen' : obs.donor != null ? 'Recipient' : 'Parent';
   const alive = w.living.has(id);
-  const sample = alive && (w.buffers ? development?.membraneSample : lastMembraneSample(w, body));
+  const sample = !genetic && alive && (w.buffers ? development?.membraneSample : lastMembraneSample(w, body));
   const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path');
   const grainFocus = el('watchGrain')?.matches?.(':focus-visible');
   const feedFocus = pane.querySelector?.('[data-feed]:focus-visible');
   const restoreReading = alive && pin ? retainReading(pane, pin) : undefined;
   const trailFocus = energy && el('energyTrail')?.querySelector?.('button:focus-visible');
   const turn = sample && traceTurnPanel(sample.turn,w.rules,w.tick);
-  const lesson = alive && mealLessonPanel(w,body);
+  const lesson = !genetic && alive && mealLessonPanel(w,body);
   const signals = sample && membraneSignals(sample, w.rules, w.tick, id, el('membraneSignals'));
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const support = alive && structuralView(body, w.rules, development, el('cellSupport'), pin, w.canCompare);
@@ -279,7 +321,9 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const bites = alive ? recentBites(w, body) : '';
   const group = alive ? armGroup(w, body) : null;
   const position = w.recordedTrace?.tissueMode && w.recordedTrace.paths.get(id)?.position;
-  const nd = body.brain?.brainNode?.neuronData;
+  const nd = genetic ? null : body.brain?.brainNode?.neuronData;
+  const control = genetic ? 'Genetic rhythms' :
+    body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue';
   const evidence = w.descent.inspect(body.id)?.evidence;
   const formId = body.formId ?? obs.descent?.form;
   const kin = livingKin(w.population, body);
@@ -299,7 +343,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${previousId == null ? '' : `<button class="kin-back" data-return-to="${previousId}">${icon('right')} Back to #${previousId}</button>`}
     ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive, pin, position, group?.pair, feeding?.number) : portrait(body)) : ''}
     <h2 style="color:${formColor(body)}">Organism #${id}</h2>
-    <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
+    <small>${alive ? 'Generation ' + body.generation + ' · ' + control : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
     ${feeding ? feeding.map : ''}
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     ${alive ? encounterButton(w, body) : ''}
@@ -323,6 +367,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Food &amp; reserves</span><b>${development.path.age.toLocaleString('en-US')} ticks</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
+    ${genetic && alive ? rhythmPanel(development?.rhythm, body.absoluteAgeTicks, counts, development?.motors, pin) : ''}
     ${lesson?.html ?? ''}
     ${bites}
     ${alive ? pressurePanel(w, body, reading) : ''}
@@ -332,14 +377,14 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? uptakePanel(w, body, reading) : ''}
     ${alive ? visionPanel(body, development?.vision, reading, w.rules, w) : ''}
     ${alive ? foodPanel(w, body, reading) : ''}
-    ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules) : ''}
+    ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules, genetic) : ''}
     ${signals?.html ?? ''}
     ${turn?.html ?? ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric, w.rules) : ''}
     ${upkeep || ''}
     ${support?.html ?? ''}
     ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar, w.rules) : ''}
-    ${alive ? experiencePanel(development?.experience, w.living) : ''}
+    ${alive ? experiencePanel(development?.experience, w.living, genetic) : ''}
     ${armGroupPanel(group, relation)}
     ${alive ? motionPanel(development?.motion, development?.path, pin) : ''}
     ${alive ? journeyPanel(w, body, pin) : ''}
@@ -381,10 +426,10 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     <p>Working memory resets at birth.${development?.retention || w.rules >= 43 ? '' : ' Matching connections can carry a quarter of a parent’s learned change.'}${nd.deferredTransfers ? ' Counts include changes applied when new tissue grew, even if later learning changed them again.' : ''}</p></section>`
         : ''
     }
-    ${retentionPanel(development?.retention, obs.parent == null)}
-    ${alive ? responsePanel(development?.responses, pin) : ''}
+    ${genetic ? '' : retentionPanel(development?.retention, obs.parent == null)}
+    ${alive && !genetic ? responsePanel(development?.responses, pin) : ''}
     ${alive ? motorPanel(development?.motors, pin, w.rules) : ''}
-    ${alive ? memoryPanel(development?.memory, pin) : ''}
+    ${alive && !genetic ? memoryPanel(development?.memory, pin) : ''}
     ${development ? musclePanel(body, development, nodeNames, reading, pin) : ''}
     ${development ? developmentPanel(body, development, reading, pin, alive) : ''}
     <section class="block"><h2>Inheritance</h2>
@@ -471,7 +516,8 @@ export function tune(world) {
           ...settings,
           mutation: [
             'Mutation strength',
-            'Scales mutations at conception. At 0%, parents can still combine traits, and offspring still grow and learn.',
+            'Scales mutations at conception. At 0%, parents can still combine traits, and offspring still grow' +
+              (world.controller === 'genetic' ? '.' : ' and learn.'),
           ],
         }
       : settings;

@@ -32,6 +32,7 @@ import { inspectResponses, mapDecisions } from './responses.mjs';
 import { inspectBend, inspectJoints } from './jointAngle.mjs';
 import { inspectMotors, inspectMotion } from './motorView.mjs';
 import { inspectMemory } from './neuralView.mjs';
+import { motionPhenotype } from '../full-sim/js/classes/geneticMotion.mjs';
 
 // The two loci survive movement, reordering, growth and the loss of
 // unrelated cells. Only a selected body needs these display keys.
@@ -132,6 +133,7 @@ export function inspectDevelopment(body, rules, fluid) {
     .filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
   return {
     planChange: body.planChange ?? null,
+    ...(body.motionGene && { rhythm: motionPhenotype(body.motionGene) }),
     ...(advanced && { advanced }),
     ...(buds && { budCells: livingSuffix(body, buds.copies) }),
     ...(ray && { rayCells: livingSuffix(body, ray.cells) }),

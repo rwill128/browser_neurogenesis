@@ -14,6 +14,9 @@ import { mulberry32 } from '../../sim-server/public/full-sim/js/engine/random.mj
 import { createBasin, DT } from '../../sim-server/public/observatory/world.mjs';
 import { decodeBody, encodeBody } from '../../sim-server/public/observatory/specimens.mjs';
 import { compatibility, createDispersal } from '../../sim-server/public/observatory/dispersal.mjs';
+import { donorState, dormantDonors } from '../../sim-server/public/observatory/donor-state.mjs';
+import { dormantSeeds } from '../../sim-server/public/observatory/seed-state.mjs';
+import { seedFrame } from '../../sim-server/public/observatory/dormant-seed.mjs';
 
 function position(body, x, y) {
   const p = body.massPoints[0].pos;
@@ -22,8 +25,8 @@ function position(body, x, y) {
 
 // Two actual spring bodies with a controlled affinity and reproductive clock.
 // Hold body positions fixed to isolate water transport and substrate effects.
-async function pair(t, streamSeed = 97, beforeRelease, rules, archipelago = false) {
-  const world = await createBasin({ seed: 1321, gpu: false, rules });
+async function pair(t, streamSeed = 97, beforeRelease, rules, archipelago = false, controller = 'neural') {
+  const world = await createBasin({ seed: 1321, gpu: false, rules, controller });
   t.after(() => world.dispose());
   const { population, state, fluid } = world;
   // Choose a pair with no passive solar uptake, independent of generated order.
@@ -36,7 +39,7 @@ async function pair(t, streamSeed = 97, beforeRelease, rules, archipelago = fals
   const rng = mulberry32(streamSeed);
   // The reserve allele has its own birth stream, separate from release timing.
   rng.mobilization = mulberry32(streamSeed ^ 0x524f4f54);
-  const system = createDispersal({ state, config, archipelago, rng });
+  const system = createDispersal({ state, config, archipelago, rng, genetic: controller === 'genetic' });
   config.GLOBAL_MUTATION_RATE_MODIFIER = 0;
   father.reproductionCooldownGene = 220;
   mother.reproductionCooldownGene = 100;
@@ -66,12 +69,12 @@ async function pair(t, streamSeed = 97, beforeRelease, rules, archipelago = fals
   const pollen = system.motes[0];
   assert.equal(pollen.kind, 'pollen');
   assert.ok(pollen.energy > 0 && pollen.energy < initial - father.creatureEnergy);
-  assert.equal(pollen.donor.record.id, 0);
+  assert.equal(donorState(pollen.donor).record.id, 0);
   father.ticksSinceBirth = 0;
   return { system, state, fluid, population, father, mother, pollen, initial };
 }
 
-function pollinate({ system, population, state, mother, pollen }) {
+function pollinate({ system, population, state, mother, pollen }, dormant = false) {
   population.shift(); // donor has died before contact
   position(mother, pollen.x, pollen.y);
   rebuildSpatialGrid(state, config);
@@ -80,7 +83,8 @@ function pollinate({ system, population, state, mother, pollen }) {
   assert.equal(system.motes.length, 1);
   const seed = system.motes[0];
   assert.equal(seed.kind, 'seed');
-  assert.ok(seed.embryo instanceof SoftBody);
+  if (dormant) assert.ok(dormantSeeds.has(seed));
+  else assert.ok(seed.embryo instanceof SoftBody);
   assert.equal(mother.ticksSinceBirth, 0);
   assert.equal(mother.canReproduce, false);
   assert.equal(mother.reproductionEventsCompleted, 1);
@@ -203,6 +207,56 @@ test('seeded fertilization replays and direct offspring inherit the dispersal tr
     return { blueprint: child.exportBlueprint(), genes: child.dispersalGenes };
   }
   assert.deepEqual(await run(), await run());
+});
+
+test('genetic motion crosses by locus after donor death and survives dormancy and germination', async t => {
+  const f = await pair(t, 97, undefined, 147, false, 'genetic');
+  const { pollen, father, mother, population, state, system } = f;
+  const donor = { ...father.motionGene }, recipient = { ...mother.motionGene };
+  assert.ok(dormantDonors.has(pollen.donor));
+  assert.equal(pollen.policy, undefined);
+  assert.equal(config.GLOBAL_MUTATION_RATE_MODIFIER, 0);
+  for (const key of Object.keys(donor)) father.motionGene[key] = 0;
+  const seed = pollinate(f, true);
+  assert.deepEqual(pollen.donor.genome.motionGene, donor);
+  assert.notEqual(pollen.donor.genome.motionGene, father.motionGene);
+
+  // Inspect a separate frame. Keep the actual embryo folded until it opens.
+  const snapshot = decodeBody(seedFrame(seed, encodeBody), {}, 147);
+  const crossed = snapshot.motionGene, sources = new Set();
+  assert.deepEqual(Object.keys(crossed), Object.keys(donor));
+  for (const key of Object.keys(crossed)) {
+    assert.notEqual(donor[key], recipient[key]);
+    assert.ok(crossed[key] === donor[key] || crossed[key] === recipient[key]);
+    sources.add(crossed[key] === donor[key]);
+  }
+  assert.equal(sources.size, 2);
+  assert.equal(snapshot.brain.brainNode, null);
+  assert.equal(snapshot.latePolicy, undefined);
+  for (const key of Object.keys(recipient)) mother.motionGene[key] = 1;
+  population.length = 0;
+  rebuildSpatialGrid(state, config);
+  state.nutrientField.fill(0);
+  const firstAttempt = seed.readyAt;
+  const step = () => { state.simulationStep++; return system.step(DT, 1); };
+  for (let i = 0; i < 600; i++) assert.equal(step().length, 0);
+  assert.ok(seed.age > firstAttempt && dormantSeeds.has(seed));
+  state.nutrientField.fill(1);
+  let child;
+  for (let i = 0; i < 30 && !child; i++) [child] = step();
+  assert.equal(system.stats.germinated, 1);
+  assert.equal(dormantSeeds.has(seed), false);
+  assert.equal(child, seed.embryo);
+  assert.deepEqual(child.motionGene, crossed);
+  assert.notEqual(child.motionGene, mother.motionGene);
+  assert.notEqual(child.motionGene, pollen.donor.genome.motionGene);
+  assert.ok(child.massPoints.some(p => p.nodeType === NodeType.NEURON));
+  assert.equal(child.brain.brainNode, null);
+  assert.ok(child.massPoints.every(p => !p.neuronData?.isBrain));
+  const direct = {};
+  system.inherit(direct, child);
+  assert.deepEqual(direct.motionGene, crossed);
+  assert.notEqual(direct.motionGene, child.motionGene);
 });
 
 test('simultaneous compatible contacts can spend a receiver’s reproductive budget only once', async t => {

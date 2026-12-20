@@ -122,6 +122,12 @@ h1 {
   position: relative;
   margin-left: 1px;
 }
+#controllerLabel {
+  display: block;
+  color: var(--mint);
+  font-size: 11px;
+  text-align: left;
+}
 #habitat:before {
   content: '';
   position: absolute;
@@ -798,6 +804,32 @@ input[type='range'] {
 #details p {
   margin-bottom: 7px;
 }
+.rhythm-effort {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 9px 0 5px;
+}
+.rhythm-effort button {
+  padding: 5px 7px;
+  font-size: 12px;
+  background: #152839;
+}
+.rhythm-effort b {
+  margin-left: 4px;
+  font: 12px var(--mono);
+}
+.rhythm-effort button[aria-pressed="true"] {
+  color: #ffd376;
+  background: #3c352b;
+}
+.inherited-rhythm svg {
+  display: block;
+  width: 100%;
+  background: #0a1422;
+  border-radius: 7px;
+  margin: 9px 0 5px;
+}
 .pill {
   display: inline-block;
   color: #d1dcea;
@@ -853,6 +885,9 @@ dialog select,
 }
 .inputrow button {
   width: 44px;
+}
+#newForm label:has(#controller) {
+  margin-top: 15px;
 }
 .check {
   display: flex;

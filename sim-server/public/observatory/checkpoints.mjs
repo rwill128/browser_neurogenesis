@@ -1,3 +1,4 @@
+import { validMotion } from '../full-sim/js/classes/motionGene.mjs';
 import { validMeals } from './firstMeals.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
@@ -59,6 +60,9 @@ import {
 // A gzip member of length-prefixed binary frames. Each specimen owns its
 // reference graph. No whole-world JSON, cloned population or float rounding.
 const VERSION = 'Neurogenesis/1';
+// An older engine must refuse a genetic save instead of silently giving
+// every animal a different controller on its next growth event.
+const GENETIC_VERSION = 'Neurogenesis/genetic-1';
 const text = new TextEncoder(),
   decode = new TextDecoder('utf-8', { fatal: true });
 const json = (data) => text.encode(JSON.stringify(data));
@@ -138,7 +142,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   for (const m of dispersal.motes) if (m.donor) donors.set(donorState(m.donor).record.id, m.donor);
   const policies = w.rules >= 3 ? policyTable(dispersal.motes) : null;
   const header = {
-    version: VERSION,
+    ...(w.controller === 'genetic' ? { version: GENETIC_VERSION, controller: 'genetic' } : { version: VERSION }),
     ...(checkpoint.motorSamples ? { motorSamples: true } : {}),
     ...(w.rules > 1 ? { rules: w.rules } : {}),
     seed: w.seed,
@@ -228,7 +232,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   if (comparison) for (const batch of comparison.batches()) yield json(batch);
   if (w.tick !== tick || w.paintVersion !== header.world.paintVersion || w.ancestralRegions !== observer || w.passages !== passages)
     throw new Error('The world changed while saving. Pause before creating a checkpoint.');
-  yield text.encode(VERSION);
+  yield text.encode(header.version);
   onProgress(1);
 }
 
@@ -374,11 +378,14 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
   try {
     if (captureReview !== undefined) check(typeof captureReview === 'function');
     const h = await input.record(32 * 1024 * 1024);
-    check(h.version === VERSION && Object.hasOwn(habitats, h.habitat) && Number.isSafeInteger(h.seed));
+    const genetic = h.version === GENETIC_VERSION;
+    check(genetic ? h.controller === 'genetic' : h.version === VERSION && h.controller === undefined);
+    check(Object.hasOwn(habitats, h.habitat) && Number.isSafeInteger(h.seed));
     // The first archive format omitted the rule number. Normalize once
     // so hybrid embryos, live bodies and the world use the same checks.
     if (!Object.hasOwn(h, 'rules')) h.rules = 1;
     validateRules(h.rules);
+    if (genetic) check(h.rules >= 147 && h.policyTemplates === 0);
     check(h.motorSamples === undefined || (h.motorSamples === true && h.rules >= 26));
     if (h.scale > (typeof maxScale === 'function' ? maxScale(h.habitat) : maxScale))
       throw new Error('Open this large checkpoint with the headless runner and attach the viewer.');
@@ -511,6 +518,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       }
     }
     function germline(body) {
+      check(genetic ? validMotion(body.motionGene) : body.motionGene === undefined);
       check(validGrowthTiming(body, h.rules));
       if (h.rules >= 62) {
         check(validCoupling(body.waterCoupling));
@@ -531,6 +539,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     function specimen(bytes) {
       const b = decodeBody(bytes, state, h.rules);
       germline(b);
+      if (genetic) check(b.brain.brainNode === null && !b.latePolicy && !b.observation?.experience?.updates &&
+        b.massPoints.every(p => !p.neuronData?.isBrain));
       // Only a cold cache can supply the precomputed collector geometry.
       check(b.collectors === undefined && b.aperture === undefined);
       const o = b.observation;
@@ -675,6 +685,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const id = donor.record.id;
       const gene = germline(donor.genome);
       const live = w.living.get(id);
+      if (genetic && live) check(validMotion(donor.genome.motionGene, live.motionGene));
       if (live && h.rules >= OPENING_RULES)
         check(donor.genes.mobilization === live.dispersalGenes.mobilization);
       if (live && h.rules >= DIRECTIONAL_RULES)
@@ -840,7 +851,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     if (h.ancestralRegions !== undefined)
       w.ancestralRegions = await restoreAncestralRegions(w, h.ancestralRegions, input.record);
     checkpoint.setSurvey(h.divergence);
-    check(decode.decode(await input.frame(128)) === VERSION);
+    check(decode.decode(await input.frame(128)) === h.version);
     await input.finish();
     onProgress(1);
     if (captureReview) {

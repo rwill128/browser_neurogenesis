@@ -75,6 +75,7 @@ function sequence(seed, phase) {
     draw.directionality = birthChannel(0x34000000);
     draw.growthStroke = birthChannel(0x38000000);
     draw.recycling = birthChannel(0x3c000000);
+    draw.motion = birthChannel(0x3e000000);
   }
   return (bodyId, step) => {
     if (offset) discardGaussianSpare(draw);
@@ -105,6 +106,7 @@ function sequence(seed, phase) {
       draw.directionality.reset();
       draw.growthStroke.reset();
       draw.recycling.reset();
+      draw.motion.reset();
     }
     return draw;
   };

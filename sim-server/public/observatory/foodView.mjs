@@ -236,7 +236,7 @@ function mealWindow(r, w) {
   return data;
 }
 
-function mealSummary(data,reading) {
+function mealSummary(data,reading,genetic) {
   const {advance,arrival,late,blind,energy,last:a} = data;
   const counts = [advance,arrival,late,blind];
   const total = counts.reduce((sum,n) => sum+n);
@@ -254,16 +254,16 @@ function mealSummary(data,reading) {
       <thead><tr><th scope="col">First sight</th><th scope="col">Eaten</th><th scope="col">Energy</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
-    <small>Each particle counts once. Energy includes repeat bites. Sight requires an active brain.</small>
+    <small>Each particle counts once. Energy includes repeat bites.${genetic ? '' : ' Sight requires an active brain.'}</small>
     <div class="meal-latest">
       <div class="sectionhead"><h3>Latest catch</h3><small>${a.detritus ? 'Remains' : 'Plankton'}</small></div>
       <dl>${lead < 0 ? touch+sight : sight+touch}${stamp('First bite',a.bite)}</dl>
       ${a.sight === null ? '' : reading('Nearest mouth at sight',clearance)}
       ${lead > 0 ? `<small>Before contact · ${lead.toLocaleString()} tick${lead === 1 ? '' : 's'} from first sight</small>
         <dl><div><dt>In sight</dt><dd>${a.views.toLocaleString()}</dd></div>
-          <div><dt>New commands</dt><dd>${a.choices.toLocaleString()}</dd></div>
+          <div><dt>${genetic ? 'Command ticks' : 'New commands'}</dt><dd>${a.choices.toLocaleString()}</dd></div>
           <div><dt>With effort</dt><dd>${a.strokes.toLocaleString()}</dd></div></dl>
-        <small>Counts ticks with fresh jet or swimmer commands, including idle choices.</small>` : ''}
+        <small>Counts ticks with fresh jet or swimmer commands, including idle commands.</small>` : ''}
     </div>`;
 }
 
@@ -284,11 +284,12 @@ export function foodPanel(w, body, reading) {
     ${reading('Light → eye signal at sight',percent(a.light)+' → '+percent(a.signal))}
     ${reading('First bite',amt(a.amount)+' energy')}` : '';
   const bearing = bearingPanel(r,w.tick,reading,latest);
-  const summary = data ? mealSummary(data,reading) :
+  const genetic = w.controller === 'genetic';
+  const summary = data ? mealSummary(data,reading,genetic) :
     `${reading('Eaten on a later tick',r.prior.toLocaleString())}
     ${reading('Eaten on first sight',r.same.toLocaleString())}
     ${reading('Eaten with no sighting',r.unseen.toLocaleString())}
-    <p>Each particle counts once. Sightings count up to the first bite and require an active brain.</p>`;
+    <p>Each particle counts once. Sightings count up to the first bite${genetic ? '' : ' and require an active brain'}.</p>`;
   return `<section class="block food-history">
     <div class="sectionhead"><h2>Loose food</h2><small>Since t${r.since.toLocaleString()}</small></div>
     ${reading('Particles seen',r.seen.toLocaleString())}

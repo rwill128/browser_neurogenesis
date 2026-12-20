@@ -1,0 +1,124 @@
+import config from '../config.js';
+import { sigmoid } from '../utils.js';
+import { NodeType as N } from './constants.js';
+import { GRIP_SWITCHED, GRIP_THRESHOLD, gripClosed } from './gripLatch.mjs';
+import { bodyHeading } from './organSenses.mjs';
+
+const TAU = 2 * Math.PI;
+const signed = value => 2 * value - 1;
+
+// The inspector uses the same units as the motors. Faster rhythms have
+// shorter periods, with the same fractional change per step in pace.
+export function motionPhenotype(gene) {
+  return {
+    period: Math.round(256 * 2 ** (-4 * gene.pace)),
+    phase: TAU * gene.phase,
+    drive: signed(gene.drive),
+    pulse: gene.pulse,
+    lag: Math.PI * signed(gene.lag),
+    bearing: Math.PI * signed(gene.bearing),
+    sweep: Math.PI * gene.sweep,
+    touch: signed(gene.touch),
+    sight: signed(gene.sight),
+    steer: Math.PI * signed(gene.steer),
+    tint: TAU * gene.tint,
+  };
+}
+
+// A heritable organ address keeps its place in the rhythm when another
+// cell dies or a limb grows. Cache only the deterministic coordinate.
+const sites = new WeakMap();
+function site(point) {
+  const key = point.policyOrigin;
+  if (!key) return 0;
+  const cached = sites.get(point);
+  if (cached?.key === key) return cached.value;
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
+  const value = Math.imul(hash, 0x9e3779b9) / 2147483648;
+  sites.set(point, { key, value });
+  return value;
+}
+
+// The inspector can recover the same inherited offset without a new
+// simulation field, sampling the actuator or advancing its cooldown.
+export function motorOffset(point, gene) {
+  return Math.PI * signed(gene.lag) * site(point);
+}
+
+function touching(p, tick) {
+  return p.reefContact || p.feedingContact || p.impactLoad !== undefined ||
+    (p.shellHit !== undefined && tick >= p.shellHit && tick - p.shellHit <= 1);
+}
+
+// Called after the normal sensor pass. Only issue commands here. Cooldowns,
+// tissue aging, fluid recoil, latch work and spring tension stay in SoftBody.
+// The return value counts channels actually sampled on this tick.
+export function applyGeneticMotion(body, dt, fluidField) {
+  const g = motionPhenotype(body.motionGene);
+  const phase = g.phase + TAU * (body.absoluteAgeTicks % g.period) / g.period;
+  const tick = body.spatialGrid?.surfaceTick;
+  let signal = 0, direction = 0;
+  if (body.numEyeNodes !== 0) {
+    for (const p of body.massPoints) {
+      if (p.nodeType !== N.EYE || !p.seesTarget) continue;
+      const strength = p.eyeTransmission * (1 - p.nearestTargetMagnitude);
+      if (strength > signal) {
+        signal = strength;
+        direction = p.nearestTargetDirection;
+      }
+    }
+  }
+  const baseline = g.drive + signal * g.sight;
+  let heading, count = 0;
+  for (const p of body.massPoints) {
+    const type = p.nodeType;
+    const thrust = type === N.SWIMMER || type === N.JET;
+    const motor = thrust || type === N.EMITTER || type === N.ATTRACTOR || type === N.REPULSOR;
+    const issue = motor && body._shouldEvaluatePointActuation(p, 'node');
+    const grip = p.canBeGrabber && body._shouldEvaluatePointActuation(p, 'grabber');
+    if (!issue && !grip) continue;
+
+    const angle = phase + g.lag * site(p);
+    const drive = baseline + g.pulse * Math.sin(angle) + (touching(p, tick) ? g.touch : 0);
+    if (grip) {
+      count++;
+      const closed = !!p.isGrabbing;
+      p.isGrabbing = gripClosed(4 * drive, closed ? -GRIP_THRESHOLD : GRIP_THRESHOLD);
+      if (closed !== p.isGrabbing) p.__actuationEvaluatedThisTick |= GRIP_SWITCHED;
+    }
+    if (!issue) continue;
+    count++;
+    if (thrust) {
+      heading ??= bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, true);
+      // The angle is a swimmer stroke or a jet exhaust. The fluid solver
+      // determines the sign and magnitude of the actual reaction.
+      const aim = heading + g.bearing + g.sweep * Math.cos(angle);
+      const command = aim + signal * g.steer * Math.sin(direction - aim);
+      const effort = p.currentExertionLevel = Math.max(0, Math.tanh(drive));
+      if (type === N.SWIMMER) {
+        p.swimmerActuation.angle = command;
+        p.swimmerActuation.magnitude = effort * config.MAX_SWIMMER_OUTPUT_MAGNITUDE;
+      } else {
+        p.jetData.currentAngle = command;
+        p.jetData.currentMagnitude = effort * config.MAX_JET_OUTPUT_MAGNITUDE;
+      }
+    } else {
+      p.currentExertionLevel = sigmoid(4 * drive);
+      if (type === N.EMITTER) {
+        for (let i = 0; i < 3; i++) p.dyeColor[i] = 127.5 * (1 + Math.cos(g.tint - i * TAU / 3));
+      }
+    }
+  }
+  if (config.CONTRACTILE_SPRINGS && body.muscles) {
+    for (const s of body.muscles) {
+      s.__actuationEvaluatedThisTick = false;
+      if (!body._shouldEvaluatePointActuation(s, 'edge')) continue;
+      count++;
+      const angle = phase + g.lag * (site(s.p1) + site(s.p2)) / 2;
+      const touch = touching(s.p1, tick) || touching(s.p2, tick);
+      s.excitation = Math.max(0, Math.tanh(baseline + g.pulse * Math.sin(angle) + (touch ? g.touch : 0)));
+    }
+  }
+  return count;
+}

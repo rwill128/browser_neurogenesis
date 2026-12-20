@@ -53,7 +53,7 @@ export function activateMuscles(body, dt) {
   let cost = 0;
   for (const s of body.muscles) {
     const { p1, p2 } = s;
-    const target = body.brain?.brainNode ? s.excitation : 0;
+    const target = body.motionGene || body.brain?.brainNode ? s.excitation : 0;
     const tau = target > s.activation ? RISE : RELEASE;
     s.activation += (target - s.activation) * -Math.expm1(-dt / tau);
     const stroke = Math.min(

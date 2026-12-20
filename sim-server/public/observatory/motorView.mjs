@@ -1,3 +1,4 @@
+import { motorOffset } from '../full-sim/js/classes/geneticMotion.mjs';
 import { pathPanel } from './lifePathView.mjs';
 import { WIDTH, HEIGHT } from './dimensions.mjs';
 import { strokeShare } from '../full-sim/js/classes/propulsion.mjs';
@@ -112,6 +113,7 @@ export function inspectMotors(body) {
       index,
       key: 'motor-' + encodeURIComponent(p.policyOrigin ?? index),
       jet: p.nodeType === 7,
+      ...(body.motionGene && { offset: motorOffset(p, body.motionGene) }),
       command: p.currentExertionLevel || 0,
       flow: flow ? { ...flow } : null,
     });

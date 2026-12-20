@@ -45,6 +45,7 @@ import { MAX_PARTICLE_RADIUS, takeFood } from './Particle.js';
 import { PLANKTON_RULES, foodConcentration } from './plankton.mjs';
 import {Spring, assignBudMuscle} from "./Spring.js";
 import {Brain} from "./Brain.js";
+import { applyGeneticMotion } from './geneticMotion.mjs';
 import { pruneDeferred } from './pruneDeferred.mjs';
 import { localUnits } from './tissuePolicy.mjs';
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
@@ -60,7 +61,7 @@ const contactRuns = [];
 import { shedDisconnected } from './connectivity.mjs';
 import { noteFeeding, WAKE, TOUCH, ATE } from './firstMeals.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
-import { GRIP_SWITCHED, LATCH_RULES } from './gripLatch.mjs';
+import { GRIP_SWITCHED, LATCH_RULES, NODE_EVALUATED, GRIP_EVALUATED } from './gripLatch.mjs';
 import { AGING_JET_RULES, senescenceScale } from './senescence.mjs';
 import { Propulsion, varyCoupling, STROKE_GATE_RULES, JET_MIN_EFFORT, SWIMMER_MIN_STRENGTH, swimStrength } from './propulsion.mjs';
 import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
@@ -78,11 +79,6 @@ import {
 // Reuse the counter names. Each body still owns its evaluations and skips.
 const nodeKeys = [];
 for (const type of Object.values(NodeType)) nodeKeys[type] = `node_${type}`;
-
-// A cell can run two independent clocks. Keep both decisions in the
-// existing per-tick slot. In older rules the shared boolean is 0 or 1
-// under a bit test and either clock can trigger both charges.
-const NODE_EVALUATED = 1, GRIP_EVALUATED = 2;
 
 const DEFAULT_GROWTH_NODE_TYPES = [
     NodeType.PREDATOR,
@@ -719,7 +715,8 @@ export class SoftBody {
                 this.temporalGene = varyGene(gene, mutation, Math.random, config.EVOLUTION_RULES);
             }
         }
-        this.brain = new Brain(this, !isBlueprint && config.TRANSMIT_LEARNING ? parentPolicy : null);
+        this.brain = new Brain(this, !isBlueprint && config.TRANSMIT_LEARNING ? parentPolicy : null,
+            !!creationData?.motionGene);
         if (hasGene) this.temporalGene ??= initialGene(Math.random, config.EVOLUTION_RULES);
 
         // Temporary vectors for calculations to reduce allocations
@@ -4067,7 +4064,11 @@ export class SoftBody {
             { applyDefaultActivations: !brainNode && !config.SENSORY_CONTROL, dt, brainNode }
         ); // Removed particles argument
 
-        if (brainNode) {
+        if (this.motionGene) {
+            const commands = applyGeneticMotion(this, dt, fluidFieldRef);
+            this.spatialGrid?.observeFood?.genetic?.(this);
+            if (commands && this.observation?.experience) this.observation.experience.choices++;
+        } else if (brainNode) {
             this._processBrain(brainNode, dt, fluidFieldRef, this.nutrientField, this.lightField); // Removed particles argument
         } else if (config.SENSORY_CONTROL) {
             // Loss of neural tissue removes active propulsion. A mechanical
@@ -4106,8 +4107,8 @@ export class SoftBody {
         if (applyDefaultActivations) {
             this._applyDefaultActivationPatterns();
         }
-        this._updateEyeNodes(fluidFieldRef, lightField, dt, brainNode);
-        this._updateJetAndSwimmerFluidSensor(fluidFieldRef);
+        this._updateEyeNodes(fluidFieldRef, lightField, dt, !!(brainNode || this.motionGene));
+        if (!this.motionGene) this._updateJetAndSwimmerFluidSensor(fluidFieldRef);
     }
 
     setNutrientField(field) {
@@ -4168,7 +4169,7 @@ export class SoftBody {
         });
     }
 
-    _updateEyeNodes(fluidFieldRef = runtimeState.fluidField, lightField = this.lightField, dt = 1 / 60, brainNode) {
+    _updateEyeNodes(fluidFieldRef = runtimeState.fluidField, lightField = this.lightField, dt = 1 / 60, observing) {
         const grid = this.spatialGrid, split = grid?.pointCounts;
         const bounds = grid?.contactBounds;
         const radius = config.EYE_DETECTION_RADIUS, optical = config.SENSORY_CONTROL;
@@ -4176,7 +4177,7 @@ export class SoftBody {
         const receptors = optical && config.EVOLUTION_RULES >= RECEPTOR_RULES;
         // Only a real controller sample counts. Optical probes can reuse
         // both search paths without publishing an extra sighting.
-        const observer = receptors && brainNode ? grid?.observeFood : undefined;
+        const observer = receptors && observing ? grid?.observeFood : undefined;
         let gain;
         const size = config.GRID_CELL_SIZE, cols = config.GRID_COLS;
         for (const point of this.massPoints) {

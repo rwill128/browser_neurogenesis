@@ -35,9 +35,7 @@ export function rangeMixView(root, refresh, follow) {
       'aria-label',
       activity ? 'Activity of living members' : 'Average shares and pair differences',
     );
-    key.textContent = activity
-      ? 'Sensory effect means muting sensory history links shifts a sampled command by at least 5% of maximum. Meals cover the last simulated second. A dash means no observation yet.'
-      : originalKey;
+    key.textContent = originalKey;
     const labels = activity ? rangeActivities.map(([, name]) => name) : cells ? nodeNames : intake;
     entries = labels.map((name) => {
       const row = document.createElement('tr');
@@ -124,6 +122,12 @@ export function rangeMixView(root, refresh, follow) {
       find('A').textContent = '#' + left;
       find('B').textContent = '#' + right;
       if (activity) {
+        const genetic = world.controller === 'genetic';
+        key.textContent = (genetic ? '' : 'Sensory effect means muting sensory history links shifts a sampled command by at least 5% of maximum. ') +
+          'Meals cover the last simulated second. A dash means no observation yet.';
+        entries.forEach(({ row }, i) => {
+          row.hidden = genetic && ['response', 'distributed', 'transfer', 'developed'].includes(rangeActivities[i][0]);
+        });
         renderActivity(world, a, 'left', 'A', left);
         renderActivity(world, b, 'right', 'B', right);
         return;

@@ -1,0 +1,144 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { digest } from '../../scripts/replay-world.mjs';
+import { parseOptions } from '../../scripts/run-world.mjs';
+import { Brain } from '../../sim-server/public/full-sim/js/classes/Brain.js';
+import { activateMuscles } from '../../sim-server/public/full-sim/js/classes/muscles.mjs';
+import { inheritMotion, validMotion } from '../../sim-server/public/full-sim/js/classes/motionGene.mjs';
+import { organismDraws } from '../../sim-server/public/full-sim/js/engine/organismDraws.mjs';
+import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { checkpointFrames, loadFrames, loadStream, saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
+import { runArm } from '../../sim-server/public/observatory/pairedTrial.mjs';
+
+async function world(t, controller = 'genetic') {
+  const w = await createBasin({ seed: 1321, gpu: false, controller });
+  t.after(() => w.dispose());
+  return w;
+}
+
+test('the controller choice preserves stocking and bypasses inference, learning and policy reconstruction', async t => {
+  const w = await world(t), neural = await world(t, 'neural');
+  assert.equal(w.checkpoint.rng.getState(), neural.checkpoint.rng.getState());
+  assert.deepEqual(w.state.nutrientField, neural.state.nutrientField);
+  assert.deepEqual(w.state.lightField, neural.state.lightField);
+  assert.ok(new Set(w.population.map(b => b.motionGene.pace)).size > 1);
+  for (const b of w.population) {
+    const original = neural.living.get(b.id);
+    assert.deepEqual(b.blueprintPoints, original.blueprintPoints);
+    assert.deepEqual(b.blueprintSprings, original.blueprintSprings);
+    assert.deepEqual(b.surfaceGenes, original.surfaceGenes);
+    assert.deepEqual(b.dispersalGenes, original.dispersalGenes);
+    assert.equal(original.motionGene, undefined);
+    assert.ok(validMotion(b.motionGene));
+    assert.equal(b.brain.brainNode, null);
+    assert.equal(b.massPoints.some(p => p.neuronData?.isBrain || p.neuronData?.weightsIH), false);
+  }
+  neural.step();
+  assert.ok(neural.population.some(b => b.brain.brainNode?.neuronData.pendingState));
+  t.mock.method(Brain.prototype, 'process', () => assert.fail('Genetic mode ran the brain'));
+  t.mock.method(Brain.prototype, '_initializeBrainWeightsAndBiases', () => assert.fail('Unexpected policy construction'));
+  w.controls.mutation = 0;
+  w.state.lightField.fill(1);
+  w.state.nutrientField.fill(1);
+  for (const b of w.population) {
+    b.ticksSinceBirth = b.effectiveReproductionCooldown + 1;
+    b.creatureEnergy = b.currentMaxEnergy;
+    b.canReproduce = true;
+  }
+  w.step();
+  const children = w.population.filter(b => b.generation === 1 && b.pollenParentId == null);
+  assert.ok(children.length);
+  for (const child of children) {
+    const parent = w.living.get(child.parentBodyId);
+    assert.deepEqual(child.motionGene, parent.motionGene);
+    assert.notEqual(child.motionGene, parent.motionGene);
+    child.brain.initialize();
+    assert.equal(child.brain.brainNode, null);
+  }
+  for (let i = 0; i < 30; i++) w.step();
+  assert.ok(w.population.some(b => b.observation.experience.choices > 0));
+  assert.ok(w.population.every(b => b.observation.experience.updates === 0 && !b.brain.brainNode));
+  await assert.rejects(runArm(w, w.population[0].id, 10, 'learning'), /neural controller/);
+});
+
+test('genetic motion mutates on an independent reproducible channel, with cyclic phase and bounded drive', async t => {
+  const w = await world(t), [a, b] = w.population;
+  const { reproduce, fertilize } = organismDraws(w.seed);
+  const differences = new Set();
+  for (const channel of [reproduce, fertilize]) {
+    for (let tick = 1; tick <= 96; tick++) {
+      const draw = channel(a.id, tick);
+      const donor = channel === fertilize ? b : null;
+      const child = {};
+      w.dispersal.inherit(child, a, donor, draw);
+      assert.ok(validMotion(child.motionGene));
+      const after = [draw.recycling(), draw.growthStroke()];
+      const repeat = channel(a.id, tick);
+      assert.deepEqual(child.motionGene, inheritMotion(a.motionGene, donor?.motionGene, 0.08, repeat.motion));
+      const control = {};
+      w.dispersal.inherit(control, a, donor, repeat);
+      assert.deepEqual(after, [repeat.recycling(), repeat.growthStroke()]);
+      if (!donor) for (const key of Object.keys(a.motionGene))
+        if (child.motionGene[key] !== a.motionGene[key]) differences.add(key);
+    }
+  }
+  assert.equal(differences.size, 11);
+  let i = 0;
+  const changed = inheritMotion({ ...a.motionGene, phase: 0.99, drive: 0.99 }, null, 1, () => [0, 0.9, 0][i++ % 3]);
+  assert.ok(changed.phase > 0 && changed.phase < 0.18);
+  assert.equal(changed.drive, 1);
+});
+
+test('genetic worlds retain moving bodies, pollen and dormant embryos at an exact continuation', async t => {
+  const w = await world(t);
+  for (let i = 0; i < 600; i++) w.step();
+  assert.ok(w.dispersal.motes.some(m => m.kind === 'seed'));
+  assert.ok(w.dispersal.motes.some(m => m.kind === 'pollen'));
+  const file = await new Response(saveStream(w)).blob();
+  const copy = await loadStream(file.stream());
+  t.after(() => copy.dispose());
+  assert.equal(copy.controller, 'genetic');
+  assert.equal(await digest(copy), await digest(w));
+  for (let i = 0; i < 24; i++) { w.step(); copy.step(); }
+  assert.equal(await digest(copy), await digest(w));
+  const invalid = () => loadFrames(checkpointFrames(w));
+  const pollen = w.dispersal.motes.find(m => m.kind === 'pollen' && w.living.has(m.donor.record.id));
+  const donor = pollen.donor.genome.motionGene;
+  const pace = donor.pace;
+  donor.pace = pace === 0 ? 1 : 0;
+  await assert.rejects(invalid, /Invalid/);
+  donor.pace = pace;
+  const seed = w.dispersal.motes.find(m => m.kind === 'seed');
+  const gene = seed.embryo.motionGene;
+  seed.embryo.motionGene = undefined;
+  await assert.rejects(invalid, /Invalid/);
+  seed.embryo.motionGene = gene;
+  const b = w.population[0], saved = b.motionGene;
+  for (const bad of [undefined, { ...saved, pace: 1.1 }, { ...saved, pace: NaN }, { ...saved, extra: 0 }]) {
+    b.motionGene = bad;
+    await assert.rejects(invalid, /Invalid/);
+  }
+  b.motionGene = saved;
+  w.controller = 'neural';
+  await assert.rejects(invalid, /Invalid/);
+});
+
+test('binding of active muscle tension survives the absence of a neural core', () => {
+  const point = { radius: 1, invMass: 1, senescenceScale: 1 };
+  const edge = { p1: point, p2: point, isRigid: false, stiffness: 5, restLength: 10,
+    contractility: .2, activation: 0, excitation: 1 };
+  const b = { muscles: [edge], brain: { brainNode: null } };
+  assert.equal(activateMuscles(b, 1/60), 0);
+  b.motionGene = {};
+  assert.ok(activateMuscles(b, 1/60) > 0);
+  assert.ok(edge.muscleTension > 0 && b.energyCostFromMuscleTension > 0);
+});
+
+test('only new worlds can select a controller', async () => {
+  const args = ['--out', 'ignored', '--ticks', '10', '--controller', 'genetic'];
+  assert.equal(parseOptions(args).controller, 'genetic');
+  assert.throws(() => parseOptions([...args, '--resume', 'old.ngz']), /resume/);
+  assert.throws(() => parseOptions([...args.slice(0, -1), 'unknown']), /controller/);
+  await assert.rejects(createBasin({ controller: 'unknown' }), /controller/);
+  await assert.rejects(createBasin({ rules: 146, controller: 'genetic' }), /controller/);
+});

@@ -8,6 +8,8 @@ Watch a population of soft-bodied organisms evolve in moving water. Follow a dri
 
 On macOS with Python 3, double-click **Start Neurogenesis.command**. Leave its Terminal window open while you play. Press Control-C there to stop the server.
 
+For a world without lifetime learning, choose **Start a world → Behavior → Genetic rhythms**. Select an organism and click a motor under **Inherited rhythm** to see how its timing differs from the other cells. [Compare both controllers and the learning experiment](docs/GENETIC-RHYTHMS.md).
+
 The launcher supports [Parallel WebGPU](docs/SINGLE-WORLD.md). In **Start a world**, select **Parallel WebGPU (experimental)** to try separate water and food workers. The option uses more memory and is most useful on larger workloads. You can also add `?compute=parallel` to the Observatory address before opening an existing save.
 
 From any platform with Python 3, run this from the repository root and open [the Observatory](http://127.0.0.1:8000/observatory/).

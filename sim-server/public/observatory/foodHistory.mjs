@@ -7,6 +7,7 @@ import { noteMeal, settleMeal, compareMeal } from './mealLesson.mjs';
 import { encounterWatch, recentEncounter } from './encounters.mjs';
 import { watchMembranes, forgetMembranes } from './membraneHistory.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
+import { NODE_EVALUATED } from '../full-sim/js/classes/gripLatch.mjs';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { newMeter, countThrust, mealWindow, pay, seeAgain, touch } from './mealWindow.mjs';
@@ -179,6 +180,29 @@ function observer(session) {
       const r = session.animals.get(brain.softBody);
       if (r?.lessonPending) settleMeal(r,brain,session.state.deref()?.simulationStep);
     } : undefined,
+    genetic(body) {
+      const r = session.animals.get(body);
+      if (!r?.seen) return;
+      // Only neural decisions compare a second bearing. Release the sighting
+      // here and meter the actual commands before any mouth makes contact.
+      r.pending = null;
+      const tick = session.state.deref()?.simulationStep, {meter} = r;
+      if (!(tick > session.start) || meter.choiceTick === tick) return;
+      // A latch can switch on the same cell while its thrust is held.
+      for (const p of body.massPoints) {
+        if ((p.nodeType !== NodeType.JET && p.nodeType !== NodeType.SWIMMER) ||
+            !(p.__actuationEvaluatedThisTick & NODE_EVALUATED)) continue;
+        if (meter.choiceTick !== tick) {
+          meter.choiceTick = tick;
+          meter.choices++;
+        }
+        if (p.currentExertionLevel > 0) {
+          meter.strokeTick = tick;
+          meter.strokes++;
+          break;
+        }
+      }
+    },
     decision(brain, input) {
       const contrast = session.membranes?.(brain,input);
       const receipt = session.uptake ? compareReceipt(session,brain,input) : undefined;

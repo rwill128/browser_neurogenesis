@@ -47,6 +47,7 @@ export function identity(meta, fluid) {
     meta.height,
     fluid.size,
     fluid.backend,
+    ...(meta.controller === 'genetic' ? ['genetic'] : []),
   ];
 }
 
@@ -79,6 +80,7 @@ const metaKeys = new Set([
   'area',
   'seed',
   'habitat',
+  'controller',
   'rules',
   'founders',
   'fieldSize',
@@ -98,6 +100,7 @@ const metaKeys = new Set([
 function validate(packet, frame) {
   const { meta, fluid, counts: c, areas } = packet;
   check(Object.keys(meta).every((k) => metaKeys.has(k)));
+  if (meta.controller !== undefined) check(meta.controller === 'genetic' && meta.rules >= 147);
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
   if (meta.frameSites !== undefined) check(meta.rules >= FRAME_RULES && meta.frameSites === true);
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));

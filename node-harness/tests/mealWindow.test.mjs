@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
+import { NODE_EVALUATED, GRIP_EVALUATED } from '../../sim-server/public/full-sim/js/classes/gripLatch.mjs';
 import { startFoodHistory, foodDetail } from '../../sim-server/public/observatory/foodHistory.mjs';
 import { foodPanel } from '../../sim-server/public/observatory/foodView.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
@@ -27,6 +28,36 @@ function setup() {
   return { w,body,eye,mouth,fresh,receipts,ob,detail:()=>foodDetail(w,body).window };
 }
 const grain = () => ({radius:1,pos:{x:5,y:0},walkKey:37});
+
+test('genetic thrust counts fresh motor ticks before contact without a neural decision', () => {
+  const {w,body,eye,mouth,ob,detail} = setup();
+  const p = grain(), jet = {nodeType:N.JET}, swimmer = {nodeType:N.SWIMMER};
+  body.massPoints.push(jet,swimmer,{nodeType:N.EMITTER,__actuationEvaluatedThisTick:NODE_EVALUATED,currentExertionLevel:1});
+  function command(motor,flags,effort) {
+    motor.__actuationEvaluatedThisTick = flags;
+    motor.currentExertionLevel = effort;
+  }
+  w.tick++;
+  ob.sight(body,eye,p);
+  command(jet,NODE_EVALUATED,0);
+  command(swimmer,NODE_EVALUATED,.4);
+  ob.genetic(body); // one fresh stroke, two outlets
+  w.tick++;
+  command(jet,NODE_EVALUATED,0);
+  command(swimmer,GRIP_EVALUATED,.4); // grip evaluated, thrust held
+  ob.genetic(body); // fresh rest
+  w.tick++;
+  command(jet,0,0);
+  ob.genetic(body); // only non-thrust commands
+  w.tick++;
+  command(jet,NODE_EVALUATED | GRIP_EVALUATED,.8);
+  ob.genetic(body); // contact tick is excluded
+  ob.contact(body,mouth,p);
+  w.tick++;
+  ob.bite(body,mouth,p,2);
+  assert.deepEqual(detail().last,{sight:11,contact:14,bite:15,eye:1,mouth:2,gap:4,views:1,
+    choices:2,strokes:1,detritus:false,bearing:false});
+});
 
 test('first contact ends the window before a delayed meal, even across a seam', () => {
   const {w,body,eye,mouth,fresh,ob,detail,receipts} = setup();
@@ -83,8 +114,8 @@ test('a close look after first contact and a blind first payment keep distinct i
     views:0,choices:0,strokes:0,detritus:false,bearing:false});
 });
 
-test('full sensor, contact and motor observation preserves every byte of a live world',async()=>{
-  const open=()=>createBasin({rules:123,seed:1321,scale:1,gpu:false});
+async function observedMeals(settings) {
+  const open=()=>createBasin({...settings,seed:1321,scale:1,gpu:false});
   const a=await open();
   let end;
   try {for(let i=0;i<120;i++) a.step();end=await digest(a);}
@@ -99,5 +130,16 @@ test('full sensor, contact and motor observation preserves every byte of a live 
       const lead=m.sight===null ? 0 : Math.max(0,m.contact-m.sight);
       assert.ok(m.contact<=m.bite && m.choices<=lead && m.strokes<=m.choices && m.views<=lead);
     }
+    return receipts;
   } finally {b.dispose();}
+}
+
+test('full sensor, contact and motor observation preserves every byte of a live world',async()=>{
+  await observedMeals({rules:123});
+});
+
+test('genetic meal observations capture real strokes without changing the saved world',async()=>{
+  const receipts=await observedMeals({rules:147,controller:'genetic'});
+  assert.ok(receipts.some(m=>m.strokes>0));
+  assert.ok(receipts.some(m=>m.choices>0 && !m.strokes));
 });

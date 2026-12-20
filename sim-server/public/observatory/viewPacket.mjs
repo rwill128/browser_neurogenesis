@@ -597,7 +597,8 @@ export function inspectView(world, id) {
   const b = world.living.get(id);
   if (!b) return null;
   const { change, ancestors, descent } = b.observation;
-  const nd = b.brain?.brainNode?.neuronData;
+  const genetic = world.controller === 'genetic';
+  const nd = genetic ? undefined : b.brain?.brainNode?.neuronData;
   const expectation = nd && inspectExpectation(nd, world.rules);
   const exchanges = exchangeDetail(world, id);
   const history = typeof world.step === 'function' && foodDetail(world, b);
@@ -607,7 +608,7 @@ export function inspectView(world, id) {
   // anatomy and active wiring rather than a previous sighting.
   if (world.rules >= OPENING_RULES) {
     const choices = [];
-    if (b.latePolicy) choices.push('inheritance');
+    if (!genetic && b.latePolicy) choices.push('inheritance');
     const learner = nd?.weightsHH && nd.outputVectorSize > 0;
     if (learner) choices.push('learning');
     if (b.massPoints.some(p => p.nodeType === NodeType.JET || p.nodeType === NodeType.SWIMMER))
@@ -772,6 +773,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
       area: world.area,
       seed: world.seed,
       habitat: world.habitat,
+      ...(world.controller === 'genetic' && { controller: 'genetic' }),
       rules: world.rules,
       founders: world.founders,
       fieldSize: fluid.size,
@@ -1265,6 +1267,7 @@ function readBiteFlow(flow, living) {
 
 function readFrame(packet, view, recording, streamDrift = recording) {
   Object.assign(view, packet.meta);
+  if (packet.meta.controller !== 'genetic') delete view.controller;
   view.eyeBearings = packet.meta.eyeBearings === true;
   view.hasBiteCommands = view.rules >= BEARING_RULES && packet.biteCommands === true;
   view.hasBiteInputs = view.rules >= BEARING_RULES && packet.biteInputs === true;

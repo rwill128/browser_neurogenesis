@@ -23,7 +23,8 @@
         <h1>Neurogenesis</h1>
       </div>
       <button id="habitat" class="subtle" title="Choose a habitat or replay a seed">
-        <span id="habitatName">Archipelago</span><span id="worldScale"></span><i data-icon="down"></i>
+        <span><span id="habitatName">Archipelago</span><small id="controllerLabel" hidden>Genetic rhythms</small></span>
+        <span id="worldScale"></span><i data-icon="down"></i>
       </button>
       <div class="transport">
         <button id="play" class="icon" title="Pause (space)" aria-label="Pause">
@@ -664,6 +665,13 @@
               <i data-icon="shuffle"></i>
             </button></div
         ></label>
+        <label>Behavior
+          <select id="controller" aria-describedby="controllerHint">
+            <option value="neural">Neural network</option>
+            <option value="genetic">Genetic rhythms</option>
+          </select>
+        </label>
+        <p id="controllerHint">Genetic rhythms skip neural computation and lifetime learning. Movement patterns can evolve across generations.</p>
         <label class="check"><input type="checkbox" id="repeat" /> Repeatable CPU run</label>
         <p>Use CPU mode with identical settings and seed to repeat an experiment.</p>
         <div id="parallelOption" hidden>
@@ -676,6 +684,11 @@
     <dialog id="help">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <h2>Field guide</h2>
+      <p id="geneticGuide" hidden>
+        This world uses genetic rhythms. Inherited traits control the timing and strength of movement.
+        Neural tissue can still grow, but stays inactive. The learning tools described below are available
+        in worlds started with a neural network.
+      </p>
       <p>
         Each connected body is one organism. Its cells work together to gather energy, move and reproduce. An
         expanding mint ring marks a birth. A shrinking coral ring marks a death. A bright flash means a meal.

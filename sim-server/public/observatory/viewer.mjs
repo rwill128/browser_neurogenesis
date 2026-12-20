@@ -335,12 +335,20 @@ export function mountViewer(source) {
   }
 
   const selectors = [$('findTrait'), $('andTrait')];
+  const neuralOnly = new Set([
+    'reshapedLearned', 'waitingPolicy', 'lateController', 'biteInputs', 'biteCommands', 'bearingShift', 'uptakeShift',
+  ]);
+  const learningGroups = [];
   for (const picker of selectors) {
     picker.add(new Option(picker === selectors[0] ? 'All organisms' : 'Also require…', 'all'));
     for (const [title, group] of filterGroups) {
       const menu = document.createElement('optgroup');
       menu.label = title;
-      for (const [value, label] of group) menu.append(new Option(label, value));
+      if (title === 'Learning') learningGroups.push(menu);
+      for (const [value, label] of group) {
+        if (title === 'Learning') neuralOnly.add(value);
+        menu.append(new Option(label, value));
+      }
       picker.add(menu);
     }
   }
@@ -917,8 +925,8 @@ export function mountViewer(source) {
     if (e.target.closest('[data-show-census]')) showLayer(CENSUS_LAYER, true);
   });
   function syncTraceFinder() {
-    const finder = $('layerKey').querySelector('[data-find-change]');
-    if (finder) finder.hidden = !(world.rules >= CHANGE_RULES);
+    for (const finder of $('layerKey').querySelectorAll('[data-find-change],[data-find-trace],[data-find-turn]'))
+      finder.hidden = world.controller === 'genetic' || (finder.hasAttribute('data-find-change') && !(world.rules >= CHANGE_RULES));
   }
   function showCensusState(reset) {
     if (reset && layer === TRACE_LAYER) syncTraceFinder();
@@ -1007,6 +1015,7 @@ export function mountViewer(source) {
     if (review || token || !world) return;
     $('seed').value = world.seed;
     $('preset').value = world.habitat;
+    $('controller').value = world.controller === 'genetic' ? 'genetic' : 'neural';
     $('repeat').checked = world.fluid.backend === 'CPU';
     $('parallel').checked = parallel;
     updateParallelOption();
@@ -1031,6 +1040,8 @@ export function mountViewer(source) {
     url.searchParams.set('size', $('worldSize').value);
     url.searchParams.set('habitat', $('preset').value);
     url.searchParams.set('seed', $('seed').value);
+    if ($('controller').value === 'genetic') url.searchParams.set('controller', 'genetic');
+    else url.searchParams.delete('controller');
     if ($('repeat').checked) url.searchParams.set('flow', 'cpu');
     else url.searchParams.delete('flow');
     if (!$('parallelOption').hidden && $('parallel').checked) url.searchParams.set('compute', 'parallel');
@@ -1057,12 +1068,13 @@ export function mountViewer(source) {
     ['#ffd376', 'Gold ring · mouth for plankton and remains'],
     ['#ff8d78', 'Red disk · fang for biting live prey'],
     ['#e0ffff', 'Dark pupil · senses food or other bodies'],
-    ['#a18bff', 'Purple core · controls a neural network'],
+    ['#a18bff', 'Purple core · neural tissue'],
     ['#62e3f1', 'Waving thread · pushes on the water'],
   ]
     .map(([c, name]) => '<div class="swatch" style="--tone:' + c + '"><i></i>' + name + '</div>')
     .join('');
   $('guide').onclick = () => {
+    $('geneticGuide').hidden = world?.controller !== 'genetic';
     $('system').textContent = world
       ? 'Rules ' + world.rules + '   /   Flow · ' +
         world.fluid.backend +
@@ -1263,7 +1275,8 @@ export function mountViewer(source) {
       ' living · tick ' +
       world.tick.toLocaleString() +
       ' · ' +
-      world.fluid.backend;
+      world.fluid.backend +
+      (world.controller === 'genetic' ? ' · Genetic rhythms' : ' · Neural network');
   }
   $('archive').onclick = async () => {
     if (review) return leaveRecording();
@@ -1314,7 +1327,8 @@ export function mountViewer(source) {
         $('fileStatus').textContent = 'Saved tick ' + tick.toLocaleString() + ' as ' + file;
         return;
       }
-      const name = 'neurogenesis-' + world.seed + '-tick-' + world.tick + '.ngz';
+      const tag = world.controller === 'genetic' ? '-genetic' : '';
+      const name = 'neurogenesis-' + world.seed + tag + '-tick-' + world.tick + '.ngz';
       if (window.showSaveFilePicker) {
         const handle = await window.showSaveFilePicker({
           suggestedName: name,
@@ -1472,7 +1486,7 @@ export function mountViewer(source) {
   }
   // The live worker reuses its view object when a crossing survey starts.
   let arrivalOptions, dimSightOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
-  let feedingTestOptions, renewalOption, advancedBudOption, lateOption;
+  let feedingTestOptions, renewalOption, advancedBudOption, lateOption, geneticOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
@@ -1492,10 +1506,14 @@ export function mountViewer(source) {
     const late = next.hasLateControllers ?? next.rules >= LATE_POLICY_RULES;
     const advancedBuds = next.hasAdvancedBuds ?? next.rules >= INDEPENDENT_BUD_RULES;
     const renewal = next.hasRenewalCounts ?? next.rules >= RENEWAL_RULES;
-    if (reset || !world || world.rules !== next.rules || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
+    const genetic = next.controller === 'genetic';
+    if (reset || !world || geneticOption !== genetic || world.rules !== next.rules || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
         lateOption !== late || advancedBudOption !== advancedBuds || renewalOption !== renewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || splitSightOption !== splitSight ||
         next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
+      geneticOption = genetic;
+      $('controllerLabel').hidden = !genetic;
+      for (const group of learningGroups) group.hidden = genetic;
       arrivalOptions = arrivals;
       biteCommandOption = next.hasBiteCommands;
       biteInputOption = next.hasBiteInputs;
@@ -1517,7 +1535,7 @@ export function mountViewer(source) {
       $('sightOption').hidden = !dimSight;
       $('biteOption').hidden = next.rules < SURFACE_RULES;
       $('arrivalLinks').hidden = !arrivals;
-      for (const [key, available] of [
+      const availability = new Map([
         ...openingFilters.map(([key]) => [key, next.rules >= OPENING_RULES]),
         ...arrivalFilters.map(([key]) => [key, arrivals]),
         ['familyMeals', next.rules >= MEAL_HISTORY_RULES],
@@ -1564,10 +1582,11 @@ export function mountViewer(source) {
         ['variedTurns', next.hasTurnData ?? next.rules >= 53],
         ['unequalBrace', next.hasBraceData ?? next.rules >= 52],
         ['received', next.rules >= 45], ['multisite', next.rules >= 46], ['largeBuild', next.rules >= 47],
-      ]) {
-        for (const picker of selectors) {
-          const option = picker.querySelector(`option[value="${key}"]`);
-          option.hidden = option.disabled = !available;
+      ]);
+      for (const picker of selectors) {
+        for (const option of picker.options) {
+          const key = option.value;
+          option.hidden = option.disabled = (genetic && neuralOnly.has(key)) || !(availability.get(key) ?? true);
           if (option.disabled && picker.value === key) picker.value = 'all';
         }
       }
@@ -1666,7 +1685,8 @@ export function mountViewer(source) {
       $('worldScale').textContent = world.scale + '×';
       $('habitat').title = world.width + ' × ' + world.height + ' · Local runner';
     } else {
-      await session.start({ seed, habitat, scale, gpu: params.get('flow') !== 'cpu', parallel });
+      await session.start({ seed, habitat, scale, gpu: params.get('flow') !== 'cpu', parallel,
+        ...(params.get('controller') === 'genetic' && { controller: 'genetic' }) });
       camera.setWorld(world);
       $('habitat').title = size.width + ' × ' + size.height + ' · Change habitat or world size';
       pause(params.get('paused') === '1');

@@ -5,6 +5,9 @@ export const LATCH_RULES = 142;
 // about a 2.3% chance per evaluation of crossing the opposite threshold.
 // The policy can learn both the mean and its exploration scale.
 export const GRIP_THRESHOLD = 2;
+// An outlet and a latch can share a cell but have independent clocks.
+export const NODE_EVALUATED = 1;
+export const GRIP_EVALUATED = 2;
 export const GRIP_SWITCHED = 4;
 
 // The signed threshold records the state before sampling. Use the same

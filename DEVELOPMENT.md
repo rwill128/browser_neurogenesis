@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Does the neural network earn its cost?
+
+[Checkpoint 353](docs/GENETIC-RHYTHMS.md) adds **Behavior → Genetic rhythms** as a new-world choice. Keep both full physical simulations available. In 12 paired Archipelago starts the genetic worlds had more births in 11, with lower motor spending among the initial mobile grazers. Neural learning beat the frozen network on births in four runs, tied twice and lost six. Keep the frozen-weight comparison separate from changing the controller and its metabolic cost. Test later generations, other food regimes and a small learned adjustment to inherited movement before changing the default.
+
 ## How much of this machine can one world use?
 
 [Checkpoint 352](docs/SINGLE-WORLD.md#checking-against-an-earlier-engine) checks the older full-state digest independently of the current control. Three helpers matched the original 4× world after 1,145 steps and ran 4.7% faster over its final 930 ticks. Wider neural inner loops helped an isolated kernel but lost both whole-world comparisons. Keep the original arithmetic and focus next on work whose inputs are stable across the creature pass.

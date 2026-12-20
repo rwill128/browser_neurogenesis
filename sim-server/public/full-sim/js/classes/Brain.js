@@ -103,13 +103,25 @@ function sampleAction(nd, outputIndex, label, body, keys) {
 }
 
 export class Brain {
-    constructor(softBody, parentPolicy = null) {
+    constructor(softBody, parentPolicy = null, genetic = !!softBody.motionGene) {
         this.softBody = softBody;
         this.brainNode = null;
-        this.initialize(parentPolicy);
+        this.initialize(parentPolicy, genetic);
     }
 
-    initialize(parentPolicy = null) {
+    initialize(parentPolicy = null, genetic = !!this.softBody.motionGene) {
+        // Founders switch after stocking so brain setup consumes the same
+        // random stream in both worlds. Descendants and new tissue skip it.
+        if (genetic) {
+            const point = this.brainNode;
+            if (point) {
+                const { hiddenLayerSize } = point.neuronData;
+                point.neuronData = { isBrain: false, hiddenLayerSize, sensorPointIndex: -1, effectorPointIndex: -1 };
+                this.brainNode = null;
+            }
+            if (config.CONTRACTILE_SPRINGS) bindMuscles(this.softBody, false);
+            return;
+        }
         const previous = this.brainNode;
         this.brainNode = this._findOrCreateBrainNode();
         if (config.CONTRACTILE_SPRINGS) bindMuscles(this.softBody, previous !== this.brainNode);

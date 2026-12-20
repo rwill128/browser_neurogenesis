@@ -1,0 +1,87 @@
+#mealDialog {
+  width:min(690px,95vw);
+  max-width:none;
+  max-height:95dvh;
+  background:linear-gradient(155deg,#112637,#0f1b2b 40%,#0d1825);
+  padding:22px 25px;
+  font-variant-numeric:tabular-nums;
+}
+#mealStage { --gutter:99px; --last:40px; --line:#2b4052; color:#bfcede; font-size:13px; }
+#mealStage .meal-header { padding-right:30px; display:flex; gap:4px 14px; align-items:baseline; flex-wrap:wrap; }
+#mealStage .meal-header p { margin:0; font-size:13px; color:#b6cad8; }
+#firstTitle { margin:0; font-size:22px; color:var(--ink); }
+.meal-relatives { display:flex; flex-wrap:wrap; margin:14px 0 10px; gap:6px; }
+.meal-relatives button {
+  font-size:12px; font-weight:550; border:1px solid #334c61;
+  padding:7px 12px; color:#bfd0e1; border-radius:20px; background:#112032;
+}
+.meal-relatives button:hover { background:#20384b; }
+.meal-relatives button[aria-pressed=true] { background:#153e42; color:var(--mint); border-color:#428e81; }
+.meal-age { display:grid; grid-template-columns: auto 1fr 80px; gap:14px; align-items:center; min-height:36px; }
+#mealAge { margin:0; width:100%; min-width:0; cursor:ew-resize; accent-color:var(--mint); }
+#mealStage .meal-age label { font-size:12px; margin:0; }
+.meal-age output { font:12px var(--mono); text-align:right; color:var(--mint); }
+.meal-track, .meal-ages { display:grid; grid-template-columns:var(--gutter) minmax(0,1fr) var(--last); align-items:center; }
+.meal-track { min-height:18px; line-height:1.25; }
+.meal-track b { text-align:right; font:12px var(--mono); color:#e0ecf7; }
+.meal-track span { font-size:12px; }
+.meal-track svg { width:100%; height:11px; display:block; background:#213446; }
+.meal-ages { font:11px var(--mono); color:#9db3c7; margin:8px 0 5px; padding:0 12px; }
+.meal-ages div { display:flex; justify-content:space-between; }
+.meal-ages b { font-weight:400; }
+.meal-ages span:last-child { text-align:right; }
+.meal-life { background:#0a1521; border:1px solid #23384b; border-radius:10px; padding:9px 11px 10px; margin:5px 0; }
+.meal-name { display:flex; justify-content:space-between; flex-wrap:wrap; gap:2px 10px; align-items:baseline; margin:0 0 6px; }
+.meal-name strong { color:#e3effd; font-size:13px; }
+.meal-name span { color:#9db5cc; font:11px var(--mono); }
+.meal-grid { position:relative; }
+.meal-grid::after {
+  content:""; position:absolute; inset:0 var(--last) 0 var(--gutter); pointer-events:none;
+  background:linear-gradient(to right,#afcde530 1px,transparent 1px) 0 0 / var(--span) 100%;
+}
+.meal-key { font-size:12px; color:#9eb4c7; line-height:1.4; margin:8px 2px; }
+.meal-compare { width:100%; border-collapse:collapse; margin:10px 0; table-layout:fixed; }
+.meal-compare th, .meal-compare td { border-bottom:1px solid #263949; text-align:right; padding:4px; font:12px var(--mono); }
+.meal-compare th:first-child { width:49%; text-align:left; font-family:inherit; }
+.meal-compare thead th { font-weight:600; color:#e1effb; }
+.meal-compare td { color:#e4f0fa; }
+.meal-compare tbody tr:nth-child(4) :is(th,td) { color:#ffda8f; background:#61491f30; }
+#mealStage details { padding:0 3px; }
+#mealStage summary { color:var(--mint); font-size:12px; padding:5px 0; cursor:pointer; }
+#mealStage details p { line-height:1.5; margin:6px 0; }
+@media(max-width:540px) {
+  #mealDialog { padding:15px 12px; }
+  #mealStage { --gutter:78px; --last:30px; }
+  #mealDialog .close { right:8px; top:9px; }
+  .meal-life { padding:8px; }
+  .meal-name span { font-size:10px; }
+  .meal-ages { padding:0 9px; font-size:10px; }
+  .meal-relatives button { padding:7px 9px; font-size:11px; }
+  .meal-track span, .meal-track b, .meal-compare th, .meal-compare td { font-size:11px; }
+  .meal-compare th, .meal-compare td { padding:4px 1px; }
+  .meal-age { gap:8px; grid-template-columns:auto 1fr 68px; }
+}
+.meal-scrub {
+  display:grid; grid-template-columns:32px 66px 1fr 32px;
+  align-items:center; gap:10px; padding:4px 0;
+}
+.meal-scrub button {
+  height:30px; background:#1a3044; color:#d8e5f4; border:1px solid #334c61;
+  display:grid; place-items:center; border-radius:7px;
+}
+.meal-scrub button:hover:not(:disabled) { background:#27465e; }
+.meal-scrub button:disabled { opacity:.48; }
+.meal-scrub button svg { width:15px; height:15px; }
+.meal-scrub button:first-child svg { transform:rotate(180deg); }
+#mealStage .meal-scrub label { margin:0; font:12px var(--mono); }
+#mealTick { width:100%; min-width:0; margin:0; accent-color:#ffd377; cursor:ew-resize; }
+.meal-hit { position:absolute; inset:0 var(--last) 0 var(--gutter); cursor:crosshair; }
+.meal-hit i { position:absolute; left:var(--cursor); height:100%; width:1px; background:#ffe4a7; box-shadow:0 0 4px #ffb85180; }
+.meal-hit i::before { content:""; position:absolute; left:-3px; top:-2px; border:4px solid transparent; border-top-color:#ffe4a7; }
+.meal-instant { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:baseline; gap:4px 16px; margin-top:5px; font-size:12px; }
+.meal-instant span:first-child { margin-right:auto; color:#99afc3; font:11px var(--mono); }
+.meal-instant b { color:#ffdb94; }
+@media(max-width:540px) {
+  .meal-scrub { gap:7px; grid-template-columns:30px 56px 1fr 30px; }
+  .meal-instant { font-size:11px; gap:4px 7px; }
+}

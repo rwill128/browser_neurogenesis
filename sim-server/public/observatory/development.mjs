@@ -1,3 +1,4 @@
+import { inspectMeals } from './firstMeals.mjs';
 import { inspectRecoil } from './recoilHistory.mjs';
 import { inspectBodyMap } from './bodyMapView.mjs';
 import { retinalDetail } from './retinalView.mjs';
@@ -82,6 +83,7 @@ export function inspectDevelopment(body, rules, fluid) {
     .filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
   return {
     planChange: body.planChange ?? null,
+    ...(body.observation?.firstMeals && { firstMeals: inspectMeals(body) }),
     ...(body.observation?.experience && { experience: inspectExperience(body) }),
     ...(body.temporalGene?.anticipation !== undefined && { anticipation: body.temporalGene.anticipation }),
     ...(body.temporalGene?.creditDecay !== undefined && { creditDecay: body.temporalGene.creditDecay }),

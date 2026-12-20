@@ -1,3 +1,4 @@
+import { mealButton } from './firstMealsView.mjs';
 import { livingSprouts } from './openingView.mjs';
 import { traceTurnPanel } from './traceTurnView.mjs';
 import { encounterButton } from './encounterView.mjs';
@@ -269,6 +270,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     ${alive ? encounterButton(w, body) : ''}
+    ${alive ? mealButton(development?.firstMeals) : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
     ${lesson ? `<button class="sense-link" type="button" aria-controls="mealLesson">

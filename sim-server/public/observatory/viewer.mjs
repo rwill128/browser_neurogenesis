@@ -1,3 +1,5 @@
+import { MEAL_HISTORY_RULES } from './firstMeals.mjs';
+import { openMeals } from './firstMealsView.mjs';
 import { OPENING_RULES, openingFilters } from './seedOpening.mjs';
 import { openEncounter } from './encounterView.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
@@ -187,6 +189,12 @@ export function mountViewer(source) {
   const trail = [];
   let trailAge = null;
   let awaitingInspector = null, pendingSignal;
+  function compareMeals() {
+    if (document.querySelector('dialog[open]')) return;
+    const b = world.living.get(selected?.id);
+    if (!b || !openMeals(world,b)) return notify('No complete first second in this observation.');
+    syncClock();
+  }
   function watchGrain(expected) {
     if (document.querySelector('dialog[open]')) return;
     const b = world.living.get(selected?.id);
@@ -196,6 +204,10 @@ export function mountViewer(source) {
   }
   function revealSignal() {
     if (!pendingSignal || !selected || selected.id !== pendingSignal.id || world.selectedId !== selected.id) return;
+    if (pendingSignal.meals) {
+      pendingSignal = undefined;
+      return compareMeals();
+    }
     if (pendingSignal.grain) {
       const { grain } = pendingSignal;
       pendingSignal = undefined;
@@ -385,6 +397,7 @@ export function mountViewer(source) {
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
+    if (b.id === 'firstMeals') return compareMeals();
     if (b.id === 'watchGrain') return watchGrain();
     if (b.dataset.startPassages != null) return startPassages(b);
     if (b.hasAttribute('data-trail-map')) return toggleJourney('life-path');
@@ -531,7 +544,9 @@ export function mountViewer(source) {
       select(latest, true, navigating);
       if (target && b.id === 'specimen') {
         const grain = selectors.find(p => p.value === 'grainCaught' || p.value === 'grainMissed')?.value;
-        if (grain) pendingSignal = { id: target.id, grain };
+        if (selectors.some(p => p.value === 'familyMeals' || p.value === 'offshoreMeals'))
+          pendingSignal = {id:target.id, meals:true};
+        else if (grain) pendingSignal = { id: target.id, grain };
         else if (selectors.some(p => openingFilters.some(([key]) => p.value === key)))
           pendingSignal = {id:target.id, panel:'seedOpening'};
         else if (selectors.some(p => p.value === 'biteCommands')) pendingSignal = {id:target.id, panel:'biteCommand'};
@@ -1317,7 +1332,7 @@ export function mountViewer(source) {
   }
   function presentSample(next, reset = false) {
     // A pending click belongs to the chosen recording sample only.
-    if (pendingSignal?.grain) pendingSignal = undefined;
+    if (pendingSignal?.grain || pendingSignal?.meals) pendingSignal = undefined;
     // Live packet versions are positive. Every independently decoded sample
     // needs a distinct field cache key, including on a backwards seek.
     next.version = --sampleVersion;
@@ -1424,6 +1439,8 @@ export function mountViewer(source) {
       for (const [key, available] of [
         ...openingFilters.map(([key]) => [key, next.rules >= OPENING_RULES]),
         ...arrivalFilters.map(([key]) => [key, arrivals]),
+        ['familyMeals', next.rules >= MEAL_HISTORY_RULES],
+        ['offshoreMeals', next.rules >= MEAL_HISTORY_RULES],
         ['impact', next.rules >= 70],
         ['biteInputs', biteInputOption === true],
         ['biteCommands', biteCommandOption === true],

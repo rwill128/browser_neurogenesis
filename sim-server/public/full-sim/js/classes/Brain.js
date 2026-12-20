@@ -1,4 +1,5 @@
 import { OUTLOOK_RULES, priorFringe, issueOutlook, settleOutlook, clearOutlook, closeOutlookWindow } from './mouthOutlook.mjs';
+import { noteFringe } from './firstMeals.mjs';
 import { FRINGE_RULES, FRINGE_SLOT, strongestFringe } from './mouthFringe.mjs';
 import { CHANGE_RULES, CHANGE_SLOT } from './traceAdaptation.mjs';
 import { TRACE_RULES, TRACE_SLOT } from './foodScent.mjs';
@@ -363,12 +364,18 @@ export class Brain {
             this._updateBrainTrainingBuffer(nd.pendingState, previousChange);
             this._triggerBrainPolicyUpdateIfNeeded();
         }
+        // Observe only the actual sensory pass, never a preview of a different action.
+        let sampledFringe;
+        if (this.softBody.observation?.firstMeals?.current != null && this.softBody.numEaterNodes) {
+            sampledFringe = strongestFringe(this.softBody.massPoints, inputVector, ORGAN_INPUTS);
+            noteFringe(this.softBody, sampledFringe);
+        }
         if (delayed && config.EVOLUTION_RULES >= FORECAST_RULES && nd.weightsHH &&
             this.softBody.rewardStrategy === RLRewardStrategy.ENERGY_CHANGE) {
             nd.pendingForecast = predictChange(this.softBody, nd.rewardBaseline);
             if (config.EVOLUTION_RULES >= EXPECTATION_RULES) {
                 const signal = config.EVOLUTION_RULES >= FRINGE_RULES && this.softBody.surfaceGenes?.fringe !== undefined
-                    ? strongestFringe(this.softBody.massPoints, inputVector, ORGAN_INPUTS) : undefined;
+                    ? sampledFringe ?? strongestFringe(this.softBody.massPoints, inputVector, ORGAN_INPUTS) : undefined;
                 issueExpectation(nd, this.softBody, signal);
                 if (config.EVOLUTION_RULES >= OUTLOOK_RULES && signal !== undefined) {
                     const prior = priorFringe(this.softBody.massPoints, inputVector, nd.pendingState, ORGAN_INPUTS, signal);

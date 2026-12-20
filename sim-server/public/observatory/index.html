@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="./style.css" />
     <link rel="stylesheet" href="./bitePanel.css" />
     <link rel="stylesheet" href="./energyTrail.css" />
+    <link rel="stylesheet" href="./firstMeals.css" />
   </head>
   <body>
     <header>
@@ -550,6 +551,10 @@
         </button>
       </aside>
     </main>
+    <dialog id="mealDialog" aria-labelledby="firstTitle">
+      <button type="button" class="close icon" aria-label="Close first meals"><i data-icon="close"></i></button>
+      <div id="mealStage"></div>
+    </dialog>
     <dialog id="grainReplay" aria-labelledby="grainTitle">
       <button type="button" class="close icon" aria-label="Close particle replay"><i data-icon="close"></i></button>
       <div id="grainStage"></div>
@@ -1344,6 +1349,21 @@
         adjust feedback for a fresh choice. Earlier choices
         still get delayed feedback based on the running mean. Neither forecast changes
         reserves, tells an animal how to move or identifies what caused a meal.
+      </p>
+      <h3>Did a parent and its offspring feed at the same age?</h3>
+      <p>
+        In worlds using rules 138 or later, choose Feeding → First meals · compare a parent.
+        After 60 ticks of life you can also open First meals on an individual. The upper
+        slider matches ages through the first 600 ticks. Use the arrows below the tracks
+        to find the next or previous tick when either animal ate plankton or remains.
+        A tick counts once even if several mouths fed. A signal and a meal on the same
+        tick can involve different mouths and particles.
+      </p>
+      <p>
+        At birth the offspring keeps a copy of each living parent’s completed seconds.
+        A parent that died before a seed opened has no comparison here. Choose
+        First meals · born in deep water to include both direct births and sprouted seeds
+        at 82% depth or deeper.
       </p>
       <h3>Could the brain already feel a meal coming?</h3>
       <p>

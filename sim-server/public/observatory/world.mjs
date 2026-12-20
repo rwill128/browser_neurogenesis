@@ -7,6 +7,7 @@ import { NutrientExchange } from './exchange.mjs';
 import { FOOD_YIELD, BIRTH_DEBIT } from '../full-sim/js/classes/provisions.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES, seedCreditTime } from '../full-sim/js/classes/creditTime.mjs';
+import { MEAL_HISTORY_RULES, beginMeals, closeMealTick } from './firstMeals.mjs';
 import { PATH_RULES, startPath, extendPath, markFirstChild } from './lifePath.mjs';
 import { PERIODIC_RULES, wrap, wrapDelta, wrapBody } from '../full-sim/js/engine/topology.mjs';
 import { PASSAGE_RULES, passageSurvey } from './passages.mjs';
@@ -523,6 +524,7 @@ export async function createBasin({
     }
     b.observation.descent = descent.birth(b, world.tick);
     if (rules >= PATH_RULES) b.observation.path = startPath(b, b.getAveragePosition(), world);
+    if (rules >= MEAL_HISTORY_RULES) beginMeals(world,b);
     regions.register(b);
     world.ancestralRegions?.admit(b);
     living.set(b.id, b);
@@ -639,6 +641,7 @@ export async function createBasin({
     else {
       const center = regions.track(b);
       if (rules >= PATH_RULES && center) extendPath(b.observation.path, center, world.tick - b.observation.tick, world, b);
+      if (rules >= MEAL_HISTORY_RULES) closeMealTick(world,b,world.tick - b.observation.tick);
     }
     const obs = b.observation;
     if (b.energyGainedFromEating > obs.eaten || b.energyGainedFromPredation > obs.prey) {

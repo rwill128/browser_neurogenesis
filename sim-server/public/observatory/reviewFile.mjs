@@ -1,3 +1,4 @@
+import { MEAL_HISTORY_RULES, matchedMeals, validMeals } from './firstMeals.mjs';
 import { OPENING_RULES, validOpening, validMobilization, dimOpening, deepOpening } from './seedOpening.mjs';
 import { validJourney } from './seedJourney.mjs';
 import { PATH_RULES, validPathData } from './lifePath.mjs';
@@ -305,6 +306,12 @@ export async function openRecordings(files) {
           );
           const { path, experience, seed } = data.development;
           const { opening, journey, seedBite } = data.observation;
+          const meals = data.development.firstMeals, animal = view.living.get(id);
+          check(validMeals(meals,view.rules,view.tick,animal.absoluteAgeTicks,
+            animal.parentBodyId,animal.pollenParentId,true,path));
+          if (view.rules >= MEAL_HISTORY_RULES)
+            check(animal.familyMeals === matchedMeals(meals) && animal.offshoreMeals ===
+              (meals.own.depth >= .82 && meals.own.totals.length > 0));
           check(validMobilization(seed,view.rules));
           if (view.rules >= OPENING_RULES) {
             const b = view.living.get(id);

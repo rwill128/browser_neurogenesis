@@ -55,6 +55,7 @@ import { MIN_RESPONSE, receptorGain } from './photoreceptor.mjs';
 // Shared only during synchronous local interactions. No object references.
 const contactRuns = [];
 import { shedDisconnected } from './connectivity.mjs';
+import { noteFeeding, WAKE, TOUCH, ATE } from './firstMeals.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
 import { AGING_JET_RULES, senescenceScale } from './senescence.mjs';
 import { Propulsion, varyCoupling, STROKE_GATE_RULES, JET_MIN_EFFORT, SWIMMER_MIN_STRENGTH, swimStrength } from './propulsion.mjs';
@@ -4672,6 +4673,7 @@ export class SoftBody {
                 if (outflow) {
                     outflow.x = safeX;
                     outflow.y = safeY;
+                    if (magnitude > 0) noteFeeding(this, WAKE);
                 }
                 return magnitude;
             };
@@ -5710,6 +5712,7 @@ export class SoftBody {
                                                 point.feedingContact = true;
                                                 // A full animal still touches the disk. Observe it before
                                                 // rejecting the transfer or shrinking the remaining food.
+                                                noteFeeding(this, TOUCH);
                                                 grid.observeFood?.contact?.(this, point, particle);
                                                 // A replay can isolate one mouth's contribution. Contact
                                                 // still occurred. Leave the unconsumed particle intact.
@@ -5757,6 +5760,7 @@ export class SoftBody {
                                             // A particle can pay out in small bites over many ticks.
                                             // Offline observers need the exact object before removal.
                                             if (energyGain > 0) {
+                                                noteFeeding(this, ATE);
                                                 this.onParticleBite?.(point, particle, energyGain);
                                                 if (config.EVOLUTION_RULES >= RECEPTOR_RULES)
                                                     this.spatialGrid.observeFood?.bite(this, point, particle, energyGain);

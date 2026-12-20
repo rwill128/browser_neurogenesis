@@ -27,6 +27,8 @@ All **108 offshore sprouts** opened below 0.08 light, ten without photosynthetic
 
 ### Two outcomes after a deep start
 
+[Watch the two animals at matching ages](offshore-pair.html) or [compare their feeding histories](FIRST-MEALS.md). The follow-up includes motion, learning and chemical sensing controls.
+
 In world 9241, pollen from **#838** reached #769 at tick 3,864. Their seed **#922** opened at 4,079 near (238, 722), depth 0.886 and light 0.0165. It applied 13.65 in solar work and 0.1024 from its reserve. At age 899 it had a direct child, **#1021**, near (198, 656) at depth 0.931. Both stayed offshore until death. The parent earned 1,294 from plankton over its life and transferred 585 to offspring. The child had no admitted offspring by the cutoff. The pollen donor #838 had itself sprouted offshore and left that band before releasing the pollen.
 
 | Individual | Born | Died | Plankton to age 600 | Light to age 600 | Maintenance to age 600 | Liquid reserve at 600 |

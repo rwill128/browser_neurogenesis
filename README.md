@@ -24,6 +24,8 @@ Select an animal to see **Body motion**. A swimmer pushes the body and a jet rec
 
 ## Try this first
 
+[Watch a parent and offspring feed side by side](docs/offshore-pair.html). They started with four mouths each. One ate 14 grains, the other two. In a new world choose **Ecosystem → Find an organism → Feeding → First meals · compare a parent**. Follow a match and jump between meals to compare what the brain sensed with what the animal ate. [What changed when we blocked the jet or froze later learning?](docs/FIRST-MEALS.md)
+
 [Follow a seed that opened in deep water](docs/seed-opening.html). Choose **Ecosystem → Find an organism → Reproduction and dispersal → Sprouted in deep water**. Under **At sprouting**, compare what the seed gathered from light with what it spent from its reserve. [What lets it open in darkness?](docs/SEED-OPENING.md) · [Did its offspring stay offshore?](docs/LOCAL-RECRUITMENT.md)
 
 [Watch an offspring bite its parent](docs/bite-response-435.html). In the Observatory, try **Ecosystem → Find an organism → Movement and contact → Motor test after a bite**. Pause and follow a match. Compare the actual push with the same decision missing one signal. [How much did the signal matter in 81 replays?](docs/BITE-RESPONSE.md)

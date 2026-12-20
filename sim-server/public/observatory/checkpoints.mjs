@@ -1,3 +1,4 @@
+import { validMeals } from './firstMeals.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -602,6 +603,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const b = specimen(await input.frame());
       check(bounded(b.id, state.nextSoftBodyId - 1) && !w.living.has(b.id));
       check(typeof b.observation?.change === 'string' && !b.observation.change.includes('<'));
+      check(validMeals(b.observation.firstMeals,h.rules,w.tick,b.absoluteAgeTicks,b.parentBodyId,b.pollenParentId,false,b.observation.path));
       if (h.rules >= LIFE_RULES) check(validExperience(b, state.nextSoftBodyId));
       else check(!Object.hasOwn(b.observation, 'experience'));
       if (h.rules >= INVESTMENT_RULES) check(validInvestment(b));
@@ -781,6 +783,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           if (exposed) check(Number.isFinite(m.exposure) && m.exposure >= 0 &&
             (m.exposure < EXPOSURE_LIMIT || (m.exposure === EXPOSURE_LIMIT && m.landed)));
           const child = specimen(await input.frame());
+          check(child.observation?.firstMeals === undefined);
           check(validSolarWork(m, child, fluid.config));
           if (h.rules >= RECYCLING_RULES) check(child.id === -1);
           if (h.rules >= MEMBRANE_RULES) check(child.tunedDepth === child.surfaceGenes.optimum);

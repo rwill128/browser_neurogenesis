@@ -1,3 +1,4 @@
+import { matchedMeals } from './firstMeals.mjs';
 import { openingFilters, dimOpening, deepOpening } from './seedOpening.mjs';
 import { OUTLOOK_RULES } from '../full-sim/js/classes/mouthOutlook.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
@@ -99,6 +100,8 @@ export const filterGroups = [
   ]],
   ['Feeding', [
     ['meal', 'Fed in the last second'],
+    ['familyMeals','First meals · compare a parent'],
+    ['offshoreMeals','First meals · born in deep water'],
     ['grainCaught', 'Watched particle · ate'],
     ['grainMissed', 'Watched particle · no meal'],
     ['seedSight', 'Seeing a seed'],
@@ -217,6 +220,9 @@ function matched(body, flags, filter, tick, living, regions, founders) {
       return recentlyStruck(body, tick, filter === 'shellBreach');
     case 'grip':
       return body.reefGrips > 0;
+    case 'familyMeals': return body.familyMeals ?? matchedMeals(body.observation.firstMeals);
+    case 'offshoreMeals': return body.offshoreMeals ?? (body.observation.firstMeals?.own?.depth >= .82 &&
+      body.observation.firstMeals.own.totals.length > 0);
     case 'dimSprout': return body.dimSprout ?? dimOpening(body.observation.opening);
     case 'deepSprout': return body.deepSprout ?? deepOpening(body.observation.opening);
     case 'reserveSprout': return body.reserveSprout ?? (body.observation.opening?.paid > 0);

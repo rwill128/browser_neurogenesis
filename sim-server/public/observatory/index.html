@@ -1178,10 +1178,28 @@
         In Neural activity, the last such interval stays visible as newer readings arrive.
       </p>
       <p>
-        From rules 101, Neural activity also shows the expected change in energy before the last action.
+        From rules 101, Neural activity also shows a running mean of earlier energy feedback.
         A brain that usually gains energy can only expect as much as it has room to store.
         If its reserves were full, staying full matches that expectation. A loss still counts.
         The difference between the feedback and the estimate can also affect earlier choices.
+      </p>
+      <p>
+        From rules 121, this brain learns how the last tick’s feedback tends to predict
+        the next one. It adjusts the mean before choosing, still within the available room.
+        Compare both predictions with the feedback from the last completed tick. A positive
+        “Observed − learned” means the outcome was better than the brain predicted.
+        The root mean square (RMS) error summarizes each forecast over the same ticks,
+        including idle ones. Smaller errors mean closer predictions.
+      </p>
+      <p>
+        From rules 122, each animal inherits a forecast weight. At 0% it uses the
+        prior mean, at 100% it uses its own learned forecast. In between it uses
+        the blended estimate. The weight can mutate. A new brain starts learning
+        its own estimates from scratch. The bars show the two predictions and
+        actual feedback. Observed minus blended gives the difference used to
+        adjust feedback for a fresh choice. Earlier choices
+        still get delayed feedback based on the running mean. Neither forecast changes
+        reserves, tells an animal how to move or identifies what caused a meal.
       </p>
       <h3>Which past choices can a meal reinforce?</h3>
       <p>

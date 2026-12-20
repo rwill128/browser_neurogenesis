@@ -1,3 +1,4 @@
+import { ANTICIPATION_RULES, seedAnticipation } from '../full-sim/js/classes/expectation.mjs';
 import { EXCHANGE_RULES } from '../full-sim/js/classes/recycling.mjs';
 import { NutrientExchange } from './exchange.mjs';
 import { FOOD_YIELD, BIRTH_DEBIT } from '../full-sim/js/classes/provisions.mjs';
@@ -336,6 +337,7 @@ export async function createBasin({
     });
     if (rules >= 12) seedBranches(state.softBodyPopulation, mulberry32(seed ^ 0x54d7995d), rules);
     if (rules >= STROKE_RULES) seedStrokes(state.softBodyPopulation, mulberry32(seed ^ 0xf1973be3));
+    if (rules >= ANTICIPATION_RULES) seedAnticipation(state.softBodyPopulation, mulberry32(seed ^ 0x41544e43));
     if (rules >= CREDIT_TIME_RULES) seedCreditTime(state.softBodyPopulation, mulberry32(seed ^ 0x43524454));
     if (rules >= 43) seedRetention(state.softBodyPopulation, mulberry32(seed ^ 0x2dfca253));
     if (rules >= 62) seedCoupling(state.softBodyPopulation, mulberry32(seed ^ 0x464c4f57));

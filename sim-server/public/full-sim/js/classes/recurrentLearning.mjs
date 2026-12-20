@@ -193,7 +193,15 @@ export function trainRecurrentPolicy(nd) {
   // return. Keep the latter separate for decisions from earlier windows.
   // An immediate cost or gain belongs only to that tick's choices.
   const past = returns[0];
-  if (delayed) for (let t = 0; t < n; t++) returns[t] += batch[t].reward - (batch[t].forecast ?? baseline);
+  if (delayed) for (let t = 0; t < n; t++) {
+    const row = batch[t], base = row.forecast ?? baseline;
+    returns[t] += row.reward - base;
+    // The immediate payoff occurs twice in this choice's score. Remove
+    // the predictable part both times, only here. A future observation
+    // could be a consequence of this choice, so it must never subtract
+    // from the discounted return or the trace across training windows.
+    if (row.immediateForecast !== undefined) returns[t] += 2 * (base - row.immediateForecast);
+  }
   const power = (sumSquares / n) * (gamma === reference ? 1 : creditPowerRatio(gamma));
   // Normalizing each window independently turns even a tiny correction
   // to the baseline into a full-strength penalty after an isolated payout.

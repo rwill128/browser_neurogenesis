@@ -4,6 +4,7 @@ import { RECYCLING_RULES, reclaimCapacity, EXCHANGE_RULES, validExchange } from 
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { validMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { validForecast } from '../full-sim/js/classes/energyForecast.mjs';
+import { ANTICIPATION_RULES } from '../full-sim/js/classes/expectation.mjs';
 import { validSurfacePlan, validShell } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { CIRCULATION_RULES } from '../full-sim/js/engine/circulation.mjs';
 import { validAxis, validRestAxis } from '../full-sim/js/classes/materialAxis.mjs';
@@ -697,11 +698,18 @@ function validReclaim(p, capacity) {
     Number.isFinite(p.reclaim) && p.reclaim >= 0 && p.reclaim <= capacity;
 }
 
+// Dormant donors and seeds also wake without a world header. In that
+// case check any supplied allele, without assuming a particular version.
+function checkTemporalPlan(gene, rules) {
+  if (rules !== undefined) check((gene?.anticipation !== undefined) === (rules >= ANTICIPATION_RULES));
+  if (gene) checkedTemporalGene(gene, rules);
+}
+
 export function decodeBody(bytes, state, rules) {
   const b = decode(bytes, state, BODY, rules);
   check(b instanceof SoftBody && b.brain instanceof Brain && b.brain.softBody === b);
   check(Array.isArray(b.massPoints) && Array.isArray(b.springs));
-  if (b.temporalGene) checkedTemporalGene(b.temporalGene, rules);
+  checkTemporalPlan(b.temporalGene, rules);
   check(validFrame(b, rules));
   check(validAxis(b, rules));
   check(validProvisions(b, rules));
@@ -783,6 +791,7 @@ export function decodeBody(bytes, state, rules) {
     check(nd.policyLayout?.inputs?.length === nd.inputVectorSize &&
       nd.policyLayout?.outputs?.length === nd.outputVectorSize);
     nd.temporal = restoreTemporal(nd.policyLayout, nd.temporal, false, rules);
+    check(nd.temporal.gene.anticipation === b.temporalGene?.anticipation);
     if (nd.temporal.admission) check(b.id < 0 && b.absoluteAgeTicks === 0 && (rules === undefined || rules >= 91));
     if (nd.temporal.admission || (b.id < 0 && rules >= 91)) check(validAdmission(nd));
   }
@@ -826,7 +835,7 @@ export function encodeGamete(gamete) {
 export function decodeGamete(bytes, rules) {
   const donor = decode(bytes, {}, GAMETE);
   check(Number.isSafeInteger(donor?.record?.id) && Array.isArray(donor.genome?.blueprintPoints));
-  if (donor.genome.temporalGene) checkedTemporalGene(donor.genome.temporalGene, rules);
+  checkTemporalPlan(donor.genome.temporalGene, rules);
   check(validFrame(donor.genome, rules));
   check(validRestAxis(donor.genome.restAxis, rules));
   check(validProvisions(donor.genome, rules, true));

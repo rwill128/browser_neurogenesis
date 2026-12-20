@@ -4,6 +4,7 @@ import { foodPanel, uptakePanel } from './foodView.mjs';
 import { fangPanel } from './fangView.mjs';
 import { showCohorts } from './cohortPanel.mjs';
 import { experiencePanel, investmentPanel, creditPanel } from './experience.mjs';
+import { expectationPanel } from './expectationView.mjs';
 import { islandLink } from './isletPanel.mjs';
 import { showRelief } from './seabedPanel.mjs';
 import { showPassages } from './passagePanel.mjs';
@@ -287,9 +288,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${reading('Inputs · hidden units · outputs', nd.inputVectorSize + ' · ' + nd.hiddenLayerSize + ' · ' + nd.outputVectorSize / 2)}
     ${reading(development?.experience ? 'Updates in this brain' : 'Learning updates', nd.learningUpdates ?? 0)}
     ${development?.memory ? '' : reading('Memory activity', (nd.memoryStrength || 0).toFixed(3))}
-    ${reading('Last energy feedback', (nd.lastReward || 0).toFixed(3))}
-    ${Number.isFinite(nd.lastForecast) ? reading('Expected before acting', nd.lastForecast.toFixed(3)) +
-      reading('Difference', (nd.lastReward - nd.lastForecast).toFixed(3)) : ''}
+    ${expectationPanel(nd, w.rules, reading, development?.anticipation)}
     ${creditPanel(development?.creditDecay)}
     ${investmentPanel(nd.lastInvestment)}
     ${reading('Weight shift at birth', (nd.inheritedLearning || 0).toPrecision(3))}

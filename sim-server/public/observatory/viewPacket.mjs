@@ -38,6 +38,7 @@ import { formColorIndex } from './pigment.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { activityFlags, dimDetection } from './activity.mjs';
 import { inspectDevelopment } from './development.mjs';
+import { inspectExpectation } from './expectationView.mjs';
 import { startExchanges, exchangeDetail } from './exchanges.mjs';
 import { startFoodHistory, hasSeenMeal, hasBearingShift, hasUptakeShift, foodDetail } from './foodHistory.mjs';
 
@@ -518,6 +519,7 @@ export function inspectView(world, id) {
   if (!b) return null;
   const { change, ancestors, descent } = b.observation;
   const nd = b.brain?.brainNode?.neuronData;
+  const expectation = nd && inspectExpectation(nd, world.rules);
   const exchanges = exchangeDetail(world, id);
   const history = typeof world.step === 'function' && foodDetail(world, b);
   const bankSites = world.bankArrival?.(b)?.sites;
@@ -553,6 +555,7 @@ export function inspectView(world, id) {
       memoryStrength: nd.memoryStrength,
       lastReward: nd.lastReward,
       ...(nd.lastForecast !== undefined && { lastForecast: nd.lastForecast }),
+      ...(expectation && { expectation }),
       ...(nd.lastInvestment && { lastInvestment: { ...nd.lastInvestment } }),
       ...(nd.dormantTransfers && { dormantTransfers: nd.dormantTransfers }),
       deferredTransfers: nd.deferredTransfers ?? 0,
@@ -890,12 +893,14 @@ export function applyViewDetail(view, detail) {
   if (detail) {
     const b = view.living.get(detail.id);
     Object.assign(b.observation, detail.observation);
-    if (detail.neural) {
-      const nd = b.brain.brainNode.neuronData;
-      // Older packets and earlier frames may predate either reading.
+    const nd = b.brain?.brainNode?.neuronData;
+    if (nd) {
+      // Older packets and earlier frames may predate these readings.
       // A seek can reuse the same body object in both directions.
-      if (detail.neural.lastForecast === undefined && nd.lastForecast !== undefined) delete nd.lastForecast;
-      if (!detail.neural.lastInvestment && nd.lastInvestment) delete nd.lastInvestment;
+      if (detail.neural?.lastReward === undefined && nd.lastReward !== undefined) delete nd.lastReward;
+      if (detail.neural?.lastForecast === undefined && nd.lastForecast !== undefined) delete nd.lastForecast;
+      if (!detail.neural?.expectation && nd.expectation) delete nd.expectation;
+      if (!detail.neural?.lastInvestment && nd.lastInvestment) delete nd.lastInvestment;
       Object.assign(nd, detail.neural);
     }
   }

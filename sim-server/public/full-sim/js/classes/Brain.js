@@ -1,4 +1,5 @@
 import { MOTOR_SCORE_RULES } from './motorScore.mjs';
+import { EXPECTATION_RULES, ANTICIPATION_RULES, blendForecast, issueExpectation, settleExpectation } from './expectation.mjs';
 import { FORECAST_RULES, predictChange } from './energyForecast.mjs';
 import { INVESTMENT_RULES, rememberInvestment } from './investment.mjs';
 import { motorKeys, motorNoise } from '../engine/motorNoise.mjs';
@@ -241,6 +242,10 @@ export class Brain {
         if (nd.returnPower !== undefined) delete nd.returnPower;
         if (config.TRANSMIT_LEARNING) nd.pendingState = null;
         if (nd.pendingForecast !== undefined) delete nd.pendingForecast;
+        if (nd.expectation) {
+            delete nd.expectation.pending;
+            delete nd.expectation.room;
+        }
         nd.framesSinceLastTrain = 0;
         nd.currentFrameInputVectorWithLabels = [];
         nd.currentFrameActionDetails = [];
@@ -345,6 +350,7 @@ export class Brain {
         if (delayed && config.EVOLUTION_RULES >= FORECAST_RULES && nd.weightsHH &&
             this.softBody.rewardStrategy === RLRewardStrategy.ENERGY_CHANGE) {
             nd.pendingForecast = predictChange(this.softBody, nd.rewardBaseline);
+            if (config.EVOLUTION_RULES >= EXPECTATION_RULES) issueExpectation(nd, this.softBody);
         }
         // Optional first-sighting comparison. Sample after training and
         // before advancing memory, then match only motors sampled here.
@@ -815,20 +821,33 @@ export class Brain {
                         }
                     }
                 }
-                nd.lastReward = reward;
                 const predict = config.EVOLUTION_RULES >= FORECAST_RULES && nd.weightsHH &&
                     softBody.rewardStrategy === RLRewardStrategy.ENERGY_CHANGE;
                 const forecast = predict ? nd.pendingForecast ?? nd.rewardBaseline : nd.rewardBaseline;
+                const contextual = predict && config.EVOLUTION_RULES >= EXPECTATION_RULES;
+                let immediate = forecast;
+                if (contextual) {
+                    const estimate = settleExpectation(nd, reward, forecast);
+                    // A matched replay can withhold the correction from this
+                    // learner. Predictions and earlier stored choices stay intact.
+                    if (softBody.spatialGrid?.useExpectation?.(softBody) !== false) {
+                        const weight = config.EVOLUTION_RULES >= ANTICIPATION_RULES ? softBody.temporalGene.anticipation : 1;
+                        immediate = blendForecast(forecast, estimate, weight);
+                    }
+                }
+                nd.lastReward = reward;
                 if (predict) nd.lastForecast = forecast;
                 // Resolve the previous action before updating the receptor
                 // history. No future reading may enter its action score.
                 if (nd.temporal && config.LEARNING_RATE > 0) {
                     settleTemporal(nd.temporal, samples,
                         reward - forecast, nd.temporal.gene.creditDecay ?? config.DISCOUNT_FACTOR_GAMMA,
-                        config.EVOLUTION_RULES >= MOTOR_SCORE_RULES ? nd.policyLayout?.outputs : undefined);
+                        config.EVOLUTION_RULES >= MOTOR_SCORE_RULES ? nd.policyLayout?.outputs : undefined,
+                        reward - immediate);
                 }
                 const step = { state: inputVector, actionDetails, reward };
                 if (predict) step.forecast = forecast;
+                if (contextual) step.immediateForecast = immediate;
                 if (nd.weightsHH) {
                     step.prior = nd.previousHiddenState;
                     step.hidden = nd.hiddenState;

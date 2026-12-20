@@ -1,3 +1,4 @@
+import { validExpectation } from './expectation.mjs';
 import { RLRewardStrategy } from './constants.js';
 
 export const FORECAST_RULES = 101;
@@ -12,6 +13,7 @@ export function predictChange(body, mean) {
 export function validForecast(body, rules) {
   const nd = body.brain?.brainNode?.neuronData;
   if (!nd || rules === undefined) return true;
+  if (!validExpectation(nd, rules, body.temporalGene?.anticipation)) return false;
   const expected =
     rules >= FORECAST_RULES && nd.weightsHH && body.rewardStrategy === RLRewardStrategy.ENERGY_CHANGE;
   const rows = nd.experienceBuffer;

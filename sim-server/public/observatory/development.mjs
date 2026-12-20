@@ -80,6 +80,7 @@ export function inspectDevelopment(body, rules, fluid) {
   return {
     planChange: body.planChange ?? null,
     ...(body.observation?.experience && { experience: inspectExperience(body) }),
+    ...(body.temporalGene?.anticipation !== undefined && { anticipation: body.temporalGene.anticipation }),
     ...(body.temporalGene?.creditDecay !== undefined && { creditDecay: body.temporalGene.creditDecay }),
     ...(body.observation?.path && { path: copyPath(body.observation.path) }),
     ...(body.alleleSource ? { cross: inspectCross(body) } : {}),

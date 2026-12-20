@@ -45,6 +45,12 @@ Survival denominators include only births by tick 9,000. Continuous offshore sur
 
 In seed 6101, #1635 was born at tick 7,809 at depth 0.963. Its ten cells reused 55.73 units during the first 600 ticks. The surrounding water supplied the remaining 44.27 units. #1800 arrived at tick 8,466. Both still lived offshore at 9,600. The child had only 57.05 energy left from a start of 390.
 
+**Follow-up through tick 14,400.** The child exhausted its reserves at tick 9,720 and the parent at 9,857. Both were still in deep water on their last living step, at depths 0.957 and 0.965. Neither left any further traceable offspring through tick 14,400. The [family audit](../scripts/audit-offshore-family.mjs) follows the living links available at 9,600 and later arrivals through either parent. It cannot reconstruct every earlier relative. The final world matched a separate run with observation disabled. This family demonstrates a birth at depth, with no evidence of a self-sustaining colony.
+
+```sh
+node scripts/audit-offshore-family.mjs --resume at9600.ngz --id 1635 --ticks 4800 --native-gpu --expect 8499c94ca01e55ae577d241872afbae34a751a0a9c70c8f0c27b572918f5fd23
+```
+
 We replayed that single animal’s life from birth, changing only how strongly it expressed recycling. Its opening pose, sensory data and motor decision matched. The inherited setting yielded 1,525.97 energy from loose particles and 12.64 from light, with no energy from seeds or prey. The observed run reproduced the uninstrumented world exactly.
 
 | Recycling expressed in #1635 | Births | Parent at tick 9,600 | Young alive at tick 9,600 |

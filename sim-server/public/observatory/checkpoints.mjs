@@ -5,6 +5,7 @@ import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/recept
 import { EXCHANGE_RULES, RECYCLING_RULES } from '../full-sim/js/classes/recycling.mjs';
 import { MEMBRANE_RULES, sameMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES } from '../full-sim/js/classes/creditTime.mjs';
+import { ANTICIPATION_RULES } from '../full-sim/js/classes/expectation.mjs';
 import { SURFACE_RULES, sameSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { PATH_RULES, validPath } from './lifePath.mjs';
 import { INVESTMENT_RULES, validInvestment } from '../full-sim/js/classes/investment.mjs';
@@ -71,7 +72,7 @@ const check = (ok) => {
 };
 function sameTemporalGene(a, b) {
   return b && a.mask === b.mask && a.halfLife === b.halfLife && a.rate === b.rate &&
-    a.mix === b.mix && a.creditDecay === b.creditDecay && sameRetention(a, b);
+    a.mix === b.mix && a.creditDecay === b.creditDecay && a.anticipation === b.anticipation && sameRetention(a, b);
 }
 function planes({ state, fluid, checkpoint }) {
   return [
@@ -511,6 +512,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       if (gene !== undefined) {
         const checked = checkedTemporalGene(gene, h.rules);
         check((gene.creditDecay !== undefined) === (h.rules >= CREDIT_TIME_RULES));
+        check((gene.anticipation !== undefined) === (h.rules >= ANTICIPATION_RULES));
         check(gene.mix === undefined || h.rules >= 39);
         check((gene.keepCore !== undefined) === (h.rules >= 43));
         return checked;
@@ -658,6 +660,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       if (live && h.rules >= SURFACE_RULES) check(sameSurface(donor.genome.surfaceGenes, live.surfaceGenes));
       if (donorGenes) {
         check(!live || live.temporalGene.creditDecay === gene.creditDecay);
+        check(!live || live.temporalGene.anticipation === gene.anticipation);
         donorGenes.set(id, gene);
       }
       if (h.rules >= SEED_TRAVEL_RULES) check(validSeedGenes(donor.genes));
@@ -689,6 +692,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(layout.proofs === undefined || h.rules >= 38);
       check(layout.temporal?.mix === undefined || h.rules >= 39);
       check((layout.temporal?.creditDecay !== undefined) === (h.rules >= CREDIT_TIME_RULES));
+      check((layout.temporal?.anticipation !== undefined) === (h.rules >= ANTICIPATION_RULES));
       check((layout.temporal?.keepCore !== undefined) === (h.rules >= 43));
       const count = policySize(layout);
       check(validCommandColumns(layout, h.rules >= 60, undefined, h.rules));

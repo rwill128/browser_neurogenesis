@@ -1,3 +1,4 @@
+import { ANTICIPATION_RULES, validAnticipation, varyAnticipation } from './expectation.mjs';
 import { conditionalZ } from './motorScore.mjs';
 import { CREDIT_TIME_RULES, STANDARD_DISCOUNT, validDiscount, varyCreditTime } from './creditTime.mjs';
 import { MOTION_INPUTS } from './selfMotion.mjs';
@@ -65,6 +66,10 @@ function checkedGene(g, rules) {
     check(validDiscount(g.creditDecay));
     gene.creditDecay = g.creditDecay;
   }
+  if (g.anticipation !== undefined) {
+    check(validAnticipation(g.anticipation));
+    gene.anticipation = g.anticipation;
+  }
   return copyRetention(gene, g);
 }
 
@@ -83,6 +88,7 @@ export function initialGene(random, rules = 33) {
   };
   if (rules >= 39 && random() < 0.5) gene.mix = Math.floor(random() * 0x1_0000_0000);
   if (rules >= CREDIT_TIME_RULES) gene.creditDecay = STANDARD_DISCOUNT;
+  if (rules >= ANTICIPATION_RULES) gene.anticipation = 1;
   return rules >= 43 ? varyRetention(gene, 0, random) : gene;
 }
 
@@ -118,6 +124,8 @@ export function varyGene(gene, mutation, random, rules = 33) {
   }
   if (rules >= CREDIT_TIME_RULES) g.creditDecay = varyCreditTime(g, mutation, random);
   else if (g.creditDecay !== undefined) delete g.creditDecay;
+  if (rules >= ANTICIPATION_RULES) g.anticipation = varyAnticipation(g, mutation, random);
+  else if (g.anticipation !== undefined) delete g.anticipation;
   return rules >= 43 ? varyRetention(g, mutation, random) : g;
 }
 
@@ -342,7 +350,7 @@ export function driveTemporal(s, input, outputs) {
 // drawing a new motor. The actual sampled Gaussian residual is the inverse-
 // Fisher-preconditioned mean score. Actuators on cooldown add no new scores.
 // The extra immediate term mirrors the existing recurrent policy's update.
-export function settleTemporal(s, actions, surprise, gamma, ports) {
+export function settleTemporal(s, actions, surprise, gamma, ports, immediate = surprise) {
   const { slots, senses, trace, gradient } = s,
     n = slots.length;
   if (!n || !s.gene.rate) return;
@@ -358,7 +366,7 @@ export function settleTemporal(s, actions, surprise, gamma, ports) {
     for (let j = 0; j < n; j++) {
       const score = residual * senses[2 * n + j];
       trace[row + j] += score;
-      gradient[row + j] += 2 * surprise * score;
+      gradient[row + j] += 2 * immediate * score;
     }
     if (s.products) {
       const extra = s.products.length;
@@ -366,7 +374,7 @@ export function settleTemporal(s, actions, surprise, gamma, ports) {
       for (let j = 0; j < extra; j++) {
         const score = residual * senses[3 * n + j];
         trace[start + j] += score;
-        gradient[start + j] += 2 * surprise * score;
+        gradient[start + j] += 2 * immediate * score;
       }
     }
   }
@@ -476,7 +484,7 @@ export function validSeedLearning(body) {
   if (!nd) return true;
   return nd.learningUpdates === 0 && nd.temporalUpdates === 0 &&
     nd.returnPower === undefined && nd.eligibility === undefined &&
-    nd.pendingState === null && nd.lastForecast === undefined &&
+    nd.pendingState === null && nd.lastForecast === undefined && nd.expectation === undefined &&
     nd.rewardBaseline === 0 && nd.lastReward === 0 &&
     nd.experienceBuffer?.length === 0 && !nd.currentFrameActionDetails?.length &&
     !nd.hiddenState?.some(Boolean) && !!nd.temporal && untrainedSenses(nd.temporal);

@@ -240,3 +240,41 @@ test('inverse Gaussian Fisher scales the mean by variance and suppresses both sa
     assert.ok(Math.abs(d.biasesO[j * 2 + 1] - logits[j] - step * scaleScore) < 1e-14);
   }
 });
+
+test('a learned forecast affects both copies of this reward and no past choice or future eligibility', t => {
+  const { d, brain } = fixture(t);
+  for (const row of rows(d)) row.fill(0);
+  d.hiddenState.fill(0);
+  d.localMemory.now.fill(0);
+  d.maxExperienceBufferSize = 4;
+  function sample(index, reward, forecast) {
+    const state = Array(I).fill(0);
+    brain._propagateBrainOutputs(state);
+    d.currentFrameActionDetails = index === null ? [] : [{
+      outputIndex: index, mean: 0, stdDev: 1.000001, sampledAction: .05, scaleClamped: true,
+    }];
+    brain.softBody.creatureEnergy += reward;
+    brain._updateBrainTrainingBuffer(state);
+    d.experienceBuffer.at(-1).immediateForecast = forecast;
+  }
+  for (const i of [0,null,null,null]) sample(i, 0, 0);
+  brain.updateBrainPolicy();
+  sample(2, 0, 0);
+  sample(4, 1, .75);
+  sample(null, 0, 0);
+  sample(null, 0, 0);
+  const stock = structuredClone(d);
+  stock.experienceBuffer[1].immediateForecast = 0;
+  brain.updateBrainPolicy();
+  brain.brainNode.neuronData = stock;
+  brain.updateBrainPolicy();
+  assert.equal(d.rewardBaseline, stock.rewardBaseline);
+  assert.equal(d.returnPower, stock.returnPower);
+  assert.deepEqual(d.eligibility, stock.eligibility);
+  for (const i of [0,2]) {
+    assert.ok(d.biasesO[i] > 0);
+    assert.equal(d.biasesO[i], stock.biasesO[i]);
+  }
+  assert.ok(stock.biasesO[4] > 0);
+  assert.ok(Math.abs(d.biasesO[4] / stock.biasesO[4] - .25) < 1e-12);
+});

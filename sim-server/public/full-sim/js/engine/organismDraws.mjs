@@ -55,6 +55,7 @@ function sequence(seed, phase) {
     draw.seedDiet = birthChannel(0x04000000);
     draw.seedTravel = birthChannel(0x08000000);
     draw.creditTime = birthChannel(0x0c000000);
+    draw.anticipation = birthChannel(0x0e000000);
     draw.motorReadouts = birthChannel(0x10000000);
     draw.surface = birthChannel(0x14000000);
     draw.membrane = birthChannel(0x1c000000);
@@ -77,6 +78,7 @@ function sequence(seed, phase) {
       draw.seedDiet.reset();
       draw.seedTravel.reset();
       draw.creditTime.reset();
+      draw.anticipation.reset();
       draw.motorReadouts.reset();
       draw.surface.reset();
       draw.membrane.reset();

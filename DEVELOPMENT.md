@@ -13,7 +13,9 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Depth, defenses and perception
 
-[Checkpoint 296](docs/LOCAL-EXCHANGE.md) makes cells compete for the dissolved material left in their water tile. [Compare two neighbors](docs/shared-water.html) before and after one cell loses its store. Select **Organism → Base upkeep → Cell recycling** to see the previous step’s actual supply. One offshore-born animal produced a child offshore without leaving. Both survived to tick 9,600. Check whether that family can replace itself across several generations.
+[Checkpoint 297](docs/ENERGY-FORECAST.md) gives each learner a private estimate of its next energy change. How much the estimate affects learning can evolve. Under **Organism → Neural activity → Energy feedback**, compare the prediction with the outcome. [Replay one grain in four worlds](docs/mouth-19.html). Hiding the grain from one animal’s brain still let it catch the grain. Next, enroll first sightings before we know who eats and measure whether the signal helps across different animals, currents and approach angles.
+
+[Checkpoint 296](docs/LOCAL-EXCHANGE.md) makes cells compete for the dissolved material left in their water tile. [Compare two neighbors](docs/shared-water.html) before and after one cell loses its store. Select **Organism → Base upkeep → Cell recycling** to see the previous step’s actual supply. One offshore-born animal produced a child offshore without leaving. Both survived to tick 9,600, then ran out of energy by tick 9,857. Sustained reproduction offshore remains an open question.
 
 [Replay a hard-coated cell at 19 fang widths](docs/fang-497.html). The [contact model](docs/FANG-LOADS.md#can-either-brain-identify-a-scrape) computes closing and friction. Each cell has one coating value. Neither brain gets a label for the attack.
 

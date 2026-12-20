@@ -28,6 +28,8 @@ Choose **Ecosystem → Find an organism → Body plan → Gained a radial arm** 
 
 Select an animal and choose **Organism → Cell support → Mark in water**. Tap a cell in the diagram. Gold marks your choice, coral shows what would detach if it expired now, and mint shows what would stay. [Follow a chloroplast that holds a swimmer and three other cells in place](docs/SUPPORT.md).
 
+Try **Organism → Run an experiment → Two futures → Block propulsion**. Pick a single motor on the animal’s body, run both worlds, then switch to **Motion** to compare turning and travel. [Watch swimmer 4 change whether #773 catches a rock](docs/outlet-773.html) or [see the results for 26 motors](docs/OUTLETS.md).
+
 [Compare one swimmer working and blocked](docs/branch-motion.html) in two copies of the same ocean. Choose **Start** on #26 and then #732. Both swimmers make about 65 pushes. One changes the rest of the body’s path much more than the other.
 
 [Watch what happens when one joint wears out](docs/renewal.html). Each pair follows the same animal in two copies of the ocean. In new worlds try **Find an organism → Body plan → Cells past their original lifespan**. Use **+ Add condition → Radial arms** to find older cells in bodies that still have at least two linked arms. **Organism → Base upkeep → Cell renewal** shows how much wear a living cell has postponed and [what that costs](docs/RENEWAL.md).

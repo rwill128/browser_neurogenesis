@@ -6,6 +6,10 @@ import { compareWorld } from './session.mjs';
 import { icon } from './icons.mjs';
 import { cues } from './historyCues.mjs';
 import { approachWindow } from './trialApproach.mjs';
+import { outletPicker } from './outletPicker.mjs';
+import { outletMotion } from './outletMotion.mjs';
+import outletPlot from './outletPlot.mjs';
+import { matchesSupport } from './structuralView.mjs';
 
 const options = {
   bearing: ['Reverse one food bearing', 'Follow the first new food particle this animal sees outside the reach of its mouths. For up to 60 ticks, the second brain receives the opposite direction whenever it sees that particle. Distance and brightness stay true. The particle moves freely in both worlds.', 'Direction reversed', 'ticks with a reversed bearing'],
@@ -25,7 +29,7 @@ export function historyTreatment(key,initial=false) {
     label+' history muted','ticks with a nonzero signal muted'];
 }
 
-export async function trialDialog({source,session,world,id,syncClock,preferredCue}) {
+export async function trialDialog({source,session,world,id,syncClock,preferredCue,preferredOutlet,preferredMark}) {
   const dialog=document.getElementById('trialDialog'), stage=document.getElementById('trialStage');
   if (document.querySelector('dialog[open]')) return;
   const el=s=>stage.querySelector(s);
@@ -42,7 +46,22 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
   if (ended || !dialog.open) return;
   const b=world.living.get(id), start=world.tick;
   if (!b) { el('h2').textContent='This animal died before the pause.'; return; }
+  if (world.buffers && world.selectedId!==id) {
+    el('h2').textContent='The selection changed. Reopen the experiment from the organism.';
+    return;
+  }
   const available=world.development?.trialOptions ?? [];
+  // The worker may have finished another step before it paused. Never
+  // follow a compacted cell number to an unrelated motor or silently
+  // broaden a single-cell request to all propulsion.
+  const requested=preferredOutlet!==undefined || preferredMark!==undefined;
+  const stale=preferredMark!==undefined && (!matchesSupport(world,b,preferredMark) ||
+    (preferredMark.index+1!==preferredOutlet && !preferredMark.lost.has(preferredOutlet-1)));
+  const picker=available.includes('motor') && outletPicker(b,stale ? null : preferredOutlet);
+  if (requested && !picker) {
+    el('h2').textContent='No matching motor at the pause. Choose a living jet or swimmer.';
+    return;
+  }
   const keys=world.development?.responses?.cues?.filter(k=>Object.hasOwn(cues,k)) ?? [];
   const group=initial=>'<optgroup label="'+(initial?'Test lifetime learning':'Mute one sensory history')+'">'+
     keys.map(k=>'<option value="'+(initial?'receipt-':'history-')+k+'">'+historyTreatment(k,initial)[0]+'</option>').join('')+'</optgroup>';
@@ -59,28 +78,41 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
       <label>Duration<select id="trialTicks">${[120,300,600].map(t=>'<option value="'+t+'">'+t+' ticks</option>').join('')}</select></label>
       <button class="primary" id="trialRun" type="submit">Run both</button>
     </form>
+    ${picker?.html ?? ''}
     <p id="trialExplain"></p>
     <div id="trialOutput"></div>`;
   const output=el('#trialOutput'), mode=el('#trialMode'), ticks=el('#trialTicks'), run=el('#trialRun');
-  if (preferredCue && keys.includes(preferredCue) && mode.querySelector('option[value="receipt-'+preferredCue+'"]'))
+  const outlet=el('#trialOutletPicker');
+  if (requested) mode.value='motor';
+  else if (preferredCue && keys.includes(preferredCue) && mode.querySelector('option[value="receipt-'+preferredCue+'"]'))
     mode.value='receipt-'+preferredCue;
   const selectedCue=()=>mode.value.split('-')[1];
-  const treatment=()=>selectedCue() ? historyTreatment(selectedCue(),mode.value.startsWith('receipt-')) : options[mode.value];
+  const treatment=()=>selectedCue() ? historyTreatment(selectedCue(),mode.value.startsWith('receipt-')) :
+    mode.value==='motor' && picker?.treatment || options[mode.value];
   function reset() {
     job?.abort();
-    el('#trialExplain').textContent=treatment()[1];
+    if (outlet) outlet.hidden=mode.value!=='motor';
+    run.disabled=mode.value==='motor' && !picker?.ready;
+    el('#trialExplain').textContent=run.disabled
+      ? 'The opening anatomy changed. Choose a motor on this body before running the comparison.'
+      : treatment()[1];
     output.innerHTML='<p class="trial-info">Your world stays paused. Two temporary copies run one at a time with all organisms, water and physics active. Large worlds can take several minutes. Close to discard the copies and return to the same tick.</p>';
     run.textContent='Run both';
   }
+  if (picker) picker.bind(outlet,reset);
   reset();
   mode.onchange=ticks.onchange=reset;
   el('form').onsubmit=async event=>{
     event.preventDefault();
     if (run.disabled) return;
     job?.abort();
+    const description=treatment();
+    const request={id,mode:mode.value.split('-')[0],cue:selectedCue(),ticks:Number(ticks.value),start,
+      ...(mode.value==='motor' && picker.options)};
     job=new AbortController();
     const {signal}=job;
     run.disabled=mode.disabled=ticks.disabled=true;
+    if (picker && request.mode==='motor') picker.lock(true);
     run.textContent='Running…';
     output.innerHTML='<div id="trialStatus" role="status"></div><progress max="1"></progress><p>Original paused at tick '+full(start)+'. Close to cancel.</p>';
     const status=el('#trialStatus'), bar=el('progress');
@@ -92,14 +124,15 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
       show('Copying the starting world',0);
       file??=await session.save(f=>show('Copying the starting world',f));
       if (signal.aborted) return;
-      const cue=selectedCue(), description=treatment();
-      const result=await compareWorld(source,file,{id,mode:mode.value.split('-')[0],cue,ticks:Number(ticks.value),start},signal,
+      const result=await compareWorld(source,file,request,signal,
         ({phase,loading,fraction})=>show((phase?'2 / 2　':'1 / 2　')+
           (loading?'Restoring the starting world':phase?description[2]:'Ordinary'),fraction));
       if (signal.aborted) return;
+      if (result.outlet!==request.outlet) throw new Error('The replay did not match the chosen motor.');
       const assets={ N, icons:{play:icon('play'),pause:icon('pause')}, treatment:description,
+        ...(result.outlet && { motion:outletMotion(result) }),
         approach:approachWindow(result) };
-      playTrial(output,result,signal,assets,trialRoutes);
+      playTrial(output,result,signal,assets,trialRoutes,outletPlot);
       const save=document.createElement('button');
       save.id='trialSave';
       save.className='secondary';
@@ -114,7 +147,10 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
         run.textContent='Retry';
       }
     } finally {
-      if (!ended) run.disabled=mode.disabled=ticks.disabled=false;
+      if (!ended) {
+        run.disabled=mode.disabled=ticks.disabled=false;
+        if (picker && request.mode==='motor') picker.lock(false);
+      }
     }
   };
 }

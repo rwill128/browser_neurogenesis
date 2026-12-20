@@ -1,5 +1,6 @@
 import playTrial from './trialPlayer.mjs';
 import trialRoutes from './trialRoutes.mjs';
+import outletPlot from './outletPlot.mjs';
 
 // Replays contain a small, self-contained renderer and the two measured
 // timelines. No physics worker, original save, third-party assets or server.
@@ -9,6 +10,7 @@ export function trialPage(result,assets,style) {
   const title='Experiment · #'+result.id+' · tick '+result.start;
   const script=playTrial.toString().replace(/<\/script/gi,'<\\/script');
   const paths=result.supply?.samples ? trialRoutes.toString().replace(/<\/script/gi,'<\\/script') : 'null';
+  const motion=result.outlet ? outletPlot.toString().replace(/<\/script/gi,'<\\/script') : 'null';
   return `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
@@ -28,7 +30,7 @@ ${style}
 <script type="application/json" id="data">${content([result,assets])}</script>
 <script>
 const [experiment,assets]=JSON.parse(document.getElementById('data').textContent);
-(${script})(document.getElementById('player'),experiment,new AbortController().signal,assets,${paths});
+(${script})(document.getElementById('player'),experiment,new AbortController().signal,assets,${paths},${motion});
 </script></html>`;
 }
 
@@ -41,7 +43,7 @@ export function saveTrial(result,assets) {
   const url=URL.createObjectURL(new Blob([trialPage(result,assets,style)],{type:'text/html'}));
   const a=document.createElement('a');
   a.download='neurogenesis-'+result.seed+'-'+result.start+'-'+result.id+'-'+result.mode+
-    (result.cue ? '-'+result.cue : '')+'.html';
+    (result.cue ? '-'+result.cue : '')+(result.outlet ? '-cell-'+result.outlet : '')+'.html';
   a.href=url;
   a.click();
   setTimeout(()=>URL.revokeObjectURL(url),60000);

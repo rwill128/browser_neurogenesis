@@ -8,8 +8,7 @@ export default function trialRoutes(root,r,seek,fmt,colors) {
   const stats=[r.supply.ordinaryInBlocked,r.supply.blocked];
   const wrap=(d,n)=>d-n*Math.floor(d/n+.5);
   const labels=['Ordinary path','Blocked path'];
-  const picker=el('.route-tools'), pane=el('.route-plot'), chart=el('.trial-chart');
-  picker.innerHTML='<button type="button" aria-pressed="true">Bodies</button><button type="button" aria-pressed="false">Food along both paths</button>';
+  const pane=el('.route-plot');
   pane.innerHTML=`<div class="route-head"><span>Food before feeding · blocked world</span>
     <div role="group" aria-label="Survey radius">Radius ${radii.map(n=>'<button type="button">'+n+'</button>').join('')}</div></div>
     <canvas role="img" aria-label="Locations of both paths over food in the blocked world"></canvas>
@@ -18,7 +17,7 @@ export default function trialRoutes(root,r,seek,fmt,colors) {
     <div class="trial-chart"><div><span>Energy nearby</span><span class="route-tick"></span></div><svg role="img" aria-label="Food energy at each path before feeding" viewBox="0 0 720 65" preserveAspectRatio="none"></svg></div>
     <div class="route-jumps"></div>`;
   const canvas=pane.querySelector('canvas'), ctx=canvas.getContext('2d');
-  const views=[...picker.querySelectorAll('button')], buttons=[...pane.querySelectorAll('.route-head button')];
+  const buttons=[...pane.querySelectorAll('.route-head button')];
   const ledgers=[...pane.querySelectorAll('.route-values div')];
   const plot=pane.querySelector('svg'), jumps=el('.route-jumps');
   let active=false, radius=1, tick=0, cursor;
@@ -133,9 +132,11 @@ export default function trialRoutes(root,r,seek,fmt,colors) {
     c.fillRect(11,h-12,k*10,1.5); c.fillText('10 u',15+k*10,h-9);
   }
 
-  function update(t) {
+  function update(t,on=active) {
     tick=t;
+    active=on;
     if (!active) return;
+    if (!cursor) rebuild();
     const now=pair(t);
     ledgers.forEach((block,j)=>{
       block.querySelector('strong').textContent=now?fmt((j?b[t]:b[t].cross).stock[radius]):'—';
@@ -146,15 +147,6 @@ export default function trialRoutes(root,r,seek,fmt,colors) {
     cursor.setAttribute('x1',720*t/last);cursor.setAttribute('x2',720*t/last);
     draw(t);
   }
-  function show(on) {
-    active=on;
-    views.forEach((button,j)=>button.setAttribute('aria-pressed',Boolean(j)===on));
-    el('.trial-pair').hidden=chart.hidden=on;
-    pane.hidden=!on;
-    if(on && !cursor) rebuild();
-    update(tick);
-  }
-  views.forEach((button,i)=>button.onclick=()=>show(!!i));
   buttons.forEach((btn,i)=>btn.onclick=()=>{ radius=i; rebuild(); update(tick); });
   return update;
 }

@@ -21,6 +21,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Why do so many successful bodies still look like clumps?
 
+[Checkpoint 343](docs/OUTLETS.md) brings single-motor comparisons to Two futures and Cell support. [#773](docs/outlet-773.html) gripped a rock for 70 ticks ordinarily, 51 with jet 16 blocked, zero with swimmer 4 blocked. The most useful next case is #950, where blocking either swimmer lost a meal. Measure actual disk positions before the feeding pass. A tiny difference at the center can hide a large change at the tip.
+
 [Checkpoint 342](docs/SUPPORT.md#how-far-can-a-limb-move-a-body) follows [three animals with specific motor outlets blocked](docs/branch-motion.html). The control retains each cell, its command cost and all other actuators. In 120 ticks, #26’s 65 pushes changed where the rest of its body ended up by 14.19 mean cell diameters. For #732, 67 pushes produced a gap of 0.46. Its grippers closed without actually holding a rock. The compass shows considerable cancellation between impulses.
 
 [Checkpoint 341](docs/SUPPORT.md) adds **Organism → Cell support → Mark in water**. In 17 matched replays, withholding further renewal from a single support cut the time with the original at-risk tissue attached in 12 animals. Survival was unchanged over 120 ticks. In #163 earlier breaks reversed which side detached. The diagram tests a single loss now. Six supports had no assigned arm site.
@@ -35,7 +37,7 @@ Checkpoint 340 adds **Cells past their original lifespan** to the normal finder.
 
 Keep the common, irregular bodies in view. In the longer 4× run, only 84 of 246 living animals had two connected arms at tick 12,000. Two irregular body plans accounted for 301 of the last 519 admissions. Separate how often a plan is constructed, fits at birth, survives, reproduces and persists through seed dispersal. Compare actual living silhouettes and unlabelled branches as well as inherited addresses. Do not reward an arm count or a shape.
 
-Next, separate turning from translation. Look for a branch that changes a feeding or grip opportunity. Test a single outlet from a chosen living animal with the same whole-world comparison available in the browser. Check whether changing its sensory input or later learning alters the outcome before claiming useful steering. Count seed and pollen contributions separately in later cohorts.
+Check whether changing sensory input or later learning alters the outcome before claiming useful steering. Count seed and pollen contributions separately in later cohorts.
 
 Two other questions are open. How easily can a dense, unmarked mesh acquire a new repeat? How do newly grown joints keep their reach under load? In the original branch initialization, half the draws clamp the material of postnatal growth to zero. Compare a continuous starting distribution under the same draws, keep flexibility reachable and check what happens to movement, feeding, survival and the rest of the ecology over several worlds.
 

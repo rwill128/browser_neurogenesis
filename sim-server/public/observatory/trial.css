@@ -160,3 +160,74 @@
   .cue-compare:has(.cue-commands) > span { display:block; min-height:3em }
   .trial-pair:has(.cue-sample) .trial-event { min-height:3em }
 }
+
+#trialOutletPicker {
+  margin-top:14px; border:1px solid #304b5d; border-radius:11px;
+  background:linear-gradient(120deg,#0c2030,#112637); overflow:hidden;
+}
+#trialStage #trialOutletPicker summary {
+  cursor:pointer; padding:10px 13px; color:#d3e7f0; font-weight:550;
+}
+#trialOutletPicker summary::marker { color:#79dac8 }
+#trialOutletPicker summary strong { float:right; color:#ffdb92; font-weight:560 }
+#trialOutletPicker summary:focus-visible { outline:2px solid var(--mint); outline-offset:-3px }
+.trial-outlets {
+  display:grid; grid-template-columns:minmax(205px,39%) 1fr;
+  align-items:center; gap:16px; padding:0 13px 13px;
+}
+.trial-outlets small { display:block; margin-top:10px; color:#abbdcc; font-size:12px; line-height:1.5 }
+.trial-outlet-options {
+  display:flex; flex-wrap:wrap; gap:6px; max-height:143px;
+  overflow-y:auto; padding:2px; margin:-2px; scrollbar-width:thin;
+}
+.trial-outlet-options button {
+  border:1px solid #355268; background:#142e42; color:#d2e7f5;
+  border-radius:7px; min-height:34px; padding:6px 10px; font-size:13px; gap:7px;
+}
+.trial-outlet-options button:hover { background:#25425a }
+.trial-outlet-options button[aria-pressed=true] { background:#3a3127; color:#ffdc96; border-color:#ab8250 }
+.trial-outlet-options button:focus-visible { outline-offset:-2px }
+.trial-outlet-options i { display:block; width:8px; height:8px; border-radius:50% }
+.trial-outlet-mesh { background:radial-gradient(ellipse at 52% 45%,#163349,#071723 75%); border-radius:8px }
+.trial-outlet-mesh svg { display:block; width:100%; height:auto; max-height:152px; margin:auto }
+.trial-outlet-mesh .on { color:#ffd889 }
+.trial-outlet-mesh .off { color:#8bb3cd }
+.trial-outlet-mesh :is(.outlet-rim,path.on,path.off) { stroke:currentColor }
+.trial-outlet-mesh .outlet-rim { fill:#0b1924; stroke-width:1.5 }
+.trial-outlet-mesh .on .outlet-rim { stroke-width:2.2 }
+.trial-outlet-mesh g:is(.on,.off) { cursor:pointer }
+.trial-outlet-mesh g:is(.on,.off):hover { color:white }
+.trial-outlet-mesh rect { fill:#0b2030; stroke:currentColor }
+.trial-outlet-mesh .on rect { fill:#3a3025 }
+.trial-outlet-mesh text { font:600 12px var(--mono); text-anchor:middle; fill:currentColor }
+@media(max-width:570px) {
+  .trial-outlets { grid-template-columns:1fr; gap:9px; padding:0 10px 11px }
+  .trial-outlets small { margin-top:7px; font-size:11.5px }
+  #trialStage #trialOutletPicker summary { padding:8px 10px; font-size:12px }
+  .trial-outlet-mesh svg { max-height:143px }
+  .trial-outlet-options button { min-height:33px; padding:6px 8px; font-size:12px }
+  .trial-outlet-options { max-height:115px }
+}
+
+.motor-readout { font:12px var(--mono); color:#ffdf95; margin:9px 13px 2px; line-height:1.45 }
+.motor-events,.motion-jumps { display:flex; flex-wrap:wrap; gap:5px; margin:9px 0 0 }
+.motor-events button,.motion-jumps button {
+  color:#aed9ec; background:#193248; font:550 12px system-ui; border-radius:6px; padding:6px 9px; cursor:pointer;
+}
+.motor-events button:hover,.motion-jumps button:hover { background:#244762; color:white }
+.motion-plot { background:#091a29; border:1px solid #304457; border-radius:10px; overflow:hidden; margin-top:9px }
+.motion-stats,.motion-caption { display:flex; align-items:center; font-size:12px; gap:12px; padding:9px 13px }
+.motion-stats > div { flex:1 }
+.motion-stats b { display:block; color:#ffe4a4; font-size:18px; font-weight:600 }
+.motion-caption { color:#6fe4ca; flex-wrap:wrap; gap:4px 15px }
+.motion-caption span+span { color:#f7b97c }
+.motion-caption small { font-size:12px; margin-left:auto; color:#c7d9e4 }
+.motion-plot canvas { position:static; display:block; width:100%; height:clamp(204px,31vh,340px); background:radial-gradient(ellipse at 46% 53%,#123044,#061321) }
+.motion-jumps:not(:empty) { margin:0 13px 9px }
+@media(max-width:570px) {
+  .motor-readout { font-size:11px; margin:6px 8px; min-height:2.9em }
+  .motion-stats { gap:5px; font-size:11px; padding:8px }
+  .motion-stats b { font-size:14px }
+  .motion-caption,.motion-caption small { font-size:11px }
+  .motion-caption small { margin-left:0 }
+}

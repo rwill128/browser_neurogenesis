@@ -272,7 +272,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const lesson = alive && mealLessonPanel(w,body);
   const signals = sample && membraneSignals(sample, w.rules, w.tick, id, el('membraneSignals'));
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
-  const support = alive && structuralView(body, w.rules, development, el('cellSupport'), pin);
+  const support = alive && structuralView(body, w.rules, development, el('cellSupport'), pin, w.canCompare);
   const provisions = w.rules >= PROVISION_RULES;
   const bites = alive ? recentBites(w, body) : '';
   const group = alive ? armGroup(w, body) : null;

@@ -1,6 +1,7 @@
 // Run in a fresh worker. Only one copy of the full world is resident in
 // this worker at once. Each continuation starts from the same saved bytes.
 import { TRIAL, trainBatch, looseImage, blankTarget, gatherWithRotation } from '../full-sim/js/classes/trialControl.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { loadStream } from './checkpoints.mjs';
 import { maxBrowserScale } from './world.mjs';
@@ -53,12 +54,20 @@ export function viewOfBody(w,b,includeFood=true) {
   return {x,y,reach,cells,links,food:nearby.slice(0,160).flat()};
 }
 
-export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing:match,supply=false,reference,cue,referenceArm,asReceived=false}={}) {
+export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing:match,supply=false,reference,cue,referenceArm,asReceived=false,outlet}={}) {
   const b=w.living.get(id), grid=w.state.spatialGrid;
   if (w.rules<137 || !b) throw new Error('Select a living animal in a world using rules 137 or later.');
   if (mode!=='ordinary' && !modes.includes(mode)) throw new Error('Unknown comparison.');
   const receipt=mode==='receipt' || asReceived;
   const studyHistory = receipt || mode==='history' || cue!==undefined;
+  let motor;
+  if (outlet!==undefined) {
+    if ((mode!=='ordinary' && mode!=='motor') || studyHistory || match)
+      throw new Error('Select an outlet only for a motor comparison.');
+    motor=Number.isSafeInteger(outlet) && outlet>0 && b.massPoints[outlet-1];
+    if (motor?.nodeType!==NodeType.JET && motor?.nodeType!==NodeType.SWIMMER)
+      throw new Error('Choose a jet or swimmer from the opening cells.');
+  }
   const controller=b.brain?.brainNode?.neuronData;
   if (studyHistory && ((mode!=='ordinary' && mode!==(receipt?'receipt':'history')) || typeof cue!=='string' ||
       !Object.hasOwn(cues,cue) || !historyGroups(controller).has(cue)))
@@ -82,7 +91,8 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
   let reading=null, stroke, strike, mouths, correction=null;
   // An earlier cell can fall away between two meals. Remember the actual
   // point, not just the current ordinal or a potential future regrowth site.
-  const opening=studyHistory && capture ? new WeakMap(b.massPoints.map((p,i)=>[p,i+1])) : null;
+  const opening=(studyHistory || motor) && capture ? new WeakMap(b.massPoints.map((p,i)=>[p,i+1])) : null;
+  let motorPushes=0, impulseX=0, impulseY=0, gripped=0;
   function identify(row, number=row?.cell) {
     if (opening && number) {
       const first=opening.get(b.massPoints[number-1]) ?? 0;
@@ -122,7 +132,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
       if (!batches++) return pass();
       if (trainBatch(nd,pass,true)) mark();
     }},
-    motor:{ block(x,y) { if (x || y) mark(); } },
+    motor:{ ...(motor && {blockPoints:new Set([motor])}), block(x,y) { if (x || y) mark(); } },
     vision:{ read(gather) {
       const visible=b.massPoints.filter(looseImage);
       if (!visible.length) return gather();
@@ -170,7 +180,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
       if (!seen.has(p)) { seen.add(p); particles++; }
       eaten+=amount;
       receipts++;
-      if (capture && studyHistory) {
+      if (capture && (studyHistory || motor)) {
         (mouths??=[]).push(identify({cell:b.massPoints.indexOf(point)+1,remains:p.detritusEnergy!==undefined,amount,
           ...(watch?.particle===p && {tracked:true})}));
       }
@@ -194,7 +204,27 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
     // optical sample exists. Do not draw a vanished disk as still alive.
     const target=tracked && capture && !tracked.isEaten && tracked.life>0 ?
       [tracked.pos.x,tracked.pos.y,tracked.radius] : null;
+    let outletFrame;
+    if (motor) {
+      // The impulse can precede loss of the point. Keep that measurement
+      // even when the completed pose no longer contains the outlet.
+      const points=dead ? [] : b.massPoints;
+      const holds=[];
+      for (let i=0;i<points.length;i++) if (points[i].reefContact?.gripped) holds.push(i+1);
+      if (holds.length && w.tick>start) gripped++;
+      const data={cell:points.indexOf(motor)+1,pushes:motorPushes,x:impulseX,y:impulseY};
+      if (capture) {
+        data.ids=points.map(p=>opening.get(p) ?? 0);
+        if (holds.length) data.holds=holds;
+        if (pose) for (const r of w.rocks) {
+          const dx=wrapDelta(r.x-pose.x,w.width), dy=wrapDelta(r.y-pose.y,w.height);
+          if (dx*dx+dy*dy <= (pose.reach+60+r.radius)**2) (data.rocks??=[]).push(dx,dy,r.radius,r.id);
+        }
+      }
+      outletFrame={grip:holds.length,gripped,outlet:data};
+    }
     frames.push({ ...delta, reserve:dead ? null : b.creatureEnergy, pose, ate, touch, eye, wake,
+      ...outletFrame,
       ...(studyHistory && {cue:reading,stroke}),
       ...(strike && {strike}),
       ...(mouths && {mouths}),
@@ -206,10 +236,19 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
     else if (mode!=='ordinary') b[TRIAL]=control[mode];
     grid.observeFood=hooks;
     if (cue==='fang' && capture) grid.observeLoad=seeStrike;
-    grid.observeRecoil=owner=>{ if (owner===b) wake=true; };
+    grid.observeRecoil=(owner,p,x,y)=>{
+      if (owner!==b) return;
+      wake=true;
+      if (motor && p===motor && (x || y)) {
+        motorPushes++;
+        impulseX+=x;
+        impulseY+=y;
+      }
+    };
     sample();
     for (let i=1; i<=ticks; i++) {
       touch=ate=eye=wake=false;
+      impulseX=impulseY=0;
       reading=null;
       correction=null;
       stroke=undefined;
@@ -241,13 +280,14 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
   return {start,mode,first,changed,batches,...(studyHistory && {cue}),...(survey && {route:survey.route}),death:dead?w.tick:null,...(watch && {pursuit,views}),frames};
 }
 
-export async function pairedTrial(file, {id,ticks,mode,start,cue}, report, gpu=true) {
+export async function pairedTrial(file, {id,ticks,mode,start,cue,outlet}, report, gpu=true) {
   if (!spans.includes(ticks) || !modes.includes(mode) || !Number.isSafeInteger(id) || id<0)
     throw new Error('Choose an organism, a comparison and a duration.');
   const history=mode==='history' || mode==='receipt';
+  if (outlet!==undefined && mode!=='motor') throw new Error('Select an outlet only for a motor comparison.');
   if (history ? typeof cue!=='string' || !Object.hasOwn(cues,cue) : cue!==undefined)
     throw new Error('Choose a valid history signal.');
-  const result={id,ticks,mode,start,arms:[],...(history && {cue})};
+  const result={id,ticks,mode,start,arms:[],...(history && {cue}),...(outlet!==undefined && {outlet})};
   for (const name of ['ordinary',mode]) {
     const phase=result.arms.length;
     const update=(loading,fraction)=>report?.({phase,loading,fraction});
@@ -257,7 +297,7 @@ export async function pairedTrial(file, {id,ticks,mode,start,cue}, report, gpu=t
       Object.assign(result,{width:w.width,height:w.height,backend:w.fluid.backend,seed:w.seed});
       update(false,0);
       const match=mode==='bearing' ? (phase ? {target:result.arms[0].pursuit?.target ?? null} : {}) : undefined;
-      const study={bearing:match,supply:mode==='motor',reference:result.arms[0]?.route,cue,
+      const study={bearing:match,supply:mode==='motor',reference:result.arms[0]?.route,cue,outlet,
         referenceArm:history ? result.arms[0] : undefined,asReceived:mode==='receipt'};
       result.arms.push(await runArm(w,id,ticks,name,f=>update(false,f),true,study));
     } finally { w.dispose(); }

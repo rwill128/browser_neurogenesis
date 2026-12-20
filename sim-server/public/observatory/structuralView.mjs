@@ -1,6 +1,7 @@
 import { lossCounts, lossIfRemoved } from './structuralLoss.mjs';
 import { nodeNames } from './tissues.mjs';
 import { icon } from './icons.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
 export const SUPPORT_PIN = 'cell-support';
 
 // The display pool can reuse points and change their spring endpoints before
@@ -43,7 +44,7 @@ const label = p => 'Cell ' + (p.i + 1) + ' · ' + p.role;
 const fixed = n => n.toFixed(2);
 const xy = p => fixed(p.x) + ' ' + fixed(p.y);
 
-function picture(shape, index) {
+function picture(shape, index, compare) {
   const { massPoints: cells, springs } = shape;
   const lost = new Set(lossIfRemoved(shape, index)), kept = cells.length - lost.size - 1;
   const groups = new Map(), cut = cells[index];
@@ -64,6 +65,8 @@ function picture(shape, index) {
       <title>${label(p)} · ${status}</title><circle r="${fixed(p.r)}"/>${number}</g>`;
   }).join('');
   const roles = Array.from(groups, ([role, ids]) => role + ' ' + ids.join(', ')).join(' · ');
+  const motors = compare ? cells.filter(p => (p.i===index || lost.has(p.i)) &&
+    (p.type===NodeType.SWIMMER || p.type===NodeType.JET)) : [];
   const description = `If ${label(cut)} expired, ${lost.size} other ${lost.size === 1 ? 'cell' : 'cells'} would be shed and ${kept} kept.`;
   return `<div class="support-mesh">
     <svg role="img" viewBox="0 0 172 132" aria-label="${description}">
@@ -76,7 +79,10 @@ function picture(shape, index) {
       <span class="kept">Kept</span><b class="kept">${kept}</b>
     </div>
   </div>
-  <div class="support-roles">${roles ? '<b>Shed with it</b> ' + roles : 'No other cells would be shed.'}</div>`;
+  <div class="support-roles">${roles ? '<b>Shed with it</b> ' + roles : 'No other cells would be shed.'}</div>
+  ${motors.length ? '<div class="support-motors">'+motors.map(p=>
+    `<button type="button" data-test-outlet="${p.i+1}" aria-haspopup="dialog" aria-controls="trialDialog">Test ${p.role.toLowerCase()} #${p.i+1} alone ${icon('right')}</button>`
+  ).join('')+'</div>' : ''}`;
 }
 
 function shapeKey(id, added, shape) {
@@ -117,7 +123,7 @@ export function matchesSupport(world, body, mark) {
 
 // No new recorder fields. The live spring graph and a film's body-local
 // indices are sufficient, starting with the first rules that shed fragments.
-export function structuralView(body, rules, development, previous, pin) {
+export function structuralView(body, rules, development, previous, pin, canCompare=false) {
   if (!(rules >= 9 && Number.isSafeInteger(body?.id) && body.id >= 0)) return;
   const shape = snapshot(body);
   if (!shape) return;
@@ -128,6 +134,7 @@ export function structuralView(body, rules, development, previous, pin) {
   // A cell number is only meaningful on this layout. Growth and loss can
   // replace a cell even when the number of points hasn't changed.
   const added = Number.isSafeInteger(development?.added) ? development.added : -1;
+  const compare = canCompare && added>=0 && development?.trialOptions?.includes('motor');
   const key = shapeKey(body.id, added, shape);
   const same = previous?.dataset?.supportKey === key;
   const focus = same && previous.querySelector?.('button:focus-visible')?.dataset;
@@ -141,13 +148,14 @@ export function structuralView(body, rules, development, previous, pin) {
       <button type="button" data-support-reset aria-label="Show the largest loss, cell ${peak + 1}" aria-pressed="${picked < 0}">${max ? 'Max loss · #' + (peak + 1) : 'No split'}</button>
     </div>
     <div class="sense-picker">${step(-1,'previous')}<span>${label(cells[selected()])}</span>${step(1,'next')}</div>
-    <div class="support-result" aria-live="polite">${picture(shape, selected())}</div>
+    <div class="support-result" aria-live="polite">${picture(shape, selected(), compare)}</div>
     ${added < 0 ? '' : `<button type="button" data-support-mark aria-controls="supportMarks" aria-pressed="${marked}">${icon('follow')}Mark in water</button>`}
     <small>Pick a cell to test its loss now. The largest group joined by springs stays. A tie favors the lowest remaining cell number.</small>
   </section>`;
   function bind(section) {
     if (!section) return;
-    if (focus?.supportMark !== undefined) section.querySelector('[data-support-mark]')?.focus({ preventScroll: true });
+    if (focus?.testOutlet !== undefined && same) section.querySelector('[data-test-outlet="'+Number(focus.testOutlet)+'"]')?.focus({ preventScroll: true });
+    else if (focus?.supportMark !== undefined) section.querySelector('[data-support-mark]')?.focus({ preventScroll: true });
     else if (focus?.supportReset !== undefined) section.querySelector('[data-support-reset]')?.focus({ preventScroll: true });
     else if (focus?.supportStep === '1' || focus?.supportStep === '-1')
       section.querySelector(`[data-support-step="${focus.supportStep}"]`)?.focus({ preventScroll: true });
@@ -161,7 +169,7 @@ export function structuralView(body, rules, development, previous, pin) {
       section.dataset.picked = String(picked);
       section.dataset.tested = String(selected());
       section.querySelector('[data-support-reset]').setAttribute('aria-pressed', String(picked < 0));
-      section.querySelector('.support-result').innerHTML = picture(shape, selected());
+      section.querySelector('.support-result').innerHTML = picture(shape, selected(), compare);
       section.querySelector('.sense-picker span').textContent = label(cells[selected()]);
     };
   }

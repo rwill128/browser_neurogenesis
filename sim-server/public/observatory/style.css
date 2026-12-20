@@ -2865,6 +2865,10 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .support-mesh b:not(:last-child) { margin-bottom: 5px; }
 .support-roles { color: #c7d5e5; font-size: 12px; line-height: 1.5; }
 .support-roles b { color: #ff9987; margin-right: 4px; font-weight: 550; }
+.support-motors { display: grid; margin-top: 6px; gap: 3px; }
+.support-motors button { font-size: 12px; background: #143236; color: var(--mint); display: flex; align-items: center; justify-content: space-between; padding: 7px 9px; border-radius: 7px; }
+.support-motors button:hover { background: #21444b; }
+.support-motors svg { width: 15px; height: 15px; }
 .metabolism .cost-map {
   display: block;
   width: 100%;

@@ -410,6 +410,12 @@ export function mountViewer(source) {
     const b = e.target.closest('button');
     if (!b || !world) return;
     if (b.id === 'firstMeals') return compareMeals();
+    if (b.dataset.testOutlet && world.canCompare && !review && !token && selected) {
+      const preferredMark = markSupport(world, selected, $('cellSupport'));
+      if (!preferredMark) return notify('The cell layout changed. Pick a motor in the new diagram.');
+      return trialDialog({source,session,world,id:selected.id,syncClock,preferredMark,
+        preferredOutlet:Number(b.dataset.testOutlet)});
+    }
     if (b.id === 'compareWorld' && world.canCompare && !review && !token && selected) {
       return trialDialog({source,session,world,id:selected.id,syncClock,preferredCue});
     }

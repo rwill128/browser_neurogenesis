@@ -10,6 +10,7 @@ import { EyeTargetType, NodeType } from '../sim-server/public/full-sim/js/classe
 import { ORGAN_INPUTS } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { seamSight } from '../sim-server/public/full-sim/js/classes/periodicSenses.mjs';
 import { RECEPTOR_RULES } from '../sim-server/public/full-sim/js/classes/receptorGenes.mjs';
+import { MOTOR_SCORE_RULES } from '../sim-server/public/full-sim/js/classes/motorScore.mjs';
 import { MIN_RESPONSE, receptorGain } from '../sim-server/public/full-sim/js/classes/photoreceptor.mjs';
 import { CIRCULATION_RULES } from '../sim-server/public/full-sim/js/engine/circulation.mjs';
 import { binRuns, nearestImage } from '../sim-server/public/full-sim/js/engine/topology.mjs';
@@ -17,7 +18,7 @@ import { depthBand } from './audit-depth.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { advance, digest } from './replay-world.mjs';
 
-const supported = rules => rules === CIRCULATION_RULES || rules === RECEPTOR_RULES;
+const supported = rules => rules === CIRCULATION_RULES || rules === RECEPTOR_RULES || rules === MOTOR_SCORE_RULES;
 const counter = () => ({
   inputs: 0, available: 0, legacy: 0, detected: 0, seeds: 0, farther: 0, replaced: 0,
   gained: 0, lost: 0, belowThreshold: 0, depletedBlanks: 0, gainedWithChoice: 0,
@@ -89,7 +90,7 @@ function count(row, eye, pair, choice) {
 }
 
 export async function auditVision(w, ticks, split) {
-  assert.ok(supported(w.rules), 'Expected rules 110 or 111');
+  assert.ok(supported(w.rules), `Expected rules 110, 111 or ${MOTOR_SCORE_RULES}`);
   assert.ok(Number.isSafeInteger(ticks) && ticks > 0, 'Expected positive ticks');
   assert.ok(split === undefined || (Number.isSafeInteger(split) && split > 0 && split < ticks), 'Split must be inside the run');
   const start = w.tick, gpu = !!w.fluid.solver, rows = bands(), runs = [], attached = new Set();
@@ -144,11 +145,11 @@ async function main() {
   if (v.help) {
     console.log('node scripts/audit-vision.mjs [--rules 111 --seed 1321 --scale 8 --ticks 9600 --split 2400] [--native-gpu] [--expect SHA256]');
     console.log('One input per eye per controller step, grouped by body depth. Available excludes seeds. Detected and legacy include seeds.');
-    console.log('Gained and lost compare current vs R110 on identical scenes. Depleted blanks would see at full pigment. Use --rules 110 as a control.');
+    console.log(`Rules 110–${MOTOR_SCORE_RULES} supported. Gained and lost compare current vs R110 on identical scenes. Depleted blanks would see at full pigment. Use --rules 110 as a control.`);
     return;
   }
   const seed = Number(v.seed ?? 1321), scale = Number(v.scale ?? 8), rules = Number(v.rules ?? RECEPTOR_RULES);
-  if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff || !supported(rules)) throw new Error('Expected a uint32 seed and rules 110 or 111');
+  if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff || !supported(rules)) throw new Error(`Expected a uint32 seed and rules 110, 111 or ${MOTOR_SCORE_RULES}`);
   const gpu = v['native-gpu'] ? await nativeFlowProvider() : false;
   const w = await createBasin({ seed, scale, habitat: 'archipelago', rules, gpu, maxScale: MAX_HEADLESS_SCALE });
   try {

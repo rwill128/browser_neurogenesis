@@ -89,8 +89,8 @@ test('failed attachment preserves other observers and rolls back partial registr
   assert.equal(w.population[1].onParticleBite, existing);
 });
 
-test('the R108 observer preserves whole-world CPU checkpoint bytes', async () => {
-  const options = { seed: 1321, scale: 1, habitat: 'archipelago', rules: 108, gpu: false };
+for (const rules of [108, 112]) test(`the R${rules} observer preserves whole-world CPU checkpoint bytes`, async () => {
+  const options = { seed: 1321, scale: 1, habitat: 'archipelago', rules, gpu: false };
   const plain = await createBasin(options);
   let expected;
   try {

@@ -1,3 +1,5 @@
+import { conditionalZ } from './motorScore.mjs';
+
 // Generated from native-core/wasm/recurrent_input.wat. The small module
 // travels with the offline edition. It never reads live weights or RNG state.
 const bytecode =
@@ -39,7 +41,7 @@ export function accumulateInputs(kernel, batch, latest, start, history, target, 
 // to store. Both see each sampled action and sensor row in the original order.
 // Return null if the caller should use the original two backward passes,
 // otherwise return the number of frames that actually sampled a decision.
-export function pairedBackward(nd, kernel, discounts, returns, denominator, history, second, update) {
+export function pairedBackward(nd, kernel, discounts, returns, denominator, history, second, update, ports) {
   const { experienceBuffer: batch, hiddenLayerSize: H, inputVectorSize: I, outputVectorSize: O } = nd;
   const n = batch.length,
     g = kernel.scratch;
@@ -70,8 +72,9 @@ export function pairedBackward(nd, kernel, discounts, returns, denominator, hist
       if (!action) continue;
       if (latest < 0) latest = t;
       const { mean, sampledAction, stdDev, scaleClamped } = action;
-      const z = (sampledAction - mean) / stdDev;
-      const q = z * z - 1,
+      const conditional = ports && conditionalZ(action, ports[2 * a]);
+      const z = conditional ?? (sampledAction - mean) / stdDev;
+      const q = conditional === undefined ? z * z - 1 : (-mean / stdDev) * z,
         s = 4 * (stdDev - 1e-6);
       const p = position + 1 + 5 * count++;
       g[p] = 2 * a;

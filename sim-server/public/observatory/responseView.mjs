@@ -30,7 +30,9 @@ function showsReceipt(s) {
 
 function explanation(info, sample, showDirect, showReceipt) {
   if (!info.links) return 'No matching sensors and actuators are active.';
-  if (!sample) return 'No fresh command in this observation.';
+  if (!sample && !(info.updates || info.inherited || info.grown))
+    return 'No sensory history links have changed yet.';
+  if (!sample) return 'No fresh comparison for these sensory links.';
   if (showReceipt)
     return 'Inherited uses the strength of each sensory link when it arrived, including links received during growth. ' +
       (showDirect ? 'Direct only drops combinations from the current links. ' : '') +

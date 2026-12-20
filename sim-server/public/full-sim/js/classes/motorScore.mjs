@@ -1,0 +1,50 @@
+import { sigmoid } from '../utils.js';
+
+export const MOTOR_SCORE_RULES = 112;
+
+// phi(x) / P(Z > x), Z standard normal. Around zero, integrate the
+// density with the power series for exp(x²/2) * integral(exp(-t²/2)).
+// In the smaller tail use the continued fraction x + 1/(x + 2/(...))
+// directly. Computing 1 - CDF here would erase rare decisions.
+export function normalHazard(x) {
+  const t = Math.abs(x);
+  if (x > 2) return upper(t);
+  const density = Math.exp(-.5 * x * x) * 0.3989422804014327;
+  if (x < -8) return density;
+  if (x < -2) return density / (1 - density / upper(t));
+  const square = x*x;
+  let series = 1;
+  for (let k = 51; k >= 3; k -= 2) series = 1 + square * series / k;
+  return density / (.5 - x * density * series);
+}
+
+function upper(t) {
+  let term = 0;
+  for (let k = t >= 8 ? 14 : t >= 4 ? 32 : 96; k; k--) term = k / (t + term);
+  return t + term;
+}
+
+// Probability of an issued zero-effort command. This precedes any loss
+// of strength from age, water speed or the wake threshold.
+export function idleChance(mean, stdDev) {
+  const x = mean / stdDev;
+  const t = Math.abs(x);
+  const tail = Math.exp(-.5 * t*t) * 0.3989422804014327 / normalHazard(t);
+  return x < 0 ? 1 - tail : tail;
+}
+
+// Condition the existing two Gaussian score components on the command
+// actually sent. For X = mean + stdDev * Z and c = -mean / stdDev,
+// E[Z | X > 0] = phi(c)/P(Z > c). Reflect for X <= 0. On either side
+// E[Z² - 1 | side] = c * E[Z | side]. Preserve the sample for inspection,
+// and only average over draws indistinguishable to the physical motor.
+export function conditionalZ(action, port) {
+  if (port?.endsWith('/GRABBER_TOGGLE/0')) {
+    const side = sigmoid(action.sampledAction) > .5 ? 1 : -1;
+    return side * normalHazard(-side * action.mean / action.stdDev);
+  }
+  if (action.sampledAction <= 0 &&
+      (port?.endsWith('/JET/0') || port?.endsWith('/SWIMMER/0') ||
+       (port?.startsWith('muscle/') && port.endsWith('/mean'))))
+    return -normalHazard(action.mean / action.stdDev);
+}

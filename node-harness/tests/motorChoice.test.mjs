@@ -180,3 +180,31 @@ test('a same-draw genetic comparison crosses zero with a different motor varianc
   nd.innatePolicy.biasesO[0] = -1.5;
   close(motorChoice(body, point)[0], Math.tanh(0.5 + 0.5 * sigma(-1)));
 });
+
+test('resting odds use each final motor distribution before the draw and survive recording', () => {
+  const { body, point, nd } = fixture();
+  nd.restingThrust = true;
+  const action = nd.currentFrameActionDetails[0];
+  // Zero the reference mean, retain its scale, then switch only the draw.
+  nd.innatePolicy.biasesO[0] -= action.mean;
+  action.sampledAction = -1;
+  point.currentExertionLevel = 0;
+  const choice = motorChoice(body, point);
+  assert.equal(choice.length, 5);
+  assert.equal(choice[3], .5);
+  assert.ok(choice[4] > .17 && choice[4] < .19);
+  assert.equal(choice[0], 0);
+  action.sampledAction = 3;
+  point.currentExertionLevel = Math.tanh(3);
+  assert.deepEqual(motorChoice(body, point).slice(3), choice.slice(3));
+  retainMotorChoices(body);
+  nd.innatePolicy = null;
+  const row = inspectMotors(body)[0];
+  assert.deepEqual(row.choice.slice(3), choice.slice(3));
+  assert.match(choicePanel(row), /Chance of zero effort/);
+  assert.match(choicePanel(row), /50\.0%/);
+  for (const values of [choice.slice(0, 3), choice.slice(0, 4), [...choice.slice(0, 3), 1.2, 0],
+    [...choice.slice(0, 3), NaN, .5], [...choice.slice(0, 3), .2, undefined]]) {
+    assert.doesNotMatch(choicePanel({ ...row, choice: values }), /Chance of zero effort/);
+  }
+});

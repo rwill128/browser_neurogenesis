@@ -61,7 +61,7 @@ test('the full pigment control distinguishes depletion from an opaque ray or mis
   assert.equal(scan().available, false);
 });
 
-for (const rules of [110, 111]) test('R' + rules + ' preserves CPU checkpoint bytes and partitions the same inputs', async () => {
+for (const rules of [110, 111, 112]) test('R' + rules + ' preserves CPU checkpoint bytes and partitions the same inputs', async () => {
   const options = { seed: 7319, scale: 1, rules, gpu: false, habitat: 'archipelago' };
   const plain = await createBasin(options);
   let expected;
@@ -85,7 +85,7 @@ for (const rules of [110, 111]) test('R' + rules + ' preserves CPU checkpoint by
       changed += r.gained + r.lost + r.replaced;
     }
     assert.ok(inputs > 0);
-    assert.equal(changed > 0, rules === 111);
+    assert.equal(changed > 0, rules >= 111);
   } finally { w.dispose(); }
 });
 

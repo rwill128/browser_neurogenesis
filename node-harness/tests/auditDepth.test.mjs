@@ -144,7 +144,7 @@ test('the depth audit leaves the same checkpoint bytes as ordinary CPU stepping'
   } finally { w.dispose(); }
 });
 
-for (const rules of [105, 106, 107, 108, 109, 110, 111]) test(`R${rules} reports both endpoints without changing the world`, async () => {
+for (const rules of [105, 106, 107, 108, 109, 110, 111, 112]) test(`R${rules} reports both endpoints without changing the world`, async () => {
   const options = { seed: 1321, habitat: 'archipelago', scale: 1, rules, gpu: false };
   const plain = await createBasin(options);
   let expected;

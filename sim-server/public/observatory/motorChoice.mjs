@@ -1,4 +1,5 @@
 import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
+import { idleChance } from '../full-sim/js/classes/motorScore.mjs';
 import { projectedMean } from './responses.mjs';
 
 const sigmaFor = (value) => Math.exp(Math.max(-3, Math.min(1, value))) + 1e-6;
@@ -16,7 +17,7 @@ function validSample(nd, action) {
 
 // Restore only the final hidden-to-motor connections and biases. The
 // same hidden state and the same sensory history still drive the cell.
-function reference(nd, action) {
+function reference(nd, action, chance) {
   const i = action.outputIndex;
   const { weightsHO, biasesO } = nd.innatePolicy;
   const input = nd.hiddenState;
@@ -31,6 +32,7 @@ function reference(nd, action) {
   }
   mean = projectedMean(nd.temporal, action, mean + biasesO[i], nd.temporal?.weights);
   const sigma = sigmaFor(scale + biasesO[i + 1]);
+  if (chance) chance.push(idleChance(mean, sigma), idleChance(action.mean, action.stdDev));
   // Scale can itself change. Keep the standard normal draw, not the
   // additive residual. This form gives exact identity for an unchanged row.
   const z = (action.sampledAction - action.mean) / action.stdDev;
@@ -83,15 +85,17 @@ export function motorChoice(body, p) {
     Math.abs(thrustEffort(nd, effort.sampledAction) - p.currentExertionLevel) > 1e-12
   )
     return null;
-  const baseline = reference(nd, effort);
+  const chance = nd.restingThrust ? [] : undefined;
+  const baseline = reference(nd, effort, chance);
   if (!Number.isFinite(baseline)) return null;
   const values = [thrustEffort(nd, baseline), reference(nd, direction) + brain.heading, angle];
+  if (chance) values.push(...chance);
   return values.every(Number.isFinite) ? values : null;
 }
 
 // The offline converter can discard an entire brain's innate matrices
-// immediately after decoding the specimen. Keep just three scalars per
-// freshly sampled motor in the transient read-only world.
+// immediately after decoding the specimen. Keep the two commands and,
+// where zero effort is possible, their probabilities of resting.
 const frozen = new WeakMap();
 export function retainMotorChoices(body) {
   for (const p of body.massPoints)
@@ -138,11 +142,21 @@ function arrow(effort, angle, limit, color, dashed) {
     '"/></g>'
   );
 }
+function idleComparison(genetic, live) {
+  if (!(genetic >= 0 && genetic <= 1 && live >= 0 && live <= 1)) return '';
+  const percent = p => p < .001 ? '&lt;0.1%' : p > .999 ? '&gt;99.9%' : (p*100).toFixed(1)+'%';
+  const line = (label, p, color) => `<div><span>${label}</span>
+    <i><i style="width:${100*p}%;background:${color}"></i></i><b>${percent(p)}</b></div>`;
+  return `<div class="idle-chance"><h3>Chance of zero effort</h3>
+    ${line('Genetic',genetic,'#8ecaff')}${line('Live',live,'#ffde88')}
+    <p>For this decision, before the random draw.</p></div>`;
+}
+
 export function choicePanel(row) {
   if (row.choice === undefined) return '';
   if (
     !Array.isArray(row.choice) ||
-    row.choice.length !== 3 ||
+    (row.choice.length !== 3 && row.choice.length !== 5) ||
     !row.choice.every(Number.isFinite) ||
     !Number.isFinite(row.command) ||
     row.choice[0] < 0 ||
@@ -163,6 +177,7 @@ export function choicePanel(row) {
     <div><span>Genetic weights</span><b>${value(effort, angle)}</b>
     <span>Live weights</span><b>${value(row.command, actual)}</b></div></div>
     <div class="choice-shift">Effort ${signed((row.command - effort) * 100)} pts${turn}</div>
+    ${idleComparison(row.choice[3],row.choice[4])}
     <p>Outer ring at ${Math.round(limit * 100)}% effort. Angles run clockwise from right. ${row.jet ? 'The jet aims water along its command.' : 'The swimmer pushes water the opposite way.'}</p>
     <p>Only the final motor connections and biases change. Both readings use the same neural state, sensory history and random draw.</p></div>`;
 }

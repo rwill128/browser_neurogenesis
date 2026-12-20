@@ -1,3 +1,4 @@
+import { MOTOR_SCORE_RULES, conditionalZ } from './motorScore.mjs';
 import { STANDARD_DISCOUNT, creditPowerRatio } from './creditTime.mjs';
 import { advanceCredit } from './eligibility.mjs';
 import config from '../config.js';
@@ -52,7 +53,7 @@ function scalarInputs(g, batch, latest, history, ih, I, H) {
 // The scratch arena starts with the policy parameters in this order.
 // Hidden and motor biases, sensory, recurrent, motor and local weights.
 // All remaining slots hold temporary adjoints or staged observations.
-function backward(nd, g, kernel, advantages, denominator, history, length, scaled) {
+function backward(nd, g, kernel, advantages, denominator, history, length, scaled, ports) {
   const {
     experienceBuffer: batch,
     hiddenLayerSize: H,
@@ -84,7 +85,9 @@ function backward(nd, g, kernel, advantages, denominator, history, length, scale
       }
       if (latest < 0) latest = t;
       const { mean, sampledAction, stdDev, scaleClamped } = action;
-      const z = (sampledAction - mean) / stdDev;
+      const conditional = ports && conditionalZ(action, ports[2 * a]);
+      const z = conditional ?? (sampledAction - mean) / stdDev;
+      const q = conditional === undefined ? z * z - 1 : (-mean / stdDev) * z;
       // For delayed credit, precondition the two Gaussian output scores
       // with the inverse Fisher at sampling. This avoids amplifying noise
       // from very narrow distributions. Dampen the scale step by half
@@ -93,8 +96,8 @@ function backward(nd, g, kernel, advantages, denominator, history, length, scale
       const ds = scaleClamped
         ? 0
         : scaled
-          ? (advantage * (z * z - 1) * stdDev) / (4 * (stdDev - 1e-6))
-          : (advantage * (z * z - 1) * (stdDev - 1e-6)) / stdDev;
+          ? (advantage * q * stdDev) / (4 * (stdDev - 1e-6))
+          : (advantage * q * (stdDev - 1e-6)) / stdDev;
       const j = 2 * a;
       g[bo + j] += dm;
       g[bo + j + 1] += ds;
@@ -225,6 +228,7 @@ export function trainRecurrentPolicy(nd) {
   const simd = packed ? kernel : null;
   let decisionFrames = 0;
   if (delayed) {
+    const ports = config.EVOLUTION_RULES >= MOTOR_SCORE_RULES ? nd.policyLayout?.outputs : undefined;
     // Freeze each choice's gradient while its original weights and hidden
     // history are available. Its first unpaid reward is at the start of
     // the next window, n - t ticks away. Idle time ages the score too.
@@ -235,11 +239,11 @@ export function trainRecurrentPolicy(nd) {
     // circuit adds temporal adjoints and follows the general path.
     const paired =
       rms > 0 && simd && !local
-        ? pairedBackward(nd, simd, discounts, returns, rms + 1e-6, history, length, UPDATE)
+        ? pairedBackward(nd, simd, discounts, returns, rms + 1e-6, history, length, UPDATE, ports)
         : null;
     let score = null;
     if (paired === null) {
-      decisionFrames = backward(nd, g, simd, discounts, 1, history, length, true);
+      decisionFrames = backward(nd, g, simd, discounts, 1, history, length, true, ports);
       if (!decisionFrames && !nd.eligibility) return;
       if (decisionFrames) {
         if (scoreScratch.length < localEnd) scoreScratch = new Float64Array(localEnd * 2);
@@ -247,7 +251,7 @@ export function trainRecurrentPolicy(nd) {
       }
       // The second pass covers in-window decisions. Even a silent window
       // can contain the payoff for a previous movement or feeding decision.
-      if (decisionFrames && rms > 0) backward(nd, g, simd, returns, rms + 1e-6, history, length, true);
+      if (decisionFrames && rms > 0) backward(nd, g, simd, returns, rms + 1e-6, history, length, true, ports);
       else g.fill(0, 0, localEnd);
       if (decisionFrames) score = scoreScratch;
     } else {

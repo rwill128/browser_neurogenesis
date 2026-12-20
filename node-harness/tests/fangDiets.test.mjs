@@ -116,7 +116,7 @@ test('missing age samples, malformed payments and unreconciled death, birth and 
 });
 
 test('fresh small worlds preserve full state and physical predation totals, including deaths', async () => {
-  for (const rules of [103, 104, 105, 109, 110, 111].filter(r => r <= CURRENT_RULES)) {
+  for (const rules of [103, 104, 105, 109, 110, 111, 112].filter(r => r <= CURRENT_RULES)) {
     const open = () => createBasin({ rules, seed: rules >= 109 ? 42 : 1321, scale: 1, habitat: 'basin', gpu: false });
     const plain = await open();
     let expected;

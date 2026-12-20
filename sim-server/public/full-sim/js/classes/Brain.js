@@ -1,3 +1,4 @@
+import { MOTOR_SCORE_RULES } from './motorScore.mjs';
 import { FORECAST_RULES, predictChange } from './energyForecast.mjs';
 import { INVESTMENT_RULES, rememberInvestment } from './investment.mjs';
 import { motorKeys, motorNoise } from '../engine/motorNoise.mjs';
@@ -777,7 +778,7 @@ export class Brain {
                     actionDetails[detail.outputIndex / 2] = detail;
                 }
                 // Zero thrust makes the sampled direction physically invisible.
-                // Keep the signed effort and the inspector's original pair. Both
+                // Keep the raw effort and the inspector's original pair. Both
                 // learners must still settle credit from earlier active strokes.
                 let samples = nd.currentFrameActionDetails;
                 if (nd.restingThrust && config.EVOLUTION_RULES >= 64) {
@@ -800,7 +801,8 @@ export class Brain {
                 // history. No future reading may enter its action score.
                 if (nd.temporal && config.LEARNING_RATE > 0) {
                     settleTemporal(nd.temporal, samples,
-                        reward - forecast, nd.temporal.gene.creditDecay ?? config.DISCOUNT_FACTOR_GAMMA);
+                        reward - forecast, nd.temporal.gene.creditDecay ?? config.DISCOUNT_FACTOR_GAMMA,
+                        config.EVOLUTION_RULES >= MOTOR_SCORE_RULES ? nd.policyLayout?.outputs : undefined);
                 }
                 const step = { state: inputVector, actionDetails, reward };
                 if (predict) step.forecast = forecast;

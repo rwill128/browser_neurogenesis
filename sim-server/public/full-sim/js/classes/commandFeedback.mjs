@@ -4,8 +4,8 @@ import { NodeType as N } from './constants.js';
 import { ORGAN_INPUTS } from './organSenses.mjs';
 import config from '../config.js';
 
-// The Gaussian draw is still the action used to learn. Only its physical
-// interpretation changes. A detached sample can outlive the active world.
+// A detached sample can outlive the active world. A resting motor clips
+// every nonpositive draw to the same command, including for feedback.
 export function thrustEffort(nd, draw) {
   return nd.restingThrust ? Math.max(0, Math.tanh(draw)) : sigmoid(draw);
 }

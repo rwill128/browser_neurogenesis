@@ -41,6 +41,8 @@ The ordinary animal gained 355.74 from loose food. Blanking all loose-food sight
 
 Did its first 90 ticks of learning help? At age 90, before its first meal, we preserved the physical world and recurrent state and compared its acquired weights with its weights at birth. Both branches withheld further training. Over the next 300 ticks with accurate bearings, the acquired weights averaged **14.03** energy against **34.21** across six paired exploration keys. Acquired weights averaged 16.26 with scrambled bearings and 24.68 with blank input. The ordinary online replay matched the recorded final state at tick 6,801. These are repeated continuations of one animal. They do not establish learned pursuit or a general disadvantage of learning.
 
+[The follow-up study](DIM-VISION.md) gives eyes heritable sensitivity and measures both gains in dim water and losses in bright water. It follows 15 meals through whole-world replays with individual sightings hidden or redirected.
+
 ## Timing and limits
 
 In four alternating runs at 8× with seed 1321, the mean per step over ticks 61–240 was 13.19 and 13.66 ms under rules 107 and 13.12 and 13.16 ms under rules 108. Each measured window processed 1,174,137 cell updates. These timings cover the early headless world. More survivors can cost more later.

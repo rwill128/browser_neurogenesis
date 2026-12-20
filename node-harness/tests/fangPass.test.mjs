@@ -239,7 +239,7 @@ test('two fangs pressing the same moving cell resolve in a stable order with no 
 });
 
 test('new and historical contact rules both preserve a world exactly through save and continuation', async () => {
-  for (const rules of [104, 105, 108, 109, 110]) {
+  for (const rules of [104, 105, 108, 109, 110, 111]) {
     const w = await createBasin({ rules, scale: 1, seed: 1321, gpu: false });
     let save, expected;
     try {

@@ -114,7 +114,7 @@ test('a local birth example uses observed shell only at its age-600 follow-up', 
 });
 
 test('observer cleanup and matched fresh runs leave both physical archives unchanged', async () => {
-  for (const rules of [103, 104, 105, 108, 109, 110]) {
+  for (const rules of [103, 104, 105, 108, 109, 110, 111]) {
     const open = () => createBasin({ scale: 1, seed: 1321, rules, habitat: 'archipelago', gpu: false });
     const plain = await open();
     let expected;

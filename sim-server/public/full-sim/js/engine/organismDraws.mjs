@@ -62,6 +62,7 @@ function sequence(seed, phase) {
     draw.growthShape = birthChannel(0x20000000);
     draw.packing = birthChannel(0x24000000);
     draw.growthAnchor = birthChannel(0x28000000);
+    draw.sensitivity = birthChannel(0x2c000000);
     draw.growthTurns = birthChannel(0x30000000);
     draw.growthStroke = birthChannel(0x38000000);
   }
@@ -81,6 +82,7 @@ function sequence(seed, phase) {
       draw.growthShape.reset();
       draw.packing.reset();
       draw.growthAnchor.reset();
+      draw.sensitivity.reset();
       draw.growthTurns.reset();
       draw.growthStroke.reset();
     }

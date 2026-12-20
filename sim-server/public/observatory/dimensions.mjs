@@ -1,4 +1,5 @@
 // Pure geometry shared by the simulation, launchers and offline readers.
+export const EYE_REACH = 52;
 export const WIDTH = 600,
   HEIGHT = 440;
 // A basin is the unit of distance and density, not a separate simulated tile.
@@ -19,7 +20,7 @@ export const DEFAULT_SCALE = 8;
 export const POPULATION_REFERENCE = 58;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 110;
+export const CURRENT_RULES = 111;
 export const DEFAULT_HABITAT = 'archipelago';
 
 // The number of drifting propagules is separate from active bodies.

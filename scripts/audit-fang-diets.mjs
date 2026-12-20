@@ -16,7 +16,7 @@ import { createBasin } from '../sim-server/public/observatory/world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { advance, digest } from './replay-world.mjs';
 
-const supported = r => Number.isInteger(r) && r >= 103 && r <= 110;
+const supported = r => Number.isInteger(r) && r >= 103 && r <= 111;
 const landmark = 600, horizon = 1800, follow = horizon - landmark;
 const ages = [landmark, 2 * landmark, horizon];
 const diets = ['primary', 'other', 'noIntake'];
@@ -226,7 +226,7 @@ function terminalDiet(bodies) {
 
 function finish(log, { rules, seed, scale, habitat, backend }, last) {
   const { i: tick, born, deaths, alive, energy, digest } = last;
-  assert.ok(supported(rules) && id(tick), 'Expected a complete R103–110 observation from tick zero');
+  assert.ok(supported(rules) && id(tick), 'Expected a complete R103–111 observation from tick zero');
   const complete = { births: 0, diedBy600: 0 };
   const incomplete = { births: 0, diedBy600: 0, awaiting600: 0, primary: 0, other: 0, noIntake: 0, diedAfter600: 0 };
   const groups = Object.fromEntries(diets.map(k => [k, []]));
@@ -315,7 +315,7 @@ function intake(b) {
 // Use real exchange events including the final step of a body that died.
 // No body objects are retained past removal. Events and poses are discarded.
 export async function auditFangDiets(w, ticks) {
-  assert.ok(w.tick === 0 && supported(w.rules), 'Start from tick zero on R103–110');
+  assert.ok(w.tick === 0 && supported(w.rules), 'Start from tick zero on R103–111');
   assert.ok(Number.isSafeInteger(ticks) && ticks > 0);
   const log = ledger(), living = new Map(), due = new Map(), grid = w.state.spatialGrid;
   const gpu = !!w.fluid.solver;
@@ -374,7 +374,7 @@ async function main() {
     'native-gpu': { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (v.help) {
-    console.log('node scripts/audit-fang-diets.mjs --summarize FILE.json | [--rules 103..110 --scale 8 --seed 2015 --ticks 9600 --native-gpu]');
+    console.log('node scripts/audit-fang-diets.mjs --summarize FILE.json | [--rules 103..111 --scale 8 --seed 2015 --ticks 9600 --native-gpu]');
     return;
   }
   if (v.summarize) {

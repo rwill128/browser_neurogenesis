@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { createBasin, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
 import { CURRENT_DRIFT_RULES } from '../sim-server/public/full-sim/js/engine/currentAt.mjs';
 import { LOAD_RULES } from '../sim-server/public/full-sim/js/engine/toothLoad.mjs';
+import { RECEPTOR_RULES } from '../sim-server/public/full-sim/js/classes/receptorGenes.mjs';
 import { CIRCULATION_RULES } from '../sim-server/public/full-sim/js/engine/circulation.mjs';
 import { PROVISION_RULES } from '../sim-server/public/full-sim/js/classes/provisions.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
@@ -149,7 +150,7 @@ async function main() {
   }
   const seed = Number(v.seed ?? 1321), scale = Number(v.scale ?? 8);
   const rules = Number(v.rules ?? CURRENT_DRIFT_RULES), ticks = Number(v.ticks ?? 9600);
-  if (![PROVISION_RULES, CURRENT_DRIFT_RULES, LOAD_RULES, CIRCULATION_RULES].includes(rules)) throw new Error('Expected rules 107, 108, 109 or 110.');
+  if (![PROVISION_RULES, CURRENT_DRIFT_RULES, LOAD_RULES, CIRCULATION_RULES, RECEPTOR_RULES].includes(rules)) throw new Error('Expected rules 107, 108, 109, 110 or 111.');
   if (!Number.isSafeInteger(ticks) || ticks <= 0 || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
     throw new Error('Expected a uint32 seed and positive integer ticks.');
   const gpu = v['native-gpu'] ? await nativeFlowProvider() : false;

@@ -14,7 +14,7 @@ const runs = [],
 
 // The optical pass runs synchronously. Retain only scalars on the eye,
 // never references to an animal, a particle or a sleeping embryo.
-export function seamSight(body, eye, food, config, fluid, light) {
+export function seamSight(body, eye, food, config, fluid, light, gain) {
   const grid = body.spatialGrid,
     split = grid.pointCounts;
   const { x, y } = eye.pos;
@@ -47,7 +47,7 @@ export function seamSight(body, eye, food, config, fluid, light) {
         const d2 = dx * dx + dy * dy;
         if (!(d2 < best)) continue;
         rocks ??= fluid?.reefs?.visible?.(x - radius, y - radius, x + radius, y + radius);
-        if (!sightPosition(eye, ray, fluid, rocks, light)) continue;
+        if (!sightPosition(eye, ray, fluid, rocks, light, gain)) continue;
         tx = ray.x;
         ty = ray.y;
         best = d2;
@@ -55,7 +55,7 @@ export function seamSight(body, eye, food, config, fluid, light) {
       }
     }
   }
-  const seed = food && grid.seedSight?.(eye, best, fluid, light);
+  const seed = food && grid.seedSight?.(eye, best, fluid, light, gain);
   if (seed) {
     tx = seed.x;
     ty = seed.y;

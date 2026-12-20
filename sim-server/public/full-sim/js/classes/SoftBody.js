@@ -43,7 +43,9 @@ import { pruneDeferred } from './pruneDeferred.mjs';
 import { localUnits } from './tissuePolicy.mjs';
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
 import { SEED_SIGHT_RULES } from './seedPigment.mjs';
-import { incidentLight, sightCandidate } from './organSenses.mjs';
+import { incidentLight, sightCandidate, exposeEye } from './organSenses.mjs';
+import { RECEPTOR_RULES } from './receptorGenes.mjs';
+import { receptorGain } from './photoreceptor.mjs';
 
 // Shared only during synchronous local interactions. No object references.
 const contactRuns = [];
@@ -4038,7 +4040,7 @@ export class SoftBody {
             fluidFieldRef,
             this.nutrientField,
             this.lightField,
-            { applyDefaultActivations: !brainNode && !config.SENSORY_CONTROL }
+            { applyDefaultActivations: !brainNode && !config.SENSORY_CONTROL, dt }
         ); // Removed particles argument
 
         if (brainNode) {
@@ -4076,11 +4078,11 @@ export class SoftBody {
     }
 
     // --- Refactored Helper Methods (Shells) ---
-    _updateSensoryInputsAndDefaultActivations(fluidFieldRef, nutrientField, lightField, { applyDefaultActivations = true } = {}) { // Removed particles argument
+    _updateSensoryInputsAndDefaultActivations(fluidFieldRef, nutrientField, lightField, { applyDefaultActivations = true, dt } = {}) { // Removed particles argument
         if (applyDefaultActivations) {
             this._applyDefaultActivationPatterns();
         }
-        this._updateEyeNodes(fluidFieldRef, lightField);
+        this._updateEyeNodes(fluidFieldRef, lightField, dt);
         this._updateJetAndSwimmerFluidSensor(fluidFieldRef);
     }
 
@@ -4142,11 +4144,13 @@ export class SoftBody {
         });
     }
 
-    _updateEyeNodes(fluidFieldRef = runtimeState.fluidField, lightField = this.lightField) {
+    _updateEyeNodes(fluidFieldRef = runtimeState.fluidField, lightField = this.lightField, dt = 1 / 60) {
         const grid = this.spatialGrid, split = grid?.pointCounts;
         const bounds = grid?.contactBounds;
         const radius = config.EYE_DETECTION_RADIUS, optical = config.SENSORY_CONTROL;
         const seeSeeds = optical && config.EVOLUTION_RULES >= SEED_SIGHT_RULES;
+        const receptors = optical && config.EVOLUTION_RULES >= RECEPTOR_RULES;
+        let gain;
         const size = config.GRID_CELL_SIZE, cols = config.GRID_COLS;
         for (const point of this.massPoints) {
             if (point.nodeType !== NodeType.EYE) continue;
@@ -4158,6 +4162,10 @@ export class SoftBody {
                 point.eyeTransmission = 0;
                 point.eyeDyeIndex = -1;
                 if (seeSeeds) point.eyeSeedCoat = -1;
+                if (receptors) {
+                    gain ??= receptorGain(this.surfaceGenes.sensitivity);
+                    exposeEye(point, fluidFieldRef, lightField, gain, dt);
+                }
                 if (config.EVOLUTION_RULES >= 5 && config.globalLightMultiplier <= 0) continue;
             }
             const food = point.eyeTargetType === EyeTargetType.PARTICLE;
@@ -4166,7 +4174,7 @@ export class SoftBody {
             const x = point.pos.x, y = point.pos.y;
             if (optical && config.EVOLUTION_RULES >= PERIODIC_RULES &&
                 nearJoin(grid, x, y, radius + (food ? 0 : grid.contactExtent || 0), config)) {
-                seamSight(this, point, food, config, fluidFieldRef, lightField);
+                seamSight(this, point, food, config, fluidFieldRef, lightField, gain);
                 continue;
             }
             const left = Math.max(0, Math.floor((x - radius) / size));
@@ -4216,7 +4224,7 @@ export class SoftBody {
                                 const dx = x - pos.x, dy = y - pos.y;
                                 const distSq = dx * dx + dy * dy;
                                 if (!(distSq < closestSq) || candidate.life <= 0) continue;
-                                if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks, lightField)) continue;
+                                if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks, lightField, gain)) continue;
                                 closestSq = distSq;
                                 nearest = candidate;
                             }
@@ -4246,7 +4254,7 @@ export class SoftBody {
                                 const dx = x - pos.x, dy = y - pos.y;
                                 const distSq = dx * dx + dy * dy;
                                 if (!(distSq < closestSq) || item.bodyRef.isUnstable || candidate.detached) continue;
-                                if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks, lightField)) continue;
+                                if (trace && !sightCandidate(point, candidate, fluidFieldRef, rocks, lightField, gain)) continue;
                                 closestSq = distSq;
                                 nearest = candidate;
                             }
@@ -4260,7 +4268,7 @@ export class SoftBody {
                 if (!optical || !nearest || trace) break;
                 const box = limited ? span : radius;
                 rocks = fluidFieldRef?.reefs?.visible?.(x - box, y - box, x + box, y + box);
-                if (sightCandidate(point, nearest, fluidFieldRef, rocks, lightField)) break;
+                if (sightCandidate(point, nearest, fluidFieldRef, rocks, lightField, gain)) break;
                 if (limited) rocks = fluidFieldRef?.reefs?.visible?.(x - radius, y - radius, x + radius, y + radius);
                 // The nearest ray was blocked. Search the entire stencil in
                 // row and insertion order, including farther visible objects.
@@ -4271,7 +4279,7 @@ export class SoftBody {
             // can only replace it with a strictly closer, visible seed.
             let pos = nearest?.pos;
             if (food && seeSeeds && grid.seedSight) {
-                const seed = grid.seedSight(point, closestSq, fluidFieldRef, lightField);
+                const seed = grid.seedSight(point, closestSq, fluidFieldRef, lightField, gain);
                 if (seed) {
                     pos = seed;
                     point.eyeSeedCoat = seed.coat;

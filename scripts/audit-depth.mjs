@@ -11,11 +11,11 @@ import { FOOD_LIGHT_RULES } from '../sim-server/public/observatory/foodLight.mjs
 import { rootingLight } from '../sim-server/public/observatory/seedTravel.mjs';
 import { incidentLight } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { inspectMembrane, MEMBRANE_RULES } from '../sim-server/public/full-sim/js/classes/membrane.mjs';
-import { CIRCULATION_RULES } from '../sim-server/public/full-sim/js/engine/circulation.mjs';
+import { RECEPTOR_RULES } from '../sim-server/public/full-sim/js/classes/receptorGenes.mjs';
 import { PROVISION_RULES } from '../sim-server/public/full-sim/js/classes/provisions.mjs';
 import config from '../sim-server/public/full-sim/js/config.js';
 
-const supported = rules => Number.isInteger(rules) && rules >= FOOD_LIGHT_RULES && rules <= CIRCULATION_RULES;
+const supported = rules => Number.isInteger(rules) && rules >= FOOD_LIGHT_RULES && rules <= RECEPTOR_RULES;
 const bands = ['shelf', 'slope', 'offshore'];
 // Match the shallow sample cut from audit-food-light and the end of the
 // R103 plankton source. Neither cut labels an organism or restricts travel.
@@ -268,7 +268,7 @@ export function offshoreVisits(w, id) {
 }
 
 export async function auditDepth(w, ticks, id) {
-  assert.ok(supported(w.rules) && w.habitat === 'archipelago', 'Requires an R103–110 Archipelago');
+  assert.ok(supported(w.rules) && w.habitat === 'archipelago', 'Requires an R103–111 Archipelago');
   assert.ok(Number.isSafeInteger(ticks) && ticks >= 0);
   assert.ok(id == null || (Number.isSafeInteger(id) && id >= 0));
   const gpu = !!w.fluid.solver, before = depthCensus(w), history = residence(w);
@@ -306,13 +306,13 @@ async function main() {
   } });
   if (v.help) {
     console.log('node scripts/audit-depth.mjs [--resume WORLD.ngz | --seed 1321 --scale 8 --rules 103] [--ticks 1200] [--id 713] [--native-gpu] [--expect SHA256]');
-    console.log('Rules 103–110 supported. R106 adds membrane traits. R107 tracks funded children by birth band. Resource passes always use ambient nutrients alone.');
+    console.log('Rules 103–111 supported. R106 adds membrane traits. R107 tracks funded children by birth band. Resource passes always use ambient nutrients alone.');
     return;
   }
   if (v.resume && (v.seed != null || v.scale != null || v.rules != null))
     throw new Error('The save already defines its seed, size and rules.');
   const rules = Number(v.rules ?? FOOD_LIGHT_RULES);
-  if (!supported(rules)) throw new Error('Expected an integer rules version from 103 through 110.');
+  if (!supported(rules)) throw new Error('Expected an integer rules version from 103 through 111.');
   const seed = Number(v.seed ?? 1321), scale = Number(v.scale ?? 8), ticks = Number(v.ticks ?? 1200);
   const id = v.id == null ? undefined : Number(v.id);
   if (seed > 0xffffffff || ![seed, ticks, id ?? 0].every(n => Number.isSafeInteger(n) && n >= 0))

@@ -101,7 +101,7 @@ export function seedMeals(motes, stats, config) {
   // Look through the existing contact bins at the current positions. A
   // blocked candidate leaves the best visible ray (and its dye cell) intact.
   // No embryo, digestive preference or meal history enters the comparison.
-  function sight(eye, best, fluid, light) {
+  function sight(eye, best, fluid, light, gain) {
     const { x, y } = eye.pos;
     const r = Math.sqrt(best);
     const left = Math.max(0, Math.floor((x - r) / size));
@@ -127,7 +127,7 @@ export function seedMeals(motes, stats, config) {
             ray.x = mx;
             ray.y = my;
           }
-          if (!sightPosition(eye, n ? ray : m, fluid, rocks, light)) continue;
+          if (!sightPosition(eye, n ? ray : m, fluid, rocks, light, gain)) continue;
           best = d2;
           if (n) {
             image.x = mx;

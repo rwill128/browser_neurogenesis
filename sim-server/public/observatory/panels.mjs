@@ -1,3 +1,4 @@
+import { visionPanel } from './receptorView.mjs';
 import { showCohorts } from './cohortPanel.mjs';
 import { experiencePanel, investmentPanel, creditPanel } from './experience.mjs';
 import { islandLink } from './isletPanel.mjs';
@@ -246,6 +247,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     </section>
     ${bites}
     ${alive ? circulationPanel(body, development?.circulation, reading, w.rules) : ''}
+    ${alive ? visionPanel(body, development?.vision, reading, w.rules) : ''}
     ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules) : ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric) : ''}
     ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar) : ''}

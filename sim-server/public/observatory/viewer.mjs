@@ -2,6 +2,7 @@ import { lifePath, pathSites } from './lifePathView.mjs';
 import { isletPanel } from './isletPanel.mjs';
 import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
+import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { markedDiet } from './seedDietView.mjs';
 import { SEED_DIET_RULES } from './seedDiet.mjs';
@@ -15,6 +16,7 @@ import { abundanceKey } from './abundanceKey.mjs';
 import { LIGHT_FOOD_LAYER } from './lightFoodLayer.mjs';
 import { bitePanel } from './bitePanel.mjs';
 import { biteFinder } from './biteFinder.mjs';
+import { visionLayer } from './receptorView.mjs';
 import { biteLayer } from './biteMarks.mjs';
 import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
@@ -47,6 +49,7 @@ export function mountViewer(source) {
   const plotFeeding = feedingWatch($('feedingTrace'));
   const plotSite = sitePlot($('siteTrace'));
   const plotHinge = hingePlot($('hingeTrace'));
+  const plotVision = visionLayer($('sightMarks'));
   const plotBites = biteLayer($('biteMarks'));
   const pair = pairTracker((body) => select(body, true));
   const ranges = rangePanel((id) => {
@@ -728,7 +731,10 @@ export function mountViewer(source) {
   }
   [...$('layers').children].forEach((button, i) => (button.onclick = () => showLayer(i)));
   $('layers').insertAdjacentHTML('beforeend',
-    '<label class="bite-option"><input id="biteToggle" type="checkbox" checked> Bite feedback</label>');
+    '<label class="bite-option"><input id="biteToggle" type="checkbox" checked> Bite feedback</label>' +
+    '<label id="sightOption" class="bite-option" hidden><input id="sightToggle" type="checkbox" checked> Selected eye bearings</label>');
+  const sightToggle = $('sightToggle');
+  sightToggle.onchange = () => { dirty = true; };
   const biteToggle = $('biteToggle');
   biteToggle.onchange = () => { dirty = true; };
   const encounters = biteFinder($('watchBite'), {
@@ -1000,6 +1006,8 @@ export function mountViewer(source) {
       plotFeeding(world, focus, pinnedPart);
       plotResponse(world, focus, pinnedPart, traceOwner);
       drawGrid(world, camera.view, layer === CENSUS_LAYER || !!trace);
+      plotVision(world, camera.view, sightToggle.checked && !pair.active && !pinnedPart &&
+        (layer === 0 || layer === LIGHT_FOOD_LAYER) ? focus : null);
       plotBites(world, camera.view, showBites && (!pair.active || !!pair.bitePair), biteId, pair.bitePair);
       frame.drawn = key;
     }
@@ -1266,14 +1274,18 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   // The live worker reuses its view object when a crossing survey starts.
-  let arrivalOptions;
+  let arrivalOptions, dimSightOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
     const arrivals = next.hasArrivals ?? typeof next.bankArrival === 'function';
-    if (reset || !world || arrivalOptions !== arrivals || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
+    const dimSight = next.hasDimSight ?? next.rules >= RECEPTOR_RULES;
+    if (reset || !world || arrivalOptions !== arrivals || dimSightOption !== dimSight ||
+        next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       arrivalOptions = arrivals;
+      dimSightOption = dimSight;
+      $('sightOption').hidden = !dimSight;
       $('arrivalLinks').hidden = !arrivals;
       for (const [key, available] of [
         ...arrivalFilters.map(([key]) => [key, arrivals]),
@@ -1283,6 +1295,7 @@ export function mountViewer(source) {
         ['armCarrier', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
         ['armRoles', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
         ['seedSight', next.hasSeedSight ?? next.rules >= SEED_SIGHT_RULES],
+        ['dimSight', dimSight],
         ['survivedSeed', next.hasSeedDiet ?? next.rules >= SEED_DIET_RULES],
         ['seedMeal', next.hasSeedDiet ?? next.rules >= SEED_DIET_RULES],
         ['stroke', next.hasStrokes ?? next.rules >= STROKE_RULES],

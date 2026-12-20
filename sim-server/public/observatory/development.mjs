@@ -1,3 +1,4 @@
+import { inspectEyes } from './receptorView.mjs';
 import { inspectProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { inspectMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { copyPath } from './lifePath.mjs';
@@ -55,6 +56,7 @@ export function inspectDevelopment(body, rules, fluid) {
   const seed = inspectSeed(body.dispersalGenes);
   const diet = inspectDiet(body, rules);
   const surface = inspectSurface(body, rules);
+  const vision = inspectEyes(body, rules);
   const circulation = inspectCirculation(body, rules);
   const membrane = inspectMembrane(body, rules, fluid);
   const provisions = inspectProvisions(body, rules, fluid);
@@ -75,6 +77,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(seed ? { seed } : {}),
     ...(diet ? { diet } : {}),
     ...(surface ? { surface } : {}),
+    ...(vision && { vision }),
     ...(circulation && { circulation }),
     ...(membrane ? { membrane } : {}),
     ...(provisions ? { provisions } : {}),

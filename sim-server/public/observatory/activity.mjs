@@ -15,6 +15,9 @@ import { changedCommand, inheritedCommand } from './responses.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { MIN_RESPONSE } from '../full-sim/js/classes/photoreceptor.mjs';
+import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { PERIODIC_RULES, wrap } from '../full-sim/js/engine/topology.mjs';
 
 // Snapshot observations for the viewer. No queries, commands or random
@@ -82,6 +85,7 @@ export const filterGroups = [
   ['Feeding', [
     ['meal', 'Fed in the last second'],
     ['seedSight', 'Seeing a seed'],
+    ['dimSight', 'Seeing in dim light'],
     ['seedMeal', 'Fed on a seed'],
     ['survivedSeed', 'Sprouted after a bite'],
   ]],
@@ -107,6 +111,11 @@ export const filters = [['all', 'All organisms'], ...filterGroups.flatMap(([, ro
 
 function received(nd, flags) {
   return nd?.inheritedLearning > 0 || (flags & INHERITED_AT_GROWTH);
+}
+
+// Use the target's light at the eye, before sensitivity, bleaching and aging.
+export function dimDetection(p) {
+  return p.nodeType === NodeType.EYE && p.seesTarget && p.eyeIrradiance > 0 && p.eyeIrradiance < MIN_RESPONSE;
 }
 
 // Sample the displayed depth beneath the center, independent of light,
@@ -275,8 +284,11 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const mask = (arrivalMask.get(filter) ?? 0) | (arrivalMask.get(also) ?? 0);
   const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
   const extra = also !== 'all' && also !== filter && !arrivalMask.has(also);
-  const check = (b, flags, key) => key === 'deepWater' ? inDeepWater(world, b)
-    : matched(b, flags, key, world.tick, world.living, world.regions, world.founders);
+  const check = (b, flags, key) => {
+    if (key === 'deepWater') return inDeepWater(world, b);
+    if (key === 'dimSight') return world.rules >= RECEPTOR_RULES && (b.seesDim ?? b.massPoints?.some(dimDetection));
+    return matched(b, flags, key, world.tick, world.living, world.regions, world.founders);
+  };
   const pivot = ranked && current != null
     ? world.living ? world.living.get(current) : world.population.find(b => b.id === current)
     : null;

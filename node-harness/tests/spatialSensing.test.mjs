@@ -7,7 +7,7 @@ import { rebuildSpatialGrid } from '../../js/engine/stepWorld.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 
 const stateOf = p => [p.seesTarget, p.nearestTargetMagnitude, p.nearestTargetDirection,
-  p.eyeTransmission, p.eyeDyeIndex];
+  p.eyeTransmission, p.eyeDyeIndex, p.eyeSeedCoat, p.eyeIrradiance, p.pigmentReady];
 
 test('repeated grid refills discard departed points and keep live food after the point prefix', () => {
   const point = x => ({ pos: { x, y: 5 } });
@@ -50,12 +50,18 @@ test('the indexed eye search matches an ordered full scan throughout live motion
   SoftBody.prototype._updateEyeNodes = function(fluid) {
     const grid = this.spatialGrid;
     assert.equal(grid.stationaryFoodCellSize, config.GRID_CELL_SIZE);
-    scan.call(this, fluid);
     const eyes = this.massPoints.filter(p => p.nodeType === N.EYE);
+    const prior = eyes.map(({ pigmentReady, nearestTargetMagnitude }) => ({ pigmentReady, nearestTargetMagnitude }));
+    scan.call(this, fluid);
     const result = eyes.map(stateOf);
     this.spatialGrid = grid.slice(); // Drop all derived metadata, keep identical live references.
-    scan.call(this, fluid);
-    this.spatialGrid = grid;
+    try {
+      // Compare a single exposure at the same instant, even in bright light.
+      eyes.forEach((eye, i) => Object.assign(eye, prior[i]));
+      scan.call(this, fluid);
+    } finally {
+      this.spatialGrid = grid;
+    }
     assert.deepEqual(eyes.map(stateOf), result);
     checks += eyes.length;
   };

@@ -1,4 +1,5 @@
 import config from '../config.js';
+import { MIN_RESPONSE as DETECTION_THRESHOLD, adaptPigment, receptorSignal } from './photoreceptor.mjs';
 import { materialHeading } from './materialAxis.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from './seedPigment.mjs';
 import { SURFACE_RULES } from './surfaceGenes.mjs';
@@ -14,7 +15,7 @@ export const ORGAN_INPUTS = ORGAN_LABELS.length;
 export const impactPressure = load => Math.tanh(2 * load);
 const clamp01 = value => Math.min(1, Math.max(0, value));
 const EXTINCTION = 0.135; // inverse world units in fully saturated dye
-const DETECTION_THRESHOLD = 0.03;
+
 
 // The sensory and motor frames must agree. Only a neural observation may
 // establish a replacement frame. Inspection is always a pure read.
@@ -77,20 +78,47 @@ export function incidentLight(fluid, base, x, y) {
   return shade ? base * shade.transmission(x, y) : base;
 }
 
+// Update once before searching, including in complete darkness. Every ray
+// in the search, including retries and seeds, uses the same pigmentation.
+export function exposeEye(eye, fluid, lightField, gain, dt) {
+  const { x, y } = eye.pos;
+  const light = fluid?.IX ? incidentLight(fluid, lightField?.[fieldCell(fluid, eye.pos)] ?? 0, x, y) : 1;
+  const ambient = clamp01(light * (config.globalLightMultiplier ?? 1));
+  eye.pigmentReady = adaptPigment(eye.pigmentReady ?? 1, ambient, gain, dt);
+  eye.eyeIrradiance = 0;
+  eye.eyeScanX = x;
+  eye.eyeScanY = y;
+}
+
 /** Only replace the previous candidate when enough light reaches the eye.
  * The saved eyeTransmission slot is the received signal from rules 5 on.
  * rayTransmittance remains the optical contribution of the path alone. */
-export function sightCandidate(eye, target, fluid, rocks, lightField) {
-  return sightPosition(eye, target.pos, fluid, rocks, lightField);
+export function sightCandidate(eye, target, fluid, rocks, lightField, gain) {
+  return sightPosition(eye, target.pos, fluid, rocks, lightField, gain);
 }
 
-export function sightPosition(eye, pos, fluid, rocks, lightField) {
+export function sightPosition(eye, pos, fluid, rocks, lightField, gain) {
   const cell = fieldCell(fluid, pos);
   let signal = 1;
   if (config.EVOLUTION_RULES >= 5) {
     // Geometry-only probes without a fluid grid use uniform illumination.
     // A real grid must supply the light at the target, including local shade.
     const light = fluid?.IX ? incidentLight(fluid, lightField?.[cell] ?? 0, pos.x, pos.y) : 1;
+    if (gain !== undefined) {
+      const incident = Math.max(0, light * (config.globalLightMultiplier ?? 1));
+      const age = clamp01(eye.senescenceScale ?? 1);
+      // Reject only when a perfectly clear path would already be too dim.
+      // Apply extinction before saturation, including for overbright water.
+      if (!(receptorSignal(Math.min(1, incident), gain, eye.pigmentReady, age) >= DETECTION_THRESHOLD))
+        return false;
+      const raw = Math.min(1, incident * rayTransmittance(fluid, eye.pos, pos, rocks));
+      const response = receptorSignal(raw, gain, eye.pigmentReady, age);
+      if (!(response >= DETECTION_THRESHOLD)) return false;
+      eye.eyeIrradiance = raw;
+      eye.eyeTransmission = response;
+      eye.eyeDyeIndex = cell;
+      return true;
+    }
     signal = clamp01(light * (config.globalLightMultiplier ?? 1)) * clamp01(eye.senescenceScale ?? 1);
     if (!(signal >= DETECTION_THRESHOLD)) return false;
   }

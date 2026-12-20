@@ -225,6 +225,7 @@ main {
   touch-action: none;
   cursor: crosshair;
 }
+#sightMarks,
 #biteMarks {
   position: absolute;
   inset: 0;

@@ -15,6 +15,9 @@ const reading = (p) => [
   p.nearestTargetDirection,
   p.eyeTransmission,
   p.eyeDyeIndex,
+  p.eyeSeedCoat,
+  p.eyeIrradiance,
+  p.pigmentReady,
 ];
 
 // Run both searches against the same live references and original cell
@@ -24,10 +27,13 @@ function compareEyes(body, scan, fluid) {
     bounds = grid.contactBounds;
   assert.ok(bounds instanceof Float64Array);
   const eyes = body.massPoints.filter((p) => p.nodeType === N.EYE);
+  // Both searches get the same distance hint and one tick of exposure.
+  const prior = eyes.map(({ pigmentReady, nearestTargetMagnitude }) => ({ pigmentReady, nearestTargetMagnitude }));
   scan.call(body, fluid);
   const result = eyes.map(reading);
   grid.contactBounds = null;
   try {
+    eyes.forEach((eye, i) => Object.assign(eye, prior[i]));
     scan.call(body, fluid);
     assert.deepEqual(eyes.map(reading), result);
   } finally {
@@ -147,7 +153,9 @@ test('a blocked nearest body reopens the full radius and preserves first-in-orde
       assert.ok(reads > 0);
       assert.equal(eye.nearestTargetDirection, Math.PI);
       assert.equal(eye.nearestTargetMagnitude, 16 / config.EYE_DETECTION_RADIUS);
-      assert.equal(eye.eyeTransmission, 1);
+      // The ray is clear. A fully lit target uses all remaining pigment.
+      assert.equal(eye.eyeIrradiance, 1);
+      assert.equal(eye.eyeTransmission, eye.pigmentReady);
     },
   );
 });

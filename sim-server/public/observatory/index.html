@@ -62,6 +62,7 @@
         ></canvas>
         <canvas id="censusGrid" width="0" height="0" aria-hidden="true" hidden></canvas>
         <canvas id="isletOutline" width="0" height="0" aria-hidden="true" hidden></canvas>
+        <canvas id="sightMarks" width="0" height="0" aria-hidden="true" hidden></canvas>
         <canvas id="biteMarks" width="0" height="0" aria-hidden="true" hidden></canvas>
         <div id="isletPin" aria-hidden="true" hidden></div>
         <button type="button" id="hideIslet" aria-label="Hide island outline" hidden></button>
@@ -658,6 +659,24 @@
         view, an eye looks toward its last detected target. A centered pupil means no bearing was
         recorded. A gold pad marks where the selected organism grips a rock. Motor markings show
         the direction of water discharge. The whole body flashes when it takes in a meal.
+      </p>
+      <p>
+        Choose Seeing in dim light in Find an organism. It selects an eye that detected
+        a target returning less than 3% light. Vision shows the faintest detection in the
+        last scan. The eye sits at the center of the circle, with the map oriented as in
+        the main view. The outer ring is the limit of the eye’s range.
+      </p>
+      <p>
+        Follow the animal in Natural or Light &amp; food. A dashed line joins the eye’s
+        position at the scan to a gold ring at the target’s position then. Both can move
+        before the next frame. Turn Selected eye bearings off in the layers menu to hide
+        the lines. Older recordings can lack the positions.
+      </p>
+      <p>
+        Target light includes shade and dye along the path. Inherited gain amplifies weak
+        light. Bright surroundings deplete pigment in each eye separately and darkness lets
+        it recover. The eye reports a target only when its signal reaches 3%. Finding food
+        this way does not tell us how the animal used the signal.
       </p>
       <p>
         In a close Natural view, a white arrow points from the bitten cell toward the fang

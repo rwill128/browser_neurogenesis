@@ -3,6 +3,7 @@ import {Vec2} from "../utils.js";
 import {EyeTargetType, MovementType, NodeType} from "./constants.js";
 import { SURFACE_RULES } from './surfaceGenes.mjs';
 import { CIRCULATION_RULES } from '../engine/circulation.mjs';
+import { RECEPTOR_RULES } from './receptorGenes.mjs';
 
 // Fresh points and compatible restored body points reserve the same slots.
 // Unrecognized archives retain their original keys and insertion order.
@@ -17,7 +18,8 @@ const reserved = [
 ];
 const optional = new Set([
     ...reserved,
-    'shell', 'shellHit', 'localReserve', 'fedLastTick', 'feedingContact', 'eyeSeedCoat',
+    'shell', 'shellHit', 'localReserve', 'pigmentReady', 'eyeIrradiance', 'eyeScanX', 'eyeScanY',
+    'fedLastTick', 'feedingContact', 'eyeSeedCoat',
 ]);
 
 // Shell, wear and a local deficit can arise independently. Reserve their
@@ -27,6 +29,12 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
         point.shell = undefined;
         point.shellHit = undefined;
         if (rules >= CIRCULATION_RULES) point.localReserve = undefined;
+        if (rules >= RECEPTOR_RULES) {
+            point.pigmentReady = undefined;
+            point.eyeIrradiance = undefined;
+            point.eyeScanX = undefined;
+            point.eyeScanY = undefined;
+        }
     }
 }
 
@@ -63,7 +71,10 @@ export function readPointFields(point, fields, read, rules) {
     if (!tail.includes(undefined)) {
         point[originAfter] = null;
         for (const key of reserved) point[key] = undefined;
-        reserveSurface(point, rules);
+        // A headerless embryo can wake while a different basin is bound.
+        // Reserve the whole optional tail in that case. Unused slots are
+        // absent on the wire, including when the embryo predates pigment.
+        reserveSurface(point, rules ?? RECEPTOR_RULES);
     }
     for (let i = 0; i < tail.length; i++) {
         const key = fields[start + i];

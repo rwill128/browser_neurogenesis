@@ -45,7 +45,7 @@ import { createReefs } from './reefs.mjs';
 import { createDispersal } from './dispersal.mjs';
 import { Founder } from './founders.mjs';
 
-import { WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, dispersalLimit, populationLimit, dimensions, validateRules } from './dimensions.mjs';
+import { EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, dispersalLimit, populationLimit, dimensions, validateRules } from './dimensions.mjs';
 export * from './dimensions.mjs';
 export const DT = 1 / 60;
 export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
@@ -107,7 +107,7 @@ const profile = {
   ATTRACTOR_NODE_ENERGY_COST: 1.2,
   REPULSOR_NODE_ENERGY_COST: 1.2,
   VARY_ANATOMY: true,
-  EYE_DETECTION_RADIUS: 52,
+  EYE_DETECTION_RADIUS: EYE_REACH,
   EATING_RADIUS_MULTIPLIER_BASE: 1.4,
   EATING_RADIUS_MULTIPLIER_MAX_BONUS: 2.6,
   PREDATOR_SELF_DAMAGE_BASE: 0.003,

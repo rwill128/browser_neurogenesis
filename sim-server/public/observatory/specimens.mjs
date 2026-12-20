@@ -1,4 +1,5 @@
 import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
+import { validReceptorPlan, validEyeState } from '../full-sim/js/classes/receptorGenes.mjs';
 import { validMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { validForecast } from '../full-sim/js/classes/energyForecast.mjs';
 import { validSurfacePlan, validShell } from '../full-sim/js/classes/surfaceGenes.mjs';
@@ -661,9 +662,11 @@ export function decodeBody(bytes, state, rules) {
   check(validAxis(b, rules));
   check(validProvisions(b, rules));
   check(validSurfacePlan(b, rules) && validMembrane(b, rules));
-  check(!b.blueprintPoints?.some(p => p.localReserve !== undefined));
+  check(validReceptorPlan(b, rules));
+  check(!b.blueprintPoints?.some(p => p.localReserve !== undefined || !validEyeState(p, false)));
   for (const { point } of b.maturation?.pending ?? [])
-    check(validShell(point, rules, undefined, true) && point.localReserve === undefined);
+    check(validShell(point, rules, undefined, true) && point.localReserve === undefined && validEyeState(point, false));
+  const receptors = b.id >= 0 && b.surfaceGenes?.sensitivity !== undefined;
   const points = new Set(b.massPoints);
   check(
     b.massPoints.every(
@@ -673,6 +676,7 @@ export function decodeBody(bytes, state, rules) {
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
         validShell(p, rules, state.simulationStep, b.id < 0) &&
+        validEyeState(p, receptors) &&
         // A distribution can predate a change in stock or capacity.
         (p.localReserve === undefined || ((rules === undefined || rules >= CIRCULATION_RULES) &&
           b.id >= 0 && Number.isFinite(p.localReserve) && p.localReserve >= 0)) &&
@@ -767,7 +771,8 @@ export function decodeGamete(bytes, rules) {
   check(validRestAxis(donor.genome.restAxis, rules));
   check(validProvisions(donor.genome, rules, true));
   check(validSurfacePlan(donor.genome, rules) && validMembrane(donor.genome, rules, true));
-  check(!donor.genome.blueprintPoints.some(p => p.localReserve !== undefined));
+  check(validReceptorPlan(donor.genome, rules, donor.genes));
+  check(!donor.genome.blueprintPoints.some(p => p.localReserve !== undefined || !validEyeState(p, false)));
   return donor;
 }
 

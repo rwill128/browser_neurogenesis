@@ -9,6 +9,8 @@ const fields = {
   'Target R': 'Target red',
   'Target G': 'Target green',
   'Target B': 'Target blue',
+  // The original slot name is also part of inherited neural keys.
+  Transmittance: 'Eye signal',
 };
 
 // Compare what is visible at the panel's precision. A jet can change

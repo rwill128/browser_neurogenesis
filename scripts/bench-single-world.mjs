@@ -3,6 +3,7 @@
 // Each variant has its own population and fluid device, never a shared step.
 import { startChrome } from './webgpu-world.mjs';
 import { parseArgs } from 'node:util';
+import { createHash } from 'node:crypto';
 
 async function trial(reference, { resume, modes, ticks, warmup, block }) {
   const { createBasin } = await import('./observatory/world.mjs');
@@ -68,8 +69,11 @@ async function trial(reference, { resume, modes, ticks, warmup, block }) {
       const w = worlds[index];
       times.sort((a, b) => a - b);
       const ms = blocks.reduce((s, x) => s + x, 0) / ticks;
-      const stats = w.state.drift?.stats;
-      if (stats && !stats.predicted) throw Error('No parallel particle results');
+      // The live worker count drops to zero at dispose(), before Playwright
+      // serializes the returned result. Freeze it while the world is active.
+      const stats = w.state.drift && { ...w.state.drift.stats };
+      if (stats && (!stats.predicted || stats.workers !== Number(mode.slice(1))))
+        throw Error('Requested particle workers did not complete the comparison');
       totals.push({ mode, ms, tps: 1000 / ms, median: times[ticks >> 1], p95: times[Math.ceil(.95*ticks)-1],
         wait: mean(waits), stats, blocks, bytesCompared: index ? await compare(w, mode) : undefined });
     }
@@ -81,20 +85,35 @@ async function trial(reference, { resume, modes, ticks, warmup, block }) {
 }
 
 const { values } = parseArgs({ options: {
-  resume: {type:'string'}, habitat:{type:'string',default:'archipelago'}, seed:{type:'string',default:'1321'},
-  scale:{type:'string',default:'4'}, warmup:{type:'string',default:'80'}, ticks:{type:'string',default:'200'},
-  block:{type:'string',default:'10'}, modes:{type:'string',default:'w2'},
+  resume: { type: 'string' },
+  expected: { type: 'string' },
+  habitat: { type: 'string', default: 'archipelago' },
+  seed: { type: 'string', default: '1321' },
+  scale: { type: 'string', default: '4' },
+  warmup: { type: 'string', default: '80' },
+  ticks: { type: 'string', default: '200' },
+  block: { type: 'string', default: '10' },
+  modes: { type: 'string', default: 'w2' },
 } });
-const {resume, habitat} = values;
-const [seed,scale,warmup,ticks,block] = ['seed','scale','warmup','ticks','block'].map(key=>Number(values[key]));
+const { resume, habitat, expected } = values;
+const [seed, scale, warmup, ticks, block] = ['seed', 'scale', 'warmup', 'ticks', 'block'].map(key => Number(values[key]));
 const modes = ['original', ...values.modes.split(',')];
-if (![seed,scale,warmup,ticks,block].every(Number.isSafeInteger) || scale < 1 || warmup < 0 ||
-    ticks < 1 || block < 1 || modes.slice(1).some(s=>!(/^[dw]([0-9]|1[0-6])$/).test(s)))
-  throw Error('Use --resume SAVE.ngz or --habitat archipelago --scale 4 --seed 1321, then --modes w0,d2,w2 --warmup 80 --ticks 200 --block 10');
-const w = await startChrome({resume,seed,habitat,scale},{intervene:trial});
+if (![seed, scale, warmup, ticks, block].every(Number.isSafeInteger) || scale < 1 || warmup < 0 ||
+    ticks < 1 || block < 1 || modes.slice(1).some(s => !/^[dw]([0-9]|1[0-6])$/.test(s)) ||
+    (expected !== undefined && !/^[a-f0-9]{64}$/.test(expected)))
+  throw Error('Use --resume SAVE.ngz or --habitat archipelago --scale 4 --seed 1321, then --modes w0,d2,w2 --warmup 80 --ticks 200 --block 10 [--expected SHA256]');
+const w = await startChrome({ resume, seed, habitat, scale }, { intervene: trial });
 try {
   const result = await w.intervene({ resume: !!resume, modes, warmup, ticks, block });
-  console.log(JSON.stringify({adapter:w.adapter, start:w.tick, ...result}));
+  if (expected) {
+    // The browser has already checked each candidate byte against the
+    // reference. Also check that reference against a prior build's archive.
+    const hash = createHash('sha256');
+    for await (const part of w.stream(false)) hash.update(part);
+    result.sha256 = hash.digest('hex');
+    if (result.sha256 !== expected) throw Error('Prior checkpoint differs at tick ' + result.tick + '. Discard timing.');
+  }
+  console.log(JSON.stringify({ adapter: w.adapter, start: w.tick, ...result }));
 } finally {
   await w.dispose();
 }

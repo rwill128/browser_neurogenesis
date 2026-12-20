@@ -13,6 +13,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## How much of this machine can one world use?
 
+[Checkpoint 352](docs/SINGLE-WORLD.md#checking-against-an-earlier-engine) checks the older full-state digest independently of the current control. Three helpers matched the original 4× world after 1,145 steps and ran 4.7% faster over its final 930 ticks. Wider neural inner loops helped an isolated kernel but lost both whole-world comparisons. Keep the original arithmetic and focus next on work whose inputs are stable across the creature pass.
+
 [Checkpoint 351](docs/SINGLE-WORLD.md) adds optional **Parallel WebGPU** to the local viewer. A water worker and two food workers preserved all 20 complete checkpoint comparisons. On an established 8× Archipelago the repeated comparison delivered 42.37 → 44.49 ticks/s. In the fresh 8× viewer, 43.8 → 45.4. Smaller runs can slow down. Increasing food workers to 16 brought no consistent advantage. Next address creature-local work, keeping mutable sight, food claims and contacts in order. Check neural inputs, decisions, learning and full states before trusting a faster path.
 
 [Checkpoint 350](docs/CONCURRENT-WORLDS.md) measures 81.6 ticks/s alone versus 143 combined in two Chrome viewers. Test parallel work **within one world** against the same starting save and ticks. Preserve observation and contact order, exact learned weights, births, all fluid passes and off-camera activity. Count wall time including transfers, waits and slow ticks. Verify complete uncompressed checkpoints and inspect intermediate results.

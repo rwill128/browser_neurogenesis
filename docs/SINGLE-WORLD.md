@@ -34,7 +34,7 @@ In a separate 4× Tidal Basin trial over ticks 71–214, the original ran at 42.
 
 ### Fidelity checks
 
-All 20 candidate comparisons across the eight trials matched every byte of the corresponding uncompressed checkpoint. A separate 110-tick audit of the 4× Archipelago also matched 172,665 particle updates directly, comparing both position and velocity components, age and remaining life. Tests check individual updates, partial and missed batches, intermediate saves, brushes, queued forces, growth of the deposit buffer, reload on the ordinary solver and worker failures. Agreement applies to tested trajectories on the same hardware backend. It does not guarantee identity between different GPU implementations or with the CPU water solver.
+All 20 candidate comparisons across the first eight trials matched every byte of the corresponding uncompressed checkpoint. A separate 110-tick audit of the 4× Archipelago also matched 172,665 particle updates directly, comparing both position and velocity components, age and remaining life. Tests check individual updates, partial and missed batches, intermediate saves, brushes, queued forces, growth of the deposit buffer, reload on the ordinary solver and worker failures. Agreement applies to tested trajectories on the same hardware backend. It does not guarantee identity between different GPU implementations or with the CPU water solver.
 
 ### Reproduce
 
@@ -73,3 +73,20 @@ Run the following with the launcher serving port 8754. Omit `--parallel` for the
 ```sh
 node scripts/bench-viewer.mjs --port 8754 --habitat archipelago --scale 8 --speed 4 --ticks 240 --steady --parallel
 ```
+
+## Checking against an earlier engine
+
+Running the control and candidate from the same checkout can miss a regression shared by both. The optional `--expected` argument requires both the byte comparison and a match to the uncompressed archive from an independent run. The reference below came from the six complete saves in the [earlier simultaneous-world experiment](CONCURRENT-WORLDS.md).
+
+```sh
+node scripts/bench-single-world.mjs --resume "$SAVE4" --modes w2 --warmup 215 --ticks 930 --block 3 \
+  --expected 24298f5b40a8015a1857a2446783e1fb24d63d2f58fef642daef8534f04747ee
+```
+
+From tick 4,830 to 5,975 the parallel run and its ordinary control matched all 40,145,902 bytes and the earlier engine’s digest. All 1,145 batches finished on time. Over 930 timed ticks the ordinary world advanced at 125.44 ticks/s and the parallel world at 131.32 ticks/s (+4.7%). The parallel world won 277/310 blocks. A deliberately incorrect digest caused the runner to reject a separate four-tick trial. The earlier, shorter 4× slowdown remains in the table because timing varies.
+
+The benchmark snapshots worker counts while the workers are still alive. The first version of the CLI could report zero when it read a live count during serialization after disposal. Timings and byte comparison completed before disposal.
+
+### Testing a wider neural calculation
+
+The forward pass can reuse each input across several independent hidden neurons while keeping all multiplications and additions in the same order for each neuron. A seven-row variant looked faster in isolation across 509 real controller samples. Two tests in full worlds with three helpers used 120 warm-up ticks, 360 measured ticks and alternating blocks of three. The variant won only 44/120 blocks at 4× and 47/120 at 8×. Both final archives matched. The existing two-row loop remains in the app.

@@ -23,6 +23,8 @@ async function bridge(resume) {
   const server = createServer(async (req, res) => {
     const reject = () => res.writeHead(404).end();
     const path = req.url.slice(prefix.length);
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
     if (!req.url.startsWith(prefix) || 'http://' + req.headers.host !== origin) return reject();
     try {
       if (req.method === 'POST' && req.headers.origin === origin && receivers.has(path)) {

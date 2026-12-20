@@ -167,8 +167,8 @@ class Flow extends FluidField {
       if (values.length) throw new Error('Saved water state needs WebGPU.');
       return;
     }
-    const { device, state, planes, inputs, cells } = this.solver;
-    planes.forEach((plane, i) => device.queue.writeBuffer(state, i * cells * 4, plane));
+    const { inputs, cells } = this.solver;
+    this.solver.upload();
     for (let i = 0; i < values.length; i += 8) {
       const k = values[i];
       if (!Number.isInteger(k) || k < 0 || k >= cells) throw new Error('Invalid fluid input location');
@@ -182,13 +182,10 @@ class Flow extends FluidField {
   dispose() {
     this.overlap?.close();
     if (!this.solver) return;
-    const { device, provider, onError } = this.solver;
+    const solver = this.solver;
     this.solver = null;
-    // Dawn retains registered listeners after destroy(). The callback
-    // reaches the solver, then the entire basin through field.reefs.
-    device.removeEventListener('uncapturederror', onError);
-    device.destroy();
-    if (provider.strict) return;
+    solver.close();
+    if (solver.provider.strict) return;
     for (let i = 0; i < this.densityR.length; i++) {
       if (this.densityR[i] || this.densityG[i] || this.densityB[i]) {
         this.markCarrierCell(i % this.size, Math.floor(i / this.size));
@@ -201,12 +198,12 @@ class Flow extends FluidField {
 // still in flight, combine further impulses and elapsed time rather than
 // letting fast-forward create an unbounded queue of GPU work or JS promises.
 class ComputeFlow {
-  constructor(field, device, provider) {
+  constructor(field, device, provider, inputs) {
     this.field = field;
     this.device = device;
     this.provider = provider;
     this.cells = field.size ** 2;
-    this.inputs = new FlowInputs(this.cells);
+    this.inputs = inputs ?? new FlowInputs(this.cells);
     this.params = new Float32Array(8);
     this.header = new Uint32Array(this.params.buffer);
     this.planes = [field.Vx, field.Vy, field.densityR, field.densityG, field.densityB];
@@ -214,6 +211,17 @@ class ComputeFlow {
     this.serial = 0;
     this.published = 0;
     this.pending = new Set();
+  }
+
+  upload() {
+    this.planes.forEach((plane, i) => this.device.queue.writeBuffer(this.state, i * this.cells * 4, plane));
+  }
+
+  close() {
+    // Dawn retains registered listeners after destroy(). The callback
+    // reaches the solver, then the entire basin through field.reefs.
+    this.device.removeEventListener('uncapturederror', this.onError);
+    this.device.destroy();
   }
 
   async initialize() {
@@ -479,6 +487,7 @@ class ComputeFlow {
 
   fallback(reason) {
     if (this.field.solver !== this) return;
+    if (this.provider.onFailure) return this.provider.onFailure(reason);
     if (this.provider.strict) this.field.failure = new Error('WebGPU flow stopped: ' + (reason?.message ?? reason));
     else console.warn('Flow switched to the CPU solver.', reason);
     this.field.dispose();
@@ -504,6 +513,12 @@ export async function createFlow(config, { gpu = true } = {}) {
   const field = new Flow(config);
   if (!gpu) return field;
   const provider = gpu === true ? { api: globalThis.navigator?.gpu, globals: globalThis } : gpu;
+  return attachComputeFlow(field, provider);
+}
+
+// The optional water worker owns the same GPU pipeline. Its field needs
+// only the current readback destination and immutable solver parameters.
+export async function attachComputeFlow(field, provider, inputs) {
   if (!provider.api && !provider.strict) return field;
   let device;
   try {
@@ -514,7 +529,7 @@ export async function createFlow(config, { gpu = true } = {}) {
       return field;
     }
     device = await adapter.requestDevice({ requiredLimits: deviceLimits(adapter, field.size ** 2) });
-    const solver = new ComputeFlow(field, device, provider);
+    const solver = new ComputeFlow(field, device, provider, inputs);
     device.pushErrorScope('validation');
     await solver.initialize();
     const error = await device.popErrorScope();

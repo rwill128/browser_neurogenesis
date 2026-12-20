@@ -92,6 +92,7 @@ export function mountViewer(source) {
     else notify('This organism is no longer a resident.');
   });
   const params = new URLSearchParams(location.search);
+  const parallel = params.get('compute') === 'parallel';
   const token = watchToken(location);
   const habitat = Object.hasOwn(habitats, params.get('habitat')) ? params.get('habitat') : DEFAULT_HABITAT;
   const requestedSize = Number(params.get('size'));
@@ -1007,12 +1008,18 @@ export function mountViewer(source) {
     $('seed').value = world.seed;
     $('preset').value = world.habitat;
     $('repeat').checked = world.fluid.backend === 'CPU';
+    $('parallel').checked = parallel;
+    updateParallelOption();
     showSizes(world.scale);
     if (randomize) $('shuffle').click();
     $('newWorld').showModal();
     syncClock();
   }
   $('preset').onchange = () => showSizes(Number($('worldSize').value));
+  function updateParallelOption() {
+    $('parallelOption').hidden = !globalThis.crossOriginIsolated || !navigator.gpu || $('repeat').checked;
+  }
+  $('repeat').onchange = updateParallelOption;
   $('shuffle').onclick = () => ($('seed').value = crypto.getRandomValues(new Uint32Array(1))[0]);
   $('habitat').onclick = $('restart').onclick = () => newDialog(false);
   $('reseed').onclick = () => newDialog(true);
@@ -1026,6 +1033,8 @@ export function mountViewer(source) {
     url.searchParams.set('seed', $('seed').value);
     if ($('repeat').checked) url.searchParams.set('flow', 'cpu');
     else url.searchParams.delete('flow');
+    if (!$('parallelOption').hidden && $('parallel').checked) url.searchParams.set('compute', 'parallel');
+    else url.searchParams.delete('compute');
     const dialog = $('newWorld');
     if (dialog.dataset.busy) return;
     dialog.dataset.busy = 'true';
@@ -1201,8 +1210,11 @@ export function mountViewer(source) {
       $('clock').dataset.tick = world.tick;
       $('clock').title = 'Tick ' + world.tick.toLocaleString() + ' · 60 ticks per simulated second';
       $('regionHere').textContent = world.regions.regionAt(camera.view.x, camera.view.y).name;
+      const helpers = review ? null : world.fluid.helpers;
+      const count = helpers ? helpers.drift + Number(helpers.flow) : 0;
       $('engine').textContent = review ? 'Recording · ' + (paused ? 'Paused' : speed + '×') :
         world.fluid.backend +
+        (count ? ' · +' + count + (count === 1 ? ' worker' : ' workers') : '') +
         ' · ' +
         (token && !connected
           ? 'Disconnected'
@@ -1448,7 +1460,7 @@ export function mountViewer(source) {
     tune(world);
     pause(true);
     $('files').close();
-    notify(prefix + 'tick ' + world.tick.toLocaleString() + ' · paused', 4500);
+    notify(prefix + 'tick ' + world.tick.toLocaleString(), 3000);
   }
 
   const recovery = token ? null : recoveryPanel({ session: () => session, fileJob, restored, notify });
@@ -1654,7 +1666,7 @@ export function mountViewer(source) {
       $('worldScale').textContent = world.scale + '×';
       $('habitat').title = world.width + ' × ' + world.height + ' · Local runner';
     } else {
-      await session.start({ seed, habitat, scale, gpu: params.get('flow') !== 'cpu' });
+      await session.start({ seed, habitat, scale, gpu: params.get('flow') !== 'cpu', parallel });
       camera.setWorld(world);
       $('habitat').title = size.width + ' × ' + size.height + ' · Change habitat or world size';
       pause(params.get('paused') === '1');

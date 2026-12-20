@@ -794,6 +794,9 @@ export function packView(world, selectedId = null, reusableBuffers, {
       scaleX: fluid.scaleX,
       scaleY: fluid.scaleY,
       backend: fluid.backend,
+      ...(fluid.waterWorker || world.state.drift?.stats.workers ? {
+        helpers: { flow: !!fluid.waterWorker, drift: world.state.drift?.stats.workers ?? 0 },
+      } : {}),
       published: fluid.solver?.published,
     },
     areas: world.regions.areas.map((a) => ({

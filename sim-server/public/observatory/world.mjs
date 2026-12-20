@@ -463,6 +463,7 @@ export async function createBasin({
     step,
     brush,
     dispose() {
+      state.drift?.close();
       releaseBindings(fluid);
       fluid.dispose();
       // A subsequent restore snapshots these legacy bindings for rollback.

@@ -1049,12 +1049,14 @@ function closeGaps(items, first) {
 
 function removeDeadParticles(state, dt, rng) {
   const items = state.particles;
+  const pending = state.drift?.collect();
   if (!items.length) return;
   withRandomSource(rng, () => {
     let first = items.length;
     for (let i = items.length - 1; i >= 0; i--) {
       const particle = items[i];
-      particle.update(dt);
+      if (pending && i < pending.count && !particle.isEaten) pending.commit(i, particle);
+      else particle.update(dt);
       if (particle.life <= 0) {
         items[i] = null;
         first = i;
@@ -1414,6 +1416,7 @@ export function stepWorld(state, dt, options = {}) {
     }
   }
   stepTiming.fluidMs += (now() - t0);
+  state.drift?.launch(state.particles, dt, runtimeConfig);
 
   const creatureCeiling = runtimeConfig.CREATURE_POPULATION_CEILING;
   const canCreaturesReproduceGlobally = allowReproduction && state.softBodyPopulation.length < creatureCeiling;

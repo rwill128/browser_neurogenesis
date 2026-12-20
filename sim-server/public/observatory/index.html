@@ -666,6 +666,10 @@
         ></label>
         <label class="check"><input type="checkbox" id="repeat" /> Repeatable CPU run</label>
         <p>Use CPU mode with identical settings and seed to repeat an experiment.</p>
+        <div id="parallelOption" hidden>
+          <label class="check"><input type="checkbox" id="parallel" /> Parallel WebGPU (experimental)</label>
+          <p>Use extra workers for water and drifting food. Larger worlds may run faster. Uses more memory.</p>
+        </div>
         <button class="primary" type="submit">Start simulation</button>
       </form>
     </dialog>

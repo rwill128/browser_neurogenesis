@@ -914,6 +914,8 @@ After warm-up, 64 adjacent pairs on that archive averaged 53.46 → 45.96 ms for
 
 World size changes the area to simulate. Speed changes the time allowed for a tick. A 4× world at 1× speed has 16.67 ms per tick. Pressing 4× gives that same world 4.17 ms. When a tick takes 23 ms the worker is already advancing as quickly as it can at either setting. The speed display shows both delivered and requested ticks per second. Camera motion, recording samples and simulation steps have independent clocks.
 
+[Parallel WebGPU](SINGLE-WORLD.md) measures one world with separate workers for water and drifting food. Start it from the local launcher. The option is off by default.
+
 [One world versus two](CONCURRENT-WORLDS.md) measures how much additional work the computer handles when each population gets its own simulation worker.
 
 Checkpoint 219 limits routine fast-forward display packets to 30 per wall second. Each step still runs, including any learning, reproduction, feeding, diffusion and contacts outside the view. A steady-camera Chrome measurement with WebGPU, size 4× and seed 1321 covered ticks 41–250. Archipelago at 4× speed went from 191 to 217 ticks/s. Tidal Basin stayed close to 41–42 ticks/s. Archipelago began with 176 individuals and Tidal Basin with 704. These rates depend on the machine and the evolving population.

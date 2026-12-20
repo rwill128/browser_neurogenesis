@@ -16,12 +16,20 @@ const { values, positionals } = parseArgs({
     cpu: { type: 'boolean' },
     speed: { type: 'string', default: '1' },
     steady: { type: 'boolean' },
+    parallel: { type: 'boolean' },
+    port: { type: 'string' },
   },
 });
 const scale = Number(values.scale),
   ticks = Number(values.ticks);
 const habitat = values.habitat ?? 'basin';
 const speed = Number(values.speed);
+// Playwright route interception can lose nested worker requests. Use the
+// actual loopback launcher to measure the parallel schedule and its control.
+if (values.port !== undefined && (!/^\d+$/.test(values.port) || +values.port < 1 || +values.port > 65535 || positionals.length))
+  throw new Error('Use --port PORT without a checkout argument for a running local launcher.');
+if (values.parallel && !values.port) throw new Error('Supply the launcher port with --parallel --port PORT.');
+if (values.parallel && values.cpu) throw new Error('Parallel water requires WebGPU.');
 if (![1, 2, 4].includes(speed)) throw new Error('Use --speed 1, 2 or 4.');
 if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
 if (!browserScales(habitat).includes(scale) || !Number.isSafeInteger(ticks) || ticks < 3)
@@ -33,7 +41,7 @@ try {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const root = resolve(directory, 'sim-server/public');
-    await page.route('**/*', async (route) => {
+    if (!values.port) await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== 'http://localhost') return route.abort();
       const name = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname;
@@ -47,8 +55,10 @@ try {
       if (!contentType) return route.abort();
       return route.fulfill({ contentType, body: await readFile(resolve(root, '.' + name)) });
     });
+    const origin = values.port ? 'http://127.0.0.1:' + values.port : 'http://localhost';
     await page.goto(
-      'http://localhost/observatory/?seed=1321&size=' + scale + '&habitat=' + habitat + (values.cpu ? '&flow=cpu' : ''),
+      origin + '/observatory/?seed=1321&size=' + scale + '&habitat=' + habitat + (values.cpu ? '&flow=cpu' : '') +
+        (values.parallel ? '&compute=parallel' : ''),
     );
     const button = page.locator('#speed').getByRole('button', { name: speed + '×', exact: true });
     await page.waitForFunction(() => document.querySelector('#clock').dataset.tick !== undefined, null, {
@@ -71,6 +81,7 @@ try {
       const frame = () => new Promise(requestAnimationFrame);
       const tick = () => Number(el('clock').dataset.tick);
       const backend = el('engine').textContent.split(' · ')[0];
+      const helpers = Number(el('engine').textContent.match(/\+(\d+) workers?/)?.[1] ?? 0);
       const initial = tick(),
         gaps = [],
         start = performance.now();
@@ -95,6 +106,7 @@ try {
       const quantile = (q) => round(gaps[Math.ceil(q * gaps.length) - 1]);
       return {
         backend,
+        helpers,
         initial,
         final,
         elapsedMs: round(ms),
@@ -109,7 +121,8 @@ try {
       };
     }, { ticks, steady: !!values.steady });
     if (errors.length) throw new Error(errors.join('\n'));
-    console.log(JSON.stringify({ directory, habitat, scale, speed, steady: !!values.steady, chrome: browser.version(), ...result }));
+    if (!!values.parallel !== !!result.helpers) throw new Error('The viewer did not use the requested workers.');
+    console.log(JSON.stringify({ directory: values.port ? origin : directory, habitat, scale, speed, steady: !!values.steady, chrome: browser.version(), ...result }));
     await page.close();
   }
 } finally {

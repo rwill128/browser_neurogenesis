@@ -26,6 +26,8 @@ Select an animal to see **Body motion**. A swimmer pushes the body and a jet rec
 
 Open **Ecosystem → Find an organism → Feeding** and select **Watched particle · ate** or **Watched particle · no meal**. Choose **Watch** to see where the food went, even after the animal lost sight of it. [See the controls](docs/PARTICLE-REPLAY.md) or [replay the same grain in 15 pairs of worlds](docs/grain-763.html).
 
+[Watch the same mouth catch a grain and miss another](docs/motion-736.html). In a new world, try **Ecosystem → Find an organism → Learning → 12-step energy forecast**. Follow a match to see [what its brain predicted](docs/MOUTH-OUTLOOK.md) and what happened next.
+
 Did a meal change how an animal swam? [Replay two meals in the life of #744](docs/lesson-744.html) or try **Ecosystem → Find an organism → Learning → Meal feedback changed thrust**. Follow a match and compare the two requested pushes in **Organism → Meal & thrust**. [See what happened to 97 animals](docs/MEAL-LESSONS.md).
 
 Choose **Food trace → Find change** to see which cells sense a rise or fall from their recent exposure. [Follow one swimmer in five replays](docs/trace-744.html) or [compare catches across three worlds](docs/TRACE-CHANGE.md).

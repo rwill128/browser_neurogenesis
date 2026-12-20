@@ -1,3 +1,4 @@
+import { OUTLOOK_RULES, priorFringe, issueOutlook, settleOutlook, clearOutlook } from './mouthOutlook.mjs';
 import { FRINGE_RULES, FRINGE_SLOT, strongestFringe } from './mouthFringe.mjs';
 import { CHANGE_RULES, CHANGE_SLOT } from './traceAdaptation.mjs';
 import { TRACE_RULES, TRACE_SLOT } from './foodScent.mjs';
@@ -253,6 +254,7 @@ export class Brain {
         if (nd.expectation) {
             delete nd.expectation.pending;
             delete nd.expectation.room;
+            if (nd.expectation.outlook) clearOutlook(nd.expectation.outlook);
             if (nd.expectation.fringe) {
                 delete nd.expectation.fringe.pending;
                 delete nd.expectation.fringe.ordinary;
@@ -368,6 +370,10 @@ export class Brain {
                 const signal = config.EVOLUTION_RULES >= FRINGE_RULES && this.softBody.surfaceGenes?.fringe !== undefined
                     ? strongestFringe(this.softBody.massPoints, inputVector, ORGAN_INPUTS) : undefined;
                 issueExpectation(nd, this.softBody, signal);
+                if (config.EVOLUTION_RULES >= OUTLOOK_RULES && signal !== undefined) {
+                    const prior = priorFringe(this.softBody.massPoints, inputVector, nd.pendingState, ORGAN_INPUTS, signal);
+                    issueOutlook(nd.expectation, prior, this.softBody.temporalGene.anticipation);
+                }
             }
         }
         // Optional sensory comparisons. Sample after training and
@@ -862,9 +868,11 @@ export class Brain {
                     softBody.rewardStrategy === RLRewardStrategy.ENERGY_CHANGE;
                 const forecast = predict ? nd.pendingForecast ?? nd.rewardBaseline : nd.rewardBaseline;
                 const contextual = predict && config.EVOLUTION_RULES >= EXPECTATION_RULES;
-                let immediate = forecast;
+                let immediate = forecast, outlookCredit = 0;
                 if (contextual) {
                     const estimate = settleExpectation(nd, reward, forecast, softBody);
+                    const outlook = nd.expectation.outlook;
+                    if (outlook) settleOutlook(nd.expectation, reward - forecast, softBody.temporalGene.creditDecay);
                     // A matched replay can withhold the correction from this
                     // learner. Predictions and earlier stored choices stay intact.
                     const mode = softBody.spatialGrid?.useExpectation?.(softBody);
@@ -874,6 +882,7 @@ export class Brain {
                         immediate = blendForecast(forecast, mode === 'history' && fringe ? fringe.before : estimate, weight);
                     }
                     if (fringe?.signal) fringe.recent.weighted = immediate;
+                    if (outlook && mode !== false && mode !== 'no-outlook') outlookCredit = outlook.lastCredit;
                 }
                 nd.lastReward = reward;
                 if (predict) nd.lastForecast = forecast;
@@ -883,11 +892,14 @@ export class Brain {
                     settleTemporal(nd.temporal, samples,
                         reward - forecast, nd.temporal.gene.creditDecay ?? config.DISCOUNT_FACTOR_GAMMA,
                         config.EVOLUTION_RULES >= MOTOR_SCORE_RULES ? nd.policyLayout?.outputs : undefined,
-                        reward - immediate, config.EVOLUTION_RULES >= DIRECTION_SCORE_RULES);
+                        // The temporal path doubles the immediate term. Subtract
+                        // the delayed baseline once, only on this action's score.
+                        reward - immediate - .5*outlookCredit, config.EVOLUTION_RULES >= DIRECTION_SCORE_RULES);
                 }
                 const step = { state: inputVector, actionDetails, reward };
                 if (predict) step.forecast = forecast;
                 if (contextual) step.immediateForecast = immediate;
+                if (contextual && nd.expectation.outlook) step.outlookCredit = outlookCredit;
                 if (nd.weightsHH) {
                     step.prior = nd.previousHiddenState;
                     step.hidden = nd.hiddenState;

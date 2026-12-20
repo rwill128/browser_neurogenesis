@@ -1,6 +1,6 @@
 // Two whole oceans, one fixed opening cohort. Everyone in the bypass arm
-// still forecasts and learns. Only enrolled animals omit the correction
-// to the immediate score, starting at their next settlement. They can
+// still forecasts and learns. Only enrolled animals omit the requested
+// credit correction, starting at their next settlement. They can
 // affect one another and their descendants throughout the comparison.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -10,6 +10,7 @@ import { blendForecast, EXPECTATION_RULES } from '../sim-server/public/full-sim/
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { FRINGE_RULES } from '../sim-server/public/full-sim/js/classes/mouthFringe.mjs';
+import { OUTLOOK_RULES } from '../sim-server/public/full-sim/js/classes/mouthOutlook.mjs';
 import { admission } from './replay-learning.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { readWorld } from './run-world.mjs';
@@ -108,8 +109,10 @@ function totals(rows, uniqueParticles) {
   return { ...t, admissions: children.size, livingChildren: surviving.size };
 }
 
-export async function followCohort(w, { ticks, bypass = false, fringeOnly = false }) {
+export async function followCohort(w, { ticks, bypass = false, fringeOnly = false, outlookOnly = false }) {
+  assert.ok(!(fringeOnly && outlookOnly), 'Choose either --fringe-only or --outlook-only');
   if (fringeOnly) assert.ok(w.rules >= FRINGE_RULES, 'Requires a mouth forecast');
+  if (outlookOnly) assert.ok(w.rules >= OUTLOOK_RULES, 'Requires a mouth outlook');
   assert.ok(Number.isSafeInteger(ticks) && ticks > 0 && Number.isSafeInteger(w.tick + ticks), 'Invalid horizon');
   const opening = enroll(w);
   assert.ok(opening.length, 'No eligible opening residents');
@@ -132,14 +135,18 @@ export async function followCohort(w, { ticks, bypass = false, fringeOnly = fals
       // rows retain their original credit in both arms.
       if (nd.currentFrameActionDetails.length) {
         r.row.fresh++;
-        const weighted = blendForecast(nd.pendingForecast, nd.expectation.last, b.temporalGene.anticipation ?? 1);
-        const reference = fringeOnly ? blendForecast(nd.pendingForecast, nd.expectation.fringe.before,
-          b.temporalGene.anticipation) : nd.pendingForecast;
-        if (weighted !== reference) r.row.correctedFresh++;
+        // Count the components that differ from the requested control,
+        // even in the bypass arm. The outlook already includes its weight.
+        const e = nd.expectation, weight = b.temporalGene.anticipation ?? 1;
+        const weighted = blendForecast(nd.pendingForecast, e.last, weight);
+        const reference = fringeOnly ? blendForecast(nd.pendingForecast, e.fringe.before, weight) : nd.pendingForecast;
+        const outlook = w.rules >= OUTLOOK_RULES && e.outlook.lastCredit !== 0;
+        if ((!outlookOnly && weighted !== reference) || (!fringeOnly && outlook)) r.row.correctedFresh++;
       }
-      // Both arms still sense each mouth, maintain the tissue, fit the
-      // extra coefficient, and use the inherited forecast weight.
-      return bypass && fringeOnly ? 'history' : !bypass;
+      // The sensors, upkeep and private fits run in every arm.
+      if (!bypass) return true;
+      if (outlookOnly) return 'no-outlook';
+      return fringeOnly ? 'history' : false;
     },
     observeExchange(attacker, prey, amount) {
       const r = active.get(prey);
@@ -207,8 +214,8 @@ function paired(organic, bypass) {
   return result;
 }
 
-export async function expectationCohort({ source, ticks = 1200, gpu = false, expect, fringeOnly = false }) {
-  const report = { ticks, arms: {}, ...(fringeOnly && { fringeOnly }) };
+export async function expectationCohort({ source, ticks = 1200, gpu = false, expect, fringeOnly = false, outlookOnly = false }) {
+  const report = { ticks, arms: {}, ...(fringeOnly && { fringeOnly }), ...(outlookOnly && { outlookOnly }) };
   for (const mode of ['organic', 'bypass']) {
     const w = await readWorld(source, undefined, { gpu, maxScale: MAX_HEADLESS_SCALE });
     try {
@@ -220,7 +227,7 @@ export async function expectationCohort({ source, ticks = 1200, gpu = false, exp
         assert.equal(await digest(w), report.initial, 'Different starting checkpoint');
         assert.deepEqual(enroll(w), report.opening, 'Different opening cohort');
       }
-      const { arm } = await followCohort(w, { ticks, fringeOnly, bypass: mode === 'bypass' });
+      const { arm } = await followCohort(w, { ticks, fringeOnly, outlookOnly, bypass: mode === 'bypass' });
       report.arms[mode] = arm;
       if (mode === 'organic' && expect) assert.equal(arm.end, expect, 'Unexpected organic digest');
     } finally { w.dispose(); }
@@ -232,13 +239,15 @@ export async function expectationCohort({ source, ticks = 1200, gpu = false, exp
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values: v } = parseArgs({ options: {
     ...Object.fromEntries(['resume', 'ticks', 'expect'].map(k => [k, { type: 'string' }])),
-    'native-gpu': { type: 'boolean' }, 'fringe-only': { type: 'boolean' }, help: { type: 'boolean' },
+    'native-gpu': { type: 'boolean' }, 'fringe-only': { type: 'boolean' }, 'outlook-only': { type: 'boolean' },
+    help: { type: 'boolean' },
   } });
   if (v.help || !v.resume) {
-    console.error('node scripts/expectation-cohort.mjs --resume WORLD.ngz [--ticks 1200] [--fringe-only] [--native-gpu] [--expect END_DIGEST]');
+    console.error('node scripts/expectation-cohort.mjs --resume WORLD.ngz [--ticks 1200] [--fringe-only | --outlook-only] [--native-gpu] [--expect END_DIGEST]');
     if (!v.help) process.exitCode = 1;
   } else {
     console.log(JSON.stringify(await expectationCohort({ source: v.resume, ticks: Number(v.ticks ?? 1200),
-      expect: v.expect, fringeOnly: v['fringe-only'], gpu: v['native-gpu'] ? await nativeFlowProvider() : false })));
+      expect: v.expect, fringeOnly: v['fringe-only'], outlookOnly: v['outlook-only'],
+      gpu: v['native-gpu'] ? await nativeFlowProvider() : false })));
   }
 }

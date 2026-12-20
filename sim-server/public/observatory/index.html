@@ -357,6 +357,8 @@
               <p id="bankHint" hidden></p>
               <p id="grainHint" hidden>Watch the latest encounter completed in the last 360 ticks.
                 A mouth can touch the particle without taking a meal.</p>
+              <p id="outlookHint" hidden>Find a brain whose two forecasts differed by at least one
+                energy unit. See what followed a change at the mouth over the next 12 steps.</p>
               <p id="forecastHint" hidden>Find a brain whose latest mouth reading shifted its learned
                 estimate by at least one energy unit. A signal can precede a miss.</p>
               <p id="lessonHint" hidden>Find a push command that shifted by at least 5% of full scale
@@ -1320,6 +1322,21 @@
         it learns from scratch. Compare the estimate with and without that reading on the same
         tick. The blended estimate affects credit for the latest choice. A good forecast
         alone cannot tell us whether a movement caused the catch.
+      </p>
+      <h3>What happened after the particle passed?</h3>
+      <p>
+        From rules 136, choose Learning → 12-step energy forecast. When a mouth feels a
+        particle beyond its rim, the brain can learn how much energy to expect over the
+        following 12 steps. One estimate uses signal strength alone. The other also uses
+        the change at that mouth. Both start at zero. The brain cannot tell whether a
+        different particle caused the next reading.
+      </p>
+      <p>
+        The outcome combines later energy feedback above or below the running estimate,
+        with less weight on distant steps. It excludes the original step. The animal’s
+        inherited forecast weight controls how much the second prediction reduces or
+        raises credit for its own movement. Earlier movements still receive their usual
+        share of later feedback. The comparison stays visible after the particle leaves.
       </p>
       <h3>Did a meal change the next command after training?</h3>
       <p>

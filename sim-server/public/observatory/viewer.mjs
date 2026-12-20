@@ -531,6 +531,7 @@ export function mountViewer(source) {
       if (target && b.id === 'specimen') {
         const grain = selectors.find(p => p.value === 'grainCaught' || p.value === 'grainMissed')?.value;
         if (grain) pendingSignal = { id: target.id, grain };
+        else if (selectors.some(p => p.value === 'mouthOutlook')) pendingSignal = {id:target.id, panel:'mouthOutlook'};
         else if (selectors.some(p => p.value === 'mouthForecast')) pendingSignal = {id:target.id, panel:'mouthForecast'};
         else if (selectors.some(p => p.value === 'mealLesson')) pendingSignal = {id:target.id, panel:'mealLesson'};
         revealSignal();
@@ -1429,6 +1430,7 @@ export function mountViewer(source) {
         ['bearingShift', bearingShift],
         ['uptakeShift', uptakeShift],
         ['pressureShift', pressureShift],
+        ['mouthOutlook', next.hasMouthOutlook === true],
         ['mouthForecast', next.hasMouthForecast === true],
         ['mealLesson', lesson],
         ['grainCaught', grain],

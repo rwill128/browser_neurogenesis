@@ -1,5 +1,6 @@
+import { OUTLOOK_RULES } from '../full-sim/js/classes/mouthOutlook.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
-import { changedForecast } from './fringeView.mjs';
+import { changedForecast, completedOutlook } from './fringeView.mjs';
 import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
 import { encounterOutcome, hasMealLesson, hasPressureShift, hasBearingShift, hasSeenMeal, hasUptakeShift } from './foodHistory.mjs';
@@ -114,6 +115,7 @@ export const filterGroups = [
     ['backcross', 'Backcross with living parents'],
   ]],
   ['Learning', [
+    ['mouthOutlook', '12-step energy forecast'],
     ['mouthForecast', 'Mouth signal changed forecast'],
     ['mealLesson', 'Meal feedback changed thrust'],
     ['response', 'Responding to sensory history'],
@@ -310,6 +312,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'deepWater') return inDeepWater(world, b);
     if (key === 'grainCaught' || key === 'grainMissed')
       return world.rules >= CHANGE_RULES && (b[key] ?? encounterOutcome(world,b) === (key === 'grainCaught' ? 'caught' : 'missed'));
+    if (key === 'mouthOutlook') return world.rules >= OUTLOOK_RULES && (b.mouthOutlook ?? completedOutlook(b));
     if (key === 'mouthForecast') return world.rules >= FRINGE_RULES && (b.mouthForecast ?? changedForecast(b));
     if (key === 'mealLesson') return world.rules >= CHANGE_RULES && (b.mealLesson ?? hasMealLesson(world,b));
     if (key === 'imageChange' || key === 'poseChange' || key === 'slipChange') {

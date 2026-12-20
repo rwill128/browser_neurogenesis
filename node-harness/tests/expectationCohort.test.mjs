@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { EyeTargetType, NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
-import { saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
+import { blendForecast } from '../../sim-server/public/full-sim/js/classes/expectation.mjs';
+import { OUTLOOK_RULES } from '../../sim-server/public/full-sim/js/classes/mouthOutlook.mjs';
+import { loadStream, saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
 import { enroll, expectationCohort, followCohort, recordAdmission } from '../../scripts/expectation-cohort.mjs';
@@ -42,10 +46,10 @@ test('an admitted seed preserves both parental links and different commitment ti
   ]);
 });
 
-async function fixture(t) {
-  const w = await createBasin({ seed: 1321, scale: 1, rules: 121, habitat: 'basin', gpu: false });
+async function fixture(t, rules = 121, ticks = 68) {
+  const w = await createBasin({ seed: 1321, scale: 1, rules, habitat: 'basin', gpu: false });
   t.after(() => w.dispose());
-  for (let i = 0; i < 68; ++i) w.step();
+  for (let i = 0; i < ticks; ++i) w.step();
   return w;
 }
 
@@ -69,6 +73,65 @@ test('only opening members bypass the correction and all still forecast', async 
   assert.equal(arm.totals.settlements, selected.size);
   for (const key of ['useExpectation', 'observeFood', 'observeExchange'])
     assert.ok(!(key in w.state.spatialGrid));
+});
+
+test('the outlook comparison requires a supported world and a single intervention', async () => {
+  await assert.rejects(followCohort({ rules: 135 }, { ticks: 1, outlookOnly: true }), /mouth outlook/);
+  await assert.rejects(followCohort({ rules: OUTLOOK_RULES },
+    { ticks: 1, outlookOnly: true, fringeOnly: true }), /either/);
+});
+
+test('separate immediate and delayed bypasses change credit but preserve sampled inputs and both fits', async t => {
+  // Both animals have a nonzero outlook on a fresh action. Only #42 qualifies.
+  const w = await fixture(t, OUTLOOK_RULES, 103);
+  const id = 42, brain = (world, subject = id) => world.living.get(subject).brain.brainNode.neuronData;
+  const before = brain(w), credit = before.expectation.outlook.pending.credit;
+  assert.notEqual(credit, 0);
+  assert.ok(before.currentFrameActionDetails.length && enroll(w).some(b => b.id === id));
+  assert.ok(!enroll(w).some(b => b.id === 38) && brain(w, 38).currentFrameActionDetails.length);
+  const source = await new Response(saveStream(w)).blob();
+  w.step();
+  const reference = brain(w), e = reference.expectation, normal = reference.experienceBuffer.at(-1);
+  const history = blendForecast(normal.forecast, e.fringe.before, w.living.get(id).temporalGene.anticipation);
+  assert.equal(normal.outlookCredit, credit);
+  assert.notEqual(history, normal.immediateForecast);
+  const excluded = brain(w, 38).experienceBuffer.at(-1);
+  assert.notEqual(excluded.outlookCredit, 0);
+  let outlookEnd;
+  for (const options of [{ outlookOnly: true }, { fringeOnly: true }, {}]) {
+    const copy = await loadStream(source.stream(), undefined, { gpu: false });
+    try {
+      const { arm } = await followCohort(copy, { ticks: 1, bypass: true, ...options });
+      const nd = brain(copy), row = nd.experienceBuffer.at(-1);
+      assert.equal(arm.rows.find(r => r.id === id).correctedFresh, 1);
+      if (options.outlookOnly) {
+        assert.equal(arm.totals.correctedFresh, 1);
+        outlookEnd = arm.end;
+      }
+      assert.deepEqual(brain(copy, 38).experienceBuffer.at(-1), excluded);
+      assert.deepEqual(nd.pendingState, reference.pendingState);
+      assert.equal(row.reward, normal.reward);
+      assert.equal(row.outlookCredit, options.fringeOnly ? credit : 0);
+      assert.equal(row.immediateForecast, options.outlookOnly ? normal.immediateForecast :
+        options.fringeOnly ? history : normal.forecast);
+      // Only the receipt of the applied blend changes within the fit records.
+      const expected = structuredClone(e);
+      expected.fringe.recent.weighted = row.immediateForecast;
+      assert.deepEqual(nd.expectation, expected);
+    } finally { copy.dispose(); }
+  }
+  const dir = await mkdtemp(join(tmpdir(), 'outlook-cohort-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'before.ngz'), expect = await digest(w);
+  await writeFile(file, new Uint8Array(await source.arrayBuffer()));
+  const script = fileURLToPath(new URL('../../scripts/expectation-cohort.mjs', import.meta.url));
+  const result = JSON.parse(execFileSync(process.execPath, [script, '--resume', file, '--ticks', '1',
+    '--outlook-only', '--expect', expect], { encoding: 'utf8' }));
+  assert.equal(result.outlookOnly, true);
+  assert.equal(result.arms.organic.end, expect);
+  assert.equal(result.arms.organic.totals.correctedFresh, 1);
+  assert.equal(result.arms.bypass.end, outlookEnd);
+  assert.notEqual(outlookEnd, expect);
 });
 
 test('whole-world reference, paired cohort, unique sources and reconciled intake', async t => {

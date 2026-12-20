@@ -200,6 +200,10 @@ export function trainRecurrentPolicy(nd) {
     // could be a consequence of this choice, so it must never subtract
     // from the discounted return or the trace across training windows.
     if (row.immediateForecast !== undefined) returns[t] += 2 * (base - row.immediateForecast);
+    // A pre-action estimate of later returns is a baseline for this
+    // decision alone. Leave the incoming eligibility trace and returns
+    // on earlier decisions untouched, including across batch boundaries.
+    if (row.outlookCredit !== undefined) returns[t] -= row.outlookCredit;
   }
   const power = (sumSquares / n) * (gamma === reference ? 1 : creditPowerRatio(gamma));
   // Normalizing each window independently turns even a tiny correction

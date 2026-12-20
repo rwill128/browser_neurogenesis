@@ -1,3 +1,4 @@
+import { OUTLOOK_RULES, HORIZON } from '../full-sim/js/classes/mouthOutlook.mjs';
 import { EXPECTATION_RULES, ANTICIPATION_RULES, validAnticipation, blendForecast } from '../full-sim/js/classes/expectation.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 
@@ -15,6 +16,11 @@ export function inspectExpectation(nd, rules) {
       data.fringe.recent = { at, signal, before, predicted, reward, paid,
         ...(weighted !== undefined && { weighted }) };
     }
+  }
+  const o = nd.expectation.outlook;
+  if (rules >= OUTLOOK_RULES && o?.recent) {
+    const { at, signal, prior, single, predicted, observed, credit } = o.recent;
+    data.outlook = { count:o.count, recent:{ at, signal, prior, single, predicted, observed, credit } };
   }
   return data;
 }
@@ -75,6 +81,33 @@ function mouthForecast(f, count, reading) {
   </div>`;
 }
 
+// Only compare completed horizons. Both estimates were frozen on the
+// first reading, before the outcome or any of the following actions.
+function outlookPanel(e, reading) {
+  const o = e.outlook, r = o?.recent;
+  if (!r || !Number.isSafeInteger(o.count) || o.count < 1 ||
+      !Number.isSafeInteger(r.at) || r.at < o.count || r.at+HORIZON > e.count ||
+      ![r.signal,r.prior,r.single,r.predicted,r.observed,r.credit].every(Number.isFinite) ||
+      !(r.signal > 0 && r.signal < 1 && r.prior >= 0 && r.prior <= 1) ||
+      Math.abs(r.single)>128 || Math.abs(r.predicted)>128 || Math.abs(r.credit)>Math.abs(r.predicted)) return '';
+  const peak = Math.max(Math.abs(r.single),Math.abs(r.predicted),Math.abs(r.observed),.001);
+  const percent = n => n === 1 ? '100%' : n === 0 ? '0%' :
+    n > .999 ? '&gt;99.9%' : n < .001 ? '&lt;0.1%' : (n*100).toFixed(1)+'%';
+  const age = e.count-r.at-HORIZON;
+  const when = age ? age.toLocaleString()+(age===1?' step ago':' steps ago') : 'Just settled';
+  return `<div class="cost-ledger" id="mouthOutlook">
+    <div class="sectionhead"><h3>12-step forecast</h3><small>${when}</small></div>
+    ${reading('Mouth signal',percent(r.prior)+' → '+percent(r.signal))}
+    <small>Energy above the usual estimate over the next 12 steps</small>
+    ${forecastRow('Strength only',r.single,peak,'#88bde9')}
+    ${forecastRow('With change',r.predicted,peak,'#c5a7ff')}
+    ${forecastRow('Actual outcome',r.observed,peak,'#70e1c1')}
+    ${reading('After inherited weight',amount(r.credit))}
+    <small>Later steps count less. Feedback includes all gains and costs after the original step.
+      Different particles can trigger successive readings. ${o.count.toLocaleString()} complete ${o.count===1?'forecast':'forecasts'}.</small>
+  </div>`;
+}
+
 export function expectationPanel(nd, rules, reading, weight) {
   const { lastReward: observed, lastForecast: prior, expectation: e } = nd;
   if (!(rules >= EXPECTATION_RULES)) {
@@ -97,7 +130,8 @@ export function expectationPanel(nd, rules, reading, weight) {
   const fringe = rules >= FRINGE_RULES && settledFringe(e, observed);
   const estimate = fringe?.signal && Number.isFinite(fringe.recent.weighted)
     ? fringe.recent.weighted : blended && blendForecast(prior, e.last, weight);
-  return (fringe ? mouthForecast(fringe, e.count, reading) : '') + `<div class="cost-ledger">
+  return (rules >= OUTLOOK_RULES ? outlookPanel(e, reading) : '') +
+    (fringe ? mouthForecast(fringe, e.count, reading) : '') + `<div class="cost-ledger">
     <div class="sectionhead"><h3>Energy feedback</h3><small>Last settled tick</small></div>
     ${forecastRow('Prior mean', prior, peak, '#88bde9')}
     ${forecastRow('Learned forecast', e.last, peak, '#c5a7ff')}

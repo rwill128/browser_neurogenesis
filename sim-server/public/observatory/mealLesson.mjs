@@ -5,6 +5,7 @@
 import config from '../full-sim/js/config.js';
 import { Brain } from '../full-sim/js/classes/Brain.js';
 import { RLRewardStrategy } from '../full-sim/js/classes/constants.js';
+import { issueOutlook } from '../full-sim/js/classes/mouthOutlook.mjs';
 import { issueExpectation } from '../full-sim/js/classes/expectation.mjs';
 import { compareThrust } from './foodBearing.mjs';
 
@@ -58,7 +59,8 @@ export function settleMeal(row, brain, tick) {
   const s = p.shadow = { ...nd,
     experienceBuffer:prev ? prev.experienceBuffer : nd.experienceBuffer.slice(),
     expectation:prev ? prev.expectation : { ...nd.expectation,
-      ...(nd.expectation.fringe && { fringe:{ ...nd.expectation.fringe } }) },
+      ...(nd.expectation.fringe && { fringe:{ ...nd.expectation.fringe } }),
+      ...(nd.expectation.outlook && { outlook:structuredClone(nd.expectation.outlook) }) },
     lastReward:prev ? prev.lastReward : nd.lastReward,
     previousEnergyForReward:nd.previousEnergyForReward + (prev ? 0 : p.amount),
     temporal:temporal && { ...temporal, products:temporal.products,
@@ -90,6 +92,8 @@ export function compareMeal(row, brain, tick, input, publish) {
     // correction can differ because it uses the previous scalar reward.
     p.shadow.pendingForecast = nd.pendingForecast;
     issueExpectation(p.shadow,brain.softBody,nd.expectation.fringe?.pending);
+    if (p.shadow.expectation.outlook) issueOutlook(p.shadow.expectation,
+      nd.expectation.outlook.pending?.prior, brain.softBody.temporalGene.anticipation);
     return;
   }
   row.lessonPending = undefined;

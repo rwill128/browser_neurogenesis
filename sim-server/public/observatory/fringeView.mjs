@@ -2,6 +2,11 @@ import { NodeType } from '../full-sim/js/classes/constants.js';
 import { FRINGE_RULES, fringeReach } from '../full-sim/js/classes/mouthFringe.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 
+export function completedOutlook(body) {
+  const r = body.brain?.brainNode?.neuronData?.expectation?.outlook?.recent;
+  return !!r && Math.abs(r.predicted - r.single) >= 1;
+}
+
 export function changedForecast(body) {
   const r = body.brain?.brainNode?.neuronData?.expectation?.fringe?.recent;
   return !!r && Math.abs(r.predicted - r.before) >= 1;

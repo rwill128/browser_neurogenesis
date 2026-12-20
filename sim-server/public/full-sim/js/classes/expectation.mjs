@@ -1,6 +1,7 @@
 // The history estimate uses two transforms of the last settled reward.
 // R135 adds a separate correction from the current mouth readings. Both
 // are frozen before motor sampling. Neither model supplies a direction.
+import { OUTLOOK_RULES, validOutlook } from './mouthOutlook.mjs';
 import { FRINGE_RULES } from './mouthFringe.mjs';
 import { issueFringe, settleFringe, validFringe } from './fringeForecast.mjs';
 export const EXPECTATION_RULES = 121;
@@ -50,6 +51,10 @@ export function validExpectation(nd, rules, weight = 1) {
       ![e.offset,e.fine,e.broad,e.error2,e.base2].every(Number.isFinite) ||
       e.error2 < 0 || e.base2 < 0) return false;
   if (rules >= FRINGE_RULES ? !validFringe(e, !!nd.pendingState, nd.lastReward) : e.fringe !== undefined) return false;
+  const longer = rules >= OUTLOOK_RULES;
+  if (longer ? !validOutlook(e, weight, !!nd.pendingState) : e.outlook !== undefined) return false;
+  if (!rows.every(r => longer ? Number.isFinite(r.outlookCredit) && Math.abs(r.outlookCredit) <= 128 :
+    r.outlookCredit === undefined)) return false;
   // Even a maximal update every tick is bounded by the geometric sum.
   if ([e.offset,e.fine,e.broad].some(v => Math.abs(v) > 3601)) return false;
   if (e.count === 0) {
@@ -72,6 +77,7 @@ export function validExpectation(nd, rules, weight = 1) {
   if (!rows.every(r => Number.isFinite(r.immediateForecast) &&
       Math.abs(r.immediateForecast - r.forecast) <= 3*3601 + (e.fringe ? 128 : 0))) return false;
   const last = rows.at(-1);
+  if (longer && last && last.outlookCredit !== 0 && last.outlookCredit !== e.outlook.lastCredit) return false;
   return !last || last.immediateForecast === blendForecast(last.forecast, e.last, weight) || last.immediateForecast === last.forecast ||
     (!!e.fringe && last.immediateForecast === blendForecast(last.forecast, e.fringe.before, weight));
 }

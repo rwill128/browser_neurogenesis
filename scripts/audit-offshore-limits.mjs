@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { basalRate, membraneUpkeep, transport } from '../sim-server/public/full-sim/js/classes/membrane.mjs';
 import { EXCHANGE_RULES, machineryCost, materialPrice, reuseFraction } from '../sim-server/public/full-sim/js/classes/recycling.mjs';
+import { RENEWAL_RULES } from '../sim-server/public/full-sim/js/classes/renewal.mjs';
 import { DT, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
 import { depthBand, depthCensus, residence } from './audit-depth.mjs';
 import { readWorld } from './run-world.mjs';
@@ -26,7 +27,7 @@ function reading(w, b) {
 }
 
 // These are recorded bills. A terminal bill can exceed the liquid reserve.
-// Base includes coating. Actuation counters subdivide the organ costs.
+// Base includes coating and renewal. Actuation counters subdivide the organ costs.
 function counters(b) {
   const organs = (...names) => names.reduce((s, k) => s + b['energyCostFrom' + k + 'Nodes'], 0);
   return { light: b.energyGainedFromPhotosynthesis, eating: b.energyGainedFromEating,
@@ -122,7 +123,8 @@ export function offshoreLedger(w) {
     }
     const v = { first: reading(w,b), opening: counters(b), plankton: 0, detritus: 0, lost: 0, contacts: 0, bites: 0,
       material: { cells: 0, quotes: 0, deep: 0, nutrient: 0, belowFloor: 0, demand: 0, reused: 0, delivered: 0, unmet: 0,
-        basal: 0, noRecycling: 0, atUnitN: 0, fitted: 0 } };
+        basal: 0, noRecycling: 0, atUnitN: 0, fitted: 0,
+        ...(w.rules >= RENEWAL_RULES && { renewalWork: 0, renewalMaterial: 0 }) } };
     record.visits.push(v);
     active.set(id, v);
   }
@@ -163,7 +165,8 @@ export function offshoreLedger(w) {
       m.atUnitN += quote(1 / transport(g, b.tunedDepth, z, 1));
       m.fitted += quote(1 / transport(g, z, z, n));
     },
-    observeRecycling(b, p, trait, before, after, dt, reused, price, charged, raw, supplied, tile) {
+    observeRecycling(b, p, trait, before, after, dt, reused, price, charged, raw, supplied, tile,
+      renewalMaterial = 0, renewalWork = 0) {
       const m = active.get(b.id)?.material;
       if (!m) return;
       m.cells++;
@@ -172,7 +175,13 @@ export function offshoreLedger(w) {
       m.reused += dt * reused;
       m.delivered += dt * (1 - reused) * supplied;
       m.unmet += dt * (1 - reused) * (1 - supplied);
-      m.basal += charged * dt;
+      // Compare basal turnover alone to the same-pose quotes. Renewal
+      // work is already in energy.base, and uses a separate stock debit.
+      m.basal += (charged - renewalWork) * dt;
+      if (m.renewalWork !== undefined) {
+        m.renewalWork += renewalWork * dt;
+        m.renewalMaterial += renewalMaterial;
+      }
       m.noRecycling += raw * dt;
     },
   };

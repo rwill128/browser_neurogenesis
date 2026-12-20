@@ -5,22 +5,25 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { collectionRate, reclaimCapacity, RECYCLING_RULES } from '../sim-server/public/full-sim/js/classes/recycling.mjs';
+import { RENEWAL_RULES } from '../sim-server/public/full-sim/js/classes/renewal.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { readWorld } from './run-world.mjs';
 import { depthBand, depthCensus, residence } from './audit-depth.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 
-function sample() {
+function sample(rules) {
   // Count a cell only once per band, without retaining discarded organs.
   return { seen: new WeakSet(), short: new WeakSet(), row: {
     cells: 0, updates: 0, demand: 0, reused: 0, externalDemand: 0, delivered: 0, unmet: 0,
     shortageCells: 0, shortageUpdates: 0, chargedOnShortage: 0,
     captured: 0, uncollected: 0, overflow: 0, stockChange: 0,
     charged: 0, without: 0, cheaper: 0, dearer: 0,
+    ...(rules >= RENEWAL_RULES && { renewalMaterial: 0, renewalWork: 0 }),
   } };
 }
-function measure({ row, seen, short }, p, trait, before, after, dt, reused, charged, raw, supplied) {
+function measure({ row, seen, short }, p, trait, before, after, dt, reused, charged, raw, supplied,
+  renewalMaterial, renewalWork) {
   const fresh = dt * (1 - reused), delivered = fresh * supplied;
   const processed = dt * reused + delivered;
   const captured = collectionRate(trait) * processed;
@@ -33,7 +36,12 @@ function measure({ row, seen, short }, p, trait, before, after, dt, reused, char
   row.unmet += fresh - delivered;
   row.captured += captured;
   row.uncollected += processed - captured;
-  row.overflow += Math.max(0, before - dt * reused + captured - reclaimCapacity(trait));
+  row.overflow += Math.max(0, before - renewalMaterial - dt * reused + captured - reclaimCapacity(trait));
+  // The stock debit is an amount. Work is a rate included in charged.
+  if (row.renewalMaterial !== undefined) {
+    row.renewalMaterial += renewalMaterial;
+    row.renewalWork += dt * renewalWork;
+  }
   // Sum only in-cell changes at the charged tile. Migrating cells carry
   // their previous stocks across bands. Death and shedding are separate.
   row.stockChange += after - before;
@@ -52,14 +60,16 @@ function measure({ row, seen, short }, p, trait, before, after, dt, reused, char
 // after the point moved or left the mesh. Only the billing tile is valid.
 export function recyclingExposures(w) {
   const f = w.fluid;
-  const shelf = sample(), slope = sample(), offshore = sample();
+  const shelf = sample(w.rules), slope = sample(w.rules), offshore = sample(w.rules);
   const bands = { shelf, slope, offshore };
-  function observe(p, trait, before, after, dt, reused, charged, raw, supplied = 1, tile) {
+  function observe(p, trait, before, after, dt, reused, charged, raw, supplied = 1, tile,
+    renewalMaterial = 0, renewalWork = 0) {
     if (tile === undefined && w.rules === RECYCLING_RULES)
       tile = f.IX(Math.floor(p.pos.x/f.scaleX), Math.floor(p.pos.y/f.scaleY));
     if (!(supplied >= 0 && supplied <= 1) || f.depthField[tile] === undefined)
       throw Error('Invalid recycling delivery or missing billing tile');
-    measure(bands[depthBand(f.depthField[tile])], p, trait, before, after, dt, reused, charged, raw, supplied);
+    measure(bands[depthBand(f.depthField[tile])], p, trait, before, after, dt, reused, charged, raw, supplied,
+      renewalMaterial, renewalWork);
   }
   return { exposures: { shelf: shelf.row, slope: slope.row, offshore: offshore.row }, observe };
 }
@@ -80,10 +90,12 @@ export async function auditRecycling(w, ticks, onBirth) {
   const visits = new Map(), kids = [];
   assert.ok(!('observeRecycling' in grid || 'quoteMaintenance' in grid || 'expressRecycling' in grid));
   Object.defineProperty(grid, 'observeRecycling', { configurable: true,
-    value(b, p, trait, before, after, dt, reused, _price, charged, raw, supplied = 1, tile) {
-      observe(p, trait, before, after, dt, reused, charged, raw, supplied, tile);
+    value(b, p, trait, before, after, dt, reused, _price, charged, raw, supplied = 1, tile,
+      renewalMaterial = 0, renewalWork = 0) {
+      observe(p, trait, before, after, dt, reused, charged, raw, supplied, tile, renewalMaterial, renewalWork);
       const v = visits.get(b.id);
-      if (v?.sample) measure(v.sample, p, trait, before, after, dt, reused, charged, raw, supplied);
+      if (v?.sample) measure(v.sample, p, trait, before, after, dt, reused, charged, raw, supplied,
+        renewalMaterial, renewalWork);
     } });
   try {
     for (let t=0; t<ticks; t++) {
@@ -93,7 +105,7 @@ export async function auditRecycling(w, ticks, onBirth) {
         const parent = visits.get(b.parentBodyId);
         if (parent) parent.record.children.push({ tick: w.tick, id: b.id, band: band(b), direct: b.pollenParentId == null });
         if (band(b) === 'offshore') {
-          const first = sample();
+          const first = sample(w.rules);
           const v = { tick: w.tick, id: b.id, direct: b.pollenParentId == null, parent: b.parentBodyId,
             paid: b.provisions.fromParent, cellCount: b.massPoints.length, initial: b.creatureEnergy,
             trait: b.surfaceGenes.recycling, depth: depth(b.observation.path), first600: first.row, children: [] };

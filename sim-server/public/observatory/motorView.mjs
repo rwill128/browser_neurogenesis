@@ -103,8 +103,9 @@ export function inspectMotors(body) {
     const choice = inspectChoice(body, p, sample);
     // A motor fires before cell ages advance. Recover the scale for that
     // exact impulse, including on a restored sample. Avoid a new save field.
+    const priorRenewal = (p.renewedTicks ?? 0) - (p.renewalStep ?? 0);
     const scale = flow && p.ageTicks > 0 && p.maxAgeTicks > 0
-      ? senescenceScale(p.ageTicks - 1, p.maxAgeTicks) : 1;
+      ? senescenceScale(p.ageTicks - 1 - priorRenewal, p.maxAgeTicks) : 1;
     rows.push({
       ...(choice === undefined ? {} : { choice, ...sample }),
       ...(scale < 1 ? { ageScale: scale } : {}),

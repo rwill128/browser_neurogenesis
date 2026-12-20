@@ -11,11 +11,17 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What happened in a fight?
+
+[Checkpoint 338](docs/LIVING-SURFACES.md) replaces “Held” with the energy outcome for each animal. The shield marks a blocked bite. A bite can damage a coating without taking energy. A gripper catching a rock is a separate mechanical event.
+
 ## How long can a creature hold on?
 
 [Checkpoint 337](docs/GRIPS.md) makes grip cells latch in new worlds. Switching costs one activation, holding costs no grip energy, and attachment still requires physical contact. [Three recorded encounters](docs/rock-grips.html) show a moving rock, a slip and a release. Median holds rose in all three comparisons. Separate the mechanical effect from learning by replaying the same grip opportunities with the learner enabled and frozen. Check what a hold buys in intake, displacement and survival before interpreting it as an adaptation.
 
 ## Why do so many successful bodies still look like clumps?
+
+[Checkpoint 339](docs/RENEWAL.md) lets aging cells spend their own surplus recycled material and energy to slow wear. [Compare the same three animals with and without renewal](docs/renewal.html). In four paired worlds, 32 of 779 animals were still alive with two linked arms at age 5,000, up from 16. Both groups had 37 survivors in any shape. At 6,000, five retained two arms, up from zero, while overall survival went from 25 to 23. This measures preservation. It leaves open whether the retained limbs enable useful work or give later generations an advantage.
 
 [Checkpoint 336](docs/ARM-DIVISIONS.md#when-the-number-of-arms-changes) adds a mutation of the number of radial arms. Follow #53 → #268 → #371 → #976 in [the recordings](docs/arm-divisions.html). Pollen supplied the four-armed frame in the last birth. #976 sprouted with five arms and died young. Compare #441 and its child #687 to see how much a body can change after birth. Test descendants and longer occupancy before attributing fitness to an isolated change. Admission, expression and persistence are different observations.
 
@@ -23,7 +29,7 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 Keep the common, irregular bodies in view. In the longer 4× run, only 84 of 246 living animals had two connected arms at tick 12,000. Two irregular body plans accounted for 301 of the last 519 admissions. Separate how often a plan is constructed, fits at birth, survives, reproduces and persists through seed dispersal. Compare actual living silhouettes and unlabelled branches as well as inherited addresses. Do not reward an arm count or a shape.
 
-Check maintenance before tuning costs or mutation rates. Among the 508 survivors with two or more linked arms at birth in the three 8× rules 141 worlds, 456 of 460 younger than 5,000 ticks still had them at tick 6,000 and just 3 of 48 older animals did. Cell lifetimes run from 4,640 to 6,440 ticks. Measure which losses follow local senescence, disconnection, attack or scarcity. Compare replacement or maintenance at a cost to the same parent without it, with intact material identities. Keep old age and the possibility of structural failure.
+Next, separate the value of keeping a limb from the cost of keeping the whole body. Follow the same cell through motion, feeding, contact and a break. Test a saved animal with renewal suppressed in just one supporting cell and in a comparable non-supporting cell. Include unmarked branches and watch the actual mesh. Losing a hub can drive the count of linked arms to zero while braces still hold the surrounding cells together. Measure seed and pollen contributions separately in later cohorts. The first comparison includes only 18 post-founding births with a full observation window.
 
 Two other questions are open. How easily can a dense, unmarked mesh acquire a new repeat? How do newly grown joints keep their reach under load? In the original branch initialization, half the draws clamp the material of postnatal growth to zero. Compare a continuous starting distribution under the same draws, keep flexibility reachable and check what happens to movement, feeding, survival and the rest of the ecology over several worlds.
 

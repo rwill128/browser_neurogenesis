@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { collectionRate, EXCHANGE_RULES, reclaimCapacity } from '../sim-server/public/full-sim/js/classes/recycling.mjs';
+import { collectionRate, EXCHANGE_RULES, machineryCost, reclaimCapacity } from '../sim-server/public/full-sim/js/classes/recycling.mjs';
+import { RENEWAL_RULES } from '../sim-server/public/full-sim/js/classes/renewal.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { advance, digest } from './replay-world.mjs';
@@ -50,17 +51,24 @@ function market(w, subject) {
       if (i !== tile) return;
       draw = { tile, perUnit, available, remaining, demand, share, shared };
     },
-    observeRecycling(b, p, trait, before, after, dt, fraction, price, charged, raw, share, i) {
+    observeRecycling(b, p, trait, before, after, dt, fraction, price, charged, raw, share, i,
+      renewalMaterial = 0, renewalWork = 0) {
       if (i !== tile) return;
       const r = rows.get(p);
       assert.ok(r && r.id === b.id && r.before === before && r.price === price && r.trait === trait &&
         r.after === undefined && share === draw?.share, 'Delivery did not match the original bill');
       const requested = dt * (1 - fraction), reused = dt * fraction, delivered = requested * share;
       const captured = collectionRate(trait) * (reused + delivered);
-      const overflow = Math.max(0, before - reused + captured - reclaimCapacity(trait));
-      near(after, before - reused + captured - overflow);
+      // The fresh request covers basal turnover only. A renewing cell
+      // spends extra opening stock and has already paid for that work.
+      const available = before - renewalMaterial;
+      assert.ok(available + 1e-12 >= reused && renewalMaterial >= 0 && renewalWork >= 0);
+      const overflow = Math.max(0, available - reused + captured - reclaimCapacity(trait));
+      near(after, available - reused + captured - overflow);
+      near(charged, raw / price * ((1 - fraction) * price + fraction + machineryCost(trait)) + renewalWork);
       Object.assign(r, { requested, reused, delivered, unmet: requested - delivered, captured, overflow, after,
-        charged: dt * charged, raw: dt * raw });
+        charged: dt * charged, raw: dt * raw,
+        ...(w.rules >= RENEWAL_RULES && { renewalMaterial, renewalWork: dt * renewalWork }) });
     },
   };
   const keys = Object.keys(listeners);
@@ -135,7 +143,7 @@ function compare({ id, cell, arms: { organic: a, drained: b } }) {
       focalDelivery = delta;
       requestIncrease = y.requested - x.requested;
     } else {
-      for (const k of ['before','requested','reused','charged'])
+      for (const k of ['before','requested','reused','charged','renewalMaterial','renewalWork'])
         assert.equal(x[k], y[k], 'A nonfocal request changed');
       if (x.id === id) sameBodyDelivery += delta;
       else {

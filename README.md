@@ -26,6 +26,8 @@ Choose **Ecosystem → Find an organism → Body plan → Gained a radial arm** 
 
 [Watch a three-armed body plan gain a fourth arm and then a fifth through pollen](docs/arm-divisions.html). The offline viewer includes sixteen selected births, including relatives that lost their distinctive shape as they aged. [How the arms evolve](docs/ARM-DIVISIONS.md) explains what persisted and how often it happened.
 
+[Watch what happens when one joint wears out](docs/renewal.html). Each pair follows the same animal in two copies of the ocean. In new worlds **Organism → Base upkeep → Cell renewal** shows how much wear a living cell has postponed and [what that costs](docs/RENEWAL.md).
+
 Select an animal to see **Body motion**. A swimmer pushes the body and a jet recoils against its exhaust. Both can [rest completely](docs/PROPULSION.md#resting-a-motor) while the body coasts. [Inherited water coupling and thrust transmission](docs/PROPULSION.md) let a body coast, turn or travel with a current. The compass measures the mass center, so a wiggling limb alone cannot make the speed jump.
 
 ## Try this first

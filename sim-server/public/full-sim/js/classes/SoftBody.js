@@ -1,4 +1,5 @@
 import { FRINGE_RULES, fringeUpkeep } from './mouthFringe.mjs';
+import { RENEWAL_RULES, renewCell } from './renewal.mjs';
 import { RECYCLING_RULES, collectionRate, machineryCost, materialPrice, reclaimCapacity, retained, reuseFraction } from './recycling.mjs';
 import { PROVISION_RULES, SITE_PAYMENT_RULES, FOOD_YIELD, emptyProvisions, packMeal, needed, sitePayment, spendProvisions } from './provisions.mjs';
 import { MEMBRANE_RULES, acclimate, basalRate, membraneUpkeep, transport } from './membrane.mjs';
@@ -2779,8 +2780,9 @@ export class SoftBody {
             if (!p || typeof p !== 'object') continue;
             p.ageTicks = Math.max(0, Math.floor(Number(p.ageTicks) || 0) + 1);
             const maxAge = Math.max(1, Math.floor(Number(p.maxAgeTicks) || Number(config.NODE_MAX_AGE_TICKS_MIN) || 1));
-            p.senescenceScale = senescenceScale(p.ageTicks, maxAge);
-            if (p.ageTicks >= maxAge) (toRemove ??= new Set()).add(p);
+            const wear = p.ageTicks - (p.renewedTicks ?? 0);
+            p.senescenceScale = senescenceScale(wear, maxAge);
+            if (wear >= maxAge) (toRemove ??= new Set()).add(p);
         }
 
         if (!toRemove) return 0;
@@ -4400,6 +4402,8 @@ export class SoftBody {
         const trait = recycling ? this.spatialGrid?.expressRecycling?.(this, membrane.recycling) ?? membrane.recycling : 0;
         const collection = collectionRate(trait), overhead = machineryCost(trait);
         const capacity = reclaimCapacity(trait);
+        const renewal = recycling && config.EVOLUTION_RULES >= RENEWAL_RULES
+            ? this.spatialGrid?.expressRenewal?.(this, membrane.renewal) ?? membrane.renewal : 0;
         let exposure = 0;
         for (const point of this.massPoints) {
             let costMultiplier = 1.0;
@@ -4441,14 +4445,25 @@ export class SoftBody {
                 baseNodeCostThisFrame = basalRate(config.BASE_NODE_EXISTENCE_COST,
                     materialPrice(costMultiplier, reused, overhead), poreCost);
                 const raw = observeRecycling && basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost);
+                let work = 0;
+                if (point.renewalStep) point.renewalStep = 0;
+                if (renewal && point.ageTicks * 5 > 3 * point.maxAgeTicks) {
+                    work = renewCell(point, renewal, dt, reused, baseNodeCostThisFrame);
+                    if (work > 0) {
+                        // A subtotal of base upkeep, charged exactly once.
+                        this.energyCostFromRenewal = (this.energyCostFromRenewal ?? 0) + work * dt;
+                        baseNodeCostThisFrame += work;
+                    }
+                }
                 if (bill) {
                     // Collection waits for every neighbor drawing from this
                     // tile. The cost of the attempt is already committed.
-                    pool.request(this, bill, point, mapIdx, dt, reused, trait, costMultiplier, baseNodeCostThisFrame, raw);
+                    pool.request(this, bill, point, mapIdx, dt, reused, trait, costMultiplier, baseNodeCostThisFrame, raw, before, work);
                 } else {
-                    point.reclaim = retained(before, reused, dt, collection, capacity);
+                    const available = point.reclaim ?? 0;
+                    point.reclaim = retained(available, reused, dt, collection, capacity);
                     if (observeRecycling) observeRecycling(this, point, trait, before, point.reclaim, dt,
-                        reused, costMultiplier, baseNodeCostThisFrame, raw);
+                        reused, costMultiplier, baseNodeCostThisFrame, raw, 1, mapIdx, before - available, work);
                 }
             } else baseNodeCostThisFrame = basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost);
             currentFrameEnergyCost += baseNodeCostThisFrame;

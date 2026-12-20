@@ -28,13 +28,13 @@ function balance({ material: m, basal: c, tissue: t, series, exposures }) {
   near(m.demand, m.reused + m.externalDemand);
   near(m.externalDemand, m.delivered + m.unmet);
   near(m.delivered + m.reused, m.uncollected + m.captured);
-  near(m.delivered, m.uncollected + m.overflow + m.shed + m.died + m.held);
-  near(m.captured, m.held + m.overflow + m.shed + m.died + m.reused);
+  near(m.delivered, m.uncollected + m.overflow + m.shed + m.died + m.held + (m.renewalMaterial ?? 0));
+  near(m.captured, m.held + m.overflow + m.shed + m.died + m.reused + (m.renewalMaterial ?? 0));
   const sum = k => Object.values(exposures).reduce((acc, row) => acc + row[k], 0);
   for (const k of ['demand','delivered','unmet','captured','reused','overflow','shortageUpdates']) near(m[k], sum(k));
   near(c.charged, sum('charged'));
   near(c.chargedOnShortage, sum('chargedOnShortage'));
-  near(c.saved, c.recovery - c.machinery);
+  near(c.saved, c.recovery - c.machinery - (c.renewalWork ?? 0));
   near(c.saved, c.raw - c.charged);
   assert.equal(t.initial + t.added, series.at(-1).cells + t.shed + t.died);
 }
@@ -55,6 +55,7 @@ test('unobserved and observed worlds match, new tissue starts empty and only exp
   assert.equal(full.trait, 1);
   assert.ok(organic.first.decision.choices.length > 0);
   for (const arm of [organic, off, full]) {
+    assert.ok(!('renewalMaterial' in arm.material || 'renewalWork' in arm.basal));
     assert.deepEqual(arm.first, organic.first);
     assert.equal(arm.first.cells.length, 7);
     assert.equal(arm.tissue.added, 1);
@@ -75,6 +76,29 @@ test('unobserved and observed worlds match, new tissue starts empty and only exp
   assert.equal(off.basal.saved, 0);
   assert.ok(full.material.reused > organic.material.reused && organic.material.reused > 0);
   await assert.rejects(replayRecycling({ source, id, ticks: 1, expect: 'wrong' }), /reference digest/);
+});
+
+test('R143 lifetime material closes across renewal, loss of the paying cell and continued life', async t => {
+  const w = await fixture(t, 143), id = 33, b = w.living.get(id), ticks = 15;
+  // A short lifetime exercises actual collection, renewal and removal
+  // without preloading a birth save with used stock.
+  b.massPoints[2].maxAgeTicks = 8;
+  const source = await save(t, w);
+  for (let i = 0; i < ticks; i++) w.step();
+  const r = await replayRecycling({ source, id, ticks, every: 1, expect: await digest(w) });
+  near(r.arms.organic.basal.renewalWork, b.energyCostFromRenewal);
+  for (const arm of Object.values(r.arms)) {
+    balance(arm);
+    assert.ok(arm.tissue.shed >= 1 && arm.death === null);
+    assert.equal(arm.material.renewalMaterial > 0, arm.trait > 0);
+    assert.equal(arm.basal.renewalWork > 0, arm.trait > 0);
+    const sum = k => Object.values(arm.exposures).reduce((s, row) => s + row[k], 0);
+    near(arm.basal.renewalWork, sum('renewalWork'));
+    near(arm.material.renewalMaterial, sum('renewalMaterial'));
+    near(arm.series.at(-1).renewalMaterial, arm.material.renewalMaterial);
+    near(arm.series.at(-1).renewalWork, arm.basal.renewalWork);
+    assert.equal(arm.series[0].renewalWork, 0);
+  }
 });
 
 test('a real R120 shortfall limits capture but leaves the initial cost of the attempt intact', async t => {

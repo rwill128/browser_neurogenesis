@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What keeps an arm attached? · Browser Neurogenesis</title>
+<style>
+:root{color-scheme:dark;--ink:#e9f3f7;--soft:#aabed2;--line:#254057;--mint:#78e6c6;--peach:#ffa58b;--gold:#ffd37f}
+*{box-sizing:border-box}
+body{background:#081421;color:var(--ink);margin:0;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1070px;padding:24px 36px 42px;margin:auto}
+header,nav,.bar,.row,.key,.links{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--line)}
+header,small,.key,footer,.row{color:var(--soft);font-size:13px}
+header b{font:600 12px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--mint)}
+h1{font:500 clamp(33px,4vw,48px)/1.1 Georgia,serif;letter-spacing:-.035em;margin:20px 0 10px}
+p{margin:6px 0 15px;color:#c8d9e6;max-width:86ch}
+button{cursor:pointer;border-radius:8px;border:1px solid var(--line);color:var(--ink);padding:8px 16px;background:#102334;font:inherit}
+button:hover{border-color:#91b8c9}
+button:focus-visible,input:focus-visible{outline:2px solid white;outline-offset:3px}
+button[aria-pressed=true]{color:var(--mint);border-color:#58bcaa;background:#143331}
+nav{gap:8px;margin:16px 0}
+nav span{color:var(--soft);margin-left:6px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:hidden;border:1px solid var(--line);border-radius:14px;background:#102335}
+article{--tone:var(--mint);min-width:0}
+article+article{--tone:var(--peach);border-left:1px solid var(--line)}
+h2{font-size:16px;font-weight:600;letter-spacing:-.015em;color:var(--tone);margin:0;padding:11px 20px;display:flex;align-items:center;justify-content:space-between}
+h2:before{content:"";width:18px;border-bottom:2px solid currentColor;margin-right:8px}
+article+article h2:before{border-bottom-style:dashed}
+h2 small{margin-left:auto;font-weight:400}
+canvas{width:100%;display:block}
+article canvas{height:clamp(260px,33vh,360px);background:radial-gradient(ellipse at center,#122f42,#091929 82%)}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;padding:11px 20px 13px;line-height:1.4;gap:8px}
+.row b{display:block;color:var(--ink);font-size:18px;font-weight:600}
+.row div:last-child{text-align:right}
+.key{margin:10px 0;gap:7px}
+.key:before{content:"";border:2px solid var(--gold);height:10px;width:10px;border-radius:50%}
+#plot{height:68px;cursor:pointer}
+.bar{flex-wrap:nowrap;margin:8px 0 14px}
+#play{background:var(--mint);color:#062332;font-weight:650;min-width:90px}
+input{flex:1;min-width:0;accent-color:var(--mint);cursor:pointer}
+output{text-align:right;min-width:84px}
+.links{gap:8px}
+.links button{font-size:13px;padding:6px 10px}
+aside{display:grid;grid-template-columns:185px 1fr;gap:22px;margin:20px 0 16px;border-top:1px solid var(--line);padding-top:16px}
+aside b{font:500 32px/1.2 Georgia,serif;letter-spacing:-.025em;display:block;color:var(--mint)}
+aside p{margin:0}
+footer{border-top:1px solid var(--line);padding-top:14px}
+@media(max-width:680px){
+main{padding:16px 12px 24px}header{gap:4px;font-size:11px}header b{font-size:10px}
+h1{font-size:32px}p{font-size:14px}nav{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+nav button{padding:7px 0;font-size:14px}nav span{display:block;font-size:11px;margin:0}
+h2{padding:9px 8px;display:block;font-size:14px}h2:before{display:inline-block;vertical-align:middle;width:11px;margin-right:5px}
+h2 small{display:block;font-size:11px}article canvas{height:clamp(160px,46vw,240px)}
+.row{display:block;padding:7px 8px;font-size:12px}.row div{display:flex;justify-content:space-between;align-items:center;line-height:1.9}
+.row b{order:1;font-size:13px}.key{font-size:12px}.key:before{width:8px;height:8px}.links{display:grid;grid-template-columns:auto 1fr;gap:6px}
+.links button{font-size:12px;padding:7px}aside{display:block;margin:15px 0}aside p{margin-top:8px}aside b{display:inline;font-size:24px;margin-right:6px}
+.bar{gap:6px}#play{min-width:72px;padding:8px}output{font-size:14px}
+}
+</style>
+<main>
+<header><b>Browser Neurogenesis</b><span>Archipelago 4× · Seed 1321 · Rules 143</span></header>
+<h1>What keeps an arm attached?</h1>
+<p>One animal, two copies of the same ocean. On the left, aging cells spend energy and recycled material to slow wear. On the right, only this animal’s ability to renew its cells is switched off.</p>
+<nav aria-label="Recorded animals"></nav>
+<div class="pair">
+<article><h2>Renewal on <small id="trait"></small></h2><canvas id="actual" role="img"></canvas><div class="row"></div></article>
+<article><h2>Renewal off <small>Same genes</small></h2><canvas id="control" role="img"></canvas><div class="row"></div></article>
+</div>
+<div class="key">Gold rings mark cells past their original lifespan.</div>
+<canvas id="plot" role="img" aria-label="Living cells over time. Solid mint for renewal on, dashed coral for renewal off."></canvas>
+<div class="bar"><button id="play">Play</button><input id="time" type="range" min="0" value="0" aria-label="Recorded frame"><output id="clock" for="time"></output></div>
+<div class="links" aria-label="Jump to a recorded moment">
+<button id="start">Start together</button><button id="first">Loss without renewal</button>
+<button id="focus">Compare bodies</button><button id="last">Loss with renewal</button></div>
+<aside><div><b id="delay"></b><small id="part"></small></div><p id="note"></p></aside>
+<footer>Each arm needs both original links from the center through its first two cells. Braces can still hold tissue together after the center disappears. Renewal spending is cumulative. Both views follow the body’s center at the same scale, every 15 ticks and on both sides of each first loss. Use the left arrow on the timeline to go back one frame. Offspring counts include births and sprouts credited to this parent after tick 2,760, including seeds released earlier. Three selected animals cannot establish a survival advantage.</footer>
+</main>
+<script>
+'use strict';
+const {cases,colors}=/*RECORDING*/;
+const $=id=>document.getElementById(id), fmt=n=>n.toLocaleString('en-US');
+const labels=['Five arms','A central cell','A lost branch'];
+const observations=[
+  'The central neuron expired at tick 4,654 without renewal. All five arm pairs stayed connected by braces at first. By tick 5,250 only four cells remained. The other body still had all five arms.',
+  'The central neuron lasted until tick 6,159 with renewal. At tick 5,700 it still linked three arms. Without renewal the same animal had just two cells left.',
+  'An attractor cell on one arm lasted longer with renewal. When it finally wore out, eleven younger cells broke away with it. The earlier break in the other ocean took ten younger cells.'
+];
+const sides=['actual','control'], tabs=[], rows=document.querySelectorAll('.row');
+const slider=$('time'), play=$('play');
+let job, range, maxCells, index, anim, last;
+function setup(canvas){
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+  }
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+  return {ctx,w,h};
+}
+function drawBody(side,f){
+  const canvas=$(side),{ctx:c,w,h}=setup(canvas);
+  const scale=Math.min(w,h)*.46/range;
+  function circle(x,y,r,fill,stroke,width=1){
+    c.beginPath();c.arc(x,y,r,0,2*Math.PI);
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(stroke){c.lineWidth=width;c.strokeStyle=stroke;c.stroke()}
+  }
+  c.save();c.translate(w/2,h/2);
+  const pitch=Math.max(16,4*scale);
+  for(let i=0;i*pitch<w/2;i++)for(let j=0;j*pitch<h/2;j++){
+    for(const x of i?[-i,i]:[0])for(const y of j?[-j,j]:[0])circle(x*pitch,y*pitch,.8,'#8dbed333');
+  }
+  c.beginPath();
+  for(const [a,b] of f.links){
+    c.moveTo(f.cells[a][0]*scale,f.cells[a][1]*scale);
+    c.lineTo(f.cells[b][0]*scale,f.cells[b][1]*scale);
+  }
+  c.lineCap='round';c.strokeStyle='#91dded38';c.lineWidth=Math.max(2,scale*.68);c.stroke();
+  c.strokeStyle='#a8dceccc';c.lineWidth=Math.max(.8,scale*.21);c.stroke();
+  for(const [px,py,pr,type,,,age,life] of f.cells){
+    const x=px*scale,y=py*scale,r=pr*scale,ink=colors[type];
+    const fill=c.createRadialGradient(x-r*.28,y-r*.35,0,x,y,r);
+    fill.addColorStop(0,ink);fill.addColorStop(.6,ink+'c0');fill.addColorStop(1,'#112b41');
+    c.shadowBlur=r*.72;c.shadowColor=ink+'55';
+    circle(x,y,r,fill,ink,Math.max(1,r*.09));c.shadowBlur=0;
+    if(age>=life)circle(x,y,r+Math.max(2,r*.23),null,'#ffd37f',Math.max(1.2,r*.11));
+    if(type===2){
+      c.beginPath();for(const k of [-.32,0,.32]){
+        c.moveTo(x-r*.41,y+r*(k+.15));c.lineTo(x+r*.41,y+r*(k-.15));
+      }
+      c.strokeStyle='#245441';c.lineWidth=Math.max(.65,r*.13);c.stroke();
+    }else if(type===1||type===6){
+      circle(x,y,r*.57,'#071626',ink,r*.14);
+      if(type===6)circle(x-r*.12,y-r*.17,r*.17,'#e1f8ff');
+    }else if(type===3){
+      circle(x,y,r*.52,'#69479a','#e1d9ff',r*.08);circle(x,y,r*.2,'#f2ebff');
+    }else circle(x-r*.1,y-r*.12,r*.34,ink,'#10263a99',r*.1);
+  }
+  c.restore();
+  canvas.setAttribute('aria-label',f.cells.length+' cells, '+f.arms+' linked arms, '+f.cells.filter(p=>p[6]>=p[7]).length+' past their original lifespan');
+}
+function plot(){
+  const {ctx:c,w,h}=setup($('plot'));
+  const first=job.actual.frames[0].tick;
+  const at=tick=>left+width*(tick-first)/(job.stop-first);
+  const y=count=>h-7-(h-16)*count/maxCells;
+  const left=60, width=w-left-4;
+  c.fillStyle='#aabed2';c.font='12px system-ui';
+  c.fillText(maxCells+' cells',0,13);c.fillText('0',0,h-4);
+  for(const dy of [9,h-7]){
+    c.fillStyle='#294255';c.fillRect(left,dy,width,1);
+  }
+  for(const side of sides){
+    const frames=job[side].frames;
+    c.setLineDash(side==='actual'?[]:[5,4]);
+    c.strokeStyle=side==='actual'?'#78e6c6':'#ffa58b';
+    c.lineWidth=2;c.beginPath();
+    frames.forEach((f,i)=>{
+      const x=at(f.tick);
+      if(i)c.lineTo(x,y(frames[i-1].cells.length));
+      c.lineTo(x,y(f.cells.length));
+    });
+    c.stroke();
+  }
+  c.setLineDash([]);c.fillStyle='#e5f2ff';
+  c.fillRect(at(job.actual.frames[index].tick)-1,0,2,h);
+}
+function draw(i){
+  index=Math.max(0,Math.min(i,+slider.max));
+  slider.value=index;
+  const tick=job.actual.frames[index].tick;
+  $('clock').textContent='Tick '+fmt(tick);
+  slider.setAttribute('aria-valuetext','Tick '+fmt(tick));
+  for(const [j,side] of sides.entries()){
+    const f=job[side].frames[index];
+    drawBody(side,f);
+    rows[j].innerHTML='<div><b>'+f.cells.length+'</b>Cells</div><div><b>'+f.arms+'</b>Linked arms</div><div><b>'+f.cost.toFixed(1)+'</b>Renewal cost</div>';
+  }
+  plot();
+}
+function stop(){
+  cancelAnimationFrame(anim);anim=0;play.textContent='Play';
+}
+function seek(tick){
+  stop();
+  const frames=job.actual.frames;
+  const i=frames.findIndex(f=>f.tick>=tick);
+  draw(i<0?frames.length-1:i && tick-frames[i-1].tick < frames[i].tick-tick?i-1:i);
+}
+function choose(i){
+  job=cases[i];
+  tabs.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+  const frames=job.actual.frames.concat(job.control.frames);
+  range=Math.max(...frames.flatMap(f=>f.cells.map(([x,y,r])=>Math.max(Math.abs(x),Math.abs(y))+r)));
+  maxCells=Math.max(...frames.map(f=>f.cells.length));
+  slider.max=job.actual.frames.length-1;
+  $('trait').textContent='Inherited trait '+(job.actual.gene*100).toFixed(1)+'%';
+  $('delay').textContent='+'+fmt(job.loss[0]-job.loss[1])+' ticks';
+  $('part').textContent=i===2?'for the arm joint':'for the central neuron';
+  $('note').textContent=observations[i]+' By tick '+fmt(job.stop)+', offspring counts were '+job.actual.birthCount+' with renewal and '+job.control.birthCount+' without.';
+  $('first').textContent='Loss without renewal · '+fmt(job.loss[1]);
+  $('last').textContent='Loss with renewal · '+fmt(job.loss[0]);
+  seek(job.focus);
+}
+cases.forEach(({id},i)=>{
+  const b=document.createElement('button');
+  b.innerHTML='#'+id+' <span>'+labels[i]+'</span>';
+  b.onclick=()=>choose(i);tabs.push(b);document.querySelector('nav').append(b);
+});
+function step(now){
+  const count=Math.floor((now-last)/80);
+  if(count){draw(index+count);last+=count*80}
+  if(index>=+slider.max)stop();else anim=requestAnimationFrame(step);
+}
+play.onclick=()=>{
+  if(anim)return stop();
+  if(index>=+slider.max)draw(0);
+  play.textContent='Pause';last=performance.now();anim=requestAnimationFrame(step);
+};
+slider.oninput=()=>{stop();draw(+slider.value)};
+$('plot').onclick=e=>{
+  const first=job.actual.frames[0].tick;
+  seek(first+(job.stop-first)*(e.offsetX-60)/($('plot').clientWidth-64));
+};
+$('start').onclick=()=>seek(job.actual.frames[0].tick);
+$('first').onclick=()=>seek(job.loss[1]);
+$('focus').onclick=()=>seek(job.focus);
+$('last').onclick=()=>seek(job.loss[0]);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+window.addEventListener('resize',()=>draw(index));
+choose(0);
+</script>
+</html>

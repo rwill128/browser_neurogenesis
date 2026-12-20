@@ -3,6 +3,7 @@ import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { EYE_UPKEEP_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { RECYCLING_RULES, EXCHANGE_RULES, collectionRate, reclaimCapacity, validExchange } from '../full-sim/js/classes/recycling.mjs';
 import { nodeNames } from './tissues.mjs';
+import { renewalPanel } from './renewalView.mjs';
 
 const nonnegative = value => Number.isFinite(value) && value >= 0;
 const value = n => n > 0 && n < .05 ? '&lt;0.1' : n.toLocaleString('en-US', { maximumFractionDigits: 1 });
@@ -184,6 +185,7 @@ export function metabolismPanel(body, data, costs, rules) {
       ![current, reference, matched].every(nonnegative) || matched > current + 1e-8 ||
       Math.abs(cells.reduce((a, b) => a + b, 0) - current) > 1e-8 * Math.max(1, current)) return '';
   const recycling = recyclingData(data, cells.length, rules);
+  const renewal = renewalPanel(body, data.renewal, rules);
   const peak = Math.max(current, reference, matched, recycling?.without ?? 0, 1e-8);
   const row = (title, amount, ink) => `<div class="cost-rate"><span>${title}</span>
     <i><i style="width:${amount * 100 / peak}%;background:${ink}"></i></i><b>${value(amount)}</b></div>`;
@@ -191,7 +193,7 @@ export function metabolismPanel(body, data, costs, rules) {
     <div class="sectionhead"><h2>Base upkeep</h2><small>Energy per second</small></div>
     ${anatomy(body, cells)}
     ${row('Here now', current, '#7ae5c3')}${row('Perfect depth fit', matched, '#bfa9ef')}${row('Nutrients at 1', reference, '#81c3f6')}${recycling?.trait ? row('Without recycling', recycling.without, '#ffbd75') : ''}
-    <small>Warmer cells cost more. ${rules >= EXCHANGE_RULES ? 'Rates are estimates for the current pose.' : 'Each comparison changes one condition for this pose.'} Organ costs are extra.</small>
-    ${recycling ? recyclingPanel(recycling, rules, data.lastExchange) : ''}${lifetime(costs, rules)}
+    <small>Warmer cells cost more. ${rules >= EXCHANGE_RULES ? 'Rates are estimates for the current pose.' : 'Each comparison changes one condition for this pose.'} ${renewal ? 'Renewal and organ costs' : 'Organ costs'} are extra.</small>
+    ${renewal}${recycling ? recyclingPanel(recycling, rules, data.lastExchange) : ''}${lifetime(costs, rules)}
   </section>`;
 }

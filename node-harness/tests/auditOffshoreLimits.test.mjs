@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { auditOffshoreLimits, birthOutcomes, offshoreBudget, offshoreLedger } from '../../scripts/audit-offshore-limits.mjs';
-import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { createBasin, DT } from '../../sim-server/public/observatory/world.mjs';
+import { MATERIAL_RATE, RENEWAL_RULES } from '../../sim-server/public/full-sim/js/classes/renewal.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
 
 test('age-specific denominators separate late enrollment, departure, return and death', () => {
@@ -87,6 +88,7 @@ test('billing and contact observation leave the full archive unchanged, includin
     assert.equal(r.digest, end);
     assert.equal(r.individuals.length, r.before.rows.offshore.residents);
     const m = r.individuals[0].visits[0].material;
+    assert.ok(!('renewalWork' in m) && !('renewalMaterial' in m));
     assert.ok(m.quotes > 0 && m.quotes === m.deep && m.quotes === m.belowFloor);
     assert.ok(m.basal > m.atUnitN && m.basal >= m.fitted);
     assert.ok(Math.abs(m.demand - m.reused - m.unmet - m.delivered) < 1e-10);
@@ -95,4 +97,27 @@ test('billing and contact observation leave the full archive unchanged, includin
     for (const key of ['observeFood', 'observeExchange', 'quoteMaintenance', 'observeRecycling'])
       assert.ok(!(key in grid));
   } finally { w.dispose(); }
+});
+
+test('offshore quotes compare the same basal work when a cell pays for renewal', async t => {
+  const w = await createBasin({ seed: 11, rules: RENEWAL_RULES, habitat: 'archipelago', scale: 1, gpu: false });
+  t.after(() => w.dispose());
+  const b = w.population[0], p = b.massPoints[0];
+  Object.assign(b.surfaceGenes, { coat: 0, recycling: 1, renewal: 1, optimum: 1 });
+  p.maxAgeTicks = 10;
+  while (w.tick < 7) w.step();
+  // Make the observed exposure identical to both alternate quotes.
+  w.state.depthField.fill(1);
+  w.state.nutrientField.fill(1);
+  b.tunedDepth = 1;
+  assert.equal(b.energyCostFromRenewal, undefined);
+  const r = await auditOffshoreLimits(w, { ticks: 1 });
+  const { material: m, energy } = r.individuals.find(row => row.id === b.id).visits[0];
+  assert.ok(m.renewalWork > 0 && m.renewalMaterial > 0);
+  assert.equal(m.renewalWork, b.energyCostFromRenewal);
+  assert.equal(r.budget.material.renewalWork, m.renewalWork);
+  assert.ok(Math.abs(m.renewalMaterial - MATERIAL_RATE * DT * p.renewalStep) < 1e-12);
+  assert.ok(Math.abs(m.basal - m.fitted) < 1e-12);
+  assert.ok(Math.abs(m.basal - m.atUnitN) < 1e-12);
+  assert.ok(Math.abs(energy.base - m.basal - m.renewalWork) < 1e-12);
 });

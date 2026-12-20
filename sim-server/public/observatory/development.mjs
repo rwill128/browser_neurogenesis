@@ -9,6 +9,7 @@ import { inspectMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { EXCHANGE_RULES, validExchange } from '../full-sim/js/classes/recycling.mjs';
 import { LATCH_RULES } from '../full-sim/js/classes/gripLatch.mjs';
 import { inspectExpenses } from './metabolismView.mjs';
+import { inspectRenewal } from './renewalView.mjs';
 import { copyPath } from './lifePath.mjs';
 import { inspectExperience } from './experience.mjs';
 import { armLegend, armRings } from './armOrigins.mjs';
@@ -115,6 +116,8 @@ export function inspectDevelopment(body, rules, fluid) {
   // from the current-pose quote before sending this observation.
   if (rules >= EXCHANGE_RULES && membrane?.basal && validExchange(body.lastExchange))
     membrane.basal.lastExchange = { ...body.lastExchange };
+  const renewal = membrane?.basal && inspectRenewal(body, rules);
+  if (renewal) membrane.basal.renewal = renewal;
   const provisions = inspectProvisions(body, rules, fluid);
   const sites = inspectSites(body);
   const route = inspectGrowthRoute(body, sites);

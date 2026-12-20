@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { digest } from '../../scripts/replay-world.mjs';
 import { followSharing, replaySharing } from '../../scripts/replay-sharing.mjs';
+import { MATERIAL_RATE } from '../../sim-server/public/full-sim/js/classes/renewal.mjs';
 import { saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { createBasin, DT } from '../../sim-server/public/observatory/world.mjs';
 
@@ -58,6 +59,7 @@ test('limited supply redistributes a fixed amount across a matched opening draw'
     near(draw.delivered * price, available);
     assert.deepEqual(cells.map(p => [p.id, p.cell]), [[3, 4], [4, 4]]);
     for (const p of cells) {
+      assert.ok(!('renewalMaterial' in p || 'renewalWork' in p));
       assert.equal(p.nutrient, available);
       assert.equal(p.pricingNutrient, .1);
       near(p.requested + p.reused, DT);
@@ -80,6 +82,28 @@ test('limited supply redistributes a fixed amount across a matched opening draw'
   near(r.effect.neighborDelivery, -r.effect.focalDelivery);
   near(r.effect.neighborDelivery, organic.cells[1].delivered - drained.cells[1].delivered);
   assert.deepEqual(r.effect.neighbors, [{ id: 4, delivery: r.effect.neighborDelivery }]);
+});
+
+test('R143 settlement separates renewal from basal reuse for the drained cell and its neighbor', async t => {
+  const { w, tile, save } = await fixture(t, 143);
+  const points = [3, 4].map(id => w.living.get(id).massPoints[3]);
+  for (const p of points) p.maxAgeTicks = 16; // 12 ticks old at the opening draw
+  w.state.nutrientField[tile] = .001;
+  const source = await save();
+  w.step();
+  const r = await replaySharing({ ...choice, source, expect: await digest(w) });
+  const { organic, drained } = r.arms;
+  for (const [i, p] of organic.cells.entries()) {
+    assert.ok(p.renewalMaterial > 0 && p.renewalWork > 0 && p.charged > p.renewalWork);
+    near(p.renewalMaterial, DT * MATERIAL_RATE * points[i].renewalStep);
+    near(p.renewalWork, w.living.get(p.id).energyCostFromRenewal);
+    near(p.after, p.before - p.renewalMaterial - p.reused + p.captured - p.overflow);
+  }
+  assert.equal(drained.cells[0].renewalMaterial, 0);
+  assert.equal(drained.cells[0].renewalWork, 0);
+  assert.equal(drained.cells[1].renewalWork, organic.cells[1].renewalWork);
+  near(r.effect.requestIncrease, organic.cells[0].reused);
+  assert.ok(r.effect.neighborDelivery > 0);
 });
 
 test('an unconstrained draw leaves the neighbor fully supplied in both arms', async t => {

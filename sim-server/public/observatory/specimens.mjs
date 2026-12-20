@@ -1,4 +1,5 @@
 import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mjs';
+import { RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -498,7 +499,7 @@ function decode(bytes, state, kind, rules) {
   }
   const packWeights = kind === BODY && packedPolicyEnabled();
   const shared = new Set();
-  let polarityOwner, forecastOwner, mobilizationOwner, openingOwner;
+  let polarityOwner, forecastOwner, mobilizationOwner, openingOwner, renewed;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
@@ -621,13 +622,21 @@ function decode(bytes, state, kind, rules) {
       const fit = !memory && fields.includes('fringe');
       if (fields.includes('fringe')) check(!(rules < FRINGE_RULES) && (!fit || kind === BODY));
       else if (memory) check(!(rules >= FRINGE_RULES));
+      // The later allele belongs to the same unique surface recipe, even
+      // when waking a seed or donor without a rules header.
+      if (fields.includes('renewal'))
+        check(memory && fields.includes('fringe') && !(rules < RENEWAL_RULES));
+      const renewalBill = fields.includes('energyCostFromRenewal');
+      const renewalPoint = fields.includes('renewedTicks') || fields.includes('renewalStep');
+      if (renewalBill || renewalPoint) check(kind === BODY && !(rules < RENEWAL_RULES));
+      if (renewalPoint) check(proto === MassPoint.prototype);
       // The mouth forecast also calls its starting balance 'opening'.
       // The seed receipt belongs only to the post-admission observation.
       const mobilization = fields.includes('mobilization');
       const opening = fields.includes('opening') && fields.includes('journey');
       if (mobilization || opening) check(!(rules < OPENING_RULES) && kind !== PARTICLES);
       check(!fields.includes('solarWork'));
-      schema = { proto, flags, fields, polarity, fit, mobilization, opening };
+      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -637,6 +646,8 @@ function decode(bytes, state, kind, rules) {
     const { proto, fields, flags } = schema;
     count(fields.length);
     const v = allocateRecord(proto, fields);
+    if (schema.renewalBill) check(depth === 0);
+    if (schema.renewalPoint) (renewed ??= new Set()).add(v);
     // Only one body-wide recipe per specimen or donor. Checking the
     // owner also covers nested plans, pending buds and parent records.
     if (schema.mobilization) {
@@ -681,6 +692,13 @@ function decode(bytes, state, kind, rules) {
   check(byte() === VERSION && byte() === kind);
   const root = read(0);
   check(cursor === bytes.length);
+  if (renewed) {
+    // Pending tissue and detached points can also use the MassPoint
+    // prototype. Only points in the admitted mesh can have been serviced.
+    check(root.id >= 0 && Array.isArray(root.massPoints));
+    for (const p of root.massPoints) renewed.delete(p);
+    check(renewed.size === 0);
+  }
   if (mobilizationOwner) check(mobilizationOwner === (kind === BODY ? root.dispersalGenes : root.genes) &&
     validMobilization(mobilizationOwner,OPENING_RULES));
   else check(kind === PARTICLES || !(rules >= OPENING_RULES));
@@ -834,6 +852,7 @@ export function decodeBody(bytes, state, rules) {
           (!p.fedLastTick || p.feedingContact))),
     ),
   );
+  check(validRenewal(b, rules));
   check(b.springs.every((s) => s instanceof Spring && points.has(s.p1) && points.has(s.p2)));
   if (b.bends != null) check(validBends(b, points));
   check(!b.brain.brainNode || points.has(b.brain.brainNode));
@@ -922,6 +941,7 @@ export function decodeGamete(bytes, rules) {
   check(validFrame(donor.genome, rules));
   check(validRestAxis(donor.genome.restAxis, rules));
   check(validProvisions(donor.genome, rules, true));
+  check(validRenewal(donor.genome, rules, true));
   check(validSurfacePlan(donor.genome, rules) && validMembrane(donor.genome, rules, true));
   check(validReceptorPlan(donor.genome, rules, donor.genes));
   check(validUnexposedPlan(donor.genome, rules, donor.genes));

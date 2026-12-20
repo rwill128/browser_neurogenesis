@@ -31,7 +31,7 @@ export class NutrientExchange {
     return r;
   }
 
-  request(body, receipt, point, index, dt, reused, trait, price, charged, raw) {
+  request(body, receipt, point, index, dt, reused, trait, price, charged, raw, opening, renewalWork) {
     const { slots, patches, claims } = this;
     let slot = slots[index];
     if (!slot) {
@@ -55,6 +55,8 @@ export class NutrientExchange {
       c.price = price;
       c.charged = charged;
       c.raw = raw;
+      c.opening = opening ?? point.reclaim ?? 0;
+      c.renewalWork = renewalWork ?? 0;
     }
   }
 
@@ -81,8 +83,8 @@ export class NutrientExchange {
       receipt.delivered += dt * delivered;
       receipt.unmet += dt * (1 - reused) * (1 - patch.share);
       if (observer) {
-        observer(c.body, point, trait, before, point.reclaim, dt, reused, c.price,
-          c.charged, c.raw, patch.share, patch.index);
+        observer(c.body, point, trait, c.opening, point.reclaim, dt, reused, c.price,
+          c.charged, c.raw, patch.share, patch.index, c.opening - before, c.renewalWork);
         c.body = null;
       }
       c.point = c.receipt = null;

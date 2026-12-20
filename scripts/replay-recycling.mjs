@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { collectionRate, machineryCost, reclaimCapacity, RECYCLING_RULES } from '../sim-server/public/full-sim/js/classes/recycling.mjs';
+import { RENEWAL_RULES } from '../sim-server/public/full-sim/js/classes/renewal.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { recyclingExposures } from './audit-recycling.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
@@ -37,13 +38,18 @@ function decision(b) {
 
 // A cell that disappears takes its own stock with it. New points must
 // start empty even if they occupy an old point's slot in the array.
-function ledger(b, trait) {
+function ledger(b, trait, renewal) {
   const capacity = reclaimCapacity(trait);
   const stock = new Map(b.massPoints.map(p => [p, 0]));
   const material = { demand: 0, delivered: 0, unmet: 0, captured: 0, reused: 0, overflow: 0, shed: 0, died: 0, held: 0,
     shortageCells: 0, shortageUpdates: 0 };
   const short = new WeakSet();
   const basal = { raw: 0, charged: 0, machinery: 0, recovery: 0, chargedOnShortage: 0 };
+  if (renewal) {
+    material.renewalMaterial = 0;
+    basal.renewalWork = 0;
+  }
+  const openingWork = b.energyCostFromRenewal ?? 0;
   const tissue = { initial: stock.size, added: 0, shed: 0, died: 0 };
   function track(p) {
     if (!stock.has(p)) {
@@ -51,15 +57,23 @@ function ledger(b, trait) {
       tissue.added++;
     }
   }
-  function sample(point, before, after, dt, fraction, price, charged, raw, supplied) {
+  function sample(point, before, after, dt, fraction, price, charged, raw, supplied, renewalMaterial, renewalWork) {
     track(point);
     assert.equal(before, stock.get(point), 'Cell stock changed outside metabolism');
     const fresh = dt * (1 - fraction), delivered = fresh * supplied, used = dt * fraction;
     const collected = collectionRate(trait) * (used + delivered);
-    assert.ok(fraction >= 0 && fraction <= 1 && used <= before + 1e-12 && after >= 0 && after <= capacity,
+    // Renewal consumes a measured amount of old stock after basal reuse
+    // has been reserved. Its energy rate is already included in charged.
+    const available = before - renewalMaterial;
+    assert.ok(fraction >= 0 && fraction <= 1 && used <= available + 1e-12 && after >= 0 && after <= capacity &&
+      renewalMaterial >= 0 && renewalWork >= 0 && renewalWork <= charged,
       'Invalid cellular material balance');
-    const excess = Math.max(0, before - used + collected - capacity);
-    near(after, before - used + collected - excess, 'Unexplained stock change');
+    const excess = Math.max(0, available - used + collected - capacity);
+    near(after, available - used + collected - excess, 'Unexplained stock change');
+    if (renewal) {
+      material.renewalMaterial += renewalMaterial;
+      basal.renewalWork += dt * renewalWork;
+    }
     stock.set(point, after);
     material.demand += dt;
     material.delivered += delivered;
@@ -96,10 +110,13 @@ function ledger(b, trait) {
         stock.delete(p);
       } else material.held += amount;
     }
-    near(material.captured, material.held + material.reused + material.overflow + material.shed + material.died,
+    near(material.captured, material.held + material.reused + material.overflow + material.shed + material.died +
+      (material.renewalMaterial ?? 0),
       'Unreconciled captured material');
     near(material.demand, material.reused + material.delivered + material.unmet, 'Unreconciled demand');
-    near(basal.raw + basal.machinery, basal.charged + basal.recovery, 'Unreconciled basal charges');
+    near(basal.raw + basal.machinery + (basal.renewalWork ?? 0), basal.charged + basal.recovery,
+      'Unreconciled basal charges');
+    if (renewal) near(basal.renewalWork, (b.energyCostFromRenewal ?? 0) - openingWork, 'Unreconciled renewal work');
   }
   return { tissue, material, basal, sample, settle };
 }
@@ -108,7 +125,8 @@ export async function followRecycling(w, { id, ticks, every = 60, mode = 'organi
   assert.ok(Object.hasOwn(modes, mode), 'Unknown expression control');
   const b = subject(w, id, ticks, every), grid = w.state.spatialGrid, start = w.tick;
   const gene = b.surfaceGenes.recycling, trait = modes[mode] ?? gene;
-  const { material, tissue, basal, sample, settle } = ledger(b, trait);
+  const renewal = w.rules >= RENEWAL_RULES;
+  const { material, tissue, basal, sample, settle } = ledger(b, trait, renewal);
   const bands = recyclingExposures(w);
   const first = { tick: start + 1, decision: null, cells: [] };
   const children = [], series = [];
@@ -154,11 +172,12 @@ export async function followRecycling(w, { id, ticks, every = 60, mode = 'organi
       priceSum += price;
       quotes++;
     },
-    observeRecycling(body, point, expressed, before, after, dt, reused, price, charged, raw, supplied = 1, tile) {
+    observeRecycling(body, point, expressed, before, after, dt, reused, price, charged, raw, supplied = 1, tile,
+      renewalMaterial = 0, renewalWork = 0) {
       if (body !== b) return;
       assert.equal(expressed, trait, 'Wrong expressed recycling trait');
-      bands.observe(point, trait, before, after, dt, reused, charged, raw, supplied, tile);
-      sample(point, before, after, dt, reused, price, charged, raw, supplied);
+      bands.observe(point, trait, before, after, dt, reused, charged, raw, supplied, tile, renewalMaterial, renewalWork);
+      sample(point, before, after, dt, reused, price, charged, raw, supplied, renewalMaterial, renewalWork);
       samples++;
     },
   };
@@ -187,6 +206,7 @@ export async function followRecycling(w, { id, ticks, every = 60, mode = 'organi
         series.push({ tick: w.tick, reserve: death === null ? b.creatureEnergy : null, cells: death === null ? b.massPoints.length : 0,
           ...totals(), admissions: children.length, held: material.held, reused: material.reused,
           delivered: material.delivered, unmet: material.unmet, shortageUpdates: material.shortageUpdates,
+          ...(renewal && { renewalMaterial: material.renewalMaterial }),
           ...exposures(), ...basal });
     }
   } finally {
@@ -195,7 +215,8 @@ export async function followRecycling(w, { id, ticks, every = 60, mode = 'organi
   assert.ok(samples || death === first.tick, 'No cells observed');
   material.uncollected = material.reused + material.delivered - material.captured;
   material.externalDemand = material.demand - material.reused;
-  near(material.delivered, material.uncollected + material.overflow + material.held + material.shed + material.died,
+  near(material.delivered, material.uncollected + material.overflow + material.held + material.shed + material.died +
+    (material.renewalMaterial ?? 0),
     'Unreconciled lifetime delivery');
   basal.saved = basal.raw - basal.charged;
   for (const c of children) c.aliveAtEnd = w.living.has(c.id);

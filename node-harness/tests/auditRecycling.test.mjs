@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { auditRecycling } from '../../scripts/audit-recycling.mjs';
+import { MATERIAL_RATE } from '../../sim-server/public/full-sim/js/classes/renewal.mjs';
+import { reclaimCapacity } from '../../sim-server/public/full-sim/js/classes/recycling.mjs';
 import { createBasin, DT } from '../../sim-server/public/observatory/world.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
 
@@ -10,7 +12,7 @@ function balance(r) {
   near(r.demand, r.reused + r.externalDemand);
   near(r.externalDemand, r.delivered + r.unmet);
   near(r.reused + r.delivered, r.captured + r.uncollected);
-  near(r.captured, r.reused + r.stockChange + r.overflow);
+  near(r.captured, r.reused + r.stockChange + r.overflow + (r.renewalMaterial ?? 0));
 }
 
 async function make(t, rules = 119) {
@@ -40,12 +42,36 @@ test('cell exposure counts cover pressure boundaries independently of the report
   assert.equal(exposures.offshore.updates, cells - shallow);
   for (const r of [exposures.shelf,exposures.offshore]) {
     balance(r);
+    assert.ok(!('renewalMaterial' in r || 'renewalWork' in r));
     assert.equal(r.reused, 0);
     assert.equal(r.delivered, r.demand);
     assert.equal(r.shortageUpdates, 0);
     assert.ok(Math.abs(r.demand - r.updates * DT) < 1e-10);
     assert.ok(r.charged > r.without);
   }
+});
+
+test('R143 charges late-life work once and subtracts stock used for renewal before overflow', async t => {
+  const w = await make(t, 143), control = await make(t, 143);
+  // Put the cells in the renewal window with full stock. The water still
+  // settles its actual shared draws and the cells can still overflow.
+  for (const world of [w, control]) for (const b of world.population) {
+    for (const p of b.massPoints) {
+      p.ageTicks = 76;
+      p.maxAgeTicks = 100;
+      p.reclaim = reclaimCapacity(b.surfaceGenes.recycling);
+    }
+  }
+  const bodies = [...control.population], points = bodies.flatMap(b => b.massPoints);
+  control.step();
+  const { exposures, digest: observed } = await auditRecycling(w, 1);
+  assert.equal(observed, await digest(control));
+  const bands = Object.values(exposures);
+  for (const r of bands) balance(r);
+  const sum = k => bands.reduce((s, r) => s + r[k], 0);
+  assert.ok(sum('renewalMaterial') > 0 && sum('renewalWork') > 0 && sum('overflow') > 0);
+  near(sum('renewalMaterial'), points.reduce((s, p) => s + (p.renewalStep ?? 0), 0) * MATERIAL_RATE * DT);
+  near(sum('renewalWork'), bodies.reduce((s, b) => s + (b.energyCostFromRenewal ?? 0), 0));
 });
 
 test('R120 bills the original tile after motion, including empty and shared partial supplies', async t => {

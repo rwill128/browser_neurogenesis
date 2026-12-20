@@ -1,9 +1,10 @@
 // An optional live observation, independent of the exchange log and saves.
 // Each of the 60 tick buckets contains only numbers.
+import { TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 
 const sessions = new WeakMap();
-const span = 60;
+const span = 60, wearStride = 15;
 
 // Identity follows a surviving point through reindexing. Neither a replacement
 // at its old slot nor a copy with its inherited locus can acquire the marker.
@@ -15,7 +16,7 @@ function observer(session) {
     if (id === undefined) tags.set(p, id = ++serial);
     return id;
   }
-  return (attacker, prey, fang, target, paid, before, after, tip, normal, lateral, slide, stationary) => {
+  return (attacker, prey, fang, target, paid, before, after, tip, normal, lateral, slide, stationary, tooth, signed) => {
     const tick = clock.deref()?.tick;
     if (!(tick > since)) return;
     const index = tick % span;
@@ -26,6 +27,14 @@ function observer(session) {
     if (before > 0 && stationary !== undefined) {
       (slot.wear ??= []).push(slot.events.length, before, after, prey.surfaceGenes.hardness,
         tip / fang.radius, normal, lateral, slide, stationary);
+      // Rotate the periodic displacement into the projecting cell's frame.
+      // Keep the sign of transverse motion. No reference to either cell or
+      // to the reused candidate object survives this callback.
+      if (tooth) {
+        const { ux, uy, x, y, first, radius } = tooth;
+        slot.wear.push(fang.radius, radius, tip ? x * ux + y * uy : Math.sqrt(tooth.d2),
+          tip ? y * ux - x * uy : 0, first, signed);
+      } else slot.wear.push(0, 0, 0, 0, 0, 0);
     }
     slot.events.push(attacker.id, prey.id, paid, tag(fang), tag(target));
   };
@@ -76,7 +85,7 @@ export function snapshotBiteFlow(world) {
     for (let i = 0; i < data.length; i += 5) {
       const a = data[i], b = data[i + 1], paid = data[i + 2];
       const k = wear?.[next] === i ? next : -1;
-      if (k !== -1) next += 9;
+      if (k !== -1) next += wearStride;
       if (!living.has(a) && !living.has(b)) continue;
       let victims = attackers.get(a);
       if (!victims) attackers.set(a, victims = new Map());
@@ -107,6 +116,15 @@ export function snapshotBiteFlow(world) {
         c.slide = wear[k+7];
         c.stationary = wear[k+8];
         c.paid = paid;
+        if (wear[k+9]) {
+          const p = c.pose ??= {};
+          p.fang = wear[k+9];
+          p.target = wear[k+10];
+          p.x = wear[k+11];
+          p.y = wear[k+12];
+          p.first = wear[k+13];
+          p.signed = wear[k+14];
+        } else delete c.pose;
       }
     }
   }
@@ -122,6 +140,25 @@ export function snapshotBiteFlow(world) {
 // Old movies contain only the energy rows. Never synthesize a measurement
 // from shell flashes or from the currently visible points of either animal.
 const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
+// A diagram may use the recorded dimensions only if they describe a
+// possible contact. Legacy films still have useful scalar readings.
+function validPose(c) {
+  const p = c.pose;
+  if (p === undefined) return true;
+  if (!p || ![p.fang, p.target, p.x, p.y, p.first, p.signed].every(Number.isFinite) ||
+      p.fang <= 0 || p.target <= 0 || p.x < 0 || Math.abs(p.signed) !== c.lateral) return false;
+  const tip = p.fang * c.tipRatio, r = p.target + tip;
+  const eps = 1e-7 * Math.max(p.fang, r);
+  if (!Number.isFinite(r + p.fang + p.x) || Math.abs(p.y) > r + eps ||
+      Math.abs(c.slide - Math.min(1, c.lateral / (.15 * r))) > 1e-8) return false;
+  if (!tip) return !p.y && c.normal === 1 && (p.x > 0 || !p.signed) &&
+    p.first <= p.fang && Math.abs(p.first - (p.x - p.target)) <= eps;
+  return p.x > 0 && c.tipRatio >= .2 - 1e-12 && c.tipRatio <= .78 + 1e-12 &&
+    p.first <= TOOTH_REACH * p.fang - tip + eps &&
+    Math.abs(p.first - (p.x - r * c.normal)) <= eps &&
+    Math.abs((p.y / r) ** 2 + c.normal ** 2 - 1) < 1e-8;
+}
+
 export function validShellContact(row, since) {
   const c = row.contact;
   return !!c && Number.isSafeInteger(c.tick) && c.tick > since && c.tick <= row.last &&
@@ -131,5 +168,5 @@ export function validShellContact(row, since) {
     fraction(c.hardness) && fraction(c.tipRatio) && fraction(c.normal) &&
     Number.isFinite(c.lateral) && c.lateral >= 0 && fraction(c.slide) &&
     Number.isFinite(c.paid) && c.paid >= 0 && c.paid <= row.gain &&
-    (c.paid === 0 ? row.blocked > 0 : c.after === 0);
+    (c.paid === 0 ? row.blocked > 0 : c.after === 0) && validPose(c);
 }

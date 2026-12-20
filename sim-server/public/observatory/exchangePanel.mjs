@@ -1,3 +1,4 @@
+import { contactDiagram } from './contactDiagram.mjs';
 import { validShellContact } from './biteFlow.mjs';
 import { exchangeDetail } from './exchanges.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
@@ -37,6 +38,7 @@ function shellContact(row) {
   return `<div class="shell-contact">
     <div class="sectionhead"><h3>Last bite on coating</h3><small>Tick ${c.tick.toLocaleString()}</small></div>
     ${reading('#' + row.a + ' bit #' + row.b, c.paid ? energy(c.paid) + ' taken' : 'Blocked')}
+    ${contactDiagram(c)}
     ${c.tipRatio ? reading('Tip width', pct(c.tipRatio) + ' of fang cell') +
       reading('Angle from head-on', angle.toFixed(1) + '°') : reading('Fang', 'Core contact')}
     ${reading('Sideways speed', slip + ' units/tick')}

@@ -13,6 +13,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Depth, defenses and perception
 
+[Checkpoint 270](docs/LIVING-SURFACES.md#what-counts-as-sliding) shows the actual contact disks, projected tip and relative sliding direction for the selected animal’s last coated bite. Keep the distinction between computed contact geometry, chosen material coefficients and behavior the controller has demonstrated. The example at tick 441 establishes an effect of sliding on a payment. It does not establish an intentional maneuver.
+
 [Checkpoint 269](docs/PROVISIONS.md) lets animals store a heritable share of actual meals to supplement direct births in nutrient-poor water. The replay of #710 shows a child only when that store is accessible. All ten supported offshore children with 600 ticks of follow-up died by age 401. Next separate what food is physically within reach, what is sensed and what cells can use before changing survival costs. Track both the parents and the children. Keep the unproductive gaps and avoid awarding energy for depth itself.
 
 [Checkpoint 268](docs/LIVING-SURFACES.md#what-counts-as-sliding) exposes measured contact geometry, relative motion and actual coating loss in Recent bites. At fixed geometry, six of 62 shell breaks in the 2,400-tick run needed the sliding term. Treat physical measurements, chosen material-response curves and the signals accessible to a controller as separate claims. The red fang marker does not display the projecting tip.

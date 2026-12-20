@@ -132,7 +132,7 @@ export function strike(tooth, body, fang, grid, sap, limit = Infinity) {
   const potential = Math.min(cap, prey.creatureEnergy, power);
   if (!(body.creatureEnergy + potential > body.creatureEnergy)) return;
   const before = target.shell ?? 0;
-  let paid = potential, lateral = 0, slide = 0, stationary = 0;
+  let paid = potential, lateral = 0, slide = 0, stationary = 0, signed = 0;
   if (before > 0) {
     const hard = prey.surfaceGenes.hardness;
     // Estimate sliding from relative cell-center motion along the tangent.
@@ -141,7 +141,8 @@ export function strike(tooth, body, fang, grid, sap, limit = Infinity) {
     const ny = tooth.uy * normal - tooth.ux * side;
     const dx = (fang.pos.x - fang.prevPos.x) - (target.pos.x - target.prevPos.x);
     const dy = (fang.pos.y - fang.prevPos.y) - (target.pos.y - target.prevPos.y);
-    lateral = Math.abs(dx * ny - dy * nx);
+    signed = dy * nx - dx * ny;
+    lateral = Math.abs(signed);
     slide = Math.min(1, lateral / (.15 * r));
     const wear = shellWear(tooth.strength, hard, normal, slide, potential, power);
     // Local control for observers only. Keep geometry, remaining material
@@ -164,6 +165,6 @@ export function strike(tooth, body, fang, grid, sap, limit = Infinity) {
     tooth.tip, fang.radius, normal, lateral, slide, stationary);
   // Viewer history is independent of any offline strike audit.
   grid.observeBiteFlow?.(body, prey, fang, target, paid, before, target.shell ?? 0,
-    tooth.tip, normal, lateral, slide, stationary);
+    tooth.tip, normal, lateral, slide, stationary, tooth, signed);
   return paid;
 }

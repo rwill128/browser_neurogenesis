@@ -62,7 +62,9 @@ These examples come from the [Color Mod guide](https://sourceforge.net/projects/
 
 For the first row, see the Orange and Maroon branches of `src/biogenesis/Organism.java` in the release, particularly lines 8987–9008 and 10486–10524. The example is conditional on the defender being able to pay and the tissue still being in the changed state. The attacker need not profit from opening the defense.
 
-## A first experiment with living surfaces
+## Original proposal for living surfaces
+
+The following sketch describes possible mechanisms. The [implemented contact model](LIVING-SURFACES.md#what-counts-as-sliding) measures projection width, incidence and sliding. It reduces a scalar coating level. It does not simulate cracks or leaks from wounds.
 
 Imagine a filter feeding on the edge of a bank. A scrape cracks its mineral rim, exposing an absorbent surface. A current carries a stain out of the crack. Another animal can detect it in the dark with two widely spaced receptors. The filter can spend stored material sealing the wound, grow another frond or provision a child. A drifting seed of similar chemistry might draw the same attention. All of these outcomes depend on geometry, finite supplies and experience. No creature needs to recognize a species, a role or a map category.
 

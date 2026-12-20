@@ -25,6 +25,10 @@ The red organ in the water marks the fang cell. The projection that searches for
 
 **Organism → Recent bites → Last bite on coating** shows the latest strike on a coated cell involving the selected animal in the last 60 ticks. It reports the measurements taken at contact even if the arm has since bent, the cells have separated, or a later bite took energy from bare tissue. Pale blue shows coating left and orange shows the amount removed. An older film without measurements omits the readout.
 
+The [contact diagram](../sim-server/public/observatory/contactDiagram.mjs) rotates the two measured disks to put the target on the right. Their radii and separation use one scale. The gold ring is the calculated position and width of the projection at first contact. It can overlap the fang itself. The white dot is the point of tangency. The mint arrow shows relative sliding direction, with a fixed display length. A core hit has no projected tip. Coincident centers give no direction. If the projection started inside the target the diagram reports the overlap and draws no fictitious point behind the fang. Older films with only scalar readings omit the geometry.
+
+The viewer stores six additional numbers only on coated strikes, including the signed motion and the wrapped target displacement in the fang’s frame. The data come from the contact calculation before later movement or limb loss. The 2,400-tick run below gave the same final checkpoint hash with this observer and the preceding one.
+
 ![At tick 441, animal 62 takes 0.27 energy from animal 180 after removing the remaining coating](images/shell-contact.jpg)
 
 In an 8× Archipelago at seed 1321 under rules 106, #62 hit #180 at tick 441. Its tip was 46.1% as wide as its fang cell. The angle was 49.3° from head-on. At a sideways speed of 0.883 world units per tick, the bite removed the remaining 1.58% and transferred 0.267 energy. With the slide factor set to zero at that same contact, 0.37% coating would have remained and the transfer would have been blocked.

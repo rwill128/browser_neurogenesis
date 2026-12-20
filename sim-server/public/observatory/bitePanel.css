@@ -31,3 +31,16 @@
 .shell-loss { display: flex; height: 5px; margin-top: 7px; border-radius: 3px; overflow: hidden; background: #233449; }
 .shell-loss i { background: #abdbee; }
 .shell-loss i + i { background: #ffad7a; }
+
+.contact-diagram { margin: 10px 0 12px; }
+.contact-diagram svg {
+  background: #091422;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  display: block;
+  width: 100%;
+  font: 600 12px system-ui, sans-serif;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.contact-diagram figcaption { margin-top: 6px; color: var(--dim); font-size: 11px; line-height: 1.45; }

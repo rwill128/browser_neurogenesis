@@ -43,6 +43,8 @@ test('recording starts at the first boundary and carries actual blocked and paid
   const live = unpackDisplay(structuredClone(packet, { transfer }));
   const report = live.biteFlow;
   assert.equal(report.since, 12);
+  const contact = report.rows.find(r => r.contact?.pose)?.contact;
+  assert.ok(contact && Math.abs(contact.pose.signed) === contact.lateral);
   const pair = report.rows.find(r => r.a === 39 && r.b === 40);
   assert.ok(pair.gain > 0 && pair.blocked > 0 && pair.hits > pair.blocked);
   assert.equal(pair.gain, live.exchanges.pair.received);

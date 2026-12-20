@@ -96,3 +96,19 @@ test('the panel distinguishes added wear from a breach when both bites are block
   assert.match(html,/With no sideways motion/);
   assert.ok(html.includes((100*first.contact.stationary).toFixed(1)+'% coating would have remained'));
 });
+
+test('an older film can show scalar measurements without inventing a pose', () => {
+  const {w,a,first}=encounter({slip:1});
+  assert.match(recentBites(w,a),/contact-diagram/);
+  const {pose}=first.contact;
+  for (const patch of [{x:Infinity},{x:-3},{target:-1},{fang:0},{first:33},
+    {signed:'<script>'},{signed:2},{y:9},{y:1}]) {
+    first.contact.pose={...pose,...patch};
+    assert.equal(validBiteFlow(w.biteFlow,w),false);
+    assert.doesNotMatch(recentBites(w,a),/contact-diagram|<script>/);
+  }
+  delete first.contact.pose;
+  assert.ok(validBiteFlow(w.biteFlow,w));
+  assert.match(recentBites(w,a),/Tip width/);
+  assert.doesNotMatch(recentBites(w,a),/contact-diagram/);
+});

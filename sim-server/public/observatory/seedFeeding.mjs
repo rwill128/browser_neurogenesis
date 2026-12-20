@@ -207,10 +207,9 @@ export function seedMeals(motes, stats, config) {
     // slow a compatible meal but never changes which coats are digestible.
     if (config.EVOLUTION_RULES >= SURFACE_RULES && p.shell) work *= 1 - .3 * p.shell;
     if (jaws) {
-      // A mouth can surround a seed. Scale processing by the circumference
-      // swept at contact, relative to a single coat. A fang exposes only
-      // a fraction of this edge, set by the same tooth that pierces tissue.
-      // Neither dimension can extend contact or defeat a resistant coat.
+      // Scale processing by cell size relative to the seed. A fang also
+      // uses the inherited strength that sets its projected width in a bite.
+      // Neither factor extends seed contact or defeats a resistant coat.
       work *= 1 + r / SEED_RADIUS;
       if (fang) work *= body._sanitizePredatorRadiusGene(p.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX;
     }

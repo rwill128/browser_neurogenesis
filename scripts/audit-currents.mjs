@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { createBasin, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
+import { CURRENT_RULES } from '../sim-server/public/observatory/dimensions.mjs';
 import { CURRENT_DRIFT_RULES } from '../sim-server/public/full-sim/js/engine/currentAt.mjs';
-import { MOTOR_SCORE_RULES } from '../sim-server/public/full-sim/js/classes/motorScore.mjs';
 import { PROVISION_RULES } from '../sim-server/public/full-sim/js/classes/provisions.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
@@ -143,13 +143,13 @@ async function main() {
   } });
   if (v.help) {
     console.log('node scripts/audit-currents.mjs [--rules 108 --seed 1321 --scale 8 --ticks 9600] [--native-gpu] [--expect SHA256]');
-    console.log(`Rules 107–${MOTOR_SCORE_RULES} supported. Use --rules 107 for the earlier drift model. Rows follow the first observed food location. Offshore bites use the mouth location.`);
+    console.log(`Rules 107–${CURRENT_RULES} supported. Use --rules 107 for the earlier drift model. Rows follow the first observed food location. Offshore bites use the mouth location.`);
     return;
   }
   const seed = Number(v.seed ?? 1321), scale = Number(v.scale ?? 8);
   const rules = Number(v.rules ?? CURRENT_DRIFT_RULES), ticks = Number(v.ticks ?? 9600);
-  if (!Number.isInteger(rules) || rules < PROVISION_RULES || rules > MOTOR_SCORE_RULES)
-    throw new Error(`Expected an integer rules version from 107 through ${MOTOR_SCORE_RULES}.`);
+  if (!Number.isInteger(rules) || rules < PROVISION_RULES || rules > CURRENT_RULES)
+    throw new Error(`Expected an integer rules version from 107 through ${CURRENT_RULES}.`);
   if (!Number.isSafeInteger(ticks) || ticks <= 0 || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
     throw new Error('Expected a uint32 seed and positive integer ticks.');
   const gpu = v['native-gpu'] ? await nativeFlowProvider() : false;

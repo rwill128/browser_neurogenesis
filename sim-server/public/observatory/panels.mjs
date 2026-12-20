@@ -1,3 +1,4 @@
+import { bodyMapPanel } from './bodyMapView.mjs';
 import { visionPanel } from './receptorView.mjs';
 import { foodPanel } from './foodView.mjs';
 import { fangPanel } from './fangView.mjs';
@@ -250,6 +251,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${bites}
     ${alive ? circulationPanel(body, development?.circulation, reading, w.rules) : ''}
     ${alive ? fangPanel(body, development?.fangs, w.rules, reading) : ''}
+    ${alive ? bodyMapPanel(body, development, reading, w.rules) : ''}
     ${alive ? visionPanel(body, development?.vision, reading, w.rules) : ''}
     ${alive ? foodPanel(w, body, reading) : ''}
     ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules) : ''}

@@ -13,9 +13,9 @@ import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js'
 import { SURFACE_RULES } from '../sim-server/public/full-sim/js/classes/surfaceGenes.mjs';
 import { FANG_PASS_RULES } from '../sim-server/public/full-sim/js/engine/fangPass.mjs';
 import { LOAD_RULES } from '../sim-server/public/full-sim/js/engine/toothLoad.mjs';
-import { MOTOR_SCORE_RULES } from '../sim-server/public/full-sim/js/classes/motorScore.mjs';
 import { CIRCULATION_RULES } from '../sim-server/public/full-sim/js/engine/circulation.mjs';
 import { createBasin, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
+import { CURRENT_RULES } from '../sim-server/public/observatory/dimensions.mjs';
 import { saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 import { seedState } from '../sim-server/public/observatory/seed-state.mjs';
 import { donorState } from '../sim-server/public/observatory/donor-state.mjs';
@@ -316,7 +316,7 @@ function residents(w, start) {
 }
 
 export async function auditSurfaces(w, { ticks, every = 600, movie, recordEvery = 120, report = () => {} }) {
-  assert.ok(Number.isInteger(w.rules) && w.rules >= 103 && w.rules <= MOTOR_SCORE_RULES && w.habitat === 'archipelago');
+  assert.ok(Number.isInteger(w.rules) && w.rules >= 103 && w.rules <= CURRENT_RULES && w.habitat === 'archipelago');
   assert.ok([ticks, every, recordEvery].every(n => Number.isSafeInteger(n) && n > 0));
   const start = w.tick, gpu = !!w.fluid.solver, grid = w.state.spatialGrid;
   const before = gains(w), firstDeaths = w.deaths, entries = admissions(w), contacts = contactLedger(w);
@@ -378,7 +378,7 @@ export async function main(args, report = row => console.log(JSON.stringify(row)
     'native-gpu': { type: 'boolean' }, 'bare-founders': { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (v.help) {
-    console.log(`node scripts/audit-surfaces.mjs [--rules 103..${MOTOR_SCORE_RULES} --scale 4 --seed 1321 | --resume FILE.ngz] [--ticks 3600 --every 600] [--native-gpu] [--record FILE.ngv --record-every 120] [--save FILE.ngz]\n--bare-founders sets only the starting coat gene to zero in a fresh R104 or R105 comparison. Descendants can still mutate.`);
+    console.log(`node scripts/audit-surfaces.mjs [--rules 103..${CURRENT_RULES} --scale 4 --seed 1321 | --resume FILE.ngz] [--ticks 3600 --every 600] [--native-gpu] [--record FILE.ngv --record-every 120] [--save FILE.ngz]\n--bare-founders sets only the starting coat gene to zero in a fresh R104 or R105 comparison. Descendants can still mutate.`);
     return;
   }
   if (v.resume && (v.seed || v.scale || v.rules)) throw new Error('The save defines the seed, size and rules.');

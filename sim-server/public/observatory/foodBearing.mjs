@@ -4,6 +4,7 @@
 import { Brain } from '../full-sim/js/classes/Brain.js';
 import { NodeType as N, EyeTargetType } from '../full-sim/js/classes/constants.js';
 import { ORGAN_INPUTS } from '../full-sim/js/classes/organSenses.mjs';
+import { writeImage } from '../full-sim/js/classes/bodyMap.mjs';
 import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
 import { motorKeys, motorNoise } from '../full-sim/js/engine/motorNoise.mjs';
 import config from '../full-sim/js/config.js';
@@ -32,6 +33,12 @@ export function reversedInput(brain, input, eyes) {
     copy[j] = signal * (wrap(bearing) / Math.PI);
     copy[organ + 11] = signal * Math.cos(bearing);
     copy[organ + 12] = signal * Math.sin(bearing);
+    if (brain.brainNode.neuronData.bodyMapWidth) {
+      const slot = columns.indexOf('image/' + key + '/forward');
+      if (slot < 0 || columns[slot + 1] !== 'image/' + key + '/lateral') return;
+      writeImage(copy, slot, eye, brain.softBody.getAveragePosition(), Math.cos(brain.heading),
+        Math.sin(brain.heading), direction, config.EYE_DETECTION_RADIUS);
+    }
   }
   return copy;
 }
@@ -63,6 +70,15 @@ export function compareBearing(brain, input, eyes, publish) {
       !b.massPoints.some(p => p.nodeType === N.JET || p.nodeType === N.SWIMMER)) return;
   const alternate = reversedInput(brain, input, eyes);
   if (!alternate) return;
+  return compareThrust(brain, alternate, result => publish({ ...result,
+    eye:b.massPoints.indexOf(eyes[0])+1, eyes:eyes.length,
+    direction:eyes[0].nearestTargetDirection, signal:eyes[0].eyeTransmission }));
+}
+
+// Offline observations can withhold other channels at the same decision
+// boundary. A caller supplies the alternative, never a replacement action.
+export function compareThrust(brain, alternate, publish) {
+  const b = brain.softBody, nd = brain.brainNode.neuronData;
   const reversed = previewOutputs(nd, alternate);
   const ports = nd.policyLayout.outputs, keys = motorKeys(ports);
   return () => {
@@ -92,7 +108,6 @@ export function compareBearing(brain, input, eyes, publish) {
       if (!best || shift > best.shift)
         best = { cell: cell + 1, jet, actual, reversed: other, angle, reversedAngle, shift };
     }
-    if (best) publish({ ...best, motors, eye: b.massPoints.indexOf(eyes[0]) + 1, eyes: eyes.length,
-      direction: eyes[0].nearestTargetDirection, signal: eyes[0].eyeTransmission });
+    if (best) publish({ ...best, motors });
   };
 }

@@ -82,11 +82,11 @@ export function initialGene(random, rules = 33) {
 // of one existing hidden unit. An unexpressed allele has no neural cost.
 export function temporalUnits(nd) {
   const s = nd.temporal;
-  const feedback = (nd.commandFeedback?.length ?? 0) +
+  const feedback = (nd.commandFeedback?.length ?? 0) + (nd.bodyMapWidth ?? 0) +
     (nd.motionStart === undefined ? 0 : MOTION_INPUTS.length);
   if (!s?.weights.length && !feedback) return 0;
   // One sampled value and one incoming weight per hidden unit for each
-  // command or motion channel. Retain the old reference width for all sensory connections.
+  // command, motion or body map channel. Retain the old reference width.
   const sensory = s?.weights.length ? s.weights.length + 2 * s.slots.length + (s.products?.length ?? 0) : 0;
   return (
     (sensory + feedback * (1 + nd.hiddenLayerSize)) /

@@ -47,6 +47,12 @@ For the strike above, we changed the expressed fang gene on #106 for one contact
 
 The same gene changes potential intake. That helps explain why the smallest tip took less than the one with gene 5. Changing the diameter also changes where contact occurs and the forces acting through the joints. These measurements describe one encounter. They cannot establish an optimal width for a lineage.
 
+### How often did friction change the outcome?
+
+The [three rules 113 Archipelagos](BODY-MAP.md#whole-worlds) recorded 2,696 feeding attempts against coated cells by tick 2,400. In **57 of 195** cases where the strike wore off the last coating, closing alone would have left a positive amount. This compares one contact at a time with its own starting pose and material. The corresponding counts were 12 of 54 in seed 4093, 16 of 51 in 6101 and 29 of 90 in 8123.
+
+The denominator is the recorded feeding attempts that cleared a coating. Another eight contacts removed the remaining coating when no feeding budget was available. The physical solver still applies those forces. The observer keeps them out of the meal count. To repeat the calculation, compare `strikes.motion.breaksFromSlide` with `strikes.breached` in the last row of each run.
+
 Under **Recent bites → Last bite on coating**, compare **Motion energy lost** with **Work to clear coating**. The latter is the remaining fraction of coating multiplied by the work per full layer at that diameter and hardness. At equality all coating is gone and the bite still has no work left for feeding. The animal receives local physical feedback. The panel does the accounting for the observer.
 
 To make the interactive comparison, save the tick before contact. The [audit](../scripts/audit-fang-width.mjs) reloads the same world each time, checks that the unmodified replay preserves the world digest, and changes one gene only during contact resolution. Every branch searches for an exposed cell and resolves competing contacts again. Other poses can yield a miss or a different target. Omit `--html` for numeric records.

@@ -15,6 +15,7 @@ import config from '../config.js';
 import { initializeMatrix, initializeVector } from '../utils.js';
 import { ORGAN_LABELS } from './organSenses.mjs';
 import { MOTION_INPUTS } from './selfMotion.mjs';
+import { mapColumns, BODY_MAP_RULES } from './bodyMap.mjs';
 import { hasMotionFeedback, hasCommandFeedback, remapCommands, motorOutputs } from './commandFeedback.mjs';
 
 import { LEARNING_TRANSFER } from './retention.mjs';
@@ -156,6 +157,8 @@ function layout(body, growing) {
     }
   }
   const outputs = motorOutputs(body, ids);
+  if (config.EVOLUTION_RULES >= BODY_MAP_RULES && hasMotionFeedback())
+    inputs.push(...mapColumns(points));
   if (hasMotionFeedback()) inputs.push(...MOTION_INPUTS);
   if (hasCommandFeedback()) {
     for (let j = 0; j < outputs.length; j += 2) inputs.push('cmd/' + outputs[j]);
@@ -193,11 +196,14 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   // random draws for every other input. Inheritance can fill them below.
   const feedback = hasCommandFeedback();
   const motion = hasMotionFeedback();
-  const silent = (feedback ? next.outputs.length / 2 : 0) + (motion ? MOTION_INPUTS.length : 0);
+  const map = motion && config.EVOLUTION_RULES >= BODY_MAP_RULES ?
+    2 * (body.massPoints.length + body.massPoints.reduce((n,p) => n + (p.nodeType === N.EYE),0)) : 0;
+  if (map) nd.bodyMapWidth = map;
+  const silent = map + (feedback ? next.outputs.length / 2 : 0) + (motion ? MOTION_INPUTS.length : 0);
   if (feedback) nd.inputVectorSize = next.inputs.length;
   const original = nd.inputVectorSize - silent;
   const start = original - body.massPoints.length * ORGAN_LABELS.length;
-  if (motion) nd.motionStart = start;
+  if (motion) nd.motionStart = start + map;
   const range = recurrent ? Math.sqrt(6 / (hidden + original)) : 1;
   const packed = packedPolicyEnabled() ? inputMatrices(hidden, nd.inputVectorSize, range, start, silent) : null;
   const weightsIH = packed?.live ?? initializeMatrix(hidden, original, range);

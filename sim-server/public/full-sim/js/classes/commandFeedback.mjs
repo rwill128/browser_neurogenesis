@@ -1,7 +1,8 @@
 import { MOTION_INPUTS } from './selfMotion.mjs';
+import { BODY_MAP_RULES, mapColumns } from './bodyMap.mjs';
 import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
-import { ORGAN_INPUTS } from './organSenses.mjs';
+import { ORGAN_INPUTS, ORGAN_LABELS } from './organSenses.mjs';
 import config from '../config.js';
 
 // A detached sample can outlive the active world. A resting motor clips
@@ -77,12 +78,38 @@ export function remapCommands(previous, outputs, matches) {
 // Pollen has a layout but carries no current commands. The command block
 // is contiguous and has exactly one entry per Gaussian pair.
 const feedingOutput = (s) => typeof s === 'string' && /\/(EATER|PREDATOR)\//.test(s);
+// Gametes have a policy template without a body. Recover site names from
+// the independent per-organ block and require one complete, ordered map.
+function checkMap(inputs, first, end, organs) {
+  if ((inputs.length - organs) % ORGAN_INPUTS) return false;
+  const targets = new Set(), sites = new Set();
+  for (const key of inputs) if (key.startsWith('seen/')) targets.add(key.slice(5));
+  let i = first;
+  for (let j = organs; j < inputs.length; j += ORGAN_INPUTS) {
+    const name = inputs[j], suffix = '/' + ORGAN_LABELS[0];
+    if (!name.startsWith('organ/') || !name.endsWith(suffix)) return false;
+    const tissue = name.slice(6, -suffix.length);
+    const eye = targets.has(tissue);
+    const pose = 'pose/' + (eye ? tissue.slice(0, tissue.lastIndexOf('/')) : tissue);
+    if (sites.has(pose)) return false;
+    sites.add(pose);
+    if (inputs[i++] !== pose+'/forward' || inputs[i++] !== pose+'/lateral') return false;
+    if (eye && (inputs[i++] !== 'image/'+tissue+'/forward' || inputs[i++] !== 'image/'+tissue+'/lateral'))
+      return false;
+  }
+  return i === end;
+}
+
 export function validCommandColumns(layout, required, start, rules) {
   if (rules >= 61 && layout.outputs.some(feedingOutput)) return false;
-  let count = 0, motion = 0;
+  let count = 0, motion = 0, map;
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
     if (typeof name !== 'string') return false;
+    if (name.startsWith('pose/') || name.startsWith('image/')) {
+      if (rules < BODY_MAP_RULES || motion) return false;
+      map ??= i;
+    }
     if (name.startsWith('motion/')) {
       start ??= i + MOTION_INPUTS.length;
       if (!required || rules < 65 || i !== start - MOTION_INPUTS.length + motion ||
@@ -97,6 +124,9 @@ export function validCommandColumns(layout, required, start, rules) {
   }
   if (motion || rules >= 65) {
     if (motion !== MOTION_INPUTS.length || !layout.inputs[start + count]?.startsWith('organ/')) return false;
+  }
+  if (rules >= BODY_MAP_RULES || map !== undefined) {
+    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count)) return false;
   }
   return !required || count * 2 === layout.outputs.length;
 }
@@ -126,6 +156,12 @@ export function validCommands(body, rules) {
   const offset = start - MOTION_INPUTS.length;
   const motion = layout.inputs[offset] === MOTION_INPUTS[0];
   if (nd.motionStart !== (motion ? offset : undefined) || (motion && !nd.restingThrust)) return false;
+  if (nd.bodyMapWidth !== undefined || rules >= BODY_MAP_RULES || layout.inputs[offset-1]?.startsWith('pose/') ||
+      layout.inputs[offset-1]?.startsWith('image/')) {
+    const names = mapColumns(body.massPoints);
+    if (!motion || nd.bodyMapWidth !== names.length || names.some((k,i) => layout.inputs[offset-names.length+i] !== k))
+      return false;
+  }
   for (const matrix of [nd.weightsIH, nd.innatePolicy?.weightsIH]) {
     if (matrix?.length !== nd.hiddenLayerSize || !matrix.every((row) => row?.length === nd.inputVectorSize))
       return false;

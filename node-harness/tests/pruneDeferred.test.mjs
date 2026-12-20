@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import config from '../../sim-server/public/full-sim/js/config.js';
 import { pruneDeferred } from '../../sim-server/public/full-sim/js/classes/pruneDeferred.mjs';
+import { mapColumns } from '../../sim-server/public/full-sim/js/classes/bodyMap.mjs';
+import { captureDormant } from '../../sim-server/public/full-sim/js/classes/dormantCore.mjs';
+import { NodeType, EyeTargetType } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { collectProofs } from '../../sim-server/public/full-sim/js/engine/materialIdentity.mjs';
 import { withRandomSource } from '../../sim-server/public/full-sim/js/engine/randomScope.mjs';
 import { mulberry32 } from '../../sim-server/public/full-sim/js/engine/random.mjs';
@@ -89,6 +92,35 @@ const pair = (use) => [0, 1].map((i) => id(use) + '/5/SWIMMER/' + i);
 const body = () => ({
   growthProgramState: { siteUses: new Map([['site-7-0', 1]]) },
   massPoints: [{ policyOrigin: id(0), nodeType: 5 }],
+});
+
+test('a spent visit retires mismatched pose and image rows before another birth can relay them', () => {
+  const b = body(); // Visit zero actually built a swimmer instead of the donor's eye.
+  const eye = use => mapColumns([{ policyOrigin: id(use), nodeType: NodeType.EYE,
+    eyeTargetType: EyeTargetType.PARTICLE }]);
+  const rows = [...eye(0), ...eye(1)];
+  assert.equal(rows.length, 8);
+  const nd = {
+    controllerOrigin: 'locus/7/1', biasesH: [0], policyLayout: { inputs: [], outputs: [] },
+    pendingGrowth: { ...pending(rows), canRelay: true },
+  };
+  const dormant = { dormantCore: { width: 1, inputs: new Map(rows.map(k => [k, [0.02]])), outputs: new Map() } };
+  b.maturation = { pending: [{}] };
+  pruneDeferred(b, nd);
+  pruneDeferred(b, dormant);
+  assert.deepEqual(captureDormant(nd).inputs, rows);
+  assert.deepEqual([...dormant.dormantCore.inputs.keys()], rows);
+  b.maturation = null;
+  pruneDeferred(b, nd);
+  pruneDeferred(b, dormant);
+  assert.deepEqual(captureDormant(nd).inputs, eye(1));
+  assert.deepEqual([...dormant.dormantCore.inputs.keys()], eye(1));
+  b.growthProgramState.siteUses.set('site-7-0', 2);
+  pruneDeferred(b, nd);
+  pruneDeferred(b, dormant);
+  assert.equal(nd.pendingGrowth, undefined);
+  assert.equal(captureDormant(nd), undefined);
+  assert.equal(dormant.dormantCore, undefined);
 });
 
 test('only outer visits expire. A mixed edge can still arrive on a living anchor', () => {

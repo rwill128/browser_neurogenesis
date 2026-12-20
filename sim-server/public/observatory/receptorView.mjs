@@ -69,13 +69,19 @@ function diagram(p) {
   </figure>`;
 }
 
-export function visionPanel(body, data, reading, rules) {
-  if (!(rules >= RECEPTOR_RULES && fraction(data?.sensitivity)) ||
-    !Array.isArray(data.eyes) || !data.eyes.length || !data.eyes.every(p => valid(p, body))) return '';
+export function focusedEye(body, data) {
+  if (!fraction(data?.sensitivity) ||
+    !Array.isArray(data.eyes) || !data.eyes.length || !data.eyes.every(p => valid(p, body))) return;
   // Prefer the faintest actual detection. When all eyes are blank, show
   // the most depleted eye and make no claim about objects within range.
-  const focus = data.eyes.reduce((a,b) => (b.light ? (!a.light || b.light < a.light) :
+  return data.eyes.reduce((a,b) => (b.light ? (!a.light || b.light < a.light) :
     (!a.light && b.ready < a.ready)) ? b : a);
+}
+
+export function visionPanel(body, data, reading, rules) {
+  if (!(rules >= RECEPTOR_RULES)) return '';
+  const focus = focusedEye(body,data);
+  if (!focus) return '';
   const note = focus.ready < MIN_RESPONSE ? 'Too little pigment remains for this eye to detect even a fully lit target.' :
     focus.light && focus.light < MIN_RESPONSE ? 'This target was too dim for an eye without amplification.' :
     'Bright water depletes pigment. In darker water it recovers.';

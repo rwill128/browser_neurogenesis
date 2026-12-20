@@ -1,3 +1,4 @@
+import { inspectBodyMap } from './bodyMapView.mjs';
 import { inspectEyes } from './receptorView.mjs';
 import { inspectFangs } from './fangView.mjs';
 import { inspectProvisions } from '../full-sim/js/classes/provisions.mjs';
@@ -58,6 +59,7 @@ export function inspectDevelopment(body, rules, fluid) {
   const diet = inspectDiet(body, rules);
   const surface = inspectSurface(body, rules);
   const vision = inspectEyes(body, rules);
+  const bodyMap = inspectBodyMap(body, rules);
   const fangs = inspectFangs(body, rules);
   const circulation = inspectCirculation(body, rules);
   const membrane = inspectMembrane(body, rules, fluid);
@@ -80,6 +82,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(diet ? { diet } : {}),
     ...(surface ? { surface } : {}),
     ...(vision && { vision }),
+    ...(bodyMap && { bodyMap }),
     ...(fangs && { fangs }),
     ...(circulation && { circulation }),
     ...(membrane ? { membrane } : {}),

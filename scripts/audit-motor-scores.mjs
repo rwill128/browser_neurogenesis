@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createBasin } from '../sim-server/public/observatory/world.mjs';
+import { CURRENT_RULES } from '../sim-server/public/observatory/dimensions.mjs';
 import { Brain } from '../sim-server/public/full-sim/js/classes/Brain.js';
 import { MOTOR_SCORE_RULES } from '../sim-server/public/full-sim/js/classes/motorScore.mjs';
 import { logPdfGaussian, sigmoid } from '../sim-server/public/full-sim/js/utils.js';
@@ -14,7 +15,7 @@ import { nativeFlowProvider } from './native-flow.mjs';
 import { advance, digest } from './replay-world.mjs';
 
 const decisionsThrough = 10;
-const supported = [111, MOTOR_SCORE_RULES];
+const defaultComparison = [111, MOTOR_SCORE_RULES];
 
 // The caller already decoded and applied these commands on the previous
 // tick. Preserve both their physical value and the inspector's exact log.
@@ -118,7 +119,7 @@ async function run(options, ticks, probe) {
 export async function auditMotorScores({ seed = 1321, scale = 1, ticks = 120, rules = MOTOR_SCORE_RULES, gpu = false } = {}) {
   assert.ok(Number.isSafeInteger(seed) && seed >= 0 && seed <= 0xffffffff, 'Expected a uint32 seed');
   assert.ok(Number.isSafeInteger(ticks) && ticks >= 21, 'Expected at least 21 ticks');
-  assert.ok(supported.includes(rules), 'Expected rules 111 or 112');
+  assert.ok(Number.isInteger(rules) && rules >= 111 && rules <= CURRENT_RULES, `Expected rules 111–${CURRENT_RULES}`);
   const options = { seed, scale, rules, habitat: 'archipelago', gpu };
   const ordinary = await run(options, ticks);
   const alternate = await run(options, ticks, trainingProbe());
@@ -135,11 +136,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     'native-gpu': { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (v.help) {
-    console.log('node scripts/audit-motor-scores.mjs [--seed 1321 --scale 1 --ticks 120] [--rules 111|112] [--native-gpu]');
-    console.log('Defaults to both rules. Compare early poses and reserves, then hash complete Archipelago worlds.');
+    console.log(`node scripts/audit-motor-scores.mjs [--seed 1321 --scale 1 --ticks 120] [--rules 111..${CURRENT_RULES}] [--native-gpu]`);
+    console.log('Defaults to rules 111 and 112. Compare early poses and reserves, then hash complete Archipelago worlds.');
   } else {
     const gpu = v['native-gpu'] ? await nativeFlowProvider() : false;
-    for (const rules of v.rules === undefined ? supported : [Number(v.rules)]) {
+    for (const rules of v.rules === undefined ? defaultComparison : [Number(v.rules)]) {
       const result = await auditMotorScores({ seed: Number(v.seed ?? 1321), scale: Number(v.scale ?? 1),
         ticks: Number(v.ticks ?? 120), rules, gpu });
       console.log(JSON.stringify(result));

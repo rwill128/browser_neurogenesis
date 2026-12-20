@@ -2,7 +2,7 @@ import { matchesMaterial, referencedProofs } from '../engine/materialIdentity.mj
 
 // Only the outer identity names a construction visit. A nested dev/ in
 // the material witness is ancestry, not another slot to be delivered.
-const visit = /^(?:(?:organ|seen|distance|angle|vx|vy|pose|image)\/)?dev\/(site-\d+-\d+)\/(\d+)\//;
+const visit = /^(?:(?:organ|seen|distance|angle|vx|vy|pose|image|slip)\/)?dev\/(site-\d+-\d+)\/(\d+)\//;
 
 function unreachable(body, nd) {
   const uses = body.growthProgramState?.siteUses;

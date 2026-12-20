@@ -1,6 +1,6 @@
 // A receptor may belong to a cell awaiting a permanent material address.
 export function provisionalReceptor(name) {
-  return name.startsWith('organ/embryo/') || name.startsWith('pose/embryo/') || name.startsWith('image/embryo/');
+  return name.startsWith('slip/embryo/') || name.startsWith('organ/embryo/') || name.startsWith('pose/embryo/') || name.startsWith('image/embryo/');
 }
 
 // A bounded second-order expansion of the normalized receptor histories.

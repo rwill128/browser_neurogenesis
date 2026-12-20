@@ -97,7 +97,7 @@ export function initialGene(random, rules = 33) {
 // of one existing hidden unit. An unexpressed allele has no neural cost.
 export function temporalUnits(nd) {
   const s = nd.temporal;
-  const feedback = (nd.commandFeedback?.length ?? 0) + (nd.bodyMapWidth ?? 0) +
+  const feedback = (nd.commandFeedback?.length ?? 0) + (nd.retinalWidth ?? 0) + (nd.bodyMapWidth ?? 0) +
     (nd.motionStart === undefined ? 0 : MOTION_INPUTS.length);
   if (!s?.weights.length && !feedback) return 0;
   // One sampled value and one incoming weight per hidden unit for each
@@ -145,7 +145,8 @@ function columns(layout, gene) {
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
     if (!name.startsWith('organ/')) {
-      if (gene === null || ((gene.mask & IMAGE) && name.startsWith('image/')) ||
+      if (gene === null || ((gene.mask & SIGHT) && name.startsWith('slip/')) ||
+          ((gene.mask & IMAGE) && name.startsWith('image/')) ||
           ((gene.mask & POSE) && name.startsWith('pose/'))) out.push(i);
       continue;
     }

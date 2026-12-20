@@ -1,3 +1,4 @@
+import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { collectIslets, readIslets } from './islets.mjs';
 import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { unpackArrivals } from './bankArrivals.mjs';
@@ -289,10 +290,11 @@ function activityOffsets(n, rules) {
   // optional food-history planes last, including on older recordings.
   const imageChange = dimSight + step, poseChange = imageChange + step;
   const splitSight = poseChange + step;
-  const seenMeal = rules >= DIRECTIONAL_RULES ? splitSight + step :
+  const slipChange = splitSight + step;
+  const seenMeal = rules >= RETINAL_RULES ? slipChange + step : rules >= DIRECTIONAL_RULES ? splitSight + step :
     rules >= MAP_HISTORY_RULES ? poseChange + step : dimSight + step;
   const bearingShift = seenMeal + step, uptakeShift = bearingShift + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, seenMeal, bearingShift, uptakeShift };
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, seenMeal, bearingShift, uptakeShift };
 }
 
 // Older R111 recordings contain dim sight alone or dim sight and seen meals.
@@ -315,7 +317,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, seenMeal, bearingShift, uptakeShift } = activityOffsets(n, world.rules);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, seenMeal, bearingShift, uptakeShift } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -351,6 +353,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (world.rules >= MAP_HISTORY_RULES) {
       const choice = mapDecisions(b);
       if (choice?.image?.shift >= MAP_CHANGE_MIN) activities[imageChange + (slot >>> 3)] |= 1 << (slot & 7);
+      if (world.rules >= RETINAL_RULES && choice?.slip?.shift >= MAP_CHANGE_MIN)
+        activities[slipChange + (slot >>> 3)] |= 1 << (slot & 7);
       if (choice?.pose?.shift >= MAP_CHANGE_MIN) activities[poseChange + (slot >>> 3)] |= 1 << (slot & 7);
     }
     if (world.rules >= DIRECTIONAL_RULES && hasSplitSight(b, world.width, world.height))
@@ -708,10 +712,11 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   view.hasArmOrigins = checkArmOrigins(packet, bodies, BODY);
   const origins = packet.armOrigins;
   let originIndex = 0;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, seenMeal, bearingShift, uptakeShift } = activityOffsets(packet.counts.bodies, view.rules);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, seenMeal, bearingShift, uptakeShift } = activityOffsets(packet.counts.bodies, view.rules);
   const step = Math.ceil(packet.counts.bodies / 8);
   view.hasDimSight = view.rules >= RECEPTOR_RULES && activities.length >= dimSight + step;
   view.hasMapChanges = view.rules >= MAP_HISTORY_RULES && activities.length >= poseChange + step;
+  view.hasSlipChange = view.rules >= RETINAL_RULES && activities.length >= slipChange + step;
   view.hasSplitSight = view.rules >= DIRECTIONAL_RULES && activities.length >= splitSight + step;
   view.hasSeenMeal = view.hasDimSight && step > 0 && activities.length >= seenMeal + step;
   view.hasBearingShift = view.hasSeenMeal && activities.length >= bearingShift + step;
@@ -744,6 +749,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.seesDim = view.hasDimSight && !!(activities[dimSight + (i >>> 3)] & bit);
     b.imageChange = view.hasMapChanges && !!(activities[imageChange + (i >>> 3)] & bit);
     b.poseChange = view.hasMapChanges && !!(activities[poseChange + (i >>> 3)] & bit);
+    b.slipChange = view.hasSlipChange && !!(activities[slipChange + (i >>> 3)] & bit);
     b.splitSight = view.hasSplitSight && !!(activities[splitSight + (i >>> 3)] & bit);
     b.seenMeal = view.hasSeenMeal && !!(activities[seenMeal + (i >>> 3)] & bit);
     b.bearingShift = view.hasBearingShift && !!(activities[bearingShift + (i >>> 3)] & bit);

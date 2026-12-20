@@ -4,6 +4,7 @@
 import { Brain } from '../full-sim/js/classes/Brain.js';
 import { NodeType as N, EyeTargetType } from '../full-sim/js/classes/constants.js';
 import { ORGAN_INPUTS } from '../full-sim/js/classes/organSenses.mjs';
+import { writeRetinalChange } from '../full-sim/js/classes/retinalMotion.mjs';
 import { writeImage } from '../full-sim/js/classes/bodyMap.mjs';
 import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
 import { motorKeys, motorNoise } from '../full-sim/js/engine/motorNoise.mjs';
@@ -33,7 +34,13 @@ export function reversedInput(brain, input, eyes) {
     copy[j] = signal * (wrap(bearing) / Math.PI);
     copy[organ + 11] = signal * Math.cos(bearing);
     copy[organ + 12] = signal * Math.sin(bearing);
-    if (brain.brainNode.neuronData.bodyMapWidth) {
+    const nd = brain.brainNode.neuronData;
+    if (nd.retinalWidth) {
+      const slot = columns.indexOf('slip/' + key + '/approach');
+      if (slot < 0 || columns[slot+1] !== 'slip/' + key + '/clockwise') return;
+      writeRetinalChange(copy,slot,nd.pendingState,copy,j-2,config.EYE_DETECTION_RADIUS);
+    }
+    if (nd.bodyMapWidth) {
       const slot = columns.indexOf('image/' + key + '/forward');
       if (slot < 0 || columns[slot + 1] !== 'image/' + key + '/lateral') return;
       writeImage(copy, slot, eye, brain.softBody.getAveragePosition(), Math.cos(brain.heading),

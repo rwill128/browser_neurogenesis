@@ -16,6 +16,7 @@ import { initializeMatrix, initializeVector } from '../utils.js';
 import { ORGAN_LABELS, organLabels } from './organSenses.mjs';
 import { UPTAKE_RULES, UPTAKE_SLOT, feeder } from './uptake.mjs';
 import { MOTION_INPUTS } from './selfMotion.mjs';
+import { RETINAL_RULES } from './retinalMotion.mjs';
 import { mapColumns, BODY_MAP_RULES } from './bodyMap.mjs';
 import { hasMotionFeedback, hasCommandFeedback, remapCommands, motorOutputs } from './commandFeedback.mjs';
 
@@ -157,6 +158,12 @@ function layout(body, growing) {
       inputs.push('seen/' + eye, 'distance/' + eye, 'angle/' + eye);
     }
   }
+  if (config.EVOLUTION_RULES >= RETINAL_RULES && hasMotionFeedback()) {
+    for (const p of points) if (p.nodeType === N.EYE) {
+      const eye = 'slip/' + ids.get(p) + '/' + p.eyeTargetType;
+      inputs.push(eye + '/approach', eye + '/clockwise');
+    }
+  }
   const outputs = motorOutputs(body, ids);
   if (config.EVOLUTION_RULES >= BODY_MAP_RULES && hasMotionFeedback())
     inputs.push(...mapColumns(points));
@@ -200,11 +207,14 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   const map = motion && config.EVOLUTION_RULES >= BODY_MAP_RULES ?
     2 * (body.massPoints.length + body.massPoints.reduce((n,p) => n + (p.nodeType === N.EYE),0)) : 0;
   if (map) nd.bodyMapWidth = map;
-  const silent = map + (feedback ? next.outputs.length / 2 : 0) + (motion ? MOTION_INPUTS.length : 0);
+  const retinal = motion && config.EVOLUTION_RULES >= RETINAL_RULES ? map - 2 * body.massPoints.length : 0;
+  if (retinal) nd.retinalWidth = retinal;
+  else if (nd.retinalWidth !== undefined) delete nd.retinalWidth;
+  const silent = retinal + map + (feedback ? next.outputs.length / 2 : 0) + (motion ? MOTION_INPUTS.length : 0);
   if (feedback) nd.inputVectorSize = next.inputs.length;
   const original = nd.inputVectorSize - silent;
   const start = original - body.massPoints.length * ORGAN_LABELS.length;
-  if (motion) nd.motionStart = start + map;
+  if (motion) nd.motionStart = start + retinal + map;
   const range = recurrent ? Math.sqrt(6 / (hidden + original)) : 1;
   const packed = packedPolicyEnabled() ? inputMatrices(hidden, nd.inputVectorSize, range, start, silent) : null;
   const weightsIH = packed?.live ?? initializeMatrix(hidden, original, range);

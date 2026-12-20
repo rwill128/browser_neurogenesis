@@ -1,4 +1,6 @@
 import { splitSightPair } from './splitSight.mjs';
+import { retinalPanel } from './retinalView.mjs';
+import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { EYE_REACH } from './dimensions.mjs';
 import { foodMark } from './foodView.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
@@ -103,6 +105,7 @@ export function visionPanel(body, data, reading, rules, world) {
     ${data.eyes.length > 1 ? data.eyes.map(p => reading('Cell ' + p.cell,
       p.target < 0 ? 'No detection' : targets[p.target] + ' · ' + pct(p.signal))).join('') : ''}
     ${pair ? reading('Targets of eyes '+pair.a.cell+' and '+pair.b.cell, pair.distance.toFixed(1)+' units apart') : ''}
+    ${rules >= RETINAL_RULES && data.eyes.some(p => p.cell === data.retinal?.cell) ? retinalPanel(data.retinal,reading) : ''}
     <p>${note}</p>
   </section>`;
 }

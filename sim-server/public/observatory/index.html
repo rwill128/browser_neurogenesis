@@ -676,8 +676,8 @@
         The map can disappear briefly when growth changes the wiring.
       </p>
       <p>
-        Under Learning, choose Target position changed thrust or Posture changed
-        thrust. Some animals can learn from changes in the positions of targets,
+        Under Learning, choose Target position changed thrust, Posture changed
+        thrust or Retinal motion changed thrust. Some animals can learn from changes in the positions of targets,
         their own cells, or both. Body map shows the jet or swimmer whose new
         command changed most when we muted that memory signal. The comparison
         covers all eyes or all cells, even when the diagram highlights just one eye.
@@ -685,6 +685,15 @@
         even if effort stays the same. The two commands must differ by at least
         5% of full thrust. An eye losing sight of something can also trigger
         a response. These arrows alone cannot tell you whether it helped.
+      </p>
+      <p>
+        In new worlds, Vision shows the strongest change between two consecutive
+        eye readings. One signal measures approach and the other measures sideways
+        motion in the animal’s frame. Turning can sweep a still object across the
+        eye. Large jumps weaken the signal, but one nearby object can replace
+        another. The brain receives no object ID. Under Body map, the retinal
+        comparison mutes these changes in sight memory across all eyes while
+        keeping the recurrent brain’s response intact.
       </p>
       <p>
         Coral arrows show the reactions from jets and swimmers that pushed water
@@ -726,9 +735,13 @@
       </p>
       <p>
         Choose Ate food seen earlier to find an animal that spotted a particular
-        particle before it ate from it. Loose food counts each particle once per
-        animal, including those seen but never eaten. Tracking starts when you
-        open a world or begin recording. A loaded save starts a fresh count.
+        particle before it ate from it. A full mouth can touch a particle
+        before it has room to eat. Loose food compares first sight with first
+        touch, counts each catch once per animal and includes later bites in
+        the energy totals. It counts ticks with fresh commands from first sight
+        up to but excluding the contact tick. Held thrust can still move the
+        animal. Tracking starts when you open a world or begin recording.
+        A loaded save starts a fresh count.
       </p>
       <p>
         Choose Food bearing changed a command to see how a direction reported

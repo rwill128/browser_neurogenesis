@@ -1,3 +1,4 @@
+import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { hasBearingShift, hasSeenMeal, hasUptakeShift } from './foodHistory.mjs';
 import { UPTAKE_RULES } from '../full-sim/js/classes/uptake.mjs';
 import { arrivalOf, arrivalFilters, arrivalMask } from './bankArrivals.mjs';
@@ -110,6 +111,7 @@ export const filterGroups = [
     ['response', 'Responding to sensory history'],
     ['imageChange', 'Target position changed thrust'],
     ['poseChange', 'Posture changed thrust'],
+    ['slipChange', 'Retinal motion changed thrust'],
     ['received', 'Inherited sensory response'],
     ['transfer', 'Inherited learning'],
     ['developed', 'Learning inherited at growth'],
@@ -297,7 +299,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
   let compared, decision;
   const check = (b, flags, key) => {
     if (key === 'deepWater') return inDeepWater(world, b);
-    if (key === 'imageChange' || key === 'poseChange') {
+    if (key === 'imageChange' || key === 'poseChange' || key === 'slipChange') {
+      if (key === 'slipChange' && !(world.rules >= RETINAL_RULES)) return false;
       if (!(world.rules >= MAP_HISTORY_RULES)) return false;
       if (b[key] !== undefined) return b[key];
       // Direct worlds may have both selectors active. Reuse only for
@@ -306,7 +309,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
         compared = b;
         decision = mapDecisions(b);
       }
-      return decision?.[key === 'imageChange' ? 'image' : 'pose']?.shift >= MAP_CHANGE_MIN;
+      return decision?.[key === 'imageChange' ? 'image' : key === 'slipChange' ? 'slip' : 'pose']?.shift >= MAP_CHANGE_MIN;
     }
     if (key === 'bearingShift') return world.rules >= RECEPTOR_RULES && (b.bearingShift ?? hasBearingShift(world, b));
     if (key === 'uptakeShift') return world.rules >= UPTAKE_RULES && (b.uptakeShift ?? hasUptakeShift(world, b));

@@ -54,8 +54,15 @@ export function validExpectation(nd, rules, weight = 1) {
       e.base2 < (nd.lastReward-nd.lastForecast)**2) return false;
   if (nd.pendingState) {
     const prior = nd.lastReward ?? 0;
-    if (!(Number.isFinite(e.room) && e.room >= 0 && e.room >= nd.pendingForecast) ||
-        e.pending !== Math.min(e.room, nd.pendingForecast + output(e, fine(prior), broad(prior)))) return false;
+    if (!(Number.isFinite(e.room) && e.room >= 0 && e.room >= nd.pendingForecast &&
+        Number.isFinite(nd.pendingForecast) && Number.isFinite(prior) &&
+        Number.isFinite(e.pending) && e.pending <= e.room)) return false;
+    // Chrome and native V8 can differ at the last bit of tanh. Bound
+    // roundoff before cancellation and keep the original frozen estimate.
+    const x = fine(prior), y = broad(prior);
+    const check = Math.min(e.room, nd.pendingForecast + output(e, x, y));
+    const scale = Math.max(Math.abs(nd.pendingForecast), Math.abs(e.offset), Math.abs(e.fine*x), Math.abs(e.broad*y));
+    if (Math.abs(e.pending - check) > 8 * Number.EPSILON * scale) return false;
   } else if (e.pending !== undefined || e.room !== undefined) return false;
   if (!rows.every(r => Number.isFinite(r.immediateForecast) &&
       Math.abs(r.immediateForecast - r.forecast) <= 3*3601)) return false;

@@ -1,3 +1,4 @@
+import { RETINAL_RULES, writeRetinalChange } from './retinalMotion.mjs';
 import { MOTOR_SCORE_RULES } from './motorScore.mjs';
 import { DIRECTION_SCORE_RULES } from './directionScore.mjs';
 import { EXPECTATION_RULES, ANTICIPATION_RULES, blendForecast, issueExpectation, settleExpectation } from './expectation.mjs';
@@ -185,6 +186,7 @@ export class Brain {
                 nd.bodyMapWidth = 2 * (softBody.massPoints.length + numEyeNodes);
                 nd.inputVectorSize += nd.bodyMapWidth;
             }
+            if (config.EVOLUTION_RULES >= RETINAL_RULES) nd.inputVectorSize += 2 * numEyeNodes;
             nd.inputVectorSize += MOTION_INPUTS.length;
         }
         if (hasCommandFeedback()) nd.inputVectorSize += nd.outputVectorSize / 2;
@@ -474,6 +476,7 @@ export class Brain {
 
         const organInputs = hasOrganSenses();
         const relativeVision = organInputs && config.EVOLUTION_RULES >= 5;
+        const firstEye = cursor;
         const heading = organInputs ? bodyHeading(softBody, comPos, true) : 0;
         for (let pointIndex = 0; pointIndex < softBody.massPoints.length; pointIndex++) {
             const point = softBody.massPoints[pointIndex];
@@ -502,6 +505,17 @@ export class Brain {
             }
         }
 
+        // One adjacent pair of actual optical samples per physical eye.
+        // Remapping clears the old triplet of a new or retargeted sensor.
+        // A held motor still leaves a full controller sample each tick.
+        if (nd.retinalWidth) {
+            const start = cursor;
+            for (let i = firstEye; i < start; i += 3) {
+                cursor = writeRetinalChange(inputVector, cursor, nd.pendingState, inputVector, i, config.EYE_DETECTION_RADIUS);
+            }
+            if (labels) for (let i = start; i < cursor; i++)
+                nd.currentFrameInputVectorWithLabels.push({ label: nd.policyLayout.inputs[i], value: inputVector[i] });
+        }
         if (nd.bodyMapWidth) {
             const start = cursor;
             cursor = sampleBodyMap(softBody.massPoints, comPos, heading, inputVector, start);

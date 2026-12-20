@@ -191,6 +191,15 @@ function responseSources(nd, count) {
       map[i+1] = {cell, sense:source+' lateral position'};
     }
   }
+  if (nd.retinalWidth && nd.temporal.gene.mask & SIGHT) {
+    let slot = nd.motionStart - nd.bodyMapWidth - nd.retinalWidth;
+    let cell = -1;
+    for (let i = nd.motionStart - nd.bodyMapWidth; i < nd.motionStart; i += 2) {
+      if (nd.policyLayout.inputs[i].startsWith('pose/')) { cell++; continue; }
+      map[slot++] = {cell, sense:'Retinal approach'};
+      map[slot++] = {cell, sense:'Retinal turn'};
+    }
+  }
   return nd.temporal.slots.map(i => {
     const slot = i - first;
     if (slot < 0) return map[i];
@@ -414,13 +423,16 @@ function muteFamily(nd, family, prefix) {
 // The actual subsequent recoil has its own independent measurement.
 export function mapDecisions(body) {
   const nd=body.brain?.brainNode?.neuronData, mask=nd?.temporal?.gene.mask;
-  if (!(mask & (IMAGE | POSE)) || !nd.bodyMapWidth || !nd.currentFrameActionDetails?.length) return;
-  let results, image, pose, ready=false;
+  if (!(mask & (IMAGE | POSE | (nd?.retinalWidth ? SIGHT : 0))) || !nd.bodyMapWidth || !nd.currentFrameActionDetails?.length) return;
+  let results, image, pose, slip, ready=false;
   decisions(nd, (i, k, a, second, actual, without, turn, change, base, yaw)=>{
     if (k!=='vector') return;
     if (!ready) {
       if (mask & IMAGE) image=muteFamily(nd,IMAGE,'image/');
       if (mask & POSE) pose=muteFamily(nd,POSE,'pose/');
+      // Slip is only part of Sight. Even a Sight-only circuit keeps
+      // ordinary bearings and proximity in this comparison.
+      if (nd.retinalWidth && mask & SIGHT) slip=muteFamily(nd,null,'slip/');
       ready=true;
     }
     function compare(key, remaining) {
@@ -441,6 +453,7 @@ export function mapDecisions(body) {
     }
     compare('image',image);
     compare('pose',pose);
+    compare('slip',slip);
   });
   return results;
 }

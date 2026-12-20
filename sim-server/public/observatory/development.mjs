@@ -1,5 +1,6 @@
 import { inspectRecoil } from './recoilHistory.mjs';
 import { inspectBodyMap } from './bodyMapView.mjs';
+import { retinalDetail } from './retinalView.mjs';
 import { inspectEyes } from './receptorView.mjs';
 import { inspectFangs } from './fangView.mjs';
 import { inspectProvisions } from '../full-sim/js/classes/provisions.mjs';
@@ -62,6 +63,8 @@ export function inspectDevelopment(body, rules, fluid) {
   const diet = inspectDiet(body, rules);
   const surface = inspectSurface(body, rules);
   const vision = inspectEyes(body, rules);
+  const retinal = vision && retinalDetail(body,rules);
+  if (retinal) vision.retinal = retinal;
   const bodyMap = inspectBodyMap(body, rules);
   const recoil = bodyMap && inspectRecoil(body);
   const mapChoice = bodyMap && mapDecisions(body);

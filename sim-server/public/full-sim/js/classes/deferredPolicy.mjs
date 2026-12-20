@@ -130,7 +130,7 @@ export function validPendingTemporal(nd) {
     if (!selected.has(k)) return 0;
     // A waiting receptor must belong to a future build. A nested dev/
     // in a support's ancestry does not make that support a future cell.
-    if (p.inputs.has(k)) return !inputs.has(k) && /^(?:organ|image|pose)\/dev\//.test(k) ? waiting : 0;
+    if (p.inputs.has(k)) return !inputs.has(k) && /^(?:organ|image|pose|slip)\/dev\//.test(k) ? waiting : 0;
     return inputs.get(k) >= 0 ? active : 0;
   });
   if (t.groups !== undefined) {

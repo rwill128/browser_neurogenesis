@@ -1,3 +1,4 @@
+import { RETINAL_RULES } from './retinalMotion.mjs';
 import { MOTION_INPUTS } from './selfMotion.mjs';
 import { BODY_MAP_RULES, mapColumns } from './bodyMap.mjs';
 import { sigmoid } from '../utils.js';
@@ -81,10 +82,19 @@ export function remapCommands(previous, outputs, matches) {
 const feedingOutput = (s) => typeof s === 'string' && /\/(EATER|PREDATOR)\//.test(s);
 // Gametes have a policy template without a body. Recover site names from
 // the independent per-organ block and require one complete, ordered map.
-function checkMap(inputs, first, end, organs, rules) {
+function checkMap(inputs, first, end, organs, rules, slips) {
   if ((inputs.length - organs) % ORGAN_INPUTS) return false;
   const targets = new Set(), sites = new Set();
-  for (const key of inputs) if (key.startsWith('seen/')) targets.add(key.slice(5));
+  // Check even a gamete with no live mesh against the independently
+  // ordered eye triplets and tissue records. Detached views can lack rules.
+  const retinal = rules >= RETINAL_RULES || slips > 0;
+  for (const key of inputs) if (key.startsWith('seen/')) {
+    const id = key.slice(5);
+    if (retinal && targets.has(id)) return false;
+    targets.add(id);
+  }
+  if (retinal && slips !== 2 * targets.size) return false;
+  let sample = first - slips - 3 * targets.size, slip = first - slips;
   let i = first;
   let uptake = rules === undefined ? undefined : rules >= UPTAKE_RULES;
   for (let j = organs; j < inputs.length; j += ORGAN_INPUTS) {
@@ -92,6 +102,11 @@ function checkMap(inputs, first, end, organs, rules) {
     if (!name.startsWith('organ/') || !name.endsWith(suffix)) return false;
     const tissue = name.slice(6, -suffix.length);
     const eye = targets.has(tissue);
+    if (eye && retinal) {
+      if (inputs[sample++] !== 'seen/'+tissue || inputs[sample++] !== 'distance/'+tissue ||
+          inputs[sample++] !== 'angle/'+tissue || inputs[slip++] !== 'slip/'+tissue+'/approach' ||
+          inputs[slip++] !== 'slip/'+tissue+'/clockwise') return false;
+    }
     const feeding = !eye && feeder(Number(tissue.slice(tissue.lastIndexOf('/') + 1)));
     const signal = inputs[j + UPTAKE_SLOT];
     if (feeding) uptake ??= signal.endsWith('/Uptake');
@@ -104,17 +119,21 @@ function checkMap(inputs, first, end, organs, rules) {
     if (eye && (inputs[i++] !== 'image/'+tissue+'/forward' || inputs[i++] !== 'image/'+tissue+'/lateral'))
       return false;
   }
-  return i === end;
+  return i === end && (!retinal || slip === first);
 }
 
 export function validCommandColumns(layout, required, start, rules) {
   if (rules >= 61 && layout.outputs.some(feedingOutput)) return false;
-  let count = 0, motion = 0, map;
+  let count = 0, motion = 0, slips = 0, map;
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
     if (typeof name !== 'string') return false;
     if (name.endsWith('/Uptake') && (rules < UPTAKE_RULES || !name.startsWith('organ/') ||
         (layout.inputs.length - i - 1) % ORGAN_INPUTS !== ORGAN_INPUTS - UPTAKE_SLOT - 1)) return false;
+    if (name.startsWith('slip/')) {
+      if (rules < RETINAL_RULES || map !== undefined || motion) return false;
+      slips++;
+    }
     if (name.startsWith('pose/') || name.startsWith('image/')) {
       if (rules < BODY_MAP_RULES || motion) return false;
       map ??= i;
@@ -134,10 +153,29 @@ export function validCommandColumns(layout, required, start, rules) {
   if (motion || rules >= 65) {
     if (motion !== MOTION_INPUTS.length || !layout.inputs[start + count]?.startsWith('organ/')) return false;
   }
-  if (rules >= BODY_MAP_RULES || map !== undefined) {
-    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count,rules)) return false;
+  if (rules >= BODY_MAP_RULES || slips || map !== undefined) {
+    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count,rules,slips)) return false;
   }
   return !required || count * 2 === layout.outputs.length;
+}
+
+// The previous ray is now an input to the next step. It must belong to
+// this layout, with both distance and bearing scaled by its own signal.
+function validRetina(nd, inputs, slips) {
+  const row = nd.pendingState;
+  if (row === null) return true;
+  if (!Array.isArray(row) || row.length !== inputs.length) return false;
+  if (!slips) return true;
+  const start = nd.motionStart - nd.bodyMapWidth - slips;
+  let sample = start - 3 * (slips / 2);
+  for (let i=start; i<start+slips; i+=2, sample+=3) {
+    const signal = row[sample], range = row[sample+1], angle = row[sample+2];
+    if (![signal,range,angle,row[i],row[i+1]].every(Number.isFinite) ||
+        signal < 0 || signal > 1 || range < 0 || range > signal ||
+        Math.abs(angle) > signal * (1 + 4 * Number.EPSILON) ||
+        Math.hypot(row[i],row[i+1]) > signal) return false;
+  }
+  return true;
 }
 
 export function validCommands(body, rules) {
@@ -162,6 +200,8 @@ export function validCommands(body, rules) {
     return false;
   const start = nd.inputVectorSize - body.massPoints.length * ORGAN_INPUTS - values.length;
   if (start < 0 || !validCommandColumns(layout, true, start, rules)) return false;
+  const slips = layout.inputs.reduce((n,key) => n + key.startsWith('slip/'),0);
+  if (nd.retinalWidth !== (slips || undefined)) return false;
   const offset = start - MOTION_INPUTS.length;
   const motion = layout.inputs[offset] === MOTION_INPUTS[0];
   if (nd.motionStart !== (motion ? offset : undefined) || (motion && !nd.restingThrust)) return false;
@@ -171,6 +211,7 @@ export function validCommands(body, rules) {
     if (!motion || nd.bodyMapWidth !== names.length || names.some((k,i) => layout.inputs[offset-names.length+i] !== k))
       return false;
   }
+  if ((rules >= RETINAL_RULES || slips) && !validRetina(nd,layout.inputs,slips)) return false;
   for (const matrix of [nd.weightsIH, nd.innatePolicy?.weightsIH]) {
     if (matrix?.length !== nd.hiddenLayerSize || !matrix.every((row) => row?.length === nd.inputVectorSize))
       return false;

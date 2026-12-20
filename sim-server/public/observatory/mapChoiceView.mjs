@@ -1,3 +1,4 @@
+import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
 import { MAP_CHANGE_MIN } from './responses.mjs';
@@ -54,6 +55,11 @@ export function mapChoiceView(cells, development, rules) {
     const title = key === 'image' && eyes > 1 ? 'All target positions' : name;
     rows += `<div class="sectionhead"><h3>${title}</h3><small>${pair?.motor ?? 'Thrust command'}</small></div>
       ${pair?.svg ?? '<svg viewBox="0 0 288 48" style="display:block;width:100%" role="img" aria-label="No fresh change above threshold"><text x="0" y="28" font-size="11" fill="#9fb7ca">No new command changed by 5% of full thrust.</text></svg>'}`;
+  }
+  if (rules >= RETINAL_RULES && eyes && info.families.includes('Sight')) {
+    const pair = comparison(cells, development.mapChoice?.slip);
+    if (pair) rows += `<div class="sectionhead"><h3>Retinal motion</h3><small>${pair.motor}</small></div>
+      ${pair.svg}<small>Only the motion signals in sight memory were muted. Position and bearing remain.</small>`;
   }
   return rows ? '<div class="map-choice">'+rows+
     '<p>Muted repeats each command without the indicated memory signal. Arrows show requested thrust, with forward up.</p></div>' : '';

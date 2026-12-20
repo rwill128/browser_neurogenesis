@@ -7,14 +7,15 @@ import { readWorld } from './run-world.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { BODY_MAP_RULES } from '../sim-server/public/full-sim/js/classes/bodyMap.mjs';
-import { IMAGE, POSE, MAP_HISTORY_RULES } from '../sim-server/public/full-sim/js/classes/temporal.mjs';
+import { RETINAL_RULES } from '../sim-server/public/full-sim/js/classes/retinalMotion.mjs';
+import { IMAGE, POSE, SIGHT, MAP_HISTORY_RULES } from '../sim-server/public/full-sim/js/classes/temporal.mjs';
 import { NodeType as N } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { compareThrust } from '../sim-server/public/observatory/foodBearing.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 
 function omit(nd, input, group) {
   const altered=input.slice(), stop=nd.motionStart;
-  for (let i=stop-nd.bodyMapWidth; i<stop; i++)
+  for (let i=stop-nd.bodyMapWidth-(nd.retinalWidth ?? 0); i<stop; i++)
     if (nd.policyLayout.inputs[i].startsWith(group)) altered[i]=0;
   return altered;
 }
@@ -26,7 +27,7 @@ function referenceLinks(w) {
   const saved = new WeakMap();
   for (const b of w.population) {
     const nd = b.brain?.brainNode?.neuronData, s = nd?.temporal;
-    if (!(s?.gene.mask & (IMAGE | POSE)) || !s.weights.length) continue;
+    if (!(s?.gene.mask & (IMAGE | POSE | (nd?.retinalWidth ? SIGHT : 0))) || !s.weights.length) continue;
     const n = s.slots.length * (nd.policyLayout.outputs.length / 2);
     saved.set(nd, { layout:nd.policyLayout, circuit:s, direct:s.weights.slice(0,n) });
   }
@@ -60,7 +61,8 @@ export async function auditBodyMap(w,ticks,{ earlierLinks=false, watch }={}) {
   if (earlierLinks) result.mode='earlier-direct-links';
   if (watch !== undefined) Object.assign(result,{watch,events:[]});
   const bin=()=>({decisions:0, changed:0, substantial:0, sum:0, peak:null});
-  const pose=bin(), image=bin();
+  const pose=bin(), image=bin(), slip=bin();
+  if (w.rules >= RETINAL_RULES) result.slip=slip;
   function decision(brain,input) {
     const b=brain.softBody, nd=brain.brainNode.neuronData;
     if (!nd.bodyMapWidth || !b.massPoints.some(p=>p.nodeType===N.JET || p.nodeType===N.SWIMMER)) return;
@@ -82,7 +84,15 @@ export async function auditBodyMap(w,ticks,{ earlierLinks=false, watch }={}) {
     };
     const a=compare('pose/',pose);
     const c=b.massPoints.some(p=>p.nodeType===N.EYE && p.seesTarget) && compare('image/',image);
-    return ()=>{ if (a) a(); if (c) c(); };
+    // Exclude neutral samples. A nonzero change can include a switch
+    // between rays, motion of the eye, or a turn of the body.
+    const stop = nd.motionStart - nd.bodyMapWidth;
+    let d;
+    for (let i=stop-(nd.retinalWidth ?? 0); i<stop; i++) if (input[i] !== 0) {
+      d=compare('slip/',slip);
+      break;
+    }
+    return ()=>{ if (a) a(); if (c) c(); if (d) d(); };
   }
   Object.defineProperty(grid,'observeFood',{configurable:true,value:{sight(){},bite(){},decision}});
   try {

@@ -57,6 +57,7 @@ function sequence(seed, phase) {
     draw.creditTime = birthChannel(0x0c000000);
     draw.motorReadouts = birthChannel(0x10000000);
     draw.surface = birthChannel(0x14000000);
+    draw.membrane = birthChannel(0x1c000000);
     draw.coreInputs = birthChannel(0x18000000);
     draw.growthShape = birthChannel(0x20000000);
     draw.growthAnchor = birthChannel(0x28000000);
@@ -74,6 +75,7 @@ function sequence(seed, phase) {
       draw.creditTime.reset();
       draw.motorReadouts.reset();
       draw.surface.reset();
+      draw.membrane.reset();
       draw.coreInputs.reset();
       draw.growthShape.reset();
       draw.growthAnchor.reset();

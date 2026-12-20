@@ -10,8 +10,10 @@ import { createBasin, MAX_HEADLESS_SCALE } from '../sim-server/public/observator
 import { FOOD_LIGHT_RULES } from '../sim-server/public/observatory/foodLight.mjs';
 import { rootingLight } from '../sim-server/public/observatory/seedTravel.mjs';
 import { incidentLight } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
+import { inspectMembrane, MEMBRANE_RULES } from '../sim-server/public/full-sim/js/classes/membrane.mjs';
 import config from '../sim-server/public/full-sim/js/config.js';
 
+const supported = rules => Number.isInteger(rules) && rules >= FOOD_LIGHT_RULES && rules <= MEMBRANE_RULES;
 const bands = ['shelf', 'slope', 'offshore'];
 // Match the shallow sample cut from audit-food-light and the end of the
 // R103 plankton source. Neither cut labels an organism or restricts travel.
@@ -49,7 +51,29 @@ export function depthCensus(w) {
     r.meanLight = r.cells ? r.meanLight / r.cells : null;
     r.meanNutrients = r.cells ? r.meanNutrients / r.cells : null;
   }
-  for (const b of w.population) rows[location(w, b)].residents++;
+  // The center determines residence. Measure each animal's depth across its
+  // living cells, then give each resident equal weight, regardless of size.
+  const membranes = w.rules >= MEMBRANE_RULES;
+  if (membranes) for (const r of Object.values(rows)) {
+    r.membrane = { depth: 0, optimum: 0, tunedDepth: 0, breadth: 0, plasticity: 0, affinity: 0 };
+  }
+  for (const b of w.population) {
+    const r = rows[location(w, b)];
+    r.residents++;
+    if (!membranes) continue;
+    const m = inspectMembrane(b, w.rules, fluid);
+    assert.ok(m, 'Missing membrane or depth field for a living animal');
+    r.membrane.depth += m.depth;
+    r.membrane.optimum += m.optimum;
+    r.membrane.tunedDepth += m.tuned;
+    r.membrane.breadth += m.breadth;
+    r.membrane.plasticity += m.plasticity;
+    r.membrane.affinity += m.affinity;
+  }
+  if (membranes) for (const { membrane, residents } of Object.values(rows)) {
+    for (const k of Object.keys(membrane)) membrane[k] = residents ? membrane[k] / residents : null;
+    membrane.population = residents;
+  }
   for (const p of state.particles) {
     if (!(p.life > 0) || p.isEaten) continue;
     const r = rows[depthBand(depthField[index(fluid, p.pos)])];
@@ -143,7 +167,7 @@ export function residence(w) {
 }
 
 // Only paid contacts. The chosen point need not be the closest one.
-// This measures where a future defense would first get a chance to act.
+// Fully blocked strikes contribute no predation income.
 export function fangContacts() {
   const totals = { transfers: 0, energy: 0, outsideCore: 0, outsideEnergy: 0,
     extraVictims: 0, byTargetType: {} };
@@ -206,7 +230,7 @@ export function offshoreVisits(w, id) {
 }
 
 export async function auditDepth(w, ticks, id) {
-  assert.ok(w.rules === FOOD_LIGHT_RULES && w.habitat === 'archipelago', 'Requires an R103 Archipelago');
+  assert.ok(supported(w.rules) && w.habitat === 'archipelago', 'Requires an R103–106 Archipelago');
   assert.ok(Number.isSafeInteger(ticks) && ticks >= 0);
   assert.ok(id == null || (Number.isSafeInteger(id) && id >= 0));
   const gpu = !!w.fluid.solver, before = depthCensus(w), history = residence(w);
@@ -238,21 +262,26 @@ export async function auditDepth(w, ticks, id) {
 
 async function main() {
   const { values: v } = parseArgs({ options: {
-    resume: { type: 'string' }, seed: { type: 'string' }, scale: { type: 'string' }, ticks: { type: 'string' },
+    resume: { type: 'string' }, seed: { type: 'string' }, scale: { type: 'string' }, rules: { type: 'string' },
+    ticks: { type: 'string' },
     'native-gpu': { type: 'boolean' }, id: { type: 'string' }, expect: { type: 'string' }, help: { type: 'boolean' },
   } });
   if (v.help) {
-    console.log('node scripts/audit-depth.mjs [--resume WORLD.ngz | --seed 1321 --scale 8] [--ticks 1200] [--id 713] [--native-gpu] [--expect SHA256]');
+    console.log('node scripts/audit-depth.mjs [--resume WORLD.ngz | --seed 1321 --scale 8 --rules 103] [--ticks 1200] [--id 713] [--native-gpu] [--expect SHA256]');
+    console.log('Rules 103–106 supported. R106 adds mean membrane traits per living resident at both endpoints.');
     return;
   }
-  if (v.resume && (v.seed || v.scale)) throw new Error('The save already defines its seed and size.');
+  if (v.resume && (v.seed != null || v.scale != null || v.rules != null))
+    throw new Error('The save already defines its seed, size and rules.');
+  const rules = Number(v.rules ?? FOOD_LIGHT_RULES);
+  if (!supported(rules)) throw new Error('Expected an integer rules version from 103 through 106.');
   const seed = Number(v.seed ?? 1321), scale = Number(v.scale ?? 8), ticks = Number(v.ticks ?? 1200);
   const id = v.id == null ? undefined : Number(v.id);
   if (seed > 0xffffffff || ![seed, ticks, id ?? 0].every(n => Number.isSafeInteger(n) && n >= 0))
     throw new Error('Expected uint32 seed, nonnegative integer ticks and body ID.');
   const gpu = v['native-gpu'] ? await nativeFlowProvider() : false;
   const w = v.resume ? await readWorld(v.resume, undefined, { gpu, maxScale: MAX_HEADLESS_SCALE }) :
-    await createBasin({ scale, seed, habitat: 'archipelago', rules: FOOD_LIGHT_RULES, gpu });
+    await createBasin({ scale, seed, habitat: 'archipelago', rules, gpu });
   try {
     assert.equal(!!w.fluid.solver, !!gpu, 'Match the solver to the save');
     const result = await auditDepth(w, ticks, id);

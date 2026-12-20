@@ -15,6 +15,7 @@ import { changedCommand, inheritedCommand } from './responses.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
+import { PERIODIC_RULES, wrap } from '../full-sim/js/engine/topology.mjs';
 
 // Snapshot observations for the viewer. No queries, commands or random
 // draws go back into the simulation. One organism can match many filters.
@@ -69,6 +70,7 @@ export const filterGroups = [
     ['revisit', 'Revisited a growth phase'],
   ]],
   ['Movement and contact', [
+    ['deepWater', 'In deep water'],
     ['muscle', 'Tensing a muscle'],
     ['jet', 'Discharging a jet'],
     ['paddle', 'Pushing water with a swimmer'],
@@ -105,6 +107,24 @@ export const filters = [['all', 'All organisms'], ...filterGroups.flatMap(([, ro
 
 function received(nd, flags) {
   return nd?.inheritedLearning > 0 || (flags & INHERITED_AT_GROWTH);
+}
+
+// Sample the displayed depth beneath the center, independent of light,
+// membrane genes and regional averages. Recorded centers need no mesh.
+const deepByte = Math.ceil(.82 * 255);
+function inDeepWater(world, body) {
+  const chemistry = world.textures?.chemistry, depth = world.state?.depthField;
+  if (!world.fluid || (!chemistry && !depth)) return false;
+  const { size, scaleX, scaleY } = world.fluid;
+  let { x, y } = body.getAveragePosition();
+  if (world.rules >= PERIODIC_RULES) {
+    x = wrap(x, world.width);
+    y = wrap(y, world.height);
+  }
+  const i = Math.max(0, Math.min(size - 1, Math.floor(x / scaleX)));
+  const j = Math.max(0, Math.min(size - 1, Math.floor(y / scaleY)));
+  const at = i + j * size;
+  return (chemistry ? chemistry[at * 4 + 3] : Math.round(depth[at] * 255)) >= deepByte;
 }
 
 function matched(body, flags, filter, tick, living, regions, founders) {
@@ -255,7 +275,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const mask = (arrivalMask.get(filter) ?? 0) | (arrivalMask.get(also) ?? 0);
   const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
   const extra = also !== 'all' && also !== filter && !arrivalMask.has(also);
-  const check = (b, flags, key) => matched(b, flags, key, world.tick, world.living, world.regions, world.founders);
+  const check = (b, flags, key) => key === 'deepWater' ? inDeepWater(world, b)
+    : matched(b, flags, key, world.tick, world.living, world.regions, world.founders);
   const pivot = ranked && current != null
     ? world.living ? world.living.get(current) : world.population.find(b => b.id === current)
     : null;

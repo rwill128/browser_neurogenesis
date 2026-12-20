@@ -1,3 +1,4 @@
+import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES, seedCreditTime } from '../full-sim/js/classes/creditTime.mjs';
 import { PATH_RULES, startPath, extendPath, markFirstChild } from './lifePath.mjs';
 import { PERIODIC_RULES, wrap, wrapDelta, wrapBody } from '../full-sim/js/engine/topology.mjs';
@@ -290,6 +291,8 @@ export async function createBasin({
       state[name] = new Float32Array(fieldSize ** 2);
   } else initializeEnvironmentMaps(state, { config, rng });
   const regions = createRegions({ state, config, rng, archipelago, snapshot: resume?.regions });
+  // The terrain updates this plane in place, including after a restore.
+  if (rules >= MEMBRANE_RULES) fluid.depthField = state.depthField;
   const baseNutrients = state.nutrientField.slice();
   // Recover a fraction of the deficit every twelve ticks. Full patches
   // keep their local carrying value and distant bodies have no effect.

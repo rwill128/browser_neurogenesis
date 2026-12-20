@@ -1,3 +1,4 @@
+import { MEMBRANE_RULES, acclimate, membraneUpkeep, transport } from './membrane.mjs';
 import { INVESTMENT_RULES, invest } from './investment.mjs';
 import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading, anchorSurvivors } from './materialAxis.mjs';
 import { duplicateArm } from '../engine/duplicateArm.mjs';
@@ -729,6 +730,7 @@ export class SoftBody {
         }
         if (isBlueprint && config.EVOLUTION_RULES >= SURFACE_RULES && validSurface(creationData?.surfaceGenes)) {
             this.surfaceGenes = { ...creationData.surfaceGenes };
+            if (config.EVOLUTION_RULES >= MEMBRANE_RULES) this.tunedDepth = this.surfaceGenes.optimum;
         }
     }
 
@@ -4337,6 +4339,12 @@ export class SoftBody {
             return upkeepCost + activationCost;
         };
 
+        // Read the same moving bed at each cell as the terrain map. No
+        // pressure adjustment to incident light or the reproduction gate.
+        const membrane = config.EVOLUTION_RULES >= MEMBRANE_RULES && fluidFieldRef?.depthField && this.surfaceGenes;
+        const tuned = membrane ? this.tunedDepth : 0;
+        const poreCost = membrane ? membraneUpkeep(membrane) : 0;
+        let exposure = 0;
         for (const point of this.massPoints) {
             let costMultiplier = 1.0;
             let mapIdx = -1;
@@ -4358,12 +4366,17 @@ export class SoftBody {
                 if (hasNutrientField) {
                     const baseNutrientValue = this.nutrientField[mapIdx] !== undefined ? this.nutrientField[mapIdx] : 1.0;
                     const effectiveNutrientValue = baseNutrientValue * config.globalNutrientMultiplier;
-                    costMultiplier = 1.0 / Math.max(config.MIN_NUTRIENT_VALUE, effectiveNutrientValue);
+                    const n = Math.max(config.MIN_NUTRIENT_VALUE, effectiveNutrientValue);
+                    if (membrane) {
+                        const depth = fluidFieldRef.depthField[mapIdx];
+                        exposure += depth;
+                        costMultiplier = 1 / transport(membrane, tuned, depth, n);
+                    } else costMultiplier = 1.0 / n;
                 }
             }
 
 
-            const baseNodeCostThisFrame = config.BASE_NODE_EXISTENCE_COST * costMultiplier;
+            const baseNodeCostThisFrame = config.BASE_NODE_EXISTENCE_COST * costMultiplier * (1 + poreCost);
             currentFrameEnergyCost += baseNodeCostThisFrame;
             this.energyCostFromBaseNodes += baseNodeCostThisFrame * dt;
 
@@ -4493,6 +4506,8 @@ export class SoftBody {
             }
         }
 
+        if (membrane && hasNutrientField && this.massPoints.length)
+            this.tunedDepth = acclimate(membrane, tuned, exposure / this.massPoints.length, dt);
         this.creatureEnergy += currentFrameEnergyGain; // Gains are already dt-scaled
         // Keep the historical instruction-count subsidy only for old saves.
         if (!(config.EVOLUTION_RULES >= 7)) {
@@ -5634,7 +5649,13 @@ export class SoftBody {
                                                 const nutrientIdxAtParticle = runtimeState.fluidField.IX(particleGx, particleGy);
                                                 const baseNutrientValueAtParticle = this.nutrientField[nutrientIdxAtParticle] !== undefined ? this.nutrientField[nutrientIdxAtParticle] : 1.0;
                                                 const effectiveNutrientAtParticle = baseNutrientValueAtParticle * config.globalNutrientMultiplier;
-                                                energyGain *= Math.max(config.MIN_NUTRIENT_VALUE, effectiveNutrientAtParticle);
+                                                const n = Math.max(config.MIN_NUTRIENT_VALUE, effectiveNutrientAtParticle);
+                                                const field = runtimeState.fluidField;
+                                                if (config.EVOLUTION_RULES >= MEMBRANE_RULES && field.depthField && this.surfaceGenes) {
+                                                    // The particle supplies material. The mouth's own location sets pressure.
+                                                    const i = field.IX(Math.floor(point.pos.x / field.scaleX), Math.floor(point.pos.y / field.scaleY));
+                                                    energyGain *= transport(this.surfaceGenes, this.tunedDepth, field.depthField[i], n);
+                                                } else energyGain *= n;
                                             }
                                             eaterDyeScale ??= this._resolveDyeEffectScale(dyeState, {
                                                 affinityKey: 'EATER',

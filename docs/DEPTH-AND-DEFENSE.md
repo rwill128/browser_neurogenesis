@@ -1,6 +1,6 @@
 # Who can make a living in deep water?
 
-This study describes rules 103. The first experiment is now running in [rules 104](LIVING-SURFACES.md), including directional bites, inherited shell, paid repair and local touch. The proposed pressure and chemical adaptations below remain open questions.
+This study describes rules 103. The first experiment is now running in [rules 104](LIVING-SURFACES.md), including directional bites, inherited shell, paid repair and local touch. Adult pressure tolerance, acclimation and nutrient affinity are now in [rules 106](PRESSURE.md). The proposed solvent chemistry and low-light receptors remain open questions.
 
 An animal can inherit a good way to feed in darkness. Adults in rules 103 have no physiological setting for depth itself. The **Depth** layer measures the relief underneath a two-dimensional world. Animals move across that relief. There is no vertical swimming axis. The neural input called **Contact pressure** comes from impacts and contact with rocks.
 

@@ -37,6 +37,27 @@ test('depth, local shade, birth resources and viable food stocks are distinct', 
   assert.deepEqual([offshore.seeds, offshore.detritus, offshore.storedDetritus], [1, 1, 7]);
 });
 
+test('R106 groups by center and gives each resident equal weight across its living cells', () => {
+  const w = scene();
+  w.fluid.depthField = w.state.depthField;
+  const a = w.population[0], b = animal(1, 8, 0);
+  w.population.push(b);
+  a.massPoints = [{ pos: { x: 5, y: 5 } }];
+  b.massPoints = [{ pos: { x: 4, y: 5 } }, { pos: { x: 12, y: 5 } }];
+  a.surfaceGenes = { optimum: .25, breadth: .5, plasticity: .25, affinity: 0 };
+  b.surfaceGenes = { optimum: .75, breadth: 1, plasticity: .75, affinity: .25 };
+  a.tunedDepth = .25;
+  b.tunedDepth = .625;
+  w.rules = 105;
+  assert.equal('membrane' in depthCensus(w).rows.shelf, false);
+  w.rules = 106;
+  const { shelf, offshore } = depthCensus(w).rows;
+  assert.deepEqual(shelf.membrane, { population: 2, depth: (.45 + (.45 + .82) / 2) / 2,
+    optimum: .5, tunedDepth: .4375, breadth: .75, plasticity: .5, affinity: .125 });
+  assert.deepEqual(offshore.membrane, { population: 0, depth: null, optimum: null,
+    tunedDepth: null, breadth: null, plasticity: null, affinity: null });
+});
+
 test('residence uses opening centers for income, handles death, and resets on each crossing', () => {
   const w = scene(), b = w.population[0], h = residence(w);
   const journey = offshoreVisits(w, 0);
@@ -120,5 +141,32 @@ test('the depth audit leaves the same checkpoint bytes as ordinary CPU stepping'
     w.state.spatialGrid.observeExchange = () => {};
     await assert.rejects(auditDepth(w, 1), /dedicated headless/);
     assert.equal(w.tick, 20);
+  } finally { w.dispose(); }
+});
+
+for (const rules of [105, 106]) test(`R${rules} reports both endpoints without changing the world`, async () => {
+  const options = { seed: 1321, habitat: 'archipelago', scale: 1, rules, gpu: false };
+  const plain = await createBasin(options);
+  let expected;
+  try {
+    for (let i = 0; i < 5; i++) plain.step();
+    expected = await digest(plain);
+  } finally { plain.dispose(); }
+  const w = await createBasin(options);
+  try {
+    const { before, after, digest: actual } = await auditDepth(w, 5);
+    assert.equal(actual, expected);
+    assert.deepEqual([before.tick, after.tick], [0, 5]);
+    for (const endpoint of [before, after]) for (const row of Object.values(endpoint.rows)) {
+      if (rules === 105) assert.equal('membrane' in row, false);
+      else {
+        assert.equal(row.membrane.population, row.residents);
+        for (const k of ['depth', 'optimum', 'tunedDepth', 'breadth', 'plasticity', 'affinity']) {
+          const v = row.membrane[k];
+          if (row.residents) assert.ok(Number.isFinite(v) && v >= 0 && v <= 1, k);
+          else assert.equal(v, null);
+        }
+      }
+    }
   } finally { w.dispose(); }
 });

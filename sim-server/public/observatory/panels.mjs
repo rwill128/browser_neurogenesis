@@ -5,6 +5,8 @@ import { showRelief } from './seabedPanel.mjs';
 import { showPassages } from './passagePanel.mjs';
 import { impactLabel } from './impactView.mjs';
 import { surfacePanel } from './surfaceView.mjs';
+import { membranePanel } from './membraneView.mjs';
+import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { exchangePanel, recentBites } from './exchangePanel.mjs';
 import { feedingRows } from './feedingWatch.mjs';
 import { dietPanel, feedingTotals } from './seedDietView.mjs';
@@ -203,7 +205,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     return;
   }
   const { observation: obs, id } = body;
-  const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules);
+  const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules, w.state?.fluidField);
   const policySource = body.policyParentId ?? obs.policyParentId;
   const alive = w.living.has(id);
   const bites = alive ? recentBites(w, body) : '';
@@ -240,6 +242,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     </section>
     ${bites}
     ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading) : ''}
+    ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric) : ''}
     ${alive ? experiencePanel(development?.experience, w.living) : ''}
     ${armGroupPanel(group, relation)}
     ${alive ? motionPanel(development?.motion, development?.path, pin) : ''}

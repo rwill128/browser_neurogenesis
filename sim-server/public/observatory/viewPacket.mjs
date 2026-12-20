@@ -479,7 +479,7 @@ export function inspectView(world, id) {
     },
     ancestry: world.descent.inspect(id),
     census: world.ancestralRegions?.detail(id),
-    development: inspectDevelopment(b, world.rules),
+    development: inspectDevelopment(b, world.rules, world.fluid),
     // Only a selected animal sends the last resolved contact normals.
     anchors: b.reefGrips ? b.massPoints.flatMap((p, index) => {
       const c = p.reefContact;

@@ -1,3 +1,4 @@
+import { MEMBRANE_RULES, seedMembrane, inheritMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { INVESTMENT_RULES, invest } from '../full-sim/js/classes/investment.mjs';
 import { PERIODIC_RULES, binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { LIFE_RULES, pollenRateScale } from '../full-sim/js/engine/germline.mjs';
@@ -126,6 +127,8 @@ export function createDispersal({
   const dietFounders = edible ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x2a179504) : null;
   const surface = config.EVOLUTION_RULES >= SURFACE_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x53524643) : null;
+  const membrane = config.EVOLUTION_RULES >= MEMBRANE_RULES
+    ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x504f5245) : null;
   const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
@@ -152,6 +155,7 @@ export function createDispersal({
   const index = (m) => fluid.IX(Math.floor(m.x / fluid.scaleX), Math.floor(m.y / fluid.scaleY));
   for (const body of state.softBodyPopulation) {
     if (surface) body.surfaceGenes ??= seedSurface(surface);
+    if (membrane && body.surfaceGenes.optimum === undefined) seedMembrane(body, membrane);
     body.dispersalGenes ??= {
       allocation: 0.12 + 0.76 * rng(), // pollen investment vs seed provisioning
       affinity: rng(),
@@ -170,6 +174,8 @@ export function createDispersal({
     const b = donor?.dispersalGenes ?? a;
     if (surface) child.surfaceGenes = inheritSurface(parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.surface ?? surface);
+    if (membrane) inheritMembrane(child, parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
+      config.GLOBAL_MUTATION_RATE_MODIFIER, draw.membrane ?? membrane);
     // Adding one and wrapping can round an already valid affinity.
     if (!donor && config.EVOLUTION_RULES >= 32 && config.GLOBAL_MUTATION_RATE_MODIFIER === 0) {
       child.dispersalGenes = { ...a };

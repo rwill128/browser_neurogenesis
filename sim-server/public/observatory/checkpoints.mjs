@@ -1,3 +1,4 @@
+import { MEMBRANE_RULES, sameMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES } from '../full-sim/js/classes/creditTime.mjs';
 import { SURFACE_RULES, sameSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { PATH_RULES, validPath } from './lifePath.mjs';
@@ -622,6 +623,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const id = donor.record.id;
       germline(donor.genome);
       const live = w.living.get(id);
+      if (live && h.rules >= MEMBRANE_RULES) check(sameMembrane(donor.genome.surfaceGenes, live.surfaceGenes));
       if (live && h.rules >= SURFACE_RULES) check(sameSurface(donor.genome.surfaceGenes, live.surfaceGenes));
       if (donorDiscount) {
         const discount = donor.genome.temporalGene.creditDecay;
@@ -712,6 +714,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           if (exposed) check(Number.isFinite(m.exposure) && m.exposure >= 0 &&
             (m.exposure < EXPOSURE_LIMIT || (m.exposure === EXPOSURE_LIMIT && m.landed)));
           const child = specimen(await input.frame());
+          if (h.rules >= MEMBRANE_RULES) check(child.tunedDepth === child.surfaceGenes.optimum);
           if (h.rules >= CREDIT_TIME_RULES) check(validSeedLearning(child));
           if (h.rules >= SEED_TRAVEL_RULES) {
             check(Number.isFinite(m.age) && m.age >= 0 && Number.isFinite(m.readyAt) && m.readyAt >= 0);

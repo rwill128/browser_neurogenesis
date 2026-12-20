@@ -1,3 +1,4 @@
+import { inspectMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { copyPath } from './lifePath.mjs';
 import { inspectExperience } from './experience.mjs';
 import { armLegend, armRings } from './armOrigins.mjs';
@@ -39,7 +40,7 @@ export function inspectMuscles(body) {
 
 // Only the selected organism sends a plan. No controller, genotype object,
 // live point reference or whole-population history crosses the worker boundary.
-export function inspectDevelopment(body, rules) {
+export function inspectDevelopment(body, rules, fluid) {
   const age = body.absoluteAgeTicks;
   const genome = body.growthGenome;
   const stages = genome?.growthStages ?? [];
@@ -52,6 +53,7 @@ export function inspectDevelopment(body, rules) {
   const seed = inspectSeed(body.dispersalGenes);
   const diet = inspectDiet(body, rules);
   const surface = inspectSurface(body, rules);
+  const membrane = inspectMembrane(body, rules, fluid);
   const sites = inspectSites(body);
   const route = inspectGrowthRoute(body, sites);
   const sizes = [...new Set(profile?.nodesPerGrowthWeights?.filter((e) => e.weight > 0).map((e) => e.count))]
@@ -69,6 +71,7 @@ export function inspectDevelopment(body, rules) {
     ...(seed ? { seed } : {}),
     ...(diet ? { diet } : {}),
     ...(surface ? { surface } : {}),
+    ...(membrane ? { membrane } : {}),
     ...(body.bends?.length ? { joints: inspectJoints(body) } : {}),
     points: body.blueprintPoints.map((p) => [
       Number(p.relX),

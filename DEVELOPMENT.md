@@ -25,6 +25,8 @@ Keep watching whether predatory lineages can persist. Across three 8× Archipela
 
 [Checkpoint 265](docs/LIVING-SURFACES.md#when-does-a-bite-land) resolves foreign bites at one physical instant after impacts. Probe both directions of travel and the world joins when changing contact code. In Ecosystem, Watch bite locates a live encounter from the overview. Preserve the original clock when following one. Keep rules 104 worlds on their historical update order.
 
+[Checkpoint 266](docs/MEALS-AND-OFFSPRING.md) follows intake through reproduction. Removing a meal from #938 delayed a birth and changed a brood of two to one. Two animals repeated a prey majority in consecutive age windows in one of three worlds. They were parent and child. Keep kin transfers separate from evidence for pursuit.
+
 ## Light and particle supply
 
 [Rules 103](docs/ARCHIPELAGO.md#where-light-and-food-diverge) let water clarity and drifting food vary independently on the same shelf. Check the field, actual local intake and offspring separately. At 8× the clearest contrasting examples were a four-armed family eating on contact at 2% light and a three-armed photosynthetic family with no mouths. Keep that difference free to emerge or disappear. Never select a diet, behavior or population size based on an observer's map category.

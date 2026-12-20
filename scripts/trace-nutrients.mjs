@@ -120,11 +120,13 @@ export async function traceNutrients(w,{ticks=600,every=60,snapshot,exclude}={})
   }
   if(focal)Object.defineProperty(grid,'quoteMaintenance',{configurable:true,value:quote});
   Object.defineProperty(grid,'observeRecycling',{configurable:true,value:observe});
-  f.carry=function(field){
+  // Observe only nutrient stock. Pass every co-transported field through
+  // unchanged, including the independent food trace from R131 onward.
+  f.carry=function(field,...others){
     assert.ok(!wait);
     wait=true;
     before.set(field);
-    return original.call(this,field);
+    return original.call(this,field,...others);
   };
   try{
     while(w.tick<start+ticks){

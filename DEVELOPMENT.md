@@ -13,6 +13,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Depth, defenses and perception
 
+[Checkpoint 311](docs/FOOD-TRACE.md) lets each non-eye cell sample a fading trail from plankton and remains. Try **Food trace → Find contrast → Organism → Membrane signals**. [Replay #736 with three versions of the signal](docs/food-trace-736.html). At tick 3,368 the ordinary and spatially averaged versions had each eaten three grains. The muted animal had eaten one and died a tick later. No consistent benefit from contrast across six animals, and no evidence yet of learned pursuit. Test acquired connections separately from inherited ones next. Across three 8× worlds, 16 of 39 eligible offshore newborns stayed for 600 ticks. None of 23 stayed for 2,400.
+
 [Checkpoint 310](docs/LOCAL-COATING.md#when-the-cell-turns-after-a-bite) ties each bite arc to the actual sectors on the turning cell. [Compare two contacts one tick at a time](docs/where-it-hit.html). In 19.9% of 10,536 measured contacts the line between cell centers already missed those sectors at impact. With friction removed from #1048’s fang for one tick, 3.67% coating remained and the meal fell from 41.18 to zero. No contact or feeding rule changed.
 
 [Checkpoint 309](docs/REVIEW-TRAILS.md) compresses the reserve histories in new recordings. At tick 7,200 in 8× Archipelago 5417, the recording shrank by 6.7% and all 119,460 values survived exactly. Use the current viewer for new films. Legacy recordings still open.

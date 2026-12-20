@@ -1,4 +1,5 @@
 import { carryNutrients, SOLUTE_RULES, soluteKernel } from './solute.mjs';
+import { carryTrace, traceKernel, TRACE_RULES } from './traceTransport.mjs';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
 import { flowKernels } from './flow-kernels.mjs';
 
@@ -125,14 +126,23 @@ class Flow extends FluidField {
     this.solver?.reset();
   }
 
-  carry(stock) {
-    if (!this.solver) return carryNutrients(stock,this,this.soluteScratch ??= {});
+  carryCPU(stock, trace) {
+    const scratch = this.soluteScratch ??= {};
+    carryNutrients(stock, this, scratch);
+    if (trace) carryTrace(trace, this, scratch);
+  }
+
+  carry(stock, trace) {
+    if (!(this.config.EVOLUTION_RULES >= TRACE_RULES)) trace = undefined;
+    if (trace && (!(trace instanceof Float32Array) || trace.length !== this.size ** 2 || trace === stock))
+      throw new Error('Invalid food trace plane.');
+    if (!this.solver) return this.carryCPU(stock, trace);
     const solver = this.solver;
-    this.transportPending = solver.carry(stock).then(published => {
+    this.transportPending = solver.carry(stock, trace).then(published => {
       // On browser device loss, finish the same withdrawal cycle using
       // the last visible current. Strict native runs report the failure.
       if (!published && !solver.provider.strict)
-        carryNutrients(stock,this,this.soluteScratch ??= {});
+        this.carryCPU(stock, trace);
     }).finally(() => { this.transportPending = null; });
   }
 
@@ -259,11 +269,18 @@ class ComputeFlow {
     };
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
     const solute = this.field.config.EVOLUTION_RULES >= SOLUTE_RULES;
-    const module = device.createShaderModule({ label: 'Observatory flow', code: solute ? flowKernels + soluteKernel : flowKernels });
+    const trace = this.field.config.EVOLUTION_RULES >= TRACE_RULES;
+    const code = flowKernels + (solute ? soluteKernel : '') + (trace ? traceKernel(this.field) : '');
+    const module = device.createShaderModule({ label: 'Observatory flow', code });
     const names = ['inject', 'diffuse', 'advect', 'divergence', 'even', 'odd', 'project'];
     if (solute) {
       names.push('carry');
-      this.soluteReadback = buffer('Dissolved nutrients', bytes, COPY_DST | MAP_READ);
+      if (trace) names.push('carryTrace');
+      // One readback for both scalars, except for the same large native
+      // mapped-range limit as the five water channels above.
+      const split = trace && this.provider.strict && 2 * bytes > 64 * 1024 ** 2;
+      this.soluteReadback = buffer('Dissolved fields', trace && !split ? 2 * bytes : bytes, COPY_DST | MAP_READ);
+      if (split) this.traceReadback = buffer('Food trace', bytes, COPY_DST | MAP_READ);
     }
     this.pipelines = {};
     await Promise.all(
@@ -369,24 +386,47 @@ class ComputeFlow {
   }
 
   // Submit after the CPU has settled all claims. The queue already owns
-  // this tick's projected velocity. Reuse two of the five scratch planes.
-  async carry(stock) {
+  // this tick's projected velocity. Both fields share a pass and copy
+  // their adjacent outputs without another queue submission or fence.
+  async carry(stock, trace) {
     const {device, field, temp, soluteReadback: target} = this;
+    const bytes = stock.byteLength;
+    const split = trace && this.traceReadback;
+    const length = trace && !split ? 2 * bytes : bytes;
     let published = false;
     try {
       device.queue.writeBuffer(temp, 0, stock);
+      if (trace) device.queue.writeBuffer(temp, 3 * bytes, trace);
       const encoder = device.createCommandEncoder();
       const pass = encoder.beginComputePass();
       pass.setBindGroup(0,this.group);
       pass.setPipeline(this.pipelines.carry);
       const groups = Math.ceil(field.size / 8);
       pass.dispatchWorkgroups(groups, groups);
+      if (trace) {
+        pass.setPipeline(this.pipelines.carryTrace);
+        pass.dispatchWorkgroups(groups, groups);
+      }
       pass.end();
-      encoder.copyBufferToBuffer(temp, stock.byteLength, target, 0, stock.byteLength);
+      encoder.copyBufferToBuffer(temp, bytes, target, 0, length);
+      if (split) encoder.copyBufferToBuffer(temp, 2 * bytes, split, 0, bytes);
       device.queue.submit([encoder.finish()]);
-      await target.mapAsync(this.provider.globals.GPUMapMode.READ);
+      const mode = this.provider.globals.GPUMapMode.READ;
+      if (split) {
+        const results = await Promise.allSettled([target.mapAsync(mode), split.mapAsync(mode)]);
+        const failure = results.find(r => r.status === 'rejected');
+        if (failure) throw failure.reason;
+      } else await target.mapAsync(mode, 0, length);
       if (field.solver === this) {
-        stock.set(new Float32Array(target.getMappedRange()));
+        if (split) {
+          // No await until both inputs are replaced. The same staging
+          // plane is idle outside the synchronous publication in read().
+          this.staging[0].set(new Float32Array(split.getMappedRange()));
+          split.unmap();
+        }
+        const data = target.getMappedRange(0, length);
+        stock.set(new Float32Array(data, 0, this.cells));
+        if (trace) trace.set(split ? this.staging[0] : new Float32Array(data, bytes, this.cells));
         published = true;
       }
       target.unmap();

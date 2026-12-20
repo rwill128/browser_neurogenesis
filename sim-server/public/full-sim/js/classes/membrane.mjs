@@ -1,3 +1,4 @@
+import { traceUpkeep } from './foodScent.mjs';
 import { RECYCLING_RULES, machineryCost, materialPrice, reclaimCapacity, reuseFraction } from './recycling.mjs';
 
 // The animal follows the bed. The pressure proxy is the SAME continuous
@@ -67,7 +68,8 @@ export function transport(g, tuned, depth, nutrient) {
 
 // Per-cell upkeep relative to base maintenance. Broad, responsive pores
 // are costly even when the animal is at its optimum.
-export const membraneUpkeep = g => .16 * g.breadth ** 2 + .12 * g.plasticity ** 2;
+export const membraneUpkeep = g => .16 * g.breadth ** 2 + .12 * g.plasticity ** 2 +
+  (g.chemoreception === undefined ? 0 : traceUpkeep(g.chemoreception));
 
 // The engine already has the reciprocal for the other organ charges.
 // Preserve the order of operations in the per-second base charge.
@@ -140,5 +142,5 @@ export function inspectMembrane(body, rules, fluid, includeBasal = true) {
   const n = body.massPoints.length;
   if (basal && ![basal.current, basal.matched, basal.reference].every(Number.isFinite)) basal = undefined;
   return { optimum, breadth, plasticity, affinity, tuned, depth: depth / n, conductance: flow / n,
-    ...(basal && { basal }) };
+    ...(g.chemoreception !== undefined && { chemoreception: g.chemoreception }), ...(basal && { basal }) };
 }

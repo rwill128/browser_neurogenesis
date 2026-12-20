@@ -52,6 +52,7 @@ function sequence(seed, phase) {
   }
   const birth = phase === 0x40000000 || phase === 0x80000000;
   if (birth) {
+    draw.trace = birthChannel(0x02000000);
     draw.seedDiet = birthChannel(0x04000000);
     draw.seedTravel = birthChannel(0x08000000);
     draw.creditTime = birthChannel(0x0c000000);
@@ -75,6 +76,7 @@ function sequence(seed, phase) {
     tick = step;
     offset = 0;
     if (birth) {
+      draw.trace.reset();
       draw.seedDiet.reset();
       draw.seedTravel.reset();
       draw.creditTime.reset();

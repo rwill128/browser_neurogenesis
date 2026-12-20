@@ -206,7 +206,8 @@ function responseSources(nd, count) {
     if (slot < 0) return map[i];
     if (slot < count * ORGAN_INPUTS) {
       const key = nd.policyLayout?.inputs[i];
-      const label = key?.endsWith('/Membrane response') ? 'Membrane response'
+      const label = key?.endsWith('/Food trace') ? 'Food trace'
+        : key?.endsWith('/Membrane response') ? 'Membrane response'
         : key?.endsWith('/Uptake') ? 'Uptake'
         : key?.endsWith('/Pressure forward') ? 'Pressure forward'
         : key?.endsWith('/Pressure lateral') ? 'Pressure lateral' : ORGAN_LABELS[slot%ORGAN_INPUTS];
@@ -298,7 +299,9 @@ export function inspectResponses(body, sites) {
   if (!s) return null;
   const gene = s.gene;
   const info = {
-    families: families.filter(([bit]) => gene.mask & bit).map(([, name]) => name),
+    families: families.filter(([bit]) => gene.mask & bit).map(([bit, name]) =>
+      bit === MEMBRANE && s.slots.some(i => nd.policyLayout?.inputs[i]?.endsWith('/Food trace'))
+        ? 'Membrane response and food trace' : name),
     halfLife: gene.halfLife,
     links: s.weights.length,
     updates: nd.temporalUpdates,

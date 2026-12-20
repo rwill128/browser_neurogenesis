@@ -1,3 +1,4 @@
+import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { MEMBRANE_SENSE_RULES } from '../full-sim/js/classes/membraneSense.mjs';
 import { icon } from './icons.mjs';
@@ -27,7 +28,7 @@ export function membraneSignals(data, rules, tick, id, previous) {
       !Array.isArray(links) || links.length > 1024) return;
   const sensed = [];
   let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
-  let peak, low = 1;
+
   for (const [i, cell] of cells.entries()) {
     if (!Array.isArray(cell) || cell.length !== 7) return;
     const [type, x, y, r, response, nutrient, depth] = cell;
@@ -39,14 +40,33 @@ export function membraneSignals(data, rules, tick, id, previous) {
       if (!fraction(response) || (depth !== null && !fraction(depth)) ||
           (nutrient !== null && !(Number.isFinite(nutrient) && nutrient >= 0 && nutrient <= 2))) return;
       sensed.push(i);
-      if (peak === undefined || response > cells[peak][4]) peak = i;
-      low = Math.min(low, response);
     }
     left = Math.min(left, x - r); right = Math.max(right, x + r);
     top = Math.min(top, y - r); bottom = Math.max(bottom, y + r);
   }
   if (!sensed.length || !links.every(pair => Array.isArray(pair) && pair.length === 2 && pair[0] !== pair[1] &&
       pair.every(i => Number.isSafeInteger(i) && i >= 0 && i < cells.length))) return;
+  // Persist a user-selected ordinal only within this arrangement of roles.
+  // The miniature never reuses a preceding reading or looks up a live point.
+  const key = id + '/' + cells.map(c => c[0]).join(',');
+  const same = previous?.dataset?.sampleKey === key;
+  const focus = same && previous.querySelector?.('button:focus-visible')?.dataset.stepCell;
+  let picked = same ? Number(previous.dataset.picked) : -1;
+  const { trace } = data;
+  const available = rules >= TRACE_RULES && fraction(trace?.density) &&
+    Array.isArray(trace.cells) && trace.cells.length === cells.length &&
+    cells.every(([type],i) => {
+      const sample = trace.cells[i];
+      return type === NodeType.EYE ? sample === null :
+        Array.isArray(sample) && sample.length === 3 && sample.every(fraction);
+    });
+  const chemical = available && !(same && previous.dataset.sense === 'nutrients');
+  const valueAt = i => chemical ? trace.cells[i]?.[0] ?? null : cells[i][4];
+  let peak = sensed[0], low = 1;
+  for (const i of sensed) {
+    if (valueAt(i) > valueAt(peak)) peak = i;
+    low = Math.min(low,valueAt(i));
+  }
   const scale = Math.min(130 / (right - left), 100 / (bottom - top));
   if (!(scale > 0 && Number.isFinite(scale))) return;
   const pose = cells.map(([, x, y, r]) => [74 + ((x - left) - (right - left) / 2) * scale,
@@ -54,22 +74,21 @@ export function membraneSignals(data, rules, tick, id, previous) {
   const point = i => fixed(pose[i][0]) + ' ' + fixed(pose[i][1]);
   const struts = links.map(([i, j]) => 'M' + point(i) + 'L' + point(j)).join('');
   const tissue = pose.map(([x, y, r], i) => {
-    const value = cells[i][4], eye = value === null;
+    const value = valueAt(i), eye = value === null;
     return `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r)}"
       ${eye ? 'fill="#192c40" stroke="#a4b5ce" stroke-dasharray="2 2"' :
         'data-sensor="' + i + '" fill="' + tint(value) + '" stroke="#091d31"'}>
       <title>${label(cells[i], i)}${eye ? ' · Vision' : ' · Signal ' + signal(value)}</title></circle>`;
   }).join('');
 
-  // Persist a user-selected ordinal only within this arrangement of roles.
-  // The miniature never reuses a preceding reading or looks up a live point.
-  const key = id + '/' + cells.map(c => c[0]).join(',');
-  const same = previous?.dataset?.sampleKey === key;
-  const focus = same && previous.querySelector?.('button:focus-visible')?.dataset.stepCell;
-  let picked = same ? Number(previous.dataset.picked) : -1;
   const selected = () => sensed.includes(picked) ? picked : peak;
   function picture(i) {
-    const [x, y, r] = pose[i], [,,,, value, nutrient, depth] = cells[i];
+    const [x, y, r] = pose[i], [,,,,, nutrient, depth] = cells[i], value = valueAt(i);
+    const readings = chemical
+      ? `<div class="sense-row">Trace <b>${signal(trace.cells[i][1])}</b></div>
+         <div class="sense-row">Coating <b>${Math.round(trace.cells[i][2] * 100)}%</b></div>`
+      : `<div class="sense-row">Nutrients <b>${nutrient === null ? '—' : nutrient > 0 && nutrient < .005 ? '&lt;0.01' : fixed(nutrient)}</b></div>
+         <div class="sense-row">Depth <b>${depth === null ? '—' : Math.round(depth * 100) + '%'}</b></div>`;
     return `<svg viewBox="0 0 148 118" role="img" aria-label="Measured pose. Ring around ${label(cells[i],i)}">
       <path d="${struts}" fill="none" stroke="#7190aa" stroke-width="2.3"/>${tissue}
       <circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r + 2)}" stroke="white" stroke-width="1.6" fill="none" pointer-events="none"/>
@@ -77,23 +96,44 @@ export function membraneSignals(data, rules, tick, id, previous) {
     <div><span>Signal</span><strong style="color:${tint(value)}">${signal(value)}</strong>
       <div class="sense-scale" style="background:linear-gradient(to right,${colors.join(',')})"><i style="left:${100 * value}%"></i></div>
       <div class="sense-row"><span>0</span><span>1</span></div>
-      <div class="sense-row">Nutrients <b>${nutrient === null ? '—' : nutrient > 0 && nutrient < .005 ? '&lt;0.01' : fixed(nutrient)}</b></div>
-      <div class="sense-row">Depth <b>${depth === null ? '—' : Math.round(depth * 100) + '%'}</b></div>
+      ${readings}
     </div>`;
   }
-  const i = selected(), max = signal(cells[peak][4]), min = signal(low);
+  const i = selected(), max = signal(valueAt(peak)), min = signal(low);
   const step = (by, name) => sensed.length > 1 ?
     `<button type="button" data-step-cell="${by}" aria-label="${name} sampled cell">${icon('right')}</button>` : '';
-  const html = `<section class="block" id="membraneSignals" tabindex="-1" data-sample-key="${key}" data-picked="${picked}">
+  const range = min === max ? max : min + '–' + max;
+  const tabs = available ? `<div class="sense-tabs">
+    <button type="button" data-sense="trace" aria-pressed="${chemical}">Food trace</button>
+    <button type="button" data-sense="nutrients" aria-pressed="${!chemical}">Nutrients</button>
+  </div>` : '';
+  const html = `<section class="block" id="membraneSignals" tabindex="-1" data-sample-key="${key}" data-picked="${picked}" data-sense="${chemical ? 'trace' : 'nutrients'}">
     <div class="sectionhead"><h2>Membrane signals</h2><small>Tick ${data.tick.toLocaleString()}</small></div>
+    ${tabs}
     <div class="sense-map">${picture(i)}</div>
     <div class="sense-picker">${step(-1, 'Previous')}<span>${label(cells[i], i)}</span>${step(1, 'Next')}</div>
-    <p>Before uptake, each colored cell sent the brain one signal combining local nutrients, affinity and pressure fit.${sensed.length < cells.length ? ' Hollow circles mark eyes.' : ''}</p>
+    ${chemical ? `<div class="sense-trace"><span>Receptor density <b>${Math.round(trace.density * 100)}%</b></span>
+      <button type="button" data-show-trace>Show on map</button></div>` : ''}
+    <p>${chemical ? 'Each colored cell samples the local food trace. Coating weakens the signal. The food may already be gone.' :
+      'Before uptake, each colored cell sent the brain one signal combining local nutrients, affinity and pressure fit.'}${sensed.length < cells.length ? ' Hollow circles mark eyes.' : ''}</p>
   </section>`;
   function bind(section) {
     if (!section) return;
     if (focus) section.querySelector(`[data-step-cell="${focus}"]`)?.focus({ preventScroll: true });
     section.onclick = event => {
+      const tab = event.target.closest('.sense-tabs button');
+      if (tab && tab.dataset.sense !== section.dataset.sense) {
+        section.dataset.sense = tab.dataset.sense;
+        const next = membraneSignals(data,rules,tick,id,section);
+        const template = section.ownerDocument.createElement('template');
+        template.innerHTML = next.html;
+        section.replaceChildren(...template.content.firstElementChild.childNodes);
+        next.bind(section);
+        const summary = section.ownerDocument.querySelector('.sense-link b');
+        if (summary) summary.textContent = next.range;
+        section.querySelector('[data-sense="' + section.dataset.sense + '"]').focus({ preventScroll:true });
+        return;
+      }
       const button = event.target.closest('[data-step-cell]');
       const cell = event.target.closest('[data-sensor]');
       if (!button && !cell) return;
@@ -105,5 +145,5 @@ export function membraneSignals(data, rules, tick, id, previous) {
       section.querySelector('.sense-picker span').textContent = label(cells[picked], picked);
     };
   }
-  return { html, bind, range: min === max ? max : min + '–' + max };
+  return { html, bind, range };
 }

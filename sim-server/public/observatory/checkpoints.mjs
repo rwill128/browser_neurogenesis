@@ -1,3 +1,4 @@
+import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { SOLUTE_LIMIT, SOLUTE_RULES } from './solute.mjs';
 import { PROVISION_RULES, FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 import { PLANKTON_RULES } from '../full-sim/js/classes/plankton.mjs';
@@ -87,6 +88,7 @@ function planes({ state, fluid, checkpoint }) {
     fluid.densityR,
     fluid.densityG,
     fluid.densityB,
+    ...(fluid.foodTrace ? [fluid.foodTrace] : []),
     ...(fluid.solver ? [] : [fluid.Vx0, fluid.Vy0, fluid.densityR0, fluid.densityG0, fluid.densityB0]),
   ];
 }
@@ -446,7 +448,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       await input.frame(plane.byteLength, raw(plane));
       const supply = h.rules >= EXCHANGE_RULES && (plane === state.nutrientField || plane === checkpoint.baseNutrients);
       const limit = h.rules >= SOLUTE_RULES ? SOLUTE_LIMIT : Infinity;
-      check(plane.every(supply ? n => Number.isFinite(n) && n >= 0 && n <= limit : Number.isFinite));
+      if (plane === fluid.foodTrace) check(plane.every(n => n >= 0 && n <= 1));
+      else check(plane.every(supply ? n => Number.isFinite(n) && n >= 0 && n <= limit : Number.isFinite));
     }
     // Restore targets from the original planes. Never overwrite the live
     // fields here, which include depletion and lingering shade.
@@ -656,6 +659,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         check(donor.genome.surfaceGenes.directionality === live.surfaceGenes.directionality);
       if (live && h.rules >= RECYCLING_RULES)
         check(donor.genome.surfaceGenes.recycling === live.surfaceGenes.recycling);
+      if (live && h.rules >= TRACE_RULES) check(donor.genome.surfaceGenes.chemoreception === live.surfaceGenes.chemoreception);
       if (live && h.rules >= RECEPTOR_RULES) check(donor.genome.surfaceGenes.sensitivity === live.surfaceGenes.sensitivity);
       if (live && h.rules >= PROVISION_RULES) check(donor.genome.surfaceGenes.packing === live.surfaceGenes.packing);
       if (live && h.rules >= MEMBRANE_RULES) check(sameMembrane(donor.genome.surfaceGenes, live.surfaceGenes));

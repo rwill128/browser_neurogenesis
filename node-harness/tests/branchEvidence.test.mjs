@@ -6,7 +6,8 @@ import { branchEvidence } from '../branchEvidence.mjs';
 
 // Small archive fixture. The six opaque body records deliberately contain no
 // decodable specimens. Only the complete descent tables carry observations.
-function archive({ tick = 120, next = false, gpu = false, policy = false, outlier = false, stale = false, seed = 23, extended = false } = {}) {
+function archive({ tick = 120, next = false, gpu = false, policy = false, outlier = false, stale = false, seed = 23,
+  extended = false, rules = 16, trace = false } = {}) {
   const live = [], forms = [];
   for (const id of [5, 6]) {
     const other = 11 - id;
@@ -31,7 +32,8 @@ function archive({ tick = 120, next = false, gpu = false, policy = false, outlie
     world: { tick, births: 8, deaths: 60 }, divergence: { tick: stale ? 0 : tick, living: 6, branches: next ? 1 : 2 },
   };
   if (extended) {
-    Object.assign(h, { rules: 16, policyTemplates: 0 });
+    Object.assign(h, { rules, policyTemplates: 0 });
+    if (rules >= 58) h.dormantTemplates = 0;
     h.world.deaths = 46;
   }
   if (policy) Object.assign(h, { rules: 3, policyTemplates: 1, motes: 3, donors: 1 });
@@ -44,7 +46,7 @@ function archive({ tick = 120, next = false, gpu = false, policy = false, outlie
     blocks.push(size, contents);
   }
   frame(h);
-  for (let i = 0; i < (gpu ? 10 : 15); i++) frame(Buffer.alloc(96 ** 2 * 4));
+  for (let i = 0; i < (gpu ? 10 : 15) + Number(trace); i++) frame(Buffer.alloc(96 ** 2 * 4));
   frame(Buffer.alloc(0));
   for (let i = 0; i < 6; i++) frame(Buffer.of(i));
   if (policy) {
@@ -103,6 +105,17 @@ test('skips shared policy templates, learned pollen and dormant embryos', async 
   const result = await branchEvidence([archive({ next: true, policy: true })]);
   assert.equal(result.run.rules, 3);
   assert.equal(result.samples[0].contrasts, 1);
+});
+
+test('the food trace occupies exactly one additional plane from R131 on either backend', async () => {
+  for (const gpu of [false, true]) for (const rules of [130, 131]) {
+    const fixture = trace => archive({ gpu, rules, extended: true, next: true, trace });
+    const r = await branchEvidence([fixture(rules === 131)]);
+    assert.equal(r.samples[0].contrasts, 1);
+    // An unexpected plane can also shift a body into the first JSON slot.
+    await assert.rejects(branchEvidence([fixture(rules !== 131)]),
+      error => error instanceof SyntaxError || /Invalid or incomplete/.test(error.message));
+  }
 });
 
 test('the audit scores size and inherited muscle capacity in separate domains on rules 16', async () => {

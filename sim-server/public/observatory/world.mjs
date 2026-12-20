@@ -1,3 +1,5 @@
+import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
+import { releaseFoodTrace } from './foodTrace.mjs';
 import { SOLUTE_RULES, TRANSPORT_INTERVAL, RECOVERY_INTERVAL, RECOVERY_SHARE } from './solute.mjs';
 import { ANTICIPATION_RULES, seedAnticipation } from '../full-sim/js/classes/expectation.mjs';
 import { EXCHANGE_RULES } from '../full-sim/js/classes/recycling.mjs';
@@ -299,6 +301,7 @@ export async function createBasin({
   const regions = createRegions({ state, config, rng, archipelago, snapshot: resume?.regions });
   // The terrain updates this plane in place, including after a restore.
   if (rules >= MEMBRANE_RULES) fluid.depthField = state.depthField;
+  if (rules >= TRACE_RULES) fluid.foodTrace = new Float32Array(fieldSize ** 2);
   const baseNutrients = state.nutrientField.slice();
   // Recover a fraction of the deficit every twelve ticks. Full patches
   // keep their local carrying value and distant bodies have no effect.
@@ -715,8 +718,10 @@ export async function createBasin({
     if (world.tick % 15 === 0) sample();
     // The next sensory pass sees the transported stock. Recovery above
     // stays local to the bed and is deliberately outside this transfer.
-    if (rules >= SOLUTE_RULES && world.tick % TRANSPORT_INTERVAL === 0)
-      fluid.carry(state.nutrientField);
+    if (rules >= SOLUTE_RULES && world.tick % TRANSPORT_INTERVAL === 0) {
+      if (fluid.foodTrace) releaseFoodTrace(fluid, state.particles);
+      fluid.carry(state.nutrientField, fluid.foodTrace);
+    }
   }
   return world;
 }

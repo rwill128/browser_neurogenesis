@@ -3,6 +3,7 @@
 import { distances as gaps, profileSize } from '../sim-server/public/observatory/formProfile.mjs';
 import { dimensions, populationLimit, dispersalLimit, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { ancestralRegionFrameCount } from '../sim-server/public/observatory/ancestralRegions.mjs';
+import { TRACE_RULES } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
@@ -51,7 +52,8 @@ async function readArchive(chunks) {
   const comparisonFrames = ancestralRegionFrameCount(h.ancestralRegions, h.bodies, h.motes, h);
   check(h.divergence.tick === h.world.tick && h.divergence.living === h.bodies,
     'Choose a checkpoint at the observation tick (every 120 ticks).');
-  for (let i = 0; i < (h.backend === 'CPU' ? 15 : 10); i++) await frame(true, plane, plane);
+  const planes = (h.backend === 'CPU' ? 15 : 10) + Number(h.rules >= TRACE_RULES);
+  for (let i = 0; i < planes; i++) await frame(true, plane, plane);
   await frame(true, 8 * plane);
   const opaque = Math.ceil(h.particles / 2048) + h.bodies + h.donors +
     2 * (h.policyTemplates ?? 0) + (h.dormantTemplates ?? 0);

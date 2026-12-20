@@ -1,3 +1,4 @@
+import { TRACE_RULES, TRACE_SLOT } from './foodScent.mjs';
 import { inheritDormant, validControllerOrigin } from './dormantCore.mjs';
 import { varyCoreInputs } from './coreInheritance.mjs';
 import { varyMotorReadouts } from './motorInheritance.mjs';
@@ -244,6 +245,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
       if (feeder(p.nodeType)) neutral(j + UPTAKE_SLOT);
       if (config.EVOLUTION_RULES >= BEARING_RULES && p.nodeType !== N.EYE) {
         if (config.EVOLUTION_RULES >= MEMBRANE_SENSE_RULES) neutral(j + MEMBRANE_SLOT);
+        if (config.EVOLUTION_RULES >= TRACE_RULES) neutral(j + TRACE_SLOT);
         neutral(j + PRESSURE_FORWARD);
         neutral(j + PRESSURE_LATERAL);
       }

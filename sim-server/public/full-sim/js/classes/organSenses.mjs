@@ -1,3 +1,4 @@
+import { TRACE_RULES, TRACE_SLOT, TRACE_LABEL, traceAt, traceResponse } from './foodScent.mjs';
 import { MEMBRANE_SENSE_RULES, MEMBRANE_LABEL, MEMBRANE_SLOT, membraneResponse } from './membraneSense.mjs';
 import config from '../config.js';
 import { MIN_RESPONSE as DETECTION_THRESHOLD, adaptPigment, receptorSignal } from './photoreceptor.mjs';
@@ -29,7 +30,11 @@ function withPressure(labels) {
 const pressureLabels = withPressure(ORGAN_LABELS), feedingPressureLabels = withPressure(feederLabels);
 const membraneLabels = pressureLabels.slice(), feedingMembraneLabels = feedingPressureLabels.slice();
 membraneLabels[MEMBRANE_SLOT] = feedingMembraneLabels[MEMBRANE_SLOT] = MEMBRANE_LABEL;
+const traceLabels = membraneLabels.slice(), feedingTraceLabels = feedingMembraneLabels.slice();
+traceLabels[TRACE_SLOT] = feedingTraceLabels[TRACE_SLOT] = TRACE_LABEL;
 export function organLabels(point, rules) {
+  if (rules >= TRACE_RULES && point.nodeType !== NodeType.EYE)
+    return feeder(point.nodeType) ? feedingTraceLabels : traceLabels;
   if (rules >= MEMBRANE_SENSE_RULES && point.nodeType !== NodeType.EYE)
     return feeder(point.nodeType) ? feedingMembraneLabels : membraneLabels;
   if (rules >= BEARING_RULES && point.nodeType !== NodeType.EYE)
@@ -185,6 +190,7 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
   const red = fluid?.densityR, green = fluid?.densityG, blue = fluid?.densityB;
   const count = single ? 1 : body.massPoints.length;
   const directional = config.EVOLUTION_RULES >= BEARING_RULES;
+  const density = config.EVOLUTION_RULES >= TRACE_RULES && fluid?.foodTrace && body.surfaceGenes?.chemoreception;
   const membrane = config.EVOLUTION_RULES >= MEMBRANE_SENSE_RULES && fluid?.depthField && body.nutrientField && body.surfaceGenes;
   const surfaceTick = config.EVOLUTION_RULES >= SURFACE_RULES ? body.spatialGrid?.surfaceTick : undefined;
   for (let i = 0; i < count; i++, offset += ORGAN_INPUTS) {
@@ -218,7 +224,9 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
       out[offset + MEMBRANE_SLOT] = membrane && local >= 0
         ? membraneResponse(membrane, body.tunedDepth, fluid.depthField[local], body.nutrientField[local])
         : 0;
-      out[offset + 4] = out[offset + 5] = 0;
+      out[offset + TRACE_SLOT] = density
+        ? traceResponse(traceAt(fluid, point.pos.x, point.pos.y), density, point.shell ?? 0) : 0;
+      out[offset + 5] = 0;
       if (pressure || reef) readPressure(point,out,offset+PRESSURE_FORWARD,cos,sin,pressure,reef);
       else {
         out[offset + PRESSURE_FORWARD] = blankForward;

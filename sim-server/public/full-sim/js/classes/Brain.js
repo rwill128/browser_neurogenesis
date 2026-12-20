@@ -1,3 +1,4 @@
+import { TRACE_RULES, TRACE_SLOT } from './foodScent.mjs';
 import { RETINAL_RULES, writeRetinalChange } from './retinalMotion.mjs';
 import { MOTOR_SCORE_RULES } from './motorScore.mjs';
 import { DIRECTION_SCORE_RULES } from './directionScore.mjs';
@@ -553,11 +554,14 @@ export class Brain {
             this.heading = heading;
             const start = cursor;
             cursor = sampleBodySenses(softBody, fluidFieldRef, lightField, inputVector, cursor, heading);
+            if (config.EVOLUTION_RULES >= TRACE_RULES)
+                softBody.spatialGrid?.observeTraceInputs?.(softBody, inputVector, start, ORGAN_INPUTS);
             if (labels) {
                 for (let i = 0; i < cursor - start; i++) {
                     const slot = i % ORGAN_INPUTS;
                     const reading = readings[i] ??= { label: '', value: 0 };
                     if (!reading.label || slot === UPTAKE_SLOT ||
+                        (config.EVOLUTION_RULES >= TRACE_RULES && slot === TRACE_SLOT) ||
                         (config.EVOLUTION_RULES >= MEMBRANE_SENSE_RULES && slot === MEMBRANE_SLOT) ||
                         (config.EVOLUTION_RULES >= BEARING_RULES && (slot === PRESSURE_FORWARD || slot === PRESSURE_LATERAL))) {
                         const cell = Math.floor(i / ORGAN_INPUTS);

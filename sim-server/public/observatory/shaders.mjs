@@ -2,6 +2,20 @@ import { contactShader } from './contactSkin.mjs';
 import { dyeShader } from './dyeField.mjs';
 import { ABUNDANCE_LAYER, abundanceShader } from './abundance.mjs';
 import { LIGHT_FOOD_LAYER, lightFoodShader } from './lightFoodLayer.mjs';
+
+// Stops in the recorded fourth-root scale. Use the same linear segments
+// for Canvas and the shader, with no per-frame normalization.
+export const TRACE_LAYER = 11;
+export const traceRamp = [
+  [0, 6, 18, 37], [.16, 13, 52, 73], [.38, 9, 101, 102],
+  [.60, 56, 165, 142], [.80, 216, 201, 130], [1, 255, 241, 197],
+];
+const traceGradient = traceRamp.map(([at, r, g, b], i) => {
+  const rgb = `vec3(${r}.,${g}.,${b}.)/255.`;
+  if (!i) return `vec3 c=${rgb};`;
+  const from = traceRamp[i-1][0];
+  return `c=mix(c,${rgb},clamp((value-${from.toFixed(2)})/${(at-from).toFixed(2)},0.,1.));`;
+}).join('\n  ');
 // All primitives share a single instanced quad. The long axis of a stroke
 // points along a live spring or swimmer, never a pre-rendered body outline.
 export const vertex = `#version 300 es
@@ -50,6 +64,7 @@ uniform int layer;
 uniform bool detailMap;
 uniform bool archipelago;
 uniform bool periodic;
+uniform bool hasFoodTrace;
 ${contactShader}
 ${abundanceShader}
 ${lightFoodShader}
@@ -81,6 +96,16 @@ float grain(vec2 p, float frequency, float phase, float radius) {
   float f=hash(i+5.);
   return (1.-smoothstep(0.,radius*(.3+f), length(d)))*f;
 }
+vec3 traceWater(float value) {
+  ${traceGradient}
+  // Thin isolines only where the gradient is resolved. Empty water and
+  // quantized plateaus stay flat, even under very high magnification.
+  float level=value*8.;
+  float change=fwidth(level);
+  float line=band(fract(level+.5)-.5,.008,.006+change);
+  float detail=smoothstep(.002,.025,change)*(1.-smoothstep(.18,.55,change));
+  return c+vec3(.075,.105,.085)*line*detail*smoothstep(.01,.09,value);
+}
 vec3 water() {
   vec2 uv = pos/tank;
   if(layer==${ABUNDANCE_LAYER}){
@@ -90,6 +115,7 @@ vec3 water() {
     return detailMap ? c*.35 : c;
   }
   vec4 field = texture(ecology, uv);
+  if(layer==${TRACE_LAYER} && hasFoodTrace) return traceWater(field.b);
   if(layer==${LIGHT_FOOD_LAYER}){
     if(!periodic && any(lessThan(min(pos,tank-pos), vec2(0.)))) return vec3(.012,.020,.041);
     vec3 c=lightFoodColor(field.r, texture(abundanceMap, uv)[dietGroup]);
@@ -119,7 +145,9 @@ vec3 water() {
     chart += vec3(.162,.077,.014)*field.r + vec3(.02,.055,.060)*field.a;
     col = mix(chart,col,smoothstep(.16,.95,camera.z));
   }
-  col = mix(col,chemicals.rgb,clamp(field.b*.79,0.,.79));
+  // Through R130 the blue channel stored the pre-summed dye value.
+  float dye=hasFoodTrace ? dot(chemicals.rgb,vec3(1.)) : field.b;
+  col = mix(col,chemicals.rgb,clamp(dye*.79,0.,.79));
   col+=vec3(.34,.63,.68)*(grain(pos,.073,time*.013,.065)*.42+grain(pos,.207,0.,.115)*.21);
   col+=vec3(.22,.44,.55)*grain(pos,.041,sin(time*.145)*.065,.080)*.27;
   if(layer==6) {

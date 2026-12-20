@@ -87,11 +87,12 @@ test('a real snapshot retains all geometry, families and selected telemetry with
   w.dispose();
 });
 
-test('texture uploads preserve all four channels, survey boundaries and traffic', async () => {
-  const w = await createBasin({ scale: 3, seed: 17, gpu: false });
+for (const rules of [130, 131]) test('R' + rules + ' texture uploads preserve all four channels, survey boundaries and traffic', async () => {
+  const w = await createBasin({ scale: 3, seed: 17, gpu: false, rules });
   const f = w.fluid,
     s = w.state;
   w.controls.light = 137;
+  f.foodTrace?.set([.12, .01, .88, 1, 0]);
   f.densityR.set([0.5, 1.5, 300, -12, 128.5]);
   f.densityG.set([12.25, 51.5, 221]);
   f.densityB.set([20.5, 61, 0]);
@@ -107,7 +108,7 @@ test('texture uploads preserve all four channels, survey boundaries and traffic'
       [
         (s.lightField[i] * 255 * w.controls.light) / 100 * transmission,
         s.nutrientField[i] * 155,
-        f.densityR[i] + f.densityG[i] + f.densityB[i],
+        rules === 130 ? f.densityR[i] + f.densityG[i] + f.densityB[i] : 255 * Math.sqrt(Math.sqrt(f.foodTrace[i])),
         Math.sqrt(f.Vx[i] ** 2 + f.Vy[i] ** 2) * 430,
       ],
       4 * i,
@@ -179,6 +180,7 @@ test('recycling never leaves stale dye, terrain or rewired endpoints in a frame'
   const b = w.population[0];
   w.fluid.densityR.fill(255);
   w.fluid.densityG.fill(125.5);
+  w.fluid.foodTrace.fill(1);
   const first = send(w, b.id);
   const before = unpackView(first);
   assert.equal(before.textures.chemistry[0], 255);
@@ -188,6 +190,7 @@ test('recycling never leaves stale dye, terrain or rewired endpoints in a frame'
   [pair.p1, pair.p2] = [pair.p2, pair.p1];
   w.fluid.densityR.fill(0);
   w.fluid.densityG.fill(0);
+  w.fluid.foodTrace.fill(0);
   w.state.depthField = new Float32Array(w.state.depthField.length).fill(0.5);
   w.controls.light = 0;
   const view = unpackView(send(w, b.id, before.buffers), before);

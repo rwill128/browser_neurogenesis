@@ -1,4 +1,5 @@
 import { markPadding, motionLayer, particleMark, driftTint } from './particleMark.mjs';
+import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { chart, images } from './viewImages.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from '../full-sim/js/classes/seedPigment.mjs';
 import { markedDiet, matchCoat } from './seedDietView.mjs';
@@ -24,7 +25,7 @@ import { pinnedBend, restMark } from './hingeTrace.mjs';
 import { pinnedFeeder } from './feedingWatch.mjs';
 import { pinnedNeuron } from './neuralView.mjs';
 import { inspectMuscles, tissueColor } from './development.mjs';
-import { vertex, fragment } from './shaders.mjs';
+import { vertex, fragment, TRACE_LAYER, traceRamp } from './shaders.mjs';
 import { palette, formColor } from './pigment.mjs';
 
 const coreTint = [0, 0, 0], seedTint = [0.61, 1, 0.68], pollenTint = [1, 0.61, 0.85];
@@ -39,6 +40,16 @@ const rgb = new Map(
 );
 const white = [0.7, 0.96, 1],
   food = [0.96, 0.82, 0.47];
+
+// Only mark the actual source position. A velocity tail on this map
+// could be mistaken for part of the measured plume.
+function traceHead(p, z, mark) {
+  mark.dx = mark.dy = mark.span = 0;
+  mark.kind = p.remains || p.detritusEnergy !== undefined ? 1 : 0;
+  mark.radius = Math.max(1.05/z, p.size);
+  mark.opacity = .7 + .3*p.life;
+  return true;
+}
 
 // Only the ordinary, close-up anatomy layer carries the material tint.
 // Fade with CSS resolution so the overview and the diagnostic keys stay clear.
@@ -165,6 +176,7 @@ export function makeRenderer(canvas, fallbackSurface) {
     mode = uniform('layer'),
     enhance = uniform('enhanceDye');
   const periodic = uniform('periodic');
+  const hasFoodTrace = uniform('hasFoodTrace');
   let frame, repeating = false;
   const tank = uniform('tank'), archipelago = uniform('archipelago');
   gl.enable(gl.BLEND);
@@ -288,6 +300,7 @@ export function makeRenderer(canvas, fallbackSurface) {
         for (let i = 0, j = 3; j < chemistry.length; i++, j += 4)
           chemistry[j] = (state.depthField?.[i] ?? 0.5) * 255;
       } else if (!world.textures) {
+        const plume = world.rules >= TRACE_RULES && fluid.foodTrace;
         for (let i = 0, j = 0; i < state.lightField.length; i++) {
           chemistry[j] = fluid.densityR[i];
           chemistry[j + 1] = fluid.densityG[i];
@@ -295,7 +308,8 @@ export function makeRenderer(canvas, fallbackSurface) {
           chemistry[j + 3] = (state.depthField?.[i] ?? 0.5) * 255;
           field[j++] = (state.lightField[i] * 255 * world.controls.light) / 100;
           field[j++] = state.nutrientField[i] * 155;
-          field[j++] = fluid.densityR[i] + fluid.densityG[i] + fluid.densityB[i];
+          field[j++] = plume ? 255 * Math.sqrt(Math.sqrt(plume[i]))
+            : fluid.densityR[i] + fluid.densityG[i] + fluid.densityB[i];
           field[j++] = Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430;
         }
         world.reefs?.light?.shadeTexture(field, state.lightField, world.controls.light, fluid);
@@ -368,11 +382,13 @@ export function makeRenderer(canvas, fallbackSurface) {
     gl.uniform2f(screen, w, h);
     gl.uniform1f(time, tick / 60);
     gl.uniform1i(mode, layer);
+    gl.uniform1i(hasFoodTrace, world.rules >= TRACE_RULES ? 1 : 0);
     gl.uniform1i(archipelago, world.habitat === 'archipelago' ? 1 : 0);
     if (layer === 5) gl.uniform1i(enhance, boost ? 1 : 0);
     const comparison = layer === LIGHT_FOOD_LAYER;
+    const plume = layer === TRACE_LAYER && world.rules >= TRACE_RULES;
     const movingFood = comparison && motionLayer(world), mark = {};
-    const pad = movingFood ? markPadding : 4;
+    const pad = movingFood ? markPadding : plume ? 4 + 3/z : 4;
     const overview = (heat || comparison) && abundanceOverview(world, view);
     if (!heat) uploadWater(world, fluid, state, layer === 6 || layer === CENSUS_LAYER);
     if (heat || comparison) {
@@ -424,8 +440,8 @@ export function makeRenderer(canvas, fallbackSurface) {
         Number(pigment),
       );
     }, (p) => {
-      if (comparison && !(p.life > 0)) return;
-      if (movingFood && particleMark(p, z, mark)) {
+      if ((comparison || plume) && !(p.life > 0)) return;
+      if (plume ? traceHead(p, z, mark) : movingFood && particleMark(p, z, mark)) {
         const { span, radius, dx, dy, opacity, kind } = mark;
         const edge = radius + 2 / z;
         quad(18, p.pos.x - dx/2, p.pos.y - dy/2, span/2 + edge, edge, rgb.get(driftTint[kind]),
@@ -671,9 +687,29 @@ const ramps = {
   6: [8, 69, 69, 7, 7, 28],
 };
 const dye = (value) => Math.max(0, Math.min(255, value));
+const traceColors = new Uint8ClampedArray(256 * 3);
+for (let v = 0, i = 1; v <= 255; v++) {
+  const t = v / 255;
+  while (t > traceRamp[i][0]) i++;
+  const a = traceRamp[i-1], b = traceRamp[i], f = (t-a[0])/(b[0]-a[0]);
+  for (let c = 0; c < 3; c++) traceColors[v*3+c] = a[c+1] + (b[c+1]-a[c+1]) * f;
+}
 function paintMap(world, layer, pixels, boost, group) {
   const { fluid, state, textures } = world;
   const chemistry = textures?.chemistry;
+  if (layer === TRACE_LAYER) {
+    const packed = textures?.field;
+    for (let i = 0, j = 0; j < pixels.length; i++, j += 4) {
+      // Use the raster itself for the same Uint8Clamped rounding as packView.
+      if (!packed) pixels[j] = 255 * Math.sqrt(Math.sqrt(fluid.foodTrace[i]));
+      const k = 3 * (packed ? packed[j + 2] : pixels[j]);
+      pixels[j] = traceColors[k];
+      pixels[j+1] = traceColors[k+1];
+      pixels[j+2] = traceColors[k+2];
+      pixels[j+3] = 255;
+    }
+    return;
+  }
   if (layer === 5) {
     for (let i = 0, j = 0; j < pixels.length; i++, j += 4) {
       const r = chemistry ? chemistry[j] : dye(fluid.densityR[i]);
@@ -777,8 +813,9 @@ function simpleRenderer(canvas) {
       ctx.arc(p.x + dx, p.y + dy, 1.7 / z, 0, Math.PI * 2);
     }
     const comparison = layer === LIGHT_FOOD_LAYER;
+    const plume = layer === TRACE_LAYER && world.rules >= TRACE_RULES;
     const movingFood = comparison && motionLayer(world), mark = {};
-    const pad = movingFood ? markPadding : 4;
+    const pad = movingFood ? markPadding : plume ? 4 + 3/z : 4;
     if (heat || comparison) {
       const overview = abundanceOverview(world, view);
       ctx.globalAlpha = overview ? 1 : heat ? .35 : .4;
@@ -798,7 +835,7 @@ function simpleRenderer(canvas) {
         return;
       }
     } else if (layer === 0 && world.habitat === 'archipelago') drawMap(world, 6);
-    else if (layer === 5 || ramps[layer]) drawMap(world, layer, undefined, layer === 5 && boost);
+    else if (plume || layer === 5 || ramps[layer]) drawMap(world, layer, undefined, layer === 5 && boost);
     else lastWorld = null;
     function disk(item, r, color) {
       ctx.fillStyle = color;
@@ -851,8 +888,8 @@ function simpleRenderer(canvas) {
         ctx.restore();
       }
       visitDrift(world, m => at(m, 2.2, drift), p => {
-        if (comparison && !(p.life > 0)) return;
-        if (movingFood && particleMark(p, z, mark)) {
+        if ((comparison || plume) && !(p.life > 0)) return;
+        if (plume ? traceHead(p, z, mark) : movingFood && particleMark(p, z, mark)) {
           at(p.pos, mark.span + mark.radius + 1/z, moving);
         } else at(p.pos, .7, plankton);
       }, x, y, hw, hh);

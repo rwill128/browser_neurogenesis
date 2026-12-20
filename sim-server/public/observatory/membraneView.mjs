@@ -1,3 +1,4 @@
+import { TRACE_RULES, traceUpkeep } from '../full-sim/js/classes/foodScent.mjs';
 import { membraneUpkeep } from '../full-sim/js/classes/membrane.mjs';
 import { PLANKTON_RULES } from '../full-sim/js/classes/plankton.mjs';
 
@@ -26,6 +27,8 @@ export function membranePanel(data, reading, metric, rules) {
   if (!data) return '';
   const { optimum, tuned, depth, conductance, breadth, plasticity, affinity } = data;
   if (![optimum, tuned, depth, conductance, breadth, plasticity, affinity].every(fraction)) return '';
+  const trace = rules >= TRACE_RULES;
+  if (trace ? !fraction(data.chemoreception) : data.chemoreception !== undefined) return '';
   // Conductance is measured cell by cell. At a shelf edge it need not
   // match the conductance inferred from the animal's mean depth.
   return `<section class="block">
@@ -35,8 +38,10 @@ export function membranePanel(data, reading, metric, rules) {
     <div class="metrics" style="margin-top:12px">
       ${metric('Breadth', percent(breadth))}${metric('Plasticity', percent(plasticity))}${metric('Affinity', percent(affinity))}
     </div>
-    <p>Depth under each cell stands in for pressure. Tolerance and the ability to acclimate add
+    ${trace ? reading('Food trace receptors', percent(data.chemoreception) + ' density') : ''}
+    <p>Depth under each cell stands in for pressure. ${trace ? 'Depth tolerance, acclimation and food trace receptors' : 'Tolerance and the ability to acclimate'} add
       ${percent(membraneUpkeep(data))} to base cell upkeep.
+      ${trace ? 'Receptors account for ' + percent(traceUpkeep(data.chemoreception)) + ' of base upkeep, even in clear water.' : ''}
       ${rules >= PLANKTON_RULES
         ? 'High affinity lowers upkeep in nutrient-poor water and raises it in rich water. It can help digest dilute food, up to the energy it carries, but limits uptake from rich meals.'
         : 'Higher affinity improves uptake in nutrient-poor water and reduces it in rich water.'}</p>

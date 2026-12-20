@@ -34,9 +34,21 @@ function scalar(body, p, f, light, heading) {
     const rate = (n + g.affinity * (1.12 * n / (.33 + n) - n)) * (.35 + .65 / (1 + offset * offset));
     first = rate / (1 + rate);
   }
+  let second = (f.densityG[target] || 0) * t / 255;
+  if (config.EVOLUTION_RULES >= 131 && p.nodeType !== N.EYE) {
+    const u = p.pos.x / f.scaleX - .5, v = p.pos.y / f.scaleY - .5;
+    const col = Math.floor(u), row = Math.floor(v);
+    const line = y => {
+      const a = f.foodTrace[f.IX(col,y)], b = f.foodTrace[f.IX(col+1,y)];
+      return a + (u-col) * (b-a);
+    };
+    const concentration = line(row) * (1-(v-row)) + line(row+1) * (v-row);
+    const bound = concentration * body.surfaceGenes.chemoreception * (1-.8*(p.shell ?? 0));
+    second = bound / (.012 + bound);
+  }
   return [
     (f.densityR[i] || 0) / 255, (f.densityG[i] || 0) / 255, (f.densityB[i] || 0) / 255,
-    first, (f.densityG[target] || 0) * t / 255,
+    first, second,
     (f.densityB[target] || 0) * t / 255, p.reefContact || p.feedingContact || p.impactLoad !== undefined ? 1 : 0,
     Math.tanh((x * c + y * s) / scale), Math.tanh((y * c - x * s) / scale),
     Math.max(p.reefContact?.pressure ?? 0, Math.tanh(2 * (p.impactLoad ?? 0))),

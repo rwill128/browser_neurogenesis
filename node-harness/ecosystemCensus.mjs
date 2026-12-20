@@ -14,6 +14,7 @@ import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { createGunzip } from 'node:zlib';
 import { NodeType as N } from '../sim-server/public/full-sim/js/classes/constants.js';
+import { TRACE_RULES } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
 import { decodeBody } from '../sim-server/public/observatory/specimens.mjs';
 import { descentFrameCount } from '../sim-server/public/observatory/descent.mjs';
 import { ancestralRegionFrameCount } from '../sim-server/public/observatory/ancestralRegions.mjs';
@@ -396,7 +397,8 @@ async function inspect(chunks) {
   const descentFrames = descentFrameCount(h.descent, h.bodies);
   const comparisonFrames = ancestralRegionFrameCount(h.ancestralRegions, h.bodies, h.motes, h);
   const census = createCensus(h);
-  for (let i = 0; i < (h.backend === 'CPU' ? 15 : 10); i++) await frame(true, bytes, bytes);
+  const planes = (h.backend === 'CPU' ? 15 : 10) + Number(h.rules >= TRACE_RULES);
+  for (let i = 0; i < planes; i++) await frame(true, bytes, bytes);
   await frame(true, bytes * 8);
   for (let i = 0; i < h.particles; i += 2048) await frame(true);
   for (let i = 0; i < h.bodies; i++) census.body(decodeBody(await frame(), {}));

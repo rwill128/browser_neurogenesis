@@ -42,7 +42,8 @@ import { formColorIndex } from './pigment.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { activityFlags, dimDetection } from './activity.mjs';
 import { inspectDevelopment } from './development.mjs';
-import { lastMembraneSample } from './membraneHistory.mjs';
+import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
+import { lastMembraneSample, traceExamples } from './membraneHistory.mjs';
 import { inspectExpectation } from './expectationView.mjs';
 import { startExchanges, exchangeDetail } from './exchanges.mjs';
 import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
@@ -251,8 +252,9 @@ function writeFields(world, { field, chemistry, labels }) {
     writeDepth(depthField, depth.bytes, 4);
     depth.epoch = epoch;
   }
-  // Keep dye and speed in separate passes. The second pass is branch-free,
-  // and both preserve WebGL's original Uint8ClampedArray rounding.
+  // Under R131 the blue byte stores a fourth-root display value. The
+  // original dye channels remain available in the chemistry texture.
+  const trace = world.rules >= TRACE_RULES && world.fluid.foodTrace;
   chemistry.set(depth.bytes);
   field.fill(0);
   for (let i = 0, j = 0; i < n; i++, j += 4) {
@@ -263,12 +265,13 @@ function writeFields(world, { field, chemistry, labels }) {
       chemistry[j] = r;
       chemistry[j + 1] = g;
       chemistry[j + 2] = b;
-      field[j + 2] = r + g + b;
+      if (!trace) field[j + 2] = r + g + b;
     }
   }
   for (let i = 0, j = 0; i < n; i++, j += 4) {
     field[j] = (lightField[i] * 255 * light) / 100;
     field[j + 1] = nutrientField[i] * 155;
+    if (trace) field[j + 2] = 255 * Math.sqrt(Math.sqrt(trace[i]));
     field[j + 3] = Math.sqrt(Vx[i] ** 2 + Vy[i] ** 2) * 430;
   }
   world.reefs?.light?.shadeTexture(field, lightField, light, world.fluid);
@@ -643,8 +646,10 @@ export function packView(world, selectedId = null, reusableBuffers, {
 
   // Small immutable histories and reports are cloned by postMessage. Include
   // no body references, genomes, experience buffers or motes' payloads.
+  const examples = traceExamples(world);
   const packet = {
     buffers,
+    ...(examples?.length && { traceBodies: examples }),
     counts,
     mixes,
     ...(rings && { rings }),
@@ -1101,6 +1106,12 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.islets = readIslets(packet);
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
+  const examples = packet.traceBodies;
+  if (examples !== undefined && (!(view.rules >= TRACE_RULES) || !Array.isArray(examples) ||
+      !examples.length || examples.length > 12 || new Set(examples).size !== examples.length ||
+      !examples.every(id => Number.isSafeInteger(id) && view.living.has(id))))
+    throw new Error('Invalid food trace selection');
+  view.traceBodies = examples;
   view.biteFlow = readBiteFlow(packet.biteFlow, view.living);
   readRocks(view, packet.counts, arrays);
   readDrift(view, arrays, streamDrift);

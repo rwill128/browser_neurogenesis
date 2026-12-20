@@ -17,6 +17,7 @@ import { familyAlbum } from './familyAlbum.mjs';
 import { journeyPlot, journeySites } from './journeyView.mjs';
 import { ABUNDANCE_LAYER } from './abundance.mjs';
 import { abundanceKey } from './abundanceKey.mjs';
+import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { LIGHT_FOOD_LAYER } from './lightFoodLayer.mjs';
 import { bitePanel } from './bitePanel.mjs';
 import { biteFinder } from './biteFinder.mjs';
@@ -601,7 +602,8 @@ export function mountViewer(source) {
     dirty = true;
   };
   const drawGrid = censusGrid($('censusGrid'));
-  const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet', 'Dye', 'Depth', 'Ancestry', 'Descent', 'Abundance', 'Light & food'];
+  const TRACE_LAYER = 11;
+  const modes = ['Natural', 'Light', 'Nutrients', 'Currents', 'Diet', 'Dye', 'Depth', 'Ancestry', 'Descent', 'Abundance', 'Light & food', 'Food trace'];
   $('layers').innerHTML = modes
     .map((name, i) => '<button aria-pressed="' + (i === 0) + '">' + name + '</button>')
     .join('');
@@ -620,6 +622,24 @@ export function mountViewer(source) {
     '', // Interactive dye key
     ramp('Shallow', 'Deep', '#084545', '#07071c'),
   ];
+  keys[TRACE_LAYER] = `<div class="traceKey">
+    <strong>Food trace in water</strong>
+    <div class="traceRamp" role="img" aria-label="Concentration from zero to one, expanded at low values"></div>
+    <div class="traceTicks"><span>0</span><span>0.01</span><span>0.1</span><span>1</span></div>
+    <small>Plankton and remains leave a trail. It can drift past the food.</small>
+    <button type="button" data-find-trace title="Follow a brain receiving different signals across its cells">Find contrast</button>
+  </div>`;
+  $('layerKey').addEventListener('click', e => {
+    if (layer !== TRACE_LAYER || !e.target.closest('[data-find-trace]')) return;
+    const ids = world.traceBodies;
+    if (!ids?.length) return notify(review ? 'No recorded contrast in this frame.' :
+      'No measured contrast in this frame. Advance the world to sample more cells.');
+    const b = world.living.get(ids[(ids.indexOf(selected?.id)+1) % ids.length]);
+    pair.stop();
+    select(b,true);
+    if (narrow.matches) togglePanel(false);
+    dirty = true;
+  });
   function showLayers(open) {
     $('layers').hidden = !open;
     $('viewMode').setAttribute('aria-expanded', String(open));
@@ -712,6 +732,7 @@ export function mountViewer(source) {
   });
   const canCensus = () => review ? world.ancestryTick != null : session?.supportsAncestry;
   function showLayer(i, fromPanel = false) {
+    if (i === TRACE_LAYER && !(world?.rules >= TRACE_RULES)) return;
     const ancestry = i === CENSUS_LAYER;
     if (ancestry && !canCensus()) return;
     const descent = i === ROUTES_LAYER;
@@ -776,11 +797,16 @@ export function mountViewer(source) {
   });
   $('layers').children[CENSUS_LAYER].hidden = true;
   $('layers').children[ROUTES_LAYER].hidden = true;
+  $('layers').children[TRACE_LAYER].hidden = true;
   $('regionalMap').onclick = () => showLayer(CENSUS_LAYER, true);
   $('details').addEventListener('click', (e) => {
+    if (e.target.closest('[data-show-trace]')) showLayer(TRACE_LAYER, true);
     if (e.target.closest('[data-show-census]')) showLayer(CENSUS_LAYER, true);
   });
   function showCensusState(reset) {
+    const traceAvailable = world.rules >= TRACE_RULES;
+    $('layers').children[TRACE_LAYER].hidden = !traceAvailable;
+    if (!traceAvailable && layer === TRACE_LAYER) showLayer(0);
     const available = canCensus();
     const tick = world.ancestryTick;
     $('layers').children[CENSUS_LAYER].hidden = !available;
@@ -1468,6 +1494,7 @@ export function mountViewer(source) {
     }
     if (world.habitat === 'archipelago') camera.reset(true);
     if (!token && params.get('layer') === 'light-food') showLayer(LIGHT_FOOD_LAYER);
+    if (!token && params.get('layer') === 'trace') showLayer(TRACE_LAYER);
     if (!token && params.get('layer') === 'nutrients') showLayer(NUTRIENT_LAYER);
     // A link to the opening population can point straight at one individual.
     // Local runners, restored worlds and later restarts have their own view.

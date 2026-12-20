@@ -2801,3 +2801,27 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .cost-ledger h3 { margin: 0; }
 .cost-total { display: flex; height: 7px; border-radius: 3px; overflow: hidden; margin: 11px 0 10px; }
 .cost-ledger .reading { margin-top: 6px; font-size: 12px; }
+
+#layerKey:has(.traceKey) { padding: 12px; pointer-events: auto; }
+.traceKey { width: 190px; display: grid; gap: 7px; color: #c3d3e5; }
+.traceKey strong { color: var(--ink); font-weight: 550; font-size: 13px; }
+.traceKey .traceRamp {
+  height: 9px; border-radius: 4px; outline: 1px solid #829eb958;
+  background: linear-gradient(to right,#061225,#0d3449 16%,#096566 38%,#38a58e 60%,#d8c982 80%,#fff1c5);
+}
+.traceTicks { position: relative; height: 13px; font: 11px var(--mono); }
+.traceTicks span { position: absolute; }
+.traceTicks span:nth-child(2) { left: 31.62%; transform: translateX(-50%); }
+.traceTicks span:nth-child(3) { left: 56.23%; transform: translateX(-50%); }
+.traceTicks span:last-child { right: 0; }
+.traceKey small { font-size: 12px; line-height: 1.35; white-space: normal; }
+.traceKey button, .sense-tabs button, .sense-trace button { font-size: 12px; background: #1e2b3c; border-radius: 6px; padding: 6px 10px; color: #dce6f5; }
+.traceKey button, .sense-tabs button[aria-pressed=true] { color: var(--mint); background: #1b403e; box-shadow: inset 0 0 0 1px #70e1bb73; }
+.traceKey button:hover, .sense-tabs button:hover, .sense-trace button:hover { background: #28475a; }
+.sense-tabs, .sense-trace { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 9px; }
+.sense-tabs button { flex: 1; }
+.sense-trace { color: #c3d3e5; font-size: 12px; }
+@media (max-width: 650px) {
+  #layerKey:has(.traceKey) { padding: 8px; }
+  .traceKey { gap: 5px; width: 155px; }
+}

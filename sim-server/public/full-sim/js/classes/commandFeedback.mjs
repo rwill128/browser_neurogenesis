@@ -1,3 +1,4 @@
+import { TRACE_RULES, TRACE_SLOT, TRACE_LABEL } from './foodScent.mjs';
 import { RETINAL_RULES } from './retinalMotion.mjs';
 import { MOTION_INPUTS } from './selfMotion.mjs';
 import { BODY_MAP_RULES, mapColumns } from './bodyMap.mjs';
@@ -85,12 +86,13 @@ const feedingOutput = (s) => typeof s === 'string' && /\/(EATER|PREDATOR)\//.tes
 const tissueRoles = new Set(Object.values(N).map(String));
 // Gametes have a policy template without a body. Recover site names from
 // the independent per-organ block and require one complete, ordered map.
-function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes) {
+function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes, traces) {
   if ((inputs.length - organs) % ORGAN_INPUTS) return false;
   const targets = new Set(), sites = new Set();
   // Check even a gamete with no live mesh against the independently
   // ordered eye triplets and tissue records. Detached views can lack rules.
-  const sensing = rules >= MEMBRANE_SENSE_RULES || membranes > 0;
+  const scent = rules >= TRACE_RULES || traces > 0;
+  const sensing = scent || rules >= MEMBRANE_SENSE_RULES || membranes > 0;
   const directional = sensing || rules >= BEARING_RULES || bearings > 0;
   const retinal = directional || rules >= RETINAL_RULES || slips > 0;
   for (const key of inputs) if (key.startsWith('seen/')) {
@@ -118,12 +120,13 @@ function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes)
       // Check the entire tissue block even for pollen without a live mesh.
       // A consistent pair on one non-eye implies that all must have it.
       if (!tissueRoles.has(role) || eye !== (nodeType === N.EYE)) return false;
-      const labels = organLabels({ nodeType }, sensing ? MEMBRANE_SENSE_RULES : BEARING_RULES);
+      const labels = organLabels({ nodeType }, scent ? TRACE_RULES : sensing ? MEMBRANE_SENSE_RULES : BEARING_RULES);
       const prefix = 'organ/' + tissue + '/';
       for (let k = 0; k < ORGAN_INPUTS; k++) if (inputs[j + k] !== prefix + labels[k]) return false;
       if (!eye) {
         bearings -= 2;
         if (sensing) membranes--;
+        if (scent) traces--;
       }
     } else {
       const feeding = !eye && feeder(nodeType);
@@ -139,15 +142,19 @@ function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes)
     if (eye && (inputs[i++] !== 'image/'+tissue+'/forward' || inputs[i++] !== 'image/'+tissue+'/lateral'))
       return false;
   }
-  return i === end && (!retinal || slip === first) && bearings === 0 && membranes === 0;
+  return i === end && (!retinal || slip === first) && bearings === 0 && membranes === 0 && traces === 0;
 }
 
 export function validCommandColumns(layout, required, start, rules) {
   if (rules >= 61 && layout.outputs.some(feedingOutput)) return false;
-  let count = 0, motion = 0, slips = 0, bearings = 0, membranes = 0, map;
+  let count = 0, motion = 0, slips = 0, bearings = 0, membranes = 0, traces = 0, map;
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
     if (typeof name !== 'string') return false;
+    if (name.endsWith('/' + TRACE_LABEL)) {
+      if (rules < TRACE_RULES) return false;
+      traces++;
+    }
     if (name.endsWith('/' + MEMBRANE_LABEL)) {
       if (rules < MEMBRANE_SENSE_RULES) return false;
       membranes++;
@@ -181,8 +188,8 @@ export function validCommandColumns(layout, required, start, rules) {
   if (motion || rules >= 65) {
     if (motion !== MOTION_INPUTS.length || !layout.inputs[start + count]?.startsWith('organ/')) return false;
   }
-  if (rules >= BODY_MAP_RULES || slips || bearings || membranes || map !== undefined) {
-    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count,rules,slips,bearings,membranes)) return false;
+  if (rules >= BODY_MAP_RULES || slips || bearings || membranes || traces || map !== undefined) {
+    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count,rules,slips,bearings,membranes,traces)) return false;
   }
   return !required || count * 2 === layout.outputs.length;
 }
@@ -228,6 +235,15 @@ export function validCommands(body, rules) {
     return false;
   const start = nd.inputVectorSize - body.massPoints.length * ORGAN_INPUTS - values.length;
   if (start < 0 || !validCommandColumns(layout, true, start, rules)) return false;
+  // Detached specimens have no rule header. A complete membrane recipe
+  // and the corresponding non-eye columns must still describe one body.
+  if (rules === undefined && body.surfaceGenes?.recycling !== undefined) {
+    const chemical = body.surfaceGenes.chemoreception !== undefined;
+    for (let j = start + values.length; j < layout.inputs.length; j += ORGAN_INPUTS) {
+      if (layout.inputs[j + MEMBRANE_SLOT].endsWith('/' + MEMBRANE_LABEL) &&
+          layout.inputs[j + TRACE_SLOT].endsWith('/' + TRACE_LABEL) !== chemical) return false;
+    }
+  }
   const slips = layout.inputs.reduce((n,key) => n + key.startsWith('slip/'),0);
   if (nd.retinalWidth !== (slips || undefined)) return false;
   const offset = start - MOTION_INPUTS.length;
@@ -250,6 +266,10 @@ export function validCommands(body, rules) {
       if (layout.inputs[j + MEMBRANE_SLOT].endsWith('/' + MEMBRANE_LABEL)) {
         const sample = row[j + MEMBRANE_SLOT];
         if (!Number.isFinite(sample) || sample < 0 || sample >= 1) return false;
+      }
+      if (layout.inputs[j + TRACE_SLOT].endsWith('/' + TRACE_LABEL)) {
+        const scent = row[j + TRACE_SLOT];
+        if (!Number.isFinite(scent) || scent < 0 || scent >= 1) return false;
       }
       const x = row[j + PRESSURE_FORWARD], y = row[j + PRESSURE_LATERAL], pressure = row[j + 9];
       if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(pressure) || pressure < 0 || pressure > 1 ||

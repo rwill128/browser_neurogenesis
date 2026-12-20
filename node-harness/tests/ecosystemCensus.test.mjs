@@ -143,25 +143,34 @@ test('streams real specimens, skips dormant embryos and rejects truncation or tr
   assert.ok(r.dispersal.seeds > 0);
   assert.equal(r.dispersal.pollen + r.dispersal.seeds, w.dispersal.motes.length);
   const raw = gunzipSync(data);
-  // Reframe the same specimens with the ten public WebGPU planes. Reading
-  // this layout should never require bringing up a GPU or a second world.
+  // Keep the public fields (including trace), dropping five CPU scratch planes.
+  // Reading this layout should never require a GPU or a second world.
   const end = 4 + raw.readUInt32LE();
   const header = JSON.parse(raw.subarray(4, end));
   const gpuHeader = Buffer.from(JSON.stringify({ ...header, backend: 'WebGPU' }));
   const size = Buffer.alloc(4);
   size.writeUInt32LE(gpuHeader.length);
   const plane = 4 + raw.readUInt32LE(end);
-  const gpu = gzipSync(
-    Buffer.concat([size, gpuHeader, raw.subarray(end, end + 10 * plane), raw.subarray(end + 15 * plane)]),
-  );
+  const publicEnd = end + (header.rules >= 131 ? 11 : 10) * plane;
+  const gpu = gzipSync(Buffer.concat([size, gpuHeader, raw.subarray(end, publicEnd), raw.subarray(publicEnd + 5 * plane)]));
   const gpuResult = await censusStream(Readable.from([gpu]));
   assert.deepEqual(gpuResult, { ...r, backend: 'WebGPU' });
   for (const bad of [
     data.subarray(0, -10),
+    gzipSync(Buffer.concat([raw.subarray(0, publicEnd - plane), raw.subarray(publicEnd)])),
     gzipSync(raw.subarray(0, -1)),
     gzipSync(Buffer.concat([raw, Buffer.of(1)])),
   ]) {
     await assert.rejects(censusStream(Readable.from([bad])));
   }
   assert.equal(w.tick, savedTick);
+});
+
+test('a historical CPU checkpoint without a trace still streams its living specimens', async t => {
+  const w = await createBasin({ scale: 1, gpu: false, seed: 1321, rules: 130 });
+  t.after(() => w.dispose());
+  const data = Buffer.from(await new Response(saveStream(w)).arrayBuffer());
+  const result = await censusStream(Readable.from([data]));
+  assert.equal(result.living, w.population.length);
+  assert.equal(result.points, w.population.reduce((n, b) => n + b.massPoints.length, 0));
 });

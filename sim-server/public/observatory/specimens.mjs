@@ -1,3 +1,4 @@
+import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { validReceptorPlan, validEyeState } from '../full-sim/js/classes/receptorGenes.mjs';
 import { RECYCLING_RULES, reclaimCapacity, EXCHANGE_RULES, validExchange } from '../full-sim/js/classes/recycling.mjs';
@@ -675,7 +676,7 @@ function validUptake(point, live, rules) {
 }
 
 function validUnexposedPoint(p) {
-  return p.localReserve === undefined && p.reclaim === undefined && p.recycling === undefined &&
+  return p.localReserve === undefined && p.reclaim === undefined && p.recycling === undefined && p.chemoreception === undefined &&
     p.intakeLastTick === undefined && p.pressureX === undefined && p.pressureY === undefined && validEyeState(p, false);
 }
 
@@ -686,13 +687,19 @@ function validUnexposedPlan(plan, rules, genes = plan.dispersalGenes) {
     if (rules >= RECYCLING_RULES) return false;
   } else if (rules < RECYCLING_RULES || !Number.isFinite(trait) || trait < 0 || trait > 1 ||
       plan.surfaceGenes.directionality === undefined) return false;
+  const density = plan.surfaceGenes?.chemoreception;
+  if (density === undefined) {
+    if (rules >= TRACE_RULES) return false;
+  } else if (rules < TRACE_RULES || !Number.isFinite(density) || density < 0 || density > 1 ||
+      trait === undefined) return false;
+  if (plan.chemoreception !== undefined || genes?.chemoreception !== undefined) return false;
   if (plan.recycling !== undefined || genes?.recycling !== undefined || genes?.ring !== undefined) return false;
   return plan.intakeLastTick === undefined && plan.surfaceGenes?.intakeLastTick === undefined &&
     genes?.intakeLastTick === undefined && !plan.blueprintPoints?.some(p => !validUnexposedPoint(p));
 }
 
 function validReclaim(p, capacity) {
-  if (p.recycling !== undefined) return false;
+  if (p.recycling !== undefined || p.chemoreception !== undefined) return false;
   // Newly built tissue has not yet paid for its first metabolic step.
   if (capacity === undefined || p.ageTicks === 0) return p.reclaim === undefined;
   return Number.isSafeInteger(p.ageTicks) && p.ageTicks > 0 &&

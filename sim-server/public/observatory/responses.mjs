@@ -206,7 +206,9 @@ function responseSources(nd, count) {
     if (slot < 0) return map[i];
     if (slot < count * ORGAN_INPUTS) {
       const key = nd.policyLayout?.inputs[i];
-      const label = key?.endsWith('/Food trace') ? 'Food trace'
+      const label = key?.endsWith('/Mouth fringe') ? 'Mouth fringe'
+        : key?.endsWith('/Trace change') ? 'Trace change'
+        : key?.endsWith('/Food trace') ? 'Food trace'
         : key?.endsWith('/Membrane response') ? 'Membrane response'
         : key?.endsWith('/Uptake') ? 'Uptake'
         : key?.endsWith('/Pressure forward') ? 'Pressure forward'

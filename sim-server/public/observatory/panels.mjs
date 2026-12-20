@@ -153,6 +153,7 @@ export function overview(w, view, advance = false) {
   const includes = key => main === key || also === key;
   const grain = includes('grainCaught') || includes('grainMissed');
   el('grainHint').hidden = !grain;
+  el('forecastHint').hidden = !includes('mouthForecast');
   el('lessonHint').hidden = !includes('mealLesson');
   el('bankHint').hidden = !crossing;
   if (crossing) el('bankHint').textContent = 'Living arrivals since tick ' + w.passages.start.toLocaleString() +

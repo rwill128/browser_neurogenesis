@@ -1,3 +1,4 @@
+import { FRINGE_RULES, FRINGE_SLOT, strongestFringe } from './mouthFringe.mjs';
 import { CHANGE_RULES, CHANGE_SLOT } from './traceAdaptation.mjs';
 import { TRACE_RULES, TRACE_SLOT } from './foodScent.mjs';
 import { RETINAL_RULES, writeRetinalChange } from './retinalMotion.mjs';
@@ -252,6 +253,11 @@ export class Brain {
         if (nd.expectation) {
             delete nd.expectation.pending;
             delete nd.expectation.room;
+            if (nd.expectation.fringe) {
+                delete nd.expectation.fringe.pending;
+                delete nd.expectation.fringe.ordinary;
+                delete nd.expectation.fringe.opening;
+            }
         }
         nd.framesSinceLastTrain = 0;
         nd.currentFrameInputVectorWithLabels = [];
@@ -358,7 +364,11 @@ export class Brain {
         if (delayed && config.EVOLUTION_RULES >= FORECAST_RULES && nd.weightsHH &&
             this.softBody.rewardStrategy === RLRewardStrategy.ENERGY_CHANGE) {
             nd.pendingForecast = predictChange(this.softBody, nd.rewardBaseline);
-            if (config.EVOLUTION_RULES >= EXPECTATION_RULES) issueExpectation(nd, this.softBody);
+            if (config.EVOLUTION_RULES >= EXPECTATION_RULES) {
+                const signal = config.EVOLUTION_RULES >= FRINGE_RULES && this.softBody.surfaceGenes?.fringe !== undefined
+                    ? strongestFringe(this.softBody.massPoints, inputVector, ORGAN_INPUTS) : undefined;
+                issueExpectation(nd, this.softBody, signal);
+            }
         }
         // Optional sensory comparisons. Sample after training and
         // before advancing memory, then match only motors sampled here.
@@ -563,6 +573,7 @@ export class Brain {
                     const slot = i % ORGAN_INPUTS;
                     const reading = readings[i] ??= { label: '', value: 0 };
                     if (!reading.label || slot === UPTAKE_SLOT ||
+                        (config.EVOLUTION_RULES >= FRINGE_RULES && slot === FRINGE_SLOT) ||
                         (config.EVOLUTION_RULES >= TRACE_RULES && slot === TRACE_SLOT) ||
                         (config.EVOLUTION_RULES >= CHANGE_RULES && slot === CHANGE_SLOT) ||
                         (config.EVOLUTION_RULES >= MEMBRANE_SENSE_RULES && slot === MEMBRANE_SLOT) ||
@@ -853,13 +864,16 @@ export class Brain {
                 const contextual = predict && config.EVOLUTION_RULES >= EXPECTATION_RULES;
                 let immediate = forecast;
                 if (contextual) {
-                    const estimate = settleExpectation(nd, reward, forecast);
+                    const estimate = settleExpectation(nd, reward, forecast, softBody);
                     // A matched replay can withhold the correction from this
                     // learner. Predictions and earlier stored choices stay intact.
-                    if (softBody.spatialGrid?.useExpectation?.(softBody) !== false) {
+                    const mode = softBody.spatialGrid?.useExpectation?.(softBody);
+                    const fringe = nd.expectation.fringe;
+                    if (mode !== false) {
                         const weight = config.EVOLUTION_RULES >= ANTICIPATION_RULES ? softBody.temporalGene.anticipation : 1;
-                        immediate = blendForecast(forecast, estimate, weight);
+                        immediate = blendForecast(forecast, mode === 'history' && fringe ? fringe.before : estimate, weight);
                     }
+                    if (fringe?.signal) fringe.recent.weighted = immediate;
                 }
                 nd.lastReward = reward;
                 if (predict) nd.lastForecast = forecast;

@@ -14,6 +14,7 @@ export function validForecast(body, rules) {
   const nd = body.brain?.brainNode?.neuronData;
   if (!nd || rules === undefined) return true;
   if (!validExpectation(nd, rules, body.temporalGene?.anticipation)) return false;
+  if (nd.expectation?.fringe && nd.expectation.fringe.reach !== body.surfaceGenes?.fringe) return false;
   const expected =
     rules >= FORECAST_RULES && nd.weightsHH && body.rewardStrategy === RLRewardStrategy.ENERGY_CHANGE;
   const rows = nd.experienceBuffer;

@@ -1,3 +1,4 @@
+import { FRINGE_LABEL } from './mouthFringe.mjs';
 import { CHANGE_LABEL } from './traceAdaptation.mjs';
 import { TRACE_LABEL } from './foodScent.mjs';
 import { MEMBRANE_LABEL, MEMBRANE_SENSE_RULES } from './membraneSense.mjs';
@@ -40,6 +41,7 @@ const families = new Map([
   ['Target G', RAY_DYE],
   ['Target B', RAY_DYE],
   ['Contact', CONTACT],
+  [FRINGE_LABEL, CONTACT],
   ['Contact pressure', CONTACT],
   ['Pressure forward', CONTACT],
   ['Pressure lateral', CONTACT],

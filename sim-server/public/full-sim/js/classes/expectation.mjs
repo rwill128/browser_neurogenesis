@@ -1,6 +1,8 @@
-// A private, online estimate of the next energy change. Both inputs are
-// transforms of the last settled reinforcement signal. The controller has
-// no access to future food, source labels, action samples, or the estimate.
+// The history estimate uses two transforms of the last settled reward.
+// R135 adds a separate correction from the current mouth readings. Both
+// are frozen before motor sampling. Neither model supplies a direction.
+import { FRINGE_RULES } from './mouthFringe.mjs';
+import { issueFringe, settleFringe, validFringe } from './fringeForecast.mjs';
 export const EXPECTATION_RULES = 121;
 
 // Keep sensitivity to small upkeep changes and large payoffs without
@@ -10,18 +12,19 @@ const broad = reward => Math.tanh(reward / 30);
 const output = (e, x, y) => e.offset + e.fine * x + e.broad * y;
 const initial = () => ({ offset: 0, fine: 0, broad: 0, count: 0, error2: 0, base2: 0 });
 
-export function issueExpectation(nd, body) {
+export function issueExpectation(nd, body, signal) {
   const e = nd.expectation ??= initial();
   const prior = nd.lastReward ?? 0;
   e.room = Math.max(0, body.currentMaxEnergy - body.creatureEnergy);
   e.pending = Math.min(e.room, nd.pendingForecast + output(e, fine(prior), broad(prior)));
+  if (signal !== undefined) issueFringe(e, body, signal);
 }
 
 // Called BEFORE lastReward changes. Score the frozen prediction first.
 // Normalized least mean squares with clipped residual and small weight
 // decay fits the correction to the original room-limited forecast. Fit
 // before projecting onto room, so a full reserve cannot hide overshoot.
-export function settleExpectation(nd, reward, base) {
+export function settleExpectation(nd, reward, base, body) {
   const e = nd.expectation;
   const prior = nd.lastReward ?? 0, x = fine(prior), y = broad(prior);
   const predicted = e.pending;
@@ -29,6 +32,7 @@ export function settleExpectation(nd, reward, base) {
   e.count++;
   e.error2 += (reward - predicted) ** 2;
   e.base2 += (reward - base) ** 2;
+  if (e.fringe) settleFringe(e, reward, body);
   const residual = reward - base - output(e, x, y);
   const update = .12 * Math.max(-6, Math.min(6, residual)) / (1 + x*x + y*y);
   e.offset = .9998 * e.offset + update;
@@ -45,6 +49,7 @@ export function validExpectation(nd, rules, weight = 1) {
       !Number.isSafeInteger(e.count) || e.count < 0 || e.count < rows.length ||
       ![e.offset,e.fine,e.broad,e.error2,e.base2].every(Number.isFinite) ||
       e.error2 < 0 || e.base2 < 0) return false;
+  if (rules >= FRINGE_RULES ? !validFringe(e, !!nd.pendingState, nd.lastReward) : e.fringe !== undefined) return false;
   // Even a maximal update every tick is bounded by the geometric sum.
   if ([e.offset,e.fine,e.broad].some(v => Math.abs(v) > 3601)) return false;
   if (e.count === 0) {
@@ -62,12 +67,13 @@ export function validExpectation(nd, rules, weight = 1) {
     const x = fine(prior), y = broad(prior);
     const check = Math.min(e.room, nd.pendingForecast + output(e, x, y));
     const scale = Math.max(Math.abs(nd.pendingForecast), Math.abs(e.offset), Math.abs(e.fine*x), Math.abs(e.broad*y));
-    if (Math.abs(e.pending - check) > 8 * Number.EPSILON * scale) return false;
+    if (Math.abs((e.fringe?.ordinary ?? e.pending) - check) > 8 * Number.EPSILON * scale) return false;
   } else if (e.pending !== undefined || e.room !== undefined) return false;
   if (!rows.every(r => Number.isFinite(r.immediateForecast) &&
-      Math.abs(r.immediateForecast - r.forecast) <= 3*3601)) return false;
+      Math.abs(r.immediateForecast - r.forecast) <= 3*3601 + (e.fringe ? 128 : 0))) return false;
   const last = rows.at(-1);
-  return !last || last.immediateForecast === blendForecast(last.forecast, e.last, weight) || last.immediateForecast === last.forecast;
+  return !last || last.immediateForecast === blendForecast(last.forecast, e.last, weight) || last.immediateForecast === last.forecast ||
+    (!!e.fringe && last.immediateForecast === blendForecast(last.forecast, e.fringe.before, weight));
 }
 
 // A separate inherited coefficient weights this learner's estimate

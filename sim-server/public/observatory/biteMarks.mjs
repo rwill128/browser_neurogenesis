@@ -4,6 +4,7 @@ import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { SECTOR_ANGLE } from '../full-sim/js/classes/shellRing.mjs';
 import { CONTACT_TICKS } from './biteFlow.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
+import { drawFringes } from './fringeView.mjs';
 import { drawFangs } from './fangView.mjs';
 
 const mint = '#72f2c6', coral = '#ff9686', gold = '#ffd484', white = '#d8e7f8';
@@ -356,7 +357,8 @@ export function biteLayer(canvas) {
     ctx ??= canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, v.w, v.h);
+    const fringe = !pair && drawFringes(ctx, world, v, selectedId);
     const reach = !pair && drawFangs(ctx, world, v, selectedId);
-    canvas.hidden = !paint(ctx, world, v, world.biteFlow, selectedId, pair, motion.matches) && !reach;
+    canvas.hidden = !paint(ctx, world, v, world.biteFlow, selectedId, pair, motion.matches) && !reach && !fringe;
   };
 }

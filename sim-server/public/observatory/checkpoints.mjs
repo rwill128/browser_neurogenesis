@@ -1,3 +1,4 @@
+import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { SOLUTE_LIMIT, SOLUTE_RULES } from './solute.mjs';
@@ -662,6 +663,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         check(donor.genome.surfaceGenes.recycling === live.surfaceGenes.recycling);
       if (live && h.rules >= TRACE_RULES) check(donor.genome.surfaceGenes.chemoreception === live.surfaceGenes.chemoreception);
       if (live && h.rules >= CHANGE_RULES) check(donor.genome.surfaceGenes.traceMemory === live.surfaceGenes.traceMemory);
+      if (live && h.rules >= FRINGE_RULES) check(donor.genome.surfaceGenes.fringe === live.surfaceGenes.fringe);
       if (live && h.rules >= POLARITY_RULES) check(donor.genome.surfaceGenes.tracePolarity === live.surfaceGenes.tracePolarity);
       if (live && h.rules >= RECEPTOR_RULES) check(donor.genome.surfaceGenes.sensitivity === live.surfaceGenes.sensitivity);
       if (live && h.rules >= PROVISION_RULES) check(donor.genome.surfaceGenes.packing === live.surfaceGenes.packing);
@@ -729,7 +731,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(batch.length === Math.min(chunk, h.motes - i));
       for (const { source, template, temporalSize, ...m } of batch) {
         check(!Object.hasOwn(m, 'policy') && m.reclaim === undefined && m.tracePolarity === undefined &&
-          m.traceMemory === undefined && m.traceBaseline === undefined);
+          m.traceMemory === undefined && m.traceBaseline === undefined && m.fringe === undefined);
         // A single invalid start or end point can poison the swept index
         // margin, hiding every other seed from every mouth in the world.
         if (h.rules >= SEED_DIET_RULES) {

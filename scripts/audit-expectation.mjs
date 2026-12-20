@@ -34,7 +34,9 @@ export async function auditExpectation(w, { ticks, expect, onSample }) {
     decision(brain) {
       const nd = brain.brainNode.neuronData, e = nd.expectation;
       // pendingState still names the previous observation at this point.
-      if (!nd.pendingState || !e?.count) return;
+      // Losing the final actuator stops settlement. A previously
+      // scored forecast can still be present until the brain is replaced.
+      if (!nd.pendingState || !nd.outputVectorSize || !e?.count) return;
       const b = brain.softBody;
       let r = animals.get(b.id);
       if (!r) {

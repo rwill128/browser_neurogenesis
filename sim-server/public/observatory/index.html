@@ -357,6 +357,8 @@
               <p id="bankHint" hidden></p>
               <p id="grainHint" hidden>Watch the latest encounter completed in the last 360 ticks.
                 A mouth can touch the particle without taking a meal.</p>
+              <p id="forecastHint" hidden>Find a brain whose latest mouth reading shifted its learned
+                estimate by at least one energy unit. A signal can precede a miss.</p>
               <p id="lessonHint" hidden>Find a push command that shifted by at least 5% of full scale
                 in the last 180 ticks. Follow a match to compare learning with and without the meal’s feedback.</p>
               <p id="copyHint" hidden></p>
@@ -1303,6 +1305,21 @@
         adjust feedback for a fresh choice. Earlier choices
         still get delayed feedback based on the running mean. Neither forecast changes
         reserves, tells an animal how to move or identifies what caused a meal.
+      </p>
+      <h3>Could the brain already feel a meal coming?</h3>
+      <p>
+        From rules 135, a mouth feels loose particles before the body moves.
+        In close Natural view, the selected animal’s fine turquoise rings show how far
+        its mouths can sense. Each ring extends up to one mouth radius beyond the rim.
+        Longer fringes cost more to maintain. The mouth still has to touch a particle
+        after movement to eat it. A full animal can feel a particle without gaining energy.
+      </p>
+      <p>
+        Choose Learning → Mouth signal changed forecast. Each mouth sends its own reading.
+        The strongest one helps the brain predict its next energy change, using a connection
+        it learns from scratch. Compare the estimate with and without that reading on the same
+        tick. The blended estimate affects credit for the latest choice. A good forecast
+        alone cannot tell us whether a movement caused the catch.
       </p>
       <h3>Did a meal change the next command after training?</h3>
       <p>

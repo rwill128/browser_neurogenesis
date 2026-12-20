@@ -1,3 +1,4 @@
+import { FRINGE_RULES, fringeUpkeep } from './mouthFringe.mjs';
 import { RECYCLING_RULES, collectionRate, machineryCost, materialPrice, reclaimCapacity, retained, reuseFraction } from './recycling.mjs';
 import { PROVISION_RULES, SITE_PAYMENT_RULES, FOOD_YIELD, emptyProvisions, packMeal, needed, sitePayment, spendProvisions } from './provisions.mjs';
 import { MEMBRANE_RULES, acclimate, basalRate, membraneUpkeep, transport } from './membrane.mjs';
@@ -4465,6 +4466,12 @@ export class SoftBody {
                     break;
                 }
                 case NodeType.EATER: {
+                    if (config.EVOLUTION_RULES >= FRINGE_RULES && this.surfaceGenes?.fringe !== undefined) {
+                        // Only a living mouth maintains this extra sensory surface.
+                        const cost = config.BASE_NODE_EXISTENCE_COST * costMultiplier * fringeUpkeep(this.surfaceGenes.fringe);
+                        currentFrameEnergyCost += cost;
+                        this.energyCostFromEaterNodes += cost * dt;
+                    }
                     if (config.EVOLUTION_RULES >= 61) break;
                     const eaterCostThisFrame = splitActuationCost(config.EATER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
                     currentFrameEnergyCost += eaterCostThisFrame;

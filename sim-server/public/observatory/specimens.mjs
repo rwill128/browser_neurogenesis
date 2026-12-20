@@ -1,3 +1,4 @@
+import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
@@ -495,7 +496,7 @@ function decode(bytes, state, kind, rules) {
   }
   const packWeights = kind === BODY && packedPolicyEnabled();
   const shared = new Set();
-  let polarityOwner;
+  let polarityOwner, forecastOwner;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
@@ -608,11 +609,17 @@ function decode(bytes, state, kind, rules) {
         check(kind === BODY && proto === MassPoint.prototype && !(rules < RECYCLING_RULES));
       if (fields.includes('traceBaseline'))
         check(kind === BODY && proto === MassPoint.prototype && !(rules < CHANGE_RULES));
-      const polarity = fields.includes('tracePolarity');
-      // Both traits live on one recipe. Check even headerless specimens.
-      if (fields.includes('traceMemory')) check(polarity && !(rules < CHANGE_RULES));
+      const polarity = fields.includes('tracePolarity'), memory = fields.includes('traceMemory');
+      // The same body-wide recipe carries each successive allele. Cold
+      // specimens without a rules header still require the earlier traits.
+      if (memory) check(polarity && !(rules < CHANGE_RULES));
       else if (polarity) check(!(rules >= CHANGE_RULES));
-      schema = { proto, flags, fields, polarity };
+      // The lifetime predictor also has a fringe record. It belongs
+      // exclusively to the live controller and cannot travel in pollen.
+      const fit = !memory && fields.includes('fringe');
+      if (fields.includes('fringe')) check(!(rules < FRINGE_RULES) && (!fit || kind === BODY));
+      else if (memory) check(!(rules >= FRINGE_RULES));
+      schema = { proto, flags, fields, polarity, fit };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -624,6 +631,10 @@ function decode(bytes, state, kind, rules) {
     const v = allocateRecord(proto, fields);
     // Only one body-wide recipe per specimen or donor. Checking the
     // owner also covers nested plans, pending buds and parent records.
+    if (schema.fit) {
+      check(!forecastOwner);
+      forecastOwner = v;
+    }
     if (schema.polarity) {
       check(!polarityOwner && kind !== PARTICLES && !(rules < POLARITY_RULES));
       polarityOwner = v;
@@ -654,11 +665,15 @@ function decode(bytes, state, kind, rules) {
   check(byte() === VERSION && byte() === kind);
   const root = read(0);
   check(cursor === bytes.length);
+  if (forecastOwner) check(forecastOwner === root?.brain?.brainNode?.neuronData?.expectation &&
+    forecastOwner.fringe && typeof forecastOwner.fringe === 'object');
   if (polarityOwner) check(polarityOwner === (kind === BODY ? root?.surfaceGenes : root?.genome?.surfaceGenes) &&
     Number.isFinite(polarityOwner.tracePolarity) && polarityOwner.tracePolarity >= 0 && polarityOwner.tracePolarity <= 1 &&
     polarityOwner.chemoreception !== undefined &&
     (!Object.hasOwn(polarityOwner,'traceMemory') || (Number.isFinite(polarityOwner.traceMemory) &&
-      polarityOwner.traceMemory >= 0 && polarityOwner.traceMemory <= 1)));
+      polarityOwner.traceMemory >= 0 && polarityOwner.traceMemory <= 1)) &&
+    (!Object.hasOwn(polarityOwner,'fringe') || (Number.isFinite(polarityOwner.fringe) &&
+      polarityOwner.fringe >= 0 && polarityOwner.fringe <= 1)));
   else check(kind === PARTICLES || !(rules >= POLARITY_RULES));
   if (packWeights && root?.growthGenome) root.growthGenome = compactGrowth(root.growthGenome, shared);
   return root;

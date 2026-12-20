@@ -1,3 +1,4 @@
+import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { PROVISION_RULES, seedProvisions, inheritProvisions } from '../full-sim/js/classes/provisions.mjs';
@@ -146,6 +147,8 @@ export function createDispersal({
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x504f4c52) : null;
   const memory = config.EVOLUTION_RULES >= CHANGE_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x4d454d52) : null;
+  const fringe = config.EVOLUTION_RULES >= FRINGE_RULES
+    ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x46524e47) : null;
   const recycling = config.EVOLUTION_RULES >= RECYCLING_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52454359) : null;
   const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
@@ -182,6 +185,7 @@ export function createDispersal({
     if (trace) body.surfaceGenes.chemoreception ??= trace();
     if (polarity) body.surfaceGenes.tracePolarity ??= polarity();
     if (memory) body.surfaceGenes.traceMemory ??= memory();
+    if (fringe) body.surfaceGenes.fringe ??= fringe();
     body.dispersalGenes ??= {
       allocation: 0.12 + 0.76 * rng(), // pollen investment vs seed provisioning
       affinity: rng(),
@@ -219,6 +223,9 @@ export function createDispersal({
     if (memory) child.surfaceGenes.traceMemory = inheritAllele(
       parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.traceMemory ?? memory, 'traceMemory');
+    if (fringe) child.surfaceGenes.fringe = inheritAllele(
+      parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
+      config.GLOBAL_MUTATION_RATE_MODIFIER, draw.fringe ?? fringe, 'fringe');
     if (recycling) child.surfaceGenes.recycling = inheritAllele(
       parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.recycling ?? recycling, 'recycling');

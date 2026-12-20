@@ -57,7 +57,8 @@ export function settleMeal(row, brain, tick) {
   const prev = p.shadow, temporal = nd.temporal;
   const s = p.shadow = { ...nd,
     experienceBuffer:prev ? prev.experienceBuffer : nd.experienceBuffer.slice(),
-    expectation:prev ? prev.expectation : { ...nd.expectation },
+    expectation:prev ? prev.expectation : { ...nd.expectation,
+      ...(nd.expectation.fringe && { fringe:{ ...nd.expectation.fringe } }) },
     lastReward:prev ? prev.lastReward : nd.lastReward,
     previousEnergyForReward:nd.previousEnergyForReward + (prev ? 0 : p.amount),
     temporal:temporal && { ...temporal, products:temporal.products,
@@ -88,7 +89,7 @@ export function compareMeal(row, brain, tick, input, publish) {
     // The alternate has the same reserves and running mean but its learned
     // correction can differ because it uses the previous scalar reward.
     p.shadow.pendingForecast = nd.pendingForecast;
-    issueExpectation(p.shadow,brain.softBody);
+    issueExpectation(p.shadow,brain.softBody,nd.expectation.fringe?.pending);
     return;
   }
   row.lessonPending = undefined;

@@ -1,3 +1,4 @@
+import { FRINGE_RULES, FRINGE_LABEL, FRINGE_SLOT, fringeSignal } from './mouthFringe.mjs';
 import { CHANGE_RULES, CHANGE_LABEL, CHANGE_SLOT, adaptTrace, traceRate } from './traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES, TRACE_SLOT, TRACE_LABEL, traceAt, traceResponse } from './foodScent.mjs';
 import { aimTraceSites, sampleTraceSite, traceSite } from './traceSites.mjs';
@@ -36,7 +37,10 @@ const traceLabels = membraneLabels.slice(), feedingTraceLabels = feedingMembrane
 traceLabels[TRACE_SLOT] = feedingTraceLabels[TRACE_SLOT] = TRACE_LABEL;
 const changeLabels = traceLabels.slice(), feedingChangeLabels = feedingTraceLabels.slice();
 changeLabels[CHANGE_SLOT] = feedingChangeLabels[CHANGE_SLOT] = CHANGE_LABEL;
+const fringeLabels = feedingChangeLabels.slice();
+fringeLabels[FRINGE_SLOT] = FRINGE_LABEL;
 export function organLabels(point, rules) {
+  if (rules >= FRINGE_RULES && point.nodeType === NodeType.EATER) return fringeLabels;
   if (rules >= CHANGE_RULES && point.nodeType !== NodeType.EYE)
     return feeder(point.nodeType) ? feedingChangeLabels : changeLabels;
   if (rules >= TRACE_RULES && point.nodeType !== NodeType.EYE)
@@ -264,7 +268,8 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
       out[offset + 11] = transmission * Math.cos(bearing);
       out[offset + 12] = transmission * Math.sin(bearing);
     }
-    out[offset + 13] = transmission;
+    out[offset + FRINGE_SLOT] = config.EVOLUTION_RULES >= FRINGE_RULES && point.nodeType === NodeType.EATER
+      ? fringeSignal(point, body.surfaceGenes?.fringe, body.spatialGrid, config) : transmission;
     out[offset + 15] = config.EVOLUTION_RULES >= UPTAKE_RULES && feeder(point.nodeType)
       ? uptakeSignal(point.intakeLastTick ?? 0) : transmission * (1 - (point.nearestTargetMagnitude || 0));
   }

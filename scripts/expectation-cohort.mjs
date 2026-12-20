@@ -9,6 +9,7 @@ import { EyeTargetType, NodeType as N } from '../sim-server/public/full-sim/js/c
 import { blendForecast, EXPECTATION_RULES } from '../sim-server/public/full-sim/js/classes/expectation.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
+import { FRINGE_RULES } from '../sim-server/public/full-sim/js/classes/mouthFringe.mjs';
 import { admission } from './replay-learning.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { readWorld } from './run-world.mjs';
@@ -107,7 +108,8 @@ function totals(rows, uniqueParticles) {
   return { ...t, admissions: children.size, livingChildren: surviving.size };
 }
 
-export async function followCohort(w, { ticks, bypass = false }) {
+export async function followCohort(w, { ticks, bypass = false, fringeOnly = false }) {
+  if (fringeOnly) assert.ok(w.rules >= FRINGE_RULES, 'Requires a mouth forecast');
   assert.ok(Number.isSafeInteger(ticks) && ticks > 0 && Number.isSafeInteger(w.tick + ticks), 'Invalid horizon');
   const opening = enroll(w);
   assert.ok(opening.length, 'No eligible opening residents');
@@ -131,9 +133,13 @@ export async function followCohort(w, { ticks, bypass = false }) {
       if (nd.currentFrameActionDetails.length) {
         r.row.fresh++;
         const weighted = blendForecast(nd.pendingForecast, nd.expectation.last, b.temporalGene.anticipation ?? 1);
-        if (weighted !== nd.pendingForecast) r.row.correctedFresh++;
+        const reference = fringeOnly ? blendForecast(nd.pendingForecast, nd.expectation.fringe.before,
+          b.temporalGene.anticipation) : nd.pendingForecast;
+        if (weighted !== reference) r.row.correctedFresh++;
       }
-      return !bypass;
+      // Both arms still sense each mouth, maintain the tissue, fit the
+      // extra coefficient, and use the inherited forecast weight.
+      return bypass && fringeOnly ? 'history' : !bypass;
     },
     observeExchange(attacker, prey, amount) {
       const r = active.get(prey);
@@ -201,8 +207,8 @@ function paired(organic, bypass) {
   return result;
 }
 
-export async function expectationCohort({ source, ticks = 1200, gpu = false, expect }) {
-  const report = { ticks, arms: {} };
+export async function expectationCohort({ source, ticks = 1200, gpu = false, expect, fringeOnly = false }) {
+  const report = { ticks, arms: {}, ...(fringeOnly && { fringeOnly }) };
   for (const mode of ['organic', 'bypass']) {
     const w = await readWorld(source, undefined, { gpu, maxScale: MAX_HEADLESS_SCALE });
     try {
@@ -214,7 +220,7 @@ export async function expectationCohort({ source, ticks = 1200, gpu = false, exp
         assert.equal(await digest(w), report.initial, 'Different starting checkpoint');
         assert.deepEqual(enroll(w), report.opening, 'Different opening cohort');
       }
-      const { arm } = await followCohort(w, { ticks, bypass: mode === 'bypass' });
+      const { arm } = await followCohort(w, { ticks, fringeOnly, bypass: mode === 'bypass' });
       report.arms[mode] = arm;
       if (mode === 'organic' && expect) assert.equal(arm.end, expect, 'Unexpected organic digest');
     } finally { w.dispose(); }
@@ -226,13 +232,13 @@ export async function expectationCohort({ source, ticks = 1200, gpu = false, exp
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values: v } = parseArgs({ options: {
     ...Object.fromEntries(['resume', 'ticks', 'expect'].map(k => [k, { type: 'string' }])),
-    'native-gpu': { type: 'boolean' }, help: { type: 'boolean' },
+    'native-gpu': { type: 'boolean' }, 'fringe-only': { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (v.help || !v.resume) {
-    console.error('node scripts/expectation-cohort.mjs --resume WORLD.ngz [--ticks 1200] [--native-gpu] [--expect END_DIGEST]');
+    console.error('node scripts/expectation-cohort.mjs --resume WORLD.ngz [--ticks 1200] [--fringe-only] [--native-gpu] [--expect END_DIGEST]');
     if (!v.help) process.exitCode = 1;
   } else {
     console.log(JSON.stringify(await expectationCohort({ source: v.resume, ticks: Number(v.ticks ?? 1200),
-      expect: v.expect, gpu: v['native-gpu'] ? await nativeFlowProvider() : false })));
+      expect: v.expect, fringeOnly: v['fringe-only'], gpu: v['native-gpu'] ? await nativeFlowProvider() : false })));
   }
 }

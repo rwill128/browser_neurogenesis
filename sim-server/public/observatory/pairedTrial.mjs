@@ -10,6 +10,7 @@ import { observeSupply, supplyStats } from './supplyTrial.mjs';
 import { createBearingPursuit } from './bearingPursuit.mjs';
 import { cues, historyGroups, receiptCorrection, sampleCue } from './historyCues.mjs';
 import { strokeForCue } from './responses.mjs';
+import { outletFood } from './outletFood.mjs';
 
 export const modes = ['learning','motor','vision','bearing','history','receipt'];
 export const spans = [120,300,600];
@@ -84,6 +85,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
     ? createBearingPursuit(w,b,{atSplit:true,target:referenceArm ? referenceArm.pursuit?.target??null : undefined})
     : mode==='bearing' || match ? createBearingPursuit(w,b,match) : null;
   const survey=supply ? observeSupply(w,b,reference,capture) : null;
+  const opportunity=motor && capture ? outletFood(w,b,referenceArm?.foodTarget) : null;
   const eyes=[];
   let rays=[], views=0, transfers;
   let batches=0, changed=0, first=null, encounters=0, meals=0, pushes=0, particles=0, receipts=0;
@@ -149,7 +151,10 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
     }},
   };
   const hooks={
-    feeding:survey?.feeding,
+    feeding:opportunity?.target ? body=>{
+      survey?.feeding(body);
+      opportunity.feeding(body);
+    } : survey?.feeding,
     decision:studyHistory ? brain=>{
       if (brain.softBody!==b) return;
       return ()=>{
@@ -174,6 +179,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
       watch?.contact(body,point,p);
     },
     bite(body,point,p,amount) {
+      opportunity?.bite(body,point,p,amount);
       watch?.bite(body,point,p,amount);
       if (body!==b || !(amount>0)) return;
       ate=true;
@@ -225,6 +231,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
     }
     frames.push({ ...delta, reserve:dead ? null : b.creatureEnergy, pose, ate, touch, eye, wake,
       ...outletFrame,
+      ...(opportunity?.target && {reach:opportunity.sample()}),
       ...(studyHistory && {cue:reading,stroke}),
       ...(strike && {strike}),
       ...(mouths && {mouths}),
@@ -277,7 +284,8 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
   const pursuit=watch?.summary();
   if (match && 'target' in match && !!match.target!==!!pursuit)
     throw new Error('Could not reproduce the same first sighting in both worlds.');
-  return {start,mode,first,changed,batches,...(studyHistory && {cue}),...(survey && {route:survey.route}),death:dead?w.tick:null,...(watch && {pursuit,views}),frames};
+  return {start,mode,first,changed,batches,...(studyHistory && {cue}),...(survey && {route:survey.route}),
+    ...(opportunity && {foodTarget:opportunity.target}),death:dead?w.tick:null,...(watch && {pursuit,views}),frames};
 }
 
 export async function pairedTrial(file, {id,ticks,mode,start,cue,outlet}, report, gpu=true) {
@@ -298,7 +306,7 @@ export async function pairedTrial(file, {id,ticks,mode,start,cue,outlet}, report
       update(false,0);
       const match=mode==='bearing' ? (phase ? {target:result.arms[0].pursuit?.target ?? null} : {}) : undefined;
       const study={bearing:match,supply:mode==='motor',reference:result.arms[0]?.route,cue,outlet,
-        referenceArm:history ? result.arms[0] : undefined,asReceived:mode==='receipt'};
+        referenceArm:history || outlet!==undefined ? result.arms[0] : undefined,asReceived:mode==='receipt'};
       result.arms.push(await runArm(w,id,ticks,name,f=>update(false,f),true,study));
     } finally { w.dispose(); }
   }

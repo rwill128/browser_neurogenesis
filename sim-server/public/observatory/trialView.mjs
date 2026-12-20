@@ -9,6 +9,7 @@ import { approachWindow } from './trialApproach.mjs';
 import { outletPicker } from './outletPicker.mjs';
 import { outletMotion } from './outletMotion.mjs';
 import outletPlot from './outletPlot.mjs';
+import reachPlot from './reachPlot.mjs';
 import { matchesSupport } from './structuralView.mjs';
 
 const options = {
@@ -132,7 +133,7 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
       const assets={ N, icons:{play:icon('play'),pause:icon('pause')}, treatment:description,
         ...(result.outlet && { motion:outletMotion(result) }),
         approach:approachWindow(result) };
-      playTrial(output,result,signal,assets,trialRoutes,outletPlot);
+      playTrial(output,result,signal,assets,trialRoutes,outletPlot,reachPlot);
       const save=document.createElement('button');
       save.id='trialSave';
       save.className='secondary';

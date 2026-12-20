@@ -39,13 +39,13 @@ function opening(w, b, eye, p, near) {
 // selected. The first slot breaks exact ties. This measures opportunity,
 // regardless of eye direction, fringe reach, later movement or outcome.
 export const OPENING_GAP=12;
-export function openingFood(w,b) {
+export function openingFood(w,b,maxGap=OPENING_GAP) {
   if (!b.massPoints.some(p=>p.nodeType===N.EATER && !p.detached)) return null;
   let best=null, point;
   for (const p of w.state.particles) {
     if ((p.foodFraction??1)!==1 || !(looseStock(p)>0)) continue;
     const near=nearest(w,b,p);
-    if (near?.gap>0 && near.gap<=OPENING_GAP && (!best || near.gap<best.gap)) {
+    if (near?.gap>0 && near.gap<=maxGap && (!best || near.gap<best.gap)) {
       best=near;
       point=p;
     }

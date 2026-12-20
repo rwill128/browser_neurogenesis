@@ -30,6 +30,8 @@ Select an animal and choose **Organism → Cell support → Mark in water**. Tap
 
 Try **Organism → Run an experiment → Two futures → Block propulsion**. Pick a single motor on the animal’s body, run both worlds, then switch to **Motion** to compare turning and travel. [Watch swimmer 4 change whether #773 catches a rock](docs/outlet-773.html) or [see the results for 26 motors](docs/OUTLETS.md).
 
+For a closer look, choose **At the mouth** in [#950’s recording](docs/outlet-950.html). A slight difference at the tip of a limb decides a meal. [#4’s flow comparison](docs/outlet-flow.html) shows a learned response that secured an earlier catch but less food over the full trial.
+
 [Compare one swimmer working and blocked](docs/branch-motion.html) in two copies of the same ocean. Choose **Start** on #26 and then #732. Both swimmers make about 65 pushes. One changes the rest of the body’s path much more than the other.
 
 [Watch what happens when one joint wears out](docs/renewal.html). Each pair follows the same animal in two copies of the ocean. In new worlds try **Find an organism → Body plan → Cells past their original lifespan**. Use **+ Add condition → Radial arms** to find older cells in bodies that still have at least two linked arms. **Organism → Base upkeep → Cell renewal** shows how much wear a living cell has postponed and [what that costs](docs/RENEWAL.md).

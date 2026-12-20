@@ -1,7 +1,7 @@
 // This function also travels with downloaded HTML replays. Keep all
 // bindings local or pass them in the fixed presentation data. It reads
 // poses and receipts only. It cannot resume or mutate a world.
-export default function playTrial(root,r,signal,{N,icons,treatment,approach,motion},routeRenderer,motionRenderer) {
+export default function playTrial(root,r,signal,{N,icons,treatment,approach,motion},routeRenderer,motionRenderer,reachRenderer) {
   const wrapDelta=(d,span)=>d-Math.floor((d+span*.5)/span)*span;
   const palette=['#fc806e','#ffd16d','#a5df76','#c5a6fb','#f197dc','#7ce6cb','#87cafa','#4adebf','#e6a675','#cbb5ff'];
   const colors=['#6fe4ca','#f7b97c'];
@@ -264,6 +264,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
     const end=Math.max(...r.arms.map(a=>a.frames.length-1));
     const paths=!!(r.supply?.samples && routeRenderer);
     const tabs=paths || single;
+    const reach=single && r.arms[0].foodTarget && reachRenderer;
     const studied=r.mode==='bearing', target=other.pursuit?.target;
     // One fixed zoom for both arms, sized to contain the opening sight.
     const first=target && r.arms[0].frames[target.tick-r.start].pose;
@@ -355,10 +356,12 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
     root.innerHTML=`${tabs?`<div class="route-tools" role="group" aria-label="Replay view">
       <button type="button" data-view="pair">Bodies</button>
       ${single?'<button type="button" data-view="motion">Motion</button>':''}
+      ${reach?'<button type="button" data-view="reach">At the mouth</button>':''}
       ${paths?'<button type="button" data-view="food">Food along both paths</button>':''}
       </div>`:''}
       ${paths?'<div class="route-plot" hidden></div>':''}
       ${single?'<div class="motion-plot" hidden></div>':''}
+      ${reach?'<div class="reach-plot" hidden></div>':''}
       <div class="trial-pair">${titles.map((title,i)=>`
       <section style="--arm:${colors[i]}">
         <h3><i></i>${title}</h3><canvas width="760" height="406" aria-label="${title} recorded body and nearby food"></canvas>
@@ -381,6 +384,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
       <div class="trial-ledger"></div>
       <details><summary>What this test measures</summary>
       <p>${treatment[1]} Both copies use the same starting world, solver and random draws for corresponding motors. Only the selected animal receives the intervention. Its actions can change the world around it. One comparison cannot establish a strategy.</p>
+      ${reach?'<p>At the mouth follows the closest intact, initially separate loose particle within 48 units of a mouth at the opening. Both copies follow that exact mouth and particle. The close-ups share one scale and origin at each tick. After the opening pose, each reading comes from the start of the feeding pass, before this animal takes food. Mint shows overlap. Capacity and competition can still prevent intake. The intake label counts only this particle at this mouth.</p>':''}
       ${single?`<p>Gold circles the motor you chose. Its arrow points in the direction of the actual push, with fixed length. A slash marks a blocked outlet. A white cross marks a cell gripping a rock. A closed gripper in open water has no grip. A push can happen before a cell breaks off at the end of a tick.</p>
         <p>Motion follows the same surviving cells in both copies, leaving out the chosen motor and any new growth. Paths begin together and continue across world edges until the last tick both animals are alive. A cell width is the opening mean diameter.</p>
         <p>Turn is the shortest rotation that aligns the blocked copy with the ordinary one around their respective centers. Shape match is 100% when those cells differ only in position, angle or uniform scale. When the shapes differ, one angle can describe them poorly. A single remaining cell gives position only.</p>`:''}
@@ -434,11 +438,12 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
         tile.querySelector('small').textContent=request(effort,angle);
       }
     }
-    let anim, routes, plot, view='pair';
+    let anim, routes, plot, closeup, view='pair';
     function update(t) {
       slider.value=t;
       routes?.(t,view==='food');
       plot?.(t,view==='motion');
+      closeup?.update(t,view==='reach');
       slider.setAttribute('aria-valuetext','Tick '+(r.start+t));
       el('#trialAt').textContent='Tick '+full(r.start+t)+'   ·   +'+full(t);
       marker.setAttribute('x1',720*t/end);marker.setAttribute('x2',720*t/end);
@@ -524,6 +529,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
     const go=t=>{stop();update(t);};
     if (paths) routes=routeRenderer(root,r,go,fmt,colors);
     if (single) plot=motionRenderer(root,r,motion,go,fmt,colors);
+    if (reach) closeup=reachRenderer(root,r,go,fmt,colors);
     if (tabs) {
       const buttons=[...root.querySelectorAll('.route-tools [data-view]')];
       const show=next=>{
@@ -533,6 +539,9 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
         el('#trialMark').closest('.trial-chart').hidden=view==='food';
         if (paths) el('.route-plot').hidden=view!=='food';
         if (single) el('.motion-plot').hidden=view!=='motion';
+        if (reach) el('.reach-plot').hidden=view!=='reach';
+        if (view==='reach' && !r.arms.some(a=>a.frames[+slider.value]?.reach))
+          return go(closeup.focus);
         update(+slider.value);
       };
       for (const b of buttons) b.onclick=()=>show(b.dataset.view);

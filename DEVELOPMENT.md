@@ -21,7 +21,9 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Why do so many successful bodies still look like clumps?
 
-[Checkpoint 343](docs/OUTLETS.md) brings single-motor comparisons to Two futures and Cell support. [#773](docs/outlet-773.html) gripped a rock for 70 ticks ordinarily, 51 with jet 16 blocked, zero with swimmer 4 blocked. The most useful next case is #950, where blocking either swimmer lost a meal. Measure actual disk positions before the feeding pass. A tiny difference at the center can hide a large change at the tip.
+[Checkpoint 344](docs/OUTLETS.md#when-a-small-shift-decides-a-meal) adds **At the mouth**. In [#950](docs/outlet-950.html) either swimmer being blocked lost a 115.63-energy scrap. Hiding loose food or reversing that particle’s bearing left the catch at tick 6,515. In [#4](docs/outlet-flow.html), expressing the flow weights acquired by 5,200 brought a catch forward four ticks and changed the paying mouth. Total intake fell from 66.22 to 44.03. Both are selected encounters. A useful test of morphology should measure actual movement at the tip, the target’s trajectory and receipts.
+
+[Checkpoint 343](docs/OUTLETS.md) brings single-motor comparisons to Two futures and Cell support. [#773](docs/outlet-773.html) gripped a rock for 70 ticks ordinarily, 51 with jet 16 blocked, zero with swimmer 4 blocked.
 
 [Checkpoint 342](docs/SUPPORT.md#how-far-can-a-limb-move-a-body) follows [three animals with specific motor outlets blocked](docs/branch-motion.html). The control retains each cell, its command cost and all other actuators. In 120 ticks, #26’s 65 pushes changed where the rest of its body ended up by 14.19 mean cell diameters. For #732, 67 pushes produced a gap of 0.46. Its grippers closed without actually holding a rock. The compass shows considerable cancellation between impulses.
 
@@ -39,7 +41,7 @@ Keep the common, irregular bodies in view. In the longer 4× run, only 84 of 246
 
 Check whether changing sensory input or later learning alters the outcome before claiming useful steering. Count seed and pollen contributions separately in later cohorts.
 
-Two other questions are open. How easily can a dense, unmarked mesh acquire a new repeat? How do newly grown joints keep their reach under load? In the original branch initialization, half the draws clamp the material of postnatal growth to zero. Compare a continuous starting distribution under the same draws, keep flexibility reachable and check what happens to movement, feeding, survival and the rest of the ecology over several worlds.
+Next, investigate what limits new growth in ordinary worlds. How easily can a dense, unmarked mesh acquire a new repeat? How do newly grown joints keep their reach under load? In the original branch initialization, half the draws clamp the material of postnatal growth to zero. Compare a continuous starting distribution under the same draws, keep flexibility reachable and check what happens to movement, feeding, survival and the rest of the ecology over several worlds.
 
 ## Depth, defenses and perception
 

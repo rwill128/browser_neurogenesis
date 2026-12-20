@@ -231,3 +231,28 @@
   .motion-caption,.motion-caption small { font-size:11px }
   .motion-caption small { margin-left:0 }
 }
+
+.reach-plot { margin-top:10px; border:1px solid #31475b; border-radius:12px; background:#0a1a28; overflow:hidden }
+.reach-head,.reach-jumps { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:9px 13px }
+.reach-head { justify-content:space-between; color:#b7cfe1; font-size:12px }
+.reach-head b { font-weight:600; color:#ffe4a4; font-size:13px }
+.reach-pair { display:grid; grid-template-columns:1fr 1fr }
+.reach-pair section { min-width:0; border-block:1px solid #273d52; padding:8px 0 }
+.reach-pair section+section { border-left:1px solid #273d52 }
+.reach-pair b,.reach-pair strong,.reach-pair small { display:block; margin:0 13px; line-height:1.4 }
+.reach-pair b,.reach-pair strong { color:var(--arm); font-weight:600 }
+.reach-pair strong { font-size:16px; margin-top:6px }
+.reach-pair small,.reach-note { color:#b9cddd; font-size:12px }
+.reach-note { margin:10px 13px 0 }
+.reach-pair canvas { display:block; position:static; width:100%; height:clamp(125px,21vh,218px); margin-top:5px; background:radial-gradient(ellipse at 50% 50%,#112c41,#061321) }
+.reach-jumps button { padding:6px 8px; border-radius:6px; font-size:12px; color:#d3e9f5; background:#20394f; cursor:pointer }
+.reach-jumps button:hover { background:#284b67 }
+.reach-jumps button:disabled { opacity:.45 }
+@media(max-width:570px) {
+  .route-tools:has([data-view=reach]) { display:grid; grid-template-columns:1fr 1fr }
+  .reach-head,.reach-jumps { padding:8px }
+  .reach-pair b,.reach-pair strong,.reach-pair small,.reach-note { margin-inline:8px }
+  .reach-pair strong { font-size:13px }
+  .reach-note,.reach-jumps button,.reach-pair small { font-size:11px }
+  .reach-pair canvas { height:135px }
+}

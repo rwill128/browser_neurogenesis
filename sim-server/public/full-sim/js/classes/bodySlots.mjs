@@ -11,7 +11,7 @@ const optional = new Set([
     'restAxis', 'waterCoupling', 'surfaceGenes', 'tunedDepth', 'provisions', 'lastExchange', 'dispersalGenes', '__newbornStabilityApplied', 'reefGrips', 'reefContacts', 'observation',
     'energyCostFromMuscleTension', 'energyCostFromMuscleWork', 'preyPredatedThisTick',
     'maturation', 'rlBufferRemapsDueToTopology', 'energyTransferredToOffspring', 'autonomousInvestment',
-    'energyLostToShedding', 'policyParentId', 'pollenParentId', 'pollenRootId', 'seedParents', 'alleleSource',
+    'energyLostToShedding', 'latePolicy', 'policyParentId', 'pollenParentId', 'pollenRootId', 'seedParents', 'alleleSource',
 ]);
 
 // A harness or editor may append an ordinary property between life events.
@@ -95,4 +95,11 @@ export function bodyFields(body) {
     }
     for (const key of Object.keys(values)) if (Object.hasOwn(body, key)) fields.push(key);
     return fields;
+}
+
+// Drop the snapshot itself as well as its archive entry. The optional
+// accessor can stay in place on the shared body layout.
+export function forgetLatePolicy(body) {
+    if (body[state]) delete body[state].latePolicy;
+    else delete body.latePolicy;
 }

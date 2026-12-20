@@ -11,9 +11,11 @@ import { outletMotion } from './outletMotion.mjs';
 import outletPlot from './outletPlot.mjs';
 import reachPlot from './reachPlot.mjs';
 import { matchesSupport } from './structuralView.mjs';
+import { inheritanceTreatment } from './firstController.mjs';
 
 const options = {
   bearing: ['Reverse one food bearing', 'Follow the first new food particle this animal sees outside the reach of its mouths. For up to 60 ticks, the second brain receives the opposite direction whenever it sees that particle. Distance and brightness stay true. The particle moves freely in both worlds.', 'Direction reversed', 'ticks with a reversed bearing'],
+  inheritance: inheritanceTreatment,
   learning: ['Hold later learning', 'Keep the first training batch in both copies. Then undo new policy weights for this animal alone. Its senses, memory, energy forecasts and exploratory choices stay active.', 'Later learning held', 'training batches rolled back'],
   motor: ['Block propulsion', 'Let this animal command its jets and swimmers and pay for the effort. Block their push on the body and on the water. Currents, muscles and collisions still move it. If both copies have mouths, compare food along their paths.', 'Propulsion blocked', 'motor requests blocked'],
   mouth: ['Block one mouth', 'Choose one mouth on the starting body. Only its uptake of plankton and remains will be blocked. The cell still registers contact, and seed feeding and other mouths work normally.'],

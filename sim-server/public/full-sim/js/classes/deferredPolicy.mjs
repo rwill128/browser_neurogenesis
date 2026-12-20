@@ -43,7 +43,7 @@ export function paired(keys, i) {
 // An unexpressed connection may have one dormant endpoint, or two that
 // appear in either order. Retain only nonzero inherited changes. The two
 // dictionaries avoid repeating long developmental names for every link.
-function storeTemporal(source, child, pending, rate) {
+function storeTemporal(source, child, pending, rate, matched) {
   const donor = source.temporal, recipient = child.temporal;
   if (!donor?.weights?.length || !recipient) return;
   const direct = recipient.gene.keepDirect ?? rate;
@@ -57,9 +57,13 @@ function storeTemporal(source, child, pending, rate) {
   const sensors = unique(inputs), motors = unique(outputs);
   const live = unique(child.policyLayout.inputs), actions = unique(child.policyLayout.outputs);
   const active = new Set(recipient.slots);
+  // At a late first expression, a live endpoint may itself be grown
+  // tissue. Reuse the core's verified material matches for that end of
+  // the link. Only the still missing end was checked by inheritedSites.
   const selected = slots.map(i => {
-    const key = inputs[i];
-    return expressed.has(i) && sensors.get(key) === i && (pending.inputs.has(key) || active.has(live.get(key)));
+    const key = inputs[i], at = live.get(key);
+    return expressed.has(i) && sensors.get(key) === i &&
+      (pending.inputs.has(key) || (active.has(at) && (!matched || matched.inputs[at] === i)));
   });
   const ids = new Map(), saved = { inputs: [], outputs: [], links: [] };
   function slot(key) {
@@ -80,6 +84,7 @@ function storeTemporal(source, child, pending, rate) {
     const delayed = pending.outputs.has(mean) && pending.outputs.has(scale);
     if (!paired(outputs, m) || motors.get(mean) !== m || motors.get(scale) !== m + 1 ||
         (!delayed && (!(at >= 0) || at % 2 || actions.get(scale) !== at + 1))) continue;
+    if (!delayed && matched && (matched.outputs[at] !== m || matched.outputs[at + 1] !== m + 1)) continue;
     let row;
     for (let j = 0; j < slots.length; j++) {
       const key = inputs[slots[j]];
@@ -242,7 +247,7 @@ function applyTemporal(nd, p, delivered) {
   return changes;
 }
 
-export function storeGrowthPolicy(source, nd, eligible, rate) {
+export function storeGrowthPolicy(source, nd, eligible, rate, matched = null) {
   const width = Math.min(source.biasesH.length, nd.biasesH.length);
   const pending = { width, inputs: new Map(), outputs: new Map() };
   for (const name of ['inputs', 'outputs']) {
@@ -273,7 +278,7 @@ export function storeGrowthPolicy(source, nd, eligible, rate) {
       if (values.every(Number.isFinite)) pending[name].set(k, values);
     }
   }
-  if (pending.inputs.size || pending.outputs.size) storeTemporal(source, nd, pending, rate);
+  if (pending.inputs.size || pending.outputs.size) storeTemporal(source, nd, pending, rate, matched);
   nd.pendingGrowth = pending;
   return pending;
 }

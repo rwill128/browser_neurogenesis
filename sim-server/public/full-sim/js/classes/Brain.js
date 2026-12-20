@@ -1,3 +1,5 @@
+import { LATE_POLICY_RULES, unpackPolicy } from './policySnapshot.mjs';
+import { forgetLatePolicy } from './bodySlots.mjs';
 import { TRIAL } from './trialControl.mjs';
 import { OUTLOOK_RULES, priorFringe, issueOutlook, settleOutlook, clearOutlook, closeOutlookWindow } from './mouthOutlook.mjs';
 import { noteFringe } from './firstMeals.mjs';
@@ -114,7 +116,12 @@ export class Brain {
 
         if (this.brainNode && this.brainNode.neuronData && this.brainNode.neuronData.isBrain) {
             this._calculateBrainVectorSizes();
-            const topologyChanged = this._initializeBrainWeightsAndBiases(parentPolicy);
+            const late = config.EVOLUTION_RULES >= LATE_POLICY_RULES && this.softBody.latePolicy;
+            const topologyChanged = this._initializeBrainWeightsAndBiases(late ? unpackPolicy(late) : parentPolicy);
+            if (late) {
+                this.brainNode.neuronData.latePolicyAge = this.softBody.absoluteAgeTicks;
+                forgetLatePolicy(this.softBody);
+            }
             this._initializeBrainRLComponents();
 
             if (topologyChanged === REMAPPED) {

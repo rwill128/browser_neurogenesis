@@ -1,3 +1,4 @@
+import { LATE_POLICY_RULES, retainLatePolicy } from './policySnapshot.mjs';
 import { FRINGE_RULES, fringeUpkeep } from './mouthFringe.mjs';
 import { RENEWAL_RULES, renewCell } from './renewal.mjs';
 import { RECYCLING_RULES, collectionRate, machineryCost, materialPrice, reclaimCapacity, retained, reuseFraction } from './recycling.mjs';
@@ -6216,6 +6217,8 @@ export class SoftBody {
                     potentialChild.reproductionEventsCompleted = 0;
                     potentialChild.ticksSinceLastReproduction = null;
                     potentialChild.creatureEnergy = energyForOneOffspring;
+                    if (config.EVOLUTION_RULES >= LATE_POLICY_RULES && config.TRANSMIT_LEARNING)
+                        retainLatePolicy(potentialChild, this.id, this.brain?.brainNode?.neuronData);
                     offspring.push(potentialChild);
                     if (birthSpace) birthSpace.reserve(potentialChild);
 

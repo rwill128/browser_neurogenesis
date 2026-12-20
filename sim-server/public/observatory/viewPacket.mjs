@@ -1,3 +1,4 @@
+import { LATE_POLICY_RULES } from '../full-sim/js/classes/policySnapshot.mjs';
 import { NodeType, EyeTargetType } from '../full-sim/js/classes/constants.js';
 import { MEAL_HISTORY_RULES, matchedMeals } from './firstMeals.mjs';
 import { OPENING_RULES, dimOpening, deepOpening } from './seedOpening.mjs';
@@ -348,6 +349,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const multiSense = world.rules >= 33 ? [] : undefined;
   const feedingTests = world.rules >= OPENING_RULES ? [] : undefined;
   const renewalCounts = world.rules >= RENEWAL_RULES ? [] : undefined;
+  const lateControllers = world.rules >= LATE_POLICY_RULES ? [] : undefined;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
@@ -365,6 +367,10 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       mixes.push(o.cellMix);
     }
     const nd = b.brain?.brainNode?.neuronData;
+    // Only parent and age cross the worker boundary. A missing controller
+    // has no policy to execute. Its inherited parameters stay in the world.
+    if (lateControllers && (b.latePolicy || nd?.latePolicyAge !== undefined))
+      lateControllers.push(slot, b.policyParentId, nd?.latePolicyAge ?? -1);
     if (multiSense && hasMultipleSenses(nd)) multiSense.push(slot);
     if (feedingTests) {
       const bits=feedingTestMask(b);
@@ -535,7 +541,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       links[l++] = nodes.indexOf(s.p2);
     }
   }
-  return { mixes, motorStep, rings, multiSense, feedingTests, renewalCounts, advancedBuds };
+  return { mixes, motorStep, rings, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -601,6 +607,7 @@ export function inspectView(world, id) {
   // anatomy and active wiring rather than a previous sighting.
   if (world.rules >= OPENING_RULES) {
     const choices = [];
+    if (b.latePolicy) choices.push('inheritance');
     const learner = nd?.weightsHH && nd.outputVectorSize > 0;
     if (learner) choices.push('learning');
     if (b.massPoints.some(p => p.nodeType === NodeType.JET || p.nodeType === NodeType.SWIMMER))
@@ -721,7 +728,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings, multiSense, feedingTests, renewalCounts, advancedBuds } =
+  const { mixes, motorStep, rings, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands);
   const stock = writeObjects(world, arrays, counts);
   if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
@@ -744,6 +751,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(feedingTests && { feedingTests }),
     ...(renewalCounts && { renewalCounts }),
     ...(advancedBuds && { advancedBuds }),
+    ...(lateControllers && { lateControllers }),
     ...(arrivals ? { arrivals } : {}),
     ...(islands ? { islets: islands.finish() } : {}),
     bites: snapshotBites(world),
@@ -846,6 +854,11 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       advancedBuds.length > packet.counts.bodies))
     throw new Error('Invalid advanced bud roster.');
   let advancedIndex = 0;
+  const late = packet.lateControllers;
+  view.hasLateControllers = late !== undefined;
+  if (view.hasLateControllers && (!(view.rules >= LATE_POLICY_RULES) || !Array.isArray(late) ||
+      late.length % 3 || late.length > 3 * packet.counts.bodies)) throw new Error('Invalid neural inheritance roster.');
+  let lateIndex = 0;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(packet.counts.bodies, view.rules);
   const step = Math.ceil(packet.counts.bodies / 8);
   view.hasExtraRay = view.rules >= RAY_RULES && activities.length >= extraRay + step;
@@ -978,12 +991,27 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.reefGrips = bodies[j++];
     const updates = bodies[j++],
       inherited = bodies[j++];
+    b.waitingPolicy = false;
+    o.policyParentId = null;
+    let started;
+    if (late?.[lateIndex] === i) {
+      const source = late[lateIndex+1], age = late[lateIndex+2];
+      if (!Number.isSafeInteger(source) || source < 0 || (source !== parent && source !== donor) ||
+          !Number.isSafeInteger(age) || age < -1 || age > b.absoluteAgeTicks || (age < 0) !== (updates < 0))
+        throw new Error('Invalid neural inheritance record.');
+      o.policyParentId = source;
+      b.waitingPolicy = age < 0;
+      if (!b.waitingPolicy) started = age;
+      lateIndex += 3;
+    }
     if (updates >= 0) {
       b.brain ??= { brainNode: { neuronData: {} } };
       const nd = b.brain.brainNode.neuronData;
       nd.learningUpdates = updates;
       if (!b.restoredCore && nd.dormantTransfers) delete nd.dormantTransfers;
       nd.inheritedLearning = inherited;
+      if (started !== undefined) nd.latePolicyAge = started;
+      else if (nd.latePolicyAge !== undefined) delete nd.latePolicyAge;
       nd.localUnitCount = 0;
     } else b.brain = null;
 
@@ -1062,6 +1090,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (multi && multiIndex !== multi.length) throw new Error('Invalid sensory history roster.');
   if (tests && testIndex!==tests.length) throw new Error('Invalid feeding response roster.');
   if (renewalCounts && renewalIndex !== renewalCounts.length) throw new Error('Invalid renewal roster.');
+  if (late && lateIndex !== late.length) throw new Error('Invalid neural inheritance roster.');
   if (advancedBuds && advancedIndex !== advancedBuds.length) throw new Error('Invalid advanced bud roster.');
   applyViewDetail(view, packet.detail);
 }

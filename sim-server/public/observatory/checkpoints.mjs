@@ -597,6 +597,10 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         shareLabels(nd.pendingGrowth.temporal);
       }
       shareLabels(nd?.policyLayout);
+      if (b.latePolicy) {
+        shareLabels(b.latePolicy.template);
+        shareLabels(b.latePolicy.template.dormant);
+      }
       return b;
     }
     for (let i = 0; i < h.bodies; i++) {
@@ -747,7 +751,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const batch = await input.record();
       check(batch.length === Math.min(chunk, h.motes - i));
       for (const { source, template, temporalSize, ...m } of batch) {
-        check(!Object.hasOwn(m, 'policy') && m.reclaim === undefined && m.tracePolarity === undefined &&
+        check(!Object.hasOwn(m, 'policy') && !Object.hasOwn(m, 'latePolicy') && !Object.hasOwn(m, 'latePolicyAge') &&
+          m.reclaim === undefined && m.tracePolarity === undefined &&
           m.traceMemory === undefined && m.traceBaseline === undefined && m.fringe === undefined &&
           m.renewal === undefined && m.energyCostFromRenewal === undefined &&
           m.renewedTicks === undefined && m.renewalStep === undefined &&

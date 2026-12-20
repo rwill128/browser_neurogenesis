@@ -257,3 +257,9 @@
   .reach-note,.reach-jumps button,.reach-pair small { font-size:11px }
   .reach-pair canvas { height:135px }
 }
+#neuralPlot {
+  width:auto; max-width:100%; min-height:27px; height:auto; margin:0;
+  padding:3px 6px; font:inherit; color:var(--mint); background:#112a3d;
+  border:1px solid #305265; border-radius:6px; cursor:pointer
+}
+.trial-chart:has(#neuralPlot) > div { align-items:center; gap:4px }

@@ -127,3 +127,10 @@ export function matchesMaterial(nd, key) {
       visit(key, nd.policyLayout.proofs, (row) => nd.pendingProofs.includes(row)))
   );
 }
+
+// A first controller can appear after multiple growth events. Two animals
+// can grow different tissue at the same age and array position. Only a
+// heritable address, including all compacted ancestry, can match across them.
+export function sameInheritedChannel(key, previous, next) {
+  return !key.includes('grown/') && matchesMaterial({ pendingProofs: previous.proofs, policyLayout: next }, key);
+}

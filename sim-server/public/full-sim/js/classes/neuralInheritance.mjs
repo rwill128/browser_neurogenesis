@@ -6,7 +6,7 @@ import { initialGene, createTemporal } from './temporal.mjs';
 import { remapCredit } from './eligibility.mjs';
 import { configureTissue, finalizeLocalOrigins } from './tissuePolicy.mjs';
 import { pruneDeferred } from './pruneDeferred.mjs';
-import { collectProofs } from '../engine/materialIdentity.mjs';
+import { collectProofs, sameInheritedChannel } from '../engine/materialIdentity.mjs';
 import { markSites } from '../engine/developmentLoci.mjs';
 import { inheritedSites, storeGrowthPolicy, applyGrowthPolicy } from './deferredPolicy.mjs';
 import { remapExperience, REMAPPED } from './remodelMemory.mjs';
@@ -195,6 +195,7 @@ function layout(body, growing) {
  */
 export function initializeAdaptivePolicy(body, nd, parent) {
   const growing = Boolean(nd.policyLayout);
+  const late = !growing && !!body.latePolicy;
   const priorLayout = nd.policyLayout;
   const oldRows = nd.localMemory?.rows;
   let fromInputs, fromOutputs;
@@ -283,7 +284,8 @@ export function initializeAdaptivePolicy(body, nd, parent) {
       const remap = new Array(to.length);
       if (from.length !== to.length) changed = true;
       for (let i = 0; i < to.length; i++) {
-        const j = indices.get(to[i]);
+        let j = indices.get(to[i]);
+        if (late && j !== undefined && !sameInheritedChannel(to[i], old, next)) j = undefined;
         remap[i] = j;
         if (j !== i) changed = true;
         // Strings are immutable. The layout arrays and weights stay private.
@@ -356,7 +358,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
       nd.temporalUpdates = 0;
     }
     nd.temporal = createTemporal(next, gene, {
-      source: oldTemporal, previous: oldLayout, living: growing,
+      source: oldTemporal, previous: oldLayout, living: growing, late,
       keepWindow: growing && nd.outputVectorSize > 0 && (!changed || remapped),
       transfer: LEARNING_TRANSFER,
       recordReceipt: config.EVOLUTION_RULES >= 45,
@@ -390,7 +392,8 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     } else if (parent?.policyLayout && parent.innatePolicy && parent.weightsHH && recurrent) {
       const eligible = parent.policyLayout.inputs.some(s => s.includes('dev/')) && inheritedSites(body, parent.policyLayout);
       if (eligible) {
-        const p = storeGrowthPolicy(parent, nd, eligible, coreRate);
+        const matched = late ? { inputs: fromInputs, outputs: fromOutputs } : null;
+        const p = storeGrowthPolicy(parent, nd, eligible, coreRate, matched);
         if (!p.inputs.size && !p.outputs.size) delete nd.pendingGrowth;
       }
     }

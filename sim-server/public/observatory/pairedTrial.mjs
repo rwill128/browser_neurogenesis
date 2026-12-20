@@ -10,10 +10,11 @@ import { observeSupply, supplyStats } from './supplyTrial.mjs';
 import { createBearingPursuit } from './bearingPursuit.mjs';
 import { cues, historyGroups, receiptCorrection, sampleCue } from './historyCues.mjs';
 import { strokeForCue } from './responses.mjs';
+import { compareInnate, firstController } from './firstController.mjs';
 import { mouthTrial } from './mouthTrial.mjs';
 import { outletFood } from './outletFood.mjs';
 
-export const modes = ['learning','motor','vision','bearing','history','receipt','mouth'];
+export const modes = ['learning','motor','vision','bearing','history','receipt','mouth','inheritance'];
 export const spans = [120,300,600];
 
 function meter(b) {
@@ -56,7 +57,7 @@ export function viewOfBody(w,b,includeFood=true) {
   return {x,y,reach,cells,links,food:nearby.slice(0,160).flat()};
 }
 
-export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing:match,supply=false,reference,cue,referenceArm,asReceived=false,outlet,mouth}={}) {
+export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing:match,supply=false,reference,cue,referenceArm,asReceived=false,outlet,mouth,onset=false,checkInnate}={}) {
   const b=w.living.get(id), grid=w.state.spatialGrid;
   if (w.rules<137 || !b) throw new Error('Select a living animal in a world using rules 137 or later.');
   if (mode!=='ordinary' && !modes.includes(mode)) throw new Error('Unknown comparison.');
@@ -65,6 +66,9 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
   if (mode==='mouth' && mouth===undefined) throw new Error('Choose an opening mouth.');
   if (mouth!==undefined && ((mode!=='ordinary' && mode!=='mouth') || studyHistory || match || supply || outlet!==undefined))
     throw new Error('Select a mouth only for a mouth comparison.');
+  if (mode==='inheritance') onset=true;
+  if (onset && ((mode!=='ordinary' && mode!=='inheritance') || studyHistory || match || supply || outlet!==undefined || mouth!==undefined))
+    throw new Error('Choose only one inheritance comparison.');
   let motor;
   if (outlet!==undefined) {
     if ((mode!=='ordinary' && mode!=='motor') || studyHistory || match)
@@ -116,6 +120,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
     identify(strike,strike.fang);
   }
   const mark=()=>{ changed++; first ??= w.tick; };
+  const neural=onset ? firstController(w,b,mode==='inheritance',mark,checkInnate) : null;
   const feeding=mouth!==undefined ? mouthTrial(w,b,mouth,mode==='mouth',capture,referenceArm,mark,viewOfBody) : null;
   const control={
     history:{ history() {
@@ -238,6 +243,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
     }
     frames.push({ ...delta, reserve:dead ? null : b.creatureEnergy, pose, ate, touch, eye, wake,
       ...outletFrame,
+      ...(neural && {neural:neural.sample(dead)}),
       ...(feeding && {mouth:feeding.sample(dead)}),
       ...(opportunity?.target && {reach:opportunity.sample()}),
       ...(studyHistory && {cue:reading,stroke}),
@@ -247,7 +253,8 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
       particles, receipts, meals, encounters, pushes, changed, paid:current });
   }
   try {
-    if (studyHistory) b[TRIAL]=control.history;
+    if (neural) neural.begin();
+    else if (studyHistory) b[TRIAL]=control.history;
     else if (mode==='mouth') grid.blockLooseUptake=feeding.block;
     else if (mode!=='ordinary') b[TRIAL]=control[mode];
     grid.observeFood=hooks;
@@ -255,6 +262,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
     grid.observeRecoil=(owner,p,x,y)=>{
       if (owner!==b) return;
       wake=true;
+      neural?.push(p,x,y);
       if (motor && p===motor && (x || y)) {
         motorPushes++;
         impulseX+=x;
@@ -283,6 +291,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
       if (dead) break;
     }
   } finally {
+    neural?.close();
     delete b[TRIAL];
     if (mode==='mouth') delete grid.blockLooseUptake;
     delete grid.observeFood;
@@ -294,7 +303,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
   const pursuit=watch?.summary();
   if (match && 'target' in match && !!match.target!==!!pursuit)
     throw new Error('Could not reproduce the same first sighting in both worlds.');
-  return {start,mode,first,changed,batches,...(feeding && {firstPayment:feeding.finish()}),...(studyHistory && {cue}),...(survey && {route:survey.route}),
+  return {start,mode,first,changed,batches,...(neural && neural.result()),...(feeding && {firstPayment:feeding.finish()}),...(studyHistory && {cue}),...(survey && {route:survey.route}),
     ...(opportunity && {foodTarget:opportunity.target}),death:dead?w.tick:null,...(watch && {pursuit,views}),frames};
 }
 
@@ -308,6 +317,7 @@ export async function pairedTrial(file, {id,ticks,mode,start,cue,outlet,mouth}, 
   if (history ? typeof cue!=='string' || !Object.hasOwn(cues,cue) : cue!==undefined)
     throw new Error('Choose a valid history signal.');
   const result={id,ticks,mode,start,arms:[],...(mode==='mouth' && {mouth}),...(history && {cue}),...(outlet!==undefined && {outlet})};
+  const checkInnate=mode==='inheritance' ? compareInnate() : undefined;
   for (const name of ['ordinary',mode]) {
     const phase=result.arms.length;
     const update=(loading,fraction)=>report?.({phase,loading,fraction});
@@ -317,10 +327,15 @@ export async function pairedTrial(file, {id,ticks,mode,start,cue,outlet,mouth}, 
       Object.assign(result,{width:w.width,height:w.height,backend:w.fluid.backend,seed:w.seed});
       update(false,0);
       const match=mode==='bearing' ? (phase ? {target:result.arms[0].pursuit?.target ?? null} : {}) : undefined;
-      const study={bearing:match,supply:mode==='motor',reference:result.arms[0]?.route,cue,outlet,mouth,
+      const study={onset:!!checkInnate,checkInnate,bearing:match,supply:mode==='motor',reference:result.arms[0]?.route,cue,outlet,mouth,
         referenceArm:history || outlet!==undefined || mode==='mouth' ? result.arms[0] : undefined,asReceived:mode==='receipt'};
       result.arms.push(await runArm(w,id,ticks,name,f=>update(false,f),true,study));
     } finally { w.dispose(); }
+  }
+  if (mode==='inheritance') {
+    const [a,b]=result.arms;
+    if (a.donor!==b.donor || a.receipt?.tick!==b.receipt?.tick || a.receipt?.count!==b.receipt?.count || b.receipt?.shift>0)
+      throw new Error('The two copies did not build the same first controller.');
   }
   if (mode==='motor') result.supply=supplyStats(result.arms[0].route,result.arms[1].route);
   return result;

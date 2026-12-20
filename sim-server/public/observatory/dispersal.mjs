@@ -1,3 +1,4 @@
+import { LATE_POLICY_RULES, retainLatePolicy } from '../full-sim/js/classes/policySnapshot.mjs';
 import { OPENING_RULES, canOpen, openingQuote, gatherOpeningLight } from './seedOpening.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
@@ -477,6 +478,11 @@ export function createDispersal({
       seed.coat = mother.genes.coat ?? 0.5;
       seed.leaving = body.id;
     }
+    // Reuse the consumed grain's detached policy when it was the donor.
+    // The live recipient instead supplies its weights at fertilization.
+    if (config.EVOLUTION_RULES >= LATE_POLICY_RULES && policy)
+      retainLatePolicy(child, pollen.passesPolicy ? donor.record.id : body.id, policy,
+        pollen.passesPolicy ? pollen.policy : null);
     if (journeys) seedJourney(pollen, seed, release, state.simulationStep);
     onPollination?.(seed.journey);
     if (regions) seed.regionId = undefined;

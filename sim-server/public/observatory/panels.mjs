@@ -261,6 +261,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const { observation: obs, id } = body;
   const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules, w.state?.fluidField);
   const policySource = body.policyParentId ?? obs.policyParentId;
+  const waiting = body.waitingPolicy ?? !!body.latePolicy;
+  const sourceName = policySource === obs.donor ? 'Pollen' : obs.donor != null ? 'Recipient' : 'Parent';
   const alive = w.living.has(id);
   const sample = alive && (w.buffers ? development?.membraneSample : lastMembraneSample(w, body));
   const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path');
@@ -302,6 +304,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     ${alive ? encounterButton(w, body) : ''}
     ${alive ? mealButton(development?.firstMeals) : ''}
+    ${alive && waiting ? `<p class="late-policy">${sourceName} #${policySource} passed on neural weights. They can take effect if a first neuron grows.${w.canCompare ? ' Choose “Test parental learning” in Two futures.' : ''}</p>` : ''}
     ${alive && w.canCompare && development?.trialOptions?.length ? `<button type="button" class="sense-link" id="compareWorld" aria-haspopup="dialog" aria-controls="trialDialog">
       <span>Run an experiment</span><b>Two futures</b>${icon('right')}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
@@ -342,7 +345,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? journeyPanel(w, body, pin) : ''}
     ${alive ? seedTraits(development?.seed, w) : ''}
     ${alive ? dietPanel(development?.diet, pin) : ''}
-    ${crossPanel(body, development, policySource, alive && w.hasPositionSources)}
+    ${crossPanel(body, development, waiting ? null : policySource, alive && w.hasPositionSources)}
     ${alive ? routeProfile(w, id, pin) : ''}
     ${alive ? jointPanel(development?.joints, pin, development?.sites) : ''}
     ${alive ? censusDetail(w, body) : ''}
@@ -366,8 +369,9 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${expectationPanel(nd, w.rules, reading, development?.anticipation)}
     ${creditPanel(development?.creditDecay)}
     ${investmentPanel(nd.lastInvestment)}
-    ${reading('Weight shift at birth', (nd.inheritedLearning || 0).toPrecision(3))}
-    ${Number.isSafeInteger(policySource) ? reading('Neural inheritance', (policySource === obs.donor ? 'Pollen' : 'Recipient') + ' #' + policySource) : ''}
+    ${nd.latePolicyAge !== undefined ? reading('First controller grew', 'Age ' + nd.latePolicyAge.toLocaleString('en-US') + ' ticks') : ''}
+    ${reading(nd.latePolicyAge !== undefined ? 'Weight shift at growth' : 'Weight shift at birth', (nd.inheritedLearning || 0).toPrecision(3))}
+    ${Number.isSafeInteger(policySource) ? reading('Neural inheritance', sourceName + ' #' + policySource) : ''}
     ${nd.deferredTransfers ? reading(nd.dormantTransfers ? 'From parent at growth' : 'Weights and biases set at growth', nd.deferredTransfers) +
       reading('With learned changes', nd.deferredChanges ?? 0) +
       reading('Of those, motor controls', nd.deferredMotorChanges ?? 0) : ''}

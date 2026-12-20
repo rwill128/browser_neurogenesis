@@ -9,7 +9,7 @@ import { CREDIT_TIME_RULES, STANDARD_DISCOUNT, validDiscount, varyCreditTime } f
 import { MOTION_INPUTS } from './selfMotion.mjs';
 import { copyRetention, varyRetention } from './retention.mjs';
 import { productCount, productPlan, productNames, sameProduct, projectProducts, provisionalReceptor } from './sensoryProducts.mjs';
-import { matchesMaterial } from '../engine/materialIdentity.mjs';
+import { matchesMaterial, sameInheritedChannel } from '../engine/materialIdentity.mjs';
 
 // Learned connections from changing sensory input to Gaussian motor means.
 // One row per effector mean. An allele selects receptor families globally.
@@ -253,7 +253,7 @@ export function temporalSize(layout, gene) {
 export function createTemporal(
   layout,
   gene,
-  { source = null, previous = null, living = false, keepWindow = false, transfer = 0.25, onInherit, awaitLoci = false, onRetain,
+  { source = null, previous = null, living = false, late = false, keepWindow = false, transfer = 0.25, onInherit, awaitLoci = false, onRetain,
     recordReceipt = living && source?.received !== undefined } = {},
 ) {
   const g = checkedGene(gene);
@@ -296,7 +296,7 @@ export function createTemporal(
   for (let j = 0; j < n; j++) {
     const name = layout.inputs[slots[j]],
       from = index.get(oldInputs.get(name));
-    if (from == null || newInputs.get(name) !== slots[j]) continue;
+    if (from == null || newInputs.get(name) !== slots[j] || (late && !exact(name))) continue;
     if (living) {
       s.senses[j] = source.senses[from];
       s.senses[n + j] = source.senses[width + from];
@@ -326,6 +326,7 @@ export function createTemporal(
     }
   }
   function exact(key) {
+    if (late) return sameInheritedChannel(key, previous, layout);
     return (
       !key.includes('/~') || matchesMaterial({ pendingProofs: previous.proofs, policyLayout: layout }, key)
     );
@@ -342,7 +343,7 @@ export function createTemporal(
         oldOutputs.get(scale) !== k + 1 ||
         newOutputs.get(mean) !== m ||
         newOutputs.get(scale) !== m + 1 ||
-        (dst !== 0 && (!exact(mean) || !exact(scale)))
+        ((late || dst !== 0) && (!exact(mean) || !exact(scale)))
       )
         continue;
       const a = dst + (m / 2) * step + j,

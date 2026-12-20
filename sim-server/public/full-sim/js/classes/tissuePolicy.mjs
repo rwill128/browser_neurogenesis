@@ -3,7 +3,7 @@
 // Only the stable organ and unit identity is heritable.
 import { NodeType } from './constants.js';
 import { ORGAN_INPUTS } from './organSenses.mjs';
-import { matchesMaterial } from '../engine/materialIdentity.mjs';
+import { matchesMaterial, sameInheritedChannel } from '../engine/materialIdentity.mjs';
 import { inheritedSites } from './deferredPolicy.mjs';
 import { localWidth } from './localMemory.mjs';
 
@@ -136,7 +136,9 @@ export function configureTissue(body, nd, parent, growing, retain, transfer, fra
   const byId = old && indexRows(old.rows);
   const h = nd.hiddenLayerSize;
   visit(body, nd, (origin, offset) => {
-    const i = byId?.get(origin);
+    let i = byId?.get(origin);
+    if (i != null && !growing && body.latePolicy && !sameInheritedChannel(origin, parent.policyLayout, nd.policyLayout))
+      i = undefined;
     from.push(growing ? i : undefined);
     if (growing && i != null && old.rows[i].theta.length === localWidth(h)) {
       rows.push({ ...old.rows[i], offset });

@@ -21,6 +21,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Why do so many successful bodies still look like clumps?
 
+[Checkpoint 348](docs/FIRST-CONTROLLER.md) lets offspring inherit neural weights when the first neuron grows after birth. **Find an organism → Development → Waiting for a first neuron** opens a window to test transmission. [Replay #337](docs/first-controller.html) and jump to **Food lead changes**. In four Archipelagos through tick 6,500, 39 offspring carried weights and four expressed them. All four changed their first stroke before learning on their own. Keep tracking late expression, including the many cases that never use the weights and the scarcity of pollen cases.
+
 [Checkpoint 347](docs/MOUTH-GROWTH.md) adds **Two futures → Block one mouth**. [Watch mouth 13 catch a grain that passed mouth 4](docs/mouth-47-4.html) 45 ticks earlier. In another copy #47’s offspring caught food its parent missed. Seven of eight mouths that grew ahead of a blocked bud fed. Only one of five such motors delivered thrust. The other four had no active neural controller. Withholding #264’s new swimmer delayed birth by 46 ticks despite surplus energy. Its offspring needed room. Undoing later training left the birth tick unchanged. [Waiting before trying another branch](docs/BUD-ORDER.md#is-it-worth-waiting-for-space) helped #199 and cost #247 a placement. Default timing remains unchanged.
 
 [Checkpoint 346](docs/BUD-ORDER.md) lets an independent bud grow while another is obstructed. **Find an organism → Development → Grew around a blocked bud** identifies animals that retain at least one such cell. [The recorded child #390](docs/bud-order.html) finished nine cells instead of six. Its parent finished eight in both copies. In 20 matched trials there were 51 versus 49 placements, 43 versus 47 retained and 18 versus 19 surviving owners. In four whole worlds, 11 of 24 deferred buds later emerged. The 8× seed 6113 lost 88 living postnatal cells on net compared with the old rules. Keep losses in the analysis.
@@ -47,7 +49,9 @@ Keep the common, irregular bodies in view. In the longer 4× run, only 84 of 246
 
 Check whether changing sensory input or later learning alters the outcome before claiming useful steering. Count seed and pollen contributions separately in later cohorts.
 
-Next, measure which postnatal jets and swimmers have a living controller, a wired output, a sampled command, a wake and body recoil. Separate never having neurons from losing them or waiting for them to emerge. Count the same stages in animals with and without linked arms and in their offspring. Check for neural connections that fail to follow tissue through growth. Compare #264's movement and reproduction with earlier experience withheld before attributing its new swimmer's use to learning. Test whether lack of space regularly delays births across several seeds before proposing a response to crowding. Keep passive and temporarily inactive tissue possible.
+Next, check how often an offspring rebuilds a parent's grown motor or sensor at a matching site. Separate differences in the inherited growth program, form, role and timing from retries after obstruction. Check whether retries reroll tissue roles even at high site fidelity. Preserve the freedom to try new positions and to leave a bud unbuilt. Compare actual silhouettes, connected tissue, offspring and costs before changing the rules.
+
+Compare #264's movement and reproduction with earlier experience withheld before attributing its new swimmer's use to learning. Test whether lack of space regularly delays births across several seeds before proposing a response to crowding. Keep passive and temporarily inactive tissue possible.
 
 ## Depth, defenses and perception
 

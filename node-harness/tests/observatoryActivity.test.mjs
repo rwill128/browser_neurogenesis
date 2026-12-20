@@ -105,7 +105,7 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.muscles = [{ activation: 0.8, muscleTension: 4 }];
   // Growth strokes and a shell hit are present. There is no paired bite record, inherited frame or depth map.
   for (const [key] of filters)
-    assert.equal(count(key), ['mirroredArms', 'radialArms', 'duplicatedArm', 'extraRay', 'armBuds', 'armCarrier', 'armRoles', 'pastLifespan', 'advancedBud', 'viaSeed', 'viaPollen', 'localChild', 'deepWater', 'mouthOnly', 'fangOnly', 'mouthAndFang', 'dimSight', 'splitSight', 'seenMeal', 'bearingShift', 'uptakeShift', 'grainMissed', 'biteInputs', 'biteCommands', 'dimSprout', 'deepSprout', 'reserveSprout', 'familyMeals', 'offshoreMeals', 'multiSense', 'fringeMotor', 'traceMotor', 'fangMotor'].includes(key) ? 0 : 1, key);
+    assert.equal(count(key), ['mirroredArms', 'radialArms', 'duplicatedArm', 'extraRay', 'armBuds', 'armCarrier', 'armRoles', 'pastLifespan', 'advancedBud', 'waitingPolicy', 'lateController', 'viaSeed', 'viaPollen', 'localChild', 'deepWater', 'mouthOnly', 'fangOnly', 'mouthAndFang', 'dimSight', 'splitSight', 'seenMeal', 'bearingShift', 'uptakeShift', 'grainMissed', 'biteInputs', 'biteCommands', 'dimSprout', 'deepSprout', 'reserveSprout', 'familyMeals', 'offshoreMeals', 'multiSense', 'fringeMotor', 'traceMotor', 'fangMotor'].includes(key) ? 0 : 1, key);
   assert.equal(observeLife(world).learners, 0);
   world.tick++;
   assert.equal(count('seedMeal'), 1);

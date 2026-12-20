@@ -80,6 +80,8 @@ export const filterGroups = [
   ['Development', [
     ['growing', 'Growing a cell'],
     ['branch', 'Growing a branch'],
+    ['waitingPolicy', 'Waiting for a first neuron'],
+    ['lateController', 'Inherited wiring after birth'],
     ['advancedBud', 'Grew around a blocked bud'],
     ['reach', 'Extended branch'],
     ['activeTip', 'Active tip on extended branch'],
@@ -391,6 +393,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'biteCommands') return (commands ??= bestBiteCommands(
       world.biteFlow ?? (!world.buffers && snapshotBiteFlow(world)),world.rules,world.tick)).has(b.id);
     if (key === 'biteInputs') return (bites ??= pairedBiteInputs(world)).has(b.id);
+    if (key === 'waitingPolicy') return b.waitingPolicy ?? !!b.latePolicy;
+    if (key === 'lateController') return b.brain?.brainNode?.neuronData?.latePolicyAge !== undefined;
     if (key === 'advancedBud') return world.rules >= INDEPENDENT_BUD_RULES &&
       (b.advancedBud ?? b.massPoints.some(p => !p.detached && p.deferredRole !== undefined));
     if (key === 'deepWater') return inDeepWater(world, b);

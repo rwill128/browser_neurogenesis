@@ -27,7 +27,9 @@ import { validBrace } from '../full-sim/js/engine/braces.mjs';
 import { validBends } from '../full-sim/js/engine/bending.mjs';
 import { restoreTemporal, validAdmission, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { LATCH_RULES, validGripHistory } from '../full-sim/js/classes/gripLatch.mjs';
-import { validCommands } from '../full-sim/js/classes/commandFeedback.mjs';
+import { validCommands, validCommandColumns } from '../full-sim/js/classes/commandFeedback.mjs';
+import { LATE_POLICY_RULES, policySize, temporalSuffix } from '../full-sim/js/classes/policySnapshot.mjs';
+import { paired } from '../full-sim/js/classes/deferredPolicy.mjs';
 import { bodyPrefix, reserveBody, bodyFields, prepareHeader } from '../full-sim/js/classes/bodySlots.mjs';
 import { validCredit } from '../full-sim/js/classes/eligibility.mjs';
 import { Vec2 } from '../full-sim/js/utils.js';
@@ -239,7 +241,8 @@ function encode(root, kind, scratch = independent, observations, dormant) {
         return;
       }
       if (dormant && v.length >= 8 && depth < MAX_DEPTH && Array.isArray(v) &&
-          (v === nd?.policyLayout?.inputs || v === nd?.policyLayout?.outputs)) {
+          (v === nd?.policyLayout?.inputs || v === nd?.policyLayout?.outputs ||
+            v === root.latePolicy?.template?.inputs || v === root.latePolicy?.template?.outputs)) {
         const size = labelSize(v);
         if (size) {
           byte(LIST);
@@ -500,7 +503,7 @@ function decode(bytes, state, kind, rules) {
   }
   const packWeights = kind === BODY && packedPolicyEnabled();
   const shared = new Set();
-  let polarityOwner, forecastOwner, mobilizationOwner, openingOwner, liveOnly;
+  let polarityOwner, forecastOwner, mobilizationOwner, openingOwner, liveOnly, lateOwner;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
@@ -633,13 +636,15 @@ function decode(bytes, state, kind, rules) {
       const advanced = fields.includes('deferredRole');
       if (advanced) check(kind === BODY && !(rules < INDEPENDENT_BUD_RULES));
       if (renewalPoint || advanced) check(proto === MassPoint.prototype);
+      const late = fields.includes('latePolicy'), lateAge = fields.includes('latePolicyAge');
+      if (late || lateAge) check(kind === BODY && !(rules < LATE_POLICY_RULES));
       // The mouth forecast also calls its starting balance 'opening'.
       // The seed receipt belongs only to the post-admission observation.
       const mobilization = fields.includes('mobilization');
       const opening = fields.includes('opening') && fields.includes('journey');
       if (mobilization || opening) check(!(rules < OPENING_RULES) && kind !== PARTICLES);
       check(!fields.includes('solarWork'));
-      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced };
+      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -649,7 +654,11 @@ function decode(bytes, state, kind, rules) {
     const { proto, fields, flags } = schema;
     count(fields.length);
     const v = allocateRecord(proto, fields);
-    if (schema.renewalBill) check(depth === 0);
+    if (schema.renewalBill || schema.late) check(depth === 0);
+    if (schema.lateAge) {
+      check(!lateOwner);
+      lateOwner = v;
+    }
     if (schema.renewalPoint || schema.advanced) (liveOnly ??= new Set()).add(v);
     // Only one body-wide recipe per specimen or donor. Checking the
     // owner also covers nested plans, pending buds and parent records.
@@ -697,6 +706,8 @@ function decode(bytes, state, kind, rules) {
   check(byte() === VERSION && byte() === kind);
   const root = read(0);
   check(cursor === bytes.length);
+  if (lateOwner) check(lateOwner === root?.brain?.brainNode?.neuronData &&
+    Number.isSafeInteger(lateOwner.latePolicyAge));
   if (liveOnly) {
     // Pending tissue and detached points can also use the MassPoint
     // prototype. Only admitted tissue can have a growth or renewal receipt.
@@ -790,6 +801,50 @@ function validReclaim(p, capacity) {
 function checkTemporalPlan(gene, rules) {
   if (rules !== undefined) check((gene?.anticipation !== undefined) === (rules >= ANTICIPATION_RULES));
   if (gene) checkedTemporalGene(gene, rules);
+}
+
+const policyFields = new Set(['inputs', 'outputs', 'hidden', 'temporal', 'controllerOrigin',
+  'innate', 'origins', 'proofs', 'dormant']);
+
+// Specimen V1 stores typed rows as number lists. Reject nonnumeric entries
+// before conversion, including strings that Float64Array would coerce.
+function policyValues(row) {
+  check(Array.isArray(row) && row.every(Number.isFinite));
+  return Float64Array.from(row);
+}
+
+// At conception the donor supplies weights only. After the first neuron
+// grows, only the living network and its age of expression remain.
+function restoreLatePolicy(b, state, rules) {
+  const policy = b.latePolicy, nd = b.brain.brainNode?.neuronData;
+  if (policy === undefined && nd?.latePolicyAge === undefined) return;
+  const donor = b.policyParentId;
+  check(Number.isSafeInteger(b.id) && Number.isSafeInteger(donor) && donor >= 0 &&
+    (donor === b.parentBodyId || donor === b.pollenParentId) &&
+    (b.id === -1 ? state.nextSoftBodyId === undefined || donor < state.nextSoftBodyId : donor < b.id));
+  if (policy === undefined) {
+    check(b.id >= 0 && nd.isBrain && nd.weightsHH && Number.isSafeInteger(b.absoluteAgeTicks) &&
+      nd.latePolicyAge >= 0 && nd.latePolicyAge <= b.absoluteAgeTicks);
+    return;
+  }
+  check(b.brain.brainNode === null && !b.massPoints.some(p => p.nodeType === NodeType.NEURON || p.neuronData?.isBrain));
+  check(policy && Object.getPrototypeOf(policy) === Object.prototype &&
+    Object.keys(policy).length === 2 && policy.template && policy.live);
+  const t = policy.template, version = rules ?? LATE_POLICY_RULES;
+  check(Object.getPrototypeOf(t) === Object.prototype && Object.keys(t).every(k => policyFields.has(k)) &&
+    t.innate !== policy.live && t.temporal && Object.getPrototypeOf(t.temporal) === Object.prototype &&
+    t.temporal.creditDecay !== undefined && t.temporal.anticipation !== undefined && t.temporal.keepCore !== undefined);
+  if (t.dormant !== undefined) {
+    check(t.dormant && Object.getPrototypeOf(t.dormant) === Object.prototype &&
+      t.dormant.values !== policy.live && t.dormant.values !== t.innate);
+    t.dormant.values = policyValues(t.dormant.values);
+  }
+  const count = policySize(t);
+  check(t.innate?.length === count && validCommandColumns(t, true, undefined, version));
+  for (let j = 0; j < t.outputs.length; j += 2) check(paired(t.outputs, j));
+  t.innate = policyValues(t.innate);
+  policy.live = policyValues(policy.live);
+  temporalSuffix(t, policy.live);
 }
 
 export function decodeBody(bytes, state, rules) {
@@ -892,6 +947,7 @@ export function decodeBody(bytes, state, rules) {
     check(degree === 2);
   }
   const nd = b.brain.brainNode?.neuronData;
+  restoreLatePolicy(b, state, rules);
   check(validCommands(b, rules) && validGripHistory(nd, rules));
   check(validForecast(b, rules));
   if (nd?.temporal !== undefined) {

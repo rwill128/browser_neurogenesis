@@ -148,4 +148,6 @@ export function strike(tooth, body, fang, grid, sap) {
     grid.observeExchange?.(body, prey, paid, fang, target, tooth.d2, fang.radius + tooth.radius);
   } else paid = 0;
   grid.observeStrike?.(body, prey, fang, target, paid, before, target.shell ?? 0, potential);
+  // Viewer history is independent of any offline strike audit.
+  grid.observeBiteFlow?.(body, prey, fang, target, paid);
 }

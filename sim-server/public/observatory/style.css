@@ -225,6 +225,25 @@ main {
   touch-action: none;
   cursor: crosshair;
 }
+#biteMarks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#layers .bite-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--edge);
+  color: var(--ink);
+  font-size: 12px;
+  padding: 10px 8px 6px;
+  margin-top: 4px;
+  cursor: pointer;
+}
+.bite-option input { accent-color: var(--mint); margin: 0; }
 #ocean:after {
   content: '';
   position: absolute;
@@ -1787,6 +1806,13 @@ dialog select,
 .neighbor svg { width: 100%; height: 100%; display: block; }
 .neighbor path { fill: none; stroke: var(--tone); stroke-width: 1.5; filter: drop-shadow(0 0 1px #021120); }
 #pairFocus .neighbor:nth-child(2) { --tone: #54e6d5; }
+#pairFocus .neighbor.bite-total button {
+  font-weight: 600;
+  padding-bottom: 8px;
+  background: linear-gradient(to right, #dfedff var(--reserve), #415060 var(--reserve))
+              center bottom 4px / calc(100% - 16px) 2.5px no-repeat, #061120f5;
+  border-color: var(--tone);
+}
 #pairFocus button {
   pointer-events: auto;
   position: absolute;

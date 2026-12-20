@@ -1,0 +1,347 @@
+// Observed tissue-to-tissue transfers only. A full reserve, photosynthesis,
+// a seed meal and an impact are all independent of the balance shown here.
+import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { makeShapeReader } from './displayGeometry.mjs';
+
+const mint = '#72f2c6', coral = '#ff9686', gold = '#ffd484', white = '#d8e7f8';
+const ink = '#071423', font = 'system-ui, sans-serif';
+const directions = [[0,-1], [0,1], [-1,0], [1,0], [-.71,-.71], [.71,-.71], [-.71,.71], [.71,.71]];
+
+// Selection is a lens on that individual's exchanges. A third animal
+// draining one of its opponents must not change the value on this pair.
+export function involvedRows(flow, selectedId, pair) {
+  if (pair) return flow.rows.filter(({ a, b }) =>
+    (a === pair.a && b === pair.b) || (a === pair.b && b === pair.a));
+  if (selectedId == null) return flow.rows;
+  return flow.rows.filter(r => r.a === selectedId || r.b === selectedId);
+}
+
+export function biteBalances(rows) {
+  const totals = new Map();
+  function row(id) {
+    let r = totals.get(id);
+    if (!r) {
+      r = { id, taken: 0, lost: 0, held: 0, stopped: 0, last: -1, net: 0 };
+      totals.set(id, r);
+    }
+    return r;
+  }
+  for (const hit of rows) {
+    const a = row(hit.a), b = row(hit.b);
+    a.taken += hit.gain;
+    a.stopped += hit.blocked;
+    b.lost += hit.gain;
+    b.held += hit.blocked;
+    a.last = Math.max(a.last, hit.last);
+    b.last = Math.max(b.last, hit.last);
+  }
+  for (const r of totals.values()) r.net = r.taken - r.lost;
+  return totals;
+}
+
+export function biteValue(r) {
+  if (Math.abs(r.net) < 1e-10) return r.taken ? '±0' : r.held ? 'Held' : 'Blocked';
+  const n = Math.abs(r.net);
+  const digits = n < .01 ? '<0.01' : n < 1 ? n.toFixed(2) : n < 100 ? n.toFixed(1) : n.toFixed();
+  return (r.net > 0 ? '+' : '−') + digits;
+}
+
+export function biteColor(r) {
+  return r.net > 1e-10 ? mint : r.net < -1e-10 ? coral : !r.taken && r.held ? gold : white;
+}
+
+export function reserveFraction(body) {
+  return body.currentMaxEnergy > 0 ? Math.min(1, Math.max(0, body.creatureEnergy / body.currentMaxEnergy)) : 0;
+}
+
+// Convert a local displacement to the image shown around the camera. A bite
+// at a seam must not send a tracer across the entire chart.
+function position(p, world, v) {
+  return {
+    x: v.w / 2 + wrapDelta(p.x - v.x, world.width) * v.z,
+    y: v.h / 2 + wrapDelta(p.y - v.y, world.height) * v.z,
+  };
+}
+
+function overlaps(a, b, space) {
+  return Math.abs(a.x - b.x) < a.w + b.w + space && Math.abs(a.y - b.y) < a.h + b.h + space;
+}
+
+// Keep a sign attached to a real outer cell, not to empty space at the
+// center of a bent limb. Only read detailed anatomy for bodies in frame.
+function place(subject, v, cells, occupied, selected, previous) {
+  const ends = directions.map(() => null);
+  for (const { x, y, r } of subject.cells) {
+    if (x < 0 || y < 0 || x > v.w || y > v.h) continue;
+    for (let i = 0; i < directions.length; i++) {
+      const [dx, dy] = directions[i], extent = dx * x + dy * y + r;
+      if (!ends[i] || ends[i].extent < extent) ends[i] = { x: x + dx*r, y: y + dy*r, extent };
+    }
+  }
+  const anchor = subject.anchor;
+  if (anchor) for (const [dx, dy] of directions)
+    ends.push({ x: anchor.x + dx * anchor.r, y: anchor.y + dy * anchor.r });
+  let best, cost = Infinity;
+  for (let i = 0; i < ends.length; i++) {
+    const tip = ends[i];
+    if (!tip) continue;
+    const [dx, dy] = directions[i % directions.length];
+    for (const gap of [18, 39, 62]) {
+      const x = Math.round(tip.x + dx * gap + Math.sign(dx) * subject.half);
+      const y = Math.round(tip.y + dy * gap + Math.sign(dy) * 14);
+      const b = { x, y, w: subject.half, h: 14, tip, dir: i };
+      if (x < b.w + 8 || x > v.w - b.w - 8 || y < 69 || y > v.h - 85) continue;
+      if (occupied.some(o => overlaps(o, b, 5))) continue;
+      if (selected && overlaps(b, selected, 3)) continue;
+      let score = gap + (i % directions.length) - (previous === i ? 25 : 0);
+      if (anchor) score += Math.hypot(x - anchor.x, y - anchor.y) * .38;
+      if (score >= cost) continue;
+      // Test actual cells. A branched animal's empty bounding rectangle
+      // can be many times the size of the tissue the label must avoid.
+      for (const p of cells) {
+        if (Math.abs(x - p.x) < b.w + p.r && Math.abs(y - p.y) < b.h + p.r) score += 110;
+        if (score >= cost) break;
+      }
+      if (score < cost) { cost = score; best = b; }
+    }
+  }
+  return best;
+}
+
+function shield(ctx, x, y, size) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  ctx.beginPath();
+  ctx.moveTo(0, -7); ctx.lineTo(6, -4.5);
+  ctx.quadraticCurveTo(6, 4, 0, 7.5);
+  ctx.quadraticCurveTo(-6, 4, -6, -4.5); ctx.closePath();
+  ctx.fillStyle = '#332711';
+  ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 1.7;
+  ctx.strokeStyle = gold;
+  ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-2.5, 0); ctx.lineTo(2.5, 0); ctx.stroke();
+  ctx.restore();
+}
+
+function contact(ctx, fang, wound, amount, tick, age, zoom, reciprocal) {
+  const x = wound.x, y = wound.y, dx = fang.x - x, dy = fang.y - y;
+  const d = Math.hypot(dx, dy);
+  if (d < .1) return;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (12 - age) / 9);
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(dy, dx));
+  // Opposite strikes at the same two cells need separate lines of travel.
+  if (reciprocal) ctx.translate(0, Math.min(7, d * .2));
+  const r = Math.min(d * .6, wound.r + 2);
+  const f = Math.min(d * .6, fang.r + 2);
+  const width = Math.min(3.5, 1.6 + zoom * .12);
+  function rim(at, radius, side, color) {
+    ctx.beginPath();
+    ctx.arc(at, 0, radius, side - 1.05, side + 1.05);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = width + 2;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  if (amount > 0) {
+    // The chevron always points from the tissue losing energy to the fang.
+    // Phase is tied to simulation time so pause and seek stay exact.
+    rim(0, r, 0, coral);
+    rim(d, f, Math.PI, mint);
+    const part = (tick % 9) / 9;
+    const mid = d * (.36 + .28 * part);
+    const size = Math.min(7, d * .22);
+    ctx.beginPath();
+    ctx.moveTo(mid - size * .55, -size * .78); ctx.lineTo(mid + size * .46, 0);
+    ctx.lineTo(mid - size * .55, size * .78);
+    ctx.lineWidth = 5.5; ctx.strokeStyle = ink; ctx.stroke();
+    ctx.lineWidth = 2.7; ctx.strokeStyle = '#f1fff9'; ctx.stroke();
+  } else {
+    rim(0, r, 0, gold);
+    ctx.translate(r, 0); ctx.rotate(-Math.atan2(dy, dx));
+    shield(ctx, 0, 0, Math.min(1.05, .55 + zoom * .045));
+  }
+  ctx.restore();
+}
+
+function tag(ctx, b, subject, alpha) {
+  const { x, y, w, tip } = b;
+  const tone = biteColor(subject);
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  ctx.moveTo(tip.x, tip.y);
+  ctx.lineTo(Math.max(x-w+4, Math.min(tip.x, x+w-4)), y);
+  ctx.strokeStyle = ink; ctx.lineWidth = 3; ctx.stroke();
+  ctx.strokeStyle = tone; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(tip.x, tip.y, 2.2, 0, 2 * Math.PI);
+  ctx.fillStyle = tone; ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(x - w, y - 14, 2 * w, 28, 7);
+  ctx.fillStyle = '#061120f5'; ctx.fill();
+  ctx.lineWidth = 1; ctx.strokeStyle = tone + 'aa'; ctx.stroke();
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  if (subject.name) {
+    ctx.font = '500 11px ' + font; ctx.fillStyle = '#c6d5e3';
+    ctx.fillText(subject.name, x - w + 8, y - 2);
+  }
+  ctx.textAlign = 'right'; ctx.fillStyle = tone; ctx.font = '700 13px ' + font;
+  ctx.fillText(subject.value, x + w - 8, y - 2);
+  const width = 2*w - 16;
+  ctx.fillStyle = '#415060'; ctx.fillRect(x - w + 8, y + 7, width, 2.5);
+  ctx.fillStyle = '#dfedff'; ctx.fillRect(x - w + 8, y + 7, width * subject.reserve, 2.5);
+  ctx.globalAlpha = 1;
+}
+
+function legend(ctx, v, ticks, pair, selectedId) {
+  const compact = v.w < 560;
+  const scope = pair ? 'Pair' : selectedId == null ? 'Bites' : (compact ? '#' : 'Bites · #') + selectedId;
+  const label = scope + ' · ' + ticks + (compact ? 't' : ticks === 1 ? ' tick' : ' ticks');
+  ctx.font = '600 11px ' + font;
+  const x = v.w < 710 ? 9 : 16, y = pair && v.w < 740 ? 95 : 55;
+  const pos = x + Math.ceil(ctx.measureText(label).width) + 27;
+  const w = pos - x + (compact ? 153 : 224);
+  ctx.beginPath(); ctx.roundRect(x, y, w, 27, 7);
+  ctx.fillStyle = '#071523e6'; ctx.fill();
+  ctx.font = '600 11px ' + font;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = white; ctx.fillText(label, x + 9, y + 13);
+  ctx.fillStyle = mint; ctx.fillText('+ Gain', pos, y + 13);
+  ctx.fillStyle = coral; ctx.fillText('− Loss', pos + 48, y + 13);
+  shield(ctx, pos + 103, y + 13, .8);
+  ctx.fillStyle = gold; ctx.fillText('Held', pos + 114, y + 13);
+  if (!compact) {
+    ctx.fillStyle = white; ctx.fillRect(pos + 154, y + 12, 10, 2);
+    ctx.fillText('Reserve', pos + 169, y + 13);
+  }
+}
+
+// Make the live canvas and the offline recorder use the same diagram.
+// A recorded shape is borrowed only for a visible animal and never retained.
+export function bitePainter() {
+  const read = makeShapeReader();
+  let prior = new Map(), lastTick = -1;
+  function endpoint(world, v, subject, index) {
+    if (index < 0) return;
+    const cell = subject.cells?.[index];
+    if (cell) return { x: cell.x, y: cell.y, r: cell.r - 3 };
+    const p = read(subject.body).massPoints[index];
+    if (p) return { ...position(p.pos, world, v), r: p.radius * v.z };
+  }
+  return (ctx, world, v, flow, selectedId, pair = null, reduced = false) => {
+    if (!flow || flow.since >= world.tick || flow.since < world.tick - 60 || (!pair && v.z < 1.25)) {
+      prior.clear();
+      return false;
+    }
+    if (world.tick < lastTick || world.tick - lastTick > 10) prior.clear();
+    lastTick = world.tick;
+    const rows = involvedRows(flow, selectedId, pair);
+    const totals = biteBalances(rows);
+    const visible = new Map();
+    let selection;
+    for (const r of totals.values()) {
+      const body = world.living.get(r.id);
+      if (!body) continue;
+      const b = body.getBoundingBox();
+      const { x, y } = position({ x: b.minX + b.width/2, y: b.minY + b.height/2 }, world, v);
+      const w = b.width * v.z / 2, h = b.height * v.z / 2;
+      if (x + w < 0 || x - w > v.w || y + h < 0 || y - h > v.h) continue;
+      const age = world.tick - r.last, selected = r.id === selectedId;
+      if (selected) selection = { x, y: y + h + 25, w: 65, h: 14 };
+      const distance = Math.hypot(x - v.w/2, y - v.h/2);
+      const priority = (selected ? 1e5 : 0) +
+        (age < 12 ? 500 : 0) - distance - age * 4 + (prior.has(r.id) ? 60 : 0);
+      visible.set(r.id, { ...r, x, y, w, h, age, body, priority, reserve: reserveFraction(body) });
+    }
+    if (!visible.size) { prior.clear(); return false; }
+    const candidates = [...visible.values()].sort((a,b) => b.priority - a.priority || a.id - b.id);
+    const limit = Math.min(v.z < 2.5 ? 5 : 10, Math.max(3, Math.floor(v.w * v.h / 78000)));
+    const labels = pair ? [] : candidates.slice(0, 2 * limit);
+    const cells = [];
+    for (const subject of labels) {
+      subject.cells = [];
+      for (const p of read(subject.body).massPoints) {
+        const xy = position(p.pos, world, v);
+        xy.r = p.radius * v.z + 3;
+        subject.cells.push(xy);
+        cells.push(xy);
+      }
+    }
+    const occupied = [{ x: 200, y: 69, w: 200, h: 18 }];
+    if (v.w < 940) occupied.push({ x: 98, y: v.h - 103, w: 96, h: 24 });
+    const next = new Map();
+    let drawn = false;
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    const contacts = new Map();
+    for (const r of rows) {
+      // Anchor each tag near the most recent contact. A stable choice of
+      // partner on ties avoids alternating ends during reciprocal feeding.
+      for (const id of [r.a, r.b]) {
+        const subject = visible.get(id);
+        if (subject?.cells && r.last === subject.last && !subject.anchor)
+          subject.anchor = subject.cells[id === r.a ? r.fang : r.target];
+      }
+      if (!visible.has(r.a) || !visible.has(r.b) || world.tick - r.last >= 12) continue;
+      const fang = endpoint(world, v, visible.get(r.a), r.fang);
+      const wound = endpoint(world, v, visible.get(r.b), r.target);
+      if (!fang || !wound) continue;
+      // Small local cues only. Never span the map if endpoints drift
+      // apart or fall on opposite edges of the visible period.
+      if (Math.hypot(fang.x - wound.x, fang.y - wound.y) > 3 * fang.r + wound.r + 8) continue;
+      contacts.set(r.a + '/' + r.b, { r, fang, wound });
+    }
+    for (const { r, fang, wound } of contacts.values()) {
+      const reverse = contacts.get(r.b + '/' + r.a)?.r;
+      const reciprocal = reverse?.fang === r.target && reverse.target === r.fang;
+      contact(ctx, fang, wound, r.paid, reduced ? 4 : world.tick, world.tick - r.last, v.z, reciprocal);
+      drawn = true;
+    }
+    // Pair tracking already has two individually positioned buttons. Put
+    // the pair's own values there instead of drawing a second set of tags.
+    for (const r of labels) {
+      if (next.size >= limit) break;
+      r.name = v.z >= 3.5 || r.id === selectedId ? '#' + r.id : '';
+      r.value = biteValue(r);
+      ctx.font = '500 11px ' + font;
+      const nameWidth = r.name ? ctx.measureText(r.name).width + 7 : 0;
+      ctx.font = '700 13px ' + font;
+      r.half = Math.ceil(8 + (nameWidth + ctx.measureText(r.value).width) / 2);
+      const label = place(r, v, cells, occupied, selection, prior.get(r.id));
+      if (!label) continue;
+      next.set(r.id, label.dir);
+      occupied.push(label);
+      tag(ctx, label, r, Math.min(1, (60 - r.age) / 15));
+      drawn = true;
+    }
+    prior = next;
+    if (drawn || pair) legend(ctx, v, world.tick - flow.since, !!pair, selectedId);
+    ctx.restore();
+    return drawn || !!pair;
+  };
+}
+
+export function biteLayer(canvas) {
+  const paint = bitePainter();
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let ctx;
+  return (world, v, enabled, selectedId, pair) => {
+    if (!enabled || !world.biteFlow || (!pair && v.z < 1.25)) {
+      canvas.hidden = true;
+      return;
+    }
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const w = Math.round(v.w * dpr), h = Math.round(v.h * dpr);
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    ctx ??= canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, v.w, v.h);
+    canvas.hidden = !paint(ctx, world, v, world.biteFlow, selectedId, pair, motion.matches);
+  };
+}

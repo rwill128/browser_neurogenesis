@@ -5,7 +5,7 @@ import { showRelief } from './seabedPanel.mjs';
 import { showPassages } from './passagePanel.mjs';
 import { impactLabel } from './impactView.mjs';
 import { surfacePanel } from './surfaceView.mjs';
-import { exchangePanel } from './exchangePanel.mjs';
+import { exchangePanel, recentBites } from './exchangePanel.mjs';
 import { feedingRows } from './feedingWatch.mjs';
 import { dietPanel, feedingTotals } from './seedDietView.mjs';
 import { journeyPanel, seedTraits, seedStock } from './journeyView.mjs';
@@ -206,6 +206,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules);
   const policySource = body.policyParentId ?? obs.policyParentId;
   const alive = w.living.has(id);
+  const bites = alive ? recentBites(w, body) : '';
   const group = alive ? armGroup(w, body) : null;
   const position = w.recordedTrace?.tissueMode && w.recordedTrace.paths.get(id)?.position;
   const nd = body.brain?.brainNode?.neuronData;
@@ -237,6 +238,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
+    ${bites}
     ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading) : ''}
     ${alive ? experiencePanel(development?.experience, w.living) : ''}
     ${armGroupPanel(group, relation)}
@@ -253,7 +255,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     <p>${alive ? 'Reproduction threshold · ' + Math.round(body.reproductionEnergyThreshold) + ' energy' : 'Lifetime intake'}</p>
     ${sum ? sources.map(([s, v, c]) => reading(dot(c) + s, Math.round((v * 100) / sum) + '%')).join('') : '<small>No energy collected yet.</small>'}
     ${alive ? feedingRows(w, body, development?.ages, pin) : ''}
-    ${alive ? exchangePanel(w, body) : ''}
+    ${alive ? exchangePanel(w, body, !bites) : ''}
     </section>
     ${
       nd

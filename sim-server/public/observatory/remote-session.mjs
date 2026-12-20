@@ -1,5 +1,5 @@
 import { terrainEpoch } from './terrainEpoch.mjs';
-import { applyViewDetail, geometryBytes, geometryCapacity, unpackDisplay } from './viewPacket.mjs';
+import { applyViewDetail, geometryBytes, geometryCapacity, unpackDisplay, validBiteFlow } from './viewPacket.mjs';
 
 // A watch link is a capability for one loopback runner. Keep it in the URL
 // fragment, never put it in the request URL or follow redirects with it.
@@ -19,7 +19,8 @@ function readFrame(bytes, previous, validate, allowOmission = false) {
   if (typeof frame.version !== 'string' || typeof frame.paused !== 'boolean' ||
     (frame.ancestryRevision != null && (!Number.isSafeInteger(frame.ancestryRevision) || frame.ancestryRevision < 0)))
     throw new Error('Invalid runner frame.');
-  const { counts } = frame.packet;
+  const { counts, biteFlow, meta } = frame.packet;
+  if (biteFlow !== undefined && !validBiteFlow(biteFlow, meta)) throw new Error('Invalid runner bite history.');
   if (
     (frame.depthOnly !== undefined && (frame.depthOnly !== true || !frame.omitWater)) ||
     (frame.omitWater && (!allowOmission || !previous || frame.omitWater !== true || !frame.omitLabels ||

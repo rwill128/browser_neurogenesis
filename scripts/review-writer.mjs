@@ -16,6 +16,26 @@ import {
 const compress = promisify(gzip);
 const json = (data) => Buffer.from(JSON.stringify(data));
 
+// Prefer a complete frame. If space runs out, preserve any tissue receipt
+// that would have fit before adding the optional strike history. Omit whole
+// observations only, so a partial list can never look like a complete one.
+export function reviewDescription(packet, limit = limits.description) {
+  const description = json(packet);
+  if (description.byteLength <= limit) return { description };
+  const field = tissueField(packet.meta.rules), reason = 'description size limit';
+  const { biteFlow, [field]: tissue, ...base } = packet;
+  if (biteFlow !== undefined && tissue !== undefined) {
+    const prior = json({ ...base, [field]: tissue });
+    if (prior.byteLength <= limit) return { description: prior, biteFlowSkipped: reason };
+    const strikes = json({ ...base, biteFlow });
+    if (strikes.byteLength <= limit) return { description: strikes, tissueSkipped: reason };
+  }
+  const minimal = json(base);
+  if (minimal.byteLength > limit) throw new Error('Review member exceeds its size limit.');
+  return { description: minimal, ...(biteFlow !== undefined && { biteFlowSkipped: reason }),
+    ...(tissue !== undefined && { tissueSkipped: reason }) };
+}
+
 // Limit both outstanding jobs and the total raw bytes awaiting a write.
 // A single larger plane is compressed on its own. Inspector requests still
 // run one at a time and the source stays paused through the last write.
@@ -88,13 +108,7 @@ export async function openReviewWriter(destination, publish = link) {
         : Buffer.from(extractTissue(world.population, packet.meta.rules)).toString('base64');
     }
     const entry = [tick];
-    let description = json(packet);
-    const skippedTissue = description.byteLength > limits.description && packet[field] !== undefined;
-    if (skippedTissue) {
-      // Preserve a large recording even if the optional assay cannot fit.
-      delete packet[field];
-      description = json(packet);
-    }
+    const { description, ...omissions } = reviewDescription(packet);
     const batch = frameQueue(entry, write);
     try {
       await batch.member(description, limits.description);
@@ -126,9 +140,7 @@ export async function openReviewWriter(destination, publish = link) {
     if (world.tick !== tick) throw new Error('The world advanced during recording.');
     frames.push(entry);
     failed = false;
-    const result = { tick, bodies: packet.counts.bodies, bytes: bytes - before };
-    if (skippedTissue) result.tissueSkipped = 'description size limit';
-    return result;
+    return { tick, bodies: packet.counts.bodies, bytes: bytes - before, ...omissions };
   }
   async function abort() {
     if (closed) return;

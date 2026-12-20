@@ -1,3 +1,5 @@
+import { involvedRows, biteBalances, biteColor, biteValue, reserveFraction } from './biteMarks.mjs';
+
 // The closest free center lies on the desired axis or an edge of a
 // rectangle expanded by the label's half-size. Reserve the first tag, too.
 function place(view, boxes, [w, h], x, y) {
@@ -137,6 +139,9 @@ export function pairTracker(inspect) {
     get active() {
       return !!target;
     },
+    get bitePair() {
+      return target && !target.roles && !target.feeding ? target : null;
+    },
     start(a, b, feeding = null, roles = null) {
       target = { a, b, feeding, roles, first: true };
       if (observer) {
@@ -150,7 +155,7 @@ export function pairTracker(inspect) {
       }
     },
     stop,
-    update(world, camera) {
+    update(world, camera, showBites = true) {
       const span = target.feeding;
       if (span && world.tick !== span.start && world.tick !== span.end) {
         stop();
@@ -162,17 +167,29 @@ export function pairTracker(inspect) {
         stop();
         return false;
       }
-      if (target.first || target.roles) {
+      if (target.first || target.roles || target.version !== world.version || target.bites !== showBites) {
+        target.version = world.version;
+        target.bites = showBites;
+        const totals = showBites && this.bitePair && world.biteFlow ? biteBalances(involvedRows(world.biteFlow, null, target)) : null;
         root.hidden = false;
         for (const [i, body] of [a, b].entries()) {
           const button = markers[i].firstElementChild;
           const site = target.roles?.[i];
           const role = site ? ' · ' + site.name + (site.present() ? '' : ' plan') : '';
-          const text = '#' + body.id + role;
+          const recent = totals?.get(body.id);
+          markers[i].classList?.toggle('bite-total', !!recent);
+          if (recent) {
+            markers[i].style.setProperty('--tone', biteColor(recent));
+            button.style.setProperty('--reserve', 100 * reserveFraction(body) + '%');
+          } else markers[i].style?.removeProperty('--tone');
+          const text = '#' + body.id + role + (recent ? '  ' + biteValue(recent) : '');
           if (button.textContent === text) continue;
-          target.layout = null;
+          // Stable-width digits need no synchronous layout read per strike.
+          // ResizeObserver also covers font and control size changes.
+          if (button.textContent?.length !== text.length) target.layout = target.key = null;
           button.textContent = text;
-          button.setAttribute('aria-label', 'Inspect organism #' + body.id + role);
+          button.setAttribute('aria-label', 'Inspect organism #' + body.id + role +
+            (recent ? ', pair bite balance ' + biteValue(recent) : ''));
         }
       }
       camera.framePair(a, b, target.first);

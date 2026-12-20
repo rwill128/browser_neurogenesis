@@ -1,0 +1,22 @@
+.bite-ledger .exchanges { margin-top: 7px; }
+.bite-ledger table { table-layout: fixed; }
+.bite-ledger :is(th,td) { overflow-wrap: anywhere; }
+.bite-ledger th:first-child { width: 30%; }
+.bite-ledger .exchanges button {
+  display: block;
+  width: calc(100% - 6px);
+  padding: 4px 2px;
+  border: 1px solid #34536a;
+  background: #142736;
+  color: var(--ink);
+  white-space: normal;
+}
+.bite-ledger .exchanges button:hover { border-color: var(--mint); }
+.bite-ledger .exchanges button small { color: var(--mint); }
+.bite-ledger .exchanges tbody tr + tr { border: 0; }
+.bite-ledger .exchanges tbody tr + tr td {
+  padding: 0 0 5px;
+  color: var(--dim);
+  font-size: 11px;
+}
+.bite-ledger tfoot { border-top: 1px solid var(--edge); }

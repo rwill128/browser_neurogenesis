@@ -14,6 +14,21 @@ In an 8× Archipelago with seed 2015, **#733 and its great-grandchild #828** pre
 
 **Those same teeth also struck one another.** During ticks 4,791–4,909, #733 struck #828's fang 30 times, with 28 blocked. #828 struck #733's fang 34 times, with 29 blocked. A third relative, #774, took energy from two other cells on #828. The evidence supports a benefit from shared wear in a crowded patch. It does not establish cooperative hunting, recognition of relatives or a learned tactic.
 
+## Who is getting the better of a bite?
+
+Zoom in on **Natural**. A white arrow points toward the fang receiving energy. The gold shield marks a strike stopped by the shell. The signs beside living animals show their net energy from bites over the last 60 simulation ticks, or the shorter interval observed so far. Mint **+** means energy gained, coral **−** means energy lost. **Held** marks a successful defense and **Blocked** an unsuccessful attack when no energy changed hands. The white bar measures the animal’s current reserve against its own capacity, including the effects of every other way it gains or spends energy.
+
+![Two fangs drawing from the same mouth. The selected animal has lost 23.47 energy across both opponents but still has most of its reserve.](images/bite-balance.jpg)
+
+With no selection, the tags count all opponents. Select an animal to see just its exchanges. Each neighbor’s tag now counts only its encounters with the selected animal. **Organism → Recent bites** gives incoming, outgoing and net energy from the selected animal’s perspective, with blocks credited to the defender. **Track pair** isolates the two animals in the water. The table stays open for comparison. Use **Layers → Bite feedback** to hide the marks.
+
+Try two moments in the [every-tick recording below](#reproduce-the-observation).
+
+* At sample 45, tick 4,834, select #738. In 44 ticks it blocked 10 strikes by #733 and four by #828. They nevertheless took 14.73 and 8.75 energy respectively. The total of 23.47 is rounded after summing the full payments.
+* At sample 114, tick 4,903, select #828 and track #733. Over the last 60 ticks #828 took 3.71 and gave up 2.67, leaving it 1.04 ahead. #774 took another 55.74 from #828 during the same interval, dragging its overall balance down to −54.70.
+
+Each arrow follows the latest struck cell and fang for up to 12 ticks and disappears if either endpoint is lost or the two move apart. In a crowd the viewer limits the number of tags. Zoom in or select an animal for detail. Older recordings lack this history. Resuming a rules 104 world starts observation at the load tick. Recordings preserve the observed interval even if samples skip ticks.
+
 ## Did the animal react?
 
 On **tick 4,817**, one step after the first strike, a signal from the damaged mouth changed #738's neural commands and the water pushed by a different cell. We repeated the same 119 ticks in the full world with only the mouth's contribution from shell damage muted during sensory sampling. The same cell could still feel a collision, feeding contact or rock. Its wear, repair clock and real losses stayed in force.
@@ -68,6 +83,7 @@ node scripts/audit-surfaces.mjs --native-gpu --seed 2015 --scale 8 --rules 104 -
 node scripts/audit-surfaces.mjs --native-gpu --resume start.ngz --ticks 6000 --every 600
 node scripts/audit-surfaces.mjs --native-gpu --resume start.ngz --ticks 1190 --save before.ngz
 node scripts/audit-surfaces.mjs --native-gpu --resume before.ngz --ticks 119 --record every-tick.ngv --record-every 1
+node scripts/record-basin.mjs --resume before.ngz --camera follow --follow 738 --span 88 --width 1280 --height 800 --seconds 8 --fps 15 --ticks-per-frame 1 --bites --out bites.mp4 --metadata bites.json
 node scripts/replay-shell.mjs --native-gpu --resume before.ngz --id 738 --locus locus/376/4 --breach 4826 --ticks 20
 node scripts/replay-shell-touch.mjs --native-gpu --resume before.ngz --id 738 --locus locus/376/4 --ticks 119
 node scripts/record-basin.mjs --resume before.ngz --camera follow --follow 738 --shell locus/376/4 --span 58 --width 1280 --height 800 --seconds 8 --fps 15 --ticks-per-frame 1 --out encounter.mp4 --metadata encounter.json
@@ -80,6 +96,8 @@ For the reciprocal contacts, repeat the film command with each of the IDs 733 an
 The [touch replay](../scripts/replay-shell-touch.mjs) uses the untouched cell `locus/376/6` on #738 for the negative control when supplied as the locus. Supply `locus/479/6` with each attacker's ID to repeat the two fang trials. The comparison records only the first differing command, measured discharge, tracked point and reserve while both copies live. A frozen run counts batches whose parameter changes it reverted.
 
 ## Cost and next checks
+
+With checkpoint 264, repeating the same 119 steps from tick 4,790 produced the same final world digest as the earlier recording. The 120-sample file grew from 220,385,541 to 220,483,874 bytes, about 0.045%. In Chrome 159 with WebGPU, two short 8× Archipelago runs per version followed #512 in seed 2015, alternating zoom every frame at the 4× setting. The earlier viewer ran at 55.73 and 55.38 ticks/s, the new one at 55.72 and 55.08. All four drew about 60 frames/s. These are opening encounters, with no measurement yet of sustained overhead in a dense, mature colony.
 
 In separate native processes with exchange observation enabled, an 8× seed 1321 run took median 13.49 and 14.09 ms per step on rules 104, versus 12.82 and 13.40 on rules 103. The 95th percentiles were 24.75 and 25.93 versus 23.36 and 24.89 ms. Order was 104, 103, 103, 104. Each used ticks 61–300 after 60 warmup steps, without drawing. Mean occupancy was 658 versus 662. A separate run that switched rules within a busy process gave highly variable medians of 48–90 ms. These are local measurements of different trajectories, with no guarantee of browser throughput.
 

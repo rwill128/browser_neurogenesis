@@ -33,7 +33,7 @@ const { values, tokens } = parseArgs({
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
     'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     x: { type: 'string' }, y: { type: 'string' },
-    watch: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
+    watch: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
 if (values.help) {
@@ -54,6 +54,8 @@ if (values.help) {
                     or the site's living cells. Include a synchronized label and per-frame metadata.
   --shell LOCUS     Follow an R104 cell by the exact locus from audit-surfaces. Use --camera follow
                     --follow ID on a local run or save. Measure actual strikes from frame one onward.
+  --bites           Show Natural view bite feedback and record each frame's recent transfers.
+                    Use a close view without another overlay.
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
@@ -111,6 +113,11 @@ if (values.shell != null) {
       options.camera !== 'follow' || options.follow === null)
     throw new Error('--shell requires a local --camera follow and --follow ID, without other overlays.');
   options.shell = values.shell;
+}
+if (values.bites) {
+  if (options.shell || options.growthSite || options.command || options.joint)
+    throw new Error('--bites cannot be combined with another recording overlay.');
+  options.bites = true;
 }
 if (values.camera === 'fixed') {
   const x = Number(values.x), y = Number(values.y);
@@ -189,6 +196,16 @@ try {
         )
       : await createBasin({ seed, habitat, scale, gpu });
     const originTick = world.tick;
+    const biteLog = opts.bites ? await import('/observatory/biteFlow.mjs') : null;
+    const drawBites = opts.bites ? (await import('/observatory/biteMarks.mjs')).bitePainter() : null;
+    let composed;
+    if (drawBites) {
+      if (world.rules < 104 || (!remote && !biteLog.startBiteFlow(world)))
+        throw new Error('Bite feedback needs a world with living shells.');
+      const frame = document.createElement('canvas');
+      frame.width = w; frame.height = h;
+      composed = frame.getContext('2d');
+    }
     let followSurface;
     const backend = world.fluid.backend;
     if (!remote && !opts.resumed && gpu && backend !== 'WebGPU') throw new Error('WebGPU unavailable. Use --cpu to request CPU water.');
@@ -221,7 +238,10 @@ try {
         if (!subject) throw new Error('Requested body is absent at the start tick');
         if (tissue) followSurface = tissue.trackSurface(world, subject, opts.shell);
       }
-      if (!opts.site && (!subject || !world.living.has(subject.id))) subject = overlay ? null : choose(subject);
+      if (!opts.site && (!subject || !world.living.has(subject.id))) {
+        // Do not silently transfer a requested individual's annotation to a relative.
+        subject = overlay || (drawBites && opts.follow !== null) ? null : choose(subject);
+      }
       if (subject) {
         const p = followSurface?.position() ?? subject.getAveragePosition();
         const ease = i === 0 ? 1 : 1 - Math.exp(-6 / opts.fps);
@@ -260,10 +280,19 @@ try {
       renderer.draw(world, view, 0, overlay && !shell ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin);
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
       // Read while this exact draw is still the current WebGL drawing buffer.
-      const image = (overlay ? overlay(shell ?? joint ?? command ?? growth, target, view) : canvas).toDataURL('image/png').split(',')[1];
+      let surface = overlay ? overlay(shell ?? joint ?? command ?? growth, target, view) : canvas;
+      let biteFlow;
+      if (drawBites) {
+        biteFlow = (remote ? world.biteFlow : biteLog.snapshotBiteFlow(world)) ?? null;
+        composed.drawImage(canvas, 0, 0);
+        drawBites(composed, world, view, biteFlow, opts.follow);
+        surface = composed.canvas;
+        if (!remote && i === opts.frames - 1) biteLog.stopBiteFlow(world);
+      }
+      const image = surface.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
-      const sample = remote || overlay || i % opts.fps === 0 || i === opts.frames - 1 ? {
-        growth, command, joint, shell, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
+      const sample = remote || overlay || drawBites || i % opts.fps === 0 || i === opts.frames - 1 ? {
+        growth, command, joint, shell, biteFlow, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
         dispersal: world.dispersal?.stats, branches: world.divergence?.branches,

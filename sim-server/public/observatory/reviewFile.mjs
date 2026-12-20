@@ -11,7 +11,7 @@ import { expand } from './reviewInflate.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
 import { dimensions, MAX_HEADLESS_SCALE } from './dimensions.mjs';
-import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validateReviewGeometry } from './viewPacket.mjs';
+import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validBiteFlow, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
 // Each frame has independent gzip members for its description, two typed
@@ -93,6 +93,7 @@ function validate(packet, frame) {
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
   if (meta.frameSites !== undefined) check(meta.rules >= FRAME_RULES && meta.frameSites === true);
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));
+  if (packet.biteFlow !== undefined) check(validBiteFlow(packet.biteFlow, meta));
   const d = dimensions(meta.scale, meta.rules, meta.habitat);
   if (packet.stock !== undefined) {
     const s = packet.stock;

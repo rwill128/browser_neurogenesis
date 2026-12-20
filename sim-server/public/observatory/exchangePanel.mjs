@@ -1,4 +1,5 @@
 import { exchangeDetail } from './exchanges.mjs';
+import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 function valid(row, tick) {
@@ -13,20 +14,81 @@ function energy(n) {
   return (n < 0 ? '−' : '') + (v < 0.005 ? '&lt;0.01' : v < 10000 ? v.toFixed(2) : v.toExponential(2));
 }
 
-function balance(label, when, { received, lost }) {
+function amounts({ received, lost }) {
   const net = received - lost;
-  return `<tr><th scope="row">${label}<small>${when}</small></th><td>${energy(received)}</td><td>${energy(lost)}</td>
-    <td class="${net > 0 ? 'surplus' : net < 0 ? 'loss' : ''}">${net > 0 ? '+' : ''}${energy(net)}</td></tr>`;
+  return `<td title="${received}">${energy(received)}</td><td title="${lost}">${energy(lost)}</td>
+    <td title="${net}" class="${net > 0 ? 'surplus' : net < 0 ? 'loss' : ''}">${net > 0 ? '+' : ''}${energy(net)}</td>`;
+}
+
+function balance(label, when, row) {
+  return `<tr><th scope="row">${label}<small>${when}</small></th>${amounts(row)}</tr>`;
+}
+
+// The attacker receives the payment, but the other animal blocks the bite.
+// Use the measured window, including fully blocked pairs absent from the
+// longer payment history. Stable ID order keeps each track button in place.
+export function recentBites(w, body) {
+  const { tick, biteFlow: flow } = w;
+  const id = body.id;
+  if (!(w.rules >= SURFACE_RULES) || !count(id) || !w.living.has(id) ||
+      (w.buffers && w.selectedId !== id) || !Array.isArray(flow?.rows) ||
+      !count(tick) || !count(flow.since) || flow.since >= tick || tick - flow.since > 60) return '';
+  const pairs = new Map();
+  let received = 0, lost = 0;
+  for (const row of flow.rows) {
+    if (row?.a !== id && row?.b !== id) continue;
+    const { a, b, last, gain, blocked, hits } = row;
+    if (!count(a) || !count(b) || a === b || !count(last) || last <= flow.since || last > tick ||
+        !Number.isFinite(gain) || gain < 0 || !count(blocked) || !count(hits) || !hits || blocked > hits) return '';
+    const other = a === id ? b : a;
+    let pair = pairs.get(other);
+    if (!pair) {
+      pair = { other, received: 0, lost: 0, defended: 0, denied: 0 };
+      pairs.set(other, pair);
+    }
+    if (a === id) {
+      received += gain;
+      pair.received += gain;
+      pair.denied += blocked;
+    } else {
+      lost += gain;
+      pair.lost += gain;
+      pair.defended += blocked;
+    }
+  }
+  if (!pairs.size) return '';
+  const rows = [...pairs.values()].sort((a, b) => a.other - b.other).map(pair => {
+    const { other, defended, denied } = pair;
+    const opponent = w.living.has(other)
+      ? `<button type="button" data-exchange="${other}" data-owner="${id}" aria-label="Track #${id} and #${other} in the water">#${other}<small>Track pair</small></button>`
+      : `#${other}<small>No longer alive</small>`;
+    const blocks = [
+      defended ? `#${id}&nbsp;×${defended}` : '',
+      denied ? `#${other}&nbsp;×${denied}` : '',
+    ].filter(Boolean).join(' · ');
+    return `<tbody><tr><th scope="rowgroup" rowspan="2">${opponent}</th>${amounts(pair)}</tr>
+      <tr><td colspan="3">${blocks ? 'Blocks · ' + blocks : 'No bites blocked'}</td></tr></tbody>`;
+  });
+  const span = tick - flow.since;
+  return `<section class="block bite-ledger">
+    <div class="sectionhead"><h2>Recent bites</h2><small>${span === 1 ? 'This tick' : 'Last ' + span + ' ticks'}</small></div>
+    <div class="exchanges"><table aria-label="Bite energy for #${id}">
+      <thead><tr><th>Opponent</th><th>In</th><th>Out</th><th>Net</th></tr></thead>
+      ${rows.join('')}
+      ${pairs.size > 1 ? `<tfoot><tr><th scope="row">All</th>${amounts({ received, lost })}</tr></tfoot>` : ''}
+    </table></div>
+    <small>Bars under tags show energy in reserve.</small>
+  </section>`;
 }
 
 // A recording can lack the whole report or just its recent pair. Derive
 // balances from the two positive totals and identities from the current view.
-export function exchangePanel(w, body) {
+export function exchangePanel(w, body, includePair = true) {
   const report = w.buffers ? (w.selectedId === body.id && w.exchanges) : exchangeDetail(w, body.id);
   if (!(w.rules >= 66) || !report || report.tick !== w.tick || !count(w.tick) || !valid(report, w.tick)) return '';
   const { since, pair } = report;
   let row = '', note = '', control = '';
-  if (valid(pair, w.tick) && pair.since >= Math.max(since, w.tick - 60) && count(pair.id) && pair.id !== body.id &&
+  if (includePair && valid(pair, w.tick) && pair.since >= Math.max(since, w.tick - 60) && count(pair.id) && pair.id !== body.id &&
       count(pair.mutualTicks) && pair.mutualTicks <= w.tick - pair.since && count(pair.others)) {
     const other = w.living.get(pair.id);
     const relation = body.parentBodyId === pair.id || body.pollenParentId === pair.id ? 'Parent ' :

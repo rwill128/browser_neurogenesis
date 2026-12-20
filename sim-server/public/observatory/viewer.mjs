@@ -14,6 +14,7 @@ import { ABUNDANCE_LAYER } from './abundance.mjs';
 import { abundanceKey } from './abundanceKey.mjs';
 import { LIGHT_FOOD_LAYER } from './lightFoodLayer.mjs';
 import { bitePanel } from './bitePanel.mjs';
+import { biteLayer } from './biteMarks.mjs';
 import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
 import { responsePlot } from './responseView.mjs';
@@ -45,6 +46,7 @@ export function mountViewer(source) {
   const plotFeeding = feedingWatch($('feedingTrace'));
   const plotSite = sitePlot($('siteTrace'));
   const plotHinge = hingePlot($('hingeTrace'));
+  const plotBites = biteLayer($('biteMarks'));
   const pair = pairTracker((body) => select(body, true));
   const ranges = rangePanel((id) => {
     const body = world?.living.get(id);
@@ -712,7 +714,7 @@ export function mountViewer(source) {
     $('viewMode').querySelector('span').textContent = modes[i];
     $('censusPanel').hidden = !ancestry;
     $('regionalMap').hidden = ancestry || !canCensus();
-    for (const [j, button] of [...$('layers').children].entries())
+    for (const [j, button] of [...$('layers').querySelectorAll('button')].entries())
       button.setAttribute('aria-pressed', String(i === j));
     showLayers(false);
     if (fit) {
@@ -724,6 +726,10 @@ export function mountViewer(source) {
     dirty = true;
   }
   [...$('layers').children].forEach((button, i) => (button.onclick = () => showLayer(i)));
+  $('layers').insertAdjacentHTML('beforeend',
+    '<label class="bite-option"><input id="biteToggle" type="checkbox" checked> Bite feedback</label>');
+  const biteToggle = $('biteToggle');
+  biteToggle.onchange = () => { dirty = true; };
   $('layers').children[CENSUS_LAYER].hidden = true;
   $('layers').children[ROUTES_LAYER].hidden = true;
   $('regionalMap').onclick = () => showLayer(CENSUS_LAYER, true);
@@ -939,7 +945,9 @@ export function mountViewer(source) {
       if (!review && !token && !paused) pause(true);
       $('extinct').hidden = false;
     }
-    if (pair.active && !pair.update(world, camera))
+    const showBites = layer === 0 && biteToggle.checked && !pinnedPart;
+    const biteId = world.living.has(selected?.id) ? selected.id : null;
+    if (pair.active && !pair.update(world, camera, showBites))
       notify(review ? 'This sample does not contain both neighbors.' : 'Tracking ended when one of the neighbors died.');
     const focus = showSelection();
     islets.draw(world, camera, page === 'overview' && !pair.active);
@@ -949,6 +957,10 @@ export function mountViewer(source) {
     // Idle frames need no draw call unless the camera, fields or layer changed.
     const key = [
       world.version,
+      biteId,
+      pair.bitePair?.a,
+      pair.bitePair?.b,
+      pair.active,
       focus?.id,
       pinnedPart,
       camera.view.x,
@@ -975,6 +987,7 @@ export function mountViewer(source) {
       plotFeeding(world, focus, pinnedPart);
       plotResponse(world, focus, pinnedPart, traceOwner);
       drawGrid(world, camera.view, layer === CENSUS_LAYER || !!trace);
+      plotBites(world, camera.view, showBites && (!pair.active || !!pair.bitePair), biteId, pair.bitePair);
       frame.drawn = key;
     }
     if (timestamp - meterStart >= 1200) {

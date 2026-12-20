@@ -14,6 +14,7 @@ import { crossedRegion, JOURNEY_RULES } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask, TRACTS } from './alleleSource.mjs';
 import { snapshotBites } from './biteHistory.mjs';
+import { snapshotBiteFlow, startBiteFlow } from './biteFlow.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { nodeNames } from './tissues.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
@@ -515,8 +516,13 @@ function pairsFor(world) {
 export function packView(world, selectedId = null, reusableBuffers, {
   exactGeometry = false, omitWater = false, depthOnly = false,
 } = {}) {
-  // A simulation without a viewer or recorder need not keep contact history.
-  startExchanges(world);
+  // Start only at a live display or recording boundary. A checkpoint being
+  // converted directly to a recording has no step() and no strike history.
+  let biteFlow;
+  if (typeof world.step === 'function') {
+    startExchanges(world);
+    if (startBiteFlow(world)) biteFlow = snapshotBiteFlow(world);
+  }
   const { population, fluid, state } = world;
   const counts = {
     bodies: population.length,
@@ -563,6 +569,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(arrivals ? { arrivals } : {}),
     ...(islands ? { islets: islands.finish() } : {}),
     bites: snapshotBites(world),
+    ...(biteFlow ? { biteFlow } : {}),
     ...(world.terrain ? { relief: world.terrain.relief } : {}),
     detail: inspectView(world, selectedId),
     meta: {
@@ -897,6 +904,49 @@ export function unpackRecording(packet) {
   return readFrame(packet, createView(), true);
 }
 
+// One row per directed pair in ascending ID order. A blocked final strike
+// can follow earlier payments in the same window. Never balance reciprocal
+// payments against one another or infer a payout from an old shell mark.
+export function validBiteFlow(flow, { rules, tick }) {
+  const count = n => Number.isSafeInteger(n) && n >= 0;
+  if (!(rules >= SURFACE_RULES && count(tick) && count(flow?.since) &&
+      flow.since >= tick - 60 && flow.since < tick && Array.isArray(flow.rows) && flow.rows.length)) return false;
+  let previous;
+  for (const row of flow.rows) {
+    if (!row) return false;
+    const { a, b, gain, blocked, hits, last, paid, fang, target } = row;
+    if (!count(a) || !count(b) || a === b ||
+        (previous && (a < previous.a || (a === previous.a && b <= previous.b))) ||
+        !count(last) || last <= flow.since || last > tick ||
+        !count(hits) || !hits || !count(blocked) || blocked > hits ||
+        !Number.isFinite(gain) || !Number.isFinite(paid) || paid < 0 || paid > gain ||
+        (gain === 0) !== (blocked === hits) || (!paid && !blocked) ||
+        (paid > 0 && hits - blocked === 1 && gain !== paid) ||
+        !(fang === -1 || count(fang)) || !(target === -1 || count(target))) return false;
+    previous = row;
+  }
+  return true;
+}
+
+// The latest endpoints can disappear independently. Checking their indices
+// on a recording must not materialize the shapes of every animal in a fight.
+function readBiteFlow(flow, living) {
+  if (flow === undefined) return null;
+  for (const { a, b, fang, target } of flow.rows) {
+    const attacker = living.get(a), prey = living.get(b);
+    if ((!attacker && !prey) || fang >= (attacker?.cellCount ?? attacker?.massPoints.length ?? 0) ||
+        target >= (prey?.cellCount ?? prey?.massPoints.length ?? 0))
+      throw new Error('Invalid bite endpoint in display frame.');
+    if (fang >= 0) {
+      const role = attacker instanceof RecordedBody
+        ? attacker.source.points[attacker.pointOffset + POINT * fang + 3] >> 2
+        : attacker.massPoints[fang].nodeType;
+      if (role !== 0) throw new Error('Invalid fang in display frame.');
+    }
+  }
+  return flow;
+}
+
 function readFrame(packet, view, recording, streamDrift = recording) {
   Object.assign(view, packet.meta);
   view.eyeBearings = packet.meta.eyeBearings === true;
@@ -930,6 +980,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.islets = readIslets(packet);
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
+  view.biteFlow = readBiteFlow(packet.biteFlow, view.living);
   readRocks(view, packet.counts, arrays);
   readDrift(view, arrays, streamDrift);
   return view;

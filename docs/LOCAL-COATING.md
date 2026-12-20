@@ -76,4 +76,4 @@ Repeat the last two calls with 5417 and 7243. Add the final contact totals from 
 
 Two timing series used seed 4093, 8×, native flow, food and recoil histories, 60 warmup ticks and 240 measured ticks per launch. Each interleaved four launches per rule. Median throughput for 124 → 125 was 45.01 → 43.98 ticks/s and 43.46 → 44.20 ticks/s. Median time per cell step was 3.529 → 3.610 µs and 3.655 → 3.593 µs. The first launch of each series ran much faster. The results give no consistent speed difference on this machine.
 
-**Next question.** When the same animal feeds repeatedly, how often does the tip actually leave contact and come back? Separate continuous pressure, incidental return and a change in steering before testing whether feedback helps the animal exploit an opening.
+**[Follow the fang after it feeds](TOUCH-DIRECTION.md#did-the-fang-leave-and-return).** In 8,392 of the 9,177 repeat transfers to the original attacker, the same fang kept selecting the same cell. Rules 126 add a direction of pressure that a controller can learn to use.

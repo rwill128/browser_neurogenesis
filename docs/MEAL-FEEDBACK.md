@@ -23,7 +23,7 @@ We read the input vectors just before the two actual decisions on tick 2,438. Th
 | Animal's energy change, scaled | +0.963 | −0.999 |
 | Local intake | 0.968 | No feeding organ |
 
-The brains receive no attack label, tip diameter, friction breakdown or opponent ID. **Recent bites** provides those measurements and identities to the observer. Coating is a single amount on each cell. There are no wounds with a location on the rim. A core contact has no projecting tip. Its arrow measures relative sideways motion of the cell centers and the solver applies no friction there.
+The brains receive no attack label, tip diameter, friction breakdown or opponent ID. **Recent bites** provides those measurements and identities to the observer. In this recording each cell has a single coating amount. [Rules 125](LOCAL-COATING.md) introduced wear at specific points on the rim and [rules 126](TOUCH-DIRECTION.md) added direction to the pressure signal. A core contact has no projecting tip. Its arrow measures relative sideways motion of the cell centers and the solver applies no friction there.
 
 ## What changed in rules 116
 

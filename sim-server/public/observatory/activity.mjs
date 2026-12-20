@@ -1,5 +1,6 @@
 import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
-import { hasBearingShift, hasSeenMeal, hasUptakeShift } from './foodHistory.mjs';
+import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
+import { hasPressureShift, hasBearingShift, hasSeenMeal, hasUptakeShift } from './foodHistory.mjs';
 import { UPTAKE_RULES } from '../full-sim/js/classes/uptake.mjs';
 import { arrivalOf, arrivalFilters, arrivalMask } from './bankArrivals.mjs';
 import { armOrigin, differentRoles } from './armOrigins.mjs';
@@ -111,6 +112,7 @@ export const filterGroups = [
     ['response', 'Responding to sensory history'],
     ['imageChange', 'Target position changed thrust'],
     ['poseChange', 'Posture changed thrust'],
+    ['pressureShift', 'Touch direction changed thrust'],
     ['slipChange', 'Retinal motion changed thrust'],
     ['received', 'Inherited sensory response'],
     ['transfer', 'Inherited learning'],
@@ -312,6 +314,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
       return decision?.[key === 'imageChange' ? 'image' : key === 'slipChange' ? 'slip' : 'pose']?.shift >= MAP_CHANGE_MIN;
     }
     if (key === 'bearingShift') return world.rules >= RECEPTOR_RULES && (b.bearingShift ?? hasBearingShift(world, b));
+    if (key === 'pressureShift') return world.rules >= BEARING_RULES && (b.pressureShift ?? hasPressureShift(world,b));
     if (key === 'uptakeShift') return world.rules >= UPTAKE_RULES && (b.uptakeShift ?? hasUptakeShift(world, b));
     if (key === 'seenMeal') return world.rules >= RECEPTOR_RULES && (b.seenMeal ?? hasSeenMeal(world, b));
     if (key === 'dimSight') return world.rules >= RECEPTOR_RULES && (b.seesDim ?? b.massPoints?.some(dimDetection));

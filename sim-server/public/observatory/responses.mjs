@@ -203,9 +203,13 @@ function responseSources(nd, count) {
   return nd.temporal.slots.map(i => {
     const slot = i - first;
     if (slot < 0) return map[i];
-    if (slot < count * ORGAN_INPUTS)
-      return {cell:Math.floor(slot/ORGAN_INPUTS), sense:nd.policyLayout?.inputs[i]?.endsWith('/Uptake')
-        ? 'Uptake' : ORGAN_LABELS[slot%ORGAN_INPUTS]};
+    if (slot < count * ORGAN_INPUTS) {
+      const key = nd.policyLayout?.inputs[i];
+      const label = key?.endsWith('/Uptake') ? 'Uptake'
+        : key?.endsWith('/Pressure forward') ? 'Pressure forward'
+        : key?.endsWith('/Pressure lateral') ? 'Pressure lateral' : ORGAN_LABELS[slot%ORGAN_INPUTS];
+      return {cell:Math.floor(slot/ORGAN_INPUTS), sense:label};
+    }
   });
 }
 

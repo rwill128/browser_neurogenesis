@@ -31,6 +31,8 @@ const families = new Map([
   ['Target B', RAY_DYE],
   ['Contact', CONTACT],
   ['Contact pressure', CONTACT],
+  ['Pressure forward', CONTACT],
+  ['Pressure lateral', CONTACT],
   ['Uptake', CONTACT],
   ['Forward flow', FLOW],
   ['Lateral flow', FLOW],

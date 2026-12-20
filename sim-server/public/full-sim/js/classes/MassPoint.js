@@ -6,6 +6,7 @@ import { RING_RULES } from './shellRing.mjs';
 import { CIRCULATION_RULES } from '../engine/circulation.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from './receptorGenes.mjs';
 import { RECYCLING_RULES } from './recycling.mjs';
+import { BEARING_RULES } from './pressureBearing.mjs';
 
 // Fresh points and compatible restored body points reserve the same slots.
 // Unrecognized archives retain their original keys and insertion order.
@@ -21,7 +22,7 @@ const reserved = [
 const optional = new Set([
     ...reserved,
     'shell', 'shellHit', 'ring', 'localReserve', 'pigmentReady', 'eyeIrradiance', 'eyeScanX', 'eyeScanY', 'eyeAxisX', 'eyeAxisY',
-    'reclaim', 'fedLastTick', 'intakeLastTick', 'feedingContact', 'eyeSeedCoat',
+    'reclaim', 'pressureX', 'pressureY', 'fedLastTick', 'intakeLastTick', 'feedingContact', 'eyeSeedCoat',
 ]);
 
 // Shell, wear and a local deficit can arise independently. Reserve their
@@ -43,6 +44,10 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
             }
         }
         if (rules >= RECYCLING_RULES) point.reclaim = undefined;
+        if (rules >= BEARING_RULES) {
+            point.pressureX = undefined;
+            point.pressureY = undefined;
+        }
     }
 }
 
@@ -82,7 +87,7 @@ export function readPointFields(point, fields, read, rules) {
         // A headerless embryo can wake while a different basin is bound.
         // Reserve the whole optional tail in that case. Unused slots are
         // absent on the wire, including when the embryo predates pigment.
-        reserveSurface(point, rules ?? RING_RULES);
+        reserveSurface(point, rules ?? BEARING_RULES);
     }
     for (let i = 0; i < tail.length; i++) {
         const key = fields[start + i];

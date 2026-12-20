@@ -15,6 +15,7 @@ import config from '../config.js';
 import { initializeMatrix, initializeVector } from '../utils.js';
 import { ORGAN_LABELS, organLabels } from './organSenses.mjs';
 import { UPTAKE_RULES, UPTAKE_SLOT, feeder } from './uptake.mjs';
+import { BEARING_RULES, PRESSURE_FORWARD, PRESSURE_LATERAL } from './pressureBearing.mjs';
 import { MOTION_INPUTS } from './selfMotion.mjs';
 import { RETINAL_RULES } from './retinalMotion.mjs';
 import { mapColumns, BODY_MAP_RULES } from './bodyMap.mjs';
@@ -231,13 +232,19 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   };
   if (recurrent) innate.weightsHH = weightsHH.map(row => row.slice());
 
-  // The former all-zero input had random unused weights. Do not turn
-  // those into a response to food. New connections start neutral before
-  // inheritance and mutation, preserving every other initial draw.
+  // These readings replace silent eye slots on other tissues. Consume
+  // the original draws, then start neutral before inheritance and mutation.
   if (config.SENSORY_CONTROL && config.EVOLUTION_RULES >= UPTAKE_RULES) {
-    for (const [i,p] of body.massPoints.entries()) if (feeder(p.nodeType)) {
-      const j = start + silent + i * ORGAN_LABELS.length + UPTAKE_SLOT;
+    function neutral(j) {
       for (let h = 0; h < hidden; h++) weightsIH[h][j] = innate.weightsIH[h][j] = 0;
+    }
+    for (const [i,p] of body.massPoints.entries()) {
+      const j = start + silent + i * ORGAN_LABELS.length;
+      if (feeder(p.nodeType)) neutral(j + UPTAKE_SLOT);
+      if (config.EVOLUTION_RULES >= BEARING_RULES && p.nodeType !== N.EYE) {
+        neutral(j + PRESSURE_FORWARD);
+        neutral(j + PRESSURE_LATERAL);
+      }
     }
   }
 

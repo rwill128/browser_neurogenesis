@@ -3,7 +3,8 @@ import { MOTION_INPUTS } from './selfMotion.mjs';
 import { BODY_MAP_RULES, mapColumns } from './bodyMap.mjs';
 import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
-import { ORGAN_INPUTS, ORGAN_LABELS } from './organSenses.mjs';
+import { ORGAN_INPUTS, ORGAN_LABELS, organLabels } from './organSenses.mjs';
+import { BEARING_RULES, PRESSURE_FORWARD, PRESSURE_LATERAL } from './pressureBearing.mjs';
 import { feeder, UPTAKE_RULES, UPTAKE_SLOT } from './uptake.mjs';
 import config from '../config.js';
 
@@ -80,14 +81,16 @@ export function remapCommands(previous, outputs, matches) {
 // Pollen has a layout but carries no current commands. The command block
 // is contiguous and has exactly one entry per Gaussian pair.
 const feedingOutput = (s) => typeof s === 'string' && /\/(EATER|PREDATOR)\//.test(s);
+const tissueRoles = new Set(Object.values(N).map(String));
 // Gametes have a policy template without a body. Recover site names from
 // the independent per-organ block and require one complete, ordered map.
-function checkMap(inputs, first, end, organs, rules, slips) {
+function checkMap(inputs, first, end, organs, rules, slips, bearings) {
   if ((inputs.length - organs) % ORGAN_INPUTS) return false;
   const targets = new Set(), sites = new Set();
   // Check even a gamete with no live mesh against the independently
   // ordered eye triplets and tissue records. Detached views can lack rules.
-  const retinal = rules >= RETINAL_RULES || slips > 0;
+  const directional = rules >= BEARING_RULES || bearings > 0;
+  const retinal = directional || rules >= RETINAL_RULES || slips > 0;
   for (const key of inputs) if (key.startsWith('seen/')) {
     const id = key.slice(5);
     if (retinal && targets.has(id)) return false;
@@ -107,27 +110,43 @@ function checkMap(inputs, first, end, organs, rules, slips) {
           inputs[sample++] !== 'angle/'+tissue || inputs[slip++] !== 'slip/'+tissue+'/approach' ||
           inputs[slip++] !== 'slip/'+tissue+'/clockwise') return false;
     }
-    const feeding = !eye && feeder(Number(tissue.slice(tissue.lastIndexOf('/') + 1)));
-    const signal = inputs[j + UPTAKE_SLOT];
-    if (feeding) uptake ??= signal.endsWith('/Uptake');
-    const expected = feeding && uptake ? 'Uptake' : ORGAN_LABELS[UPTAKE_SLOT];
-    if (signal !== 'organ/' + tissue + '/' + expected) return false;
-    const pose = 'pose/' + (eye ? tissue.slice(0, tissue.lastIndexOf('/')) : tissue);
+    const site = eye ? tissue.slice(0, tissue.lastIndexOf('/')) : tissue;
+    const role = site.slice(site.lastIndexOf('/') + 1), nodeType = Number(role);
+    if (directional) {
+      // Check the entire tissue block even for pollen without a live mesh.
+      // A consistent pair on one non-eye implies that all must have it.
+      if (!tissueRoles.has(role) || eye !== (nodeType === N.EYE)) return false;
+      const labels = organLabels({ nodeType }, BEARING_RULES);
+      const prefix = 'organ/' + tissue + '/';
+      for (let k = 0; k < ORGAN_INPUTS; k++) if (inputs[j + k] !== prefix + labels[k]) return false;
+      if (!eye) bearings -= 2;
+    } else {
+      const feeding = !eye && feeder(nodeType);
+      const signal = inputs[j + UPTAKE_SLOT];
+      if (feeding) uptake ??= signal.endsWith('/Uptake');
+      const expected = feeding && uptake ? 'Uptake' : ORGAN_LABELS[UPTAKE_SLOT];
+      if (signal !== 'organ/' + tissue + '/' + expected) return false;
+    }
+    const pose = 'pose/' + site;
     if (sites.has(pose)) return false;
     sites.add(pose);
     if (inputs[i++] !== pose+'/forward' || inputs[i++] !== pose+'/lateral') return false;
     if (eye && (inputs[i++] !== 'image/'+tissue+'/forward' || inputs[i++] !== 'image/'+tissue+'/lateral'))
       return false;
   }
-  return i === end && (!retinal || slip === first);
+  return i === end && (!retinal || slip === first) && bearings === 0;
 }
 
 export function validCommandColumns(layout, required, start, rules) {
   if (rules >= 61 && layout.outputs.some(feedingOutput)) return false;
-  let count = 0, motion = 0, slips = 0, map;
+  let count = 0, motion = 0, slips = 0, bearings = 0, map;
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
     if (typeof name !== 'string') return false;
+    if (name.endsWith('/Pressure forward') || name.endsWith('/Pressure lateral')) {
+      if (rules < BEARING_RULES) return false;
+      bearings++;
+    }
     if (name.endsWith('/Uptake') && (rules < UPTAKE_RULES || !name.startsWith('organ/') ||
         (layout.inputs.length - i - 1) % ORGAN_INPUTS !== ORGAN_INPUTS - UPTAKE_SLOT - 1)) return false;
     if (name.startsWith('slip/')) {
@@ -153,8 +172,8 @@ export function validCommandColumns(layout, required, start, rules) {
   if (motion || rules >= 65) {
     if (motion !== MOTION_INPUTS.length || !layout.inputs[start + count]?.startsWith('organ/')) return false;
   }
-  if (rules >= BODY_MAP_RULES || slips || map !== undefined) {
-    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count,rules,slips)) return false;
+  if (rules >= BODY_MAP_RULES || slips || bearings || map !== undefined) {
+    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count,rules,slips,bearings)) return false;
   }
   return !required || count * 2 === layout.outputs.length;
 }
@@ -212,6 +231,18 @@ export function validCommands(body, rules) {
       return false;
   }
   if ((rules >= RETINAL_RULES || slips) && !validRetina(nd,layout.inputs,slips)) return false;
+  if (!(rules < BEARING_RULES) && nd.pendingState !== null) {
+    const row = nd.pendingState;
+    for (let j = start + values.length; j < layout.inputs.length; j += ORGAN_INPUTS) {
+      if (!layout.inputs[j + PRESSURE_FORWARD].endsWith('/Pressure forward')) continue;
+      // Opposing normal impulses can cancel. Their resultant cannot
+      // exceed the scalar contact pressure in that same observation.
+      if (!Array.isArray(row) || row.length !== layout.inputs.length) return false;
+      const x = row[j + PRESSURE_FORWARD], y = row[j + PRESSURE_LATERAL], pressure = row[j + 9];
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(pressure) || pressure < 0 || pressure > 1 ||
+          Math.hypot(x, y) > pressure + 1e-10) return false;
+    }
+  }
   for (const matrix of [nd.weightsIH, nd.innatePolicy?.weightsIH]) {
     if (matrix?.length !== nd.hiddenLayerSize || !matrix.every((row) => row?.length === nd.inputVectorSize))
       return false;

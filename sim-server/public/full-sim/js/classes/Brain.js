@@ -18,6 +18,7 @@ import { BODY_MAP_RULES, sampleBodyMap } from './bodyMap.mjs';
 import { hasMotionFeedback, hasCommandFeedback, thrustEffort } from './commandFeedback.mjs';
 import { ORGAN_INPUTS, organLabels, bodyHeading, sampleBodySenses } from './organSenses.mjs';
 import { UPTAKE_SLOT } from './uptake.mjs';
+import { BEARING_RULES, PRESSURE_FORWARD, PRESSURE_LATERAL } from './pressureBearing.mjs';
 import {
     addVectors,
     initializeMatrix,
@@ -355,7 +356,7 @@ export class Brain {
             nd.pendingForecast = predictChange(this.softBody, nd.rewardBaseline);
             if (config.EVOLUTION_RULES >= EXPECTATION_RULES) issueExpectation(nd, this.softBody);
         }
-        // Optional first-sighting comparison. Sample after training and
+        // Optional sensory comparisons. Sample after training and
         // before advancing memory, then match only motors sampled here.
         const compare = this.softBody.spatialGrid?.observeFood?.decision?.(this, inputVector);
         this._propagateBrainOutputs(inputVector);
@@ -555,7 +556,8 @@ export class Brain {
                 for (let i = 0; i < cursor - start; i++) {
                     const slot = i % ORGAN_INPUTS;
                     const reading = readings[i] ??= { label: '', value: 0 };
-                    if (!reading.label || slot === UPTAKE_SLOT) {
+                    if (!reading.label || slot === UPTAKE_SLOT ||
+                        (config.EVOLUTION_RULES >= BEARING_RULES && (slot === PRESSURE_FORWARD || slot === PRESSURE_LATERAL))) {
                         const cell = Math.floor(i / ORGAN_INPUTS);
                         const label = organLabels(softBody.massPoints[cell], config.EVOLUTION_RULES)[slot];
                         reading.label = `P${cell} ${label}`;

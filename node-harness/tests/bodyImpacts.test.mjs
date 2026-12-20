@@ -446,6 +446,29 @@ test('contact load follows each side’s change of speed without changing the co
   assert.deepEqual(after, before);
 });
 
+test('directional pressure points toward the other tissue and leaves the physical response unchanged', () => {
+  for (const order of [false,true]) {
+    const strike = rules => {
+      const a=body(1,[[-1.4,3,.25,0]]), b=body(2,[[0,-6,0,0],[0,6,0,0]],[[0,1]]);
+      assert.equal(collide(order ? [b,a] : [a,b],undefined,rules),1);
+      return [a.massPoints[0], ...b.massPoints];
+    };
+    const actual=strike(126), prior=strike(125);
+    for (let i=0; i<actual.length; i++) {
+      const {pressureX,pressureY,...cell}=actual[i];
+      assert.deepEqual(cell,prior[i]);
+      close(pressureX,(i===0?1:-1)*cell.impactLoad);
+      close(pressureY,0);
+    }
+    close(actual[2].pressureX,3*actual[1].pressureX);
+    const a=body(1,[[-2.1,0,.3,0]]), b=body(2,[[0,0,0,0,3]]);
+    assert.equal(collide(order ? [a,b] : [b,a],undefined,126),1);
+    const [p,q]=[a.massPoints[0],b.massPoints[0]];
+    close(p.pressureX,p.impactLoad);
+    close(q.pressureX,-q.impactLoad);
+  }
+});
+
 test('a hit on a strut supplies graded touch at both ends, and resting contact reads zero', () => {
   const a = body(1, [[-1.4, 3, 0.25, 0]]);
   const b = body(

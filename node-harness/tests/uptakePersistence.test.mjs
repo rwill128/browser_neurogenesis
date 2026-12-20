@@ -140,6 +140,11 @@ test('the donor plan and dormant embryo carry no parental receipt, even for a bl
   assert.equal(grain.kind, 'pollen');
   const { genome, genes } = grain.donor;
   assert.ok(genome.blueprintPoints.every(p => p.intakeLastTick === undefined));
+  for (const field of ['pressureX', 'pressureY']) {
+    genome.blueprintPoints[0][field] = 0;
+    await reject(w);
+    delete genome.blueprintPoints[0][field];
+  }
   for (const obj of [genome, genes, genome.surfaceGenes, genome.blueprintPoints[0]]) {
     obj.intakeLastTick = 0;
     await reject(w);

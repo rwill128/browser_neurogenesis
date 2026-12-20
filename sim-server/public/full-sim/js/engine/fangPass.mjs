@@ -9,6 +9,7 @@ import { startLateContact } from '../classes/uptake.mjs';
 import { CIRCULATION_RULES, circulate, debitCell } from './circulation.mjs';
 import { RING_RULES, contactPatch } from '../classes/shellRing.mjs';
 import { turnShell } from './turnShell.mjs';
+import { BEARING_RULES } from '../classes/pressureBearing.mjs';
 
 export const FANG_PASS_RULES = 105;
 
@@ -141,6 +142,7 @@ export class FangPass {
       // so two touching arms cannot spend the same kinetic energy twice.
       const load = config.EVOLUTION_RULES >= LOAD_RULES ? toothLoad(tooth, body, fang) : undefined;
       if (local && load) load.patch = contactPatch(target,load);
+      if (load && config.EVOLUTION_RULES >= BEARING_RULES) load.directional = true;
       const before = load?.patch?.before ?? target.shell ?? 0;
       if (circulation && load) load.available = target.localReserve ?? source.share;
       const max = config.ENERGY_SAPPED_PER_PREDATION_BASE + config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS;

@@ -3,6 +3,8 @@ import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { MIN_RESPONSE } from '../full-sim/js/classes/photoreceptor.mjs';
 import { UPTAKE_RULES, uptakeSignal } from '../full-sim/js/classes/uptake.mjs';
+import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
+import { touchPose } from './touchPose.mjs';
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const valid = (r,tick) => {
@@ -108,6 +110,37 @@ function bearingDial(label, effort, angle, direction, color) {
       `}
       ${vector}<circle r="2.3" fill="#edfaff"/>
     </svg><strong>${command}</strong></div>`;
+}
+
+export function pressurePanel(w,body,reading) {
+  if (!(w.rules >= BEARING_RULES) || !w.living.has(body.id)) return '';
+  const a=history(w,body)?.pressure;
+  if (!a || !positive(a.tick) || a.tick>w.tick || w.tick-a.tick>=BEARING_WINDOW ||
+      !positive(a.source) || !positive(a.cell) || !positive(a.motors) || typeof a.jet!=='boolean' ||
+      ![a.forward,a.lateral,a.heading,a.angle,a.reversedAngle,a.shift].every(Number.isFinite) ||
+      ![a.actual,a.reversed,a.pressure].every(fraction)) return '';
+  const size=Math.hypot(a.forward,a.lateral);
+  const gap=Math.hypot(a.actual*Math.cos(a.angle)-a.reversed*Math.cos(a.reversedAngle),
+    a.actual*Math.sin(a.angle)-a.reversed*Math.sin(a.reversedAngle));
+  if (!(size>0) || size>a.pressure+1e-9 || a.shift<0 || Math.abs(gap-a.shift)>1e-9) return '';
+  const toward=a.heading+Math.atan2(a.lateral,a.forward);
+  const turn=Math.round(Math.acos(Math.cos(a.angle-a.reversedAngle))*180/Math.PI);
+  const motor=(a.jet ? 'Jet ' : 'Swimmer ')+a.cell;
+  return `<section class="block pressure-choice">
+    <div class="sectionhead"><h2>Direction of touch</h2><small>Tick ${a.tick.toLocaleString()}</small></div>
+    ${touchPose(a,toward)}
+    ${reading('Cell '+a.source+' pressure · t'+(a.tick-1).toLocaleString(),percent(a.pressure))}
+    ${reading('Directional signal',percent(size))}
+    <div class="bearing-pair">
+      ${bearingDial('As felt',a.actual,a.angle,toward,'#78ebd1')}
+      ${bearingDial('Side reversed',a.reversed,a.reversedAngle,toward+Math.PI,'#c7b3ff')}
+    </div>
+    ${reading(motor+(a.jet?' exhaust':' push'),a.actual && a.reversed ? turn+'° apart' :
+      a.actual || a.reversed ? 'On in one test' : 'Both idle')}
+    <p>Gold points toward the pressure on cell ${a.source}. The left command ran.
+      On the right only that cell’s direction is reversed. Pressure strength and the random draw stay the same.
+      ${a.jet ? 'A jet pushes opposite its exhaust.' : ''}</p>
+  </section>`;
 }
 
 // The labels are historical cell numbers. A lost arm may no longer be

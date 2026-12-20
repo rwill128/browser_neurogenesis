@@ -2,6 +2,7 @@ import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { validReceptorPlan, validEyeState } from '../full-sim/js/classes/receptorGenes.mjs';
 import { RECYCLING_RULES, reclaimCapacity, EXCHANGE_RULES, validExchange } from '../full-sim/js/classes/recycling.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
+import { validPressure } from '../full-sim/js/classes/pressureBearing.mjs';
 import { validMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { validForecast } from '../full-sim/js/classes/energyForecast.mjs';
 import { ANTICIPATION_RULES } from '../full-sim/js/classes/expectation.mjs';
@@ -675,7 +676,7 @@ function validUptake(point, live, rules) {
 
 function validUnexposedPoint(p) {
   return p.localReserve === undefined && p.reclaim === undefined && p.recycling === undefined &&
-    p.intakeLastTick === undefined && validEyeState(p, false);
+    p.intakeLastTick === undefined && p.pressureX === undefined && p.pressureY === undefined && validEyeState(p, false);
 }
 
 function validUnexposedPlan(plan, rules, genes = plan.dispersalGenes) {
@@ -753,7 +754,7 @@ export function decodeBody(bytes, state, rules) {
               p.eyeTransmission > 0 && p.eyeTransmission <= 1)))) &&
         (p.impactLoad === undefined || ((rules === undefined || rules >= 70) &&
           b.absoluteAgeTicks > 0 && Number.isFinite(p.impactLoad) && p.impactLoad >= 0)) &&
-        validUptake(p, b.id >= 0, rules) &&
+        validPressure(p, rules, b.id >= 0) && validUptake(p, b.id >= 0, rules) &&
         (p.fedLastTick === undefined || ((rules === undefined || rules >= 61) &&
           feeder(p.nodeType) && typeof p.fedLastTick === 'boolean')) &&
         (p.feedingContact === undefined || ((rules === undefined || rules >= 66) &&

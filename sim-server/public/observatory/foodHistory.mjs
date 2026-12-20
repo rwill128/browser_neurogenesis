@@ -8,6 +8,7 @@ import { newMeter, countThrust, mealWindow, pay, seeAgain, touch } from './mealW
 import { compareBearing, compareThrust } from './foodBearing.mjs';
 import { UPTAKE_RULES, UPTAKE_SLOT, uptakeSignal } from '../full-sim/js/classes/uptake.mjs';
 import { ORGAN_INPUTS } from '../full-sim/js/classes/organSenses.mjs';
+import { BEARING_RULES, PRESSURE_FORWARD } from '../full-sim/js/classes/pressureBearing.mjs';
 
 // A linked viewer may wrap the same world to omit water from a frame.
 // Use the grid that actually receives observations as the session identity.
@@ -15,6 +16,10 @@ const sessions = new WeakMap();
 export const BEARING_WINDOW = 180;
 export const BEARING_THRESHOLD = .05;
 export const BITE_MARK_TICKS = 18;
+export function hasPressureShift(world, body) {
+  const a = sessions.get(world.state?.spatialGrid)?.animals.get(body)?.pressureShift;
+  return !!a && a.tick <= world.tick && world.tick - a.tick < BEARING_WINDOW;
+}
 export function hasUptakeShift(world, body) {
   const a = sessions.get(world.state?.spatialGrid)?.animals.get(body)?.uptakeShift;
   return !!a && a.tick <= world.tick && world.tick - a.tick < BEARING_WINDOW;
@@ -80,6 +85,47 @@ function compareReceipt(session,brain,input) {
   });
 }
 
+// Choose the strongest directional reading before seeing the action.
+// Reverse that pair alone, keeping the amount of pressure, touch, uptake
+// and every other input. The animal never experiences this preview.
+export function comparePressure(brain,input,publish) {
+  const body=brain.softBody, points=body.massPoints;
+  if ((!body.numJetNodes && !body.numSwimmerNodes) || !Number.isFinite(brain.heading)) return;
+  let j=input.length-points.length*ORGAN_INPUTS+PRESSURE_FORWARD;
+  let best=0, site, slot;
+  for (let i=0; i<points.length; i++,j+=ORGAN_INPUTS) {
+    const p=points[i];
+    if (p.nodeType===NodeType.EYE || p.detached || (!p.impactLoad && !p.reefContact?.pressure)) continue;
+    const size=input[j]*input[j]+input[j+1]*input[j+1];
+    if (size>best) { best=size; site=i; slot=j; }
+  }
+  if (!best) return;
+  const nd=brain.brainNode.neuronData, point=points[site];
+  const key='organ/'+point.policyOrigin+'/'+point.nodeType+'/Pressure ';
+  if (!nd.weightsHH || nd.policyLayout?.inputs[slot]!==key+'forward' ||
+      nd.policyLayout.inputs[slot+1]!==key+'lateral') return;
+  const copy=input.slice();
+  const forward=input[slot], lateral=input[slot+1], heading=brain.heading;
+  const pressure=input[slot-2], source=site+1;
+  copy[slot]=-forward;
+  copy[slot+1]=-lateral;
+  return compareThrust(brain,copy,result=>publish({source,forward,lateral,pressure,heading,...result}));
+}
+
+// Keep a small pose only for the events in the finder. The decision can
+// long outlast this shape or even the sensory cell. Store no live objects.
+function pressurePose(body,source) {
+  const points=body.massPoints, origin=points[source-1].pos;
+  const cells=[], links=[], ids=new Map();
+  for (const [i,p] of points.entries()) {
+    ids.set(p,i);
+    cells.push(p.nodeType,p.pos.x-origin.x,p.pos.y-origin.y,p.radius);
+  }
+  for (const s of body.springs) if (!s.detached && ids.has(s.p1) && ids.has(s.p2))
+    links.push(ids.get(s.p1),ids.get(s.p2));
+  return {cells,links};
+}
+
 function observer(session) {
   return {
     sight(b, eye, particle) {
@@ -123,7 +169,18 @@ function observer(session) {
       touch(entry,r.meter,tick,b.massPoints.indexOf(mouth)+1);
     },
     decision(brain, input) {
-      const uptake = session.uptake ? compareReceipt(session,brain,input) : undefined;
+      const receipt = session.uptake ? compareReceipt(session,brain,input) : undefined;
+      const pressure = session.directional ? comparePressure(brain,input,reading=>{
+        const tick=session.state.deref()?.simulationStep;
+        if (!(tick>session.start)) return;
+        const row=observation(session,brain.softBody);
+        row.pressure={tick,...reading};
+        session.onPressure?.(brain.softBody,row.pressure);
+        if (reading.shift>=BEARING_THRESHOLD) {
+          row.pressureShift={...row.pressure,pose:pressurePose(brain.softBody,reading.source)};
+        }
+      }) : undefined;
+      const uptake = pressure && receipt ? () => { pressure(); receipt(); } : pressure || receipt;
       const r = session.animals.get(brain.softBody);
       if (!r?.seen) return uptake || undefined;
       const tick = session.state.deref()?.simulationStep;
@@ -192,16 +249,18 @@ function observer(session) {
   };
 }
 
-export function startFoodHistory(world, { onMeal } = {}) {
+export function startFoodHistory(world, { onMeal, onPressure } = {}) {
   const grid = world.state?.spatialGrid;
   if (!grid || !(world.rules >= RECEPTOR_RULES)) return false;
   const current = sessions.get(grid);
-  if (current && grid.observeFood === current.observer) return !onMeal || current.onMeal === onMeal;
+  if (current && grid.observeFood === current.observer)
+    return (!onMeal || current.onMeal === onMeal) && (!onPressure || current.onPressure === onPressure);
   if ('observeFood' in grid) return false;
   // A linked frame can be a temporary shallow copy. The physical step counter
   // belongs to the shared state and advances before sight and feeding.
   const session = { state: new WeakRef(world.state), width:world.width, height:world.height,
-    start:world.tick, onMeal, animals:new WeakMap(), uptake:world.rules >= UPTAKE_RULES };
+    start:world.tick, onMeal, onPressure, animals:new WeakMap(), uptake:world.rules >= UPTAKE_RULES,
+    directional:world.rules >= BEARING_RULES };
   session.observer = observer(session);
   Object.defineProperty(grid,'observeFood',{ value:session.observer, configurable:true });
   sessions.set(grid,session);
@@ -223,6 +282,7 @@ export function foodDetail(world, body, options) {
   if (!r) return;
   const { seen, prior, same, unseen, last } = r;
   const uptake = !options?.latest && hasUptakeShift(world,body) ? r.uptakeShift : r.uptake;
+  const pressure = !options?.latest && hasPressureShift(world,body) ? r.pressureShift : r.pressure;
   // The finder emphasizes a recent large shift. Offline checks can enroll
   // the actual latest decision regardless of how much its commands changed.
   const event = !options?.latest && hasBearingShift(world,body) ? r.shift : r.latest;
@@ -240,6 +300,9 @@ export function foodDetail(world, body, options) {
   const window = mealWindow(r.meter,!!event && r.match === event.reading);
   return { ...(window && {window}), since:Math.max(session.start, body.observation?.tick ?? 0), seen, prior, same, unseen,
     ...(uptake && { uptake:{ ...uptake } }),
+    ...(pressure && pressure.tick<=world.tick && world.tick-pressure.tick<BEARING_WINDOW &&
+      { pressure:{ ...pressure,...(pressure.pose && {pose:{cells:pressure.pose.cells.slice(),
+        links:pressure.pose.links.slice()}}) } }),
     ...(bearing && { bearing, compared: r.compared, changed: r.changed ?? 0 }),
     ...(last && { last:{...last, ...(last.motion && {motion:{...last.motion}})} }) };
 }

@@ -18,6 +18,15 @@ function scalar(body, p, f, light, heading) {
   const scale = (f.scaleX + f.scaleY) * 0.5;
   const energy = body.creatureEnergy;
   const previous = body.brain?.brainNode?.neuronData?.previousEnergyForReward ?? energy;
+  let forward = t * Math.cos(angle), lateral = t * Math.sin(angle);
+  const reef = p.reefContact?.pressure ?? 0, load = p.impactLoad ?? 0, impact = Math.tanh(2*load);
+  if (config.EVOLUTION_RULES >= 126 && p.nodeType !== N.EYE && (load || reef)) {
+    const gain = Math.max(impact,reef)/(impact+reef);
+    const dx=(p.pressureX ?? 0)*(load ? impact/load : 0) - (p.reefContact?.nx ?? 0)*reef;
+    const dy=(p.pressureY ?? 0)*(load ? impact/load : 0) - (p.reefContact?.ny ?? 0)*reef;
+    forward=(dx*c+dy*s)*gain;
+    lateral=(dy*c-dx*s)*gain;
+  }
   return [
     (f.densityR[i] || 0) / 255, (f.densityG[i] || 0) / 255, (f.densityB[i] || 0) / 255,
     (f.densityR[target] || 0) * t / 255, (f.densityG[target] || 0) * t / 255,
@@ -25,7 +34,7 @@ function scalar(body, p, f, light, heading) {
     Math.tanh((x * c + y * s) / scale), Math.tanh((y * c - x * s) / scale),
     Math.max(p.reefContact?.pressure ?? 0, Math.tanh(2 * (p.impactLoad ?? 0))),
     Math.min(1, Math.max(0, (light[i] || 0) * transmission * (config.globalLightMultiplier ?? 1))),
-    t * Math.cos(angle), t * Math.sin(angle), t,
+    forward, lateral, t,
     Math.tanh((energy - previous) / Math.max(1, (body.currentMaxEnergy || 0) * 0.01)),
     config.EVOLUTION_RULES >= 116 && (p.nodeType === N.EATER || p.nodeType === N.PREDATOR)
       ? (p.intakeLastTick ?? 0) / (1 + (p.intakeLastTick ?? 0)) : t * (1 - (p.nearestTargetMagnitude || 0)),
@@ -40,8 +49,8 @@ test('batched organ inputs preserve every scalar after motion, including signed 
   for (const b of w.population) {
     const [p, q] = b.massPoints;
     Object.assign(p, { seesTarget: false, eyeDyeIndex: -1, nearestTargetDirection: 0 });
-    Object.assign(q, { seesTarget: true, eyeDyeIndex: 2, eyeTransmission: 0.37,
-      nearestTargetDirection: 2.1, nearestTargetMagnitude: 0.2, reefContact: { pressure: 0.43 } });
+    Object.assign(q, { nodeType:N.EYE, seesTarget: true, eyeDyeIndex: 2, eyeTransmission: 0.37,
+      nearestTargetDirection: 2.1, nearestTargetMagnitude: 0.2, reefContact: { pressure: 0.43, nx:1, ny:0 } });
     const center = b.getAveragePosition();
     const h = bodyHeading(b, center);
     assert.equal(h, bodyHeading(b));

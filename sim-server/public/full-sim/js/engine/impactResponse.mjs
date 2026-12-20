@@ -2,6 +2,7 @@ import { considerBend, releaseBend } from './contactBend.mjs';
 import { reflectAtWalls } from './arenaWalls.mjs';
 import { crossed, STRUT_RADIUS } from './meshClearance.mjs';
 import { alreadyCrossed } from './sweepOrigins.mjs';
+import { addPressure, BEARING_RULES } from '../classes/pressureBearing.mjs';
 
 const REBOUND = 0.43;
 const REST_SPEED = 0.035;
@@ -238,7 +239,7 @@ function protectTip(c, first, px, py, ex, ey, ca, sa, cb, sb) {
   }
 }
 
-function bounce(c, sense, articulated) {
+function bounce(c, sense, articulated, directional) {
   const { a, b, nx, ny, p, q, r, t } = c;
   if (!a.b.active) loadMotion(a.b);
   if (!b.b.active) loadMotion(b.b);
@@ -261,10 +262,10 @@ function bounce(c, sense, articulated) {
     // Each side feels its own change in normal speed. Share a strut's
     // reading between its two ends at the material point of impact. A
     // resting contact has zero load, distinct from no contact at all.
-    p.impactLoad = (p.impactLoad ?? 0) + j * a.inverse;
+    addPressure(p, j * a.inverse, -nx, -ny, directional);
     const load = j * b.inverse;
-    q.impactLoad = (q.impactLoad ?? 0) + load * (1 - t);
-    if (r) r.impactLoad = (r.impactLoad ?? 0) + load * t;
+    addPressure(q, load * (1 - t), nx, ny, directional);
+    if (r) addPressure(r, load * t, nx, ny, directional);
   }
 }
 
@@ -291,7 +292,8 @@ function apply(b, config) {
 export function resolveImpacts(contacts, count, items, config) {
   const sense = config.EVOLUTION_RULES >= 70;
   const articulated = config.EVOLUTION_RULES >= 74;
-  for (let i = 0; i < count; i++) bounce(contacts[i], sense, articulated);
+  const directional = config.EVOLUTION_RULES >= BEARING_RULES;
+  for (let i = 0; i < count; i++) bounce(contacts[i], sense, articulated, directional);
   if (articulated) {
     let bent = false;
     for (const b of items)

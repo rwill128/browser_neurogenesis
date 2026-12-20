@@ -5,6 +5,8 @@ import { UPTAKE_RULES, UPTAKE_SLOT, feeder, uptakeSignal } from './uptake.mjs';
 import { materialHeading } from './materialAxis.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from './seedPigment.mjs';
 import { SURFACE_RULES } from './surfaceGenes.mjs';
+import { NodeType } from './constants.js';
+import { BEARING_RULES, PRESSURE_FORWARD, PRESSURE_LATERAL, readPressure } from './pressureBearing.mjs';
 
 // Stable slot order for inherited neural input columns and the inspector.
 export const ORGAN_LABELS = [
@@ -17,7 +19,16 @@ export const ORGAN_INPUTS = ORGAN_LABELS.length;
 // column on a feeding organ a separate name and material identity.
 const feederLabels = ORGAN_LABELS.slice();
 feederLabels[UPTAKE_SLOT] = 'Uptake';
+function withPressure(labels) {
+  const copy = labels.slice();
+  copy[PRESSURE_FORWARD] = 'Pressure forward';
+  copy[PRESSURE_LATERAL] = 'Pressure lateral';
+  return copy;
+}
+const pressureLabels = withPressure(ORGAN_LABELS), feedingPressureLabels = withPressure(feederLabels);
 export function organLabels(point, rules) {
+  if (rules >= BEARING_RULES && point.nodeType !== NodeType.EYE)
+    return feeder(point.nodeType) ? feedingPressureLabels : pressureLabels;
   return rules >= UPTAKE_RULES && feeder(point.nodeType) ? feederLabels : ORGAN_LABELS;
 }
 // Normal speed change per tick, on the reef scale of 30 world units/s at 60 Hz.
@@ -168,6 +179,7 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
   const light = config.globalLightMultiplier ?? 1;
   const red = fluid?.densityR, green = fluid?.densityG, blue = fluid?.densityB;
   const count = single ? 1 : body.massPoints.length;
+  const directional = config.EVOLUTION_RULES >= BEARING_RULES;
   const surfaceTick = config.EVOLUTION_RULES >= SURFACE_RULES ? body.spatialGrid?.surfaceTick : undefined;
   for (let i = 0; i < count; i++, offset += ORGAN_INPUTS) {
     const point = single ?? body.massPoints[i];
@@ -188,14 +200,22 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     out[offset + 7] = Math.tanh((vx * cos + vy * sin) / scale);
     out[offset + 8] = Math.tanh((vy * cos - vx * sin) / scale);
     const reef = point.reefContact?.pressure ?? 0;
-    out[offset + 9] = load === undefined ? reef : Math.max(reef, impactPressure(load));
+    const pressure = load === undefined ? 0 : impactPressure(load);
+    out[offset + 9] = load === undefined ? reef : Math.max(reef, pressure);
     out[offset + 10] = clamp01(incidentLight(fluid, lightField?.[local] || 0, point.pos.x, point.pos.y) * light);
     out[offset + 14] = change;
 
     const target = point.eyeDyeIndex ?? -1;
     const direction = point.nearestTargetDirection || 0;
     const transmission = point.seesTarget ? point.eyeTransmission ?? 0 : 0;
-    if (!point.seesTarget && target < 0 && direction === 0) {
+    if (directional && point.nodeType !== NodeType.EYE) {
+      out[offset + 3] = out[offset + 4] = out[offset + 5] = 0;
+      if (pressure || reef) readPressure(point,out,offset+PRESSURE_FORWARD,cos,sin,pressure,reef);
+      else {
+        out[offset + PRESSURE_FORWARD] = blankForward;
+        out[offset + PRESSURE_LATERAL] = blankLateral;
+      }
+    } else if (!point.seesTarget && target < 0 && direction === 0) {
       out[offset + 3] = out[offset + 4] = out[offset + 5] = 0;
       out[offset + 11] = blankForward;
       out[offset + 12] = blankLateral;

@@ -1,6 +1,7 @@
 import { packMeal } from './provisions.mjs';
 import { receiveMeal } from './uptake.mjs';
 import { renewRing, wearPatch } from './shellRing.mjs';
+import { addPressure } from './pressureBearing.mjs';
 // R104. All distances are in world units. The capsule follows the current
 // mesh, so a bent or missing support changes the next contact immediately.
 export const TOOTH_REACH = 2.2;
@@ -144,8 +145,8 @@ export function layerWork(width, hardness) {
 // eat. Only encounters with a positive feeding budget enter the bite ledger.
 function press(tooth, body, fang, grid, sap, limit, load) {
   const { pointRef: target, bodyRef: prey } = tooth.item;
-  if (load.fangLoad > 0) fang.impactLoad = (fang.impactLoad ?? 0) + load.fangLoad;
-  if (load.targetLoad > 0) target.impactLoad = (target.impactLoad ?? 0) + load.targetLoad;
+  if (load.fangLoad > 0) addPressure(fang,load.fangLoad,load.nx,load.ny,load.directional);
+  if (load.targetLoad > 0) addPressure(target,load.targetLoad,-load.nx,-load.ny,load.directional);
   const before = load.patch?.before ?? target.shell ?? 0;
   const price = before ? layerWork(load.width, prey.surfaceGenes.hardness) : 0;
   const spent = before * price;

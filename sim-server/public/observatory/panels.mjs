@@ -1,6 +1,6 @@
 import { bodyMapPanel } from './bodyMapView.mjs';
 import { visionPanel } from './receptorView.mjs';
-import { foodPanel, uptakePanel } from './foodView.mjs';
+import { foodPanel, pressurePanel, uptakePanel } from './foodView.mjs';
 import { fangPanel } from './fangView.mjs';
 import { showCohorts } from './cohortPanel.mjs';
 import { experiencePanel, investmentPanel, creditPanel } from './experience.mjs';
@@ -254,6 +254,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? islandLink(w, body) : ''}
     </section>
     ${bites}
+    ${alive ? pressurePanel(w, body, reading) : ''}
     ${alive ? circulationPanel(body, development?.circulation, reading, w.rules) : ''}
     ${alive ? fangPanel(body, development?.fangs, w.rules, reading) : ''}
     ${alive ? bodyMapPanel(body, development, reading, w.rules, w.tick) : ''}

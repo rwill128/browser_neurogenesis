@@ -3,9 +3,10 @@ import { makeShapeReader } from './displayGeometry.mjs';
 import { armSite } from './frameArms.mjs';
 import { nodeNames } from './tissues.mjs';
 
-// Only two constructors mark a second ray. Initial plans carry IDs in
+// An initial frame or duplication makes the original rays. Initial plans carry IDs in
 // [0, founders). A duplication gives all secondary rays new loci in the
-// same individual. A later single-cell copy clears its frame address.
+// same individual. Later row divisions have their own IDs and do not
+// change the origin of the original duplicated material.
 // A carrier can therefore be identified even after the first arm is lost.
 const key = /^locus\/(0|[1-9]\d*)\/(?:0|[1-9]\d*)$/;
 export function armOrigin(body, founders) {
@@ -13,7 +14,7 @@ export function armOrigin(body, founders) {
   if (!(body.id >= founders)) return null;
   let source = null;
   for (const p of body.blueprintPoints) {
-    if (!(Math.abs(p.frameSite) >= 33)) continue;
+    if (p.frameBud || !(Math.abs(p.frameSite) >= 33)) continue;
     const match = key.exec(p.policyLocus);
     if (!match) return null;
     const id = Number(match[1]);

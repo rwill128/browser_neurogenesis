@@ -5,7 +5,8 @@ import { MEMBRANE_RULES, acclimate, basalRate, membraneUpkeep, transport } from 
 import { INVESTMENT_RULES, invest } from './investment.mjs';
 import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading, anchorSurvivors } from './materialAxis.mjs';
 import { duplicateArm } from '../engine/duplicateArm.mjs';
-import { FRAME_RULES, DUPLICATION_RULES, frameSite } from '../engine/embryonicStroke.mjs';
+import { FRAME_RULES, DUPLICATION_RULES, BUD_RULES, frameSite } from '../engine/embryonicStroke.mjs';
+import { varyFrameBuds } from '../engine/frameBuds.mjs';
 import { nearJoin, seamSight } from './periodicSenses.mjs';
 import { PERIODIC_RULES, wrapDelta, binRuns } from '../engine/topology.mjs';
 import { ELASTIC_RULES, elasticSteps, advanceElastic } from '../engine/elasticSteps.mjs';
@@ -1986,6 +1987,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= 11 ? { policyLocus: rawPoint.policyLocus } : {}),
                 ...(config.EVOLUTION_RULES >= 41 ? { bending: bending(rawPoint.bending) } : {}),
                 ...(config.EVOLUTION_RULES >= FRAME_RULES && frameSite(rawPoint.frameSite) ? { frameSite: rawPoint.frameSite } : {}),
+                ...(config.EVOLUTION_RULES >= BUD_RULES && rawPoint.frameBud === true ? { frameBud: true } : {}),
                 relX: Number(rawPoint.relX) || 0,
                 relY: Number(rawPoint.relY) || 0,
                 radius: Math.max(0.5, Math.min(12, Number(rawPoint.radius) || 1)),
@@ -3555,7 +3557,8 @@ export class SoftBody {
                     * (Number(config.TRIANGLE_EXTRUSION_MUTATION_CHANCE_MULTIPLIER) || 1)
                 )
             );
-            if (Math.random() < extrusionChance) {
+            const additionDraw = Math.random();
+            if (additionDraw < extrusionChance) {
                 const plan = this.growthGenome?.growthPlan;
                 const choice = branching ? Math.random() : 1;
                 const branchChance = branching ? (1 + plan.appendageBias) / 2 : 0;
@@ -3572,9 +3575,11 @@ export class SoftBody {
                 } else {
                     this._attemptTriangleBoundaryExtrusionMutation();
                 }
+            } else if (config.EVOLUTION_RULES >= BUD_RULES && config.VARY_ANATOMY) {
+                varyFrameBuds(this, config, extrusionChance, additionDraw);
             }
 
-            if (config.EVOLUTION_RULES >= 31 && config.VARY_ANATOMY && !this.planChange?.duplication)
+            if (config.EVOLUTION_RULES >= 31 && config.VARY_ANATOMY && !this.planChange?.duplication && !this.planChange?.buds)
                 varyJoints(this, config, Math.random);
             if (config.EVOLUTION_RULES >= 2) varyOrganGenes(this, config);
             if (config.CONTRACTILE_SPRINGS) varyMuscles(this.blueprintSprings, config);

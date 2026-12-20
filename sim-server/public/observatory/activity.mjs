@@ -65,6 +65,7 @@ export const filterGroups = [
     ['mirroredArms', 'Mirrored arms'],
     ['radialArms', 'Radial arms'],
     ['duplicatedArm', 'Arm duplicated at birth'],
+    ['armBuds', 'Arm cells divided at birth'],
     ['armCarrier', 'Inherited a copied arm'],
     ['armRoles', 'Different organs on copied arms'],
     ['elastic', 'Elastic joint'],
@@ -277,6 +278,8 @@ function matched(body, flags, filter, tick, living, regions, founders) {
     }
     case 'duplicatedArm':
       return body.duplicatedArm ?? !!body.planChange?.duplication;
+    case 'armBuds':
+      return body.armBuds ?? !!body.planChange?.buds;
     case 'reshaped':
       return body.reshaped ?? !!body.planChange;
     case 'reshapedLearned':

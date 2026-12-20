@@ -8,7 +8,7 @@ import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { lifePath, pathSites } from './lifePathView.mjs';
 import { isletPanel } from './isletPanel.mjs';
-import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
+import { BUD_RULES, DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
@@ -1433,7 +1433,7 @@ export function mountViewer(source) {
     const canTest = next.hasFeedingTests ?? next.rules >= OPENING_RULES;
     if (reset || !world || world.rules !== next.rules || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
         feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || splitSightOption !== splitSight ||
-        next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
+        next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       arrivalOptions = arrivals;
       biteCommandOption = next.hasBiteCommands;
@@ -1466,6 +1466,7 @@ export function mountViewer(source) {
         ['mirroredArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['radialArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['duplicatedArm', next.hasDuplications ?? next.rules >= DUPLICATION_RULES],
+        ['armBuds', next.hasArmBuds ?? next.rules >= BUD_RULES],
         ['armCarrier', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
         ['armRoles', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
         ['seedSight', next.hasSeedSight ?? next.rules >= SEED_SIGHT_RULES],

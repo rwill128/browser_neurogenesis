@@ -16,6 +16,7 @@ export function strokePath(start, bearing, hand, g) {
 
 export const FRAME_RULES = 87;
 export const DUPLICATION_RULES = 88;
+export const BUD_RULES = 140;
 
 // 0 is the origin. The sign distinguishes a reflection from a rotation.
 // The upper digits identify a ray, the low four bits a material site.
@@ -85,6 +86,83 @@ function validDuplication(body, rules, note) {
   return true;
 }
 
+// Follow uninterrupted axial links from the hub. Use the same set of
+// participating rays at conception and when checking a birth receipt.
+export function matchedRows(points, links) {
+  const sites = new Map(), rows = new Map();
+  points.forEach((p, i) => {
+    if (p?.frameSite !== undefined) sites.set(p.frameSite, i);
+  });
+  if (!sites.has(0)) return rows;
+  for (let ray = 1; ray <= 8; ray++) {
+    const sign = sites.has(ray * 16 + 1) ? 1 : -1;
+    let prior = sites.get(0);
+    for (let row = 1; row <= 7; row++) {
+      const key = sign * (ray * 16 + row);
+      const index = sites.get(key);
+      if (index === undefined) break;
+      const edge = links.find(
+        (s) => (s?.p1Index === prior && s.p2Index === index) || (s?.p1Index === index && s.p2Index === prior),
+      );
+      if (!edge) break;
+      if (row >= 2) {
+        if (!rows.has(row)) rows.set(row, []);
+        rows.get(row).push({ prior, index, edge, key, sign });
+      }
+      prior = index;
+    }
+  }
+  return rows;
+}
+
+// Only the birth receipt certifies a complete set of new tips. Older buds
+// can precede them and may have lost their original neighbours by now.
+function validBuds(body, rules, note) {
+  const { blueprintPoints: points, blueprintSprings: springs, planChange } = body;
+  if (
+    !note ||
+    rules < BUD_RULES ||
+    !Array.isArray(points) ||
+    !Array.isArray(springs) ||
+    planChange.duplication !== undefined ||
+    planChange.brace !== undefined ||
+    planChange.division !== undefined ||
+    planChange.fusion !== undefined
+  )
+    return false;
+  const { row, copies, fork } = note;
+  if (
+    !Number.isInteger(row) ||
+    row < 2 ||
+    row > (fork ? 7 : 6) ||
+    !Number.isInteger(copies) ||
+    copies < 2 ||
+    copies > 8 ||
+    typeof fork !== 'boolean'
+  )
+    return false;
+  const sources = matchedRows(points, springs).get(row);
+  if (sources?.length !== copies) return false;
+  const first = points.length - copies;
+  for (let i = first; i < points.length; i++) {
+    const tip = points[i];
+    if (tip?.frameBud !== true) return false;
+    const source = sources.find(({ key, sign }) => key + sign * (fork ? 8 : 1) === tip.frameSite);
+    if (!source || source.index >= first || source.prior >= first) return false;
+    // An extension attaches to the tip. A fork shares the tip's parent.
+    const parent = fork ? source.prior : source.index;
+    let degree = 0;
+    for (const spring of springs) {
+      const a = spring?.p1Index, b = spring?.p2Index;
+      if (a !== i && b !== i) continue;
+      if ((a === i ? b : a) !== parent) return false;
+      degree++;
+    }
+    if (degree !== 1) return false;
+  }
+  return true;
+}
+
 // An arm can lose cells or its original base between generations. Holes
 // are meaningful. Duplicate addresses or a reversed hand midway down a
 // single ray are not. Check inherited points, independent of the live mesh.
@@ -97,6 +175,7 @@ export function validFrame(body, rules) {
     affected = 0;
   for (const p of body.blueprintPoints ?? []) {
     const key = p?.frameSite;
+    if (p?.frameBud !== undefined && (rules < BUD_RULES || p.frameBud !== true || !key)) return false;
     if (key === undefined) continue;
     if (rules < FRAME_RULES || !frameSite(key)) return false;
     const address = Math.abs(key),
@@ -110,6 +189,8 @@ export function validFrame(body, rules) {
     hands.set(ray, Math.sign(key));
     if ((address & 15) === note?.row) affected++;
   }
+  const buds = body.planChange?.buds;
+  if (buds !== undefined && !validBuds(body, rules, buds)) return false;
   if (note === undefined) return true;
   return (
     !!note &&

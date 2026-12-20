@@ -64,6 +64,7 @@ function inputMatrices(rows, cols, range, start, silent) {
 export function newOrganLocus(point) {
   delete point.policyLocus;
   delete point.frameSite;
+  delete point.frameBud;
   return point;
 }
 

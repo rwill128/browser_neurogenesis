@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Why do so many successful bodies still look like clumps?
+
+[Checkpoint 335](docs/ARM-DIVISIONS.md) lets an existing row divide across several arms. [Recorded #189, #227 and #855](docs/arm-divisions.html) show a fivefold extension, a change of angle in the next generation and retention six generations later. The normal finder includes **Arm cells divided at birth**. Open older checkpoints under their original rules.
+
+Keep the common, irregular bodies in view. In the longer 4× run, only 84 of 246 living animals had two connected arms at tick 12,000. Two irregular body plans accounted for 301 of the last 519 admissions. Separate how often a plan is constructed, fits at birth, survives, reproduces and persists through seed dispersal. Compare actual living silhouettes and unlabelled branches as well as inherited addresses. Do not reward an arm count or a shape.
+
+Two questions are open. How easily can a dense, unmarked mesh acquire a new repeat? How do newly grown joints keep their reach under load? In the original branch initialization, half the draws clamp the material of postnatal growth to zero. Compare a continuous starting distribution under the same draws, keep flexibility reachable and check what happens to movement, feeding, survival and the rest of the ecology over several worlds.
+
 ## Depth, defenses and perception
 
 [Checkpoint 334](docs/CUE-LEARNING.md#what-happened-before-contact) distinguishes earlier thrust choices, the touch tick itself and later reactions. The replay opens at the strongest earlier difference. Across 82 comparisons, 52 had a change of at least 5% before the first touch or loss in either copy, one first crossed that threshold on the event tick and six crossed it only later. Forty of 62 double misses had an early change. The first 300 ticks of a trial cannot establish food seeking from a change in steering alone.

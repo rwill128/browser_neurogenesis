@@ -3,14 +3,66 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { loadFrames, saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
-import { firstSight, followSight, conditions, opportunity, recruit, retinalConditions, retinalTrial } from '../../scripts/first-sight.mjs';
+import { firstSight, followSight, conditions, opportunity, recruit, receiptConditions, retinalConditions, retinalTrial } from '../../scripts/first-sight.mjs';
 import { firstSightPage } from '../../scripts/show-first-sight.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
 
 const basin = () => createBasin({ seed:1321, rules:123, scale:1, habitat:'basin', gpu:false });
 const options = { history:20, search:50, ticks:24, limit:10, gpu:false };
+
+test('the same observed food is shown or hidden with current or received visual connections', async t => {
+  const w=await createBasin({seed:15,rules:138,scale:1,habitat:'archipelago',gpu:false});
+  const dir=await mkdtemp(join(tmpdir(),'visual-history-'));
+  t.after(async()=>{ w.dispose(); await rm(dir,{recursive:true,force:true}); });
+  const visual={...options,visualReceipt:true,search:11,ticks:12,limit:1};
+  await assert.rejects(recruit(w,{...visual,retinal:true}),/one visual intervention/);
+  const source=join(dir,'adult.ngz');
+  while(w.tick<600) w.step();
+  await writeFile(source,new Uint8Array(await new Response(saveStream(w)).arrayBuffer()));
+  while(w.tick<642) w.step();
+  const expect=await digest(w), rows=[];
+  await firstSight({...visual,source,film:true,draws:2,expect},r=>rows.push(r));
+  const [h,...runs]=rows;
+  assert.deepEqual([h.counts.candidates,h.counts.enrolled,h.end],[1,1,expect]);
+  assert.equal(runs.length,2);
+  assert.notEqual(runs[0].motorSeed,runs[1].motorSeed);
+  for(const r of runs) {
+    assert.deepEqual([r.id,r.sight.tick,r.visualReceipt],[3,631,true]);
+    assert.deepEqual(Object.keys(r.arms),receiptConditions);
+    const {organic,adult,adultHidden,received,receivedHidden}=r.arms;
+    assert.deepEqual(adult.firstChoice,organic.firstChoice);
+    for(const a of [adult,adultHidden,received,receivedHidden]) {
+      assert.equal(a.policy.changed,72);
+      assert.equal(a.policy.received,a===received || a===receivedHidden);
+      assert.equal(a.blanked,(a===adultHidden || a===receivedHidden)?a.samples:0);
+      assert.deepEqual(a.firstChoice.noise,organic.firstChoice.noise);
+      assert.deepEqual(a.frames[0],organic.frames[0]);
+      assert.equal(a.caught,null);
+      assert.equal(a.firstTouch,null);
+    }
+    assert.notDeepEqual(adult.frames,received.frames);
+    assert.notDeepEqual(adult.frames,adultHidden.frames);
+    assert.notDeepEqual(received.frames,receivedHidden.frames);
+  }
+  const html=firstSightPage(runs[0],runs);
+  assert.match(html,/As received/);
+  assert.match(html,/All four worlds/);
+  assert.doesNotMatch(html,/All six worlds/);
+  const packed=html.match(/id="alternates">([^<]+)<\/script>/)[1];
+  const [other]=JSON.parse(gunzipSync(Buffer.from(packed,'base64')));
+  assert.equal(other.tracks.length,4);
+  for (const [i,name] of receiptConditions.slice(1).entries()) {
+    assert.equal(other.tracks[i].frames.at(-1).gap,runs[1].arms[name].frames.at(-1).gap);
+  }
+  const bad=structuredClone(runs[0]);
+  bad.arms.received.policy.received=false;
+  assert.throws(()=>firstSightPage(bad),/Wrong visual history/);
+  runs[1].arms.receivedHidden.policy.changed--;
+  assert.throws(()=>firstSightPage(runs[0],runs),/Different visual condition/);
+});
 
 test('a prior sample or bite disqualifies only that particular particle', () => {
   const a = {walkKey:1}, b = {walkKey:1}, seen = new WeakSet();

@@ -33,13 +33,13 @@ Motion could still differ. In world 8053 the closest gap for #722 was 1.23 units
 
 The [recorded rows](food-bearings.csv) include every arm, even without a sighting. Ticks are absolute. The signed gap retains overlap as a negative number for inspection. An empty field means no measurement. The [script](../scripts/compare-food-bearings.mjs) checks each pair’s starting world digest and exact first sighting before the two paths can diverge.
 
-Use the [native WebGPU setup](HEADLESS.md). The [birth enrollment](PAIRED-TRIALS.md#reproduce-the-cohort) uses rules 138. Older animals come from three of those same saves and two rules 137 worlds at tick 4,200. In each save we take up to three animals in ascending ID order in each group, with and without a visual history connection. Eligible animals have a recurrent controller with outputs, an attached mouth, a particle eye and a mobile jet or swimmer. The controller can hold a previous command. Enrollment does not require an action or a later meal.
+Use the [native WebGPU setup](HEADLESS.md). The [birth enrollment](PAIRED-TRIALS.md#reproduce-the-cohort) uses rules 138. Older animals come from three of those same saves and two rules 138 worlds at tick 4,200. In each save we take up to three animals in ascending ID order in each group, with and without a visual history connection. Eligible animals have a recurrent controller with outputs, an attached mouth, a particle eye and a mobile jet or swimmer. The controller can hold a previous command. Enrollment does not require an action or a later meal.
 
 ```sh
 node scripts/enroll-foragers.mjs admissions > enrollment.jsonl
 node scripts/compare-food-bearings.mjs admissions admissions enrollment.jsonl > young.jsonl
 for seed in 4621 9241; do
-  node scripts/audit-surfaces.mjs --native-gpu --rules 137 --scale 8 --seed "$seed" --ticks 4200 --save "$seed-4200.ngz"
+  node scripts/audit-surfaces.mjs --native-gpu --rules 138 --scale 8 --seed "$seed" --ticks 4200 --save "$seed-4200.ngz"
 done
 node scripts/compare-food-bearings.mjs older 4621-4200.ngz 9241-4200.ngz \
   admissions/6113-741.ngz admissions/8053-779.ngz admissions/9461-804.ngz > older.jsonl

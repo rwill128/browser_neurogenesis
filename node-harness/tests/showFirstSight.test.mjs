@@ -49,6 +49,7 @@ test('stdin builds a standalone six-arm replay with a separate opening pose, wra
   assert.deepEqual(live.frames[2].food,[602,441,.5]);
   assert.equal(live.frames[2].gap,-.5);
   assert.equal(live.bite.gap,-1);
+  assert.deepEqual(live.bite.site,[601,441,1]);
   assert.equal(live.frames[3].food,null);
   assert.equal(hidden.paid,0, 'recorded overlap alone is not a meal');
   assert.equal(hidden.closest.step,2);

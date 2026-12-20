@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { nearestImage, wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
 import { dimensions } from '../sim-server/public/observatory/dimensions.mjs';
 
 const arms = ['organic', 'hidden', 'late', 'lateHidden', 'early', 'earlyHidden'];
+const visualArms = ['adult', 'adultHidden', 'received', 'receivedHidden'];
 const nat = n => Number.isSafeInteger(n) && n >= 0;
 const disk = p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) && p[2] > 0;
 const near = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a-b) < 1e-8;
@@ -31,7 +33,16 @@ function prepare(data) {
       row.width === width && row.height === height && row.frames?.length === steps + 1 &&
       (row.death === null || event(row.death)) && (row.lostAt === null || event(row.lostAt)),
       'Mismatched or incomplete trial ' + name);
-    if (row.policy) {
+    if (data.visualReceipt) {
+      const p = row.policy;
+      assert.ok(p?.tick === tick && p.received === name.startsWith('received') &&
+        nat(p.changed) && nat(p.coefficients) && p.changed <= p.coefficients &&
+        nat(p.receivedNonzero) && p.receivedNonzero <= p.coefficients &&
+        near(row.loose,row.frames.at(-1).loose) && row.loose >= row.amount-1e-8,
+        'Wrong visual history or energy record for ' + name);
+      for (const k of ['changed','coefficients','receivedNonzero','temporalUpdates'])
+        assert.equal(p[k], data.arms.adult.policy[k], 'Different visual history at first sight');
+    } else if (row.policy) {
       const p = row.policy;
       assert.ok(p.tick === tick && p.freeze === !['organic','hidden'].includes(name) &&
         p.earlier === name.startsWith('early') && (earlyTick == null || p.from === earlyTick),
@@ -83,11 +94,17 @@ function prepare(data) {
         near(p.gap,separation(p.mouth,p.food))), 'Inconsistent receipt');
     const { remappedAt, replacedAt } = row.policy ?? {};
     assert.ok([remappedAt,replacedAt].every(t => t == null || event(t)), 'Invalid policy event');
+    // Feeding positions can precede movement or loss of the receiving cell.
+    // Place the flash at the actual transfer in the same periodic image.
+    const ref=p && (frames[p.tick-tick+1].points[0] ?? frames[p.tick-tick].points[0]);
+    const site=p && [nearestImage(p.mouth[0],ref[0],width),nearestImage(p.mouth[1],ref[1],height),p.mouth[2]];
     return { frames, closest, paid, remappedAt, replacedAt, death:row.death, lostAt:row.lostAt,
-      bite:p && { tick:p.tick, cell:p.cell, gap:p.gap, amount:p.amount } };
+      ...(data.visualReceipt && {other:Math.max(0,row.loose-paid)}),
+      bite:p && { tick:p.tick, cell:p.cell, gap:p.gap, amount:p.amount, site } };
   }
   return { seed, rules, scale, id, earlyTick, tick, eye, signal, light, depth, gap, kind, steps,
-    tracks:arms.map(track), meshes:Array.from(layouts.keys(), s => JSON.parse(s)) };
+    ...(data.visualReceipt && {visualReceipt:true}),
+    tracks:(data.visualReceipt?visualArms:arms).map(track), meshes:Array.from(layouts.keys(), s => JSON.parse(s)) };
 }
 
 // A last partial bite can coincide with the removal of either participant.
@@ -99,13 +116,15 @@ function alreadyGone(row, tick) {
 // the opening sensor sample and the end of that very same tick separately.
 function player() {
   const el = id => document.getElementById(id);
-  const { tracks, meshes, tick, steps, earlyTick, eye } = JSON.parse(el('study').textContent);
+  const original = JSON.parse(el('study').textContent);
+  const { tick, steps, earlyTick, eye, visualReceipt } = original;
+  let { tracks, meshes } = original;
   const int = n => n.toLocaleString('en-US');
   const num = n => n && Math.abs(n) < .1 ? n.toPrecision(3) : n.toFixed(2);
   const position = t => t - tick + 1;
-  const tabs = [el('natural'), el('fixed')];
-  let cards, step = 0, timer;
-  const palette = ['#fe9681','#68f0c1','#acd481','#bda5ee','#f49cc8','#78bcb4','#8bd3ff','#8faffb','#ffbb91','#d3c7f3'];
+  const tabs = [...document.querySelectorAll('.tabs button')];
+  let cards, step = 0, timer, selected;
+  const palette = ['#fc806e','#ffd16d','#acd481','#bda5ee','#f49cc8','#78bcb4','#8bd3ff','#8faffb','#ffbb91','#d3c7f3'];
   const grain = '#ffcf60';
 
   function camera() {
@@ -147,7 +166,8 @@ function player() {
       fill.addColorStop(0,'#f4fff2'); fill.addColorStop(.48,color); fill.addColorStop(.92,color+'c0'); fill.addColorStop(1,color);
       circle(x,y,r,fill);
       if (role != null) {
-        circle(x,y,r*(role===1 ? .68 : .51),role===1 ? '#103f48' : role===6 ? '#153954' : '#082b3c72');
+        circle(x,y,r*(role===1 ? .68 : .51),role===1 ? '#17232b' : role===6 ? '#153954' : '#082b3c72');
+        if (role===0) circle(x,y,r*.29,'#ffdfb2');
         if (role===6) circle(x-r*.15,y-r*.19,r*.17,'#e9ffff');
       }
     }
@@ -172,6 +192,20 @@ function player() {
     }
     f.points.forEach((p,i)=>disk(p,s*cells[i][1],cells[i][0]));
     if (f.food) disk(f.food,s*f.food[2]);
+    const age=track.bite ? step-position(track.bite.tick) : -1;
+    if(age>=0 && age<9) {
+      const [x,y]=xy(track.bite.site), radius=track.bite.site[2]*s+4+age*.9;
+      g.save();
+      g.globalAlpha=1-age/9;
+      g.beginPath();g.arc(x,y,radius,0,2*Math.PI);
+      g.lineWidth=3.5;g.strokeStyle='#142937';g.stroke();
+      g.lineWidth=1.6;g.strokeStyle='#fff3c8';g.stroke();
+      g.font='bold 12px system-ui';g.textAlign=x<w/2?'left':'right';
+      const u=x+(x<w/2?1:-1)*(radius+4);
+      g.strokeStyle='#082632';g.lineWidth=3;g.fillStyle='#fff3c8';
+      g.strokeText('M'+track.bite.cell,u,y+4);g.fillText('M'+track.bite.cell,u,y+4);
+      g.restore();
+    }
     if (!step) {
       const [x,y]=xy(f.points[eye-1]);
       g.beginPath(); g.arc(x,y,cells[eye-1][1]*s+3,0,2*Math.PI);
@@ -209,12 +243,19 @@ function player() {
     sync();
   }
 
-  function select(fixed) {
-    const set=fixed?tracks.slice(2):tracks.slice(0,2);
+  function select(tab) {
+    selected=tab;
+    const fixed = visualReceipt ? tab===2 : tab===1;
+    const set=visualReceipt ? (fixed?tracks:tracks.slice(2*tab,2*tab+2)) :
+      fixed?tracks.slice(2):tracks.slice(0,2);
     const panel=el('panes');
     panel.replaceChildren(); panel.classList.toggle('four',fixed);
-    tabs.forEach((b,i)=>b.setAttribute('aria-pressed',Boolean(i)===fixed));
-    el('context').textContent=fixed?
+    tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===tab));
+    el('context').textContent=visualReceipt ? [
+      'Use the visual connections this animal had at first sight. Hide the grain from its eyes on the right.',
+      'Restore the strength of each visual connection when it first developed. Keep the animal’s current memory.',
+      'At sight above, as received below. The animal can see the grain on the left. The right column hides it from the eyes.',
+    ][tab] : fixed?
       'Weights held at first sight (top) or restored from '+(earlyTick==null?'an earlier tick':int(tick-earlyTick)+' ticks earlier')+' (bottom). Memory keeps moving forward.':
       'The animal keeps learning in both replays. Only its view of this one particle changes.';
     // Match the vertical range of all visible distance histories, including
@@ -227,7 +268,8 @@ function player() {
     cards=set.map((track,index)=>{
       const node=el('card').content.firstElementChild.cloneNode(true);
       const find=k=>node.querySelector('.'+k);
-      const label=fixed?(index<2?'At sight':'Earlier'):(index?'Hidden':'Natural');
+      const label=visualReceipt ? ((fixed ? index<2 : tab===0)?'At sight':'As received') :
+        fixed?(index<2?'At sight':'Earlier'):(index?'Hidden':'Natural');
       find('name').textContent=label;
       find('signal').textContent=index%2?'Signal hidden':'Signal intact';
       node.classList.toggle('blind',!!(index%2));
@@ -241,13 +283,14 @@ function player() {
       const {bite,closest,remappedAt,replacedAt}=track, jump=find('jump');
       const where=bite?position(bite.tick):closest?.step;
       jump.hidden=where===undefined;
-      jump.textContent=bite?'First bite · '+int(bite.tick):'Closest frame';
+      jump.textContent=bite?'First meal · '+int(bite.tick):'Closest frame';
       jump.onclick=()=>seek(where);
       find('result').textContent=track.paid?'+'+num(track.paid)+' energy':'No payment';
       const notes=[];
       if(bite) notes.push('Mouth '+bite.cell+' first took '+num(bite.amount)+' at tick '+int(bite.tick)+
         (bite.gap<0?' with '+num(-bite.gap)+' units of overlap.':'.'));
       else if(closest) notes.push('Closest sampled gap '+num(closest.gap)+' at tick '+int(tick+closest.step-1)+'.');
+      if(visualReceipt) notes.push('Other loose food supplied '+num(track.other)+' energy.');
       if(track.death!=null) notes.push('Death at '+int(track.death)+'.');
       if(track.lostAt!=null && !bite) notes.push('Particle gone at '+int(track.lostAt)+'.');
       if(remappedAt!=null) notes.push('Wiring remapped at '+int(remappedAt)+'.');
@@ -258,7 +301,7 @@ function player() {
     });
     seek(step);
   }
-  tabs.forEach((b,i)=>b.onclick=()=>select(!!i));
+  tabs.forEach((b,i)=>b.onclick=()=>select(i));
   el('play').onclick=toggle; el('back').onclick=()=>seek(step-1); el('next').onclick=()=>seek(step+1);
   el('scrub').oninput=e=>seek(+e.target.value);
   el('open').onclick=()=>seek(0); el('end').onclick=()=>seek(steps);
@@ -269,7 +312,27 @@ function player() {
   });
   window.addEventListener('resize',sync);
   window.addEventListener('pageshow',sync);
-  select(false);
+  select(visualReceipt && innerWidth>800 ? 2 : 0);
+
+  // A standalone file always plays the original. Only the optional
+  // additional films need decompression, once, without network access.
+  async function variants() {
+    const bytes=Uint8Array.from(atob(el('alternates').textContent),c=>c.charCodeAt(0));
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const films=[original,...await new Response(stream).json()];
+    const choices=[...el('draws').querySelectorAll('button')];
+    choices.forEach((button,i)=>{
+      button.disabled=false;
+      button.onclick=()=>{
+        ({tracks,meshes}=films[i]);
+        choices.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+        select(selected);
+      };
+    });
+  }
+  if(el('alternates')) variants().catch(()=>{
+    el('draws').textContent='Original sequence only. This browser could not unpack the other recordings.';
+  });
 }
 
 // Each extra row is a repetition of this encounter, never another animal.
@@ -277,14 +340,20 @@ function player() {
 function repetitions(input, rows) {
   if (!rows) return '';
   assert.ok(rows.length > 1 && rows[0].motorSeed === input.seed, 'Start with the original motor sequence');
-  const keys = new Set(), counts = Array.from({ length:3 },()=>[0,0,0,0]);
+  const tests = input.visualReceipt ? visualArms : arms;
+  const labels = input.visualReceipt ? ['At sight','As received'] : ['Learning','At sight','Earlier'];
+  const keys = new Set(), counts = Array.from({ length:labels.length },()=>[0,0,0,0]);
   for (const r of rows) {
     assert.ok(nat(r.motorSeed) && !keys.has(r.motorSeed),'Duplicate motor sequence');
     keys.add(r.motorSeed);
-    for (const k of ['seed','id','earlyTick','rules','scale','width','height','sight'])
+    for (const k of ['seed','id','earlyTick','rules','scale','width','height','sight','visualReceipt'])
       assert.deepEqual(r[k],input[k],'Encounter changed at '+k);
-    for (const [j,name] of arms.entries()) {
+    for (const [j,name] of tests.entries()) {
       const a = r.arms[name], base = input.arms[name];
+      if (input.visualReceipt) {
+        for (const k of ['received','changed','coefficients','receivedNonzero','temporalUpdates'])
+          assert.equal(a.policy[k],base.policy[k],'Different visual condition across motor draws');
+      }
       assert.ok(a.start===base.start && a.end===base.end && a.id===input.id && a.steps===base.steps &&
         a.policy.tick===base.policy.tick && a.policy.from===base.policy.from &&
         a.policy.freeze===base.policy.freeze && a.policy.earlier===base.policy.earlier &&
@@ -295,20 +364,40 @@ function repetitions(input, rows) {
         assert.equal(a.caught,base.caught);
         assert.equal(a.amount,base.amount);
       } else if (j%2) {
-        const visible = r.arms[arms[j-1]].caught !== null, hidden = a.caught !== null;
+        const visible = r.arms[tests[j-1]].caught !== null, hidden = a.caught !== null;
         counts[j>>1][visible ? hidden ? 0 : 1 : hidden ? 2 : 3]++;
       }
     }
   }
   const n=rows.length-1;
-  return `<section class="repeats"><h2>Same encounter, ${n} new sets of motor draws</h2>
+  return `<section class="repeats"><h2>Same encounter, ${n} new ${n===1?'set':'sets'} of motor draws</h2>
     <p>Each mark represents one paired test. The two worlds use the same random draws for this animal’s motors.
     Only its view of this particle differs. A catch requires a positive energy transfer.</p>
     <div class="repeat-grid"><b>Weights</b><span>Both<br>caught</span><span>Visible<br>only</span><span>Hidden<br>only</span><span>Both<br>missed</span>
-    ${counts.map((c,i)=>'<strong>'+['Learning','At sight','Earlier'][i]+'</strong>'+c.map((v,j)=>
+    ${counts.map((c,i)=>'<strong>'+labels[i]+'</strong>'+c.map((v,j)=>
       '<b class="n'+j+'">'+v+'</b>').join('')+'<div class="dots" aria-hidden="true">'+
       c.map((v,j)=>('<i class="n'+j+'"></i>').repeat(v)).join('')+'</div>').join('')}</div>
-    <p>Counts exclude the original replay above. Marks are grouped by outcome within each row. All runs start with this same animal and grain.</p></section>`;
+    <p>Counts exclude the original sequence. Marks are grouped by outcome within each row. All runs start with this same animal and particle.</p></section>`;
+}
+
+function drawChooser(input, rows) {
+  if (!input.visualReceipt || !rows || !rows.every(r=>visualArms.every(k=>r.arms[k].frames))) return '';
+  assert.equal(input.motorSeed,input.seed,'Use the original replay as the initial sequence');
+  const films=rows.slice(1).map(row=>{
+    const {tracks,meshes}=prepare(row);
+    assert.deepEqual(row.arms.adult.frames[0],input.arms.adult.frames[0],'Different opening pose between draws');
+    return {tracks,meshes};
+  });
+  const data=gzipSync(JSON.stringify(films),{level:9}).toString('base64');
+  const controls=rows.map((row,i)=>{
+    const meals=visualArms.reduce((n,k)=>n+Number(row.arms[k].caught!==null),0);
+    const label=i?'Draw '+i:'Original';
+    return `<button disabled aria-pressed="${i===0}" title="${label} · ${meals} of 4 caught the particle"
+      aria-label="${label}, ${meals} of 4 caught the particle">${i||label}${meals?'<i></i>':''}</button>`;
+  }).join('');
+  return `<div id="draws" role="group" aria-label="Motor draws"><b>Motor draws</b><div>${controls}</div>
+    <span>Switch the animal’s exploratory movements at the same frame. A dot marks a catch in at least one replay.</span></div>
+    <script type="application/octet-stream" id="alternates">${data}</script>`;
 }
 
 export function firstSightPage(input, rows) {
@@ -316,6 +405,17 @@ export function firstSightPage(input, rows) {
   const {seed,scale,rules,id,tick,eye,kind,signal,light,depth,steps,earlyTick}=d;
   const pct = n => (100*n).toFixed(1)+'%';
   const start = earlyTick == null ? '' : ' Tracking began at tick '+earlyTick.toLocaleString("en-US")+'.';
+  const visual=d.visualReceipt, policy=input.arms.adult?.policy;
+  const repeats=repetitions(input,rows);
+  const chooser=drawChooser(input,rows);
+  const tabs=visual ?
+    '<button>At sight</button><button>As received</button><button>All four</button>' :
+    '<button id="natural">Learning continues</button><button id="fixed">Frozen weights</button>';
+  const description=visual ?
+    `<p>This controller had ${policy.coefficients} weights linking recent changes in vision to its outputs.
+    ${policy.receivedNonzero} began with nonzero values. By the time of the sighting, ${policy.changed} differed from their starting values.</p>
+    <p>At sight uses those connections as they stood just before this choice. As received uses their strengths when they first developed, including any learning passed on by a parent. We hold only this set of connections fixed while the brain chooses actions. The rest of the brain keeps learning and the same animal starts with the same sensory history. A change of wiring ends the substitution.</p>` :
+    '<p>The frozen comparison holds this brain’s policy weights at their values just before the first choice, or restores its earlier weights at that moment. The prior outcome has already settled. Memory, new sensations and the rest of the world keep evolving. An eventual replacement brain learns normally.</p>';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
@@ -338,6 +438,12 @@ h1 em{color:#147564}p{color:var(--dim);font-size:14px;line-height:1.55}
 dt{font-size:12px;color:var(--dim)}dd{margin:2px 0 0;font:500 19px var(--mono)}
 nav{margin:0 0 14px;gap:20px}.tabs{background:#dfe9e4;padding:4px;border-radius:10px;gap:0;flex-shrink:0}
 .tabs button{background:none;white-space:nowrap}.tabs button[aria-pressed=true]{color:white;background:#186859}
+#draws,#draws div{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#draws{font-size:13px;padding:0 0 12px}#draws div{gap:4px}
+#draws span{flex:1;min-width:220px;color:var(--dim);font-size:12px}
+#draws button{min-width:32px;min-height:33px;position:relative;padding:4px 9px 7px}
+#draws button[aria-pressed=true]{background:#123d45;color:white}
+#draws i{position:absolute;bottom:2px;left:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:#df8318}
 #context{line-height:1.4;font-size:13px}
 section{background:var(--sea);border-radius:16px;padding:14px;color:#e9f7fb}
 .bar{gap:10px;padding:0 1px 14px}.bar button{background:#234650}.row{gap:5px}.row button{min-width:37px;padding:7px 9px}
@@ -392,7 +498,8 @@ canvas{height:193px}.four canvas{height:142px}.reading{font-size:11px;padding-bo
 <div class="intro"><div><h1>First sight <em>· #${id}</em></h1>
 <p>Eye ${eye} detected a ${kind==='plankton'?'plankton grain':'piece of detritus'} at tick ${tick.toLocaleString('en-US')}. What did that signal change?</p></div>
 <dl><div><dt>Signal</dt><dd>${pct(signal)}</dd></div><div><dt>Light at food</dt><dd>${pct(light)}</dd></div><div><dt>Eye depth</dt><dd>${pct(depth)}</dd></div></dl></div>
-<nav aria-label="Choose comparison"><div class="tabs"><button id="natural">Learning continues</button><button id="fixed">Frozen weights</button></div><p id="context"></p></nav>
+<nav aria-label="Choose comparison"><div class="tabs">${tabs}</div><p id="context"></p></nav>
+${chooser}
 <section aria-label="Synchronized replays">
   <div class="bar">
     <div class="row"><button id="play">Play</button><button id="back" aria-label="Previous step">◀</button><button id="next" aria-label="Next step">▶</button></div>
@@ -401,7 +508,7 @@ canvas{height:193px}.four canvas{height:142px}.reading{font-size:11px;padding-bo
     <button id="open">First sight</button><button id="end">End</button>
   </div>
   <div id="panes"></div>
-  <div class="legend"><span><i></i>Mouth</span><span><i style="background:#8bd3ff"></i>Eye</span>
+  <div class="legend"><span><i style="background:transparent;border:2px solid #ffd16d"></i>Mouth</span><span><i style="background:#fc806e"></i>Fang</span><span><i style="background:#8bd3ff"></i>Eye</span>
     <span><i style="background:#ffcf60"></i>Tracked particle</span><span>Shared camera and gap scale</span></div>
 </section>
 <template id="card"><figure>
@@ -415,12 +522,12 @@ canvas{height:193px}.four canvas{height:142px}.reading{font-size:11px;padding-bo
 “Taken” counts energy from this particle so far. The result below each curve covers all ${steps} ticks.</p>
 <details><summary>What changed in these replays?</summary>
 <p>This animal had no prior recorded sighting of the particle in the observation window.${start} Its earlier lifetime is unknown.
-All six worlds share the same history up to this choice. In the right column the eye still detects the particle, but its visual input to #${id} is blanked whenever it is seen. Other targets remain visible.</p>
-<p>The frozen comparison holds this brain’s policy weights at their values just before the first choice, or restores its earlier weights at that moment. The prior outcome has already settled. Memory, new sensations and the rest of the world keep evolving. An eventual replacement brain learns normally.</p>
-<p>Only this organism and particle are drawn. The ring marks the reporting eye before the first choice. Step 1 is the end of that same tick. The gold trail marks up to 18 recent particle steps.
+All ${visual?'four':'six'} worlds share the same history up to this choice. In the right column the eye still detects the particle, but its visual input to #${id} is blanked whenever it is seen. Other targets remain visible.</p>
+${description}
+<p>Only this organism and particle are drawn. The ring marks the reporting eye before the first choice. A numbered flash marks the first mouth to take energy from this particle. Step 1 is the end of that same tick. The gold trail marks up to 18 recent particle steps.
 An end-of-tick gap can differ from the gap at feeding. Only a recorded transfer counts as a meal. A partial meal can leave the particle in the water. One encounter cannot establish intent or a general advantage.</p>
 </details>
-${repetitions(input,rows)}
+${repeats}
 </main>
 <script type="application/json" id="study">${JSON.stringify(d).replaceAll('<','\\u003c')}</script>
 <script>(${player.toString()})();</script></body></html>`;

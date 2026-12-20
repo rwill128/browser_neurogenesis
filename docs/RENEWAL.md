@@ -6,6 +6,16 @@
 
 In a new world, select an animal and open **Organism → Base upkeep → Cell renewal**. The chart compares elapsed time with accumulated wear for the living cell that has postponed the most wear. The gold line marks its original lifespan. At tick 5,200, #85’s neuron was 5,200 ticks old with 4,536.7 ticks of wear against a limit of 4,654. Five of its 14 cells had reached their original limits. Together its cells had spent 21.9 energy on renewal.
 
+## Find one in the water
+
+Under **Ecosystem → Find an organism → Body plan**, choose **Cells past their original lifespan**. At tick 5,200 in this recording, 12 animals qualified. Add **Radial arms** as the second condition and three remain. #85 comes first with five cells past their original limit. The filters apply to the same animal. An old cell can be anywhere in the body.
+
+| Tick 5,378 · 14 cells | Tick 5,379 · 13 cells | Tick 5,700 · 7 cells |
+| --- | --- | --- |
+| ![The purple neuron is still at the center of five arms.](images/renewal-5378.jpg) | ![A hole opens where the central neuron used to be.](images/renewal-5379.jpg) | ![The surviving branch contains four chloroplasts and two emitters.](images/renewal-5700.jpg) |
+
+All three frames follow #85 in the Observatory. The open ring at tick 5,379 shows what the inner links measure. The neuron expired that tick, so the animal disappeared from the combined search even though seven surviving cells were still past their original limits. Older recordings without the cell counts hide this filter.
+
 ## What broke first?
 
 In four Archipelagos under rules 142, 1,217 animals started with at least two connected arms. Of those, 908 died before losing an arm and 249 still had every original arm when observation ended. In the other 60, exactly one cell expired at the first loss. In 45 cases the break also disconnected younger tissue, **142 additional cells** in all. A body’s structure can make one cell’s lifetime matter to many others.

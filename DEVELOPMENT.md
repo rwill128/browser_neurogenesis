@@ -21,6 +21,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Why do so many successful bodies still look like clumps?
 
+Checkpoint 340 adds **Cells past their original lifespan** to the normal finder. In the 4× Archipelago with seed 1321, rules 143, tick 5,200, the finder returned 12 animals. Adding **Radial arms** returned three, led by #85 with five cells at or beyond their original lifetimes. This checks two properties of the same animal. The old cells can be anywhere in the body. Earlier recordings that lack the counts hide the option.
+
 [Checkpoint 339](docs/RENEWAL.md) lets aging cells spend their own surplus recycled material and energy to slow wear. [Compare the same three animals with and without renewal](docs/renewal.html). In four paired worlds, 32 of 779 animals were still alive with two linked arms at age 5,000, up from 16. Both groups had 37 survivors in any shape. At 6,000, five retained two arms, up from zero, while overall survival went from 25 to 23. This measures preservation. It leaves open whether the retained limbs enable useful work or give later generations an advantage.
 
 [Checkpoint 336](docs/ARM-DIVISIONS.md#when-the-number-of-arms-changes) adds a mutation of the number of radial arms. Follow #53 → #268 → #371 → #976 in [the recordings](docs/arm-divisions.html). Pollen supplied the four-armed frame in the last birth. #976 sprouted with five arms and died young. Compare #441 and its child #687 to see how much a body can change after birth. Test descendants and longer occupancy before attributing fitness to an isolated change. Admission, expression and persistence are different observations.

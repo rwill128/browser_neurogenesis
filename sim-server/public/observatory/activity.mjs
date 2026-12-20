@@ -35,6 +35,7 @@ import { MIN_RESPONSE } from '../full-sim/js/classes/photoreceptor.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { hasSplitSight } from './splitSight.mjs';
 import { PERIODIC_RULES, wrap } from '../full-sim/js/engine/topology.mjs';
+import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 
 // Snapshot observations for the viewer. No queries, commands or random
 // draws go back into the simulation. One organism can match many filters.
@@ -69,6 +70,7 @@ export const filterGroups = [
     ['armBuds', 'Arm cells divided at birth'],
     ['armCarrier', 'Inherited a copied arm'],
     ['armRoles', 'Different organs on copied arms'],
+    ['pastLifespan', 'Cells past their original lifespan'],
     ['elastic', 'Elastic joint'],
     ['hinge', 'Living hinge from the plan'],
     ['reshaped', 'Reshaped at birth'],
@@ -347,19 +349,41 @@ export function rangeActivity(world, members) {
   return { n, counts, examples };
 }
 
-// The two arm filters rank the current pose, breaking ties by ID. All
-// other filters keep the original ID cycle. Retain no candidate array.
+// Eligibility is per living cell. A body can outlive every original cell
+// through ordinary growth, and can lose cells it once paid to maintain.
+export function pastOriginalLife(p) {
+  return p.ageTicks >= p.maxAgeTicks && p.maxAgeTicks > 0 && !p.detached &&
+    p.renewedTicks > 0 && p.ageTicks - p.renewedTicks < p.maxAgeTicks;
+}
+
+export function pastLifespan(body) {
+  if (body.pastLifespan !== undefined) return body.pastLifespan;
+  if (!(body.energyCostFromRenewal > 0)) return 0;
+  let count = 0;
+  for (const p of body.massPoints) if (pastOriginalLife(p)) count++;
+  return count;
+}
+
+function rankOf(world, body, key) {
+  if (key !== 'pastLifespan') return armRank(body, key);
+  return world.rules >= RENEWAL_RULES ? pastLifespan(body) : 0;
+}
+
+// Rank by the number of surviving old cells or by arm pose, breaking
+// ties by ID. Other filters keep the ID cycle. Retain no candidate array.
 // Hold the current match until the user advances or it stops qualifying.
 export function observeLife(world, filter = 'all', region = null, current = null, advance = false, also = 'all') {
   // Apply the cheaper filters before reading a recorded mesh. Either
   // selector can request pose ranking. No second population scan.
   const rankedArm = k => k === 'mirroredArms' || k === 'radialArms';
-  if (!rankedArm(filter) && rankedArm(also)) [filter, also] = [also, filter];
-  const ranked = rankedArm(filter);
-  const bothPoses = ranked && rankedArm(also) && also !== filter;
+  if (also === 'pastLifespan' || (filter !== 'pastLifespan' && !rankedArm(filter) && rankedArm(also)))
+    [filter, also] = [also, filter];
+  const ranked = filter === 'pastLifespan' || rankedArm(filter);
+  const bothPoses = rankedArm(filter) && rankedArm(also) && also !== filter;
+  const requirePose = filter === 'pastLifespan' && rankedArm(also);
   const mask = (arrivalMask.get(filter) ?? 0) | (arrivalMask.get(also) ?? 0);
   const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
-  const extra = also !== 'all' && also !== filter && !arrivalMask.has(also);
+  const extra = !requirePose && also !== 'all' && also !== filter && !arrivalMask.has(also);
   let compared, decision, bites, commands;
   const check = (b, flags, key) => {
     if (key === 'biteCommands') return (commands ??= bestBiteCommands(
@@ -394,7 +418,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const pivot = ranked && current != null
     ? world.living ? world.living.get(current) : world.population.find(b => b.id === current)
     : null;
-  const target = pivot ? armRank(pivot, filter) : 0;
+  const target = pivot ? rankOf(world, pivot, filter) : 0;
   let firstRank = 0, nextRank = 0;
   let learners = 0,
     grips = 0,
@@ -412,8 +436,9 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (region != null && b.observation.regionId !== region) continue;
     if (bothPoses || (mask && (arrivalOf(world, b) & mask) !== mask)) continue;
     if (extra && !check(b, flags, also)) continue;
-    const rank = ranked ? (b === pivot ? target : armRank(b, filter)) : 0;
+    const rank = ranked ? (b === pivot ? target : rankOf(world, b, filter)) : 0;
     if (ranked ? !rank : primary && !check(b, flags, filter)) continue;
+    if (requirePose && !armRank(b, also)) continue;
     count++;
     if (!first || rank > firstRank || (rank === firstRank && b.id < first.id)) {
       first = b;

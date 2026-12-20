@@ -36,7 +36,7 @@ import { backcrossChild, livingKin } from './kinship.mjs';
 import { censusDetail } from './censusPanel.mjs';
 import { motorPanel, motionPanel } from './motorView.mjs';
 import { memoryPanel } from './neuralView.mjs';
-import { observeLife } from './activity.mjs';
+import { observeLife, pastLifespan } from './activity.mjs';
 import { extendedBranch, branchLabel } from './branchReach.mjs';
 import { formColor } from './pigment.mjs';
 import { branchName, nodeNames, habitats } from './world.mjs';
@@ -186,11 +186,13 @@ export function overview(w, view, advance = false) {
     sample.dataset.body = body.id;
     const area = w.regions.areas[body.observation.regionId];
     const branch = findBranch && extendedBranch(body);
+    const past = includes('pastLifespan') && pastLifespan(body);
     const origin = (includes('armCarrier') || includes('armRoles')) ? armOrigin(body, w.founders) : null;
     sample.innerHTML = `${portrait(body)}<div class="barbox">${grain ? 'Watch' : 'Follow'} #${body.id}
       <small>${area.name} · Gen ${body.generation} · ${quantity(body.massPoints.length, 'cell')}</small>
       ${crossing ? '<small class="branch-label">' + arrivalLabel(w, body) + '</small>' : ''}
       ${origin != null ? '<small class="branch-label">Arm copied in #' + origin + '</small>' : ''}
+      ${past ? '<small class="branch-label">' + quantity(past, 'cell') + ' past the original limit</small>' : ''}
       ${branch ? '<small class="branch-label">' + branchLabel(branch) + '</small>' : ''}</div>${icon('right')}`;
   } else delete sample.dataset.body;
   el('learners').textContent = learners.toLocaleString() + ' learning';

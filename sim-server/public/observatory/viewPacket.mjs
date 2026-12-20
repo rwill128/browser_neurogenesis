@@ -49,7 +49,8 @@ import { packRing, readRings } from './shellPacket.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
 import { hasBend } from './jointAngle.mjs';
-import { activityFlags, dimDetection } from './activity.mjs';
+import { activityFlags, dimDetection, pastOriginalLife } from './activity.mjs';
+import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { inspectDevelopment } from './development.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { lastMembraneSample, traceExamples, traceChangeExamples } from './membraneHistory.mjs';
@@ -345,6 +346,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   // a selected inspector listed several inherited sensory families.
   const multiSense = world.rules >= 33 ? [] : undefined;
   const feedingTests = world.rules >= OPENING_RULES ? [] : undefined;
+  const renewalCounts = world.rules >= RENEWAL_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
@@ -477,13 +479,15 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     bodies[j++] = nd?.inheritedLearning ?? 0;
 
     const nodes = b.massPoints;
-    let cx = 0, cy = 0;
+    const paidRenewal = renewalCounts && b.energyCostFromRenewal > 0;
+    let cx = 0, cy = 0, beyond = 0;
     for (let i = 0; i < nodes.length; i++) {
       const p = nodes[i],
         type = p.nodeType;
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
       if (p.ring && world.rules >= RING_RULES) (rings ??= []).push(packRing(k / POINT, p.ring));
       if (islands) { cx += p.pos.x; cy += p.pos.y; }
+      if (paidRenewal && pastOriginalLife(p)) beyond++;
       points[k++] = p.pos.x;
       points[k++] = p.pos.y;
       points[k++] = p.radius;
@@ -517,6 +521,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       }
     }
     if (islands && nodes.length) islands.locate(slot, b, cx / nodes.length, cy / nodes.length);
+    if (beyond) renewalCounts.push(slot, beyond);
     slot++;
     // Links index the small, current body-local point array. Rebuild them
     // from real endpoints even when a rewiring leaves the counts unchanged.
@@ -526,7 +531,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       links[l++] = nodes.indexOf(s.p2);
     }
   }
-  return { mixes, motorStep, rings, multiSense, feedingTests };
+  return { mixes, motorStep, rings, multiSense, feedingTests, renewalCounts };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -711,7 +716,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings, multiSense, feedingTests } = writeBodies(world, arrays, armOrigins, arrivals, islands);
+  const { mixes, motorStep, rings, multiSense, feedingTests, renewalCounts } = writeBodies(world, arrays, armOrigins, arrivals, islands);
   const stock = writeObjects(world, arrays, counts);
   if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
     buffers[1] = buffers[1].slice(0, arrays.foodStock.byteOffset);
@@ -731,6 +736,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(armOrigins ? { armOrigins } : {}),
     ...(multiSense && { multiSense }),
     ...(feedingTests && { feedingTests }),
+    ...(renewalCounts && { renewalCounts }),
     ...(arrivals ? { arrivals } : {}),
     ...(islands ? { islets: islands.finish() } : {}),
     bites: snapshotBites(world),
@@ -819,6 +825,14 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (view.hasFeedingTests && (view.rules<OPENING_RULES || !Array.isArray(tests) || tests.length>packet.counts.bodies))
     throw new Error('Invalid feeding response roster.');
   let testIndex=0;
+  // An empty roster means no matches. An absent one means this frame
+  // cannot answer the question, even if individual details show ages.
+  const renewalCounts = packet.renewalCounts;
+  view.hasRenewalCounts = renewalCounts !== undefined;
+  if (view.hasRenewalCounts && (!(view.rules >= RENEWAL_RULES) || !Array.isArray(renewalCounts) ||
+      renewalCounts.length % 2 || renewalCounts.length > 2 * packet.counts.bodies))
+    throw new Error('Invalid renewal roster.');
+  let renewalIndex = 0;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(packet.counts.bodies, view.rules);
   const step = Math.ceil(packet.counts.bodies / 8);
   view.hasExtraRay = view.rules >= RAY_RULES && activities.length >= extraRay + step;
@@ -923,6 +937,13 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.absoluteAgeTicks = bodies[j++];
     const cellCount = bodies[j++],
       springCount = bodies[j++];
+    b.pastLifespan = 0;
+    if (renewalCounts?.[renewalIndex] === i) {
+      const count = renewalCounts[renewalIndex + 1];
+      if (!Number.isSafeInteger(count) || count < 1 || !(count <= cellCount)) throw new Error('Invalid renewal roster.');
+      b.pastLifespan = count;
+      renewalIndex += 2;
+    }
     if (o.journey) delete o.journey;
     if (o.seedExposure !== undefined) delete o.seedExposure;
     if (o.bankSites) delete o.bankSites;
@@ -1025,6 +1046,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   // Reading in population order also rejects duplicate or invalid slots.
   if (multi && multiIndex !== multi.length) throw new Error('Invalid sensory history roster.');
   if (tests && testIndex!==tests.length) throw new Error('Invalid feeding response roster.');
+  if (renewalCounts && renewalIndex !== renewalCounts.length) throw new Error('Invalid renewal roster.');
   applyViewDetail(view, packet.detail);
 }
 

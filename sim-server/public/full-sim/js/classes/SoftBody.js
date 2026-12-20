@@ -19,6 +19,7 @@ import { braceSkew, splitBrace } from '../engine/growthShape.mjs';
 import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
 import { buildTissue } from './tissue.mjs';
 import { SURFACE_RULES, validSurface } from './surfaceGenes.mjs';
+import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
 import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, depositShell } from './livingSurface.mjs';
 import config from '../config.js';
 import { varyGeometry, canAttach } from '../engine/inheritedGeometry.mjs';
@@ -5254,6 +5255,39 @@ export class SoftBody {
         return { clamped, totalCorrection, maxRatioBefore };
     }
 
+    _fangSelfDamage(p1, i_p1, contactFang, predationRadius, p1ExertionClamped) {
+        const tempDiffVec = this._tempVec1;
+        let selfOverlaps = 0;
+        for (let selfIdx = 0; selfIdx < this.massPoints.length; selfIdx++) {
+            if (selfIdx === i_p1) continue;
+            const selfPoint = this.massPoints[selfIdx];
+            if (!selfPoint) continue;
+
+            tempDiffVec.copyFrom(p1.pos).subInPlace(selfPoint.pos);
+            // Self injury requires actual tissue overlap, using
+            // the same inner surface as intra-body repulsion.
+            const selfReach = contactFang ? (p1.radius + selfPoint.radius) *
+                config.INTRA_BODY_REPULSION_RADIUS_FACTOR : predationRadius;
+            if (tempDiffVec.magSq() < selfReach * selfReach) {
+                selfOverlaps += 1;
+            }
+        }
+
+        if (selfOverlaps > 0) {
+            const exertion = contactFang
+                ? this._sanitizePredatorRadiusGene(p1.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX
+                : p1ExertionClamped;
+            const maxOverlaps = Math.max(1, Math.floor(Number(config.PREDATOR_SELF_DAMAGE_MAX_OVERLAPS_PER_TICK) || 1));
+            const overlapFactor = Math.min(selfOverlaps, maxOverlaps);
+            const damagePerOverlap = (Number(config.PREDATOR_SELF_DAMAGE_BASE) || 0)
+                + ((Number(config.PREDATOR_SELF_DAMAGE_MAX_BONUS) || 0) * exertion);
+            const totalSelfDamage = Math.min(this.creatureEnergy, damagePerOverlap * overlapFactor);
+            if (totalSelfDamage > 0) {
+                this.creatureEnergy -= totalSelfDamage;
+            }
+        }
+    }
+
     _finalizeUpdateAndCheckStability(dt, scatter) {
         if (!(this.preyPredatedThisTick instanceof Set)) this.preyPredatedThisTick = new Set();
         if (this.preyPredatedThisTick.size) this.preyPredatedThisTick.clear(); // Keyed by "predatorPointIndex:preyBodyId" for this body's current tick
@@ -5365,6 +5399,12 @@ export class SoftBody {
                 if (limited) p1.feedingContact = false;
             }
             if ((coupled || p1.isFixed) && !contactFang) continue;
+            if (contactFang && config.EVOLUTION_RULES >= FANG_PASS_RULES) {
+                // Foreign fangs share the resolved end pose. Keep self injury
+                // local, and leave seed contact flags intact for the next tick.
+                this._fangSelfDamage(p1, i_p1, true, 0, 0);
+                continue;
+            }
 
             const p1ExertionClamped = Math.max(0, Math.min(1, Number(p1.currentExertionLevel) || 0));
             const eaterPenaltyArmed = !passive && p1.nodeType === NodeType.EATER && p1ExertionClamped > 0.01;
@@ -5502,35 +5542,7 @@ export class SoftBody {
             if (p1.nodeType === NodeType.PREDATOR) {
                 if (finishBite) finishBite();
                 if (contactFang || predationRadius > 0) {
-                    let selfOverlaps = 0;
-                    for (let selfIdx = 0; selfIdx < this.massPoints.length; selfIdx++) {
-                        if (selfIdx === i_p1) continue;
-                        const selfPoint = this.massPoints[selfIdx];
-                        if (!selfPoint) continue;
-
-                        tempDiffVec.copyFrom(p1.pos).subInPlace(selfPoint.pos);
-                        // Self injury requires actual tissue overlap, using
-                        // the same inner surface as intra-body repulsion.
-                        const selfReach = contactFang ? (p1.radius + selfPoint.radius) *
-                            config.INTRA_BODY_REPULSION_RADIUS_FACTOR : predationRadius;
-                        if (tempDiffVec.magSq() < selfReach * selfReach) {
-                            selfOverlaps += 1;
-                        }
-                    }
-
-                    if (selfOverlaps > 0) {
-                        const exertion = contactFang
-                            ? this._sanitizePredatorRadiusGene(p1.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX
-                            : p1ExertionClamped;
-                        const maxOverlaps = Math.max(1, Math.floor(Number(config.PREDATOR_SELF_DAMAGE_MAX_OVERLAPS_PER_TICK) || 1));
-                        const overlapFactor = Math.min(selfOverlaps, maxOverlaps);
-                        const damagePerOverlap = (Number(config.PREDATOR_SELF_DAMAGE_BASE) || 0)
-                            + ((Number(config.PREDATOR_SELF_DAMAGE_MAX_BONUS) || 0) * exertion);
-                        const totalSelfDamage = Math.min(this.creatureEnergy, damagePerOverlap * overlapFactor);
-                        if (totalSelfDamage > 0) {
-                            this.creatureEnergy -= totalSelfDamage;
-                        }
-                    }
+                    this._fangSelfDamage(p1, i_p1, contactFang, predationRadius, p1ExertionClamped);
                 }
             }
 

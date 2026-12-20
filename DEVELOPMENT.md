@@ -23,6 +23,8 @@ Keep watching whether predatory lineages can persist. Across three 8× Archipela
 
 [Checkpoint 264](docs/LIVING-SURFACES.md#who-is-getting-the-better-of-a-bite) shows net energy from bites, blocked strikes and remaining reserve in a close Natural view. Select one animal or track a pair. At tick 4,903, #828 had gained 1.04 against #733 while losing 54.70 across all opponents in the same 60 ticks. Keep the distinction between recent transfers, reserves and lifetime fitness. A gain can coexist with severe damage from another animal.
 
+[Checkpoint 265](docs/LIVING-SURFACES.md#when-does-a-bite-land) resolves foreign bites at one physical instant after impacts. Probe both directions of travel and the world joins when changing contact code. In Ecosystem, Watch bite locates a live encounter from the overview. Preserve the original clock when following one. Keep rules 104 worlds on their historical update order.
+
 ## Light and particle supply
 
 [Rules 103](docs/ARCHIPELAGO.md#where-light-and-food-diverge) let water clarity and drifting food vary independently on the same shelf. Check the field, actual local intake and offspring separately. At 8× the clearest contrasting examples were a four-armed family eating on contact at 2% light and a three-armed photosynthetic family with no mouths. Keep that difference free to emerge or disappear. Never select a diet, behavior or population size based on an observer's map category.

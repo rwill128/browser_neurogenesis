@@ -8,6 +8,7 @@ import { PERIODIC_RULES, wrap } from './topology.mjs';
 
 import { NodeType } from '../classes/constants.js';
 import { spawnParticle } from './initWorld.mjs';
+import { FANG_PASS_RULES, FangPass } from './fangPass.mjs';
 import { CollisionPass } from './collisions.mjs';
 import { SURFACE_RULES } from '../classes/surfaceGenes.mjs';
 import { withRandomSource } from './randomScope.mjs';
@@ -1597,6 +1598,9 @@ export function stepWorld(state, dt, options = {}) {
     // All surviving bodies have now moved. Dispersed and direct offspring
     // enter the population below and take their first physical step next tick.
     impacts.finish(population, runtimeConfig, state.fluidField?.reefs?.recordPair);
+    if (runtimeConfig.EVOLUTION_RULES >= FANG_PASS_RULES) {
+      (contacts.fangs ??= new FangPass()).finish(population, runtimeConfig, state.spatialGrid, state.fluidField?.reefs);
+    }
     stepTiming.creatureUpdateMs += now() - start;
   }
   if (runtimeConfig.EVOLUTION_RULES >= 17 && state.spatialGrid) state.spatialGrid.growthSpace = null;

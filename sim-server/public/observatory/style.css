@@ -1414,6 +1414,29 @@ dialog select,
   margin-right: 5px;
 }
 
+#watchBite {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 0 6px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 14px;
+  padding: 6px 9px;
+  background: #152732;
+  color: var(--mint);
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#watchBite :is(svg, b) { grid-row: 1 / span 2; }
+#watchBite b { font-weight: 550; }
+#watchBite span { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+#watchBite small { color: #b6c7d9; font-size: 11px; white-space: normal; }
+#watchBite:enabled:hover { background: #1a3542; }
+#watchBite:disabled { background: #141f2c; color: var(--dim); cursor: default; }
+#watchBite:disabled small { grid-row: 1 / span 2; grid-column: 3; }
+#watchBite:disabled span { display: none; }
+
 .search-row {
   display: flex;
   gap: 6px;

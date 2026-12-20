@@ -111,10 +111,10 @@ export function exposed(tooth, body, fang, reefs) {
 // The first tissue pays at most once per tooth and step. Wear uses the
 // fraction of a stroke the predator has room for. Only residual work after
 // breaking the covering can reach liquid reserves, even at a glancing hit.
-export function strike(tooth, body, fang, grid, sap) {
+export function strike(tooth, body, fang, grid, sap, limit = Infinity) {
   const { pointRef: target, bodyRef: prey } = tooth.item;
   fang.feedingContact = true;
-  const cap = body.currentMaxEnergy - body.creatureEnergy;
+  const cap = Math.min(limit, body.currentMaxEnergy - body.creatureEnergy);
   if (!(cap > 0 && prey.creatureEnergy > 0 && sap > 0)) return;
   const r = tooth.radius + tooth.tip;
   const side = (tooth.x * tooth.uy - tooth.y * tooth.ux) / r;
@@ -150,4 +150,5 @@ export function strike(tooth, body, fang, grid, sap) {
   grid.observeStrike?.(body, prey, fang, target, paid, before, target.shell ?? 0, potential);
   // Viewer history is independent of any offline strike audit.
   grid.observeBiteFlow?.(body, prey, fang, target, paid);
+  return paid;
 }

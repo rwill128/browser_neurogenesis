@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { SURFACE_RULES } from '../sim-server/public/full-sim/js/classes/surfaceGenes.mjs';
+import { FANG_PASS_RULES } from '../sim-server/public/full-sim/js/engine/fangPass.mjs';
 import { createBasin, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
 import { saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 import { seedState } from '../sim-server/public/observatory/seed-state.mjs';
@@ -262,7 +263,7 @@ function residents(w, start) {
 }
 
 export async function auditSurfaces(w, { ticks, every = 600, movie, recordEvery = 120, report = () => {} }) {
-  assert.ok([103, SURFACE_RULES].includes(w.rules) && w.habitat === 'archipelago');
+  assert.ok([103, SURFACE_RULES, FANG_PASS_RULES].includes(w.rules) && w.habitat === 'archipelago');
   assert.ok([ticks, every, recordEvery].every(n => Number.isSafeInteger(n) && n > 0));
   const start = w.tick, gpu = !!w.fluid.solver, grid = w.state.spatialGrid;
   const before = gains(w), firstDeaths = w.deaths, entries = admissions(w), contacts = contactLedger(w);
@@ -321,14 +322,14 @@ export async function main(args, report = row => console.log(JSON.stringify(row)
     'native-gpu': { type: 'boolean' }, 'bare-founders': { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (v.help) {
-    console.log('node scripts/audit-surfaces.mjs [--rules 103|104 --scale 4 --seed 1321 | --resume FILE.ngz] [--ticks 3600 --every 600] [--native-gpu] [--record FILE.ngv --record-every 120] [--save FILE.ngz]\n--bare-founders sets only the starting coat gene to zero in a fresh R104 comparison. Descendants can still mutate.');
+    console.log('node scripts/audit-surfaces.mjs [--rules 103|104|105 --scale 4 --seed 1321 | --resume FILE.ngz] [--ticks 3600 --every 600] [--native-gpu] [--record FILE.ngv --record-every 120] [--save FILE.ngz]\n--bare-founders sets only the starting coat gene to zero in a fresh R104 or R105 comparison. Descendants can still mutate.');
     return;
   }
   if (v.resume && (v.seed || v.scale || v.rules)) throw new Error('The save defines the seed, size and rules.');
   if (v['record-every'] && !v.record) throw new Error('Provide --record for --record-every.');
-  const seed = Number(v.seed ?? 1321), scale = Number(v.scale ?? 4), rules = Number(v.rules ?? SURFACE_RULES);
+  const seed = Number(v.seed ?? 1321), scale = Number(v.scale ?? 4), rules = Number(v.rules ?? FANG_PASS_RULES);
   const ticks = Number(v.ticks ?? 3600), every = Number(v.every ?? 600), recordEvery = Number(v['record-every'] ?? 120);
-  if (v['bare-founders'] && (v.resume || rules !== SURFACE_RULES))
+  if (v['bare-founders'] && (v.resume || ![SURFACE_RULES, FANG_PASS_RULES].includes(rules)))
     throw new Error('Bare founders require a fresh surface world.');
   if (![ticks, every, recordEvery].every(n => Number.isSafeInteger(n) && n > 0) ||
     !Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('Check seed, ticks and intervals.');

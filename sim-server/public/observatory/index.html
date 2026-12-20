@@ -303,6 +303,10 @@
                 <summary>Time to first child <small></small></summary>
                 <div class="cohort-body"></div>
               </details>
+              <button type="button" id="watchBite" hidden disabled>
+                <i data-icon="follow"></i><b>Watch bite</b>
+                <span></span><small>No recent pair to track</small>
+              </button>
             </section>
             <section class="block" id="bitePanel" hidden>
               <details id="biteOpen">
@@ -635,6 +639,12 @@
       <div id="key"></div>
       <h3>Following a body</h3>
       <p>
+        Under Population, Watch bite jumps from the whole ecosystem to two living animals
+        involved in a recent strike. The button shows when it happened and whether the
+        shell held. Next bite cycles through the available pairs. Pause to keep the list
+        still. Refocus returns to the only pair. Select either tag to inspect that animal.
+      </p>
+      <p>
         Use Find an organism to follow a living example anywhere in the world. Check the region box to
         search around the center of your view. The list changes as the world runs. Pause to browse one tick.
       </p>
@@ -836,11 +846,18 @@
       <p>
         A gold mouth catches a food particle when their edges meet. A red fang draws energy
         when its outer feeding surface touches another animal. This can happen before
-        the solid cores collide. Each fang can draw once per animal per tick.
+        the solid cores collide. In new worlds each fang can draw from one cell per tick.
         Both work even without a brain. The opening widens during a transfer.
         In new worlds a full animal still feels contact and leaves food or prey alone.
         A mouth with room for part of a meal leaves a smaller particle behind.
         Touch and the change in energy reach the brain separately on its next reading.
+      </p>
+      <p>
+        From rules 105, fangs reach for the first exposed cell after all bodies have moved
+        and collisions have settled. A folded limb, a rock or even a thin strut between two
+        cells can shield the tissue behind it. Each animal can lose only the energy it had
+        when bites began and take only what it had room for. A bite can fund growth or a
+        birth on a later tick.
       </p>
       <p>
         In Energy, choose a mouth or fang to mark it in the water. Mouths touch particles
@@ -850,9 +867,9 @@
       <p>
         Fang exchanges counts energy taken from other animals and energy lost to their
         fangs. All covers every tick after observation began or the animal was born,
-        whichever came later. A second row shows the animal with the most energy exchanged
-        in both directions combined over the recent interval. Track both keeps that pair
-        in view. These balances exclude particles, seeds, light and metabolic costs.
+        whichever came later. Recent bites separates opponents and counts blocked strikes.
+        Earlier worlds can show the largest recent exchange instead. These balances exclude
+        particles, seeds, light and metabolic costs.
         Restarting from a save starts a new observation. Older recordings can lack this history.
       </p>
       <h3>How did bites work in older worlds?</h3>

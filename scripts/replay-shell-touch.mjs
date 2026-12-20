@@ -116,7 +116,7 @@ export async function replayShellTouch({ source, id, locus, ticks, gpu = false }
     try {
       const body = w.living.get(id);
       assert.equal(!!w.fluid.solver, !!gpu, 'Match the water solver to the save');
-      assert.ok(w.rules === 104 && body?.brain?.brainNode?.neuronData?.weightsHH, 'Expected a living R104 recurrent controller');
+      assert.ok([104, 105].includes(w.rules) && body?.brain?.brainNode?.neuronData?.weightsHH, 'Expected a living R104 or R105 recurrent controller');
       const hash = await digest(w);
       if (!initial) { initial = hash; start = w.tick; }
       assert.equal(hash, initial);

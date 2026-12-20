@@ -1,10 +1,10 @@
 # Two fangs and one opening
 
-Start a new world with rules 104. Under **Ecosystem → Find an organism → Movement and contact**, choose **Shell recently struck** or **Shell broken through**. Pause, select a match and zoom in under **Natural**. The pale rim is material already deposited. Copper flecks last through the 24 ticks in which the injured cell cannot rebuild. **Living shell** compares the animal's inherited tendencies with its actual coverage. A newly grown bare cell never qualifies as a breach. Earlier saves keep their rules.
+In a new world, choose **Ecosystem → Population → Watch bite** to go straight to a recent encounter. Under **Ecosystem → Find an organism → Movement and contact**, choose **Shell recently struck** or **Shell broken through**. Pause, select a match and zoom in under **Natural**. The pale rim is material already deposited. Copper flecks last through the 24 ticks in which the injured cell cannot rebuild. **Living shell** compares the animal's inherited tendencies with its actual coverage. A newly grown bare cell never qualifies as a breach. Earlier saves keep their rules.
 
 ![Two red fangs beside the marked mouth at tick 4827. The two leader lines identify the cells that hit it.](images/shared-opening.jpg)
 
-In an 8× Archipelago with seed 2015, **#733 and its great-grandchild #828** pressed their fangs against the same mouth on #738. The recorded line of descent runs through #774 and #796. Both teeth trace back to the same site on #479. The names above the teeth follow physical cells that recently struck the marked mouth. The counters follow that mouth alone.
+In an 8× Archipelago with seed 2015 under rules 104, **#733 and its great-grandchild #828** pressed their fangs against the same mouth on #738. The recorded line of descent runs through #774 and #796. Both teeth trace back to the same site on #479. The names above the teeth follow physical cells that recently struck the marked mouth. The counters follow that mouth alone.
 
 - At tick 4,816, #733 began to wear down a soft film at 22.1% thickness. #828 joined in at 4,823. Together they made 14 strikes without drawing energy.
 - At 4,826, #828 left 0.89% of a full layer. #733 removed the rest and took 0.896 energy. On the next step #828 took 1.099, followed by #733 taking 1.724.
@@ -28,6 +28,22 @@ Try two moments in the [every-tick recording below](#reproduce-the-observation).
 * At sample 114, tick 4,903, select #828 and track #733. Over the last 60 ticks #828 took 3.71 and gave up 2.67, leaving it 1.04 ahead. #774 took another 55.74 from #828 during the same interval, dragging its overall balance down to −54.70.
 
 Each arrow follows the latest struck cell and fang for up to 12 ticks and disappears if either endpoint is lost or the two move apart. In a crowd the viewer limits the number of tags. Zoom in or select an animal for detail. Older recordings lack this history. Resuming a rules 104 world starts observation at the load tick. Recordings preserve the observed interval even if samples skip ticks.
+
+## When does a bite land?
+
+From the whole-world view, **Watch bite** follows two living participants in a recent strike. The button shows when they last made contact and whether the strike drew energy. It opens Natural view and leaves the clock alone. Pause, then use **Next bite** to cycle through other pairs in that sample. A blocked strike qualifies. Each animal must still be alive. A recording can show only the history captured at each sample.
+
+![An overview jump in Chrome at tick 92. The selected pair stays in focus while the next pair is offered under Population.](images/watch-bite.jpg)
+
+Rules 104 checked a moving fang after its own turn against a neighbor that might still be at its old position. In a [controlled translation](../node-harness/tests/fangPass.test.mjs) a radius-2 fang facing a radius-1.5 cell has a reach of 5.90 between centers. Both bodies moved left by 0.2 with an actual gap of 5.85 between centers. If the attacker went first it saw a separation of 6.05 and missed. The reverse order hit. Moving the pair right at separation 5.95 produced a false strike.
+
+**Rules 105** check both animals after the shared body collision solve and before newborns enter. Both directions of travel now give the expected result with either update order, across the join and inside the basin. This removes the mixed-time error in targeting. It does not make all physics and reproduction independent of execution order.
+
+- The [contact pass](../sim-server/public/full-sim/js/engine/fangPass.mjs) searches the current mesh. Each tooth reaches at most one foreign cell. A solid strut on either animal or even a third body can interrupt the path. Positions come from the resolved pose, so a fleeting approach between ticks can still go unobserved.
+- For competing strikes the tooth deepest into its reach acts first. Exact ties use the attacker ID and cell index. Sequential damage can open a hole for a second fang. Transfers are bounded by each participant’s stock and free space before the first strike. An animal cannot immediately pass along energy it has just taken.
+- The brain reads the touch and energy change on the next step. Bites cannot pay for a birth that already took place that tick. Older saves keep the timing they were born with.
+
+In Chrome 159 with WebGPU at 4× speed, two short 8× runs per version followed #512 in seed 2015 while zoom changed every frame. In order, observed throughput was 57.04 (104), 57.52 and 58.45 (105), then 57.97 (104) ticks/s. All four rendered at about 60 frames/s. These are short opening runs. The largest mature colonies still need separate measurement.
 
 ## Did the animal react?
 

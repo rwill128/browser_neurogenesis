@@ -114,7 +114,7 @@ test('a local birth example uses observed shell only at its age-600 follow-up', 
 });
 
 test('observer cleanup and matched fresh runs leave both physical archives unchanged', async () => {
-  for (const rules of [103, 104]) {
+  for (const rules of [103, 104, 105]) {
     const open = () => createBasin({ scale: 1, seed: 1321, rules, habitat: 'archipelago', gpu: false });
     const plain = await open();
     let expected;
@@ -129,14 +129,14 @@ test('observer cleanup and matched fresh runs leave both physical archives uncha
       assert.deepEqual(rows.map(r => r.tick), [0, 2]);
       assert.equal(end.strikes === null, rules === 103);
       assert.equal(rows[0].residents.surfaces?.initial.covered, rules === 103 ? undefined : 0);
-      if (rules === 104) assert.ok(end.residents.surfaces.initial.covered > 0);
+      if (rules >= 104) assert.ok(end.residents.surfaces.initial.covered > 0);
       await assert.rejects(auditSurfaces(w, { ticks: 1, report: () => { throw Error('interrupted'); } }), /interrupted/);
       for (const k of ['observeExchange', 'observeStrike']) assert.equal(k in w.state.spatialGrid, false);
     } finally { w.dispose(); }
   }
 });
 
-test('bare founders are an explicitly marked initial condition for fresh R104 trials only', async () => {
+test('bare founders are an explicitly marked initial condition for fresh living-surface trials only', async () => {
   const args = ['--bare-founders', '--scale', '1', '--seed', '1321', '--ticks', '3'], rows = [];
   await main(args, r => rows.push(r));
   assert.equal(rows.length, 2);

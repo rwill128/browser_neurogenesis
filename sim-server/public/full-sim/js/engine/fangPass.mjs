@@ -1,0 +1,125 @@
+// R105. Resolve feeding at one shared pose after mechanical contacts.
+// Old worlds keep their per-body scan. No observer or camera owns this pass.
+import { NodeType } from '../classes/constants.js';
+import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike } from '../classes/livingSurface.mjs';
+import { visitSweeps } from './bodyPairs.mjs';
+import { strutShields } from './fangShield.mjs';
+
+export const FANG_PASS_RULES = 105;
+
+// Use the final shape, including remodeled limbs. The disk boxes bound the
+// entire physical width of each link. Expand only disks capable of biting.
+function envelope(body, boxes, index) {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, armed = false;
+  if (!body.isUnstable) for (const p of body.massPoints) {
+    if (p.detached) continue;
+    const { x, y } = p.pos;
+    const fang = p.nodeType === NodeType.PREDATOR;
+    const r = p.radius * (fang ? TOOTH_REACH : 1);
+    if (fang) armed = true;
+    left = Math.min(left, x - r);
+    top = Math.min(top, y - r);
+    right = Math.max(right, x + r);
+    bottom = Math.max(bottom, y + r);
+  }
+  boxes[index] = left;
+  boxes[index + 1] = right;
+  boxes[index + 2] = top;
+  boxes[index + 3] = bottom;
+  return armed;
+}
+
+function contact(population, body, fang, neighbors, config, reefs) {
+  const { x, y } = fang.pos, reach = fang.radius * TOOTH_REACH;
+  let tooth;
+  // Keep the target in the same continuous image as its supporting links.
+  for (let n = 0; n < neighbors.length; n += 3) {
+    const other = population[neighbors[n]], sx = neighbors[n+1], sy = neighbors[n+2];
+    for (let i = 0; i < other.massPoints.length; i++) {
+      const p = other.massPoints[i];
+      const dx = p.pos.x + sx - x, dy = p.pos.y + sy - y;
+      const d2 = dx * dx + dy * dy, r = reach + p.radius;
+      if (d2 > r * r || p.detached) continue;
+      tooth ??= toothAxis(body, fang, body._sanitizePredatorRadiusGene(fang.predatorRadiusGene) /
+        config.PREDATOR_RADIUS_GENE_MAX);
+      considerSurface(tooth, { bodyRef: other, pointRef: p, originalIndex: i }, dx, dy, d2, p.radius);
+    }
+  }
+  if (!tooth?.item || !exposed(tooth, body, fang, reefs) || strutShields(tooth, fang, body)) return;
+  // The closest intervening strut may belong to a third animal whose
+  // endpoint cells are both outside the tooth's search disk.
+  for (let n = 0; n < neighbors.length; n += 3)
+    if (strutShields(tooth, fang, population[neighbors[n]], neighbors[n+1], neighbors[n+2])) return;
+  return tooth;
+}
+
+// If two teeth compete for a finite layer, the one furthest into its
+// available reach acts first. IDs settle exact ties, never the worker order.
+function compare(a, b) {
+  return a.depth - b.depth || a.body.id - b.body.id || a.index - b.index;
+}
+
+export class FangPass {
+  constructor() {
+    this.work = {};
+    this.boxes = new Float64Array(0);
+    this.armed = [];
+    this.neighbors = [];
+  }
+
+  finish(population, config, grid, reefs) {
+    const { armed, neighbors } = this;
+    if (this.boxes.length < 4 * population.length) this.boxes = new Float64Array(5 * population.length);
+    const boxes = this.boxes;
+    let any = false;
+    for (let i = 0; i < population.length; i++) {
+      armed[i] = envelope(population[i], boxes, i * 4);
+      if (armed[i]) any = true;
+      if (neighbors[i]) neighbors[i].length = 0;
+    }
+    if (!any) return;
+
+    // Sparse lists hold only numeric slots and offsets, never retired bodies.
+    visitSweeps(boxes, population.length, config.WORLD_WIDTH, config.WORLD_HEIGHT, this.work,
+      (i, j, sx = 0, sy = 0) => {
+        if (armed[i]) (neighbors[i] ??= []).push(j, sx, sy);
+        if (armed[j]) (neighbors[j] ??= []).push(i, -sx, -sy);
+      }, config.GRID_CELL_SIZE, true);
+
+    const hits = [];
+    for (let i = 0; i < population.length; i++) {
+      if (!armed[i] || !neighbors[i]?.length) continue;
+      const body = population[i];
+      let dye;
+      for (let index = 0; index < body.massPoints.length; index++) {
+        const fang = body.massPoints[index];
+        if (fang.nodeType !== NodeType.PREDATOR || fang.detached) continue;
+        const tooth = contact(population, body, fang, neighbors[i], config, reefs);
+        if (!tooth) continue;
+        // Use the body's own dye sample from this turn. Do not re-sample
+        // water after other animals have discharged into it.
+        dye ??= body._resolveDyeEffectScale(body.lastDyeEcologyState, {
+          affinityKey: 'PREDATOR', weight: Math.max(0, Number(config.DYE_PREDATOR_EFFECT_WEIGHT) || .65),
+        });
+        const sap = (config.ENERGY_SAPPED_PER_PREDATION_BASE +
+          config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS * tooth.strength) * dye;
+        hits.push({ tooth, body, fang, sap, index, depth: tooth.first / tooth.length });
+      }
+    }
+    if (!hits.length) return;
+    // A creature cannot pass on energy it receives in this same instant,
+    // or use a loss to make space for another meal. Still feel a full bite.
+    const budgets = new Map();
+    function budget(b) {
+      if (!budgets.has(b)) budgets.set(b, { stock: b.creatureEnergy, room: b.currentMaxEnergy - b.creatureEnergy });
+      return budgets.get(b);
+    }
+    hits.sort(compare);
+    for (const { tooth, body, fang, sap } of hits) {
+      const receiver = budget(body), source = budget(tooth.item.bodyRef);
+      const paid = strike(tooth, body, fang, grid, sap, Math.min(receiver.room, source.stock)) ?? 0;
+      receiver.room -= paid;
+      source.stock -= paid;
+    }
+  }
+}

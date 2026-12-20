@@ -14,6 +14,7 @@ import { ABUNDANCE_LAYER } from './abundance.mjs';
 import { abundanceKey } from './abundanceKey.mjs';
 import { LIGHT_FOOD_LAYER } from './lightFoodLayer.mjs';
 import { bitePanel } from './bitePanel.mjs';
+import { biteFinder } from './biteFinder.mjs';
 import { biteLayer } from './biteMarks.mjs';
 import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
@@ -730,6 +731,18 @@ export function mountViewer(source) {
     '<label class="bite-option"><input id="biteToggle" type="checkbox" checked> Bite feedback</label>');
   const biteToggle = $('biteToggle');
   biteToggle.onchange = () => { dirty = true; };
+  const encounters = biteFinder($('watchBite'), {
+    current: () => world, tracking: () => pair.bitePair, notify,
+    track(a, b) {
+      pinnedPart = null;
+      following = false;
+      biteToggle.checked = true;
+      showLayer(0);
+      pair.start(a, b);
+      if (narrow.matches) togglePanel(false);
+      dirty = true;
+    },
+  });
   $('layers').children[CENSUS_LAYER].hidden = true;
   $('layers').children[ROUTES_LAYER].hidden = true;
   $('regionalMap').onclick = () => showLayer(CENSUS_LAYER, true);
@@ -1012,6 +1025,7 @@ export function mountViewer(source) {
             : rate !== undefined
               ? rate.toFixed(1) + ' ticks/s' + (token ? '' : ' · target ' + Math.round(speed / DT))
               : 'Running');
+      if (page === 'overview' && !document.body.classList.contains('hide-panel')) encounters.refresh();
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
@@ -1306,6 +1320,7 @@ export function mountViewer(source) {
       pair.stop();
       ranges.reset();
       bites.reset();
+      encounters.reset();
       places.reset();
       islets.reset();
       delete $('specimen').dataset.body;

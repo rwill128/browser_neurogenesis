@@ -3,6 +3,7 @@
 // channels, object references on the solver's cells or save-file dependency.
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { noteMeal, settleMeal, compareMeal } from './mealLesson.mjs';
+import { encounterWatch, recentEncounter } from './encounters.mjs';
 import { watchMembranes, forgetMembranes } from './membraneHistory.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
@@ -22,6 +23,10 @@ export const BITE_MARK_TICKS = 18;
 const recentLesson = (a,tick) => !!a && a.tick <= tick && tick - a.tick < BEARING_WINDOW;
 export function hasMealLesson(world, body) {
   return recentLesson(sessions.get(world.state?.spatialGrid)?.animals.get(body)?.lessonShift,world.tick);
+}
+export function encounterOutcome(world, body) {
+  const clip=recentEncounter(sessions.get(world.state?.spatialGrid)?.animals.get(body),world.tick);
+  return clip && (clip.reason==='ate' ? 'caught' : 'missed');
 }
 export function hasPressureShift(world, body) {
   const a = sessions.get(world.state?.spatialGrid)?.animals.get(body)?.pressureShift;
@@ -134,7 +139,9 @@ function pressurePose(body,source) {
 }
 
 function observer(session) {
+  const watch=session.lessons ? encounterWatch(session) : undefined;
   return {
+    feeding:watch?.feeding, finishEncounters:watch?.finish,
     sight(b, eye, particle) {
       const tick = session.state.deref()?.simulationStep;
       if (!(tick > session.start)) return;
@@ -142,6 +149,7 @@ function observer(session) {
       let first = r.particles.get(particle);
       if (typeof first === 'number') return; // already paid
       if (first?.tick) {
+        watch?.sight(b,particle,tick);
         seeAgain(first,tick);
         const p = r.pending;
         if (p?.first === first && first.tick === tick && !p.eyes.includes(eye)) p.eyes.push(eye);
@@ -160,6 +168,10 @@ function observer(session) {
         light:eye.eyeIrradiance, signal:eye.eyeTransmission, eye:b.massPoints.indexOf(eye)+1,
         gap:Number.isFinite(clearance) ? clearance : null, choices:r.meter.choices,
         strokes:r.meter.strokes, views:1, lastView:tick });
+      // A headless experiment can forward just the eye samples. Start a
+      // clip only if that observer can also retire it at the end of a step.
+      if (watch && session.state.deref()?.spatialGrid?.observeFood?.finishEncounters===watch.finish)
+        watch.start(r,b,eye,particle,tick,first);
       // Compare at most one new object per animal and tick. Use the first
       // in eye order, independent of the command and any eventual meal.
       if (r.pending?.first.tick !== tick)
@@ -168,6 +180,7 @@ function observer(session) {
     contact(b, mouth, particle) {
       const tick = session.state.deref()?.simulationStep;
       if (!(tick > session.start)) return;
+      watch?.contact(b,mouth,particle);
       const r = observation(session,b);
       let entry = r.particles.get(particle);
       if (typeof entry === 'number' || entry?.contact) return;
@@ -226,6 +239,7 @@ function observer(session) {
     bite(b, mouth, particle, amount) {
       const tick = session.state.deref()?.simulationStep;
       if (!(amount > 0) || !(tick > session.start)) return;
+      watch?.bite(b,mouth,particle,amount);
       const r = observation(session,b), first = r.particles.get(particle);
       if (session.lessons) noteMeal(r,b,tick,amount);
       // Discard all pose data except a compact category on payment. The
@@ -304,6 +318,7 @@ export function foodDetail(world, body, options) {
   const session = sessions.get(world.state?.spatialGrid), r = session?.animals.get(body);
   if (!r) return;
   const { seen, prior, same, unseen, last } = r;
+  const encounter = recentEncounter(r,world.tick);
   const lesson = !options?.latest && recentLesson(r.lessonShift,world.tick) ? r.lessonShift : r.lesson;
   const uptake = !options?.latest && hasUptakeShift(world,body) ? r.uptakeShift : r.uptake;
   const pressure = !options?.latest && hasPressureShift(world,body) ? r.pressureShift : r.pressure;
@@ -323,6 +338,7 @@ export function foodDetail(world, body, options) {
   }
   const window = mealWindow(r.meter,!!event && r.match === event.reading);
   return { ...(window && {window}), since:Math.max(session.start, body.observation?.tick ?? 0), seen, prior, same, unseen,
+    ...(encounter && {encounter:structuredClone(encounter)}),
     ...(recentLesson(lesson,world.tick) && { lesson:{...lesson} }),
     ...(uptake && { uptake:{ ...uptake } }),
     ...(pressure && pressure.tick<=world.tick && world.tick-pressure.tick<BEARING_WINDOW &&

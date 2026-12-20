@@ -1,5 +1,7 @@
 # Did one meal change how the animal swam?
 
+[Follow the next particle](MEAL-TARGETS.md) to see how often this changed a catch in the same group of 97 animals.
+
 [Replay two meals in the life of #744](lesson-744.html). Stop at tick **4,181**. Both versions of the animal ate the same food ten ticks earlier. Both still have the energy. Swimmer 6 asks for **63% effort** with the ordinary reward and **86%** when that meal is left out of training. The two pushes point less than a degree apart.
 
 ![The Observatory compares the requested push of swimmer 6 after the same catch](images/meal-744.jpg)

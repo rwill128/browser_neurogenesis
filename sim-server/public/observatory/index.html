@@ -355,6 +355,8 @@
                 <button type="button" id="addTrait" aria-controls="otherTrait">+ Add condition</button>
               </div>
               <p id="bankHint" hidden></p>
+              <p id="grainHint" hidden>Watch the latest encounter completed in the last 360 ticks.
+                A mouth can touch the particle without taking a meal.</p>
               <p id="lessonHint" hidden>Find a push command that shifted by at least 5% of full scale
                 in the last 180 ticks. Follow a match to compare learning with and without the meal’s feedback.</p>
               <p id="copyHint" hidden></p>
@@ -540,6 +542,10 @@
         </button>
       </aside>
     </main>
+    <dialog id="grainReplay" aria-labelledby="grainTitle">
+      <button type="button" class="close icon" aria-label="Close particle replay"><i data-icon="close"></i></button>
+      <div id="grainStage"></div>
+    </dialog>
     <dialog id="ancestorDialog" aria-labelledby="ancestorTitle">
       <button type="button" class="close icon" aria-label="Close ancestry"><i data-icon="close"></i></button>
       <div class="lineHeading">
@@ -1094,6 +1100,29 @@
         Earlier worlds can show the largest recent exchange instead. These balances exclude
         particles, seeds, light and metabolic costs.
         Restarting from a save starts a new observation. Older recordings can lack this history.
+      </p>
+      <h3>Where did the particle go?</h3>
+      <p>
+        In Find an organism → Feeding choose Watched particle · ate or Watched particle · no meal.
+        Follow a match to play the sighting. You can also open Particle replay in Organism.
+        A local simulation pauses while the replay is open. A linked runner keeps going.
+      </p>
+      <p>
+        The observer picks a newly seen particle clear of every mouth and follows it for up to
+        120 ticks. It follows one object per animal at a time, even if the eye loses sight.
+        A gold ring and trail follow the mouth closest at first sight. Another mouth can feed.
+        The green trail follows the particle. A dashed blue line marks the first sighting.
+      </p>
+      <p>
+        The gap measures the distance between the particle’s edge and the nearest mouth.
+        A touch can pay nothing if the animal is full. The two bars count ticks when an eye
+        saw this particle and ticks with a fresh nonzero jet or swimmer command.
+        A current, another body or the animal’s own movements can all close the gap.
+        Poses are sampled. First touch and payment use the actual feeding check.
+      </p>
+      <p>
+        The latest completed sighting stays available for 360 ticks. A recording made with
+        the observer keeps that history. Starting from a saved world begins a new observation.
       </p>
       <h3>Does a brain know which cell fed?</h3>
       <p>

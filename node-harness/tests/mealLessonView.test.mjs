@@ -95,7 +95,7 @@ test('jet arrows reverse the exhaust, and a pre-lesson film has no activity plan
   assert.match(html,/Direction.*22\.5°.*26\.7°/s);
   assert.match(html,/opposite the exhaust/);
   const n = w.population.length;
-  assert.equal(activityBytes(n,134)-activityBytes(n,133),Math.ceil(n/8));
+  assert.equal(activityBytes(n,134)-activityBytes(n,133),3*Math.ceil(n/8));
   assert.equal(activityBytes(n,134,false),activityBytes(n,133,false));
   const old = await basin(t,1321,133);
   const legacy = packView(old,id).packet;

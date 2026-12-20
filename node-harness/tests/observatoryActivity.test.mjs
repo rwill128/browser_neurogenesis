@@ -44,11 +44,15 @@ test('filtering uses independent observations, with meals expiring after a simul
   assert.equal(count('pressureShift'), 0);
   world.rules = 126;
   assert.equal(count('pressureShift'), 1);
+  b.grainCaught = true;
   b.mealLesson = true;
   world.rules = 133;
   assert.equal(count('mealLesson'), 0);
+  assert.equal(count('grainCaught'), 0);
   world.rules = 134;
   assert.equal(count('mealLesson'), 1);
+  assert.equal(count('grainCaught'), 1);
+  assert.equal(count('grainMissed'), 0);
   assert.equal(count('received'), 0);
   b.inheritedCommand = true;
   b.growthGenome = { growthProgram: [{ op: 'GROW', site: { id: 'site-0-0' }, patternPeriod: 2 }] };
@@ -93,7 +97,7 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.muscles = [{ activation: 0.8, muscleTension: 4 }];
   // This synthetic animal has growth strokes, but no inherited frame sites or depth map.
   for (const [key] of filters)
-    assert.equal(count(key), ['mirroredArms', 'radialArms', 'duplicatedArm', 'armCarrier', 'armRoles', 'viaSeed', 'viaPollen', 'localChild', 'deepWater', 'dimSight', 'splitSight', 'seenMeal', 'bearingShift', 'uptakeShift'].includes(key) ? 0 : 1, key);
+    assert.equal(count(key), ['mirroredArms', 'radialArms', 'duplicatedArm', 'armCarrier', 'armRoles', 'viaSeed', 'viaPollen', 'localChild', 'deepWater', 'dimSight', 'splitSight', 'seenMeal', 'bearingShift', 'uptakeShift', 'grainMissed'].includes(key) ? 0 : 1, key);
   assert.equal(observeLife(world).learners, 0);
   world.tick++;
   assert.equal(count('seedMeal'), 1);

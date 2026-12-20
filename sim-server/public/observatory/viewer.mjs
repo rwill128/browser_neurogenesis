@@ -1,3 +1,4 @@
+import { openEncounter } from './encounterView.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { lifePath, pathSites } from './lifePathView.mjs';
@@ -185,8 +186,20 @@ export function mountViewer(source) {
   const trail = [];
   let trailAge = null;
   let awaitingInspector = null, pendingSignal;
+  function watchGrain(expected) {
+    if (document.querySelector('dialog[open]')) return;
+    const b = world.living.get(selected?.id);
+    if (!b || (expected && !b[expected]) || !openEncounter(world, b))
+      return notify('This particle replay is no longer available.');
+    syncClock();
+  }
   function revealSignal() {
     if (!pendingSignal || !selected || selected.id !== pendingSignal.id || world.selectedId !== selected.id) return;
+    if (pendingSignal.grain) {
+      const { grain } = pendingSignal;
+      pendingSignal = undefined;
+      return watchGrain(grain);
+    }
     const panel = $(pendingSignal.panel);
     if (panel && pendingSignal.sense) {
       panel.dataset.picked = '-1';
@@ -206,6 +219,7 @@ export function mountViewer(source) {
     if (review && name === 'tune') return;
     pair.stop();
     if (name === 'overview' && page === 'details' && following) camera.reset();
+    if (name !== 'details') pendingSignal = undefined;
     if (name === 'overview') {
       trail.length = 0;
       following = false;
@@ -370,6 +384,7 @@ export function mountViewer(source) {
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
+    if (b.id === 'watchGrain') return watchGrain();
     if (b.dataset.startPassages != null) return startPassages(b);
     if (b.hasAttribute('data-trail-map')) return toggleJourney('life-path');
     if (b.dataset.trailAge != null) {
@@ -513,8 +528,10 @@ export function mountViewer(source) {
         trail.push(selected.id);
       }
       select(latest, true, navigating);
-      if (target && b.id === 'specimen' && selectors.some(p => p.value === 'mealLesson')) {
-        pendingSignal = {id:target.id, panel:'mealLesson'};
+      if (target && b.id === 'specimen') {
+        const grain = selectors.find(p => p.value === 'grainCaught' || p.value === 'grainMissed')?.value;
+        if (grain) pendingSignal = { id: target.id, grain };
+        else if (selectors.some(p => p.value === 'mealLesson')) pendingSignal = {id:target.id, panel:'mealLesson'};
         revealSignal();
       }
     }
@@ -1122,7 +1139,7 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button, #energyTrail button)')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button, #energyTrail button, #watchGrain)')
       ) {
         pendingPanel = false;
         if (page === 'overview') {
@@ -1292,6 +1309,8 @@ export function mountViewer(source) {
     showClock(true);
   }
   function presentSample(next, reset = false) {
+    // A pending click belongs to the chosen recording sample only.
+    if (pendingSignal?.grain) pendingSignal = undefined;
     // Live packet versions are positive. Every independently decoded sample
     // needs a distinct field cache key, including on a backwards seek.
     next.version = --sampleVersion;
@@ -1360,7 +1379,7 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   // The live worker reuses its view object when a crossing survey starts.
-  let arrivalOptions, dimSightOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption;
+  let arrivalOptions, dimSightOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
@@ -1371,11 +1390,12 @@ export function mountViewer(source) {
     const bearingShift = next.hasBearingShift === true;
     const pressureShift = next.hasPressureShift === true;
     const lesson = next.hasMealLesson === true;
+    const grain = next.hasEncounters === true;
     const uptakeShift = next.hasUptakeShift === true;
     const slip = next.hasSlipChange ?? next.rules >= RETINAL_RULES;
     const mapChanges = next.hasMapChanges ?? next.rules >= MAP_HISTORY_RULES;
     if (reset || !world || world.rules !== next.rules || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
-        bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || mapChangeOptions !== mapChanges || slipOption !== slip || splitSightOption !== splitSight ||
+        bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || splitSightOption !== splitSight ||
         next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       arrivalOptions = arrivals;
@@ -1386,6 +1406,7 @@ export function mountViewer(source) {
       uptakeShiftOption = uptakeShift;
       pressureShiftOption = pressureShift;
       lessonOption = lesson;
+      grainOption = grain;
       mapChangeOptions = mapChanges;
       slipOption = slip;
       $('sightOption').hidden = !dimSight;
@@ -1408,6 +1429,8 @@ export function mountViewer(source) {
         ['uptakeShift', uptakeShift],
         ['pressureShift', pressureShift],
         ['mealLesson', lesson],
+        ['grainCaught', grain],
+        ['grainMissed', grain],
         ['seenMeal', seenMeal],
         ['imageChange', mapChanges],
         ['poseChange', mapChanges],

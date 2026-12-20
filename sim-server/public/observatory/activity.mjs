@@ -1,6 +1,6 @@
 import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
-import { hasMealLesson, hasPressureShift, hasBearingShift, hasSeenMeal, hasUptakeShift } from './foodHistory.mjs';
+import { encounterOutcome, hasMealLesson, hasPressureShift, hasBearingShift, hasSeenMeal, hasUptakeShift } from './foodHistory.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { UPTAKE_RULES } from '../full-sim/js/classes/uptake.mjs';
 import { arrivalOf, arrivalFilters, arrivalMask } from './bankArrivals.mjs';
@@ -91,6 +91,8 @@ export const filterGroups = [
   ]],
   ['Feeding', [
     ['meal', 'Fed in the last second'],
+    ['grainCaught', 'Watched particle · ate'],
+    ['grainMissed', 'Watched particle · no meal'],
     ['seedSight', 'Seeing a seed'],
     ['dimSight', 'Seeing in dim light'],
     ['splitSight', 'Eyes on different targets'],
@@ -303,6 +305,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
   let compared, decision;
   const check = (b, flags, key) => {
     if (key === 'deepWater') return inDeepWater(world, b);
+    if (key === 'grainCaught' || key === 'grainMissed')
+      return world.rules >= CHANGE_RULES && (b[key] ?? encounterOutcome(world,b) === (key === 'grainCaught' ? 'caught' : 'missed'));
     if (key === 'mealLesson') return world.rules >= CHANGE_RULES && (b.mealLesson ?? hasMealLesson(world,b));
     if (key === 'imageChange' || key === 'poseChange' || key === 'slipChange') {
       if (key === 'slipChange' && !(world.rules >= RETINAL_RULES)) return false;

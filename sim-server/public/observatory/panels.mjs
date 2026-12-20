@@ -1,4 +1,5 @@
 import { traceTurnPanel } from './traceTurnView.mjs';
+import { encounterButton } from './encounterView.mjs';
 import { mealLessonPanel } from './mealLessonView.mjs';
 import { bodyMapPanel } from './bodyMapView.mjs';
 import { visionPanel } from './receptorView.mjs';
@@ -150,6 +151,8 @@ export function overview(w, view, advance = false) {
   const main = el('findTrait').value, also = el('andTrait').value;
   const crossing = !!w.passages && (arrivalMask.has(main) || arrivalMask.has(also));
   const includes = key => main === key || also === key;
+  const grain = includes('grainCaught') || includes('grainMissed');
+  el('grainHint').hidden = !grain;
   el('lessonHint').hidden = !includes('mealLesson');
   el('bankHint').hidden = !crossing;
   if (crossing) el('bankHint').textContent = 'Living arrivals since tick ' + w.passages.start.toLocaleString() +
@@ -176,7 +179,7 @@ export function overview(w, view, advance = false) {
     const area = w.regions.areas[body.observation.regionId];
     const branch = findBranch && extendedBranch(body);
     const origin = (includes('armCarrier') || includes('armRoles')) ? armOrigin(body, w.founders) : null;
-    sample.innerHTML = `${portrait(body)}<div class="barbox">Follow #${body.id}
+    sample.innerHTML = `${portrait(body)}<div class="barbox">${grain ? 'Watch' : 'Follow'} #${body.id}
       <small>${area.name} · Gen ${body.generation} · ${quantity(body.massPoints.length, 'cell')}</small>
       ${crossing ? '<small class="branch-label">' + arrivalLabel(w, body) + '</small>' : ''}
       ${origin != null ? '<small class="branch-label">Arm copied in #' + origin + '</small>' : ''}
@@ -225,6 +228,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const alive = w.living.has(id);
   const sample = alive && (w.buffers ? development?.membraneSample : lastMembraneSample(w, body));
   const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path');
+  const grainFocus = el('watchGrain')?.matches?.(':focus-visible');
   const trailFocus = energy && el('energyTrail')?.querySelector?.('button:focus-visible');
   const turn = sample && traceTurnPanel(sample.turn,w.rules,w.tick);
   const lesson = alive && mealLessonPanel(w,body);
@@ -259,6 +263,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     <h2 style="color:${formColor(body)}">Organism #${id}</h2>
     <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
+    ${alive ? encounterButton(w, body) : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
     ${lesson ? `<button class="sense-link" type="button" aria-controls="mealLesson">
@@ -381,6 +386,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     <h3>Cell functions</h3>${[...counts].map(([type, n]) => '<span class="pill">' + dot(tissueColor(type)) + nodeNames[type] + ' × ' + n + '</span>').join('')}
     </section>`;
   if (signals) signals.bind(el('membraneSignals'));
+  if (grainFocus) el('watchGrain')?.focus?.({preventScroll:true});
   if (energy) {
     const section = el('energyTrail');
     if (section) section.tabIndex = -1;

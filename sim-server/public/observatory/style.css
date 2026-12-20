@@ -2904,3 +2904,100 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .turn-dial svg { display: block; width: 100%; max-width: 116px; margin: 3px auto; }
 .turn-dial strong { font-size: 14px; }
 .turn-dial > div { margin-top: 5px; font: 11px var(--mono); }
+
+/* A detached record of a single particle and the organism that saw it. */
+#watchGrain {
+  width: 100%;
+  margin: 7px 0 2px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: #c5dce7;
+  border: 1px solid #26434d;
+  background: #112931;
+}
+#watchGrain:hover { background: #183941; }
+#watchGrain b { margin-left: auto; font: 12px var(--mono); color: var(--mint); }
+#watchGrain svg { width: 16px; }
+#grainReplay {
+  width: min(672px, 95vw);
+  max-width: none;
+  max-height: 95dvh;
+  padding: 23px 25px;
+  background: #101c2a;
+  border-color: #2c4455;
+}
+#grainReplay .close { z-index: 1; }
+#grainStage header {
+  position: static;
+  z-index: auto;
+  height: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 38px 0 0;
+  margin: 0 0 16px;
+  border: 0;
+  background: none;
+}
+#grainStage header small { letter-spacing: 1.45px; font: 600 10px var(--mono); color: #82afbf; }
+#grainStage h2 { font-size: 23px; line-height: 1.25; margin-top: 4px; }
+#grainStage header strong { margin-left: auto; font: 600 14px var(--mono); color: var(--mint); text-align: right; }
+.grain-scene {
+  border-radius: 12px;
+  border: 1px solid #2c4654;
+  overflow: hidden;
+  background-color: #071422;
+  background-image: radial-gradient(#78c8f027 1px, transparent 1px), radial-gradient(ellipse at center, #0f3343, #071423 78%);
+  background-size: 18px 18px, auto;
+  color: #b4cad8;
+  font-size: 12px;
+}
+.grain-scene > div { display: flex; justify-content: space-between; padding: 12px 15px 0; }
+#grainPhase { color: #b4e4f9; font-weight: 600; }
+#grainGap { color: #fff; font: 13px var(--mono); }
+#grainPose { display: block; width: 100%; height: auto; max-height: 40dvh; }
+.grain-scene footer { display: flex; align-items: center; gap: 18px; padding: 4px 15px 12px; }
+.grain-scene footer span::before {
+  content: ''; display: inline-block; width: 7px; height: 7px;
+  border-radius: 50%; margin-right: 6px; border: 1.5px solid #ffd27e;
+}
+.grain-scene footer span:nth-child(2)::before { background: #69efc0; border-color: #69efc0; }
+.grain-scene footer span:last-child::before { height: 0; width: 12px; vertical-align: middle; border: 0; border-bottom: 2px dashed #83d9ff; border-radius: 0; }
+.grain-controls { display: flex; gap: 16px; align-items: center; margin: 15px 0; }
+#grainPlay { flex: 0 0 94px; height: 35px; background: var(--mint); color: #0b2130; font-weight: 600; }
+#grainPlay svg { width: 17px; height: 17px; }
+#grainPlay:hover { background: #a3f7df; }
+#grainSeek { min-width: 0; margin: 0; height: 28px; cursor: pointer; }
+#grainTime { min-width: 65px; font: 13px var(--mono); text-align: right; }
+.grain-jump { display: flex; gap: 7px; }
+.grain-jump button {
+  flex: 1 1 0;
+  font-size: 12px;
+  padding: 7px 5px;
+  background: #172a3b;
+  border: 1px solid transparent;
+  color: #c0d3de;
+}
+.grain-jump b { font: 11px var(--mono); color: #a7bdce; }
+.grain-jump [aria-pressed="true"], .grain-jump button:hover { color: #89efd0; border-color: #326360; background: #15363d; }
+.grain-signals { margin: 16px 0; display: grid; gap: 4px; }
+.grain-strip { display: grid; grid-template-columns: 70px minmax(0,1fr) 27px; align-items: center; gap: 8px; color: #abbfd0; font-size: 12px; }
+.grain-strip svg { width: 100%; height: 8px; background: #253649; border-radius: 2px; }
+.grain-strip b { text-align: right; color: #c8dbe9; font: 12px var(--mono); }
+#grainStage > p { line-height: 1.48; color: #e1edf8; }
+#grainStage > small { display: block; font-size: 12px; color: #9eb2c6; margin-top: 6px; }
+@media(max-width: 600px) {
+  #grainReplay { padding: 17px 13px; }
+  #grainStage header { gap: 7px; padding-right: 30px; flex-wrap: wrap; }
+  #grainStage h2 { font-size: 19px; }
+  #grainStage header strong { margin-left: 0; font-size: 12px; }
+  #grainReplay .close { right: 9px; top: 10px; }
+  .grain-scene footer { font-size: 10px; gap: 9px; padding: 5px 9px 10px; flex-wrap: wrap; }
+  .grain-scene > div { padding: 10px 9px 2px; }
+  .grain-scene footer span::before { margin-right: 4px; }
+  .grain-controls { gap: 8px; margin: 10px 0; }
+  #grainPlay { flex-basis: 80px; font-size: 13px; }
+  .grain-jump button { flex-direction: column; gap: 2px; font-size: 11px; }
+  .grain-jump { gap: 4px; }
+  #grainStage > p { font-size: 13px; }
+}

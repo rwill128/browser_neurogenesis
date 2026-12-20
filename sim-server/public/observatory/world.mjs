@@ -711,6 +711,7 @@ export async function createBasin({
       cohorts?.death(b);
       living.delete(bodyId);
     }
+    state.spatialGrid.observeFood?.finishEncounters?.(world);
     cohorts?.endTick();
     world.ancestralRegions?.settle(population, dispersal.motes);
     survey?.retire();

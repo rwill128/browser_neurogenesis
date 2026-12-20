@@ -5390,6 +5390,8 @@ export class SoftBody {
         const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
         const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
         const candidates = coupled ? null : contactCandidates(this, grid, bounds, split, size, cols, rows);
+        // Inspect the actual post-integration pose before a meal can shrink a particle.
+        if (this.numEaterNodes) grid?.observeFood?.feeding?.(this);
         for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
             const p1 = this.massPoints[i_p1];
             const x = p1.pos.x, y = p1.pos.y;

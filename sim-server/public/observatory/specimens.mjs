@@ -1,6 +1,6 @@
 import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { validReceptorPlan, validEyeState } from '../full-sim/js/classes/receptorGenes.mjs';
-import { RECYCLING_RULES, reclaimCapacity } from '../full-sim/js/classes/recycling.mjs';
+import { RECYCLING_RULES, reclaimCapacity, EXCHANGE_RULES, validExchange } from '../full-sim/js/classes/recycling.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { validMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { validForecast } from '../full-sim/js/classes/energyForecast.mjs';
@@ -597,6 +597,8 @@ function decode(bytes, state, kind, rules) {
       }
       // Only a body point can carry recovered material. In particular,
       // reject even zero on nested pollen, blueprint or ancestor records.
+      if (fields.includes('lastExchange'))
+        check(kind === BODY && (proto === SoftBody.prototype || proto === Founder.prototype) && !(rules < EXCHANGE_RULES));
       if (fields.includes('reclaim'))
         check(kind === BODY && proto === MassPoint.prototype && !(rules < RECYCLING_RULES));
       schema = { proto, flags, fields };
@@ -706,6 +708,9 @@ export function decodeBody(bytes, state, rules) {
   check(validSurfacePlan(b, rules) && validMembrane(b, rules));
   check(validReceptorPlan(b, rules));
   check(validUnexposedPlan(b, rules));
+  const billed = b.id >= 0 && b.absoluteAgeTicks > 0;
+  if (b.lastExchange !== undefined) check(billed && validExchange(b.lastExchange));
+  else check(!billed || !(rules >= EXCHANGE_RULES));
   const points = new Set(b.massPoints);
   const recycling = b.surfaceGenes?.recycling !== undefined;
   const receptors = b.id >= 0 && b.surfaceGenes?.sensitivity !== undefined;

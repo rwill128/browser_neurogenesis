@@ -32,7 +32,7 @@ In **Organism → Base upkeep**, compare **Here now** with **Without recycling**
 - Fresh material costs the reciprocal of transport. Recovered material costs the reference rate of 1. The machinery adds 0.18 times the squared trait. These coefficients are modeling choices. The usual base rate and membrane overhead multiply the result.
 - This changes the energy cost of basal maintenance only. Eyes, neural tissue, other organs, movement and reproduction retain their own charges. A final bill can exceed the remaining energy. The stock cannot be eaten, spent on offspring or converted directly into energy.
 
-**An important boundary.** The stock is finite and tracked per cell. Fresh demand is priced against the surrounding water. The nutrient map still charges a patch around the body center according to cell count every 12 ticks. A cell’s savings do not currently reduce its neighbors’ depletion. This distinction matters when estimating how many animals a bank can support.
+**Rules 119 only.** The stock is finite and tracked per cell. Fresh demand is priced against the surrounding water. The nutrient map still charges a patch around the body center according to cell count every 12 ticks. A cell’s savings do not reduce its neighbors’ depletion in these runs. [Rules 120](LOCAL-EXCHANGE.md) introduce competition between cells for a finite local supply.
 
 ## Where the cost changes sign
 

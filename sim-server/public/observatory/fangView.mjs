@@ -49,7 +49,7 @@ export function fangPanel(body, fangs, rules, reading) {
   });
   return '<section class="block fang-reach"><div class="sectionhead"><h2>Fang reach</h2><small>World units</small></div>' +
     rows.join('') + '<p>In close Natural view, amber rings show each rounded tip at full reach for this pose. ' +
-    'Tissue or rock can block a tip. See Recent bites for the last measured contact with coating.</p></section>';
+    'Tissue or rock can block a tip. See Recent bites for the latest recorded bite on coating, if available.</p></section>';
 }
 
 // This is the end of the search, not where an impact necessarily occurs.

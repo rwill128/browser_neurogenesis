@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { collectionRate, machineryCost, reclaimCapacity, RECYCLING_RULES } from '../sim-server/public/full-sim/js/classes/recycling.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
+import { recyclingExposures } from './audit-recycling.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { readWorld } from './run-world.mjs';
@@ -39,8 +40,10 @@ function decision(b) {
 function ledger(b, trait) {
   const capacity = reclaimCapacity(trait);
   const stock = new Map(b.massPoints.map(p => [p, 0]));
-  const material = { demand: 0, captured: 0, reused: 0, overflow: 0, shed: 0, died: 0, held: 0 };
-  const basal = { raw: 0, charged: 0, machinery: 0, recovery: 0 };
+  const material = { demand: 0, delivered: 0, unmet: 0, captured: 0, reused: 0, overflow: 0, shed: 0, died: 0, held: 0,
+    shortageCells: 0, shortageUpdates: 0 };
+  const short = new WeakSet();
+  const basal = { raw: 0, charged: 0, machinery: 0, recovery: 0, chargedOnShortage: 0 };
   const tissue = { initial: stock.size, added: 0, shed: 0, died: 0 };
   function track(p) {
     if (!stock.has(p)) {
@@ -48,20 +51,29 @@ function ledger(b, trait) {
       tissue.added++;
     }
   }
-  function sample(point, before, after, dt, fraction, price, charged, raw) {
+  function sample(point, before, after, dt, fraction, price, charged, raw, supplied) {
     track(point);
     assert.equal(before, stock.get(point), 'Cell stock changed outside metabolism');
-    const collected = dt * collectionRate(trait), used = dt * fraction;
+    const fresh = dt * (1 - fraction), delivered = fresh * supplied, used = dt * fraction;
+    const collected = collectionRate(trait) * (used + delivered);
     assert.ok(fraction >= 0 && fraction <= 1 && used <= before + 1e-12 && after >= 0 && after <= capacity,
       'Invalid cellular material balance');
     const excess = Math.max(0, before - used + collected - capacity);
     near(after, before - used + collected - excess, 'Unexplained stock change');
     stock.set(point, after);
     material.demand += dt;
+    material.delivered += delivered;
+    material.unmet += fresh - delivered;
+    if (supplied < 1 && fresh > 0) {
+      if (!short.has(point)) { short.add(point); material.shortageCells++; }
+      material.shortageUpdates++;
+      basal.chargedOnShortage += dt * charged;
+    }
     material.captured += collected;
     material.reused += used;
     material.overflow += excess;
-    // Both rates refer to this cell at this exposure. Comparing raw across
+    // Even an unsuccessful request pays the full energy price. Both
+    // rates refer to this cell at this exposure. Comparing raw across
     // arms can include movement, growth, acclimation and unequal lifespans.
     basal.raw += dt * raw;
     basal.charged += dt * charged;
@@ -86,6 +98,7 @@ function ledger(b, trait) {
     }
     near(material.captured, material.held + material.reused + material.overflow + material.shed + material.died,
       'Unreconciled captured material');
+    near(material.demand, material.reused + material.delivered + material.unmet, 'Unreconciled demand');
     near(basal.raw + basal.machinery, basal.charged + basal.recovery, 'Unreconciled basal charges');
   }
   return { tissue, material, basal, sample, settle };
@@ -96,12 +109,14 @@ export async function followRecycling(w, { id, ticks, every = 60, mode = 'organi
   const b = subject(w, id, ticks, every), grid = w.state.spatialGrid, start = w.tick;
   const gene = b.surfaceGenes.recycling, trait = modes[mode] ?? gene;
   const { material, tissue, basal, sample, settle } = ledger(b, trait);
+  const bands = recyclingExposures(w);
   const first = { tick: start + 1, decision: null, cells: [] };
   const children = [], series = [];
-  let depthSum = 0, supplySum = 0, priceSum = 0, quotes = 0, samples = 0;
+  let depthSum = 0, supplySum = 0, pricingSum = 0, priceSum = 0, quotes = 0, samples = 0;
   function exposures() {
     const mean = v => samples ? v / samples : null;
-    return { samples, meanDepth: mean(depthSum), meanNutrient: mean(supplySum), meanPrice: mean(priceSum) };
+    return { samples, meanDepth: mean(depthSum), meanNutrient: mean(supplySum),
+      meanPricingNutrient: mean(pricingSum), meanPrice: mean(priceSum) };
   }
   let death = null, births = w.births;
   const receipts = () => ({
@@ -122,21 +137,28 @@ export async function followRecycling(w, { id, ticks, every = 60, mode = 'organi
       assert.equal(g, gene, 'Inherited trait changed');
       return modes[mode];
     },
-    quoteMaintenance(body, p, depth, nutrient, price) {
+    quoteMaintenance(body, p, depth, pricingNutrient, price) {
       if (body !== b) return;
+      // The price input includes a multiplier and floor. Read the actual
+      // concentration at this pose before movement and later settlement.
+      const f = w.fluid;
+      const tile = f.IX(Math.floor(p.pos.x / f.scaleX), Math.floor(p.pos.y / f.scaleY));
+      const nutrient = body.nutrientField[tile];
       if (w.tick === first.tick) {
         if (!quotes) first.decision = decision(b);
-        first.cells.push({ x: p.pos.x, y: p.pos.y, radius: p.radius, type: p.nodeType, depth, nutrient, price });
+        first.cells.push({ x: p.pos.x, y: p.pos.y, radius: p.radius, type: p.nodeType, depth, nutrient, pricingNutrient, price });
       }
       depthSum += depth;
       supplySum += nutrient;
+      pricingSum += pricingNutrient;
       priceSum += price;
       quotes++;
     },
-    observeRecycling(body, point, expressed, before, after, dt, reused, price, charged, raw) {
+    observeRecycling(body, point, expressed, before, after, dt, reused, price, charged, raw, supplied = 1, tile) {
       if (body !== b) return;
       assert.equal(expressed, trait, 'Wrong expressed recycling trait');
-      sample(point, before, after, dt, reused, price, charged, raw);
+      bands.observe(point, trait, before, after, dt, reused, charged, raw, supplied, tile);
+      sample(point, before, after, dt, reused, price, charged, raw, supplied);
       samples++;
     },
   };
@@ -163,19 +185,21 @@ export async function followRecycling(w, { id, ticks, every = 60, mode = 'organi
       const age = w.tick - start;
       if (age === 1 || age === ticks || death === w.tick || (death === null && age % every === 0))
         series.push({ tick: w.tick, reserve: death === null ? b.creatureEnergy : null, cells: death === null ? b.massPoints.length : 0,
-          ...totals(), admissions: children.length, held: material.held, reused: material.reused, ...exposures(), ...basal });
+          ...totals(), admissions: children.length, held: material.held, reused: material.reused,
+          delivered: material.delivered, unmet: material.unmet, shortageUpdates: material.shortageUpdates,
+          ...exposures(), ...basal });
     }
   } finally {
     for (const key of keys) delete grid[key];
   }
   assert.ok(samples || death === first.tick, 'No cells observed');
-  material.uncollected = material.demand - material.captured;
-  // This is the demand priced at the external rate. It is not an
-  // additional withdrawal from the simulated nutrient plane.
+  material.uncollected = material.reused + material.delivered - material.captured;
   material.externalDemand = material.demand - material.reused;
+  near(material.delivered, material.uncollected + material.overflow + material.held + material.shed + material.died,
+    'Unreconciled lifetime delivery');
   basal.saved = basal.raw - basal.charged;
   for (const c of children) c.aliveAtEnd = w.living.has(c.id);
-  return { trait, first, ...exposures(),
+  return { trait, first, ...exposures(), exposures: bands.exposures,
     material, tissue, basal, ...totals(), series, children, death, cause: death === null ? null : b.unstableReason ?? null,
     observedAge: (death ?? w.tick) - start, finalReserve: death === null ? b.creatureEnergy : null, end: await digest(w) };
 }

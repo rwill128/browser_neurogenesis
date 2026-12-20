@@ -4377,6 +4377,8 @@ export class SoftBody {
         // A replay can change expression in one individual. Never change
         // its inheritable recipe or expose that choice to other animals.
         const recycling = membrane && hasNutrientField && config.EVOLUTION_RULES >= RECYCLING_RULES;
+        const pool = recycling && this.spatialGrid?.nutrientExchange;
+        const bill = pool?.active && pool.startBody(this);
         const observeRecycling = recycling && this.spatialGrid?.observeRecycling;
         const trait = recycling ? this.spatialGrid?.expressRecycling?.(this, membrane.recycling) ?? membrane.recycling : 0;
         const collection = collectionRate(trait), overhead = machineryCost(trait);
@@ -4419,12 +4421,18 @@ export class SoftBody {
             if (recycling) {
                 const before = point.reclaim ?? 0;
                 const reused = reuseFraction(before, costMultiplier, dt);
-                point.reclaim = retained(before, reused, dt, collection, capacity);
                 baseNodeCostThisFrame = basalRate(config.BASE_NODE_EXISTENCE_COST,
                     materialPrice(costMultiplier, reused, overhead), poreCost);
-                if (observeRecycling) observeRecycling(this, point, trait, before, point.reclaim, dt,
-                    reused, costMultiplier, baseNodeCostThisFrame,
-                    basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost));
+                const raw = observeRecycling && basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost);
+                if (bill) {
+                    // Collection waits for every neighbor drawing from this
+                    // tile. The cost of the attempt is already committed.
+                    pool.request(this, bill, point, mapIdx, dt, reused, trait, costMultiplier, baseNodeCostThisFrame, raw);
+                } else {
+                    point.reclaim = retained(before, reused, dt, collection, capacity);
+                    if (observeRecycling) observeRecycling(this, point, trait, before, point.reclaim, dt,
+                        reused, costMultiplier, baseNodeCostThisFrame, raw);
+                }
             } else baseNodeCostThisFrame = basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost);
             currentFrameEnergyCost += baseNodeCostThisFrame;
             this.energyCostFromBaseNodes += baseNodeCostThisFrame * dt;

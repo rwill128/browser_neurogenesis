@@ -1,3 +1,5 @@
+import { EXCHANGE_RULES } from '../full-sim/js/classes/recycling.mjs';
+import { NutrientExchange } from './exchange.mjs';
 import { FOOD_YIELD, BIRTH_DEBIT } from '../full-sim/js/classes/provisions.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES, seedCreditTime } from '../full-sim/js/classes/creditTime.mjs';
@@ -300,6 +302,8 @@ export async function createBasin({
   // keep their local carrying value and distant bodies have no effect.
   const nutrientRecovery = rules >= 23 ? 0.02275 : 0.026;
   const uptake = nutrientFootprint(fluid, rules);
+  const exchange = rules >= EXCHANGE_RULES ? new NutrientExchange(fieldSize, uptake) : null;
+  if (exchange) Object.defineProperty(state.spatialGrid, 'nutrientExchange', { value: exchange });
   const baseLight = state.lightField.slice();
   // Keep the starting maps intact for geographic comparisons and exact
   // reconstruction. Plankton and local recovery follow the same new slopes.
@@ -668,7 +672,7 @@ export async function createBasin({
         const light = transmission ? targetLight[i] * transmission[i] / 255 : targetLight[i];
         state.lightField[i] += (light - state.lightField[i]) * 0.012;
       }
-      for (const b of population)
+      if (!exchange) for (const b of population)
         drawNutrients(state.nutrientField, fluid, uptake, b.getAveragePosition(), b.massPoints.length);
     }
     // Preserve the last location before senescence removes the final cell.
@@ -677,7 +681,9 @@ export async function createBasin({
         b.observation.lastPosition = b.getAveragePosition();
       }
     const delayedBefore = admissions && admissions.parentTicks + admissions.seedTicks;
+    exchange?.begin(state.spatialGrid);
     const result = withRandomSource(rng, () => stepWorld(state, DT, opts));
+    exchange?.finish(state.nutrientField, DT);
     world.checkpoint.emissionDebt = config.particleEmissionDebt;
     if (admissions && admissions.parentTicks + admissions.seedTicks > delayedBefore) admissions.delayedTicks++;
     reefs.step(DT, dispersal.motes, regions, observeBody);

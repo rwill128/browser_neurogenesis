@@ -177,3 +177,18 @@ We followed three [rules 115 Archipelagos](DIRECTIONAL-EYES.md#whole-worlds) fro
 | 75% to 100% | 16,963 | 692 | 222 |
 
 Read the last row of each continuation's audit under `loads.coatedTips`. A contact counts as needing friction when the actual payment was positive and the measured normal work was at most the cost of clearing the starting coating. At equality the coating disappears and no work remains for a meal. Keep the starting pose and previous wear fixed. The counts include repeated hits. They cannot establish that harder coatings attract attacks, that an animal deliberately slides its fang or that an actual puncture occurred.
+
+## Can either brain identify a scrape?
+
+No. In the [rules 120 replay of #497](fang-497.html), the gold circle is the rounded end of a fang. Its radius comes from the fang cell’s radius and one inherited value. Its direction and extension depend on the live joints. A tooth is a contact shape attached to a cell. It has no independent mass, sharp edge or actuator.
+
+The [contact solver](../sim-server/public/full-sim/js/engine/toothLoad.mjs) uses the motion of the two surfaces where they meet. A closing contact can do work. Sideways slip can add work through friction when both sides have support. The [coating model](../sim-server/public/full-sim/js/classes/livingSurface.mjs) divides that work by a chosen material cost proportional to contact diameter and hardness. It stores **one thickness per cell**. The next bite can come from the opposite side and find the same depleted coating. The brain can receive touch, impact and changes in energy. It receives no tip diameter, friction reading or wound category.
+
+At tick 174, #497’s fifth cell contacted cell 10 of #674. Hardness was 88.03%, but only 1.906% of a full layer was present. The original tip measured 1.647 units across. Closing alone would have left 1.575% coating. With friction the animal took 10.57 energy. All 19 variants reached that same cell. At diameter 1.708, 0.025% of a layer remained and no energy changed hands. The much narrower 0.726 tip got a smaller meal than the 1.275 tip. The gene also changes feeding capacity.
+
+We chose this contact because friction changed the outcome. During the first 600 ticks, 50 contacts with projecting tips did work on positive coating with hardness at least 75%. Seven took energy. This was the only one of those seven where closing alone fell short. This sample includes repeated strikes. The instrumented and untouched worlds had identical checkpoint digests. The [earlier replay of #336](fang-336.html) shows a different pose in which widening the tip helped.
+
+```sh
+node scripts/audit-surfaces.mjs --rules 120 --seed 4093 --scale 8 --native-gpu --ticks 173 --save at173.ngz
+node scripts/audit-fang-width.mjs --resume at173.ngz --id 497 --cell 5 --native-gpu --genes 0.2,1,2,3,4,5,5.5,6,6.25,6.5,6.75,7,7.5,8,9,10,12,14 --html > fang-497.html
+```

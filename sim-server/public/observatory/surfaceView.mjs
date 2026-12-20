@@ -79,10 +79,10 @@ export function surfacePanel(data, count, tick, reading, rules) {
     ${reading('Mean thickness', percent(mean))}
     ${reading('Inherited coat', percent(coat) + ' · ' + favoredTissue(data))}
     ${reading('Hardness', percent(hardness))}
-    ${last ? reading('Last hit on live cells', 'Cell ' + cell + ' · t' + hit) : ''}
-    <p>Pale rims show coating. ${last ? 'Copper flecks mark recent hits. ' : ''}A bite can drain energy only after it wears through the coating on the cell it hits.</p>
+    ${last ? reading('Last coating loss on live cells', 'Cell ' + cell + ' · t' + hit) : ''}
+    <p>Pale rims show coating. ${last ? 'Copper flecks mark recent wear. ' : ''}Each cell has one layer. A bite from any side wears down that same layer before it can take energy.</p>
     ${rules >= LOAD_RULES
-      ? '<p>Cell size and a gene set the diameter of a rounded tip. Joints aim and turn it. Closing motion wears the coating. Friction can add wear when a projecting tip slides against a supported cell. A harder coating resists both. At equal work, a narrower contact wears away more of the cell’s single layer.</p>'
+      ? '<p>Cell size and a gene set the width of a rounded tip. Joints aim and turn it. Closing motion wears the coating. Friction can add wear when a projecting tip slides against a supported cell. A harder coating resists both. At equal work, a narrower contact removes more coating. The brain can sense impact but gets no tip width or attack type.</p>'
       : `<p>A fang gene sets the width of a rounded tip. The joints set its direction. If they give no clear direction, only the cell itself can bite.
       Wear depends on hardness, fang width, angle and how fast the cells move sideways past each other.</p>`}
   </section>`;

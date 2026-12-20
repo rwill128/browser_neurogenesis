@@ -2,7 +2,7 @@ import { PROVISION_RULES, FOOD_YIELD } from '../full-sim/js/classes/provisions.m
 import { PLANKTON_RULES } from '../full-sim/js/classes/plankton.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
-import { RECYCLING_RULES } from '../full-sim/js/classes/recycling.mjs';
+import { EXCHANGE_RULES, RECYCLING_RULES } from '../full-sim/js/classes/recycling.mjs';
 import { MEMBRANE_RULES, sameMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES } from '../full-sim/js/classes/creditTime.mjs';
 import { SURFACE_RULES, sameSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
@@ -442,7 +442,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     checkpoint.previousIntake = h.previousIntake;
     for (const plane of planes(w)) {
       await input.frame(plane.byteLength, raw(plane));
-      check(plane.every(Number.isFinite));
+      const supply = h.rules >= EXCHANGE_RULES && (plane === state.nutrientField || plane === checkpoint.baseNutrients);
+      check(plane.every(supply ? n => Number.isFinite(n) && n >= 0 : Number.isFinite));
     }
     // Restore targets from the original planes. Never overwrite the live
     // fields here, which include depletion and lingering shade.

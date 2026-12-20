@@ -1,6 +1,6 @@
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { EYE_UPKEEP_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
-import { RECYCLING_RULES, collectionRate, reclaimCapacity } from '../full-sim/js/classes/recycling.mjs';
+import { RECYCLING_RULES, EXCHANGE_RULES, collectionRate, reclaimCapacity, validExchange } from '../full-sim/js/classes/recycling.mjs';
 import { nodeNames } from './tissues.mjs';
 
 const nonnegative = value => Number.isFinite(value) && value >= 0;
@@ -69,18 +69,19 @@ function recyclingData(data, count, rules) {
   return r;
 }
 
-// Tank height measures stored material. The adjacent bar divides the
-// current basal demand, with no dependence on the stock's capacity.
-function recyclingPanel({ trait, stock, capacity, reused, fresh }) {
+function stockTank(stock, capacity) {
   const fill = capacity ? 36 * Math.min(stock / capacity, 1) : 0;
+  return `<rect x="11" y="11" width="24" height="40" rx="4" fill="#102131" stroke="#77cdb6"/>
+      <rect x="13" y="${coord(49-fill)}" width="20" height="${coord(fill)}" fill="#70e1c1"/>
+      <path d="M11 22h6M11 31h9M11 40h6" stroke="#376267" stroke-width="1.5"/>`;
+}
+
+// R119 had no receipt. This split describes the same pose as the quote.
+function quotedGauge({ stock, capacity, reused, fresh }) {
   const split = 126 * reused / (reused + fresh);
   const store = capacity ? `${value(stock)} / ${value(capacity)}` : 'No store';
-  return `<div class="cost-ledger">
-    <div class="sectionhead"><h3>Cell recycling</h3><small>Inherited trait ${value(100 * trait)}%</small></div>
-    <svg class="cost-map" viewBox="0 0 280 62" role="img" aria-label="${value(stock)} of ${value(capacity)} units stored. Each second, ${value(reused)} units reused and ${value(fresh)} fresh.">
-      <rect x="11" y="11" width="24" height="40" rx="4" fill="#102131" stroke="#77cdb6"/>
-      <rect x="13" y="${coord(49-fill)}" width="20" height="${coord(fill)}" fill="#70e1c1"/>
-      <path d="M11 22h6M11 31h9M11 40h6" stroke="#376267" stroke-width="1.5"/>
+  return `<svg class="cost-map" viewBox="0 0 280 62" role="img" aria-label="${value(stock)} of ${value(capacity)} units stored. Each second, ${value(reused)} units reused and ${value(fresh)} fresh.">
+      ${stockTank(stock, capacity)}
       <path d="M128 10v42" stroke="#344e64"/>
       <rect x="142" y="28" width="126" height="7" fill="#81c3f6"/>
       <rect x="142" y="28" width="${coord(split)}" height="7" fill="#70e1c1"/>
@@ -91,10 +92,53 @@ function recyclingPanel({ trait, stock, capacity, reused, fresh }) {
         <text x="44" y="42">${store}</text><text x="142" y="51">${value(reused)}/s</text>
         <text x="268" y="51" text-anchor="end" fill="#81c3f6">${value(fresh)}/s</text>
       </g>
-    </svg>
-    <small>One unit covers one cell’s base needs for a second. ${trait
-      ? `Cells recover up to ${value(100 * collectionRate(trait))}% after use. Storage costs energy even in rich water.`
-      : 'These cells rely entirely on fresh material.'}</small>
+    </svg>`;
+}
+
+// Use the receipt's own demand. These amounts describe the tissue billed
+// before movement, even if a cell has since been shed or a bud added.
+function exchangeGauge({ stock, capacity }, bill) {
+  const store = capacity ? `${value(stock)}/${value(capacity)}` : 'No store';
+  const title = bill ? 'Last step’s needs' : 'No exchange recorded';
+  let label = title, split = '';
+  if (bill) {
+    const total = bill.reused + bill.delivered + bill.unmet;
+    const parts = [['Reused', bill.reused, '#70e1c1'], ['Fresh', bill.delivered, '#81c3f6'], ['Unmet', bill.unmet, '#ffb376']];
+    let left = 116;
+    split = parts.map(([name, amount, ink], i) => {
+      const x = 141 + i * 51, width = 153 * amount / total;
+      const percent = value(100 * amount / total) + '%';
+      label += ` · ${name} ${percent}`;
+      const section = `<rect x="${coord(left)}" y="26" width="${coord(width)}" height="7" fill="${ink}"/>
+        <text x="${x}" y="49" fill="#ccdaeb">${name}</text>
+        <text x="${x}" y="65" font-family="var(--mono)" fill="${ink}">${percent}</text>`;
+      left += width;
+      return section;
+    }).join('');
+  }
+  return `<svg class="cost-map" viewBox="0 0 280 77" role="img" aria-label="${value(stock)} of ${value(capacity)} units stored now. ${label}">
+    <g transform="translate(0 7)">${stockTank(stock, capacity)}</g>
+    <path d="M106 10v57" stroke="#344e64"/>
+    <g font-size="11" fill="#ccdaeb">
+      <text x="42" y="31">Stored now</text><text x="42" y="48" fill="#70e1c1" font-family="var(--mono)">${store}</text>
+      <g text-anchor="middle"><text x="192" y="${bill ? 17 : 42}">${title}</text>${split}</g>
+    </g>
+  </svg>`;
+}
+
+function recyclingPanel(r, rules, exchange) {
+  const observed = rules >= EXCHANGE_RULES;
+  const bill = observed && validExchange(exchange) ? exchange : null;
+  const recovery = value(100 * collectionRate(r.trait));
+  const legacy = r.trait ? `Cells recover up to ${recovery}% after use. Storage costs energy even in rich water.`
+    : 'These cells rely entirely on fresh material.';
+  const collection = r.trait ? `Up to ${recovery}% of used material returns to storage. ` : '';
+  const shared = bill ? `<div class="reading"><span>Shared a tile with another body</span><b>${bill.shared} of ${bill.cells} cells</b></div>` : '';
+  return `<div class="cost-ledger">
+    <div class="sectionhead"><h3>Cell recycling</h3><small>Inherited trait ${value(100 * r.trait)}%</small></div>
+    ${observed ? exchangeGauge(r, bill) : quotedGauge(r)}${shared}
+    <small>One unit covers one cell’s base needs for a second. ${observed
+      ? collection + 'Drawing fresh material costs energy even when none arrives.' : legacy}</small>
   </div>`;
 }
 
@@ -149,7 +193,7 @@ export function metabolismPanel(body, data, costs, rules) {
     <div class="sectionhead"><h2>Base upkeep</h2><small>Energy per second</small></div>
     ${anatomy(body, cells)}
     ${row('Here now', current, '#7ae5c3')}${row('Perfect depth fit', matched, '#bfa9ef')}${row('Nutrients at 1', reference, '#81c3f6')}${recycling?.trait ? row('Without recycling', recycling.without, '#ffbd75') : ''}
-    <small>Warmer cells cost more. Each comparison changes one condition for this pose. Organ costs are extra.</small>
-    ${recycling ? recyclingPanel(recycling) : ''}${lifetime(costs, rules)}
+    <small>Warmer cells cost more. ${rules >= EXCHANGE_RULES ? 'Rates are estimates for the current pose.' : 'Each comparison changes one condition for this pose.'} Organ costs are extra.</small>
+    ${recycling ? recyclingPanel(recycling, rules, data.lastExchange) : ''}${lifetime(costs, rules)}
   </section>`;
 }

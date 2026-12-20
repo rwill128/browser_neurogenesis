@@ -4,6 +4,7 @@ import { inspectEyes } from './receptorView.mjs';
 import { inspectFangs } from './fangView.mjs';
 import { inspectProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { inspectMembrane } from '../full-sim/js/classes/membrane.mjs';
+import { EXCHANGE_RULES, validExchange } from '../full-sim/js/classes/recycling.mjs';
 import { inspectExpenses } from './metabolismView.mjs';
 import { copyPath } from './lifePath.mjs';
 import { inspectExperience } from './experience.mjs';
@@ -67,6 +68,10 @@ export function inspectDevelopment(body, rules, fluid) {
   const fangs = inspectFangs(body, rules);
   const circulation = inspectCirculation(body, rules);
   const membrane = inspectMembrane(body, rules, fluid);
+  // The engine can refill the same receipt on the next tick. Detach it
+  // from the current-pose quote before sending this observation.
+  if (rules >= EXCHANGE_RULES && membrane?.basal && validExchange(body.lastExchange))
+    membrane.basal.lastExchange = { ...body.lastExchange };
   const provisions = inspectProvisions(body, rules, fluid);
   const sites = inspectSites(body);
   const route = inspectGrowthRoute(body, sites);

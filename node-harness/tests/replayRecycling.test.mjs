@@ -24,10 +24,16 @@ async function save(t, w) {
   return source;
 }
 
-function balance({ material: m, basal: c, tissue: t, series }) {
+function balance({ material: m, basal: c, tissue: t, series, exposures }) {
   near(m.demand, m.reused + m.externalDemand);
-  near(m.demand, m.uncollected + m.captured);
+  near(m.externalDemand, m.delivered + m.unmet);
+  near(m.delivered + m.reused, m.uncollected + m.captured);
+  near(m.delivered, m.uncollected + m.overflow + m.shed + m.died + m.held);
   near(m.captured, m.held + m.overflow + m.shed + m.died + m.reused);
+  const sum = k => Object.values(exposures).reduce((acc, row) => acc + row[k], 0);
+  for (const k of ['demand','delivered','unmet','captured','reused','overflow','shortageUpdates']) near(m[k], sum(k));
+  near(c.charged, sum('charged'));
+  near(c.chargedOnShortage, sum('chargedOnShortage'));
   near(c.saved, c.recovery - c.machinery);
   near(c.saved, c.raw - c.charged);
   assert.equal(t.initial + t.added, series.at(-1).cells + t.shed + t.died);
@@ -57,6 +63,8 @@ test('unobserved and observed worlds match, new tissue starts empty and only exp
     assert.equal(first.raw, off.series[0].raw);
     assert.equal(first.reused, 0);
     assert.equal(first.recovery, 0);
+    assert.equal(arm.material.unmet, 0);
+    assert.equal(arm.material.shortageCells, 0);
     near(first.held, .9 * arm.trait * 7 / 60);
     near(off.series[0].reserve - first.reserve, first.machinery);
     near(arm.material.captured, .9 * arm.trait * arm.material.demand);
@@ -67,6 +75,64 @@ test('unobserved and observed worlds match, new tissue starts empty and only exp
   assert.equal(off.basal.saved, 0);
   assert.ok(full.material.reused > organic.material.reused && organic.material.reused > 0);
   await assert.rejects(replayRecycling({ source, id, ticks: 1, expect: 'wrong' }), /reference digest/);
+});
+
+test('a real R120 shortfall limits capture but leaves the initial cost of the attempt intact', async t => {
+  const w = await fixture(t, 120), id = 33, b = w.living.get(id), cells = b.massPoints.length;
+  // Less than one step of supply in each occupied tile. The second step
+  // can still reuse some of the material captured from the first one.
+  w.state.nutrientField.fill(.00001);
+  const initialNutrient = w.state.nutrientField[0], source = await save(t, w);
+  const receipts = [];
+  for (let i = 0; i < 3; i++) {
+    w.step();
+    receipts.push({ ...b.lastExchange });
+  }
+  const result = await replayRecycling({ source, id, ticks: 3, every: 1, expect: await digest(w) });
+  const { organic, off, full } = result.arms;
+  assert.equal(organic.end, result.reference);
+  let delivered = 0, unmet = 0, reused = 0;
+  for (const [i, r] of receipts.entries()) {
+    delivered += r.delivered;
+    unmet += r.unmet;
+    reused += r.reused;
+    near(organic.series[i].delivered, delivered);
+    near(organic.series[i].unmet, unmet);
+    near(organic.series[i].reused, reused);
+  }
+  for (const arm of [organic, off, full]) {
+    balance(arm);
+    assert.equal(arm.material.shortageCells, cells);
+    assert.equal(arm.material.shortageUpdates, 3 * cells);
+    near(arm.basal.chargedOnShortage, arm.basal.charged);
+    const first = arm.series[0];
+    for (const p of arm.first.cells) {
+      assert.equal(p.nutrient, initialNutrient);
+      assert.equal(p.pricingNutrient, .1);
+    }
+    near(first.meanNutrient, initialNutrient);
+    near(first.meanPricingNutrient, .1);
+    near(arm.meanPricingNutrient, .1);
+    assert.ok(arm.meanNutrient < first.meanNutrient);
+    assert.ok(first.unmet > 0 && first.delivered > 0);
+    near(first.held, .9 * arm.trait * first.delivered);
+    near(first.charged, first.raw + first.machinery);
+    near(arm.material.captured, .9 * arm.trait * (arm.material.reused + arm.material.delivered));
+  }
+  assert.ok(full.series[1].reused > 0);
+  assert.equal(off.material.reused, 0);
+  assert.ok(full.material.unmet < off.material.unmet);
+
+  // The legacy world used the price floor with implicit full delivery.
+  const previous = await fixture(t, 119);
+  previous.state.nutrientField.fill(.00001);
+  const old = await followRecycling(previous, { id, ticks: 1, mode: 'full' });
+  near(old.meanNutrient, initialNutrient);
+  near(old.meanPricingNutrient, .1);
+  near(old.basal.charged, full.series[0].charged);
+  near(old.material.delivered, old.material.demand);
+  assert.ok(old.material.captured > full.series[0].held);
+  balance(old);
 });
 
 test('focal expression leaves other cells, inherited traits and a real newborn unchanged', async t => {

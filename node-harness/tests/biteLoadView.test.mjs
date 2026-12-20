@@ -107,6 +107,10 @@ test('core hits and unsupported targets can slide without friction, and earlier 
   assert.match(surface(108), /depends on hardness, fang width/);
   assert.match(surface(109), /Joints aim and turn.*Closing motion.*Friction can add wear when a projecting tip slides.*harder coating resists/);
   assert.match(surface(109), /At equal work, a narrower contact/);
+  assert.match(surface(109), /from any side wears down that same layer/);
+  assert.match(surface(109), /no tip width or attack type/);
+  assert.match(surfacePanel({ coat: 1, bias: .5, hardness: .9, mean: .4, coated: 1, hit: 1, cell: 1 },
+    2, 1, label => label, 120), /Last coating loss on live cells/);
   assert.doesNotMatch(surface(109), /pierce|puncture|scrape/);
   assert.doesNotMatch(recentBites(w, a), /no tip width/);
   const fresh = contact();

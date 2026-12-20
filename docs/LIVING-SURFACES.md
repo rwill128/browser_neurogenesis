@@ -46,14 +46,19 @@ node scripts/audit-surfaces.mjs --rules 106 --scale 8 --seed 1321 --native-gpu -
 
 ## Who is getting the better of a bite?
 
-Zoom in on **Natural**. A white arrow points toward the fang receiving energy. The gold shield marks a strike stopped by the shell. The signs beside living animals show their net energy from bites over the last 60 simulation ticks, or the shorter interval observed so far. Mint **+** means energy gained, coral **−** means energy lost. **Held** marks a successful defense and **Blocked** an unsuccessful attack when no energy changed hands. The white bar measures the animal’s current reserve against its own capacity, including the effects of every other way it gains or spends energy.
+Zoom in on **Natural**. A white arrow points toward the fang receiving energy. A gold shield marks a single bite that took no energy. That bite can still wear through the last of a cell’s coating.
+
+The tags add up energy from bites over the last 60 ticks, or the shorter interval observed so far. Mint **+** means a net gain and coral **−** a net loss. **±0** means the animal took and lost equal amounts. The white bar shows its current reserve, including every other way it gains or spends energy.
+
+When no energy changed hands, the attacker shows **No energy gained** and the target shows **No energy lost**. An animal that both bit and was bitten shows **No transfer**. These tags tell you about feeding. A gripper attached to a rock is shown separately under **Grip cells** in the Organism tab.
 
 ![Two fangs drawing from the same mouth. The selected animal has lost 23.47 energy across both opponents but still has most of its reserve.](images/bite-balance.jpg)
 
 With no selection, the tags count all opponents. Select an animal to see just its exchanges. Each neighbor’s tag now counts only its encounters with the selected animal. **Organism → Recent bites** gives incoming, outgoing and net energy from the selected animal’s perspective, with blocks credited to the defender. **Track pair** isolates the two animals in the water. The table stays open for comparison. Use **Layers → Bite feedback** to hide the marks.
 
-Try two moments in the [every-tick recording below](#reproduce-the-observation).
+Try three moments in the [every-tick recording below](#reproduce-the-observation).
 
+* At sample 33, tick 4,822, #738 has blocked seven bites by #733. Select #738 to see **No energy lost** beside it and **No energy gained** beside #733.
 * At sample 45, tick 4,834, select #738. In 44 ticks it blocked 10 strikes by #733 and four by #828. They nevertheless took 14.73 and 8.75 energy respectively. The total of 23.47 is rounded after summing the full payments.
 * At sample 114, tick 4,903, select #828 and track #733. Over the last 60 ticks #828 took 3.71 and gave up 2.67, leaving it 1.04 ahead. #774 took another 55.74 from #828 during the same interval, dragging its overall balance down to −54.70.
 
@@ -63,7 +68,7 @@ Each arrow follows the latest struck cell and fang for up to 12 ticks and disapp
 
 From the whole-world view, **Watch bite** follows two living participants in a recent strike. The button shows when they last made contact and whether the strike drew energy. It opens Natural view and leaves the clock alone. Pause, then use **Next bite** to cycle through other pairs in that sample. A blocked strike qualifies. Each animal must still be alive. A recording can show only the history captured at each sample.
 
-![An overview jump in Chrome at tick 92. The selected pair stays in focus while the next pair is offered under Population.](images/watch-bite.jpg)
+![At tick 90, #580 has taken no energy from #39. The camera keeps both in view while Population offers another pair.](images/watch-bite.jpg)
 
 Rules 104 checked a moving fang after its own turn against a neighbor that might still be at its old position. In a [controlled translation](../node-harness/tests/fangPass.test.mjs) a radius-2 fang facing a radius-1.5 cell has a reach of 5.90 between centers. Both bodies moved left by 0.2 with an actual gap of 5.85 between centers. If the attacker went first it saw a separation of 6.05 and missed. The reverse order hit. Moving the pair right at separation 5.95 produced a false strike.
 

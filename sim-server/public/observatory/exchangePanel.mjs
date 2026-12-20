@@ -62,7 +62,7 @@ function clearance(c) {
     <div aria-hidden="true"><i style="width:${100*(normalWork/scale)}%"></i><i style="width:${100*((value-normalWork)/scale)}%"></i></div>
     <b>${label(value)}</b>`;
   const finding = normalWork > needed ? 'Closing alone cleared the coating' :
-    work < needed ? 'The coating held' :
+    work < needed ? 'Some coating remained' :
     work === needed ? 'No work left for feeding' :
     c.paid ? 'Friction made this meal possible' : 'Friction helped clear the coating';
   return `<div class="bite-work" style="--clear:${100*(needed/scale)}%">
@@ -241,12 +241,12 @@ export function recentBites(w, body) {
     const opponent = w.living.has(other)
       ? `<button type="button" data-exchange="${other}" data-owner="${id}" aria-label="Track #${id} and #${other} in the water">#${other}<small>Track pair</small></button>`
       : `#${other}<small>No longer alive</small>`;
-    const blocks = [
-      defended ? `#${id}&nbsp;×${defended}` : '',
-      denied ? `#${other}&nbsp;×${denied}` : '',
-    ].filter(Boolean).join(' · ');
+    const blocks = [[id, defended], [other, denied]]
+      .filter(([, n]) => n)
+      .map(([defender, n]) => `#${defender} blocked ${n} ${n === 1 ? 'bite' : 'bites'}`)
+      .join('<br>');
     return `<tbody><tr><th scope="rowgroup" rowspan="2">${opponent}</th>${amounts(pair)}</tr>
-      <tr><td colspan="3">${blocks ? 'Blocks · ' + blocks : 'No bites blocked'}</td></tr></tbody>`;
+      <tr><td colspan="3">${blocks || 'No bites blocked'}</td></tr></tbody>`;
   });
   const span = tick - flow.since;
   return `<section class="block bite-ledger">

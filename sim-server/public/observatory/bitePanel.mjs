@@ -82,7 +82,7 @@ export function bitePanel({ current, visit, track }) {
     // A large basin can replace all eight examples between screen updates.
     // Hold the visible set without stopping any simulation or remote host.
     if (!held || world.recorded) held = log;
-    el('biteCount').textContent = held.length + (world.recorded ? ' recorded' : ' held');
+    el('biteCount').textContent = held.length + (world.recorded ? ' recorded' : ' shown');
     el('biteLatest').hidden = world.recorded || key(held.at(-1)) === key(log.at(-1));
     const items = held.slice().sort((a, b) => b.tick - a.tick);
     let i = chosen ? items.findIndex((e) => key(e) === key(chosen)) : -1;

@@ -95,7 +95,7 @@ test('closing can exactly clear the coating while friction alone makes a meal po
 test('the coating threshold separates holding, clearing and surplus even near equality',()=>{
   const {normalWork,width}=contact({free:true}).load;
   const price=layerWork(width,.25);
-  for(const [ratio,text] of [[.99999,/The coating held.*&lt;100%/s],
+  for(const [ratio,text] of [[.99999,/Some coating remained.*&lt;100%/s],
       [1,/No work left for feeding.*<b>100%/s],[1.00001,/Closing alone cleared.*&gt;100%/s]]){
     const {w,a}=contact({free:true,shell:normalWork/price/ratio});
     const panel=recentBites(w,a);

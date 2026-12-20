@@ -22,7 +22,7 @@ test('the inspector counts both directions, blocks by the defender and zero net 
     strike(0, 8, 1.375), strike(2, 1, 123));
   const html = recentBites(w, w.living.get(0));
   assert.match(html, /Last 60 ticks/);
-  assert.match(html, /Blocks · #0&nbsp;×7 · #1&nbsp;×2/);
+  assert.match(html, /#0 blocked 7 bites<br>#1 blocked 2 bites/);
   assert.match(html, /title="0" class="">0</);
   assert.match(html, /class="loss">−5.00</);
   assert.match(html, /title="1.375" class="surplus">\+1.38</);
@@ -41,7 +41,8 @@ test('a blocked-only opponent remains visible for the measured window, invalid a
   const show = () => recentBites(w, w.living.get(0));
   w.tick = 93;
   w.biteFlow.since = 92;
-  assert.match(show(), /This tick[\s\S]*Blocks · #1&nbsp;×3/);
+  assert.match(show(), /This tick[\s\S]*#1 blocked 3 bites/);
+  assert.match(recentBites(scene(strike(1, 0, 0, 1)), {id: 0}), /#0 blocked 1 bite</);
   assert.doesNotMatch(show(), /surplus|class="loss"|<tfoot>/);
   assert.equal(recentBites({ ...w, rules: 103 }, w.living.get(0)), '');
   assert.equal(recentBites({ ...w, biteFlow: null }, w.living.get(0)), '');
@@ -71,7 +72,7 @@ test('a paid bite and two blocked strikes in a worker or film retain one trackin
     const body = v.living.get(a.id);
     const recent = recentBites(v, body);
     assert.match(recent, /\+2.00/);
-    assert.match(recent, new RegExp('Blocks · #' + b.id + '&nbsp;×2'));
+    assert.match(recent, new RegExp('#' + b.id + ' blocked 2 bites'));
     details(v, body, false);
     assert.match(pane.innerHTML, /Recent bites[\s\S]*Living shell[\s\S]*Fang exchanges[\s\S]*\+12.00/);
     assert.equal(pane.innerHTML.match(/data-exchange=/g)?.length, 1);

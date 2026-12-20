@@ -242,6 +242,7 @@ test('a live panel holds evidence while animals die, refreshes explicitly and ne
   panel.refresh();
   assert.match(scene.innerHTML, /Tick 3/);
   assert.equal(elements.bitePair.disabled, true);
+  assert.equal(elements.biteCount.textContent, '1 shown');
   assert.equal(elements.biteLatest.hidden, false);
   elements.biteLatest.onclick();
   assert.match(scene.innerHTML, /Tick 8/);
@@ -252,6 +253,7 @@ test('a live panel holds evidence while animals die, refreshes explicitly and ne
   world.bites = [make(2)];
   panel.refresh();
   assert.match(scene.innerHTML, /Tick 2/);
+  assert.equal(elements.biteCount.textContent, '1 recorded');
   assert.equal(elements.biteLatest.hidden, true);
   world.bites = null;
   panel.refresh();

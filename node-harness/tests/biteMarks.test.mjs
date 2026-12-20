@@ -26,12 +26,25 @@ test('the same animal can be ahead against one opponent and losing overall', () 
 
 test('blocked attacks, defended tissue, equal transfers and small payments have distinct signs', () => {
   const values = (...rows) => [...biteBalances(rows).values()].map(biteValue);
-  assert.deepEqual(values(strike(0, 1, 0)), ['Blocked', 'Held']);
+  assert.deepEqual(values(strike(0, 1, 0)), ['No energy gained', 'No energy lost']);
+  assert.deepEqual(values(strike(0, 1, 0), strike(1, 0, 0)), ['No transfer', 'No transfer']);
   assert.deepEqual(values(strike(0, 1, 2), strike(1, 0, 2)), ['±0', '±0']);
+  assert.deepEqual(values(strike(0, 1, .1 + .2), strike(1, 0, .3)), ['±0', '±0']);
   assert.deepEqual(values(strike(0, 1, .003)), ['+<0.01', '−<0.01']);
+  assert.deepEqual(values(strike(0, 1, 2e-12), strike(1, 0, 1e-12)), ['+<0.01', '−<0.01']);
+  const colors = gain => [...biteBalances([strike(0, 1, gain)]).values()].map(biteColor);
+  assert.deepEqual(colors(1e-12), colors(1));
   assert.deepEqual(values(strike(0, 1, 3), strike(1, 0, 0)), ['+3.0', '−3.0']);
   assert.deepEqual([-1, 4, 12].map(creatureEnergy => reserveFraction({ currentMaxEnergy: 8, creatureEnergy })), [0, .5, 1]);
   assert.equal(reserveFraction({ currentMaxEnergy: 0, creatureEnergy: 10 }), 0);
+});
+
+test('a defender can also make a blocked attack against someone else in the same window', () => {
+  const flow = { rows: [strike(0, 1, 0), strike(2, 0, 0)] };
+  const label = pair => biteValue(biteBalances(involvedRows(flow, 0, pair)).get(0));
+  assert.equal(label(), 'No transfer');
+  assert.equal(label({ a: 0, b: 1 }), 'No energy gained');
+  assert.equal(label({ a: 2, b: 0 }), 'No energy lost');
 });
 
 function scene() {
@@ -77,6 +90,15 @@ test('paint across the periodic seam with separate arrows for reciprocal fangs a
   assert.ok(pair.labels.includes('Pair · 60 ticks'));
   assert.equal(pair.labels.includes('#0'), false);
   assert.equal(pair.arcs.length, 4);
+});
+
+test('the shield describes a blocked bite and the two labels describe energy, even on a small canvas', () => {
+  const draw = scene();
+  for (const w of [320, 850]) {
+    const { labels, boxes } = draw([strike(0, 1, 0)], { view: { w } });
+    assert.ok([w === 320 ? 'Blocked' : 'Blocked bite', 'No energy gained', 'No energy lost'].every(s => labels.includes(s)));
+    assert.ok(boxes.every(([x,, width]) => x >= 0 && x + width <= w));
+  }
 });
 
 test('quiet, distant and stale views clear, and lost tissue cannot inherit a contact marker', () => {

@@ -25,7 +25,7 @@ export function biteBalances(rows) {
   function row(id) {
     let r = totals.get(id);
     if (!r) {
-      r = { id, taken: 0, lost: 0, held: 0, stopped: 0, last: -1, net: 0 };
+      r = { id, taken: 0, lost: 0, blockedIncoming: 0, blockedOutgoing: 0, last: -1, net: 0 };
       totals.set(id, r);
     }
     return r;
@@ -33,9 +33,9 @@ export function biteBalances(rows) {
   for (const hit of rows) {
     const a = row(hit.a), b = row(hit.b);
     a.taken += hit.gain;
-    a.stopped += hit.blocked;
+    a.blockedOutgoing += hit.blocked;
     b.lost += hit.gain;
-    b.held += hit.blocked;
+    b.blockedIncoming += hit.blocked;
     a.last = Math.max(a.last, hit.last);
     b.last = Math.max(b.last, hit.last);
   }
@@ -43,15 +43,26 @@ export function biteBalances(rows) {
   return totals;
 }
 
+// Roundoff can cancel opposite payments. A one-way transfer, however
+// small, is still a successful bite. A block can also wear down a shell.
+function evenTrade(r) {
+  return Math.abs(r.net) <= 8 * Number.EPSILON * Math.max(r.taken, r.lost);
+}
+
 export function biteValue(r) {
-  if (Math.abs(r.net) < 1e-10) return r.taken ? '±0' : r.held ? 'Held' : 'Blocked';
+  if (!r.taken && !r.lost) {
+    if (r.blockedIncoming && r.blockedOutgoing) return 'No transfer';
+    return r.blockedIncoming ? 'No energy lost' : 'No energy gained';
+  }
+  if (evenTrade(r)) return '±0';
   const n = Math.abs(r.net);
   const digits = n < .01 ? '<0.01' : n < 1 ? n.toFixed(2) : n < 100 ? n.toFixed(1) : n.toFixed();
   return (r.net > 0 ? '+' : '−') + digits;
 }
 
 export function biteColor(r) {
-  return r.net > 1e-10 ? mint : r.net < -1e-10 ? coral : !r.taken && r.held ? gold : white;
+  if (!r.taken && !r.lost) return r.blockedIncoming ? gold : white;
+  return evenTrade(r) ? white : r.net > 0 ? mint : coral;
 }
 
 export function reserveFraction(body) {
@@ -219,7 +230,10 @@ function legend(ctx, v, ticks, pair, selectedId) {
   ctx.font = '600 11px ' + font;
   const x = v.w < 710 ? 9 : 16, y = pair && v.w < 740 ? 95 : 55;
   const pos = x + Math.ceil(ctx.measureText(label).width) + 27;
-  const w = pos - x + (compact ? 153 : 224);
+  const shieldLabel = pos + 114 + ctx.measureText('Blocked bite').width + 13 + x <= v.w
+    ? 'Blocked bite' : 'Blocked';
+  const reserveX = pos + 114 + Math.ceil(ctx.measureText(shieldLabel).width) + 13;
+  const w = reserveX - x + (compact ? 0 : 70);
   ctx.beginPath(); ctx.roundRect(x, y, w, 27, 7);
   ctx.fillStyle = '#071523e6'; ctx.fill();
   ctx.font = '600 11px ' + font;
@@ -228,10 +242,10 @@ function legend(ctx, v, ticks, pair, selectedId) {
   ctx.fillStyle = mint; ctx.fillText('+ Gain', pos, y + 13);
   ctx.fillStyle = coral; ctx.fillText('− Loss', pos + 48, y + 13);
   shield(ctx, pos + 103, y + 13, .8);
-  ctx.fillStyle = gold; ctx.fillText('Held', pos + 114, y + 13);
+  ctx.fillStyle = gold; ctx.fillText(shieldLabel, pos + 114, y + 13);
   if (!compact) {
-    ctx.fillStyle = white; ctx.fillRect(pos + 154, y + 12, 10, 2);
-    ctx.fillText('Reserve', pos + 169, y + 13);
+    ctx.fillStyle = white; ctx.fillRect(reserveX, y + 12, 10, 2);
+    ctx.fillText('Reserve', reserveX + 15, y + 13);
   }
 }
 

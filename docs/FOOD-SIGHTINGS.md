@@ -18,6 +18,8 @@ The diagram uses the mouth that took the first bite. It shows the two endpoints 
 
 ## Compare earlier and later weights
 
+The [follow-up with six relatives](PARTICLE-DIETS.md) checks actual exclusive particle diets later in these same worlds.
+
 In each of three 8× Archipelagos with 704 starting animals we chose candidates **before** observing whether they ate. We saved their neural parameters at tick 360. Eligible animals had a recurrent controller with outputs, a particle eye, a movable mouth, a movable jet or swimmer and zero lifetime intake from sunlight. Prey and seeds were possible sources of energy. This screen does not require a pure plankton diet.
 
 Of 73 candidates, 32 retained the same controller and wiring through tick 600 and met the eligibility and training checks. At the next controller input 15 saw an identifiable loose particle. All 15 were included. The first qualifying eye in body order defined the particle to follow. None were ambiguous. This sample can include food already seen or within reach. An input does not guarantee a fresh motor command.

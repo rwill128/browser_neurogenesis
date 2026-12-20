@@ -155,6 +155,7 @@ function instrument(w, b, trial, stats, witness) {
       for (const d of nd.currentFrameActionDetails) {
         const e = motorNoise(trial.key, b.id, b.absoluteAgeTicks, keys[d.outputIndex >>> 1]);
         assert.equal(d.sampledAction, e * d.stdDev + d.mean);
+        witness?.command?.(nd.policyLayout.outputs[d.outputIndex], d.sampledAction);
         stats.draws++;
       }
       return result;

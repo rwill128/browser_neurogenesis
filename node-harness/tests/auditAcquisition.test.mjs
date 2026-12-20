@@ -71,11 +71,16 @@ test('CPU forks start at the same dim observation, reproduce the uninstrumented 
   assert.equal(enrolled.first.tick, options.history + 1);
   assert.equal(enrolled.first.light, light);
   assert.equal(enrolled.first.signal, signal);
+  assert.ok(enrolled.priorIntake.loose >= 0);
+  assert.equal(enrolled.priorIntake.light,0);
+  assert.ok(enrolled.ancestry.length > 0);
   assert.equal(header.initial, initial);
   assert.equal(header.end, end);
   assert.equal(sham.endHash, end);
   assert.equal(sham.policy, 'online');
   assert.ok(sham.updates > 0 && sham.sightTicks > 0);
+  assert.ok(sham.target.thrustDraws > 0 && sham.target.thrustDraws * 2 <= sham.draws);
+  assert.ok(sham.target.positiveThrust <= sham.target.thrustDraws);
   assert.equal(sham.target.caught, null);
   assert.equal(sham.target.gained, 0);
   assert.equal(sham.target.frames.length, options.ticks);
@@ -106,4 +111,40 @@ test('CPU forks start at the same dim observation, reproduce the uninstrumented 
   }
   await assert.rejects(acquisition({ ...options, only: 99999 }, () => {}), /outside the cohort/);
   assert.deepEqual(await readFile(source), bytes);
+});
+
+test('screening and replay select the same first input, including an empty dietary cohort', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'diet-screen-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const source = join(dir, 'start.ngz');
+  const w = await createBasin(setup);
+  t.after(() => w.dispose());
+  await writeFile(source, Buffer.from(await new Response(saveStream(w)).arrayBuffer()));
+  const options = { source, history:12, ticks:1 };
+  const checks = [];
+  for (const diet of ['no-solar','exclusive','majority']) {
+    const rows = [];
+    await acquisition({ ...options, screen:true, diet }, row => rows.push(row));
+    assert.equal(rows.length,1);
+    const [header] = rows;
+    assert.equal(header.repeats,0);
+    assert.equal(header.diet,diet);
+    assert.equal(header.counts.living,w.population.length);
+    if (diet === 'no-solar') assert.ok(header.cohort.some(b => b.id === 5));
+    else {
+      assert.equal(header.counts.diet,0, 'newborns have yet to eat');
+      assert.equal(header.counts.before,0);
+      assert.deepEqual(header.cohort,[]);
+    }
+    checks.push(header);
+  }
+  const trials = [];
+  await acquisition({ ...options, only:5 }, row => trials.push(row));
+  for (const header of checks) {
+    assert.equal(header.initial,trials[0].initial);
+    assert.equal(header.end,trials[0].end);
+  }
+  assert.deepEqual(checks[0].cohort,trials[0].cohort);
+  assert.deepEqual(checks[0].counts,trials[0].counts);
+  await assert.rejects(acquisition({...options,screen:true,only:5}, assert.fail), /individual trials/);
 });

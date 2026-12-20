@@ -355,6 +355,8 @@
                 <button type="button" id="addTrait" aria-controls="otherTrait">+ Add condition</button>
               </div>
               <p id="bankHint" hidden></p>
+              <p id="biteInputsHint" hidden>Pause to compare one bite with the signals both brains
+                received a tick later. A new hit can replace it.</p>
               <p id="grainHint" hidden>Watch the latest encounter completed in the last 360 ticks.
                 A mouth can touch the particle without taking a meal.</p>
               <p id="outlookHint" hidden>Find a brain whose two forecasts differed by at least one
@@ -855,6 +857,9 @@
         on those joints. In a core contact only the closing motion causes wear.
       </p>
       <p>
+        At the white line the bite has done enough work to clear the coating.
+        The gold bar shows closing motion alone. Mint adds the contribution from friction.
+        A bite has to pass the line to take energy.
         Motion energy lost measures how much movement the contact absorbed.
         The gold number gives the work from stopping the approach. The mint number
         gives the work from friction as the surfaces slide. The percentages divide
@@ -873,6 +878,17 @@
         Friction changes motion and wear. A brain can sense touch and impact at the
         struck cell and the change in the whole animal’s energy. Neither animal receives
         a friction reading, the fang width or an attack label.
+      </p>
+      <p>
+        Choose Both brains after a bite under Movement and contact. The Brain inputs
+        table shows what the same two cells reported on the following tick.
+        Each column belongs to one animal. The readings are normalized neural inputs.
+        Forward and Sideways describe the direction and strength of pressure in each
+        animal’s own frame. Intake combines food received by that cell. Energy change
+        includes all gains and costs across the body. Other contacts can contribute.
+        A dash means the channel or sample was unavailable. If both cells disappear
+        or neither controller runs on the next tick, there is no table.
+        Older recordings can lack these readings.
       </p>
       <p>
         From rules 110, a fang can take only the reserve available in the cell it hits.

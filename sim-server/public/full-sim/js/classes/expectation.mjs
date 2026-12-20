@@ -53,6 +53,8 @@ export function validExpectation(nd, rules, weight = 1) {
   if (rules >= FRINGE_RULES ? !validFringe(e, !!nd.pendingState, nd.lastReward) : e.fringe !== undefined) return false;
   const longer = rules >= OUTLOOK_RULES;
   if (longer ? !validOutlook(e, weight, !!nd.pendingState) : e.outlook !== undefined) return false;
+  const boundary = e.outlook?.boundary;
+  if (boundary && (boundary.at !== e.count-rows.length || boundary.span !== nd.maxExperienceBufferSize)) return false;
   if (!rows.every(r => longer ? Number.isFinite(r.outlookCredit) && Math.abs(r.outlookCredit) <= 128 :
     r.outlookCredit === undefined)) return false;
   // Even a maximal update every tick is bounded by the geometric sum.

@@ -1,6 +1,6 @@
 import { contactDiagram } from './contactDiagram.mjs';
 import { biteSenses } from './surfaceView.mjs';
-import { validShellContact, validSide } from './biteFlow.mjs';
+import { validShellContact, validSide, moreRecentContact } from './biteFlow.mjs';
 import { exchangeDetail } from './exchanges.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { layerWork } from '../full-sim/js/classes/livingSurface.mjs';
@@ -42,6 +42,65 @@ function measure(n, unit) {
 
 const workUnit = 'mass × (world units/tick)²';
 
+// Both rows use the observed patch and the tip at impact. The reference
+// line is the work needed to remove that coating, not the bite's intake.
+// Old recordings without a measured normal component cannot show this.
+function clearance(c) {
+  const { normalWork, work, width } = c.load;
+  const needed = c.before * layerWork(width, c.hardness);
+  if (normalWork === undefined || !(needed > 0 && Number.isFinite(work / needed))) return '';
+  const scale = Math.max(1.25 * needed, work);
+  const label = x => {
+    const r = x / needed;
+    if (x === needed) return '100%';
+    if (r < .001) return '&lt;0.1%';
+    if (Math.abs(1-r) < .001) return x < needed ? '&lt;100%' : '&gt;100%';
+    return r >= 100 ? r.toPrecision(3) + '×' : (100*r).toFixed(1) + '%';
+  };
+  const bar = (name, value) => `<span>${name}</span>
+    <div aria-hidden="true"><i style="width:${100*(normalWork/scale)}%"></i><i style="width:${100*((value-normalWork)/scale)}%"></i></div>
+    <b>${label(value)}</b>`;
+  const finding = normalWork > needed ? 'Closing alone cleared the coating' :
+    work < needed ? 'The coating held' :
+    work === needed ? 'No work left for feeding' :
+    c.paid ? 'Friction made this meal possible' : 'Friction helped clear the coating';
+  return `<div class="bite-work" style="--clear:${100*(needed/scale)}%">
+    <strong>${finding}</strong>
+    ${bar('Closing only', normalWork)}
+    ${work > normalWork ? bar('With friction', work) : ''}
+    <small>The white line marks 100% of the work needed to remove the coating here.</small>
+  </div>`;
+}
+
+// The two contact points can survive independently. The pressure vector
+// is in each animal's own frame. Intake and reserve change are normalized
+// signals and may include other events within the same tick.
+function brainInputs(row) {
+  const { fangInput:a, targetInput:b, tick } = row.contact;
+  if (!a && !b) return '';
+  const value = (s, key) => {
+    const x = s?.[key];
+    if (x == null) return '—';
+    if (key === 'cell') return x;
+    if (key === 'touch') return x ? 'Yes' : 'No';
+    if (x === 0) return '0';
+    const sign = x < 0 ? '−' : key === 'change' ? '+' : '';
+    return sign + (Math.abs(x) < .0005 ? Math.abs(x).toExponential(1) : Math.abs(x).toFixed(3));
+  };
+  const pair = (label, key) => `<tr><th scope="row">${label}</th><td>${value(a,key)}</td><td>${value(b,key)}</td></tr>`;
+  return `<div class="bite-inputs">
+    <div class="sectionhead"><h3>Brain inputs</h3><small>Tick ${(tick+1).toLocaleString()}</small></div>
+    <table aria-label="Sensory readings one tick after contact">
+      <thead><tr><th>Signal</th><th scope="col">#${row.a}</th><th scope="col">#${row.b}</th></tr></thead>
+      <tbody>${pair('Cell','cell')}${pair('Touch','touch')}${pair('Pressure','pressure')}
+        ${pair('Forward','forward')}${pair('Sideways','lateral')}${pair('Intake','uptake')}${pair('Energy change','change')}</tbody>
+    </table>
+    <small>Forward and sideways describe pressure in each body’s frame. Energy change covers the whole body. These signals can include other events.
+      ${!a || !b || b.uptake === null || b.forward === null ? 'A dash means no reading. ' : ''}Neither brain receives tip width or friction.</small>
+    <h3>Collision measurements</h3>
+  </div>`;
+}
+
 function workSplit(load) {
   if (load.normalWork === undefined) return '';
   const closing = load.normalWork / load.work;
@@ -78,7 +137,7 @@ function wearNote(c, rules, show) {
       return '<p>Closing used all its work clearing the coating. Only friction left work for feeding.</p>';
     if (c.stationary > c.after) {
       if (show(c.stationary) === show(c.after)) return '<p>Friction added less than 0.01% of a full layer in wear.</p>';
-      return `<p>Without friction, ${show(c.stationary)} coating would have remained.${c.paid ? ' That would have blocked this bite.' : ''}</p>`;
+      return `<p>Without friction, ${show(c.stationary)} of a full layer would have remained.${c.paid ? ' That would have blocked this bite.' : ''}</p>`;
     }
     if (!c.tipRatio)
       return '<p>Only the round cell made contact. This model applies no friction to a core hit.</p>';
@@ -105,10 +164,13 @@ function shellContact(row, rules) {
   const angle = Math.acos(c.normal) * 180 / Math.PI;
   const slip = c.lateral > 0 && c.lateral < .001 ? '&lt;0.001' : c.lateral.toFixed(3);
   const width = load ? measure(load.width, 'world units') + ' units' : '';
-  return `<div class="shell-contact">
+  return `<div class="shell-contact" id="coatedBite">
     <div class="sectionhead"><h3>Last bite on coating</h3><small>Tick ${c.tick.toLocaleString()}</small></div>
     ${reading('#' + row.a + ' bit #' + row.b, c.paid ? energy(c.paid) + ' taken' : 'Blocked')}
     ${contactDiagram(c, rules)}
+    ${load ? clearance(c) : ''}
+    ${wearNote(c, rules, show)}
+    ${load ? brainInputs(row) : ''}
     ${c.tipRatio ? reading(load ? 'Tip diameter' : 'Tip width (projected)',
       load ? width + ' · ' + pct(c.tipRatio) + ' of fang' : pct(c.tipRatio) + ' of fang cell') +
       reading('Angle from head-on', angle.toFixed(1) + '°') : reading('Fang', width ? 'Core · ' + width : 'Core contact')}
@@ -121,8 +183,7 @@ function shellContact(row, rules) {
     ${load ? removalCost(c) : ''}
     ${reading(rules >= RING_RULES ? 'Coating at contact' : 'Target coating', show(c.before) + ' → ' + show(c.after))}
     <div class="shell-loss" aria-hidden="true"><i style="width:${100*c.after}%"></i><i style="width:${100*(c.before-c.after)}%"></i></div>
-    ${wearNote(c, rules, show)}
-    ${load ? biteSenses(rules) : ''}
+    ${load && !c.fangInput && !c.targetInput ? biteSenses(rules) : ''}
   </div>`;
 }
 
@@ -154,8 +215,7 @@ export function recentBites(w, body) {
     const { a, b, last, gain, blocked, hits } = row;
     if (!count(a) || !count(b) || a === b || !count(last) || last <= flow.since || last > tick ||
         !Number.isFinite(gain) || gain < 0 || !count(blocked) || !count(hits) || !hits || blocked > hits) return '';
-    if (validShellContact(row, flow.since, w.rules) && (!latest || row.contact.tick > latest.contact.tick ||
-        (row.contact.tick === latest.contact.tick && row.contact.order > latest.contact.order))) latest = row;
+    if (validShellContact(row, flow.since, w.rules, tick) && moreRecentContact(row, latest)) latest = row;
     if (validSide(row,flow.since,w.rules) && (!side || row.side.tick > side.side.tick ||
         (row.side.tick === side.side.tick && row.side.order > side.side.order))) side = row;
     const other = a === id ? b : a;

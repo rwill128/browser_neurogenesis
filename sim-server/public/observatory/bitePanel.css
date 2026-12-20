@@ -28,6 +28,30 @@
 .shell-contact h3 { margin: 0; }
 .shell-contact .reading { margin-top: 8px; font-size: 12px; }
 .shell-contact .reading b { font-size: 11px; }
+.bite-work {
+  display: grid;
+  grid-template-columns: max-content minmax(35px, 1fr) max-content;
+  align-items: center;
+  gap: 8px;
+  font: 12px/1.4 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.bite-work strong, .bite-work small { grid-column: 1 / -1; }
+.bite-work strong { font-size: 13px; }
+.bite-work small { color: var(--dim); font-size: 11px; }
+.bite-work b { text-align: right; }
+.bite-work div { display: flex; position: relative; height: 8px; background: #263b50; border-radius: 2px; }
+.bite-work div::after { content: ''; position: absolute; left: var(--clear); inset-block: -3px; width: 1.5px; background: white; }
+.bite-work i { background: #ffd18a; }
+.bite-work i + i { background: #65e2cc; }
+.bite-inputs { margin-top: 14px; }
+.bite-inputs table { width: 100%; margin-block: 7px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.bite-inputs :is(th,td) { text-align: right; padding: 3px 0; }
+.bite-inputs th:first-child { width: 42%; text-align: left; color: var(--dim); }
+.bite-inputs th:nth-child(2) { color: #ffae94; }
+.bite-inputs th:nth-child(3) { color: #a6dfff; }
+.bite-inputs > small { display: block; color: var(--dim); line-height: 1.45; font-size: 11px; }
+.bite-inputs > h3 { margin-top: 15px; }
 .shell-loss { display: flex; height: 5px; margin-top: 7px; border-radius: 3px; overflow: hidden; background: #233449; }
 .shell-loss i { background: #abdbee; }
 .shell-loss i + i { background: #ffad7a; }

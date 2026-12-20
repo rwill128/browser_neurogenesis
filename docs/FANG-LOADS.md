@@ -12,6 +12,20 @@ In seed 1321, the same fang on #372 reached the same cell on #659 for ten consec
 
 The cell started the encounter with 19.98% of a full layer. Under rules 108 it lost the last coating at tick 117 and paid 2.640 energy through tick 119. With rules 109 the tip pressed inward on ticks 110 and 111. Eight more ticks in reach produced no further wear or meal. The target kept 16.17% of a full layer. No one had to classify the interaction as a scrape, puncture or attack.
 
+## Compare the collision with the two brains
+
+Under **Ecosystem → Find an organism → Movement and contact**, choose **Both brains after a bite**. Pause, then follow a match. In **Last bite on coating** the gold circle is the rounded tip. The mint arrow indicates relative motion along the surface before friction. The white line across the bars marks the work needed to clear the patch under the tip. Exactly 100% leaves no work for feeding. The two percentages here compare work with the cost of removing coating. Farther down, the percentages under **Motion energy lost** show how closing and friction divide the total work.
+
+![The gold circle and arrow at impact, the coating threshold, and readings from cell 11 on number 96 and cell 6 on number 791 one tick later](images/bite-inputs-791.jpg)
+
+The [observer](../sim-server/public/observatory/biteInputs.mjs) follows the two physical cells into the next tick and copies selected entries from the neural input vector. It checks their positions in the controller’s wiring after growth. The cell numbers in the table refer to the sensory tick. A replacement in the same position cannot stand in for a lost cell. The brain gets the numbers in its column. It receives no opponent ID, tip width, friction reading, cost of wear or attack label.
+
+**Touch** can come from feeding, an impact, a rock or recent coating loss. **Pressure** can combine several contacts. Forward and sideways are the components of that pressure in each animal’s own frame. Sideways pressure is distinct from sideways speed in the diagram. **Intake** combines food received at that cell. **Energy change** includes costs and gains everywhere on the body. Both are normalized inputs. A dash means the channel or reading was unavailable. An actual zero is shown as zero.
+
+The finder requires both records for the latest coated contact displayed for that animal, within the last 60 ticks. A new hit can replace it before its own feedback arrives. One-sided results remain available by ordinary inspection. Recording from rules 126 onward can preserve both inputs even when the viewer skips the contact tick. The observer starts at the first displayed or recorded frame. Old films cannot recover inputs they never recorded.
+
+We recorded 11 consecutive ticks of the 8× Archipelago encounter below. All 11 state digests agreed with the earlier recording pass. Both animals’ inputs at tick 2,948 matched a separate replay of the collision. In six alternating pairs of 8× openings with seed 4093, median native WebGPU throughput was 41.27 ticks/s before adding these observations and 40.78 with them. Each trial warmed up for 60 ticks, timed 240 and captured a display packet every third tick. Median packet time was 7.46 and 7.52 ms. All 12 end digests agreed. This measures opening populations without browser rendering. In a 24× run with seed 4517, 6,336 starting animals and 65,035 cells, a tick 240 save reproduced tick 300 exactly.
+
 ## What did #791 feel?
 
 [Replay one contact with and without friction, then try 17 widths](fang-96.html). In 8× Archipelago 4517 under rules 135, fang 11 on #96 landed on cell 6 of #791 at tick 2,947. The coating was already uneven. The contact spanned 45.1° with 11.46% of a layer left on average. The same span on the opposite side held 81.66%.

@@ -4,6 +4,7 @@ import { TOOTH_REACH, layerWork } from '../full-sim/js/classes/livingSurface.mjs
 import { RING_RULES } from '../full-sim/js/classes/shellRing.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { FRICTION, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { watchBiteInputs, validBiteInputs } from './biteInputs.mjs';
 
 const sessions = new WeakMap();
 const span = 60, wearStride = 15, loadStride = wearStride + 6, eventStride = 8;
@@ -41,6 +42,10 @@ function observer(session) {
       // Copy while the solver owns the contact. A zero closing speed is
       // reserved for an absent reading, never a measured loading event.
       if (stride === loadStride) {
+        if (load && session.senses) {
+          session.senses.wait(attacker,tag(fang),tick,slot.events.length);
+          session.senses.wait(prey,tag(target),tick,slot.events.length+1);
+        }
         // Friction can change the final normal impulse through the joints.
         // Only the solver has the work done before that correction.
         if (load) slot.wear.push(load.closing, load.impulse, load.friction, load.work, load.width, load.normalWork);
@@ -71,6 +76,8 @@ export function startBiteFlow(world) {
   const session = { clock: new WeakRef(world), since: world.tick, slots: new Array(span), tags: new WeakMap(),
     stride: world.rules >= LOAD_RULES ? loadStride : wearStride };
   session.observe = observer(session);
+  session.senses = watchBiteInputs(session,world.rules);
+  if (session.senses) session.observe.inputs = session.senses.inputs;
   Object.defineProperty(grid, 'observeBiteFlow', { value: session.observe, configurable: true });
   sessions.set(grid, session);
   return true;
@@ -151,6 +158,11 @@ export function snapshotBiteFlow(world) {
         c.slide = wear[k+7];
         c.stationary = wear[k+8];
         c.paid = paid;
+        const fangInput = slot.inputs?.get(i), targetInput = slot.inputs?.get(i+1);
+        if (fangInput) c.fangInput = { ...fangInput };
+        else if (c.fangInput) delete c.fangInput;
+        if (targetInput) c.targetInput = { ...targetInput };
+        else if (c.targetInput) delete c.targetInput;
         if (wear[k+9]) {
           const p = c.pose ??= {};
           p.fang = wear[k+9];
@@ -234,7 +246,7 @@ function validLoad(c, rules) {
   return Number.isFinite(diameter) && Math.abs(width - diameter) <= 1e-8 * diameter;
 }
 
-export function validShellContact(row, since, rules) {
+export function validShellContact(row, since, rules, tick) {
   const c = row.contact;
   return !!c && Number.isSafeInteger(c.tick) && c.tick > since && c.tick <= row.last &&
     Number.isSafeInteger(c.order) && c.order >= 0 &&
@@ -243,5 +255,27 @@ export function validShellContact(row, since, rules) {
     fraction(c.hardness) && fraction(c.tipRatio) && fraction(c.normal) &&
     Number.isFinite(c.lateral) && c.lateral >= 0 && fraction(c.slide) &&
     Number.isFinite(c.paid) && c.paid >= 0 && c.paid <= row.gain &&
-    (c.paid === 0 ? row.blocked > 0 : c.after === 0) && validPose(c) && validLoad(c, rules);
+    (c.paid === 0 ? row.blocked > 0 : c.after === 0) && validPose(c) && validLoad(c, rules) &&
+    validBiteInputs(c, rules, tick);
+}
+
+export function moreRecentContact(row, prior) {
+  return !prior || row.contact.tick > prior.contact.tick ||
+    (row.contact.tick === prior.contact.tick && row.contact.order > prior.contact.order);
+}
+
+// Only match a pair if both readings belong to the very contact the
+// inspector will display for this animal. Avoid loading recorded meshes.
+export function pairedBiteInputs(world) {
+  const latest = new Map();
+  const flow = world.biteFlow ?? (!world.buffers && snapshotBiteFlow(world));
+  for (const row of flow?.rows ?? []) {
+    if (!validShellContact(row,flow.since,world.rules,world.tick)) continue;
+    for (const id of [row.a,row.b]) {
+      if (moreRecentContact(row,latest.get(id))) latest.set(id,row);
+    }
+  }
+  for (const [id,{contact:c}] of latest)
+    if (!c.fangInput || !c.targetInput) latest.delete(id);
+  return latest;
 }

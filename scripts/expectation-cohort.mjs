@@ -1,7 +1,6 @@
-// Two whole oceans, one fixed opening cohort. Everyone in the bypass arm
-// still forecasts and learns. Only enrolled animals omit the requested
-// credit correction, starting at their next settlement. They can
-// affect one another and their descendants throughout the comparison.
+// Independent whole-world replays, one fixed opening cohort. All animals
+// still forecast and learn. Only enrolled animals change credit at their
+// next settlement. They can affect one another and their descendants.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -16,6 +15,12 @@ import { advance, digest } from './replay-world.mjs';
 import { readWorld } from './run-world.mjs';
 
 const controller = b => b.brain?.brainNode?.neuronData;
+
+function requireOriginal(w) {
+  assert.equal(w.rules, OUTLOOK_RULES, 'Carry comparison requires an R136 checkpoint');
+  assert.ok(!w.population.some(b => controller(b)?.expectation?.outlook?.boundary),
+    'Start the carry comparison from an unmodified R136 checkpoint');
+}
 
 export function enroll(w) {
   assert.ok(w.rules >= EXPECTATION_RULES, 'Requires a save with the learned energy forecast');
@@ -51,9 +56,10 @@ function counters(b) {
   };
 }
 
-function subject(b) {
+function subject(b, carry) {
   return { b, before: counters(b), paid: new WeakSet(), row: {
     id: b.id, settlements: 0, fresh: 0, correctedFresh: 0,
+    ...(carry && { advanced: 0 }),
     bites: 0, distinctPaid: 0, loose: 0, plankton: 0, detritus: 0, taken: 0,
     firstBite: null, children: [], death: null,
   } };
@@ -94,6 +100,7 @@ function totals(rows, uniqueParticles) {
   for (const r of rows) {
     if (r.death === null) t.survived++;
     if (r.children.length) t.parents++;
+    if (r.advanced !== undefined) t.advanced = (t.advanced ?? 0) + r.advanced;
     for (const c of r.children) {
       t.parentLinks++;
       if (c.afterStart) t.committedAfterStart++;
@@ -109,7 +116,12 @@ function totals(rows, uniqueParticles) {
   return { ...t, admissions: children.size, livingChildren: surviving.size };
 }
 
-export async function followCohort(w, { ticks, bypass = false, fringeOnly = false, outlookOnly = false }) {
+export async function followCohort(w, { ticks, bypass = false, fringeOnly = false, outlookOnly = false, carry = false }) {
+  assert.ok(!(carry && bypass), 'Carry and bypass are separate arms');
+  if (carry) {
+    requireOriginal(w);
+    outlookOnly = true;
+  }
   assert.ok(!(fringeOnly && outlookOnly), 'Choose either --fringe-only or --outlook-only');
   if (fringeOnly) assert.ok(w.rules >= FRINGE_RULES, 'Requires a mouth forecast');
   if (outlookOnly) assert.ok(w.rules >= OUTLOOK_RULES, 'Requires a mouth outlook');
@@ -119,7 +131,7 @@ export async function followCohort(w, { ticks, bypass = false, fringeOnly = fals
   const start = w.tick, grid = w.state.spatialGrid;
   const active = new Map(opening.map(({ id }) => {
     const b = w.living.get(id);
-    return [b, subject(b)];
+    return [b, subject(b, carry)];
   }));
   // Retain only the record, never the dead parent's object graph.
   const records = new Map(Array.from(active.values(), r => [r.row.id, r.row]));
@@ -132,7 +144,7 @@ export async function followCohort(w, { ticks, bypass = false, fringeOnly = fals
       const nd = controller(b);
       r.row.settlements++;
       // The saved pending sample settles here too. Older, already-scored
-      // rows retain their original credit in both arms.
+      // rows retain their original credit in every arm.
       if (nd.currentFrameActionDetails.length) {
         r.row.fresh++;
         // Count the components that differ from the requested control,
@@ -144,6 +156,7 @@ export async function followCohort(w, { ticks, bypass = false, fringeOnly = fals
         if ((!outlookOnly && weighted !== reference) || (!fringeOnly && outlook)) r.row.correctedFresh++;
       }
       // The sensors, upkeep and private fits run in every arm.
+      if (carry) return 'carry';
       if (!bypass) return true;
       if (outlookOnly) return 'no-outlook';
       return fringeOnly ? 'history' : false;
@@ -173,6 +186,21 @@ export async function followCohort(w, { ticks, bypass = false, fringeOnly = fals
       },
     },
   };
+  if (carry) {
+    // The update happens after useExpectation. Read it before the new
+    // action, even if this animal dies later in the same tick. A controller
+    // can retain a receipt for several ticks or be replaced entirely.
+    const counted = new WeakMap();
+    hooks.observeFood.decision = brain => {
+      const r = active.get(brain.softBody);
+      if (!r) return;
+      const e = brain.brainNode.neuronData.expectation, boundary = e?.outlook?.boundary;
+      if (boundary && boundary.at === e.count && boundary.advance !== 0 && counted.get(e) !== e.count) {
+        r.row.advanced++;
+        counted.set(e, e.count);
+      }
+    };
+  }
   const keys = Object.keys(hooks);
   assert.ok(keys.every(k => !(k in grid)), 'Use a dedicated world without existing observers');
   for (const k of keys) Object.defineProperty(grid, k, { configurable: true, value: hooks[k] });
@@ -199,55 +227,68 @@ export async function followCohort(w, { ticks, bypass = false, fringeOnly = fals
 
 // These paired outcomes describe a joint policy change. They are neither
 // independent replicates nor isolated effects of treating one individual.
-function paired(organic, bypass) {
-  const result = {};
+function paired(arms, a, b) {
+  const left = arms[a].rows, right = arms[b].rows;
+  assert.deepEqual(left.map(r => r.id), right.map(r => r.id), 'Different paired subjects');
+  const leftHigher = a + 'Higher', rightHigher = b + 'Higher', result = {};
   for (const key of ['loose', 'distinctPaid', 'path', 'transfer', 'children', 'survived']) {
     const value = r => key === 'children' ? r.children.length : key === 'survived' ? Number(r.death === null) : r[key];
-    const counts = result[key] = { organicHigher: 0, bypassHigher: 0, equal: 0 };
-    for (let i = 0; i < organic.length; i++) {
-      const a = value(organic[i]), b = value(bypass[i]);
-      if (a === b) counts.equal++;
-      else if (a > b) counts.organicHigher++;
-      else counts.bypassHigher++;
+    const counts = result[key] = { [leftHigher]: 0, [rightHigher]: 0, equal: 0 };
+    for (let i = 0; i < left.length; i++) {
+      const x = value(left[i]), y = value(right[i]);
+      if (x === y) counts.equal++;
+      else counts[x > y ? leftHigher : rightHigher]++;
     }
   }
   return result;
 }
 
-export async function expectationCohort({ source, ticks = 1200, gpu = false, expect, fringeOnly = false, outlookOnly = false }) {
-  const report = { ticks, arms: {}, ...(fringeOnly && { fringeOnly }), ...(outlookOnly && { outlookOnly }) };
-  for (const mode of ['organic', 'bypass']) {
+export async function expectationCohort({ source, ticks = 1200, gpu = false, expect, expectBypass,
+  fringeOnly = false, outlookOnly = false, carry = false }) {
+  if (carry) outlookOnly = true;
+  const report = { ticks, arms: {}, ...(fringeOnly && { fringeOnly }), ...(outlookOnly && { outlookOnly }),
+    ...(carry && { carry }) };
+  for (const mode of carry ? ['organic', 'bypass', 'carry'] : ['organic', 'bypass']) {
     const w = await readWorld(source, undefined, { gpu, maxScale: MAX_HEADLESS_SCALE });
     try {
       assert.equal(!!w.fluid.solver, !!gpu, 'Match the saved solver');
       if (mode === 'organic') {
+        if (carry) requireOriginal(w);
         Object.assign(report, { seed: w.seed, scale: w.scale, rules: w.rules, start: w.tick,
           until: w.tick + ticks, initial: await digest(w), opening: enroll(w) });
       } else {
         assert.equal(await digest(w), report.initial, 'Different starting checkpoint');
         assert.deepEqual(enroll(w), report.opening, 'Different opening cohort');
       }
-      const { arm } = await followCohort(w, { ticks, fringeOnly, outlookOnly, bypass: mode === 'bypass' });
+      const { arm } = await followCohort(w, { ticks, fringeOnly, outlookOnly,
+        bypass: mode === 'bypass', carry: mode === 'carry' });
       report.arms[mode] = arm;
       if (mode === 'organic' && expect) assert.equal(arm.end, expect, 'Unexpected organic digest');
+      if (mode === 'bypass' && expectBypass) assert.equal(arm.end, expectBypass, 'Unexpected bypass digest');
     } finally { w.dispose(); }
   }
-  report.paired = paired(report.arms.organic.rows, report.arms.bypass.rows);
+  report.paired = paired(report.arms, 'organic', 'bypass');
+  if (carry) {
+    report.carryVsOrganic = paired(report.arms, 'carry', 'organic');
+    report.carryVsBypass = paired(report.arms, 'carry', 'bypass');
+  }
   return report;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values: v } = parseArgs({ options: {
-    ...Object.fromEntries(['resume', 'ticks', 'expect'].map(k => [k, { type: 'string' }])),
+    ...Object.fromEntries(['resume', 'ticks', 'expect', 'expect-bypass'].map(k => [k, { type: 'string' }])),
     'native-gpu': { type: 'boolean' }, 'fringe-only': { type: 'boolean' }, 'outlook-only': { type: 'boolean' },
-    help: { type: 'boolean' },
+    carry: { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (v.help || !v.resume) {
-    console.error('node scripts/expectation-cohort.mjs --resume WORLD.ngz [--ticks 1200] [--fringe-only | --outlook-only] [--native-gpu] [--expect END_DIGEST]');
+    console.error('node scripts/expectation-cohort.mjs --resume WORLD.ngz [--ticks 1200] [--fringe-only | --outlook-only | --carry] [--native-gpu] [--expect END_DIGEST] [--expect-bypass END_DIGEST]');
+    console.error('--carry compares R136 with outlook disabled and with value carried across training batches.');
     if (!v.help) process.exitCode = 1;
   } else {
     console.log(JSON.stringify(await expectationCohort({ source: v.resume, ticks: Number(v.ticks ?? 1200),
-      expect: v.expect, fringeOnly: v['fringe-only'], outlookOnly: v['outlook-only'],
+      expect: v.expect, expectBypass: v['expect-bypass'], fringeOnly: v['fringe-only'],
+      outlookOnly: v['outlook-only'], carry: v.carry,
       gpu: v['native-gpu'] ? await nativeFlowProvider() : false })));
   }
 }

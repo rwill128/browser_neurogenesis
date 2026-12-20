@@ -1,4 +1,4 @@
-import { OUTLOOK_RULES, priorFringe, issueOutlook, settleOutlook, clearOutlook } from './mouthOutlook.mjs';
+import { OUTLOOK_RULES, priorFringe, issueOutlook, settleOutlook, clearOutlook, closeOutlookWindow } from './mouthOutlook.mjs';
 import { FRINGE_RULES, FRINGE_SLOT, strongestFringe } from './mouthFringe.mjs';
 import { CHANGE_RULES, CHANGE_SLOT } from './traceAdaptation.mjs';
 import { TRACE_RULES, TRACE_SLOT } from './foodScent.mjs';
@@ -356,6 +356,7 @@ export class Brain {
         const previousChange = nd.previousEnergyChangeForNN;
         const row = delayed && nd.weightsHH && config.NUMERIC_POLICY_INPUTS ? nextObservation(nd) : null;
         const inputVector = this._gatherBrainInputs(fluidFieldRef, nutrientField, lightField, row, true);
+        this.softBody.spatialGrid?.observeBiteFlow?.inputs?.(this, inputVector);
         if (delayed && nd.pendingState) {
             // The world has only now applied the previous action's energy costs,
             // feeding, movement and reproduction. Finish it before sampling again.
@@ -868,7 +869,7 @@ export class Brain {
                     softBody.rewardStrategy === RLRewardStrategy.ENERGY_CHANGE;
                 const forecast = predict ? nd.pendingForecast ?? nd.rewardBaseline : nd.rewardBaseline;
                 const contextual = predict && config.EVOLUTION_RULES >= EXPECTATION_RULES;
-                let immediate = forecast, outlookCredit = 0;
+                let immediate = forecast, outlookCredit = 0, advance = 0, repay = 0;
                 if (contextual) {
                     const estimate = settleExpectation(nd, reward, forecast, softBody);
                     const outlook = nd.expectation.outlook;
@@ -883,6 +884,16 @@ export class Brain {
                     }
                     if (fringe?.signal) fringe.recent.weighted = immediate;
                     if (outlook && mode !== false && mode !== 'no-outlook') outlookCredit = outlook.lastCredit;
+                    if (outlook && (mode === 'carry' || outlook.boundary)) {
+                        const gamma = nd.temporal?.gene.creditDecay ?? config.DISCOUNT_FACTOR_GAMMA;
+                        if (!nd.experienceBuffer.length && outlook.boundary?.at === nd.expectation.count - 1 && gamma > 0)
+                            repay = outlook.boundary.advance / gamma;
+                        if (nd.experienceBuffer.length + 1 === nd.maxExperienceBufferSize &&
+                            nd.framesSinceLastTrain + 1 >= nd.maxExperienceBufferSize) {
+                            if (mode === 'carry' && config.LEARNING_RATE > 0 && gamma > 0) advance = outlookCredit;
+                            closeOutlookWindow(nd, advance);
+                        }
+                    }
                 }
                 nd.lastReward = reward;
                 if (predict) nd.lastForecast = forecast;
@@ -890,11 +901,11 @@ export class Brain {
                 // history. No future reading may enter its action score.
                 if (nd.temporal && config.LEARNING_RATE > 0) {
                     settleTemporal(nd.temporal, samples,
-                        reward - forecast, nd.temporal.gene.creditDecay ?? config.DISCOUNT_FACTOR_GAMMA,
+                        reward - forecast + advance - repay, nd.temporal.gene.creditDecay ?? config.DISCOUNT_FACTOR_GAMMA,
                         config.EVOLUTION_RULES >= MOTOR_SCORE_RULES ? nd.policyLayout?.outputs : undefined,
                         // The temporal path doubles the immediate term. Subtract
                         // the delayed baseline once, only on this action's score.
-                        reward - immediate - .5*outlookCredit, config.EVOLUTION_RULES >= DIRECTION_SCORE_RULES);
+                        reward - immediate - .5*(outlookCredit - advance), config.EVOLUTION_RULES >= DIRECTION_SCORE_RULES);
                 }
                 const step = { state: inputVector, actionDetails, reward };
                 if (predict) step.forecast = forecast;

@@ -50,6 +50,8 @@ test('the last coated bite preserves measured joint motion, exact work and the n
   assert.equal(closing, .1);
   assert.equal(width, 1.96);
   const panel = recentBites(w, b);
+  assert.match(panel,/Friction made this meal possible.*Closing only.*With friction/s);
+  assert.doesNotMatch(panel,/Brain inputs/);
   assert.match(panel, /Closing speed.*0\.1/);
   assert.match(panel, /Normal impulse/);
   assert.match(panel, /Friction impulse/);
@@ -60,7 +62,7 @@ test('the last coated bite preserves measured joint motion, exact work and the n
   assert.ok(panel.includes('aria-label="Friction work"><span title="' + (work - normalWork) + ' mass'));
   delete c.load.normalWork;
   assert.ok(validBiteFlow(w.biteFlow, w));
-  assert.doesNotMatch(recentBites(w, b), /work-split|Closing work|Friction work/);
+  assert.doesNotMatch(recentBites(w, b), /work-split|Closing work|Friction work|bite-work/);
   assert.match(recentBites(w, b), /Motion energy lost/);
   assert.match(panel, /slip before friction/);
   assert.match(panel, /Without friction, .*would have blocked this bite/);
@@ -87,6 +89,19 @@ test('closing can exactly clear the coating while friction alone makes a meal po
   assert.equal(c.stationary, 0);
   assert.ok(c.paid > 0);
   assert.match(recentBites(w, a), /Only friction left work for feeding/);
+  assert.match(recentBites(w, a), /Closing only.*<b>100%<\/b>.*With friction/s);
+});
+
+test('the coating threshold separates holding, clearing and surplus even near equality',()=>{
+  const {normalWork,width}=contact({free:true}).load;
+  const price=layerWork(width,.25);
+  for(const [ratio,text] of [[.99999,/The coating held.*&lt;100%/s],
+      [1,/No work left for feeding.*<b>100%/s],[1.00001,/Closing alone cleared.*&gt;100%/s]]){
+    const {w,a}=contact({free:true,shell:normalWork/price/ratio});
+    const panel=recentBites(w,a);
+    assert.match(panel,text);
+    assert.doesNotMatch(panel,/With friction|Friction made/);
+  }
 });
 
 test('core hits and unsupported targets can slide without friction, and earlier rules keep their explanation', () => {

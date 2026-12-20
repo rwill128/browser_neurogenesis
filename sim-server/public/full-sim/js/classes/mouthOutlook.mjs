@@ -70,6 +70,28 @@ export function clearOutlook(o) {
   o.queue.length = 0;
   o.lastCredit = 0;
   delete o.pending;
+  delete o.boundary;
+}
+
+// A replay can use the last choice's frozen forecast of the following
+// settlements as a temporary estimate at the end of a training window.
+// Its first term is already discounted. Do not advance it a second time.
+export function closeOutlookWindow(nd, advance) {
+  const e = nd.expectation, o = e.outlook, span = nd.experienceBuffer.length + 1;
+  const prior = o.boundary?.advance ?? 0;
+  if (advance || prior) o.boundary = { at:e.count, prior, advance, span };
+  else delete o.boundary;
+}
+
+// Older choices arrive with their first step of discount already in the
+// eligibility trace. Repay only those choices, never the new ones.
+export function carryReturns(returns, n, past, gamma, boundary) {
+  let extra = boundary.advance;
+  for (let t = n-1; t >= 0; t--) {
+    returns[t] += extra;
+    if (t) extra *= gamma;
+  }
+  return past + extra - boundary.prior/gamma;
 }
 
 const coefficient = v => Number.isFinite(v) && Math.abs(v) <= 128;
@@ -96,6 +118,11 @@ export function validOutlook(e, weight, pending) {
     last = a.at;
   }
   if (o.lastCredit !== (last === e.count ? o.queue.at(-1).credit : 0)) return false;
+  const b = o.boundary;
+  if (b !== undefined && (!b || !coefficient(b.advance) || !coefficient(b.prior) || (!b.advance && !b.prior) ||
+      !Number.isSafeInteger(b.span) || b.span < 2 || b.span > 32 ||
+      !Number.isSafeInteger(b.at) || b.at < b.span || b.at > e.count ||
+      (b.advance && b.at > e.count-HORIZON && b.advance !== o.queue.find(r=>r.at===b.at)?.credit))) return false;
   if (!o.count) return o.recent === undefined && !o.level && !o.change && !o.single;
   return !!valid(o.recent) && Number.isFinite(o.recent.observed) &&
     o.recent.at >= o.count && o.recent.at <= e.count-HORIZON;

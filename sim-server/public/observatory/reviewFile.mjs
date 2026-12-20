@@ -1,6 +1,7 @@
 import { PATH_RULES, validPathData } from './lifePath.mjs';
 import { FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { validFoodMotion } from './foodMotion.mjs';
 import { validRingRows } from './shellPacket.mjs';
@@ -98,6 +99,7 @@ function validate(packet, frame) {
   if (meta.frameSites !== undefined) check(meta.rules >= FRAME_RULES && meta.frameSites === true);
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));
   if (packet.biteFlow !== undefined) check(validBiteFlow(packet.biteFlow, meta));
+  if (packet.biteInputs !== undefined) check(meta.rules >= BEARING_RULES && packet.biteInputs === true);
   const d = dimensions(meta.scale, meta.rules, meta.habitat);
   if (packet.stock !== undefined) {
     const s = packet.stock;

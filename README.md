@@ -24,9 +24,11 @@ Select an animal to see **Body motion**. A swimmer pushes the body and a jet rec
 
 ## Try this first
 
+Choose **Ecosystem → Find an organism → Movement and contact → Both brains after a bite**. Pause and follow a match. The diagram shows the size and motion of the fang. The table shows [what each brain actually received](docs/FANG-LOADS.md#compare-the-collision-with-the-two-brains). [Replay the same contact with friction switched off](docs/fang-96.html).
+
 Open **Ecosystem → Find an organism → Feeding** and select **Watched particle · ate** or **Watched particle · no meal**. Choose **Watch** to see where the food went, even after the animal lost sight of it. [See the controls](docs/PARTICLE-REPLAY.md) or [replay the same grain in 15 pairs of worlds](docs/grain-763.html).
 
-[Watch the same mouth catch a grain and miss another](docs/motion-736.html). In a new world, try **Ecosystem → Find an organism → Learning → 12-step energy forecast**. Follow a match to see [what its brain predicted](docs/MOUTH-OUTLOOK.md) and what happened next.
+[Watch the same mouth catch a grain and miss another](docs/motion-736.html). In a new world, try **Ecosystem → Find an organism → Learning → 12-step energy forecast**. Follow a match to see [what its brain predicted](docs/MOUTH-OUTLOOK.md) and what happened next. [Watch two meals that arrived after a training update](docs/timing-731.html).
 
 Did a meal change how an animal swam? [Replay two meals in the life of #744](docs/lesson-744.html) or try **Ecosystem → Find an organism → Learning → Meal feedback changed thrust**. Follow a match and compare the two requested pushes in **Organism → Meal & thrust**. [See what happened to 97 animals](docs/MEAL-LESSONS.md).
 

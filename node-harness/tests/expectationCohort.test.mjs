@@ -79,6 +79,13 @@ test('the outlook comparison requires a supported world and a single interventio
   await assert.rejects(followCohort({ rules: 135 }, { ticks: 1, outlookOnly: true }), /mouth outlook/);
   await assert.rejects(followCohort({ rules: OUTLOOK_RULES },
     { ticks: 1, outlookOnly: true, fringeOnly: true }), /either/);
+  await assert.rejects(followCohort({ rules: 135 }, { ticks: 1, carry: true }), /R136/);
+  await assert.rejects(followCohort({ rules: OUTLOOK_RULES }, { ticks: 1, carry: true, bypass: true }), /separate arms/);
+  await assert.rejects(followCohort({ rules: OUTLOOK_RULES, population: [] },
+    { ticks: 1, carry: true, fringeOnly: true }), /either/);
+  const prior = { brain: { brainNode: { neuronData: { expectation: { outlook: { boundary: { advance: 1 } } } } } } };
+  await assert.rejects(followCohort({ rules: OUTLOOK_RULES, population: [prior] },
+    { ticks: 1, carry: true }), /unmodified/);
 });
 
 test('separate immediate and delayed bypasses change credit but preserve sampled inputs and both fits', async t => {
@@ -163,4 +170,69 @@ test('whole-world reference, paired cohort, unique sources and reconciled intake
   }
   for (const pair of Object.values(result.paired))
     assert.equal(pair.organicHigher + pair.bypassHigher + pair.equal, opening.length);
+});
+
+test('the carry trial restores both R136 controls and pairs all outcomes across a training boundary', async t => {
+  const w = await fixture(t, OUTLOOK_RULES, 100);
+  const dir = await mkdtemp(join(tmpdir(), 'carry-cohort-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const source = join(dir, 'before.ngz'), ticks = 32;
+  await writeFile(source, new Uint8Array(await new Response(saveStream(w)).arrayBuffer()));
+  const initial = await digest(w);
+  for (let i = 0; i < ticks; i++) w.step();
+  const expect = await digest(w);
+  const control = await expectationCohort({ source, ticks, expect, outlookOnly: true });
+  const script = fileURLToPath(new URL('../../scripts/expectation-cohort.mjs', import.meta.url));
+  const result = JSON.parse(execFileSync(process.execPath, [script, '--resume', source, '--ticks', String(ticks),
+    '--carry', '--expect', expect, '--expect-bypass', control.arms.bypass.end], { encoding: 'utf8' }));
+  assert.equal(result.carry, true);
+  assert.equal(result.outlookOnly, true);
+  assert.equal(result.initial, initial);
+  assert.deepEqual(result.opening, control.opening);
+  assert.deepEqual(result.arms.organic, control.arms.organic);
+  assert.deepEqual(result.arms.bypass, control.arms.bypass);
+  assert.deepEqual(result.paired, control.paired);
+  const { carry } = result.arms;
+  assert.notEqual(carry.end, expect);
+  assert.notEqual(carry.end, control.arms.bypass.end);
+  assert.deepEqual(carry.rows.map(r => r.id), result.opening.map(r => r.id));
+  assert.ok(carry.totals.updates > 0 && carry.totals.correctedFresh > 0);
+  assert.ok(carry.totals.advanced > 0);
+  assert.equal(carry.totals.advanced, carry.rows.reduce((n, r) => n + r.advanced, 0));
+  assert.ok(carry.rows.every(r => r.advanced <= r.updates));
+  for (const [other, pairs] of [['organic', result.carryVsOrganic], ['bypass', result.carryVsBypass]]) {
+    const rows = result.arms[other].rows;
+    for (const pair of Object.values(pairs))
+      assert.equal(pair.carryHigher + pair[other + 'Higher'] + pair.equal, rows.length);
+    assert.equal(pairs.path.carryHigher, carry.rows.filter((r, i) => r.path > rows[i].path).length);
+  }
+});
+
+test('carry routes only opening animals and removes all hooks on interruption', async t => {
+  const w = await fixture(t, OUTLOOK_RULES, 103);
+  const grid = w.state.spatialGrid, step = w.step;
+  const selected = new Set(enroll(w).map(b => b.id));
+  let enrolled = 0, outside = 0;
+  w.step = () => {
+    const credit = grid.useExpectation;
+    Object.defineProperty(grid, 'useExpectation', { configurable: true, value(b) {
+      const applied = credit(b);
+      if (selected.has(b.id)) {
+        assert.equal(applied, 'carry');
+        enrolled++;
+      } else {
+        assert.equal(applied, undefined);
+        outside++;
+      }
+      return applied;
+    } });
+    step();
+    throw new Error('Interrupted replay');
+  };
+  try {
+    await assert.rejects(followCohort(w, { ticks: 1, carry: true }), /Interrupted replay/);
+  } finally { w.step = step; }
+  assert.ok(enrolled && outside);
+  for (const key of ['useExpectation', 'observeFood', 'observeExchange'])
+    assert.ok(!(key in grid));
 });

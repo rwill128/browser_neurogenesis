@@ -153,6 +153,7 @@ export function overview(w, view, advance = false) {
   const includes = key => main === key || also === key;
   const grain = includes('grainCaught') || includes('grainMissed');
   el('grainHint').hidden = !grain;
+  el('biteInputsHint').hidden = !includes('biteInputs');
   el('outlookHint').hidden = !includes('mouthOutlook');
   el('forecastHint').hidden = !includes('mouthForecast');
   el('lessonHint').hidden = !includes('mealLesson');

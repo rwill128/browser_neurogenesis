@@ -2,6 +2,7 @@ import { MOTOR_SCORE_RULES, actionScores } from './motorScore.mjs';
 import { DIRECTION_SCORE_RULES } from './directionScore.mjs';
 import { STANDARD_DISCOUNT, creditPowerRatio } from './creditTime.mjs';
 import { advanceCredit } from './eligibility.mjs';
+import { carryReturns } from './mouthOutlook.mjs';
 import config from '../config.js';
 import { recurrentInputKernel, accumulateInputs, pairedBackward, settleCredit } from './recurrentInput.mjs';
 import { localWidth, projectLocal, reverseLocal } from './localMemory.mjs';
@@ -191,7 +192,7 @@ export function trainRecurrentPolicy(nd) {
   // Combine the immediate energy surprise with the longer discounted
   // return. Keep the latter separate for decisions from earlier windows.
   // An immediate cost or gain belongs only to that tick's choices.
-  const past = returns[0];
+  let past = returns[0];
   if (delayed) for (let t = 0; t < n; t++) {
     const row = batch[t], base = row.forecast ?? baseline;
     returns[t] += row.reward - base;
@@ -205,6 +206,9 @@ export function trainRecurrentPolicy(nd) {
     // on earlier decisions untouched, including across batch boundaries.
     if (row.outlookCredit !== undefined) returns[t] -= row.outlookCredit;
   }
+  const boundary = nd.expectation?.outlook?.boundary;
+  if (boundary && boundary.at === nd.expectation.count && boundary.span === n && gamma > 0)
+    past = carryReturns(returns, n, past, gamma, boundary);
   const power = (sumSquares / n) * (gamma === reference ? 1 : creditPowerRatio(gamma));
   // Normalizing each window independently turns even a tiny correction
   // to the baseline into a full-strength penalty after an isolated payout.

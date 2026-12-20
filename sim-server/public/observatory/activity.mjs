@@ -19,7 +19,8 @@ import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { MIN_RESPONSE } from '../full-sim/js/classes/photoreceptor.mjs';
-import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
+import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
+import { hasSplitSight } from './splitSight.mjs';
 import { PERIODIC_RULES, wrap } from '../full-sim/js/engine/topology.mjs';
 
 // Snapshot observations for the viewer. No queries, commands or random
@@ -88,6 +89,7 @@ export const filterGroups = [
     ['meal', 'Fed in the last second'],
     ['seedSight', 'Seeing a seed'],
     ['dimSight', 'Seeing in dim light'],
+    ['splitSight', 'Eyes on different targets'],
     ['bearingShift', 'Food bearing changed a command'],
     ['seenMeal', 'Ate food seen earlier'],
     ['seedMeal', 'Fed on a seed'],
@@ -307,6 +309,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'bearingShift') return world.rules >= RECEPTOR_RULES && (b.bearingShift ?? hasBearingShift(world, b));
     if (key === 'seenMeal') return world.rules >= RECEPTOR_RULES && (b.seenMeal ?? hasSeenMeal(world, b));
     if (key === 'dimSight') return world.rules >= RECEPTOR_RULES && (b.seesDim ?? b.massPoints?.some(dimDetection));
+    if (key === 'splitSight') return world.rules >= DIRECTIONAL_RULES && (b.splitSight ?? hasSplitSight(b, world.width, world.height));
     return matched(b, flags, key, world.tick, world.living, world.regions, world.founders);
   };
   const pivot = ranked && current != null

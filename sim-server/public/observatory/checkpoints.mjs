@@ -1,5 +1,5 @@
 import { PROVISION_RULES } from '../full-sim/js/classes/provisions.mjs';
-import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
+import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { MEMBRANE_RULES, sameMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES } from '../full-sim/js/classes/creditTime.mjs';
 import { SURFACE_RULES, sameSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
@@ -629,6 +629,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const id = donor.record.id;
       const gene = germline(donor.genome);
       const live = w.living.get(id);
+      if (live && h.rules >= DIRECTIONAL_RULES)
+        check(donor.genome.surfaceGenes.directionality === live.surfaceGenes.directionality);
       if (live && h.rules >= RECEPTOR_RULES) check(donor.genome.surfaceGenes.sensitivity === live.surfaceGenes.sensitivity);
       if (live && h.rules >= PROVISION_RULES) check(donor.genome.surfaceGenes.packing === live.surfaceGenes.packing);
       if (live && h.rules >= MEMBRANE_RULES) check(sameMembrane(donor.genome.surfaceGenes, live.surfaceGenes));

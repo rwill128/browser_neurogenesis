@@ -53,6 +53,10 @@ export function compareEye(body, eye, fluid, light, runs = []) {
   const food = eye.eyeTargetType === EyeTargetType.PARTICLE;
   const sample = gain => {
     const probe = { pos: eye.pos, senescenceScale: eye.senescenceScale, pigmentReady: 1 };
+    if (gain !== undefined) {
+      probe.eyeAxisX = eye.eyeAxisX;
+      probe.eyeAxisY = eye.eyeAxisY;
+    }
     seamSight(body, probe, food, config, fluid, light, gain);
     return probe;
   };

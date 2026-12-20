@@ -1,8 +1,10 @@
+import { splitSightPair } from './splitSight.mjs';
 import { EYE_REACH } from './dimensions.mjs';
 import { foodMark } from './foodView.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { NodeType, EyeTargetType } from '../full-sim/js/classes/constants.js';
-import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
+import { iris, validAxis, opticalReading, drawIris, labelEyes } from './apertureView.mjs';
+import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { MIN_RESPONSE, receptorGain } from '../full-sim/js/classes/photoreceptor.mjs';
 
 const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
@@ -19,15 +21,19 @@ const targets = ['Loose food', 'Other animal', 'Seed'];
 export function inspectEyes(body, rules) {
   if (!(rules >= RECEPTOR_RULES && fraction(body.surfaceGenes?.sensitivity))) return;
   const eyes = [];
+  const directional = rules >= DIRECTIONAL_RULES;
+  if (directional && !fraction(body.surfaceGenes.directionality)) return;
   for (let i = 0; i < body.massPoints.length; i++) {
     const p = body.massPoints[i];
     if (p.nodeType !== NodeType.EYE || p.pigmentReady === undefined) continue;
     const food = p.eyeTargetType === EyeTargetType.PARTICLE;
     const target = p.seesTarget ? food ? (p.eyeSeedCoat >= 0 ? 2 : 0) : 1 : -1;
     eyes.push({ cell: i + 1, food, target, ready: p.pigmentReady, light: p.eyeIrradiance,
+      ...(directional && {axisX:p.eyeAxisX, axisY:p.eyeAxisY}),
       x: p.eyeScanX, y: p.eyeScanY, signal: p.eyeTransmission, direction: p.nearestTargetDirection, range: p.nearestTargetMagnitude });
   }
-  if (eyes.length) return { sensitivity: body.surfaceGenes.sensitivity, eyes };
+  if (eyes.length) return { sensitivity: body.surfaceGenes.sensitivity,
+    ...(directional && {directionality:body.surfaceGenes.directionality}), eyes };
 }
 
 function valid(p, body) {
@@ -53,6 +59,7 @@ function diagram(p) {
   const label = seen ? targets[p.target] + ' at ' + pct(p.range) + ' of visual range' : 'No target detected';
   return `<figure class="contact-diagram">
     <svg viewBox="0 0 288 132" role="img" aria-label="${label}. Pigment ready ${pct(p.ready)}.">
+      ${iris(p)}
       <circle cx="66" cy="66" r="48" fill="#102839" stroke="#395d70"/>
       <circle cx="66" cy="66" r="24" stroke="#386171" stroke-dasharray="2 4" fill="none"/>
       <path d="M18 66h96M66 18v96" stroke="#315162" stroke-width=".9"/>
@@ -65,32 +72,37 @@ function diagram(p) {
       ${scale('Eye signal', seen ? p.signal : null, mint, 61, true)}
       ${scale('Pigment ready', p.ready, blue, 100)}
     </svg>
-    <figcaption>${label}. ${seen ? 'Gold marks the last bearing and distance from the eye. ' : ''}The white mark is the 3% detection threshold.</figcaption>
+    <figcaption>${label}. ${seen ? 'Gold marks the last bearing and distance from the eye. ' : ''}${p.axisX !== undefined ? 'The blue rim is thickest where this eye collects the most light. ' : ''}The white mark is the 3% detection threshold.</figcaption>
   </figure>`;
 }
 
 export function focusedEye(body, data) {
   if (!fraction(data?.sensitivity) ||
-    !Array.isArray(data.eyes) || !data.eyes.length || !data.eyes.every(p => valid(p, body))) return;
+    !Array.isArray(data.eyes) || !data.eyes.length || !data.eyes.every(p => valid(p, body) &&
+      (data.directionality === undefined ? p.axisX === undefined && p.axisY === undefined :
+        validAxis(p,data.directionality) && Number.isFinite(p.x) && Number.isFinite(p.y)))) return;
   // Prefer the faintest actual detection. When all eyes are blank, show
   // the most depleted eye and make no claim about objects within range.
   return data.eyes.reduce((a,b) => (b.light ? (!a.light || b.light < a.light) :
     (!a.light && b.ready < a.ready)) ? b : a);
 }
 
-export function visionPanel(body, data, reading, rules) {
+export function visionPanel(body, data, reading, rules, world) {
   if (!(rules >= RECEPTOR_RULES)) return '';
   const focus = focusedEye(body,data);
-  if (!focus) return '';
+  if (!focus || ((rules >= DIRECTIONAL_RULES) !== (data.directionality !== undefined))) return '';
+  const pair = rules >= DIRECTIONAL_RULES && splitSightPair(data.eyes,world?.width,world?.height);
   const note = focus.ready < MIN_RESPONSE ? 'Too little pigment remains for this eye to detect even a fully lit target.' :
-    focus.light && focus.light < MIN_RESPONSE ? 'This target was too dim for an eye without amplification.' :
+    focus.light && focus.light < MIN_RESPONSE ? 'This much light falls below the threshold of an all-around eye at 1× gain.' :
     'Bright water depletes pigment. In darker water it recovers.';
   return `<section class="block vision">
     <div class="sectionhead"><h2>Vision</h2><small>Cell ${focus.cell} · ${focus.food ? 'Food eye' : 'Body eye'}</small></div>
     ${diagram(focus)}
     ${reading('Inherited gain', receptorGain(data.sensitivity).toFixed(1) + '×')}
+    ${opticalReading(focus,data,reading)}
     ${data.eyes.length > 1 ? data.eyes.map(p => reading('Cell ' + p.cell,
       p.target < 0 ? 'No detection' : targets[p.target] + ' · ' + pct(p.signal))).join('') : ''}
+    ${pair ? reading('Targets of eyes '+pair.a.cell+' and '+pair.b.cell, pair.distance.toFixed(1)+' units apart') : ''}
     <p>${note}</p>
   </section>`;
 }
@@ -98,20 +110,23 @@ export function visionPanel(body, data, reading, rules) {
 // The mesh and food can both move after sensing. Project the actual scan
 // origin and its measured vector into one periodic image. Never substitute
 // a nearby particle, the current eye position or the camera's depth sample.
-export function scanRays(world, v, body) {
+export function scanRays(world, v, body, includeBlank = false) {
   if (!body || !(world.rules >= RECEPTOR_RULES) || !world.living.has(body.id)) return [];
   const data = world.buffers ? (world.selectedId === body.id ? world.development?.vision : null)
     : inspectEyes(body, world.rules);
   if (!Array.isArray(data?.eyes)) return [];
   const rays = [];
   for (const p of data.eyes) {
-    if (!valid(p, body) || p.target < 0 || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    if (!valid(p, body) || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    const directional = world.rules >= DIRECTIONAL_RULES && validAxis(p,data.directionality);
+    if (p.target < 0 && !(includeBlank && directional)) continue;
     const x = v.w/2 + v.z * wrapDelta(p.x - v.x, world.width);
     const y = v.h/2 + v.z * wrapDelta(p.y - v.y, world.height);
     const length = v.z * EYE_REACH * p.range;
     const radius = body.massPoints[p.cell-1].radius * v.z;
     if (!(radius > 0 && [x,y,radius,length].every(Number.isFinite))) continue;
-    rays.push({ x, y, radius, length, angle: p.direction, dim: p.light < MIN_RESPONSE });
+    rays.push({ x, y, radius, length, angle: p.direction, dim: p.light < MIN_RESPONSE,
+      ...(directional && {axisX:p.axisX, axisY:p.axisY, cell:p.cell, blank:p.target < 0}) });
   }
   return rays;
 }
@@ -119,7 +134,7 @@ export function scanRays(world, v, body) {
 export function visionLayer(canvas) {
   let ctx;
   return (world, v, body) => {
-    const rays = v.z >= 1 && body ? scanRays(world, v, body) : [];
+    const rays = v.z >= 1 && body ? scanRays(world, v, body, true) : [];
     const mark = v.z >= 1 && body && foodMark(world,v,body);
     canvas.hidden = !rays.length && !mark;
     if (canvas.hidden) return;
@@ -130,7 +145,14 @@ export function visionLayer(canvas) {
     ctx ??= canvas.getContext('2d');
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,v.w,v.h);
-    for (const { x,y,radius,length,angle,dim } of rays) {
+    for (const p of rays) if (p.axisX !== undefined) {
+      ctx.save();
+      ctx.translate(p.x,p.y);
+      drawIris(ctx,p);
+      ctx.restore();
+    }
+    for (const { x,y,radius,length,angle,dim,blank } of rays) {
+      if (blank) continue;
       ctx.save();
       ctx.translate(x,y);
       ctx.rotate(angle);
@@ -163,6 +185,9 @@ export function visionLayer(canvas) {
       ctx.stroke();
       ctx.restore();
     }
+    ctx.save();
+    labelEyes(ctx,rays);
+    ctx.restore();
     if (mark) {
       ctx.save();
       ctx.translate(mark.x,mark.y);

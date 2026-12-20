@@ -160,3 +160,16 @@ node scripts/audit-surfaces.mjs --resume approach.ngz --native-gpu --ticks 24 --
 ```
 
 Open the recording and enter **372**. Tick 110 is sample 9. Use rules 108 and different file names to see the earlier encounter.
+
+## How often does friction matter in older colonies?
+
+We followed three [rules 115 Archipelagos](DIRECTIONAL-EYES.md#whole-worlds) from tick 2,400 through tick 9,600. Of 145,830 fang contacts, 76,217 dissipated motion energy. Of those, 44,882 involved a projecting rounded tip and a cell that still had some coating. Only 2,032 of those tip contacts took food. For 626 of the 2,032, stopping the closing motion alone would have left no work for feeding.
+
+| Hardness of struck coating | Loaded tip contacts | Took energy | Needed friction to take energy |
+| --- | ---: | ---: | ---: |
+| Below 25% | 3,891 | 366 | 90 |
+| 25% to below 50% | 7,348 | 497 | 155 |
+| 50% to below 75% | 16,680 | 477 | 159 |
+| 75% to 100% | 16,963 | 692 | 222 |
+
+Read the last row of each continuation's audit under `loads.coatedTips`. A contact counts as needing friction when the actual payment was positive and the measured normal work was at most the cost of clearing the starting coating. At equality the coating disappears and no work remains for a meal. Keep the starting pose and previous wear fixed. The counts include repeated hits. They cannot establish that harder coatings attract attacks, that an animal deliberately slides its fang or that an actual puncture occurred.

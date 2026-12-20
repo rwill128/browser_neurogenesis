@@ -44,8 +44,9 @@ import { localUnits } from './tissuePolicy.mjs';
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
 import { SEED_SIGHT_RULES } from './seedPigment.mjs';
 import { incidentLight, sightCandidate, exposeEye } from './organSenses.mjs';
-import { RECEPTOR_RULES } from './receptorGenes.mjs';
-import { receptorGain } from './photoreceptor.mjs';
+import { RECEPTOR_RULES, DIRECTIONAL_RULES } from './receptorGenes.mjs';
+import { aimEyes } from './eyeAperture.mjs';
+import { MIN_RESPONSE, receptorGain } from './photoreceptor.mjs';
 
 // Shared only during synchronous local interactions. No object references.
 const contactRuns = [];
@@ -4166,8 +4167,15 @@ export class SoftBody {
                 point.eyeDyeIndex = -1;
                 if (seeSeeds) point.eyeSeedCoat = -1;
                 if (receptors) {
-                    gain ??= receptorGain(this.surfaceGenes.sensitivity);
+                    if (gain === undefined) {
+                        gain = receptorGain(this.surfaceGenes.sensitivity);
+                        if (config.EVOLUTION_RULES >= DIRECTIONAL_RULES)
+                            aimEyes(this, this.surfaceGenes.directionality);
+                    }
                     exposeEye(point, fluidFieldRef, lightField, gain, dt);
+                    // Even a saturated receptor cannot exceed its ready pigment.
+                    // Keep the scan pose and recovery above, skip only the search.
+                    if (point.pigmentReady < MIN_RESPONSE) continue;
                 }
                 if (config.EVOLUTION_RULES >= 5 && config.globalLightMultiplier <= 0) continue;
             }

@@ -1,5 +1,6 @@
 import config from '../config.js';
 import { MIN_RESPONSE as DETECTION_THRESHOLD, adaptPigment, receptorSignal } from './photoreceptor.mjs';
+import { angularGain } from './eyeAperture.mjs';
 import { materialHeading } from './materialAxis.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from './seedPigment.mjs';
 import { SURFACE_RULES } from './surfaceGenes.mjs';
@@ -107,14 +108,18 @@ export function sightPosition(eye, pos, fluid, rocks, lightField, gain) {
     if (gain !== undefined) {
       const incident = Math.max(0, light * (config.globalLightMultiplier ?? 1));
       const age = clamp01(eye.senescenceScale ?? 1);
+      // The candidate position is already in the eye's periodic image.
+      // Target light stays measurable separately from optical collection.
+      const aperture = eye.eyeAxisX || eye.eyeAxisY
+        ? angularGain(eye.eyeAxisX, eye.eyeAxisY, pos.x-eye.pos.x, pos.y-eye.pos.y) : 1;
       // Reject only when a perfectly clear path would already be too dim.
       // Apply extinction before saturation, including for overbright water.
-      if (!(receptorSignal(Math.min(1, incident), gain, eye.pigmentReady, age) >= DETECTION_THRESHOLD))
+      if (!(receptorSignal(Math.min(1, incident * aperture), gain, eye.pigmentReady, age) >= DETECTION_THRESHOLD))
         return false;
-      const raw = Math.min(1, incident * rayTransmittance(fluid, eye.pos, pos, rocks));
-      const response = receptorSignal(raw, gain, eye.pigmentReady, age);
+      const raw = incident * rayTransmittance(fluid, eye.pos, pos, rocks);
+      const response = receptorSignal(Math.min(1, raw * aperture), gain, eye.pigmentReady, age);
       if (!(response >= DETECTION_THRESHOLD)) return false;
-      eye.eyeIrradiance = raw;
+      eye.eyeIrradiance = Math.min(1, raw);
       eye.eyeTransmission = response;
       eye.eyeDyeIndex = cell;
       return true;

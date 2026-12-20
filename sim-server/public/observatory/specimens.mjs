@@ -677,7 +677,7 @@ export function decodeBody(bytes, state, rules) {
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
         validShell(p, rules, state.simulationStep, b.id < 0) &&
-        validEyeState(p, receptors) &&
+        validEyeState(p, receptors, b.surfaceGenes?.directionality) &&
         // A distribution can predate a change in stock or capacity.
         (p.localReserve === undefined || ((rules === undefined || rules >= CIRCULATION_RULES) &&
           b.id >= 0 && Number.isFinite(p.localReserve) && p.localReserve >= 0)) &&

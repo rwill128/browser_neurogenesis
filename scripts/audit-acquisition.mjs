@@ -43,9 +43,9 @@ export function eligible(b, { diet = 'no-solar' } = {}) {
 
 // Use the first eye in physical point order that saw a loose particle.
 // At enrollment this step's motor command has not yet been sampled.
-function encounter(w, b) {
-  const index = b.massPoints.findIndex(seeing);
-  if (index < 0) return;
+export function encounter(w, b, cell) {
+  const index = cell === undefined ? b.massPoints.findIndex(seeing) : cell - 1;
+  if (index < 0 || !b.massPoints[index] || !seeing(b.massPoints[index])) return;
   const p = b.massPoints[index];
   const particle = identify(p, w.state.particles, w, config.EYE_DETECTION_RADIUS);
   if (!particle) return;
@@ -57,7 +57,7 @@ function encounter(w, b) {
     distance: p.nearestTargetMagnitude * config.EYE_DETECTION_RADIUS, depth } };
 }
 
-function earlier(w, diet) {
+export function earlier(w, diet) {
   const map = new Map();
   for (const b of w.population) if (eligible(b,{diet})) {
     const nd = brain(b);
@@ -138,7 +138,7 @@ function observe(first, film) {
     },
     input(w,b) {
       if (!target) {
-        const seen = encounter(w,b);
+        const seen = encounter(w,b,first.cell);
         assert.deepEqual(seen?.first, first, 'The first input must match before any intervention');
         target = seen.particle;
         layout = brain(b).policyLayout;
@@ -174,7 +174,13 @@ export async function acquisition({ source, history, ticks, gpu = false, repeats
   try { study = await enroll(w, { history, ticks:screen ? 1 : ticks, gpu, diet, screen }); }
   finally { w.dispose(); }
   const { blocks, selected, ...header } = study;
-  report({ ...header, repeats:screen ? 0 : repeats, cohort: selected.map(({prior, ...item}) => item) });
+  return runCohort(blocks, selected, { ...header, repeats:screen ? 0 : repeats }, { gpu, only, film }, report);
+}
+
+export async function runCohort(blocks, selected, header, { gpu, only, film }, report) {
+  const { screen, repeats, ticks } = header;
+  const settings = { gpu, maxScale: MAX_HEADLESS_SCALE };
+  report({ ...header, cohort: selected.map(({prior, ...item}) => item) });
   if (screen) return;
   if (only !== undefined) assert.ok(selected.some(b => b.id === only), 'Animal is outside the cohort');
   const open = () => loadFrames(ReadableStream.from(blocks), undefined, settings);

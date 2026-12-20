@@ -47,6 +47,8 @@ Keep watching whether predatory lineages can persist. Across three 8× Archipela
 
 ## Light and particle supply
 
+[Checkpoint 283](docs/ONSET.md) starts each fork immediately before a new particle first reaches an eye. In the earlier study 21 of 22 animals had already seen their target. In the new sample the same 11 of 66 later-weight trials succeeded with accurate, scrambled or absent food vision. Recoil gained three catches and lost two. #722 lived entirely on loose food and needed a push for both of its catches. Look for what distinguishes a productive stroke from drift before crediting the controller with pursuit.
+
 [Checkpoint 282](docs/INTERCEPTION.md) compares 22 animals in three 8× worlds. All eight later-weight captures also occurred with earlier weights and with loose-food vision hidden. Removing recoil prevented two catches by #681. None of the seven exclusively particle-fed animals caught the enrolled particle. Before changing the learning rule, measure the opportunity to steer from before first sight and test what survives without starting memory of that particle. Keep the original physics and avoid any steering reward tied to a particular food source.
 
 [Checkpoint 281](docs/FOOD-BEARING.md) shows how a first sight changed the command of a specific jet or swimmer. Of 1,308 comparisons, 123 reached 5% of full scale. Reversing a signal turned #620’s active swimmer idle. Hiding the same particle for all 53 readings left the catch time unchanged. Use the full replay to test consequences. Do not use highlighted events to estimate a catch rate.

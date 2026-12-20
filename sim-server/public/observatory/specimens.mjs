@@ -1,3 +1,4 @@
+import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mjs';
 import { RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
@@ -499,7 +500,7 @@ function decode(bytes, state, kind, rules) {
   }
   const packWeights = kind === BODY && packedPolicyEnabled();
   const shared = new Set();
-  let polarityOwner, forecastOwner, mobilizationOwner, openingOwner, renewed;
+  let polarityOwner, forecastOwner, mobilizationOwner, openingOwner, liveOnly;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
@@ -629,14 +630,16 @@ function decode(bytes, state, kind, rules) {
       const renewalBill = fields.includes('energyCostFromRenewal');
       const renewalPoint = fields.includes('renewedTicks') || fields.includes('renewalStep');
       if (renewalBill || renewalPoint) check(kind === BODY && !(rules < RENEWAL_RULES));
-      if (renewalPoint) check(proto === MassPoint.prototype);
+      const advanced = fields.includes('deferredRole');
+      if (advanced) check(kind === BODY && !(rules < INDEPENDENT_BUD_RULES));
+      if (renewalPoint || advanced) check(proto === MassPoint.prototype);
       // The mouth forecast also calls its starting balance 'opening'.
       // The seed receipt belongs only to the post-admission observation.
       const mobilization = fields.includes('mobilization');
       const opening = fields.includes('opening') && fields.includes('journey');
       if (mobilization || opening) check(!(rules < OPENING_RULES) && kind !== PARTICLES);
       check(!fields.includes('solarWork'));
-      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint };
+      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -647,7 +650,7 @@ function decode(bytes, state, kind, rules) {
     count(fields.length);
     const v = allocateRecord(proto, fields);
     if (schema.renewalBill) check(depth === 0);
-    if (schema.renewalPoint) (renewed ??= new Set()).add(v);
+    if (schema.renewalPoint || schema.advanced) (liveOnly ??= new Set()).add(v);
     // Only one body-wide recipe per specimen or donor. Checking the
     // owner also covers nested plans, pending buds and parent records.
     if (schema.mobilization) {
@@ -669,6 +672,8 @@ function decode(bytes, state, kind, rules) {
     refs.push(v);
     if (kind === BODY && proto === MassPoint.prototype) {
       readPointFields(v, fields, () => read(depth + 1), rules);
+      if (schema.advanced) check(Number.isInteger(v.deferredRole) && v.deferredRole >= 0 &&
+        v.deferredRole <= NodeType.REPULSOR && typeof v.policyOrigin === 'string' && v.policyOrigin.startsWith('dev/') && !v.detached);
     } else for (const field of fields) {
       if (external(proto, field)) {
         const link = byte();
@@ -692,12 +697,12 @@ function decode(bytes, state, kind, rules) {
   check(byte() === VERSION && byte() === kind);
   const root = read(0);
   check(cursor === bytes.length);
-  if (renewed) {
+  if (liveOnly) {
     // Pending tissue and detached points can also use the MassPoint
-    // prototype. Only points in the admitted mesh can have been serviced.
+    // prototype. Only admitted tissue can have a growth or renewal receipt.
     check(root.id >= 0 && Array.isArray(root.massPoints));
-    for (const p of root.massPoints) renewed.delete(p);
-    check(renewed.size === 0);
+    for (const p of root.massPoints) liveOnly.delete(p);
+    check(liveOnly.size === 0);
   }
   if (mobilizationOwner) check(mobilizationOwner === (kind === BODY ? root.dispersalGenes : root.genes) &&
     validMobilization(mobilizationOwner,OPENING_RULES));

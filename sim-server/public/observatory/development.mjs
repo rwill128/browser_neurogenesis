@@ -8,6 +8,7 @@ import { inspectProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { inspectMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { EXCHANGE_RULES, validExchange } from '../full-sim/js/classes/recycling.mjs';
 import { LATCH_RULES } from '../full-sim/js/classes/gripLatch.mjs';
+import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { inspectExpenses } from './metabolismView.mjs';
 import { inspectRenewal } from './renewalView.mjs';
 import { copyPath } from './lifePath.mjs';
@@ -95,6 +96,12 @@ export function inspectDevelopment(body, rules, fluid) {
   const profile = stages[current]?.profile ?? genome;
   const added = Number(body.growthNodesAdded) || 0;
   const active = body.maturation?.active;
+  let advanced;
+  if (rules >= INDEPENDENT_BUD_RULES) {
+    for (const [i, p] of body.massPoints.entries()) {
+      if (p.deferredRole !== undefined && !p.detached) (advanced ??= []).push([i, p.nodeType, p.deferredRole]);
+    }
+  }
   const bend = inspectBend(body);
   const arms = inspectArms(body);
   const grips = rules >= LATCH_RULES && inspectGrips(body.massPoints);
@@ -125,6 +132,7 @@ export function inspectDevelopment(body, rules, fluid) {
     .filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
   return {
     planChange: body.planChange ?? null,
+    ...(advanced && { advanced }),
     ...(buds && { budCells: livingSuffix(body, buds.copies) }),
     ...(ray && { rayCells: livingSuffix(body, ray.cells) }),
     ...(body.observation?.firstMeals && { firstMeals: inspectMeals(body) }),
@@ -353,6 +361,28 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
       '</small>'
     : '';
   const live = body.massPoints.map((p) => [p.pos.x, p.pos.y, p.radius, p.nodeType]);
+  const delayed = new Map();
+  if (Array.isArray(data.advanced) && data.advanced.length <= live.length) {
+    for (const row of data.advanced) {
+      if (!Array.isArray(row) || row.length !== 3 || !row.every(Number.isInteger)) continue;
+      const [i, role, waiting] = row;
+      if (live[i]?.[3] === role && names[waiting]) delayed.set(i, names[waiting]);
+    }
+  }
+  const groups = new Map();
+  for (const [i, name] of delayed) {
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(i + 1);
+  }
+  const order = delayed.size
+    ? '<small class="plan-change"><span style="color:#d5b0ff">Dashed lilac rings</span><br>' +
+      [...groups].map(([name, cells]) => {
+        const article = /^[aeiou]/i.test(name) ? 'an' : 'a';
+        const label = cells.length === 1 ? names[live[cells[0] - 1][3]] + ' ' + cells[0]
+          : 'Cells ' + cells.slice(0, -1).join(', ') + ' and ' + cells.at(-1);
+        return label + ' grew while ' + article + ' ' + name.toLowerCase() + ' bud waited.';
+      }).join('<br>') + '</small>'
+    : '';
   const links = body.springs.map((s) => [body.massPoints.indexOf(s.p1), body.massPoints.indexOf(s.p2)]);
   const a = bounds(data.points),
     b = bounds(live);
@@ -411,8 +441,10 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
           ? `<circle r="${Math.max(r * 1.85, 1.25)}" fill="none" stroke="#6df4c3" stroke-width=".5" pathLength="1" stroke-dasharray="${data.growth.fraction} 1" transform="rotate(-90)"/>`
           : '';
         const ring = grown ? `<circle r="${r * 1.45}" fill="none" stroke="#f3fcff" stroke-width=".35"/>` : '';
+        const early = ages && delayed.has(i) ? `<circle r="${Math.max(2.1*r, .048*side)}" fill="none"
+          stroke="#d5b0ff" stroke-width="${.016*side}" pathLength="16" stroke-dasharray="3 1"/>` : '';
         return `<g transform="translate(${x} ${y})"><title>${names[role]}${copy ? ' · new radial arm at birth' : daughter ? ' · added by arm division at birth' : ''}${grip == null ? '' : ' · Grip ' + (i + 1) + ' · ' + gripLabels[grip]}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
-        ${locus}${tracking}${marker}${arc}${ring}${tip}${latch}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
+        ${locus}${tracking}${marker}${arc}${ring}${tip}${latch}${early}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
         <circle r="${r * 0.67}" fill="${role === N.PREDATOR ? '#ec443e' : color}"/>
         ${role === N.EATER ? `<circle r="${r*.37}" fill="#060c19"/>` :
           role === N.PREDATOR ? `<circle r="${r*.26}" fill="#ffdfb2"/>` : ''}</g>`;
@@ -433,7 +465,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
     ${grips?.html ?? ''}
     ${position && data.points[position.index]?.[3] === position.role ? '<small class="plan-change">Gold ring · Traced ' + names[position.role].toLowerCase() + ' in the plan</small>' : ''}
-    ${budNote}${rayNote}${armLegend(armPair)}${armCaption(data.arms, alive)}${measure}${notes}${angle}
+    ${order}${budNote}${rayNote}${armLegend(armPair)}${armCaption(data.arms, alive)}${measure}${notes}${angle}
     ${alive && angle && bend.key ? `<button class="bend-pin" data-hinge="${bend.key}" aria-pressed="${pin === bend.key}">
       <svg aria-hidden="true" width="25" height="16" viewBox="0 0 25 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 13 12 5 23 12"/><circle cx="12" cy="5" r="3" fill="#162432"/></svg>
       <span>Trace hinge</span></button>` : ''}

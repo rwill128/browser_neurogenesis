@@ -7,6 +7,8 @@ import { buildTissue } from '../classes/tissue.mjs';
 import { SURFACE_RULES } from '../classes/surfaceGenes.mjs';
 import { diluteShell } from '../classes/shellRing.mjs';
 
+export const INDEPENDENT_BUD_RULES = 145;
+
 // World units per simulated second. Longer rods and larger cells take
 // longer to build. The actual endpoint moves only through spring forces,
 // constraint projection, contacts and advection after its initial placement.
@@ -77,8 +79,12 @@ function fits(body, anchors, x, y, radius, config, reefs) {
   return clearGrowthSite(body, anchors, x, y, radius, config, reefs);
 }
 
-function emerge(body, program, config, reefs) {
-  const item = program.pending[0];
+function supported(body, item) {
+  return body.massPoints.includes(item.axis) && item.links.every((s) => body.massPoints.includes(s.p1));
+}
+
+function emerge(body, program, config, reefs, index = 0) {
+  const item = program.pending[index];
   const { point, links } = item;
   const site = placement(item);
   if (!site) return false;
@@ -114,8 +120,13 @@ function emerge(body, program, config, reefs) {
   program.active = { point, rods, radius, grownRadius, startMass, grownMass, seconds, elapsed: 0 };
   // A free hinge stores no bend. Sample its chosen axis here, before the
   // pending plan drops it and the living springs begin to move.
-  body.spatialGrid?.observeBud?.(body, item, program.active);
-  program.pending.shift();
+  body.spatialGrid?.observeBud?.(body, item, program.active, program, index);
+  if (index) {
+    // A receipt on the cell that actually grew. It disappears with that
+    // tissue and never becomes an instruction in an offspring's plan.
+    if (config.EVOLUTION_RULES >= INDEPENDENT_BUD_RULES) point.deferredRole = program.pending[0].point.nodeType;
+    program.pending.splice(index, 1);
+  } else program.pending.shift();
   return true;
 }
 
@@ -171,17 +182,33 @@ export function advanceMaturation(body, dt, config, reefs) {
     program.active = null;
   }
   while (program.pending.length) {
-    const { axis, links } = program.pending[0];
-    if (body.massPoints.includes(axis) && links.every((s) => body.massPoints.includes(s.p1))) {
+    const head = program.pending[0];
+    if (supported(body, head)) {
       if (emerge(body, program, config, reefs)) {
         program.waiting = 0;
         return true;
+      }
+      // Only scan when a growth slot opens. Never reserve space, reroll
+      // tissue, or allow a descendant to build on a still-pending parent.
+      // The blocked bud gets first refusal again when its sibling matures.
+      if (program.waiting === 0) {
+        const grid = body.spatialGrid;
+        grid?.observeBudWait?.(body, head, 'blocked');
+        if (
+          program.pending.length > 1 &&
+          (grid?.allowSiblingBud?.(body) ?? config.EVOLUTION_RULES >= INDEPENDENT_BUD_RULES)
+        ) {
+          for (let i = 1; i < program.pending.length; i++) {
+            if (supported(body, program.pending[i]) && emerge(body, program, config, reefs, i)) return true;
+          }
+        }
       }
       // A passing obstacle can move away. A permanently blocked site
       // expires, dissipating its paid share without feeding a scavenger.
       program.waiting += dt;
       if (program.waiting < 1) return false;
-    }
+      body.spatialGrid?.observeBudWait?.(body, head, 'expired');
+    } else body.spatialGrid?.observeBudWait?.(body, head, 'unsupported');
     program.pending.shift();
     program.waiting = 0;
   }

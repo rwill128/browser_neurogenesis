@@ -26,6 +26,9 @@ const optional = new Set([
     'shell', 'shellHit', 'ring', 'localReserve', 'pigmentReady', 'eyeIrradiance', 'eyeScanX', 'eyeScanY', 'eyeAxisX', 'eyeAxisY',
     'reclaim', 'pressureX', 'pressureY', 'traceBaseline', 'fedLastTick', 'intakeLastTick', 'feedingContact', 'eyeSeedCoat',
     'renewedTicks', 'renewalStep',
+    // The growth-order receipt is rare. Accept it last on restore so a
+    // marked bud keeps the same reserved slots as an unmarked one.
+    'deferredRole',
 ]);
 
 // Shell, wear and a local deficit can arise independently. Reserve their

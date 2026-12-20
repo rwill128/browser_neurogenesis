@@ -1,3 +1,4 @@
+import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { matchedMeals } from './firstMeals.mjs';
 import { openingFilters, dimOpening, deepOpening } from './seedOpening.mjs';
 import { OUTLOOK_RULES } from '../full-sim/js/classes/mouthOutlook.mjs';
@@ -79,6 +80,7 @@ export const filterGroups = [
   ['Development', [
     ['growing', 'Growing a cell'],
     ['branch', 'Growing a branch'],
+    ['advancedBud', 'Grew around a blocked bud'],
     ['reach', 'Extended branch'],
     ['activeTip', 'Active tip on extended branch'],
     ['stroke', 'Tissue from a growth stroke'],
@@ -389,6 +391,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'biteCommands') return (commands ??= bestBiteCommands(
       world.biteFlow ?? (!world.buffers && snapshotBiteFlow(world)),world.rules,world.tick)).has(b.id);
     if (key === 'biteInputs') return (bites ??= pairedBiteInputs(world)).has(b.id);
+    if (key === 'advancedBud') return world.rules >= INDEPENDENT_BUD_RULES &&
+      (b.advancedBud ?? b.massPoints.some(p => !p.detached && p.deferredRole !== undefined));
     if (key === 'deepWater') return inDeepWater(world, b);
     if (key === 'grainCaught' || key === 'grainMissed')
       return world.rules >= CHANGE_RULES && (b[key] ?? encounterOutcome(world,b) === (key === 'grainCaught' ? 'caught' : 'missed'));

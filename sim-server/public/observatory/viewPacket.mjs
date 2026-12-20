@@ -20,6 +20,7 @@ import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { SEED_DIET_RULES, SEED_JAW_RULES } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
+import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { frameBits, impactBits, impactCode, validCellFlags } from './impactView.mjs';
 import { crossedRegion, JOURNEY_RULES } from './seedJourney.mjs';
@@ -347,6 +348,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const multiSense = world.rules >= 33 ? [] : undefined;
   const feedingTests = world.rules >= OPENING_RULES ? [] : undefined;
   const renewalCounts = world.rules >= RENEWAL_RULES ? [] : undefined;
+  const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
@@ -480,7 +482,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
 
     const nodes = b.massPoints;
     const paidRenewal = renewalCounts && b.energyCostFromRenewal > 0;
-    let cx = 0, cy = 0, beyond = 0;
+    let cx = 0, cy = 0, beyond = 0, advanced = false;
     for (let i = 0; i < nodes.length; i++) {
       const p = nodes[i],
         type = p.nodeType;
@@ -488,6 +490,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       if (p.ring && world.rules >= RING_RULES) (rings ??= []).push(packRing(k / POINT, p.ring));
       if (islands) { cx += p.pos.x; cy += p.pos.y; }
       if (paidRenewal && pastOriginalLife(p)) beyond++;
+      if (advancedBuds && p.deferredRole !== undefined && !p.detached) advanced = true;
       points[k++] = p.pos.x;
       points[k++] = p.pos.y;
       points[k++] = p.radius;
@@ -522,6 +525,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     if (islands && nodes.length) islands.locate(slot, b, cx / nodes.length, cy / nodes.length);
     if (beyond) renewalCounts.push(slot, beyond);
+    if (advanced) advancedBuds.push(slot);
     slot++;
     // Links index the small, current body-local point array. Rebuild them
     // from real endpoints even when a rewiring leaves the counts unchanged.
@@ -531,7 +535,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       links[l++] = nodes.indexOf(s.p2);
     }
   }
-  return { mixes, motorStep, rings, multiSense, feedingTests, renewalCounts };
+  return { mixes, motorStep, rings, multiSense, feedingTests, renewalCounts, advancedBuds };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -716,7 +720,8 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings, multiSense, feedingTests, renewalCounts } = writeBodies(world, arrays, armOrigins, arrivals, islands);
+  const { mixes, motorStep, rings, multiSense, feedingTests, renewalCounts, advancedBuds } =
+    writeBodies(world, arrays, armOrigins, arrivals, islands);
   const stock = writeObjects(world, arrays, counts);
   if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
     buffers[1] = buffers[1].slice(0, arrays.foodStock.byteOffset);
@@ -737,6 +742,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(multiSense && { multiSense }),
     ...(feedingTests && { feedingTests }),
     ...(renewalCounts && { renewalCounts }),
+    ...(advancedBuds && { advancedBuds }),
     ...(arrivals ? { arrivals } : {}),
     ...(islands ? { islets: islands.finish() } : {}),
     bites: snapshotBites(world),
@@ -833,6 +839,12 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       renewalCounts.length % 2 || renewalCounts.length > 2 * packet.counts.bodies))
     throw new Error('Invalid renewal roster.');
   let renewalIndex = 0;
+  const advancedBuds = packet.advancedBuds;
+  view.hasAdvancedBuds = advancedBuds !== undefined;
+  if (view.hasAdvancedBuds && (!(view.rules >= INDEPENDENT_BUD_RULES) || !Array.isArray(advancedBuds) ||
+      advancedBuds.length > packet.counts.bodies))
+    throw new Error('Invalid advanced bud roster.');
+  let advancedIndex = 0;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(packet.counts.bodies, view.rules);
   const step = Math.ceil(packet.counts.bodies / 8);
   view.hasExtraRay = view.rules >= RAY_RULES && activities.length >= extraRay + step;
@@ -864,6 +876,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.version = version;
     b.multiSense = multi?.[multiIndex] === i;
     if (b.multiSense) multiIndex++;
+    b.advancedBud = advancedBuds?.[advancedIndex] === i;
+    if (b.advancedBud) advancedIndex++;
     b.feedingTests=0;
     if (tests?.[testIndex]<(i+1)*8) {
       const bits=tests[testIndex++]-i*8;
@@ -1047,6 +1061,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (multi && multiIndex !== multi.length) throw new Error('Invalid sensory history roster.');
   if (tests && testIndex!==tests.length) throw new Error('Invalid feeding response roster.');
   if (renewalCounts && renewalIndex !== renewalCounts.length) throw new Error('Invalid renewal roster.');
+  if (advancedBuds && advancedIndex !== advancedBuds.length) throw new Error('Invalid advanced bud roster.');
   applyViewDetail(view, packet.detail);
 }
 

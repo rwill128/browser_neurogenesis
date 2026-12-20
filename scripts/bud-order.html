@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which cell grows next? · Neurogenesis</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#edf6fc;--dim:#adc0d0;--mint:#79ebce;--warm:#ffbb83;--edge:#273e51;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+body{margin:0;background:#07121e;color:var(--ink);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1080px,94%);margin:clamp(13px,2.6vh,32px) auto 40px}
+button{background:#11263a;border:1px solid #345065;border-radius:8px;min-height:38px;color:inherit;font:550 14px system-ui;padding:6px 13px;cursor:pointer}
+button:hover:enabled{background:#1d364d;border-color:#71a7ae}
+button[aria-pressed=true]{background:#183c45;border-color:var(--mint);color:var(--mint)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid #feda86;outline-offset:2px;z-index:2}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,34px);font-weight:630;line-height:1.16;letter-spacing:-.04em;margin:14px 0 6px;text-wrap:balance}
+h2{font-size:16px;font-weight:620}
+p{color:var(--dim);text-wrap:pretty}
+nav,.brand,#cases,.bar,.controls,header,footer,.key,.entry{display:flex;align-items:center;gap:8px}
+nav,.bar,header,footer{justify-content:space-between}
+.brand,#source,#tick,header span,.row{font:12px/1.4 var(--mono);color:var(--dim)}
+.brand{letter-spacing:.1em;color:var(--mint);font-weight:650}
+.brand svg{width:32px}
+.bar{margin:15px 0 9px;flex-wrap:wrap}
+#tick{color:var(--ink);font-size:15px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+article{overflow:hidden;background:#102133;border:1px solid var(--edge);border-radius:12px}
+header,footer{padding:10px 14px;flex-wrap:wrap;gap:4px}
+header span{color:var(--mint)}
+canvas{width:100%;height:clamp(235px,min(31vw,39vh),410px);display:block;background:radial-gradient(ellipse at center,#132c3e,#091726 84%)}
+footer{font-size:14px;font-weight:550}
+footer span:last-child{font-size:13px}
+.tray{display:grid;grid-template-columns:76px repeat(9,minmax(0,1fr));gap:4px;margin-top:12px}
+.col,.row{display:grid;grid-template-rows:25px 26px 26px;align-items:center;text-align:center;padding:2px 3px;gap:2px}
+.row{text-align:left;font-size:12px}
+.col{background:#0f1f30;border-color:var(--edge)}
+.col[aria-pressed=true]{border-color:#ffe19c;color:#ffe19c;background:#352f24}
+.col span{padding:3px 0;border-radius:4px;font:550 12px system-ui}
+[data-state=pending]{color:#a4b8c9;--tint:#162b3d}
+[data-state=blocked]{color:var(--warm);--tint:#493126}
+[data-state=growing]{color:#92d2ff;--tint:#173b56}
+[data-state=grown]{color:var(--mint);--tint:#103b39}
+[data-state=expired],[data-state=unsupported],[data-state=lost]{color:#ff9fa6;--tint:#492331}
+.col span{background:var(--tint)}
+.key{gap:5px 13px;flex-wrap:wrap;font-size:12px;margin:8px 0}
+.entry{gap:4px}
+.wide,.hint{color:var(--dim);font-size:13px}
+.key,.icon{display:none}.col i{font-style:normal}
+.controls{margin:15px 0 12px}
+#seek{accent-color:var(--mint);min-width:0;flex:1;cursor:pointer;height:32px}
+#play{background:var(--mint);color:#06242b;border-color:var(--mint);width:86px}
+#play:hover{background:#9afae0}
+.step{font-size:21px;width:38px;line-height:1;padding:4px}
+details{margin-top:14px;font-size:14px;color:var(--dim);border-top:1px solid var(--edge);padding-top:11px}
+summary{cursor:pointer;width:fit-content;color:var(--ink)}
+details p{max-width:88ch;margin:8px 0}
+#source{margin-top:10px}
+@media(max-width:880px){
+.key{display:flex}.icon{display:inline}.word,.wide{display:none}
+.tray{gap:3px;grid-template-columns:68px repeat(9,minmax(0,1fr))}
+.col,.row{padding:2px 1px}.col span{font:700 15px/1.2 var(--mono)}
+footer{display:grid;gap:2px}canvas{height:36vw}
+}
+@media(max-width:600px){
+body{font-size:14px}.brand{font-size:11px}.brand svg{width:24px}.brand small{display:none}
+button{padding:6px 9px;font-size:13px}
+.pair{gap:6px}.controls,#cases{gap:4px}
+header,footer{padding:7px 8px}
+header{display:grid;gap:1px}h2{font-size:14px}footer{font-size:13px}footer span:last-child{font-size:12px}
+canvas{height:49vw}
+.tray{gap:1px;grid-template-columns:57px repeat(9,minmax(0,1fr))}
+.row{font-size:10px}.col{border-radius:5px;font-size:12px}.col span{font-size:14px}
+#play{width:57px}.step{width:31px}.controls{flex-wrap:wrap;margin:11px 0}
+#seek{order:-1;flex-basis:100%;margin:0 0 3px}
+#tick{font-size:13px}.bar{margin-top:11px}.hint{font-size:12px}
+}
+@media(max-width:359px){
+.controls button{padding:4px;font-size:12px}.controls .step{width:27px;font-size:18px}
+}
+</style>
+<main>
+  <nav>
+    <div class="brand"><svg viewBox="0 0 34 22" aria-hidden="true"><path d="M4 17L17 5L30 14" stroke="currentColor" stroke-width="2.2" fill="none"/><g stroke="currentColor" stroke-width="1.7" fill="#07121e"><circle cx="4" cy="17" r="3"/><circle cx="17" cy="5" r="4"/><circle cx="30" cy="14" r="3"/></g></svg>NEUROGENESIS <small>　/　GROWTH ORDER</small></div>
+    <div id="cases" role="group" aria-label="Animal"></div>
+  </nav>
+  <h1 id="heading"></h1>
+  <p id="note"></p>
+  <div class="bar">
+    <div id="tick"></div>
+    <p class="hint">Pick a numbered cell to follow it in both runs.</p>
+  </div>
+  <div class="pair">
+    <article><header><h2>In order</h2><span></span></header><canvas></canvas><footer><span></span><span></span></footer></article>
+    <article><header><h2>Flexible</h2><span></span></header><canvas></canvas><footer><span></span><span></span></footer></article>
+  </div>
+  <div class="tray" role="group" aria-label="Cells in the original plan">
+    <div class="row" aria-hidden="true"><b>Cell</b><span>In order</span><span>Flexible</span></div>
+  </div>
+  <div class="key" aria-hidden="true"></div>
+  <div class="controls">
+    <button id="play">Play</button>
+    <button class="step" id="prev" aria-label="Previous pose" title="Previous pose (←)">‹</button>
+    <button class="step" id="next" aria-label="Next pose" title="Next pose (→)">›</button>
+    <input type="range" id="seek" aria-label="Recorded tick" step="1">
+    <button id="start">Start</button>
+    <button id="blocked">Blockage</button>
+    <button id="end">End</button>
+  </div>
+  <p class="hint">The gold ring marks your selection once it appears. A blue ring marks the growing cell. <span class="wide">Use ← and → to step through poses.</span></p>
+  <details>
+    <summary>How to read the comparison</summary>
+    <p>The animal paid for nine cells. On the left, a blocked cell makes the others wait. On the right, another cell can grow first if its support and space are available. Both runs allow one cell to mature at a time.</p>
+    <p>Each number keeps its original place in the plan. Blue rings mark growing cells. “Blocked” means the most recent placement check failed. “Expired” means the cell reached its time limit while growth was stalled. “No support” means a required cell never grew or was lost. “Lost” marks tissue that grew and then detached. Counts include every cell that emerged. The tick below a body marks the start of the selected cell’s current state.</p>
+    <p>Each run simulates the full world. Only the selected animal’s growth order changes at the first blockage. Both views follow the body at the same scale. They show recorded positions, with the surroundings hidden. Playback advances at 30 ticks per second. Use Home or End to jump to either end.</p>
+  </details>
+  <div id="source"></div>
+</main>
+<script type="application/json" id="recording">__RECORDING__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), fmt=n=>n.toLocaleString('en-US');
+const states={
+  pending:['Waiting','·'],blocked:['Blocked','!'],growing:['Growing','◐'],grown:['Grown','●'],
+  expired:['Expired','×'],unsupported:['No support','–'],lost:['Lost','◇']
+};
+const panels=[...document.querySelectorAll('article')].map(el=>({
+  canvas:el.querySelector('canvas'),count:el.querySelector('header span'),
+  label:el.querySelector('footer span'),outcome:el.querySelector('footer span:last-child'),
+  targets:[]
+}));
+let data,animal,runs,index,selected,extent,blockage,preview,request=0,origin;
+const slots=[],cases=[];
+const emerged=s=>s==='grown'||s==='growing'||s==='lost';
+function valid(c) {
+  const role=r=>Number.isInteger(r)&&!!data.names[r];
+  const slot=s=>Number.isInteger(s)&&s>=-1&&s<9;
+  const first=c.base.frames;
+  return c.roles.length===9&&c.roles.every(role)&&first.length>1&&c.trial.frames.length===first.length&&
+    [first,c.trial.frames].every(run=>run.every((f,i)=>
+      Number.isInteger(f.tick)&&f.tick===first[i].tick&&(!i||f.tick>run[i-1].tick)&&
+      f.status.length===9&&f.status.every(s=>Object.hasOwn(states,s))&&slot(f.active)&&
+      f.cells.length&&f.cells.every(([x,y,r,t,k])=>[x,y,r].every(Number.isFinite)&&r>0&&role(t)&&slot(k))&&
+      f.links.every(([a,b])=>f.cells[a]&&f.cells[b])));
+}
+function bounds(frame) {
+  let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
+  for(const [x,y,s] of frame.cells) {
+    l=Math.min(l,x-s);r=Math.max(r,x+s);t=Math.min(t,y-s);b=Math.max(b,y+s);
+  }
+  return {x:(l+r)/2,y:(t+b)/2,w:r-l,h:b-t};
+}
+function draw(p,run) {
+  const f=run[index];
+  const canvas=p.canvas,ctx=canvas.getContext('2d'),ratio=Math.min(devicePixelRatio||1,3);
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(w<=26||h<=26)return;
+  if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)) {
+    canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+  }
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  ctx.clearRect(0,0,w,h);
+  const scale=Math.min((w-26)/extent.w,(h-26)/extent.h),centre=bounds(f);
+  const cells=f.cells.map(([x,y,r,t,k])=>({x:w/2+(x-centre.x)*scale,y:h/2+(y-centre.y)*scale,r:r*scale,t,k}));
+  p.targets=cells.filter(c=>c.k>=0);
+  ctx.lineCap='round';
+  for(const [i,j] of f.links) {
+    const a=cells[i],b=cells[j];
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+    ctx.lineWidth=Math.max(1.5,Math.min(a.r,b.r)*.47);
+    ctx.strokeStyle=a.k<0&&b.k<0?'#466177':'#86b2c2';ctx.stroke();
+  }
+  function circle(c,r) {ctx.beginPath();ctx.arc(c.x,c.y,r,0,Math.PI*2)}
+  for(const c of cells) {
+    circle(c,c.r);
+    if(c.k<0){ctx.fillStyle='#0f2435';ctx.fill()}
+    ctx.fillStyle=data.colors[c.t];ctx.globalAlpha=c.k<0 ? .54 : 1;ctx.fill();
+    ctx.strokeStyle=c.k<0?'#9dbdd8':'#f5fcffbb';ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
+  }
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const c of p.targets) {
+    if(c.k===f.active) {
+      circle(c,c.r+2);ctx.strokeStyle='#92d2ff';ctx.lineWidth=2;ctx.stroke();
+    }
+    if(c.k===selected) {
+      circle(c,c.r+6);ctx.strokeStyle='#ffe19c';ctx.lineWidth=2;ctx.stroke();
+    }
+    const size=Math.min(17,Math.max(10,c.r*1.32));
+    ctx.font='bold '+size+'px system-ui';
+    ctx.lineWidth=2.5;ctx.strokeStyle='#081625';ctx.strokeText(c.k+1,c.x,c.y+.5);
+    ctx.fillStyle='#fff';ctx.fillText(c.k+1,c.x,c.y+.5);
+  }
+  p.count.textContent=f.status.filter(emerged).length+' / 9 emerged';
+  p.label.textContent='Cell '+(selected+1)+' · '+data.names[animal.roles[selected]];
+  const state=f.status[selected];
+  let since=index;
+  while(since>0&&run[since-1].status[selected]===state)since--;
+  p.outcome.dataset.state=state;
+  p.outcome.textContent=states[state][0]+(since||state!=='pending'?' · '+fmt(run[since].tick):'');
+  canvas.setAttribute('aria-label',p.count.textContent+'. '+p.label.textContent+', '+p.outcome.textContent);
+}
+function show(i) {
+  index=Math.min(runs[0].length-1,Math.max(0,i));
+  const frames=runs.map(run=>run[index]),tick=frames[0].tick;
+  $('tick').textContent='Tick '+fmt(tick);
+  if(!request)$('play').textContent=replay()?'Replay':'Play';
+  $('seek').value=tick;
+  $('prev').disabled=index===0;$('next').disabled=index===runs[0].length-1;
+  panels.forEach((p,j)=>draw(p,runs[j]));
+  slots.forEach((el,k)=>{
+    el.setAttribute('aria-pressed',k===selected);
+    const labels=frames.map((f,j)=>{
+      const s=f.status[k],row=el.children[j+1];
+      if(row.dataset.state!==s) {
+        row.dataset.state=s;
+        row.firstChild.textContent=states[s][0];row.lastChild.textContent=states[s][1];
+      }
+      return states[s][0];
+    });
+    el.title='Cell '+(k+1)+' · '+data.names[animal.roles[k]]+'. In order, '+labels[0]+'. Flexible, '+labels[1]+'.';
+    el.setAttribute('aria-label',el.title);
+  });
+}
+function pick(k) {selected=k;show(index)}
+function replay() {return index===runs[0].length-1||preview}
+function stop() {cancelAnimationFrame(request);request=0;$('play').textContent=replay()?'Replay':'Play'}
+function seek(i) {preview=false;show(i);stop()}
+function jump(tick) {
+  const frames=runs[0];
+  seek(frames.reduce((best,f,i)=>Math.abs(f.tick-tick)<Math.abs(frames[best].tick-tick)?i:best,0));
+}
+function advance(now) {
+  // Recorded poses are sparse. Spend the original tick interval on each one.
+  const frames=runs[0],tick=frames[0].tick+(now-origin)*.03;
+  let i=index;
+  while(i+1<frames.length&&frames[i+1].tick<=tick)i++;
+  if(i!==index)show(i);
+  if(i===frames.length-1)stop();
+  else request=requestAnimationFrame(advance);
+}
+function toggle() {
+  if(request)return stop();
+  if(replay())seek(0);
+  origin=performance.now()-(runs[0][index].tick-runs[0][0].tick)/.03;
+  $('play').textContent='Pause';request=requestAnimationFrame(advance);
+}
+function choose(i) {
+  animal=data.cases[i];runs=[animal.base.frames,animal.trial.frames];
+  cases.forEach((el,j)=>el.setAttribute('aria-pressed',i===j));
+  $('heading').textContent=animal.title;$('note').textContent=animal.note;
+  $('source').textContent='Archipelago · '+animal.scale+'× · seed '+animal.seed+' · rules 143 · '+runs[0].length+' poses per run';
+  $('seek').min=runs[0][0].tick;$('seek').max=runs[0].at(-1).tick;
+  const all=runs.flat().map(bounds);
+  extent={w:Math.max(...all.map(b=>b.w)),h:Math.max(...all.map(b=>b.h))};
+  blockage=runs[0].find(f=>f.status.includes('blocked'));
+  selected=blockage.status.indexOf('blocked');
+  jump(animal.focus);
+  preview=true;stop();
+}
+function setup() {
+  data=JSON.parse($('recording').textContent);
+  if(!data.colors.every(t=>/^#[0-9a-f]{6}$/i.test(t))||data.colors.length!==data.names.length||
+    !data.cases.length||!data.cases.every(valid))throw Error('Invalid data');
+  for(const [state,[word,icon]] of Object.entries(states)) {
+    if(!data.cases.some(c=>[c.base,c.trial].some(r=>r.frames.some(f=>f.status.includes(state)))))continue;
+    const entry=document.createElement('span');entry.className='entry';entry.dataset.state=state;
+    entry.textContent=icon+' '+word;document.querySelector('.key').append(entry);
+  }
+  data.cases.forEach((c,i)=>{
+    const el=document.createElement('button');
+    el.textContent='#'+c.id;el.onclick=()=>choose(i);cases.push(el);$('cases').append(el);
+  });
+  for(let k=0;k<9;k++) {
+    const el=document.createElement('button');el.className='col';el.onclick=()=>pick(k);
+    el.innerHTML='<b>'+(k+1)+'</b>'+'<span><i class="word"></i><i class="icon"></i></span>'.repeat(2);
+    slots.push(el);document.querySelector('.tray').append(el);
+  }
+  panels.forEach(p=>p.canvas.onclick=e=>{
+    const d=c=>Math.hypot(e.offsetX-c.x,e.offsetY-c.y);
+    const c=p.targets.sort((a,b)=>d(a)-d(b))[0];
+    if(c&&d(c)<=Math.max(c.r+4,11))pick(c.k);
+  });
+  choose(0);
+  $('blocked').onclick=()=>{selected=blockage.status.indexOf('blocked');jump(blockage.tick)};
+  $('start').onclick=()=>seek(0);$('end').onclick=()=>seek(runs[0].length-1);
+  $('prev').onclick=()=>seek(index-1);$('next').onclick=()=>seek(index+1);
+  $('seek').oninput=e=>jump(+e.target.value);$('play').onclick=toggle;
+  document.addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey)return;
+    if(e.key===' '&&!e.target.closest('button,summary')){e.preventDefault();toggle();return}
+    const to={ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:runs[0].length-1};
+    if(Object.hasOwn(to,e.key)){e.preventDefault();seek(to[e.key])}
+  });
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+  window.addEventListener('resize',()=>show(index));
+}
+try {setup()}
+catch(error) {
+  document.querySelector('main').textContent='This growth recording is incomplete. Please regenerate it.';
+  console.error(error);
+}
+</script>
+</html>

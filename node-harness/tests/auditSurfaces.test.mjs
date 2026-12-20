@@ -168,3 +168,19 @@ test('CLI emits sampled review and resumable final save without overwriting an e
     assert.deepEqual((await readdir(dir)).sort(), ['end.ngz', 'series.ngv']);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('hardness counts cover loaded tips, including the upper endpoint, with and without room to eat',()=>{
+  const l=contactLedger({rules:109,tick:1});
+  const hit=(hardness,normalWork,paid,tip=1,before=.5)=>{
+    l.observeLoad({id:1},{id:2,surfaceGenes:{hardness}}, {}, {}, {tip},
+      {width:2,normalWork,work:.1,closing:.3,centerClosing:.2},before,0,paid);
+  };
+  hit(1,.06,1); // Closing exactly clears the layer. Only friction can pay.
+  hit(.75,.08,1);
+  hit(.99,.01,0);
+  hit(.749,.02,1);
+  hit(.5,.01,1,0); // Core contact.
+  hit(.25,.01,1,1,0); // Bare tissue.
+  assert.deepEqual(l.loads.coatedTips.map(b=>[b.contacts,b.paid,b.neededFriction]),
+    [[0,0,0],[0,0,0],[1,1,1],[3,2,1]]);
+});

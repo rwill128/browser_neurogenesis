@@ -29,7 +29,7 @@ export async function measureFang(w, id, cell, gene) {
     row.hit={ victim:prey.id, target:prey.massPoints.indexOf(target)+1, hardness, before, after, paid,
       clear:before * layerWork(row.diameter,hardness),
       ...(load && { pose:{fang:p.radius,target:radius,first,signed:load.signed,
-        x:tip?x*ux+y*uy:Math.sqrt(tooth.d2),y:tip?y*ux-x*uy:0},tipRatio:tip/p.radius,friction:load.friction }),
+        x:tip?x*ux+y*uy:Math.sqrt(tooth.d2),y:tip?y*ux-x*uy:0},tipRatio:tip/p.radius,friction:load.friction,normal:load.normal }),
       work:load?.work ?? 0, closingWork:load?.normalWork ?? 0, slip:load?.signed ?? null };
   }
   // The pass is synchronous. Release this offline probe before waiting

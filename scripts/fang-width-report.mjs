@@ -1,6 +1,26 @@
 // Standalone, offline comparison. Every selectable row is a separate run.
 // The threshold uses the particular tissue reached in that run.
+import { layerWork } from '../sim-server/public/full-sim/js/classes/livingSurface.mjs';
 import { contactDiagram } from '../sim-server/public/observatory/contactDiagram.mjs';
+
+// A local calculation, separate from the replay rows. Interpolate between
+// the simulator's two endpoint costs. The work per layer is affine in
+// hardness. Keep the observed material price exact at the original setting.
+function hardnessTest(r, i) {
+  const h=r.hit;
+  if (!(h?.before>0 && h.work>0)) return '';
+  const cost=x=>layerWork(r.diameter,x);
+  return `<fieldset data-before="${h.before}" data-closing="${h.closingWork}" data-work="${h.work}"
+    data-low="${cost(0)}" data-high="${cost(1)}" data-price="${cost(h.hardness)}">
+    <legend>Change hardness at this contact</legend>
+    <label for="h${i}">Hardness <output for="h${i}"></output></label>
+    <input id="h${i}" type="range" min="0" max="1" step="any" value="${h.hardness}">
+    <span>Coating left after closing alone <output for="h${i}"></output></span>
+    <span>With friction included <output for="h${i}"></output></span>
+    <input type="button" value="Restore measured hardness">
+    <p>Only this calculation changes. Starting thickness, contact and motion stay fixed.</p>
+  </fieldset>`;
+}
 
 export function widthReport({seed,scale,rules,rows}) {
   const original=rows[0], {id,cell,tick}=original;
@@ -17,15 +37,20 @@ export function widthReport({seed,scale,rules,rows}) {
       '"></i><em style="left:'+width(h.clear)+'"></em>':'';
     const result=h?.paid?'+'+fmt(h.paid):!h?'Miss':!h.work?'No load':'0';
     return '<button aria-pressed="'+(r===original)+'" aria-controls="details" data-index="'+i+'"><span>'+name+
-      '</span><span>'+fmt(r.diameter)+'</span><span class="meter">'+meter+'</span><strong>'+result+'</strong></button>';
+      '</span><span>'+fmt(r.diameter)+(r.core?' <sup>core</sup>':'')+'</span><span class="meter">'+meter+'</span><strong>'+result+'</strong></button>';
   });
-  const details=sorted.map(r=>{
+  const details=sorted.map((r,i)=>{
     const h=r.hit;
     const title=(r===original?'Original · ':'')+'Gene '+fmt(r.gene);
     const drawing=h?.pose?contactDiagram({...h,load:{friction:h.friction}},rules):'';
-    const hit=h?'<p>Target #'+h.victim+' · cell '+h.target+'</p>'+drawing+
+    const hit=h?'<p>Target #'+h.victim+' · cell '+h.target+(r.core?' · Core contact':'')+'</p>'+drawing+
+      (r.core?'<p>The tip is retracted. The cell’s own diameter sets the contact width. Only closing motion can cause wear here.</p>':'')+
+      '<div>Measured hardness<b>'+pc(h.hardness)+'</b></div>'+
+      (h.pose && !r.core && Number.isFinite(h.normal)
+        ? '<div>Angle from head-on<b>'+(Math.acos(h.normal)*180/Math.PI).toFixed(1)+'°</b></div>':'')+
+      (h.pose?work('Sideways speed (units/tick)',Math.abs(h.slip)):'')+
       work('Motion energy lost',h.work)+work('Work to clear coating',h.clear)+
-      '<div>Coating<b>'+pc(h.before)+' → '+pc(h.after)+'</b></div>'+work('Energy taken',h.paid):
+      '<div>Coating<b>'+pc(h.before)+' → '+pc(h.after)+'</b></div>'+work('Energy taken',h.paid)+hardnessTest(r,i):
       '<p>No exposed cell reached in this replay.</p>';
     return '<section'+(r===original?'':' hidden')+'><h2>'+title+'</h2>'+hit+'</section>';
   });
@@ -43,10 +68,17 @@ p,figcaption,footer{color:#adc2d8;margin:8px 0 14px}article,aside{background:#0d
 button{border:1px solid transparent;background:transparent;color:inherit;border-radius:5px;cursor:pointer}button:hover{background:#132a42}button:focus-visible{outline:2px solid #fff}
 [aria-pressed=true]{background:#17324a;border-color:#6091af}.meter{position:relative;display:flex;width:100%;height:8px;background:#22364b;border-radius:2px}
 i{display:block;background:#ffd18a}i+i{background:#65e2cc}em{position:absolute;top:-4px;height:16px;border-left:2px solid #fff}
-h2{margin:0;font-size:21px}figure{margin:0 0 15px}svg{width:100%;display:block;font:bold 10px system-ui;background:#081525;border-radius:9px}
-section div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:9px 0;font-size:14px}section div:last-child{border-top:1px solid #31455a;padding-top:12px;color:#76efd0}
+sup{color:#ffda95;font-size:9px}h2{margin:0;font-size:21px}figure{margin:0 0 15px}svg{width:100%;display:block;font:bold 10px system-ui;background:#081525;border-radius:9px}
+section div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:9px 0;font-size:14px}section div:last-of-type{border-top:1px solid #31455a;padding-top:12px;color:#76efd0}
 footer{margin-top:16px;max-width:95ch}small{color:#b2c8dc;display:block;margin:12px 8px 0}
-@media(max-width:780px){main{padding:18px 10px}.layout{grid-template-columns:1fr;gap:10px}article,aside{padding:10px}button,.columns{font-size:11px;padding:7px 4px;grid-template-columns:5.4em 4.3em 1fr 5em;gap:4px}}
+fieldset{margin:20px 0 0;padding:12px 13px 10px;border:1px solid #324e62;border-radius:10px;min-width:0;background:#0a1624;font-size:13px}
+legend{color:#ffda95;font-weight:600;padding:0 6px}
+fieldset span,fieldset label{display:flex;justify-content:space-between;gap:5px;margin:3px 0}
+fieldset output{font:600 13px/1.45 ui-monospace,monospace;color:#a8f2df}
+fieldset input[type=range]{accent-color:#76efd0;display:block;width:100%;margin:7px 0 13px}
+fieldset input[type=button]{cursor:pointer;color:#c3dcf7;background:#12283b;border:1px solid #355069;padding:6px 9px;border-radius:6px;margin-top:9px}
+fieldset p{font-size:12px;margin:9px 0 0}
+@media(max-width:780px){main{padding:18px 10px}.layout{grid-template-columns:1fr;gap:10px}article,aside{padding:10px}button,.columns{font-size:11px;padding:7px 4px;grid-template-columns:5em 5.4em 1fr 4.6em;gap:4px}}
 </style><main>
 <header>NEUROGENESIS　 /　SEED ${seed}　 /　${scale}×　 /　RULES ${rules}　 /　TICK ${tick}</header>
 <h1>One bite at different fang widths</h1>
@@ -56,8 +88,29 @@ footer{margin-top:16px;max-width:95ch}small{color:#b2c8dc;display:block;margin:1
 ${picks.join('')}
 <small><span style="color:#ffd18a">■ Closing</span>　 <span style="color:#65e2cc">■ Friction</span>　 <span style="color:white">│ Work to clear coating</span></small>
 </article><aside id="details" aria-live="polite">${details.join('')}</aside></div>
-<footer>The bar must pass the white mark for a bite to draw energy. The gene changes both tip diameter and feeding strength. A wider tip can reach a different cell. Each replay recalculates contact, slip and coating loss. The target’s reserve supplies the meal.</footer>
+<footer>The bar must pass the white mark for a bite to draw energy. The gene affects feeding strength and, when a tip projects, its diameter. Core marks the full diameter of the fang cell. Changing width can change which cell is reached. Each replay recalculates contact, slip and coating loss. The target’s reserve supplies the meal.</footer>
 </main><script>
+for(const box of document.querySelectorAll('fieldset')) {
+  const slider=box.querySelector('input[type=range]');
+  const [setting,normal,both]=box.querySelectorAll('output');
+  const {before,closing,work,low,high,price}=box.dataset;
+  const percent=n=>n>0 && n<.00005 ? '<0.01%' : (100*n).toFixed(2)+'%';
+  function update() {
+    const value=slider.valueAsNumber;
+    const cost=value===Number(slider.defaultValue) ? +price : +low+(high-low)*value;
+    const left=w=>percent(Math.max(0,before*cost-w)/cost);
+    setting.textContent=percent(value);
+    normal.textContent=left(closing);
+    both.textContent=left(work);
+    slider.setAttribute('aria-valuetext',setting.textContent);
+  }
+  slider.addEventListener('input',update);
+  box.querySelector('input[type=button]').addEventListener('click',()=>{
+    slider.value=slider.defaultValue;
+    update();
+  });
+  update();
+}
 const buttons=document.querySelectorAll('button'), panels=document.querySelectorAll('section');
 buttons.forEach((b,i)=>b.addEventListener('click',()=>{
   buttons.forEach((p,j)=>p.setAttribute('aria-pressed',String(i===j)));

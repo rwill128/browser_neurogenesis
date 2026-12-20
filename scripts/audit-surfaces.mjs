@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
+import { layerWork } from '../sim-server/public/full-sim/js/classes/livingSurface.mjs';
 import { SURFACE_RULES } from '../sim-server/public/full-sim/js/classes/surfaceGenes.mjs';
 import { FANG_PASS_RULES } from '../sim-server/public/full-sim/js/engine/fangPass.mjs';
 import { LOAD_RULES } from '../sim-server/public/full-sim/js/engine/toothLoad.mjs';
@@ -39,6 +40,11 @@ export function contactLedger(w) {
   const loads = w.rules >= LOAD_RULES ? { contacts: 0, closing: 0, core: 0, paid: 0,
     normalWork: 0, frictionWork: 0, totalLoss: 0, totalBreaches: 0, peakSpeed: 0,
     centerSeparating: 0, paidWithCenterSeparating: 0, examples: [] } : null;
+  // Reporting bins only. Include contacts that dissipate motion even if
+  // there is no room to feed. A core has no projected tip and cannot grip.
+  if (loads) loads.coatedTips = [0,.25,.5,.75].map(minHardness=>({
+    minHardness, contacts:0, paid:0, neededFriction:0,
+  }));
   if (w.rules >= CIRCULATION_RULES) loads.local = { ...fresh(), emptied: 0, largest: 0, examples: [] };
   function observeLoad(a, prey, fang, target, tooth, load, before, after, paid) {
     loads.contacts++;
@@ -49,6 +55,17 @@ export function contactLedger(w) {
     }
     loads.closing++;
     if (!tooth.tip) loads.core++;
+    else if (before>0) {
+      const hardness=prey.surfaceGenes.hardness;
+      const bin=loads.coatedTips[Math.min(3, Math.floor(hardness*4))];
+      ++bin.contacts;
+      if (paid>0) {
+        ++bin.paid;
+        // At equality the coating is gone but no work remains to draw
+        // energy. Keep all earlier strikes and the current pose fixed.
+        if (load.normalWork<=before*layerWork(load.width,hardness)) ++bin.neededFriction;
+      }
+    }
     if (paid > 0) loads.paid++;
     if (paid > 0 && loads.local) {
       const { available } = load, remaining = target.localReserve;

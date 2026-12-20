@@ -13,6 +13,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Depth, defenses and perception
 
+[Checkpoint 289](docs/FANG-LOADS.md#can-a-wider-tip-get-through-a-hard-coating) found a wider tip reaching a hard coating where three narrow tips missed. In the replay of #336, changing the gene from 5.32 to 7 moved the contact angle from 63.7° to 58.2° and the meal from zero to 29.25. The comparison now lets you change only the hardness at a measured contact. Across 365 loaded tip contacts at hardness 75% or above, 30 took energy and five needed friction to do so. The solver never assigns attack categories.
+
 [Checkpoint 284](docs/FANG-LOADS.md#does-tip-width-actually-change-a-bite) changes the expressed gene of a single fang in matched replays. All 15 tips on #106 reached the same cell of #479. A small increase from 1.707 to 1.761 units blocked a 21.80 meal. The narrowest tip took less than an intermediate one. The same gene contributes to feeding strength. Recent bites shows the measured work and the amount needed to remove the remaining coating.
 
 [Checkpoint 278](docs/FANG-LOADS.md#did-sliding-matter) separates the motion energy lost to closing and friction on a measured hit. A fang is a rounded projection aimed by its supports. Coating is one quantity per cell. Never infer a cut, an attack category or intent from a loss of coating. The guide identifies the historical rules in use. Keep the recorded work separate from the amount eaten and report when earlier recordings lack the split.

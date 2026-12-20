@@ -100,7 +100,7 @@ test('core hits and unsupported targets can slide without friction, and earlier 
   assert.match(recentBites(w, a), /With no sideways motion/);
   const surface = rules => surfacePanel({ coat: 1, bias: .5, hardness: .25, mean: .4, coated: 1 }, 2, 1, () => '', rules);
   assert.match(surface(108), /depends on hardness, fang width/);
-  assert.match(surface(109), /Joints aim and turn.*Closing motion.*Friction can add wear.*harder coating resists/);
+  assert.match(surface(109), /Joints aim and turn.*Closing motion.*Friction can add wear when a projecting tip slides.*harder coating resists/);
 });
 
 test('reject invalid loads, including impossible geometry and excessive friction, before presentation', () => {

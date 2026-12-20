@@ -62,6 +62,40 @@ node scripts/audit-surfaces.mjs --rules 112 --seed 4093 --scale 8 --native-gpu -
 node scripts/audit-fang-width.mjs --resume at86.ngz --id 106 --cell 12 --genes 0.2,2,3,4,5,6,7,8,9,10,11,12,13,14 --native-gpu --html > width.html
 ```
 
+### Can a wider tip get through a hard coating?
+
+**Yes.** At tick 223 of seed 4093 under rules 113, fang 5 on #336 hit cell 8 of #457. Hardness was 86.26% and 20.19% of a full coating was present. The original fang left 2.00% and took nothing. In 16 other replays we changed the expressed gene of that fang for the contact pass of that tick only. The three narrowest tips missed. **A wider tip** struck the same cell at a less glancing angle and took 29.25 energy.
+
+![The wider projection at gene 7. Closing alone would leave 12.37% coating. With friction, the work exceeds the white mark.](images/hard-coating.jpg)
+
+| Fang | Diameter | Angle from head-on | Closing work | Total work | Required work | Energy taken |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gene 2 | 0.901 | Miss | — | — | — | 0 |
+| Original | 1.339 | 63.7° | 0.00401 | 0.01311 | 0.01455 | 0 |
+| Gene 7 | 1.561 | 58.2° | 0.00657 | 0.01777 | 0.01696 | 29.25 |
+
+The wider contact needed more work to remove the same thickness. It also stopped a faster inward approach, 0.274 versus 0.218 units per tick. Slip was slightly slower, 0.588 versus 0.601. Friction accounted for 63.0% of the successful hit's total work. Without friction, 12.37% of a full layer would have remained. The same gene also alters feeding capacity, so the size of a meal cannot be attributed to diameter alone.
+
+The organism has no sensor for a sharp point or a scrape. A tip is a rounded extension aimed by the springs attached to the fang. If the springs pull it inside the cell, the solver uses the cell's full diameter. That core can still push. It cannot transmit friction. A projecting tip also needs a target with rotational support to transmit friction. Sliding by itself causes no wear without a closing impulse.
+
+The [offline comparison](../scripts/fang-width-report.mjs) offers two different experiments. Select a row to inspect a full replay in which the solver recomputed contact at that width. Move the hardness slider to recompute coating left on **this one contact** with thickness, width and motion fixed. Only the two coating estimates change. Earlier damage, construction cost, intake and subsequent motion stay as recorded. The unmodified replay reproduced the original world's digest.
+
+```sh
+node scripts/audit-surfaces.mjs --rules 113 --seed 4093 --scale 8 --native-gpu --ticks 222 --save at222.ngz
+node scripts/audit-fang-width.mjs --resume at222.ngz --id 336 --cell 5 --native-gpu --genes 0.2,1,2,3,4,4.25,4.5,4.75,5,5.1,5.2,5.5,6,7,10,14 --html > hard-coating.html
+```
+
+Across three 8× runs, we grouped loaded tips by the target's hardness at contact. The table counts projecting tips that dissipated motion against positive coating, including impacts when an animal had no room to feed. The last column counts positive transfers where closing work alone would have been at or below the required work. A projecting tip may hit the same cell many times.
+
+| Hardness | Contacts | Took energy | Required friction to take energy |
+| --- | ---: | ---: | ---: |
+| Below 25% | 163 | 43 | 12 |
+| 25% to below 50% | 374 | 56 | 13 |
+| 50% to below 75% | 1,824 | 66 | 27 |
+| 75% to 100% | 365 | 30 | 5 |
+
+These are reporting intervals. The simulation uses continuous hardness. Differences in poses, earlier wear, reserves and repeated contacts prevent a causal comparison of the four groups. Repeat the first command with 2,400 ticks, omit `--save`, and use seeds 4093, 6101 and 8123. Sum `loads.coatedTips` from the final rows. All three final digests matched the earlier runs.
+
 ### An earlier encounter under rules 109
 
 At tick 1,763 in an 8× Archipelago with seed 1321, #731 took 0.08 energy from #441. The tip was 39.5% of the fang cell’s diameter. The two surfaces approached at 0.0117 units per tick and slipped sideways at 0.035. Stopping their approach accounted for **28.9%** of the motion energy lost. Friction accounted for **71.1%**. With only the first contribution, about 0.1% of a full layer would have remained, enough to block this bite.

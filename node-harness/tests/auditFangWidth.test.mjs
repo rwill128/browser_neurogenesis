@@ -35,6 +35,12 @@ test('changing the actual fang gene rechecks reach, cost and transfer from the s
   assert.equal(html.match(/<button /g).length,4);
   assert.equal(html.match(/aria-pressed="true"/g).length,1);
   assert.match(html,/No exposed cell/);
+  assert.equal(html.match(/<fieldset /g).length,3);
+  assert.equal(html.match(/Angle from head-on/g).length,3);
+  assert.match(html,/Coating left after closing alone/);
+  assert.ok(html.includes('data-low="'+actual.diameter*.015+'"'));
+  assert.ok(html.includes('data-high="'+actual.diameter*.015*4+'"'));
+  assert.ok(html.includes('data-price="'+actual.diameter*.015*(1+3*actual.hit.hardness)+'"'));
   assert.doesNotMatch(html,/undefined|Infinity|NaN/);
   const w=await beforeHit();
   try {
@@ -60,4 +66,14 @@ test('a rejected gene leaves the contact solver and observers intact',async()=>{
     assert.equal(FangPass.prototype.finish,finish);
     assert.equal('observeLoad' in w.state.spatialGrid,false);
   } finally { w.dispose(); }
+});
+
+
+test('a retracted fang reports core diameter, with no tip angle or material calculator on bare tissue',()=>{
+  const hit={victim:3,target:2,hardness:.7,before:0,after:0,paid:2,work:.01,closingWork:.01,clear:0,
+    tipRatio:0,normal:1,slip:.5,friction:0,pose:{fang:1,target:2,x:2.9,y:0,first:0,signed:.5}};
+  const html=widthReport({seed:8,scale:4,rules:113,rows:[{id:1,cell:1,tick:5,gene:4,core:true,diameter:2,hit}]});
+  assert.match(html,/2 <sup>core/);
+  assert.match(html,/Core contact/);
+  assert.doesNotMatch(html,/<fieldset |Angle from head-on|Gold ring shows|NaN|undefined/);
 });

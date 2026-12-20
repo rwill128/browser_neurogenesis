@@ -799,7 +799,9 @@
         The diagram rotates the measurement to put the fang on the left and the
         struck cell on the right. The gold ring is the projected tip at first contact.
         It may overlap its own cell. The white dot shows where the two circles met.
-        The mint arrow shows sideways motion before friction. Read the speed below the diagram.
+        The mint arrow shows sideways motion before friction. For core hits and
+        worlds before rules 109 it measures only relative motion of the cell centers.
+        Read the speed below the diagram.
         Older recordings may lack the measurements for a diagram.
       </p>
       <p>
@@ -823,8 +825,9 @@
         Energy taken comes from the other animal’s reserve.
         A full animal can still damage coating. Recent bites counts only attempts
         where the attacker had room and the target had energy to give.
-        The controller senses local contact and pressure.
-        It receives no description of the attack.
+        A brain can sense touch and pressure at the struck cell and the change in
+        the whole animal’s energy. The diagram and friction calculation are for
+        the observer. Neither animal receives the fang width or an attack label.
       </p>
       <p>
         From rules 110, a fang can take only the reserve available in the cell it hits.
@@ -1039,6 +1042,27 @@
         Earlier worlds can show the largest recent exchange instead. These balances exclude
         particles, seeds, light and metabolic costs.
         Restarting from a save starts a new observation. Older recordings can lack this history.
+      </p>
+      <h3>Does a brain know which cell fed?</h3>
+      <p>
+        From rules 116, a feeding cell reports how much energy passed through it on
+        the previous tick. One unit gives a 50% signal. Larger meals approach 100%.
+        The signal carries no food identity or direction. Touch, impact pressure and
+        the change in the animal’s total energy are separate inputs.
+      </p>
+      <p>
+        Choose Intake changed a command to find an animal that responded in the
+        last 180 ticks. Meal feedback compares a fresh jet or swimmer command with
+        the same draw after moving the signal to another mouth or another fang.
+        If there is only one of that kind, the comparison silences the reading.
+        Both tests start with the same body, brain, contact and energy. Only the
+        original command moves the animal.
+      </p>
+      <p>
+        The comparison requires one feeding cell with positive intake. The panel
+        shows the motor with the largest change that tick. A change of at least
+        0.05 in its effort vector keeps that comparison visible ahead of smaller
+        changes. A command change alone cannot tell you whether the animal fed better.
       </p>
       <h3>How did bites work in older worlds?</h3>
       <p>Through rules 60 a controller could extend a mouth’s reach and had to activate a fang.</p>

@@ -2,6 +2,7 @@ import { BEARING_THRESHOLD, BEARING_WINDOW, BITE_MARK_TICKS, foodDetail } from '
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { MIN_RESPONSE } from '../full-sim/js/classes/photoreceptor.mjs';
+import { UPTAKE_RULES, uptakeSignal } from '../full-sim/js/classes/uptake.mjs';
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const valid = (r,tick) => {
@@ -101,10 +102,44 @@ function bearingDial(label, effort, angle, direction, color) {
   return `<div style="color:${color}"><b>${label}</b>
     <svg viewBox="-52 -52 104 104" aria-hidden="true" fill="none" stroke-linecap="round">
       <g stroke="#335366"><circle r="39"/><circle r="19.5"/><path d="M-39 0H39M0 -39V39"/></g>
-      <g transform="rotate(${degrees(direction)})" stroke="#ffd080">
+      ${direction === undefined ? '' : `<g transform="rotate(${degrees(direction)})" stroke="#ffd080">
         <path d="M0 0H42" stroke-dasharray="2 4"/><circle cx="45" r="3" fill="#ffd080"/></g>
+      `}
       ${vector}<circle r="2.3" fill="#edfaff"/>
     </svg><strong>${command}</strong></div>`;
+}
+
+// The labels are historical cell numbers. A lost arm may no longer be
+// present and a later cell with that number may have a different role.
+export function uptakePanel(w,body,reading) {
+  if (!(w.rules >= UPTAKE_RULES) || !w.living.has(body.id)) return '';
+  const a = history(w,body)?.uptake;
+  if (!a || !positive(a.tick) || a.tick > w.tick || w.tick - a.tick >= BEARING_WINDOW ||
+      a.shift < 0 || a.shift > 2 + 1e-12 ||
+      !positive(a.from) || !count(a.to) || !positive(a.cell) || a.from === a.to ||
+      a.from === a.cell || a.to === a.cell || typeof a.jet !== 'boolean' || typeof a.fang !== 'boolean' ||
+      !(a.amount > 0) || ![a.amount,a.angle,a.alternateAngle,a.shift].every(Number.isFinite) ||
+      !fraction(a.actual) || !fraction(a.alternate)) return '';
+  const gap = Math.hypot(a.actual*Math.cos(a.angle)-a.alternate*Math.cos(a.alternateAngle),
+    a.actual*Math.sin(a.angle)-a.alternate*Math.sin(a.alternateAngle));
+  if (Math.abs(gap-a.shift)>1e-9) return '';
+  const label = a.fang ? 'Fang ' : 'Mouth ';
+  const where = a.to ? label + a.to : 'Signal off';
+  const turn = Math.acos(Math.cos(a.angle-a.alternateAngle))*180/Math.PI;
+  return `<section class="block uptake-choice">
+    <div class="sectionhead"><h2>Meal feedback</h2><small>${a.jet ? 'Jet ' : 'Swimmer '}${a.cell}</small></div>
+    ${reading(label + a.from + ' at tick ' + (a.tick-1).toLocaleString(), amt(a.amount) + ' energy')}
+    ${reading('Signal at tick ' + a.tick.toLocaleString(), percent(uptakeSignal(a.amount)))}
+    <div class="bearing-pair">
+      ${bearingDial(label+a.from,a.actual,a.angle,undefined,'#78ebd1')}
+      ${bearingDial(where,a.alternate,a.alternateAngle,undefined,'#c7b3ff')}
+    </div>
+    ${reading(a.jet ? 'Exhaust directions' : 'Push directions',
+      a.actual && a.alternate ? Math.round(turn)+'° apart' : a.actual || a.alternate ? 'On in one test' : 'Both idle')}
+    <p>Left shows the actual command. On the right, only the meal signal ${a.to ?
+      'moves to '+where.toLowerCase() : 'is silenced'}.
+      ${a.jet ? 'The jet pushes opposite its exhaust.' : 'The dials show the requested push.'}</p>
+  </section>`;
 }
 
 export function bearingPanel(r, tick, reading) {

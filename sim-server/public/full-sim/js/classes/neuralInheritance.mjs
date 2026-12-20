@@ -13,7 +13,8 @@ import { assignOrigin } from './MassPoint.js';
 import { NodeType as N } from './constants.js';
 import config from '../config.js';
 import { initializeMatrix, initializeVector } from '../utils.js';
-import { ORGAN_LABELS } from './organSenses.mjs';
+import { ORGAN_LABELS, organLabels } from './organSenses.mjs';
+import { UPTAKE_RULES, UPTAKE_SLOT, feeder } from './uptake.mjs';
 import { MOTION_INPUTS } from './selfMotion.mjs';
 import { mapColumns, BODY_MAP_RULES } from './bodyMap.mjs';
 import { hasMotionFeedback, hasCommandFeedback, remapCommands, motorOutputs } from './commandFeedback.mjs';
@@ -168,7 +169,7 @@ function layout(body, growing) {
     for (const p of points) {
       const id = p.nodeType === N.EYE ? ids.get(p) + '/' + p.eyeTargetType : ids.get(p);
       const prefix = 'organ/' + id + '/';
-      for (const name of ORGAN_LABELS) inputs.push(prefix + name);
+      for (const name of organLabels(p, config.EVOLUTION_RULES)) inputs.push(prefix + name);
     }
   }
   const proofs = config.EVOLUTION_RULES >= 38 && collectProofs(points);
@@ -219,6 +220,16 @@ export function initializeAdaptivePolicy(body, nd, parent) {
     weightsHO: weightsHO.map(row => row.slice()), biasesO: biasesO.slice(),
   };
   if (recurrent) innate.weightsHH = weightsHH.map(row => row.slice());
+
+  // The former all-zero input had random unused weights. Do not turn
+  // those into a response to food. New connections start neutral before
+  // inheritance and mutation, preserving every other initial draw.
+  if (config.SENSORY_CONTROL && config.EVOLUTION_RULES >= UPTAKE_RULES) {
+    for (const [i,p] of body.massPoints.entries()) if (feeder(p.nodeType)) {
+      const j = start + silent + i * ORGAN_LABELS.length + UPTAKE_SLOT;
+      for (let h = 0; h < hidden; h++) weightsIH[h][j] = innate.weightsIH[h][j] = 0;
+    }
+  }
 
   let count = 0, squareSum = 0, changed = false, remapped = false, commandMatches;
   const rates = config.EVOLUTION_RULES >= 43 ? body.temporalGene : null;

@@ -46,6 +46,7 @@ import { SEED_SIGHT_RULES } from './seedPigment.mjs';
 import { incidentLight, sightCandidate, exposeEye } from './organSenses.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from './receptorGenes.mjs';
 import { aimEyes } from './eyeAperture.mjs';
+import { receiveMeal, UPTAKE_RULES } from './uptake.mjs';
 import { MIN_RESPONSE, receptorGain } from './photoreceptor.mjs';
 
 // Shared only during synchronous local interactions. No object references.
@@ -5435,6 +5436,7 @@ export class SoftBody {
             let tooth;
             if (passive && (contactFang || p1.nodeType === NodeType.EATER)) {
                 p1.fedLastTick = false;
+                if (config.EVOLUTION_RULES >= UPTAKE_RULES) p1.intakeLastTick = 0;
                 if (limited) p1.feedingContact = false;
             }
             if ((coupled || p1.isFixed) && !contactFang) continue;
@@ -5702,7 +5704,7 @@ export class SoftBody {
                                                 this.onParticleBite?.(point, particle, energyGain);
                                                 if (config.EVOLUTION_RULES >= RECEPTOR_RULES)
                                                     this.spatialGrid.observeFood?.bite(this, point, particle, energyGain);
-                                                if (passive) point.fedLastTick = true;
+                                                if (passive) receiveMeal(point, energyGain);
                                             }
                                         }
                                     }

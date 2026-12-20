@@ -19,7 +19,7 @@ const reserved = [
 const optional = new Set([
     ...reserved,
     'shell', 'shellHit', 'localReserve', 'pigmentReady', 'eyeIrradiance', 'eyeScanX', 'eyeScanY', 'eyeAxisX', 'eyeAxisY',
-    'fedLastTick', 'feedingContact', 'eyeSeedCoat',
+    'fedLastTick', 'intakeLastTick', 'feedingContact', 'eyeSeedCoat',
 ]);
 
 // Shell, wear and a local deficit can arise independently. Reserve their

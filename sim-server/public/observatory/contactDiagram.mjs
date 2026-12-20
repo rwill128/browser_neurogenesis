@@ -50,11 +50,12 @@ export function contactDiagram(c, rules) {
         <path d="${path}" stroke="#75f6d3" stroke-width="2.4" fill="none"/>`;
     }
   }
-  const slide = rules >= LOAD_RULES && c.load?.friction
-    ? 'Arrow shows slip before friction.' : 'Arrow shows relative sliding.';
+  const centers = rules < LOAD_RULES || !tip;
+  const slide = centers ? 'Arrow shows relative sideways motion of the cell centers.' :
+    c.load?.friction ? 'Arrow shows slip before friction.' : 'Arrow shows relative sliding.';
   const note = overlap ? 'The tip overlapped the target at the start of the contact check.' :
     (tip ? 'Gold ring shows the projected tip. ' : '') +
-    (arrow ? slide : 'No sideways motion.');
+    (arrow ? slide : centers ? 'No relative sideways motion of the cell centers.' : 'No sideways motion.');
   return `<figure class="contact-diagram">
     <svg viewBox="0 0 296 128" role="img" aria-label="Fang on the left and struck cell on the right at contact">
       <text x="8" y="68" fill="#ffae94">Fang</text><text x="288" y="68" fill="#a6dfff" text-anchor="end">Target</text>

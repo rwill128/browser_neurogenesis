@@ -69,6 +69,47 @@ test('pairs by animal and exploration key, never replicating the online sham or 
   assert.ok(!('online' in result.animals[0].trials[1]));
 });
 
+test('compares one particle with all other loose receipts and preserves missing samples in older films', async () => {
+  const rows = film();
+  const [, , earlier, acquired] = rows;
+  for (const r of rows.slice(1)) {
+    Object.assign(r, { initialReserve: 100, initialCapacity: 100, finalReserve: 90, finalCapacity: 110 });
+    for (const frame of r.target.frames) frame.links = [];
+  }
+  acquired.plankton = { first: 102, energy: 5 };
+  acquired.detritus = { first: 101, energy: 7 };
+  acquired.target.caught = 102;
+  acquired.target.gained = 3;
+  acquired.target.frames[1].meal = 2;
+  acquired.target.frames[2].meal = 1;
+  for (const [i, frame] of acquired.target.frames.entries())
+    Object.assign(frame, { loose: [7, 11, 12][i], reserve: 100 - i*5, capacity: 110 });
+  earlier.death = 102;
+  earlier.finalReserve = earlier.finalCapacity = null;
+  for (const f of earlier.target.frames) {
+    if (f.tick >= earlier.death) f.cells = [];
+    Object.assign(f, { loose: 0, reserve: f.cells.length ? 93 : null, capacity: f.cells.length ? 100 : null });
+  }
+  const html = await comparisonPage(rows, 11);
+  const [trial] = JSON.parse(html.match(/id="data">(.+?)<\/script>/)[1]).trials;
+  const r = trial.acquired;
+  assert.deepEqual([r.firstLoose, r.caught, r.loose, r.gained, r.otherLoose], [101, 102, 12, 3, 9]);
+  assert.deepEqual(r.frames, acquired.target.frames);
+  assert.equal(trial.earlier.frames[1].reserve, null);
+  assert.equal(trial.noRecoil.initialReserve, 100);
+  assert.equal(trial.noRecoil.finalReserve, 90);
+  assert.ok(!('loose' in trial.noRecoil.frames[0]) && !('reserve' in trial.noRecoil.frames[0]));
+  const bad = change => {
+    const copy = structuredClone(rows);
+    change(copy[3].target.frames);
+    return summarizeAcquisition(copy);
+  };
+  await assert.rejects(bad(f => { f[1].loose = 8; }), /cumulative loose/);
+  await assert.rejects(bad(f => { f[2].loose = 13; }), /Loose intake/);
+  await assert.rejects(bad(f => { f[2].reserve = 0; }), /Reserve disagrees/);
+  await assert.rejects(bad(f => { delete f[0].loose; }), /Incomplete film/);
+});
+
 test('uses the wrapped rim gap of mouths only and compares misses on shared observable ticks', async () => {
   const rows = film();
   const [, , earlier, acquired] = rows;

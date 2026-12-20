@@ -14,25 +14,47 @@ select,button{color:#dceafb;font:inherit;border:1px solid #30465b;background:#11
 label{display:grid;font-size:12px;gap:4px}select{font-size:14px}button:hover,select:hover{border-color:#77dfc9}
 #panes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 article{overflow:hidden;border-radius:13px;border:1px solid #263b4e;background:#0d1b2b}
-article>div{padding:14px 17px}article .tick{color:#b8cfe5;margin-top:5px;min-height:17px}
+article>div{padding:12px 16px}article .tick{color:#c2d8ed;min-height:19px}
 canvas{display:block;width:100%;aspect-ratio:1;background:radial-gradient(ellipse at 60% 40%,#0c303e,#081725)}
-output{display:block;font-size:14px;min-height:20px}output.paid{color:#71e6c4}
+output{display:block;font-size:14px;min-height:20px}output.paid{color:#ffcf72}
+.now{display:grid;gap:2px;padding-block:8px;background:#112437}
+.now .tick{font:13px/1.35 system-ui,sans-serif}
+.ledger{font-size:13px;font-variant-numeric:tabular-nums}
+.balance,.split,.reserve{display:flex;align-items:baseline;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.balance{color:#c2d8ed}.total{color:white;font-size:18px}
+.bar{display:flex;overflow:hidden;height:7px;margin:6px 0 8px;background:#24374b;border-radius:4px}
+.bar i:first-child{background:#ffcf72}.bar i:last-child{background:#79bdf8}
+.named{color:#ffcf72}.other{color:#8ecbff}
+.first{color:#adc1d6;margin-top:4px}
+.reserve{border-top:1px solid #263b4e;padding-top:8px;margin-top:8px}
+.reserve strong{color:#8be6d2}
+#coverage{margin:-5px 0 13px}
+[hidden]{display:none}
 nav{margin:20px 0 13px}#play{color:#042820;background:#79e5c9;min-width:74px;font-weight:650}
 input{accent-color:#7ae0c6;min-width:100px;flex:1;cursor:pointer}#clock{min-width:96px;text-align:center}
 footer{border-top:1px solid #223648;padding-top:15px;margin:19px 0 9px;font-size:13px}
 .legend{display:flex;align-items:center;gap:8px}.dot{width:11px;height:11px;border-radius:50%}
 .note{max-width:92ch;font-size:14px}
-@media(max-width:800px){main{padding:18px}#panes{grid-template-columns:1fr}article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
-article>div{padding:10px}canvas{grid-column:1;grid-row:1/3}h2{font-size:15px}p,output,article .tick{font-size:12px}nav{position:sticky;bottom:0;padding:10px 0;background:#07111e;gap:6px}button{font-size:12px;padding:6px 7px}#clock{font-size:11px;min-width:70px}}
+@media(max-width:920px){main{padding:15px}#panes{grid-template-columns:1fr}article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+article>div{padding:8px 10px}canvas{grid-column:1;grid-row:1/4;align-self:center;max-width:250px;justify-self:center}
+article>div{grid-column:2}h2{font-size:15px}p,output,article .tick,.ledger{font-size:12px}
+.total{font-size:15px}.bar{margin:4px 0 5px}.reserve{margin-top:5px;padding-top:5px}
+nav{position:sticky;bottom:0;padding:10px 0;background:#07111e;gap:6px}button{font-size:12px;padding:6px 7px}#clock{font-size:11px;min-width:70px}}
+@media(max-width:530px){header .line{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:8px}
+label{min-width:0}select{min-width:0;padding:7px 5px;font-size:13px}
+.split{display:grid;grid-template-columns:1fr;gap:1px}.split span{display:flex;justify-content:space-between;gap:4px}
+.now{padding-block:5px}#seek{flex-basis:90px;min-width:55px}#event{margin-left:auto}}
 </style>
 <main>
 <header>
   <div><small id="where"></small><h1 id="title"></h1></div>
   <div class="line"><label>Motor draws<select id="trial"></select></label>
     <label>Controller weights<select id="policy"><option value="acquired">Later</option><option value="earlier">Earlier</option></select></label>
-    <label>Second view<select id="sense"><option value="Blank">Food vision off</option><option value="Scramble">Directions scrambled</option></select></label>
+    <label>Second view<select id="sense"><option value="Blank">Loose food hidden</option><option value="Scramble">Directions scrambled</option></select></label>
+    <label id="period">Intake and reserves<select id="scope"><option value="tick">Through shown tick</option><option value="full">Whole trial</option></select></label>
   </div>
 </header>
+<p id="coverage" hidden>This recording has whole-trial intake and reserve endpoints only. The highlighted particle’s payments follow the clock.</p>
 <section id="panes"></section>
 <nav aria-label="Replay controls">
   <button id="play">Play</button><button id="start" aria-label="Start of recording">Start</button><button id="back" aria-label="Previous tick">−1</button>
@@ -61,7 +83,15 @@ $('food').textContent = d.kind === 'plankton' ? 'Plankton' : 'Remains';
 d.trials.forEach((t,i) => $('trial').add(new Option('Set ' + (i+1) + (i ? '' : ' · original'),i)));
 const panes = Array.from({length:3}, () => {
   const el = document.createElement('article');
-  el.innerHTML = '<div><h2></h2><p></p></div><canvas width="840" height="840"></canvas><div><output></output><div class="tick"></div></div>';
+  el.innerHTML = `<div><h2></h2><p></p></div><canvas width="840" height="840"></canvas>
+    <div class="now"><output></output><div class="tick"></div></div>
+    <div class="ledger">
+      <div class="balance"><span></span><strong class="total"></strong></div>
+      <div class="bar" aria-hidden="true"><i></i><i></i></div>
+      <div class="split"><span class="named">This particle <b></b></span><span class="other">Other loose food <b></b></span></div>
+      <div class="first"></div>
+      <div class="reserve"><span>Reserve</span><strong></strong></div>
+    </div>`;
   $('panes').append(el);
   return { el, ctx:el.querySelector('canvas').getContext('2d') };
 });
@@ -78,7 +108,7 @@ function setup() {
   const t = d.trials[+$('trial').value], policy = $('policy').value;
   const blank = $('sense').value === 'Blank';
   const series = [[policy,'Normal vision','Unaltered sensory inputs'],
-    [policy+$('sense').value,blank ? 'Food vision off' : 'Directions scrambled',blank ? 'Loose food hidden from the brain' : 'Bearings rotated every 12 ticks'],
+    [policy+$('sense').value,blank ? 'Loose food hidden' : 'Directions scrambled',blank ? 'No loose food readings' : 'Bearings rotated every 12 ticks'],
     ['noRecoil','No motor recoil','Later weights · intact vision']];
   series.forEach(([name,title,note],i) => {
     const p = panes[i];
@@ -87,12 +117,47 @@ function setup() {
     p.el.querySelector('p').textContent = note;
     p.ctx.canvas.setAttribute('aria-label',title + ', recorded cell and food positions');
   });
-  const a = panes[0].row;
-  focus = (a.caught ?? a.closest?.tick ?? d.start+1) - d.start - 1;
+  const sampled = panes.every(p => p.row.frames[0].loose !== undefined);
+  $('period').hidden = !sampled;
+  $('coverage').hidden = sampled;
+  const paid = panes.map(p => p.row.caught).filter(t => t !== null);
+  focus = (paid.length ? Math.min(...paid) : panes[0].row.closest?.tick ?? d.start+1) - d.start - 1;
   $('caption').textContent = 'Each view shows the same animal and particle in a separate full-world replay. The first two use weights from tick ' +
     fmt(d.start - (policy === 'earlier' ? d.history : 0)) + '. The third keeps the later weights and water disturbance but removes the push on the body. ' +
-    'Weights stay fixed during the test. The gap measures the nearest mouth at the end of a tick. Only energy received counts as a catch.';
+    'Weights stay fixed. The gap measures the nearest mouth after the tick. A bite means energy received, even from a partial meal. ' +
+    'The bars compare energy from plankton and remains on one scale. Only the highlighted particle is drawn. ' +
+    'Reserves compare the start with the selected endpoint and include other gains and costs.';
   show(index);
+}
+const amount = n => n > 0 && n < .005 ? '<0.01' : n.toFixed(2);
+function fullness(reserve, capacity) {
+  if (reserve === null) return 'Died';
+  if (reserve === capacity) return 'Full';
+  return reserve / capacity > .9995 && reserve < capacity ? '>99.9%' : (100*reserve/capacity).toFixed(1)+'%';
+}
+function intake({el,row}, f, named, max) {
+  const full = $('period').hidden || $('scope').value === 'full';
+  const tick = full ? d.start+d.ticks : f.tick;
+  const total = full ? row.loose : f.loose;
+  const target = full ? row.gained : named;
+  const other = full ? row.otherLoose : Math.max(0,total-target);
+  const reserve = full ? row.finalReserve : f.reserve;
+  const capacity = full ? row.finalCapacity : f.capacity;
+  el.querySelector('.balance span').textContent = full ? 'Intake · all '+fmt(d.ticks)+' ticks' : 'Intake through '+fmt(tick);
+  el.querySelector('.total').textContent = amount(total);
+  el.querySelector('.named b').textContent = amount(target);
+  el.querySelector('.other b').textContent = amount(other);
+  el.querySelector('.bar i:first-child').style.width = 100*target/max+'%';
+  el.querySelector('.bar i:last-child').style.width = 100*other/max+'%';
+  const first = row.firstLoose;
+  el.querySelector('.first').textContent = first !== null && first <= tick ? 'First loose food at '+fmt(first) :
+    tick === d.start+d.ticks ? 'No loose food eaten' : 'No loose food yet';
+  const line = el.querySelector('.reserve');
+  line.hidden = row.initialReserve === undefined;
+  if (line.hidden) return;
+  line.querySelector('strong').textContent = fullness(row.initialReserve,row.initialCapacity)+' → '+fullness(reserve,capacity);
+  line.title = 'Start '+amount(row.initialReserve)+' / '+fmt(row.initialCapacity)+
+    (reserve === null ? ' · Died' : ' · Tick '+fmt(tick)+' · '+amount(reserve)+' / '+fmt(capacity));
 }
 function draw(p, i, center, scale) {
   const a = p.row, f = a.frames[i], ctx = p.ctx;
@@ -136,10 +201,11 @@ function draw(p, i, center, scale) {
   const energy = a.frames.slice(0,i+1).reduce((sum,r) => sum+r.meal,0);
   const out = p.el.querySelector('output'), distance=gap(f);
   out.className = received ? 'paid' : '';
-  out.textContent = received ? '+'+energy.toFixed(2)+' energy' : !f.cells.length ? 'Animal died' :
+  out.textContent = !f.cells.length ? 'Animal died' : received ? 'Particle +'+amount(energy) :
     !f.food ? 'Particle lost' : distance===null ? 'No mouth' : 'Rim gap  '+ distance.toFixed(2);
-  p.el.querySelector('.tick').textContent = received ? 'First bite at '+fmt(a.caught) :
-    i===d.ticks-1 ? 'No bite in '+d.ticks+' ticks' : 'No bite yet';
+  p.el.querySelector('.tick').textContent = received ? 'First bite of this particle at '+fmt(a.caught) :
+    i===d.ticks-1 || !f.cells.length ? 'No bite of this particle' : 'No bite of this particle yet';
+  intake(p,f,energy,Math.max(...panes.map(x=>x.row.loose)) || 1);
 }
 function show(n) {
   index = Math.max(0,Math.min(n,d.ticks-1));
@@ -176,7 +242,7 @@ $('start').onclick=()=>seek(0);
 $('next').onclick=()=>seek(index+1);
 $('back').onclick=()=>seek(index-1);
 $('event').onclick=()=>seek(focus);
-for(const id of ['trial','policy','sense'])$(id).onchange=()=>{pause();setup()};
+for(const id of ['trial','policy','sense','scope'])$(id).onchange=()=>{pause();setup()};
 setup();show(focus);
 </script>
 </html>

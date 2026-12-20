@@ -4,7 +4,9 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
-import { compareBearing } from './foodBearing.mjs';
+import { compareBearing, compareThrust } from './foodBearing.mjs';
+import { UPTAKE_RULES, UPTAKE_SLOT, uptakeSignal } from '../full-sim/js/classes/uptake.mjs';
+import { ORGAN_INPUTS } from '../full-sim/js/classes/organSenses.mjs';
 
 // A linked viewer may wrap the same world to omit water from a frame.
 // Use the grid that actually receives observations as the session identity.
@@ -12,6 +14,10 @@ const sessions = new WeakMap();
 export const BEARING_WINDOW = 180;
 export const BEARING_THRESHOLD = .05;
 export const BITE_MARK_TICKS = 18;
+export function hasUptakeShift(world, body) {
+  const a = sessions.get(world.state?.spatialGrid)?.animals.get(body)?.uptakeShift;
+  return !!a && a.tick <= world.tick && world.tick - a.tick < BEARING_WINDOW;
+}
 export function hasBearingShift(world, body) {
   const r = sessions.get(world.state?.spatialGrid)?.animals.get(body);
   return !!r?.shift && r.shift.reading.tick <= world.tick && world.tick - r.shift.reading.tick < BEARING_WINDOW;
@@ -36,6 +42,41 @@ function observation(session, b) {
     session.animals.set(b,r);
   }
   return r;
+}
+
+// Use only unambiguous samples with one positive receipt. If there is a
+// second organ of that kind, move the reading to the preceding one in
+// cyclic tissue order. This preserves the size of the signal. Otherwise
+// mute just this reading. Neither change reaches the live controller.
+function compareReceipt(session,brain,input) {
+  const body = brain.softBody, points = body.massPoints;
+  if (!body.numJetNodes && !body.numSwimmerNodes) return;
+  let from = -1;
+  for (let i=0; i<points.length; i++) if (points[i].intakeLastTick > 0) {
+    if (from >= 0) return;
+    from = i;
+  }
+  if (from < 0) return;
+  const kind = points[from].nodeType, amount = points[from].intakeLastTick;
+  const slot = i => input.length - (points.length-i)*ORGAN_INPUTS + UPTAKE_SLOT;
+  const signal = input[slot(from)];
+  if (!signal || signal !== uptakeSignal(amount)) return;
+  const tick = session.state.deref()?.simulationStep;
+  if (!(tick > session.start)) return;
+  let to = -1;
+  for (let n=1; n<points.length; n++) {
+    const i = (from + points.length - n) % points.length;
+    if (points[i].nodeType === kind) { to = i; break; }
+  }
+  const copy = input.slice();
+  copy[slot(from)] = 0;
+  if (to >= 0) copy[slot(to)] = signal;
+  return compareThrust(brain,copy,({cell,jet,actual,angle,reversed,reversedAngle,shift})=>{
+    const row = observation(session,body);
+    row.uptake = {tick, from:from+1, to:to+1, fang:kind===NodeType.PREDATOR, amount,
+      cell, jet, actual, angle, alternate:reversed, alternateAngle:reversedAngle, shift};
+    if (shift >= BEARING_THRESHOLD) row.uptakeShift = row.uptake;
+  });
 }
 
 function observer(session) {
@@ -65,12 +106,13 @@ function observer(session) {
         r.pending = { first, eyes: [eye], particle };
     },
     decision(brain, input) {
+      const uptake = session.uptake && compareReceipt(session,brain,input);
       const r = session.animals.get(brain.softBody);
-      if (!r?.pending) return;
+      if (!r?.pending) return uptake || undefined;
       const { first, eyes, particle } = r.pending;
       r.pending = null;
-      if (first.tick !== session.state.deref()?.simulationStep) return;
-      return compareBearing(brain, input, eyes, result => {
+      if (first.tick !== session.state.deref()?.simulationStep) return uptake || undefined;
+      const bearing = compareBearing(brain, input, eyes, result => {
         const reading = { tick: first.tick, detritus: particle.detritusEnergy !== undefined, ...result };
         r.latest = { first, reading, ref: new WeakRef(particle) };
         r.compared = (r.compared ?? 0) + 1;
@@ -79,6 +121,8 @@ function observer(session) {
           r.shift = r.latest;
         }
       });
+      if (!uptake) return bearing;
+      return () => { bearing?.(); uptake(); };
     },
     bite(b, mouth, particle, amount) {
       const tick = session.state.deref()?.simulationStep;
@@ -122,7 +166,7 @@ export function startFoodHistory(world) {
   // A linked frame can be a temporary shallow copy. The physical step counter
   // belongs to the shared state and advances before sight and feeding.
   const session = { state: new WeakRef(world.state), width:world.width, height:world.height,
-    start:world.tick, animals:new WeakMap() };
+    start:world.tick, animals:new WeakMap(), uptake:world.rules >= UPTAKE_RULES };
   session.observer = observer(session);
   Object.defineProperty(grid,'observeFood',{ value:session.observer, configurable:true });
   sessions.set(grid,session);
@@ -143,6 +187,7 @@ export function foodDetail(world, body, options) {
   const session = sessions.get(world.state?.spatialGrid), r = session?.animals.get(body);
   if (!r) return;
   const { seen, prior, same, unseen, last } = r;
+  const uptake = !options?.latest && hasUptakeShift(world,body) ? r.uptakeShift : r.uptake;
   // The finder emphasizes a recent large shift. Offline checks can enroll
   // the actual latest decision regardless of how much its commands changed.
   const event = !options?.latest && hasBearingShift(world,body) ? r.shift : r.latest;
@@ -158,6 +203,7 @@ export function foodDetail(world, body, options) {
     }
   }
   return { since:Math.max(session.start, body.observation?.tick ?? 0), seen, prior, same, unseen,
+    ...(uptake && { uptake:{ ...uptake } }),
     ...(bearing && { bearing, compared: r.compared, changed: r.changed ?? 0 }),
     ...(last && { last:{...last, ...(last.motion && {motion:{...last.motion}})} }) };
 }

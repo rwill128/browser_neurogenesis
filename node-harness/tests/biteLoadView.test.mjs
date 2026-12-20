@@ -83,7 +83,12 @@ test('core hits and unsupported targets can slide without friction, and earlier 
     assert.ok(c.lateral > 0 && c.load.friction === 0);
     assert.equal(c.stationary, c.after);
     assert.equal(c.load.width, core ? 4 : 1.96);
-    assert.match(recentBites(w, a), /slid without friction/);
+    const panel = recentBites(w, a);
+    if (core) {
+      assert.match(panel, /sideways motion of the cell centers/);
+      assert.match(panel, /no friction to a core hit/);
+      assert.doesNotMatch(panel, /slid|sliding|slip/);
+    } else assert.match(panel, /slid without friction/);
     assert.match(recentBites(w, a), /Friction 0.0%/);
   }
   const light = contact({ closing: 1e-9, shell: 1, free: true });

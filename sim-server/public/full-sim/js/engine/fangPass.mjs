@@ -5,6 +5,7 @@ import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike } from '../cla
 import { visitSweeps } from './bodyPairs.mjs';
 import { strutShields } from './fangShield.mjs';
 import { LOAD_RULES, toothLoad } from './toothLoad.mjs';
+import { startLateContact } from '../classes/uptake.mjs';
 import { CIRCULATION_RULES, circulate, debitCell } from './circulation.mjs';
 
 export const FANG_PASS_RULES = 105;
@@ -139,6 +140,7 @@ export class FangPass {
       if (circulation && load) load.available = target.localReserve ?? source.share;
       const max = config.ENERGY_SAPPED_PER_PREDATION_BASE + config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS;
       const intake = circulation ? (max > 0 ? sap / max : 0) : sap;
+      startLateContact(fang, config.EVOLUTION_RULES);
       const paid = strike(tooth, body, fang, grid, intake, Math.min(receiver.room, source.stock), load) ?? 0;
       if (circulation && paid > 0) debitCell(prey, target, source.share, paid);
       if (load !== undefined) grid.observeLoad?.(body, prey, fang, target, tooth, load, before, target.shell ?? 0, paid);

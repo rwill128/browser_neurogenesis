@@ -91,6 +91,7 @@ test('the drawing preserves signs, even on a seam, and distinguishes missing geo
   assert.notEqual(up, contactDiagram(bite({ vy: 1 })));
   assert.match(up, /projected tip/);
   assert.match(up, /relative sliding/);
+  assert.match(contactDiagram(bite({ vy: -1 }), 108), /sideways motion of the cell centers/);
   assert.match(contactDiagram(bite()), /No sideways motion/);
   assert.match(contactDiagram(bite({ x: 1 })), /overlapped/);
   assert.doesNotMatch(contactDiagram(bite({ x: 3, core: true })), /projected tip/);

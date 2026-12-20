@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import config from '../../sim-server/public/full-sim/js/config.js';
+import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { bodyHeading, ORGAN_INPUTS, sampleBodySenses } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
 
@@ -26,7 +27,8 @@ function scalar(body, p, f, light, heading) {
     Math.min(1, Math.max(0, (light[i] || 0) * transmission * (config.globalLightMultiplier ?? 1))),
     t * Math.cos(angle), t * Math.sin(angle), t,
     Math.tanh((energy - previous) / Math.max(1, (body.currentMaxEnergy || 0) * 0.01)),
-    t * (1 - (p.nearestTargetMagnitude || 0)),
+    config.EVOLUTION_RULES >= 116 && (p.nodeType === N.EATER || p.nodeType === N.PREDATOR)
+      ? (p.intakeLastTick ?? 0) / (1 + (p.intakeLastTick ?? 0)) : t * (1 - (p.nearestTargetMagnitude || 0)),
   ];
 }
 

@@ -45,6 +45,7 @@ function mouthGap({ cells, food: [x, y, radius] }, { width, height }) {
 
 function measure(row, world, kind) {
   const { start, ticks, target, plankton, detritus, motorCost, death, impulses, suppressed } = row;
+  const { initialReserve, initialCapacity, finalReserve, finalCapacity } = row;
   const { frames, caught, gained, rewired } = target;
   assert.ok(Array.isArray(frames) && frames.length === ticks, 'Expected a complete --film trial');
   assert.ok(Number.isSafeInteger(impulses) && impulses >= 0 && Number.isSafeInteger(suppressed) &&
@@ -59,6 +60,14 @@ function measure(row, world, kind) {
       (meal.first === null || death === null || meal.first <= death),
       'Inconsistent loose-food ledger');
   const firstLoose = Math.min(plankton.first ?? Infinity, detritus.first ?? Infinity);
+  const loose = plankton.energy + detritus.energy;
+  const hasSamples = 'loose' in frames[0];
+  const validReserve = (reserve, capacity) =>
+    Number.isFinite(reserve) && Number.isFinite(capacity) && capacity > 0;
+  if (hasSamples || initialReserve !== undefined || finalReserve !== undefined)
+    assert.ok(validReserve(initialReserve, initialCapacity) && (death === null
+      ? validReserve(finalReserve, finalCapacity) : finalReserve === null && finalCapacity === null),
+    'Invalid reserve endpoints');
   const gaps = [];
   let firstMeal = null, amount = 0, lost = null, noMouth = 0, closest = null;
   for (let i = 0; i < frames.length; i++) {
@@ -71,6 +80,16 @@ function measure(row, world, kind) {
     }
     const dead = death !== null && f.tick >= death;
     assert.equal(f.cells.length === 0, dead, 'Inconsistent death and film');
+    // Older films recorded only target payments and trial-wide balances.
+    // Never interpolate the other meals or reserves between endpoints.
+    if (hasSamples) {
+      const prev = i ? frames[i - 1].loose : 0;
+      assert.ok(Number.isFinite(f.loose) && f.loose >= prev &&
+        f.loose - prev + 1e-8 >= f.meal && (f.loose > 0) === (f.tick >= firstLoose) &&
+        (death === null || f.tick <= death || f.loose === prev), 'Inconsistent cumulative loose intake');
+      assert.ok(dead ? f.reserve === null && f.capacity === null : validReserve(f.reserve, f.capacity),
+        'Invalid reserve sample');
+    } else assert.ok(!('loose' in f || 'reserve' in f || 'capacity' in f), 'Incomplete film samples');
     // The witness follows one exact object. Preserve all its receipts, but
     // never use a pose at or after the first payment to explain approach.
     if (dead || firstMeal !== null || lost !== null) continue;
@@ -83,6 +102,11 @@ function measure(row, world, kind) {
     gaps[i] = gap;
     if (!closest || gap < closest.gap) closest = { tick: f.tick, gap };
   }
+  if (hasSamples) {
+    const last = frames.at(-1);
+    assert.ok(Math.abs(last.loose - loose) <= 1e-8 * Math.max(1, loose), 'Loose intake disagrees with film');
+    assert.ok(last.reserve === finalReserve && last.capacity === finalCapacity, 'Reserve disagrees with film');
+  }
   assert.equal(firstMeal, caught, 'First target payment disagrees with film');
   const source = row[kind];
   assert.ok(Math.abs(amount - gained) <= 1e-8 * Math.max(1, gained) &&
@@ -90,7 +114,8 @@ function measure(row, world, kind) {
     (caught === null || (source.first !== null && source.first <= caught &&
       (death === null || caught <= death) && lost === null)),
     'Inconsistent target receipts');
-  return { caught, gained, loose: plankton.energy + detritus.energy, motorCost, impulses, suppressed,
+  return { caught, gained, loose, otherLoose: Math.max(0, loose - gained),
+    initialReserve, initialCapacity, finalReserve, finalCapacity, motorCost, impulses, suppressed,
     firstLoose: Number.isFinite(firstLoose) ? firstLoose : null, death, rewired, lost,
     noMouth, closest: caught === null ? closest : null, gaps };
 }

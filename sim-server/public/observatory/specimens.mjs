@@ -1,5 +1,6 @@
 import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { validReceptorPlan, validEyeState } from '../full-sim/js/classes/receptorGenes.mjs';
+import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { validMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { validForecast } from '../full-sim/js/classes/energyForecast.mjs';
 import { validSurfacePlan, validShell } from '../full-sim/js/classes/surfaceGenes.mjs';
@@ -654,6 +655,25 @@ export function captureDormant(body, record) {
   storeDormant(record.bytes, parts);
 }
 
+// A headerless specimen may predate metered feeding. When there is an
+// amount, even zero, it must belong to a live feeder's completed sample.
+function validUptake(point, live, rules) {
+  const amount = point.intakeLastTick;
+  if (amount === undefined) return !(rules >= UPTAKE_RULES && point.fedLastTick !== undefined);
+  return live && !(rules < UPTAKE_RULES) && Number.isFinite(amount) && amount >= 0 &&
+    typeof point.feedingContact === 'boolean' && point.fedLastTick === (amount > 0) &&
+    (point.ageTicks > 0 || (point.ageTicks === 0 && point.feedingContact));
+}
+
+function validUnexposedPoint(p) {
+  return p.localReserve === undefined && p.intakeLastTick === undefined && validEyeState(p, false);
+}
+
+function validUnexposedPlan(plan, genes = plan.dispersalGenes) {
+  return plan.intakeLastTick === undefined && plan.surfaceGenes?.intakeLastTick === undefined &&
+    genes?.intakeLastTick === undefined && !plan.blueprintPoints?.some(p => !validUnexposedPoint(p));
+}
+
 export function decodeBody(bytes, state, rules) {
   const b = decode(bytes, state, BODY, rules);
   check(b instanceof SoftBody && b.brain instanceof Brain && b.brain.softBody === b);
@@ -664,9 +684,9 @@ export function decodeBody(bytes, state, rules) {
   check(validProvisions(b, rules));
   check(validSurfacePlan(b, rules) && validMembrane(b, rules));
   check(validReceptorPlan(b, rules));
-  check(!b.blueprintPoints?.some(p => p.localReserve !== undefined || !validEyeState(p, false)));
+  check(validUnexposedPlan(b));
   for (const { point } of b.maturation?.pending ?? [])
-    check(validShell(point, rules, undefined, true) && point.localReserve === undefined && validEyeState(point, false));
+    check(validShell(point, rules, undefined, true) && validUnexposedPoint(point));
   const receptors = b.id >= 0 && b.surfaceGenes?.sensitivity !== undefined;
   const points = new Set(b.massPoints);
   check(
@@ -688,8 +708,9 @@ export function decodeBody(bytes, state, rules) {
               p.eyeTransmission > 0 && p.eyeTransmission <= 1)))) &&
         (p.impactLoad === undefined || ((rules === undefined || rules >= 70) &&
           b.absoluteAgeTicks > 0 && Number.isFinite(p.impactLoad) && p.impactLoad >= 0)) &&
+        validUptake(p, b.id >= 0, rules) &&
         (p.fedLastTick === undefined || ((rules === undefined || rules >= 61) &&
-          (p.nodeType === 0 || p.nodeType === 1) && typeof p.fedLastTick === 'boolean')) &&
+          feeder(p.nodeType) && typeof p.fedLastTick === 'boolean')) &&
         (p.feedingContact === undefined || ((rules === undefined || rules >= 66) &&
           typeof p.fedLastTick === 'boolean' && typeof p.feedingContact === 'boolean' &&
           (!p.fedLastTick || p.feedingContact))),
@@ -774,7 +795,7 @@ export function decodeGamete(bytes, rules) {
   check(validProvisions(donor.genome, rules, true));
   check(validSurfacePlan(donor.genome, rules) && validMembrane(donor.genome, rules, true));
   check(validReceptorPlan(donor.genome, rules, donor.genes));
-  check(!donor.genome.blueprintPoints.some(p => p.localReserve !== undefined || !validEyeState(p, false)));
+  check(validUnexposedPlan(donor.genome, donor.genes));
   return donor;
 }
 

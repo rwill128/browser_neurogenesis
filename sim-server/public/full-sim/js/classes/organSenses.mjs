@@ -1,6 +1,7 @@
 import config from '../config.js';
 import { MIN_RESPONSE as DETECTION_THRESHOLD, adaptPigment, receptorSignal } from './photoreceptor.mjs';
 import { angularGain } from './eyeAperture.mjs';
+import { UPTAKE_RULES, UPTAKE_SLOT, feeder, uptakeSignal } from './uptake.mjs';
 import { materialHeading } from './materialAxis.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from './seedPigment.mjs';
 import { SURFACE_RULES } from './surfaceGenes.mjs';
@@ -12,6 +13,13 @@ export const ORGAN_LABELS = [
   'Eye forward', 'Eye lateral', 'Transmittance', 'Energy change', 'Eye proximity',
 ];
 export const ORGAN_INPUTS = ORGAN_LABELS.length;
+// Only eyes have a proximity measurement. Give its otherwise silent
+// column on a feeding organ a separate name and material identity.
+const feederLabels = ORGAN_LABELS.slice();
+feederLabels[UPTAKE_SLOT] = 'Uptake';
+export function organLabels(point, rules) {
+  return rules >= UPTAKE_RULES && feeder(point.nodeType) ? feederLabels : ORGAN_LABELS;
+}
 // Normal speed change per tick, on the reef scale of 30 world units/s at 60 Hz.
 export const impactPressure = load => Math.tanh(2 * load);
 const clamp01 = value => Math.min(1, Math.max(0, value));
@@ -209,7 +217,8 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
       out[offset + 12] = transmission * Math.sin(bearing);
     }
     out[offset + 13] = transmission;
-    out[offset + 15] = transmission * (1 - (point.nearestTargetMagnitude || 0));
+    out[offset + 15] = config.EVOLUTION_RULES >= UPTAKE_RULES && feeder(point.nodeType)
+      ? uptakeSignal(point.intakeLastTick ?? 0) : transmission * (1 - (point.nearestTargetMagnitude || 0));
   }
   return offset;
 }

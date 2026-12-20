@@ -1,4 +1,5 @@
-import { hasBearingShift, hasSeenMeal } from './foodHistory.mjs';
+import { hasBearingShift, hasSeenMeal, hasUptakeShift } from './foodHistory.mjs';
+import { UPTAKE_RULES } from '../full-sim/js/classes/uptake.mjs';
 import { arrivalOf, arrivalFilters, arrivalMask } from './bankArrivals.mjs';
 import { armOrigin, differentRoles } from './armOrigins.mjs';
 import { armRank } from './frameArms.mjs';
@@ -91,6 +92,7 @@ export const filterGroups = [
     ['dimSight', 'Seeing in dim light'],
     ['splitSight', 'Eyes on different targets'],
     ['bearingShift', 'Food bearing changed a command'],
+    ['uptakeShift', 'Intake changed a command'],
     ['seenMeal', 'Ate food seen earlier'],
     ['seedMeal', 'Fed on a seed'],
     ['survivedSeed', 'Sprouted after a bite'],
@@ -307,6 +309,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
       return decision?.[key === 'imageChange' ? 'image' : 'pose']?.shift >= MAP_CHANGE_MIN;
     }
     if (key === 'bearingShift') return world.rules >= RECEPTOR_RULES && (b.bearingShift ?? hasBearingShift(world, b));
+    if (key === 'uptakeShift') return world.rules >= UPTAKE_RULES && (b.uptakeShift ?? hasUptakeShift(world, b));
     if (key === 'seenMeal') return world.rules >= RECEPTOR_RULES && (b.seenMeal ?? hasSeenMeal(world, b));
     if (key === 'dimSight') return world.rules >= RECEPTOR_RULES && (b.seesDim ?? b.massPoints?.some(dimDetection));
     if (key === 'splitSight') return world.rules >= DIRECTIONAL_RULES && (b.splitSight ?? hasSplitSight(b, world.width, world.height));

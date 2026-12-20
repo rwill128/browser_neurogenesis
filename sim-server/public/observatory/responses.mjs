@@ -195,7 +195,8 @@ function responseSources(nd, count) {
     const slot = i - first;
     if (slot < 0) return map[i];
     if (slot < count * ORGAN_INPUTS)
-      return {cell:Math.floor(slot/ORGAN_INPUTS), sense:ORGAN_LABELS[slot%ORGAN_INPUTS]};
+      return {cell:Math.floor(slot/ORGAN_INPUTS), sense:nd.policyLayout?.inputs[i]?.endsWith('/Uptake')
+        ? 'Uptake' : ORGAN_LABELS[slot%ORGAN_INPUTS]};
   });
 }
 

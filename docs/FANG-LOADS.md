@@ -21,6 +21,8 @@ Under **Ecosystem → Population → Watch bite**, select an animal and inspect 
 
 ## Did sliding matter?
 
+For a [bite observed from both brains](MEAL-FEEDBACK.md#what-an-animal-learns-from-a-bite), follow #372 and #294 in the same rules 116 replay. The observer measures the mechanical work. Each controller samples its own tissue.
+
 In a fresh rules 112 Archipelago, **fang 12 on #106** contacted #479 at tick 87. The pale coating was at 43.5% of a full layer. Stopping the approach alone would have left 28.4%. Friction supplied 66.3% of the motion energy lost in the contact. Together the two contributions removed the coating and #106 took 21.8 units of energy from the struck cell.
 
 ![The short gold projection on the lower left arm of 106 meets a cell on 479. The side panel shows the measured speeds and work.](images/fang-12.jpg)

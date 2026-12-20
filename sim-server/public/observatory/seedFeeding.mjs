@@ -1,4 +1,5 @@
 import { PROVISION_RULES, packMeal } from '../full-sim/js/classes/provisions.mjs';
+import { receiveMeal, startLateContact } from '../full-sim/js/classes/uptake.mjs';
 import { PERIODIC_RULES, nearestImage, binRuns } from '../full-sim/js/engine/topology.mjs';
 import { sightPosition } from '../full-sim/js/classes/organSenses.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
@@ -170,6 +171,7 @@ export function seedMeals(motes, stats, config) {
           }
           const time = contactTime(p, x, y, n ? image : m, sx, sy);
           if (!(time <= 1)) continue;
+          startLateContact(p, config.EVOLUTION_RULES);
           p.feedingContact = true;
           stats.seedContacts++;
           const match = digestibility(g, m.coat);
@@ -239,7 +241,7 @@ export function seedMeals(motes, stats, config) {
       body.creatureEnergy = Math.min(body.currentMaxEnergy, body.creatureEnergy + amount);
       body.energyGainedFromEating += amount;
       if (config.EVOLUTION_RULES >= PROVISION_RULES) packMeal(body, 'seeds', amount);
-      p.fedLastTick = true;
+      receiveMeal(p, amount);
       stats.seedIntake += amount;
       if (fang) stats.fangSeedIntake += amount;
       if (!child.creatureEnergy) {

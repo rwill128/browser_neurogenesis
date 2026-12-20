@@ -59,9 +59,43 @@ There is no reliable evidence of improved pursuit in this sample. These trials t
 
 We chose three cases **after** seeing their first results. Animals #764 in seed 6101 and #706 in seed 8123 each caught one particle only with the later weights and true vision. Neither animal repeated the catch in any condition on 12 further sets of draws from its own starting pose.
 
-**Animal #749 in seed 6101 did better with loose food hidden.** The first three draws all produced a catch with food hidden and a miss with vision intact. With the later weights, the next twelve draws gave nine catches with food hidden, zero with normal vision, zero with scrambled bearings and zero with motor recoil suppressed. With the earlier weights, eleven of twelve caught it with food hidden. These draws all start at tick 2,700. In the first set at tick 2,712 the mouth missed by 0.45 units with normal vision. Hiding the input led to 3.26 energy received by then. Use the [three-way replay](../scripts/compare-acquisition.html) generated below to inspect the difference. This concerns one particle. #749 also ate other food.
+### How much did animal 749 eat?
 
-Next isolate which motor commands move the mouth away, and compare intake from other particles before interpreting the miss as a bad policy. Test the same measures prospectively on other animals.
+In seed 6101, eye 7 of #749 saw a new plankton particle at tick 2,701. The animal started with full reserves of 1,300. **It ate some other plankton on that first tick in every replay.** The highlighted particle was still present at tick 2,880 in every branch. A catch means at least one payment, even when only a small part was eaten.
+
+In the first set of draws with the later weights, hiding **all loose food readings** let mouth 8 take 3.26 energy from this particle at tick 2,712 and 4.74 in four bites altogether. But that branch earned 74.91 from all loose food over 180 ticks, compared with 79.68 with normal vision. The [three-way replay](../scripts/compare-acquisition.html) separates the highlighted meal from other intake. New recordings show the running amounts and reserve fullness. Older ones show whole-trial totals and recorded reserve endpoints.
+
+The catch columns separate the original three draws from the twelve additional draws. Energy columns are means across all fifteen. Each replay starts in the same world at tick 2,700 with the same recent memory. The earlier weights come from tick 2,400, before 23 further updates. Both sets of weights stay fixed during these trials.
+
+| Weights and intervention | Catches in first 3 | Next 12 | Highlighted particle | Other loose food | Jet and swimmer cost | Change in reserves |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Later, intact | 0 | 0 | 0 | 77.18 | 2.95 | −3.12 |
+| Later, loose food hidden | 3 | 9 | 3.65 | 73.45 | 3.20 | −5.83 |
+| Later, bearings scrambled | 0 | 0 | 0 | 78.00 | 2.95 | −2.52 |
+| Later, recoil suppressed | 0 | 0 | 0 | 77.92 | 2.79 | −0.26 |
+| Earlier, intact | 0 | 0 | 0 | 62.03 | 3.49 | −20.38 |
+| Earlier, loose food hidden | 3 | 11 | 4.41 | 44.97 | 3.73 | −35.90 |
+
+With intact sight the later weights earned more loose food on 13 of 15 draws, including 10 of the 12 follow-ups. Scrambling bearings or suppressing recoil left average intake about as high. Recoil suppression still allows the motor to disturb water and incur costs. Full reserves also limit each payment. All branches survived and none transferred energy to offspring. This selected encounter gives little evidence that steering toward a particular target improved overall feeding.
+
+### Which movements changed the outcome?
+
+In a separate experiment the controller **kept learning** with the original motor draws. We hid only this particle when it won an eye's scan. Both full 180-tick replays matched independent endpoint hashes. With ordinary sight the particle never paid. With its image hidden it paid 3.27 at tick 2,712 and 4.61 over four bites. The two experiments differ in both the scope of the visual change and whether learning continues.
+
+Eye 7 saw the object on all twelve ticks from 2,701 through 2,712 in both controls. The short tests below followed each branch through tick 2,716. Hiding any single reading left the animal without a payment by then. Hiding the first four readings also missed. Hiding the first five, six or seven brought the first payment forward to ticks 2,714, 2,713 and 2,712 respectively.
+
+We then gave the animal with normal sight selected physical commands from the hidden run. Each replacement used the recorded effort and world angle after sampling and lasted until the ordinary next draw. Motor costs, recoil and water followed the applied command. The controller's feedback and learning record still represented its own intended action.
+
+| Commands replaced in the first twelve ticks | First payment through tick 2,716 |
+| --- | --- |
+| Any one of 16 fresh commands, tested separately | None |
+| All four commands to swimmer 4 | None |
+| Any two of jet 10's commands at 2,701, 2,705 and 2,706 | None |
+| All three of those jet commands | 3.50 at 2,713 |
+| Those three plus the command at 2,704 or 2,707 | 3.06 or 3.09 at 2,712 |
+| All twelve commands to jet 10 | 3.13 at 2,712 |
+
+The reverse swap, giving the hidden branch all twelve ordinary jet commands, removed payment through tick 2,716. The jet changed **both trajectories**. At tick 2,711 the complete jet swap in the sighted animal shifted the particle 0.77 world units and the mouth 0.35 units relative to the ordinary replay. Those are end-of-tick positions. The feeding ledger establishes when energy changed hands. We chose these combinations after seeing the individual results. Other sequences may work too.
 
 ## Whole worlds
 
@@ -98,3 +132,12 @@ node scripts/audit-surfaces.mjs --native-gpu --resume world.ngz --ticks 7200 --e
 ```
 
 The optical audit also accepts `--expect` with a separately recorded ending digest. To repeat one encounter, give the onset audit a fresh directory and add `--only 764 --repeats 15`. The first three draws repeat the screening experiment. Use only the other twelve for follow-up.
+
+For the online sequence test, use the same rules 115 seed 6101 save and the original onset header. The [sequence audit](../scripts/audit-command-sequence.mjs) verifies both controls, tests each individual sighting and each prefix of sightings, then swaps fresh commands individually, by cell and in the requested groups. Times are absolute ticks and cells are numbered from one. Only the controls run to tick 2,880.
+
+```sh
+node scripts/audit-strokes.mjs --native-gpu --resume world.ngz --study first/749.jsonl --controls-only > controls.jsonl
+node scripts/audit-command-sequence.mjs --native-gpu --resume world.ngz --controls controls.jsonl \
+  --through 2712 --until 2716 --swap 10:2701,2705 --swap 10:2701,2706 --swap 10:2705,2706 \
+  --swap 10:2701,2705,2706 --swap 10:2701,2704,2705,2706 --swap 10:2701,2705,2706,2707 > sequence.jsonl
+```

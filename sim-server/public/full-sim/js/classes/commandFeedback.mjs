@@ -3,6 +3,7 @@ import { BODY_MAP_RULES, mapColumns } from './bodyMap.mjs';
 import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
 import { ORGAN_INPUTS, ORGAN_LABELS } from './organSenses.mjs';
+import { feeder, UPTAKE_RULES, UPTAKE_SLOT } from './uptake.mjs';
 import config from '../config.js';
 
 // A detached sample can outlive the active world. A resting motor clips
@@ -80,16 +81,22 @@ export function remapCommands(previous, outputs, matches) {
 const feedingOutput = (s) => typeof s === 'string' && /\/(EATER|PREDATOR)\//.test(s);
 // Gametes have a policy template without a body. Recover site names from
 // the independent per-organ block and require one complete, ordered map.
-function checkMap(inputs, first, end, organs) {
+function checkMap(inputs, first, end, organs, rules) {
   if ((inputs.length - organs) % ORGAN_INPUTS) return false;
   const targets = new Set(), sites = new Set();
   for (const key of inputs) if (key.startsWith('seen/')) targets.add(key.slice(5));
   let i = first;
+  let uptake = rules === undefined ? undefined : rules >= UPTAKE_RULES;
   for (let j = organs; j < inputs.length; j += ORGAN_INPUTS) {
     const name = inputs[j], suffix = '/' + ORGAN_LABELS[0];
     if (!name.startsWith('organ/') || !name.endsWith(suffix)) return false;
     const tissue = name.slice(6, -suffix.length);
     const eye = targets.has(tissue);
+    const feeding = !eye && feeder(Number(tissue.slice(tissue.lastIndexOf('/') + 1)));
+    const signal = inputs[j + UPTAKE_SLOT];
+    if (feeding) uptake ??= signal.endsWith('/Uptake');
+    const expected = feeding && uptake ? 'Uptake' : ORGAN_LABELS[UPTAKE_SLOT];
+    if (signal !== 'organ/' + tissue + '/' + expected) return false;
     const pose = 'pose/' + (eye ? tissue.slice(0, tissue.lastIndexOf('/')) : tissue);
     if (sites.has(pose)) return false;
     sites.add(pose);
@@ -106,6 +113,8 @@ export function validCommandColumns(layout, required, start, rules) {
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
     if (typeof name !== 'string') return false;
+    if (name.endsWith('/Uptake') && (rules < UPTAKE_RULES || !name.startsWith('organ/') ||
+        (layout.inputs.length - i - 1) % ORGAN_INPUTS !== ORGAN_INPUTS - UPTAKE_SLOT - 1)) return false;
     if (name.startsWith('pose/') || name.startsWith('image/')) {
       if (rules < BODY_MAP_RULES || motion) return false;
       map ??= i;
@@ -126,7 +135,7 @@ export function validCommandColumns(layout, required, start, rules) {
     if (motion !== MOTION_INPUTS.length || !layout.inputs[start + count]?.startsWith('organ/')) return false;
   }
   if (rules >= BODY_MAP_RULES || map !== undefined) {
-    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count)) return false;
+    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count,rules)) return false;
   }
   return !required || count * 2 === layout.outputs.length;
 }

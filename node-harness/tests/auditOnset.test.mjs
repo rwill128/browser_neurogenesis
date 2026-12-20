@@ -22,8 +22,8 @@ test('the later eye sees a new particle after learning, and the matched replay p
   const source = join(dir, 'before.ngz'), w = await opening();
   const bytes = Buffer.from(await new Response(saveStream(w)).arrayBuffer());
   await writeFile(source, bytes);
-  const hashes = new Map(), meals = [];
-  let target, gap, other;
+  const hashes = new Map(), meals = [], balances = [];
+  let target, gap, other, loose = 0;
   // Independent observation of the ordinary continuation. Cell 5 sees a
   // different, already present object before cell 8 sees the new one.
   try {
@@ -43,12 +43,14 @@ test('the later eye sees a new particle after learning, and the matched replay p
           wrapDelta(target.pos.y - mouth.pos.y, w.height)) - mouth.radius - target.radius;
       },
       bite(body, mouth, particle, amount) {
+        if (body === b && w.tick >= 50) loose += amount;
         if (body === b && particle === target)
           meals.push({ tick: w.tick, cell: b.massPoints.indexOf(mouth) + 1, amount });
       },
     } });
     while (w.tick < 64) {
       w.step();
+      if (w.tick >= 50 && w.tick <= 62) balances.push([w.tick, loose, b.creatureEnergy, b.currentMaxEnergy]);
       if ([49, 62, 64].includes(w.tick)) hashes.set(w.tick, await digest(w));
     }
     delete grid.observeFood;
@@ -80,6 +82,7 @@ test('the later eye sees a new particle after learning, and the matched replay p
   assert.equal(online.endHash, header.end);
   assert.deepEqual([online.target.caught, online.target.bites, online.target.gained], [60, 1, meals[0].amount]);
   assert.equal(online.target.frames[0].tick, 50);
+  assert.deepEqual(online.target.frames.map(f => [f.tick, f.loose, f.reserve, f.capacity]), balances);
   assert.equal(online.target.frames.find(f => f.tick === 60).meal, meals[0].amount);
   assert.equal(online.target.frames.at(-1).food, null);
   assert.equal(forks.length, 7);

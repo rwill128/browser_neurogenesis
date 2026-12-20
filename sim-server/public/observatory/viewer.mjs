@@ -1276,7 +1276,7 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   // The live worker reuses its view object when a crossing survey starts.
-  let arrivalOptions, dimSightOption, splitSightOption, seenMealOption, bearingShiftOption, mapChangeOptions;
+  let arrivalOptions, dimSightOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, mapChangeOptions;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
@@ -1285,9 +1285,10 @@ export function mountViewer(source) {
     const splitSight = next.hasSplitSight ?? next.rules >= DIRECTIONAL_RULES;
     const seenMeal = next.hasSeenMeal ?? next.rules >= RECEPTOR_RULES;
     const bearingShift = next.hasBearingShift === true;
+    const uptakeShift = next.hasUptakeShift === true;
     const mapChanges = next.hasMapChanges ?? next.rules >= MAP_HISTORY_RULES;
     if (reset || !world || world.rules !== next.rules || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
-        bearingShiftOption !== bearingShift || mapChangeOptions !== mapChanges || splitSightOption !== splitSight ||
+        bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || mapChangeOptions !== mapChanges || splitSightOption !== splitSight ||
         next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       arrivalOptions = arrivals;
@@ -1295,6 +1296,7 @@ export function mountViewer(source) {
       splitSightOption = splitSight;
       seenMealOption = seenMeal;
       bearingShiftOption = bearingShift;
+      uptakeShiftOption = uptakeShift;
       mapChangeOptions = mapChanges;
       $('sightOption').hidden = !dimSight;
       $('biteOption').hidden = next.rules < SURFACE_RULES;
@@ -1313,6 +1315,7 @@ export function mountViewer(source) {
         ['dimSight', dimSight],
         ['splitSight', splitSight],
         ['bearingShift', bearingShift],
+        ['uptakeShift', uptakeShift],
         ['seenMeal', seenMeal],
         ['imageChange', mapChanges],
         ['poseChange', mapChanges],

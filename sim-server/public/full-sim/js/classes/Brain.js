@@ -13,7 +13,8 @@ import { EFFECTOR_ROLES, initializeAdaptivePolicy } from './neuralInheritance.mj
 import { MOTION_INPUTS, sampleSelfMotion } from './selfMotion.mjs';
 import { BODY_MAP_RULES, sampleBodyMap } from './bodyMap.mjs';
 import { hasMotionFeedback, hasCommandFeedback, thrustEffort } from './commandFeedback.mjs';
-import { ORGAN_INPUTS, ORGAN_LABELS, bodyHeading, sampleBodySenses } from './organSenses.mjs';
+import { ORGAN_INPUTS, organLabels, bodyHeading, sampleBodySenses } from './organSenses.mjs';
+import { UPTAKE_SLOT } from './uptake.mjs';
 import {
     addVectors,
     initializeMatrix,
@@ -531,9 +532,13 @@ export class Brain {
             cursor = sampleBodySenses(softBody, fluidFieldRef, lightField, inputVector, cursor, heading);
             if (labels) {
                 for (let i = 0; i < cursor - start; i++) {
-                    const reading = readings[i] ??= {
-                        label: `P${Math.floor(i / ORGAN_INPUTS)} ${ORGAN_LABELS[i % ORGAN_INPUTS]}`, value: 0
-                    };
+                    const slot = i % ORGAN_INPUTS;
+                    const reading = readings[i] ??= { label: '', value: 0 };
+                    if (!reading.label || slot === UPTAKE_SLOT) {
+                        const cell = Math.floor(i / ORGAN_INPUTS);
+                        const label = organLabels(softBody.massPoints[cell], config.EVOLUTION_RULES)[slot];
+                        reading.label = `P${cell} ${label}`;
+                    }
                     reading.value = inputVector[start + i];
                     nd.currentFrameInputVectorWithLabels.push(reading);
                 }

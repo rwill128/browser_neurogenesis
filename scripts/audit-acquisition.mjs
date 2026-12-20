@@ -145,7 +145,7 @@ export function trackEncounter(first, film) {
   let target;
   const record = { gained: 0, bites: 0, caught: null, rewired: null,
     thrustDraws:0, positiveThrust:0, ...(film && { frames: [] }) };
-  let layout, meal = 0;
+  let layout, meal = 0, loose = 0;
   return {
     record,
     get particle() { return target; },
@@ -166,6 +166,9 @@ export function trackEncounter(first, film) {
       }
     },
     bite(w, mouth, particle, amount) {
+      // This callback receives plankton and detritus only. A different
+      // particle can pay even before the focal animal bites this target.
+      loose += amount;
       if (target !== particle) return;
       record.gained += amount;
       record.bites++;
@@ -176,7 +179,8 @@ export function trackEncounter(first, film) {
       assert.ok(target, 'Missing first input');
       const alive = w.living.get(b.id) === b;
       if (alive && brain(b)?.policyLayout !== layout) record.rewired ??= w.tick;
-      if (film) record.frames.push({ tick:w.tick, meal,
+      if (film) record.frames.push({ tick:w.tick, meal, loose,
+        reserve: alive ? b.creatureEnergy : null, capacity: alive ? b.currentMaxEnergy : null,
         food: (target.life > 0 && !target.isEaten) || meal ? point(target) : null,
         cells: alive ? b.massPoints.map(p => [p.nodeType,...point(p)]) : [],
         links: alive ? b.springs.map(s => [b.massPoints.indexOf(s.p1),b.massPoints.indexOf(s.p2)]) : [] });

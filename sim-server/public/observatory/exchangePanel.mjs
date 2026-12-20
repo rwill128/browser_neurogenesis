@@ -69,6 +69,8 @@ function wearNote(c, rules, show) {
       if (show(c.stationary) === show(c.after)) return '<p>Friction added less than 0.01% of a full layer in wear.</p>';
       return `<p>Without friction, ${show(c.stationary)} coating would have remained.${c.paid ? ' That would have blocked this bite.' : ''}</p>`;
     }
+    if (!c.tipRatio)
+      return '<p>Only the round cell made contact. This model applies no friction to a core hit.</p>';
     if (!c.load.friction)
       return c.lateral ? '<p>The surfaces slid without friction. Closing alone caused the wear.</p>'
         : '<p>There was no sliding. Closing alone caused the wear.</p>';
@@ -100,7 +102,7 @@ function shellContact(row, rules) {
       load ? width + ' · ' + pct(c.tipRatio) + ' of fang' : pct(c.tipRatio) + ' of fang cell') +
       reading('Angle from head-on', angle.toFixed(1) + '°') : reading('Fang', width ? 'Core · ' + width : 'Core contact')}
     ${load ? reading('Closing speed', measure(load.closing, 'world units/tick') + ' units/tick') : ''}
-    ${reading('Sideways speed', slip + ' units/tick')}
+    ${reading(load && !c.tipRatio ? 'Sideways speed of centers' : 'Sideways speed', slip + ' units/tick')}
     ${load ? reading('Normal impulse', measure(load.impulse, 'mass × world units/tick')) +
       reading('Friction impulse', measure(load.friction, 'mass × world units/tick')) +
       reading('Motion energy lost', measure(load.work, 'mass × (world units/tick)²')) + workSplit(load) : ''}

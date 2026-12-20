@@ -30,6 +30,7 @@ import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift } from 
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
 import { writeFoodMotion } from './foodMotion.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { writeShell, readShell, recordedHit } from './surfaceView.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
@@ -37,7 +38,7 @@ import { hasBend } from './jointAngle.mjs';
 import { activityFlags, dimDetection } from './activity.mjs';
 import { inspectDevelopment } from './development.mjs';
 import { startExchanges, exchangeDetail } from './exchanges.mjs';
-import { startFoodHistory, hasSeenMeal, hasBearingShift, foodDetail } from './foodHistory.mjs';
+import { startFoodHistory, hasSeenMeal, hasBearingShift, hasUptakeShift, foodDetail } from './foodHistory.mjs';
 
 /**
  * A display frame owns two transferable buffers. Never transfer the simulation's
@@ -285,15 +286,17 @@ function activityOffsets(n, rules) {
   const splitSight = poseChange + step;
   const seenMeal = rules >= DIRECTIONAL_RULES ? splitSight + step :
     rules >= MAP_HISTORY_RULES ? poseChange + step : dimSight + step;
-  const bearingShift = seenMeal + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, seenMeal, bearingShift };
+  const bearingShift = seenMeal + step, uptakeShift = bearingShift + step;
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, seenMeal, bearingShift, uptakeShift };
 }
 
 // Older R111 recordings contain dim sight alone or dim sight and seen meals.
-// Direct checkpoint conversions lack the history needed for either food flag.
+// Direct checkpoint conversions lack the history needed for the food flags.
 export function activityBytes(n, rules, foodHistory = true) {
-  if (rules >= RECEPTOR_RULES)
-    return activityOffsets(n, rules).seenMeal + (foodHistory ? 2 * Math.ceil(n / 8) : 0);
+  if (rules >= RECEPTOR_RULES) {
+    const foodPlanes = !foodHistory ? 0 : rules >= UPTAKE_RULES ? 3 : 2;
+    return activityOffsets(n, rules).seenMeal + foodPlanes * Math.ceil(n / 8);
+  }
   const planes = rules >= DUPLICATION_RULES ? 23 : rules >= SEED_SIGHT_RULES ? 22 : rules >= SEED_DIET_RULES ? 21 : rules >= STROKE_RULES ? 19 : rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
     : rules >= 34 ? 4 : rules >= 33 ? 3 : rules >= 31 ? 2 : rules >= 28 ? 1 : 0;
   return n + planes * Math.ceil(n / 8);
@@ -307,7 +310,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, seenMeal, bearingShift } = activityOffsets(n, world.rules);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, seenMeal, bearingShift, uptakeShift } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -351,6 +354,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       activities[seenMeal + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > bearingShift && hasBearingShift(world, b))
       activities[bearingShift + (slot >>> 3)] |= 1 << (slot & 7);
+    if (activities.length > uptakeShift && hasUptakeShift(world, b))
+      activities[uptakeShift + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > duplicated && b.planChange?.duplication)
       activities[duplicated + (slot >>> 3)] |= 1 << (slot & 7);
     if (b.planChange) activities[n + (slot >>> 3)] |= 1 << (slot & 7);
@@ -503,6 +508,11 @@ export function inspectView(world, id) {
   const exchanges = exchangeDetail(world, id);
   const history = typeof world.step === 'function' && foodDetail(world, b);
   const bankSites = world.bankArrival?.(b)?.sites;
+  const development = inspectDevelopment(b, world.rules, world.fluid);
+  // Only the selected animal needs exact quantities. Use the same cell order
+  // as ages, with null for a cell that has never had a feeding pass.
+  if (world.rules >= UPTAKE_RULES && b.massPoints.some(p => feeder(p.nodeType)))
+    development.uptake = b.massPoints.map(p => feeder(p.nodeType) ? p.intakeLastTick ?? null : null);
   return {
     id,
     ...(exchanges && { exchanges }),
@@ -517,7 +527,7 @@ export function inspectView(world, id) {
     },
     ancestry: world.descent.inspect(id),
     census: world.ancestralRegions?.detail(id),
-    development: inspectDevelopment(b, world.rules, world.fluid),
+    development,
     // Only a selected animal sends the last resolved contact normals.
     anchors: b.reefGrips ? b.massPoints.flatMap((p, index) => {
       const c = p.reefContact;
@@ -679,13 +689,14 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   view.hasArmOrigins = checkArmOrigins(packet, bodies, BODY);
   const origins = packet.armOrigins;
   let originIndex = 0;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, seenMeal, bearingShift } = activityOffsets(packet.counts.bodies, view.rules);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, seenMeal, bearingShift, uptakeShift } = activityOffsets(packet.counts.bodies, view.rules);
   const step = Math.ceil(packet.counts.bodies / 8);
   view.hasDimSight = view.rules >= RECEPTOR_RULES && activities.length >= dimSight + step;
   view.hasMapChanges = view.rules >= MAP_HISTORY_RULES && activities.length >= poseChange + step;
   view.hasSplitSight = view.rules >= DIRECTIONAL_RULES && activities.length >= splitSight + step;
   view.hasSeenMeal = view.hasDimSight && step > 0 && activities.length >= seenMeal + step;
   view.hasBearingShift = view.hasSeenMeal && activities.length >= bearingShift + step;
+  view.hasUptakeShift = view.rules >= UPTAKE_RULES && view.hasBearingShift && activities.length >= uptakeShift + step;
   let j = 0,
     k = 0,
     l = 0;
@@ -717,6 +728,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.splitSight = view.hasSplitSight && !!(activities[splitSight + (i >>> 3)] & bit);
     b.seenMeal = view.hasSeenMeal && !!(activities[seenMeal + (i >>> 3)] & bit);
     b.bearingShift = view.hasBearingShift && !!(activities[bearingShift + (i >>> 3)] & bit);
+    b.uptakeShift = view.hasUptakeShift && !!(activities[uptakeShift + (i >>> 3)] & bit);
     b.seesSeed = !!(activities[seedSight + (i >>> 3)] & bit);
     b.survivedSeed = !!(activities[survivedSeed + (i >>> 3)] & bit);
     b.ateSeed = !!(activities[ateSeed + (i >>> 3)] & bit);

@@ -1,4 +1,5 @@
 import { PROVISION_RULES } from '../full-sim/js/classes/provisions.mjs';
+import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { MEMBRANE_RULES, sameMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES } from '../full-sim/js/classes/creditTime.mjs';
@@ -525,9 +526,13 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       }
       if (h.rules >= 61) {
         for (const p of b.massPoints) {
-          if (p.nodeType !== 0 && p.nodeType !== 1) continue;
-          check(p.ageTicks > 0 ? typeof p.fedLastTick === 'boolean' : p.fedLastTick === undefined);
-          if (h.rules >= 66) check(p.ageTicks > 0 ? typeof p.feedingContact === 'boolean' : p.feedingContact === undefined);
+          if (!feeder(p.nodeType)) continue;
+          // An emerging bud can touch food during the final contact pass,
+          // after the ordinary feed reset. Contact can transfer zero energy.
+          const sampled = p.ageTicks > 0 || (h.rules >= UPTAKE_RULES && b.id >= 0 &&
+            p.ageTicks === 0 && p.feedingContact === true);
+          check(sampled ? typeof p.fedLastTick === 'boolean' : p.fedLastTick === undefined);
+          if (h.rules >= 66) check(sampled ? typeof p.feedingContact === 'boolean' : p.feedingContact === undefined);
         }
         for (const { point } of b.maturation?.pending ?? [])
           check(point.fedLastTick === undefined && point.feedingContact === undefined && point.impactLoad === undefined);

@@ -42,7 +42,8 @@
 }
 .work-split div { grid-column: 1 / -1; height: 6px; background: #65e2cc; border-radius: 3px; overflow: hidden; }
 .work-split i { display: block; height: 100%; background: #ffd18a; }
-.work-split span:last-child { color: #65e2cc; text-align: right; }
+.work-split b { display: block; margin-top: 3px; font-size: 13px; }
+.work-split > span:last-child { color: #65e2cc; text-align: right; }
 
 .contact-diagram { margin: 10px 0 12px; }
 .contact-diagram svg {

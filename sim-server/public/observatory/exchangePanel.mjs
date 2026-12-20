@@ -39,14 +39,20 @@ function measure(n, unit) {
   return `<span title="${n} ${unit}">${value}</span>`;
 }
 
+const workUnit = 'mass × (world units/tick)²';
+
 function workSplit(load) {
   if (load.normalWork === undefined) return '';
   const closing = load.normalWork / load.work;
-  const friction = (load.work - load.normalWork) / load.work;
+  // Use the recorded work after resolving normal/tangential coupling.
+  // Impulse times initial slip would overstate dissipation as the tip slows.
+  const frictionWork = load.work - load.normalWork;
+  const friction = frictionWork / load.work;
   const share = n => n < 1 && n > .9995 ? '&gt;99.9%' : pct(n);
   return `<div class="work-split">
     <div aria-hidden="true"><i style="width:${100 * closing}%"></i></div>
-    <span>Closing ${share(closing)}</span><span>Friction ${share(friction)}</span>
+    <span>Closing ${share(closing)}<b aria-label="Closing work">${measure(load.normalWork, workUnit)}</b></span>
+    <span>Friction ${share(friction)}<b aria-label="Friction work">${measure(frictionWork, workUnit)}</b></span>
   </div>`;
 }
 
@@ -55,17 +61,20 @@ function workSplit(load) {
 function removalCost(c) {
   const needed = c.before * layerWork(c.load.width, c.hardness);
   if (!(needed > 0 && Number.isFinite(needed))) return '';
-  const unit = 'mass × (world units/tick)²';
   const balance = c.load.work - needed;
   const label = balance >= 0 ? 'Work left after wear' : 'Work shortfall';
-  return reading('Work to clear coating', measure(needed, unit)) +
-    reading(label, measure(Math.abs(balance), unit));
+  return reading('Work to clear coating', measure(needed, workUnit)) +
+    reading(label, measure(Math.abs(balance), workUnit));
 }
 
 function wearNote(c, rules, show) {
   if (rules >= LOAD_RULES) {
     if (!c.load) return '';
     if (c.after === c.before) return '<p>No measurable coating loss on this strike.</p>';
+    // At exact equality the patch clears, but no work is left to feed.
+    // A zero reading for remaining coating cannot distinguish this case.
+    if (c.paid && c.load.normalWork === c.before * layerWork(c.load.width, c.hardness))
+      return '<p>Closing used all its work clearing the coating. Only friction left work for feeding.</p>';
     if (c.stationary > c.after) {
       if (show(c.stationary) === show(c.after)) return '<p>Friction added less than 0.01% of a full layer in wear.</p>';
       return `<p>Without friction, ${show(c.stationary)} coating would have remained.${c.paid ? ' That would have blocked this bite.' : ''}</p>`;
@@ -106,7 +115,7 @@ function shellContact(row, rules) {
     ${reading(load && !c.tipRatio ? 'Sideways speed of centers' : 'Sideways speed', slip + ' units/tick')}
     ${load ? reading('Normal impulse', measure(load.impulse, 'mass × world units/tick')) +
       reading('Friction impulse', measure(load.friction, 'mass × world units/tick')) +
-      reading('Motion energy lost', measure(load.work, 'mass × (world units/tick)²')) + workSplit(load) : ''}
+      reading('Motion energy lost', measure(load.work, workUnit)) + workSplit(load) : ''}
     ${reading('Target hardness', pct(c.hardness))}
     ${load ? removalCost(c) : ''}
     ${reading(rules >= RING_RULES ? 'Coating at contact' : 'Target coating', show(c.before) + ' → ' + show(c.after))}

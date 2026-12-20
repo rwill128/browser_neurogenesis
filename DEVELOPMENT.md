@@ -13,6 +13,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Depth, defenses and perception
 
+[Checkpoint 306](docs/FANG-LOADS.md#two-recorded-contacts) shows the work from closing and friction separately under **Organism → Recent bites → Last bite on coating**. In [#497’s contact](docs/fang-497.html), friction made feeding possible. When [#727 hit a thin spot](docs/rim-735.html), closing alone sufficed. Neither animal receives a wound category. No feeding or collision rules changed.
+
 [Checkpoint 305](docs/PROVISIONS.md#paying-for-the-actual-birth-site) checks dissolved nutrients where each direct child lands. **Organism → Birth provisions** shows the minimum at the parent. A poorer tile can require more stored food. Five of 1,853 earlier births had shortfalls. All 1,921 direct births in three new runs were funded. Older saves keep their rules.
 
 [Checkpoint 304](docs/MEMBRANE-SIGNALS.md) gives individual cells a local reading of dissolved nutrients filtered by their response to depth. Try **Organism → Membrane signals**. [Follow #779 after it sprouts](docs/membrane-family.html). Weights inherited through pollen changed a swimmer’s response before the offspring made its first learning update. In a separate twelve-animal trial, three lived longer with local readings and three lived longer with averaged readings.

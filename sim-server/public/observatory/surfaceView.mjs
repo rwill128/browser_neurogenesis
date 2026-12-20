@@ -90,8 +90,8 @@ export function surfacePanel(data, count, tick, reading, rules) {
       : '<p>Pale rims show coating. ' + (last ? 'Copper flecks mark recent wear. ' : '') +
         'Each cell has one layer. Wear on one side thins the whole layer. A bite can take energy only after the coating is gone.</p>'}
     ${rules >= LOAD_RULES
-      ? '<p>Cell size and a gene set the width of a rounded tip. Joints aim and turn it. Closing motion can wear the coating. Friction can add wear when a projecting tip slides against a supported cell. A harder coating resists both. At the same thickness and hardness, a tip half as wide needs half the work to clear the layer. The brain can sense impact but gets no tip width or attack type.</p>'
+      ? '<p>Cell size and a gene set the width of a rounded tip. Joints aim and turn it. Closing motion can wear the coating. Friction can add wear when a projecting tip slides against a supported cell during impact. Sliding alone causes no wear. A harder coating resists both.</p><p>The model uses a simple rule. At the same thickness and hardness, a tip half as wide needs half the work to clear the layer. It makes no hole. The brain can sense impact but gets no tip width or attack type.</p>'
       : `<p>A fang gene sets the width of a rounded tip. The joints set its direction. If they give no clear direction, only the cell itself can bite.
-      Wear depends on hardness, fang width, angle and how fast the cells move sideways past each other.</p>`}
+      Wear depends on hardness, fang width, angle and how fast the cells move sideways past each other. These older rules give narrow tips extra wear against hard coating and broad tips extra wear against soft coating. Neither animal senses an attack type.</p>`}
   </section>`;
 }

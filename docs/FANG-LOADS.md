@@ -1,6 +1,6 @@
 # Ten ticks of contact
 
-The encounters below predate rules 125. [Local coating](LOCAL-COATING.md) explains how wear now stays on the part of a cell the fang touched. The rounded tip and friction calculations below still apply.
+The original ten-tick comparison predates rules 125. [Local coating](LOCAL-COATING.md) explains how wear now stays on the part of a cell the fang touched. The rounded tip and friction calculations below still apply.
 
 In seed 1321, the same fang on #372 reached the same cell on #659 for ten consecutive ticks under both rules. The two worlds started with the same seed. The pose at each later tick could change in response to the new physics.
 
@@ -22,6 +22,37 @@ At first tangency the [solver](../sim-server/public/full-sim/js/engine/toothLoad
 Under **Ecosystem → Population → Watch bite**, select an animal and inspect **Recent bites**. The arrow shows relative slip after arresting normal motion and before friction. The displayed speeds are instantaneous rates in world units per tick. The controller receives ordinary local impact and touch feedback. The counterfactual omits friction for this contact alone.
 
 ## Did sliding matter?
+
+### Two recorded contacts
+
+**Organism → Recent bites → Last bite on coating** shows the last eligible coated contact in the observed window, up to 60 ticks. Gold gives the mechanical work lost as the surfaces close. Mint gives the additional loss to friction. Compare the two numbers with **Work to clear coating**. They divide the mechanical loss, while the meal comes from the victim's reserves. Earlier films that stored only the total cannot show this split.
+
+| [Change #497’s tip width](fang-497.html) | [Turn #735’s coating](rim-735.html) |
+| --- | --- |
+| ![A glancing hit with 83.8 percent of the work from friction](images/bite-497.png) | ![A hit with enough closing work to clear the coating even without friction](images/bite-727.png) |
+| **Friction enabled feeding.** In rules 120 at tick 174, stopping the approach supplied 0.000298 work toward a cost of 0.00171. Friction added 0.00154. Holding pose and prior damage fixed, closing alone would have left 1.6% coating. | **Closing already sufficed.** In rules 125 at tick 2,872, closing supplied 0.00380 work against a local cost of 0.000747. Friction added 0.00243. On the opposite patch even their sum fell short. |
+
+Both examples came from the 8× Archipelago with seed 4093. They illustrate two possible outcomes. They were selected for clarity, so they cannot measure how often friction matters. The first world kept one value for the entire cell. The second tracked the [coating around its rim](LOCAL-COATING.md). For a controlled width comparison use one replay at a time.
+
+We also tested the inspector’s prediction with the entire world running. A separate test build set the tangential impulse to zero in [toothLoad](../sim-server/public/full-sim/js/engine/toothLoad.mjs) for only the selected fang on the next tick. Each trial started one tick before contact. The solver still computed the same closing work and slip. The matched trials agreed on the target cell, geometry, starting coating and clearance cost. With the intervention off, the observed and unobserved runs ended at identical world digests.
+
+| Selected fang | Ordinary meal | Meal with friction disabled | Coating left without friction |
+| --- | ---: | ---: | ---: |
+| #497, cell 5 | 10.57021 | 0 | 1.575% |
+| #727, cell 12 | 50.71298 | 50.71152 | 0% |
+
+The second bite was already close to the fang's intake limit. Here 39% of the work from friction accounted for a difference of only 0.00146 in the meal. Neither experiment can tell us whether the animal learned to slide or tried to attack.
+
+The [original wear calculation](https://github.com/rwill128/browser_neurogenesis/blob/187a4c9164c852be8d256fc662a841d0c68cb454/sim-server/public/full-sim/js/classes/livingSurface.mjs#L129-L141) assigned two bonuses called `puncture` and `rake`. The current solver uses neither. It models a round contact and energy lost to impact and friction. The rule for converting work to wear is still a design choice. Nothing classifies a wound or infers what a creature intended.
+
+To open the first recording in the viewer, run these commands, open bite.ngv, advance to the second sample and track #497.
+
+```sh
+node scripts/audit-surfaces.mjs --rules 120 --seed 4093 --scale 8 --native-gpu --ticks 173 --save start173.ngz
+node scripts/audit-surfaces.mjs --resume start173.ngz --native-gpu --ticks 4 --record bite.ngv --record-every 1
+```
+
+### Measuring repeated strikes
 
 For a [bite observed from both brains](MEAL-FEEDBACK.md#what-an-animal-learns-from-a-bite), follow #372 and #294 in the same rules 116 replay. The observer measures the mechanical work. Each controller samples its own tissue.
 

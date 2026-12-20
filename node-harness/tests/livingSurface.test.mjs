@@ -68,7 +68,7 @@ test('a folded arm and a rock occlude a tooth, a missing joint removes its exten
   assert.ok(single.item);
 });
 
-test('a direct needle cracks hard plates, a sliding broad edge wears soft film', () => {
+test('legacy wear favors narrow tips on hard coating and broad sliding tips on soft coating', () => {
   function wear(strength, hardness, slide) {
     const { body, fang, tooth, prey } = jaw(strength);
     const target = point(4, 0);

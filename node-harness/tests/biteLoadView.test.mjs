@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
-import { considerSurface, exposed, strike, toothAxis } from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
+import { considerSurface, exposed, layerWork, strike, toothAxis } from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
 import { toothLoad } from '../../sim-server/public/full-sim/js/engine/toothLoad.mjs';
 import { startBiteFlow, snapshotBiteFlow } from '../../sim-server/public/observatory/biteFlow.mjs';
 import { recentBites } from '../../sim-server/public/observatory/exchangePanel.mjs';
@@ -56,9 +56,11 @@ test('the last coated bite preserves measured joint motion, exact work and the n
   assert.match(panel, /Motion energy lost/);
   assert.ok(panel.includes('Closing ' + (100 * normalWork / work).toFixed(1) + '%'));
   assert.ok(panel.includes('Friction ' + (100 * (work - normalWork) / work).toFixed(1) + '%'));
+  assert.ok(panel.includes('aria-label="Closing work"><span title="' + normalWork + ' mass'));
+  assert.ok(panel.includes('aria-label="Friction work"><span title="' + (work - normalWork) + ' mass'));
   delete c.load.normalWork;
   assert.ok(validBiteFlow(w.biteFlow, w));
-  assert.doesNotMatch(recentBites(w, b), /work-split/);
+  assert.doesNotMatch(recentBites(w, b), /work-split|Closing work|Friction work/);
   assert.match(recentBites(w, b), /Motion energy lost/);
   assert.match(panel, /slip before friction/);
   assert.match(panel, /Without friction, .*would have blocked this bite/);
@@ -77,6 +79,16 @@ test('the last coated bite preserves measured joint motion, exact work and the n
   assert.equal(contact({ shell: 0 }).c, undefined);
 });
 
+test('closing can exactly clear the coating while friction alone makes a meal possible', () => {
+  const { normalWork, width } = contact().load;
+  const shell = normalWork / layerWork(width, .25);
+  const { w, a, c } = contact({ shell });
+  assert.equal(c.load.normalWork, c.before * layerWork(width, c.hardness));
+  assert.equal(c.stationary, 0);
+  assert.ok(c.paid > 0);
+  assert.match(recentBites(w, a), /Only friction left work for feeding/);
+});
+
 test('core hits and unsupported targets can slide without friction, and earlier rules keep their explanation', () => {
   for (const core of [false, true]) {
     const { w, a, c } = contact({ core, free: !core });
@@ -90,6 +102,7 @@ test('core hits and unsupported targets can slide without friction, and earlier 
       assert.doesNotMatch(panel, /slid|sliding|slip/);
     } else assert.match(panel, /slid without friction/);
     assert.match(recentBites(w, a), /Friction 0.0%/);
+    assert.ok(panel.includes('aria-label="Friction work"><span title="0 mass'));
   }
   const light = contact({ closing: 1e-9, shell: 1, free: true });
   assert.equal(light.c.after, light.c.before);
@@ -107,6 +120,9 @@ test('core hits and unsupported targets can slide without friction, and earlier 
   assert.match(surface(108), /depends on hardness, fang width/);
   assert.match(surface(109), /Joints aim and turn.*Closing motion.*Friction can add wear when a projecting tip slides.*harder coating resists/);
   assert.match(surface(109), /same thickness and hardness, a tip half as wide needs half the work/);
+  assert.match(surface(108), /older rules give narrow tips extra wear/);
+  assert.doesNotMatch(surface(109), /extra wear against/);
+  assert.match(surface(109), /Sliding alone causes no wear/);
   assert.match(surface(109), /Wear on one side thins the whole layer/);
   assert.doesNotMatch(surface(109), /pierc|scrap|punctur/i);
   assert.match(surface(109), /no tip width or attack type/);

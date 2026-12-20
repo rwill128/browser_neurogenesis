@@ -12,6 +12,8 @@ import { impactLabel } from './impactView.mjs';
 import { surfacePanel } from './surfaceView.mjs';
 import { circulationPanel } from './circulationView.mjs';
 import { membranePanel } from './membraneView.mjs';
+import { lastMembraneSample } from './membraneHistory.mjs';
+import { membraneSignals } from './membraneSampleView.mjs';
 import { metabolismPanel } from './metabolismView.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { provisionPanel } from './provisionView.mjs';
@@ -217,6 +219,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules, w.state?.fluidField);
   const policySource = body.policyParentId ?? obs.policyParentId;
   const alive = w.living.has(id);
+  const sample = alive && (w.buffers ? development?.membraneSample : lastMembraneSample(w, body));
+  const signals = sample && membraneSignals(sample, w.rules, w.tick, id, el('membraneSignals'));
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const provisions = w.rules >= PROVISION_RULES;
   const bites = alive ? recentBites(w, body) : '';
@@ -251,6 +255,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
     ${upkeep ? `<button class="upkeep-link" type="button" aria-controls="upkeep" title="Inspect the cost of keeping these cells alive">
       <span>Base upkeep</span><b>${development.membrane.basal.current.toFixed(1)} /s</b>${icon('right')}</button>` : ''}
+    ${signals ? `<button class="sense-link" type="button" aria-controls="membraneSignals" title="Inspect the last measured neural inputs by cell">
+      <span>Membrane signals</span><b>${signals.range}</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
     ${bites}
@@ -262,6 +268,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? visionPanel(body, development?.vision, reading, w.rules, w) : ''}
     ${alive ? foodPanel(w, body, reading) : ''}
     ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules) : ''}
+    ${signals?.html ?? ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric, w.rules) : ''}
     ${upkeep || ''}
     ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar) : ''}
@@ -356,6 +363,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     }
     <h3>Cell functions</h3>${[...counts].map(([type, n]) => '<span class="pill">' + dot(tissueColor(type)) + nodeNames[type] + ' × ' + n + '</span>').join('')}
     </section>`;
+  if (signals) signals.bind(el('membraneSignals'));
 }
 
 const settings = {

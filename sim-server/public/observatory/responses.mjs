@@ -1,7 +1,7 @@
 import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
 import { ORGAN_INPUTS, ORGAN_LABELS } from '../full-sim/js/classes/organSenses.mjs';
 import { sigmoid } from '../full-sim/js/utils.js';
-import { LOCAL_DYE, RAY_DYE, FLOW, LIGHT, CONTACT, SIGHT, IMAGE, POSE } from '../full-sim/js/classes/temporal.mjs';
+import { LOCAL_DYE, RAY_DYE, FLOW, LIGHT, CONTACT, SIGHT, IMAGE, POSE, MEMBRANE } from '../full-sim/js/classes/temporal.mjs';
 import { projectProducts } from '../full-sim/js/classes/sensoryProducts.mjs';
 
 // A paired decision, never a second simulation. Subtract the learned
@@ -128,6 +128,7 @@ const families = [
   [SIGHT, 'Sight'],
   [IMAGE, 'Target position'],
   [POSE, 'Posture'],
+  [MEMBRANE, 'Membrane response'],
 ];
 const names = {
   JET: 'Jet',
@@ -205,7 +206,8 @@ function responseSources(nd, count) {
     if (slot < 0) return map[i];
     if (slot < count * ORGAN_INPUTS) {
       const key = nd.policyLayout?.inputs[i];
-      const label = key?.endsWith('/Uptake') ? 'Uptake'
+      const label = key?.endsWith('/Membrane response') ? 'Membrane response'
+        : key?.endsWith('/Uptake') ? 'Uptake'
         : key?.endsWith('/Pressure forward') ? 'Pressure forward'
         : key?.endsWith('/Pressure lateral') ? 'Pressure lateral' : ORGAN_LABELS[slot%ORGAN_INPUTS];
       return {cell:Math.floor(slot/ORGAN_INPUTS), sense:label};

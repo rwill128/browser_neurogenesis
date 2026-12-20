@@ -1,3 +1,4 @@
+import { MEMBRANE_SENSE_RULES, MEMBRANE_LABEL, MEMBRANE_SLOT, membraneResponse } from './membraneSense.mjs';
 import config from '../config.js';
 import { MIN_RESPONSE as DETECTION_THRESHOLD, adaptPigment, receptorSignal } from './photoreceptor.mjs';
 import { angularGain } from './eyeAperture.mjs';
@@ -26,7 +27,11 @@ function withPressure(labels) {
   return copy;
 }
 const pressureLabels = withPressure(ORGAN_LABELS), feedingPressureLabels = withPressure(feederLabels);
+const membraneLabels = pressureLabels.slice(), feedingMembraneLabels = feedingPressureLabels.slice();
+membraneLabels[MEMBRANE_SLOT] = feedingMembraneLabels[MEMBRANE_SLOT] = MEMBRANE_LABEL;
 export function organLabels(point, rules) {
+  if (rules >= MEMBRANE_SENSE_RULES && point.nodeType !== NodeType.EYE)
+    return feeder(point.nodeType) ? feedingMembraneLabels : membraneLabels;
   if (rules >= BEARING_RULES && point.nodeType !== NodeType.EYE)
     return feeder(point.nodeType) ? feedingPressureLabels : pressureLabels;
   return rules >= UPTAKE_RULES && feeder(point.nodeType) ? feederLabels : ORGAN_LABELS;
@@ -180,6 +185,7 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
   const red = fluid?.densityR, green = fluid?.densityG, blue = fluid?.densityB;
   const count = single ? 1 : body.massPoints.length;
   const directional = config.EVOLUTION_RULES >= BEARING_RULES;
+  const membrane = config.EVOLUTION_RULES >= MEMBRANE_SENSE_RULES && fluid?.depthField && body.nutrientField && body.surfaceGenes;
   const surfaceTick = config.EVOLUTION_RULES >= SURFACE_RULES ? body.spatialGrid?.surfaceTick : undefined;
   for (let i = 0; i < count; i++, offset += ORGAN_INPUTS) {
     const point = single ?? body.massPoints[i];
@@ -209,7 +215,10 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     const direction = point.nearestTargetDirection || 0;
     const transmission = point.seesTarget ? point.eyeTransmission ?? 0 : 0;
     if (directional && point.nodeType !== NodeType.EYE) {
-      out[offset + 3] = out[offset + 4] = out[offset + 5] = 0;
+      out[offset + MEMBRANE_SLOT] = membrane && local >= 0
+        ? membraneResponse(membrane, body.tunedDepth, fluid.depthField[local], body.nutrientField[local])
+        : 0;
+      out[offset + 4] = out[offset + 5] = 0;
       if (pressure || reef) readPressure(point,out,offset+PRESSURE_FORWARD,cos,sin,pressure,reef);
       else {
         out[offset + PRESSURE_FORWARD] = blankForward;

@@ -42,6 +42,7 @@ import { formColorIndex } from './pigment.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { activityFlags, dimDetection } from './activity.mjs';
 import { inspectDevelopment } from './development.mjs';
+import { lastMembraneSample } from './membraneHistory.mjs';
 import { inspectExpectation } from './expectationView.mjs';
 import { startExchanges, exchangeDetail } from './exchanges.mjs';
 import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
@@ -535,6 +536,8 @@ export function inspectView(world, id) {
   const history = typeof world.step === 'function' && foodDetail(world, b);
   const bankSites = world.bankArrival?.(b)?.sites;
   const development = inspectDevelopment(b, world.rules, world.fluid);
+  const membraneSample = lastMembraneSample(world, b);
+  if (membraneSample) development.membraneSample = membraneSample;
   // Only the selected animal needs exact quantities. Use the same cell order
   // as ages, with null for a cell that has never had a feeding pass.
   if (world.rules >= UPTAKE_RULES && b.massPoints.some(p => feeder(p.nodeType)))

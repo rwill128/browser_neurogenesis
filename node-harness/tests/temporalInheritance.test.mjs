@@ -97,7 +97,7 @@ test('pollen carries exact zero, sparse and dense changes, with one shared allel
 
 test('alleles, total dimensions, sparse indices and dense weights are bounded before expansion', () => {
   const { template, live } = snapshotPolicy(policy());
-  for (const extra of [{ mask: 256 }, { halfLife: 0 }, { rate: Infinity }, { senses: [] }])
+  for (const extra of [{ mask: 512 }, { halfLife: 0 }, { rate: Infinity }, { senses: [] }])
     assert.throws(() => policySize({ ...template, temporal: { ...gene, ...extra } }));
   assert.throws(() => policySize({ ...template, outputs: X.slice(1) }));
   assert.throws(() =>

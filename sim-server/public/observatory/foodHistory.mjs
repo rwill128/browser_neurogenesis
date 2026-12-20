@@ -1,6 +1,7 @@
 // Optional observation between complete display frames. The keys are actual
 // animals, particles and mouth cells. No spatial re-query, IDs in neural
 // channels, object references on the solver's cells or save-file dependency.
+import { watchMembranes, forgetMembranes } from './membraneHistory.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
@@ -169,6 +170,7 @@ function observer(session) {
       touch(entry,r.meter,tick,b.massPoints.indexOf(mouth)+1);
     },
     decision(brain, input) {
+      session.membranes?.(brain,input);
       const receipt = session.uptake ? compareReceipt(session,brain,input) : undefined;
       const pressure = session.directional ? comparePressure(brain,input,reading=>{
         const tick=session.state.deref()?.simulationStep;
@@ -260,7 +262,7 @@ export function startFoodHistory(world, { onMeal, onPressure } = {}) {
   // belongs to the shared state and advances before sight and feeding.
   const session = { state: new WeakRef(world.state), width:world.width, height:world.height,
     start:world.tick, onMeal, onPressure, animals:new WeakMap(), uptake:world.rules >= UPTAKE_RULES,
-    directional:world.rules >= BEARING_RULES };
+    directional:world.rules >= BEARING_RULES, membranes:watchMembranes(world) };
   session.observer = observer(session);
   Object.defineProperty(grid,'observeFood',{ value:session.observer, configurable:true });
   sessions.set(grid,session);
@@ -270,6 +272,7 @@ export function startFoodHistory(world, { onMeal, onPressure } = {}) {
 export function stopFoodHistory(world) {
   const grid = world.state?.spatialGrid, session = sessions.get(grid);
   if (session && grid?.observeFood === session.observer) delete grid.observeFood;
+  forgetMembranes(grid);
   sessions.delete(grid);
 }
 

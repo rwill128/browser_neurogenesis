@@ -17,6 +17,7 @@ import { MOTION_INPUTS, sampleSelfMotion } from './selfMotion.mjs';
 import { BODY_MAP_RULES, sampleBodyMap } from './bodyMap.mjs';
 import { hasMotionFeedback, hasCommandFeedback, thrustEffort } from './commandFeedback.mjs';
 import { ORGAN_INPUTS, organLabels, bodyHeading, sampleBodySenses } from './organSenses.mjs';
+import { MEMBRANE_SLOT, MEMBRANE_SENSE_RULES } from './membraneSense.mjs';
 import { UPTAKE_SLOT } from './uptake.mjs';
 import { BEARING_RULES, PRESSURE_FORWARD, PRESSURE_LATERAL } from './pressureBearing.mjs';
 import {
@@ -557,6 +558,7 @@ export class Brain {
                     const slot = i % ORGAN_INPUTS;
                     const reading = readings[i] ??= { label: '', value: 0 };
                     if (!reading.label || slot === UPTAKE_SLOT ||
+                        (config.EVOLUTION_RULES >= MEMBRANE_SENSE_RULES && slot === MEMBRANE_SLOT) ||
                         (config.EVOLUTION_RULES >= BEARING_RULES && (slot === PRESSURE_FORWARD || slot === PRESSURE_LATERAL))) {
                         const cell = Math.floor(i / ORGAN_INPUTS);
                         const label = organLabels(softBody.massPoints[cell], config.EVOLUTION_RULES)[slot];

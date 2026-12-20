@@ -2744,16 +2744,40 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .credit-scale span:last-child { text-align: right; }
 .credit-time p { margin: 6px 0; }
 
-.upkeep-link {
+.upkeep-link, .sense-link {
   width: 100%;
   padding: 7px 9px;
   color: #bdd3de;
   background: #122433;
   font-size: 13px;
 }
-.upkeep-link b { margin-left: auto; font: 12px var(--mono); color: var(--mint); }
-.upkeep-link:hover { background: #163542; }
-.metabolism:focus { outline-offset: -3px; }
+:is(.upkeep-link, .sense-link) b { margin-left: auto; font: 12px var(--mono); color: var(--mint); }
+:is(.upkeep-link, .sense-link):hover { background: #163542; }
+.metabolism:focus, #membraneSignals:focus { outline-offset: -3px; }
+.sense-map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 9px 12px 10px 2px;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 25% 50%, #1b3246, #101c2d 70%);
+  color: #bdd0e6;
+  font-size: 12px;
+}
+.sense-map svg { display: block; width: 100%; height: auto; }
+.sense-map [data-sensor] { cursor: pointer; }
+.sense-map [data-sensor]:hover { stroke: white; }
+.sense-map strong { margin-left: 9px; font: 600 17px var(--mono); }
+.sense-scale { position: relative; height: 6px; border-radius: 4px; margin: 8px 0 3px; }
+.sense-scale i { position: absolute; top: -3px; height: 12px; width: 2px; background: #fff; box-shadow: 0 0 0 1px #172336; }
+.sense-row { display: flex; align-items: baseline; justify-content: space-between; margin-top: 6px; }
+.sense-scale + .sense-row { margin: 0 0 9px; font: 10px var(--mono); }
+.sense-row b { color: var(--ink); font: 12px var(--mono); }
+.sense-picker { display: flex; align-items: center; justify-content: center; margin-top: 7px; gap: 4px; }
+.sense-picker button { background: #192b3e; color: #c2dcfb; width: 38px; height: 32px; }
+.sense-picker button:first-child svg { transform: rotate(180deg); }
+.sense-picker span { text-align: center; flex: 1; font-size: 13px; }
 .metabolism .cost-map {
   display: block;
   width: 100%;

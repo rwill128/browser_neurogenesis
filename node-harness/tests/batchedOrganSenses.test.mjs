@@ -27,9 +27,16 @@ function scalar(body, p, f, light, heading) {
     forward=(dx*c+dy*s)*gain;
     lateral=(dy*c-dx*s)*gain;
   }
+  let first = (f.densityR[target] || 0) * t / 255;
+  if (config.EVOLUTION_RULES >= 128 && p.nodeType !== N.EYE) {
+    const g = body.surfaceGenes, n = body.nutrientField[i];
+    const offset = (f.depthField[i] - body.tunedDepth) / (.32 + .75 * g.breadth * g.breadth);
+    const rate = (n + g.affinity * (1.12 * n / (.33 + n) - n)) * (.35 + .65 / (1 + offset * offset));
+    first = rate / (1 + rate);
+  }
   return [
     (f.densityR[i] || 0) / 255, (f.densityG[i] || 0) / 255, (f.densityB[i] || 0) / 255,
-    (f.densityR[target] || 0) * t / 255, (f.densityG[target] || 0) * t / 255,
+    first, (f.densityG[target] || 0) * t / 255,
     (f.densityB[target] || 0) * t / 255, p.reefContact || p.feedingContact || p.impactLoad !== undefined ? 1 : 0,
     Math.tanh((x * c + y * s) / scale), Math.tanh((y * c - x * s) / scale),
     Math.max(p.reefContact?.pressure ?? 0, Math.tanh(2 * (p.impactLoad ?? 0))),

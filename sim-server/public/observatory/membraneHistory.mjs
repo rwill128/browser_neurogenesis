@@ -1,0 +1,56 @@
+// One reusable record per observed controller. A change in shape between
+// a decision and display must not move an old signal onto a new limb.
+import { MEMBRANE_SENSE_RULES, MEMBRANE_SLOT } from '../full-sim/js/classes/membraneSense.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { ORGAN_INPUTS } from '../full-sim/js/classes/organSenses.mjs';
+
+const histories = new WeakMap();
+const width = 7;
+
+export function watchMembranes(world) {
+  if (!(world.rules >= MEMBRANE_SENSE_RULES && world.fluid?.depthField)) return;
+  const samples = new WeakMap(), f = world.fluid, state = world.state;
+  histories.set(state.spatialGrid, samples);
+  return (brain, input) => {
+    const b = brain.softBody, points = b.massPoints, layout = brain.brainNode.neuronData.policyLayout;
+    let r = samples.get(b);
+    if (!r || r.layout !== layout) {
+      const ids = new Map(points.map((p,i) => [p,i])), links = [];
+      for (const s of b.springs) if (!s.detached && ids.has(s.p1) && ids.has(s.p2))
+        links.push([ids.get(s.p1), ids.get(s.p2)]);
+      samples.set(b, r = { layout, links, data: new Float64Array(points.length * width), tick:0 });
+    }
+    const a = r.data;
+    r.tick = state.simulationStep;
+    let j = input.length - points.length * ORGAN_INPUTS + MEMBRANE_SLOT;
+    for (let i = 0, k = 0; i < points.length; i++, k += width, j += ORGAN_INPUTS) {
+      const p = points[i], {x,y} = p.pos;
+      a[k] = p.nodeType;
+      a[k+1] = x;
+      a[k+2] = y;
+      a[k+3] = p.radius;
+      if (p.nodeType === NodeType.EYE) continue;
+      const tile = f.IX(Math.floor(x/f.scaleX), Math.floor(y/f.scaleY));
+      // The measured neural input and the two environmental readings
+      // precede this body's withdrawals, movement and any terrain drift.
+      a[k+4] = input[j];
+      a[k+5] = b.nutrientField[tile];
+      a[k+6] = f.depthField[tile];
+    }
+  };
+}
+
+export function forgetMembranes(grid) {
+  histories.delete(grid);
+}
+
+export function lastMembraneSample(world,body) {
+  const r = histories.get(world.state?.spatialGrid)?.get(body);
+  if (!r || !(r.tick > 0 && r.tick <= world.tick)) return;
+  const a = r.data, cells = [];
+  for (let k = 0; k < a.length; k += width) {
+    const eye = a[k] === NodeType.EYE;
+    cells.push([a[k], a[k+1], a[k+2], a[k+3], eye ? null : a[k+4], eye ? null : a[k+5], eye ? null : a[k+6]]);
+  }
+  return { tick:r.tick, cells, links:r.links.map(pair => pair.slice()) };
+}

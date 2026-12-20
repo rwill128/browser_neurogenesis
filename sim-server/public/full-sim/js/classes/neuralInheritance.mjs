@@ -15,6 +15,7 @@ import config from '../config.js';
 import { initializeMatrix, initializeVector } from '../utils.js';
 import { ORGAN_LABELS, organLabels } from './organSenses.mjs';
 import { UPTAKE_RULES, UPTAKE_SLOT, feeder } from './uptake.mjs';
+import { MEMBRANE_SLOT, MEMBRANE_SENSE_RULES } from './membraneSense.mjs';
 import { BEARING_RULES, PRESSURE_FORWARD, PRESSURE_LATERAL } from './pressureBearing.mjs';
 import { MOTION_INPUTS } from './selfMotion.mjs';
 import { RETINAL_RULES } from './retinalMotion.mjs';
@@ -242,6 +243,7 @@ export function initializeAdaptivePolicy(body, nd, parent) {
       const j = start + silent + i * ORGAN_LABELS.length;
       if (feeder(p.nodeType)) neutral(j + UPTAKE_SLOT);
       if (config.EVOLUTION_RULES >= BEARING_RULES && p.nodeType !== N.EYE) {
+        if (config.EVOLUTION_RULES >= MEMBRANE_SENSE_RULES) neutral(j + MEMBRANE_SLOT);
         neutral(j + PRESSURE_FORWARD);
         neutral(j + PRESSURE_LATERAL);
       }

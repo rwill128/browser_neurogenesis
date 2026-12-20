@@ -4,6 +4,7 @@ import { BODY_MAP_RULES, mapColumns } from './bodyMap.mjs';
 import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
 import { ORGAN_INPUTS, ORGAN_LABELS, organLabels } from './organSenses.mjs';
+import { MEMBRANE_SLOT, MEMBRANE_LABEL, MEMBRANE_SENSE_RULES } from './membraneSense.mjs';
 import { BEARING_RULES, PRESSURE_FORWARD, PRESSURE_LATERAL } from './pressureBearing.mjs';
 import { feeder, UPTAKE_RULES, UPTAKE_SLOT } from './uptake.mjs';
 import config from '../config.js';
@@ -84,12 +85,13 @@ const feedingOutput = (s) => typeof s === 'string' && /\/(EATER|PREDATOR)\//.tes
 const tissueRoles = new Set(Object.values(N).map(String));
 // Gametes have a policy template without a body. Recover site names from
 // the independent per-organ block and require one complete, ordered map.
-function checkMap(inputs, first, end, organs, rules, slips, bearings) {
+function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes) {
   if ((inputs.length - organs) % ORGAN_INPUTS) return false;
   const targets = new Set(), sites = new Set();
   // Check even a gamete with no live mesh against the independently
   // ordered eye triplets and tissue records. Detached views can lack rules.
-  const directional = rules >= BEARING_RULES || bearings > 0;
+  const sensing = rules >= MEMBRANE_SENSE_RULES || membranes > 0;
+  const directional = sensing || rules >= BEARING_RULES || bearings > 0;
   const retinal = directional || rules >= RETINAL_RULES || slips > 0;
   for (const key of inputs) if (key.startsWith('seen/')) {
     const id = key.slice(5);
@@ -116,10 +118,13 @@ function checkMap(inputs, first, end, organs, rules, slips, bearings) {
       // Check the entire tissue block even for pollen without a live mesh.
       // A consistent pair on one non-eye implies that all must have it.
       if (!tissueRoles.has(role) || eye !== (nodeType === N.EYE)) return false;
-      const labels = organLabels({ nodeType }, BEARING_RULES);
+      const labels = organLabels({ nodeType }, sensing ? MEMBRANE_SENSE_RULES : BEARING_RULES);
       const prefix = 'organ/' + tissue + '/';
       for (let k = 0; k < ORGAN_INPUTS; k++) if (inputs[j + k] !== prefix + labels[k]) return false;
-      if (!eye) bearings -= 2;
+      if (!eye) {
+        bearings -= 2;
+        if (sensing) membranes--;
+      }
     } else {
       const feeding = !eye && feeder(nodeType);
       const signal = inputs[j + UPTAKE_SLOT];
@@ -134,15 +139,19 @@ function checkMap(inputs, first, end, organs, rules, slips, bearings) {
     if (eye && (inputs[i++] !== 'image/'+tissue+'/forward' || inputs[i++] !== 'image/'+tissue+'/lateral'))
       return false;
   }
-  return i === end && (!retinal || slip === first) && bearings === 0;
+  return i === end && (!retinal || slip === first) && bearings === 0 && membranes === 0;
 }
 
 export function validCommandColumns(layout, required, start, rules) {
   if (rules >= 61 && layout.outputs.some(feedingOutput)) return false;
-  let count = 0, motion = 0, slips = 0, bearings = 0, map;
+  let count = 0, motion = 0, slips = 0, bearings = 0, membranes = 0, map;
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
     if (typeof name !== 'string') return false;
+    if (name.endsWith('/' + MEMBRANE_LABEL)) {
+      if (rules < MEMBRANE_SENSE_RULES) return false;
+      membranes++;
+    }
     if (name.endsWith('/Pressure forward') || name.endsWith('/Pressure lateral')) {
       if (rules < BEARING_RULES) return false;
       bearings++;
@@ -172,8 +181,8 @@ export function validCommandColumns(layout, required, start, rules) {
   if (motion || rules >= 65) {
     if (motion !== MOTION_INPUTS.length || !layout.inputs[start + count]?.startsWith('organ/')) return false;
   }
-  if (rules >= BODY_MAP_RULES || slips || bearings || map !== undefined) {
-    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count,rules,slips,bearings)) return false;
+  if (rules >= BODY_MAP_RULES || slips || bearings || membranes || map !== undefined) {
+    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count,rules,slips,bearings,membranes)) return false;
   }
   return !required || count * 2 === layout.outputs.length;
 }
@@ -238,6 +247,10 @@ export function validCommands(body, rules) {
       // Opposing normal impulses can cancel. Their resultant cannot
       // exceed the scalar contact pressure in that same observation.
       if (!Array.isArray(row) || row.length !== layout.inputs.length) return false;
+      if (layout.inputs[j + MEMBRANE_SLOT].endsWith('/' + MEMBRANE_LABEL)) {
+        const sample = row[j + MEMBRANE_SLOT];
+        if (!Number.isFinite(sample) || sample < 0 || sample >= 1) return false;
+      }
       const x = row[j + PRESSURE_FORWARD], y = row[j + PRESSURE_LATERAL], pressure = row[j + 9];
       if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(pressure) || pressure < 0 || pressure > 1 ||
           Math.hypot(x, y) > pressure + 1e-10) return false;

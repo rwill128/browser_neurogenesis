@@ -356,8 +356,8 @@ export function mountViewer(source) {
     const b = e.target.closest('button');
     if (!b || !world) return;
     if (b.dataset.startPassages != null) return startPassages(b);
-    if (b.classList.contains('upkeep-link')) {
-      const panel = $('upkeep');
+    if (b.matches('.upkeep-link, .sense-link')) {
+      const panel = $(b.getAttribute('aria-controls'));
       panel?.focus({ preventScroll: true });
       panel?.scrollIntoView({ block: 'start' });
       return;
@@ -1054,7 +1054,7 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button)')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button)')
       ) {
         pendingPanel = false;
         if (page === 'overview') {

@@ -1,3 +1,4 @@
+import { MEMBRANE_LABEL, MEMBRANE_SENSE_RULES } from './membraneSense.mjs';
 import { ANTICIPATION_RULES, validAnticipation, varyAnticipation } from './expectation.mjs';
 import { conditionalZ } from './motorScore.mjs';
 import { directionScore } from './directionScore.mjs';
@@ -18,11 +19,14 @@ export const LOCAL_DYE = 1,
   LIGHT = 16,
   SIGHT = 32,
   IMAGE = 64,
-  POSE = 128;
+  POSE = 128,
+  MEMBRANE = 256;
 export const MAP_HISTORY_RULES = 114;
-export const ALL_RECEPTORS = 255;
+const mapReceptors = 255;
+export const ALL_RECEPTORS = mapReceptors | MEMBRANE;
 const legacyReceptors = 63;
 const families = new Map([
+  [MEMBRANE_LABEL, MEMBRANE],
   ['Local R', LOCAL_DYE],
   ['Local G', LOCAL_DYE],
   ['Local B', LOCAL_DYE],
@@ -52,7 +56,7 @@ function checkedGene(g, rules) {
     g &&
       Number.isInteger(g.mask) &&
       g.mask >= 0 &&
-      g.mask <= (rules < MAP_HISTORY_RULES ? legacyReceptors : ALL_RECEPTORS) &&
+      g.mask <= (rules < MAP_HISTORY_RULES ? legacyReceptors : rules < MEMBRANE_SENSE_RULES ? mapReceptors : ALL_RECEPTORS) &&
       Number.isFinite(g.halfLife) &&
       g.halfLife >= 0.5 &&
       g.halfLife <= 64 &&
@@ -83,7 +87,10 @@ function checkedGene(g, rules) {
 export function initialGene(random, rules = 33) {
   const draw = random() * 7, legacy = Math.floor(draw);
   const subdivision = rules >= MAP_HISTORY_RULES ? Math.floor((draw - legacy) * 9) : 0;
-  const choice = subdivision > 6 ? subdivision : legacy;
+  // R128 subdivides each ninth again. One tenth of each interval
+  // expresses membrane history. No new draw or prescribed motor pairing.
+  const chemical = rules >= MEMBRANE_SENSE_RULES && (draw - legacy) * 9 - subdivision >= .9;
+  const choice = chemical ? 9 : subdivision > 6 ? subdivision : legacy;
   const gene = {
     mask: choice ? 1 << (choice - 1) : 0,
     halfLife: 2 ** (5 * random() - 1),
@@ -115,7 +122,7 @@ export function temporalUnits(nd) {
 // Use the world's seeded random source. All families are equiprobable.
 export function varyGene(gene, mutation, random, rules = 33) {
   const g = checkedGene(gene, rules);
-  const choices = rules >= MAP_HISTORY_RULES ? 8 : 6;
+  const choices = rules >= MEMBRANE_SENSE_RULES ? 9 : rules >= MAP_HISTORY_RULES ? 8 : 6;
   if (mutation > 0 && random() < mutation) g.mask ^= 1 << Math.floor(choices * random());
   if (mutation > 0 && random() < mutation)
     g.halfLife = Math.max(0.5, Math.min(64, g.halfLife * 2 ** (2 * random() - 1)));

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { NodeType as N } from '../sim-server/public/full-sim/js/classes/constants.js';
+import { RETINAL_RULES } from '../sim-server/public/full-sim/js/classes/retinalMotion.mjs';
 import config from '../sim-server/public/full-sim/js/config.js';
 import { currentAt } from '../sim-server/public/full-sim/js/engine/currentAt.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
@@ -19,6 +20,7 @@ import { capturePolicy, compatiblePolicy, installPolicyTrial } from './sight-pol
 import { createSightTrack } from './sight-track.mjs';
 
 export const conditions = ['organic','hidden','late','lateHidden','early','earlyHidden'];
+export const retinalConditions = ['organic','muted','inverted','late','lateMuted','early','earlyMuted'];
 function check(n) { assert.ok(Number.isSafeInteger(n) && n > 0, 'Expected a positive integer'); }
 function observe(grid, observer) {
   assert.ok(!('observeFood' in grid), 'Use a dedicated world without a food observer');
@@ -62,12 +64,13 @@ export function opportunity(seen, p, open) {
   return open;
 }
 
-export async function recruit(w, {history,search,ticks,limit,gpu,expect,diet='any'}) {
+export async function recruit(w, {history,search,ticks,limit,gpu,expect,diet='any',retinal=false}) {
   for (const n of [history,search,ticks,limit]) check(n);
   checkFilters(diet);
   const filter = {diet};
   assert.equal(!!w.fluid.solver, !!gpu);
   assert.ok(w.rules >= 122 && Number.isSafeInteger(w.tick+history+search+ticks));
+  if (retinal) assert.ok(w.rules >= RETINAL_RULES, 'The retinal study requires R124 or later');
   const earlyTick = w.tick, opening = earlyTick+history, until = opening+search+ticks-1;
   const candidates = new Map(), selected = [], blocks = [];
   for (const b of w.population) if (eligible(b,filter)) {
@@ -77,6 +80,8 @@ export async function recruit(w, {history,search,ticks,limit,gpu,expect,diet='an
   const counts = { living:w.population.length, candidates:candidates.size, ready:0, noRoom:0,
     touching:0, enrolled:0 };
   const clear = observe(w.state.spatialGrid, {
+    // A full reserve prevents a transfer but the mouth still made contact.
+    contact(b,m,p) { candidates.get(b)?.seen.add(p); },
     bite(b,m,p) { candidates.get(b)?.seen.add(p); },
     sight(b,eye,p) {
       const r = candidates.get(b);
@@ -107,12 +112,48 @@ export async function recruit(w, {history,search,ticks,limit,gpu,expect,diet='an
   const end = await digest(w);
   if (expect !== undefined) assert.equal(end,expect,'Reference world diverged');
   const { seed,scale,rules,width,height } = w;
-  return { blocks, cohort, info:{seed,scale,rules,width,height,diet,earlyTick,opening,search,ticks,until,initial,end,counts,
+  return { blocks, cohort, info:{seed,scale,rules,width,height,diet,...(retinal && {retinal}),earlyTick,opening,search,ticks,until,initial,end,counts,
     selected:cohort.map(({id,sight})=>({id,sight}))} };
 }
 
-function observeTrial(w, {id,sight,prior}, mode, film, motorSeed) {
-  assert.ok(conditions.includes(mode));
+// Only consecutive observations of the enrolled object by the same physical
+// eye count. In particular leave the first sight, reacquisition after a gap,
+// and residual apparent motion from switching objects entirely untouched.
+// The observer supplies only eyes that just reported that exact object.
+export function retinalTrial(mode) {
+  assert.ok(retinalConditions.includes(mode));
+  const mute = mode === 'muted' || mode.endsWith('Muted');
+  const history = new WeakMap();
+  const stats = { pairs:0, nonzero:0, strong:0, power:0, first:null };
+  function sample(tick, brain, input, eyes) {
+    const nd = brain.brainNode.neuronData, keys = nd.policyLayout.inputs;
+    for (const eye of eyes) {
+      const key = eye.policyOrigin+'/'+eye.nodeType+'/'+eye.eyeTargetType;
+      const i = keys.indexOf('seen/'+key), j = keys.indexOf('slip/'+key+'/approach');
+      assert.ok(i >= 0 && input[i] > 0 && keys[i+1] === 'distance/'+key && keys[i+2] === 'angle/'+key &&
+        j >= 0 && keys[j+1] === 'slip/'+key+'/clockwise', 'Missing retinal sample');
+      const h = history.get(eye), prev = nd.pendingState;
+      history.set(eye,{ tick,nd,key,s:input[i],r:input[i+1],a:input[i+2] });
+      if (!prev || h?.tick !== tick-1 || nd !== h.nd || key !== h.key ||
+          prev[i] !== h.s || prev[i+1] !== h.r || prev[i+2] !== h.a) continue;
+      stats.pairs++;
+      const x = input[j], y = input[j+1];
+      if (x === 0 && y === 0) continue;
+      const power = x*x + y*y;
+      stats.power += power;
+      stats.nonzero++;
+      if (power >= .05*.05) stats.strong++;
+      stats.first ??= { tick,cell:brain.softBody.massPoints.indexOf(eye)+1,approach:x,clockwise:y };
+      if (mute) input[j] = input[j+1] = 0;
+      else if (mode === 'inverted') { input[j] = -x; input[j+1] = -y; }
+    }
+  }
+  return { stats, sample };
+}
+
+function observeTrial(w, {id,sight,prior}, mode, film, motorSeed, retinal) {
+  assert.ok((retinal ? retinalConditions : conditions).includes(mode));
+  const retina = retinal ? retinalTrial(mode) : null;
   const hidden = mode === 'hidden' || mode.endsWith('Hidden');
   const b = w.living.get(id), eyes = [], hooked = new Set(), redirected = new Set();
   const cost = () => b.energyCostFromJetNodes + b.energyCostFromSwimmerNodes;
@@ -154,7 +195,7 @@ function observeTrial(w, {id,sight,prior}, mode, film, motorSeed) {
         track = createSightTrack(w,b,p,{film});
         openingCost = cost();
         trial = installPolicyTrial(w,b,prior,{ earlier:mode.startsWith('early'),
-          freeze:mode !== 'organic' && mode !== 'hidden' });
+          freeze:mode.startsWith('early') || mode.startsWith('late') });
       }
       if (target !== p) return;
       if (!eyes.length) stats.sightTicks++;
@@ -163,8 +204,9 @@ function observeTrial(w, {id,sight,prior}, mode, film, motorSeed) {
       if (hidden) mask(b.brain);
     },
     bite(who,m,p,amount) { track?.bite(w,who,m,p,amount); },
-    decision(brain) {
+    decision(brain,input) {
       if (!track || brain.softBody !== b) return;
+      retina?.sample(w.tick,brain,input,eyes);
       redirect(brain);
       return () => {
         if (!brain.brainNode.neuronData.currentFrameActionDetails.length) return;
@@ -185,6 +227,7 @@ function observeTrial(w, {id,sight,prior}, mode, film, motorSeed) {
     finish() {
       assert.equal(stats.blanked,hidden ? stats.samples : 0,'Missed optical sample');
       const result = { ...track.summary(),...stats, motorCost:cost()-openingCost,policy:trial.stats };
+      if (retina) result.retina = retina.stats;
       assert.equal(result.opening.gap,sight.gap);
       return result;
     },
@@ -200,7 +243,7 @@ function observeTrial(w, {id,sight,prior}, mode, film, motorSeed) {
 export async function followSight(w, item, info, mode, { film = false, gpu = false, motorSeed = w.seed } = {}) {
   assert.equal(!!w.fluid.solver, !!gpu);
   assert.equal(await digest(w),info.initial,'Opening ocean differs');
-  const track = observeTrial(w,item,mode,film,motorSeed);
+  const track = observeTrial(w,item,mode,film,motorSeed,info.retinal);
   const last = item.sight.tick + info.ticks - 1;
   let r;
   try {
@@ -219,13 +262,13 @@ export async function followSight(w, item, info, mode, { film = false, gpu = fal
 }
 
 export async function firstSight({source,gpu=false,history=240,search=60,ticks=120,limit=Number.MAX_SAFE_INTEGER,
-  only,film=false,expect,screen=false,draws=1,diet='any'}, report) {
+  only,film=false,expect,screen=false,draws=1,diet='any',retinal=false}, report) {
   check(draws);
   assert.ok(draws <= 2**32, 'Requested repeated exploration keys');
   const options = {gpu,maxScale:MAX_HEADLESS_SCALE};
   const w = await readWorld(source,undefined,options);
   let study;
-  try { study = await recruit(w,{history,search,ticks,limit,gpu,expect,diet}); }
+  try { study = await recruit(w,{history,search,ticks,limit,gpu,expect,diet,retinal}); }
   finally { w.dispose(); }
   const {info,cohort,blocks} = study;
   if (only !== undefined) assert.ok(cohort.some(s=>s.id===only),'Outside the cohort');
@@ -236,7 +279,7 @@ export async function firstSight({source,gpu=false,history=240,search=60,ticks=1
     if (only !== undefined && only !== item.id) break;
     const motorSeed = i ? (seed + Math.imul(i,0x9e3779b9)) >>> 0 : seed;
     const arms = {};
-    for (const mode of conditions) {
+    for (const mode of retinal ? retinalConditions : conditions) {
       const branch = await loadFrames(ReadableStream.from(blocks),undefined,options);
       try {
         const r = arms[mode] = await followSight(branch,item,info,mode,{gpu,film,motorSeed});
@@ -246,8 +289,15 @@ export async function firstSight({source,gpu=false,history=240,search=60,ticks=1
       } finally { branch.dispose(); }
     }
     assert.deepEqual(arms.organic.firstChoice,arms.late.firstChoice);
-    assert.deepEqual(arms.hidden.firstChoice,arms.lateHidden.firstChoice);
-    report({seed,scale,rules,width,height,id:item.id,earlyTick,diet,motorSeed,sight:item.sight,arms});
+    if (retinal) {
+      // A genuine two-frame treatment cannot affect the opening choice.
+      for (const mode of ['muted','inverted','lateMuted'])
+        assert.deepEqual(arms[mode].firstChoice,arms.organic.firstChoice);
+      assert.deepEqual(arms.early.firstChoice,arms.earlyMuted.firstChoice);
+      for (const [a,b] of [['organic','muted'],['organic','inverted'],['late','lateMuted'],['early','earlyMuted']])
+        assert.deepEqual(arms[a].retina.first,arms[b].retina.first,'Different first motion');
+    } else assert.deepEqual(arms.hidden.firstChoice,arms.lateHidden.firstChoice);
+    report({seed,scale,rules,width,height,id:item.id,earlyTick,diet,...(retinal && {retinal}),motorSeed,sight:item.sight,arms});
   }
 }
 
@@ -255,16 +305,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const number = ['history','search','ticks','limit','id','draws'];
   const {values:v} = parseArgs({options:Object.fromEntries([
     ...['resume','expect','diet',...number].map(k=>[k,{type:'string'}]),
-    ...['native-gpu','screen','film','help'].map(k=>[k,{type:'boolean'}]),
+    ...['native-gpu','screen','film','retinal','help'].map(k=>[k,{type:'boolean'}]),
   ])});
   if (!v.resume || v.help) {
-    console.error('node scripts/first-sight.mjs --resume WORLD.ngz [--native-gpu] [--history 240 --search 60 --ticks 120] [--diet any|majority|exclusive|no-solar] [--limit N | --id ID] [--screen] [--film] [--expect END_DIGEST]');
-    console.error('JSONL with enrollment first, then one row per animal per draw. --id selects one animal. --draws N includes the original then N−1 paired exploration keys. --film includes poses for show-first-sight.mjs.');
+    console.error('node scripts/first-sight.mjs --resume WORLD.ngz [--native-gpu] [--history 240 --search 60 --ticks 120] [--diet any|majority|exclusive|no-solar] [--limit N | --id ID] [--draws N] [--retinal] [--screen] [--film] [--expect END_DIGEST]');
+    console.error('JSONL with enrollment first, then one row per animal per draw. --id selects one animal. --draws N includes the original then N−1 paired exploration keys. --film includes poses for the default show-first-sight.mjs exhibit.');
+    console.error('--retinal (R124+) instead tests organic, muted and inverted motion online, then late vs early frozen weights with or without motion. Only consecutive views of the same enrolled particle by the same eye are changed. The retina counters measure pre-treatment samples, strong at magnitude ≥.05.');
     if (!v.help) process.exitCode = 1;
   } else {
     const o = {};
     for(const k of number) if (v[k] !== undefined) o[k==='id'?'only':k] = Number(v[k]);
-    await firstSight({ ...o,source:v.resume,expect:v.expect,screen:v.screen,film:v.film,diet:v.diet,
+    await firstSight({ ...o,source:v.resume,expect:v.expect,screen:v.screen,film:v.film,diet:v.diet,retinal:v.retinal,
       gpu:v['native-gpu'] ? await nativeFlowProvider() : false }, r=>console.log(JSON.stringify(r)));
   }
 }

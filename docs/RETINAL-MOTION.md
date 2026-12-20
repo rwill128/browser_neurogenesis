@@ -71,3 +71,19 @@ node scripts/replay-retina.mjs --resume late.ngz --native-gpu --ticks 360
 ```
 
 In four interleaved 8× native WebGPU starts per version with seed 4093, food and recoil history active, we measured 240 ticks after 60 warm-up ticks. Median throughput was 64.12 ticks/s under rules 123 and 64.87 under rules 124. Median 95th-percentile tick times were 26.44 and 27.06 ms. The four digests agreed within each version. These short runs cover the opening population only. The two rulesets diverge, so small timing differences cannot isolate the cost of vision.
+
+## Following exactly one particle
+
+In the next comparison, a particle had to be new to the animal during observation. Any earlier sight, payment or unpaid touch disqualified that grain. We used a 240-tick history from tick 2,400 and a 241-tick enrollment window. Three particle-only animals in seed 9533 and five in seed 7243 qualified. None qualified in 5417. The original continuation of each 8× world matched its reference digest at tick 3,000.
+
+We changed motion only when the same physical eye and controller saw the enrolled particle on consecutive ticks and retained its prior reading. First detections, switches, other particles and position signals remained intact. Each animal had three matched sets of motor draws. Each set covered continued learning with normal, muted and inverted retinal motion, plus frozen coefficients from first sight or tick 2,400, each with and without this motion signal. We followed each fork for 120 ticks. There were 168 full-world continuations and eight distinct enrollment events. The same world and relatives can contribute multiple events.
+
+Only **#5 in seed 7243** caught its enrolled grain, and only on the original motor draw. At tick 2,668 the closest mouth was 13.395 units clear. At tick 2,735 another mouth took 32.32 energy in all three continuing-learning cases. The frozen versions all missed. The nearest completed-step gaps with weights from first sight were 0.595 units normally and 0.594 with motion muted. With weights from tick 2,400 they were 1.925 and 1.995. The other seven animals missed their chosen grains on all three draws, though some ate other food.
+
+Continuing to update the policy affected one capture. Reversing or muting that grain’s motion changed no capture outcomes on these draws. Across the 24 matched comparisons, the ordinary and muted runs differed in closest pre-payment clearance by at most 0.053 units. Six runs per condition ended in the animal’s death. This experiment provides little evidence of pursuit using these particular motion channels.
+
+Repeat with each rules 124 early save above. Add `--expect` and the digest from the corresponding tick 3,000 audit to check the unmodified continuation.
+
+```sh
+node scripts/first-sight.mjs --resume early.ngz --native-gpu --diet exclusive --retinal --history 240 --search 241 --ticks 120 --draws 3
+```

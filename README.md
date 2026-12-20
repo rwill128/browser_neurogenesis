@@ -8,9 +8,11 @@ Watch a population of soft-bodied organisms evolve in moving water. Follow a dri
 
 On macOS with Python 3, double-click **Start Neurogenesis.command**. Leave its Terminal window open while you play. Press Control-C there to stop the server.
 
-For a world without lifetime learning, choose **Start a world → Behavior → Genetic rhythms**. Select an organism and click a motor under **Inherited rhythm** to see how its timing differs from the other cells. [Compare both controllers and the learning experiment](docs/GENETIC-RHYTHMS.md).
+Open the Observatory to start an 8× Archipelago with **Adaptive rhythms**. Each animal inherits a movement pattern. Whether it grows neurons, uses them and lets them change its movements can all evolve. Under **Ecosystem → Find an organism → Adaptive rhythms**, compare **Active brain** with **No neural cells**. Select an animal and look for **Brain influence** to see how much its movements actually change.
 
-The launcher supports [Parallel WebGPU](docs/SINGLE-WORLD.md). In **Start a world**, select **Parallel WebGPU (experimental)** to try separate water and food workers. The option uses more memory and is most useful on larger workloads. You can also add `?compute=parallel` to the Observatory address before opening an existing save.
+[Parallel WebGPU](docs/SINGLE-WORLD.md) starts automatically in supported browsers. Look for **WebGPU · +3 workers** near the tick rate. In **Start a world**, you can turn off the extra workers to save memory, choose **Genetic rhythms** to skip learning or select the original **Neural network**. Saved worlds keep their behavior settings.
+
+[See how adaptive rhythms work and what happened in 12 matched experiments](docs/ADAPTIVE-RHYTHMS.md). To inspect an individual, try **Organism → Two futures → Freeze new learning**.
 
 From any platform with Python 3, run this from the repository root and open [the Observatory](http://127.0.0.1:8000/observatory/).
 

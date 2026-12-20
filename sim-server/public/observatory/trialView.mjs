@@ -14,6 +14,8 @@ import { matchesSupport } from './structuralView.mjs';
 import { inheritanceTreatment } from './firstController.mjs';
 
 const options = {
+  silence: ['Mute brain adjustments', 'In the second copy, the brain can no longer adjust the strength or direction of new commands. The inherited rhythm, direct reactions and existing commands stay active. Sensing, learning rules and brain upkeep stay the same.', 'Brain adjustments muted', 'ticks with a brain adjustment muted'],
+  freeze: ['Freeze new learning', 'Keep what this animal has learned up to the pause. In the second copy, its brain still senses, remembers and adjusts movement, but new experience cannot change its connection weights.', 'Learning frozen', 'learning updates prevented'],
   bearing: ['Reverse one food bearing', 'Follow the first new food particle this animal sees outside the reach of its mouths. For up to 60 ticks, the second brain receives the opposite direction whenever it sees that particle. Distance and brightness stay true. The particle moves freely in both worlds.', 'Direction reversed', 'ticks with a reversed bearing'],
   inheritance: inheritanceTreatment,
   learning: ['Hold later learning', 'Keep the first training batch in both copies. Then undo new policy weights for this animal alone. Its senses, memory, energy forecasts and exploratory choices stay active.', 'Later learning held', 'training batches rolled back'],

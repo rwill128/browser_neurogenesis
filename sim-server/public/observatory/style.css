@@ -889,6 +889,29 @@ dialog select,
 #newForm label:has(#controller) {
   margin-top: 15px;
 }
+#newWorld {
+  width: min(500px, 94vw);
+}
+.compute-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  column-gap: 20px;
+}
+#newForm .check {
+  margin-top: 0;
+}
+@media (max-height: 900px) {
+  #newWorld {
+    padding: 21px;
+  }
+  #newForm p {
+    margin: 5px 0 12px;
+    line-height: 1.45;
+  }
+  #newForm select, #newForm .inputrow {
+    margin-top: 4px;
+  }
+}
 .check {
   display: flex;
   gap: 8px;

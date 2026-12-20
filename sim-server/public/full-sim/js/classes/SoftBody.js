@@ -716,7 +716,7 @@ export class SoftBody {
             }
         }
         this.brain = new Brain(this, !isBlueprint && config.TRANSMIT_LEARNING ? parentPolicy : null,
-            !!creationData?.motionGene);
+            config.ADAPTIVE_RHYTHMS || !!creationData?.motionGene);
         if (hasGene) this.temporalGene ??= initialGene(Math.random, config.EVOLUTION_RULES);
 
         // Temporary vectors for calculations to reduce allocations
@@ -4566,6 +4566,11 @@ export class SoftBody {
                     }
                 } else {
                     neuronCostThisFrame = config.NEURON_NODE_ENERGY_COST * costMultiplier;
+                    // An expressed adaptive circuit uses neural tissue for
+                    // processing as well as the ordinary cost of maintaining it.
+                    const gene = this.modulation?.gene;
+                    if (gene?.enabled && gene.reliance > 0)
+                        neuronCostThisFrame += config.NEURON_NODE_ENERGY_COST * costMultiplier * gene.reliance;
                     if (this.brain?.brainNode?.neuronData?.localMemory) {
                         neuronCostThisFrame += localUnits(point.neuronData) * config.NEURON_NODE_ENERGY_COST * 0.1 * costMultiplier;
                     }

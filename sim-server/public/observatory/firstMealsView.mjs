@@ -1,3 +1,4 @@
+import { usesRhythm } from './adaptiveView.mjs';
 import { ATE, SAMPLED, SIGNAL, OVERLAP, WAKE, TOUCH, SECOND, atTick, matchedMeals, mealTotals,
   seconds, inspectMeals, validMeals } from './firstMeals.mjs';
 import { icon } from './icons.mjs';
@@ -13,7 +14,7 @@ export function openMeals(w,b) {
   if (!log || !validMeals(log,w.rules,w.tick,b.absoluteAgeTicks,b.parentBodyId,b.pollenParentId,true) ||
       !seconds(log.own)) return false;
   const stage=document.getElementById('mealStage'), dialog=document.getElementById('mealDialog');
-  showHistory(stage,log,{own:b.id,parent:b.parentBodyId,donor:b.pollenParentId},w.controller === 'genetic');
+  showHistory(stage,log,{own:b.id,parent:b.parentBodyId,donor:b.pollenParentId},usesRhythm(w.controller));
   dialog.showModal();
   return true;
 }

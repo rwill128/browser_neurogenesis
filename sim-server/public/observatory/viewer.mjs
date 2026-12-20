@@ -46,6 +46,8 @@ import { recoveryPanel } from './recoveryPanel.mjs';
 import { arrivalFilters } from './bankArrivals.mjs';
 import { filterGroups } from './activity.mjs';
 import { habitats, browserScales, DEFAULT_HABITAT, DEFAULT_SCALE, dimensions, DT } from './world.mjs';
+import { browserLaunch, controllerNames, parallelAvailable, writeBrowserLaunch } from './browserLaunch.mjs';
+import { usesRhythm } from './adaptiveView.mjs';
 import { ROUTES_LAYER, recordedRoutes, routeKey } from './recordedRoutes.mjs';
 import { openRecordings } from './reviewFile.mjs';
 import { reviewPlayer } from './reviewPlayer.mjs';
@@ -92,7 +94,8 @@ export function mountViewer(source) {
     else notify('This organism is no longer a resident.');
   });
   const params = new URLSearchParams(location.search);
-  const parallel = params.get('compute') === 'parallel';
+  const launch = browserLaunch(params);
+  const canUseWorkers = parallelAvailable(source);
   const token = watchToken(location);
   const habitat = Object.hasOwn(habitats, params.get('habitat')) ? params.get('habitat') : DEFAULT_HABITAT;
   const requestedSize = Number(params.get('size'));
@@ -338,15 +341,17 @@ export function mountViewer(source) {
   const neuralOnly = new Set([
     'reshapedLearned', 'waitingPolicy', 'lateController', 'biteInputs', 'biteCommands', 'bearingShift', 'uptakeShift',
   ]);
-  const learningGroups = [];
+  const learningGroups = [], adaptiveGroups = [], adaptiveOnly = new Set();
   for (const picker of selectors) {
     picker.add(new Option(picker === selectors[0] ? 'All organisms' : 'Also require…', 'all'));
     for (const [title, group] of filterGroups) {
       const menu = document.createElement('optgroup');
       menu.label = title;
       if (title === 'Learning') learningGroups.push(menu);
+      if (title === 'Adaptive rhythms') adaptiveGroups.push(menu);
       for (const [value, label] of group) {
         if (title === 'Learning') neuralOnly.add(value);
+        if (title === 'Adaptive rhythms') adaptiveOnly.add(value);
         menu.append(new Option(label, value));
       }
       picker.add(menu);
@@ -926,7 +931,7 @@ export function mountViewer(source) {
   });
   function syncTraceFinder() {
     for (const finder of $('layerKey').querySelectorAll('[data-find-change],[data-find-trace],[data-find-turn]'))
-      finder.hidden = world.controller === 'genetic' || (finder.hasAttribute('data-find-change') && !(world.rules >= CHANGE_RULES));
+      finder.hidden = usesRhythm(world.controller) || (finder.hasAttribute('data-find-change') && !(world.rules >= CHANGE_RULES));
   }
   function showCensusState(reset) {
     if (reset && layer === TRACE_LAYER) syncTraceFinder();
@@ -1015,9 +1020,10 @@ export function mountViewer(source) {
     if (review || token || !world) return;
     $('seed').value = world.seed;
     $('preset').value = world.habitat;
-    $('controller').value = world.controller === 'genetic' ? 'genetic' : 'neural';
+    $('controller').value = world.controller ?? 'neural';
+    updateControllerHint();
     $('repeat').checked = world.fluid.backend === 'CPU';
-    $('parallel').checked = parallel;
+    $('parallel').checked = launch.parallel;
     updateParallelOption();
     showSizes(world.scale);
     if (randomize) $('shuffle').click();
@@ -1025,8 +1031,17 @@ export function mountViewer(source) {
     syncClock();
   }
   $('preset').onchange = () => showSizes(Number($('worldSize').value));
+  function updateControllerHint() {
+    const hints = {
+      adaptive: 'Movement follows an inherited rhythm. Whether a brain develops and how strongly it steers can both evolve.',
+      genetic: 'Movement and reactions evolve across generations. Creatures skip neural processing and lifetime learning.',
+      neural: 'A neural network learns from experience and controls movement. Losing the brain stops active propulsion.',
+    };
+    $('controllerHint').textContent = hints[$('controller').value];
+  }
+  $('controller').onchange = updateControllerHint;
   function updateParallelOption() {
-    $('parallelOption').hidden = !globalThis.crossOriginIsolated || !navigator.gpu || $('repeat').checked;
+    $('parallelOption').hidden = !canUseWorkers || $('repeat').checked;
   }
   $('repeat').onchange = updateParallelOption;
   $('shuffle').onclick = () => ($('seed').value = crypto.getRandomValues(new Uint32Array(1))[0]);
@@ -1040,12 +1055,11 @@ export function mountViewer(source) {
     url.searchParams.set('size', $('worldSize').value);
     url.searchParams.set('habitat', $('preset').value);
     url.searchParams.set('seed', $('seed').value);
-    if ($('controller').value === 'genetic') url.searchParams.set('controller', 'genetic');
-    else url.searchParams.delete('controller');
-    if ($('repeat').checked) url.searchParams.set('flow', 'cpu');
-    else url.searchParams.delete('flow');
-    if (!$('parallelOption').hidden && $('parallel').checked) url.searchParams.set('compute', 'parallel');
-    else url.searchParams.delete('compute');
+    writeBrowserLaunch(url.searchParams, {
+      controller: $('controller').value,
+      gpu: !$('repeat').checked,
+      parallel: $('parallelOption').hidden || $('parallel').checked,
+    });
     const dialog = $('newWorld');
     if (dialog.dataset.busy) return;
     dialog.dataset.busy = 'true';
@@ -1074,6 +1088,7 @@ export function mountViewer(source) {
     .map(([c, name]) => '<div class="swatch" style="--tone:' + c + '"><i></i>' + name + '</div>')
     .join('');
   $('guide').onclick = () => {
+    $('adaptiveGuide').hidden = world?.controller !== 'adaptive';
     $('geneticGuide').hidden = world?.controller !== 'genetic';
     $('system').textContent = world
       ? 'Rules ' + world.rules + '   /   Flow · ' +
@@ -1276,7 +1291,7 @@ export function mountViewer(source) {
       world.tick.toLocaleString() +
       ' · ' +
       world.fluid.backend +
-      (world.controller === 'genetic' ? ' · Genetic rhythms' : ' · Neural network');
+      ' · ' + controllerNames[world.controller ?? 'neural'];
   }
   $('archive').onclick = async () => {
     if (review) return leaveRecording();
@@ -1327,7 +1342,7 @@ export function mountViewer(source) {
         $('fileStatus').textContent = 'Saved tick ' + tick.toLocaleString() + ' as ' + file;
         return;
       }
-      const tag = world.controller === 'genetic' ? '-genetic' : '';
+      const tag = world.controller ? '-' + world.controller : '';
       const name = 'neurogenesis-' + world.seed + tag + '-tick-' + world.tick + '.ngz';
       if (window.showSaveFilePicker) {
         const handle = await window.showSaveFilePicker({
@@ -1486,7 +1501,7 @@ export function mountViewer(source) {
   }
   // The live worker reuses its view object when a crossing survey starts.
   let arrivalOptions, dimSightOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
-  let feedingTestOptions, renewalOption, advancedBudOption, lateOption, geneticOption;
+  let feedingTestOptions, renewalOption, advancedBudOption, lateOption, controllerOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
@@ -1506,14 +1521,16 @@ export function mountViewer(source) {
     const late = next.hasLateControllers ?? next.rules >= LATE_POLICY_RULES;
     const advancedBuds = next.hasAdvancedBuds ?? next.rules >= INDEPENDENT_BUD_RULES;
     const renewal = next.hasRenewalCounts ?? next.rules >= RENEWAL_RULES;
-    const genetic = next.controller === 'genetic';
-    if (reset || !world || geneticOption !== genetic || world.rules !== next.rules || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
+    const controller = next.controller ?? 'neural';
+    if (reset || !world || controllerOption !== controller || world.rules !== next.rules || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
         lateOption !== late || advancedBudOption !== advancedBuds || renewalOption !== renewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || splitSightOption !== splitSight ||
         next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
-      geneticOption = genetic;
-      $('controllerLabel').hidden = !genetic;
-      for (const group of learningGroups) group.hidden = genetic;
+      controllerOption = controller;
+      $('controllerLabel').textContent = controllerNames[controller];
+      $('controllerLabel').hidden = controller === 'neural';
+      for (const group of learningGroups) group.hidden = controller !== 'neural';
+      for (const group of adaptiveGroups) group.hidden = controller !== 'adaptive';
       arrivalOptions = arrivals;
       biteCommandOption = next.hasBiteCommands;
       biteInputOption = next.hasBiteInputs;
@@ -1586,7 +1603,8 @@ export function mountViewer(source) {
       for (const picker of selectors) {
         for (const option of picker.options) {
           const key = option.value;
-          option.hidden = option.disabled = (genetic && neuralOnly.has(key)) || !(availability.get(key) ?? true);
+          option.hidden = option.disabled = (controller !== 'neural' && neuralOnly.has(key)) ||
+            (controller !== 'adaptive' && adaptiveOnly.has(key)) || !(availability.get(key) ?? true);
           if (option.disabled && picker.value === key) picker.value = 'all';
         }
       }
@@ -1685,8 +1703,7 @@ export function mountViewer(source) {
       $('worldScale').textContent = world.scale + '×';
       $('habitat').title = world.width + ' × ' + world.height + ' · Local runner';
     } else {
-      await session.start({ seed, habitat, scale, gpu: params.get('flow') !== 'cpu', parallel,
-        ...(params.get('controller') === 'genetic' && { controller: 'genetic' }) });
+      await session.start({ seed, habitat, scale, ...launch, parallel: canUseWorkers && launch.parallel });
       camera.setWorld(world);
       $('habitat').title = size.width + ' × ' + size.height + ' · Change habitat or world size';
       pause(params.get('paused') === '1');

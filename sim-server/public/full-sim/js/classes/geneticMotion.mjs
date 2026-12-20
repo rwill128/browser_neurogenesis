@@ -2,6 +2,7 @@ import config from '../config.js';
 import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
 import { GRIP_SWITCHED, GRIP_THRESHOLD, gripClosed } from './gripLatch.mjs';
+import { modulate } from './modulation.mjs';
 import { bodyHeading } from './organSenses.mjs';
 
 const TAU = 2 * Math.PI;
@@ -51,6 +52,34 @@ function touching(p, tick) {
     (p.shellHit !== undefined && tick >= p.shellHit && tick - p.shellHit <= 1);
 }
 
+// Look ahead without consuming a clock. Only sample the recurrent
+// controller if a motor can use the result on this physical step.
+function ready(p, channel) {
+  const n = p.actuationCooldownByChannel?.[channel];
+  return !Number.isFinite(n) || n <= 0;
+}
+function canDrive(type) {
+  return type === N.SWIMMER || type === N.JET || type === N.EMITTER || type === N.ATTRACTOR || type === N.REPULSOR;
+}
+
+function correction(body, phase, signal, direction, tick) {
+  const g = body.modulation.gene;
+  if (!g.enabled || !g.reliance) return;
+  let fresh = false, turning = false, touch = 0, light = 0;
+  for (const p of body.massPoints) {
+    if (touching(p, tick)) touch = 1;
+    if (p.nodeType === N.EYE) light = Math.max(light, p.eyeIrradiance ?? 0);
+    if (p.canBeGrabber && ready(p, 'grabber')) fresh = true;
+    if (canDrive(p.nodeType) && ready(p, 'node')) {
+      fresh = true;
+      if (p.nodeType === N.SWIMMER || p.nodeType === N.JET) turning = true;
+    }
+  }
+  if (!fresh && !body.muscles?.some(s => ready(s, 'edge'))) return;
+  const bearing = signal ? direction - bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, false) : 0;
+  return modulate(body, phase, signal, bearing, touch, light, turning);
+}
+
 // Called after the normal sensor pass. Only issue commands here. Cooldowns,
 // tissue aging, fluid recoil, latch work and spring tension stay in SoftBody.
 // The return value counts channels actually sampled on this tick.
@@ -69,13 +98,13 @@ export function applyGeneticMotion(body, dt, fluidField) {
       }
     }
   }
-  const baseline = g.drive + signal * g.sight;
+  const change = body.modulation && correction(body, phase, signal, direction, tick);
+  const baseline = g.drive + signal * g.sight + (change?.drive ?? 0);
   let heading, count = 0;
   for (const p of body.massPoints) {
     const type = p.nodeType;
     const thrust = type === N.SWIMMER || type === N.JET;
-    const motor = thrust || type === N.EMITTER || type === N.ATTRACTOR || type === N.REPULSOR;
-    const issue = motor && body._shouldEvaluatePointActuation(p, 'node');
+    const issue = canDrive(type) && body._shouldEvaluatePointActuation(p, 'node');
     const grip = p.canBeGrabber && body._shouldEvaluatePointActuation(p, 'grabber');
     if (!issue && !grip) continue;
 
@@ -94,7 +123,7 @@ export function applyGeneticMotion(body, dt, fluidField) {
       // The angle is a swimmer stroke or a jet exhaust. The fluid solver
       // determines the sign and magnitude of the actual reaction.
       const aim = heading + g.bearing + g.sweep * Math.cos(angle);
-      const command = aim + signal * g.steer * Math.sin(direction - aim);
+      const command = aim + signal * g.steer * Math.sin(direction - aim) + (change?.turn ?? 0);
       const effort = p.currentExertionLevel = Math.max(0, Math.tanh(drive));
       if (type === N.SWIMMER) {
         p.swimmerActuation.angle = command;

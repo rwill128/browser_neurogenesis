@@ -32,6 +32,7 @@ import { inspectResponses, mapDecisions } from './responses.mjs';
 import { inspectBend, inspectJoints } from './jointAngle.mjs';
 import { inspectMotors, inspectMotion } from './motorView.mjs';
 import { inspectMemory } from './neuralView.mjs';
+import { inspectModulation } from '../full-sim/js/classes/modulation.mjs';
 import { motionPhenotype } from '../full-sim/js/classes/geneticMotion.mjs';
 
 // The two loci survive movement, reordering, growth and the loss of
@@ -134,6 +135,7 @@ export function inspectDevelopment(body, rules, fluid) {
   return {
     planChange: body.planChange ?? null,
     ...(body.motionGene && { rhythm: motionPhenotype(body.motionGene) }),
+    ...(body.modulation && { modulation: inspectModulation(body) }),
     ...(advanced && { advanced }),
     ...(buds && { budCells: livingSuffix(body, buds.copies) }),
     ...(ray && { rayCells: livingSuffix(body, ray.cells) }),

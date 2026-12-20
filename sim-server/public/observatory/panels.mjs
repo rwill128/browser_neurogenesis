@@ -1,3 +1,4 @@
+import { modulationPanel, usesRhythm } from './adaptiveView.mjs';
 import { mealButton } from './firstMealsView.mjs';
 import { livingSprouts } from './openingView.mjs';
 import { traceTurnPanel } from './traceTurnView.mjs';
@@ -57,7 +58,7 @@ const bar = (n, color) =>
 const reading = (key, value) => '<div class="reading"><span>' + key + '</span><b>' + value + '</b></div>';
 const metric = (label, value) => '<div>' + label + '<b>' + value + '</b></div>';
 
-function rhythmPanel(rhythm, age, counts, motors, pin) {
+function rhythmPanel(rhythm, age, counts, motors, pin, modulation) {
   if (!rhythm) return '';
   const { period, phase, drive, pulse, touch, sight } = rhythm;
   if (!Number.isSafeInteger(period) || period < 1 || ![phase, drive, pulse, touch, sight, age].every(Number.isFinite)) return '';
@@ -77,7 +78,7 @@ function rhythmPanel(rhythm, age, counts, motors, pin) {
   }
   return `<section class="block inherited-rhythm">
     <div class="sectionhead"><h2>Inherited rhythm</h2><small>${period} ticks per cycle</small></div>
-    <p>Genes set the rhythm. Touch and sight can change effort. This pattern stays fixed for life.</p>
+    <p>Genes set the rhythm. Touch and sight can change effort.${modulation?.active ? ' The curves show the pattern before neural adjustments.' : ''}</p>
     <svg viewBox="0 0 264 52" role="img" aria-label="One cycle of motor drive before sensory input. The dot marks the current age within the cycle.">
       <path d="M4 26H260" stroke="#445872" stroke-dasharray="3 3"/>
       <path d="M${4 + t * 256} 4V48" stroke="#536982"/>
@@ -92,7 +93,7 @@ function rhythmPanel(rhythm, age, counts, motors, pin) {
     ${reading('Pulse amplitude', pulse.toFixed(2))}
     ${reading('Touch response', signed(touch))}
     ${reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
-    <p>Positive responses increase drive. Negative responses reduce it.${counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
+    <p>Positive responses increase drive. Negative responses reduce it.${!modulation && counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
   </section>`;
 }
 
@@ -216,7 +217,7 @@ export function overview(w, view, advance = false) {
   el('branchHint').hidden = !findBranch;
   if (findBranch) el('branchHint').querySelector('span').hidden = !includes('activeTip');
   const last = sample.dataset.body;
-  const {learners,grips,transmitted,count,body} = observeLife(w, main, region,
+  const {learners,activeBrains,grips,transmitted,count,body} = observeLife(w, main, region,
     last == null ? null : Number(last), advance, also);
   el('nearbyLabel').textContent = here.name + ' only';
   el('matches').textContent = quantity(count, 'match', 'matches');
@@ -237,10 +238,14 @@ export function overview(w, view, advance = false) {
       ${branch ? '<small class="branch-label">' + branchLabel(branch) + '</small>' : ''}</div>${icon('right')}`;
   } else delete sample.dataset.body;
   const genetic = w.controller === 'genetic';
-  el('learners').textContent = genetic ? 'Genetic rhythms' : learners.toLocaleString() + ' learning';
+  const adaptive = w.controller === 'adaptive';
+  el('learners').textContent = adaptive ? quantity(activeBrains, 'active brain') :
+    genetic ? 'Genetic rhythms' : learners.toLocaleString() + ' learning';
   const ds = w.dispersal.stats;
   el('lifeStats').innerHTML =
     `<div class="metrics">${metric('Gripping', grips)}${metric('Pollinated', ds.pollinated)}${metric('Sprouted', ds.germinated)}</div>` +
+    (adaptive ? reading('Rhythm alone', (w.population.length - activeBrains).toLocaleString()) +
+      reading('With learning updates', learners.toLocaleString()) : '') +
     (genetic ? '' : reading('Received learned changes', transmitted)) +
     seedStock(w.dispersal) + livingSprouts(w) + feedingTotals(ds) +
     (w.admissions?.delayedTicks
@@ -301,7 +306,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   }
   const { observation: obs, id } = body;
   const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules, w.state?.fluidField);
-  const genetic = w.controller === 'genetic';
+  const adaptive = w.controller === 'adaptive';
+  const genetic = usesRhythm(w.controller);
   const policySource = genetic ? null : body.policyParentId ?? obs.policyParentId;
   const waiting = !genetic && (body.waitingPolicy ?? !!body.latePolicy);
   const sourceName = policySource === obs.donor ? 'Pollen' : obs.donor != null ? 'Recipient' : 'Parent';
@@ -322,7 +328,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const group = alive ? armGroup(w, body) : null;
   const position = w.recordedTrace?.tissueMode && w.recordedTrace.paths.get(id)?.position;
   const nd = genetic ? null : body.brain?.brainNode?.neuronData;
-  const control = genetic ? 'Genetic rhythms' :
+  const control = adaptive ? (development?.modulation?.active ? 'Adaptive rhythm · brain active' : 'Rhythm alone') :
+    genetic ? 'Genetic rhythms' :
     body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue';
   const evidence = w.descent.inspect(body.id)?.evidence;
   const formId = body.formId ?? obs.descent?.form;
@@ -367,7 +374,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Food &amp; reserves</span><b>${development.path.age.toLocaleString('en-US')} ticks</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
-    ${genetic && alive ? rhythmPanel(development?.rhythm, body.absoluteAgeTicks, counts, development?.motors, pin) : ''}
+    ${adaptive && alive ? modulationPanel(development?.modulation, reading, bar) : ''}
+    ${genetic && alive ? rhythmPanel(development?.rhythm, body.absoluteAgeTicks, counts, development?.motors, pin, development?.modulation) : ''}
     ${lesson?.html ?? ''}
     ${bites}
     ${alive ? pressurePanel(w, body, reading) : ''}
@@ -384,7 +392,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${upkeep || ''}
     ${support?.html ?? ''}
     ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar, w.rules) : ''}
-    ${alive ? experiencePanel(development?.experience, w.living, genetic) : ''}
+    ${alive ? experiencePanel(development?.experience, w.living, w.controller) : ''}
     ${armGroupPanel(group, relation)}
     ${alive ? motionPanel(development?.motion, development?.path, pin) : ''}
     ${alive ? journeyPanel(w, body, pin) : ''}
@@ -517,7 +525,8 @@ export function tune(world) {
           mutation: [
             'Mutation strength',
             'Scales mutations at conception. At 0%, parents can still combine traits, and offspring still grow' +
-              (world.controller === 'genetic' ? '.' : ' and learn.'),
+              (world.controller === 'genetic' ? '.' : world.controller === 'adaptive' ?
+                '. Active brains can still learn.' : ' and learn.'),
           ],
         }
       : settings;

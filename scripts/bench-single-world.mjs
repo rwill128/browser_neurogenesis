@@ -48,7 +48,7 @@ async function trial(reference, { resume, modes, ticks, warmup, block }) {
   try {
     for (const mode of modes.slice(1)) {
       const w = resume ? await loadStream((await fetch('resume')).body)
-        : await createBasin({ seed, habitat, rules, scale, gpu: true });
+        : await createBasin({ seed, habitat, rules, scale, controller: reference.controller, gpu: true });
       worlds.push(w);
       if (!w.fluid.solver) throw Error('Missing hardware WebGPU');
       if (mode[0] === 'w' && !(await enableParallelFlow(w))) throw Error('No water worker');
@@ -86,6 +86,7 @@ async function trial(reference, { resume, modes, ticks, warmup, block }) {
 
 const { values } = parseArgs({ options: {
   resume: { type: 'string' },
+  controller: { type: 'string' },
   expected: { type: 'string' },
   habitat: { type: 'string', default: 'archipelago' },
   seed: { type: 'string', default: '1321' },
@@ -95,14 +96,15 @@ const { values } = parseArgs({ options: {
   block: { type: 'string', default: '10' },
   modes: { type: 'string', default: 'w2' },
 } });
-const { resume, habitat, expected } = values;
+const { resume, habitat, expected, controller } = values;
+if (controller && resume) throw Error('Use the controller from the checkpoint when resuming.');
 const [seed, scale, warmup, ticks, block] = ['seed', 'scale', 'warmup', 'ticks', 'block'].map(key => Number(values[key]));
 const modes = ['original', ...values.modes.split(',')];
 if (![seed, scale, warmup, ticks, block].every(Number.isSafeInteger) || scale < 1 || warmup < 0 ||
     ticks < 1 || block < 1 || modes.slice(1).some(s => !/^[dw]([0-9]|1[0-6])$/.test(s)) ||
     (expected !== undefined && !/^[a-f0-9]{64}$/.test(expected)))
   throw Error('Use --resume SAVE.ngz or --habitat archipelago --scale 4 --seed 1321, then --modes w0,d2,w2 --warmup 80 --ticks 200 --block 10 [--expected SHA256]');
-const w = await startChrome({ resume, seed, habitat, scale }, { intervene: trial });
+const w = await startChrome({ resume, seed, habitat, scale, controller }, { intervene: trial });
 try {
   const result = await w.intervene({ resume: !!resume, modes, warmup, ticks, block });
   if (expected) {
@@ -113,7 +115,7 @@ try {
     result.sha256 = hash.digest('hex');
     if (result.sha256 !== expected) throw Error('Prior checkpoint differs at tick ' + result.tick + '. Discard timing.');
   }
-  console.log(JSON.stringify({ adapter: w.adapter, start: w.tick, ...result }));
+  console.log(JSON.stringify({ adapter: w.adapter, controller: w.controller, start: w.tick, ...result }));
 } finally {
   await w.dispose();
 }

@@ -1,3 +1,4 @@
+import { validModulation, validModulationGene, validTransmission } from '../full-sim/js/classes/modulation.mjs';
 import { validMotion } from '../full-sim/js/classes/motionGene.mjs';
 import { validMeals } from './firstMeals.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
@@ -63,6 +64,7 @@ const VERSION = 'Neurogenesis/1';
 // An older engine must refuse a genetic save instead of silently giving
 // every animal a different controller on its next growth event.
 const GENETIC_VERSION = 'Neurogenesis/genetic-1';
+const ADAPTIVE_VERSION = 'Neurogenesis/adaptive-1';
 const text = new TextEncoder(),
   decode = new TextDecoder('utf-8', { fatal: true });
 const json = (data) => text.encode(JSON.stringify(data));
@@ -142,7 +144,8 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
   for (const m of dispersal.motes) if (m.donor) donors.set(donorState(m.donor).record.id, m.donor);
   const policies = w.rules >= 3 ? policyTable(dispersal.motes) : null;
   const header = {
-    ...(w.controller === 'genetic' ? { version: GENETIC_VERSION, controller: 'genetic' } : { version: VERSION }),
+    version: w.controller === 'adaptive' ? ADAPTIVE_VERSION : w.controller === 'genetic' ? GENETIC_VERSION : VERSION,
+    ...(w.controller && { controller: w.controller }),
     ...(checkpoint.motorSamples ? { motorSamples: true } : {}),
     ...(w.rules > 1 ? { rules: w.rules } : {}),
     seed: w.seed,
@@ -378,8 +381,10 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
   try {
     if (captureReview !== undefined) check(typeof captureReview === 'function');
     const h = await input.record(32 * 1024 * 1024);
-    const genetic = h.version === GENETIC_VERSION;
-    check(genetic ? h.controller === 'genetic' : h.version === VERSION && h.controller === undefined);
+    const adaptive = h.version === ADAPTIVE_VERSION;
+    const genetic = adaptive || h.version === GENETIC_VERSION;
+    check(genetic ? h.controller === (adaptive ? 'adaptive' : 'genetic') :
+      h.version === VERSION && h.controller === undefined);
     check(Object.hasOwn(habitats, h.habitat) && Number.isSafeInteger(h.seed));
     // The first archive format omitted the rule number. Normalize once
     // so hybrid embryos, live bodies and the world use the same checks.
@@ -539,8 +544,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     function specimen(bytes) {
       const b = decodeBody(bytes, state, h.rules);
       germline(b);
-      if (genetic) check(b.brain.brainNode === null && !b.latePolicy && !b.observation?.experience?.updates &&
-        b.massPoints.every(p => !p.neuronData?.isBrain));
+      check(adaptive ? validModulation(b) : b.modulation === undefined);
+      if (genetic) check(b.brain.brainNode === null && !b.latePolicy &&
+        (adaptive || !b.observation?.experience?.updates) && b.massPoints.every(p => !p.neuronData?.isBrain));
       // Only a cold cache can supply the precomputed collector geometry.
       check(b.collectors === undefined && b.aperture === undefined);
       const o = b.observation;
@@ -686,6 +692,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const gene = germline(donor.genome);
       const live = w.living.get(id);
       if (genetic && live) check(validMotion(donor.genome.motionGene, live.motionGene));
+      check(adaptive ? validModulationGene(donor.genome.modulationGene, live?.modulation?.gene)
+        : donor.genome.modulationGene === undefined);
       if (live && h.rules >= OPENING_RULES)
         check(donor.genes.mobilization === live.dispersalGenes.mobilization);
       if (live && h.rules >= DIRECTIONAL_RULES)
@@ -783,6 +791,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           check(m.kind === 'seed' && (validJourney(m.journey, w.tick, 8) ||
             (m.landed && validJourney(m.journey, w.tick, 12))));
         if (h.rules >= 3 && m.kind === 'pollen') check(typeof m.passesPolicy === 'boolean');
+        check(adaptive && m.kind === 'pollen' ? validTransmission(m.modulationChanges) : m.modulationChanges === undefined);
         if (template !== undefined) {
           check(m.kind === 'pollen' && m.passesPolicy === true && bounded(template, templates.length - 1));
           const ref = templates[template];

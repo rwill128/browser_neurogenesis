@@ -20,6 +20,7 @@ import { trainRecurrentPolicy, UPDATE } from './recurrentLearning.mjs';
 import { REMAPPED } from './remodelMemory.mjs';
 import {NodeType, RLRewardStrategy} from "./constants.js";
 import config from '../config.js';
+import { rebindModulation } from './modulation.mjs';
 import { bindMuscles } from './muscles.mjs';
 import { EFFECTOR_ROLES, initializeAdaptivePolicy } from './neuralInheritance.mjs';
 import { MOTION_INPUTS, sampleSelfMotion } from './selfMotion.mjs';
@@ -113,6 +114,7 @@ export class Brain {
         // Founders switch after stocking so brain setup consumes the same
         // random stream in both worlds. Descendants and new tissue skip it.
         if (genetic) {
+            rebindModulation(this.softBody);
             const point = this.brainNode;
             if (point) {
                 const { hiddenLayerSize } = point.neuronData;

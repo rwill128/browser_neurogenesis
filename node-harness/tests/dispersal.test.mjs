@@ -17,6 +17,7 @@ import { compatibility, createDispersal } from '../../sim-server/public/observat
 import { donorState, dormantDonors } from '../../sim-server/public/observatory/donor-state.mjs';
 import { dormantSeeds } from '../../sim-server/public/observatory/seed-state.mjs';
 import { seedFrame } from '../../sim-server/public/observatory/dormant-seed.mjs';
+import { modulate, neuronCount } from '../../sim-server/public/full-sim/js/classes/modulation.mjs';
 
 function position(body, x, y) {
   const p = body.massPoints[0].pos;
@@ -30,7 +31,10 @@ async function pair(t, streamSeed = 97, beforeRelease, rules, archipelago = fals
   t.after(() => world.dispose());
   const { population, state, fluid } = world;
   // Choose a pair with no passive solar uptake, independent of generated order.
-  const pair = population.filter(b=>b.massPoints.every(p=>p.nodeType!==NodeType.PHOTOSYNTHETIC)).slice(0,2);
+  // Exercise all four recurrent units in the adaptive inheritance trial.
+  const adaptive = controller === 'adaptive';
+  const pair = population.filter(b => b.massPoints.every(p => p.nodeType !== NodeType.PHOTOSYNTHETIC)
+    && (!adaptive || neuronCount(b) >= 2)).slice(0, 2);
   population.splice(0,population.length,...pair);
   for(let i=0;i<2;i++) population[i].id=population[i].lineageRootId=i;
   fluid.reefs = null; // isolate the reproductive gate from rock occupancy
@@ -39,7 +43,7 @@ async function pair(t, streamSeed = 97, beforeRelease, rules, archipelago = fals
   const rng = mulberry32(streamSeed);
   // The reserve allele has its own birth stream, separate from release timing.
   rng.mobilization = mulberry32(streamSeed ^ 0x524f4f54);
-  const system = createDispersal({ state, config, archipelago, rng, genetic: controller === 'genetic' });
+  const system = createDispersal({ state, config, archipelago, rng, genetic: controller === 'genetic', adaptive });
   config.GLOBAL_MUTATION_RATE_MODIFIER = 0;
   father.reproductionCooldownGene = 220;
   mother.reproductionCooldownGene = 100;
@@ -257,6 +261,67 @@ test('genetic motion crosses by locus after donor death and survives dormancy an
   system.inherit(direct, child);
   assert.deepEqual(direct.motionGene, crossed);
   assert.notEqual(direct.motionGene, child.motionGene);
+});
+
+test('pollen carries a share of acquired changes with each donated circuit, without live memory', async t => {
+  function learn(father, mother) {
+    for (const b of [father, mother]) {
+      Object.assign(b.modulation.gene, { enabled: true, reliance: .7, plasticity: 1, retention: .5 });
+    }
+    // One fresh sample at each age. The next reading settles a measured
+    // energy difference and updates the donor's readouts before release.
+    modulate(father, 0, .6, .2, 0, .8, true);
+    father.absoluteAgeTicks++;
+    father.creatureEnergy -= .5;
+    modulate(father, .1, .7, .3, 0, .8, true);
+    assert.equal(father.modulation.updates, 1);
+    assert.equal(mother.modulation.state, null);
+  }
+  const f = await pair(t, 97, learn, 147, false, 'adaptive');
+  const { pollen, father, mother } = f;
+  const atRelease = father.modulation.state.weights.map(v => v * .5);
+  assert.ok(atRelease.some(v => v !== 0));
+  assert.deepEqual(pollen.modulationChanges, atRelease);
+  assert.ok(dormantDonors.has(pollen.donor));
+  // Later learning cannot reach an already detached grain.
+  father.absoluteAgeTicks++;
+  modulate(father, .2, .7, .4, 0, .8, true);
+  assert.equal(father.modulation.updates, 2);
+  assert.notDeepEqual(father.modulation.state.weights.map(v => v * .5), atRelease);
+  assert.deepEqual(pollen.modulationChanges, atRelease);
+  const seed = pollinate(f, true);
+  const { modulation: m } = decodeBody(seedFrame(seed, encodeBody), {}, 147);
+  assert.equal(m.inherited, true);
+  assert.ok(m.received.some(v => v !== 0));
+  assert.equal(m.state, null);
+  assert.equal(m.samples, 0);
+  assert.equal(m.updates, 0);
+  assert.equal(m.total, 0);
+  const sources = new Set(), units = atRelease.length / 2;
+  const stride = m.gene.network.length / units;
+  for (let u = 0; u < units; u++) {
+    const start = stride * u;
+    const donated = m.gene.network[start] === father.modulation.gene.network[start];
+    const parent = donated ? father : mother;
+    sources.add(parent.id);
+    assert.deepEqual(m.gene.network.slice(start, start + stride), parent.modulation.gene.network.slice(start, start + stride));
+    assert.deepEqual(m.received.slice(2 * u, 2 * u + 2), donated ? atRelease.slice(2 * u, 2 * u + 2) : [0, 0]);
+  }
+  assert.equal(sources.size, 2);
+  assert.ok(dormantSeeds.has(seed));
+  f.population.length = 0;
+  rebuildSpatialGrid(f.state, config);
+  let child;
+  for (let i = 0; i < 600 && !child; i++) {
+    f.state.simulationStep++;
+    [child] = f.system.step(DT, 1);
+  }
+  assert.equal(f.system.stats.germinated, 1);
+  assert.deepEqual(child.modulation, m);
+  const first = modulate(child, 0, .6, .2, 0, .8, true);
+  assert.deepEqual(first.weights, m.received);
+  assert.notEqual(first.weights, child.modulation.received);
+  assert.equal(child.modulation.updates, 0);
 });
 
 test('simultaneous compatible contacts can spend a receiver’s reproductive budget only once', async t => {

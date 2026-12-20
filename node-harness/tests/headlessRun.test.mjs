@@ -33,6 +33,9 @@ async function fixture(t) {
 test('headless options require an explicit output and duration, and enforce backend-specific scales', () => {
   const args = ['--out', 'my-worlds', '--ticks', '3'];
   assert.equal(parseOptions(args).scale, 8);
+  assert.equal(parseOptions(args).controller, 'adaptive');
+  assert.equal(parseOptions([...args, '--controller', 'neural']).controller, 'neural');
+  assert.equal(parseOptions([...args, '--resume', 'old.ngz']).controller, undefined);
   assert.equal(parseOptions(args).auditContacts, false);
   assert.equal(parseOptions([...args, '--audit-contacts']).auditContacts, true);
   assert.equal(parseOptions(args).parallelWater, false);

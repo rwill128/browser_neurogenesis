@@ -1,3 +1,4 @@
+import { usesRhythm } from './adaptiveView.mjs';
 import { LATE_POLICY_RULES } from '../full-sim/js/classes/policySnapshot.mjs';
 import { NodeType, EyeTargetType } from '../full-sim/js/classes/constants.js';
 import { MEAL_HISTORY_RULES, matchedMeals } from './firstMeals.mjs';
@@ -51,7 +52,7 @@ import { packRing, readRings } from './shellPacket.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
 import { hasBend } from './jointAngle.mjs';
-import { activityFlags, dimDetection, pastOriginalLife } from './activity.mjs';
+import { activityFlags, dimDetection, modulationFlags, validModulationFlags, pastOriginalLife } from './activity.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { inspectDevelopment } from './development.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -484,7 +485,10 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     bodies[j++] = b.growthEventsCompleted ?? 0;
     bodies[j++] = b.reefGrips ?? 0;
     bodies[j++] = nd ? (nd.learningUpdates ?? 0) : -1;
-    bodies[j++] = nd?.inheritedLearning ?? 0;
+    // Adaptive worlds have no legacy neural policy. Keep updates at -1 so
+    // the reader never synthesizes one. Use the vacated inheritance slot
+    // for four population flags. Only the inspector needs the actual values.
+    bodies[j++] = world.controller === 'adaptive' ? modulationFlags(b) : nd?.inheritedLearning ?? 0;
 
     const nodes = b.massPoints;
     const paidRenewal = renewalCounts && b.energyCostFromRenewal > 0;
@@ -597,7 +601,7 @@ export function inspectView(world, id) {
   const b = world.living.get(id);
   if (!b) return null;
   const { change, ancestors, descent } = b.observation;
-  const genetic = world.controller === 'genetic';
+  const genetic = usesRhythm(world.controller);
   const nd = genetic ? undefined : b.brain?.brainNode?.neuronData;
   const expectation = nd && inspectExpectation(nd, world.rules);
   const exchanges = exchangeDetail(world, id);
@@ -608,6 +612,10 @@ export function inspectView(world, id) {
   // anatomy and active wiring rather than a previous sighting.
   if (world.rules >= OPENING_RULES) {
     const choices = [];
+    if (development.modulation?.active) {
+      choices.push('silence');
+      if (development.modulation.plasticity > 0) choices.push('freeze');
+    }
     if (!genetic && b.latePolicy) choices.push('inheritance');
     const learner = nd?.weightsHH && nd.outputVectorSize > 0;
     if (learner) choices.push('learning');
@@ -773,7 +781,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
       area: world.area,
       seed: world.seed,
       habitat: world.habitat,
-      ...(world.controller === 'genetic' && { controller: 'genetic' }),
+      ...(usesRhythm(world.controller) && { controller: world.controller }),
       rules: world.rules,
       founders: world.founders,
       fieldSize: fluid.size,
@@ -996,6 +1004,11 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.reefGrips = bodies[j++];
     const updates = bodies[j++],
       inherited = bodies[j++];
+    if (view.controller === 'adaptive') {
+      if (updates !== -1 || !validModulationFlags(inherited))
+        throw new Error('Invalid adaptive activity record.');
+      b.modulationFlags = inherited;
+    } else if (b.modulationFlags !== undefined) delete b.modulationFlags;
     b.waitingPolicy = false;
     o.policyParentId = null;
     let started;
@@ -1267,7 +1280,7 @@ function readBiteFlow(flow, living) {
 
 function readFrame(packet, view, recording, streamDrift = recording) {
   Object.assign(view, packet.meta);
-  if (packet.meta.controller !== 'genetic') delete view.controller;
+  if (!usesRhythm(packet.meta.controller)) delete view.controller;
   view.eyeBearings = packet.meta.eyeBearings === true;
   view.hasBiteCommands = view.rules >= BEARING_RULES && packet.biteCommands === true;
   view.hasBiteInputs = view.rules >= BEARING_RULES && packet.biteInputs === true;

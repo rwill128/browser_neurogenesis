@@ -1,3 +1,4 @@
+import { usesRhythm } from './adaptiveView.mjs';
 import { rangeActivities, rangeActivity } from './activity.mjs';
 import { compareMix } from './rangeMix.mjs';
 import { nodeNames } from './tissues.mjs';
@@ -122,7 +123,7 @@ export function rangeMixView(root, refresh, follow) {
       find('A').textContent = '#' + left;
       find('B').textContent = '#' + right;
       if (activity) {
-        const genetic = world.controller === 'genetic';
+        const genetic = usesRhythm(world.controller);
         key.textContent = (genetic ? '' : 'Sensory effect means muting sensory history links shifts a sampled command by at least 5% of maximum. ') +
           'Meals cover the last simulated second. A dash means no observation yet.';
         entries.forEach(({ row }, i) => {

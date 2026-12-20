@@ -20,7 +20,7 @@ import { watchRunnerMemory } from './runner-memory.mjs';
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
          [--scale ${headlessScales.join('|')}] [--seed 1321] [--habitat ${Object.keys(habitats).join('|')}]
-         [--controller neural|genetic] [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
+         [--controller adaptive|neural|genetic] [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
          [--keep 3] [--gzip-level 6] [--stop-at-bodies N] [--no-stdin]
          [--webgpu | --native-gpu | --parallel-water] [--viewer] [--paused] [--audit-contacts]
          [--review-every N [--review-samples 24] [--review-keep 3]]
@@ -79,12 +79,12 @@ export function parseOptions(args) {
   const scales = v.webgpu ? browserScales(habitat) : headlessScales;
   if (!scales.includes(scale)) throw new Error('Choose --scale ' + scales.join(', ') + '.');
   if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
-  if (v.controller !== undefined && !['neural', 'genetic'].includes(v.controller))
-    throw new Error('Choose --controller neural or genetic.');
+  if (v.controller !== undefined && !['adaptive', 'neural', 'genetic'].includes(v.controller))
+    throw new Error('Choose --controller adaptive, neural or genetic.');
   return {
     parallelWater: Boolean(v['parallel-water']), auditContacts: Boolean(v['audit-contacts']),
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
-    ...(v.controller && { controller: v.controller }),
+    ...(!v.resume && { controller: v.controller ?? 'adaptive' }),
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
     reportEvery: integer('report-every', 120, 1), checkpointEvery: integer('checkpoint-every', 1200),
     reviewEvery: integer('review-every', undefined, 1),

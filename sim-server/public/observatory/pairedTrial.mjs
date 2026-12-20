@@ -1,6 +1,7 @@
 // Run in a fresh worker. Only one copy of the full world is resident in
 // this worker at once. Each continuation starts from the same saved bytes.
 import { TRIAL, trainBatch, looseImage, blankTarget, gatherWithRotation } from '../full-sim/js/classes/trialControl.mjs';
+import { activeModulation } from '../full-sim/js/classes/modulation.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { loadStream } from './checkpoints.mjs';
@@ -14,8 +15,16 @@ import { compareInnate, firstController } from './firstController.mjs';
 import { mouthTrial } from './mouthTrial.mjs';
 import { outletFood } from './outletFood.mjs';
 
-export const modes = ['learning','motor','vision','bearing','history','receipt','mouth','inheritance'];
+export const modes = ['learning','motor','vision','bearing','history','receipt','mouth','inheritance','silence','freeze'];
 export const spans = [120,300,600];
+
+function adaptiveTrial(mode, body) {
+  if (mode !== 'silence' && mode !== 'freeze') return false;
+  if (!body || !activeModulation(body)) throw new Error('Choose a living animal with an active adaptive brain.');
+  if (mode === 'freeze' && !body.modulation.gene.plasticity)
+    throw new Error('This brain has zero plasticity. Choose one that can learn.');
+  return true;
+}
 
 function meter(b) {
   const movement = motionCharge(b);
@@ -61,7 +70,8 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
   const b=w.living.get(id), grid=w.state.spatialGrid;
   if (w.rules<137 || !b) throw new Error('Select a living animal in a world using rules 137 or later.');
   if (mode!=='ordinary' && !modes.includes(mode)) throw new Error('Unknown comparison.');
-  if (b.motionGene && (!['ordinary','motor','mouth'].includes(mode) || asReceived || onset || cue!==undefined || match))
+  const adaptive=adaptiveTrial(mode,b);
+  if (b.motionGene && ((!adaptive && !['ordinary','motor','mouth'].includes(mode)) || asReceived || onset || cue!==undefined || match))
     throw new Error('This comparison requires a neural controller.');
   const receipt=mode==='receipt' || asReceived;
   const studyHistory = receipt || mode==='history' || cue!==undefined;
@@ -125,6 +135,8 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
   const neural=onset ? firstController(w,b,mode==='inheritance',mark,checkInnate) : null;
   const feeding=mouth!==undefined ? mouthTrial(w,b,mouth,mode==='mouth',capture,referenceArm,mark,viewOfBody) : null;
   const control={
+    silence:{ silenceModulation:true, onSilent:mark },
+    freeze:{ freezeModulation:true, onFrozen:mark },
     history:{ history() {
       reading=identify(sampleCue(b,cue,mode==='history'));
       if (mode==='history' && reading?.peak) mark();
@@ -326,6 +338,8 @@ export async function pairedTrial(file, {id,ticks,mode,start,cue,outlet,mouth}, 
     const w=await loadStream(file.stream(),f=>update(true,f),{maxScale:maxBrowserScale,gpu});
     try {
       if (w.tick!==start) throw new Error('The starting tick changed. Reopen this comparison.');
+      // Reject a stale selection before running the full ordinary world.
+      if (!phase) adaptiveTrial(mode,w.living.get(id));
       Object.assign(result,{width:w.width,height:w.height,backend:w.fluid.backend,seed:w.seed});
       update(false,0);
       const match=mode==='bearing' ? (phase ? {target:result.arms[0].pursuit?.target ?? null} : {}) : undefined;

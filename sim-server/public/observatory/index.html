@@ -23,7 +23,7 @@
         <h1>Neurogenesis</h1>
       </div>
       <button id="habitat" class="subtle" title="Choose a habitat or replay a seed">
-        <span><span id="habitatName">Archipelago</span><small id="controllerLabel" hidden>Genetic rhythms</small></span>
+        <span><span id="habitatName">Archipelago</span><small id="controllerLabel" hidden></small></span>
         <span id="worldScale"></span><i data-icon="down"></i>
       </button>
       <div class="transport">
@@ -640,7 +640,7 @@
       <form id="newForm">
         <button type="button" class="close icon" aria-label="Close"><i data-icon="close"></i></button>
         <h2>Start a world</h2>
-        <p>Choose the starting conditions. This will replace the current population.</p>
+        <p>Starting a new world replaces the current population.</p>
         <label
           >Habitat<select id="preset">
             <option value="archipelago">Archipelago</option>
@@ -651,7 +651,7 @@
         >
         <p id="presetText"></p>
         <label>World size<select id="worldSize"></select></label>
-        <p>Choose 4× for faster steps, 8× for wider channels or 12× and up for distant island groups. All organisms stay active offscreen.</p>
+        <p>Choose 4× for faster steps, 8× for wider channels or 12× and up for distant islands. Life continues offscreen at every size.</p>
         <label
           >World seed
           <div class="inputrow">
@@ -667,16 +667,21 @@
         ></label>
         <label>Behavior
           <select id="controller" aria-describedby="controllerHint">
-            <option value="neural">Neural network</option>
+            <option value="adaptive">Adaptive rhythms</option>
             <option value="genetic">Genetic rhythms</option>
+            <option value="neural">Neural network</option>
           </select>
         </label>
-        <p id="controllerHint">Genetic rhythms skip neural computation and lifetime learning. Movement patterns can evolve across generations.</p>
-        <label class="check"><input type="checkbox" id="repeat" /> Repeatable CPU run</label>
-        <p>Use CPU mode with identical settings and seed to repeat an experiment.</p>
-        <div id="parallelOption" hidden>
-          <label class="check"><input type="checkbox" id="parallel" /> Parallel WebGPU (experimental)</label>
-          <p>Use extra workers for water and drifting food. Larger worlds may run faster. Uses more memory.</p>
+        <p id="controllerHint"></p>
+        <div class="compute-options">
+          <div>
+            <label class="check"><input type="checkbox" id="repeat" /> Repeatable CPU run</label>
+            <p>Repeat a run with the same seed and settings.</p>
+          </div>
+          <div id="parallelOption" hidden>
+            <label class="check"><input type="checkbox" id="parallel" checked /> Parallel WebGPU</label>
+            <p>Extra workers handle water and food. Uses more memory.</p>
+          </div>
         </div>
         <button class="primary" type="submit">Start simulation</button>
       </form>
@@ -684,6 +689,11 @@
     <dialog id="help">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <h2>Field guide</h2>
+      <p id="adaptiveGuide" hidden>
+        This world uses adaptive rhythms. Each creature inherits a movement pattern that can work
+        without a brain. Neural control can evolve to adjust that rhythm through experience.
+        Use Find an organism to compare creatures with and without an active brain.
+      </p>
       <p id="geneticGuide" hidden>
         This world uses genetic rhythms. Inherited traits control the timing and strength of movement.
         Neural tissue can still grow, but stays inactive. The learning tools described below are available

@@ -1,3 +1,4 @@
+import { usesRhythm } from './adaptiveView.mjs';
 import { BEARING_THRESHOLD, BEARING_WINDOW, BITE_MARK_TICKS, foodDetail } from './foodHistory.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
@@ -284,7 +285,7 @@ export function foodPanel(w, body, reading) {
     ${reading('Light → eye signal at sight',percent(a.light)+' → '+percent(a.signal))}
     ${reading('First bite',amt(a.amount)+' energy')}` : '';
   const bearing = bearingPanel(r,w.tick,reading,latest);
-  const genetic = w.controller === 'genetic';
+  const genetic = usesRhythm(w.controller);
   const summary = data ? mealSummary(data,reading,genetic) :
     `${reading('Eaten on a later tick',r.prior.toLocaleString())}
     ${reading('Eaten on first sight',r.same.toLocaleString())}

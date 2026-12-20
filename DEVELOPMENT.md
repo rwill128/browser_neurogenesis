@@ -11,9 +11,13 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When does a brain help?
+
+[Checkpoint 354](docs/ADAPTIVE-RHYTHMS.md) starts the Observatory with Adaptive rhythms and Parallel WebGPU when supported. Let anatomy, expression, influence, plasticity and transmission vary independently. Keep all three controllers available and preserve saves. In 12 matched 4× Archipelagos through tick 2,400, five single-parent births gained neural tissue compared with the parent at birth, six lost it and 32 changed their inherited influence limit. The ordinary run beat frozen learning on births in six seeds and lost six. Test whether a particular sensory response increases food intake after motor costs and raises descendant survival in later generations. Keep the same starting bodies, world, brain upkeep and exploratory draws in the controls. Count lost and dormant lineages too.
+
 ## Does the neural network earn its cost?
 
-[Checkpoint 353](docs/GENETIC-RHYTHMS.md) adds **Behavior → Genetic rhythms** as a new-world choice. Keep both full physical simulations available. In 12 paired Archipelago starts the genetic worlds had more births in 11, with lower motor spending among the initial mobile grazers. Neural learning beat the frozen network on births in four runs, tied twice and lost six. Keep the frozen-weight comparison separate from changing the controller and its metabolic cost. Test later generations, other food regimes and a small learned adjustment to inherited movement before changing the default.
+[Checkpoint 353](docs/GENETIC-RHYTHMS.md) adds **Behavior → Genetic rhythms** as a new-world choice. Keep both full physical simulations available. In 12 paired Archipelago starts the genetic worlds had more births in 11, with lower motor spending among the initial mobile grazers. Neural learning beat the frozen network on births in four runs, tied twice and lost six. Keep the frozen-weight comparison separate from changing the controller and its metabolic cost. Test later generations, other food regimes and the effects of small learned adjustments to inherited movement.
 
 ## How much of this machine can one world use?
 

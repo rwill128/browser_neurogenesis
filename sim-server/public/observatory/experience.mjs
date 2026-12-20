@@ -1,3 +1,4 @@
+import { usesRhythm } from './adaptiveView.mjs';
 import { creditTicks, validDiscount } from '../full-sim/js/classes/creditTime.mjs';
 
 // These observations only describe a living parent. A gamete or a resting
@@ -58,7 +59,8 @@ export function inspectExperience(body) {
   };
 }
 
-export function experiencePanel(life, living, genetic = false) {
+export function experiencePanel(life, living, controller) {
+  const genetic = controller === 'genetic';
   if (!life) return '';
   const f = life.first;
   const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -76,7 +78,7 @@ export function experiencePanel(life, living, genetic = false) {
   return `<section class="block experience">
     <div class="sectionhead"><h2>Life history</h2><small>${f ? '' : 'No offspring yet'}</small></div>
     <table><thead><tr><td></td>${f ? '<th scope="col">At first child</th>' : ''}<th scope="col">Now</th></tr></thead>
-    <tbody>${row('Age in ticks', 'age')}${row(genetic ? 'Command ticks' : 'Decision ticks', 'choices')}${genetic ? '' : row('Learning updates', 'updates')}</tbody></table>
+    <tbody>${row('Age in ticks', 'age')}${row(usesRhythm(controller) ? 'Command ticks' : 'Decision ticks', 'choices')}${genetic ? '' : row('Learning updates', 'updates')}</tbody></table>
     ${outcome}
     <div class="reading"><span>Direct reproduction</span><b>${mature ? 'Mature' : fmt(life.elapsed) + ' / ' + fmt(life.maturity) + ' ticks'}</b></div>
     <div class="cycle-track"><i style="width:${width}%"></i></div>

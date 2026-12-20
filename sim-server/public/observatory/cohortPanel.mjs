@@ -1,3 +1,4 @@
+import { usesRhythm } from './adaptiveView.mjs';
 const { format } = new Intl.NumberFormat('en-US');
 const segments = [
   ['reproduced', 'Had a child', '#73dec1'],
@@ -39,7 +40,8 @@ function band(g, current) {
       .join('')}</button>`;
 }
 
-export function cohortPanel(report, from, genetic = false) {
+export function cohortPanel(report, from, controller) {
+  const genetic = controller === 'genetic';
   const { groups, horizon, span } = report;
   const g = chosen(groups, from);
   if (!g || !groups.some((x) => x.admitted)) {
@@ -66,7 +68,7 @@ export function cohortPanel(report, from, genetic = false) {
         ? `<h3>Medians at first child</h3>
      <div class="cohort-medians">
       <span>Age in ticks<b>${format(m.age)}</b></span>
-      <span>${genetic ? 'Command ticks' : 'Decision ticks'}<b>${format(m.choices)}</b></span>
+      <span>${usesRhythm(controller) ? 'Command ticks' : 'Decision ticks'}<b>${format(m.choices)}</b></span>
       ${genetic ? '' : `<span>Updates<b>${format(m.updates)}</b></span>`}
      </div>
      ${genetic ? '' : `<p>Parents with no learning updates by then · ${format(g.noUpdates)} of ${format(g.reproduced)}</p>`}`
@@ -100,7 +102,7 @@ export function showCohorts(el, w) {
     surveys.set(el, s);
     const render = () => {
       if (!s.report || !el.open) return;
-      const html = cohortPanel(s.report, s.from, s.genetic);
+      const html = cohortPanel(s.report, s.from, s.controller);
       if (s.html === html) return;
       const active = s.body.contains(document.activeElement) ? document.activeElement.dataset.born : null;
       s.body.innerHTML = s.html = html;
@@ -119,7 +121,7 @@ export function showCohorts(el, w) {
   s.key = w.seed;
   s.tick = w.tick;
   s.report = report;
-  s.genetic = w.controller === 'genetic';
+  s.controller = w.controller;
   const title = headline(report);
   if (s.label.textContent !== title) s.label.textContent = title;
   s.render();

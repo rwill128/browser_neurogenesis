@@ -17,6 +17,7 @@ import { OCEAN_RULES, wetSeed } from './seaExposure.mjs';
 import { SEED_DIET_RULES, seedDiet, inheritDiet } from './seedDiet.mjs';
 import { SURFACE_RULES, seedSurface, inheritSurface, inheritAllele } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { seedMeals } from './seedFeeding.mjs';
+import { seedModulation, inheritModulation, transmitModulation } from '../full-sim/js/classes/modulation.mjs';
 import { seedMotion, inheritMotion } from '../full-sim/js/classes/motionGene.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { SEED_RADIUS, SEED_TRAVEL_RULES, inheritTravel, floatingTime, responseTime, rootingTime, rootingLight, entrainSeed, moveSeed } from './seedTravel.mjs';
@@ -60,6 +61,7 @@ function captureGamete(body, rules) {
   // marker without copying thousands of scalar profile fields twice.
   const genome = body.exportBlueprint();
   if (body.motionGene) genome.motionGene = { ...body.motionGene };
+  if (body.modulation) genome.modulationGene = body.modulation.gene;
   if (genome.growthGenome?.__growthGenomeSanitized)
     genome.growthGenome = copyProfile(genome.growthGenome);
   genome.shapeType = body.shapeType;
@@ -128,7 +130,7 @@ function cross(mother, father, rng, assortment) {
  */
 export function createDispersal({
   archipelago = false,
-  state, config, rng, regions, pollenSeed, organismDraws, genetic = false, living, onPollination, onLanding, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
+  state, config, rng, regions, pollenSeed, organismDraws, genetic = false, adaptive = false, living, onPollination, onLanding, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
 }) {
   const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
   const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
@@ -161,7 +163,8 @@ export function createDispersal({
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52454e57) : null;
   const recycling = config.EVOLUTION_RULES >= RECYCLING_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52454359) : null;
-  const motion = genetic ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x4d4f544e) : null;
+  const modulation = adaptive ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x41445054) : null;
+  const motion = genetic || adaptive ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x4d4f544e) : null;
   const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
@@ -189,6 +192,7 @@ export function createDispersal({
   for (const body of state.softBodyPopulation) {
     if (motion) {
       body.motionGene = seedMotion(motion);
+      if (modulation) body.modulation = seedModulation(modulation);
       body.brain.initialize();
     }
     if (surface) body.surfaceGenes ??= seedSurface(surface);
@@ -221,6 +225,8 @@ export function createDispersal({
     const b = donor?.dispersalGenes ?? a;
     if (motion) child.motionGene = inheritMotion(parent.motionGene, donor?.motionGene,
       config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.motion ?? draw);
+    if (modulation) child.modulation = inheritModulation(parent.modulation, donor?.modulationGene, donor?.changes,
+      config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.modulation ?? draw);
     if (surface) child.surfaceGenes = inheritSurface(parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.surface ?? surface);
     if (membrane) inheritMembrane(child, parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
@@ -355,6 +361,7 @@ export function createDispersal({
     }
     if (regions) grain.regionId = undefined;
     if (policy) grain.policy = policy;
+    if (modulation) grain.modulationChanges = transmitModulation(body.modulation);
     grain.donor = donor;
     regions?.trackMote(grain);
     stats.released++;
@@ -456,6 +463,7 @@ export function createDispersal({
     if (!child._evaluateBlueprintViability().ok) return null;
     inherit(child, body, {
       dispersalGenes: donor.genes, surfaceGenes: donor.genome.surfaceGenes, motionGene: donor.genome.motionGene,
+      modulationGene: donor.genome.modulationGene, changes: pollen.modulationChanges,
     }, draw);
     child.pollenParentId = donor.record.id;
     child.pollenRootId = donor.record.lineageRootId;

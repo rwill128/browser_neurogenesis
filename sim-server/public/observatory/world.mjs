@@ -238,7 +238,8 @@ export async function createBasin({
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
 } = {}) {
   validateRules(rules);
-  const genetic = controller === 'genetic';
+  const adaptive = controller === 'adaptive';
+  const genetic = adaptive || controller === 'genetic';
   if ((!genetic && controller !== 'neural') || (genetic && rules < 147) ||
       (resume && controller !== (resume.controller ?? 'neural')))
     throw new Error('Invalid controller for this world.');
@@ -250,6 +251,7 @@ export async function createBasin({
   const settings = {
     ...profile,
     EVOLUTION_RULES: rules,
+    ADAPTIVE_RHYTHMS: adaptive,
     // Larger reserves must still be filled. Provisioning, thresholds and
     // tissue shed on breakage use the same capacity as the living animal.
     // Install both profiles explicitly when switching an active basin.
@@ -378,7 +380,7 @@ export async function createBasin({
   let survey, cohorts;
   const living = new Map();
   const dispersal = createDispersal({
-    genetic,
+    genetic, adaptive,
     archipelago,
     onPollination: row => survey?.pollination(row),
     onLanding: row => survey?.landing(row),

@@ -1,3 +1,4 @@
+import { inspectModulation } from '../full-sim/js/classes/modulation.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { matchedMeals } from './firstMeals.mjs';
 import { openingFilters, dimOpening, deepOpening } from './seedOpening.mjs';
@@ -62,6 +63,20 @@ export function activityFlags(body) {
   return flags;
 }
 
+// The body may have neurons while its inherited switch is off. An animal
+// that has lost every neuron can still have a history of weight updates.
+const ACTIVE = 1, UPDATED = 2, RECEIVED = 4, NO_NEURONS = 8;
+export function modulationFlags(body) {
+  const m = inspectModulation(body);
+  return (m.active ? ACTIVE : 0) | (m.updates ? UPDATED : 0) |
+    (m.inherited ? RECEIVED : 0) | (m.neurons ? 0 : NO_NEURONS);
+}
+
+export function validModulationFlags(bits) {
+  return Number.isInteger(bits) && (bits & (ACTIVE | UPDATED | RECEIVED | NO_NEURONS)) === bits &&
+    !((bits & NO_NEURONS) && (bits & ACTIVE));
+}
+
 export const filterGroups = [
   ['Body plan', [
     ['mirroredArms', 'Mirrored arms'],
@@ -76,6 +91,13 @@ export const filterGroups = [
     ['hinge', 'Living hinge from the plan'],
     ['reshaped', 'Reshaped at birth'],
     ['reshapedLearned', 'Reshaped with inherited learning'],
+  ]],
+  ['Adaptive rhythms', [
+    ['adaptiveBrain', 'Active brain'],
+    ['adaptiveRhythm', 'Rhythm alone'],
+    ['adaptiveNoNeurons', 'No neural cells'],
+    ['adaptiveLearned', 'Updated through learning'],
+    ['adaptiveInherited', 'Inherited learned changes'],
   ]],
   ['Development', [
     ['growing', 'Growing a cell'],
@@ -389,7 +411,13 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
   const extra = !requirePose && also !== 'all' && also !== filter && !arrivalMask.has(also);
   let compared, decision, bites, commands;
-  const check = (b, flags, key) => {
+  const adaptive = world.controller === 'adaptive';
+  const check = (b, flags, key, modulation) => {
+    if (key === 'adaptiveBrain') return adaptive && !!(modulation & ACTIVE);
+    if (key === 'adaptiveRhythm') return adaptive && !(modulation & ACTIVE);
+    if (key === 'adaptiveNoNeurons') return adaptive && !!(modulation & NO_NEURONS);
+    if (key === 'adaptiveInherited') return adaptive && !!(modulation & RECEIVED);
+    if (key === 'adaptiveLearned') return adaptive && !!(modulation & UPDATED);
     if (key === 'biteCommands') return (commands ??= bestBiteCommands(
       world.biteFlow ?? (!world.buffers && snapshotBiteFlow(world)),world.rules,world.tick)).has(b.id);
     if (key === 'biteInputs') return (bites ??= pairedBiteInputs(world)).has(b.id);
@@ -428,7 +456,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
     : null;
   const target = pivot ? rankOf(world, pivot, filter) : 0;
   let firstRank = 0, nextRank = 0;
-  let learners = 0,
+  let activeBrains = 0,
+    learners = 0,
     grips = 0,
     transmitted = 0,
     count = 0,
@@ -436,16 +465,24 @@ export function observeLife(world, filter = 'all', region = null, current = null
     next = null,
     latest = null;
   for (const b of world.population) {
-    const nd = b.brain?.brainNode?.neuronData;
-    if (nd?.learningUpdates) learners++;
     const flags = b.activityFlags ?? activityFlags(b);
-    if (received(nd, flags)) transmitted++;
+    let modulation;
+    if (adaptive) {
+      modulation = b.modulationFlags ?? modulationFlags(b);
+      if (modulation & ACTIVE) activeBrains++;
+      if (modulation & UPDATED) learners++;
+      if (modulation & RECEIVED) transmitted++;
+    } else {
+      const nd = b.brain?.brainNode?.neuronData;
+      if (nd?.learningUpdates) learners++;
+      if (received(nd, flags)) transmitted++;
+    }
     if (b.reefGrips) grips++;
     if (region != null && b.observation.regionId !== region) continue;
     if (bothPoses || (mask && (arrivalOf(world, b) & mask) !== mask)) continue;
-    if (extra && !check(b, flags, also)) continue;
+    if (extra && !check(b, flags, also, modulation)) continue;
     const rank = ranked ? (b === pivot ? target : rankOf(world, b, filter)) : 0;
-    if (ranked ? !rank : primary && !check(b, flags, filter)) continue;
+    if (ranked ? !rank : primary && !check(b, flags, filter, modulation)) continue;
     if (requirePose && !armRank(b, also)) continue;
     count++;
     if (!first || rank > firstRank || (rank === firstRank && b.id < first.id)) {
@@ -459,5 +496,5 @@ export function observeLife(world, filter = 'all', region = null, current = null
       nextRank = rank;
     }
   }
-  return { learners, grips, transmitted, count, body: current == null && !ranked ? latest : (next ?? first) };
+  return { learners, activeBrains, grips, transmitted, count, body: current == null && !ranked ? latest : (next ?? first) };
 }

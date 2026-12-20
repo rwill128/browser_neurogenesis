@@ -61,8 +61,7 @@ function scaffold(count, random) {
 
 // Build from the same bag of organs as an irregular founder. Where the
 // draw contains a second copy of an organ, let the matching row on another
-// ray use it. Never duplicate a brain or replace a feeding organ to enforce
-// cosmetic symmetry. Neural weights and motor decisions remain independent.
+// ray use it. Symmetry never adds or replaces tissue in the sampled bag.
 function repeatedTissues(sites, roles, rng) {
   const rows = new Map();
   const tissue = sites.map((site, i) => {
@@ -119,8 +118,14 @@ export class Founder extends SoftBody {
     // on at least one actuator. No prescribed sensory-to-motor wiring.
     const uptake = [N.PHOTOSYNTHETIC, N.PHOTOSYNTHETIC, N.EATER, N.PREDATOR];
     const primary = pick(uptake);
-    const roles = [N.NEURON, N.EYE, pick([N.SWIMMER, N.JET]), primary, rand() < 0.7 ? primary : pick(uptake)];
     const organs = [N.SWIMMER, N.EMITTER, N.EMITTER, N.REPULSOR, N.ATTRACTOR, N.JET, N.EYE, ...uptake];
+    // Adaptive bodies have no reserved neural site. Neurons draw with
+    // the same weight as emitters in the spare tissue pool, including
+    // the axial site on a repeated frame. Older controllers keep their
+    // original single neuron and consume no extra random draws.
+    if (config.ADAPTIVE_RHYTHMS) organs.push(N.NEURON, N.NEURON);
+    const first = config.ADAPTIVE_RHYTHMS ? pick(organs) : N.NEURON;
+    const roles = [first, N.EYE, pick([N.SWIMMER, N.JET]), primary, rand() < 0.7 ? primary : pick(uptake)];
     while (roles.length < points.length) roles.push(rand() < 0.24 ? primary : pick(organs));
     const pigment = [0, 1, 2].map(() => Math.floor(28 + rand() * 227));
     const sites = mesh.sites;

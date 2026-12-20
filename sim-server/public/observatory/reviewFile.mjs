@@ -1,3 +1,4 @@
+import { usesRhythm } from './adaptiveView.mjs';
 import { MEAL_HISTORY_RULES, matchedMeals, validMeals } from './firstMeals.mjs';
 import { OPENING_RULES, validOpening, validMobilization, dimOpening, deepOpening } from './seedOpening.mjs';
 import { validJourney } from './seedJourney.mjs';
@@ -47,7 +48,7 @@ export function identity(meta, fluid) {
     meta.height,
     fluid.size,
     fluid.backend,
-    ...(meta.controller === 'genetic' ? ['genetic'] : []),
+    ...(usesRhythm(meta.controller) ? [meta.controller] : []),
   ];
 }
 
@@ -100,7 +101,7 @@ const metaKeys = new Set([
 function validate(packet, frame) {
   const { meta, fluid, counts: c, areas } = packet;
   check(Object.keys(meta).every((k) => metaKeys.has(k)));
-  if (meta.controller !== undefined) check(meta.controller === 'genetic' && meta.rules >= 147);
+  if (meta.controller !== undefined) check(usesRhythm(meta.controller) && meta.rules >= 147);
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
   if (meta.frameSites !== undefined) check(meta.rules >= FRAME_RULES && meta.frameSites === true);
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));

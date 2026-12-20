@@ -1,0 +1,215 @@
+// An optional recurrent controller adjusts a body's inherited oscillator.
+// The input circuit evolves. Only its two outgoing weights per unit learn
+// within a lifetime. No target labels, desired bearings or feeding bonuses.
+import config from '../config.js';
+import { NodeType as N } from './constants.js';
+import { motorNoise } from '../engine/motorNoise.mjs';
+import { TRIAL } from './trialControl.mjs';
+
+const UNITS = 4, STRIDE = 12, OUTPUTS = 2 * UNITS;
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const zeros = n => Array(n).fill(0);
+
+function newborn(gene, received) {
+  const inherited = !!received?.some(v => v !== 0);
+  return { gene, received: inherited ? received : null, inherited, samples: 0, updates: 0, total: 0, state: null };
+}
+
+export function seedModulation(draw) {
+  return newborn({
+    enabled: draw() < .75, reliance: draw(), plasticity: draw(), retention: draw(),
+    network: Array.from({ length: UNITS * STRIDE }, () => 2 * draw() - 1),
+  });
+}
+
+export function neuronCount(body) {
+  let count = 0;
+  for (const p of body.massPoints) if (p.nodeType === N.NEURON && !p.detached) count++;
+  return count;
+}
+
+export function activeModulation(body) {
+  const g = body.modulation?.gene;
+  return !!g?.enabled && g.reliance > 0 && neuronCount(body) > 0;
+}
+
+// The donor genome is cached, but its acquired changes must be captured
+// separately at each release. Neither memory nor credit follows the grain.
+export function transmitModulation(m) {
+  if (!m.gene.retention || m[TRIAL]?.noTransmission) return null;
+  const offsets = m.state?.weights ?? m.received;
+  if (!offsets) return null;
+  const copy = offsets.map(v => v * m.gene.retention);
+  return copy.some(v => v !== 0) ? copy : null;
+}
+
+export function inheritModulation(parent, donorGene, donorChanges, chance, draw) {
+  const a = parent.gene;
+  const chooseDonor = () => donorGene && draw() < .5;
+  function vary(x, range, low) {
+    if (chance > 0 && draw() < chance) x += (draw() - draw()) * range;
+    return clamp(x, low, 1);
+  }
+  const fraction = key => vary((chooseDonor() ? donorGene : a)[key], .24, 0);
+  const switched = (chooseDonor() ? donorGene : a).enabled;
+  const gene = {
+    enabled: chance > 0 && draw() < chance ? !switched : switched,
+    reliance: fraction('reliance'), plasticity: fraction('plasticity'), retention: fraction('retention'),
+    network: zeros(UNITS * STRIDE),
+  };
+  const local = transmitModulation(parent), received = zeros(OUTPUTS);
+  // Keep an acquired readout with the sensory circuit that produced it.
+  for (let u = 0; u < UNITS; u++) {
+    const donor = chooseDonor();
+    const row = (donor ? donorGene : a).network;
+    const changes = donor ? donorChanges : local;
+    for (let i = u * STRIDE; i < (u + 1) * STRIDE; i++) gene.network[i] = vary(row[i], .36, -1);
+    if (changes) {
+      received[2*u] = changes[2*u];
+      received[2*u+1] = changes[2*u+1];
+    }
+  }
+  return newborn(gene, received);
+}
+
+function firstSample(m) {
+  return {
+    hidden: zeros(UNITS), trace: zeros(OUTPUTS), weights: m.received?.slice() ?? zeros(OUTPUTS),
+    last: -1, balance: 0, mean: 0, drive: 0, turn: 0,
+  };
+}
+
+// Growth or amputation can remove the entire circuit. If neural tissue
+// grows back it starts with the birth weights, never with a stale reward.
+export function rebindModulation(body) {
+  const m = body.modulation;
+  if (!m?.state) return;
+  const width = Math.min(UNITS, 2 * neuronCount(body));
+  if (!width) m.state = null;
+  else for (let i = width; i < UNITS; i++) {
+    m.state.hidden[i] = 0;
+    for (let j = 2*i; j <= 2*i+1; j++) {
+      m.state.trace[j] = 0;
+      m.state.weights[j] = m.received?.[j] ?? 0;
+    }
+  }
+}
+
+// Settle only commands already issued. Construction costs and energy moved
+// into descendants are booked separately from the parent's motor outcome.
+function settle(body, m, s, width) {
+  const balance = body.creatureEnergy + (body.energyTransferredToOffspring ?? 0) + (body.autonomousInvestment ?? 0);
+  const age = body.absoluteAgeTicks;
+  if (s.last >= 0) {
+    const dt = age - s.last;
+    const reward = Math.tanh((balance - s.balance) / dt);
+    const advantage = reward - s.mean;
+    s.mean += .04 * advantage;
+    const trial = body[TRIAL];
+    const step = .018 * m.gene.plasticity * advantage;
+    const decay = .94 ** dt;
+    let changed = false;
+    for (let i = 0; i < 2 * width; i++) {
+      const next = clamp(s.weights[i] + step * s.trace[i], -2, 2);
+      if (next !== s.weights[i]) changed = true;
+      if (!trial?.freezeModulation) s.weights[i] = next;
+      s.trace[i] *= decay;
+    }
+    if (changed && trial?.freezeModulation) trial.onFrozen?.();
+    else if (changed) {
+      m.updates++;
+      if (body.observation?.experience) body.observation.experience.updates++;
+    }
+  }
+  s.balance = balance;
+  s.last = age;
+}
+
+// Called once per fresh command tick. A cooling motor keeps the previous
+// physical command. Delay and contact do not generate extra learning draws.
+export function modulate(body, phase, signal, relativeBearing, contact, light, turning) {
+  const m = body.modulation, g = m.gene;
+  const width = Math.min(UNITS, 2 * neuronCount(body));
+  if (!width || !g.enabled || !g.reliance) return;
+  const s = m.state ??= firstSample(m);
+  settle(body, m, s, width);
+  const reserve = 2 * body.creatureEnergy / Math.max(1, body.currentMaxEnergy) - 1;
+  const x = signal * Math.cos(relativeBearing), y = signal * Math.sin(relativeBearing);
+  const sin = Math.sin(phase), cos = Math.cos(phase), w = g.network;
+  const noise = key => g.plasticity ? motorNoise(config.EXPLORATION_SEED, body.id, body.absoluteAgeTicks, key) : 0;
+  const push = noise(0x41444150), steer = turning ? noise(0x5455524e) : 0;
+  let drive = 0, turn = 0;
+  for (let u = 0; u < width; u++) {
+    const i = STRIDE * u, k = 2 * u, h = s.hidden[u];
+    const activation = Math.tanh(w[i] + w[i+1]*reserve + w[i+2]*x + w[i+3]*y +
+      w[i+4]*contact + w[i+5]*light + w[i+6]*s.mean + w[i+7]*sin + w[i+8]*cos + w[i+9]*h);
+    const value = s.hidden[u] = .6*h + .4*activation;
+    drive += value * (w[i+10] + s.weights[k]);
+    turn += value * (w[i+11] + s.weights[k+1]);
+    // Gaussian exploration gives a signed eligibility for each readout.
+    // A bearing that no motor sampled cannot receive steering credit.
+    s.trace[k] = clamp(s.trace[k] + push*value, -6, 6);
+    s.trace[k+1] = clamp(s.trace[k+1] + steer*value, -6, 6);
+  }
+  const scale = 1 / Math.sqrt(width);
+  const strength = g.reliance;
+  const jitter = .18 * Math.sqrt(g.plasticity);
+  s.drive = strength * Math.tanh(drive * scale + jitter * push);
+  s.turn = turning ? Math.PI * strength * Math.tanh(turn * scale + jitter * steer) : 0;
+  const trial = body[TRIAL];
+  if (trial?.silenceModulation && (s.drive || s.turn)) {
+    trial.onSilent?.();
+    s.drive = s.turn = 0;
+  }
+  m.samples++;
+  m.total += turning ? (Math.abs(s.drive) + Math.abs(s.turn) / Math.PI) * .5 : Math.abs(s.drive);
+  return s;
+}
+
+export function inspectModulation(body) {
+  const m = body.modulation;
+  if (!m) return;
+  const { enabled, reliance, plasticity, retention } = m.gene;
+  const neurons = neuronCount(body), active = enabled && reliance > 0 && neurons > 0;
+  return {
+    enabled, neurons, active, reliance, plasticity, retention, samples: m.samples, updates: m.updates,
+    last: m.state?.last ?? -1, inherited: m.inherited, influence: m.samples ? m.total / m.samples : 0,
+    drive: active && m.state ? m.state.drive : 0, turn: active && m.state ? m.state.turn : 0,
+  };
+}
+
+function boundedRow(row, n, limit) {
+  return Array.isArray(row) && row.length === n && row.every(x => Number.isFinite(x) && Math.abs(x) <= limit);
+}
+const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
+
+export function validModulationGene(g, live) {
+  return !!g && Object.keys(g).length === 5 && typeof g.enabled === 'boolean' &&
+    fraction(g.reliance) && fraction(g.plasticity) && fraction(g.retention) &&
+    boundedRow(g.network, UNITS * STRIDE, 1) && (!live ||
+      (g.enabled === live.enabled && g.reliance === live.reliance && g.plasticity === live.plasticity &&
+       g.retention === live.retention && g.network.every((v, i) => v === live.network[i])));
+}
+
+export function validTransmission(deltas) {
+  return deltas === null || (boundedRow(deltas, OUTPUTS, 2) && deltas.some(v => v !== 0));
+}
+
+export function validModulation(body) {
+  const m = body.modulation, age = body.absoluteAgeTicks, life = body.observation?.experience;
+  if (!m || !validModulationGene(m.gene) || !validTransmission(m.received) ||
+      m.inherited !== (m.received !== null) || !Number.isSafeInteger(m.samples) || m.samples < 0 ||
+      m.samples > age || !Number.isSafeInteger(m.updates) || m.updates < 0 ||
+      m.updates > Math.max(0, m.samples - 1) || !Number.isFinite(m.total) || m.total < 0 ||
+      m.total > m.samples * m.gene.reliance + 1e-7 ||
+      (life && (life.updates !== m.updates || m.samples > life.choices))) return false;
+  const s = m.state;
+  if (s === null) return true;
+  return !!s && activeModulation(body) && m.samples > 0 &&
+    Number.isSafeInteger(s.last) && s.last >= 0 && s.last < age && Number.isFinite(s.balance) &&
+    Number.isFinite(s.mean) && Math.abs(s.mean) <= 1 &&
+    Number.isFinite(s.drive) && Math.abs(s.drive) <= m.gene.reliance &&
+    Number.isFinite(s.turn) && Math.abs(s.turn) <= Math.PI * m.gene.reliance &&
+    boundedRow(s.hidden, UNITS, 1) && boundedRow(s.weights, OUTPUTS, 2) && boundedRow(s.trace, OUTPUTS, 6) &&
+    s.weights !== m.received && s.trace !== m.received && s.weights !== s.trace;
+}

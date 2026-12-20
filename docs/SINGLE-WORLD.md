@@ -1,6 +1,6 @@
 # How much faster can one population run?
 
-In the local launcher, open **Start a world** and check **Parallel WebGPU (experimental)**. You can also append `?compute=parallel` to the Observatory URL and load a save. On the test machine, **WebGPU · +3 workers** appears beside the tick rate. The option travels with the tab across loads. The world file stays portable to a regular WebGPU session.
+The local launcher now starts **Parallel WebGPU** automatically when the browser supports shared memory and WebGPU. Look for **WebGPU · +3 workers** beside the tick rate. Uncheck **Parallel WebGPU** in **Start a world** to use less memory. The option travels with the tab across loads. The world file stays portable to a regular WebGPU session. [See the comparison with adaptive rhythms](ADAPTIVE-RHYTHMS.md#one-world-on-three-helpers).
 
 The [two-world test](CONCURRENT-WORLDS.md) found spare capacity. The first test inside one world gained about **5%** in repeated runs on an established 8× Archipelago. A small 4× world sometimes ran slower. Leave the option off when memory is tight or extra workers cost more than they save.
 

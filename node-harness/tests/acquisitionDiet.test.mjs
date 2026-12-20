@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchesDiet } from '../../scripts/audit-acquisition.mjs';
+import { earlier, eligible, enroll, matchesDiet } from '../../scripts/audit-acquisition.mjs';
+import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { IMAGE, POSE, SIGHT } from '../../sim-server/public/full-sim/js/classes/temporal.mjs';
 
 // The eating counter already includes every seed payment.
 const intake = (eaten, seeds, prey = 0, light = 0) => ({
@@ -36,4 +38,37 @@ test('no-solar includes unfed animals and other diets with exactly zero light in
 
 test('an unsupported diet cannot silently select a cohort', () => {
   assert.throws(() => matchesDiet(intake(3), 'mixed'), RangeError);
+});
+
+test('any removes only the diet restriction and mixed receptor families qualify independently', async t => {
+  for (const b of [intake(0), intake(0, 0, 12, 1), intake(3, 3), intake(5, 0, 1, 2)])
+    assert.equal(matchesDiet(b, 'any'), true);
+  const w = await createBasin({ rules:114, seed:4093, habitat:'basin', scale:1, gpu:false });
+  t.after(() => w.dispose());
+  const b = w.living.get(24), nd = b.brain.brainNode.neuronData;
+  const qualifies = (memory, mask) => eligible({ ...b,
+    brain:{ brainNode:{ neuronData:{ ...nd, temporal:{ gene:{ mask } } } } } }, { diet:'any', memory });
+  for (const memory of ['image','pose']) {
+    assert.equal(qualifies(memory, IMAGE | POSE | SIGHT), true);
+    assert.equal(qualifies(memory, SIGHT), false);
+    assert.equal(eligible({ ...b, isUnstable:true }, { diet:'any', memory }), false);
+  }
+  assert.equal(qualifies('pose', IMAGE), false);
+  assert.equal(qualifies('image', POSE), false);
+  // Even before the first meal or learned change, the gene is present.
+  assert.equal(nd.temporal.gene.mask, IMAGE);
+  assert.equal(nd.learningUpdates, 0);
+  assert.ok(earlier(w,'any','image').has(b));
+  const result = await enroll(w,{ history:23, ticks:1, gpu:false, screen:true, diet:'any', memory:'image' });
+  assert.equal(result.memory, 'image');
+  assert.equal(result.counts.diet, result.counts.living);
+  assert.ok(result.selected.some(r => r.id === b.id && r.first.tick === 24));
+  for (const r of result.selected) assert.ok(w.living.get(r.id).temporalGene.mask & IMAGE);
+});
+
+test('a bad filter or legacy memory request cannot silently return an empty cohort', () => {
+  const empty = { population:[], rules:114 };
+  assert.throws(() => earlier(empty, 'exclusive', 'both'), /Unknown memory/);
+  assert.throws(() => earlier(empty, 'mixed', 'image'), /Unknown diet/);
+  assert.throws(() => earlier({ ...empty, rules:113 }, 'any', 'pose'), /rules 114/);
 });

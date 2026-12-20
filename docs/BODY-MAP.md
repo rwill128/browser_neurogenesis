@@ -24,6 +24,8 @@ To test whether a push mattered, [remove it in a replay](STROKES.md). In a later
 
 Three 41-frame recordings, one per seed, reproduced the original world digests at 2,640. In an 8× native WebGPU benchmark with seed 4093, each run advanced 60 ticks to warm up and timed the next 240 with food history active. Recoil tracking on, off, off, on yielded 77.8, 78.6, 76.9 and 73.9 ticks/s respectively. That is about 2.5% more elapsed time with tracking in this short sample. All four runs covered 1,447,737 cell updates and ended at the same digest. These timings exclude recording and rendering.
 
+[Position memory](POSITION-MEMORY.md) adds the comparison between a fresh motor command and the same choice with one group of sensory history signals muted in rules 114.
+
 ## What changed under rules 113
 
 A [five-cell experiment](../node-harness/tests/bodyMapPose.test.mjs) placed the eye at the center of a symmetric body in uniform water. Swapping the mouth and the photosynthetic cell between the two sides left **all 104 earlier inputs identical**. The mouth needed to move in a different direction to intercept the same food. With the new senses only the two lateral cell coordinates distinguish these particular observations.

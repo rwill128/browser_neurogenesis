@@ -5,6 +5,7 @@ import { displayOrigin, checkArmOrigins } from './armOrigins.mjs';
 import { armSite } from './frameArms.mjs';
 import { PERIODIC_RULES, wrap, nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
+import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { SEED_DIET_RULES, SEED_JAW_RULES } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
@@ -22,7 +23,7 @@ import { nodeNames } from './tissues.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
 import { hasJoinedBuilds } from './buildConnections.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
-import { changedCommand, inheritedCommand } from './responses.mjs';
+import { changedCommand, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift } from './displayGeometry.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
@@ -262,7 +263,7 @@ function writeFields(world, { field, chemistry, labels }) {
 
 // The leading byte per body and each successive bit plane keep their
 // original offsets in older saved recordings. Calculate these once per frame.
-function activityOffsets(n) {
+function activityOffsets(n, rules) {
   const step = Math.ceil(n / 8);
   const hinges = n + step;
   const responses = hinges + step;
@@ -277,14 +278,20 @@ function activityOffsets(n) {
   const unequal = combined + step, turns = unequal + step, dispersed = turns + step, restored = dispersed + step;
   const joined = restored + step, stroke = joined + step, several = stroke + step, ateSeed = several + step, survivedSeed = ateSeed + step;
   const seedSight = survivedSeed + step, duplicated = seedSight + step, dimSight = duplicated + step;
-  const seenMeal = dimSight + step, bearingShift = seenMeal + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, seenMeal, bearingShift };
+  // Body-map decisions can be read directly from a checkpoint. Keep the
+  // optional food-history planes last, including on older recordings.
+  const imageChange = dimSight + step, poseChange = imageChange + step;
+  const seenMeal = rules >= MAP_HISTORY_RULES ? poseChange + step : dimSight + step;
+  const bearingShift = seenMeal + step;
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, seenMeal, bearingShift };
 }
 
 // Older R111 recordings contain dim sight alone or dim sight and seen meals.
 // Direct checkpoint conversions lack the history needed for either food flag.
 export function activityBytes(n, rules, foodHistory = true) {
-  const planes = rules >= RECEPTOR_RULES ? (foodHistory ? 26 : 24) : rules >= DUPLICATION_RULES ? 23 : rules >= SEED_SIGHT_RULES ? 22 : rules >= SEED_DIET_RULES ? 21 : rules >= STROKE_RULES ? 19 : rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
+  if (rules >= RECEPTOR_RULES)
+    return activityOffsets(n, rules).seenMeal + (foodHistory ? 2 * Math.ceil(n / 8) : 0);
+  const planes = rules >= DUPLICATION_RULES ? 23 : rules >= SEED_SIGHT_RULES ? 22 : rules >= SEED_DIET_RULES ? 21 : rules >= STROKE_RULES ? 19 : rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
     : rules >= 34 ? 4 : rules >= 33 ? 3 : rules >= 31 ? 2 : rules >= 28 ? 1 : 0;
   return n + planes * Math.ceil(n / 8);
 }
@@ -297,7 +304,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, seenMeal, bearingShift } = activityOffsets(n);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, seenMeal, bearingShift } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -329,6 +336,11 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (armOrigins) {
       const origin = displayOrigin(b, founders);
       if (origin !== null) armOrigins.push(slot, origin);
+    }
+    if (world.rules >= MAP_HISTORY_RULES) {
+      const choice = mapDecisions(b);
+      if (choice?.image?.shift >= MAP_CHANGE_MIN) activities[imageChange + (slot >>> 3)] |= 1 << (slot & 7);
+      if (choice?.pose?.shift >= MAP_CHANGE_MIN) activities[poseChange + (slot >>> 3)] |= 1 << (slot & 7);
     }
     if (activities.length > seenMeal && hasSeenMeal(world, b))
       activities[seenMeal + (slot >>> 3)] |= 1 << (slot & 7);
@@ -662,9 +674,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   view.hasArmOrigins = checkArmOrigins(packet, bodies, BODY);
   const origins = packet.armOrigins;
   let originIndex = 0;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, seenMeal, bearingShift } = activityOffsets(packet.counts.bodies);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, seenMeal, bearingShift } = activityOffsets(packet.counts.bodies, view.rules);
   const step = Math.ceil(packet.counts.bodies / 8);
   view.hasDimSight = view.rules >= RECEPTOR_RULES && activities.length >= dimSight + step;
+  view.hasMapChanges = view.rules >= MAP_HISTORY_RULES && activities.length >= poseChange + step;
   view.hasSeenMeal = view.hasDimSight && step > 0 && activities.length >= seenMeal + step;
   view.hasBearingShift = view.hasSeenMeal && activities.length >= bearingShift + step;
   let j = 0,
@@ -693,6 +706,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.combinedRoles = !!(activities[combined + (i >>> 3)] & bit);
     b.duplicatedArm = !!(activities[duplicated + (i >>> 3)] & bit);
     b.seesDim = view.hasDimSight && !!(activities[dimSight + (i >>> 3)] & bit);
+    b.imageChange = view.hasMapChanges && !!(activities[imageChange + (i >>> 3)] & bit);
+    b.poseChange = view.hasMapChanges && !!(activities[poseChange + (i >>> 3)] & bit);
     b.seenMeal = view.hasSeenMeal && !!(activities[seenMeal + (i >>> 3)] & bit);
     b.bearingShift = view.hasBearingShift && !!(activities[bearingShift + (i >>> 3)] & bit);
     b.seesSeed = !!(activities[seedSight + (i >>> 3)] & bit);

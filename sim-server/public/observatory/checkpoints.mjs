@@ -19,7 +19,7 @@ import { donorState } from './donor-state.mjs';
 import { validProofs, validPointProof } from '../full-sim/js/engine/materialIdentity.mjs';
 import { validGrowthTiming } from '../full-sim/js/engine/developmentTiming.mjs';
 import { sameRetention } from '../full-sim/js/classes/retention.mjs';
-import { checkedTemporalGene, validSeedLearning } from '../full-sim/js/classes/temporal.mjs';
+import { checkedTemporalGene, MAP_HISTORY_RULES, validSeedLearning } from '../full-sim/js/classes/temporal.mjs';
 import { validPendingTemporal } from '../full-sim/js/classes/deferredPolicy.mjs';
 import { validCoupling } from '../full-sim/js/classes/propulsion.mjs';
 import { MAX_PARTICLE_RADIUS } from '../full-sim/js/classes/Particle.js';
@@ -66,6 +66,10 @@ const chunk = 2048;
 const check = (ok) => {
   if (!ok) throw new Error('Invalid or incompatible Neurogenesis checkpoint.');
 };
+function sameTemporalGene(a, b) {
+  return b && a.mask === b.mask && a.halfLife === b.halfLife && a.rate === b.rate &&
+    a.mix === b.mix && a.creditDecay === b.creditDecay && sameRetention(a, b);
+}
 function planes({ state, fluid, checkpoint }) {
   return [
     state.nutrientField,
@@ -490,10 +494,11 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const gene = body.temporalGene;
       check((gene !== undefined) === (h.rules >= 33));
       if (gene !== undefined) {
-        checkedTemporalGene(gene);
+        const checked = checkedTemporalGene(gene, h.rules);
         check((gene.creditDecay !== undefined) === (h.rules >= CREDIT_TIME_RULES));
         check(gene.mix === undefined || h.rules >= 39);
         check((gene.keepCore !== undefined) === (h.rules >= 43));
+        return checked;
       }
     }
     function specimen(bytes) {
@@ -544,8 +549,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       }
       if (nd?.temporal) {
         check((nd.temporal.received !== undefined) === (h.rules >= 45));
-        const a = nd.temporal.gene, bGene = b.temporalGene;
-        check(bGene && a.mask === bGene.mask && a.halfLife === bGene.halfLife && a.rate === bGene.rate && a.mix === bGene.mix && a.creditDecay === bGene.creditDecay && sameRetention(a, bGene));
+        check(sameTemporalGene(nd.temporal.gene, b.temporalGene));
       }
       if (nd?.pendingGrowth?.temporal !== undefined) {
         check(h.rules >= 33 && validPendingTemporal(nd));
@@ -618,21 +622,20 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     else check(h.rules < PASSAGE_RULES || h.habitat !== 'archipelago');
     const donors = new Map();
     // A donor can be gone when its pollen drifts into another habitat.
-    // Retain this one trait for the cross-check even in a review import.
-    const donorDiscount = h.rules >= CREDIT_TIME_RULES ? new Map() : null;
+    // Keep its sensory gene for the template check even in a review import.
+    const donorGenes = h.rules >= CREDIT_TIME_RULES ? new Map() : null;
     for (let i = 0; i < h.donors; i++) {
       const donor = decodeGamete(await input.frame(), h.rules);
       const id = donor.record.id;
-      germline(donor.genome);
+      const gene = germline(donor.genome);
       const live = w.living.get(id);
       if (live && h.rules >= RECEPTOR_RULES) check(donor.genome.surfaceGenes.sensitivity === live.surfaceGenes.sensitivity);
       if (live && h.rules >= PROVISION_RULES) check(donor.genome.surfaceGenes.packing === live.surfaceGenes.packing);
       if (live && h.rules >= MEMBRANE_RULES) check(sameMembrane(donor.genome.surfaceGenes, live.surfaceGenes));
       if (live && h.rules >= SURFACE_RULES) check(sameSurface(donor.genome.surfaceGenes, live.surfaceGenes));
-      if (donorDiscount) {
-        const discount = donor.genome.temporalGene.creditDecay;
-        check(!live || live.temporalGene.creditDecay === discount);
-        donorDiscount.set(id, discount);
+      if (donorGenes) {
+        check(!live || live.temporalGene.creditDecay === gene.creditDecay);
+        donorGenes.set(id, gene);
       }
       if (h.rules >= SEED_TRAVEL_RULES) check(validSeedGenes(donor.genes));
       if (h.rules >= SEED_DIET_RULES) check(validDiet(donor.genes));
@@ -659,6 +662,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(h.rules >= 58 || (layout.controllerOrigin === undefined && layout.dormant === undefined));
       check(layout.dormant?.values === undefined);
       check((layout.temporal !== undefined) === (h.rules >= 33));
+      if (layout.temporal) checkedTemporalGene(layout.temporal, h.rules);
       check(layout.proofs === undefined || h.rules >= 38);
       check(layout.temporal?.mix === undefined || h.rules >= 39);
       check((layout.temporal?.creditDecay !== undefined) === (h.rules >= CREDIT_TIME_RULES));
@@ -678,7 +682,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       }
       if (!captureReview) shareLabels(layout);
       templates.push({
-        count, capacity, creditDecay: layout.temporal?.creditDecay,
+        count, capacity, temporal: layout.temporal,
         template: captureReview ? null : { ...layout, innate },
       });
     }
@@ -706,7 +710,12 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         if (template !== undefined) {
           check(m.kind === 'pollen' && m.passesPolicy === true && bounded(template, templates.length - 1));
           const ref = templates[template];
-          if (donorDiscount) check(ref.creditDecay === donorDiscount.get(source));
+          if (donorGenes) {
+            // Both snapshots belong to the emitter. Mutation comes later, at fusion.
+            const gene = donorGenes.get(source);
+            check(h.rules >= MAP_HISTORY_RULES ? sameTemporalGene(ref.temporal, gene)
+              : ref.temporal.creditDecay === gene?.creditDecay);
+          }
           check(ref.capacity !== null ? bounded(temporalSize, ref.capacity) : temporalSize === undefined);
           const live = await parameters(ref.count + (temporalSize ?? 0), !!captureReview);
           if (ref.capacity !== null) readTemporalSuffix(live, ref.count, ref.capacity);

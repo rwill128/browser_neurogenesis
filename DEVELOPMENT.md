@@ -51,6 +51,8 @@ Keep watching whether predatory lineages can persist. Across three 8× Archipela
 
 ## Light and particle supply
 
+[Checkpoint 290](docs/POSITION-MEMORY.md) lets inherited sensory connections learn from changes in tissue and target positions. In **Organism → Body map** compare a fresh command with the same draw after muting one memory signal. Restoring only #541’s earlier target-position weights changed one swim command by 90.50°. Across 28 particle-majority animals every tracked catch with frozen later weights survived both blank vision and removal of recoil in separate replays. Look next at which objects the eye switches between, and which meals depend on those switches. Preserve the difference between command learning and useful pursuit.
+
 [Checkpoint 288](docs/DELAYED-CREDIT.md#why-the-test-order-mattered) corrects a test that let the first cue alter receptor memory for the next cue. A rules 113 controller once differed by eight percentage points depending on test order. Both orders now give 50.51%. We reran the [motor comparison](docs/MOTOR-LEARNING.md#can-a-brain-learn-from-delayed-consequences) and the half-life experiment. Removing extra weight from immediate feedback helped at some delays and hurt immediate learning. Keep the current learner pending a repeatable physical benefit.
 
 [Checkpoint 287](docs/BODY-MAP.md#what-did-the-motors-actually-do) shows the physical recoil from each jet and swimmer in **Organism → Body map**. The dial and 60-tick history combine the pushes and the spin readout measures their turning effect. Three 8× films retained the original world digests. Keep this measurement separate from the animal’s final velocity and from its sensory inputs.

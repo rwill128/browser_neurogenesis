@@ -158,7 +158,7 @@ test('A partially settled save restores exactly and rejects invalid shapes or nu
   assert.deepEqual(s, copy);
   for (const corrupt of [
     (x) => (x.gene.rate = Infinity),
-    (x) => (x.gene.mask = 64),
+    (x) => (x.gene.mask = 256),
     (x) => (x.weights[0] = 4),
     (x) => x.slots.reverse(),
     (x) => x.trace.pop(),

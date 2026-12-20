@@ -1,7 +1,7 @@
 import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
 import { ORGAN_INPUTS, ORGAN_LABELS } from '../full-sim/js/classes/organSenses.mjs';
 import { sigmoid } from '../full-sim/js/utils.js';
-import { LOCAL_DYE, RAY_DYE, FLOW, LIGHT, CONTACT, SIGHT } from '../full-sim/js/classes/temporal.mjs';
+import { LOCAL_DYE, RAY_DYE, FLOW, LIGHT, CONTACT, SIGHT, IMAGE, POSE } from '../full-sim/js/classes/temporal.mjs';
 import { projectProducts } from '../full-sim/js/classes/sensoryProducts.mjs';
 
 // A paired decision, never a second simulation. Subtract the learned
@@ -126,6 +126,8 @@ const families = [
   [FLOW, 'Flow'],
   [LIGHT, 'Light'],
   [SIGHT, 'Sight'],
+  [IMAGE, 'Target position'],
+  [POSE, 'Posture'],
 ];
 const names = {
   JET: 'Jet',
@@ -172,27 +174,44 @@ function mixedProbe(s) {
   };
 }
 
+// Map coordinates come before the motion and command inputs. Their
+// order follows the live tissues, with an extra pair for each eye.
+// Never infer a cell from a label's slash count (developmental names nest).
+function responseSources(nd, count) {
+  const first = nd.inputVectorSize - count * ORGAN_INPUTS;
+  const map = [];
+  if (nd.bodyMapWidth && nd.temporal.gene.mask & (IMAGE | POSE)) {
+    let cell = -1;
+    for (let i = nd.motionStart - nd.bodyMapWidth; i < nd.motionStart; i += 2) {
+      const pose = nd.policyLayout.inputs[i].startsWith('pose/');
+      if (pose) ++cell;
+      if (cell < 0 || cell >= count) continue;
+      const source = pose ? 'Cell' : 'Target';
+      map[i] = {cell, sense:source+' forward position'};
+      map[i+1] = {cell, sense:source+' lateral position'};
+    }
+  }
+  return nd.temporal.slots.map(i => {
+    const slot = i - first;
+    if (slot < 0) return map[i];
+    if (slot < count * ORGAN_INPUTS)
+      return {cell:Math.floor(slot/ORGAN_INPUTS), sense:ORGAN_LABELS[slot%ORGAN_INPUTS]};
+  });
+}
+
 // Measure the effect on the decoded physical command, including turns
 // and binary grip thresholds. Individual effects need not add up.
-function strongest(nd, points, measure) {
-  const s = nd.temporal,
-    n = s.slots.length,
-    first = nd.inputVectorSize - points * ORGAN_INPUTS;
+function strongest(nd, sources, measure) {
+  const s = nd.temporal, n = s.slots.length;
   let peak = 0,
     best = null;
   for (let j = 0; j < n; j++) {
     const response = s.senses[2 * n + j];
     if (!response) continue;
     const effect = measure(j, response);
-    const slot = s.slots[j] - first;
-    if (effect <= peak || slot < 0 || slot >= points * ORGAN_INPUTS) continue;
+    if (effect <= peak || !sources[j]) continue;
     peak = effect;
-    best = {
-      cell: Math.floor(slot / ORGAN_INPUTS),
-      sense: ORGAN_LABELS[slot % ORGAN_INPUTS],
-      effect,
-      response,
-    };
+    best = { ...sources[j], effect, response };
   }
   return best;
 }
@@ -200,10 +219,9 @@ function strongest(nd, points, measure) {
 // Group live receptor columns by their outermost paid build and signal.
 // A cell's support can itself have a developmental address. inspectSites
 // has already resolved that nesting and separated repeated visits.
-function buildGroups(nd, points, sites) {
+function buildGroups(nd, sources, sites) {
   const s = nd.temporal;
   if (!sites?.length || s.received === undefined) return [];
-  const first = nd.inputVectorSize - points * ORGAN_INPUTS;
   const origins = [];
   for (const row of sites) {
     if (!row.pattern?.length) continue;
@@ -216,10 +234,9 @@ function buildGroups(nd, points, sites) {
   const groups = [];
   if (!origins.length) return groups;
   for (let j = 0; j < s.slots.length; j++) {
-    const slot = s.slots[j] - first;
-    const event = origins[Math.floor(slot / ORGAN_INPUTS)];
+    const event = origins[sources[j]?.cell];
     if (!event) continue;
-    const signal = ORGAN_LABELS[slot % ORGAN_INPUTS];
+    const signal = sources[j].sense;
     if (!event.signals.has(signal)) {
       const group = { row: event.row, build: event.build, signal, columns: [] };
       groups.push(group);
@@ -317,7 +334,7 @@ export function inspectResponses(body, sites) {
     slot.set(i, row);
     info.rows.push(row);
   }
-  let probe, groups;
+  let probe, groups, sources;
   decisions(nd, (i, k, a, second, actual, without, turn, change, base, yaw) => {
     const row = slot.get(i);
     if (!row) return;
@@ -325,7 +342,8 @@ export function inspectResponses(body, sites) {
     const sample = (row.sample = { actual, without, angle, turn, change, source: null });
     // Keep only the largest command change for each living build.
     // All intermediate matrices stay in the simulation worker.
-    groups ??= buildGroups(nd, body.massPoints.length, sites);
+    sources ??= responseSources(nd, body.massPoints.length);
+    groups ??= buildGroups(nd, sources, sites);
     for (const group of groups) {
       const { row: site, build, signal, columns } = group;
       const restored = decode(nd, k, restoredDraw(s, a, base, columns));
@@ -355,7 +373,7 @@ export function inspectResponses(body, sites) {
     }
     const n = s.slots.length,
       offset = (i / 2) * n;
-    sample.source = strongest(nd, body.massPoints.length, (j, response) => {
+    sample.source = strongest(nd, sources, (j, response) => {
       if (probe) {
         const level = decode(nd, k, probe(a, base, j));
         const radians = second ? second.sampledAction - probe(second, yaw, j) : 0;
@@ -367,4 +385,61 @@ export function inspectResponses(body, sites) {
     });
   });
   return info;
+}
+
+export const MAP_CHANGE_MIN = 0.05;
+
+// Remove just one family after receptor adaptation and normalization.
+// Keep the other readings fixed, but let the mixed projections change.
+// A single-family circuit has no surviving terms and needs no scratch.
+function muteFamily(nd, family, prefix) {
+  const s=nd.temporal;
+  if (s.gene.mask===family) return null;
+  const n=s.slots.length, senses=s.senses.slice();
+  let active=false;
+  for (let j=0;j<n;j++) {
+    if (!nd.policyLayout.inputs[s.slots[j]].startsWith(prefix)) continue;
+    if (senses[2*n+j]) active=true;
+    senses[2*n+j]=0;
+  }
+  if (!active) return;
+  if (s.products) projectProducts(s.products,senses,n,senses,3*n);
+  // The compiled product plan is non-enumerable on a live controller.
+  return { slots:s.slots, products:s.products, weights:s.weights, senses };
+}
+
+// One comparison per family, retaining the strongest fresh jet or swimmer
+// decision. Express requested thrust, reversing the jet's exhaust direction.
+// The actual subsequent recoil has its own independent measurement.
+export function mapDecisions(body) {
+  const nd=body.brain?.brainNode?.neuronData, mask=nd?.temporal?.gene.mask;
+  if (!(mask & (IMAGE | POSE)) || !nd.bodyMapWidth || !nd.currentFrameActionDetails?.length) return;
+  let results, image, pose, ready=false;
+  decisions(nd, (i, k, a, second, actual, without, turn, change, base, yaw)=>{
+    if (k!=='vector') return;
+    if (!ready) {
+      if (mask & IMAGE) image=muteFamily(nd,IMAGE,'image/');
+      if (mask & POSE) pose=muteFamily(nd,POSE,'pose/');
+      ready=true;
+    }
+    function compare(key, remaining) {
+      if (remaining===undefined) return;
+      let muted=without, difference=turn, shift=change;
+      if (remaining) {
+        const draw=(action,core)=>sameDraw(action,projectedMean(remaining,action,core,remaining.weights));
+        muted=decode(nd,k,draw(a,base));
+        difference=second.sampledAction-draw(second,yaw);
+        shift=distance(actual,muted,difference);
+      }
+      if (!(shift > (results?.[key]?.shift ?? 1e-10))) return;
+      const port=nd.policyLayout.outputs[i], jet=port.endsWith('/JET/0');
+      const cell=body.massPoints.findIndex(p=>port===p.policyOrigin+'/'+p.nodeType+(jet?'/JET/0':'/SWIMMER/0'))+1;
+      if (!cell) return;
+      const angle=second.sampledAction+(jet?Math.PI:0);
+      (results ??= {})[key]={ cell, actual, without:muted, angle, withoutAngle:angle-difference, shift };
+    }
+    compare('image',image);
+    compare('pose',pose);
+  });
+  return results;
 }

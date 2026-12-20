@@ -13,6 +13,7 @@ import { loadFrames } from '../sim-server/public/observatory/checkpoints.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { NodeType as N, EyeTargetType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { Brain } from '../sim-server/public/full-sim/js/classes/Brain.js';
+import { IMAGE, POSE, MAP_HISTORY_RULES } from '../sim-server/public/full-sim/js/classes/temporal.mjs';
 import config from '../sim-server/public/full-sim/js/config.js';
 
 const brain = b => b.brain?.brainNode?.neuronData;
@@ -22,8 +23,9 @@ const seeing = p => isEye(p) && p.seesTarget && p.eyeSeedCoat === -1;
 
 // Lifetime receipts, not anatomy. Either a mouth or a fang can eat a seed.
 // Seed intake is already included in the eating ledger.
-const diets = ['no-solar','exclusive','majority'];
+const diets = ['no-solar','exclusive','majority','any'];
 export function matchesDiet(b, diet) {
+  if (diet === 'any') return true;
   const light = b.energyGainedFromPhotosynthesis;
   if (diet === 'no-solar') return light === 0;
   const seeds = b.observation?.seedIntake ?? 0;
@@ -34,9 +36,26 @@ export function matchesDiet(b, diet) {
   throw new RangeError('Unknown diet ' + diet);
 }
 
-export function eligible(b, { diet = 'no-solar' } = {}) {
+// Enroll by expressed receptor family, never by the magnitude or outcome
+// of a learned response. The two bits are independent and can coexist.
+function memoryBit(memory) {
+  if (memory === 'image') return IMAGE;
+  if (memory === 'pose') return POSE;
+  throw new RangeError('Unknown memory ' + memory);
+}
+
+export function checkFilters(diet, memory, rules) {
+  assert.ok(diets.includes(diet), 'Unknown diet ' + diet);
+  if (memory !== undefined) {
+    memoryBit(memory);
+    if (rules !== undefined) assert.ok(rules >= MAP_HISTORY_RULES, 'Memory filtering requires rules 114 or later');
+  }
+}
+
+export function eligible(b, { diet = 'no-solar', memory } = {}) {
   const nd = brain(b);
   return !!(nd?.weightsHH && nd.outputVectorSize && !b.isUnstable && matchesDiet(b,diet) &&
+    (memory === undefined || (nd.temporal?.gene?.mask & memoryBit(memory))) &&
     b.massPoints.some(isEye) && b.massPoints.some(p => p.nodeType === N.EATER && live(p)) &&
     b.massPoints.some(p => (p.nodeType === N.JET || p.nodeType === N.SWIMMER) && live(p)));
 }
@@ -57,9 +76,10 @@ export function encounter(w, b, cell) {
     distance: p.nearestTargetMagnitude * config.EYE_DETECTION_RADIUS, depth } };
 }
 
-export function earlier(w, diet) {
+export function earlier(w, diet = 'no-solar', memory) {
+  checkFilters(diet, memory, w.rules);
   const map = new Map();
-  for (const b of w.population) if (eligible(b,{diet})) {
+  for (const b of w.population) if (eligible(b,{diet,memory})) {
     const nd = brain(b);
     map.set(b, { nd, layout: nd.policyLayout, who: identity(w,b), updates: nd.learningUpdates,
       wiring: structuredClone(wiring(nd)), rows: parameters(nd).map(r => r.slice()) });
@@ -69,12 +89,11 @@ export function earlier(w, diet) {
 
 // No admission based on a later catch, motion or survival. Begin the
 // unmodified continuation from the same bytes that all branches will use.
-export async function enroll(w, { history, ticks, gpu, diet = 'no-solar', screen = false }) {
-  assert.ok(diets.includes(diet), 'Unknown diet ' + diet);
+export async function enroll(w, { history, ticks, gpu, diet = 'no-solar', memory, screen = false }) {
   assert.ok(w.rules >= 111 && Number.isSafeInteger(history) && history > 0 &&
     Number.isSafeInteger(ticks) && ticks > 0 && Number.isSafeInteger(w.tick + history + ticks));
   assert.equal(!!w.fluid.solver, !!gpu, 'Match solver to save');
-  const candidates = earlier(w,diet);
+  const candidates = earlier(w,diet,memory);
   const counts = { living:w.population.length, diet:w.population.filter(b => matchesDiet(b,diet)).length,
     before:candidates.size, stable:0, ready:0, ambiguous:0 };
   for (let i = 0; i < history; i++) {
@@ -87,7 +106,7 @@ export async function enroll(w, { history, ticks, gpu, diet = 'no-solar', screen
   const blocks = [], selected = [];
   const initial = await digest(w, screen ? undefined : blocks), start = w.tick;
   for (const [b,r] of candidates) {
-    if (!eligible(b,{diet}) || r.nd.learningUpdates <= r.updates || !isDeepStrictEqual(r.wiring,wiring(r.nd)))
+    if (!eligible(b,{diet,memory}) || r.nd.learningUpdates <= r.updates || !isDeepStrictEqual(r.wiring,wiring(r.nd)))
       candidates.delete(b);
   }
   counts.ready = candidates.size;
@@ -95,7 +114,7 @@ export async function enroll(w, { history, ticks, gpu, diet = 'no-solar', screen
   try {
     Brain.prototype._gatherBrainInputs = function (...args) {
       const b = this.softBody, r = candidates.get(b);
-      if (r && eligible(b,{diet}) && brain(b) === r.nd && b.massPoints.some(seeing)) {
+      if (r && eligible(b,{diet,memory}) && brain(b) === r.nd && b.massPoints.some(seeing)) {
         const sight = encounter(w, b);
         if (!sight) counts.ambiguous++;
         else {
@@ -117,7 +136,8 @@ export async function enroll(w, { history, ticks, gpu, diet = 'no-solar', screen
   for (let i = 1; i < ticks; i++) await advance(w, gpu);
   const end = await digest(w);
   selected.sort((a,b) => a.id-b.id);
-  return { seed: w.seed, rules: w.rules, scale: w.scale, history, start, ticks, diet, screen, initial, end, counts, selected, blocks };
+  return { seed: w.seed, rules: w.rules, scale: w.scale, history, start, ticks, diet,
+    ...(memory !== undefined && { memory }), screen, initial, end, counts, selected, blocks };
 }
 
 const point = p => [p.pos.x, p.pos.y, p.radius];
@@ -166,13 +186,14 @@ export function trackEncounter(first, film) {
 }
 
 export async function acquisition({ source, history, ticks, gpu = false, repeats = 1, only, film = false,
-  diet = 'no-solar', screen = false }, report) {
+  diet = 'no-solar', memory, screen = false }, report) {
+  checkFilters(diet, memory);
   assert.ok(Number.isSafeInteger(repeats) && repeats > 0 && repeats <= 2**32);
   assert.ok(!screen || (!film && only === undefined && repeats === 1), 'Screening does not run individual trials');
   const settings = { gpu, maxScale: MAX_HEADLESS_SCALE };
   const w = await readWorld(source, undefined, settings);
   let study;
-  try { study = await enroll(w, { history, ticks:screen ? 1 : ticks, gpu, diet, screen }); }
+  try { study = await enroll(w, { history, ticks:screen ? 1 : ticks, gpu, diet, memory, screen }); }
   finally { w.dispose(); }
   const { blocks, selected, ...header } = study;
   return runCohort(blocks, selected, { ...header, repeats:screen ? 0 : repeats }, { gpu, only, film }, report);
@@ -205,15 +226,21 @@ export async function runCohort(blocks, selected, header, { gpu, only, film }, r
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const options = Object.fromEntries(['resume','history','ticks','repeats','only','diet'].map(k=>[k,{type:'string'}]));
+  const options = Object.fromEntries(['resume','history','ticks','repeats','only','diet','memory'].map(k=>[k,{type:'string'}]));
   for (const name of ['native-gpu','film','help','screen']) options[name]={type:'boolean'};
-  const {values:v} = parseArgs({options});
+  const {values:v, tokens} = parseArgs({options, tokens:true});
   if (v.help || !v.resume) {
-    console.error('node scripts/audit-acquisition.mjs --resume EARLIER.ngz [--history 240 --diet no-solar|exclusive|majority --native-gpu] [--screen | --ticks 180 --repeats 1 --only ID --film]');
+    console.error('node scripts/audit-acquisition.mjs --resume EARLIER.ngz [--history 240 --diet no-solar|exclusive|majority|any --memory image|pose --native-gpu] [--screen | --ticks 180 --repeats 1 --only ID --film]');
     if (!v.help) process.exitCode=1;
   } else {
+    if (tokens.filter(t => t.name === 'memory').length > 1) throw new Error('Choose one --memory filter');
+    checkFilters(v.diet ?? 'no-solar', v.memory);
     if (v.screen && v.ticks !== undefined) throw new Error('Screening stops at the first input tick. Omit --ticks.');
-    await acquisition({source:v.resume,history:Number(v.history??240),ticks:Number(v.ticks??180),diet:v.diet,screen:v.screen,
+    if (v.screen && [v.film,v.only,v.repeats].some(x=>x!==undefined))
+      throw new Error('--screen cannot be combined with --film, --only or --repeats');
+    if (v.only !== undefined && (!/^\d+$/.test(v.only) || !Number.isSafeInteger(Number(v.only))))
+      throw new Error('--only requires a nonnegative integer animal ID');
+    await acquisition({source:v.resume,history:Number(v.history??240),ticks:Number(v.ticks??180),diet:v.diet,memory:v.memory,screen:v.screen,
       repeats:Number(v.repeats??1),only:v.only===undefined?undefined:Number(v.only),
       gpu:v['native-gpu']?await nativeFlowProvider():false,film:v.film},row=>console.log(JSON.stringify(row)));
   }

@@ -5,7 +5,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { earlier, eligible, encounter, matchesDiet, runCohort } from './audit-acquisition.mjs';
+import { checkFilters, earlier, eligible, encounter, matchesDiet, runCohort } from './audit-acquisition.mjs';
 import { readWorld } from './run-world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { advance, digest } from './replay-world.mjs';
@@ -34,12 +34,12 @@ function mouthPose(w,b,eye,p) {
   return { mouth, gap, offset };
 }
 
-export async function findOnsets(w, { history, search, ticks, gpu, diet }) {
+export async function findOnsets(w, { history, search, ticks, gpu, diet, memory }) {
   assert.ok(w.rules >= 111 && [history,search,ticks].every(positive) &&
     Number.isSafeInteger(w.tick+history+search+ticks));
   assert.equal(!!w.fluid.solver,!!gpu,'Match solver to save');
+  const candidates = earlier(w,diet,memory), old = new WeakSet(w.state.particles);
   const origin = w.tick, initial = await digest(w), grid = w.state.spatialGrid;
-  const candidates = earlier(w,diet), old = new WeakSet(w.state.particles);
   const selected = [], due = new Map();
   const counts = { living:w.population.length, before:candidates.size, ambiguous:0 };
   for (const r of candidates.values()) r.seen = new WeakSet();
@@ -52,7 +52,7 @@ export async function findOnsets(w, { history, search, ticks, gpu, diet }) {
       // Every intervening sighting, including a simultaneous second eye,
       // disqualifies this object from any subsequent enrollment.
       r.seen.add(p);
-      if (w.tick <= origin + history || !eligible(b,{diet})) return;
+      if (w.tick <= origin + history || !eligible(b,{diet,memory})) return;
       const nd = b.brain.brainNode.neuronData;
       if (nd !== r.nd || nd.policyLayout !== r.layout || nd.learningUpdates <= r.updates ||
           !isDeepStrictEqual(wiring(nd),r.wiring)) return;
@@ -89,12 +89,13 @@ export async function findOnsets(w, { history, search, ticks, gpu, diet }) {
     }
   } finally { delete grid.observeFood; }
   return { origin, initial, final:await digest(w), through:w.tick, seed:w.seed, rules:w.rules,
-    scale:w.scale, history, search, ticks, diet, counts, selected };
+    scale:w.scale, history, search, ticks, diet, ...(memory !== undefined && { memory }), counts, selected };
 }
 
 export async function onsetTrials(options, report) {
-  const { source, ticks, gpu, repeats, screen, only, film, diet } = options;
+  const { source, ticks, gpu, repeats, screen, only, film, diet, memory } = options;
   assert.ok(positive(repeats) && repeats <= 2**32);
+  assert.ok(!screen || (!film && only === undefined), 'Screening does not run individual trials');
   const settings = {gpu,maxScale:MAX_HEADLESS_SCALE};
   let w = await readWorld(source,undefined,settings), study;
   try { study = await findOnsets(w,options); }
@@ -116,7 +117,7 @@ export async function onsetTrials(options, report) {
       const blocks = [], initial = await digest(w,blocks);
       w.dispose();
       w = null;
-      const header = { seed:meta.seed, rules:meta.rules, scale:meta.scale, diet, ticks, start,
+      const header = { seed:meta.seed, rules:meta.rules, scale:meta.scale, diet, ...(memory !== undefined && { memory }), ticks, start,
         origin:study.origin, history:start-study.origin, repeats, initial, end, screen:false };
       const rows = [];
       await runCohort(blocks,[item],header,{gpu,film},row=>rows.push(row));
@@ -129,20 +130,22 @@ export async function onsetTrials(options, report) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const options = Object.fromEntries(['resume','history','search','ticks','repeats','only','diet','out'].map(k=>[k,{type:'string'}]));
+  const options = Object.fromEntries(['resume','history','search','ticks','repeats','only','diet','memory','out'].map(k=>[k,{type:'string'}]));
   for (const name of ['native-gpu','film','help','screen']) options[name]={type:'boolean'};
-  const {values:v} = parseArgs({options});
+  const {values:v, tokens} = parseArgs({options, tokens:true});
   if (v.help || !v.resume || (!v.screen && !v.out)) {
-    console.error('node scripts/audit-onset.mjs --resume START.ngz [--native-gpu --history 240 --search 240 --diet majority --ticks 180] (--screen | --out NEW_DIRECTORY [--repeats 3 --only ID --film])');
+    console.error('node scripts/audit-onset.mjs --resume START.ngz [--native-gpu --history 240 --search 240 --diet majority|exclusive|no-solar|any --memory image|pose --ticks 180] (--screen | --out NEW_DIRECTORY [--repeats 3 --only ID --film])');
     if (!v.help) process.exitCode=1;
   } else {
+    if (tokens.filter(t => t.name === 'memory').length > 1) throw new Error('Choose one --memory filter');
     if (v.screen && [v.out,v.film,v.only,v.repeats].some(x=>x!==undefined))
       throw new Error('--screen cannot be combined with --out, --film, --only or --repeats');
     if (v.only !== undefined && (!/^\d+$/.test(v.only) || !Number.isSafeInteger(Number(v.only))))
       throw new Error('--only requires a nonnegative integer animal ID');
+    checkFilters(v.diet ?? 'majority', v.memory);
     if (!v.screen) await mkdir(v.out);
     await onsetTrials({ source:v.resume, history:Number(v.history??240), search:Number(v.search??240),
-      ticks:Number(v.ticks??180), diet:v.diet??'majority', repeats:Number(v.repeats??3),
+      ticks:Number(v.ticks??180), diet:v.diet??'majority', memory:v.memory, repeats:Number(v.repeats??3),
       only:v.only===undefined?undefined:Number(v.only), gpu:v['native-gpu']?await nativeFlowProvider():false,
       film:v.film,screen:v.screen },async (data,id)=>{
       if (id === undefined) console.log(JSON.stringify(data));

@@ -1,3 +1,8 @@
+// A receptor may belong to a cell awaiting a permanent material address.
+export function provisionalReceptor(name) {
+  return name.startsWith('organ/embryo/') || name.startsWith('pose/embryo/') || name.startsWith('image/embryo/');
+}
+
 // A bounded second-order expansion of the normalized receptor histories.
 // Wiring is fixed by an inherited seed and physical labels. Only the
 // downstream connections learn. Nothing here knows what a channel means.
@@ -39,7 +44,7 @@ export function productPlan(layout, slots, gene, provisional = false) {
   // receptors. If it wins against the new organs it also wins without
   // them. Keep exactly that candidate, with the usual order and signs.
   const keys = labels.map(hash);
-  const waiting = provisional && labels.map((name) => name.startsWith('organ/embryo/'));
+  const waiting = provisional && labels.map(provisionalReceptor);
   for (let k = 0; k < count; k++) {
     const salt = scramble(gene.mix + Math.imul(k, 0x9e3779b9));
     const indices = [],

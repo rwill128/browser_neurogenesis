@@ -1,3 +1,4 @@
+import { mapChoiceView } from './mapChoiceView.mjs';
 import { recoilView } from './recoilView.mjs';
 import { BODY_MAP_RULES } from '../full-sim/js/classes/bodyMap.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
@@ -106,6 +107,7 @@ export function bodyMapPanel(body, development, reading, rules, tick) {
     </svg>
     <figcaption>${legend}${recoil?.legend ?? ''} Forward follows the body as it turns.</figcaption></figure>
     ${visible}
+    ${mapChoiceView(cells,development,rules)}
     ${recoil?.chart ?? ''}
   </section>`;
 }

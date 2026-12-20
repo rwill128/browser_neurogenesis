@@ -12,7 +12,8 @@ import { roleMask } from './alleleSource.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
 import { hasJoinedBuilds } from './buildConnections.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
-import { changedCommand, inheritedCommand } from './responses.mjs';
+import { changedCommand, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from './responses.mjs';
+import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -103,6 +104,8 @@ export const filterGroups = [
   ]],
   ['Learning', [
     ['response', 'Responding to sensory history'],
+    ['imageChange', 'Target position changed thrust'],
+    ['poseChange', 'Posture changed thrust'],
     ['received', 'Inherited sensory response'],
     ['transfer', 'Inherited learning'],
     ['developed', 'Learning inherited at growth'],
@@ -287,8 +290,20 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const mask = (arrivalMask.get(filter) ?? 0) | (arrivalMask.get(also) ?? 0);
   const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
   const extra = also !== 'all' && also !== filter && !arrivalMask.has(also);
+  let compared, decision;
   const check = (b, flags, key) => {
     if (key === 'deepWater') return inDeepWater(world, b);
+    if (key === 'imageChange' || key === 'poseChange') {
+      if (!(world.rules >= MAP_HISTORY_RULES)) return false;
+      if (b[key] !== undefined) return b[key];
+      // Direct worlds may have both selectors active. Reuse only for
+      // this animal during this scan, never across ticks or seeks.
+      if (compared !== b) {
+        compared = b;
+        decision = mapDecisions(b);
+      }
+      return decision?.[key === 'imageChange' ? 'image' : 'pose']?.shift >= MAP_CHANGE_MIN;
+    }
     if (key === 'bearingShift') return world.rules >= RECEPTOR_RULES && (b.bearingShift ?? hasBearingShift(world, b));
     if (key === 'seenMeal') return world.rules >= RECEPTOR_RULES && (b.seenMeal ?? hasSeenMeal(world, b));
     if (key === 'dimSight') return world.rules >= RECEPTOR_RULES && (b.seesDim ?? b.massPoints?.some(dimDetection));

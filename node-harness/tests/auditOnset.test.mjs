@@ -60,6 +60,7 @@ test('the later eye sees a new particle after learning, and the matched replay p
   await onsetTrials({ ...options, source, only: 31, film: true }, (data, id) => reports.push({ data, id }));
   assert.deepEqual(reports.map(r => r.id), [undefined, 31]);
   const [screen, [header, online, ...forks]] = reports.map(r => r.data);
+  assert.ok(!('memory' in screen) && !('memory' in header));
   assert.deepEqual([screen.origin, screen.through], [36, 64]);
   assert.equal(screen.initial, hashes.get(36));
   assert.equal(screen.final, hashes.get(64));
@@ -88,6 +89,35 @@ test('the later eye sees a new particle after learning, and the matched replay p
     assert.ok(row.withheld > 0);
   }
   assert.deepEqual(await readFile(source), bytes);
+});
+
+test('a memory screen and the per-animal trial retain the same prospective first sight and digests', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'onset-map-'));
+  t.after(() => rm(dir, { recursive:true, force:true }));
+  const source = join(dir, 'before.ngz');
+  const w = await createBasin({ rules:114, seed:4093, scale:1, habitat:'basin', gpu:false });
+  const opts = { ...options, source, diet:'any', search:13, ticks:1 };
+  let base;
+  try {
+    await writeFile(source, Buffer.from(await new Response(saveStream(w)).arrayBuffer()));
+    base = await findOnsets(w, opts);
+  } finally { w.dispose(); }
+  const reports = [];
+  const collect = row => reports.push(row);
+  await onsetTrials({ ...opts, screen:true, memory:'image' }, collect);
+  await onsetTrials({ ...opts, screen:true, memory:'pose' }, collect);
+  await onsetTrials({ ...opts, memory:'image', only:24 }, collect);
+  const [image, pose, again, [header, online]] = reports;
+  assert.deepEqual(image, again);
+  assert.deepEqual([image.memory, pose.memory, header.memory], ['image','pose','image']);
+  assert.deepEqual([image.diet, header.diet], ['any','any']);
+  assert.deepEqual(image.cohort.map(x => [x.id, x.first.tick]), [[24,24]]);
+  assert.ok(!pose.cohort.some(x => x.id === 24));
+  assert.deepEqual(image.cohort[0].first, base.selected.find(x => x.id === 24).first);
+  for (const s of [image,pose]) assert.deepEqual([s.initial,s.final], [base.initial,base.final]);
+  assert.equal(header.end, online.endHash);
+  assert.equal(header.end, image.cohort[0].end);
+  await assert.rejects(onsetTrials({ ...opts, screen:true, only:24 }, assert.fail), /individual trials/);
 });
 
 test('a sight exactly on the history boundary cannot enroll on a subsequent view', async () => {

@@ -3,6 +3,7 @@ import { isletPanel } from './isletPanel.mjs';
 import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
+import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { markedDiet } from './seedDietView.mjs';
@@ -1275,7 +1276,7 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   // The live worker reuses its view object when a crossing survey starts.
-  let arrivalOptions, dimSightOption, seenMealOption, bearingShiftOption;
+  let arrivalOptions, dimSightOption, seenMealOption, bearingShiftOption, mapChangeOptions;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
@@ -1283,14 +1284,16 @@ export function mountViewer(source) {
     const dimSight = next.hasDimSight ?? next.rules >= RECEPTOR_RULES;
     const seenMeal = next.hasSeenMeal ?? next.rules >= RECEPTOR_RULES;
     const bearingShift = next.hasBearingShift === true;
+    const mapChanges = next.hasMapChanges ?? next.rules >= MAP_HISTORY_RULES;
     if (reset || !world || world.rules !== next.rules || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
-        bearingShiftOption !== bearingShift ||
+        bearingShiftOption !== bearingShift || mapChangeOptions !== mapChanges ||
         next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       arrivalOptions = arrivals;
       dimSightOption = dimSight;
       seenMealOption = seenMeal;
       bearingShiftOption = bearingShift;
+      mapChangeOptions = mapChanges;
       $('sightOption').hidden = !dimSight;
       $('biteOption').hidden = next.rules < SURFACE_RULES;
       $('arrivalLinks').hidden = !arrivals;
@@ -1308,6 +1311,8 @@ export function mountViewer(source) {
         ['dimSight', dimSight],
         ['bearingShift', bearingShift],
         ['seenMeal', seenMeal],
+        ['imageChange', mapChanges],
+        ['poseChange', mapChanges],
         ['survivedSeed', next.hasSeedDiet ?? next.rules >= SEED_DIET_RULES],
         ['seedMeal', next.hasSeedDiet ?? next.rules >= SEED_DIET_RULES],
         ['stroke', next.hasStrokes ?? next.rules >= STROKE_RULES],

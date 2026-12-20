@@ -94,3 +94,32 @@ test('omitting position or sight for a command preview preserves a complete live
     assert.equal(await digest(plain),result.end);
   } finally { plain.dispose(); }
 });
+
+test('restoring earlier direct memory links keeps the real controller, its history and every other animal intact', async () => {
+  let result;
+  const w = await basin(114);
+  try {
+    await assert.rejects(auditBodyMap(w,1,{watch:-1}),/living animal/);
+    result = await auditBodyMap(w,40,{earlierLinks:true,watch:2});
+    assert.equal(result.mode,'earlier-direct-links');
+    assert.equal('observeFood' in w.state.spatialGrid,false);
+    assert.ok(result.image.substantial && result.pose.substantial);
+    assert.equal(result.events.length,40);
+    assert.ok(result.events.every(e=>e.id===2 && e.family==='image'));
+    // First training window has no acquired difference. A fresh
+    // random draw for the comparison would already change these commands.
+    assert.ok(result.events.slice(0,10).every(e=>e.shift===0));
+    assert.ok(result.events[10].shift>.1);
+  } finally { w.dispose(); }
+  const plain = await basin(114);
+  try {
+    assert.equal(await digest(plain),result.initial);
+    while (plain.tick < 40) plain.step();
+    assert.equal(await digest(plain),result.end);
+  } finally { plain.dispose(); }
+  const old = await basin(113);
+  try {
+    await assert.rejects(auditBodyMap(old,1,{earlierLinks:true}),/position history/);
+    assert.equal('observeFood' in old.state.spatialGrid,false);
+  } finally { old.dispose(); }
+});

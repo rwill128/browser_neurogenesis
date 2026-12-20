@@ -2,7 +2,7 @@ import { conditionalZ } from './motorScore.mjs';
 import { CREDIT_TIME_RULES, STANDARD_DISCOUNT, validDiscount, varyCreditTime } from './creditTime.mjs';
 import { MOTION_INPUTS } from './selfMotion.mjs';
 import { copyRetention, varyRetention } from './retention.mjs';
-import { productCount, productPlan, productNames, sameProduct, projectProducts } from './sensoryProducts.mjs';
+import { productCount, productPlan, productNames, sameProduct, projectProducts, provisionalReceptor } from './sensoryProducts.mjs';
 import { matchesMaterial } from '../engine/materialIdentity.mjs';
 
 // Learned connections from changing sensory input to Gaussian motor means.
@@ -14,8 +14,12 @@ export const LOCAL_DYE = 1,
   CONTACT = 4,
   FLOW = 8,
   LIGHT = 16,
-  SIGHT = 32;
-export const ALL_RECEPTORS = 63;
+  SIGHT = 32,
+  IMAGE = 64,
+  POSE = 128;
+export const MAP_HISTORY_RULES = 114;
+export const ALL_RECEPTORS = 255;
+const legacyReceptors = 63;
 const families = new Map([
   ['Local R', LOCAL_DYE],
   ['Local G', LOCAL_DYE],
@@ -38,12 +42,12 @@ function check(ok) {
   if (!ok) throw new Error('Invalid temporal synapse state.');
 }
 
-function checkedGene(g) {
+function checkedGene(g, rules) {
   check(
     g &&
       Number.isInteger(g.mask) &&
       g.mask >= 0 &&
-      g.mask <= ALL_RECEPTORS &&
+      g.mask <= (rules < MAP_HISTORY_RULES ? legacyReceptors : ALL_RECEPTORS) &&
       Number.isFinite(g.halfLife) &&
       g.halfLife >= 0.5 &&
       g.halfLife <= 64 &&
@@ -63,11 +67,14 @@ function checkedGene(g) {
   return copyRetention(gene, g);
 }
 
-// The first neural core samples one of the six physical channel families
-// or no links. Every channel can subsequently be gained or lost. No
-// preference for any source of energy or type of movement is encoded.
+// A first core samples one family or none, with equal probability. Split
+// each old interval in ninths. Seven keep the original choice, one gives
+// projected sight and one tissue position. This leaves the entire random
+// stream, and 7/9 of the earlier starting choices, unchanged.
 export function initialGene(random, rules = 33) {
-  const choice = Math.floor(random() * 7);
+  const draw = random() * 7, legacy = Math.floor(draw);
+  const subdivision = rules >= MAP_HISTORY_RULES ? Math.floor((draw - legacy) * 9) : 0;
+  const choice = subdivision > 6 ? subdivision : legacy;
   const gene = {
     mask: choice ? 1 << (choice - 1) : 0,
     halfLife: 2 ** (5 * random() - 1),
@@ -97,8 +104,9 @@ export function temporalUnits(nd) {
 // Vary the inherited gene at conception. Remodeling never mutates it.
 // Use the world's seeded random source. All families are equiprobable.
 export function varyGene(gene, mutation, random, rules = 33) {
-  const g = checkedGene(gene);
-  if (mutation > 0 && random() < mutation) g.mask ^= 1 << Math.floor(6 * random());
+  const g = checkedGene(gene, rules);
+  const choices = rules >= MAP_HISTORY_RULES ? 8 : 6;
+  if (mutation > 0 && random() < mutation) g.mask ^= 1 << Math.floor(choices * random());
   if (mutation > 0 && random() < mutation)
     g.halfLife = Math.max(0.5, Math.min(64, g.halfLife * 2 ** (2 * random() - 1)));
   if (mutation > 0 && random() < mutation)
@@ -127,7 +135,8 @@ function columns(layout, gene) {
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
     if (!name.startsWith('organ/')) {
-      if (gene === null) out.push(i);
+      if (gene === null || ((gene.mask & IMAGE) && name.startsWith('image/')) ||
+          ((gene.mask & POSE) && name.startsWith('pose/'))) out.push(i);
       continue;
     }
     const split = name.lastIndexOf('/'),
@@ -383,7 +392,7 @@ export function trainTemporal(s, returnPower) {
 
 // The existing specimen codec emits ordinary lists for Float64Array.
 // Restore only exact sizes, physical columns and finite numbers.
-export function restoreTemporal(layout, saved, imprint = false) {
+export function restoreTemporal(layout, saved, imprint = false, rules) {
   check(
     Array.isArray(layout?.inputs) &&
       Array.isArray(layout?.outputs) &&
@@ -393,7 +402,7 @@ export function restoreTemporal(layout, saved, imprint = false) {
       layout.inputs.every((key) => typeof key === 'string') &&
       layout.outputs.every((key) => typeof key === 'string'),
   );
-  const gene = checkedGene(saved.gene);
+  const gene = checkedGene(saved.gene, rules);
   const slots = columns(layout, gene),
     n = slots.length;
   const extra = productCount(gene, n);
@@ -449,7 +458,7 @@ export function restoreTemporal(layout, saved, imprint = false) {
 
 function provisionalProducts(layout, { gene, slots }) {
   return gene.mix !== undefined && slots.length >= 5 && layout.outputs.length > 0 &&
-    slots.some((i) => layout.inputs[i].startsWith('organ/embryo/'));
+    slots.some((i) => provisionalReceptor(layout.inputs[i]));
 }
 
 function untrainedSenses({ senses, slots, gradient, trace }) {
@@ -498,7 +507,7 @@ export function validAdmission(nd) {
   for (const [i, pairs] of admission.pairs.entries()) {
     if (nonzero[i] > pairs) return false;
     if (pairs && products[i].slice(1).some((k) =>
-      nd.policyLayout.inputs[slots[Math.abs(k) - 1]].startsWith('organ/embryo/'))) return false;
+      provisionalReceptor(nd.policyLayout.inputs[slots[Math.abs(k) - 1]]))) return false;
   }
   return true;
 }

@@ -15,7 +15,7 @@ import { sharedRow, labelSize, storeDormant } from './dormant-frame.mjs';
 import { compactGrowth, writePackedPairs } from '../full-sim/js/classes/growthPairs.mjs';
 import { validBrace } from '../full-sim/js/engine/braces.mjs';
 import { validBends } from '../full-sim/js/engine/bending.mjs';
-import { restoreTemporal, validAdmission } from '../full-sim/js/classes/temporal.mjs';
+import { restoreTemporal, validAdmission, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { validCommands } from '../full-sim/js/classes/commandFeedback.mjs';
 import { bodyPrefix, reserveBody, bodyFields, prepareHeader } from '../full-sim/js/classes/bodySlots.mjs';
 import { validCredit } from '../full-sim/js/classes/eligibility.mjs';
@@ -658,6 +658,7 @@ export function decodeBody(bytes, state, rules) {
   const b = decode(bytes, state, BODY, rules);
   check(b instanceof SoftBody && b.brain instanceof Brain && b.brain.softBody === b);
   check(Array.isArray(b.massPoints) && Array.isArray(b.springs));
+  if (b.temporalGene) checkedTemporalGene(b.temporalGene, rules);
   check(validFrame(b, rules));
   check(validAxis(b, rules));
   check(validProvisions(b, rules));
@@ -723,7 +724,7 @@ export function decodeBody(bytes, state, rules) {
   if (nd?.temporal !== undefined) {
     check(nd.policyLayout?.inputs?.length === nd.inputVectorSize &&
       nd.policyLayout?.outputs?.length === nd.outputVectorSize);
-    nd.temporal = restoreTemporal(nd.policyLayout, nd.temporal);
+    nd.temporal = restoreTemporal(nd.policyLayout, nd.temporal, false, rules);
     if (nd.temporal.admission) check(b.id < 0 && b.absoluteAgeTicks === 0 && (rules === undefined || rules >= 91));
     if (nd.temporal.admission || (b.id < 0 && rules >= 91)) check(validAdmission(nd));
   }
@@ -767,6 +768,7 @@ export function encodeGamete(gamete) {
 export function decodeGamete(bytes, rules) {
   const donor = decode(bytes, {}, GAMETE);
   check(Number.isSafeInteger(donor?.record?.id) && Array.isArray(donor.genome?.blueprintPoints));
+  if (donor.genome.temporalGene) checkedTemporalGene(donor.genome.temporalGene, rules);
   check(validFrame(donor.genome, rules));
   check(validRestAxis(donor.genome.restAxis, rules));
   check(validProvisions(donor.genome, rules, true));

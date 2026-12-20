@@ -20,7 +20,7 @@ import { tissueColor } from './tissues.mjs';
 export { tissueColor } from './tissues.mjs';
 import { inspectGrowthRoute } from './growthRoute.mjs';
 import { inspectSites, sitePanel, siteColor, selectSite } from './growthSites.mjs';
-import { inspectResponses } from './responses.mjs';
+import { inspectResponses, mapDecisions } from './responses.mjs';
 import { inspectBend, inspectJoints } from './jointAngle.mjs';
 import { inspectMotors, inspectMotion } from './motorView.mjs';
 import { inspectMemory } from './neuralView.mjs';
@@ -62,6 +62,7 @@ export function inspectDevelopment(body, rules, fluid) {
   const vision = inspectEyes(body, rules);
   const bodyMap = inspectBodyMap(body, rules);
   const recoil = bodyMap && inspectRecoil(body);
+  const mapChoice = bodyMap && mapDecisions(body);
   const fangs = inspectFangs(body, rules);
   const circulation = inspectCirculation(body, rules);
   const membrane = inspectMembrane(body, rules, fluid);
@@ -86,6 +87,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(vision && { vision }),
     ...(bodyMap && { bodyMap }),
     ...(recoil && { recoil }),
+    ...(mapChoice && { mapChoice }),
     ...(fangs && { fangs }),
     ...(circulation && { circulation }),
     ...(membrane ? { membrane } : {}),

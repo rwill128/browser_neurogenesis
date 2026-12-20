@@ -126,13 +126,14 @@ export function mountViewer(source) {
     lastRequest,
     syncing;
   function reportError(error) {
+    if ($('runningWorld').open) $('runningWorld').close();
     console.error(error);
     if (token) notify('Runner request failed. ' + error.message, 5000);
     else notify('Simulation stopped. ' + error.message, 0);
   }
   function syncClock() {
     if (review || token || !session || !world) return;
-    const playing = !paused && !document.querySelector('dialog[open]');
+    const playing = !paused && !document.querySelector('dialog[open]:not(#runningWorld)');
     const request = playing ? speed : 0;
     if (lastRequest === request) return syncing;
     lastRequest = request;
@@ -601,6 +602,8 @@ export function mountViewer(source) {
 
   function showClock(value) {
     paused = value;
+    $('renderOff').disabled = paused;
+    $('renderOff').title = paused ? 'Press Play first to run without rendering' : 'Run without rendering';
     dirty = true;
     const label = paused ? 'Play' : 'Pause';
     $('play').setAttribute('aria-label', label);
@@ -1100,7 +1103,7 @@ export function mountViewer(source) {
     $('help').showModal();
     syncClock();
   };
-  document.querySelectorAll('dialog').forEach((d) => {
+  document.querySelectorAll('dialog:not(#runningWorld)').forEach((d) => {
     d.onclose = syncClock;
     d.oncancel = (e) => {
       if (d.dataset.busy) e.preventDefault();
@@ -1148,6 +1151,55 @@ export function mountViewer(source) {
   function viable() {
     return world.population.length || world.dispersal.motes.some((m) => m.kind === 'seed');
   }
+  // The counter runs independently of the camera. Never request geometry
+  // while the user has explicitly switched the display off, even on focus.
+  const running = $('runningWorld');
+  let animation, progressTimer, pollVersion = 0, resetMeter = false;
+  function visibility() {
+    session.display(!running.open && !review && !document.hidden);
+    clearTimeout(progressTimer);
+    const version = ++pollVersion;
+    if (!running.open || document.hidden) return;
+    let prior;
+    $('runningRate').textContent = '…';
+    async function poll() {
+      const sample = await session.progress();
+      if (version !== pollVersion || !running.open) return;
+      if (!sample.playing || !sample.viable) {
+        running.close();
+        return;
+      }
+      const now = performance.now();
+      $('runningTime').textContent = clock(sample.tick);
+      $('runningTick').textContent = 'Tick ' + sample.tick.toLocaleString();
+      $('runningCount').textContent = sample.population.toLocaleString();
+      if (prior) $('runningRate').textContent = ((sample.tick - prior.tick) * 1000 / (now - prior.time)).toFixed(1);
+      prior = { tick: sample.tick, time: now };
+      progressTimer = setTimeout(() => poll().catch(reportError), 1000);
+    }
+    poll().catch(reportError);
+  }
+  $('renderOff').onclick = () => {
+    if (!session || token || review || paused || !world || !viable() || running.open) return;
+    $('runningName').textContent = habitats[world.habitat].name + ' ' + world.scale + '× · Seed ' + world.seed;
+    $('runningTime').textContent = clock(world.tick);
+    $('runningTick').textContent = 'Tick ' + world.tick.toLocaleString();
+    $('runningCount').textContent = world.population.length.toLocaleString();
+    running.showModal();
+    cancelAnimationFrame(animation);
+    visibility();
+  };
+  $('renderOn').onclick = () => running.close();
+  $('pauseReturn').onclick = () => { pause(true); running.close(); };
+  running.onclose = () => {
+    if (running.open) return;
+    visibility();
+    resetMeter = true;
+    rate = undefined;
+    dirty = true;
+    cancelAnimationFrame(animation);
+    animation = requestAnimationFrame(frame);
+  };
   function frame(timestamp) {
     if (!review) drawFrame(timestamp);
     else {
@@ -1159,7 +1211,7 @@ export function mountViewer(source) {
         notify('This recording contains an unreadable observation. Returned to the paused world.', 6000);
       }
     }
-    requestAnimationFrame(frame);
+    animation = requestAnimationFrame(frame);
   }
   function drawFrame(timestamp) {
     if (review && !paused && !document.hidden && !document.querySelector('dialog[open]'))
@@ -1495,6 +1547,11 @@ export function mountViewer(source) {
   const recovery = token ? null : recoveryPanel({ session: () => session, fileJob, restored, notify });
 
   function receiveFrame(next, reset) {
+    if (resetMeter) {
+      meterStart = performance.now();
+      meterTick = next.tick;
+      resetMeter = false;
+    }
     next.canCompare = !token && next.rules >= OPENING_RULES && typeof Worker === 'function';
     if (review) liveWorld = next;
     else installFrame(next, reset);
@@ -1693,7 +1750,6 @@ export function mountViewer(source) {
     session = token
       ? openRemoteSession(token, receiveFrame, runnerClock, linkStatus, reportError)
       : openSession(source, receiveFrame, reportError, recovery.event);
-    const visibility = () => session.display(!review && !document.hidden);
     document.addEventListener('visibilitychange', visibility);
     if (token) {
       await session.start();
@@ -1723,7 +1779,7 @@ export function mountViewer(source) {
     tune(world);
     $('status').hidden = true;
     meterStart = performance.now();
-    requestAnimationFrame(frame);
+    animation = requestAnimationFrame(frame);
   }
   boot().catch((e) => {
     console.error(e);

@@ -149,6 +149,7 @@ export function openSession(source, onFrame, onError, onRecovery) {
     },
     step: () => send({ op: 'step' }),
     display: (visible) => send({ op: 'display', visible }),
+    progress: () => request({ op: 'progress' }),
     inspect: (body) => send({ op: 'inspect', body, snapshot }),
     get supportsPassages() { return supportsPassages; },
     async startPassages() {

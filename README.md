@@ -148,6 +148,8 @@ The browser may suspend background work or reclaim storage. Allow temporary spac
 
 The simulation worker advances every body, even out of view. The camera can move between completed ticks. The lower corner reports actual simulation ticks per wall-clock second. A simulated second always takes 60 ticks. The 1×, 2× and 4× buttons request 60, 120 and 240 ticks/s. If a step already takes over 16.7 ms, all three settings may run at similar speeds. At 2× and 4× the worker limits routine display updates to 30 per second. It still simulates every tick. Pause to see the latest complete state. To measure a steady camera, try `node scripts/bench-viewer.mjs --scale 4 --speed 4 --ticks 240 --steady` and repeat with `--speed 1`. The browser or operating system can suspend a background tab.
 
+While a local world is playing, click the **crossed-out eye beside 4×** to [run without rendering](docs/RENDERING.md). Population, simulation time and throughput update once a second. Press Escape or choose **Return to world** to keep watching. **Pause and return** stops the simulation for inspection. Leave the tab visible for the best speed in Chrome.
+
 For long experiments, use the [headless runner](docs/HEADLESS.md) with automatic checkpoints. Add `--viewer` to open the same running world from a private local link. You can close the tab and reattach later. The runner accepts changes to the environment at specific ticks, including changes supplied during execution. The [recording script](scripts/record-basin.mjs) captures a fresh run or continues from a save. See [large-world performance and observations](docs/LARGE-WORLDS.md) for measured results and reproduction commands.
 
 ## Project map

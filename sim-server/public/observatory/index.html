@@ -34,6 +34,9 @@
         <div id="speed" class="segments" aria-label="Simulation speed">
           <button aria-pressed="true">1×</button><button>2×</button><button>4×</button>
         </div>
+        <button id="renderOff" class="icon" disabled title="Run without rendering" aria-label="Run without rendering" aria-haspopup="dialog" aria-controls="runningWorld">
+          <i data-icon="hide"></i>
+        </button>
         <button id="advance" class="icon" title="Pause and step one tick (.)" aria-label="Step one tick">
           <i data-icon="step"></i>
         </button>
@@ -564,6 +567,19 @@
         </button>
       </aside>
     </main>
+    <dialog id="runningWorld" aria-labelledby="runningTitle">
+      <div class="runLabel"><span class="lamp"></span><span id="runningTitle">Running without rendering</span></div>
+      <h2 id="runningName"></h2>
+      <div class="runTime" id="runningTime"></div>
+      <div id="runningTick"></div>
+      <dl>
+        <div><dt>Population</dt><dd id="runningCount"></dd></div>
+        <div><dt>Ticks per second</dt><dd id="runningRate"></dd></div>
+      </dl>
+      <p>Keep this tab visible for the best speed. Chrome may slow the simulation in a hidden tab.</p>
+      <button id="renderOn" class="primary" autofocus>Return to world</button>
+      <button id="pauseReturn">Pause and return</button>
+    </dialog>
     <dialog id="trialDialog" aria-labelledby="trialTitle">
       <button type="button" class="close icon" aria-label="Close comparison"><i data-icon="close"></i></button>
       <div id="trialStage"></div>
@@ -2169,6 +2185,12 @@
       <p>
         Drag to pan, scroll or pinch to zoom. Right-drag pans with any tool. Space pauses, a period advances
         one tick and 0 fits the world. Keys 1–4 select tools.
+      </p>
+      <p>
+        While a local world is playing, choose the crossed-out eye beside 4× to run without rendering.
+        The simulation keeps its speed setting and updates every organism. The counters refresh once a second.
+        Press Escape to return, or choose Pause and return to inspect the latest tick.
+        Keeping the tab visible can be faster than switching away.
       </p>
       <p>
         Open a recording under Worlds. Left and right arrows move one sample at a time.

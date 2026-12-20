@@ -1,0 +1,163 @@
+#!/usr/bin/env node
+// Use the actual browser viewer, worker scheduler and file loader. Add timing
+// probes to a private loopback copy only. No edits to the running application.
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { parseArgs } from 'node:util';
+const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
+const { values: options, positionals } = parseArgs({allowPositionals:true, options:{
+  warm:{type:'string',default:'52'}, ticks:{type:'string',default:'180'},
+  dpr:{type:'string',default:'1'},
+  speed:{type:'string',default:'4'}, order:{type:'string',default:'on,off,off,on,off,on,on,off'},
+}});
+const [file, tick] = positionals;
+const [start, warm, ticks, speed] = [tick,options.warm,options.ticks,options.speed].map(Number);
+const order = options.order.split(',');
+assert(file && [start,warm,ticks].every(n=>Number.isSafeInteger(n)&&n>0) && [1,2,4].includes(speed));
+assert(order.every(mode=>['on','off','packets','hidden'].includes(mode)));
+assert(['1','2'].includes(options.dpr));
+const first = start + warm, end = first + ticks;
+const root = new URL('../sim-server/public/', import.meta.url);
+const read = name=>readFile(new URL('observatory/'+name,root),'utf8');
+function replace(code, key, value) {
+  assert.equal(code.split(key).length,2,key);
+  return code.replace(key,()=>value);
+}
+
+// Time from just after one settled tick to the same point N ticks later.
+// Include all scheduling, worker messages and packet work between them.
+// Pause at the common endpoint before hashing the complete uncompressed save.
+let worker = await read('simulation-worker.mjs');
+worker = replace(worker, 'let world,', 'let bench, world,');
+worker = replace(worker, 'const { packet, transfer } = packView(world, selected, spare);', `
+    const before = bench && performance.now();
+    const { packet, transfer } = packView(world, selected, spare);
+    if (bench) { bench.packets++; bench.packMs += performance.now()-before; }`);
+worker = replace(worker, 'await world.fluid.settled();', `
+          await world.fluid.settled();
+          if (world.tick === ${first})
+            bench = { opening:world.population.length, packets:0, packMs:0, start:performance.now() };
+          if (world.tick === ${end}) {
+            const ms = performance.now()-bench.start;
+            playing = false;
+            const bytes = await new Response(checkpointFrames(world)).arrayBuffer();
+            const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).toHex();
+            port.postMessage({ result:{...bench, ms, hash, final:world.population.length,
+              bytes:bytes.byteLength, speed, visible, tick:world.tick, scale:world.scale, seed:world.seed} });
+            bench = undefined;
+          }`);
+worker = "import { checkpointFrames } from './checkpoints.mjs';\n" + worker;
+const session = replace(await read('session.mjs'), 'if (data.recovery)',
+  'if (data.result) { window.result = data.result; return; } if (data.recovery)');
+// The packets-only control still receives and unpacks every snapshot.
+const viewer = replace(await read('viewer.mjs'), 'function drawFrame(timestamp) {',
+  'function drawFrame(timestamp) { if (window.packetsOnly) return;');
+const patched = new Map([['/observatory/simulation-worker.mjs',worker],
+  ['/observatory/session.mjs',session], ['/observatory/viewer.mjs',viewer]]);
+let origin;
+const server = createServer(async (req,res)=>{
+  const path=req.url.split('?')[0];
+  if (req.method!=='GET' || 'http://'+req.headers.host!==origin ||
+      !/^\/(?:observatory\/(?:[\w-]+\.(?:m?js|svg|html|css))?|full-sim\/js\/[\w/-]+\.m?js)$/.test(path))
+    return res.writeHead(404).end();
+  const name=path.endsWith('/')?path+'index.html':path;
+  const mime={html:'text/html',css:'text/css',svg:'image/svg+xml',mjs:'text/javascript',js:'text/javascript'};
+  try {
+    const data=patched.get(name) ?? await readFile(new URL('.'+name,root));
+    res.writeHead(200,{'Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Embedder-Policy':'require-corp',
+      'Content-Type':mime[name.split('.').at(-1)],'Cache-Control':'no-store'}).end(data);
+  }catch {res.writeHead(404).end()}
+});
+server.listen(0,'127.0.0.1');
+await once(server,'listening');
+origin='http://127.0.0.1:'+server.address().port;
+// Headless tabs in Playwright's usual contexts may remain visible together.
+// Keep Chrome's scheduling defaults and verify visibility in the page.
+const profile=await mkdtemp(join(tmpdir(),'neurogenesis-render-'));
+const exe=process.env.CHROME_PATH || (process.platform==='darwin'
+  ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
+const chrome=spawn(exe,['--headless=new','--enable-gpu','--no-first-run','--no-default-browser-check',
+  '--disable-background-networking','--force-device-scale-factor=2','--user-data-dir='+profile,
+  '--remote-debugging-port=0','about:blank'],{stdio:['ignore','ignore','pipe']});
+const closed=once(chrome,'close').catch(()=>{});
+let browser;
+try {
+  const url=await new Promise((resolve,reject)=>{
+    chrome.once('error',reject);
+    chrome.once('close',()=>reject(Error('Chrome stopped before startup')));
+    chrome.stderr.on('data',line=>{
+      const match=line.toString().match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/\S+)/);
+      if (match) resolve(match[1]);
+    });
+  });
+  browser=await chromium.connectOverCDP(url,{noDefaults:true});
+  const context=browser.contexts()[0], page=context.pages()[0];
+  const blank=await context.newPage();
+  await page.bringToFront();
+  await page.setViewportSize({width:1721,height:963});
+  const metrics = await context.newCDPSession(page);
+  await metrics.send('Emulation.setDeviceMetricsOverride',{
+    width:1721,height:963,deviceScaleFactor:Number(options.dpr),mobile:false,
+  });
+  page.setDefaultTimeout(90000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('404')) console.error(m.text().slice(0,160))});
+  await page.goto(origin+'/observatory/?habitat=archipelago&size=4&seed=1321&compute=parallel&paused=1');
+  const paused = t=>page.waitForFunction(n=>document.querySelector('#engine').dataset.state==='paused' &&
+    +document.querySelector('#clock').dataset.tick===n,t);
+  await paused(0);
+  const dpr=await page.evaluate(()=>devicePixelRatio);
+  assert.equal(dpr,Number(options.dpr));
+  let reference;
+  for (const mode of order) {
+    await page.locator('#loadFile').setInputFiles(resolve(file));
+    await paused(start);
+    const engine=await page.locator('#engine').textContent();
+    assert.match(engine,/WebGPU.*\+3 workers/);
+    await page.locator('#speed').getByRole('button',{name:speed+'×',exact:true}).click();
+    const hidden=mode==='hidden';
+    if(hidden) await blank.bringToFront();
+    await page.evaluate(mode=>{
+      if(document.hidden!==(mode==='hidden') || document.querySelector('dialog[open]')) throw Error('Unexpected viewer state');
+      window.result = undefined;
+      window.packetsOnly = mode==='packets';
+      document.getElementById('play').click();
+      if (mode==='off') {
+        document.getElementById('renderOff').click();
+        if(!document.getElementById('runningWorld').open) throw Error('Rendering control did not open');
+      }
+    },mode);
+    await page.waitForFunction(()=>window.result!==undefined,null,{polling:100,timeout:180000});
+    assert.equal(await page.evaluate(()=>document.hidden),hidden);
+    if(hidden) await page.bringToFront();
+    const r=await page.evaluate(()=>{
+      window.packetsOnly = false;
+      if (document.getElementById('runningWorld').open) document.getElementById('pauseReturn').click();
+      else document.getElementById('play').click();
+      return window.result;
+    });
+    await paused(end);
+    assert.deepEqual(errors,[]);
+    assert.equal(r.visible,!hidden && mode!=='off');
+    assert.equal(r.packets===0,hidden || mode==='off');
+    assert.equal(r.speed,speed);
+    assert.equal(r.tick,end);
+    reference ??= r.hash;
+    assert.equal(r.hash,reference);
+    console.log(JSON.stringify({chrome:browser.version(),mode,dpr,first,ticks,...r,tps:1000*ticks/r.ms}));
+  }
+} finally {
+  await browser?.close();
+  if (chrome.exitCode===null) chrome.kill();
+  await closed;
+  await rm(profile,{recursive:true,force:true,maxRetries:5});
+  server.close();
+  server.closeAllConnections();
+}

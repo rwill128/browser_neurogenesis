@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## How much does the live view cost?
+
+[Checkpoint 356](docs/RENDERING.md) adds **Run without rendering** beside 4×. The existing 8× green plume save advanced at 28.1 ticks/s normally and 39.1 with the counter alone. Every checkpoint matched. Drawing alone accounted for little of the difference. Profile worker snapshot construction next. A genuinely hidden Chrome tab ran at 7.6 ticks/s in a separate comparison. Keep the tab visible or use the independent runner for long unattended runs.
+
 ## Did flooding the water with green help the producers?
 
 [Checkpoint 355](docs/GREEN-PLUME.md) reconstructs the 8× Archipelago from seed 1321. Blocking the dominant colony's deposits early reduced green coverage from 44.1% to 1.2%. Later, the 84 active producers left 41 living direct children with or without continued emission. The five comparisons in this one world show no consistent advantage to green. Before changing dye mechanics, compare emitting and non-emitting relatives across independent worlds starting before a plume forms. Keep existing water and distinguish emitter work from the effect of the dye itself.

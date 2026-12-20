@@ -158,6 +158,9 @@ export function installSimulationWorker(port, recoveryOptions) {
       case 'display':
         visible = message.visible;
         break;
+      case 'progress':
+        // A read-only counter must never trigger a display or reset its deadline.
+        return reply(id, { tick: world.tick, population: world.population.length, playing, viable: !!viable() });
       case 'tick':
       case 'step':
         if ((op === 'step' || playing) && viable()) {

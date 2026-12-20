@@ -119,7 +119,7 @@ node scripts/bench-world.mjs
 
 ## Build one offline file
 
-This optional build inlines the simulator, styles and artwork in `dist/Neurogenesis.html`. Open it directly in a browser. The separate research apps are available in the server and Pages versions.
+This optional build inlines the simulator, styles and artwork in `dist/Neurogenesis.html`. Open it directly in a browser. Rebuild after updating the source. **Field guide** shows the rules in use for the current world or recording. You can [replay a measured bite](docs/FANG-LOADS.md#did-sliding-matter) offline. The separate research apps are available in the server and Pages versions.
 
 ```sh
 npx --yes esbuild@0.25.12 sim-server/public/observatory/app.mjs --bundle --target=es2022 --format=iife | node scripts/build-offline.mjs

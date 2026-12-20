@@ -21,7 +21,17 @@ Under **Ecosystem → Population → Watch bite**, select an animal and inspect 
 
 ## Did sliding matter?
 
-At tick 1,763 in the same 8× Archipelago, #731 took 0.08 energy from #441. The tip was 39.5% of the fang cell’s diameter. The two surfaces approached at 0.0117 units per tick and slipped sideways at 0.035. Stopping their approach accounted for **28.9%** of the motion energy lost. Friction accounted for **71.1%**. With only the first contribution, about 0.1% of a full layer would have remained, enough to block this bite.
+In a fresh rules 112 Archipelago, **fang 12 on #106** contacted #479 at tick 87. The pale coating was at 43.5% of a full layer. Stopping the approach alone would have left 28.4%. Friction supplied 66.3% of the motion energy lost in the contact. Together the two contributions removed the coating and #106 took 21.8 units of energy from the struck cell.
+
+![The short gold projection on the lower left arm of 106 meets a cell on 479. The side panel shows the measured speeds and work.](images/fang-12.jpg)
+
+To reproduce this hit, run `node scripts/audit-surfaces.mjs --rules 112 --seed 4093 --scale 8 --native-gpu --ticks 87 --record bite.ngv --record-every 87`. Open the film, seek to its last sample and track #106. Under **Recent bites** look for the gold tip at first contact and the mint arrow showing slip. Rings on the animal mark the maximum reach of each fang in its current pose.
+
+Through tick 2,400 the same world had 545 recorded strikes on coated cells. Of 68 that removed the last coating, 13 would have left material in place without friction on that strike. The calculation keeps the approach, earlier wear and shape fixed. A second run collecting the measurements every tick matched the checkpoint digest.
+
+### An earlier encounter under rules 109
+
+At tick 1,763 in an 8× Archipelago with seed 1321, #731 took 0.08 energy from #441. The tip was 39.5% of the fang cell’s diameter. The two surfaces approached at 0.0117 units per tick and slipped sideways at 0.035. Stopping their approach accounted for **28.9%** of the motion energy lost. Friction accounted for **71.1%**. With only the first contribution, about 0.1% of a full layer would have remained, enough to block this bite.
 
 ![The gold and mint bar separates closing from friction on the hit by 731. The lower bar shows coating loss.](images/fang-friction.jpg)
 

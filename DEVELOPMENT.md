@@ -135,6 +135,8 @@ Leave open the possibility that this happens under the existing energy, developm
 
 ## Working method
 
+[Checkpoint 280](docs/FANG-LOADS.md#did-sliding-matter) restores the single-file build with all of the viewer’s stylesheets. The offline file is a local snapshot. Rebuild it after changing the app and check the rules in Field guide. With networking disabled in Chrome, verify a new world advances, then load the recording of #106 at tick 87. The inspector should show 33.7% closing and 66.3% friction. The same viewer must still play older films without guessing missing measurements.
+
 Preserve a playable version while testing more ambitious mechanisms. Keep any simplified experiments identified in the interface and separate from claims about physical or learned behavior. Do not fill a declining world with hidden immigrants. Verify outcomes in the browser and with reproducible comparisons across seeds, including adverse conditions.
 
 Commit and push tested checkpoints to the `evolution-observatory` branch. Verify the remote tree and keep the prior history accessible. Keep `main` and the deployed site unchanged unless requested. Document the result, the limitations and the most important unanswered question for each checkpoint. See [the initial observations](docs/OBSERVATORY.md) for the original baseline.

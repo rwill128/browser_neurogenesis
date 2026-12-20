@@ -11,7 +11,9 @@ const html = read('index.html')
   // The separate research apps require the web root and are not bundled.
   .replace(/<section id="research">[\s\S]*?<\/section>/, '')
   .replaceAll('./mark.svg', 'data:image/svg+xml;base64,' + read('mark.svg', 'base64'))
-  .replace('<link rel="stylesheet" href="./style.css" />', () => '<style>' + read('style.css') + '</style>')
+  // Keep stylesheet order so the offline page uses the same cascade as the web app.
+  .replace(/<link\s+rel="stylesheet"\s+href="(\.\.?\/[^"]+\.css)"\s*\/?>/g,
+    (_, file) => '<style>' + read(file) + '</style>')
   .replace(
     '<script type="module" src="./boot.mjs"></script>',
     () => '<script>' + bundle.replace(/<\/script/gi, '<\\/script') + '</script>',

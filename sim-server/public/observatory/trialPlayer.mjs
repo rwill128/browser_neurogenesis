@@ -10,6 +10,52 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
   const when=(arm,i)=>arm.frames[Math.min(i,arm.frames.length-1)];
   const change=(r,k)=>r.arms[1].frames.at(-1)[k]-r.arms[0].frames.at(-1)[k];
 
+  // Keep the optical sample separate from the later physical pose. The
+  // arrow originates at the eye before motion, never at the body center.
+  function bearing(c,arm,t,k,x,y) {
+    const row=arm.frames[t], focus=row?.focus;
+    if (!focus) return;
+    const {target,rays}=focus, flip=arm.mode==='bearing' && row.changed>arm.frames[t-1].changed;
+    const dx=u=>k*wrapDelta(u-x,r.width), dy=v=>k*wrapDelta(v-y,r.height);
+    const ring=(u,v,radius,color)=>{
+      c.beginPath();c.arc(u,v,radius,0,Math.PI*2);c.strokeStyle='#041928';c.lineWidth=3.4;c.stroke();
+      c.strokeStyle=color;c.lineWidth=1.6;c.stroke();
+    };
+    c.save();
+    if (target) ring(dx(target[0]),dy(target[1]),Math.max(5,k*target[2]+3),'#ffe59d');
+    for (const m of focus.transfers ?? []) {
+      const u=dx(m.x), v=dy(m.y);
+      ring(u,v,11,'#fff6c7');
+      const align=u>0?-1:1;
+      c.font='bold 12px system-ui';
+      c.textAlign=align<0?'right':'left';
+      c.strokeStyle='#041928'; c.lineWidth=3.5; c.fillStyle='#fff6c7';
+      c.strokeText('M'+m.cell,u+align*15,v+4);
+      c.fillText('M'+m.cell,u+align*15,v+4);
+    }
+    for(let j=0;j<rays.length;j+=4) {
+      const u=dx(rays[j]),v=dy(rays[j+1]),a=k*rays[j+2],b=k*rays[j+3];
+      const length=Math.hypot(a,b);
+      c.save();
+      c.translate(u,v);
+      c.rotate(Math.atan2(b,a));
+      c.lineWidth=1.3;c.strokeStyle='#ffdd8c';c.setLineDash([2,3]);
+      c.beginPath();c.moveTo(0,0);c.lineTo(length,0);c.stroke();c.setLineDash([]);
+      if (flip) c.rotate(Math.PI);
+      const color=flip?'#ff936d':'#83fff1';
+      // The short arrow marks direction only. Its minimum length keeps
+      // a very close sighting legible without inventing a second particle.
+      const size=Math.max(16,Math.min(31,length));
+      c.beginPath();c.moveTo(0,0);c.lineTo(size,0);c.lineTo(size-5,-3.5);
+      c.moveTo(size,0);c.lineTo(size-5,3.5);
+      c.strokeStyle='#031a29';c.lineWidth=4.4;c.stroke();
+      c.strokeStyle=color;c.lineWidth=2.2;c.stroke();
+      ring(0,0,3,color);
+      c.restore();
+    }
+    c.restore();
+  }
+
   // Reconstruct one recorded pose. Both cameras follow the individual at
   // the same fixed scale. A surrounding dot represents one real loose disk.
   function draw(canvas,r,index,t,span) {
@@ -74,14 +120,19 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
           6+age*1.5,'#ffca732e','#ffeab1',1.8);
       }
     }
+    if (row.focus) bearing(c,arm,t,k,x,y);
     c.restore();
     const units=k>6?5:10;
     c.fillStyle='#94afc3'; c.font='11px system-ui'; c.textAlign='left';
     c.fillRect(13,height-14,k*units,1.25); c.fillText(units+' u',15+k*units,height-11);
-    if (row.eye) {
+    if (row.focus?.rays.length) {
+      const flipped=arm.mode==='bearing' && row.changed>arm.frames[t-1].changed;
+      c.fillStyle=flipped?'#ffab87':'#83fff1';
+      c.fillText(flipped?'REVERSED BEARING':'TRACKED PARTICLE IN VIEW',12,18);
+    } else if (row.eye) {
       const muted=arm.mode==='vision' && row.changed>arm.frames[t-1].changed;
       c.fillStyle=muted?'#f4b880':'#a3dbff';
-      c.fillText(muted?'READING MUTED':'FOOD IN VIEW',12,18);
+      c.fillText(muted?'READING MUTED':row.focus?'OTHER FOOD IN VIEW':'FOOD IN VIEW',12,18);
     }
     if (row.wake) {c.textAlign='right'; c.fillStyle='#92e8e1'; c.fillText('PUSH',width-12,height-11);}
   }
@@ -99,30 +150,54 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
   function playback() {
     const other=r.arms[1], titles=['Ordinary',treatment[2]];
     const end=Math.max(...r.arms.map(a=>a.frames.length-1));
-    const span=Math.max(19,...r.arms.flatMap(a=>a.frames.map(f=>(f.pose?.reach??0)*1.42)));
+    const studied=r.mode==='bearing', target=other.pursuit?.target;
+    // One fixed zoom for both arms, sized to contain the opening sight.
+    const first=target && r.arms[0].frames[target.tick-r.start].pose;
+    const span=Math.max(19,...r.arms.flatMap(a=>a.frames.map(f=>(f.pose?.reach??0)*1.42)),
+      first ? 1.24*Math.abs(wrapDelta(target.y-first.y,r.height)) : 0,
+      first ? .68*Math.abs(wrapDelta(target.x-first.x,r.width)) : 0);
     const meal=t=>r.arms.some(a=>a.frames[t]?.ate);
     const offset=change(r,'loose');
     const note=!other.changed ? 'No '+treatment[3]+' in this interval.' :
       full(other.changed)+' '+treatment[3]+'. <button type="button" id="trialFirst">First intervention at +'+full(other.first-r.start)+'</button>';
     const summary=Math.abs(offset)<.005?'Less than 0.01 difference in loose food energy.':
       'The second copy took '+fmt(Math.abs(offset),2)+(offset>0?' more':' less')+' energy from loose food.';
+    const outcome=a=>{
+      const p=a.pursuit;
+      if (!p) return '';
+      const label=p.caught!=null ? '+'+fmt(p.amount,2)+' energy' :
+        p.reason==='taken'?'Taken by #'+p.consumedBy:p.reason==='gone'?'Particle lost':
+        p.reason==='death'?'Animal died':p.reason==='censored'?'Trial ended early':
+        p.contact!=null?'Touch only':'No contact';
+      const jump=p.caught ?? p.contact ?? p.closestTick ?? p.end;
+      const event=p.caught!=null?'First meal':p.contact!=null?'First touch':p.closestTick==null?'Last tick':'Closest';
+      return '<button class="trial-catch" type="button" data-when="'+(jump-r.start)+'"><b>'+label+'</b>'+
+        '<span>'+event+' · +'+(jump-r.start)+' ↗</span></button>';
+    };
+    const tracked=target ? `<div class="trial-track"><div><strong>One ${target.detritus?'scrap':'grain'} · Eye ${target.eye}</strong>
+      <button id="trialFirst" type="button">First sight · +${target.tick-r.start}</button></div>
+      <p>At first sight, mouth ${target.cell} was ${fmt(target.gap,2)} units away. Gold marks the particle. The arrow shows the direction reported to the brain.</p>
+      <div>${r.arms.map(outcome).join('')}</div></div>` : '';
     root.innerHTML=`<div class="trial-pair">${titles.map((title,i)=>`
       <section style="--arm:${colors[i]}">
         <h3><i></i>${title}</h3><canvas width="760" height="406" aria-label="${title} recorded body and nearby food"></canvas>
-        <div class="trial-earn"><span>Loose food</span><strong></strong></div>
+        <div class="trial-earn"><span>${studied?'All loose food':'Loose food'}</span><strong></strong></div>
         <div class="trial-event"></div>
       </section>`).join('')}</div>
-      <div class="trial-chart"><div>Loose food energy <span id="trialAt"></span></div>${chart(r,end)}</div>
+      ${tracked}
+      <div class="trial-chart"><div>${studied?'All loose food':'Loose food energy'} <span id="trialAt"></span></div>${chart(r,end)}</div>
       <div class="trial-play">
         <button id="trialPlay" type="button">${icons.play} Play</button>
         <button id="trialPrev" type="button" aria-label="Previous feeding tick">‹</button>
         <input id="trialTime" type="range" min="0" max="${end}" value="${end}" aria-label="Ticks after starting point">
         <button id="trialNext" type="button" aria-label="Next feeding tick">›</button>
       </div>
-      <p class="trial-result"><b>After ${end} ticks</b> · ${summary} ${note}</p>
+      <p class="trial-result">${studied && !target ? 'This animal saw no new food particle clear of its mouths. Both copies ran unchanged.' :
+        '<b>After '+end+(end===1?' tick':' ticks')+'</b> · '+summary+' '+(studied?full(other.changed)+(other.changed===1?' tick':' ticks')+' with a reversed bearing.':note)}</p>
       <div class="trial-ledger"></div>
       <details><summary>What this test measures</summary>
       <p>${treatment[1]} Both copies use the same starting world, solver and random draws for corresponding motors. Only the selected animal receives the intervention. Its actions can change the world around it. One comparison cannot establish a strategy.</p>
+      ${studied?'<p>New means unseen and untouched by this animal since the split. Each copy follows the particle even after it leaves sight. Each arrow starts at an eye before the body moves and shows direction only. The dotted gold line points to the true sighting. The gold ring follows the particle after movement. A changed direction can affect later motion readings.</p><p>The gap runs from the nearest mouth edge to the particle after movement. They can overlap before the next feeding pass. A white ring and mouth number mark an actual transfer from that particle. The two buttons show the total from that particle during tracking. The graph and arrows beside the slider cover all loose meals.</p>':''}
       <p>Each view follows the body at the same scale. Gold rings mark mouths and red disks mark fangs. Yellow dots show plankton and copper dots show remains. A flash marks a transfer from a loose particle. “Food in view” refers to the optical sample before movement. It can be a different particle from the one eaten. The dotted line traces the center. Up to 160 nearby food disks appear. Neighbors, currents, rocks and seeds still interact in the full simulation outside this drawing.</p>
       <p>The graph counts energy from plankton and remains. Other intake includes light, seeds and prey. Particles eaten counts each disk with a positive transfer once, including partial meals. Each feeding tick counts once, even if several mouths fed. Upkeep includes movement. Reproduction, investment and losses also affect reserves. A copy stops at death.</p></details>`;
     const el=s=>root.querySelector(s), slider=el('#trialTime'), marker=el('#trialMark'), play=el('#trialPlay');
@@ -151,7 +226,11 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
         draw(section.querySelector('canvas'),r,i,t,span);
         section.querySelector('strong').textContent=fmt(f.loose,2);
         const paid=f.paid.reduce((n,x,j)=>j%3===2?n+x:n,0);
+        const p=r.arms[i].pursuit;
         section.querySelector('.trial-event').textContent=!f.pose?'Died at +'+(r.arms[i].death-r.start):
+          f.focus?.transfers?.length ? f.focus.transfers.map(m=>'Mouth '+m.cell+' took +'+fmt(m.amount,2)).join(' · '):
+          p?.contact===r.start+t?'Touched the tracked particle':
+          f.focus?.gap!=null?'Tracked gap · '+fmt(Math.max(0,f.focus.gap),2)+' units':
           f.ate?'Ate  +'+fmt(paid,2):f.touch?'Touch without intake':t?'No food contact':'Same starting world';
         rows.forEach(([,get],j)=>values[2*j+i].textContent=get(f));
       });
@@ -172,10 +251,11 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
     };
     signal.addEventListener('abort',stop,{once:true});
     slider.oninput=()=>{stop();update(+slider.value);};
-    if (other.changed) el('#trialFirst').onclick=()=>{stop();update(other.first-r.start);};
+    if (el('#trialFirst')) el('#trialFirst').onclick=()=>{stop();update((target?.tick ?? other.first)-r.start);};
+    for (const b of root.querySelectorAll('[data-when]')) b.onclick=()=>{stop();update(+b.dataset.when);};
     for (const [selector,dir] of [['#trialPrev',-1],['#trialNext',1]])
       el(selector).onclick=()=>{stop();update(seek(+slider.value,dir));};
-    update(end);
+    update(target ? target.tick-r.start : end);
   }
   playback();
 }

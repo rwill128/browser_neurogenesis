@@ -8,7 +8,7 @@ import { readWorld } from './run-world.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { duration, eligible, seeds } from './enroll-foragers.mjs';
-import { modes, runArm } from '../sim-server/public/observatory/pairedTrial.mjs';
+import { runArm } from '../sim-server/public/observatory/pairedTrial.mjs';
 
 export function readAdmissions(text) {
   const roster=new Map(), completed=new Set();
@@ -66,6 +66,7 @@ if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const [dir,file]=process.argv.slice(2);
   assert.ok(dir && file,'Usage: node scripts/replay-forager-cohort.mjs DIRECTORY MANIFEST.jsonl');
   const rows=readAdmissions(await readFile(file,'utf8')), gpu=await nativeFlowProvider();
-  for (const r of rows) for (const mode of ['ordinary',...modes])
+  // Keep the published four-arm comparison fixed when the app adds tests.
+  for (const r of rows) for (const mode of ['ordinary','learning','motor','vision'])
     console.log(JSON.stringify(await compareAdmission(dir,r,mode,gpu)));
 }

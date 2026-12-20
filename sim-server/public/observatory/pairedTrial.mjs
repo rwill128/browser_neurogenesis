@@ -1,12 +1,13 @@
 // Run in a fresh worker. Only one copy of the full world is resident in
 // this worker at once. Each continuation starts from the same saved bytes.
-import { TRIAL, trainBatch, looseImage, blankTarget } from '../full-sim/js/classes/trialControl.mjs';
+import { TRIAL, trainBatch, looseImage, blankTarget, gatherWithRotation } from '../full-sim/js/classes/trialControl.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { loadStream } from './checkpoints.mjs';
 import { maxBrowserScale } from './world.mjs';
 import { motionCharge, otherCharge } from './energyTrail.mjs';
+import { createBearingPursuit } from './bearingPursuit.mjs';
 
-export const modes = ['learning','motor','vision'];
+export const modes = ['learning','motor','vision','bearing'];
 export const spans = [120,300,600];
 
 function meter(b) {
@@ -49,7 +50,7 @@ export function viewOfBody(w,b) {
   return {x,y,reach,cells,links,food:nearby.slice(0,160).flat()};
 }
 
-export async function runArm(w,id,ticks,mode,report=()=>{},capture=true) {
+export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,match) {
   const b=w.living.get(id), grid=w.state.spatialGrid;
   if (w.rules<137 || !b) throw new Error('Select a living animal in a world using rules 137 or later.');
   if (mode!=='ordinary' && !modes.includes(mode)) throw new Error('Unknown comparison.');
@@ -57,6 +58,11 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true) {
   if (grid.observeRecoil || grid.observeFood || b[TRIAL]) throw new Error('Use a separate world for this experiment.');
   const origin=meter(b), start=w.tick, backend=w.fluid.backend;
   const seen=new WeakSet(), frames=[];
+  // No search by position after the two paths diverge. The paired arm
+  // verifies the opening sighting, then each follows its own live disk.
+  const watch=mode==='bearing' || match ? createBearingPursuit(w,b,match) : null;
+  const eyes=[];
+  let rays=[], views=0, transfers;
   let batches=0, changed=0, first=null, encounters=0, meals=0, pushes=0, particles=0, receipts=0;
   let touch=false, ate=false, eye=false, wake=false, dead=false, eaten=0, current=[];
   const mark=()=>{ changed++; first ??= w.tick; };
@@ -69,21 +75,46 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true) {
     }},
     motor:{ block(x,y) { if (x || y) mark(); } },
     vision:{ read(gather) {
-      const eyes=b.massPoints.filter(looseImage);
-      if (!eyes.length) return gather();
+      const visible=b.massPoints.filter(looseImage);
+      if (!visible.length) return gather();
       mark();
-      return blankTarget(eyes,gather);
+      return blankTarget(visible,gather);
+    }},
+    bearing:{ read(gather) {
+      if (!eyes.length) return gather();
+      return gatherWithRotation(eyes,Math.PI,count=>{
+        if (count!==eyes.length) throw new Error('A tracked eye changed before the brain sample.');
+        mark();
+        return gather();
+      });
     }},
   };
   const hooks={
-    sight(body,point,p) { if (body===b && p) eye=true; },
-    contact(body) { if (body===b) touch=true; },
+    sight(body,point,p) {
+      if (body!==b || !p) return;
+      eye=true;
+      if (!watch) return;
+      watch.sight(body,point,p);
+      if (watch.particle!==p) return;
+      eyes.push(point);
+      if (capture) rays.push(point.pos.x,point.pos.y,
+        wrapDelta(p.pos.x-point.pos.x,w.width),wrapDelta(p.pos.y-point.pos.y,w.height));
+    },
+    contact(body,point,p) {
+      if (body!==b) return;
+      touch=true;
+      watch?.contact(body,point,p);
+    },
     bite(body,point,p,amount) {
+      watch?.bite(body,point,p,amount);
       if (body!==b || !(amount>0)) return;
       ate=true;
       if (!seen.has(p)) { seen.add(p); particles++; }
       eaten+=amount;
       receipts++;
+      if (capture && watch?.particle===p) {
+        (transfers??=[]).push({cell:b.massPoints.indexOf(point)+1,x:point.pos.x,y:point.pos.y,amount});
+      }
       current.push(point.pos.x,point.pos.y,amount);
     },
   };
@@ -94,7 +125,15 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true) {
     if (ate) meals++;
     if (touch) encounters++;
     if (wake) pushes++;
+    const tracked=watch?.particle;
+    if (eyes.length) views++;
+    watch?.sample();
+    // A completed pose can lack the grain even when the pre-movement
+    // optical sample exists. Do not draw a vanished disk as still alive.
+    const target=tracked && capture && !tracked.isEaten && tracked.life>0 ?
+      [tracked.pos.x,tracked.pos.y,tracked.radius] : null;
     frames.push({ ...delta, reserve:dead ? null : b.creatureEnergy, pose, ate, touch, eye, wake,
+      ...(tracked && { focus:{rays,target,gap:watch.current?.gap ?? null,transfers} }),
       particles, receipts, meals, encounters, pushes, changed, paid:current });
   }
   try {
@@ -104,6 +143,8 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true) {
     sample();
     for (let i=1; i<=ticks; i++) {
       touch=ate=eye=wake=false;
+      eyes.length=0;
+      if (watch && capture) { rays=[]; transfers=undefined; }
       current=[];
       w.step();
       await w.fluid.settled();
@@ -121,7 +162,10 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true) {
   }
   if (Math.abs(frames.at(-1).loose-eaten)>1e-7*Math.max(1,eaten))
     throw new Error('Particle transfers did not match the energy record.');
-  return {start,mode,first,changed,batches,death:dead?w.tick:null,frames};
+  const pursuit=watch?.summary();
+  if (match && 'target' in match && !!match.target!==!!pursuit)
+    throw new Error('Could not reproduce the same first sighting in both worlds.');
+  return {start,mode,first,changed,batches,death:dead?w.tick:null,...(watch && {pursuit,views}),frames};
 }
 
 export async function pairedTrial(file, {id,ticks,mode,start}, report, gpu=true) {
@@ -136,7 +180,8 @@ export async function pairedTrial(file, {id,ticks,mode,start}, report, gpu=true)
       if (w.tick!==start) throw new Error('The starting tick changed. Reopen this comparison.');
       Object.assign(result,{width:w.width,height:w.height,backend:w.fluid.backend,seed:w.seed});
       update(false,0);
-      result.arms.push(await runArm(w,id,ticks,name,f=>update(false,f)));
+      const match=mode==='bearing' ? (phase ? {target:result.arms[0].pursuit?.target ?? null} : {}) : undefined;
+      result.arms.push(await runArm(w,id,ticks,name,f=>update(false,f),true,match));
     } finally { w.dispose(); }
   }
   return result;

@@ -15,28 +15,8 @@ import { Propulsion } from '../sim-server/public/full-sim/js/classes/propulsion.
 import { motorKeys, motorNoise } from '../sim-server/public/full-sim/js/engine/motorNoise.mjs';
 import { philox4x32 } from '../sim-server/public/full-sim/js/engine/counterRandom.mjs';
 
-import { looseImage, blankTarget } from '../sim-server/public/full-sim/js/classes/trialControl.mjs';
-export { blankTarget };
-
-// Rotate the signed eye angle and both continuous components together.
-// Both eyes retain the same angular relationship within a 12-tick block.
-// Range, detection, dye, local water, seeds and other animals are unchanged.
-export function gatherWithRotation(points, rotation, gather) {
-  const saved = [];
-  try {
-    for (const p of points) {
-      if (!looseImage(p)) continue;
-      const old = p.nearestTargetDirection;
-      saved.push([p, old]);
-      if (!rotation) continue;
-      const a = old + rotation;
-      p.nearestTargetDirection = a >= Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a;
-    }
-    return gather(saved.length);
-  } finally {
-    for (const [p, angle] of saved) p.nearestTargetDirection = angle;
-  }
-}
+import { looseImage, blankTarget, gatherWithRotation } from '../sim-server/public/full-sim/js/classes/trialControl.mjs';
+export { blankTarget, gatherWithRotation };
 
 export function rotationFor(vision, offset, key, id) {
   if (vision === 'reverse') return Math.PI;

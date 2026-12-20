@@ -13,10 +13,13 @@ Both continuations start from the same saved world. A separate worker runs them 
 - **Hold later learning** allows both copies to complete the first training batch. That batch can contain earlier experiences. The intervention then undoes subsequent updates to the selected animal's policy parameters. Memory, forecasts, exploration and training costs continue. Inherited and previously learned behavior remain.
 - **Block propulsion** removes the thrust and wake of this animal's jets and swimmers. Commands still cost energy. Muscles, collisions and the surrounding water can still move it.
 - **Mute food vision** removes the optical readings of loose particles before the brain samples them. Touch, chemical traces, other visual targets and feeding still work.
+- **Reverse one food bearing** changes only the direction in which the selected animal sees [one loose particle](FOOD-BEARINGS.md). Follow that particle for up to 60 ticks and jump to the mouth that ate it or the closest approach. This experiment needs a mouth, a particle eye and a functioning controller.
 
 Jump to the first change or the next meal, then step through the gap between them. A difference in meals measures the total effect of that change in these two futures. It cannot distinguish a deliberate approach from a chance encounter after an earlier turn.
 
 ## Nine births selected before their first meal
+
+The original comparison below uses three interventions and an ordinary run. The [single-particle experiment](FOOD-BEARINGS.md) uses the same nine births with a shorter observation window and a separate group of older animals.
 
 We used three fresh 8× Archipelagos under rules 138. Between ticks 1,201 and 4,200 we took the first two births with a recurrent controller, a mouth, a loose-food eye and a movable jet or swimmer. We then took the next qualifying birth at depth 0.82 or greater. Lower IDs broke ties. Every admission stayed in the study, including early deaths and empty stomachs.
 

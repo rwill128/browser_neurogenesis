@@ -56,3 +56,23 @@ export function blankTarget(eyes, gather) {
 
 export const looseImage = p => p.nodeType === NodeType.EYE && p.eyeTargetType === EyeTargetType.PARTICLE &&
   p.seesTarget && p.eyeSeedCoat === -1;
+
+// Rotate the signed eye angle and both continuous components together.
+// All the selected eyes rotate together for exactly one controller sample.
+// Range, detection, dye, local water, seeds and other animals are unchanged.
+export function gatherWithRotation(points, rotation, gather) {
+  const saved = [];
+  try {
+    for (const p of points) {
+      if (!looseImage(p)) continue;
+      const old = p.nearestTargetDirection;
+      saved.push([p, old]);
+      if (!rotation) continue;
+      const a = old + rotation;
+      p.nearestTargetDirection = a >= Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a;
+    }
+    return gather(saved.length);
+  } finally {
+    for (const [p, angle] of saved) p.nearestTargetDirection = angle;
+  }
+}

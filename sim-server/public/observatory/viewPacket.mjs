@@ -580,8 +580,10 @@ export function inspectView(world, id) {
     if (learner) choices.push('learning');
     if (b.massPoints.some(p => p.nodeType === NodeType.JET || p.nodeType === NodeType.SWIMMER))
       choices.push('motor');
-    if (learner && b.massPoints.some(p => p.nodeType === NodeType.EYE && p.eyeTargetType === EyeTargetType.PARTICLE))
+    if (learner && b.massPoints.some(p => !p.detached && p.nodeType === NodeType.EYE && p.eyeTargetType === EyeTargetType.PARTICLE)) {
       choices.push('vision');
+      if (b.massPoints.some(p => p.nodeType === NodeType.EATER && !p.detached)) choices.push('bearing');
+    }
     if (choices.length) development.trialOptions = choices;
   }
   if (world.rules >= FRINGE_RULES && b.numEaterNodes) development.fringeReach = b.surfaceGenes.fringe;

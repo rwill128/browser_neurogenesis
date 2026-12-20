@@ -4,6 +4,7 @@ import { NodeType } from '../classes/constants.js';
 import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike } from '../classes/livingSurface.mjs';
 import { visitSweeps } from './bodyPairs.mjs';
 import { strutShields } from './fangShield.mjs';
+import { LOAD_RULES, toothLoad } from './toothLoad.mjs';
 
 export const FANG_PASS_RULES = 105;
 
@@ -41,7 +42,7 @@ function contact(population, body, fang, neighbors, config, reefs) {
       const d2 = dx * dx + dy * dy, r = reach + p.radius;
       if (d2 > r * r || p.detached) continue;
       tooth ??= toothAxis(body, fang, body._sanitizePredatorRadiusGene(fang.predatorRadiusGene) /
-        config.PREDATOR_RADIUS_GENE_MAX);
+        config.PREDATOR_RADIUS_GENE_MAX, config.EVOLUTION_RULES >= LOAD_RULES);
       considerSurface(tooth, { bodyRef: other, pointRef: p, originalIndex: i }, dx, dy, d2, p.radius);
     }
   }
@@ -116,8 +117,14 @@ export class FangPass {
     }
     hits.sort(compare);
     for (const { tooth, body, fang, sap } of hits) {
-      const receiver = budget(body), source = budget(tooth.item.bodyRef);
-      const paid = strike(tooth, body, fang, grid, sap, Math.min(receiver.room, source.stock)) ?? 0;
+      const { bodyRef: prey, pointRef: target } = tooth.item;
+      const receiver = budget(body), source = budget(prey);
+      // Geometry is shared. Re-evaluate velocities in stable contact order
+      // so two touching arms cannot spend the same kinetic energy twice.
+      const load = config.EVOLUTION_RULES >= LOAD_RULES ? toothLoad(tooth, body, fang) : undefined;
+      const before = target.shell ?? 0;
+      const paid = strike(tooth, body, fang, grid, sap, Math.min(receiver.room, source.stock), load) ?? 0;
+      if (load !== undefined) grid.observeLoad?.(body, prey, fang, target, tooth, load, before, target.shell ?? 0, paid);
       receiver.room -= paid;
       source.stock -= paid;
     }

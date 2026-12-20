@@ -15,6 +15,7 @@ import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js'
 import { MEMBRANE_RULES } from '../sim-server/public/full-sim/js/classes/membrane.mjs';
 import { SURFACE_RULES } from '../sim-server/public/full-sim/js/classes/surfaceGenes.mjs';
 import { FANG_PASS_RULES } from '../sim-server/public/full-sim/js/engine/fangPass.mjs';
+import { LOAD_RULES } from '../sim-server/public/full-sim/js/engine/toothLoad.mjs';
 import { createBasin, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
 import { saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 import { seedState } from '../sim-server/public/observatory/seed-state.mjs';
@@ -36,6 +37,33 @@ function add(group, paid) {
 export function contactLedger(w) {
   const lastMeal = new WeakMap(), lastStrike = new WeakMap();
   const exchanges = { ...fresh(), cells: 0, sameTick: 0, laterSame: 0, laterOther: 0, outsideCore: 0 };
+  const loads = w.rules >= LOAD_RULES ? { contacts: 0, closing: 0, core: 0, paid: 0,
+    normalWork: 0, frictionWork: 0, totalLoss: 0, totalBreaches: 0, peakSpeed: 0,
+    centerSeparating: 0, paidWithCenterSeparating: 0, examples: [] } : null;
+  function observeLoad(a, prey, fang, target, tooth, load, before, after, paid) {
+    loads.contacts++;
+    if (!load) {
+      assert.equal(paid, 0);
+      assert.equal(after, before);
+      return;
+    }
+    loads.closing++;
+    if (!tooth.tip) loads.core++;
+    if (paid > 0) loads.paid++;
+    loads.normalWork += load.normalWork;
+    loads.frictionWork += load.work - load.normalWork;
+    loads.totalLoss += before - after;
+    loads.peakSpeed = Math.max(loads.peakSpeed, load.closing);
+    if (load.centerClosing < 0) {
+      loads.centerSeparating++;
+      if (paid > 0) loads.paidWithCenterSeparating++;
+    }
+    if (before > 0 && !after) {
+      loads.totalBreaches++;
+      if (loads.examples.length < 8) loads.examples.push({ tick: w.tick, attacker: a.id, victim: prey.id,
+        before, after, paid, ...load });
+    }
+  }
   const strikes = w.rules < SURFACE_RULES ? null : {
     ...fresh(), cells: 0, sameTick: 0, laterSame: 0, laterOther: 0,
     potential: 0, blocked: 0, partial: 0, unimpeded: 0, worn: 0, breached: 0,
@@ -108,7 +136,7 @@ export function contactLedger(w) {
     }
     lastStrike.set(target, { tick: w.tick, id: a.id, before, after, opening });
   }
-  return { exchanges, strikes, observeExchange, observeStrike };
+  return { exchanges, strikes, loads, observeExchange, observeStrike, observeLoad };
 }
 
 const genes = ['coat', 'bias', 'hardness'];
@@ -277,18 +305,20 @@ function residents(w, start) {
 }
 
 export async function auditSurfaces(w, { ticks, every = 600, movie, recordEvery = 120, report = () => {} }) {
-  assert.ok([103, SURFACE_RULES, FANG_PASS_RULES, MEMBRANE_RULES, PROVISION_RULES, CURRENT_DRIFT_RULES].includes(w.rules) && w.habitat === 'archipelago');
+  assert.ok([103, SURFACE_RULES, FANG_PASS_RULES, MEMBRANE_RULES, PROVISION_RULES, CURRENT_DRIFT_RULES, LOAD_RULES].includes(w.rules) && w.habitat === 'archipelago');
   assert.ok([ticks, every, recordEvery].every(n => Number.isSafeInteger(n) && n > 0));
   const start = w.tick, gpu = !!w.fluid.solver, grid = w.state.spatialGrid;
   const before = gains(w), firstDeaths = w.deaths, entries = admissions(w), contacts = contactLedger(w);
   const hooks = ['observeExchange', ...(contacts.strikes ? ['observeStrike'] : [])];
+  if (contacts.loads) hooks.push('observeLoad');
   for (const k of hooks) assert.ok(!(k in grid), 'Use a dedicated world without other feeding observers');
   for (const k of hooks) Object.defineProperty(grid, k, { value: contacts[k], configurable: true });
   let elapsed = 0;
   function sample() {
     const income = gains(w);
     for (const k of Object.keys(income)) income[k] -= before[k];
-    const { strikes, exchanges } = contacts;
+    const { strikes, exchanges, loads } = contacts;
+    if (loads) assert.equal(loads.paid, exchanges.count);
     const close = v => Math.abs(v - exchanges.energy) < 1e-8 * Math.max(1, exchanges.energy);
     assert.ok(close(income.predation), 'Exchange ledger and gross predation differ');
     if (strikes) {
@@ -298,7 +328,7 @@ export async function auditSurfaces(w, { ticks, every = 600, movie, recordEvery 
     return { rules: w.rules, seed: w.seed, scale: w.scale, backend: gpu ? 'native-gpu' : 'cpu',
       start, tick: w.tick, stepMs: w.tick === start ? null : elapsed / (w.tick - start),
       residents: residents(w, start), deaths: w.deaths - firstDeaths, income,
-      ...structuredClone({ direct: entries.direct, sprouted: entries.sprouted, exchanges, strikes }) };
+      ...structuredClone({ direct: entries.direct, sprouted: entries.sprouted, exchanges, strikes, ...(loads && { loads }) }) };
   }
   try {
     await movie?.capture(w);
@@ -336,7 +366,7 @@ export async function main(args, report = row => console.log(JSON.stringify(row)
     'native-gpu': { type: 'boolean' }, 'bare-founders': { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (v.help) {
-    console.log('node scripts/audit-surfaces.mjs [--rules 103|104|105|106|107|108 --scale 4 --seed 1321 | --resume FILE.ngz] [--ticks 3600 --every 600] [--native-gpu] [--record FILE.ngv --record-every 120] [--save FILE.ngz]\n--bare-founders sets only the starting coat gene to zero in a fresh R104 or R105 comparison. Descendants can still mutate.');
+    console.log('node scripts/audit-surfaces.mjs [--rules 103|104|105|106|107|108|109 --scale 4 --seed 1321 | --resume FILE.ngz] [--ticks 3600 --every 600] [--native-gpu] [--record FILE.ngv --record-every 120] [--save FILE.ngz]\n--bare-founders sets only the starting coat gene to zero in a fresh R104 or R105 comparison. Descendants can still mutate.');
     return;
   }
   if (v.resume && (v.seed || v.scale || v.rules)) throw new Error('The save defines the seed, size and rules.');

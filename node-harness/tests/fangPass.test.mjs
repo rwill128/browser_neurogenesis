@@ -7,6 +7,7 @@ import config from '../../sim-server/public/full-sim/js/config.js';
 import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { stepWorld } from '../../sim-server/public/full-sim/js/engine/stepWorld.mjs';
 import { FangPass } from '../../sim-server/public/full-sim/js/engine/fangPass.mjs';
+import { toothAxis } from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
 
 // Move only the fixture. Both creatures keep their real contact and impact
 // code, including the old mixed-time grid in the comparison world.
@@ -148,8 +149,97 @@ test('one tooth reaches just the front surface and samples armor after both anim
   assert.equal(c.creatureEnergy, 40);
 });
 
+test('opposing joints retract a projection into the core before an unstable change of direction', () => {
+  const body = jaw(1, 100), [f] = body.massPoints;
+  const tip = () => toothAxis(body, f, .5, true);
+  const long = tip();
+  const p = point(103, 44);
+  body.springs.push({ p1: p, p2: f });
+  const short = tip();
+  assert.ok(short.tip === long.tip && short.length < long.length);
+  p.pos.y = 40.00001;
+  assert.equal(tip().tip, 0);
+  assert.equal(toothAxis(body, f, .5).length, long.length);
+  body.springs[1].detached = true;
+  assert.deepEqual(tip(), long);
+});
+
+function press({ speed = .1, shell = 1, hard = .5, gene = 5, full = false, rules = 109 } = {}) {
+  const attacker = jaw(1, 599), f = attacker.massPoints[0];
+  const target = point(4, 40), prey = animal(2, target);
+  for (const p of [...attacker.massPoints, target]) p.invMass = p.mass = 1;
+  f.predatorRadiusGene = gene;
+  f.prevPos.x -= speed;
+  if (full) attacker.creatureEnergy = attacker.currentMaxEnergy;
+  prey.surfaceGenes.hardness = hard;
+  target.shell = shell;
+  const pass = new FangPass(), receipts = [], contacts = [];
+  const next = () => pass.finish([attacker, prey], { ...settings, EVOLUTION_RULES: rules }, {
+    surfaceTick: 14, observeLoad: (...args) => contacts.push(args[5]),
+    observeStrike: (...args) => receipts.push(args[4]),
+  });
+  next();
+  return { attacker, prey, f, target, next, receipts, contacts };
+}
+
+test('a geometric overlap alone cannot take a meal or erode coating after arresting approach', () => {
+  for (const speed of [-.2, 0]) for (const shell of [1, 0]) {
+    const r = press({ speed, shell });
+    assert.deepEqual(r.contacts, [null]);
+    assert.equal(r.f.feedingContact, true);
+    assert.equal(r.target.shell, shell);
+    assert.equal(r.target.shellHit, undefined);
+    assert.equal(r.prey.creatureEnergy, 40);
+    assert.equal(r.target.impactLoad, undefined);
+    assert.equal(press({ speed, shell: 0, rules: 108 }).prey.creatureEnergy, 38);
+  }
+  const r = press({ shell: 0 });
+  assert.ok(r.receipts[0] > 0);
+  assert.ok(r.target.impactLoad > 0 && r.f.impactLoad > 0);
+  assert.ok(r.f.fedLastTick);
+  r.next();
+  assert.equal(r.contacts[1], null);
+  assert.equal(r.receipts.length, 1);
+  assert.equal(r.attacker.creatureEnergy + r.prey.creatureEnergy, 80);
+});
+
+test('equal work is spread across tip width, resisted by hardness and independent of appetite', () => {
+  const narrow = press({ gene: 2 }), wide = press({ gene: 8 });
+  assert.equal(narrow.contacts[0].work, wide.contacts[0].work);
+  assert.ok(narrow.target.shell < wide.target.shell);
+  for (const gene of [2, 8]) {
+    const soft = press({ gene, hard: 0 }), hard = press({ gene, hard: 1 });
+    assert.ok(soft.target.shell < hard.target.shell);
+    const full = press({ gene, hard: 1, full: true });
+    assert.equal(full.target.shell, hard.target.shell);
+    assert.equal(full.target.shellHit, 14);
+    assert.equal(full.prey.creatureEnergy, 40);
+    assert.deepEqual(full.receipts, []);
+  }
+});
+
+test('two fangs pressing the same moving cell resolve in a stable order with no extra energy', () => {
+  function meet(reverse) {
+    const a = jaw(1, 100), b = jaw(2, 110, -1), prey = animal(3, point(105, 40));
+    const group = [a, b, prey];
+    for (const body of group) for (const p of body.massPoints) p.invMass = p.mass = 1;
+    a.massPoints[0].prevPos.x -= .125;
+    b.massPoints[0].prevPos.x += .125;
+    prey.creatureEnergy = .75;
+    const work = [];
+    new FangPass().finish(reverse ? [...group].reverse() : group, { ...settings, EVOLUTION_RULES: 109 },
+      { observeLoad: (body, other, f, p, tooth, load) => work.push(load.work) });
+    const speeds = group.map(b => b.massPoints[0].pos.x - b.massPoints[0].prevPos.x);
+    assert.equal(work.length, 2);
+    assert.equal(work[0] + work[1] + speeds.reduce((a,v) => a + v*v/2, 0), .125**2);
+    assert.equal(a.creatureEnergy + b.creatureEnergy + prey.creatureEnergy, 80.75);
+    return { work, speeds, gains: group.map(b => b.energyGainedFromPredation) };
+  }
+  assert.deepEqual(meet(false), meet(true));
+});
+
 test('new and historical contact rules both preserve a world exactly through save and continuation', async () => {
-  for (const rules of [104, 105]) {
+  for (const rules of [104, 105, 108, 109]) {
     const w = await createBasin({ rules, scale: 1, seed: 1321, gpu: false });
     let save, expected;
     try {

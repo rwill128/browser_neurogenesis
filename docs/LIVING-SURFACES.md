@@ -1,5 +1,7 @@
 # Two fangs and one opening
 
+**New worlds use [the reaction at the moving tip](FANG-LOADS.md).** The contact and wear measurements below describe earlier worlds. Their saves retain these rules.
+
 In a new world, choose **Ecosystem → Population → Watch bite** to go straight to a recent encounter. Under **Ecosystem → Find an organism → Movement and contact**, choose **Shell recently struck** or **Shell broken through**. Pause, select a match and zoom in under **Natural**. The pale rim is material already deposited. Copper flecks last through the 24 ticks in which the injured cell cannot rebuild. **Living shell** compares the animal's inherited tendencies with its actual coverage. A newly grown bare cell never qualifies as a breach. Earlier saves keep their rules.
 
 ![Two red fangs beside the marked mouth at tick 4827. The two leader lines identify the cells that hit it.](images/shared-opening.jpg)

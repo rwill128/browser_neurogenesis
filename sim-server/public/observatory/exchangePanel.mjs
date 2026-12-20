@@ -2,6 +2,7 @@ import { contactDiagram } from './contactDiagram.mjs';
 import { validShellContact } from './biteFlow.mjs';
 import { exchangeDetail } from './exchanges.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 function valid(row, tick) {
@@ -26,29 +27,63 @@ function balance(label, when, row) {
   return `<tr><th scope="row">${label}<small>${when}</small></th>${amounts(row)}</tr>`;
 }
 
+const pct = n => n > 0 && n < .0005 ? '&lt;0.1%' : (n * 100).toFixed(1) + '%';
+const reading = (name, value) => `<div class="reading"><span>${name}</span><b>${value}</b></div>`;
+
+// Motion energy and food reserves use different measures. Keep small but
+// nonzero loads visible, with the full precision and units available on hover.
+function measure(n, unit) {
+  const value = n === 0 ? '0' : n < .001 || n >= 10000 ? n.toExponential(2) : String(+n.toPrecision(3));
+  return `<span title="${n} ${unit}">${value}</span>`;
+}
+
+function wearNote(c, rules, show) {
+  if (rules >= LOAD_RULES) {
+    if (!c.load) return '';
+    if (c.after === c.before) return '<p>No measurable coating loss on this strike.</p>';
+    if (c.stationary > c.after) {
+      if (show(c.stationary) === show(c.after)) return '<p>Friction added less than 0.01% of a full layer in wear.</p>';
+      return `<p>Without friction, ${show(c.stationary)} coating would have remained.${c.paid ? ' That would have blocked this bite.' : ''}</p>`;
+    }
+    if (!c.load.friction)
+      return c.lateral ? '<p>The surfaces slid without friction. Closing alone caused the wear.</p>'
+        : '<p>There was no sliding. Closing alone caused the wear.</p>';
+    return c.after === 0 ? '<p>Closing alone would have worn through the coating.</p>' : '';
+  }
+  return c.stationary > c.after
+    ? `<p>With no sideways motion, ${pct(c.stationary)} coating would have remained.${c.paid ? ' That would have blocked this bite.' : ''}</p>`
+    : c.lateral === 0 ? '<p>The cells had no relative sideways motion. Contact alone caused the wear.</p>'
+    : c.after === 0 ? '<p>This contact would have removed the last coating even without sideways motion.</p>' : '';
+}
+
 // Show a specific strike rather than attributing the window's total to
 // the last fang. Reciprocal contacts on one tick resolve in strike order.
-function shellContact(row) {
+function shellContact(row, rules) {
   if (!row) return '';
   const c = row.contact;
-  const pct = n => n > 0 && n < .0005 ? '&lt;0.1%' : (n * 100).toFixed(1) + '%';
+  const load = rules >= LOAD_RULES && c.load;
+  const near = n => n > c.after && pct(c.after) === pct(n);
+  const show = load && (near(c.before) || near(c.stationary))
+    ? n => n > 0 && n < .00005 ? '&lt;0.01%' : (n*100).toFixed(2) + '%' : pct;
   const angle = Math.acos(c.normal) * 180 / Math.PI;
   const slip = c.lateral > 0 && c.lateral < .001 ? '&lt;0.001' : c.lateral.toFixed(3);
-  const reading = (name, value) => `<div class="reading"><span>${name}</span><b>${value}</b></div>`;
+  const width = load ? measure(load.width, 'world units') + ' units' : '';
   return `<div class="shell-contact">
     <div class="sectionhead"><h3>Last bite on coating</h3><small>Tick ${c.tick.toLocaleString()}</small></div>
     ${reading('#' + row.a + ' bit #' + row.b, c.paid ? energy(c.paid) + ' taken' : 'Blocked')}
-    ${contactDiagram(c)}
-    ${c.tipRatio ? reading('Tip width (projected)', pct(c.tipRatio) + ' of fang cell') +
-      reading('Angle from head-on', angle.toFixed(1) + '°') : reading('Fang', 'Core contact')}
+    ${contactDiagram(c, rules)}
+    ${c.tipRatio ? reading(load ? 'Tip diameter' : 'Tip width (projected)',
+      load ? width + ' · ' + pct(c.tipRatio) + ' of fang' : pct(c.tipRatio) + ' of fang cell') +
+      reading('Angle from head-on', angle.toFixed(1) + '°') : reading('Fang', width ? 'Core · ' + width : 'Core contact')}
+    ${load ? reading('Closing speed', measure(load.closing, 'world units/tick') + ' units/tick') : ''}
     ${reading('Sideways speed', slip + ' units/tick')}
+    ${load ? reading('Normal impulse', measure(load.impulse, 'mass × world units/tick')) +
+      reading('Friction impulse', measure(load.friction, 'mass × world units/tick')) +
+      reading('Motion energy lost', measure(load.work, 'mass × (world units/tick)²')) : ''}
     ${reading('Target hardness', pct(c.hardness))}
-    ${reading('Target coating', pct(c.before) + ' → ' + pct(c.after))}
+    ${reading('Target coating', show(c.before) + ' → ' + show(c.after))}
     <div class="shell-loss" aria-hidden="true"><i style="width:${100*c.after}%"></i><i style="width:${100*(c.before-c.after)}%"></i></div>
-    ${c.stationary > c.after
-      ? `<p>With no sideways motion, ${pct(c.stationary)} coating would have remained.${c.paid ? ' That would have blocked this bite.' : ''}</p>`
-      : c.lateral === 0 ? '<p>The cells had no relative sideways motion. Contact alone caused the wear.</p>'
-      : c.after === 0 ? '<p>This contact would have removed the last coating even without sideways motion.</p>' : ''}
+    ${wearNote(c, rules, show)}
   </div>`;
 }
 
@@ -68,7 +103,7 @@ export function recentBites(w, body) {
     const { a, b, last, gain, blocked, hits } = row;
     if (!count(a) || !count(b) || a === b || !count(last) || last <= flow.since || last > tick ||
         !Number.isFinite(gain) || gain < 0 || !count(blocked) || !count(hits) || !hits || blocked > hits) return '';
-    if (validShellContact(row, flow.since) && (!latest || row.contact.tick > latest.contact.tick ||
+    if (validShellContact(row, flow.since, w.rules) && (!latest || row.contact.tick > latest.contact.tick ||
         (row.contact.tick === latest.contact.tick && row.contact.order > latest.contact.order))) latest = row;
     const other = a === id ? b : a;
     let pair = pairs.get(other);
@@ -108,7 +143,7 @@ export function recentBites(w, body) {
       ${pairs.size > 1 ? `<tfoot><tr><th scope="row">All</th>${amounts({ received, lost })}</tr></tfoot>` : ''}
     </table></div>
     <small>Bars under tags show energy in reserve.</small>
-    ${shellContact(latest)}
+    ${shellContact(latest, w.rules)}
   </section>`;
 }
 

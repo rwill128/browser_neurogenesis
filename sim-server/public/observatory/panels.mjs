@@ -244,7 +244,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? islandLink(w, body) : ''}
     </section>
     ${bites}
-    ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading) : ''}
+    ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules) : ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric) : ''}
     ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar) : ''}
     ${alive ? experiencePanel(development?.experience, w.living) : ''}

@@ -2,21 +2,22 @@
 // Each of the 60 tick buckets contains only numbers.
 import { TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { FRICTION, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 
 const sessions = new WeakMap();
-const span = 60, wearStride = 15;
+const span = 60, wearStride = 15, loadStride = wearStride + 5;
 
 // Identity follows a surviving point through reindexing. Neither a replacement
 // at its old slot nor a copy with its inherited locus can acquire the marker.
 function observer(session) {
-  const { clock, slots, tags, since } = session;
+  const { clock, slots, tags, since, stride } = session;
   let serial = 0;
   function tag(p) {
     let id = tags.get(p);
     if (id === undefined) tags.set(p, id = ++serial);
     return id;
   }
-  return (attacker, prey, fang, target, paid, before, after, tip, normal, lateral, slide, stationary, tooth, signed) => {
+  return (attacker, prey, fang, target, paid, before, after, tip, normal, lateral, slide, stationary, tooth, signed, load) => {
     const tick = clock.deref()?.tick;
     if (!(tick > since)) return;
     const index = tick % span;
@@ -35,6 +36,12 @@ function observer(session) {
         slot.wear.push(fang.radius, radius, tip ? x * ux + y * uy : Math.sqrt(tooth.d2),
           tip ? y * ux - x * uy : 0, first, signed);
       } else slot.wear.push(0, 0, 0, 0, 0, 0);
+      // Copy while the solver owns the contact. A zero closing speed is
+      // reserved for an absent reading, never a measured loading event.
+      if (stride === loadStride) {
+        if (load) slot.wear.push(load.closing, load.impulse, load.friction, load.work, load.width);
+        else slot.wear.push(0, 0, 0, 0, 0);
+      }
     }
     slot.events.push(attacker.id, prey.id, paid, tag(fang), tag(target));
   };
@@ -46,7 +53,8 @@ export function startBiteFlow(world) {
   const current = sessions.get(grid);
   if (current?.clock.deref() === world && grid.observeBiteFlow === current.observe) return true;
   if ('observeBiteFlow' in grid) return false;
-  const session = { clock: new WeakRef(world), since: world.tick, slots: new Array(span), tags: new WeakMap() };
+  const session = { clock: new WeakRef(world), since: world.tick, slots: new Array(span), tags: new WeakMap(),
+    stride: world.rules >= LOAD_RULES ? loadStride : wearStride };
   session.observe = observer(session);
   Object.defineProperty(grid, 'observeBiteFlow', { value: session.observe, configurable: true });
   sessions.set(grid, session);
@@ -74,7 +82,7 @@ function index(body, tags, id) {
 export function snapshotBiteFlow(world) {
   const grid = world.state?.spatialGrid, session = sessions.get(grid);
   if (session?.clock.deref() !== world || grid.observeBiteFlow !== session.observe) return;
-  const { tick, living } = world, { slots, tags } = session;
+  const { tick, living } = world, { slots, tags, stride } = session;
   const since = Math.max(session.since, tick - span);
   const attackers = new Map(), rows = [];
   for (let t = since + 1; t <= tick; t++) {
@@ -85,7 +93,7 @@ export function snapshotBiteFlow(world) {
     for (let i = 0; i < data.length; i += 5) {
       const a = data[i], b = data[i + 1], paid = data[i + 2];
       const k = wear?.[next] === i ? next : -1;
-      if (k !== -1) next += wearStride;
+      if (k !== -1) next += stride;
       if (!living.has(a) && !living.has(b)) continue;
       let victims = attackers.get(a);
       if (!victims) attackers.set(a, victims = new Map());
@@ -125,6 +133,14 @@ export function snapshotBiteFlow(world) {
           p.first = wear[k+13];
           p.signed = wear[k+14];
         } else delete c.pose;
+        if (stride === loadStride && wear[k+15]) {
+          const load = c.load ??= {};
+          load.closing = wear[k+15];
+          load.impulse = wear[k+16];
+          load.friction = wear[k+17];
+          load.work = wear[k+18];
+          load.width = wear[k+19];
+        } else if (c.load) delete c.load;
       }
     }
   }
@@ -159,7 +175,23 @@ function validPose(c) {
     Math.abs((p.y / r) ** 2 + c.normal ** 2 - 1) < 1e-8;
 }
 
-export function validShellContact(row, since) {
+function validLoad(c, rules) {
+  const load = c.load;
+  if (load === undefined) return true;
+  if (!(rules >= LOAD_RULES) || !load) return false;
+  const { closing, impulse, friction, work, width } = load;
+  if (![closing, impulse, friction, work, width].every(Number.isFinite) ||
+      closing <= 0 || impulse <= 0 || friction < 0 || work <= 0 || width <= 0 ||
+      friction > FRICTION * impulse + 1e-12 * Math.max(1, impulse) ||
+      (friction ? !c.tipRatio || !c.lateral : c.after !== c.stationary)) return false;
+  if (!c.pose) return true;
+  if (c.tipRatio ? c.pose.first < 0 : !c.pose.x) return false;
+  // The core fallback has no projection. Its own diameter takes the load.
+  const diameter = 2 * c.pose.fang * (c.tipRatio || 1);
+  return Number.isFinite(diameter) && Math.abs(width - diameter) <= 1e-8 * diameter;
+}
+
+export function validShellContact(row, since, rules) {
   const c = row.contact;
   return !!c && Number.isSafeInteger(c.tick) && c.tick > since && c.tick <= row.last &&
     Number.isSafeInteger(c.order) && c.order >= 0 &&
@@ -168,5 +200,5 @@ export function validShellContact(row, since) {
     fraction(c.hardness) && fraction(c.tipRatio) && fraction(c.normal) &&
     Number.isFinite(c.lateral) && c.lateral >= 0 && fraction(c.slide) &&
     Number.isFinite(c.paid) && c.paid >= 0 && c.paid <= row.gain &&
-    (c.paid === 0 ? row.blocked > 0 : c.after === 0) && validPose(c);
+    (c.paid === 0 ? row.blocked > 0 : c.after === 0) && validPose(c) && validLoad(c, rules);
 }

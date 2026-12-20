@@ -1,7 +1,9 @@
+import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+
 // Draw the measured disks in a frame where the struck cell is on the
 // right. Only rotate and uniformly scale. A bent joint cannot move a past
 // contact. The arrow conveys direction, its length is a fixed screen cue.
-export function contactDiagram(c) {
+export function contactDiagram(c, rules) {
   if (!c.pose) return '';
   const { fang, target, x, y, first, signed } = c.pose;
   const d = Math.hypot(x, y), tip = fang * c.tipRatio;
@@ -48,9 +50,11 @@ export function contactDiagram(c) {
         <path d="${path}" stroke="#75f6d3" stroke-width="2.4" fill="none"/>`;
     }
   }
+  const slide = rules >= LOAD_RULES && c.load?.friction
+    ? 'Arrow shows slip before friction.' : 'Arrow shows relative sliding.';
   const note = overlap ? 'The tip overlapped the target at the start of the contact check.' :
     (tip ? 'Gold ring shows the projected tip. ' : '') +
-    (arrow ? 'Arrow shows relative sliding.' : 'No sideways motion.');
+    (arrow ? slide : 'No sideways motion.');
   return `<figure class="contact-diagram">
     <svg viewBox="0 0 296 128" role="img" aria-label="Fang on the left and struck cell on the right at contact">
       <text x="8" y="68" fill="#ffae94">Fang</text><text x="288" y="68" fill="#a6dfff" text-anchor="end">Target</text>

@@ -41,19 +41,24 @@ export function depositShell(body, dt, tick) {
 // Intact meshes are unwrapped across seams. Average unit vectors so long
 // joints don't overwhelm short ones. With no resultant, only the actual
 // core is available, with no arbitrary preferred world direction.
-export function toothAxis(body, fang, strength) {
+export function toothAxis(body, fang, strength, supported = false) {
   let x = 0, y = 0;
   for (const s of body.springs) {
     const q = s.p1 === fang ? s.p2 : s.p2 === fang ? s.p1 : null;
-    if (!q || q.detached) continue;
+    if (!q || q.detached || (supported && s.detached)) continue;
     const dx = fang.pos.x - q.pos.x, dy = fang.pos.y - q.pos.y;
     const d = Math.sqrt(dx * dx + dy * dy);
     if (d > 1e-8) { x += dx / d; y += dy / d; }
   }
   const n = Math.sqrt(x * x + y * y);
-  const tip = n > 1e-8 ? fang.radius * (.2 + .58 * strength) : 0;
+  let tip = n > 1e-8 ? fang.radius * (.2 + .58 * strength) : 0;
+  // A single aligned spring provides full reach. Opposing supports pull
+  // the projection back in. Once the rounded end fits inside the cell,
+  // use the core, avoiding a singular axis as the directions cancel.
+  const length = (TOOTH_REACH * fang.radius - tip) * (supported ? Math.min(1, n) : 1);
+  if (supported && length + tip <= fang.radius) tip = 0;
   return { ux: tip ? x / n : 0, uy: tip ? y / n : 0, tip, strength,
-    length: tip ? TOOTH_REACH * fang.radius - tip : fang.radius, first: Infinity, item: null };
+    length: tip ? length : fang.radius, first: Infinity, item: null };
 }
 
 // Earliest intersection of a rounded tooth and a circular surface. Never
@@ -117,12 +122,47 @@ function shellWear(strength, hard, normal, slide, potential, power) {
   return (.006 + .06 * (puncture + rake)) * (.3 + .7 * normal) * (potential / power);
 }
 
-// The first tissue pays at most once per tooth and step. Wear uses the
+// Work per unit cutting width in mass * (world units/tick)^2. These are
+// material parameters in the simulator's units. No term matches a kind of
+// fang to a kind of defense. The exposed intake saturates at gland capacity.
+const LAYER_WORK = .015;
+const OPEN_WORK = .00025;
+
+// Physical contact can wear material even when the attacker has no room to
+// eat. Only encounters with a positive feeding budget enter the bite ledger.
+function press(tooth, body, fang, grid, sap, limit, load) {
+  const { pointRef: target, bodyRef: prey } = tooth.item;
+  if (load.fangLoad > 0) fang.impactLoad = (fang.impactLoad ?? 0) + load.fangLoad;
+  if (load.targetLoad > 0) target.impactLoad = (target.impactLoad ?? 0) + load.targetLoad;
+  const before = target.shell ?? 0;
+  const price = before ? load.width * LAYER_WORK * (1 + 3 * prey.surfaceGenes.hardness) : 0;
+  const spent = before * price;
+  let stationary = 0;
+  if (before > 0) {
+    target.shell = Math.max(0, spent - load.work) / price;
+    target.shell = Math.min(before, target.shell);
+    if (target.shell < before) target.shellHit = grid.surfaceTick;
+    if (grid.observeStrike || grid.observeBiteFlow)
+      stationary = Math.min(before, Math.max(0, spent - load.normalWork) / price);
+  }
+  const cap = Math.min(limit, body.currentMaxEnergy - body.creatureEnergy, prey.creatureEnergy);
+  const flow = sap * (1 - .3 * (fang.shell ?? 0));
+  const draw = work => Math.min(cap, flow * -Math.expm1(-work / (OPEN_WORK * load.width)));
+  const potential = draw(load.work);
+  if (!(potential > 0 && body.creatureEnergy + potential > body.creatureEnergy)) return;
+  const paid = load.work > spent ? draw(load.work - spent) : 0;
+  return transfer(tooth, body, fang, grid, before, paid, potential, load.normal, load.signed,
+    Math.min(1, Math.abs(load.signed) / (.15 * (tooth.radius + tooth.tip))), stationary, load);
+}
+
+// The first tissue pays at most once per tooth and step. Legacy wear uses the
 // fraction of a stroke the predator has room for. Only residual work after
 // breaking the covering can reach liquid reserves, even at a glancing hit.
-export function strike(tooth, body, fang, grid, sap, limit = Infinity) {
+export function strike(tooth, body, fang, grid, sap, limit = Infinity, load) {
   const { pointRef: target, bodyRef: prey } = tooth.item;
   fang.feedingContact = true;
+  if (load === null) return;
+  if (load) return press(tooth, body, fang, grid, sap, limit, load);
   const cap = Math.min(limit, body.currentMaxEnergy - body.creatureEnergy);
   if (!(cap > 0 && prey.creatureEnergy > 0 && sap > 0)) return;
   const r = tooth.radius + tooth.tip;
@@ -153,6 +193,12 @@ export function strike(tooth, body, fang, grid, sap, limit = Infinity) {
     target.shellHit = grid.surfaceTick;
     paid = before >= wear ? 0 : potential * (1 - before / wear);
   }
+  return transfer(tooth, body, fang, grid, before, paid, potential, normal, signed, slide, stationary);
+}
+
+function transfer(tooth, body, fang, grid, before, paid, potential, normal, signed, slide, stationary, load) {
+  const { pointRef: target, bodyRef: prey } = tooth.item;
+  const lateral = Math.abs(signed);
   if (paid > 0 && body.creatureEnergy + paid > body.creatureEnergy && prey.creatureEnergy - paid < prey.creatureEnergy) {
     prey.creatureEnergy -= paid;
     body.creatureEnergy = Math.min(body.currentMaxEnergy, body.creatureEnergy + paid);
@@ -162,9 +208,9 @@ export function strike(tooth, body, fang, grid, sap, limit = Infinity) {
     grid.observeExchange?.(body, prey, paid, fang, target, tooth.d2, fang.radius + tooth.radius);
   } else paid = 0;
   grid.observeStrike?.(body, prey, fang, target, paid, before, target.shell ?? 0, potential,
-    tooth.tip, fang.radius, normal, lateral, slide, stationary);
+    tooth.tip, fang.radius, normal, lateral, slide, stationary, load);
   // Viewer history is independent of any offline strike audit.
   grid.observeBiteFlow?.(body, prey, fang, target, paid, before, target.shell ?? 0,
-    tooth.tip, normal, lateral, slide, stationary, tooth, signed);
+    tooth.tip, normal, lateral, slide, stationary, tooth, signed, load);
   return paid;
 }

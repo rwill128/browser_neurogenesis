@@ -1,5 +1,6 @@
 import { SURFACE_RULES, validSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { coverageGoal, REPAIR_DELAY } from '../full-sim/js/classes/livingSurface.mjs';
+import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 
 // The rim is a short-lived cue on the struck cell. No contact direction
 // or split in the material is inferred from the timestamp.
@@ -67,7 +68,7 @@ function favoredTissue(data) {
   return ['Free ends', '2-link cells', '3-link joints', '4+ links'][i];
 }
 
-export function surfacePanel(data, count, tick, reading) {
+export function surfacePanel(data, count, tick, reading, rules) {
   if (!validSurface(data) || !(data.mean >= 0 && data.mean <= 1) || !Number.isFinite(data.mean) ||
       !Number.isSafeInteger(data.coated) || data.coated < 0 || data.coated > count) return '';
   const { coat, hardness, mean, coated, hit, cell } = data;
@@ -80,7 +81,9 @@ export function surfacePanel(data, count, tick, reading) {
     ${reading('Hardness', percent(hardness))}
     ${last ? reading('Last hit on live cells', 'Cell ' + cell + ' · t' + hit) : ''}
     <p>Pale rims show coating. ${last ? 'Copper flecks mark recent hits. ' : ''}A bite can drain energy only after it wears through the coating on the cell it hits.</p>
-    <p>A fang gene sets the width of a rounded tip. The joints set its direction. If they give no clear direction, only the cell itself can bite.
-      Wear depends on hardness, fang width, angle and how fast the cells move sideways past each other.</p>
+    ${rules >= LOAD_RULES
+      ? '<p>A fang inherits its tip width. Joints aim and turn the rounded tip. Without a clear direction, only the fang cell can bite. Closing motion wears the coating. Friction can add wear, and harder coating resists both.</p>'
+      : `<p>A fang gene sets the width of a rounded tip. The joints set its direction. If they give no clear direction, only the cell itself can bite.
+      Wear depends on hardness, fang width, angle and how fast the cells move sideways past each other.</p>`}
   </section>`;
 }

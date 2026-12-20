@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openReviewWriter } from '../../scripts/review-writer.mjs';
+import { considerSurface, exposed, strike, toothAxis } from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
+import { toothLoad } from '../../sim-server/public/full-sim/js/engine/toothLoad.mjs';
+import { startBiteFlow, snapshotBiteFlow } from '../../sim-server/public/observatory/biteFlow.mjs';
+import { recentBites } from '../../sim-server/public/observatory/exchangePanel.mjs';
+import { surfacePanel } from '../../sim-server/public/observatory/surfaceView.mjs';
+import { validBiteFlow } from '../../sim-server/public/observatory/viewPacket.mjs';
+import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
+import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+
+function contact({ core = false, free = false, shell = .1, closing = .1 } = {}) {
+  const point = (x, radius = 1) => ({ pos: { x, y: 0 }, prevPos: { x, y: 0 }, radius, invMass: 1 });
+  const fang = point(0, 2), base = point(-4), target = point(core ? 3.25 : 4.5, 1.5), arm = point(8.5);
+  const a = { id: 0, massPoints: [fang, base], springs: core ? [] : [{ p1: fang, p2: base }],
+    creatureEnergy: 1, currentMaxEnergy: 100, energyGainedFromPredation: 0 };
+  const b = { id: 1, massPoints: [target, arm], springs: free ? [] : [{ p1: target, p2: arm }],
+    creatureEnergy: 100, surfaceGenes: { hardness: .25 } };
+  const grid = { surfaceTick: 1 };
+  const w = { rules: 109, tick: 0, living: new Map([[0, a], [1, b]]), state: { spatialGrid: grid } };
+  startBiteFlow(w);
+  w.tick++;
+  fang.prevPos.x -= closing;
+  if (core) fang.prevPos.y -= .5;
+  else base.prevPos.y += 1; // only a turning support supplies transverse speed
+  target.shell = shell;
+  const tooth = toothAxis(a, fang, .5), x = target.pos.x;
+  considerSurface(tooth, { bodyRef: b, pointRef: target, originalIndex: 0 }, x, 0, x*x, target.radius);
+  assert.ok(exposed(tooth, a, fang));
+  const load = toothLoad(tooth, a, fang);
+  strike(tooth, a, fang, grid, 2, Infinity, load);
+  const snapshot = () => {
+    w.biteFlow = snapshotBiteFlow(w);
+    assert.equal(validBiteFlow(w.biteFlow, w), true);
+    return w.biteFlow.rows[0].contact;
+  };
+  return { a, b, w, grid, fang, target, tooth, load, snapshot, c: snapshot() };
+}
+
+test('the last coated bite preserves measured joint motion, exact work and the no-friction comparison', () => {
+  const { w, a, b, c, load, snapshot, grid, fang, target } = contact();
+  const { closing, impulse, friction, work, width } = load;
+  assert.deepEqual(c.load, { closing, impulse, friction, work, width });
+  assert.equal(c.lateral, .75);
+  assert.ok(c.paid > 0 && c.after === 0 && c.stationary > 0 && friction > 0);
+  assert.equal(closing, .1);
+  assert.equal(width, 1.96);
+  const panel = recentBites(w, b);
+  assert.match(panel, /Closing speed.*0\.1/);
+  assert.match(panel, /Normal impulse/);
+  assert.match(panel, /Friction impulse/);
+  assert.match(panel, /Motion energy lost/);
+  assert.match(panel, /slip before friction/);
+  assert.match(panel, /Without friction, .*would have blocked this bite/);
+  // Neither a changed solver scratch object nor a later bare hit can
+  // rewrite the stored observation. A later coated event supersedes it.
+  load.work = -1;
+  c.load.width = -1;
+  grid.observeBiteFlow(a, b, fang, target, .1, 0, 0);
+  const saved = snapshot();
+  assert.equal(saved.load.width, width);
+  assert.equal(saved.load.work, work);
+  assert.equal(saved.order, 0);
+  grid.observeBiteFlow(a, b, fang, target, 0, .2, .1, 0, 1, 0, 0, .1);
+  assert.equal(snapshot().load, undefined);
+  assert.doesNotMatch(recentBites(w, a), /Closing speed|Motion energy|no sideways motion|Without friction/);
+  assert.equal(contact({ shell: 0 }).c, undefined);
+});
+
+test('core hits and unsupported targets can slide without friction, and earlier rules keep their explanation', () => {
+  for (const core of [false, true]) {
+    const { w, a, c } = contact({ core, free: !core });
+    assert.ok(c.lateral > 0 && c.load.friction === 0);
+    assert.equal(c.stationary, c.after);
+    assert.equal(c.load.width, core ? 4 : 1.96);
+    assert.match(recentBites(w, a), /slid without friction/);
+  }
+  const light = contact({ closing: 1e-9, shell: 1, free: true });
+  assert.equal(light.c.after, light.c.before);
+  assert.match(recentBites(light.w, light.a), /No measurable coating loss/);
+  const { w, a, c } = contact();
+  w.rules = 108;
+  assert.equal(validBiteFlow(w.biteFlow, w), false);
+  assert.doesNotMatch(recentBites(w, a), /Normal impulse/);
+  delete c.load;
+  assert.ok(validBiteFlow(w.biteFlow, w));
+  assert.match(recentBites(w, a), /With no sideways motion/);
+  const surface = rules => surfacePanel({ coat: 1, bias: .5, hardness: .25, mean: .4, coated: 1 }, 2, 1, () => '', rules);
+  assert.match(surface(108), /depends on hardness, fang width/);
+  assert.match(surface(109), /Joints aim and turn.*Closing motion.*Friction can add wear.*harder coating resists/);
+});
+
+test('reject invalid loads, including impossible geometry and excessive friction, before presentation', () => {
+  const { w, a, c } = contact();
+  const original = c.load;
+  for (const bad of [null, {}, ...[{ closing: 0 }, { work: NaN }, { impulse: -1 }, { friction: -.01 },
+    { friction: .46 * original.impulse }, { width: 4 }, { width: '<svg>' }, { friction: 0 }]
+    .map(patch => ({ ...original, ...patch }))]) {
+    c.load = bad;
+    assert.equal(validBiteFlow(w.biteFlow, w), false);
+    assert.doesNotMatch(recentBites(w, a), /Last bite on coating|<svg>/);
+  }
+  c.load = { ...original, friction: (.45 + Number.EPSILON) * original.impulse };
+  assert.ok(validBiteFlow(w.biteFlow, w));
+});
+
+test('a live R109 recording round-trips observed load through seeks without filling the initial gap', async t => {
+  const w = await createBasin({ rules: 109, scale: 1, seed: 13, habitat: 'basin', gpu: false });
+  t.after(() => w.dispose());
+  const dir = await mkdtemp(join(tmpdir(), 'ng-bite-load-'));
+  const path = join(dir, 'loads.ngv');
+  const movie = await openReviewWriter(path);
+  t.after(async () => { await movie.abort(); await rm(dir, { recursive: true, force: true }); });
+  await movie.capture(w);
+  for (let i = 0; i < 34; i++) w.step();
+  const observed = snapshotBiteFlow(w);
+  assert.ok(observed.rows.some(row => row.a === 39 && row.b === 26 && row.contact?.load?.friction > 0));
+  await movie.capture(w);
+  await movie.finish();
+  const r = await openReview(new Blob([await readFile(path)]));
+  for (const i of [1, 0, 1]) {
+    const { view } = await r.frame(i);
+    assert.deepEqual(view.biteFlow, i ? observed : null);
+    assert.ok(view.population.every(body => body.shape === null));
+  }
+});

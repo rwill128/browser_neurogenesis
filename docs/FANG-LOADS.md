@@ -1,0 +1,60 @@
+# Ten ticks of contact
+
+In seed 1321, the same fang on #372 reached the same cell on #659 for ten consecutive ticks under both rules. The two worlds started with the same seed. The pose at each later tick could change in response to the new physics.
+
+![The earlier rule took 2.640 energy. With joint reactions the target retained 16.17% coating.](images/joint-reaction.jpg)
+
+The cell started the encounter with 19.98% of a full layer. Under rules 108 it lost the last coating at tick 117 and paid 2.640 energy through tick 119. With rules 109 the tip pressed inward on ticks 110 and 111. Eight more ticks in reach produced no further wear or meal. The target kept 16.17% of a full layer. No one had to classify the interaction as a scrape, puncture or attack.
+
+## What moves
+
+The [tooth](../sim-server/public/full-sim/js/classes/livingSurface.mjs) is a massless rounded projection. Its axis is the normalized sum of unit vectors pointing from each live support toward the fang. One support gives full reach. If the sum has length below one, the available extension of the tip center falls in the same proportion. When the tip fits inside the cell the engine falls back to the core. The first exposed cell, folded limbs, struts, rocks and periodic images use the same search as before.
+
+At first tangency the [solver](../sim-server/public/full-sim/js/engine/toothLoad.mjs) computes how quickly the surfaces are closing. This includes the change of the tooth axis as the joints move. It treats the extension at the instant of contact as fixed. For the target it estimates the local rotation from the velocities of attached cells, fitting one angular velocity by least squares. That rotation affects sideways slip. A free disk without rotational support can transmit a central force but carries no frictional torque. A projection that already overlaps the target at the start of its search has no resolved point of tangency and supplies no work.
+
+1. The solver computes how each connected point contributes to the normal and sideways contact velocities. It uses those same coefficients to send the reaction back to the points, weighted by inverse mass. A turning limb can drive the tip inward while the centers move apart.
+2. It arrests positive normal approach without rebound. A second impulse resists residual sliding while keeping normal speed zero. Its magnitude is at most 0.45 times the normal impulse. Each contact reads velocities after preceding impulses in the [stable contact order](../sim-server/public/full-sim/js/engine/fangPass.mjs). Positions stay fixed during this pass. The next step carries the velocity changes into the mesh. Fixed supports can absorb momentum.
+3. The decrease in kinetic energy pays for coating wear. The cost per full layer is 0.015 × contact diameter × (1 + 3 × hardness). Narrow tips concentrate the same work over a smaller width. Hardness resists both normal and frictional wear. These are chosen material parameters. Coating is still one amount per cell. There is no simulated cut, crack, stored elastic energy in the tooth or independent tooth mass.
+4. In rules 109, the work remaining after coating removal sets the fraction of the old feeding capacity available on that tick. The fraction is 1 − exp(−remaining work / (0.00025 × diameter)). A full attacker still pushes and can wear a coating. Only a positive feeding budget enters the bite ledger. The meal comes from the target's existing reserve. Dissipated motion energy never becomes food.
+
+Under **Ecosystem → Population → Watch bite**, select an animal and inspect **Recent bites**. The arrow shows relative slip after arresting normal motion and before friction. The displayed speeds are instantaneous rates in world units per tick. The controller receives ordinary local impact and touch feedback. The counterfactual omits friction for this contact alone.
+
+![A bite by 731 at tick 1763 transfers 0.08 energy. Without friction about 0.1% of the coating would have remained.](images/fang-friction.jpg)
+
+## Checks in the full world
+
+Three native 8× Archipelagos through tick 2,400 started with 704 organisms each. Earlier worlds made 3,109 payments. In 1,193 of those, four signs agreed on separation. Both the projected center velocities and the change in center positions pointed outward, center distance increased and overlap decreased. Using only center velocities would have included 450 more payments during increasing overlap. A single center test misses joint motion.
+
+| Seed | R108 gross intake from prey | R109 geometric contacts | R109 with inward motion and reaction | R109 payments | R109 gross intake from prey |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1321 | 884.25 | 746 | 419 | 101 | 101.02 |
+| 2015 | 2,010.29 | 1,298 | 658 | 331 | 299.89 |
+| 7319 | 1,379.26 | 1,262 | 662 | 290 | 205.03 |
+
+At tick 1,673, #729 and #155 had a center velocity of −0.00862 along the contact normal but the turning tip approached at +0.00258. The bite paid. In seed 1321, the largest difference between measured kinetic loss and solver work was below 1.3 × 10⁻¹³. The largest local momentum residual was below 9.4 × 10⁻¹³. The [mechanics tests](../node-harness/tests/toothLoad.test.mjs) also check torque, moving supports, fixed targets, seams and duplicate links. Recording the same world through tick 2,400 reproduced the full state digest `755184149a5e08d589d8eb9b889517292270eab47a0489eeb81c1c53c6b54d9d`.
+
+The early 8× timing check used seed 1321, 60 warmup ticks and 180 measured ticks in alternating order. Rules 108 averaged 15.63 and 13.12 ms per tick. Rules 109 averaged 14.67 and 13.27 ms. The variation is larger than the difference between means.
+
+## A cost to predators
+
+In seed 2015 through tick 9,600, gross predation dropped from 37,532 to 1,886 energy. The two runs ended with 231 and 220 animals. Of the 434 versus 395 nonfounders, 18 versus zero had at least 20% of cumulative intake from prey by death or cutoff. At age 600 the count was 15 of 367 survivors versus zero of 332. Neither population established a sustained majority-predatory lineage. The populations diverged, so these outcomes do not isolate a single coefficient.
+
+The next comparison asks how much of the existing reserve can be reached by one successful contact. Keep repeated stationary contact unproductive. Count both the shares of intake and the absolute amounts. A short life with a single meal can have an impressive percentage.
+
+## Repeat the measurements
+
+Use the [native runner](HEADLESS.md). The load ledger includes all geometric contacts. The strike ledger includes only those with a feeding budget. The `examples` array in `loads` shows the first eight complete coating removals. The replay uses a separate save path and includes every step.
+
+```sh
+for seed in 1321 2015 7319
+do
+  for rule in 108 109
+  do
+    node scripts/audit-surfaces.mjs --rules "$rule" --native-gpu --scale 8 --seed "$seed" --ticks 2400 > "$rule-$seed.jsonl"
+  done
+done
+node scripts/audit-surfaces.mjs --rules 109 --native-gpu --scale 8 --seed 1321 --ticks 102 --save approach.ngz
+node scripts/audit-surfaces.mjs --resume approach.ngz --native-gpu --ticks 24 --record contact.ngv --record-every 1
+```
+
+Open the recording and enter **372**. Tick 110 is sample 9. Use rules 108 and different file names to see the earlier encounter.

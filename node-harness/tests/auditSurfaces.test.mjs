@@ -114,7 +114,7 @@ test('a local birth example uses observed shell only at its age-600 follow-up', 
 });
 
 test('observer cleanup and matched fresh runs leave both physical archives unchanged', async () => {
-  for (const rules of [103, 104, 105]) {
+  for (const rules of [103, 104, 105, 108, 109]) {
     const open = () => createBasin({ scale: 1, seed: 1321, rules, habitat: 'archipelago', gpu: false });
     const plain = await open();
     let expected;
@@ -131,7 +131,7 @@ test('observer cleanup and matched fresh runs leave both physical archives uncha
       assert.equal(rows[0].residents.surfaces?.initial.covered, rules === 103 ? undefined : 0);
       if (rules >= 104) assert.ok(end.residents.surfaces.initial.covered > 0);
       await assert.rejects(auditSurfaces(w, { ticks: 1, report: () => { throw Error('interrupted'); } }), /interrupted/);
-      for (const k of ['observeExchange', 'observeStrike']) assert.equal(k in w.state.spatialGrid, false);
+      for (const k of ['observeExchange', 'observeStrike', 'observeLoad']) assert.equal(k in w.state.spatialGrid, false);
     } finally { w.dispose(); }
   }
 });

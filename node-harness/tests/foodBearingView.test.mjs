@@ -18,6 +18,11 @@ function recording() {
 test('food brackets follow a wrapped particle and retire at the observation or bite limit', () => {
   const w = recording(), r = w.foodHistory;
   assert.match(panel(w), /200.0% of full scale/);
+  assert.match(panel(w), /Swimmer 4 at sighting/);
+  assert.match(panel(w), /requested push/);
+  r.bearing.jet = true;
+  assert.match(panel(w), /Jet 4 at sighting/);
+  assert.match(panel(w), /exhaust, opposite recoil/);
   w.tick = BEARING_WINDOW;
   assert.deepEqual(foodMark(w,view,body), {x:204, y:150, bitten:false});
   w.tick++;

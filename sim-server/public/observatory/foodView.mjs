@@ -119,7 +119,7 @@ export function bearingPanel(r, tick, reading) {
     'Latest shift of 5% or more' : 'Latest comparison';
   return `<div class="food-bearing">
     <div class="sectionhead"><h3>Food bearing</h3><small>Tick ${a.tick.toLocaleString()}</small></div>
-    <small>${eye} → ${motor} · ${a.motors > 1 ? 'largest of ' + a.motors + ' shifts' : 'one fresh command'}</small>
+    <small>${eye} → ${motor} at sighting${a.motors > 1 ? ' · largest of ' + a.motors + ' shifts' : ''}</small>
     <div class="bearing-pair">
       ${bearingDial('As seen', a.actual, a.angle, a.direction, '#78ebd1')}
       ${bearingDial('Reversed', a.reversed, a.reversedAngle, a.direction + Math.PI, '#c7b3ff')}
@@ -127,7 +127,8 @@ export function bearingPanel(r, tick, reading) {
     ${reading('Command shift', percent(a.shift) + ' of full scale')}
     ${reading(a.detritus ? 'Same remains' : 'Same plankton',result)}
     ${a.bite === undefined ? '' : reading('First bite',amt(a.amount)+' energy')}
-    <p>Gold marks the eye reading. The right dial reverses it with the same brain and random draw. Only the left command ran.</p>
+    <p>Gold marks the eye reading. ${a.jet ? 'A jet points along its exhaust, opposite recoil.' : 'A swimmer points along its requested push.'}
+      The right dial reverses the reading with the same random draw. Only the left command ran.</p>
     <small>${caption} · ${r.changed.toLocaleString()} of ${r.compared.toLocaleString()} tests reached 5%</small>
   </div>`;
 }

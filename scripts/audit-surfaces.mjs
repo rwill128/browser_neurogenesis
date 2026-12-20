@@ -37,6 +37,7 @@ export function contactLedger(w) {
   const strikes = w.rules < SURFACE_RULES ? null : {
     ...fresh(), cells: 0, sameTick: 0, laterSame: 0, laterOther: 0,
     potential: 0, blocked: 0, partial: 0, unimpeded: 0, worn: 0, breached: 0,
+    motion: { coated: 0, core: 0, saturated: 0, loss: 0, lossWithoutSlide: 0, breaksFromSlide: 0 },
     repeatBreach: 0, repeatBreachByOther: 0, sameTickAfterBreach: fresh(), laterSameAfterBreach: fresh(), laterOtherAfterBreach: fresh(),
     openingsUsedLater: 0, openingsUsedByOtherLater: 0, examples: { same: [], other: [] },
   };
@@ -52,7 +53,17 @@ export function contactLedger(w) {
     if (distSq > radii * radii) exchanges.outsideCore++;
     lastMeal.set(target, { tick: w.tick, id: a.id });
   }
-  function observeStrike(a, prey, fang, target, paid, before, after, potential) {
+  function observeStrike(a, prey, fang, target, paid, before, after, potential,
+    tip, fangRadius, normal, lateral, slide, stationary) {
+    if (before > 0 && stationary !== undefined) {
+      const m = strikes.motion;
+      m.coated++;
+      if (!tip) m.core++;
+      if (slide === 1) m.saturated++;
+      m.loss += before - after;
+      m.lossWithoutSlide += before - stationary;
+      if (after === 0 && stationary > 0) m.breaksFromSlide++;
+    }
     const previous = lastStrike.get(target);
     add(strikes, paid);
     repeat(strikes, previous, a.id);

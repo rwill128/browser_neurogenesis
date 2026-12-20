@@ -14,7 +14,7 @@ import { crossedRegion, JOURNEY_RULES } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask, TRACTS } from './alleleSource.mjs';
 import { snapshotBites } from './biteHistory.mjs';
-import { snapshotBiteFlow, startBiteFlow } from './biteFlow.mjs';
+import { snapshotBiteFlow, startBiteFlow, validShellContact } from './biteFlow.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { nodeNames } from './tissues.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
@@ -915,6 +915,7 @@ export function validBiteFlow(flow, { rules, tick }) {
   for (const row of flow.rows) {
     if (!row) return false;
     const { a, b, gain, blocked, hits, last, paid, fang, target } = row;
+    if (row.contact !== undefined && !validShellContact(row, flow.since)) return false;
     if (!count(a) || !count(b) || a === b ||
         (previous && (a < previous.a || (a === previous.a && b <= previous.b))) ||
         !count(last) || last <= flow.since || last > tick ||

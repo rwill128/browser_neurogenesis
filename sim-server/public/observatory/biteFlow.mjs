@@ -15,12 +15,18 @@ function observer(session) {
     if (id === undefined) tags.set(p, id = ++serial);
     return id;
   }
-  return (attacker, prey, fang, target, paid) => {
+  return (attacker, prey, fang, target, paid, before, after, tip, normal, lateral, slide, stationary) => {
     const tick = clock.deref()?.tick;
     if (!(tick > since)) return;
     const index = tick % span;
     let slot = slots[index];
     if (slot?.tick !== tick) slots[index] = slot = { tick, events: [] };
+    // Only store data that participated in actual wear. In particular we
+    // cannot infer the past contact angle from a later (possibly bent) limb.
+    if (before > 0 && stationary !== undefined) {
+      (slot.wear ??= []).push(slot.events.length, before, after, prey.surfaceGenes.hardness,
+        tip / fang.radius, normal, lateral, slide, stationary);
+    }
     slot.events.push(attacker.id, prey.id, paid, tag(fang), tag(target));
   };
 }
@@ -65,9 +71,12 @@ export function snapshotBiteFlow(world) {
   for (let t = since + 1; t <= tick; t++) {
     const slot = slots[t % span];
     if (slot?.tick !== t) continue;
-    const data = slot.events;
+    const data = slot.events, wear = slot.wear;
+    let next = 0;
     for (let i = 0; i < data.length; i += 5) {
       const a = data[i], b = data[i + 1], paid = data[i + 2];
+      const k = wear?.[next] === i ? next : -1;
+      if (k !== -1) next += 9;
       if (!living.has(a) && !living.has(b)) continue;
       let victims = attackers.get(a);
       if (!victims) attackers.set(a, victims = new Map());
@@ -84,6 +93,21 @@ export function snapshotBiteFlow(world) {
       row.paid = paid;
       row.fang = data[i + 3];
       row.target = data[i + 4];
+      // A later hit on bare tissue need not erase the preceding breach.
+      if (k !== -1) {
+        const c = row.contact ??= {};
+        c.tick = t;
+        c.order = i / 5;
+        c.before = wear[k+1];
+        c.after = wear[k+2];
+        c.hardness = wear[k+3];
+        c.tipRatio = wear[k+4];
+        c.normal = wear[k+5];
+        c.lateral = wear[k+6];
+        c.slide = wear[k+7];
+        c.stationary = wear[k+8];
+        c.paid = paid;
+      }
     }
   }
   if (!rows.length) return;
@@ -93,4 +117,19 @@ export function snapshotBiteFlow(world) {
   }
   rows.sort((p, q) => p.a - q.a || p.b - q.b);
   return { since, rows };
+}
+
+// Old movies contain only the energy rows. Never synthesize a measurement
+// from shell flashes or from the currently visible points of either animal.
+const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
+export function validShellContact(row, since) {
+  const c = row.contact;
+  return !!c && Number.isSafeInteger(c.tick) && c.tick > since && c.tick <= row.last &&
+    Number.isSafeInteger(c.order) && c.order >= 0 &&
+    fraction(c.before) && c.before > 0 && fraction(c.after) && c.after <= c.before &&
+    fraction(c.stationary) && c.stationary >= c.after && c.stationary <= c.before &&
+    fraction(c.hardness) && fraction(c.tipRatio) && fraction(c.normal) &&
+    Number.isFinite(c.lateral) && c.lateral >= 0 && fraction(c.slide) &&
+    Number.isFinite(c.paid) && c.paid >= 0 && c.paid <= row.gain &&
+    (c.paid === 0 ? row.blocked > 0 : c.after === 0);
 }

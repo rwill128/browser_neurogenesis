@@ -20,3 +20,14 @@
   font-size: 11px;
 }
 .bite-ledger tfoot { border-top: 1px solid var(--edge); }
+.shell-contact {
+  border-top: 1px solid var(--edge);
+  margin-top: 13px;
+  padding-top: 12px;
+}
+.shell-contact h3 { margin: 0; }
+.shell-contact .reading { margin-top: 8px; font-size: 12px; }
+.shell-contact .reading b { font-size: 11px; }
+.shell-loss { display: flex; height: 5px; margin-top: 7px; border-radius: 3px; overflow: hidden; background: #233449; }
+.shell-loss i { background: #abdbee; }
+.shell-loss i + i { background: #ffad7a; }

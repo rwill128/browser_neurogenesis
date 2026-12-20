@@ -73,15 +73,14 @@ export function surfacePanel(data, count, tick, reading) {
   const { coat, hardness, mean, coated, hit, cell } = data;
   const last = Number.isSafeInteger(hit) && hit >= 0 && hit <= tick &&
     Number.isSafeInteger(cell) && cell > 0 && cell <= count;
-  const material = hardness >= .5
-    ? 'Hard shells resist scraping but a fine point can pierce them.'
-    : 'Soft films resist fine points but a broad tooth can tear them.';
   return `<section class="block">
     <div class="sectionhead"><h2>Living shell</h2><small>${coated} of ${count} cells coated</small></div>
     ${reading('Mean thickness', percent(mean))}
     ${reading('Inherited coat', percent(coat) + ' · ' + favoredTissue(data))}
     ${reading('Hardness', percent(hardness))}
     ${last ? reading('Last hit on live cells', 'Cell ' + cell + ' · t' + hit) : ''}
-    <p>Pale rims absorb bites before energy is lost. ${last ? 'Copper flecks mark cells waiting to repair. ' : ''}${material}</p>
+    <p>Pale rims show coating. A bite wears down the struck cell’s coating before it can drain energy.
+      ${last ? 'Copper flecks mark recent hits. ' : ''}Harder coatings wear faster under narrow, direct bites.
+      Sideways motion adds more wear when a broad fang touches a softer coating.</p>
   </section>`;
 }

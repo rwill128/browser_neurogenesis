@@ -13,6 +13,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Depth, defenses and perception
 
+[Checkpoint 268](docs/LIVING-SURFACES.md#what-counts-as-sliding) exposes measured contact geometry, relative motion and actual coating loss in Recent bites. At fixed geometry, six of 62 shell breaks in the 2,400-tick run needed the sliding term. Treat physical measurements, chosen material-response curves and the signals accessible to a controller as separate claims. The red fang marker does not display the projecting tip.
+
 [Checkpoint 267](docs/PRESSURE.md) introduces inherited pressure tolerance, gradual acclimation and nutrient affinity in ordinary new worlds. In the paired replay #772 lived 166 ticks longer with adjustment, while only the held animal had a child on the crossing. All six 8× comparisons still had zero continuous offshore births. Next test whether finite stores paid for by actual uptake can support reproduction on poor ground. Keep the independent light and particle fields, empty gaps, and costs of specialization. Further work includes selective solvent and binding chemistry, wound traces, and low-light receptor gain with saturation and integration time.
 
 [The depth and defense study](docs/DEPTH-AND-DEFENSE.md) distinguishes dark banks from deep channels and follows animals through actual crossings. Keep large unproductive gaps. Check whether pressure tolerance, uptake of scarce material and the ability to provision offspring can evolve separately. Measure locally born parents reproducing in turn. Use the same accounting for food, repair, lost tissue and seed provision.

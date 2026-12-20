@@ -108,6 +108,14 @@ export function exposed(tooth, body, fang, reefs) {
   return true;
 }
 
+// A model of local coating loss. The narrow and broad terms coexist,
+// and both can contribute even when the cells have no relative motion.
+function shellWear(strength, hard, normal, slide, potential, power) {
+  const puncture = (1 - strength) * hard * normal * normal;
+  const rake = strength * (1 - hard) * (.25 + .75 * slide);
+  return (.006 + .06 * (puncture + rake)) * (.3 + .7 * normal) * (potential / power);
+}
+
 // The first tissue pays at most once per tooth and step. Wear uses the
 // fraction of a stroke the predator has room for. Only residual work after
 // breaking the covering can reach liquid reserves, even at a glancing hit.
@@ -123,19 +131,22 @@ export function strike(tooth, body, fang, grid, sap, limit = Infinity) {
   const potential = Math.min(cap, prey.creatureEnergy, power);
   if (!(body.creatureEnergy + potential > body.creatureEnergy)) return;
   const before = target.shell ?? 0;
-  let paid = potential;
+  let paid = potential, lateral = 0, slide = 0, stationary = 0;
   if (before > 0) {
     const hard = prey.surfaceGenes.hardness;
-    // Raking needs relative motion along the target's tangent. A narrow
-    // head-on point instead concentrates load on a brittle plate.
+    // Estimate sliding from relative cell-center motion along the tangent.
+    // The width term retains a quarter of its weight even at zero slip.
     const nx = tooth.ux * normal + tooth.uy * side;
     const ny = tooth.uy * normal - tooth.ux * side;
     const dx = (fang.pos.x - fang.prevPos.x) - (target.pos.x - target.prevPos.x);
     const dy = (fang.pos.y - fang.prevPos.y) - (target.pos.y - target.prevPos.y);
-    const slide = Math.min(1, Math.abs(dx * ny - dy * nx) / (.15 * r));
-    const puncture = (1 - tooth.strength) * hard * normal * normal;
-    const rake = tooth.strength * (1 - hard) * (.25 + .75 * slide);
-    const wear = (.006 + .06 * (puncture + rake)) * (.3 + .7 * normal) * (potential / power);
+    lateral = Math.abs(dx * ny - dy * nx);
+    slide = Math.min(1, lateral / (.15 * r));
+    const wear = shellWear(tooth.strength, hard, normal, slide, potential, power);
+    // Local control for observers only. Keep geometry, remaining material
+    // and energy constraints identical. Never feed this result back.
+    if (grid.observeStrike || grid.observeBiteFlow)
+      stationary = Math.max(0, before - shellWear(tooth.strength, hard, normal, 0, potential, power));
     target.shell = Math.max(0, before - wear);
     target.shellHit = grid.surfaceTick;
     paid = before >= wear ? 0 : potential * (1 - before / wear);
@@ -147,8 +158,10 @@ export function strike(tooth, body, fang, grid, sap, limit = Infinity) {
     fang.fedLastTick = true;
     grid.observeExchange?.(body, prey, paid, fang, target, tooth.d2, fang.radius + tooth.radius);
   } else paid = 0;
-  grid.observeStrike?.(body, prey, fang, target, paid, before, target.shell ?? 0, potential);
+  grid.observeStrike?.(body, prey, fang, target, paid, before, target.shell ?? 0, potential,
+    tooth.tip, fang.radius, normal, lateral, slide, stationary);
   // Viewer history is independent of any offline strike audit.
-  grid.observeBiteFlow?.(body, prey, fang, target, paid);
+  grid.observeBiteFlow?.(body, prey, fang, target, paid, before, target.shell ?? 0,
+    tooth.tip, normal, lateral, slide, stationary);
   return paid;
 }

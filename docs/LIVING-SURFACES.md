@@ -14,6 +14,29 @@ In an 8× Archipelago with seed 2015 under rules 104, **#733 and its great-grand
 
 **Those same teeth also struck one another.** During ticks 4,791–4,909, #733 struck #828's fang 30 times, with 28 blocked. #828 struck #733's fang 34 times, with 29 blocked. A third relative, #774, took energy from two other cells on #828. The evidence supports a benefit from shared wear in a crowded patch. It does not establish cooperative hunting, recognition of relatives or a learned tactic.
 
+## What counts as sliding?
+
+The red organ in the water marks the fang cell. The projection that searches for a bite is a rounded shape used by the [contact calculation](../sim-server/public/full-sim/js/classes/livingSurface.mjs). It has no independent mass, spring, sharp edge or mesh of its own. The model removes a fraction of coating. It never simulates a crack or an actual hole in an organ.
+
+* The outward directions from the neighboring cells through the fang add up to a direction for the tooth. Its tip radius is the fang cell radius multiplied by 0.20 + 0.58s. Here s is the clamped inherited fang gene divided by 14. The same gene increases the potential energy draw. The tip can reach 2.2 cell radii from the fang center regardless of width. A folded limb, a link or a rock can block it.
+* The angle compares that direction to the surface normal at first contact. Zero means the axis passes through the target center. With no supporting direction only the cell core can touch. The fallback still uses the gene in the wear formula and assigns full incidence by construction. The inspector says **Core contact** and omits tip geometry in that case.
+* Sideways speed is the magnitude of the difference between the two cells' velocities along the tangent, in world units per tick. These are Verlet velocities after impact corrections. They can include a collision impulse. Shared drift cancels. Rotation within a cell is absent. The slide factor rises from zero to one as speed reaches 15% of the sum of the target and tip radii per tick.
+* The narrow-tip term is (1 − s) × hardness × cos²(angle). The broad-tip term is s × (1 − hardness) × (0.25 + 0.75 × slide). There is also base wear. The same contact can contribute to both terms. Stationary teeth can wear through a coating. These are chosen material rules. The controller receives a local touch input shared with other contacts, plus separate feedback about net energy change. It receives neither an attack category nor a reading of its opponent's genes.
+
+**Organism → Recent bites → Last bite on coating** shows the latest strike on a coated cell involving the selected animal in the last 60 ticks. It reports the measurements taken at contact even if the arm has since bent, the cells have separated, or a later bite took energy from bare tissue. Pale blue shows coating left and orange shows the amount removed. An older film without measurements omits the readout.
+
+![At tick 441, animal 62 takes 0.27 energy from animal 180 after removing the remaining coating](images/shell-contact.jpg)
+
+In an 8× Archipelago at seed 1321 under rules 106, #62 hit #180 at tick 441. Its tip was 46.1% as wide as its fang cell. The angle was 49.3° from head-on. At a sideways speed of 0.883 world units per tick, the bite removed the remaining 1.58% and transferred 0.267 energy. With the slide factor set to zero at that same contact, 0.37% coating would have remained and the transfer would have been blocked.
+
+Through tick 2,400, 335 of 1,284 strikes encountered coating. All 335 had directional tips. Measured tip widths spanned 36.7–48.9% of fang width. Among 62 strikes that removed the last coating, six would have left some intact if the slide factor alone had been zero. Total loss across those 335 contacts was 6.130 full layers, compared with 5.071 recalculated without sliding. Each calculation starts with the actual coating at that instant. This comparison does not predict a different history or demonstrate learned scraping.
+
+To reproduce the totals, read the last row's `strikes.motion` in this [native GPU](HEADLESS.md) run. The full checkpoint digest was `21db01238085d369704782eee61c2824d2e8680d6ddb9186efc336a4d380e31d`.
+
+```sh
+node scripts/audit-surfaces.mjs --rules 106 --scale 8 --seed 1321 --native-gpu --ticks 2400
+```
+
 ## Who is getting the better of a bite?
 
 Zoom in on **Natural**. A white arrow points toward the fang receiving energy. The gold shield marks a strike stopped by the shell. The signs beside living animals show their net energy from bites over the last 60 simulation ticks, or the shorter interval observed so far. Mint **+** means energy gained, coral **−** means energy lost. **Held** marks a successful defense and **Blocked** an unsuccessful attack when no energy changed hands. The white bar measures the animal’s current reserve against its own capacity, including the effects of every other way it gains or spends energy.
@@ -86,9 +109,9 @@ An earlier encounter in the same world shows the cost of staying in contact. #12
 
 - [Contact geometry](../sim-server/public/full-sim/js/classes/livingSurface.mjs) uses the outward direction of the fang's current supporting springs. A folded arm or rock can shield the target. Without a resultant direction the fang has only its own core. The first exposed cell along a rounded tooth wins before inspecting hardness, reserves or armor. Contact is passive, with at most one foreign tissue target per tooth per step. The tooth can extend to 2.2 fang radii from its center. A glancing contact does less work.
 - [Inherited surface traits](../sim-server/public/full-sim/js/classes/surfaceGenes.mjs) govern coat amount, where material concentrates along the mesh and hardness. Higher bias favors tips. Lower bias favors multiply connected joints. Direct offspring and germinating seeds inherit a recipe. Their cells and new buds start bare. Expanding buds dilute material over a larger area. A change of connections can change a cell's target.
-- A hard plate withstands scraping but a narrow direct point chips it. A wide fang moving along a soft film can strip it quickly. The work spent on coating is unavailable for feeding. Residual work can draw from the animal's shared reserve. A full attacker can sense contact without inflicting free damage. This version models local shell wear and whole-animal energy loss. A punctured eye retains its vision.
+- A [wear equation](#what-counts-as-sliding) combines tip width, angle, relative motion and hardness. The work spent on coating is unavailable for feeding. Residual work can draw from the animal's shared reserve. A full attacker can sense contact without inflicting free damage. This version models local shell wear and whole-animal energy loss. An eye stripped of coating retains its vision.
 - Depositing one full layer on a radius-two cell costs 5–9 energy depending on hardness. Replacement slows at low reserves. Covering a chloroplast reduces its light intake by up to 28%. A covered mouth or fang loses up to 30% of its processing capacity, including work on compatible seeds. [Seed compatibility](SEED-FEEDING.md) still applies independently.
-- Wear reaches the affected cell's touch input through the following step. Neural controllers receive no attacker identity or preselected escape response. The maps and the observer never decide what a creature should do. Pressure adaptation, chemical dissolution and [other experiments](DEPTH-AND-DEFENSE.md) remain open.
+- Wear reaches the affected cell's touch input through the following step. Neural controllers receive no attacker identity or preselected escape response. The maps and the observer never decide what a creature should do. [Pressure adaptation](PRESSURE.md) arrived in rules 106. Chemical dissolution and [other experiments](DEPTH-AND-DEFENSE.md) remain open.
 
 ## Reproduce the observation
 

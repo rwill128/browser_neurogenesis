@@ -1,3 +1,4 @@
+import { validShellContact } from './biteFlow.mjs';
 import { exchangeDetail } from './exchanges.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 
@@ -24,6 +25,29 @@ function balance(label, when, row) {
   return `<tr><th scope="row">${label}<small>${when}</small></th>${amounts(row)}</tr>`;
 }
 
+// Show a specific strike rather than attributing the window's total to
+// the last fang. Reciprocal contacts on one tick resolve in strike order.
+function shellContact(row) {
+  if (!row) return '';
+  const c = row.contact;
+  const pct = n => n > 0 && n < .0005 ? '&lt;0.1%' : (n * 100).toFixed(1) + '%';
+  const angle = Math.acos(c.normal) * 180 / Math.PI;
+  const slip = c.lateral > 0 && c.lateral < .001 ? '&lt;0.001' : c.lateral.toFixed(3);
+  const reading = (name, value) => `<div class="reading"><span>${name}</span><b>${value}</b></div>`;
+  return `<div class="shell-contact">
+    <div class="sectionhead"><h3>Last bite on coating</h3><small>Tick ${c.tick.toLocaleString()}</small></div>
+    ${reading('#' + row.a + ' bit #' + row.b, c.paid ? energy(c.paid) + ' taken' : 'Blocked')}
+    ${c.tipRatio ? reading('Tip width', pct(c.tipRatio) + ' of fang cell') +
+      reading('Angle from head-on', angle.toFixed(1) + '°') : reading('Fang', 'Core contact')}
+    ${reading('Sideways speed', slip + ' units/tick')}
+    ${reading('Target hardness', pct(c.hardness))}
+    ${reading('Target coating', pct(c.before) + ' → ' + pct(c.after))}
+    <div class="shell-loss" aria-hidden="true"><i style="width:${100*c.after}%"></i><i style="width:${100*(c.before-c.after)}%"></i></div>
+    ${c.after === 0 && c.stationary > 0
+      ? `<p>At the same angle with no sideways motion, ${pct(c.stationary)} coating would have remained.</p>` : ''}
+  </div>`;
+}
+
 // The attacker receives the payment, but the other animal blocks the bite.
 // Use the measured window, including fully blocked pairs absent from the
 // longer payment history. Stable ID order keeps each track button in place.
@@ -34,12 +58,14 @@ export function recentBites(w, body) {
       (w.buffers && w.selectedId !== id) || !Array.isArray(flow?.rows) ||
       !count(tick) || !count(flow.since) || flow.since >= tick || tick - flow.since > 60) return '';
   const pairs = new Map();
-  let received = 0, lost = 0;
+  let received = 0, lost = 0, latest;
   for (const row of flow.rows) {
     if (row?.a !== id && row?.b !== id) continue;
     const { a, b, last, gain, blocked, hits } = row;
     if (!count(a) || !count(b) || a === b || !count(last) || last <= flow.since || last > tick ||
         !Number.isFinite(gain) || gain < 0 || !count(blocked) || !count(hits) || !hits || blocked > hits) return '';
+    if (validShellContact(row, flow.since) && (!latest || row.contact.tick > latest.contact.tick ||
+        (row.contact.tick === latest.contact.tick && row.contact.order > latest.contact.order))) latest = row;
     const other = a === id ? b : a;
     let pair = pairs.get(other);
     if (!pair) {
@@ -78,6 +104,7 @@ export function recentBites(w, body) {
       ${pairs.size > 1 ? `<tfoot><tr><th scope="row">All</th>${amounts({ received, lost })}</tr></tfoot>` : ''}
     </table></div>
     <small>Bars under tags show energy in reserve.</small>
+    ${shellContact(latest)}
   </section>`;
 }
 

@@ -1,0 +1,65 @@
+#trialDialog {
+  width:min(832px,96vw); max-width:none; max-height:95dvh; padding:23px 26px;
+  background:linear-gradient(150deg,#112739,#0c1928 55%); font-variant-numeric:tabular-nums;
+}
+#trialStage { color:#b9cddd; font-size:13px; line-height:1.5 }
+#trialStage .trial-header { padding-right:32px }
+#trialStage .trial-header div { color:#7cd6c8; font:11px var(--mono); letter-spacing:.06em }
+#trialTitle { margin:5px 0 14px; color:var(--ink); font-size:24px; line-height:1.2 }
+#trialStage p { font-size:13px; color:#b5c9da; margin:10px 0; line-height:1.5 }
+.trial-form { display:grid; grid-template-columns:1.55fr 1fr .85fr; gap:12px; align-items:end }
+.trial-form label { font-size:12px; color:#ccdeea; min-width:0 }
+.trial-form select, #trialRun { margin:4px 0 0; height:39px; padding:6px 10px; font-size:14px; width:100% }
+#trialStage .trial-info, #trialStage .trial-result { background:#173042; border-radius:9px; padding:11px 14px; margin:13px 0 3px; color:#c6dce7 }
+#trialStage progress { width:100%; accent-color:#65ddc5; height:10px }
+#trialStatus { color:var(--ink); margin-top:20px }
+.trial-pair { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px }
+.trial-pair section { min-width:0; border:1px solid #304457; border-radius:12px; overflow:hidden; background:#0c1c2b }
+.trial-pair h3 { color:var(--arm); font-size:14px; font-weight:600; display:flex; align-items:center; gap:8px; padding:9px 13px; margin:0 }
+.trial-pair i { background:var(--arm); width:7px; height:7px; border-radius:50%; flex-shrink:0 }
+.trial-pair canvas { width:100%; display:block; height:auto; position:static }
+.trial-earn { display:flex; align-items:center; justify-content:space-between; padding:4px 13px 0; font-size:13px }
+.trial-earn strong { font-size:21px; font-weight:550; color:var(--arm) }
+.trial-event { margin:0 13px 9px; font-size:12px; color:#a5bcd0 }
+.trial-chart { margin-top:12px }
+.trial-chart div { display:flex; justify-content:space-between; color:#d3e1ee; font-size:12px; margin-bottom:5px }
+.trial-chart svg { display:block; height:57px; width:100%; background:#071623; border-radius:6px }
+.trial-play { display:flex; align-items:center; gap:8px; margin-top:8px }
+.trial-play button { display:flex; align-items:center; justify-content:center; gap:4px; background:#233a50; color:#deecff; height:31px; min-width:32px; border-radius:7px; padding:0 5px; font-size:19px }
+#trialPlay { width:84px; flex-shrink:0; font-size:13px }
+#trialPlay svg { width:16px; height:16px }
+.trial-play input { cursor:ew-resize; accent-color:var(--mint); flex:1; min-width:0; margin:0 }
+.trial-ledger { display:grid; grid-template-columns:1fr 1fr; gap:0 22px; margin:10px 0 }
+.trial-ledger div { display:grid; grid-template-columns:1fr 23% 23%; gap:3px; padding:4px 0; border-bottom:1px solid #203749; font-size:12px }
+.trial-ledger b { font-weight:550; text-align:right; color:#6fe4ca }
+.trial-ledger b:last-child { color:#f7b97c }
+#trialStage summary { color:var(--mint); font-size:13px; cursor:pointer }
+@media(max-width:570px) {
+  #trialDialog { padding:17px 12px }
+  #trialTitle { font-size:20px }
+  #trialStage .trial-header div { font-size:10px }
+  .trial-form { grid-template-columns:1.4fr 1fr; gap:6px }
+  .trial-form label { font-size:11px }
+  .trial-form select { padding:5px; font-size:13px }
+  #trialRun { grid-column:span 2 }
+  .trial-pair { gap:5px }
+  .trial-pair h3 { padding:7px; font-size:12px; gap:4px; min-height:47px }
+  .trial-earn { padding:6px 8px 0; display:block; font-size:11px }
+  .trial-earn strong { display:block; font-size:18px }
+  .trial-event { margin:0 8px 6px; font-size:11px }
+  .trial-ledger { grid-template-columns:1fr }
+  .trial-chart div { font-size:11px; flex-wrap:wrap }
+  .trial-play { gap:5px }
+  #trialPlay { width:66px }
+}
+#liveId { flex:1; min-width:0; height:33px; border-radius:7px; font-size:13px; color:#d5e9f8; background:#091723; border:1px solid #304358; padding:0 9px }
+#liveFind { margin-bottom:8px }
+.reviewing #liveFind { display:none }
+#liveFind button { width:36px; height:33px; background:#152230; color:var(--mint); border:1px solid #304052; border-radius:7px }
+
+#trialDialog .close { z-index:1 }
+@media (max-width:570px) {
+  #trialDialog .close { top:8px; right:8px }
+}
+#trialSave { margin:13px 0 0; font-size:13px; width:100%; padding:9px }
+#trialFirst { cursor:pointer; padding:0; display:inline; font:inherit; background:transparent; border:0; color:var(--mint); text-decoration:underline; text-underline-offset:2px }

@@ -271,6 +271,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     ${alive ? encounterButton(w, body) : ''}
     ${alive ? mealButton(development?.firstMeals) : ''}
+    ${alive && w.canCompare && development?.trialOptions?.length ? `<button type="button" class="sense-link" id="compareWorld" aria-haspopup="dialog" aria-controls="trialDialog">
+      <span>Run an experiment</span><b>Two futures</b>${icon('right')}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
     ${lesson ? `<button class="sense-link" type="button" aria-controls="mealLesson">

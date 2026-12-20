@@ -3,28 +3,62 @@ import { installSimulationWorker } from './simulation-worker.mjs';
 
 // The downloadable edition includes both entry points in one self-contained
 // script. The hosted app loads its worker as a regular relative ES module.
-function startPort(source) {
+function startPort(source, isolated = false, signal) {
   if (typeof Worker === 'function') {
     const url = source
       ? URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
       : new URL('./app.mjs', document.baseURI);
     try {
-      const worker = new Worker(url, { type: source ? 'classic' : 'module', name: 'Neurogenesis physics' });
+      const worker = new Worker(url, { type: source ? 'classic' : 'module',
+        name: isolated ? 'Neurogenesis comparison' : 'Neurogenesis physics' });
       if (source) {
         // A module fetch can begin after the constructor returns.
-        const release = () => URL.revokeObjectURL(url);
+        const release = () => {
+          URL.revokeObjectURL(url);
+          signal?.removeEventListener('abort',release);
+        };
+        signal?.addEventListener('abort',release,{once:true});
         worker.addEventListener('message', release, { once: true });
         worker.addEventListener('error', release, { once: true });
       }
       return worker;
     } catch (e) {
       if (source) URL.revokeObjectURL(url);
+      if (isolated) throw e;
       console.warn('Worker unavailable, using the local simulation loop.', e);
     }
   }
+  if (isolated) throw new Error('Comparisons need a separate web worker.');
   const { port1, port2 } = new MessageChannel();
   installSimulationWorker(port2);
   return port1;
+}
+
+// Never bind a second basin in the live physics realm. The comparison
+// has no start, playback, recovery or save commands of its own.
+export function compareWorld(source, file, options, signal, progress) {
+  return new Promise((resolve,reject) => {
+    signal.throwIfAborted();
+    const lifetime=new AbortController();
+    const worker=startPort(source,true,lifetime.signal);
+    const finish=(fn,value)=>{
+      signal.removeEventListener('abort',cancel);
+      lifetime.abort();
+      worker.terminate();
+      fn(value);
+    };
+    const cancel=()=>finish(reject,signal.reason);
+    signal.addEventListener('abort',cancel,{once:true});
+    worker.onerror=event=>finish(reject,new Error(event.message || 'Comparison stopped.'));
+    worker.onmessageerror=()=>finish(reject,new Error('Could not read the comparison.'));
+    worker.onmessage=({data})=>{
+      if (data.progress) progress(data.progress);
+      else if (data.error) finish(reject,new Error(data.error));
+      else if (data.id===1) finish(resolve,data.value);
+    };
+    try { worker.postMessage({op:'compare',id:1,file,options}); }
+    catch (error) { finish(reject,error); }
+  });
 }
 
 export function openSession(source, onFrame, onError, onRecovery) {

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 744 730" width="744" height="730" font-family="system-ui,sans-serif" font-size="18" fill="#c6dce2" role="img" aria-labelledby="title">
+<title id="title">Cumulative energy received from plankton by age in ticks. Each panel has its own vertical scale.</title>
+<rect width="100%" height="100%" rx="14" fill="#081e2a"/>
+<text x="24" y="36" fill="white" font-size="24" font-weight="600">Plankton energy by age</text>
+<text x="720" y="35" text-anchor="end">Separate vertical scales</text>
+<path d="M25 70h30" stroke="#89e7cb" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<text x="65" y="76">Ordinary</text>
+<path d="M206 70h30" stroke="#ffd087" stroke-width="3" stroke-dasharray="9 4" stroke-linecap="round"/>
+<text x="246" y="76">Recoil only</text>
+<path d="M387 70h30" stroke="#79baff" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<text x="427" y="76">Wake only</text>
+<path d="M568 70h30" stroke="#f3f2ec" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>
+<text x="608" y="76">Blocked</text>
+<text x="25" y="115" fill="white" font-weight="650">#801</text>
+<path d="M80 256H566" stroke="#345160"/><text x="69" y="262" text-anchor="end">0</text>
+<path d="M80 193H566" stroke="#345160"/><text x="69" y="199" text-anchor="end">450</text>
+<path d="M80 130H566" stroke="#345160"/><text x="69" y="136" text-anchor="end">900</text>
+<text x="80" y="281" text-anchor="middle">0</text>
+<text x="323" y="281" text-anchor="middle">300</text>
+<text x="566" y="281" text-anchor="middle">600</text>
+<path d="M80 256H84.05V245.17H94.58V233.07H105.92V220.13H120.50V209.60H123.74V197.15H127.79V195.73H129.41V183.86H134.27V173.51H135.89V161.75H138.32V152.56H139.94V152.35H140.75V152.29H142.37V152.17H204.74V147.41H205.55V147.30H206.36V147.24H207.17V147.17H237.95V144.76H240.38V144.56H241.19V144.49H242.00V144.43H242.81V144.37H243.62V144.31H244.43V144.25H245.24V144.20H245.24V144.20H246.05V144.13H246.05V144.13H246.86V144.07H246.86V144.07H247.67V144.01H247.67V144.01H248.48V143.95H249.29V143.89H250.10V143.83H250.91V143.77H251.72V143.71H252.53V143.65H253.34V143.59H266.30V142.61H267.11V142.53H267.92V142.47H268.73V142.41H269.54V142.34H270.35V142.28H271.16V142.22H271.97V142.16H272.78V142.10H273.59V142.04H277.64V141.73H278.45V141.67H279.26V141.61H280.07V141.55H280.88V141.49H281.69V141.43H282.50V141.37H283.31V141.30H284.12V141.24H284.93V141.18H285.74V141.12H286.55V141.05H287.36V140.99H288.17V140.93H288.98V140.87H289.79V140.80H290.60V140.74H291.41V140.67H292.22V140.61H293.03V140.55H293.84V140.49H294.65V140.43H295.46V140.37H566" fill="none" stroke="#89e7cb" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<path d="M595 140h30" stroke="#89e7cb" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<text x="722" y="146" fill="#89e7cb" text-anchor="end">825.93</text>
+<path d="M80 256H84.05V245.17H96.20V233.06H126.98V222.52H129.41V210.04H259.01V197.27H566" fill="none" stroke="#ffd087" stroke-width="3" stroke-dasharray="9 4" stroke-linecap="round"/>
+<path d="M595 175h30" stroke="#ffd087" stroke-width="3" stroke-dasharray="9 4" stroke-linecap="round"/>
+<text x="722" y="181" fill="#ffd087" text-anchor="end">419.47</text>
+<path d="M80 256H84.05V245.17H95.39V233.07H566" fill="none" stroke="#79baff" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<path d="M595 210h30" stroke="#79baff" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<text x="722" y="216" fill="#79baff" text-anchor="end">163.80</text>
+<path d="M80 256H84.05V245.17H566" fill="none" stroke="#f3f2ec" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>
+<path d="M595 245h30" stroke="#f3f2ec" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>
+<text x="722" y="251" fill="#f3f2ec" text-anchor="end">77.36</text>
+<text x="25" y="317" fill="white" font-weight="650">#922</text>
+<path d="M80 458H566" stroke="#345160"/><text x="69" y="464" text-anchor="end">0</text>
+<path d="M80 395H566" stroke="#345160"/><text x="69" y="401" text-anchor="end">550</text>
+<path d="M80 332H566" stroke="#345160"/><text x="69" y="338" text-anchor="end">1100</text>
+<text x="80" y="483" text-anchor="middle">0</text>
+<text x="323" y="483" text-anchor="middle">300</text>
+<text x="566" y="483" text-anchor="middle">600</text>
+<path d="M80 458H80.81V448.32H130.22V439.66H165.86V430.76H199.07V422.36H222.56V413.33H237.95V404.30H239.57V395.76H347.30V386.48H382.94V377.81H501.20V368.94H514.16V362.32H514.97V354.20H540.08V345.57H560.33V337.12H566" fill="none" stroke="#89e7cb" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<path d="M595 342h30" stroke="#89e7cb" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<text x="722" y="348" fill="#89e7cb" text-anchor="end">1055.26</text>
+<path d="M80 458H80.81V448.32H130.22V439.66H165.86V430.76H199.07V422.36H222.56V413.33H237.95V404.30H509.30V397.70H510.11V389.59H560.33V381.15H566" fill="none" stroke="#ffd087" stroke-width="3" stroke-dasharray="9 4" stroke-linecap="round"/>
+<path d="M595 377h30" stroke="#ffd087" stroke-width="3" stroke-dasharray="9 4" stroke-linecap="round"/>
+<text x="722" y="383" fill="#ffd087" text-anchor="end">670.93</text>
+<path d="M80 458H80.81V448.32H168.29V439.44H227.42V430.44H250.10V421.97H269.54V413.23H403.19V404.62H566" fill="none" stroke="#79baff" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<path d="M595 412h30" stroke="#79baff" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<text x="722" y="418" fill="#79baff" text-anchor="end">466.03</text>
+<path d="M80 458H80.81V448.32H168.29V439.44H227.42V430.44H246.05V421.45H269.54V412.71H402.38V404.11H566" fill="none" stroke="#f3f2ec" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>
+<path d="M595 447h30" stroke="#f3f2ec" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>
+<text x="722" y="453" fill="#f3f2ec" text-anchor="end">470.50</text>
+<text x="25" y="519" fill="white" font-weight="650">#1021</text>
+<path d="M80 660H566" stroke="#345160"/><text x="69" y="666" text-anchor="end">0</text>
+<path d="M80 597H566" stroke="#345160"/><text x="69" y="603" text-anchor="end">55</text>
+<path d="M80 534H566" stroke="#345160"/><text x="69" y="540" text-anchor="end">110</text>
+<text x="80" y="685" text-anchor="middle">0</text>
+<text x="323" y="685" text-anchor="middle">300</text>
+<text x="566" y="685" text-anchor="middle">600</text>
+<path d="M80 660H143.99V583.15H311.66V536.45H566" fill="none" stroke="#89e7cb" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<path d="M595 544h30" stroke="#89e7cb" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<text x="722" y="550" fill="#89e7cb" text-anchor="end">107.86</text>
+<path d="M80 660H144.80V583.15H566" fill="none" stroke="#ffd087" stroke-width="3" stroke-dasharray="9 4" stroke-linecap="round"/>
+<path d="M595 579h30" stroke="#ffd087" stroke-width="3" stroke-dasharray="9 4" stroke-linecap="round"/>
+<text x="722" y="585" fill="#ffd087" text-anchor="end">67.09</text>
+<path d="M80 660H566" fill="none" stroke="#79baff" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<path d="M595 614h30" stroke="#79baff" stroke-width="3" stroke-dasharray="none" stroke-linecap="round"/>
+<text x="722" y="620" fill="#79baff" text-anchor="end">0.00</text>
+<path d="M80 660H322.19V637.47H566" fill="none" stroke="#f3f2ec" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>
+<path d="M595 649h30" stroke="#f3f2ec" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>
+<text x="722" y="655" fill="#f3f2ec" text-anchor="end">19.67</text>
+<text x="324" y="716" text-anchor="middle">Age in ticks</text></svg>

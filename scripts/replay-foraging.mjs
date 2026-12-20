@@ -15,25 +15,8 @@ import { Propulsion } from '../sim-server/public/full-sim/js/classes/propulsion.
 import { motorKeys, motorNoise } from '../sim-server/public/full-sim/js/engine/motorNoise.mjs';
 import { philox4x32 } from '../sim-server/public/full-sim/js/engine/counterRandom.mjs';
 
-// Supply a blank reading for the selected particle eyes without changing
-// the optical search, substituting another target or removing the food.
-export function blankTarget(eyes, gather) {
-  const previous = eyes.map(p => ({
-    seesTarget: p.seesTarget, nearestTargetDirection: p.nearestTargetDirection,
-    nearestTargetMagnitude: p.nearestTargetMagnitude, eyeTransmission: p.eyeTransmission,
-    eyeDyeIndex: p.eyeDyeIndex,
-  }));
-  try {
-    for (const eye of eyes) Object.assign(eye, { seesTarget: false, nearestTargetDirection: 0,
-      nearestTargetMagnitude: 0, eyeTransmission: 0, eyeDyeIndex: -1 });
-    return gather();
-  } finally {
-    eyes.forEach((p, i) => Object.assign(p, previous[i]));
-  }
-}
-
-const looseImage = p => p.nodeType === NodeType.EYE && p.eyeTargetType === EyeTargetType.PARTICLE &&
-  p.seesTarget && p.eyeSeedCoat === -1;
+import { looseImage, blankTarget } from '../sim-server/public/full-sim/js/classes/trialControl.mjs';
+export { blankTarget };
 
 // Rotate the signed eye angle and both continuous components together.
 // Both eyes retain the same angular relationship within a 12-tick block.

@@ -1,5 +1,6 @@
 import { MEAL_HISTORY_RULES } from './firstMeals.mjs';
 import { openMeals } from './firstMealsView.mjs';
+import { trialDialog } from './trialView.mjs';
 import { OPENING_RULES, openingFilters } from './seedOpening.mjs';
 import { openEncounter } from './encounterView.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
@@ -398,6 +399,9 @@ export function mountViewer(source) {
     const b = e.target.closest('button');
     if (!b || !world) return;
     if (b.id === 'firstMeals') return compareMeals();
+    if (b.id === 'compareWorld' && world.canCompare && !review && !token && selected) {
+      return trialDialog({source,session,world,id:selected.id,syncClock});
+    }
     if (b.id === 'watchGrain') return watchGrain();
     if (b.dataset.startPassages != null) return startPassages(b);
     if (b.hasAttribute('data-trail-map')) return toggleJourney('life-path');
@@ -1304,14 +1308,15 @@ export function mountViewer(source) {
       $('files').close();
     });
   };
-  $('reviewFind').onsubmit = (event) => {
+  $('liveFind').onsubmit = $('reviewFind').onsubmit = (event) => {
     event.preventDefault();
-    if (!review) return;
-    const value = $('reviewId').value.trim().replace(/^#/, '');
+    if (!world || (!review && event.currentTarget === $('reviewFind'))) return;
+    const input = event.currentTarget.querySelector('input');
+    const value = input.value.trim().replace(/^#\s*/, '');
     const body = /^\d+$/.test(value) && world.living.get(Number(value));
     if (!body) return notify('No organism with that ID at tick ' + world.tick.toLocaleString() + '.');
-    pause(true);
-    $('reviewId').blur();
+    if (review) pause(true);
+    input.blur();
     select(body, true);
   };
   function recordingControls(open) {
@@ -1397,6 +1402,7 @@ export function mountViewer(source) {
   const recovery = token ? null : recoveryPanel({ session: () => session, fileJob, restored, notify });
 
   function receiveFrame(next, reset) {
+    next.canCompare = !token && next.rules >= OPENING_RULES && typeof Worker === 'function';
     if (review) liveWorld = next;
     else installFrame(next, reset);
   }

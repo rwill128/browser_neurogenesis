@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Propulsion } from '../../sim-server/public/full-sim/js/classes/propulsion.mjs';
 import { saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
-import { replayOffshoreMotion } from '../../scripts/replay-offshore-motion.mjs';
+import { motionChart, replayOffshoreMotion } from '../../scripts/replay-offshore-motion.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
 
 async function fixture(t) {
@@ -85,4 +85,77 @@ test('an old subject or an incorrect ordinary reference cannot silently become a
   await assert.rejects(replayOffshoreMotion({ source, id: 0, born: 1, ticks: 2 }), /admission/);
   await assert.rejects(replayOffshoreMotion({ source, id: 0, ticks: 1, expect: 'wrong' }), /diverged/);
   assert.equal(Propulsion.prototype.prepare, prepare);
+});
+
+test('a split stroke keeps only the requested reaction while charging the same effort', async t => {
+  const { w, source } = await fixture(t);
+  const { prepare, recoil } = Propulsion.prototype;
+  w.step();
+  const expect = await digest(w);
+  const options = { source, id: 0, ticks: 1, expect };
+  const original = await replayOffshoreMotion(options);
+  const r = await replayOffshoreMotion({ ...options, split: true });
+  assert.equal(Propulsion.prototype.prepare, prepare);
+  assert.equal(Propulsion.prototype.recoil, recoil);
+  assert.equal(r.live.end, original.live.end);
+  assert.equal(r.noThrust.end, original.noThrust.end);
+  assert.ok(r.live.energy.jets > 0 && r.live.energy.swimmers > 0);
+  for (const [arm, pushes, wakes] of [[r.live, 3, 3], [r.noThrust, 0, 0],
+    [r.recoilOnly, 3, 0], [r.wakeOnly, 0, 3]]) {
+    assert.equal(arm.pushes, pushes);
+    assert.equal(arm.wakes, wakes);
+    assert.equal(arm.discharges, Math.max(pushes, wakes));
+    assert.deepEqual(arm.firstRequest, r.live.firstRequest);
+    assert.equal(arm.energy.jets, r.live.energy.jets);
+    assert.equal(arm.energy.swimmers, r.live.energy.swimmers);
+    assert.deepEqual(arm.firstPush, pushes ? r.live.firstPush : null);
+    assert.deepEqual(arm.firstDischarge, pushes || wakes ? r.live.firstDischarge : null);
+    assert.equal(arm.reserve, r.live.reserve);
+  }
+  assert.equal(new Set([r.live.end, r.noThrust.end, r.recoilOnly.end, r.wakeOnly.end]).size, 4);
+});
+
+test('no discharge leaves other bodies and passive fluid feedback unchanged in both splits', async t => {
+  const { source } = await fixture(t);
+  const r = await replayOffshoreMotion({ source, id: 7, ticks: 6, split: true });
+  assert.equal(r.live.discharges, 0);
+  assert.deepEqual(r.live, r.wakeOnly);
+  assert.deepEqual(r.live, r.recoilOnly);
+});
+
+test('a request below the physical cutoff cannot consume the next passive or neighboring write', async t => {
+  const { source } = await fixture(t);
+  const { prepare, recoil } = Propulsion.prototype;
+  // Keep the motor active at the gate but shrink only its requested flow.
+  Propulsion.prototype.prepare = function (...args) {
+    prepare.apply(this, args);
+    if (this.body.id === 0) this.wx = this.wy = 1e-10;
+  };
+  try {
+    const r = await replayOffshoreMotion({ source, id: 0, ticks: 4, split: true });
+    assert.ok(r.live.requests > 0);
+    assert.equal(r.live.discharges, 0);
+    assert.deepEqual(r.live, r.noThrust);
+    assert.deepEqual(r.live, r.recoilOnly);
+    assert.deepEqual(r.live, r.wakeOnly);
+    assert.equal(Propulsion.prototype.recoil, recoil);
+  } finally {
+    Propulsion.prototype.prepare = prepare;
+  }
+});
+
+test('the chart uses actual plankton payment ages and rejects incomplete, mismatched or censored data', () => {
+  const row = { death: null, plankton: 4, receipts: [
+    { tick: 102, kind: 'plankton', amount: 1 },
+    { tick: 103, kind: 'detritus', amount: 20 },
+    { tick: 106, kind: 'plankton', amount: 3 },
+  ] };
+  const r = { born: 100, ticks: 8, id: 4, live: row, wakeOnly: row, recoilOnly: row, noThrust: row };
+  const svg = motionChart([r]);
+  assert.match(svg, /H201\.50V[\d.]+H444\.50V/);
+  assert.doesNotMatch(svg, /H262\.25V/);
+  assert.throws(() => motionChart([{ ...r, wakeOnly: undefined }]), /--split/);
+  assert.throws(() => motionChart([{ ...r, live: { ...row, death: 107 } }]), /deaths/);
+  assert.throws(() => motionChart([{ ...r, born: 103 }]), /receipt time/);
+  assert.throws(() => motionChart([{ ...r, live: { ...row, plankton: 8 } }]), /plankton total/);
 });

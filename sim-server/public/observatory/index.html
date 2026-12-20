@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="./bitePanel.css" />
     <link rel="stylesheet" href="./energyTrail.css" />
     <link rel="stylesheet" href="./firstMeals.css" />
+    <link rel="stylesheet" href="./trial.css" />
   </head>
   <body>
     <header>
@@ -343,6 +344,10 @@
             </section>
             <section class="block" id="finder">
               <div class="sectionhead"><h2>Find an organism</h2><small id="matches"></small></div>
+              <form id="liveFind" class="search-row">
+                <input id="liveId" type="text" inputmode="numeric" aria-label="Find a living organism by ID" placeholder="Go to # ID" required />
+                <button title="Follow organism by ID" aria-label="Follow organism by ID"><i data-icon="follow"></i></button>
+              </form>
               <div class="search-row">
                 <select id="findTrait" aria-label="Find organisms by anatomy, activity or ancestry"></select>
                 <button id="another" title="Show next match" aria-label="Show next match"><i data-icon="shuffle"></i></button>
@@ -551,6 +556,10 @@
         </button>
       </aside>
     </main>
+    <dialog id="trialDialog" aria-labelledby="trialTitle">
+      <button type="button" class="close icon" aria-label="Close comparison"><i data-icon="close"></i></button>
+      <div id="trialStage"></div>
+    </dialog>
     <dialog id="mealDialog" aria-labelledby="firstTitle">
       <button type="button" class="close icon" aria-label="Close first meals"><i data-icon="close"></i></button>
       <div id="mealStage"></div>
@@ -1349,6 +1358,21 @@
         adjust feedback for a fresh choice. Earlier choices
         still get delayed feedback based on the running mean. Neither forecast changes
         reserves, tells an animal how to move or identifies what caused a meal.
+      </p>
+      <h3>How would this animal do without a particular ability?</h3>
+      <p>
+        In a local world using rules 137 or later, select a living animal, then choose
+        Run an experiment. Or enter its ID in Ecosystem → Find an organism.
+        Choose a duration and one change for the second copy. Both copies begin on
+        the same tick. Every organism continues to move, feed, learn and reproduce.
+        The original world stays paused while the comparison is open.
+      </p>
+      <p>
+        The arrows jump between feeding ticks. Check several animals and starting times.
+        Earlier decisions, drifting food and encounters can change the outcome. A
+        benefit in one comparison cannot establish that an animal learned to hunt.
+        Closing the window discards the comparison. You can save the starting world
+        under Worlds to repeat it later. Recordings alone cannot resume the physics.
       </p>
       <h3>Did a parent and its offspring feed at the same age?</h3>
       <p>

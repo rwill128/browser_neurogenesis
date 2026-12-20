@@ -1,4 +1,5 @@
 import { recoveryCycle } from './recoveryCycle.mjs';
+import { pairedTrial } from './pairedTrial.mjs';
 import { createBasin, DT, maxBrowserScale } from './world.mjs';
 import { loadStream, saveStream } from './checkpoints.mjs';
 import { inspectView, packView } from './viewPacket.mjs';
@@ -79,6 +80,10 @@ export function installSimulationWorker(port, recoveryOptions) {
     const { op, id } = message;
     let result;
     switch (op) {
+      case 'compare':
+        if (world) throw new Error('Use a separate comparison worker.');
+        return reply(id,await pairedTrial(message.file,message.options,
+          value=>port.postMessage({id,progress:value})));
       case 'start':
       case 'recover':
       case 'load': {

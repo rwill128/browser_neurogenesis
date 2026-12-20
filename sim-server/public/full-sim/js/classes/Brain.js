@@ -1,3 +1,4 @@
+import { TRIAL } from './trialControl.mjs';
 import { OUTLOOK_RULES, priorFringe, issueOutlook, settleOutlook, clearOutlook, closeOutlookWindow } from './mouthOutlook.mjs';
 import { noteFringe } from './firstMeals.mjs';
 import { FRINGE_RULES, FRINGE_SLOT, strongestFringe } from './mouthFringe.mjs';
@@ -356,7 +357,10 @@ export class Brain {
         }
         const previousChange = nd.previousEnergyChangeForNN;
         const row = delayed && nd.weightsHH && config.NUMERIC_POLICY_INPUTS ? nextObservation(nd) : null;
-        const inputVector = this._gatherBrainInputs(fluidFieldRef, nutrientField, lightField, row, true);
+        const read = this.softBody[TRIAL]?.read;
+        const inputVector = read
+            ? read(() => this._gatherBrainInputs(fluidFieldRef, nutrientField, lightField, row, true))
+            : this._gatherBrainInputs(fluidFieldRef, nutrientField, lightField, row, true);
         if (delayed && nd.pendingState) {
             // The world has only now applied the previous action's energy costs,
             // feeding, movement and reproduction. Finish it before sampling again.
@@ -987,7 +991,9 @@ export class Brain {
             return;
         }
         if (nd.weightsHH) {
-            this._trainRecurrentPolicy(nd);
+            const train = this.softBody?.[TRIAL]?.train;
+            if (train) train(nd, () => this._trainRecurrentPolicy(nd));
+            else this._trainRecurrentPolicy(nd);
             nd.experienceBuffer = [];
             nd.framesSinceLastTrain = 0;
             return;

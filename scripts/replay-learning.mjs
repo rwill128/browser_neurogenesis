@@ -14,39 +14,8 @@ import { Brain } from '../sim-server/public/full-sim/js/classes/Brain.js';
 import { Propulsion } from '../sim-server/public/full-sim/js/classes/propulsion.mjs';
 import { motorKeys, motorNoise } from '../sim-server/public/full-sim/js/engine/motorNoise.mjs';
 
-export function parameters(nd) {
-  return [nd.biasesH, nd.biasesO, ...nd.weightsIH, ...nd.weightsHH, ...nd.weightsHO,
-    ...(nd.localMemory?.rows ?? []).map(r => r.theta), ...(nd.temporal ? [nd.temporal.weights] : [])];
-}
-
-// Execute the same training pass, including eligibility, normalization,
-// forecasts and recurrent state. Revert only the parameter writes and
-// their counters, before the very next action or inheritance can see them.
-export function trainBatch(nd, train, freeze) {
-  const rows = parameters(nd), copies = rows.map(r => r.slice());
-  const updates = nd.learningUpdates, temporal = nd.temporalUpdates;
-  train();
-  const after = parameters(nd);
-  assert.equal(after.length, rows.length);
-  let changed = false;
-  for (let i = 0; i < after.length; i++) {
-    const row = after[i], prior = copies[i];
-    assert.equal(row, rows[i]);
-    assert.equal(row.length, prior.length);
-    const target = freeze ? prior : row.slice();
-    for (let j = 0; j < row.length; j++) {
-      if (!Object.is(row[j], prior[j])) changed = true;
-      row[j] = target[j];
-    }
-  }
-  // Rounding or clipping can leave all coefficients unchanged even when
-  // the trainer counted a pass. In that case preserve the exact control.
-  if (freeze && changed) {
-    nd.learningUpdates = updates;
-    if (nd.temporal) nd.temporalUpdates = temporal;
-  }
-  return changed;
-}
+import { parameters, trainBatch } from '../sim-server/public/full-sim/js/classes/trialControl.mjs';
+export { parameters, trainBatch };
 
 function totals(b) {
   const { path, experience, seedIntake } = b.observation;

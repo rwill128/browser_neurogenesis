@@ -1,3 +1,4 @@
+import { NodeType, EyeTargetType } from '../full-sim/js/classes/constants.js';
 import { MEAL_HISTORY_RULES, matchedMeals } from './firstMeals.mjs';
 import { OPENING_RULES, dimOpening, deepOpening } from './seedOpening.mjs';
 import { OUTLOOK_RULES } from '../full-sim/js/classes/mouthOutlook.mjs';
@@ -571,6 +572,18 @@ export function inspectView(world, id) {
   const history = typeof world.step === 'function' && foodDetail(world, b);
   const bankSites = world.bankArrival?.(b)?.sites;
   const development = inspectDevelopment(b, world.rules, world.fluid);
+  // An eye can be present before its first scan. Offer tests from the
+  // anatomy and active wiring rather than a previous sighting.
+  if (world.rules >= OPENING_RULES) {
+    const choices = [];
+    const learner = nd?.weightsHH && nd.outputVectorSize > 0;
+    if (learner) choices.push('learning');
+    if (b.massPoints.some(p => p.nodeType === NodeType.JET || p.nodeType === NodeType.SWIMMER))
+      choices.push('motor');
+    if (learner && b.massPoints.some(p => p.nodeType === NodeType.EYE && p.eyeTargetType === EyeTargetType.PARTICLE))
+      choices.push('vision');
+    if (choices.length) development.trialOptions = choices;
+  }
   if (world.rules >= FRINGE_RULES && b.numEaterNodes) development.fringeReach = b.surfaceGenes.fringe;
   const membraneSample = lastMembraneSample(world, b);
   if (membraneSample) development.membraneSample = membraneSample;

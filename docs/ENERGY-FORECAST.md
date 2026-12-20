@@ -79,4 +79,4 @@ node node-harness/delayedCredit.mjs --rules 120 --seeds 64 --start 3000 --ticks 
 node node-harness/delayedCredit.mjs --rules 121 --seeds 64 --start 3000 --ticks 1800 --delays 1,10,30,60,120 --json
 ```
 
-**Next experiment.** Enroll first sightings before seeing any outcome, including eventual misses. Compare the same animal with and without the grain’s sensory contribution, and with and without its acquired policy changes. Measure contact, net gain and offspring across independent worlds. A useful reflex and an improvement acquired during life are different findings.
+The [follow-up experiment](SIGHT-AND-STEERING.md#enroll-before-looking-at-outcomes) enrolled 102 first sightings before we knew which would lead to a meal. It compared each animal with and without the grain’s sensory contribution and with and without changes to its controller acquired during life. A useful reflex and an improvement acquired during life are different findings.

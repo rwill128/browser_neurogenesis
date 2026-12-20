@@ -3,6 +3,7 @@ import test from 'node:test';
 import { sigmoid } from '../../sim-server/public/full-sim/js/utils.js';
 import { motorKeys, motorNoise } from '../../sim-server/public/full-sim/js/engine/motorNoise.mjs';
 import {
+  withinThirty,
   motorChoice,
   retainMotorChoices,
   choicePanel,
@@ -207,4 +208,29 @@ test('resting odds use each final motor distribution before the draw and survive
     [...choice.slice(0, 3), NaN, .5], [...choice.slice(0, 3), .2, undefined]]) {
     assert.doesNotMatch(choicePanel({ ...row, choice: values }), /Chance of zero effort/);
   }
+});
+
+test('the directional display integrates a wrapped arc and follows a fresh active sample through review', () => {
+  // Independent Fourier series for the integral of the wrapped density.
+  for (const s of [Math.exp(-3)+1e-6,.1,.5,1,2,Math.E+1e-6]) {
+    let mass=1/6;
+    for(let k=1;k<=240;k++) mass+= 2/Math.PI*Math.exp(-k*k*s*s/2)*Math.sin(k*Math.PI/6)/k;
+    assert.ok(Math.abs(withinThirty(s)-mass)<2e-14);
+  }
+  const {body,point,nd}=fixture();
+  nd.restingThrust=true;
+  point.currentExertionLevel=Math.tanh(nd.currentFrameActionDetails[0].sampledAction);
+  const row=inspectMotors(body)[0];
+  assert.equal(row.direction.mean,nd.currentFrameActionDetails[1].mean+body.brain.heading);
+  assert.equal(row.direction.sigma,nd.currentFrameActionDetails[1].stdDev);
+  assert.match(choicePanel(row),/within ±30°/);
+  for (const direction of [null,{}, {mean:0,sigma:1e12}, {mean:'<svg>',sigma:1}, {mean:0,sigma:'1'}])
+    assert.doesNotMatch(choicePanel({...row,direction}),/direction-spread/);
+  assert.doesNotMatch(choicePanel({...row,command:0}),/Issued direction/);
+  retainMotorChoices(body);
+  nd.innatePolicy=null;
+  const captured=inspectMotors(body)[0];
+  assert.deepEqual(captured,row);
+  captured.direction.sigma=-1;
+  assert.deepEqual(inspectMotors(body)[0],row);
 });

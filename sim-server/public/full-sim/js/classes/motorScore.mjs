@@ -1,6 +1,19 @@
 import { sigmoid } from '../utils.js';
+import { directionScore } from './directionScore.mjs';
 
 export const MOTOR_SCORE_RULES = 112;
+
+// Both backward paths use the same initial scores. The mean and scale
+// condition on different moments of the winding number, so squaring the
+// corrected mean score would discard part of the scale derivative.
+export function actionScores(action, port, circular) {
+  const direction = circular && directionScore(action, port);
+  if (direction) return direction;
+  const conditional = conditionalZ(action, port);
+  const z = conditional ?? (action.sampledAction - action.mean) / action.stdDev;
+  const q = conditional === undefined ? z*z - 1 : (-action.mean / action.stdDev) * z;
+  return { z, q };
+}
 
 // phi(x) / P(Z > x), Z standard normal. Around zero, integrate the
 // density with the power series for exp(x²/2) * integral(exp(-t²/2)).

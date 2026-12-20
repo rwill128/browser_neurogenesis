@@ -278,3 +278,33 @@ test('a learned forecast affects both copies of this reward and no past choice o
   assert.ok(stock.biasesO[4] > 0);
   assert.ok(Math.abs(d.biasesO[4] / stock.biasesO[4] - .25) < 1e-12);
 });
+
+test('turn-equivalent directions give identical updates and future credit in both recurrent paths', t => {
+  const { d, brain } = fixture(t);
+  d.policyLayout = { outputs:Array.from({length:O},(_,i)=>'locus/13/1/7/JET/'+i) };
+  const train = (rules,angle,local) => {
+    config.EVOLUTION_RULES = rules;
+    const trial = structuredClone(d);
+    if (!local) delete trial.localMemory;
+    const state = Array(I).fill(.1);
+    brain.brainNode.neuronData = trial;
+    brain._propagateBrainOutputs(state);
+    const action = {outputIndex:2,mean:0,stdDev:2.4,sampledAction:angle,scaleClamped:false};
+    trial.experienceBuffer = [{prior:trial.previousHiddenState,hidden:trial.hiddenState,state,
+      reward:1,forecast:0,immediateForecast:0,actionDetails:[null,action,null,null]}];
+    brain.updateBrainPolicy();
+    assert.equal(trial.learningUpdates,1);
+    return trial;
+  };
+  for (const local of [false,true]) {
+    const a=train(123,.25,local), b=train(123,.25+2*Math.PI,local);
+    assert.deepEqual(a.biasesO,b.biasesO);
+    assert.deepEqual(a.weightsHO,b.weightsHO);
+    assert.deepEqual(a.weightsHH,b.weightsHH);
+    assert.deepEqual(a.localMemory,b.localMemory);
+    assert.deepEqual(a.eligibility,b.eligibility);
+    assert.ok(a.biasesO[2]>d.biasesO[2] && a.biasesO[3]<d.biasesO[3]);
+    assert.notDeepEqual(train(122,.25,local).biasesO,train(122,.25+2*Math.PI,local).biasesO);
+    assert.equal(train(123,Math.PI,local).biasesO[2],d.biasesO[2]);
+  }
+});

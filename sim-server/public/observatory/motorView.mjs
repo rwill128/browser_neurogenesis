@@ -99,13 +99,14 @@ export function inspectMotors(body) {
     const p = body.massPoints[index];
     if (p.nodeType !== 5 && p.nodeType !== 7) continue;
     const flow = motorFlow(p);
-    const choice = inspectChoice(body, p);
+    const sample = {};
+    const choice = inspectChoice(body, p, sample);
     // A motor fires before cell ages advance. Recover the scale for that
     // exact impulse, including on a restored sample. Avoid a new save field.
     const scale = flow && p.ageTicks > 0 && p.maxAgeTicks > 0
       ? senescenceScale(p.ageTicks - 1, p.maxAgeTicks) : 1;
     rows.push({
-      ...(choice === undefined ? {} : { choice }),
+      ...(choice === undefined ? {} : { choice, ...sample }),
       ...(scale < 1 ? { ageScale: scale } : {}),
       index,
       key: 'motor-' + encodeURIComponent(p.policyOrigin ?? index),

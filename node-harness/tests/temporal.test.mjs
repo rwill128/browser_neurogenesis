@@ -204,3 +204,18 @@ test('received direct and mixed weights are an independent reference for each ge
   assert.equal(lost.received, null);
   assert.equal(restoreTemporal(layout, createTemporal(layout, g)).received, undefined);
 });
+
+test('one direct retinal connection learns from direction modulo full turns only under circular credit', () => {
+  const ports = ['p/5/SWIMMER/0','p/5/SWIMMER/1','p/5/SWIMMER/2','p/5/SWIMMER/3'];
+  function sample(angle,circular) {
+    const s = createTemporal({...layout,outputs:ports},gene);
+    driveTemporal(s,[0,0,0,0],[0,0,0,0]);
+    driveTemporal(s,[1,.8,.3,0],[0,0,0,0]);
+    settleTemporal(s,[{...action(2,angle),stdDev:2.4}],1,.98,ports,.35,circular);
+    return [s.gradient,s.trace];
+  }
+  assert.deepEqual(sample(.5,true),sample(.5+Math.PI*2,true));
+  assert.notDeepEqual(sample(.5,false),sample(.5+Math.PI*2,false));
+  assert.ok(sample(Math.PI,true).every(row=>row.every(x=>x===0)));
+  assert.ok(sample(.5,true).every(row=>row.some(x=>x!==0)));
+});

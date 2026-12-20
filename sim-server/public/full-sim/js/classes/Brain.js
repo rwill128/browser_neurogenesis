@@ -1,4 +1,5 @@
 import { MOTOR_SCORE_RULES } from './motorScore.mjs';
+import { DIRECTION_SCORE_RULES } from './directionScore.mjs';
 import { EXPECTATION_RULES, ANTICIPATION_RULES, blendForecast, issueExpectation, settleExpectation } from './expectation.mjs';
 import { FORECAST_RULES, predictChange } from './energyForecast.mjs';
 import { INVESTMENT_RULES, rememberInvestment } from './investment.mjs';
@@ -843,7 +844,7 @@ export class Brain {
                     settleTemporal(nd.temporal, samples,
                         reward - forecast, nd.temporal.gene.creditDecay ?? config.DISCOUNT_FACTOR_GAMMA,
                         config.EVOLUTION_RULES >= MOTOR_SCORE_RULES ? nd.policyLayout?.outputs : undefined,
-                        reward - immediate);
+                        reward - immediate, config.EVOLUTION_RULES >= DIRECTION_SCORE_RULES);
                 }
                 const step = { state: inputVector, actionDetails, reward };
                 if (predict) step.forecast = forecast;

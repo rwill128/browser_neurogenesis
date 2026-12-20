@@ -1,5 +1,6 @@
 import { ANTICIPATION_RULES, validAnticipation, varyAnticipation } from './expectation.mjs';
 import { conditionalZ } from './motorScore.mjs';
+import { directionScore } from './directionScore.mjs';
 import { CREDIT_TIME_RULES, STANDARD_DISCOUNT, validDiscount, varyCreditTime } from './creditTime.mjs';
 import { MOTION_INPUTS } from './selfMotion.mjs';
 import { copyRetention, varyRetention } from './retention.mjs';
@@ -350,7 +351,7 @@ export function driveTemporal(s, input, outputs) {
 // drawing a new motor. The actual sampled Gaussian residual is the inverse-
 // Fisher-preconditioned mean score. Actuators on cooldown add no new scores.
 // The extra immediate term mirrors the existing recurrent policy's update.
-export function settleTemporal(s, actions, surprise, gamma, ports, immediate = surprise) {
+export function settleTemporal(s, actions, surprise, gamma, ports, immediate = surprise, circular = false) {
   const { slots, senses, trace, gradient } = s,
     n = slots.length;
   if (!n || !s.gene.rate) return;
@@ -361,7 +362,8 @@ export function settleTemporal(s, actions, surprise, gamma, ports, immediate = s
   for (const a of actions) {
     if (!a) continue; // Sparse motor rows share the same omissions as the recurrent learner.
     const row = (a.outputIndex / 2) * n;
-    const z = ports && conditionalZ(a, ports[a.outputIndex]);
+    const port = ports?.[a.outputIndex];
+    const z = (circular ? directionScore(a, port)?.z : undefined) ?? conditionalZ(a, port);
     const residual = z === undefined ? a.sampledAction - a.mean : a.stdDev * z;
     for (let j = 0; j < n; j++) {
       const score = residual * senses[2 * n + j];

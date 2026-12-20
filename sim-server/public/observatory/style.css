@@ -1542,6 +1542,8 @@ dialog select,
 .choice-pair span { color: #8ecaff; }
 .choice-pair span:last-of-type { color: #ffde88; margin-top: 10px; }
 .choice-pair b { color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 3px; }
+.direction-spread { margin-top: 12px; padding-top: 10px; border-top: 1px solid #28394c; }
+.direction-spread .choice-pair span:first-of-type { color: #91f6db; }
 .choice-shift { color: var(--mint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .motor-choice p { margin: 8px 0 0; font-size: 12px; }
 .idle-chance { margin: 12px 0; padding-top: 10px; border-top: 1px solid #28394c; }

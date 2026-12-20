@@ -16,7 +16,7 @@ import { readWorld } from './run-world.mjs';
 
 // Check fresh samples against the addressed noise and read the commands
 // written to the physical points before growth or integration can move them.
-function issued(brain, seed) {
+export function issued(brain, seed) {
   const b = brain.softBody, nd = brain.brainNode.neuronData;
   const keys = motorKeys(nd.policyLayout.outputs), noise = [], motors = [];
   for (const a of nd.currentFrameActionDetails) {

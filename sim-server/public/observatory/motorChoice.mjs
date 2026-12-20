@@ -42,7 +42,7 @@ function reference(nd, action, chance) {
 // Only this exact organ's two fresh samples can support the comparison.
 // During a remodel the training window can still contain earlier actions
 // even after rawOutputs has been invalidated. A held impulse is no sample.
-export function motorChoice(body, p) {
+export function motorChoice(body, p, sample) {
   if (p.nodeType !== 5 && p.nodeType !== 7) return;
   const brain = body.brain,
     nd = brain?.brainNode?.neuronData;
@@ -90,6 +90,8 @@ export function motorChoice(body, p) {
   if (!Number.isFinite(baseline)) return null;
   const values = [thrustEffort(nd, baseline), reference(nd, direction) + brain.heading, angle];
   if (chance) values.push(...chance);
+  if (sample && chance && p.currentExertionLevel > 0)
+    sample.direction = { mean: direction.mean + brain.heading, sigma: direction.stdDev };
   return values.every(Number.isFinite) ? values : null;
 }
 
@@ -100,12 +102,16 @@ const frozen = new WeakMap();
 export function retainMotorChoices(body) {
   for (const p of body.massPoints)
     if (p.nodeType === 5 || p.nodeType === 7) {
-      const choice = motorChoice(body, p);
-      if (choice !== undefined) frozen.set(p, choice);
+      const sample = {};
+      const choice = motorChoice(body, p, sample);
+      if (choice !== undefined) frozen.set(p, { choice, ...sample });
     }
 }
-export function inspectChoice(body, p) {
-  return frozen.has(p) ? frozen.get(p) : motorChoice(body, p);
+export function inspectChoice(body, p, sample) {
+  const saved = frozen.get(p);
+  if (!saved) return motorChoice(body, p, sample);
+  if (sample && saved.direction) sample.direction = { ...saved.direction };
+  return saved.choice?.slice() ?? saved.choice;
 }
 
 const degrees = (n) => (n * 180) / Math.PI;
@@ -152,6 +158,55 @@ function idleComparison(genetic, live) {
     <p>For this decision, before the random draw.</p></div>`;
 }
 
+// Probability mass in a 60-degree arc centered on the circular mean.
+// Include full turns on both sides, even at the broadest allowed scale.
+export function withinThirty(sigma) {
+  const h = Math.PI / 6;
+  let p = 1 - 2 * idleChance(h, sigma);
+  for (let k = 1; k <= 4; k++) {
+    const a = k * 2 * Math.PI;
+    p += 2 * (idleChance(a-h,sigma) - idleChance(a+h,sigma));
+  }
+  return p;
+}
+
+function directionPanel(row) {
+  if (!row.direction || !(row.command > 0 && row.command <= 1) || row.choice.length !== 5) return '';
+  const actual = row.choice[2];
+  const { mean, sigma } = row.direction;
+  if (!Number.isFinite(sigma) || !(sigma >= sigmaFor(-3) && sigma <= sigmaFor(1)) || !Number.isFinite(mean)) return '';
+  // Sample the wrapped probability density on a circle. The outline shows
+  // the shape relative to its own peak. The printed probability integrates
+  // the entire highlighted arc independently of the drawing resolution.
+  const density = a => {
+    let p = 0;
+    for (let k = -4; k <= 4; k++) p += Math.exp(-.5 * ((a+k*2*Math.PI)/sigma)**2);
+    return p;
+  };
+  const peak = density(0);
+  let path = '';
+  for (let i = -72; i < 72; i++) {
+    const a = i*Math.PI/72, r = 12 + 38*density(a)/peak;
+    path += (path ? 'L' : 'M') + (r*Math.cos(a)).toFixed(2) + ' ' + (r*Math.sin(a)).toFixed(2);
+  }
+  const deg = a => degrees(a % (2*Math.PI)).toFixed(3);
+  const chance = withinThirty(sigma);
+  const percent = chance > .9995 ? '&gt;99.9%' : (chance*100).toFixed(1)+'%';
+  return `<div class="direction-spread"><h3>Direction before the draw</h3>
+    <div class="choice-pair"><svg viewBox="-60 -60 120 120" aria-hidden="true">
+      <circle r="51" fill="#0d1c2d" stroke="#345468"/><path d="M-51 0H51M0 -51V51" stroke="#294458"/>
+      <g transform="rotate(${deg(mean)})">
+        <path d="${path}Z" stroke="#65dbc0" stroke-width="1.5" fill="#60d6c3" fill-opacity=".16"/>
+        <path d="M0 0L44.167 -25.5A51 51 0 0 1 44.167 25.5Z" fill="#6ee3c9" fill-opacity=".25"/>
+        <path d="M0 0H51" stroke="#91f6db" stroke-width="2" stroke-dasharray="3 2"/>
+      </g>
+      <g transform="rotate(${deg(actual)})"><path d="M0 0H50" stroke="#ffde88" stroke-width="2"/><circle cx="50" r="4" fill="#ffde88"/></g>
+      <circle r="2.7" fill="#edfaff"/>
+    </svg><div><span>Mean ${bearing(mean)}</span><b>${percent} within ±30°</b>
+      <span>Issued direction</span><b>${bearing(actual)}</b></div></div>
+    <p>Mint extends farther in more likely directions. The shaded sector spans 30° either side of the mean. Odds assume a stroke.</p></div>`;
+}
+
 export function choicePanel(row) {
   if (row.choice === undefined) return '';
   if (
@@ -179,5 +234,6 @@ export function choicePanel(row) {
     <div class="choice-shift">Effort ${signed((row.command - effort) * 100)} pts${turn}</div>
     ${idleComparison(row.choice[3],row.choice[4])}
     <p>Outer ring at ${Math.round(limit * 100)}% effort. Angles run clockwise from right. ${row.jet ? 'The jet aims water along its command.' : 'The swimmer pushes water the opposite way.'}</p>
-    <p>Only the final motor connections and biases change. Both readings use the same neural state, sensory history and random draw.</p></div>`;
+    <p>Only the final motor connections and biases change. Both readings use the same neural state, sensory history and random draw.</p>
+    ${directionPanel(row)}</div>`;
 }

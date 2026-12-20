@@ -82,7 +82,7 @@ export function surfacePanel(data, count, tick, reading, rules) {
     ${last ? reading('Last hit on live cells', 'Cell ' + cell + ' · t' + hit) : ''}
     <p>Pale rims show coating. ${last ? 'Copper flecks mark recent hits. ' : ''}A bite can drain energy only after it wears through the coating on the cell it hits.</p>
     ${rules >= LOAD_RULES
-      ? '<p>A fang inherits its tip width. Joints aim and turn the rounded tip. Without a clear direction, only the fang cell can bite. Closing motion wears the coating. Friction can add wear, and harder coating resists both.</p>'
+      ? '<p>Cell size and an inherited gene set the width of a rounded tip. Joints aim and turn it. Closing motion wears the coating. Friction can add wear during sideways slip, and harder coating resists both.</p>'
       : `<p>A fang gene sets the width of a rounded tip. The joints set its direction. If they give no clear direction, only the cell itself can bite.
       Wear depends on hardness, fang width, angle and how fast the cells move sideways past each other.</p>`}
   </section>`;

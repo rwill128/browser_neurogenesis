@@ -5,6 +5,7 @@ import { showRelief } from './seabedPanel.mjs';
 import { showPassages } from './passagePanel.mjs';
 import { impactLabel } from './impactView.mjs';
 import { surfacePanel } from './surfaceView.mjs';
+import { circulationPanel } from './circulationView.mjs';
 import { membranePanel } from './membraneView.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { provisionPanel } from './provisionView.mjs';
@@ -244,6 +245,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? islandLink(w, body) : ''}
     </section>
     ${bites}
+    ${alive ? circulationPanel(body, development?.circulation, reading, w.rules) : ''}
     ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules) : ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric) : ''}
     ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar) : ''}

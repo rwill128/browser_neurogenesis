@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node scripts/audit-fang-diets.mjs --rules 104 --scale 8 --seed 2015 --ticks 9600 --native-gpu
+// node scripts/audit-fang-diets.mjs --rules 110 --scale 8 --seed 2015 --ticks 9600 --native-gpu
 // node scripts/audit-fang-diets.mjs --summarize FILE.json
 //
 // At age 600, "primary" means gross prey intake strictly exceeds light
@@ -16,6 +16,7 @@ import { createBasin } from '../sim-server/public/observatory/world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { advance, digest } from './replay-world.mjs';
 
+const supported = r => Number.isInteger(r) && r >= 103 && r <= 110;
 const landmark = 600, horizon = 1800, follow = horizon - landmark;
 const ages = [landmark, 2 * landmark, horizon];
 const diets = ['primary', 'other', 'noIntake'];
@@ -197,9 +198,35 @@ function ageWindow(bodies, tick, end) {
   return row;
 }
 
+// Compare all admissions at removal or cutoff, including animals too young
+// for the fixed follow-up windows. This view has unequal observation times.
+// Earlier collector files sometimes contain only the final prey counter.
+function terminalDiet(bodies) {
+  const rows = [...bodies.values()];
+  if (rows.some(r => r.endLight === undefined || r.endFood === undefined)) return;
+  const born = rows.filter(r => r.birth > 0);
+  const totals = { light: 0, food: 0, prey: 0 };
+  for (const r of rows) {
+    assert.ok([r.endLight, r.endFood].every(n => Number.isFinite(n) && n >= 0));
+    totals.light += r.endLight;
+    totals.food += r.endFood;
+    totals.prey += r.endPrey;
+  }
+  const groups = [0, .2, .5].map(min => {
+    const qualifies = r => r.endPrey > 0 && r.endPrey >= min * (r.endLight + r.endFood + r.endPrey);
+    const selected = born.filter(qualifies);
+    return { min, count: selected.length, alive: selected.filter(r => r.death === null).length,
+      parents: selected.filter(r => r.children.length).length,
+      withMatchingChild: selected.filter(r => r.children.some(qualifies)).length,
+      examples: selected.slice(0, 8).map(r => ({ id: r.id, birth: r.birth, death: r.death,
+        light: r.endLight, food: r.endFood, prey: r.endPrey, children: r.children.length })) };
+  });
+  return { totals, born: born.length, parents: born.filter(r => r.children.length).length, groups };
+}
+
 function finish(log, { rules, seed, scale, habitat, backend }, last) {
   const { i: tick, born, deaths, alive, energy, digest } = last;
-  assert.ok([103, 104, 105].includes(rules) && id(tick), 'Expected a complete R103–105 observation from tick zero');
+  assert.ok(supported(rules) && id(tick), 'Expected a complete R103–110 observation from tick zero');
   const complete = { births: 0, diedBy600: 0 };
   const incomplete = { births: 0, diedBy600: 0, awaiting600: 0, primary: 0, other: 0, noIntake: 0, diedAfter600: 0 };
   const groups = Object.fromEntries(diets.map(k => [k, []]));
@@ -243,6 +270,7 @@ function finish(log, { rules, seed, scale, habitat, backend }, last) {
   }));
   return { rules, seed, scale, habitat, backend, tick, founders, born, alive, deaths,
     predation: energy, byOpponent: log.all, complete, incomplete, examples,
+    terminal: terminalDiet(log.bodies),
     ageWindows: ages.slice(1).map(end => ageWindow(log.bodies, tick, end)), digest };
 }
 
@@ -258,6 +286,8 @@ export function summarizeFangDiets(raw) {
     }
     assert.equal(record.end.t, r.death ?? last.i, 'Incomplete terminal record');
     r.endPrey = record.end.prey;
+    r.endLight = record.end.light;
+    r.endFood = record.end.food;
   }
   for (const { a, b, total, meals } of raw.pairs) {
     assert.ok(meals.length % 2 === 0, 'Incomplete pair ledger');
@@ -272,6 +302,12 @@ export function summarizeFangDiets(raw) {
   return finish(log, raw, last);
 }
 
+function finishIntake(r, b) {
+  r.endPrey = b.energyGainedFromPredation;
+  r.endLight = b.energyGainedFromPhotosynthesis;
+  r.endFood = b.energyGainedFromEating;
+}
+
 function intake(b) {
   return { light: b.energyGainedFromPhotosynthesis, food: b.energyGainedFromEating, prey: b.energyGainedFromPredation };
 }
@@ -279,7 +315,7 @@ function intake(b) {
 // Use real exchange events including the final step of a body that died.
 // No body objects are retained past removal. Events and poses are discarded.
 export async function auditFangDiets(w, ticks) {
-  assert.ok(w.tick === 0 && [103, 104, 105].includes(w.rules), 'Start from tick zero on R103–105');
+  assert.ok(w.tick === 0 && supported(w.rules), 'Start from tick zero on R103–110');
   assert.ok(Number.isSafeInteger(ticks) && ticks > 0);
   const log = ledger(), living = new Map(), due = new Map(), grid = w.state.spatialGrid;
   const gpu = !!w.fluid.solver;
@@ -310,7 +346,7 @@ export async function auditFangDiets(w, ticks) {
         for (const [key, b] of living) if (!w.living.has(key)) {
           const r = log.bodies.get(key);
           r.death = w.tick;
-          r.endPrey = b.energyGainedFromPredation;
+          finishIntake(r, b);
           living.delete(key);
         }
         deaths = w.deaths;
@@ -324,7 +360,7 @@ export async function auditFangDiets(w, ticks) {
   } finally { delete grid.observeExchange; }
   let energy = w.state.globalEnergyGains.predation;
   for (const [key, b] of living) {
-    log.bodies.get(key).endPrey = b.energyGainedFromPredation;
+    finishIntake(log.bodies.get(key), b);
     energy += b.energyGainedFromPredation;
   }
   return finish(log, { rules: w.rules, seed: w.seed, scale: w.scale, habitat: w.habitat, backend: gpu ? 'native-gpu' : 'cpu' },
@@ -338,7 +374,7 @@ async function main() {
     'native-gpu': { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (v.help) {
-    console.log('node scripts/audit-fang-diets.mjs --summarize FILE.json | [--rules 103|104|105 --scale 8 --seed 2015 --ticks 9600 --native-gpu]');
+    console.log('node scripts/audit-fang-diets.mjs --summarize FILE.json | [--rules 103..110 --scale 8 --seed 2015 --ticks 9600 --native-gpu]');
     return;
   }
   if (v.summarize) {
@@ -348,7 +384,7 @@ async function main() {
   }
   const seed = Number(v.seed ?? 2015), rules = Number(v.rules ?? 105);
   const scale = Number(v.scale ?? 8), ticks = Number(v.ticks ?? 9600);
-  if (!id(seed) || seed > 0xffffffff || ![103, 104, 105].includes(rules) || !id(ticks) || !ticks)
+  if (!id(seed) || seed > 0xffffffff || !supported(rules) || !id(ticks) || !ticks)
     throw new Error('Check seed, rules and duration');
   const gpu = v['native-gpu'] ? await nativeFlowProvider() : false;
   const w = await createBasin({ seed, scale, rules, habitat: 'archipelago', gpu });

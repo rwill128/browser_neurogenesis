@@ -5,15 +5,18 @@ import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike } from '../cla
 import { visitSweeps } from './bodyPairs.mjs';
 import { strutShields } from './fangShield.mjs';
 import { LOAD_RULES, toothLoad } from './toothLoad.mjs';
+import { CIRCULATION_RULES, circulate, debitCell } from './circulation.mjs';
 
 export const FANG_PASS_RULES = 105;
 
 // Use the final shape, including remodeled limbs. The disk boxes bound the
 // entire physical width of each link. Expand only disks capable of biting.
-function envelope(body, boxes, index) {
+function envelope(body, boxes, index, circulation) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, armed = false;
+  let split = false;
   if (!body.isUnstable) for (const p of body.massPoints) {
     if (p.detached) continue;
+    if (circulation && p.localReserve !== undefined) split = true;
     const { x, y } = p.pos;
     const fang = p.nodeType === NodeType.PREDATOR;
     const r = p.radius * (fang ? TOOTH_REACH : 1);
@@ -23,6 +26,7 @@ function envelope(body, boxes, index) {
     right = Math.max(right, x + r);
     bottom = Math.max(bottom, y + r);
   }
+  if (split) circulate(body, circulation);
   boxes[index] = left;
   boxes[index + 1] = right;
   boxes[index + 2] = top;
@@ -66,15 +70,17 @@ export class FangPass {
     this.boxes = new Float64Array(0);
     this.armed = [];
     this.neighbors = [];
+    this.circulation = {};
   }
 
   finish(population, config, grid, reefs) {
     const { armed, neighbors } = this;
     if (this.boxes.length < 4 * population.length) this.boxes = new Float64Array(5 * population.length);
     const boxes = this.boxes;
+    const circulation = config.EVOLUTION_RULES >= CIRCULATION_RULES && this.circulation;
     let any = false;
     for (let i = 0; i < population.length; i++) {
-      armed[i] = envelope(population[i], boxes, i * 4);
+      armed[i] = envelope(population[i], boxes, i * 4, circulation);
       if (armed[i]) any = true;
       if (neighbors[i]) neighbors[i].length = 0;
     }
@@ -112,7 +118,8 @@ export class FangPass {
     // or use a loss to make space for another meal. Still feel a full bite.
     const budgets = new Map();
     function budget(b) {
-      if (!budgets.has(b)) budgets.set(b, { stock: b.creatureEnergy, room: b.currentMaxEnergy - b.creatureEnergy });
+      if (!budgets.has(b)) budgets.set(b, { stock: b.creatureEnergy, room: b.currentMaxEnergy - b.creatureEnergy,
+        share: Math.max(0, b.creatureEnergy) / b.massPoints.length });
       return budgets.get(b);
     }
     hits.sort(compare);
@@ -123,7 +130,11 @@ export class FangPass {
       // so two touching arms cannot spend the same kinetic energy twice.
       const load = config.EVOLUTION_RULES >= LOAD_RULES ? toothLoad(tooth, body, fang) : undefined;
       const before = target.shell ?? 0;
-      const paid = strike(tooth, body, fang, grid, sap, Math.min(receiver.room, source.stock), load) ?? 0;
+      if (circulation && load) load.available = target.localReserve ?? source.share;
+      const max = config.ENERGY_SAPPED_PER_PREDATION_BASE + config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS;
+      const intake = circulation ? (max > 0 ? sap / max : 0) : sap;
+      const paid = strike(tooth, body, fang, grid, intake, Math.min(receiver.room, source.stock), load) ?? 0;
+      if (circulation && paid > 0) debitCell(prey, target, source.share, paid);
       if (load !== undefined) grid.observeLoad?.(body, prey, fang, target, tooth, load, before, target.shell ?? 0, paid);
       receiver.room -= paid;
       source.stock -= paid;

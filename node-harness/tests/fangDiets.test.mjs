@@ -116,8 +116,8 @@ test('missing age samples, malformed payments and unreconciled death, birth and 
 });
 
 test('fresh small worlds preserve full state and physical predation totals, including deaths', async () => {
-  for (const rules of [103, 104, 105].filter(r => r <= CURRENT_RULES)) {
-    const open = () => createBasin({ rules, seed: 1321, scale: 1, habitat: 'basin', gpu: false });
+  for (const rules of [103, 104, 105, 109, 110].filter(r => r <= CURRENT_RULES)) {
+    const open = () => createBasin({ rules, seed: rules >= 109 ? 42 : 1321, scale: 1, habitat: 'basin', gpu: false });
     const plain = await open();
     let expected;
     try {
@@ -198,4 +198,27 @@ test('a high gross intake can disappear after returning energy to the other anim
   const windows = summarizeFangDiets(raw).ageWindows;
   assert.deepEqual(windows.map(r => [r.primary, r.primaryFromOtherAlone, r.primaryAfterLosses, r.reproducedAfterLosses]),
     [[1, 1, 0, 0], [1, 1, 1, 1]]);
+});
+
+test('terminal diet includes short lives, separates living animals and follows both parents', () => {
+  const { body, pair, raw } = fixture(180);
+  raw.rules = 110;
+  const founder = body(0, null, null, null);
+  const a = body(10, founder, null, 100, 0, 0, 2);
+  const b = body(15, founder, null, null, 0, 0, 1);
+  const offspring = body(110, b, a, null, 0, 0, 3);
+  body(120, founder, null, null);
+  pair(a, founder, 2, [50, 2]);
+  pair(b, founder, 1, [55, 1]);
+  pair(offspring, founder, 3, [160, 3]);
+  assert.equal(summarizeFangDiets(raw).terminal, undefined);
+  raw.records.forEach((r, i) => Object.assign(r.end, { food: 0, light: [8,2,4,2,0][i] }));
+  const t = summarizeFangDiets(raw).terminal;
+  assert.deepEqual(t.totals, { light: 16, food: 0, prey: 6 });
+  assert.equal(t.born, 4);
+  assert.equal(t.parents, 2);
+  assert.deepEqual(t.groups.map(g => [g.min,g.count,g.alive,g.parents,g.withMatchingChild]),
+    [[0,3,2,2,2],[.2,3,2,2,2],[.5,2,1,1,1]]);
+  raw.records[0].end.light = -1;
+  assert.throws(() => summarizeFangDiets(raw));
 });

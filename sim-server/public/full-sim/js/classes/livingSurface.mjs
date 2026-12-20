@@ -146,7 +146,8 @@ function press(tooth, body, fang, grid, sap, limit, load) {
       stationary = Math.min(before, Math.max(0, spent - load.normalWork) / price);
   }
   const cap = Math.min(limit, body.currentMaxEnergy - body.creatureEnergy, prey.creatureEnergy);
-  const flow = sap * (1 - .3 * (fang.shell ?? 0));
+  const rate = sap * (1 - .3 * (fang.shell ?? 0));
+  const flow = load.available === undefined ? rate : load.available * Math.min(1, rate);
   const draw = work => Math.min(cap, flow * -Math.expm1(-work / (OPEN_WORK * load.width)));
   const potential = draw(load.work);
   if (!(potential > 0 && body.creatureEnergy + potential > body.creatureEnergy)) return;

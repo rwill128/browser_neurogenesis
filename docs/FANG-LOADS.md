@@ -39,7 +39,7 @@ The early 8× timing check used seed 1321, 60 warmup ticks and 180 measured tick
 
 In seed 2015 through tick 9,600, gross predation dropped from 37,532 to 1,886 energy. The two runs ended with 231 and 220 animals. Of the 434 versus 395 nonfounders, 18 versus zero had at least 20% of cumulative intake from prey by death or cutoff. At age 600 the count was 15 of 367 survivors versus zero of 332. Neither population established a sustained majority-predatory lineage. The populations diverged, so these outcomes do not isolate a single coefficient.
 
-The next comparison asks how much of the existing reserve can be reached by one successful contact. Keep repeated stationary contact unproductive. Count both the shares of intake and the absolute amounts. A short life with a single meal can have an impressive percentage.
+[Rules 110](CELL-RESERVES.md) limit a meal to the struck cell and let linked cells share energy between contacts. Keep repeated stationary contact unproductive. Count both the shares of intake and the absolute amounts. A short life with a single meal can have an impressive percentage.
 
 ## Repeat the measurements
 

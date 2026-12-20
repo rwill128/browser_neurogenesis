@@ -2,6 +2,7 @@ import config from '../config.js';
 import {Vec2} from "../utils.js";
 import {EyeTargetType, MovementType, NodeType} from "./constants.js";
 import { SURFACE_RULES } from './surfaceGenes.mjs';
+import { CIRCULATION_RULES } from '../engine/circulation.mjs';
 
 // Fresh points and compatible restored body points reserve the same slots.
 // Unrecognized archives retain their original keys and insertion order.
@@ -16,15 +17,16 @@ const reserved = [
 ];
 const optional = new Set([
     ...reserved,
-    'shell', 'shellHit', 'fedLastTick', 'feedingContact', 'eyeSeedCoat',
+    'shell', 'shellHit', 'localReserve', 'fedLastTick', 'feedingContact', 'eyeSeedCoat',
 ]);
 
-// Shell and wear may first appear several ticks apart. Reserve their
+// Shell, wear and a local deficit can arise independently. Reserve their
 // wire order before feeding and vision add role-specific keys.
 function reserveSurface(point, rules = config.EVOLUTION_RULES) {
     if (rules >= SURFACE_RULES) {
         point.shell = undefined;
         point.shellHit = undefined;
+        if (rules >= CIRCULATION_RULES) point.localReserve = undefined;
     }
 }
 

@@ -6,6 +6,7 @@ import { armLegend, armRings } from './armOrigins.mjs';
 import { armCaption, inspectArms } from './frameArms.mjs';
 import { inspectDiet } from './seedDietView.mjs';
 import { inspectSurface } from './surfaceView.mjs';
+import { inspectCirculation } from './circulationView.mjs';
 import { inspectSeed } from './seedTravel.mjs';
 import { crossMarkers } from './crossView.mjs';
 import { extendedBranch, branchLabel } from './branchReach.mjs';
@@ -54,6 +55,7 @@ export function inspectDevelopment(body, rules, fluid) {
   const seed = inspectSeed(body.dispersalGenes);
   const diet = inspectDiet(body, rules);
   const surface = inspectSurface(body, rules);
+  const circulation = inspectCirculation(body, rules);
   const membrane = inspectMembrane(body, rules, fluid);
   const provisions = inspectProvisions(body, rules, fluid);
   const sites = inspectSites(body);
@@ -73,6 +75,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(seed ? { seed } : {}),
     ...(diet ? { diet } : {}),
     ...(surface ? { surface } : {}),
+    ...(circulation && { circulation }),
     ...(membrane ? { membrane } : {}),
     ...(provisions ? { provisions } : {}),
     ...(body.bends?.length ? { joints: inspectJoints(body) } : {}),

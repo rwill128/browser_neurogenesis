@@ -65,6 +65,7 @@ function sequence(seed, phase) {
     draw.surface = birthChannel(0x14000000);
     draw.membrane = birthChannel(0x1c000000);
     draw.coreInputs = birthChannel(0x18000000);
+    draw.sensory = birthChannel(0x1a000000);
     draw.growthShape = birthChannel(0x20000000);
     draw.packing = birthChannel(0x24000000);
     draw.growthAnchor = birthChannel(0x28000000);
@@ -93,6 +94,7 @@ function sequence(seed, phase) {
       draw.surface.reset();
       draw.membrane.reset();
       draw.coreInputs.reset();
+      draw.sensory.reset();
       draw.growthShape.reset();
       draw.packing.reset();
       draw.growthAnchor.reset();

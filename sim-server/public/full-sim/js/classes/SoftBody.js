@@ -13,7 +13,7 @@ import { activeStroke, STROKE_RULES } from '../engine/growthStroke.mjs';
 import { proposeStrokes } from '../engine/strokeField.mjs';
 import { compactGrowth, growthPairs, copyProfile } from './growthPairs.mjs';
 import { attempts, planGrowCopy, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
-import { temporalUnits, initialGene, varyGene } from './temporal.mjs';
+import { FAMILY_RULES, temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
 import { bodyPrefix, reserveBody, prepareHeader } from './bodySlots.mjs';
 import { createBirthSpace, nearbyBirth } from '../engine/birthSpace.mjs';
@@ -705,7 +705,11 @@ export class SoftBody {
             // Reserve the same field before Brain binds muscles, regardless
             // of whether the first core will need to draw a new allele.
             this.temporalGene = null;
-            const gene = parentPolicy?.temporal?.gene ?? creationData?.temporalGene;
+            // For a fertilized seed the policy still describes the source
+            // layout. Build the child from the separately crossed recipe.
+            const gene = config.EVOLUTION_RULES >= FAMILY_RULES && inheritedPolicy !== undefined
+                ? creationData?.temporalGene ?? parentPolicy?.temporal?.gene
+                : parentPolicy?.temporal?.gene ?? creationData?.temporalGene;
             if (gene) {
                 const mutation = isBlueprint ? 0 : config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER;
                 this.temporalGene = varyGene(gene, mutation, Math.random, config.EVOLUTION_RULES);

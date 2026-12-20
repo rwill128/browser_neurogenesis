@@ -211,6 +211,31 @@ export function overview(w, view, advance = false) {
       .join('') || '<p>The first birth will appear here.</p>';
 }
 
+// Live cards above a pinned reading appear and disappear as the animal
+// moves. Preserve the visible row's position across DOM replacement. Once
+// the reader scrolls away, or a remap loses the pin, leave the scroll alone.
+export function retainReading(pane, pin) {
+  const field = pin?.startsWith('response-') ? 'response' : pin?.startsWith('feed-') ? 'feed' : null;
+  const scroller = pane.parentElement;
+  if (!field || !scroller || pane.hidden) return;
+  const viewport = scroller.getBoundingClientRect();
+  if (viewport.bottom <= viewport.top) return;
+  const selectors = field === 'feed' ? ['.feed-map', '.feeding-watch'] : ['#sensoryHistory'];
+  for (const section of selectors) {
+    const selector = section + ' [data-' + field + '][aria-pressed="true"]';
+    const row = pane.querySelector(selector);
+    if (row?.dataset[field] !== pin) continue;
+    const before = row.getBoundingClientRect();
+    if (before.bottom <= viewport.top || before.top >= viewport.bottom) continue;
+    return () => {
+      const next = pane.querySelector(selector);
+      if (next?.dataset[field] !== pin) return;
+      const delta = next.getBoundingClientRect().top - before.top;
+      if (Math.abs(delta) >= .5) scroller.scrollTop += delta;
+    };
+  }
+}
+
 export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null) {
   const pane = el('details');
   if (!body) {
@@ -236,6 +261,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path');
   const grainFocus = el('watchGrain')?.matches?.(':focus-visible');
   const feedFocus = pane.querySelector?.('[data-feed]:focus-visible');
+  const restoreReading = alive && pin ? retainReading(pane, pin) : undefined;
   const trailFocus = energy && el('energyTrail')?.querySelector?.('button:focus-visible');
   const turn = sample && traceTurnPanel(sample.turn,w.rules,w.tick);
   const lesson = alive && mealLessonPanel(w,body);
@@ -401,6 +427,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     pane.querySelector(container + ' [data-feed="' + feedFocus.dataset.feed + '"]')?.focus({preventScroll:true});
   }
   if (grainFocus) el('watchGrain')?.focus?.({preventScroll:true});
+  restoreReading?.();
   if (energy) {
     const section = el('energyTrail');
     if (section) section.tabIndex = -1;

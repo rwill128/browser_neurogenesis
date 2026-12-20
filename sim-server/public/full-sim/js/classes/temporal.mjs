@@ -25,6 +25,7 @@ export const LOCAL_DYE = 1,
   POSE = 128,
   MEMBRANE = 256;
 export const MAP_HISTORY_RULES = 114;
+export const FAMILY_RULES = 139;
 const mapReceptors = 255;
 export const ALL_RECEPTORS = mapReceptors | MEMBRANE;
 const legacyReceptors = 63;
@@ -88,19 +89,45 @@ function checkedGene(g, rules) {
   return copyRetention(gene, g);
 }
 
-// A first core samples one family or none, with equal probability. Split
-// each old interval in ninths. Seven keep the original choice, one gives
-// projected sight and one tissue position. This leaves the entire random
-// stream, and 7/9 of the earlier starting choices, unchanged.
-export function initialGene(random, rules = 33) {
-  const draw = random() * 7, legacy = Math.floor(draw);
+// Each family keeps its R128 marginal of 1/10. Partition one uniform draw
+// into 512 intervals, so even a highly unusual combination uses exactly
+// the same number of draws as before. All nine subdivisions are integral.
+function initialMask(u, rules) {
+  if (rules >= FAMILY_RULES) {
+    let width = 1_000_000_000, ticket = Math.floor(u * width), mask = 0;
+    for (let bit = MEMBRANE; bit; bit >>= 1) {
+      const on = width / 10;
+      width -= on;
+      if (ticket >= width) {
+        ticket -= width;
+        width = on;
+        mask |= bit;
+      }
+    }
+    return mask;
+  }
+  // Earlier founders chose one family or none. R114 subdivided
+  // each original interval in ninths to add image and tissue position.
+  const draw = u * 7, legacy = Math.floor(draw);
   const subdivision = rules >= MAP_HISTORY_RULES ? Math.floor((draw - legacy) * 9) : 0;
   // R128 subdivides each ninth again. One tenth of each interval
   // expresses membrane history. No new draw or prescribed motor pairing.
   const chemical = rules >= MEMBRANE_SENSE_RULES && (draw - legacy) * 9 - subdivision >= .9;
   const choice = chemical ? 9 : subdivision > 6 ? subdivision : legacy;
+  return choice ? 1 << (choice - 1) : 0;
+}
+
+// The timing, learning and retention traits still travel with the neural
+// parent. The parent's own mask must stay intact for decoding its weights.
+export function crossFamilies(mother, donor, passesPolicy, random) {
+  if (!mother || !donor) return mother ?? donor;
+  const selector = Math.floor(random() * (ALL_RECEPTORS + 1));
+  return { ...(passesPolicy ? donor : mother), mask: (mother.mask & ~selector) | (donor.mask & selector) };
+}
+
+export function initialGene(random, rules = 33) {
   const gene = {
-    mask: choice ? 1 << (choice - 1) : 0,
+    mask: initialMask(random(), rules),
     halfLife: 2 ** (5 * random() - 1),
     rate: 0.06 + 0.12 * random(),
   };
@@ -153,6 +180,30 @@ export function varyGene(gene, mutation, random, rules = 33) {
 // or not the organ has a separate temporal receptor for a given reading.
 export function coreColumns(layout) {
   return columns(layout, null);
+}
+
+// Classify a compiled receptor, not an arbitrary principal-network input.
+// Repeated cells, color components and products do not add new families.
+export function temporalFamily(name) {
+  if (!name) return 0;
+  if (name.startsWith('organ/')) return families.get(name.slice(name.lastIndexOf('/') + 1)) ?? 0;
+  if (name.startsWith('slip/')) return SIGHT;
+  if (name.startsWith('image/')) return IMAGE;
+  if (name.startsWith('pose/')) return POSE;
+  return 0;
+}
+
+// A zero-initialized link still connects a real observation to an output.
+// Dormant sites and gene bits without a matching sensor have no live slot.
+export function expressedFamilies(nd) {
+  const s = nd?.temporal, inputs = nd?.policyLayout?.inputs;
+  if (!s?.weights?.length || !s.slots?.length || !inputs) return 0;
+  let mask = 0;
+  for (const i of s.slots) {
+    mask |= temporalFamily(inputs[i]);
+    if (mask === s.gene.mask) break;
+  }
+  return mask;
 }
 
 function columns(layout, gene) {

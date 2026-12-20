@@ -1,7 +1,7 @@
 import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
 import { ORGAN_INPUTS, ORGAN_LABELS } from '../full-sim/js/classes/organSenses.mjs';
 import { sigmoid } from '../full-sim/js/utils.js';
-import { LOCAL_DYE, RAY_DYE, FLOW, LIGHT, CONTACT, SIGHT, IMAGE, POSE, MEMBRANE } from '../full-sim/js/classes/temporal.mjs';
+import { LOCAL_DYE, RAY_DYE, FLOW, LIGHT, CONTACT, SIGHT, IMAGE, POSE, MEMBRANE, expressedFamilies, temporalFamily } from '../full-sim/js/classes/temporal.mjs';
 import { projectProducts } from '../full-sim/js/classes/sensoryProducts.mjs';
 
 // A paired decision, never a second simulation. Subtract the learned
@@ -117,6 +117,26 @@ export function changedCommand(b) {
 export function inheritedCommand(b) {
   const nd = b.brain?.brainNode?.neuronData;
   return !!nd?.temporal?.received && decisions(nd, null, true);
+}
+
+// Remodeling replaces the compiled temporal object. Weight updates do
+// not change which receptors are wired, so classify each layout once.
+const wired = new WeakMap();
+function wiredMask(nd) {
+  const s = nd.temporal;
+  let mask = wired.get(s);
+  if (mask === undefined) {
+    mask = expressedFamilies(nd);
+    wired.set(s, mask);
+  }
+  return mask;
+}
+
+export function hasMultipleSenses(nd) {
+  const mask = nd?.temporal?.gene.mask;
+  if (!(mask & (mask - 1))) return false;
+  const live = wiredMask(nd);
+  return !!(live & (live - 1));
 }
 
 const families = [
@@ -299,11 +319,16 @@ export function inspectResponses(body, sites) {
   const nd = body.brain?.brainNode?.neuronData,
     s = nd?.temporal;
   if (!s) return null;
-  const gene = s.gene;
+  const gene = s.gene, live = wiredMask(nd);
+  const wiredFamilies = families.filter(([bit]) => live & bit);
   const info = {
-    families: families.filter(([bit]) => gene.mask & bit).map(([bit, name]) =>
-      bit === MEMBRANE && s.slots.some(i => nd.policyLayout?.inputs[i]?.endsWith('/Food trace'))
-        ? 'Membrane response and food trace' : name),
+    families: wiredFamilies.map(([bit, name]) => {
+      if (bit === MEMBRANE && s.slots.some(i => nd.policyLayout.inputs[i].endsWith('/Food trace')))
+        return 'Membrane response and food trace';
+      if (bit === CONTACT && s.slots.some(i => /\/(Mouth fringe|Uptake)$/.test(nd.policyLayout.inputs[i])))
+        return 'Touch and feeding';
+      return name;
+    }),
     halfLife: gene.halfLife,
     links: s.weights.length,
     updates: nd.temporalUpdates,
@@ -311,6 +336,10 @@ export function inspectResponses(body, sites) {
     grown: nd.deferredTemporalChanges ?? 0,
     rows: [],
   };
+  // An empty list also distinguishes new readings from older films that
+  // listed all inherited families together without checking the wiring.
+  if (gene.mask !== live || info.families.length > 1)
+    info.unwired = families.filter(([bit]) => (gene.mask & bit) && !(live & bit)).map(([, name]) => name);
   if (s.products) info.products = s.products.length;
   if (s.received !== undefined) {
     info.retained = 0;
@@ -355,12 +384,25 @@ export function inspectResponses(body, sites) {
     slot.set(i, row);
     info.rows.push(row);
   }
-  let probe, groups, sources;
+  let probe, groups, sources, omissions;
   decisions(nd, (i, k, a, second, actual, without, turn, change, base, yaw) => {
     const row = slot.get(i);
     if (!row) return;
     const angle = second ? second.sampledAction + body.brain.heading : null;
     const sample = (row.sample = { actual, without, angle, turn, change, source: null });
+    // One omission per expressed family, in the same order as info.families.
+    // Reuse each reduced projection for all actuators. An inactive family
+    // leaves the sampled command unchanged, including its random residual.
+    if (wiredFamilies.length > 1) {
+      omissions ??= wiredFamilies.map(([bit]) => muteFamily(nd,bit));
+      sample.omissions = omissions.map(remaining => {
+        if (!remaining) return { value:actual, turn:0, shift:0 };
+        const draw = (action,core) => sameDraw(action, projectedMean(remaining,action,core,remaining.weights));
+        const value = decode(nd,k,draw(a,base));
+        const radians = second ? second.sampledAction - draw(second,yaw) : 0;
+        return { value, turn:radians, shift:distance(actual,value,radians) };
+      });
+    }
     // Keep only the largest command change for each living build.
     // All intermediate matrices stay in the simulation worker.
     sources ??= responseSources(nd, body.massPoints.length);
@@ -419,7 +461,8 @@ function muteFamily(nd, family, prefix) {
   const n=s.slots.length, senses=s.senses.slice();
   let active=false;
   for (let j=0;j<n;j++) {
-    if (!nd.policyLayout.inputs[s.slots[j]].startsWith(prefix)) continue;
+    const name=nd.policyLayout.inputs[s.slots[j]];
+    if (prefix ? !name.startsWith(prefix) : temporalFamily(name)!==family) continue;
     if (senses[2*n+j]) active=true;
     senses[2*n+j]=0;
   }

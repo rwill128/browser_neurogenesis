@@ -1,5 +1,6 @@
 import { OPENING_RULES, canOpen, openingQuote, gatherOpeningLight } from './seedOpening.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
+import { FAMILY_RULES, crossFamilies } from '../full-sim/js/classes/temporal.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { PROVISION_RULES, seedProvisions, inheritProvisions } from '../full-sim/js/classes/provisions.mjs';
@@ -423,9 +424,12 @@ export function createDispersal({
     const transmit = config.EVOLUTION_RULES >= 3 && config.TRANSMIT_LEARNING;
     const policy = !transmit ? null : pollen.passesPolicy
       ? unpackPolicy(pollen.policy) : body.brain?.brainNode?.neuronData ?? null;
-    // The sensory allele segregates with the selected neural parent.
-    // A missing live controller can still contribute the unexpressed gene.
-    if (config.EVOLUTION_RULES >= 33) {
+    // The two recipes exist even when neither parent has a living core.
+    // Assort once at conception, independently of the policy and mutation.
+    if (config.EVOLUTION_RULES >= FAMILY_RULES) {
+      hybrid.temporalGene = crossFamilies(mother.genome.temporalGene, donor.genome.temporalGene,
+        pollen.passesPolicy, draw.sensory ?? draw);
+    } else if (config.EVOLUTION_RULES >= 33) {
       hybrid.temporalGene = (pollen.passesPolicy ? donor : mother).genome.temporalGene;
     }
     const child = withRandomSource(draw, () => new SoftBody(-1, point.pos.x, point.pos.y, hybrid, false, policy));

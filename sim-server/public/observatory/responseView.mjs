@@ -44,8 +44,26 @@ function explanation(info, sample, showDirect, showReceipt) {
   return 'Muted repeats this choice with the same neural state and random draw, leaving out the direct links from recent sensations.';
 }
 
+// Prefer a command with two independently visible effects. The readings
+// can cancel each other, so muting every family may hide such a command.
+function jointShift(row) {
+  let first = 0, second = 0;
+  for (const { shift } of row.sample?.omissions ?? []) {
+    if (shift > first) { second = first; first = shift; }
+    else if (shift > second) second = shift;
+  }
+  return second;
+}
+
+function omissionRows(info, sample) {
+  if (!sample?.omissions?.length) return '';
+  return '<span class="omit-sense">Mute one history group at a time</span>' +
+    sample.omissions.map(({value,turn}, i) => command(info.families[i], value,
+      sample.angle == null ? null : sample.angle - turn, 'omitted')).join('');
+}
+
 export function responsePanel(info, pin) {
-  if (!info?.families.length) return '';
+  if (!info?.families.length && !info?.unwired?.length) return '';
   const pinned = info.rows.find((r) => r.key === pin);
   const mixed = info.products
     ? info.rows.filter((r) => showsInteraction(r.sample)).sort((a, b) => b.sample.interaction - a.sample.interaction)
@@ -54,7 +72,8 @@ export function responsePanel(info, pin) {
   // visible change, even when Actual and Muted happen to coincide.
   const receivedRows = info.rows.filter(r => showsReceipt(r.sample))
     .sort((a, b) => b.sample.receivedShift - a.sample.receivedShift);
-  let row = pinned ?? (receivedRows[0]?.sample.receivedShift >= 0.05 ? receivedRows[0] : mixed[0]);
+  const joint = info.rows.filter(r => jointShift(r) >= 0.05).sort((a,b) => jointShift(b) - jointShift(a));
+  let row = pinned ?? joint[0] ?? (receivedRows[0]?.sample.receivedShift >= 0.05 ? receivedRows[0] : mixed[0]);
   if (!row)
     for (const candidate of info.rows) {
       if (candidate.sample && (!row || candidate.sample.change > row.sample.change)) row = candidate;
@@ -86,9 +105,9 @@ export function responsePanel(info, pin) {
         ? ' had the largest effect when omitted. Combinations were recalculated with the other signals held fixed.</small>'
         : ' had the largest individual effect</small>')
     : '';
-  const others = [...new Set([...mixed, ...receivedRows])].filter((r) => r !== row);
+  const others = [...new Set([...joint, ...mixed, ...receivedRows])].filter((r) => r !== row);
   const choices = others.length
-    ? '<div class="response-family" style="margin-top:8px">' + (receivedRows.length ? 'Compare ' : 'Combinations changed ') +
+    ? '<div class="response-family" style="margin-top:8px">' + (receivedRows.length || joint.length ? 'Compare ' : 'Combinations changed ') +
       others
         .map((r) => `<button data-response="${r.key}" aria-pressed="false"><u>${r.label}</u></button>`)
         .join(' · ') +
@@ -102,13 +121,15 @@ export function responsePanel(info, pin) {
       (pending.mixed ? ' (' + pending.mixed.toLocaleString() + ' from combined signals)' : '') +
       '. Activation requires matching sensors and a motor.</p>'
     : '';
-  return `<section class="block response"><div class="sectionhead"><h2>Sensory history</h2><small>Half-life ${info.halfLife.toFixed(1)} ticks</small></div>
-    <div class="response-family">${info.families.join(' · ')}${info.links ? ' · ' + info.links.toLocaleString() + ' links' : ''}</div>
+  return `<section class="block response" id="sensoryHistory"><div class="sectionhead"><h2>Sensory history</h2><small>Half-life ${info.halfLife.toFixed(1)} ticks</small></div>
+    ${info.families.length ? '<div class="response-family">' + info.families.join(' · ') + (info.links ? ' · ' + info.links.toLocaleString() + ' links' : '') + '</div>' : ''}
+    ${info.unwired && info.families.length > 1 ? '<p>This brain can compare ' + info.families.length + ' kinds of input with their own recent levels. A link can have zero weight.</p>' : ''}
+    ${info.unwired?.length ? '<small>Not wired here · ' + info.unwired.join(' · ') + '</small>' : ''}
     ${
       row
         ? `<button class="response-choice" data-response="${row.key}" aria-pressed="${!!pinned}">
       <span class="response-title"><strong>${row.label}</strong><span>${pinned ? 'Unpin' : 'Track command'}</span></span>
-      ${trace}${description}</button>`
+      ${trace}${omissionRows(info,sample)}${description}</button>`
         : ''
     }
     ${choices}<p>${lead}</p>${waiting}

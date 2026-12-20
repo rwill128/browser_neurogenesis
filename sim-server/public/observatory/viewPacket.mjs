@@ -34,7 +34,7 @@ import { nodeNames } from './tissues.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
 import { hasJoinedBuilds } from './buildConnections.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
-import { changedCommand, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from './responses.mjs';
+import { changedCommand, hasMultipleSenses, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift, readCoating } from './displayGeometry.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
@@ -338,6 +338,9 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
+  // Optional sparse roster. Legacy frames lack this information even if
+  // a selected inspector listed several inherited sensory families.
+  const multiSense = world.rules >= 33 ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
@@ -354,6 +357,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       mixes.push(o.cellMix);
     }
     const nd = b.brain?.brainNode?.neuronData;
+    if (multiSense && hasMultipleSenses(nd)) multiSense.push(slot);
     // Low four bits are observations. Zero in the upper nibble means
     // a legacy frame without form colors.
     if (census) ancestry[slot] = census.status(b);
@@ -510,7 +514,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       links[l++] = nodes.indexOf(s.p2);
     }
   }
-  return { mixes, motorStep, rings };
+  return { mixes, motorStep, rings, multiSense };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -695,7 +699,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings } = writeBodies(world, arrays, armOrigins, arrivals, islands);
+  const { mixes, motorStep, rings, multiSense } = writeBodies(world, arrays, armOrigins, arrivals, islands);
   const stock = writeObjects(world, arrays, counts);
   if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
     buffers[1] = buffers[1].slice(0, arrays.foodStock.byteOffset);
@@ -713,6 +717,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     mixes,
     ...(rings && { rings }),
     ...(armOrigins ? { armOrigins } : {}),
+    ...(multiSense && { multiSense }),
     ...(arrivals ? { arrivals } : {}),
     ...(islands ? { islets: islands.finish() } : {}),
     bites: snapshotBites(world),
@@ -791,6 +796,11 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   view.hasArmOrigins = checkArmOrigins(packet, bodies, BODY);
   const origins = packet.armOrigins;
   let originIndex = 0;
+  const multi = packet.multiSense;
+  view.hasMultiSense = multi !== undefined;
+  if (view.hasMultiSense && (view.rules < 33 || !Array.isArray(multi) || multi.length > packet.counts.bodies))
+    throw new Error('Invalid sensory history roster.');
+  let multiIndex = 0;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(packet.counts.bodies, view.rules);
   const step = Math.ceil(packet.counts.bodies / 8);
   view.hasDimSight = view.rules >= RECEPTOR_RULES && activities.length >= dimSight + step;
@@ -818,6 +828,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     }
     population[i] = b;
     b.version = version;
+    b.multiSense = multi?.[multiIndex] === i;
+    if (b.multiSense) multiIndex++;
     b.arrivalRoute = 0;
     if (arrivals?.[arrivalIndex] < (i + 1) * 8) b.arrivalRoute = arrivals[arrivalIndex++] % 8;
     b.armOrigin = null;
@@ -981,6 +993,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     }
     for (const [id, b] of living) if (b.version !== version) living.delete(id);
   }
+  // Reading in population order also rejects duplicate or invalid slots.
+  if (multi && multiIndex !== multi.length) throw new Error('Invalid sensory history roster.');
   applyViewDetail(view, packet.detail);
 }
 

@@ -15,7 +15,7 @@ Rules 114 add two independent options to the inherited sensory connections.
 * **Posture** follows the forward and lateral position of each tissue in the animal's own frame.
 * **Target position** follows the sensory projection from each eye. It includes signal strength. Dimming, disappearance or a different object coming into view can all change the reading.
 
-The first controller samples one of eight sensory families or none. A mutation can toggle any one family, so combinations can accumulate. New direct weights start at zero. The existing learning rule can change them and a descendant can receive a fraction of matching changes. Position belongs to a particular tissue. The projection also depends on eye type. Mixed connections can wait for a later growth stage to supply their missing inputs. More connections increase maintenance. No food direction, approach reward, tracking identity or preferred effector was added to the living simulation.
+In rules 114 the first controller sampled one of eight sensory families or none. [Rules 139](SENSORY-FAMILIES.md) let nine families vary independently. A mutation can toggle any one family, so combinations can accumulate. New direct weights start at zero. The existing learning rule can change them and a descendant can receive a fraction of matching changes. Position belongs to a particular tissue. The projection also depends on eye type. Mixed connections can wait for a later growth stage to supply their missing inputs. More connections increase maintenance. No food direction, approach reward, tracking identity or preferred effector was added to the living simulation.
 
 ## Reading the comparisons
 

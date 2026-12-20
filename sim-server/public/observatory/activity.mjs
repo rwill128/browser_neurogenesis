@@ -23,7 +23,7 @@ import { roleMask } from './alleleSource.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
 import { hasJoinedBuilds } from './buildConnections.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
-import { changedCommand, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from './responses.mjs';
+import { changedCommand, hasMultipleSenses, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from './responses.mjs';
 import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
@@ -131,6 +131,7 @@ export const filterGroups = [
     ['mouthOutlook', '12-step energy forecast'],
     ['mouthForecast', 'Mouth signal changed forecast'],
     ['mealLesson', 'Meal feedback changed thrust'],
+    ['multiSense', 'Multiple senses in memory'],
     ['response', 'Responding to sensory history'],
     ['imageChange', 'Target position changed thrust'],
     ['poseChange', 'Posture changed thrust'],
@@ -191,6 +192,8 @@ function inDeepWater(world, body) {
 
 function matched(body, flags, filter, tick, living, regions, founders) {
   switch (filter) {
+    case 'multiSense':
+      return body.multiSense ?? hasMultipleSenses(body.brain?.brainNode?.neuronData);
     case 'response':
       return body.changedCommand ?? changedCommand(body);
     case 'received':

@@ -2051,6 +2051,9 @@ dialog select,
 .response-title span { font-size: 11px; color: #87e5cb; }
 .command { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 0; }
 .command > span { min-width: 39px; }
+.response .omit-sense { display:block; margin:9px 0 3px; padding-top:7px; border-top:1px solid #354350; color:#ccdbe3; font-size:11px; }
+.command.omitted { color:#ffd494; }
+.command.omitted > span { width:35%; white-space:normal; overflow-wrap:anywhere; text-align:left; }
 .command.received, #responseTrace u { color: #ff9382; text-decoration: none; }
 .command.direct, #responseTrace em { color: #87ccff; font-style: normal; }
 .command.actual, #responseTrace b, #responseTrace strong { color: #75f1c3; }

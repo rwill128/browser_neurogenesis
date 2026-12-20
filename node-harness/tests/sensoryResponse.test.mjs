@@ -485,3 +485,51 @@ test('a mixed cue can cancel direct thrust without changing the fully muted deci
   assert.equal(sample.interaction, sample.direct);
   assert.equal(changedCommand(body), false);
 });
+
+test('two families drive opposite turns that disappear when muted together', () => {
+  const b = mixedSpecimen(LOCAL_DYE | LIGHT, undefined, (s,nd) => {
+    for (const [j,i] of s.slots.entries()) {
+      const key = nd.policyLayout.inputs[i];
+      if (key.endsWith('Local R')) s.weights[s.slots.length+j] = Math.SQRT2;
+      if (key.endsWith('Local light')) s.weights[s.slots.length+j] = -Math.SQRT2;
+    }
+  });
+  const before = structuredClone(b);
+  const info = inspectResponses(b);
+  const jet = info.rows[0].sample;
+  assert.deepEqual(info.families, ['Local pigment','Light']);
+  assert.equal(jet.change,0);
+  assert.deepEqual(jet.omissions.map(r => r.value),[.5,.5]);
+  assert.ok(Math.abs(jet.omissions[0].turn-1) < 1e-12);
+  assert.ok(Math.abs(jet.omissions[1].turn+1) < 1e-12);
+  for (const o of jet.omissions) assert.ok(Math.abs(o.shift - Math.sin(.5)) < 1e-12);
+  assert.deepEqual(structuredClone(b),before);
+  const panel = responsePanel(info);
+  assert.match(panel, /Mute one history group at a time/);
+  assert.match(panel, /<strong>Jet 1<\/strong>/);
+  assert.match(panel, /346°/);
+  assert.match(panel, /100°/);
+});
+
+test('family omissions recompute products and keep other sensor amplitudes fixed', () => {
+  const b = mixedSpecimen(LOCAL_DYE | LIGHT, 36, s => {
+    s.weights.fill(.125,4*s.slots.length);
+  });
+  const nd = b.brain.brainNode.neuronData, s = nd.temporal;
+  const original = structuredClone(b);
+  const {sample} = inspectResponses(b).rows[0];
+  for (const [i,omission] of sample.omissions.entries()) {
+    const reduced = s.senses.slice(), n = s.slots.length;
+    for (const [j,slot] of s.slots.entries()) {
+      const isLight=nd.policyLayout.inputs[slot].endsWith('Local light');
+      if (isLight===!!i) reduced[2*n+j]=0;
+    }
+    const products = new Float64Array(s.products.length);
+    projectProducts(s.products,reduced,n,products,0);
+    const drive = products.reduce((sum,x)=>sum+.125*x,0);
+    assert.ok(Math.abs(omission.value-sigmoid(drive))<1e-12);
+    assert.ok(Math.abs(sample.angle-omission.turn-(.75+drive))<1e-12);
+  }
+  assert.notEqual(sample.omissions[0].value,sample.omissions[1].value);
+  assert.deepEqual(structuredClone(b),original);
+});

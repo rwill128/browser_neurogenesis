@@ -1,0 +1,6 @@
+{"name":"actual","effort":0.5511288684891931,"angle":-3.3041750718691145,"tick600":"0892f16ed5e15bc92719d00a882611af24a78466a67c4444331da81092ef3d5b","maxCenterGap":0,"lastTick":702,"died":true,"loose":0}
+{"name":"flow","effort":0.790167434829517,"angle":-2.7644054139086216,"tick600":"45ce0eca76f7b5a320b57c70ac2a8ac6bca0c788efb869d217531a038ddcbdbd","maxCenterGap":0.47689767303226466,"lastTick":703,"died":true,"loose":0}
+{"name":"chemical","effort":0.4753315828444113,"angle":-3.1907256574715768,"tick600":"88d583a9a7569f6b9f24f7c411eb72b3d2c133b119daa1441ab8d29ad7f82656","maxCenterGap":0.23763415510496247,"lastTick":703,"died":true,"loose":0}
+{"name":"both","effort":0.7468389246971355,"angle":-2.6520997045892476,"tick600":"c3a157e3d8515173c0c3fc8578a8f03d06d8d581b5a60ea12e2fcebcdca523df","maxCenterGap":0.4393206756021576,"lastTick":702,"died":true,"loose":0}
+{"name":"trace","effort":0.5511326844611251,"angle":-3.304175772696285,"tick600":"b36a350a815fa555aa8e2e84ba6e18f08ae408dd10fd48390486adaf0abffc44","maxCenterGap":0.0000015033015572719233,"lastTick":702,"died":true,"loose":0}
+{"name":"exchange","effort":0.4753295374216129,"angle":-3.190725496281396,"tick600":"d1a3bc9dc957e17007f1c552acc8577cb0237938b99e1b1de67bd452f43bae67","maxCenterGap":0.23763603736014033,"lastTick":703,"died":true,"loose":0}

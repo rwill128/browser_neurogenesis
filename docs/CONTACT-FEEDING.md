@@ -15,6 +15,10 @@ When energy enters, a gold mouth’s dark center widens and a red fang’s pale 
 
 ## One animal, two kinds of meal
 
+In 8× Archipelago 8053 under rules 139, #644 had five cells left at tick 6,000. Its mouth was cell 5 at the upper left. Its fang was cell 2 in the center. Both had no feeding contact at this instant. Across its life it had taken 2,176.38 energy from loose food after subtracting seeds, and 1,178.50 from live prey. A lifetime total includes any earlier cells the animal has lost.
+
+![Mouth 5 and fang 2 on the same animal. The white selection circle follows the fang.](images/feeding-644.jpg)
+
 In 8× Archipelago 9461 under rules 138, organism #0 grew two mouths on extensions above four fangs. At tick 2,595, 46 living animals had mouths without fangs, 24 had fangs without mouths, and 33 had both. These counts describe the cells present at that instant, independently of their past meals.
 
 At tick 2,784, **mouth 15** collected 18.88 energy from plankton. Look for the white circle around the gold ring at the end of the upper limb.

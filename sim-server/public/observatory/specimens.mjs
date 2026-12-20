@@ -1,5 +1,6 @@
 import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { validReceptorPlan, validEyeState } from '../full-sim/js/classes/receptorGenes.mjs';
+import { RECYCLING_RULES, reclaimCapacity } from '../full-sim/js/classes/recycling.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { validMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { validForecast } from '../full-sim/js/classes/energyForecast.mjs';
@@ -594,6 +595,10 @@ function decode(bytes, state, kind, rules) {
         check(new Set(fields).size === n);
         rememberNames(view, start, cursor - start, fields);
       }
+      // Only a body point can carry recovered material. In particular,
+      // reject even zero on nested pollen, blueprint or ancestor records.
+      if (fields.includes('reclaim'))
+        check(kind === BODY && proto === MassPoint.prototype && !(rules < RECYCLING_RULES));
       schema = { proto, flags, fields };
       schemas.push(schema);
     } else {
@@ -666,12 +671,28 @@ function validUptake(point, live, rules) {
 }
 
 function validUnexposedPoint(p) {
-  return p.localReserve === undefined && p.intakeLastTick === undefined && validEyeState(p, false);
+  return p.localReserve === undefined && p.reclaim === undefined && p.recycling === undefined &&
+    p.intakeLastTick === undefined && validEyeState(p, false);
 }
 
-function validUnexposedPlan(plan, genes = plan.dispersalGenes) {
+function validUnexposedPlan(plan, rules, genes = plan.dispersalGenes) {
+  // Cold seeds and pollen can also be opened without a world header.
+  const trait = plan.surfaceGenes?.recycling;
+  if (trait === undefined) {
+    if (rules >= RECYCLING_RULES) return false;
+  } else if (rules < RECYCLING_RULES || !Number.isFinite(trait) || trait < 0 || trait > 1 ||
+      plan.surfaceGenes.directionality === undefined) return false;
+  if (plan.recycling !== undefined || genes?.recycling !== undefined) return false;
   return plan.intakeLastTick === undefined && plan.surfaceGenes?.intakeLastTick === undefined &&
     genes?.intakeLastTick === undefined && !plan.blueprintPoints?.some(p => !validUnexposedPoint(p));
+}
+
+function validReclaim(p, capacity) {
+  if (p.recycling !== undefined) return false;
+  // Newly built tissue has not yet paid for its first metabolic step.
+  if (capacity === undefined || p.ageTicks === 0) return p.reclaim === undefined;
+  return Number.isSafeInteger(p.ageTicks) && p.ageTicks > 0 &&
+    Number.isFinite(p.reclaim) && p.reclaim >= 0 && p.reclaim <= capacity;
 }
 
 export function decodeBody(bytes, state, rules) {
@@ -684,11 +705,11 @@ export function decodeBody(bytes, state, rules) {
   check(validProvisions(b, rules));
   check(validSurfacePlan(b, rules) && validMembrane(b, rules));
   check(validReceptorPlan(b, rules));
-  check(validUnexposedPlan(b));
-  for (const { point } of b.maturation?.pending ?? [])
-    check(validShell(point, rules, undefined, true) && validUnexposedPoint(point));
-  const receptors = b.id >= 0 && b.surfaceGenes?.sensitivity !== undefined;
+  check(validUnexposedPlan(b, rules));
   const points = new Set(b.massPoints);
+  const recycling = b.surfaceGenes?.recycling !== undefined;
+  const receptors = b.id >= 0 && b.surfaceGenes?.sensitivity !== undefined;
+  const capacity = b.id >= 0 && recycling ? reclaimCapacity(b.surfaceGenes.recycling) : undefined;
   check(
     b.massPoints.every(
       (p) =>
@@ -698,6 +719,7 @@ export function decodeBody(bytes, state, rules) {
         p.force instanceof Vec2 &&
         validShell(p, rules, state.simulationStep, b.id < 0) &&
         validEyeState(p, receptors, b.surfaceGenes?.directionality) &&
+        validReclaim(p, capacity) &&
         // A distribution can predate a change in stock or capacity.
         (p.localReserve === undefined || ((rules === undefined || rules >= CIRCULATION_RULES) &&
           b.id >= 0 && Number.isFinite(p.localReserve) && p.localReserve >= 0)) &&
@@ -720,6 +742,16 @@ export function decodeBody(bytes, state, rules) {
   if (b.bends != null) check(validBends(b, points));
   check(!b.brain.brainNode || points.has(b.brain.brainNode));
   check(!b.primaryEyePoint || points.has(b.primaryEyePoint));
+  // After checking live links, include pending buds in the identity
+  // check. Two tissue sites cannot point at the same mutable stock.
+  if (recycling) check(points.size === b.massPoints.length);
+  for (const { point } of b.maturation?.pending ?? []) {
+    check(validShell(point, rules, undefined, true) && validUnexposedPoint(point));
+    if (recycling) {
+      check(!points.has(point));
+      points.add(point);
+    }
+  }
   // This birth note addresses the inherited plan. The corresponding
   // living point may have been lost, or its index reused by a later bud.
   const note = b.planChange;
@@ -795,7 +827,7 @@ export function decodeGamete(bytes, rules) {
   check(validProvisions(donor.genome, rules, true));
   check(validSurfacePlan(donor.genome, rules) && validMembrane(donor.genome, rules, true));
   check(validReceptorPlan(donor.genome, rules, donor.genes));
-  check(validUnexposedPlan(donor.genome, donor.genes));
+  check(validUnexposedPlan(donor.genome, rules, donor.genes));
   return donor;
 }
 

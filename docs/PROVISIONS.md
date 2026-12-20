@@ -1,5 +1,7 @@
 # A birth in deep water
 
+[An alternate birth in deep water](CELL-RECYCLING.md#a-parent-with-energy-to-spare) tests the same inherited packing mechanism after the addition of cellular recycling.
+
 In an 8× Archipelago, animal #710 crossed into nearly the deepest water on the map with a full store from particle meals. At tick 4,086 it had a child. Thirty-three ticks later the parent was dead. The child stayed offshore, gained only 1.08 energy from light and died at age 267.
 
 ![Animal 710 at the instant of birth, with 2.99 left after paying 14.37 from particle meals](images/provisions.jpg)

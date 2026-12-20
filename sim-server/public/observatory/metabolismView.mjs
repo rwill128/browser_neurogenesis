@@ -1,5 +1,6 @@
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { EYE_UPKEEP_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
+import { RECYCLING_RULES, collectionRate, reclaimCapacity } from '../full-sim/js/classes/recycling.mjs';
 import { nodeNames } from './tissues.mjs';
 
 const nonnegative = value => Number.isFinite(value) && value >= 0;
@@ -53,6 +54,50 @@ function tint(cost) {
 }
 
 const coord = x => x.toFixed(2);
+
+// A recording may predate the material counters. Never infer a missing
+// store from a change in energy, or combine rates for a different mesh.
+function recyclingData(data, count, rules) {
+  const r = data.recycling;
+  if (!(rules >= RECYCLING_RULES && r)) return;
+  const { trait, stock, capacity, reused, fresh, without } = r;
+  if (![trait, stock, capacity, reused, fresh, without].every(nonnegative) || trait > 1 ||
+      Math.abs(capacity - count * reclaimCapacity(trait)) > 1e-8 * count ||
+      stock > capacity + 1e-8 * count || (!capacity && stock) || (!stock && reused) ||
+      Math.abs(reused + fresh - count) > 1e-8 * count ||
+      (!trait && (capacity || stock || Math.abs(without - data.current) > 1e-8 * count))) return;
+  return r;
+}
+
+// Tank height measures stored material. The adjacent bar divides the
+// current basal demand, with no dependence on the stock's capacity.
+function recyclingPanel({ trait, stock, capacity, reused, fresh }) {
+  const fill = capacity ? 36 * Math.min(stock / capacity, 1) : 0;
+  const split = 126 * reused / (reused + fresh);
+  const store = capacity ? `${value(stock)} / ${value(capacity)}` : 'No store';
+  return `<div class="cost-ledger">
+    <div class="sectionhead"><h3>Cell recycling</h3><small>Inherited trait ${value(100 * trait)}%</small></div>
+    <svg class="cost-map" viewBox="0 0 280 62" role="img" aria-label="${value(stock)} of ${value(capacity)} units stored. Each second, ${value(reused)} units reused and ${value(fresh)} fresh.">
+      <rect x="11" y="11" width="24" height="40" rx="4" fill="#102131" stroke="#77cdb6"/>
+      <rect x="13" y="${coord(49-fill)}" width="20" height="${coord(fill)}" fill="#70e1c1"/>
+      <path d="M11 22h6M11 31h9M11 40h6" stroke="#376267" stroke-width="1.5"/>
+      <path d="M128 10v42" stroke="#344e64"/>
+      <rect x="142" y="28" width="126" height="7" fill="#81c3f6"/>
+      <rect x="142" y="28" width="${coord(split)}" height="7" fill="#70e1c1"/>
+      <g font-size="11" fill="#ccdaeb">
+        <text x="44" y="24">Stored</text><text x="142" y="19">Reused</text><text x="268" y="19" text-anchor="end">Fresh</text>
+      </g>
+      <g font-size="12" fill="#70e1c1" font-family="var(--mono)">
+        <text x="44" y="42">${store}</text><text x="142" y="51">${value(reused)}/s</text>
+        <text x="268" y="51" text-anchor="end" fill="#81c3f6">${value(fresh)}/s</text>
+      </g>
+    </svg>
+    <small>One unit covers one cell’s base needs for a second. ${trait
+      ? `Cells recover up to ${value(100 * collectionRate(trait))}% after use. Storage costs energy even in rich water.`
+      : 'These cells rely entirely on fresh material.'}</small>
+  </div>`;
+}
+
 function anatomy(body, cells) {
   const points = body.massPoints;
   let min = 0, max = 0, left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
@@ -96,14 +141,15 @@ export function metabolismPanel(body, data, costs, rules) {
   if (!cells.length || cells.length !== body.massPoints.length || !cells.every(nonnegative) ||
       ![current, reference, matched].every(nonnegative) || matched > current + 1e-8 ||
       Math.abs(cells.reduce((a, b) => a + b, 0) - current) > 1e-8 * Math.max(1, current)) return '';
-  const peak = Math.max(current, reference, matched, 1e-8);
+  const recycling = recyclingData(data, cells.length, rules);
+  const peak = Math.max(current, reference, matched, recycling?.without ?? 0, 1e-8);
   const row = (title, amount, ink) => `<div class="cost-rate"><span>${title}</span>
     <i><i style="width:${amount * 100 / peak}%;background:${ink}"></i></i><b>${value(amount)}</b></div>`;
   return `<section class="block metabolism" id="upkeep" tabindex="-1">
     <div class="sectionhead"><h2>Base upkeep</h2><small>Energy per second</small></div>
     ${anatomy(body, cells)}
-    ${row('Here now', current, '#7ae5c3')}${row('Perfect depth fit', matched, '#bfa9ef')}${row('Nutrients at 1', reference, '#81c3f6')}
+    ${row('Here now', current, '#7ae5c3')}${row('Perfect depth fit', matched, '#bfa9ef')}${row('Nutrients at 1', reference, '#81c3f6')}${recycling?.trait ? row('Without recycling', recycling.without, '#ffbd75') : ''}
     <small>Warmer cells cost more. Each comparison changes one condition for this pose. Organ costs are extra.</small>
-    ${lifetime(costs, rules)}
+    ${recycling ? recyclingPanel(recycling) : ''}${lifetime(costs, rules)}
   </section>`;
 }

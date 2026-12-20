@@ -108,3 +108,31 @@ test('withholding access leaves accumulated food and the normal gate intact afte
     if (withhold) assert.ok(p._reproductionResourceScale(p.getAveragePosition()) > 0);
   }
 });
+
+test('an alternate packing gene starts at birth with the same budget and reaches offspring through ordinary inheritance', async t => {
+  const w = await createBasin({ rules:119, seed:11, scale:1, habitat:'archipelago', gpu:false });
+  t.after(() => w.dispose());
+  w.controls.mutation = 0;
+  w.state.lightField.fill(1);
+  w.state.nutrientField.fill(1);
+  const b = w.population[0];
+  b.surfaceGenes.packing = .125;
+  b.ticksSinceBirth = b.effectiveReproductionCooldown + 1;
+  b.canReproduce = true;
+  b.numOffspring = 1;
+  b.creatureEnergy = b.currentMaxEnergy;
+  const stock = b.creatureEnergy;
+  const before = b.surfaceGenes.recycling;
+  await assert.rejects(followProvisions(w,{ id:b.id,ticks:1,packingDelta:1 }),/allele/);
+  await assert.rejects(followProvisions(w,{ id:b.id,ticks:1,packingDelta:.125,withhold:true }),/intervention/);
+  const r = await followProvisions(w,{ id:b.id,ticks:1,packingDelta:.125 });
+  assert.equal(r.opening.energy,stock);
+  assert.equal(r.opening.held,0);
+  assert.equal(r.original,.125);
+  assert.equal(r.packing,.25);
+  assert.equal(r.children.length,1);
+  const c = r.children[0];
+  assert.equal(c.packing,.25);
+  assert.equal(w.living.get(c.id).surfaceGenes.recycling,before);
+  await assert.rejects(followProvisions(w,{ id:b.id,ticks:1,packingDelta:.1 }),/birth save/);
+});

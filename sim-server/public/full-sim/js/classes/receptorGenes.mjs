@@ -5,13 +5,6 @@ export const RECEPTOR_RULES = 111;
 export const DIRECTIONAL_RULES = 115;
 export const EYE_UPKEEP_RULES = 118;
 
-// Each body-wide allele segregates independently, even without eyes.
-// Pigment, scan origin and facing belong to each living eye separately.
-export function inheritSensitivity(a, b, rate, draw, key = 'sensitivity') {
-  const value = (a !== b && draw() < .5 ? b : a)[key];
-  return rate ? Math.max(0, Math.min(1, value + (draw() - draw()) * .09 * rate)) : value;
-}
-
 const fraction = x => Number.isFinite(x) && x >= 0 && x <= 1;
 const noOrigin = p => p.eyeScanX === undefined && p.eyeScanY === undefined;
 const noAxis = p => p.eyeAxisX === undefined && p.eyeAxisY === undefined;

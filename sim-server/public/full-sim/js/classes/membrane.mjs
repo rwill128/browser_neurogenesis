@@ -1,3 +1,5 @@
+import { RECYCLING_RULES, machineryCost, materialPrice, reclaimCapacity, reuseFraction } from './recycling.mjs';
+
 // The animal follows the bed. The pressure proxy is the SAME continuous
 // depth plane that moves under dormant seeds. No depth bands enter physics.
 export const MEMBRANE_RULES = 106;
@@ -88,7 +90,13 @@ export function inspectMembrane(body, rules, fluid, includeBasal = true) {
   if (includeBasal && body.nutrientField && [rate, floor, multiplier].every(Number.isFinite) &&
       rate >= 0 && floor > 0 && multiplier >= 0 && fraction(tuned) && loci.every(k => fraction(g[k])))
     basal = { current: 0, matched: 0, reference: 0, cells: [] };
+  if (rules >= RECYCLING_RULES && !fraction(g.recycling)) basal = undefined;
   const pores = basal && membraneUpkeep(g);
+  const recycle = basal && rules >= RECYCLING_RULES;
+  const capacity = recycle && reclaimCapacity(g.recycling);
+  const overhead = recycle && machineryCost(g.recycling);
+  if (recycle) basal.recycling = { trait: g.recycling, capacity: capacity * body.massPoints.length,
+    stock: 0, reused: 0, fresh: 0, without: 0 };
   // At perfect pressure fit conductance is 1. Reuse the N=1 supply
   // with each cell's observed conductance for the reference quote.
   const unitSupply = basal && transport(g, tuned, tuned, 1);
@@ -105,11 +113,29 @@ export function inspectMembrane(body, rules, fluid, includeBasal = true) {
       continue;
     }
     const nutrient = Math.max(floor, water * multiplier);
-    const here = basalQuote(g, tuned, z, nutrient, rate, pores);
+    const price = 1 / transport(g, tuned, z, nutrient);
+    const raw = basalRate(rate, price, pores);
+    let here = raw, matched = tuned === z ? price : 1 / transport(g, z, z, nutrient);
+    let reference = 1 / (unitSupply * c);
+    if (recycle) {
+      // All quotes begin with this living cell's stock. Even the alternate
+      // exposures must recompute competition with fresh supply.
+      const stock = p.reclaim ?? 0, dt = 1 / 60;
+      if (!Number.isFinite(stock) || stock < 0 || stock > capacity) { basal = undefined; continue; }
+      const reused = reuseFraction(stock, price, dt);
+      here = basalRate(rate, materialPrice(price, reused, overhead), pores);
+      matched = materialPrice(matched, reuseFraction(stock, matched, dt), overhead);
+      reference = materialPrice(reference, reuseFraction(stock, reference, dt), overhead);
+      const r = basal.recycling;
+      r.stock += stock;
+      r.reused += reused;
+      r.fresh += 1 - reused;
+      r.without += raw;
+    }
     basal.cells.push(here);
     basal.current += here;
-    basal.matched += tuned === z ? here : basalQuote(g, z, z, nutrient, rate, pores);
-    basal.reference += basalRate(rate, 1 / (unitSupply * c), pores);
+    basal.matched += basalRate(rate, matched, pores);
+    basal.reference += basalRate(rate, reference, pores);
   }
   const n = body.massPoints.length;
   if (basal && ![basal.current, basal.matched, basal.reference].every(Number.isFinite)) basal = undefined;

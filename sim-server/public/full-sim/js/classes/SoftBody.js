@@ -1,3 +1,4 @@
+import { RECYCLING_RULES, collectionRate, machineryCost, materialPrice, reclaimCapacity, retained, reuseFraction } from './recycling.mjs';
 import { PROVISION_RULES, FOOD_YIELD, emptyProvisions, packMeal, needed, spendProvisions } from './provisions.mjs';
 import { MEMBRANE_RULES, acclimate, basalRate, membraneUpkeep, transport } from './membrane.mjs';
 import { INVESTMENT_RULES, invest } from './investment.mjs';
@@ -4373,6 +4374,13 @@ export class SoftBody {
         // An offline control can change the price of cellular work alone.
         // Sensing, acclimation, digestion and the water keep their own readings.
         const quoteMaintenance = this.spatialGrid?.quoteMaintenance;
+        // A replay can change expression in one individual. Never change
+        // its inheritable recipe or expose that choice to other animals.
+        const recycling = membrane && hasNutrientField && config.EVOLUTION_RULES >= RECYCLING_RULES;
+        const observeRecycling = recycling && this.spatialGrid?.observeRecycling;
+        const trait = recycling ? this.spatialGrid?.expressRecycling?.(this, membrane.recycling) ?? membrane.recycling : 0;
+        const collection = collectionRate(trait), overhead = machineryCost(trait);
+        const capacity = reclaimCapacity(trait);
         let exposure = 0;
         for (const point of this.massPoints) {
             let costMultiplier = 1.0;
@@ -4407,7 +4415,17 @@ export class SoftBody {
             }
 
 
-            const baseNodeCostThisFrame = basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost);
+            let baseNodeCostThisFrame;
+            if (recycling) {
+                const before = point.reclaim ?? 0;
+                const reused = reuseFraction(before, costMultiplier, dt);
+                point.reclaim = retained(before, reused, dt, collection, capacity);
+                baseNodeCostThisFrame = basalRate(config.BASE_NODE_EXISTENCE_COST,
+                    materialPrice(costMultiplier, reused, overhead), poreCost);
+                if (observeRecycling) observeRecycling(this, point, trait, before, point.reclaim, dt,
+                    reused, costMultiplier, baseNodeCostThisFrame,
+                    basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost));
+            } else baseNodeCostThisFrame = basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost);
             currentFrameEnergyCost += baseNodeCostThisFrame;
             this.energyCostFromBaseNodes += baseNodeCostThisFrame * dt;
 

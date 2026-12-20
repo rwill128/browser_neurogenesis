@@ -2,6 +2,7 @@ import { PROVISION_RULES, FOOD_YIELD } from '../full-sim/js/classes/provisions.m
 import { PLANKTON_RULES } from '../full-sim/js/classes/plankton.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
+import { RECYCLING_RULES } from '../full-sim/js/classes/recycling.mjs';
 import { MEMBRANE_RULES, sameMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES } from '../full-sim/js/classes/creditTime.mjs';
 import { SURFACE_RULES, sameSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
@@ -648,6 +649,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const live = w.living.get(id);
       if (live && h.rules >= DIRECTIONAL_RULES)
         check(donor.genome.surfaceGenes.directionality === live.surfaceGenes.directionality);
+      if (live && h.rules >= RECYCLING_RULES)
+        check(donor.genome.surfaceGenes.recycling === live.surfaceGenes.recycling);
       if (live && h.rules >= RECEPTOR_RULES) check(donor.genome.surfaceGenes.sensitivity === live.surfaceGenes.sensitivity);
       if (live && h.rules >= PROVISION_RULES) check(donor.genome.surfaceGenes.packing === live.surfaceGenes.packing);
       if (live && h.rules >= MEMBRANE_RULES) check(sameMembrane(donor.genome.surfaceGenes, live.surfaceGenes));
@@ -711,7 +714,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const batch = await input.record();
       check(batch.length === Math.min(chunk, h.motes - i));
       for (const { source, template, temporalSize, ...m } of batch) {
-        check(!Object.hasOwn(m, 'policy'));
+        check(!Object.hasOwn(m, 'policy') && m.reclaim === undefined);
         // A single invalid start or end point can poison the swept index
         // margin, hiding every other seed from every mouth in the world.
         if (h.rules >= SEED_DIET_RULES) {
@@ -746,6 +749,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           if (exposed) check(Number.isFinite(m.exposure) && m.exposure >= 0 &&
             (m.exposure < EXPOSURE_LIMIT || (m.exposure === EXPOSURE_LIMIT && m.landed)));
           const child = specimen(await input.frame());
+          if (h.rules >= RECYCLING_RULES) check(child.id === -1);
           if (h.rules >= MEMBRANE_RULES) check(child.tunedDepth === child.surfaceGenes.optimum);
           if (h.rules >= CREDIT_TIME_RULES) check(validSeedLearning(child));
           if (h.rules >= SEED_TRAVEL_RULES) {

@@ -1,5 +1,6 @@
 import { PROVISION_RULES, seedProvisions, inheritProvisions } from '../full-sim/js/classes/provisions.mjs';
-import { RECEPTOR_RULES, DIRECTIONAL_RULES, inheritSensitivity } from '../full-sim/js/classes/receptorGenes.mjs';
+import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
+import { RECYCLING_RULES } from '../full-sim/js/classes/recycling.mjs';
 import { MEMBRANE_RULES, seedMembrane, inheritMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { INVESTMENT_RULES, invest } from '../full-sim/js/classes/investment.mjs';
 import { PERIODIC_RULES, binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
@@ -7,7 +8,7 @@ import { LIFE_RULES, pollenRateScale } from '../full-sim/js/engine/germline.mjs'
 import { PRESSURE_RULES, ruptures, sinkReserve } from './seedPressure.mjs';
 import { OCEAN_RULES, wetSeed } from './seaExposure.mjs';
 import { SEED_DIET_RULES, seedDiet, inheritDiet } from './seedDiet.mjs';
-import { SURFACE_RULES, seedSurface, inheritSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { SURFACE_RULES, seedSurface, inheritSurface, inheritAllele } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { seedMeals } from './seedFeeding.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { SEED_RADIUS, SEED_TRAVEL_RULES, inheritTravel, floatingTime, responseTime, rootingTime, rootingLight, entrainSeed, moveSeed } from './seedTravel.mjs';
@@ -137,6 +138,8 @@ export function createDispersal({
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52455449) : null;
   const directionality = config.EVOLUTION_RULES >= DIRECTIONAL_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x44495245) : null;
+  const recycling = config.EVOLUTION_RULES >= RECYCLING_RULES
+    ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52454359) : null;
   const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
@@ -167,6 +170,7 @@ export function createDispersal({
     if (packing && body.surfaceGenes.packing === undefined) seedProvisions(body, packing);
     if (sensitivity) body.surfaceGenes.sensitivity ??= sensitivity();
     if (directionality) body.surfaceGenes.directionality ??= directionality();
+    if (recycling) body.surfaceGenes.recycling ??= recycling();
     body.dispersalGenes ??= {
       allocation: 0.12 + 0.76 * rng(), // pollen investment vs seed provisioning
       affinity: rng(),
@@ -189,12 +193,15 @@ export function createDispersal({
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.membrane ?? membrane);
     if (packing) inheritProvisions(child, parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.packing ?? packing);
-    if (sensitivity) child.surfaceGenes.sensitivity = inheritSensitivity(
+    if (sensitivity) child.surfaceGenes.sensitivity = inheritAllele(
       parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
-      config.GLOBAL_MUTATION_RATE_MODIFIER, draw.sensitivity ?? sensitivity);
-    if (directionality) child.surfaceGenes.directionality = inheritSensitivity(
+      config.GLOBAL_MUTATION_RATE_MODIFIER, draw.sensitivity ?? sensitivity, 'sensitivity');
+    if (directionality) child.surfaceGenes.directionality = inheritAllele(
       parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.directionality ?? directionality, 'directionality');
+    if (recycling) child.surfaceGenes.recycling = inheritAllele(
+      parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
+      config.GLOBAL_MUTATION_RATE_MODIFIER, draw.recycling ?? recycling, 'recycling');
     // Adding one and wrapping can round an already valid affinity.
     if (!donor && config.EVOLUTION_RULES >= 32 && config.GLOBAL_MUTATION_RATE_MODIFIER === 0) {
       child.dispersalGenes = { ...a };

@@ -1,5 +1,7 @@
 # What does it cost to live across the shelf edge?
 
+[Follow the cell recycling experiment](CELL-RECYCLING.md) for the results under rules 119, including a replay where a change in metabolism changed the path of the mouth.
+
 Two offspring of #1195 arrived on tick 7,366, forty-four world units apart. Both began with 468 energy. At age 142, #1396 had **0.11** left and #1397 had **428.42**. Neither had eaten. They had traveled almost exactly the same distance.
 
 [Play both lives together](shelf-siblings.html) in a local browser. Drag to age 142, step once, and inspect a cell on the shallower sibling. The page contains 745 reserve readings and 48 sampled poses from the same 8× Archipelago. Poses are less frequent than reserve readings.

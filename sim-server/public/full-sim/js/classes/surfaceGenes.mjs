@@ -6,12 +6,15 @@ export function seedSurface(draw) {
   return { coat: draw() ** 2, bias: draw(), hardness: draw() };
 }
 
+// Each body-wide trait segregates independently. Additional traits use
+// their own draw channels to leave the established lineages reproducible.
+export function inheritAllele(a, b, rate, draw, key) {
+  const value = (a !== b && draw() < .5 ? b : a)[key];
+  return rate ? Math.max(0, Math.min(1, value + (draw() - draw()) * .09 * rate)) : value;
+}
+
 export function inheritSurface(a, b, rate, draw) {
-  function allele(key) {
-    const value = (a !== b && draw() < 0.5 ? b : a)[key];
-    if (!rate) return value;
-    return Math.max(0, Math.min(1, value + (draw() - draw()) * 0.09 * rate));
-  }
+  const allele = key => inheritAllele(a, b, rate, draw, key);
   return { coat: allele('coat'), bias: allele('bias'), hardness: allele('hardness') };
 }
 

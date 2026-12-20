@@ -4,9 +4,11 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
+import { ORGAN_INPUTS } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
+import { TRACE_SLOT } from '../../sim-server/public/full-sim/js/classes/foodScent.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
-import { auditPursuit, describePursuit, trackApproach } from '../../scripts/audit-pursuit.mjs';
+import { auditPursuit, describePursuit, equalizeTrace, trackApproach } from '../../scripts/audit-pursuit.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
 
 function encounter() {
@@ -84,6 +86,48 @@ test('preselected misses stay in both arms, and missing movement stays out of th
   assert.deepEqual(t.paired,{ visibleOnly:1, hiddenOnly:1, both:1, neither:1, hiddenTarget:6,
     hiddenLoose:16, n30:3, visibleAlong:6, hiddenAlong:3, fartherAlong:2, lessAlong:0 });
   assert.throws(() => describePursuit([rows[0], {ordinary:make(null,1)}]), /Incomplete/);
+  // Leave all images visible in one comparison. In the other, keep the
+  // image hidden on both sides, including cases where hiding changed a catch.
+  const mean = { ...make(1,1), trace:{ changed:2 } };
+  const four = rows.map(r => ({ ...r, mean, meanHidden: r.hidden.caught
+    ? { ...make(null,1), trace:{ changed:1 } } : { ...r.hidden, trace:{ changed:0 } } }));
+  assert.deepEqual(describePursuit(four).trace, {
+    mean:{ changed:4, originalOnly:0, meanOnly:2, both:2, neither:0, target:12, loose:16 },
+    meanHidden:{ changed:2, originalOnly:2, meanOnly:0, both:0, neither:2, target:0, loose:16 },
+  });
+  assert.throws(() => describePursuit([four[0],rows[1]]), /Incomplete trace/);
+});
+
+test('contrast removal starts on sight, preserves the mean and excludes eyes and other animals', () => {
+  const { w,b } = encounter();
+  const grid = {};
+  w.state = { spatialGrid:grid };
+  b.massPoints.splice(1,0,{ nodeType:N.EYE });
+  const start = 3, i = start + TRACE_SLOT, j = i + 2*ORGAN_INPUTS;
+  const input = new Float64Array(start + 3*ORGAN_INPUTS).fill(-1);
+  input[i] = .25;
+  input[j] = .75;
+  const original = input.slice();
+  const trial = equalizeTrace(w,{ id:b.id,sight:{ tick:13 } });
+  assert.deepEqual(Object.keys(grid),[]);
+  const gather = who => grid.observeTraceInputs(who,input,start,ORGAN_INPUTS);
+  gather(b);
+  w.tick++;
+  gather({...b});
+  assert.deepEqual(input,original);
+  assert.equal(trial.stats.samples,0);
+  gather(b);
+  original[i] = original[j] = .5;
+  assert.deepEqual(input,original);
+  assert.deepEqual(trial.stats.opening,{ tick:13, sites:2, mean:.5, span:.5 });
+  w.tick++;
+  gather(b);
+  assert.equal(trial.stats.samples,2);
+  assert.equal(trial.stats.changed,1);
+  assert.equal(trial.stats.firstChange,13);
+  assert.throws(() => equalizeTrace(w,{ id:b.id,sight:{ tick:14 } }));
+  trial.close();
+  assert.ok(!('observeTraceInputs' in grid));
 });
 
 test('full-world first sights include misses and match the original state with aligned exploratory draws', async t => {
@@ -107,6 +151,21 @@ test('full-world first sights include misses and match the original state with a
     assert.deepEqual(a.firstChoice?.noise,h.firstChoice?.noise);
     assert.ok(Math.abs(a.stop.pose.initial - a.stop.pose.final -
       a.stop.pose.mouthClosure - a.stop.pose.foodClosure) < 1e-10);
+  }
+  const four = await auditPursuit({ ...options, expect, trace:true });
+  assert.equal(four.end,expect);
+  assert.deepEqual(four.rows.map(({ id,sight,ordinary,hidden }) => ({ id,sight,ordinary,hidden })),r.rows);
+  assert.ok(four.totals.trace.mean.changed > 0);
+  for (const { sight, ordinary, mean, meanHidden } of four.rows) {
+    assert.deepEqual(mean.trace.opening,meanHidden.trace.opening);
+    assert.equal(mean.trace.opening.tick,sight.tick);
+    assert.equal(meanHidden.blanked,meanHidden.samples);
+    assert.ok(meanHidden.blanked > 0);
+    for (const alt of [mean,meanHidden]) {
+      assert.equal(alt.end,ordinary.end);
+      assert.deepEqual(alt.firstChoice?.noise,ordinary.firstChoice?.noise);
+      assert.deepEqual(alt.opening,ordinary.opening);
+    }
   }
   await assert.rejects(auditPursuit({ ...options, expect:'wrong' }),/diverged/);
 });

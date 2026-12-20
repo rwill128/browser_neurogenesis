@@ -1,5 +1,7 @@
 # Does seeing a grain help an animal catch it?
 
+The [chemical comparison](TRACE-PURSUIT.md) repeats these same 63 sightings while varying what the animals can smell.
+
 **Six of 63 animals ate the loose particle selected at first sight. All six caught it on the same tick when we hid that particular particle from their eyes. The other 57 missed it both ways.** The animals could still smell the water, see other objects, learn and move.
 
 This was a test of one image at a time in three 8× Archipelagos under rules 132. It leaves open whether vision helps in other encounters, or whether these animals use other cues to find food. A mouth can move closer because the current carries it. A grain can also drift straight into it.

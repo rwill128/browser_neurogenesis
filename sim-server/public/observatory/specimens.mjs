@@ -1,3 +1,4 @@
+import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { validReceptorPlan, validEyeState } from '../full-sim/js/classes/receptorGenes.mjs';
@@ -605,7 +606,13 @@ function decode(bytes, state, kind, rules) {
         check(kind === BODY && (proto === SoftBody.prototype || proto === Founder.prototype) && !(rules < EXCHANGE_RULES));
       if (fields.includes('reclaim'))
         check(kind === BODY && proto === MassPoint.prototype && !(rules < RECYCLING_RULES));
-      schema = { proto, flags, fields, polarity: fields.includes('tracePolarity') };
+      if (fields.includes('traceBaseline'))
+        check(kind === BODY && proto === MassPoint.prototype && !(rules < CHANGE_RULES));
+      const polarity = fields.includes('tracePolarity');
+      // Both traits live on one recipe. Check even headerless specimens.
+      if (fields.includes('traceMemory')) check(polarity && !(rules < CHANGE_RULES));
+      else if (polarity) check(!(rules >= CHANGE_RULES));
+      schema = { proto, flags, fields, polarity };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -649,7 +656,9 @@ function decode(bytes, state, kind, rules) {
   check(cursor === bytes.length);
   if (polarityOwner) check(polarityOwner === (kind === BODY ? root?.surfaceGenes : root?.genome?.surfaceGenes) &&
     Number.isFinite(polarityOwner.tracePolarity) && polarityOwner.tracePolarity >= 0 && polarityOwner.tracePolarity <= 1 &&
-    polarityOwner.chemoreception !== undefined);
+    polarityOwner.chemoreception !== undefined &&
+    (!Object.hasOwn(polarityOwner,'traceMemory') || (Number.isFinite(polarityOwner.traceMemory) &&
+      polarityOwner.traceMemory >= 0 && polarityOwner.traceMemory <= 1)));
   else check(kind === PARTICLES || !(rules >= POLARITY_RULES));
   if (packWeights && root?.growthGenome) root.growthGenome = compactGrowth(root.growthGenome, shared);
   return root;
@@ -687,7 +696,7 @@ function validUptake(point, live, rules) {
 }
 
 function validUnexposedPoint(p) {
-  return p.localReserve === undefined && p.reclaim === undefined && p.recycling === undefined && p.chemoreception === undefined &&
+  return p.traceBaseline === undefined && p.localReserve === undefined && p.reclaim === undefined && p.recycling === undefined && p.chemoreception === undefined &&
     p.intakeLastTick === undefined && p.pressureX === undefined && p.pressureY === undefined && validEyeState(p, false);
 }
 
@@ -766,6 +775,8 @@ export function decodeBody(bytes, state, rules) {
         (p.ring === undefined || ownsCoating(p.ring)) &&
         validEyeState(p, receptors, b.surfaceGenes?.directionality) &&
         validReclaim(p, capacity) &&
+        (p.traceBaseline === undefined || (b.id >= 0 && b.surfaceGenes?.traceMemory !== undefined &&
+          p.nodeType !== NodeType.EYE && Number.isFinite(p.traceBaseline) && p.traceBaseline >= 0 && p.traceBaseline < 1)) &&
         // A distribution can predate a change in stock or capacity.
         (p.localReserve === undefined || ((rules === undefined || rules >= CIRCULATION_RULES) &&
           b.id >= 0 && Number.isFinite(p.localReserve) && p.localReserve >= 0)) &&

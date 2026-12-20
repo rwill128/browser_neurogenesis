@@ -1,3 +1,4 @@
+import { CHANGE_RULES } from './traceAdaptation.mjs';
 import config from '../config.js';
 import {Vec2} from "../utils.js";
 import {EyeTargetType, MovementType, NodeType} from "./constants.js";
@@ -22,7 +23,7 @@ const reserved = [
 const optional = new Set([
     ...reserved,
     'shell', 'shellHit', 'ring', 'localReserve', 'pigmentReady', 'eyeIrradiance', 'eyeScanX', 'eyeScanY', 'eyeAxisX', 'eyeAxisY',
-    'reclaim', 'pressureX', 'pressureY', 'fedLastTick', 'intakeLastTick', 'feedingContact', 'eyeSeedCoat',
+    'reclaim', 'pressureX', 'pressureY', 'traceBaseline', 'fedLastTick', 'intakeLastTick', 'feedingContact', 'eyeSeedCoat',
 ]);
 
 // Shell, wear and a local deficit can arise independently. Reserve their
@@ -48,6 +49,7 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
             point.pressureX = undefined;
             point.pressureY = undefined;
         }
+        if (rules >= CHANGE_RULES) point.traceBaseline = undefined;
     }
 }
 
@@ -87,7 +89,7 @@ export function readPointFields(point, fields, read, rules) {
         // A headerless embryo can wake while a different basin is bound.
         // Reserve the whole optional tail in that case. Unused slots are
         // absent on the wire, including when the embryo predates pigment.
-        reserveSurface(point, rules ?? BEARING_RULES);
+        reserveSurface(point, rules ?? CHANGE_RULES);
     }
     for (let i = 0; i < tail.length; i++) {
         const key = fields[start + i];

@@ -231,3 +231,23 @@ test('three flow histories have matched openings, inert observer controls and ac
   }
   await assert.rejects(replayTraceCohort({source, ids, ticks:1, expect}), /Untreated/);
 });
+
+test('adaptation controls isolate each sensory input in identical original and perturbed waters', async t => {
+  const w = await fixture(t,134);
+  const dir = await mkdtemp(join(tmpdir(),'trace-branches-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const source=join(dir,'start.ngz');
+  w.fluid.foodTrace.fill(.05);
+  await writeFile(source,new Uint8Array(await new Response(saveStream(w)).arrayBuffer()));
+  const opts={source,eligible:true,adaptation:true,ticks:3};
+  const r=await replayTraceCohort(opts);
+  await assert.rejects(replayTraceCohort({...opts,placement:true}),/Choose one/);
+  for (const f of Object.values(r.flows)) {
+    assert.equal(f.ordinary.end,f.reference);
+    for (const a of [f.levelOnly,f.changeOnly,f.neither]) {
+      assert.ok(a.totals.changed>0);
+      assert.deepEqual(a.rows.map(x=>x.id),r.eligible.map(x=>x.id));
+      assert.ok(a.rows.some(x=>x.pair.matched>0));
+    }
+  }
+});

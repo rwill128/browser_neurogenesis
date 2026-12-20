@@ -1,5 +1,7 @@
 # Can an animal use a trail left by food?
 
+From rules 134 each non-eye cell also [compares the current response with its own recent baseline](TRACE-CHANGE.md). [Watch one decision change a meal](trace-744.html).
+
 [Watch the same four mouths in three copies of the ocean](food-trace-736.html). At tick 3,141, mouth 4 on #736 takes a grain worth nearly 58 energy. Mute the animal’s chemical readings and it misses that meal. Give every non-eye cell the animal’s mean reading and it still feeds. Eleven ticks later the mouth on the tip of the long arm feeds too, again in the two oceans with a signal.
 
 ![The food trace layer and measured inputs for animal 736 at tick 3001](images/food-trace-736.jpg)

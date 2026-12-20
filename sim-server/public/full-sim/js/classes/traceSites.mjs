@@ -28,7 +28,7 @@ export const traceSite = point => sites.get(point);
 function reset(p) {
   let s = sites.get(p);
   if (!s) {
-    s = { x:0, y:0, share:0, trace:0, coat:0, center:0, distributed:0, patch:0 };
+    s = { x:0, y:0, share:0, trace:0, coat:0, center:0, distributed:0, patch:0, baseline:0 };
     sites.set(p,s);
   }
   s.x=s.y=0;

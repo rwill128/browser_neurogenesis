@@ -1,4 +1,5 @@
 import { POLARITY_RULES, traceResponse } from '../full-sim/js/classes/foodScent.mjs';
+import { CHANGE_RULES, changeSignal } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { SITE_SECTORS, siteCoat } from '../full-sim/js/classes/traceSites.mjs';
 import { ARC_RULES, SECTOR_ANGLE, SECTORS, validArcs, arcMean } from '../full-sim/js/classes/shellRing.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
@@ -9,6 +10,21 @@ const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
 const fixed = n => n.toFixed(2);
 export const signal = n => n > 0 && n < .0005 ? '&lt;0.001' : n.toFixed(3);
 export const percent = x => x > 0 && x < .005 ? '&lt;1%' : x < 1 && x > .995 ? '&gt;99%' : Math.round(100*x)+'%';
+
+// Only consider the optional change channel after the absolute samples
+// have passed validSites. Never infer exposure history from a later frame.
+export function validChanges(trace, rules) {
+  const change = trace?.change;
+  if (!(rules >= CHANGE_RULES && fraction(change?.memory) && Array.isArray(change.cells) &&
+      Array.isArray(trace.cells) && trace.cells.length <= 256 && change.cells.length === trace.cells.length)) return false;
+  return trace.cells.every((sample,i) => {
+    const row = change.cells[i];
+    if (sample === null) return row === null;
+    return Array.isArray(sample) && fraction(sample[0]) && Array.isArray(row) && row.length === 2 &&
+      fraction(row[0]) && Number.isFinite(row[1]) &&
+      Math.abs(changeSignal(sample[0],row[0])-row[1]) < 1e-12;
+  });
+}
 
 export function validSites(trace,rules) {
   if (!fraction(trace?.density) || !Array.isArray(trace.cells) || trace.cells.length>256) return false;
@@ -53,7 +69,8 @@ export function siteMarks(world,v,body,picker) {
       !sample.trace.density || sample.cells.length!==sample.trace.cells.length) return [];
   const {cells,trace}=sample;
   const marks=[];
-  let peak=-1, best=-1;
+  const changing=picker?.sense==='change' && validChanges(trace,world.rules);
+  let peak=-1, best=-1, strongest=-1, magnitude=-1;
   for (const [i,cell] of cells.entries()) {
     if (!Array.isArray(cell) || cell.length!==7) return [];
     const [type,x,y,r]=cell;
@@ -62,6 +79,10 @@ export function siteMarks(world,v,body,picker) {
     if (![x,y,r].every(Number.isFinite) || !(r>0 && r<world.width)) return [];
     const [dx,dy,share]=trace.sites[i], value=trace.cells[i][0];
     if (value>best) { peak=i; best=value; }
+    if (changing && Math.abs(trace.change.cells[i][1])>magnitude) {
+      strongest=i;
+      magnitude=Math.abs(trace.change.cells[i][1]);
+    }
     const u=v.w/2+v.z*wrapDelta(x-v.x,world.width), t=v.h/2+v.z*wrapDelta(y-v.y,world.height);
     const radius=r*v.z;
     if (radius>=4 && u>=-radius && u<=v.w+radius && t>=-radius && t<=v.h+radius)
@@ -69,6 +90,7 @@ export function siteMarks(world,v,body,picker) {
   }
   const picked=Number(picker?.picked);
   const key=body.id+'/'+cells.map(c=>c[0]).join(',');
+  if (changing && picker.sampleKey===key) peak=strongest;
   const choice=picker?.sampleKey===key && Number.isInteger(picked) && trace.cells[picked] ? picked : peak;
   for (const mark of marks) mark.selected=mark.i===choice;
   return marks;
@@ -150,13 +172,14 @@ function sectors(rim,shell) {
   return `<path d="${d}" stroke="#bbddf5" stroke-width="3.2"/>`;
 }
 
-export function placement(trace,i) {
+export function placement(trace,i,adapted = false) {
   if (!trace.density) return '';
   const [x,y,share,water,coat,rim]=trace.sites[i], [value,center,shell]=trace.cells[i];
   const base=traceResponse(center,trace.density,shell);
   const shift=value-base;
-  const difference=Math.abs(shift)<.0005 ? 'Under 0.001 change' :
-    (shift<0?'−':'+')+Math.abs(shift).toFixed(3)+' signal';
+  const tiny=Math.abs(shift)<.0005, amount=(shift<0?'−':'+')+Math.abs(shift).toFixed(3);
+  const difference=adapted ? 'Rim effect '+(tiny?'&lt;0.001':amount) :
+    tiny ? 'Under 0.001 change' : amount+' signal';
   const side=trace.polarity>.5?'Away from joints':'Toward joints';
   return `<div class="sense-site">
     <svg viewBox="0 0 70 70" role="img" aria-label="Receptor patch on cell ${i+1}">

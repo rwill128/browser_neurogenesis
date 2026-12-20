@@ -5,6 +5,10 @@
 // node scripts/replay-trace-cohort.mjs --resume WORLD.ngz --ids 16,33 --ticks 600 --pulse-sign both
 // Use --eligible instead of --ids for all opening mobile recurrent mouths
 // with receptors. Add --placement for distributed and opposite-rim readings.
+// In R134 these and the original mean/muted arms affect only the absolute
+// channel. Use --adaptation to isolate level, change and their combination.
+// All arms keep updating local exposure from the actual pre-intervention
+// reading. They leave learned weights, stored baselines and eyes intact.
 //
 // Every arm starts with the same remembered experiences. Average or mute
 // only new readings. Training, receptor upkeep and all other inputs remain
@@ -23,6 +27,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { NodeType as N, EyeTargetType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { POLARITY_RULES, TRACE_RULES, TRACE_SLOT, traceAt, traceResponse } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
+import { CHANGE_RULES, CHANGE_SLOT, changeSignal } from '../sim-server/public/full-sim/js/classes/traceAdaptation.mjs';
 import { MEMBRANE } from '../sim-server/public/full-sim/js/classes/temporal.mjs';
 import { siteCoat, traceSite } from '../sim-server/public/full-sim/js/classes/traceSites.mjs';
 import { motorKeys, motorNoise } from '../sim-server/public/full-sim/js/engine/motorNoise.mjs';
@@ -39,6 +44,30 @@ import { readWorld } from './run-world.mjs';
 
 const modes = ['ordinary', 'mean', 'muted'];
 const placements = ['distributed', 'flipped'];
+const adaptationArms = ['levelOnly', 'changeOnly', 'neither'];
+
+// Remove a sensory channel after sampling and before neural propagation.
+// Never take a second sample, advance a baseline twice, or zero an eye's
+// view of a blue object. 'changed' counts decisions with different inputs.
+export function restrictTrace(b, input, offset, stride, mode) {
+  assert.ok(adaptationArms.includes(mode));
+  const sample = traceSample(b, input, offset, stride, 'ordinary');
+  for (const [i,p] of b.massPoints.entries()) {
+    if (p.nodeType === N.EYE) continue;
+    const j=offset + i*stride;
+    const response=input[j+TRACE_SLOT], change=input[j+CHANGE_SLOT];
+    assert.equal(change,changeSignal(response,traceSite(p).baseline),'Mismatched adaptation sample');
+    if (mode !== 'levelOnly' && response !== 0) {
+      input[j+TRACE_SLOT]=0;
+      sample.changed=true;
+    }
+    if (mode !== 'changeOnly' && change !== 0) {
+      input[j+CHANGE_SLOT]=0;
+      sample.changed=true;
+    }
+  }
+  return sample;
+}
 
 // Enrollment never uses later behavior, current signal or food availability.
 // Diet and eye flags describe the roster but are not selection criteria.
@@ -261,7 +290,9 @@ function totals(rows, uniqueParticles) {
 // flow condition. The returned report contains no per-tick arrays.
 export async function followTraceCohort(w, { ids, ticks, mode = 'ordinary' }, schedules) {
   const place = placements.includes(mode);
-  assert.ok(place || modes.includes(mode), 'Unknown sensory intervention');
+  const adapt = adaptationArms.includes(mode);
+  if (adapt) assert.ok(w.rules >= CHANGE_RULES,'Trace change requires rules 134 or later');
+  assert.ok(place || adapt || modes.includes(mode), 'Unknown sensory intervention');
   if (place) assert.ok(w.rules >= POLARITY_RULES, 'Placement requires rules 132 or later');
   assert.ok(Number.isSafeInteger(ticks) && ticks > 0 && Number.isSafeInteger(w.tick + ticks), 'Invalid horizon');
   const opening = roster(w, ids);
@@ -291,7 +322,8 @@ export async function followTraceCohort(w, { ids, ticks, mode = 'ordinary' }, sc
       if (!r) return;
       assert.notEqual(r.sampled, w.tick, 'Repeated sensory hook');
       r.sampled = w.tick;
-      const s = place ? placeReceptors(w, b, input, offset, stride, mode) : traceSample(b, input, offset, stride, mode);
+      const s = adapt ? restrictTrace(b, input, offset, stride, mode) :
+        place ? placeReceptors(w, b, input, offset, stride, mode) : traceSample(b, input, offset, stride, mode);
       r.row.decisions++;
       if (s.mean > 0) r.row.signal++;
       if (s.span > 0) r.row.contrast++;
@@ -329,8 +361,9 @@ export async function followTraceCohort(w, { ids, ticks, mode = 'ordinary' }, sc
   return { rows, totals: totals(rows, food.unique), end: await digest(w) };
 }
 
-export async function replayTraceCohort({ source, ids, eligible = false, placement = false,
+export async function replayTraceCohort({ source, ids, eligible = false, placement = false, adaptation = false,
   ticks = 600, expect, gpu = false, pulseSign = 1 }) {
+  assert.ok(!(placement && adaptation),'Choose one set of controls');
   assert.ok(eligible ? ids === undefined : Array.isArray(ids), 'Use either --eligible or --ids');
   assert.ok([1, -1, 'both'].includes(pulseSign), 'Use a pulse sign of 1, -1 or both');
   assert.ok(Number.isSafeInteger(ticks) && ticks > 0, 'Invalid horizon');
@@ -340,7 +373,7 @@ export async function replayTraceCohort({ source, ids, eligible = false, placeme
     const flow = report.flows[name] = {}, schedules = new Map();
     // The untreated reference for each flow has no hooks. A separately
     // verified natural end digest can replace only the unpulsed reference.
-    const conditions = placement ? ['ordinary', ...placements] : modes;
+    const conditions = adaptation ? ['ordinary', ...adaptationArms] : placement ? ['ordinary', ...placements] : modes;
     for (const mode of ['reference', ...conditions]) {
       if (!sign && mode === 'reference' && expect !== undefined) {
         flow.reference = expect;
@@ -349,6 +382,7 @@ export async function replayTraceCohort({ source, ids, eligible = false, placeme
       const w = await readWorld(source, undefined, { gpu, maxScale: MAX_HEADLESS_SCALE });
       try {
         assert.equal(!!w.fluid.solver, !!gpu, 'Match the saved solver');
+        if (adaptation) assert.ok(w.rules >= CHANGE_RULES,'Trace change requires rules 134 or later');
         if (placement) assert.ok(w.rules >= POLARITY_RULES, 'Placement requires rules 132 or later');
         if (eligible && !report.eligible) {
           report.eligible = eligibleRoster(w);
@@ -391,16 +425,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(['resume', 'ids', 'ticks', 'expect', 'pulse-sign'].map(k => [k, { type: 'string' }])),
     'native-gpu': { type: 'boolean' }, help: { type: 'boolean' },
-    placement: { type: 'boolean' }, eligible: { type: 'boolean' },
+    adaptation: { type: 'boolean' }, placement: { type: 'boolean' }, eligible: { type: 'boolean' },
   } });
   if (v.help || !v.resume || (!!v.eligible === (v.ids !== undefined))) {
-    console.error('node scripts/replay-trace-cohort.mjs --resume WORLD.ngz (--ids 736,455 | --eligible) [--placement] [--ticks 600] [--pulse-sign 1|-1|both] [--expect UNTREATED_END] [--native-gpu]');
+    console.error('node scripts/replay-trace-cohort.mjs --resume WORLD.ngz (--ids 736,455 | --eligible) [--placement | --adaptation] [--ticks 600] [--pulse-sign 1|-1|both] [--expect UNTREATED_END] [--native-gpu]');
     if (!v.help) process.exitCode = 1;
   } else {
     if (!v.eligible) assert.ok(/^\d+(,\d+)*$/.test(v.ids), 'Use comma-separated opening IDs');
     const sign = v['pulse-sign'] ?? '1';
     const result = await replayTraceCohort({ source: v.resume, ids: v.ids?.split(',').map(Number),
-      eligible: v.eligible, placement: v.placement,
+      eligible: v.eligible, placement: v.placement, adaptation: v.adaptation,
       ticks: Number(v.ticks ?? 600), pulseSign: sign === 'both' ? sign : Number(sign),
       expect: v.expect, gpu: v['native-gpu'] ? await nativeFlowProvider() : false });
     console.log(JSON.stringify(result));

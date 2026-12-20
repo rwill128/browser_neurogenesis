@@ -1,3 +1,4 @@
+import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { collectIslets, readIslets } from './islets.mjs';
 import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
@@ -43,7 +44,7 @@ import { hasBend } from './jointAngle.mjs';
 import { activityFlags, dimDetection } from './activity.mjs';
 import { inspectDevelopment } from './development.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
-import { lastMembraneSample, traceExamples } from './membraneHistory.mjs';
+import { lastMembraneSample, traceExamples, traceChangeExamples } from './membraneHistory.mjs';
 import { inspectExpectation } from './expectationView.mjs';
 import { startExchanges, exchangeDetail } from './exchanges.mjs';
 import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
@@ -647,10 +648,12 @@ export function packView(world, selectedId = null, reusableBuffers, {
   // Small immutable histories and reports are cloned by postMessage. Include
   // no body references, genomes, experience buffers or motes' payloads.
   const examples = traceExamples(world), turns = traceExamples(world,true);
+  const changes = traceChangeExamples(world);
   const packet = {
     buffers,
     ...(examples?.length && { traceBodies: examples }),
     ...(turns?.length && { traceTurns: turns }),
+    ...(changes?.length && { traceChanges: changes }),
     counts,
     mixes,
     ...(rings && { rings }),
@@ -1106,9 +1109,10 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.islets = readIslets(packet);
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
-  for (const name of ['traceBodies','traceTurns']) {
+  for (const name of ['traceBodies','traceTurns','traceChanges']) {
     const examples = packet[name];
-    if (examples !== undefined && (!(view.rules >= TRACE_RULES) || !Array.isArray(examples) ||
+    const first = name === 'traceChanges' ? CHANGE_RULES : TRACE_RULES;
+    if (examples !== undefined && (!(view.rules >= first) || !Array.isArray(examples) ||
         !examples.length || examples.length > 12 || new Set(examples).size !== examples.length ||
         !examples.every(id => Number.isSafeInteger(id) && view.living.has(id))))
       throw new Error('Invalid food trace selection');

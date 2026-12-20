@@ -1,3 +1,4 @@
+import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { tint } from './membraneSampleView.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -98,7 +99,7 @@ export function traceTurnPanel(event,rules,tick) {
       <span>Mean ${mean.toFixed(3)}</span></div></div>
     <div class="turn-key"><span>Local readings</span><span>Body mean</span></div>
     <div class="turn-charts">${dial('Current links',live,jet)}${received ? dial('Initial links',received,jet) : ''}</div>
-    <p>The solid arrow under Current links shows the actual command. Dashed arrows show what happens if every non-eye cell reports the same mean for one decision. Length shows effort.${jet?' Arrows point opposite the exhaust.':''}</p>
+    <p>The solid arrow under Current links shows the actual command. Dashed arrows show what happens if every non-eye cell reports the same mean for one decision. Length shows effort.${rules>=CHANGE_RULES?' The separate change signals stay as measured.':''}${jet?' Arrows point opposite the exhaust.':''}</p>
     ${received ? '<p>Under Initial links, each sensory history connection has its original weight. The brain keeps its other learning. All four commands use the same prior experience and random draws.</p>' : ''}
   </section>`;
   return {html,label:describe(live)};

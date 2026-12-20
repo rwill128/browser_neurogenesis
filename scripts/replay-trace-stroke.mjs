@@ -6,6 +6,9 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { NodeType as N } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { TRACE_RULES, TRACE_LABEL, TRACE_SLOT } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
+import { CHANGE_RULES, CHANGE_SLOT, traceHalfLife } from '../sim-server/public/full-sim/js/classes/traceAdaptation.mjs';
+import { traceSite } from '../sim-server/public/full-sim/js/classes/traceSites.mjs';
+import { restrictTrace } from './replay-trace-cohort.mjs';
 import { ORGAN_INPUTS } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { thrustEffort } from '../sim-server/public/full-sim/js/classes/commandFeedback.mjs';
 import { looseStock } from '../sim-server/public/full-sim/js/classes/plankton.mjs';
@@ -19,7 +22,7 @@ import { currentPulse } from './current-pulse.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { readWorld } from './run-world.mjs';
 
-const usage = `node scripts/replay-trace-stroke.mjs --resume WORLD.ngz --id ID --cell N --ticks N [--native-gpu] [--expect END_DIGEST] [--particle N] [--pulse-rms=SIGNED_SPEED]
+const usage = `node scripts/replay-trace-stroke.mjs --resume WORLD.ngz --id ID --cell N --ticks N [--native-gpu] [--expect END_DIGEST] [--particle N] [--pulse-rms=SIGNED_SPEED] [--change] [--film]
 
 Start one tick before a fresh swimmer command. Cell and opening particle numbers
 are one-based. Mean equalizes current non-eye trace responses once. Received
@@ -27,6 +30,14 @@ uses the original sensory-history weights with the current recurrent core,
 once with local responses and once with their mean. Motor substitutes only
 the mean arm's physical swimmer command, leaving the issued feedback alone.
 A command can be held for several physics steps. All arms continue learning.
+
+With --change (R134+) substitute levelOnly for mean and receivedLevelOnly
+for receivedMean. Remove only the signed change channel for one decision.
+Keep the individual receptor levels and each cell's baseline update intact.
+The motor control now uses the physical command from levelOnly.
+Add --film with --change and --particle N for a frame each tick. The sensed
+pose and levels precede movement and show inputs after the intervention.
+The live points, grain, reserve and cumulative intake follow the step.
 
 Angles are radians clockwise from +x. Recoil is the selected cell's first-tick
 impulse before integration. Costs cover all swimmers. Receipts follow the
@@ -125,10 +136,19 @@ function decide(w, brain, input, p, mode, result, shared, arm) {
       traceSlots: s.slots.filter(i => nd.policyLayout.inputs[i].endsWith('/' + TRACE_LABEL)).length,
       products: s.products?.length ?? 0 };
   } else assert.deepEqual(opening, shared.opening, 'Different pre-decision inputs');
-  arm.sample = traceSample(b, input, start, ORGAN_INPUTS, mode === 'mean' || mode === 'receivedMean' ? 'mean' : 'ordinary');
+  if (result.change && mode === 'ordinary') {
+    result.change = { halfLife:traceHalfLife(b.surfaceGenes.traceMemory), cells:b.massPoints.map((q,i) => {
+      if (q.nodeType === N.EYE) return null;
+      const j = start+i*ORGAN_INPUTS;
+      return { level:input[j+TRACE_SLOT], baseline:traceSite(q).baseline, signal:input[j+CHANGE_SLOT] };
+    }) };
+  }
+  arm.sample = mode === 'levelOnly' || mode === 'receivedLevelOnly'
+    ? restrictTrace(b,input,start,ORGAN_INPUTS,'levelOnly')
+    : traceSample(b, input, start, ORGAN_INPUTS, mode === 'mean' || mode === 'receivedMean' ? 'mean' : 'ordinary');
   const weights = s.weights;
   // Null is an explicit all-zero receipt. Undefined would mean unavailable.
-  if (mode === 'received' || mode === 'receivedMean') {
+  if (mode === 'received' || mode === 'receivedMean' || mode === 'receivedLevelOnly') {
     s.weights = s.received?.slice() ?? new Float64Array(weights.length);
     assert.equal(s.weights.length, weights.length);
   }
@@ -141,7 +161,7 @@ function decide(w, brain, input, p, mode, result, shared, arm) {
         assert.deepEqual(arm.command, ordinary);
         // Command feedback, action details and pending experience retain
         // the organic sample. Replace only the selected physical actuator.
-        const alt = result.arms.mean.command;
+        const alt = (result.change ? result.arms.levelOnly : result.arms.mean).command;
         p.currentExertionLevel = alt.effort;
         p.swimmerActuation.angle = alt.angle;
         p.swimmerActuation.magnitude = alt.magnitude;
@@ -158,18 +178,63 @@ function swimmer(w, { id, cell }) {
   return { b, p };
 }
 
+// Capture the actual endpoints in each fork, including the pre-decision
+// pose when it differs from the final one. A grain's array index can
+// change later. Never follow a replacement at the same address.
+function track(w,b,particle,arm) {
+  let sample;
+  arm.frames=[];
+  const points = () => b.massPoints.map(p => [...disk(p),p.nodeType]);
+  const pose = () => {
+    const index = new Map(b.massPoints.map((p,i)=>[p,i]));
+    const links = b.springs.filter(s=>!s.detached && index.has(s.p1) && index.has(s.p2))
+      .map(s=>[index.get(s.p1),index.get(s.p2)]);
+    return {points:points(),links};
+  };
+  return {
+    sense(input) {
+      const start=input.length-b.massPoints.length*ORGAN_INPUTS;
+      const levels=b.massPoints.map((p,i)=>{
+        if (p.nodeType===N.EYE) return null;
+        const j=start+i*ORGAN_INPUTS;
+        return [input[j+TRACE_SLOT],traceSite(p).baseline,input[j+CHANGE_SLOT]];
+      });
+      sample={sensed:pose(),levels};
+    },
+    capture() {
+      const live=w.living.get(b.id)===b;
+      const grain=!particle.isEaten && w.state.particles.includes(particle) ? disk(particle) : null;
+      let gap=null;
+      if (live && grain) for (const p of b.massPoints) if (p.nodeType===N.EATER && !p.detached) {
+        const d=Math.hypot(wrapDelta(p.pos.x-grain[0],w.width),wrapDelta(p.pos.y-grain[1],w.height))
+          - p.radius-grain[2];
+        if (gap===null || d<gap) gap=d;
+      }
+      arm.frames.push({tick:w.tick,...(live?pose():{points:[],links:[]}),grain,gap,
+        reserve:live?b.creatureEnergy:null,intake:arm.food.loose,...(sample??{levels:null,sensed:null})});
+      sample=undefined;
+    }
+  };
+}
+
 async function branch(w, result, mode, shared) {
   const { b, p } = swimmer(w, result), grid = w.state.spatialGrid;
   const { contact, bite, food } = followFood(w, b, result, mode === 'ordinary' && !result.target);
   const arm = { food, recoil: null, death: null };
+  const film = result.film && track(w,b,w.state.particles[result.target.number-1],arm);
   const swim = b.energyCostFromSwimmerNodes, gpu = !!w.fluid.solver;
   const hooks = {
     observeFood: {
       bite, contact, sight() {},
       decision(brain, input) {
-        if (brain.softBody !== b || w.tick !== result.start + 1) return;
-        assert.ok(!arm.sample, 'Repeated focal decision');
-        return decide(w, brain, input, p, mode, result, shared, arm);
+        if (brain.softBody !== b) return;
+        let done;
+        if (w.tick === result.start + 1) {
+          assert.ok(!arm.sample, 'Repeated focal decision');
+          done = decide(w, brain, input, p, mode, result, shared, arm);
+        }
+        if (film) film.sense(input);
+        return done;
       },
     },
     observeRecoil(body, point, x, y, angular, cx, cy, inv, invI) {
@@ -183,8 +248,10 @@ async function branch(w, result, mode, shared) {
     Object.defineProperty(grid, k, { value, configurable: true });
   }
   try {
+    if (film) film.capture();
     while (w.tick < result.until) {
       await advance(w, gpu);
+      if (film) film.capture();
       if (w.living.get(b.id) !== b) arm.death ??= w.tick;
       if (w.tick === result.start + 1) {
         assert.ok(arm.command, 'No decision on the first tick');
@@ -203,7 +270,7 @@ async function branch(w, result, mode, shared) {
 
 const pulse = (w,speed) => currentPulse(w,{sign:Math.sign(speed),amplitude:Math.abs(speed)/10});
 
-export async function replayTraceStroke({ source, id, cell, ticks, gpu = false, expect, particle, pulseRms=0 }) {
+export async function replayTraceStroke({ source, id, cell, ticks, gpu = false, expect, particle, pulseRms=0, change=false, film=false }) {
   assert.ok(Number.isSafeInteger(id) && id >= 0, 'Invalid individual');
   assert.ok(Number.isSafeInteger(cell) && cell > 0, 'Invalid cell');
   assert.ok(Number.isSafeInteger(ticks) && ticks > 0, 'Invalid horizon');
@@ -211,11 +278,18 @@ export async function replayTraceStroke({ source, id, cell, ticks, gpu = false, 
   assert.ok(particle===undefined || (Number.isSafeInteger(particle) && particle>0), 'Invalid particle');
   const open = () => readWorld(source, undefined, { gpu, maxScale: MAX_HEADLESS_SCALE });
   const result = { id, cell, ticks, target: null, arms: {} }, shared = {};
-  for (const mode of ['reference', 'ordinary', 'mean', 'received', 'receivedMean', 'motor']) {
+  if (film) {
+    assert.ok(change && particle,'--film requires --change and an opening particle');
+    result.film=true;
+  }
+  if (change) result.change = true;
+  const arms = change ? ['levelOnly','received','receivedLevelOnly'] : ['mean','received','receivedMean'];
+  for (const mode of ['reference','ordinary',...arms,'motor']) {
     const w = await open();
     try {
       assert.equal(!!w.fluid.solver, !!gpu, 'Match the saved solver');
       assert.ok(w.rules >= TRACE_RULES, 'Requires food trace sensing');
+      if (change) assert.ok(w.rules >= CHANGE_RULES, 'Trace change requires rules 134 or later');
       const initial = await digest(w);
       if (mode === 'reference') {
         swimmer(w, result);
@@ -247,13 +321,13 @@ export async function replayTraceStroke({ source, id, cell, ticks, gpu = false, 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values: v } = parseArgs({ options: {
     ...Object.fromEntries(['resume', 'id', 'cell', 'ticks', 'expect', 'particle', 'pulse-rms'].map(k => [k, { type: 'string' }])),
-    'native-gpu': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+    'native-gpu': { type: 'boolean' }, change: { type: 'boolean' }, film: { type:'boolean' }, help: { type: 'boolean', short: 'h' },
   } });
   if (v.help) console.log(usage);
   else {
     if (!v.resume || !v.id || !v.cell || !v.ticks) throw new Error(usage);
     console.log(JSON.stringify(await replayTraceStroke({ source: v.resume, id: Number(v.id), cell: Number(v.cell),
       particle: v.particle===undefined ? undefined : Number(v.particle), pulseRms: Number(v['pulse-rms'] ?? 0),
-      ticks: Number(v.ticks), gpu: v['native-gpu'] ? await nativeFlowProvider() : false, expect: v.expect })));
+      ticks: Number(v.ticks), change:v.change, film:v.film, gpu: v['native-gpu'] ? await nativeFlowProvider() : false, expect: v.expect })));
   }
 }

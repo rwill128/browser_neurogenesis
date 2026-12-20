@@ -1,3 +1,4 @@
+import { CHANGE_RULES, CHANGE_SLOT } from './traceAdaptation.mjs';
 import { TRACE_RULES, TRACE_SLOT } from './foodScent.mjs';
 import { RETINAL_RULES, writeRetinalChange } from './retinalMotion.mjs';
 import { MOTOR_SCORE_RULES } from './motorScore.mjs';
@@ -346,7 +347,7 @@ export class Brain {
         }
         const previousChange = nd.previousEnergyChangeForNN;
         const row = delayed && nd.weightsHH && config.NUMERIC_POLICY_INPUTS ? nextObservation(nd) : null;
-        const inputVector = this._gatherBrainInputs(fluidFieldRef, nutrientField, lightField, row);
+        const inputVector = this._gatherBrainInputs(fluidFieldRef, nutrientField, lightField, row, true);
         if (delayed && nd.pendingState) {
             // The world has only now applied the previous action's energy costs,
             // feeding, movement and reproduction. Finish it before sampling again.
@@ -384,7 +385,7 @@ export class Brain {
      *
      * The ordering must remain stable because policy weights are topology-sensitive.
      */
-    _gatherBrainInputs(fluidFieldRef, nutrientField, lightField, row = null) {
+    _gatherBrainInputs(fluidFieldRef, nutrientField, lightField, row = null, observe = false) {
         const nd = this.brainNode.neuronData;
         const softBody = this.softBody;
         const inputVector = row ?? new Array(nd.inputVectorSize);
@@ -553,7 +554,7 @@ export class Brain {
             const readings = this.organReadings ??= [];
             this.heading = heading;
             const start = cursor;
-            cursor = sampleBodySenses(softBody, fluidFieldRef, lightField, inputVector, cursor, heading);
+            cursor = sampleBodySenses(softBody, fluidFieldRef, lightField, inputVector, cursor, heading, null, observe);
             if (config.EVOLUTION_RULES >= TRACE_RULES)
                 softBody.spatialGrid?.observeTraceInputs?.(softBody, inputVector, start, ORGAN_INPUTS);
             if (labels) {
@@ -562,6 +563,7 @@ export class Brain {
                     const reading = readings[i] ??= { label: '', value: 0 };
                     if (!reading.label || slot === UPTAKE_SLOT ||
                         (config.EVOLUTION_RULES >= TRACE_RULES && slot === TRACE_SLOT) ||
+                        (config.EVOLUTION_RULES >= CHANGE_RULES && slot === CHANGE_SLOT) ||
                         (config.EVOLUTION_RULES >= MEMBRANE_SENSE_RULES && slot === MEMBRANE_SLOT) ||
                         (config.EVOLUTION_RULES >= BEARING_RULES && (slot === PRESSURE_FORWARD || slot === PRESSURE_LATERAL))) {
                         const cell = Math.floor(i / ORGAN_INPUTS);

@@ -1,3 +1,4 @@
+import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { lifePath, pathSites } from './lifePathView.mjs';
 import { isletPanel } from './isletPanel.mjs';
@@ -187,6 +188,10 @@ export function mountViewer(source) {
   function revealSignal() {
     if (!pendingSignal || !selected || selected.id !== pendingSignal.id || world.selectedId !== selected.id) return;
     const panel = $(pendingSignal.panel);
+    if (panel && pendingSignal.sense) {
+      panel.dataset.picked = '-1';
+      panel.querySelector('button[data-sense="' + pendingSignal.sense + '"]')?.click();
+    }
     pendingSignal = undefined;
     if (panel) panel.scrollIntoView({block:'start'});
   }
@@ -635,19 +640,24 @@ export function mountViewer(source) {
     <div class="traceTicks"><span>0</span><span>0.01</span><span>0.1</span><span>1</span></div>
     <small>Plankton and remains leave a trail. It can drift past the food.</small>
     <button type="button" data-find-trace title="Follow a brain receiving different signals across its cells">Find contrast</button>
+    <button type="button" data-find-change hidden title="Follow a cell reporting a rise or fall from its own recent exposure">Find change</button>
     <button type="button" data-find-turn title="Find a motor that responded to differences in food trace across the body">Find response</button>
   </div>`;
   $('layerKey').addEventListener('click', e => {
-    if (layer !== TRACE_LAYER || !e.target.closest('[data-find-trace],[data-find-turn]')) return;
+    if (layer !== TRACE_LAYER || !e.target.closest('[data-find-trace],[data-find-turn],[data-find-change]')) return;
     const turn = !!e.target.closest('[data-find-turn]');
-    const ids = turn ? world.traceTurns : world.traceBodies;
+    const change = !!e.target.closest('[data-find-change]');
+    const ids = turn ? world.traceTurns : change ? world.traceChanges : world.traceBodies;
+    if (change && !ids?.length) return notify(review ? 'No recorded change in this frame.' :
+      'No recent change in exposure. Advance the world to sample more cells.');
     if (turn && !ids?.length) return notify('No recent change in thrust recorded for a brain with food trace memory.');
     if (!ids?.length) return notify(review ? 'No recorded contrast in this frame.' :
       'No measured contrast in this frame. Advance the world to sample more cells.');
     const b = world.living.get(ids[(ids.indexOf(selected?.id)+1) % ids.length]);
     pair.stop();
     select(b,true);
-    pendingSignal = {id:b.id,panel:turn?'traceTurn':'membraneSignals'};
+    pendingSignal = {id:b.id,panel:turn?'traceTurn':'membraneSignals',
+      sense:turn ? null : change ? 'change' : 'trace'};
     revealSignal();
     dirty = true;
   });
@@ -772,6 +782,7 @@ export function mountViewer(source) {
     else if (i === DYE_LAYER) dye.open();
     else if (i === NUTRIENT_LAYER) nutrients.open(keys[i]);
     else $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : descent ? routeKey(routes.trace) : keys[i];
+    if (i === TRACE_LAYER) syncTraceFinder();
     $('viewMode').querySelector('span').textContent = modes[i];
     $('censusPanel').hidden = !ancestry;
     $('regionalMap').hidden = ancestry || !canCensus();
@@ -815,7 +826,12 @@ export function mountViewer(source) {
     if (e.target.closest('[data-show-trace]')) showLayer(TRACE_LAYER, true);
     if (e.target.closest('[data-show-census]')) showLayer(CENSUS_LAYER, true);
   });
+  function syncTraceFinder() {
+    const finder = $('layerKey').querySelector('[data-find-change]');
+    if (finder) finder.hidden = !(world.rules >= CHANGE_RULES);
+  }
   function showCensusState(reset) {
+    if (reset && layer === TRACE_LAYER) syncTraceFinder();
     const traceAvailable = world.rules >= TRACE_RULES;
     $('layers').children[TRACE_LAYER].hidden = !traceAvailable;
     if (!traceAvailable && layer === TRACE_LAYER) showLayer(0);

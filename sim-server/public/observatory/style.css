@@ -2820,6 +2820,24 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .traceKey button:hover, .sense-tabs button:hover, .sense-trace button:hover { background: #28475a; }
 .sense-tabs, .sense-trace { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 9px; }
 .sense-tabs button { flex: 1; }
+.sense-tabs:has([data-sense=change]) button { padding: 8px 3px; white-space: nowrap; }
+.sense-change > span { display: block; margin-bottom: 2px; }
+.sense-map .sense-change strong { margin-left: 0; font-size: 16px; }
+.sense-change .sense-scale {
+  background: linear-gradient(to right, #ff9667, #677e97 50%, #4ff5c2);
+}
+.sense-change .sense-scale::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  height: 10px;
+  border-left: 1px solid #111e31;
+}
+.sense-level { height: 3px; margin-top: 3px; border-radius: 2px; background: #2d4159; }
+.sense-level i { display: block; height: 100%; border-radius: inherit; background: #9eb1cf; }
+.sense-level:last-child i { background: #e1f2ff; }
+#membraneSignals[data-sense=change] .sense-trace button { flex-shrink: 0; }
 .sense-trace { color: #c3d3e5; font-size: 12px; }
 .sense-site { margin-top: 8px; padding: 7px 11px; border: 1px solid #293f53; border-radius: 10px; display: grid; grid-template-columns: 75px 1fr; align-items: center; gap: 5px 14px; font-size: 12px; color: #aec6dc; }
 .sense-site svg { width: 100%; }

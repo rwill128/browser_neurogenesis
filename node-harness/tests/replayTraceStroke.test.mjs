@@ -10,8 +10,8 @@ import { readWorld } from '../../scripts/run-world.mjs';
 import { traceSample } from '../../scripts/replay-food-trace.mjs';
 import { replayTraceStroke } from '../../scripts/replay-trace-stroke.mjs';
 
-async function fixture(t, tick = 32) {
-  const w = await createBasin({ seed: 6, scale: 1, habitat: 'archipelago', rules: 131, gpu: false });
+async function fixture(t, tick = 32, rules = 131) {
+  const w = await createBasin({ seed: 6, scale: 1, habitat: 'archipelago', rules, gpu: false });
   t.after(() => w.dispose());
   for (let i = 0; i < tick; i++) w.step();
   const dir = await mkdtemp(join(tmpdir(), 'trace-stroke-'));
@@ -137,4 +137,36 @@ test('rejects a different digest, an unsupported organ, or an already held comma
   await assert.rejects(replayTraceStroke({ ...args, cell: 6 }), /mobile swimmer/);
   await assert.rejects(replayTraceStroke({ ...args, expect: 'bad' }), /Unexpected end digest/);
   await assert.rejects(replayTraceStroke(args), /fresh command/);
+});
+
+test('a one-sample intervention preserves exposure, color vision, physical draws and the untreated film', async t=>{
+  const {w,args,save,b} = await fixture(t,32,134);
+  w.fluid.foodTrace.fill(.085);
+  const grain=w.state.particles[0];
+  Object.assign(grain.pos,b.massPoints[5].pos);
+  b.creatureEnergy=b.currentMaxEnergy-2;
+  await save();
+  const opts={...args,change:true,particle:1};
+  await assert.rejects(replayTraceStroke({...args,film:true}),/requires/);
+  const out=await replayTraceStroke({...opts,film:true});
+  const plain=await replayTraceStroke(opts);
+  const {ordinary,levelOnly,received,receivedLevelOnly,motor}=out.arms;
+  assert.equal(out.reference,ordinary.end);
+  assert.deepEqual(ordinary.command,motor.command);
+  assert.deepEqual(levelOnly.physical,motor.physical);
+  assert.ok(ordinary.frames[1].levels.some(r=>r&&r[2]!==0));
+  for (const [k,a] of Object.entries(out.arms)) {
+    assert.equal(a.end,plain.arms[k].end);
+    assert.equal(a.frames.length,args.ticks+1);
+    assert.equal(a.frames[0].levels,null);
+    assert.equal(a.frames[0].tick,out.start);
+    assert.equal(a.frames.at(-1).intake,a.food.loose);
+    assert.deepEqual(a.frames[1].sensed,ordinary.frames[1].sensed);
+    const muted=a===levelOnly || a===receivedLevelOnly;
+    assert.deepEqual(a.frames[1].levels,out.change.cells.map(r=>r && [r.level,r.baseline,muted?0:r.signal]));
+    assert.equal(a.command.strength.z,ordinary.command.strength.z);
+    assert.equal(a.command.yaw.z,ordinary.command.yaw.z);
+    assert.ok(a.frames[2].levels.some(r=>r&&r[2]!==0));
+    if (a===motor || a===received) assert.deepEqual(a.frames[1].levels,ordinary.frames[1].levels);
+  }
 });

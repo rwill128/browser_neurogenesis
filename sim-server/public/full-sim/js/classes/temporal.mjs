@@ -1,3 +1,4 @@
+import { CHANGE_LABEL } from './traceAdaptation.mjs';
 import { TRACE_LABEL } from './foodScent.mjs';
 import { MEMBRANE_LABEL, MEMBRANE_SENSE_RULES } from './membraneSense.mjs';
 import { ANTICIPATION_RULES, validAnticipation, varyAnticipation } from './expectation.mjs';
@@ -27,9 +28,10 @@ const mapReceptors = 255;
 export const ALL_RECEPTORS = mapReceptors | MEMBRANE;
 const legacyReceptors = 63;
 const families = new Map([
-  // The membrane family enables history on both local chemical inputs.
+  // The membrane family enables history on the local chemical inputs.
   // They retain separate columns, time series and learned motor weights.
   [TRACE_LABEL, MEMBRANE],
+  [CHANGE_LABEL, MEMBRANE],
   [MEMBRANE_LABEL, MEMBRANE],
   ['Local R', LOCAL_DYE],
   ['Local G', LOCAL_DYE],

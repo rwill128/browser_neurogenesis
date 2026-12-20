@@ -246,6 +246,9 @@ export function initializeAdaptivePolicy(body, nd, parent) {
       if (config.EVOLUTION_RULES >= BEARING_RULES && p.nodeType !== N.EYE) {
         if (config.EVOLUTION_RULES >= MEMBRANE_SENSE_RULES) neutral(j + MEMBRANE_SLOT);
         if (config.EVOLUTION_RULES >= TRACE_RULES) neutral(j + TRACE_SLOT);
+        // Trace change starts at zero on first exposure. Keep the existing
+        // random recurrent input column for it. Direct links from sensory
+        // history start at zero, like the other temporal connections.
         neutral(j + PRESSURE_FORWARD);
         neutral(j + PRESSURE_LATERAL);
       }

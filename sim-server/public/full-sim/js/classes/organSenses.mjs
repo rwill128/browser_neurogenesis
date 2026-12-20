@@ -1,5 +1,6 @@
+import { CHANGE_RULES, CHANGE_LABEL, CHANGE_SLOT, adaptTrace, traceRate } from './traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES, TRACE_SLOT, TRACE_LABEL, traceAt, traceResponse } from './foodScent.mjs';
-import { aimTraceSites, sampleTraceSite } from './traceSites.mjs';
+import { aimTraceSites, sampleTraceSite, traceSite } from './traceSites.mjs';
 import { MEMBRANE_SENSE_RULES, MEMBRANE_LABEL, MEMBRANE_SLOT, membraneResponse } from './membraneSense.mjs';
 import config from '../config.js';
 import { MIN_RESPONSE as DETECTION_THRESHOLD, adaptPigment, receptorSignal } from './photoreceptor.mjs';
@@ -33,7 +34,11 @@ const membraneLabels = pressureLabels.slice(), feedingMembraneLabels = feedingPr
 membraneLabels[MEMBRANE_SLOT] = feedingMembraneLabels[MEMBRANE_SLOT] = MEMBRANE_LABEL;
 const traceLabels = membraneLabels.slice(), feedingTraceLabels = feedingMembraneLabels.slice();
 traceLabels[TRACE_SLOT] = feedingTraceLabels[TRACE_SLOT] = TRACE_LABEL;
+const changeLabels = traceLabels.slice(), feedingChangeLabels = feedingTraceLabels.slice();
+changeLabels[CHANGE_SLOT] = feedingChangeLabels[CHANGE_SLOT] = CHANGE_LABEL;
 export function organLabels(point, rules) {
+  if (rules >= CHANGE_RULES && point.nodeType !== NodeType.EYE)
+    return feeder(point.nodeType) ? feedingChangeLabels : changeLabels;
   if (rules >= TRACE_RULES && point.nodeType !== NodeType.EYE)
     return feeder(point.nodeType) ? feedingTraceLabels : traceLabels;
   if (rules >= MEMBRANE_SENSE_RULES && point.nodeType !== NodeType.EYE)
@@ -177,8 +182,8 @@ export function sampleOrganSenses(body, point, fluid, lightField, out = [], offs
 }
 
 /** The controller requests a whole body. Standalone inspection can use the
- * same path for one point. Nothing computed here survives the current sample. */
-export function sampleBodySenses(body, fluid, lightField, out, offset, heading, single = null) {
+ * same path for one point. Only a controller decision advances adaptation. */
+export function sampleBodySenses(body, fluid, lightField, out, offset, heading, single = null, observe = false) {
   const cos = Math.cos(heading), sin = Math.sin(heading);
   // Preserve the signed zeros from 0 * cos(0 - heading) and 0 * sin(0 - heading).
   const blankForward = 0 * cos, blankLateral = 0 * (0 - sin);
@@ -194,6 +199,8 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
   const density = config.EVOLUTION_RULES >= TRACE_RULES && fluid?.foodTrace && body.surfaceGenes?.chemoreception;
   const polar = config.EVOLUTION_RULES >= POLARITY_RULES && fluid?.foodTrace && body.surfaceGenes?.tracePolarity !== undefined;
   if (polar) aimTraceSites(body,single);
+  const adapting = polar && config.EVOLUTION_RULES >= CHANGE_RULES && body.surfaceGenes.traceMemory !== undefined;
+  const rate = adapting ? traceRate(body.surfaceGenes.traceMemory) : 0;
   const membrane = config.EVOLUTION_RULES >= MEMBRANE_SENSE_RULES && fluid?.depthField && body.nutrientField && body.surfaceGenes;
   const surfaceTick = config.EVOLUTION_RULES >= SURFACE_RULES ? body.spatialGrid?.surfaceTick : undefined;
   for (let i = 0; i < count; i++, offset += ORGAN_INPUTS) {
@@ -229,7 +236,8 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
         : 0;
       out[offset + TRACE_SLOT] = polar ? sampleTraceSite(point,fluid,density,body.surfaceGenes.tracePolarity) : density
         ? traceResponse(traceAt(fluid, point.pos.x, point.pos.y), density, point.shell ?? 0) : 0;
-      out[offset + 5] = 0;
+      out[offset + CHANGE_SLOT] = adapting
+        ? adaptTrace(point, traceSite(point), out[offset + TRACE_SLOT], rate, observe) : 0;
       if (pressure || reef) readPressure(point,out,offset+PRESSURE_FORWARD,cos,sin,pressure,reef);
       else {
         out[offset + PRESSURE_FORWARD] = blankForward;

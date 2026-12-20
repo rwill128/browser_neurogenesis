@@ -24,6 +24,8 @@ Select an animal to see **Body motion**. A swimmer pushes the body and a jet rec
 
 ## Try this first
 
+Choose **Food trace → Find change** to see which cells sense a rise or fall from their recent exposure. [Follow one swimmer in five replays](docs/trace-744.html) or [compare catches across three worlds](docs/TRACE-CHANGE.md).
+
 1. Choose a region in **Ecosystem**. Select a body in the water or use **Find an organism** to follow one anywhere in the world. Inspect its energy sources, sensory network, inherited changes and recent ancestors. A ring marks a birth. A flash marks a meal.
 2. Return to **Ecosystem**. Choose **Light** from the **Natural** menu and paint **Shade** across a colony. Use **Feed** to add food elsewhere, then **Stir** to move it.
 3. Click **Population** to see how the energy mix changes. Switch the map to **Diet** to see what each survivor has lived on. The chart covers recent intake across the ecosystem. The map uses each individual's lifetime intake. To find sparse groups in a large ocean, switch to [**Abundance**](docs/LARGE-WORLDS.md#abundance), pick **Prey** and zoom in on a dot.

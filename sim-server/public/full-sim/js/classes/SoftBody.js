@@ -1,5 +1,5 @@
 import { RECYCLING_RULES, collectionRate, machineryCost, materialPrice, reclaimCapacity, retained, reuseFraction } from './recycling.mjs';
-import { PROVISION_RULES, FOOD_YIELD, emptyProvisions, packMeal, needed, spendProvisions } from './provisions.mjs';
+import { PROVISION_RULES, SITE_PAYMENT_RULES, FOOD_YIELD, emptyProvisions, packMeal, needed, sitePayment, spendProvisions } from './provisions.mjs';
 import { MEMBRANE_RULES, acclimate, basalRate, membraneUpkeep, transport } from './membrane.mjs';
 import { INVESTMENT_RULES, invest } from './investment.mjs';
 import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading, anchorSurvivors } from './materialAxis.mjs';
@@ -90,6 +90,10 @@ const DEFAULT_GROWTH_NODE_TYPES = [
     NodeType.ATTRACTOR,
     NodeType.REPULSOR
 ];
+
+function reproductionTile(fluid, x, y) {
+    return fluid.IX(Math.floor(x / fluid.scaleX), Math.floor(y / fluid.scaleY));
+}
 
 // Older archives coerced null to 0, favoring fangs even for an untargeted GROW.
 function growthTarget(value) {
@@ -5905,9 +5909,7 @@ export class SoftBody {
     _sampleReproductionResourcesAt(worldX, worldY) {
         if (!runtimeState.fluidField) return null;
         const fluid = runtimeState.fluidField;
-        const gx = Math.floor(worldX / fluid.scaleX);
-        const gy = Math.floor(worldY / fluid.scaleY);
-        const idx = fluid.IX(gx, gy);
+        const idx = reproductionTile(fluid, worldX, worldY);
 
         const nutrient = this.nutrientField && idx >= 0 && idx < this.nutrientField.length
             ? (this.nutrientField[idx] * config.globalNutrientMultiplier)
@@ -6032,6 +6034,15 @@ export class SoftBody {
 
         const carried = supply && supply.light !== null
             ? needed(supply.nutrient, config.REPRO_RESOURCE_MIN_NUTRIENT) : 0;
+        // Quote only physically clear sites. A failed quote behaves like
+        // a blocked site, preserving the same embryo for the remaining tries.
+        let payment = carried;
+        const canFund = config.EVOLUTION_RULES >= SITE_PAYMENT_RULES ? (x, y) => {
+            if (!runtimeState.fluidField || !this.nutrientField) return false;
+            const tile = reproductionTile(runtimeState.fluidField, x, y);
+            payment = sitePayment(carried, this.nutrientField[tile], this.provisions.held);
+            return payment !== null;
+        } : null;
         const maxOffspringInt = maxOffspring != null && Number.isFinite(Number(maxOffspring)) ? Math.max(0, Math.floor(Number(maxOffspring))) : null;
         const targetOffspring = (maxOffspringInt === null) ? this.numOffspring : Math.min(this.numOffspring, maxOffspringInt);
 
@@ -6112,6 +6123,7 @@ export class SoftBody {
                     }
                 }
 
+                if (isSpotClear && canFund) isSpotClear = canFund(spawnX, spawnY);
                 // Let every ordinary sibling attempt run first. Only a completely
                 // unplaced brood can use its last embryo for one nearby birth.
                 if (!isSpotClear && config.EVOLUTION_RULES >= 72 && !offspring.length && i === targetOffspring - 1) {
@@ -6119,8 +6131,8 @@ export class SoftBody {
                     if (remaining <= 3) (closedSites ??= []).push({ x: spawnX, y: spawnY, angle });
                     if (remaining === 1) {
                         const site = nearbyBirth(potentialChild.massPoints, parentAvgPos, this.offspringSpawnRadius,
-                            closedSites, (dx, dy) => birthSpace.canPlace(potentialChild, this,
-                                runtimeState.softBodyPopulation, reproductionIndex, dx, dy));
+                            closedSites, (dx, dy, x, y) => birthSpace.canPlace(potentialChild, this,
+                                runtimeState.softBodyPopulation, reproductionIndex, dx, dy) && (!canFund || canFund(x, y)));
                         if (site) {
                             potentialChild.translateBody(site.x - spawnX, site.y - spawnY);
                             spawnX = site.x;
@@ -6134,8 +6146,8 @@ export class SoftBody {
                     this.creatureEnergy -= energyForOneOffspring;
                     if (config.RECURRENT_LEARNING) this.energyTransferredToOffspring =
                         (this.energyTransferredToOffspring || 0) + energyForOneOffspring;
-                    if (carried > 0) spendProvisions(this, potentialChild, carried);
-                    this._applyReproductionResourceDebitAt(spawnX, spawnY, carried);
+                    if (payment > 0) spendProvisions(this, potentialChild, payment);
+                    this._applyReproductionResourceDebitAt(spawnX, spawnY, payment);
 
                     // Optimization: tempChild becomes the finalChild
                     // The world allocates a unique ID when admitting this offspring.

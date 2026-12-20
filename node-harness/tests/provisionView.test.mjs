@@ -26,6 +26,15 @@ test('an empty store can have a parent receipt, and local need is for one child 
   assert.match(show({ ...sample, held: 4, particles: 4 }), /4 · covered/);
 });
 
+test('a parent minimum does not guarantee an affordable site in new worlds', () => {
+  const panel = (rules, needed) => provisionPanel({ ...sample, needed, held: 4 }, row, row, () => '', rules);
+  assert.match(panel(128, 0), /Per direct child No supplement/);
+  assert.doesNotMatch(panel(128, 4), /poorer birth site/);
+  assert.match(panel(129, 0), /Parent minimum None here/);
+  assert.match(panel(129, 4), /Parent minimum 4 · covered[\s\S]*poorer birth site may require more/);
+  assert.doesNotMatch(panel(129, 0), /No supplement/);
+});
+
 test('source amounts are lifetime allocations, and spending counts supplemented children', () => {
   const data = { ...sample, held: 2, particles: 3, seeds: 5, prey: 1, spent: 7, births: 2 };
   const html = show(data);

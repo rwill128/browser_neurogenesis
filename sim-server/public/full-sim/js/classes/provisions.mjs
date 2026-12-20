@@ -1,6 +1,7 @@
 import { invest } from './investment.mjs';
 
 export const PROVISION_RULES = 107;
+export const SITE_PAYMENT_RULES = 129;
 // One full direct-birth nutrient debit, valued at the reference yield of
 // loose food. These are simulation units, not measured mineral quantities.
 export const BIRTH_DEBIT = .28;
@@ -47,6 +48,20 @@ export function packMeal(body, source, amount) {
 export function needed(nutrient, minimum) {
   if (!(minimum > 0 && Number.isFinite(nutrient) && nutrient < minimum)) return 0;
   return CAPACITY * (1 - Math.max(0, nutrient) / minimum);
+}
+
+// The parent's once-per-brood quote is a floor per sibling. That payment
+// already reduces the child's water bill, so only cover any remaining gap.
+// A null quote rejects this site before spending or reserving anything.
+export function sitePayment(minimum, available, held) {
+  if (!(held >= minimum && minimum >= 0 && available >= 0 && Number.isFinite(available))) return null;
+  if (BIRTH_DEBIT - minimum / FOOD_YIELD <= available) return minimum;
+  let cost = (BIRTH_DEBIT - available) * FOOD_YIELD;
+  // On nearly dry tiles a round trip through energy can leave the computed
+  // debit one rounding step above the stock. Round toward full coverage.
+  if (BIRTH_DEBIT - cost / FOOD_YIELD > available)
+    cost = Math.min(CAPACITY, cost + cost * Number.EPSILON);
+  return held >= cost ? cost : null;
 }
 
 export function spendProvisions(body, child, cost) {

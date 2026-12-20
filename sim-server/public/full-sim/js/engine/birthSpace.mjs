@@ -209,7 +209,8 @@ export function nearbyBirth(points, center, range, sites, clear) {
       const y = site.y + distance * Math.sin(angle);
       const r2 = (x - center.x) ** 2 + (y - center.y) ** 2;
       if (r2 < 0.25 * range * range || r2 > range * range) continue;
-      if (clear(x - last.x, y - last.y)) return { x, y };
+      // Preserve the exact candidate for resource lookup on a tile edge.
+      if (clear(x - last.x, y - last.y, x, y)) return { x, y };
     }
   }
   return null;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { SoftBody } from '../sim-server/public/full-sim/js/classes/SoftBody.js';
-import { BIRTH_DEBIT, FOOD_YIELD, needed, PROVISION_RULES } from '../sim-server/public/full-sim/js/classes/provisions.mjs';
+import { BIRTH_DEBIT, FOOD_YIELD, needed, PROVISION_RULES, SITE_PAYMENT_RULES } from '../sim-server/public/full-sim/js/classes/provisions.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
 import { depthBand } from './audit-depth.mjs';
@@ -20,8 +20,9 @@ export function birthBill(before, carried, after) {
   return { before, after, carried, requested, withdrawn: before - after, shortfall: Math.max(0, requested - before) };
 }
 
-function counts() {
+function counts(local) {
   return { gates: 0, denied: 0, rollFailed: 0, noSiteTest: 0, allSitesBlocked: 0,
+    ...(local && { unaffordableSites: 0, blockedByPayment: 0, toppedUp: 0 }),
     broods: 0, sites: 0, reliefSites: 0, direct: 0, supplemented: 0, underfunded: 0 };
 }
 
@@ -37,7 +38,8 @@ export async function auditBirthDebit(w, { ticks, checkTick, expect, progress } 
   assert.equal(config.globalNutrientMultiplier, 1);
   const threshold = config.REPRO_RESOURCE_MIN_NUTRIENT;
   const firstBirths = w.births, firstSprouts = w.dispersal.stats.germinated;
-  const attempts = { shelf: counts(), slope: counts(), offshore: counts() };
+  const local = w.rules >= SITE_PAYMENT_RULES;
+  const attempts = { shelf: counts(local), slope: counts(local), offshore: counts(local) };
   const parents = new Set(), denied = new Set(), payments = [], queue = [];
   let cooldown = 0, turn, check;
   const initialDigest = await digest(w);
@@ -71,10 +73,18 @@ export async function auditBirthDebit(w, { ticks, checkTick, expect, progress } 
   proto._applyReproductionResourceDebitAt = function (x, y, carried = 0) {
     if (turn?.body !== this) return charge.apply(this, arguments);
     const { parent, count } = turn;
-    assert.equal(carried, needed(parent.nutrient, threshold));
+    const minimum = needed(parent.nutrient, threshold);
     const i = tile(x, y), before = field[i], depth = w.state.depthField[i];
     const result = charge.apply(this, arguments);
     const bill = birthBill(before, carried, field[i]);
+    if (local) {
+      // Independently reconstruct both obligations in concentration units.
+      assert.equal(bill.shortfall, 0);
+      assert.ok(carried >= minimum);
+      assert.ok(Math.abs(carried / FOOD_YIELD - Math.max(minimum / FOOD_YIELD, BIRTH_DEBIT - before)) < 1e-15);
+      bill.topUp = carried - minimum;
+      if (bill.topUp > 0) count.toppedUp++;
+    } else assert.equal(carried, minimum);
     count.direct++;
     if (carried > 0) count.supplemented++;
     if (bill.shortfall > 0) count.underfunded++;
@@ -102,10 +112,14 @@ export async function auditBirthDebit(w, { ticks, checkTick, expect, progress } 
         return clear;
       } } });
       assert.equal(kids.length, payments.length - from);
-      assert.equal(kids.length, s.clear);
+      if (local) {
+        assert.ok(kids.length <= s.clear);
+        s.count.unaffordableSites += s.clear - kids.length;
+      } else assert.equal(kids.length, s.clear);
       if (kids.length) s.count.broods++;
       else if (!s.denied) {
         if (this.reproductionSuppressedByFertilityRoll > failed) s.count.rollFailed++;
+        else if (s.clear) s.count.blockedByPayment++;
         else if (s.sites) s.count.allSitesBlocked++;
         else s.count.noSiteTest++;
       }

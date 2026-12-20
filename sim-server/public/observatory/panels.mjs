@@ -271,7 +271,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${signals?.html ?? ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric, w.rules) : ''}
     ${upkeep || ''}
-    ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar) : ''}
+    ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar, w.rules) : ''}
     ${alive ? experiencePanel(development?.experience, w.living) : ''}
     ${armGroupPanel(group, relation)}
     ${alive ? motionPanel(development?.motion, development?.path, pin) : ''}

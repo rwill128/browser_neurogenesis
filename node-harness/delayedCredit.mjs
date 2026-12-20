@@ -5,8 +5,10 @@
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { createBasin, CURRENT_RULES } from '../sim-server/public/observatory/world.mjs';
+import { previewOutputs } from '../sim-server/public/observatory/foodBearing.mjs';
 import config from '../js/config.js';
 import { CREDIT_TIME_RULES, discountFromTicks, validDiscount } from '../sim-server/public/full-sim/js/classes/creditTime.mjs';
+import { createTemporal } from '../sim-server/public/full-sim/js/classes/temporal.mjs';
 import { Brain } from '../js/classes/Brain.js';
 import { initializeAdaptivePolicy } from '../sim-server/public/full-sim/js/classes/neuralInheritance.mjs';
 import { RLRewardStrategy } from '../js/classes/constants.js';
@@ -168,10 +170,17 @@ function measure(index, delay) {
   // Use the Gaussian probability of the correct sign. Only the one drawn
   // cue advances the held-out trajectory, and training is disabled.
   function score(policy) {
-    const test = mulberry32(keys.test),
-      clone = structuredClone(policy);
+    const test = mulberry32(keys.test);
+    const clone = { ...policy, hiddenState: zero };
+    // This fixture has one grip and no extra neural tissue. Start the
+    // held-out stream with fresh receptor memory and the full projection
+    // plan, which structuredClone would omit as a non-enumerable property.
+    assert(!policy.localMemory);
+    if (policy.temporal) {
+      clone.temporal = createTemporal(policy.policyLayout, policy.temporal.gene);
+      clone.temporal.weights.set(policy.temporal.weights);
+    }
     const brain = { brainNode: { neuronData: clone } };
-    clone.hiddenState = zero;
     let total = 0;
     const input = base.slice();
     for (let j = 0; j < held; j++) {
@@ -179,17 +188,14 @@ function measure(index, delay) {
       for (let t = 0; t < period; t++) {
         fill(input, test);
         setCue(input, t === period - 1 ? bit : 0);
-        const prior = clone.hiddenState;
         if (t === period - 1) {
           for (const k of [-1, 1]) {
             setCue(input, k);
-            clone.hiddenState = prior;
-            Brain.prototype._propagateBrainOutputs.call(brain, input);
-            const mu = clone.rawOutputs[output];
-            const sd = Math.exp(Math.max(-3, Math.min(1, clone.rawOutputs[output + 1]))) + 1e-6;
+            const outputs = previewOutputs(clone, input);
+            const mu = outputs[output];
+            const sd = Math.exp(Math.max(-3, Math.min(1, outputs[output + 1]))) + 1e-6;
             total += phi((k * code * mu) / sd);
           }
-          clone.hiddenState = prior;
           setCue(input, bit);
         }
         Brain.prototype._propagateBrainOutputs.call(brain, input);

@@ -49,6 +49,8 @@ Keep watching whether predatory lineages can persist. Across three 8× Archipela
 
 ## Light and particle supply
 
+[Checkpoint 288](docs/DELAYED-CREDIT.md#why-the-test-order-mattered) corrects a test that let the first cue alter receptor memory for the next cue. A rules 113 controller once differed by eight percentage points depending on test order. Both orders now give 50.51%. We reran the [motor comparison](docs/MOTOR-LEARNING.md#can-a-brain-learn-from-delayed-consequences) and the half-life experiment. Removing extra weight from immediate feedback helped at some delays and hurt immediate learning. Keep the current learner pending a repeatable physical benefit.
+
 [Checkpoint 287](docs/BODY-MAP.md#what-did-the-motors-actually-do) shows the physical recoil from each jet and swimmer in **Organism → Body map**. The dial and 60-tick history combine the pushes and the spin readout measures their turning effect. Three 8× films retained the original world digests. Keep this measurement separate from the animal’s final velocity and from its sensory inputs.
 
 [Checkpoint 286](docs/STROKES.md) replays individual motor impulses and whole commands. Across 47 first sightings all nine natural catches survived hiding the tracked particle. #722 missed without propulsion, yet every one of its 34 pushes could be omitted separately. Removing one three-tick command delayed the catch by eight ticks. Removing a different one advanced it by two. Compare movement, use of sight and improved performance with practice separately.

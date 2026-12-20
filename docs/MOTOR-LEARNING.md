@@ -32,15 +32,17 @@ In each arm 700 animals had at least one changed value. These opening windows co
 
 One grip output received a paired sensory cue every four ticks for 3,600 ticks. An artificial energy payment of +1 or −1 followed at the specified delay. The correct sign varied by controller and cue. We tested both cue signs from each of 128 held-out states per brain and measured expected accuracy with learning disabled. Each column compares the same 96 initial brains and noise streams under both rules. The second group used another 96 starts. Uncertainty is one paired standard error in percentage points, computed across brains.
 
+We reran the [corrected probe](../node-harness/delayedCredit.mjs) with fresh sensory memory and all mixed sensory connections intact. Both signs now use exactly the same preceding state. Only the randomly chosen sign advances the test sequence.
+
 | Delay in ticks | Starts 1700–1795, R111 → R112 | Change | Starts 3100–3195, R111 → R112 | Change |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 98.96% → 99.85% | +0.88 ± 0.21 | 97.66% → 98.76% | +1.11 ± 0.83 |
-| 10 | 90.08% → 94.91% | +4.83 ± 0.93 | 88.05% → 93.16% | +5.10 ± 0.98 |
-| 30 | 77.95% → 86.28% | +8.33 ± 1.30 | 80.18% → 84.36% | +4.19 ± 1.02 |
-| 60 | 64.16% → 72.41% | +8.25 ± 2.16 | 65.88% → 71.10% | +5.22 ± 1.57 |
-| 120 | 55.58% → 60.38% | +4.79 ± 1.78 | 51.19% → 56.09% | +4.90 ± 2.40 |
+| 1 | 99.00% → 99.85% | +0.85 ± 0.18 | 97.63% → 98.77% | +1.14 ± 0.84 |
+| 10 | 90.07% → 94.91% | +4.84 ± 0.94 | 87.99% → 93.12% | +5.13 ± 0.97 |
+| 30 | 77.97% → 86.25% | +8.28 ± 1.29 | 80.17% → 84.32% | +4.15 ± 1.01 |
+| 60 | 64.05% → 72.38% | +8.33 ± 2.18 | 65.94% → 71.08% | +5.14 ± 1.55 |
+| 120 | 55.60% → 60.45% | +4.85 ± 1.78 | 51.26% → 56.04% | +4.78 ± 2.42 |
 
-Scores on the untrained child projection did not always increase. For a one-tick delay in the first group they went from 67.49% to 66.13%. The grip exercise isolates learning from delayed feedback. Ordinary basins receive none of those task cues or payments.
+Scores on the untrained child projection did not always increase. For a one-tick delay in the first group they went from 67.57% to 66.26%. The grip exercise isolates learning from delayed feedback. Ordinary basins receive none of those task cues or payments.
 
 ## What happened in open water?
 

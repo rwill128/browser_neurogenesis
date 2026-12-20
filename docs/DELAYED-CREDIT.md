@@ -20,24 +20,36 @@ For a half-life h the per-tick discount g is 2 raised to −1/h. The same discou
 
 ### Paired cue experiment
 
-The table shows the mean probability in percent of the right sign on held-out cues after 3,600 training ticks. Each column used the same 96 initial controllers, cues and exploration draws. New choices occurred every four ticks. Chance is 50%. The cue is visible at the original decision. The test measures how much that choice learns from a later outcome.
+The table shows the mean probability in percent of the right sign on 128 pairs of held-out cues after 3,600 training ticks under rules 102. Each column used the same 96 initial controllers, cues and exploration draws. New choices occurred every four ticks. Chance is 50%. The cue is visible at the original decision. The test measures how much that choice learns from a later outcome.
 
 | Delay in ticks | 10-tick half-life | 34.31 ticks | 70 ticks | 140 ticks |
 |---:|---:|---:|---:|---:|
-| 1 | 98.13 | 98.96 | 97.82 | 93.78 |
-| 10 | 92.77 | 90.08 | 82.41 | 73.98 |
-| 30 | 64.66 | 77.95 | 74.68 | 68.02 |
-| 60 | 52.45 | 64.16 | 67.67 | 66.04 |
-| 120 | 54.43 | 55.58 | 59.76 | 61.20 |
-| 240 | 51.46 | 51.83 | 54.92 | 55.88 |
+| 1 | 98.20 | 99.00 | 97.77 | 93.83 |
+| 10 | 92.76 | 90.07 | 82.57 | 74.15 |
+| 30 | 64.81 | 77.97 | 74.75 | 68.19 |
+| 60 | 52.49 | 64.05 | 67.62 | 65.98 |
+| 120 | 54.56 | 55.60 | 59.70 | 61.30 |
+| 240 | 51.50 | 51.76 | 54.98 | 55.97 |
 
-At delay 120, the 140-tick setting gained 5.62 percentage points over the reference, with paired standard error 1.66. The offspring tested before training scored 54.85% versus 51.78%. At delay 10 the long setting lost 16.10 points, paired standard error 1.29. Offspring scored 59.42% versus 63.59%. This task isolates credit and transmission with mutations disabled. It cannot establish a fitness advantage in an open basin.
+At delay 120, the 140-tick setting gained 5.70 percentage points over the reference, with paired standard error 1.63. The offspring tested before training scored 54.92% versus 51.81%. At delay 10 the long setting lost 15.92 points, paired standard error 1.32. Offspring scored 59.47% versus 63.70%. This task isolates credit and transmission with mutations disabled. It cannot establish a fitness advantage in an open basin.
 
 Run the command below with the half-life option omitted for the reference and with 10, 70 or 140 to compare the alternatives. The separate controlled fixture leaves room for all payouts.
 
 ```sh
 node node-harness/delayedCredit.mjs --rules 102 --start 1700 --seeds 96 --ticks 3600 --delays 1,10,30,60,120,240 --credit-half-life 70 --json
 ```
+
+### Why the test order mattered
+
+An earlier [test](../node-harness/delayedCredit.mjs) restored recurrent memory between signs but let the first sign change how receptors responded to the second. Copying the controller also dropped the wiring for combinations of sensory signals. Under rules 113, controller 1785 at delay 9 scored 54.74% with the negative sign tested first and 46.74% in reverse order. Both orders now score 50.51%. Each test starts with fresh receptor memory and intact wiring. At each decision both signs see the same history. Only the cue drawn for that tick advances it.
+
+We reran the rules 102 table above. All 24 means changed at the displayed precision, by at most 0.18 percentage points. Training accuracy, choice counts and update counts matched across all 2,304 paired runs. The correction affects scoring only. The historical rules 26 and 27 comparison below predates these sensory connections.
+
+### Why keep the extra weight on immediate feedback?
+
+In a separate rules 113 experiment, we counted the immediate outcome once instead of twice in both learning paths, keeping the rest of the discounted return and update scale unchanged. We used the same cue test on 192 controllers, starting at 1700 and 3100 with 96 each. When the outcome arrived immediately, accuracy fell from 99.74% to 97.09%. At delays 5, 9 and 29, an unrelated new decision coincided with the payment. Counting it once improved accuracy by 2.17, 1.99 and 2.90 percentage points. At delays 10, 30, 60 and 120, payment fell between decisions and the changes were all under 0.34 points.
+
+We also tested a rooted collector moving a light-sensitive cell across a light boundary. After 1,200 training ticks, fresh bodies used the learned weights for 360 ticks with learning off. Averaging both light orientations within each of 96 starts, counting the immediate outcome once gained 0.40 energy units, with a paired standard error of 0.97. That small, uncertain difference and the loss on immediate feedback give us little reason to change the learner across all tasks.
 
 ### A real encounter
 

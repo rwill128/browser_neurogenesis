@@ -3,6 +3,7 @@ import { braceSkew, copyTurns, mutateAffinity, mutateShape, mutateTurns, siteAff
 import config from '../config.js';
 import { compactOrigin } from './materialIdentity.mjs';
 import { assignOrigin } from '../classes/MassPoint.js';
+export const ROLE_RETRY_RULES = 147;
 const valid = /^site-[0-9]+-[0-9]+$/;
 const clamp = (x) => Math.max(0, Math.min(1, x));
 // The developmental gene is inherited separately from this animal's counters.
@@ -146,8 +147,9 @@ export function expression(body, site, period = 0) {
   // The growth profile and age still decide what each quantile expresses.
   // The actual use number remains part of every material identity below.
   const repeat = heritable && period > 0;
+  const keepRole = heritable && !repeat && config.EVOLUTION_RULES >= ROLE_RETRY_RULES;
   const phase = repeat ? mix(site.seed ^ mix((use % period) + 1)) : 0;
-  let signature = phase;
+  let signature = repeat ? phase : basis;
   let proposal = basis,
     patterned = heritable;
   function roll(lane) {
@@ -156,6 +158,13 @@ export function expression(body, site, period = 0) {
     // size and style. Lanes 5–11 differentiate and connect the material slots.
     if (repeat && (lane < 2 || (lane >= 5 && lane <= 11)))
       return (mix(signature ^ mix(lane + 1)) + 0.5) / 4294967296;
+    // Within one proposal, looking for space should not redifferentiate
+    // an inherited cell. Keep its role, eye target, grip and neuron size.
+    // Preserve the random stream when placement falls back to fresh draws.
+    if (keepRole && (lane === 5 || lane === 6 || lane === 7 || lane === 11)) {
+      if (!patterned) Math.random();
+      return (mix(signature ^ mix(lane + 1)) + 0.5) / 4294967296;
+    }
     return patterned ? (mix(proposal ^ mix(lane + 1)) + 0.5) / 4294967296 : Math.random();
   }
   function choose(list, weighted = false) {
@@ -219,7 +228,7 @@ export function expression(body, site, period = 0) {
     at(slot, attempt, n) {
       patterned = heritable && attempt < Math.ceil(n / 2);
       proposal = mix(basis ^ mix(slot + 11) ^ mix(attempt + 1001));
-      if (repeat) signature = mix(phase ^ mix(slot + 11) ^ mix(1001));
+      if (repeat || keepRole) signature = mix((repeat ? phase : basis) ^ mix(slot + 11) ^ mix(1001));
     },
     commit() {
       counts.set(site.id, use + 1);

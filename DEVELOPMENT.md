@@ -21,6 +21,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Why do so many successful bodies still look like clumps?
 
+[Checkpoint 349](docs/PLACEMENT-ROLES.md) keeps the tissue choice of an inherited bud while it looks for room. In eight Archipelago runs, parent and child repeated a role at 62/183 corresponding sites under rules 146 and 120/233 under 147. The improvement did not extend to jets and swimmers as a group. Compare anatomical attachments and useful learning separately.
+
 [Checkpoint 348](docs/FIRST-CONTROLLER.md) lets offspring inherit neural weights when the first neuron grows after birth. **Find an organism → Development → Waiting for a first neuron** opens a window to test transmission. [Replay #337](docs/first-controller.html) and jump to **Food lead changes**. In four Archipelagos through tick 6,500, 39 offspring carried weights and four expressed them. All four changed their first stroke before learning on their own. Keep tracking late expression, including the many cases that never use the weights and the scarcity of pollen cases.
 
 [Checkpoint 347](docs/MOUTH-GROWTH.md) adds **Two futures → Block one mouth**. [Watch mouth 13 catch a grain that passed mouth 4](docs/mouth-47-4.html) 45 ticks earlier. In another copy #47’s offspring caught food its parent missed. Seven of eight mouths that grew ahead of a blocked bud fed. Only one of five such motors delivered thrust. The other four had no active neural controller. Withholding #264’s new swimmer delayed birth by 46 ticks despite surplus energy. Its offspring needed room. Undoing later training left the birth tick unchanged. [Waiting before trying another branch](docs/BUD-ORDER.md#is-it-worth-waiting-for-space) helped #199 and cost #247 a placement. Default timing remains unchanged.
@@ -49,7 +51,7 @@ Keep the common, irregular bodies in view. In the longer 4× run, only 84 of 246
 
 Check whether changing sensory input or later learning alters the outcome before claiming useful steering. Count seed and pollen contributions separately in later cohorts.
 
-Next, check how often an offspring rebuilds a parent's grown motor or sensor at a matching site. Separate differences in the inherited growth program, form, role and timing from retries after obstruction. Check whether retries reroll tissue roles even at high site fidelity. Preserve the freedom to try new positions and to leave a bud unbuilt. Compare actual silhouettes, connected tissue, offspring and costs before changing the rules.
+Next, separate whether a grown motor lacks its parent's role, physical supports or neural source. Compare actual living silhouettes and attached tissue through reproduction over more worlds. Keep ordinary unpatterned choices, independent retries after a failed visit and low-cost bodies possible.
 
 Compare #264's movement and reproduction with earlier experience withheld before attributing its new swimmer's use to learning. Test whether lack of space regularly delays births across several seeds before proposing a response to crowding. Keep passive and temporarily inactive tissue possible.
 

@@ -48,13 +48,13 @@ Through tick 9,600 the three worlds produced 49 direct offshore births after tic
 
 A separate line in 5417 produced three generations born offshore. Each started with 11 cells including four mouths and stayed offshore until death. A separate check of charges at the actual birth sites found enough water and provisions for all three births.
 
-| Animal | Birth → death | Intake | Upkeep | From loose food | Mean nutrients |
+| Animal | Birth → death | Intake | Upkeep | From plankton | Mean nutrients |
 | --- | --- | ---: | ---: | ---: | ---: |
 | #989 | 5,560 → 8,412 | 1,642.9 | 1,449.7 | 1,462.3 | 0.490 |
 | Its child #1165 | 7,050 → 8,634 | 982.8 | 857.7 | 953.6 | 0.483 |
 | Its grandchild #1248 | 7,638 → 8,503 | 164.1 | 575.9 | 150.0 | 0.209 |
 
-The grandchild had no offspring. This is evidence for a short chain of local reproduction. We have yet to isolate what kept the first two generations fed.
+The grandchild had no offspring. This is evidence for a short chain of local reproduction. The plankton column excludes 127.67 energy from remains eaten by #989. [Compare all four mouths in five replays](FOUR-MOUTHS.md) and [follow the family as the water changes](four-mouths.html).
 
 ## Reproduce the comparisons
 

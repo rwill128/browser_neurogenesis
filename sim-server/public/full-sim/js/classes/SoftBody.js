@@ -5702,6 +5702,9 @@ export class SoftBody {
                                                 // A full animal still touches the disk. Observe it before
                                                 // rejecting the transfer or shrinking the remaining food.
                                                 grid.observeFood?.contact?.(this, point, particle);
+                                                // A replay can isolate one mouth's contribution. Contact
+                                                // still occurred. Leave the unconsumed particle intact.
+                                                if (grid.blockLooseUptake?.(this, point, particle)) continue;
                                                 if (this.creatureEnergy >= this.currentMaxEnergy) continue;
                                             } else {
                                                 particle.isEaten = true;

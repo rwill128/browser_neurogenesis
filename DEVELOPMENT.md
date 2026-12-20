@@ -13,6 +13,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Depth, defenses and perception
 
+[Checkpoint 308](docs/FOUR-MOUTHS.md) follows [three generations born in deep water](docs/four-mouths.html). When the new mouth on #989 could touch food but could take none, other mouths recovered three of four objects and both births still occurred. Blocking any older mouth separately left no observed descendants through tick 9,600, even though the parent lived longer in all three runs. Two transfers could still be in dormant seeds.
+
 [Checkpoint 307](docs/FOOD-AND-RESERVES.md) follows intake, upkeep and offspring transfers from birth, including time away from the camera. In **Organism → Food & reserves**, select the age of a change and choose **Show interval on map**. All nine comparisons with the preceding worlds matched after removing the new observational data. A 282-animal recording sample took 0.67 MB more.
 
 [Checkpoint 306](docs/FANG-LOADS.md#two-recorded-contacts) shows the work from closing and friction separately under **Organism → Recent bites → Last bite on coating**. In [#497’s contact](docs/fang-497.html), friction made feeding possible. When [#727 hit a thin spot](docs/rim-735.html), closing alone sufficed. Neither animal receives a wound category. No feeding or collision rules changed.

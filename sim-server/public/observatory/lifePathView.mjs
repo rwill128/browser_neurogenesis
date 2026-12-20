@@ -36,14 +36,28 @@ export function pathPanel(p, pin) {
     </div>`;
 }
 
-export function pathDrawing(world, camera, sites, p, label) {
+// Match the chart even when the selected endpoint becomes part of a
+// coarser interval or a recording seeks back before the selected age.
+export function trailInterval(p, age) {
+  if (!p?.energy || !p.age) return;
+  const t = Number.isSafeInteger(age) && age >= 0 && age <= p.age ? age : p.age;
+  const start = Math.max(0, Math.ceil(t / p.stride) - 1) * p.stride;
+  return { start, end: Math.min(start + p.stride, p.age) };
+}
+
+export function pathDrawing(world, camera, sites, p, label, trailAge = null) {
   const { w, h } = camera.view;
   const pts = sites.map((s) => ({ ...camera.screenPos(s), age: s.age, key: s.key }));
   const paths = ['', ''];
+  const interval = trailInterval(p, trailAge);
+  let selected = '';
   for (let i = 1; i < pts.length; i++) {
     const j = p.first && pts[i].age > p.first[0] ? 1 : 0;
     lineImages(world, camera.view, pts[i - 1], pts[i], (a, b) => {
-      paths[j] += `M${a.x.toFixed(2)} ${a.y.toFixed(2)}L${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
+      const segment = `M${a.x.toFixed(2)} ${a.y.toFixed(2)}L${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
+      paths[j] += segment;
+      if (interval && pts[i-1].age >= interval.start && pts[i].age <= interval.end)
+        selected += segment;
     });
   }
   const stroke = (d, color, width) =>
@@ -63,6 +77,12 @@ export function pathDrawing(world, camera, sites, p, label) {
     );
     if (text) tags.push(label(boxes, q, text, tone, w, h));
   };
+  const highlight = '#ffcf65';
+  if (interval) {
+    const a = pts.find(q => q.age === interval.start), b = pts.find(q => q.age === interval.end);
+    mark(a, highlight, '', 5);
+    mark(b, highlight, 'Age ' + fmt(interval.start) + '–' + fmt(interval.end), 5);
+  }
   mark(born, start, 'Born · 0', 6);
   if (child) mark(child, first, 'First child · ' + fmt(child.age), 7);
   if (!marks.some((q) => q !== peak && Math.hypot(peak.x - q.x, peak.y - q.y) < 28))
@@ -72,6 +92,8 @@ export function pathDrawing(world, camera, sites, p, label) {
     stroke(paths.join(''), '#061421dd', 5.5) +
     stroke(paths[0], start, 2.5) +
     stroke(paths[1], now, 2.5) +
+    stroke(selected, '#061421dd', 8) +
+    stroke(selected, highlight, 4) +
     dots.join('') +
     tags.join('')
   );

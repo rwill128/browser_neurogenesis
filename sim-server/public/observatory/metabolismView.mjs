@@ -1,3 +1,4 @@
+import { motionCharge, otherCharge } from './energyTrail.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { EYE_UPKEEP_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { RECYCLING_RULES, EXCHANGE_RULES, collectionRate, reclaimCapacity, validExchange } from '../full-sim/js/classes/recycling.mjs';
@@ -21,11 +22,8 @@ export function inspectExpenses(b, rules) {
     structure: b.energyCostFromBaseNodes,
     neural: b.energyCostFromNeuronNodes,
     optics: b.energyCostFromEyeNodes,
-    action: b.energyCostFromSwimmerNodes + b.energyCostFromJetNodes + b.energyCostFromGrabbingNodes +
-      b.energyCostFromAttractorNodes + b.energyCostFromRepulsorNodes +
-      (b.energyCostFromMuscleTension ?? 0) + (b.energyCostFromMuscleWork ?? 0),
-    other: b.energyCostFromEmitterNodes + b.energyCostFromPhotosyntheticNodes +
-      b.energyCostFromEaterNodes + b.energyCostFromPredatorNodes,
+    action: motionCharge(b),
+    other: otherCharge(b),
   };
   if (Object.values(charges).every(nonnegative)) return charges;
 }

@@ -1,0 +1,89 @@
+.energy-trail {
+  container-type: inline-size;
+  --trail-in: #ffcf78;
+  --trail-out: #ff9587;
+  font-variant-numeric: tabular-nums;
+  color: #bbcbdc;
+  font-size: 12px;
+}
+.energy-trail h2 { color: var(--ink); }
+.energy-trail [data-trail-age="live"] {
+  padding: 5px 9px;
+  border: 1px solid #34465c;
+  border-radius: 16px;
+}
+.energy-trail button[aria-pressed="true"]:is([data-trail-age="live"], [data-trail-map]) {
+  border-color: #396662;
+  background: #143233;
+  color: var(--mint);
+}
+.trail-plot {
+  background: linear-gradient(155deg, #142b3e, #0b1929);
+  padding: 8px 10px 5px;
+  margin: 9px 0 7px;
+  border-radius: 10px;
+}
+.trail-key, .trail-axis, .trail-steps, .trail-balance, .trail-ledger div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px;
+}
+.trail-key, .trail-axis { font-size: 11px; flex-wrap: wrap; }
+.trail-key span:first-child { color: var(--mint); }
+.trail-key span:nth-child(-n+2)::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  border-top: 2px solid;
+  margin: 0 4px 3px 0;
+}
+.trail-key span:nth-child(2)::before { border-top-style: dashed; }
+.trail-key span:nth-child(3), .trail-ledger div:first-child { color: var(--trail-in); }
+.trail-key span:last-child, .trail-ledger div:nth-child(2), .trail-balance .trail-loss { color: var(--trail-out); }
+.trail-graph { position: relative; margin: 6px 0 1px; }
+.trail-graph svg { display: block; width: 100%; height: 93px; overflow: visible; }
+.trail-targets { display: flex; position: absolute; inset: 0; }
+.trail-targets button { flex-basis: 0; min-width: 0; border-radius: 1px; }
+.trail-targets button:hover, .trail-targets button:focus-visible { background: #d6ecff24; }
+.trail-axis { color: #a4b9cd; }
+.trail-steps { align-items: center; color: var(--ink); }
+.trail-steps button {
+  height: 32px;
+  width: 38px;
+  color: #c2dcfb;
+  background: #192b3e;
+  flex-shrink: 0;
+}
+.trail-steps button:hover { background: #263f56; }
+.trail-steps button:disabled { opacity: .34; cursor: default; }
+.trail-steps button:first-child svg { transform: rotate(180deg); }
+.trail-steps b { font-weight: 550; text-align: center; }
+.trail-balance { margin-top: 10px; color: var(--ink); flex-wrap: wrap; font-size: 13px; }
+.trail-balance strong { color: var(--mint); }
+.trail-ledger {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 13px;
+  margin: 8px 0 10px;
+}
+.trail-ledger dd { margin: 0; font-weight: 600; }
+.trail-ledger div:nth-child(-n+2) {
+  padding-bottom: 5px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--edge);
+}
+.trail-ledger div:nth-child(n+7) { grid-column: 1 / -1; }
+.trail-ledger div:nth-child(7) { border-top: 1px solid var(--edge); margin-top: 2px; padding-top: 6px; }
+.energy-trail [data-trail-map] { padding: 7px; }
+.energy-trail small { display: block; margin-top: 8px; line-height: 1.45; }
+@container (max-width: 255px) {
+  .trail-plot { padding-inline: 7px; }
+  .trail-key { column-gap: 2px; }
+  .trail-key span:nth-child(-n+2)::before { width: 7px; margin-right: 2px; }
+  .trail-ledger { column-gap: 9px; }
+}
+@container (max-width: 231px) {
+  .trail-key { display: grid; grid-template-columns: 1fr 1fr; }
+  .trail-key span:nth-child(even) { text-align: right; }
+}

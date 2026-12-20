@@ -1,3 +1,4 @@
+import { ENERGY_TRAIL_RULES, sampleEnergy, thinEnergy, validEnergy } from './energyTrail.mjs';
 import { wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 
 export const PATH_RULES = 99;
@@ -21,7 +22,10 @@ function diameter(points) {
 export function startPath(body, center, world) {
   const x = wrap(center.x, world.width),
     y = wrap(center.y, world.height);
+  const energy = world.rules >= ENERGY_TRAIL_RULES ? [] : null;
+  if (energy) sampleEnergy(energy, body, 0);
   return {
+    ...(energy && { energy }),
     size: diameter(body.massPoints),
     x,
     y,
@@ -41,7 +45,7 @@ function separation(x, y, a, b, world) {
   return Math.sqrt(dx * dx + dy * dy);
 }
 
-export function extendPath(p, center, age, world) {
+export function extendPath(p, center, age, world, body) {
   if (age <= p.age) return;
   const x = wrap(center.x, world.width),
     y = wrap(center.y, world.height);
@@ -61,12 +65,14 @@ export function extendPath(p, center, age, world) {
   // Exact per-tick totals, maximum reach and first child are independent.
   if (age % p.stride) return;
   xy.push(x, y);
+  if (p.energy) sampleEnergy(p.energy, body, p.length);
   if (xy.length === (segments + 1) * 2) {
     for (let i = 2; i <= segments; i += 2) {
       xy[i] = xy[2 * i];
       xy[i + 1] = xy[2 * i + 1];
     }
     xy.length = segments + 2;
+    if (p.energy) thinEnergy(p.energy);
     p.stride *= 2;
   }
 }
@@ -83,18 +89,23 @@ export function markFirstChild(parent, world) {
   p.first = [age, x, y, Math.max(p.far, separation(x, y, p.xy[0], p.xy[1], world))];
 }
 
-export function copyPath(p) {
-  return { ...p, xy: p.xy.slice(), peak: p.peak.slice(), first: p.first?.slice() ?? null };
+export function copyPath(p, body) {
+  const copy = { ...p, xy: p.xy.slice(), peak: p.peak.slice(), first: p.first?.slice() ?? null };
+  if (p.energy) {
+    copy.energy = p.energy.slice();
+    if (body && p.age % p.stride) sampleEnergy(copy.energy, body, p.length);
+  }
+  return copy;
 }
 
 export function validPath(body, world) {
   const obs = body.observation;
   const age = world.tick - obs.tick;
   if (body.absoluteAgeTicks !== undefined && age !== body.absoluteAgeTicks) return false;
-  return validPathData(obs.path, world, age, obs.experience.first);
+  return validPathData(obs.path, world, age, obs.experience.first, false);
 }
 
-export function validPathData(p, world, age, first) {
+export function validPathData(p, world, age, first, displayed = true) {
   if (
     !p ||
     !Number.isSafeInteger(age) ||
@@ -147,6 +158,7 @@ export function validPathData(p, world, age, first) {
   minLength += separation(p.x, p.y, p.xy.at(-2), p.xy.at(-1), world);
   if (minLength > p.length + 1e-6 || (age % stride === 0 && (p.x !== p.xy.at(-2) || p.y !== p.xy.at(-1))))
     return false;
+  if (!validEnergy(p, world.rules, displayed)) return false;
   if (!first) return p.first === null;
   const q = p.first;
   return (

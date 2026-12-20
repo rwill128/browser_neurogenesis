@@ -85,7 +85,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(body.observation?.experience && { experience: inspectExperience(body) }),
     ...(body.temporalGene?.anticipation !== undefined && { anticipation: body.temporalGene.anticipation }),
     ...(body.temporalGene?.creditDecay !== undefined && { creditDecay: body.temporalGene.creditDecay }),
-    ...(body.observation?.path && { path: copyPath(body.observation.path) }),
+    ...(body.observation?.path && { path: copyPath(body.observation.path, body) }),
     ...(body.alleleSource ? { cross: inspectCross(body) } : {}),
     ...(body.temporalGene?.keepCore !== undefined
       ? { retention: retentionKeys.map((key) => body.temporalGene[key]) } : {}),

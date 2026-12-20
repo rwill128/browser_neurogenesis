@@ -13,6 +13,7 @@ import { surfacePanel } from './surfaceView.mjs';
 import { circulationPanel } from './circulationView.mjs';
 import { membranePanel } from './membraneView.mjs';
 import { lastMembraneSample } from './membraneHistory.mjs';
+import { energyTrailPanel } from './energyTrailView.mjs';
 import { membraneSignals } from './membraneSampleView.mjs';
 import { metabolismPanel } from './metabolismView.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
@@ -198,7 +199,7 @@ export function overview(w, view, advance = false) {
       .join('') || '<p>The first birth will appear here.</p>';
 }
 
-export function details(w, body, follow, pin = null, previousId = null, firstForm = null) {
+export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null) {
   const pane = el('details');
   if (!body) {
     // The empty inspector has no live values. Keep its focus and hit target
@@ -220,6 +221,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const policySource = body.policyParentId ?? obs.policyParentId;
   const alive = w.living.has(id);
   const sample = alive && (w.buffers ? development?.membraneSample : lastMembraneSample(w, body));
+  const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path');
+  const trailFocus = energy && el('energyTrail')?.querySelector?.('button:focus-visible');
   const signals = sample && membraneSignals(sample, w.rules, w.tick, id, el('membraneSignals'));
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const provisions = w.rules >= PROVISION_RULES;
@@ -257,6 +260,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Base upkeep</span><b>${development.membrane.basal.current.toFixed(1)} /s</b>${icon('right')}</button>` : ''}
     ${signals ? `<button class="sense-link" type="button" aria-controls="membraneSignals" title="Inspect the last measured neural inputs by cell">
       <span>Membrane signals</span><b>${signals.range}</b>${icon('right')}</button>` : ''}
+    ${energy ? `<button class="trail-link" type="button" aria-controls="energyTrail">
+      <span>Food &amp; reserves</span><b>${development.path.age.toLocaleString('en-US')} ticks</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
     ${bites}
@@ -290,6 +295,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? feedingRows(w, body, development?.ages, pin) : ''}
     ${alive ? exchangePanel(w, body, !bites) : ''}
     </section>
+    ${energy || ''}
     ${
       nd
         ? `<section class="block"><h2>Neural activity</h2>
@@ -364,6 +370,17 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     <h3>Cell functions</h3>${[...counts].map(([type, n]) => '<span class="pill">' + dot(tissueColor(type)) + nodeNames[type] + ' × ' + n + '</span>').join('')}
     </section>`;
   if (signals) signals.bind(el('membraneSignals'));
+  if (energy) {
+    const section = el('energyTrail');
+    if (section) section.tabIndex = -1;
+    if (trailFocus) {
+      const selector = trailFocus.hasAttribute('data-trail-map') ? '[data-trail-map]' :
+        trailFocus.dataset.trailAge === 'live' ? '[data-trail-age="live"]' :
+          trailFocus.matches(':first-child') ? '.trail-steps button:first-child' : '.trail-steps button:last-child';
+      const target = section?.querySelector(selector);
+      (target?.disabled ? section.querySelector('[data-trail-age="live"]') : target)?.focus({ preventScroll: true });
+    }
+  }
 }
 
 const settings = {

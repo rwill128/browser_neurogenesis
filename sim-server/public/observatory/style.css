@@ -2744,16 +2744,16 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .credit-scale span:last-child { text-align: right; }
 .credit-time p { margin: 6px 0; }
 
-.upkeep-link, .sense-link {
+.upkeep-link, .sense-link, .trail-link {
   width: 100%;
   padding: 7px 9px;
   color: #bdd3de;
   background: #122433;
   font-size: 13px;
 }
-:is(.upkeep-link, .sense-link) b { margin-left: auto; font: 12px var(--mono); color: var(--mint); }
-:is(.upkeep-link, .sense-link):hover { background: #163542; }
-.metabolism:focus, #membraneSignals:focus { outline-offset: -3px; }
+:is(.upkeep-link, .sense-link, .trail-link) b { margin-left: auto; font: 12px var(--mono); color: var(--mint); }
+:is(.upkeep-link, .sense-link, .trail-link):hover { background: #163542; }
+.metabolism:focus, #membraneSignals:focus, #energyTrail:focus { outline-offset: -3px; }
 .sense-map {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 110px;

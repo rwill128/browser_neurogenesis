@@ -635,7 +635,7 @@ export async function createBasin({
     if (!b.observation) register(b);
     else {
       const center = regions.track(b);
-      if (rules >= PATH_RULES && center) extendPath(b.observation.path, center, world.tick - b.observation.tick, world);
+      if (rules >= PATH_RULES && center) extendPath(b.observation.path, center, world.tick - b.observation.tick, world, b);
     }
     const obs = b.observation;
     if (b.energyGainedFromEating > obs.eaten || b.energyGainedFromPredation > obs.prey) {

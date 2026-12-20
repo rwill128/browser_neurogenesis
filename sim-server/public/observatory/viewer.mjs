@@ -181,6 +181,7 @@ export function mountViewer(source) {
   // Keep just the route through the inspector. A new world or a fresh
   // selection clears it. Never hold on to a dead body or its neural state.
   const trail = [];
+  let trailAge = null;
   let awaitingInspector = null;
   function inspect(id) {
     awaitingInspector = review ? null : id;
@@ -202,7 +203,7 @@ export function mountViewer(source) {
     }
     // Never expose the previous animal's controls while its replacement
     // is waiting for a worker packet or the next panel refresh.
-    if (name === 'details' && world) details(world, selected, following, pinnedPart, trail.at(-1), ranges.first);
+    if (name === 'details' && world) details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge);
     page = name;
     for (const target of ['details', 'overview', 'tune']) $(target).hidden = target !== page;
     document
@@ -219,6 +220,7 @@ export function mountViewer(source) {
   function select(b, follow = false, navigating = false) {
     if (!navigating) trail.length = 0;
     selected = b;
+    trailAge = null;
     pinnedPart = null;
     following = !!b && follow;
     if (b) {
@@ -356,7 +358,14 @@ export function mountViewer(source) {
     const b = e.target.closest('button');
     if (!b || !world) return;
     if (b.dataset.startPassages != null) return startPassages(b);
-    if (b.matches('.upkeep-link, .sense-link')) {
+    if (b.hasAttribute('data-trail-map')) return toggleJourney('life-path');
+    if (b.dataset.trailAge != null) {
+      if (!selected || !world.living.has(selected.id)) return;
+      trailAge = b.dataset.trailAge === 'live' ? null : Number(b.dataset.trailAge);
+      dirty = true;
+      return;
+    }
+    if (b.matches('.upkeep-link, .sense-link, .trail-link')) {
       const panel = $(b.getAttribute('aria-controls'));
       panel?.focus({ preventScroll: true });
       panel?.scrollIntoView({ block: 'start' });
@@ -416,7 +425,7 @@ export function mountViewer(source) {
         $('ranges').scrollIntoView({ block: 'start' });
         notify('Comparing living members of both forms.');
       } else {
-        details(world, selected, following, pinnedPart, trail.at(-1), ranges.first);
+        details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge);
         notify(ranges.first === null ? 'Comparison cancelled.' :
           'Form #' + form + ' selected. Inspect another form and choose Compare under Inheritance.', 4800);
       }
@@ -987,7 +996,7 @@ export function mountViewer(source) {
     const focus = showSelection();
     islets.draw(world, camera, page === 'overview' && !pair.active);
     const mapPin = pinnedPart === 'journey' || pinnedPart === 'life-path';
-    plotJourney(world, selected, camera, mapPin && world.living.has(selected?.id) && pinnedPart);
+    plotJourney(world, selected, camera, mapPin && world.living.has(selected?.id) && pinnedPart, trailAge);
     const waterOnly = (layer === DYE_LAYER && dye.overview) || (layer === NUTRIENT_LAYER && nutrients.overview);
     // Idle frames need no draw call unless the camera, fields or layer changed.
     const key = [
@@ -1054,7 +1063,7 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button)')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button, #energyTrail button)')
       ) {
         pendingPanel = false;
         if (page === 'overview') {
@@ -1067,7 +1076,7 @@ export function mountViewer(source) {
         }
         if (page === 'details') {
           while (trail.length && !world.living.has(trail.at(-1))) trail.pop();
-          details(world, selected, following, pinnedPart, trail.at(-1), ranges.first);
+          details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge);
         }
       }
       lastPaint = timestamp;

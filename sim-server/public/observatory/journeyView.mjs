@@ -176,7 +176,7 @@ function label(stops, p, text, color, width, height) {
 export function journeyPlot(el) {
   let previous;
   const svg = el.querySelector('svg');
-  return function plot(world, body, camera, active) {
+  return function plot(world, body, camera, active, trailAge = null) {
     const life = active === 'life-path' && lifePath(world, body);
     const sites = active && (active === 'life-path' ? pathSites(life) : journeySites(world, body));
     if (!sites) {
@@ -188,11 +188,11 @@ export function journeyPlot(el) {
       return;
     }
     const { w, h, x, y, z } = camera.view;
-    const key = [body.id, w, h, x, y, z, ...(life ? ['path', world.tick, life.x, life.y] : body.observation.journey)].join();
+    const key = [body.id, w, h, x, y, z, ...(life ? ['path', world.tick, life.x, life.y, trailAge] : body.observation.journey)].join();
     if (key === previous) return;
     previous = key;
     if (life) {
-      svg.innerHTML = pathDrawing(world, camera, sites, life, label);
+      svg.innerHTML = pathDrawing(world, camera, sites, life, label, trailAge);
       el.hidden = false;
       return;
     }

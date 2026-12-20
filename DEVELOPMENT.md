@@ -49,6 +49,8 @@ Keep watching whether predatory lineages can persist. Across three 8× Archipela
 
 ## Light and particle supply
 
+[Checkpoint 287](docs/BODY-MAP.md#what-did-the-motors-actually-do) shows the physical recoil from each jet and swimmer in **Organism → Body map**. The dial and 60-tick history combine the pushes and the spin readout measures their turning effect. Three 8× films retained the original world digests. Keep this measurement separate from the animal’s final velocity and from its sensory inputs.
+
 [Checkpoint 286](docs/STROKES.md) replays individual motor impulses and whole commands. Across 47 first sightings all nine natural catches survived hiding the tracked particle. #722 missed without propulsion, yet every one of its 34 pushes could be omitted separately. Removing one three-tick command delayed the catch by eight ticks. Removing a different one advanced it by two. Compare movement, use of sight and improved performance with practice separately.
 
 [Checkpoint 285](docs/BODY-MAP.md) gives each controller the location of its cells and a body-relative projection of what each eye detects. View the sampled positions in **Organism → Body map**. Withholding pose changed 498 of 49,916 fresh decisions by at least 5% of full effort. Across 75 first-sight comparisons, later weights gained one catch and lost one relative to earlier weights. #704 sometimes benefited from vision but earlier weights caught more often in a separate set of draws. Next check whether body position helps time a particular stroke, keeping sensory response, useful movement and improvement with practice distinct.

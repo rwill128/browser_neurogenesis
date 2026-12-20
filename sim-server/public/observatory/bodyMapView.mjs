@@ -1,3 +1,4 @@
+import { recoilView } from './recoilView.mjs';
 import { BODY_MAP_RULES } from '../full-sim/js/classes/bodyMap.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { EYE_REACH } from './dimensions.mjs';
@@ -54,17 +55,18 @@ export function decodeMap(body, values, vision, rules) {
   return { cells, aim, eye, mouth };
 }
 
-export function bodyMapPanel(body, development, reading, rules) {
+export function bodyMapPanel(body, development, reading, rules, tick) {
   const map = decodeMap(body,development?.bodyMap,development?.vision,rules);
   if (!map) return '';
   const { cells, aim, eye, mouth } = map;
+  const recoil = recoilView(cells,development,tick,reading);
   const f = x => x.toFixed(2);
   let extentX=8, extentY=8;
   for (const p of aim ? [...cells,aim] : cells) {
     extentX=Math.max(extentX,Math.abs(p.x));
     extentY=Math.max(extentY,Math.abs(p.y));
   }
-  const scale = Math.min(124/extentX,80/extentY);
+  const scale = recoil ? Math.min(111/extentX,62/extentY) : Math.min(124/extentX,80/extentY);
   const pos = p => 'translate('+f(144+p.x*scale)+' '+f(112+p.y*scale)+')';
   const at = p => f(144+p.x*scale)+','+f(112+p.y*scale);
   const index = new Map(body.massPoints.map((p,i)=>[p,cells[i]]));
@@ -89,19 +91,21 @@ export function bodyMapPanel(body, development, reading, rules) {
     aim ? 'Blue traces the eye’s view.' : 'Each dot marks a cell at the last decision.';
   const bar = [1,2,5,10,20,50,100,200].filter(v=>v*scale<=52).at(-1);
   return `<section class="block body-map">
-    <div class="sectionhead"><h2>Body map</h2><small>Neural input</small></div>
+    <div class="sectionhead"><h2>Body map</h2><small>${recoil?'Input and push':'Neural input'}</small></div>
     <figure class="contact-diagram">
-    <svg viewBox="0 0 288 224" role="img" aria-label="Cell positions before movement. Forward is up. ${legend}">
+    <svg viewBox="0 0 288 224" role="img" aria-label="Cell positions before movement. Forward is up. ${legend}${recoil?.legend ?? ''}">
       <path d="M144 25V202M12 112H276" stroke="#284356" stroke-dasharray="2 4"/>
       <path d="M140 26L144 21L148 26" fill="none" stroke="#9cb9d4"/>
       <text x="144" y="14" fill="#afc8df" font-size="10" text-anchor="middle">Forward</text>
       <path d="${mesh}" stroke="#50697d" stroke-width="2" fill="none"/>
       ${aim?link(eye,blue)+(mouth?link(mouth,yellow):''):''}
       ${nodes}
+      ${recoil?.arrows(pos) ?? ''}
       ${aim?'<g transform="'+pos(aim)+'"><circle r="8" stroke="'+green+'" fill="#091422" fill-opacity=".45"/><circle r="3" fill="'+green+'"/></g>':''}
       ${bar?'<path d="M14 208v5h'+f(bar*scale)+'v-5" fill="none" stroke="#95adc5"/><text x="'+f(20+bar*scale)+'" y="215" font-size="10" fill="#95adc5">'+bar+(bar===1?' unit':' units')+'</text>':''}
     </svg>
-    <figcaption>${legend} Forward follows the body as it turns.</figcaption></figure>
+    <figcaption>${legend}${recoil?.legend ?? ''} Forward follows the body as it turns.</figcaption></figure>
     ${visible}
+    ${recoil?.chart ?? ''}
   </section>`;
 }

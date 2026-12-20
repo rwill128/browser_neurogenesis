@@ -1,3 +1,4 @@
+import { inspectRecoil } from './recoilHistory.mjs';
 import { inspectBodyMap } from './bodyMapView.mjs';
 import { inspectEyes } from './receptorView.mjs';
 import { inspectFangs } from './fangView.mjs';
@@ -60,6 +61,7 @@ export function inspectDevelopment(body, rules, fluid) {
   const surface = inspectSurface(body, rules);
   const vision = inspectEyes(body, rules);
   const bodyMap = inspectBodyMap(body, rules);
+  const recoil = bodyMap && inspectRecoil(body);
   const fangs = inspectFangs(body, rules);
   const circulation = inspectCirculation(body, rules);
   const membrane = inspectMembrane(body, rules, fluid);
@@ -83,6 +85,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(surface ? { surface } : {}),
     ...(vision && { vision }),
     ...(bodyMap && { bodyMap }),
+    ...(recoil && { recoil }),
     ...(fangs && { fangs }),
     ...(circulation && { circulation }),
     ...(membrane ? { membrane } : {}),

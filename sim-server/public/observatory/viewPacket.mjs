@@ -15,6 +15,7 @@ import { crossedRegion, JOURNEY_RULES } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask, TRACTS } from './alleleSource.mjs';
 import { snapshotBites } from './biteHistory.mjs';
+import { startRecoilHistory } from './recoilHistory.mjs';
 import { snapshotBiteFlow, startBiteFlow, validShellContact } from './biteFlow.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { nodeNames } from './tissues.mjs';
@@ -542,6 +543,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   if (typeof world.step === 'function') {
     startExchanges(world);
     foodHistory = startFoodHistory(world);
+    startRecoilHistory(world);
     if (startBiteFlow(world)) biteFlow = snapshotBiteFlow(world);
   }
   const { population, fluid, state } = world;

@@ -10,6 +10,20 @@ In another 8× world the opposite problem arose. Eye 4 of #209 reported a partic
 
 In a new world, select a living animal with a controller and open **Organism → Body map**. Forward points up. The panel uses the last observation supplied to that controller, before the movement now visible on screen. A blue line joins the eye to the same target as **Vision**, which chooses the faintest detection when several eyes see objects. The gold line gives the viewer a center-to-center distance from the nearest mouth to loose food. The network gets no chosen mouth, intercept trajectory, steering command or bonus for approach.
 
+## What did the motors actually do?
+
+![At tick 2475 animal 209 fires three motors. The coral arrows show their separate contributions to the net push of 1.84 units per second.](images/recoil.jpg)
+
+In seed 8123 at tick 2,475, #209 fired three motors. The coral arrows show how they pushed the body. The dial shows their combined direction in the same frame, with forward up. Together they added 1.84 units/s of velocity and 0.10°/s of counterclockwise spin. Two ticks later the nearest mouth was a different cell and the net push was down to 1.38 units/s.
+
+* The locations come from the brain's last input. The arrows come from the [actual recoil](../sim-server/public/full-sim/js/classes/propulsion.mjs) after a motor moves water. A blocked or fixed motor supplies no arrow. A jet's arrow points opposite its exhaust. Lengths compare motors within the current tick.
+* **Net push now** is the magnitude of the sum of the impulses divided by movable mass. **Spin added** uses the sum of their moments about the movable center of mass divided by rotational inertia. Both are changes in velocity before drag, constraints and collisions. For the animal's resulting travel see **Body motion**. A push can oppose travel.
+* The [history](../sim-server/public/observatory/recoilHistory.mjs) starts at the first observed push. Each bar covers one tick, including ticks between display frames. The scale follows the peak over at most 60 ticks. Viewer history stays outside simulation saves. Films with recorded measurements retain it when seeking backward. Older films omit it. The controller receives no additional signal from this overlay.
+
+To test whether a push mattered, [remove it in a replay](STROKES.md). In a later encounter #209 reached its particle one tick later without recoil. That comparison concerns the first sighting at 2,649, a different event from this picture.
+
+Three 41-frame recordings, one per seed, reproduced the original world digests at 2,640. In an 8× native WebGPU benchmark with seed 4093, each run advanced 60 ticks to warm up and timed the next 240 with food history active. Recoil tracking on, off, off, on yielded 77.8, 78.6, 76.9 and 73.9 ticks/s respectively. That is about 2.5% more elapsed time with tracking in this short sample. All four runs covered 1,447,737 cell updates and ended at the same digest. These timings exclude recording and rendering.
+
 ## What changed under rules 113
 
 A [five-cell experiment](../node-harness/tests/bodyMapPose.test.mjs) placed the eye at the center of a symmetric body in uniform water. Swapping the mouth and the photosynthetic cell between the two sides left **all 104 earlier inputs identical**. The mouth needed to move in a different direction to intercept the same food. With the new senses only the two lateral cell coordinates distinguish these particular observations.

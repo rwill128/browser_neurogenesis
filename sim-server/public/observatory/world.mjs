@@ -1,3 +1,4 @@
+import { SOLUTE_RULES, TRANSPORT_INTERVAL, RECOVERY_INTERVAL, RECOVERY_SHARE } from './solute.mjs';
 import { ANTICIPATION_RULES, seedAnticipation } from '../full-sim/js/classes/expectation.mjs';
 import { EXCHANGE_RULES } from '../full-sim/js/classes/recycling.mjs';
 import { NutrientExchange } from './exchange.mjs';
@@ -301,7 +302,7 @@ export async function createBasin({
   const baseNutrients = state.nutrientField.slice();
   // Recover a fraction of the deficit every twelve ticks. Full patches
   // keep their local carrying value and distant bodies have no effect.
-  const nutrientRecovery = rules >= 23 ? 0.02275 : 0.026;
+  const nutrientRecovery = rules >= 23 ? RECOVERY_SHARE : 0.026;
   const uptake = nutrientFootprint(fluid, rules);
   const exchange = rules >= EXCHANGE_RULES ? new NutrientExchange(fieldSize, uptake) : null;
   if (exchange) Object.defineProperty(state.spatialGrid, 'nutrientExchange', { value: exchange });
@@ -405,6 +406,7 @@ export async function createBasin({
     dispersal,
     regions,
     terrain,
+    ...(rules >= SOLUTE_RULES && { targetNutrients }),
     state,
     fluid,
     seed,
@@ -644,6 +646,7 @@ export async function createBasin({
   }
 
   function step() {
+    if (fluid.transportPending) throw new Error('Await fluid.settled() before advancing the next nutrient step.');
     activate();
     config.particleEmissionDebt = world.checkpoint.emissionDebt;
     world.tick++;
@@ -668,7 +671,7 @@ export async function createBasin({
         !config.LANDSCAPE_VELOCITY_EMITTERS_ENABLED && config.FLUID_STEP_EVERY_N_TICKS === 1)
       fluid.overlap.launch(DT);
     if (terrain && world.tick % TERRAIN_INTERVAL === 0) terrain.refresh(world);
-    if (world.tick % 12 === 0) {
+    if (world.tick % RECOVERY_INTERVAL === 0) {
       for (let i = 0; i < baseLight.length; i++) {
         state.nutrientField[i] += (targetNutrients[i] - state.nutrientField[i]) * nutrientRecovery;
         const light = transmission ? targetLight[i] * transmission[i] / 255 : targetLight[i];
@@ -710,6 +713,10 @@ export async function createBasin({
     survey?.retire();
     while (ripples.length && world.tick - ripples[0].tick > 48) ripples.shift();
     if (world.tick % 15 === 0) sample();
+    // The next sensory pass sees the transported stock. Recovery above
+    // stays local to the bed and is deliberately outside this transfer.
+    if (rules >= SOLUTE_RULES && world.tick % TRANSPORT_INTERVAL === 0)
+      fluid.carry(state.nutrientField);
   }
   return world;
 }

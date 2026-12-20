@@ -12,6 +12,7 @@ import { SEED_DIET_RULES } from './seedDiet.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { DYE_LAYER } from './dyeField.mjs';
 import { dyeKey } from './dyeKey.mjs';
+import { NUTRIENT_LAYER, nutrientKey } from './nutrientKey.mjs';
 import { familyAlbum } from './familyAlbum.mjs';
 import { journeyPlot, journeySites } from './journeyView.mjs';
 import { ABUNDANCE_LAYER } from './abundance.mjs';
@@ -139,6 +140,7 @@ export function mountViewer(source) {
       select,
       survey: (pt, visit) => {
         if (layer === DYE_LAYER && world && !world.waterOmitted) return dye.survey(pt, visit);
+        if (layer === NUTRIENT_LAYER && world && !world.waterOmitted) return nutrients.survey(pt, visit);
         if (!world || (layer !== ABUNDANCE_LAYER && layer !== LIGHT_FOOD_LAYER)) return false;
         return abundance.survey(world, camera, pt, visit);
       },
@@ -153,6 +155,9 @@ export function mountViewer(source) {
     current: () => world, camera, notify,
     inspect: () => { if (tool !== 'inspect') $('tools').firstElementChild.click(); },
     changed: () => { dirty = true; },
+  });
+  const nutrients = nutrientKey($('layerKey'), $('nutrientMarks'), {
+    current: () => world, camera, notify, changed: () => { dirty = true; },
   });
   installIcons();
 
@@ -721,8 +726,10 @@ export function mountViewer(source) {
     $('hover').hidden = true;
     abundance.close();
     dye.close();
+    nutrients.close();
     if (heat || i === LIGHT_FOOD_LAYER) abundance.open(i);
     else if (i === DYE_LAYER) dye.open();
+    else if (i === NUTRIENT_LAYER) nutrients.open(keys[i]);
     else $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : descent ? routeKey(routes.trace) : keys[i];
     $('viewMode').querySelector('span').textContent = modes[i];
     $('censusPanel').hidden = !ancestry;
@@ -981,7 +988,7 @@ export function mountViewer(source) {
     islets.draw(world, camera, page === 'overview' && !pair.active);
     const mapPin = pinnedPart === 'journey' || pinnedPart === 'life-path';
     plotJourney(world, selected, camera, mapPin && world.living.has(selected?.id) && pinnedPart);
-    const waterOnly = layer === DYE_LAYER && dye.overview;
+    const waterOnly = (layer === DYE_LAYER && dye.overview) || (layer === NUTRIENT_LAYER && nutrients.overview);
     // Idle frames need no draw call unless the camera, fields or layer changed.
     const key = [
       world.version,
@@ -1006,6 +1013,7 @@ export function mountViewer(source) {
       if (waterOnly) $('hover').hidden = true;
       renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace, abundance.group, dye.boost, waterOnly);
       if (layer === DYE_LAYER && !world.waterOmitted) dye.update();
+      if (layer === NUTRIENT_LAYER) nutrients.update();
       if (layer === ABUNDANCE_LAYER || layer === LIGHT_FOOD_LAYER) abundance.update(world, camera);
       // The live worker reuses body objects. A recording replaces them on
       // every seek, but the organism ID is stable within that one run.
@@ -1366,6 +1374,7 @@ export function mountViewer(source) {
     if (reset) {
       frame.drawn = undefined;
       dye.clear();
+      if (layer === NUTRIENT_LAYER) nutrients.open(keys[layer]);
       pair.stop();
       ranges.reset();
       bites.reset();
@@ -1450,6 +1459,7 @@ export function mountViewer(source) {
     }
     if (world.habitat === 'archipelago') camera.reset(true);
     if (!token && params.get('layer') === 'light-food') showLayer(LIGHT_FOOD_LAYER);
+    if (!token && params.get('layer') === 'nutrients') showLayer(NUTRIENT_LAYER);
     // A link to the opening population can point straight at one individual.
     // Local runners, restored worlds and later restarts have their own view.
     const follow = params.get('follow');

@@ -1,3 +1,4 @@
+import { carryNutrients, SOLUTE_RULES, soluteKernel } from './solute.mjs';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
 import { flowKernels } from './flow-kernels.mjs';
 
@@ -124,11 +125,23 @@ class Flow extends FluidField {
     this.solver?.reset();
   }
 
+  carry(stock) {
+    if (!this.solver) return carryNutrients(stock,this,this.soluteScratch ??= {});
+    const solver = this.solver;
+    this.transportPending = solver.carry(stock).then(published => {
+      // On browser device loss, finish the same withdrawal cycle using
+      // the last visible current. Strict native runs report the failure.
+      if (!published && !solver.provider.strict)
+        carryNutrients(stock,this,this.soluteScratch ??= {});
+    }).finally(() => { this.transportPending = null; });
+  }
+
   // Benchmarks can include GPU execution and readback without adding a
   // synchronous barrier to the normal frame loop.
   async settled() {
     if (this.overlap?.pending) throw new Error('Cannot save an incomplete CPU water step.');
     while (this.solver?.pending.size) await Promise.all(this.solver.pending);
+    if (this.transportPending) await this.transportPending;
     if (this.failure) throw this.failure;
   }
 
@@ -202,7 +215,7 @@ class ComputeFlow {
     const buffers = [
       (this.uniform = buffer('Flow parameters', 32, UNIFORM | COPY_DST)),
       (this.state = buffer('Flow velocity + RGB', 5 * bytes, STORAGE | COPY_SRC | COPY_DST)),
-      buffer('Diffusion scratch', 5 * bytes, STORAGE),
+      (this.temp = buffer('Diffusion scratch', 5 * bytes, STORAGE | COPY_SRC | COPY_DST)),
       (this.injections = buffer('Splat batch', this.inputs.data.byteLength, STORAGE | COPY_DST)),
       (this.viscosityMap = buffer('Viscosity', bytes, STORAGE | COPY_DST)),
     ];
@@ -245,8 +258,13 @@ class ComputeFlow {
       old.destroy();
     };
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
-    const module = device.createShaderModule({ label: 'Observatory flow', code: flowKernels });
+    const solute = this.field.config.EVOLUTION_RULES >= SOLUTE_RULES;
+    const module = device.createShaderModule({ label: 'Observatory flow', code: solute ? flowKernels + soluteKernel : flowKernels });
     const names = ['inject', 'diffuse', 'advect', 'divergence', 'even', 'odd', 'project'];
+    if (solute) {
+      names.push('carry');
+      this.soluteReadback = buffer('Dissolved nutrients', bytes, COPY_DST | MAP_READ);
+    }
     this.pipelines = {};
     await Promise.all(
       names.map(async (entryPoint) => {
@@ -348,6 +366,34 @@ class ComputeFlow {
     const work = this.read(target, ++this.serial);
     this.pending.add(work);
     work.finally(() => this.pending.delete(work));
+  }
+
+  // Submit after the CPU has settled all claims. The queue already owns
+  // this tick's projected velocity. Reuse two of the five scratch planes.
+  async carry(stock) {
+    const {device, field, temp, soluteReadback: target} = this;
+    let published = false;
+    try {
+      device.queue.writeBuffer(temp, 0, stock);
+      const encoder = device.createCommandEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setBindGroup(0,this.group);
+      pass.setPipeline(this.pipelines.carry);
+      const groups = Math.ceil(field.size / 8);
+      pass.dispatchWorkgroups(groups, groups);
+      pass.end();
+      encoder.copyBufferToBuffer(temp, stock.byteLength, target, 0, stock.byteLength);
+      device.queue.submit([encoder.finish()]);
+      await target.mapAsync(this.provider.globals.GPUMapMode.READ);
+      if (field.solver === this) {
+        stock.set(new Float32Array(target.getMappedRange()));
+        published = true;
+      }
+      target.unmap();
+    } catch (error) {
+      this.fallback(error);
+    }
+    return published;
   }
 
   // No synchronous readback in stepWorld. Ignore stale map completions after

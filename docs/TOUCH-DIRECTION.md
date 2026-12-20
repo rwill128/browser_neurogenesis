@@ -69,7 +69,23 @@ A separate [rules 125 test](../scripts/replay-fang-feedback.mjs) enrolled 27 att
 | Intake | 962 | 864.68 | 613.48 |
 | All three | 973 | 862.03 | 612.67 |
 
-With ordinary touch, #749 in seed 9533 took 149.53 from #720 versus 93.81 without touch. Its extra income came from another cell. For #730 in seed 7243, the corresponding totals were 32.81 and 125.48. Median paired changes in contacts and gross energy were zero. Some encounters overlap and the totals include reciprocal opponents. There is **no general feeding advantage** here. This test predates the new directional signal. The next comparison should enroll attackers before seeing the size of their motor response and test direction separately from pressure strength.
+With ordinary touch, #749 in seed 9533 took 149.53 from #720 versus 93.81 without touch. Its extra income came from another cell. For #730 in seed 7243, the corresponding totals were 32.81 and 125.48. Median paired changes in contacts and gross energy were zero. Some encounters overlap and the totals include reciprocal opponents. There is **no general feeding advantage** here. This test predates the new directional signal.
+
+## Does sensing the direction of a hit help?
+
+Under rules 126, the [follow-up](../scripts/replay-bite-direction.mjs) enrolled the first loaded strike per propelled neural animal in each role between ticks 3,001 and 3,480. We selected on the load before counting any payment, whether or not the contact had already begun. We compared the next 120 ticks in the original world and a replay with only the contacted cell’s two directional inputs muted for one subject. Pressure strength, intake, contact mechanics, memory and learning continued normally. The intervention affects all sources of directional pressure at that cell during the window. Random motor draws were matched. The three ordinary simulations matched independent runs at tick 3,600.
+
+| Subject | Enrolled | Exposed | Unchanged count on original cell | Gross energy taken through original fang from same prey, ordinary / muted |
+| --- | ---: | ---: | ---: | ---: |
+| Attacker | 34 | 34 | 32 | 843.290 / 831.795 |
+| Defender | 33 | 27 | 31 | 822.731 / 823.621 |
+
+The six unexposed defenders took hits on eyes. Their two channels carried visual information and were left alone. All six controls matched. Roles can overlap and the rows cannot be added together. Median paired changes in contact count and energy taken were zero for both roles. No defender's loss through the original fang changed by a full unit.
+
+* In seed 9533, #767 hit #733 at tick 3,036. The same fang contacted the same cell on 35 later ticks. Muting the attacker gave 17 and muting the defender gave 13. Each version transferred about 25.04 energy.
+* In seed 5417, #715 hit #739 at tick 3,208 for zero. Its next 120 ticks yielded 57.840 energy in 27 contacts with the original cell and 46.345 in 25 contacts with direction muted. We picked this case for having the largest gain. With three additional sets of paired motor draws, ordinary contact counts remained higher but both sides received zero every time.
+
+An animal can react to the side of contact. These tests give little evidence that it reliably turns the response into food or protection. They do not show that an animal learned to recognize a particular attack.
 
 ## Reproduce
 
@@ -77,6 +93,7 @@ From the repository root, use the [native flow dependencies](../scripts/native-f
 
 ```sh
 node scripts/audit-surfaces.mjs --rules 126 --scale 8 --seed 9533 --native-gpu --ticks 3000 --save touch.ngz
+node scripts/replay-bite-direction.mjs --resume touch.ngz --native-gpu --search 480 --ticks 120
 node scripts/audit-pressure-bearing.mjs --resume touch.ngz --native-gpu --ticks 4200
 node scripts/replay-pressure-bearing.mjs --resume touch.ngz --native-gpu --id 1041 --tick 7047 --until 7200
 node scripts/replay-pressure-bearing.mjs --resume touch.ngz --native-gpu --id 952 --tick 5506 --until 5626

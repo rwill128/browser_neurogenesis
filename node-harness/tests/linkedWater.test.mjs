@@ -19,12 +19,16 @@ test('a static geometry packet does not sample water or omit any organisms, mote
   Object.defineProperty(fluid, 'densityR', { get: () => assert.fail('sampled dynamic water') });
   Object.defineProperty(input, 'fluid', { value: fluid });
   const partial = packView(input, 1, undefined, { omitWater: true }).packet;
-  const { buffers, ...data } = full;
+  const { buffers, nutrientSites, ...data } = full;
+  assert.ok(nutrientSites?.length > 0);
+  assert.ok(!('nutrientSites' in partial));
   const { buffers: reduced, ...result } = partial;
   assert.deepEqual(data, result);
   assert.equal(reduced[0].byteLength, 0);
   assert.deepEqual(reduced[1], buffers[1]);
-  assert.deepEqual(packView(w, 1, reduced).packet.buffers, buffers);
+  const refreshed = packView(w, 1, reduced).packet;
+  assert.deepEqual(refreshed.buffers, buffers);
+  assert.equal(refreshed.nutrientSites, nutrientSites);
 });
 
 test('linked static layers reuse geography safely across paused edits, late frames and reconnects', { timeout: 15000 }, async t => {

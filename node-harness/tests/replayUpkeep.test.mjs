@@ -152,3 +152,22 @@ test('failed controls release both listeners and reject older or ambiguous input
   const old = await fixture(t, 105);
   await assert.rejects(followUpkeep(old.w, { id, ticks: 1 }), /predates membrane/);
 });
+
+test('bed pricing keeps the actual decision, pose and membrane but quotes the matching terrain cell', async t=>{
+  const {w,source,save,b}=await fixture(t,127);
+  const locations=b.massPoints.map(p=>w.fluid.IX(Math.floor(p.pos.x/w.fluid.scaleX), Math.floor(p.pos.y/w.fluid.scaleY)));
+  w.state.nutrientField.fill(.17);
+  await save();
+  const result=await replayUpkeep({source,id,ticks:12,bed:true});
+  assert.deepEqual(Object.keys(result.arms),['organic','bed']);
+  const {organic,bed}=result.arms;
+  assert.equal(organic.end,result.reference);
+  assert.ok(bed.quotes.changed>0);
+  assert.deepEqual(organic.first.cells,bed.first.cells);
+  for(const [i,p] of bed.first.cells.entries()){
+    const n=w.targetNutrients[locations[i]];
+    near(bed.first.prices[i],1/transport(b.surfaceGenes,b.tunedDepth,p.depth,n));
+  }
+  const old=await fixture(t,126);
+  await assert.rejects(followUpkeep(old.w,{id,ticks:1,mode:'bed'}), /terrain target/);
+});

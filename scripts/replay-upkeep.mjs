@@ -50,7 +50,7 @@ function check(w, id, ticks) {
 
 export async function followUpkeep(w, { id, ticks, mode = 'organic' }) {
   check(w, id, ticks);
-  assert.ok(modes.includes(mode), 'Unknown upkeep control');
+  assert.ok(modes.includes(mode) || (mode === 'bed' && w.targetNutrients), 'Unknown upkeep control or missing terrain target');
   const b = w.living.get(id), start = w.tick, grid = w.state.spatialGrid;
   const opening = counters(b), born = b.observation.tick;
   const first = { tick: start + 1, decision: null, cells: [], prices: [] };
@@ -62,7 +62,15 @@ export async function followUpkeep(w, { id, ticks, mode = 'organic' }) {
     if (body !== b) return;
     // The fitted comparison sets the pressure offset to zero at this
     // cell alone. Actual exposure still drives acclimation after the pass.
-    const price = mode === 'unitN' ? 1 / transport(b.surfaceGenes, b.tunedDepth, depth, 1)
+    // Hold the terrain's nutrient target at this cell's actual pose.
+    // The charge alone ignores both transport and local depletion.
+    let bed;
+    if (mode === 'bed') {
+      const f = w.fluid, i = f.IX(Math.floor(point.pos.x / f.scaleX), Math.floor(point.pos.y / f.scaleY));
+      bed = Math.max(f.config.MIN_NUTRIENT_VALUE, w.targetNutrients[i] * f.config.globalNutrientMultiplier);
+    }
+    const price = mode === 'bed' ? 1 / transport(b.surfaceGenes, b.tunedDepth, depth, bed)
+      : mode === 'unitN' ? 1 / transport(b.surfaceGenes, b.tunedDepth, depth, 1)
       : mode === 'fitted' ? 1 / transport(b.surfaceGenes, depth, depth, nutrient) : organic;
     if (w.tick === first.tick) {
       if (!first.cells.length) first.decision = decision(b);
@@ -129,9 +137,9 @@ export async function followUpkeep(w, { id, ticks, mode = 'organic' }) {
     observedAge: (death ?? w.tick) - born, children, end: await digest(w) };
 }
 
-export async function replayUpkeep({ source, id, ticks, gpu = false, expect }) {
+export async function replayUpkeep({ source, id, ticks, gpu = false, expect, bed = false }) {
   const result = { id, ticks, arms: {} };
-  for (const mode of ['reference', ...modes]) {
+  for (const mode of bed ? ['reference', 'organic', 'bed'] : ['reference', ...modes]) {
     const w = await readWorld(source, undefined, { gpu, maxScale: MAX_HEADLESS_SCALE });
     try {
       check(w, id, ticks);
@@ -162,13 +170,13 @@ export async function replayUpkeep({ source, id, ticks, gpu = false, expect }) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values: v } = parseArgs({ options: {
     resume: { type: 'string' }, id: { type: 'string' }, ticks: { type: 'string' }, expect: { type: 'string' },
-    'native-gpu': { type: 'boolean' }, help: { type: 'boolean' },
+    'native-gpu': { type: 'boolean' }, bed: { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (v.help || !v.resume || !v.id || !v.ticks) {
-    console.error('node scripts/replay-upkeep.mjs --resume FILE.ngz --id ANIMAL --ticks STEPS [--native-gpu] [--expect END_DIGEST]');
+    console.error('node scripts/replay-upkeep.mjs --resume FILE.ngz --id ANIMAL --ticks STEPS [--native-gpu] [--bed] [--expect END_DIGEST]');
     if (!v.help) process.exitCode = 1;
   } else {
     console.log(JSON.stringify(await replayUpkeep({ source: v.resume, id: Number(v.id), ticks: Number(v.ticks),
-      expect: v.expect, gpu: v['native-gpu'] ? await nativeFlowProvider() : false })));
+      expect: v.expect, bed:v.bed, gpu: v['native-gpu'] ? await nativeFlowProvider() : false })));
   }
 }

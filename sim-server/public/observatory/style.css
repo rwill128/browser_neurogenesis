@@ -225,6 +225,7 @@ main {
   touch-action: none;
   cursor: crosshair;
 }
+#nutrientMarks,
 #sightMarks,
 #biteMarks {
   position: absolute;
@@ -2601,12 +2602,12 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 #lightPath svg { overflow: hidden; filter: drop-shadow(0 1px 2px #030713); }
 #lightPath line { stroke: currentColor; stroke-width: 1.7; stroke-dasharray: 4 3; }
 #lightPath circle { stroke: currentColor; stroke-width: 2; fill: #0a1c29aa; }
-#layerKey:has(.dyeKey) { padding: 11px; pointer-events: auto; }
+#layerKey:has(.dyeKey, .nutrientKey) { padding: 11px; pointer-events: auto; }
 .dyeKey { width: 208px; }
 .dyeHeading, .dyeActions, .dyeSample { display: flex; align-items: center; justify-content: space-between; }
 .dyeHeading strong { font-size: 13px; font-weight: 560; color: var(--ink); }
-.dyeKey button { font-size: 12px; padding: 5px 9px; border-radius: 6px; background: #1e2b3c; color: #dce6f5; }
-.dyeKey button[aria-pressed=true] { color: var(--mint); background: #1b403e; box-shadow: inset 0 0 0 1px #70e1bb73; }
+:is(.dyeKey,.nutrientKey) button { font-size: 12px; padding: 5px 9px; border-radius: 6px; background: #1e2b3c; color: #dce6f5; }
+:is(.dyeKey,.nutrientKey) button[aria-pressed=true] { color: var(--mint); background: #1b403e; box-shadow: inset 0 0 0 1px #70e1bb73; }
 .dyeActions { gap: 5px; }
 .dyeActions button { flex-grow: 1; }
 .dyeSample { margin: 10px 0; color: #b5c5dc; }
@@ -2615,8 +2616,19 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .dyeSample b:nth-of-type(2) { color: #91eac0; }
 .dyeSample b:nth-of-type(3) { color: #98cafe; }
 .dyeReadout { font-size: 11.5px; color: #c0cfe2; margin-top: 8px; text-align: center; }
+.nutrientKey { display: grid; gap: 8px; width: 197px; color: #b6c8de; }
+.nutrientKey > div { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.nutrientKey strong { color: var(--ink); font-weight: 560; font-size: 13px; }
+.nutrientKey .stockRamp { font: 11px var(--mono); }
+.nutrientKey .stockRamp i { flex: 1; background: linear-gradient(to right,#080414,#05594a); }
+.nutrientKey .stockValues { margin-bottom: 2px; }
+.stockValues span:first-child { color: #ffdb8a; }
+.stockValues output { display: block; font: 560 16px var(--mono); margin-top: 2px; }
+.nutrientKey small { font-size: 11px; text-align: center; }
 @media(max-width: 680px), (max-height: 600px) {
-  #layerKey:has(.dyeKey) { padding: 7px 9px; }
+  #layerKey:has(.dyeKey, .nutrientKey) { padding: 7px 9px; }
+  .nutrientKey { gap: 5px; width: 185px; }
+  .stockValues output { font-size: 14px; }
   .dyeSample { margin: 5px 0; }
   .dyeReadout { margin-top: 5px; }
 }

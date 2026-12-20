@@ -101,6 +101,10 @@ function cellPath(w,p) {
   };
 }
 
+// Shared by the direction-only study. These helpers do not alter sensory data.
+export { install as installObservers, fingerprint as openingContact, counter as contactCount,
+  count as countContact, cellPath };
+
 function watch(w, event, mode) {
   let a,b,fang,target,tipPath,cellMotion,firstBrain,firstLayout;
   const samples = { decisions:0,contact:0,pressure:0,uptake:0,changed:0,first:null };

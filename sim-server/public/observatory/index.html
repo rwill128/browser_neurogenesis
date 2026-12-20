@@ -62,6 +62,7 @@
         ></canvas>
         <canvas id="censusGrid" width="0" height="0" aria-hidden="true" hidden></canvas>
         <canvas id="isletOutline" width="0" height="0" aria-hidden="true" hidden></canvas>
+        <canvas id="nutrientMarks" width="0" height="0" aria-hidden="true" hidden></canvas>
         <canvas id="sightMarks" width="0" height="0" aria-hidden="true" hidden></canvas>
         <canvas id="biteMarks" width="0" height="0" aria-hidden="true" hidden></canvas>
         <div id="isletPin" aria-hidden="true" hidden></div>
@@ -1451,7 +1452,8 @@
       <p>
         In new worlds the left side meets the right, and the top meets the bottom.
         Follow an organism across either join to see the water on the other side.
-        Currents carry dye, food, pollen and seeds straight across. A seed can pass
+        Currents carry dye, food, pollen and seeds straight across. From rules 127
+        dissolved nutrients also move across the join. A seed can pass
         the same place again before it sprouts or settles. Older saves keep their shores.
       </p>
       <h3>Reading the maps</h3>
@@ -1540,6 +1542,16 @@
         carry that food into poor water. Pressure at the mouth, its coating, the
         animal’s membranes and local dye affect how much it absorbs. Earlier worlds
         use nutrients at the particle when the animal eats it.
+      </p>
+      <p>
+        From rules 127, choose Nutrients and hover or tap to compare the marked tile with
+        the level it recovers toward. Currents can carry dissolved material into dark water.
+        Cells withdraw it for upkeep and reproduction. The bed replenishes poor patches
+        and absorbs some of the surplus in rich ones. Find surplus visits the largest
+        difference above the target among the sampled tiles. The color map shows the whole
+        field. The gold ring marks the nearest sampled tile, which may be some distance
+        from an organism. Arrows show which way the water flows. At wide zoom choose
+        Life to see the organisms too.
       </p>
       <p>
         Dye shows the mixture carried by the water. Find dye visits the strongest cell in this frame.

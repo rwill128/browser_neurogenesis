@@ -21,6 +21,7 @@ import { snapshotBites } from './biteHistory.mjs';
 import { startRecoilHistory } from './recoilHistory.mjs';
 import { snapshotBiteFlow, startBiteFlow, validShellContact, validSide } from './biteFlow.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
+import { packNutrientSites } from './nutrientSites.mjs';
 import { nodeNames } from './tissues.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
 import { hasJoinedBuilds } from './buildConnections.mjs';
@@ -628,6 +629,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const arrays = geometry(buffers, counts);
   if (depthOnly) writeDepth(state.depthField, new Uint8ClampedArray(buffers[0], 0, counts.cells), 1);
   else if (!omitWater) writeFields(world, planes(buffers, counts.cells));
+  const sites = !depthOnly && !omitWater && packNutrientSites(world);
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
@@ -648,6 +650,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(islands ? { islets: islands.finish() } : {}),
     bites: snapshotBites(world),
     ...(biteFlow ? { biteFlow } : {}),
+    ...(sites && { nutrientSites: sites }),
     ...(world.terrain ? { relief: world.terrain.relief } : {}),
     detail: inspectView(world, selectedId),
     meta: {
@@ -1058,6 +1061,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.ancestryTick = packet.meta.ancestryTick ?? null;
   view.rangePairs = packet.meta.rangePairs ?? null;
   view.bites = packet.bites ?? null;
+  view.nutrientSites = packet.nutrientSites;
   view.relief = packet.relief ?? null;
   view.hasDuplications = view.rules >= DUPLICATION_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, DUPLICATION_RULES);
   view.hasSeedSight = view.rules >= SEED_SIGHT_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, SEED_SIGHT_RULES);

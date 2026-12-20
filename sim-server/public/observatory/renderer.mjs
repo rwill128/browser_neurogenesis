@@ -406,7 +406,7 @@ export function makeRenderer(canvas, fallbackSurface) {
       const pad = r.radius * 1.28;
       quad(6, r.x, r.y, pad, pad, r.fixed ? [0.26, 0.36, 0.43] : [0.3, 0.43, 0.47], 1, 0, r.id, r.grips);
     }
-    if (layer === 5 && waterOnly) return flush();
+    if (waterOnly) return flush();
     if (!heat && layer !== CENSUS_LAYER) visitDrift(world, (m) => {
       const seed = m.kind === 'seed';
       const r = seed ? 3.2 : 1.65;
@@ -810,7 +810,7 @@ function simpleRenderer(canvas) {
       disk({ x: r.x + dx, y: r.y + dy }, r.radius, r.fixed ? '#304551' : '#4b656e');
     }
     for (const r of world.rocks) at(r, r.radius, rock);
-    if (layer === 5 && waterOnly) {
+    if (waterOnly) {
       if (frame) ctx.restore();
       return;
     }

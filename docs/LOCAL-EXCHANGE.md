@@ -1,5 +1,7 @@
 # What one cell leaves for its neighbor
 
+This study used rules 120. In rules 127 [currents carry the remaining supply](NUTRIENT-CURRENTS.md) after local withdrawals. [Trace the water offshore](shelf-water.html).
+
 [Play the recorded encounter](shared-water.html). At tick 3,770 two cell centers share the same rectangle of water. Step once. The tile runs dry. In one replay the orange cell gets almost twice as much material as it does in the other. Its own genes, starting position, reserves and request are identical.
 
 The difference is in the other animal. Cell 7 of #850 entered the step with 1.41646 units in storage. We removed just that stock in a second copy of the world. No other cell or inherited trait changed. During settlement, tile 18,683 had enough dissolved nutrient to supply 0.014907 units.

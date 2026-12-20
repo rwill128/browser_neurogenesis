@@ -1,3 +1,4 @@
+import { SOLUTE_LIMIT, SOLUTE_RULES } from './solute.mjs';
 import { PROVISION_RULES, FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 import { PLANKTON_RULES } from '../full-sim/js/classes/plankton.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
@@ -444,7 +445,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     for (const plane of planes(w)) {
       await input.frame(plane.byteLength, raw(plane));
       const supply = h.rules >= EXCHANGE_RULES && (plane === state.nutrientField || plane === checkpoint.baseNutrients);
-      check(plane.every(supply ? n => Number.isFinite(n) && n >= 0 : Number.isFinite));
+      const limit = h.rules >= SOLUTE_RULES ? SOLUTE_LIMIT : Infinity;
+      check(plane.every(supply ? n => Number.isFinite(n) && n >= 0 && n <= limit : Number.isFinite));
     }
     // Restore targets from the original planes. Never overwrite the live
     // fields here, which include depletion and lingering shade.

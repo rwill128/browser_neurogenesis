@@ -5,7 +5,7 @@ import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { FRICTION, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 
 const sessions = new WeakMap();
-const span = 60, wearStride = 15, loadStride = wearStride + 5;
+const span = 60, wearStride = 15, loadStride = wearStride + 6;
 
 // Identity follows a surviving point through reindexing. Neither a replacement
 // at its old slot nor a copy with its inherited locus can acquire the marker.
@@ -39,8 +39,10 @@ function observer(session) {
       // Copy while the solver owns the contact. A zero closing speed is
       // reserved for an absent reading, never a measured loading event.
       if (stride === loadStride) {
-        if (load) slot.wear.push(load.closing, load.impulse, load.friction, load.work, load.width);
-        else slot.wear.push(0, 0, 0, 0, 0);
+        // Friction can change the final normal impulse through the joints.
+        // Only the solver has the work done before that correction.
+        if (load) slot.wear.push(load.closing, load.impulse, load.friction, load.work, load.width, load.normalWork);
+        else slot.wear.push(0, 0, 0, 0, 0, 0);
       }
     }
     slot.events.push(attacker.id, prey.id, paid, tag(fang), tag(target));
@@ -140,6 +142,7 @@ export function snapshotBiteFlow(world) {
           load.friction = wear[k+17];
           load.work = wear[k+18];
           load.width = wear[k+19];
+          load.normalWork = wear[k+20];
         } else if (c.load) delete c.load;
       }
     }
@@ -179,7 +182,10 @@ function validLoad(c, rules) {
   const load = c.load;
   if (load === undefined) return true;
   if (!(rules >= LOAD_RULES) || !load) return false;
-  const { closing, impulse, friction, work, width } = load;
+  const { closing, impulse, friction, work, width, normalWork } = load;
+  // Early films stored only the sum. Never reconstruct a split from it.
+  if (normalWork !== undefined && (!Number.isFinite(normalWork) ||
+      normalWork <= 0 || normalWork > work || (!friction && normalWork !== work))) return false;
   if (![closing, impulse, friction, work, width].every(Number.isFinite) ||
       closing <= 0 || impulse <= 0 || friction < 0 || work <= 0 || width <= 0 ||
       friction > FRICTION * impulse + 1e-12 * Math.max(1, impulse) ||

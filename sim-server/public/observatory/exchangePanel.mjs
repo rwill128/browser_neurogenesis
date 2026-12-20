@@ -37,6 +37,17 @@ function measure(n, unit) {
   return `<span title="${n} ${unit}">${value}</span>`;
 }
 
+function workSplit(load) {
+  if (load.normalWork === undefined) return '';
+  const closing = load.normalWork / load.work;
+  const friction = (load.work - load.normalWork) / load.work;
+  const share = n => n < 1 && n > .9995 ? '&gt;99.9%' : pct(n);
+  return `<div class="work-split">
+    <div aria-hidden="true"><i style="width:${100 * closing}%"></i></div>
+    <span>Closing ${share(closing)}</span><span>Friction ${share(friction)}</span>
+  </div>`;
+}
+
 function wearNote(c, rules, show) {
   if (rules >= LOAD_RULES) {
     if (!c.load) return '';
@@ -79,7 +90,7 @@ function shellContact(row, rules) {
     ${reading('Sideways speed', slip + ' units/tick')}
     ${load ? reading('Normal impulse', measure(load.impulse, 'mass × world units/tick')) +
       reading('Friction impulse', measure(load.friction, 'mass × world units/tick')) +
-      reading('Motion energy lost', measure(load.work, 'mass × (world units/tick)²')) : ''}
+      reading('Motion energy lost', measure(load.work, 'mass × (world units/tick)²')) + workSplit(load) : ''}
     ${reading('Target hardness', pct(c.hardness))}
     ${reading('Target coating', show(c.before) + ' → ' + show(c.after))}
     <div class="shell-loss" aria-hidden="true"><i style="width:${100*c.after}%"></i><i style="width:${100*(c.before-c.after)}%"></i></div>

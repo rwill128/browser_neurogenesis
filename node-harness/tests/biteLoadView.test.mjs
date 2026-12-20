@@ -43,8 +43,8 @@ function contact({ core = false, free = false, shell = .1, closing = .1 } = {}) 
 
 test('the last coated bite preserves measured joint motion, exact work and the no-friction comparison', () => {
   const { w, a, b, c, load, snapshot, grid, fang, target } = contact();
-  const { closing, impulse, friction, work, width } = load;
-  assert.deepEqual(c.load, { closing, impulse, friction, work, width });
+  const { closing, impulse, friction, work, width, normalWork } = load;
+  assert.deepEqual(c.load, { closing, impulse, friction, work, width, normalWork });
   assert.equal(c.lateral, .75);
   assert.ok(c.paid > 0 && c.after === 0 && c.stationary > 0 && friction > 0);
   assert.equal(closing, .1);
@@ -54,6 +54,12 @@ test('the last coated bite preserves measured joint motion, exact work and the n
   assert.match(panel, /Normal impulse/);
   assert.match(panel, /Friction impulse/);
   assert.match(panel, /Motion energy lost/);
+  assert.ok(panel.includes('Closing ' + (100 * normalWork / work).toFixed(1) + '%'));
+  assert.ok(panel.includes('Friction ' + (100 * (work - normalWork) / work).toFixed(1) + '%'));
+  delete c.load.normalWork;
+  assert.ok(validBiteFlow(w.biteFlow, w));
+  assert.doesNotMatch(recentBites(w, b), /work-split/);
+  assert.match(recentBites(w, b), /Motion energy lost/);
   assert.match(panel, /slip before friction/);
   assert.match(panel, /Without friction, .*would have blocked this bite/);
   // Neither a changed solver scratch object nor a later bare hit can
@@ -78,6 +84,7 @@ test('core hits and unsupported targets can slide without friction, and earlier 
     assert.equal(c.stationary, c.after);
     assert.equal(c.load.width, core ? 4 : 1.96);
     assert.match(recentBites(w, a), /slid without friction/);
+    assert.match(recentBites(w, a), /Friction 0.0%/);
   }
   const light = contact({ closing: 1e-9, shell: 1, free: true });
   assert.equal(light.c.after, light.c.before);
@@ -98,6 +105,7 @@ test('reject invalid loads, including impossible geometry and excessive friction
   const { w, a, c } = contact();
   const original = c.load;
   for (const bad of [null, {}, ...[{ closing: 0 }, { work: NaN }, { impulse: -1 }, { friction: -.01 },
+    { normalWork: NaN }, { normalWork: 0 }, { normalWork: original.work * 1.1 }, { normalWork: '1' },
     { friction: .46 * original.impulse }, { width: 4 }, { width: '<svg>' }, { friction: 0 }]
     .map(patch => ({ ...original, ...patch }))]) {
     c.load = bad;

@@ -55,7 +55,7 @@ export function feedingRows(world, body, ages, pin) {
   const rows = feeders(body, ages);
   if (!rows.length) return '';
   const automatic = world.rules >= SEED_JAW_RULES
-    ? 'Mouths take particles and fangs draw from prey. Both feed on matching seeds on contact.'
+    ? 'Mouths can take particles and fangs can draw from prey. Energy in can also come from a matching seed.'
     : 'Mouths take food and fangs draw from other animals automatically on contact.';
   const missing = rows.some(row => feedingState(row.point, world.rules) === 'unknown');
   const note = world.rules < 61 ? 'These rules did not record feeding by cell.' :

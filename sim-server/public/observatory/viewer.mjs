@@ -3,6 +3,7 @@ import { isletPanel } from './isletPanel.mjs';
 import { DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
+import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { markedDiet } from './seedDietView.mjs';
 import { SEED_DIET_RULES } from './seedDiet.mjs';
@@ -731,7 +732,7 @@ export function mountViewer(source) {
   }
   [...$('layers').children].forEach((button, i) => (button.onclick = () => showLayer(i)));
   $('layers').insertAdjacentHTML('beforeend',
-    '<label class="bite-option"><input id="biteToggle" type="checkbox" checked> Bite feedback</label>' +
+    '<label id="biteOption" class="bite-option" hidden><input id="biteToggle" type="checkbox" checked> Bite feedback</label>' +
     '<label id="sightOption" class="bite-option" hidden><input id="sightToggle" type="checkbox" checked> Selected eye bearings</label>');
   const sightToggle = $('sightToggle');
   sightToggle.onchange = () => { dirty = true; };
@@ -878,7 +879,7 @@ export function mountViewer(source) {
     ['#99ffbc', 'Green capsule · dormant seed'],
     ['#bde978', 'Green rosette · absorbs sunlight'],
     ['#ffd376', 'Gold ring · eats drifting food'],
-    ['#ff8d78', 'Red fang · drains energy on contact'],
+    ['#ff8d78', 'Red fang · can take energy from prey'],
     ['#e0ffff', 'Dark pupil · senses food or other bodies'],
     ['#a18bff', 'Purple core · controls a neural network'],
     ['#62e3f1', 'Waving thread · pushes on the water'],
@@ -887,7 +888,7 @@ export function mountViewer(source) {
     .join('');
   $('guide').onclick = () => {
     $('system').textContent = world
-      ? 'Flow · ' +
+      ? 'Rules ' + world.rules + '   /   Flow · ' +
         world.fluid.backend +
         '   /   Display · ' +
         renderer.backend +
@@ -1281,16 +1282,20 @@ export function mountViewer(source) {
     const arrivals = next.hasArrivals ?? typeof next.bankArrival === 'function';
     const dimSight = next.hasDimSight ?? next.rules >= RECEPTOR_RULES;
     const seenMeal = next.hasSeenMeal ?? next.rules >= RECEPTOR_RULES;
-    if (reset || !world || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
+    if (reset || !world || world.rules !== next.rules || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
         next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       arrivalOptions = arrivals;
       dimSightOption = dimSight;
       seenMealOption = seenMeal;
       $('sightOption').hidden = !dimSight;
+      $('biteOption').hidden = next.rules < SURFACE_RULES;
       $('arrivalLinks').hidden = !arrivals;
       for (const [key, available] of [
         ...arrivalFilters.map(([key]) => [key, arrivals]),
+        ['impact', next.rules >= 70],
+        ['shellHit', next.rules >= SURFACE_RULES],
+        ['shellBreach', next.rules >= SURFACE_RULES],
         ['mirroredArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['radialArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['duplicatedArm', next.hasDuplications ?? next.rules >= DUPLICATION_RULES],

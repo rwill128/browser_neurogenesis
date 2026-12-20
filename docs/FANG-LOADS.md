@@ -19,7 +19,15 @@ At first tangency the [solver](../sim-server/public/full-sim/js/engine/toothLoad
 
 Under **Ecosystem → Population → Watch bite**, select an animal and inspect **Recent bites**. The arrow shows relative slip after arresting normal motion and before friction. The displayed speeds are instantaneous rates in world units per tick. The controller receives ordinary local impact and touch feedback. The counterfactual omits friction for this contact alone.
 
-![A bite by 731 at tick 1763 transfers 0.08 energy. Without friction about 0.1% of the coating would have remained.](images/fang-friction.jpg)
+## Did sliding matter?
+
+At tick 1,763 in the same 8× Archipelago, #731 took 0.08 energy from #441. The tip was 39.5% of the fang cell’s diameter. The two surfaces approached at 0.0117 units per tick and slipped sideways at 0.035. Stopping their approach accounted for **28.9%** of the motion energy lost. Friction accounted for **71.1%**. With only the first contribution, about 0.1% of a full layer would have remained, enough to block this bite.
+
+![The gold and mint bar separates closing from friction on the hit by 731. The lower bar shows coating loss.](images/fang-friction.jpg)
+
+These percentages describe the loss of kinetic energy at this contact. They cannot divide up the meal, tell us what the animal intended, or show that its surface was cut. A coating is a single amount per cell. A narrower contact spends less work to wear off the same amount. It leaves no local hole.
+
+The observer stores the solver’s normal work before friction. Multiplying the final normal impulse by half the approach speed would give a wrong answer when the joint reactions couple the two directions. A saved film without the measurement shows only the total. Replaying rules 109 from seed 1321 with this observer produced the original checkpoint digest through 2,400 ticks.
 
 ## Where is the tip now?
 

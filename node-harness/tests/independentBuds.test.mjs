@@ -164,6 +164,46 @@ test('R144 waits for the head even when another tip is ready', () => {
   assert.equal(body.maturation.waiting, 0);
 });
 
+test('a delayed fork counts the first obstruction, tries one sibling scan and resets the wait', () => {
+  const { body, head, east, north, start, tick, mature } = proposal(144);
+  const waits = [];
+  body.spatialGrid = {
+    siblingDelayTicks: 12,
+    allowSiblingBud: (b) => b === body,
+    observeBudWait: (b, item, reason) => waits.push([item.point, reason]),
+  };
+  assert.ok(start());
+  for (const tip of [east, north]) {
+    assert.equal(mature(head), false);
+    assert.deepEqual(waits.pop(), [head, 'blocked']);
+    for (let i = 1; i < 12; i++) assert.equal(tick(head), false);
+    assert.ok(tick(head));
+    assert.equal(body.maturation.active.point, tip);
+    assert.equal(body.maturation.waiting, 0);
+    assert.equal(waits.length, 0);
+  }
+});
+
+test('delaying the scan gives the head priority without moving the expiry tick', () => {
+  for (const clears of [true, false]) {
+    const { body, head, east, north, start, tick, mature } = proposal(144);
+    body.spatialGrid = { siblingDelayTicks: 24, allowSiblingBud: () => true };
+    assert.ok(start());
+    assert.equal(mature(head), false);
+    for (let i = 1; i < 24; i++) assert.equal(tick(head), false);
+    if (clears) {
+      assert.ok(tick());
+      assert.equal(body.maturation.active.point, head);
+    } else {
+      assert.equal(tick(head, east, north), false);
+      for (let i = 25; i < 59; i++) assert.equal(tick(head), false);
+      assert.ok(tick(head));
+      assert.equal(body.maturation.active.point, east);
+      assert.ok(!body.massPoints.includes(head));
+    }
+  }
+});
+
 test('a blocked first proposal still rolls back every tip and spring', () => {
   const { body, first, start } = proposal();
   const base = body.springs[0],

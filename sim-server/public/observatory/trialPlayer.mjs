@@ -10,6 +10,8 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
   const when=(arm,i)=>arm.frames[Math.min(i,arm.frames.length-1)];
   const change=(r,k)=>r.arms[1].frames.at(-1)[k]-r.arms[0].frames.at(-1)[k];
   const receipt=r.mode==='receipt', history=receipt || r.mode==='history', fang=history && r.cue==='fang';
+  const mouth=r.mode==='mouth';
+  let zoomMouth=false;
   const has=k=>r.arms.some(a=>a.frames.at(-1)[k]>1e-7);
   const single=!!(r.outlet && motion && motionRenderer);
   const rock=single && !has('loose') && has('gripped');
@@ -20,6 +22,106 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
   const request=(value,angle)=>fmt(value*100,1)+'%'+(value?' · '+bearingDeg(angle):'');
   const preyName=s=>(s.offspring?'Offspring ':s.parent?'Parent ':'')+'#'+s.victim;
   const cell=s=>(s.cell ?? s.fang)+(s.opening===undefined?'':s.opening?' (was '+s.opening+')':' (new)');
+
+  // Share one camera offset relative to the chosen mouth. The copy
+  // where the first particle remains visible guides both close-ups.
+  // Limit the pan so a particle drifting away cannot pull the mouth
+  // out of frame. Ease back after a transfer, even when scrubbing.
+  function mouthCamera(t,span) {
+    const clamp=(d,limit)=>Math.max(-limit,Math.min(limit,d));
+    for (let age=0;age<=Math.min(t,12);age++) {
+      for (const i of [1,0]) {
+        const row=r.arms[i].frames[t-age];
+        if (!row?.pose || !row.mouth.cell) continue;
+        const m=row.mouth,target=m.disk??m.events?.find(e=>e.tracked);
+        if (!target) continue;
+        const {cells,x,y}=row.pose,j=4*(m.cell-1);
+        const dx=wrapDelta(target.x-x-cells[j],r.width),dy=wrapDelta(target.y-y-cells[j+1],r.height);
+        const fade=1-age/12;
+        return [fade*clamp(dx*.5,span),fade*clamp(dy*.5,span*.69)];
+      }
+    }
+    return [0,0];
+  }
+
+  // The mouth follows living tissue even if its number changes. Particle
+  // marks, in contrast, are at the instant of contact before the new pose.
+  function mouthMarks(c,row,blocked,k,x,y,width,height,cx,cy) {
+    const {cell,events,disk}=row.mouth, cells=row.pose.cells;
+    c.save();
+    function mark(color) {
+      c.lineWidth=5;c.strokeStyle='#02121f';c.stroke();
+      c.lineWidth=2.3;c.strokeStyle=color;c.stroke();
+    }
+    if (cell) {
+      const j=4*(cell-1),u=cells[j]*k,v=cells[j+1]*k,radius=cells[j+2]*k+5;
+      c.beginPath();c.arc(u,v,radius,0,2*Math.PI);
+      if (blocked) {
+        const d=radius*.7;
+        c.moveTo(u-d,v+d);c.lineTo(u+d,v-d);
+      }
+      mark('#ffdc78');
+    }
+    c.translate(k*cx,k*cy);
+    function at(e) {
+      const u=k*wrapDelta(e.x-x-cx,r.width),v=k*wrapDelta(e.y-y-cy,r.height);
+      const edge=Math.max(1,Math.abs(u)/(width/2-13),Math.abs(v)/(height/2-13));
+      c.save();c.translate(u/edge,v/edge);
+      c.beginPath();
+      if (edge>1) {
+        c.rotate(Math.atan2(v,u));
+        c.moveTo(-8,-5);c.lineTo(0,0);c.lineTo(-8,5);
+        return false;
+      }
+      return true;
+    }
+    for (const e of events??[]) {
+      const color={touch:'#e7f2ff',blocked:'#ff927c',paid:'#6fe4ca',recovered:'#8acfff',other:'#d4adff'}[e.kind];
+      if (at(e)) {
+        const size=Math.max(7,e.radius*k+3);
+        c.arc(0,0,size,0,2*Math.PI);
+        if (e.kind!=='touch') {
+          if (e.kind==='blocked') c.rotate(Math.PI/4);
+          c.moveTo(-3.5,0);c.lineTo(3.5,0);c.moveTo(0,-3.5);c.lineTo(0,3.5);
+        }
+      }
+      mark(color);c.restore();
+    }
+    // Follow the measured particle until it disappears. On the last
+    // transfer we have only the recorded pre-uptake position.
+    const tracked=disk??events?.find(e=>e.tracked);
+    if (tracked) {
+      if (at(tracked)) {
+        const d=Math.max(12,tracked.radius*k+8);
+        for (const a of [-1,1]) for(const b of [-1,1]) {
+          c.moveTo(a*d,b*(d-6));c.lineTo(a*d,b*d);c.lineTo(a*(d-6),b*d);
+        }
+      }
+      mark('#83d9ff');c.restore();
+    }
+    c.restore();
+  }
+
+  const receivingAnimal=e=>(e.offspring?'Offspring':e.parent?'Parent':'Animal')+' #'+e.id;
+
+  function mouthEvent(f,previous) {
+    if (!previous) return 'Same starting world';
+    const m=f.mouth;
+    const events=(m.events??[]).map(e=>{
+      const what=e.tracked?'First particle · ':e.remains?'Remains · ':'Plankton · ';
+      if (e.kind==='blocked') return what+'uptake blocked';
+      if (e.kind==='touch') return what+'touch only';
+      const delay=e.sinceContact==null?'':e.sinceContact===0?' · same tick':
+        ' · '+full(e.sinceContact)+(e.sinceContact===1?' tick':' ticks')+' after first contact';
+      return what+(e.kind==='other'?receivingAnimal(e)+' · ':'')+'Mouth '+e.cell+' +'+fmt(e.amount,2)+delay;
+    });
+    if (!m.events) {
+      if (m.blocked>previous.mouth.blocked) events.push('Touched food · uptake blocked');
+      else if (m.contacts>previous.mouth.contacts && m.intake===previous.mouth.intake) events.push('Touch without intake');
+      for(const p of f.mouths??[]) if (p.selected||p.recovered) events.push('Mouth '+cell(p)+' +'+fmt(p.amount,2));
+    }
+    return events.join(' · ') || (m.disk?'First particle still drifting':m.cell?'No contact here':'Mouth detached');
+  }
 
   // Preserve the pre-movement sensor and motor positions, even when
   // a new organ appears or an old one breaks off before the next frame.
@@ -119,7 +221,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
 
   // Reconstruct one recorded pose. Both cameras follow the individual at
   // the same fixed scale. A surrounding dot represents one real loose disk.
-  function draw(canvas,r,index,t,span) {
+  function draw(canvas,r,index,t,span,pan) {
     const arm=r.arms[index], row=when(arm,t), c=canvas.getContext('2d');
     c.setTransform(2,0,0,2,0,0);
     const width=canvas.width/2, height=canvas.height/2;
@@ -132,6 +234,8 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
       return;
     }
     const {x,y,cells,links,food}=row.pose, k=height/(2*span), tint=colors[index];
+    const j=zoomMouth && row.mouth.cell ? 4*(row.mouth.cell-1) : -1;
+    const cx=j<0?0:cells[j]+pan[0],cy=j<0?0:cells[j+1]+pan[1];
     const disk=(x,y,r,fill,edge,line=1)=>{
       c.beginPath(); c.arc(x,y,r,0,2*Math.PI); c.fillStyle=fill; c.fill();
       if (edge) {c.strokeStyle=edge; c.lineWidth=line; c.stroke();}
@@ -142,7 +246,8 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
     c.fillStyle='#89cae333';
     for (let u=-Math.ceil(width/(20*k))*10;u<width/(2*k)+10;u+=10)
       for (let v=-Math.ceil(span/10)*10;v<span+10;v+=10)
-        c.fillRect((u-x%10)*k,(v-y%10)*k,1.15,1.15);
+        c.fillRect((u-(x+cx)%10)*k,(v-(y+cy)%10)*k,1.15,1.15);
+    if (zoomMouth) c.translate(-cx*k,-cy*k);
     c.lineJoin=c.lineCap='round';
     const rocks=row.outlet?.rocks;
     if (rocks) for (let i=0;i<rocks.length;i+=4) {
@@ -164,8 +269,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
       disk(u,v,size+2,fill+'20');
       disk(u,v,size,fill+'d9',fill,.6);
     }
-    if (row.strike) {
-      const prey=row.strike.prey;
+    function silhouette(prey,peer=false) {
       c.save();
       c.translate(k*wrapDelta(prey.x-x,r.width),k*wrapDelta(prey.y-y,r.height));
       c.beginPath();
@@ -173,11 +277,13 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
         const a=prey.links[j]*4,b=prey.links[j+1]*4;
         c.moveTo(k*prey.cells[a],k*prey.cells[a+1]);c.lineTo(k*prey.cells[b],k*prey.cells[b+1]);
       }
-      c.strokeStyle='#ec9d8d88';c.lineWidth=1.5;c.stroke();
+      c.strokeStyle=peer?'#c595fc99':'#ec9d8d88';c.lineWidth=1.5;c.stroke();
       for (let j=0;j<prey.cells.length;j+=4)
-        disk(k*prey.cells[j],k*prey.cells[j+1],k*prey.cells[j+2],'#512f3fbb','#ed9587',1.1);
+        disk(k*prey.cells[j],k*prey.cells[j+1],k*prey.cells[j+2],peer?'#462c64bf':'#512f3fbb',peer?'#d4adff':'#ed9587',1.1);
       c.restore();
     }
+    if (row.strike) silhouette(row.strike.prey);
+    for (const e of row.mouth?.events??[]) if (e.peer) silhouette(e.peer,true);
     c.beginPath();
     for (let i=0;i<links.length;i+=2) {
       const a=links[i]*4,b=links[i+1]*4;
@@ -220,7 +326,8 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
       }
       c.restore();
     }
-    for (let i=Math.max(0,t-9);i<=t;i++) {
+    if (mouth) mouthMarks(c,row,index,k,x,y,width,height,cx,cy);
+    else for (let i=Math.max(0,t-9);i<=t;i++) {
       const a=arm.frames[i],age=t-i;
       c.globalAlpha=1-age/10;
       for (let j=0;j<a.paid.length;j+=3) {
@@ -234,6 +341,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
     const units=k>6?5:10;
     c.fillStyle='#94afc3'; c.font='11px system-ui'; c.textAlign='left';
     c.fillRect(13,height-14,k*units,1.25); c.fillText(units+' u',15+k*units,height-11);
+    if (mouth) return;
     if (row.focus?.rays.length) {
       const flipped=arm.mode==='bearing' && row.changed>arm.frames[t-1].changed;
       c.fillStyle=flipped?'#ffab87':'#83fff1';
@@ -271,10 +379,11 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
     const span=Math.max(19,...r.arms.flatMap(a=>a.frames.map(f=>(f.pose?.reach??0)*1.42)),
       first ? 1.24*Math.abs(wrapDelta(target.y-first.y,r.height)) : 0,
       first ? .68*Math.abs(wrapDelta(target.x-first.x,r.width)) : 0);
-    const meal=t=>r.arms.some(a=>rock ? t>0 && a.frames[t] && !!a.frames[t].grip!==!!a.frames[t-1].grip :
+    const meal=t=>r.arms.some(a=>mouth ? t>0 && a.frames[t] && ['contacts','recovered','others'].some(k=>a.frames[t].mouth[k]>a.frames[t-1].mouth[k]) :
+      rock ? t>0 && a.frames[t] && !!a.frames[t].grip!==!!a.frames[t-1].grip :
       travel ? t>0 && a.frames[t]?.outlet.pushes>a.frames[t-1]?.outlet.pushes :
       fang ? t>0 && a.frames[t]?.prey>a.frames[t-1]?.prey : a.frames[t]?.ate);
-    const eventName=rock?'rock grip change':travel?'selected motor push':'feeding tick';
+    const eventName=mouth?'mouth contact or transfer after a block':rock?'rock grip change':travel?'selected motor push':'feeding tick';
     const offset=change(r,source);
     const note=!other.changed ? 'No '+treatment[3]+' in this interval.' :
       full(other.changed)+' '+treatment[3]+'. <button type="button" id="trialFirst">First intervention at +'+full(other.first-r.start)+'</button>';
@@ -316,6 +425,41 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
     // Keep the threshold count and the two jump targets on the same clock
     // as the recorded poses. No command is inferred from a body's motion.
     const jump=(at,label)=>at==null?'':'<button type="button" data-when="'+at+'">'+label+' · +'+at+' ↗</button>';
+    const firstMouth=(a,key)=>a.frames.findIndex(f=>f.mouth[key]>0);
+    const firstMeal=mouth ? firstMouth(r.arms[0],'intake') : -1;
+    const transfer=mouth?other.frames.findIndex(f=>f.mouth.events?.some(e=>e.tracked&&e.amount>0)):-1;
+    const recipient=transfer<0?null:other.frames[transfer].mouth.events.find(e=>e.tracked&&e.amount>0);
+    function receivingLabel() {
+      const contact=other.frames[firstMouth(other,'others')]?.mouth.events?.find(e=>e.kind==='other');
+      return contact ? receivingAnimal(contact) : 'Another animal';
+    }
+    function mouthJumps() {
+      const buttons=[
+        [firstMouth(r.arms[0],'contacts'),'First touch'],
+        [firstMeal,'First meal here'],
+        [firstMouth(other,'recovered'),'Another mouth'],
+        [firstMouth(other,'others'),receivingLabel()],
+        [end,'End'],
+      ];
+      if (recipient) {
+        const index=buttons.findIndex(([t],i)=>i>1&&i<4&&t===transfer);
+        const label=recipient.kind==='other'?receivingAnimal(recipient):'Mouth '+recipient.cell;
+        if (index<0) buttons.splice(-1,0,[transfer,label]);
+        else buttons[index][1]=label;
+      }
+      return '<div class="motor-events"><button type="button" id="mouthZoom" aria-pressed="false">Close-up</button>'+
+        buttons.map(([t,label],i)=>t<0 || (!i && t===firstMeal) ? '' : jump(t,label)).join('')+'</div>';
+    }
+    function mouthResult() {
+      const normal=final(0), blocked=final(1);
+      const effect=!offset?'Both copies took the same total energy from loose food.':
+        'Across all mouths, the blocked copy took '+(Math.abs(offset)<.005?'under 0.01':fmt(Math.abs(offset),2))+
+        (offset>0?' more':' less')+' energy from loose food.';
+      const gained=normal.mouth.intake;
+      return (gained?'The selected mouth took '+fmt(gained,2)+' energy in the ordinary copy. ':
+        normal.mouth.contacts?'The selected mouth touched food but took no energy. ':'The selected mouth never touched loose food. ')+
+        effect+' ('+fmt(normal.loose,2)+' ordinary · '+fmt(blocked.loose,2)+' blocked)';
+    }
     function changes(a) {
       const event={touch:'First touch',taken:'Taken by another animal',gone:'Particle lost',death:'Death'}[a.event];
       const until={touch:'first touch',taken:'loss',gone:'loss',death:'death'}[a.event];
@@ -366,12 +510,13 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
       <section style="--arm:${colors[i]}">
         <h3><i></i>${title}</h3><canvas width="760" height="406" aria-label="${title} recorded body and nearby food"></canvas>
         ${history?'<div class="cue-sample"><span></span><b></b></div>':''}
-        ${single?'<div class="motor-readout"></div>':''}
-        <div class="trial-earn"><span>${!fang && (studied || target)?'All loose food':quantity}</span><strong></strong></div>
+        ${single || mouth?'<div class="motor-readout"></div>':''}
+        <div class="trial-earn"><span>${mouth?'All mouths':!fang && (studied || target)?'All loose food':quantity}</span><strong></strong></div>
         <div class="trial-event"></div>
       </section>`).join('')}</div>
       ${tracked}${comparison}
       ${single?'<div class="motor-events"></div>':''}
+      ${mouth?mouthJumps():''}
       <div class="trial-chart"><div>${rock || travel?quantity:fang?'Energy from live prey':studied?'All loose food':'Loose food energy'} <span id="trialAt"></span></div>${chart(r,end)}</div>
       <div class="trial-play">
         <button id="trialPlay" type="button">${icons.play} Play</button>
@@ -379,8 +524,9 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
         <input id="trialTime" type="range" min="0" max="${end}" value="${end}" aria-label="Ticks after starting point">
         <button id="trialNext" type="button" aria-label="Next ${eventName}">›</button>
       </div>
+      ${mouth?'<div class="trial-track"><strong id="mouthAt"></strong><p id="mouthFate"></p></div>':''}
       <p class="trial-result">${studied && !target ? 'This animal saw no new food particle clear of its mouths. Both copies ran unchanged.' :
-        '<b>After '+end+(end===1?' tick':' ticks')+'</b> · '+summary+response+' '+(studied?full(other.changed)+(other.changed===1?' tick':' ticks')+' with a reversed bearing.':note)}</p>
+        '<b>After '+end+(end===1?' tick':' ticks')+'</b> · '+(mouth ? mouthResult() : summary+response+' '+(studied?full(other.changed)+(other.changed===1?' tick':' ticks')+' with a reversed bearing.':note))}</p>
       <div class="trial-ledger"></div>
       <details><summary>What this test measures</summary>
       <p>${treatment[1]} Both copies use the same starting world, solver and random draws for corresponding motors. Only the selected animal receives the intervention. Its actions can change the world around it. One comparison cannot establish a strategy.</p>
@@ -400,15 +546,22 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
       ${fang?'<p>The coral silhouette shows the other animal at the strongest paying strike that tick, or the first blocked contact. A ring marks the struck cell. The graph and feeding buttons cover all energy taken from living animals. A fang can also eat compatible seeds, shown separately.</p>':''}
       ${studied?'<p>New means unseen and untouched by this animal since the split. Each copy follows the particle even after it leaves sight. Each arrow starts at an eye before the body moves and shows direction only. The dotted gold line points to the true sighting. The gold ring follows the particle after movement. A changed direction can affect later motion readings.</p><p>The gap runs from the nearest mouth edge to the particle after movement. They can overlap before the next feeding pass. A white ring and mouth number mark an actual transfer from that particle. The two buttons show the total from that particle during tracking. The graph and arrows beside the slider cover all loose meals.</p>':''}
       ${paths?'<p><b>Food along both paths</b> compares the two routes in the water from the blocked run. The teal ring follows the ordinary body center at the same tick. The orange diamond follows the animal that lives in this copy. Trails show up to 120 ticks. The moving camera stays between the two positions.</p><p>Each circle counts energy left in loose particles whose centers are inside it just before this animal feeds. Gold marks plankton and coral marks remains. Larger dots have more energy. Dim dots are outside both circles. A shared particle counts in both circles. The display draws up to 160 nearby dots. All particles contribute to the measurements. A wide radius can include food well beyond a mouth.</p><p>The averages use only ticks when both animals reached a feeding pass. A gap means a missing observation. The largest leads compare nearby supply on a single tick. The intake and movement figures below the slider still describe the two actual worlds.</p>':''}
-      <p>Each view follows the body at the same scale. Thin gold rings mark mouths and red disks mark fangs. Yellow dots show plankton and copper dots show remains. A flash marks a transfer from a loose particle. “Food in view” refers to the optical sample before movement. It can be a different particle from the one eaten. The dotted line traces the center. Up to 160 nearby food disks appear. Neighbors, currents, rocks and seeds still interact in the full simulation.</p>
-      ${fang?'':'<p>'+(rock?'The graph counts completed ticks with one or more rock grips. The arrows jump to a change in attachment. ':travel?'The graph uses the total distance traveled by the body center. The arrows jump to a push by the selected cell. ':'The graph counts energy from plankton and remains. ')+(history?'':'Other intake includes light, seeds and prey. ')+'Particles eaten counts each disk with a positive transfer once, including partial meals. Each feeding tick counts once, even if several mouths fed.</p>'}
+      ${mouth?`<p>The wide gold ring follows the chosen mouth. Blue brackets track the first particle that fed it in the ordinary copy. If some food remains, the brackets show its position after movement. If the cell number changes, “was” gives its opening number. A slash marks the block. Contact still happens, even at full reserve. One particle can touch the same mouth many times.</p>
+      <p>Particle marks show the instant of contact. White means touch only. A cross means uptake was blocked. A plus means energy went to this mouth (mint), another mouth of the same animal (blue) or a different animal (purple). A purple silhouette shows the other animal at the instant of transfer. A chevron points toward an event outside the view. The arrows beside the slider jump between these events.</p>
+      <p>Displacement compares positions at the first block and the later meal, taking the shortest distance across the world boundary. Both the mouth and the food can drift. These distances alone cannot show whether the animal steered.</p>
+      <p>After a block we follow the same particles in that copy. They can feed several mouths, even later in the same tick. The energy that goes to other mouths can differ from what the selected mouth would have taken. The graph shows the animal’s total loose food intake. Its path and later meals can also change.</p>`:''}
+      <p>Each view follows the body at the same scale. Thin gold rings mark mouths and red disks mark fangs. Yellow dots show plankton and copper dots show remains. ${mouth?'':'A flash marks a transfer from a loose particle. “Food in view” refers to the optical sample before movement. It can be a different particle from the one eaten. '}The dotted line traces the center. Up to 160 nearby food disks appear. Neighbors, currents, rocks and seeds still interact in the full simulation.</p>
+      ${fang || mouth?'':'<p>'+(rock?'The graph counts completed ticks with one or more rock grips. The arrows jump to a change in attachment. ':travel?'The graph uses the total distance traveled by the body center. The arrows jump to a push by the selected cell. ':'The graph counts energy from plankton and remains. ')+(history?'':'Other intake includes light, seeds and prey. ')+'Particles eaten counts each disk with a positive transfer once, including partial meals. Each feeding tick counts once, even if several mouths fed.</p>'}
       <p>Upkeep includes movement. Reproduction, investment and losses also affect reserves. A copy stops at death.</p></details>`;
     const el=s=>root.querySelector(s), slider=el('#trialTime'), marker=el('#trialMark'), play=el('#trialPlay');
     const sections=[...root.querySelectorAll('.trial-pair section')];
     const seek=(n,dir)=>{
       for (let j=n+dir;j>=0 && j<=end;j+=dir) if (meal(j)) return j;
     };
-    const rows=fang?[
+    const rows=mouth?[
+      ['Contacts here',f=>full(f.mouth.contacts)], ['Particles touched here',f=>full(f.mouth.particles)],
+      ['Other mouths',f=>fmt(f.loose-f.mouth.intake,2)], ['Reserve',f=>fmt(f.reserve,2)],
+    ]:fang?[
       ['Loose food',f=>fmt(f.loose)],['Seeds',f=>fmt(f.seeds)],['Light',f=>fmt(f.light)],
       ['Upkeep',f=>fmt(f.upkeep)],['Reserve',f=>fmt(f.reserve)],['Movement cost',f=>fmt(f.movement)],
       ['Path length',f=>fmt(f.path)],['Offspring',f=>full(f.births)],
@@ -455,6 +608,30 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
           (shift?' · '+fmt(100*shift,1)+'% difference':' · no detected thrust change'));
       }
       el('#trialPrev').disabled=!seek(t,-1);el('#trialNext').disabled=!seek(t,1);
+      if (mouth) {
+        const m=when(other,t).mouth;
+        const later=m.events?.find(e=>!e.tracked && (e.kind==='recovered' || e.kind==='other'));
+        const heading=later ?
+          (later.kind==='other'?receivingAnimal(later):'Mouth '+later.cell)+
+          (firstMeal>=0 && t>=firstMeal?' fed on a different particle after a block':' fed after a block') :
+          recipient&&t>=transfer ?
+          (recipient.kind==='other'?receivingAnimal(recipient):'Mouth '+recipient.cell)+' fed on the first particle '+
+          (transfer===firstMeal?'in the same tick':full(transfer-firstMeal)+(transfer-firstMeal===1?' tick later':' ticks later')) :
+          m.disk?'Blue brackets follow the first particle':'Food touched by the blocked mouth';
+        el('#mouthAt').textContent=heading+' · +'+full(t);
+        el('#mouthFate').textContent=m.blocked ?
+          full(m.blocked)+(m.blocked===1?' contact':' contacts')+' at the blocked mouth with '+full(m.particles)+
+          (m.particles===1?' particle. ':' particles. ')+(m.recaptured?
+            'Other mouths on #'+r.id+' took '+fmt(m.recovered,2)+' energy from '+full(m.recaptured)+
+            (m.recaptured===1?' particle. ':' particles. '):'')+
+          (m.others?'Other animals took '+fmt(m.others,2)+' energy.':m.recaptured?'':'No recorded intake from that food since the block.') :
+          'No contact at the blocked mouth yet.';
+        if (recipient?.displacement && t>=transfer && transfer>firstMeal) {
+          const d=recipient.displacement;
+          el('#mouthFate').textContent+=' Net displacement from block to meal · particle '+fmt(d.particle,2)+
+            ' units · mouth '+recipient.cell+' moved '+fmt(d.mouth,2)+' units.';
+        }
+      }
       if (history) {
         const s=ordinary[t]?.stroke;
         el('[data-step="-1"]').disabled=t===0;
@@ -466,10 +643,17 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
           !t?'Same starting state. Step forward to see the next reading.':
           !ordinary[t]?.pose?'The ordinary animal has died.':'No detectable change to a fresh jet or swimming command.';
       }
+      const visibleSpan=zoomMouth?span/2.25:span;
+      const pan=zoomMouth?mouthCamera(t,visibleSpan):null;
       sections.forEach((section,i)=>{
         const f=when(r.arms[i],t);
-        draw(section.querySelector('canvas'),r,i,t,span);
+        draw(section.querySelector('canvas'),r,i,t,visibleSpan,pan);
         section.querySelector('strong').textContent=fmt(f[source],2);
+        if (mouth) {
+          const m=f.mouth;
+          section.querySelector('.motor-readout').textContent=(!f.pose?'Died':!m.cell?'Mouth lost':
+            'Mouth '+m.cell+(m.cell!==r.mouth?' (was '+r.mouth+')':''))+' · '+fmt(m.intake,2)+' energy';
+        }
         if (single) {
           const m=f.outlet;
           section.querySelector('.motor-readout').textContent=(!f.pose?'Died':!m.cell?'Motor lost':
@@ -490,6 +674,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
         if (f.strike) meals.unshift('Fang '+cell(f.strike)+' → '+preyName(f.strike)+' · cell '+f.strike.target+
           (f.strike.paid?' · +'+fmt(f.strike.paid,2):' · no intake'));
         section.querySelector('.trial-event').textContent=!f.pose?'Died at +'+(r.arms[i].death-r.start):
+          mouth ? mouthEvent(f,r.arms[i].frames[t-1]):
           meals.length?meals.join(' · '):
           rock ? (f.grip ? 'Gripping rock · '+(f.grip>1?'cells ':'cell ')+f.outlet.holds.join(', ') : 'No rock grip'):
           travel ? (f.outlet.x || f.outlet.y?'Chosen motor pushed':f.wake?'Another motor pushed':'No thrust'):
@@ -511,8 +696,13 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
       if (anim) return stop();
       const from=+slider.value===end?0:+slider.value, origin=performance.now();
       play.innerHTML=icons.pause+' Pause';
+      // A single tick is easy to miss. Linger on the first recorded
+      // transfer in the blocked copy without changing the sampled clock.
+      const handoff=transfer>from ? (transfer-from)/.03 : Infinity;
       const go=now=>{
-        const t=Math.min(end,from+Math.max(0,Math.floor((now-origin)*.03)));
+        const elapsed=now-origin;
+        const t=elapsed>=handoff && elapsed<handoff+900 ? transfer :
+          Math.min(end,from+Math.max(0,Math.floor((elapsed-(elapsed>handoff?900:0))*.03)));
         update(t);
         if (t===end) stop(); else anim=requestAnimationFrame(go);
       };
@@ -520,6 +710,12 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
     };
     signal.addEventListener('abort',stop,{once:true});
     slider.oninput=()=>{stop();update(+slider.value);};
+    if (mouth) el('#mouthZoom').onclick=e=>{
+      zoomMouth=!zoomMouth;
+      e.currentTarget.setAttribute('aria-pressed',zoomMouth);
+      e.currentTarget.textContent=zoomMouth?'Full body':'Close-up';
+      update(+slider.value);
+    };
     if (cueSeek) cueSeek.oninput=()=>{stop();update(+cueSeek.value);};
     if (el('#trialFirst')) el('#trialFirst').onclick=()=>{stop();update((studied?target.tick:other.first)-r.start);};
     for (const b of root.querySelectorAll('[data-when]')) b.onclick=()=>{stop();update(+b.dataset.when);};
@@ -548,7 +744,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
       window.addEventListener('resize',()=>update(+slider.value),{signal});
       show('pair');
     }
-    const firstEvent=single && !travel && seek(0,1);
+    const firstEvent=mouth ? firstMeal>=0?firstMeal:seek(0,1) : single && !travel && seek(0,1);
     update(firstEvent || (approach ? approach.peak??0 : studied && target ? target.tick-r.start : history && peak ? peak : target ? 0 : end));
   }
   playback();

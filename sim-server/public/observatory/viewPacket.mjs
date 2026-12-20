@@ -609,6 +609,7 @@ export function inspectView(world, id) {
       choices.push('vision');
       if (b.massPoints.some(p => p.nodeType === NodeType.EATER && !p.detached)) choices.push('bearing');
     }
+    if (b.massPoints.some(p => !p.detached && p.nodeType === NodeType.EATER)) choices.push('mouth');
     if (choices.length) development.trialOptions = choices;
   }
   if (world.rules >= FRINGE_RULES && b.numEaterNodes) development.fringeReach = b.surfaceGenes.fringe;

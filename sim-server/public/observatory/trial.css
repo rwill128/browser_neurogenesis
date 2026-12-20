@@ -161,16 +161,16 @@
   .trial-pair:has(.cue-sample) .trial-event { min-height:3em }
 }
 
-#trialOutletPicker {
+:is(#trialOutletPicker,#trialMouthPicker) {
   margin-top:14px; border:1px solid #304b5d; border-radius:11px;
   background:linear-gradient(120deg,#0c2030,#112637); overflow:hidden;
 }
-#trialStage #trialOutletPicker summary {
+#trialStage :is(#trialOutletPicker,#trialMouthPicker) summary {
   cursor:pointer; padding:10px 13px; color:#d3e7f0; font-weight:550;
 }
-#trialOutletPicker summary::marker { color:#79dac8 }
-#trialOutletPicker summary strong { float:right; color:#ffdb92; font-weight:560 }
-#trialOutletPicker summary:focus-visible { outline:2px solid var(--mint); outline-offset:-3px }
+:is(#trialOutletPicker,#trialMouthPicker) summary::marker { color:#79dac8 }
+:is(#trialOutletPicker,#trialMouthPicker) summary strong { float:right; color:#ffdb92; font-weight:560 }
+:is(#trialOutletPicker,#trialMouthPicker) summary:focus-visible { outline:2px solid var(--mint); outline-offset:-3px }
 .trial-outlets {
   display:grid; grid-template-columns:minmax(205px,39%) 1fr;
   align-items:center; gap:16px; padding:0 13px 13px;
@@ -188,6 +188,7 @@
 .trial-outlet-options button[aria-pressed=true] { background:#3a3127; color:#ffdc96; border-color:#ab8250 }
 .trial-outlet-options button:focus-visible { outline-offset:-2px }
 .trial-outlet-options i { display:block; width:8px; height:8px; border-radius:50% }
+#trialMouthPicker .trial-outlet-options span { font-size:11px; padding-left:7px; border-left:1px solid #ffffff38 }
 .trial-outlet-mesh { background:radial-gradient(ellipse at 52% 45%,#163349,#071723 75%); border-radius:8px }
 .trial-outlet-mesh svg { display:block; width:100%; height:auto; max-height:152px; margin:auto }
 .trial-outlet-mesh .on { color:#ffd889 }
@@ -203,7 +204,7 @@
 @media(max-width:570px) {
   .trial-outlets { grid-template-columns:1fr; gap:9px; padding:0 10px 11px }
   .trial-outlets small { margin-top:7px; font-size:11.5px }
-  #trialStage #trialOutletPicker summary { padding:8px 10px; font-size:12px }
+  #trialStage :is(#trialOutletPicker,#trialMouthPicker) summary { padding:8px 10px; font-size:12px }
   .trial-outlet-mesh svg { max-height:143px }
   .trial-outlet-options button { min-height:33px; padding:6px 8px; font-size:12px }
   .trial-outlet-options { max-height:115px }

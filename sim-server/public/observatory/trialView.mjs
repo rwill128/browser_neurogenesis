@@ -6,7 +6,7 @@ import { compareWorld } from './session.mjs';
 import { icon } from './icons.mjs';
 import { cues } from './historyCues.mjs';
 import { approachWindow } from './trialApproach.mjs';
-import { outletPicker } from './outletPicker.mjs';
+import { mouthPicker, outletPicker } from './outletPicker.mjs';
 import { outletMotion } from './outletMotion.mjs';
 import outletPlot from './outletPlot.mjs';
 import reachPlot from './reachPlot.mjs';
@@ -16,6 +16,7 @@ const options = {
   bearing: ['Reverse one food bearing', 'Follow the first new food particle this animal sees outside the reach of its mouths. For up to 60 ticks, the second brain receives the opposite direction whenever it sees that particle. Distance and brightness stay true. The particle moves freely in both worlds.', 'Direction reversed', 'ticks with a reversed bearing'],
   learning: ['Hold later learning', 'Keep the first training batch in both copies. Then undo new policy weights for this animal alone. Its senses, memory, energy forecasts and exploratory choices stay active.', 'Later learning held', 'training batches rolled back'],
   motor: ['Block propulsion', 'Let this animal command its jets and swimmers and pay for the effort. Block their push on the body and on the water. Currents, muscles and collisions still move it. If both copies have mouths, compare food along their paths.', 'Propulsion blocked', 'motor requests blocked'],
+  mouth: ['Block one mouth', 'Choose one mouth on the starting body. Only its uptake of plankton and remains will be blocked. The cell still registers contact, and seed feeding and other mouths work normally.'],
   vision: ['Mute food vision', 'Blank only this animal’s optical readings of plankton and remains before the brain samples them. Food stays in the water. The animal can still feel, smell and eat it.', 'Food vision muted', 'ticks with a reading hidden'],
 };
 const full=n=>n.toLocaleString('en-US');
@@ -58,8 +59,11 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
   const requested=preferredOutlet!==undefined || preferredMark!==undefined;
   const stale=preferredMark!==undefined && (!matchesSupport(world,b,preferredMark) ||
     (preferredMark.index+1!==preferredOutlet && !preferredMark.lost.has(preferredOutlet-1)));
-  const picker=available.includes('motor') && outletPicker(b,stale ? null : preferredOutlet);
-  if (requested && !picker) {
+  const pickers={
+    motor:available.includes('motor') && outletPicker(b,stale ? null : preferredOutlet),
+    mouth:available.includes('mouth') && mouthPicker(b,undefined,world.development.ages),
+  };
+  if (requested && !pickers.motor) {
     el('h2').textContent='No matching motor at the pause. Choose a living jet or swimmer.';
     return;
   }
@@ -69,7 +73,7 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
   const history=keys.length && available.includes('learning')
     ? (world.development.responses.retained!=null ? group(true) : '')+group(false) : '';
   if (!available.length) {
-    el('h2').textContent='No controller or propulsion to test yet.';
+    el('h2').textContent='No controller, motor or mouth to test yet.';
     return;
   }
   stage.innerHTML=`<div class="trial-header"><div>EXPERIMENT　/　#${id}　·　TICK ${full(start)}</div>
@@ -79,28 +83,32 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
       <label>Duration<select id="trialTicks">${[120,300,600].map(t=>'<option value="'+t+'">'+t+' ticks</option>').join('')}</select></label>
       <button class="primary" id="trialRun" type="submit">Run both</button>
     </form>
-    ${picker?.html ?? ''}
+    ${pickers.motor?.html ?? ''}
+    ${pickers.mouth?.html ?? ''}
     <p id="trialExplain"></p>
     <div id="trialOutput"></div>`;
   const output=el('#trialOutput'), mode=el('#trialMode'), ticks=el('#trialTicks'), run=el('#trialRun');
-  const outlet=el('#trialOutletPicker');
+  const outlet=el('#trialOutletPicker'), mouth=el('#trialMouthPicker');
   if (requested) mode.value='motor';
   else if (preferredCue && keys.includes(preferredCue) && mode.querySelector('option[value="receipt-'+preferredCue+'"]'))
     mode.value='receipt-'+preferredCue;
   const selectedCue=()=>mode.value.split('-')[1];
   const treatment=()=>selectedCue() ? historyTreatment(selectedCue(),mode.value.startsWith('receipt-')) :
-    mode.value==='motor' && picker?.treatment || options[mode.value];
+    pickers[mode.value]?.treatment ?? options[mode.value];
   function reset() {
     job?.abort();
     if (outlet) outlet.hidden=mode.value!=='motor';
-    run.disabled=mode.value==='motor' && !picker?.ready;
-    el('#trialExplain').textContent=run.disabled
+    if (mouth) mouth.hidden=mode.value!=='mouth';
+    run.disabled=Object.hasOwn(pickers,mode.value) && !pickers[mode.value]?.ready;
+    el('#trialExplain').textContent=run.disabled && mode.value==='motor'
       ? 'The opening anatomy changed. Choose a motor on this body before running the comparison.'
+      : mode.value==='mouth' && !pickers.mouth ? 'No mouth could be identified on the starting body.'
       : treatment()[1];
     output.innerHTML='<p class="trial-info">Your world stays paused. Two temporary copies run one at a time with all organisms, water and physics active. Large worlds can take several minutes. Close to discard the copies and return to the same tick.</p>';
     run.textContent='Run both';
   }
-  if (picker) picker.bind(outlet,reset);
+  if (pickers.motor) pickers.motor.bind(outlet,reset);
+  if (pickers.mouth) pickers.mouth.bind(mouth,reset);
   reset();
   mode.onchange=ticks.onchange=reset;
   el('form').onsubmit=async event=>{
@@ -108,12 +116,13 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
     if (run.disabled) return;
     job?.abort();
     const description=treatment();
+    const picker=pickers[mode.value];
     const request={id,mode:mode.value.split('-')[0],cue:selectedCue(),ticks:Number(ticks.value),start,
-      ...(mode.value==='motor' && picker.options)};
+      ...picker?.options};
     job=new AbortController();
     const {signal}=job;
     run.disabled=mode.disabled=ticks.disabled=true;
-    if (picker && request.mode==='motor') picker.lock(true);
+    picker?.lock(true);
     run.textContent='Running…';
     output.innerHTML='<div id="trialStatus" role="status"></div><progress max="1"></progress><p>Original paused at tick '+full(start)+'. Close to cancel.</p>';
     const status=el('#trialStatus'), bar=el('progress');
@@ -130,6 +139,7 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
           (loading?'Restoring the starting world':phase?description[2]:'Ordinary'),fraction));
       if (signal.aborted) return;
       if (result.outlet!==request.outlet) throw new Error('The replay did not match the chosen motor.');
+      if (result.mouth!==request.mouth) throw new Error('The replay did not match the chosen mouth.');
       const assets={ N, icons:{play:icon('play'),pause:icon('pause')}, treatment:description,
         ...(result.outlet && { motion:outletMotion(result) }),
         approach:approachWindow(result) };
@@ -150,7 +160,7 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
     } finally {
       if (!ended) {
         run.disabled=mode.disabled=ticks.disabled=false;
-        if (picker && request.mode==='motor') picker.lock(false);
+        picker?.lock(false);
       }
     }
   };

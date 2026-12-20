@@ -188,18 +188,20 @@ export function advanceMaturation(body, dt, config, reefs) {
         program.waiting = 0;
         return true;
       }
-      // Only scan when a growth slot opens. Never reserve space, reroll
-      // tissue, or allow a descendant to build on a still-pending parent.
-      // The blocked bud gets first refusal again when its sibling matures.
-      if (program.waiting === 0) {
-        const grid = body.spatialGrid;
-        grid?.observeBudWait?.(body, head, 'blocked');
-        if (
-          program.pending.length > 1 &&
-          (grid?.allowSiblingBud?.(body) ?? config.EVOLUTION_RULES >= INDEPENDENT_BUD_RULES)
-        ) {
-          for (let i = 1; i < program.pending.length; i++) {
-            if (supported(body, program.pending[i]) && emerge(body, program, config, reefs, i)) return true;
+      const grid = body.spatialGrid;
+      if (program.waiting === 0) grid?.observeBudWait?.(body, head, 'blocked');
+      // Scan once when a growth slot opens. Only experimental forks can
+      // defer that scan. The head keeps first refusal on every idle tick.
+      const delay = grid?.siblingDelayTicks;
+      if (
+        program.pending.length > 1 &&
+        (delay ? Math.round(program.waiting / dt) === delay : program.waiting === 0) &&
+        (grid?.allowSiblingBud?.(body) ?? config.EVOLUTION_RULES >= INDEPENDENT_BUD_RULES)
+      ) {
+        for (let i = 1; i < program.pending.length; i++) {
+          if (supported(body, program.pending[i]) && emerge(body, program, config, reefs, i)) {
+            program.waiting = 0;
+            return true;
           }
         }
       }

@@ -28,6 +28,8 @@ Choose **Ecosystem → Find an organism → Body plan → Gained a radial arm** 
 
 Select an animal and choose **Organism → Cell support → Mark in water**. Tap a cell in the diagram. Gold marks your choice, coral shows what would detach if it expired now, and mint shows what would stay. [Follow a chloroplast that holds a swimmer and three other cells in place](docs/SUPPORT.md).
 
+Try **Organism → Run an experiment → Two futures → Block one mouth**. [Follow a grain past mouth 4](docs/mouth-47-4.html) and jump to **Mouth 13**. A new arm catches it 45 ticks later. [Block mouth 13 instead](docs/mouth-47-13.html) or [compare all six mouths](docs/MOUTH-GROWTH.md).
+
 Try **Organism → Run an experiment → Two futures → Block propulsion**. Pick a single motor on the animal’s body, run both worlds, then switch to **Motion** to compare turning and travel. [Watch swimmer 4 change whether #773 catches a rock](docs/outlet-773.html) or [see the results for 26 motors](docs/OUTLETS.md).
 
 For a closer look, choose **At the mouth** in [#950’s recording](docs/outlet-950.html). A slight difference at the tip of a limb decides a meal. [#4’s flow comparison](docs/outlet-flow.html) shows a learned response that secured an earlier catch but less food over the full trial.

@@ -54,6 +54,21 @@ Across four pairs through tick 6,500, **40 cells grew ahead of 24 distinct block
 
 These populations diverge after the first change. A larger population can have less new tissue. Most of the drop in living postnatal cells came from the 8× world with seed 6113, down from 210 to 122. Check which kinds of bodies reproduce and where their cells are lost before treating that difference as a trend. A useful next test is whether brief obstructions pass while a different branch is growing. Compare the same opportunities with a short delay before switching and track the meals, work and wear of the resulting tissue.
 
+## Is it worth waiting for space?
+
+We repeated [the same 20 trials](data/bud-waits.csv), starting each copy before the first obstruction. While waiting, the obstructed bud still gets a chance every tick. A later bud gets one opportunity after the specified number of idle ticks. Every successful placement resets that clock. The original expiry and cost still apply.
+
+| Wait before checking other sites | Purchases that switched | Cells placed | Still attached | Owners alive | Offspring |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No switch | 0 | 49 | 47 | 19 | 9 |
+| Immediately, as in rules 145 | 16 | 51 | 43 | 18 | 8 |
+| 12 ticks | 14 | 50 | 47 | 19 | 9 |
+| 24 ticks | 11 | 50 | 48 | 19 | 9 |
+
+At 24 ticks, #199 had time to place its original bud after 19 ticks. #247 lost a placement. #47 and #133 still gained one each over the original order. One death accounts for the entire net difference of five retained cells between the immediate and 24-tick trials. #219 placed five and survived only with the delay in that comparison. The extra offspring belonged to #418.
+
+This small sample gives little reason to prescribe a common delay for every species. The timing option is confined to the comparison script. The next question is [what those earlier cells actually did](MOUTH-GROWTH.md).
+
 ## Reproduction and checks
 
 Use Node with the native WebGPU binding described in [Headless runs](HEADLESS.md). Repeat the example for seeds 1321, 8053 and 9461 at 4× and seed 6113 at 8×. The audit emits totals and the world digest. The events option also includes the fate of each proposed cell in paid order. The paired run consumes the rules 144 ledger.
@@ -61,6 +76,8 @@ Use Node with the native WebGPU binding described in [Headless runs](HEADLESS.md
 ```sh
 node scripts/audit-bud-order.mjs --seed 1321 --scale 4 --rules 144 --native-gpu --events > /tmp/1321-buds.json
 node scripts/compare-bud-order.mjs /tmp/1321-buds.json
+node scripts/compare-bud-order.mjs /tmp/1321-buds.json 12
+node scripts/compare-bud-order.mjs /tmp/1321-buds.json 24
 node scripts/audit-bud-order.mjs --seed 1321 --scale 4 --rules 145 --native-gpu
 node scripts/replay-bud-order.mjs
 ```

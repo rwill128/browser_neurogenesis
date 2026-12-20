@@ -64,7 +64,7 @@ test('an unscanned eye is testable from the first tick and trial data is inert i
   t.after(()=>w.dispose());
   const d=inspectView(w,9).development;
   assert.equal(d.vision,undefined);
-  assert.deepEqual(d.trialOptions,['learning','motor','vision','bearing']);
+  assert.deepEqual(d.trialOptions,['learning','motor','vision','bearing','mouth']);
   const html=trialPage({seed:15,id:9,start:0,mode:'vision'}, {icons:{play:'</script><script>alert(1)</script>'}},'');
   assert.equal(html.match(/<script[ >]/g).length,2);
   assert.doesNotMatch(html,/<script>alert/);

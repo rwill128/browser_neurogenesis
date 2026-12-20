@@ -44,8 +44,9 @@ export function saveTrial(result,assets) {
   const style=Array.from(sheet?.cssRules??[],r=>r.cssText).join('\n');
   const url=URL.createObjectURL(new Blob([trialPage(result,assets,style)],{type:'text/html'}));
   const a=document.createElement('a');
+  const cell=result.outlet ?? result.mouth;
   a.download='neurogenesis-'+result.seed+'-'+result.start+'-'+result.id+'-'+result.mode+
-    (result.cue ? '-'+result.cue : '')+(result.outlet ? '-cell-'+result.outlet : '')+'.html';
+    (result.cue ? '-'+result.cue : '')+(cell ? '-cell-'+cell : '')+'.html';
   a.href=url;
   a.click();
   setTimeout(()=>URL.revokeObjectURL(url),60000);

@@ -1,13 +1,16 @@
 // Enroll the first obstruction of each paid build with siblings in the
 // original ledger, before looking at whether any other cell can emerge.
 // Follow even those where neither order finds room.
+// node scripts/compare-bud-order.mjs <R144-ledger.json> [idle-ticks-before-scan]
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createBasin } from '../sim-server/public/observatory/world.mjs';
+import { createBasin, DT } from '../sim-server/public/observatory/world.mjs';
 import { loadFrames, checkpointFrames } from '../sim-server/public/observatory/checkpoints.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 
+const delay = Number(process.argv[3] ?? 0);
+assert.ok(Number.isInteger(delay) && delay >= 0 && delay * DT < 1, 'Delay must be 0–59 idle ticks');
 const log = JSON.parse(await readFile(process.argv[2], 'utf8'));
 const { seed, scale, rules, ticks, rows } = log;
 assert.equal(rules, 144);
@@ -106,6 +109,7 @@ try {
       const fork = follow(w, job);
       Object.defineProperties(w.state.spatialGrid, {
         observeBud: { value: fork.onBud },
+        siblingDelayTicks: { value: delay },
         allowSiblingBud: { value: (b) => b === fork.b && b.maturation === fork.program },
       });
       while (w.tick < stop) await advance(w, true);

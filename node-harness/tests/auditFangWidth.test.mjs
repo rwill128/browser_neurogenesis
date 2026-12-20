@@ -114,3 +114,27 @@ test('a retracted fang reports core diameter, with no tip angle or material calc
   assert.match(html,/Core contact/);
   assert.doesNotMatch(html,/<fieldset |Angle from head-on|Gold ring shows|NaN|undefined/);
 });
+
+test('paired impact uses identical live geometry and material, continuous worlds replay their own arcs',async()=>{
+  const open=async rules=>{
+    const w=await createBasin({rules,scale:1,habitat:'basin',seed:4093,gpu:false});
+    while(w.tick<87)w.step();
+    return w;
+  };
+  const result=await compareWidths(()=>open(132),25,10,[6,7],true);
+  const [old]=result.rows, [arc]=result.continuous;
+  assert.ok(old.hit.paid>7.70 && old.hit.paid<7.71);
+  assert.equal(arc.hit.victim,26);
+  assert.equal(arc.hit.target,6);
+  assert.deepEqual(arc.hit.pose,old.hit.pose);
+  assert.deepEqual(arc.rim.thickness,old.rim.thickness);
+  assert.equal(arc.hit.work,old.hit.work);
+  assert.notEqual(arc.hit.clear,old.hit.clear);
+  assert.ok(!Number.isInteger(arc.rim.count));
+  const native=await compareWidths(()=>open(133),25,10,[]);
+  assert.ok(native.rows[0].rim.arcs.length>2);
+  const report=widthReport(native);
+  assert.match(report,/Contact arc/);
+  assert.doesNotMatch(report,/Rim sections touched|rounds contact width|undefined|NaN|Infinity/);
+  await assert.rejects(compareWidths(()=>open(133),25,10,[],true),/rules 132/);
+});

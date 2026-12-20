@@ -59,7 +59,7 @@ export function membraneSignals(data, rules, tick, id, previous) {
       return type === NodeType.EYE ? sample === null :
         Array.isArray(sample) && sample.length === 3 && sample.every(fraction);
     });
-  const polar = available && rules >= POLARITY_RULES && validSites(trace);
+  const polar = available && rules >= POLARITY_RULES && validSites(trace,rules);
   const chemical = available && (rules < POLARITY_RULES || polar) && !(same && previous.dataset.sense === 'nutrients');
   const valueAt = i => chemical ? trace.cells[i]?.[0] ?? null : cells[i][4];
   let peak = sensed[0], low = 1;
@@ -118,7 +118,7 @@ export function membraneSignals(data, rules, tick, id, previous) {
     ${chemical && polar ? `<div class="sense-placement">${placement(trace,i)}</div>` : ''}
     ${chemical ? `<div class="sense-trace"><span>${polar?'Max rim share <b>'+percent(Math.abs(2*trace.polarity-1))+'</b>':'Receptor density <b>'+Math.round(trace.density*100)+'%</b>'}</span>
       <button type="button" data-show-trace>Show on map</button></div>` : ''}
-    <p>${chemical && polar && !trace.density ? 'Receptor density is zero. The brain receives zero food trace from these cells.' : chemical && polar ? 'Gold marks the receptor patch. Pale bars show coating, enlarged for clarity. Cell only uses water at the center and average coating. The brain gets one combined signal.' : chemical ? 'Each colored cell samples the local food trace. Coating weakens the signal. The food may already be gone.' :
+    <p>${chemical && polar && !trace.density ? 'Receptor density is zero. The brain receives zero food trace from these cells.' : chemical && polar ? 'Gold marks the receptor patch. Pale blue shows coating, enlarged for clarity. Cell only uses water at the center and average coating. The brain gets one combined signal.' : chemical ? 'Each colored cell samples the local food trace. Coating weakens the signal. The food may already be gone.' :
       'Before uptake, each colored cell sent the brain one signal combining local nutrients, affinity and pressure fit.'}${sensed.length < cells.length ? ' Hollow circles mark eyes.' : ''}</p>
   </section>`;
   function bind(section) {

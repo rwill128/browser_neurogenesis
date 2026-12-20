@@ -1,6 +1,6 @@
 import { POLARITY_RULES, traceResponse } from '../full-sim/js/classes/foodScent.mjs';
 import { SITE_SECTORS, siteCoat } from '../full-sim/js/classes/traceSites.mjs';
-import { SECTOR_ANGLE, SECTORS } from '../full-sim/js/classes/shellRing.mjs';
+import { ARC_RULES, SECTOR_ANGLE, SECTORS, validArcs, arcMean } from '../full-sim/js/classes/shellRing.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { lastMembraneSample } from './membraneHistory.mjs';
@@ -10,7 +10,7 @@ const fixed = n => n.toFixed(2);
 export const signal = n => n > 0 && n < .0005 ? '&lt;0.001' : n.toFixed(3);
 export const percent = x => x > 0 && x < .005 ? '&lt;1%' : x < 1 && x > .995 ? '&gt;99%' : Math.round(100*x)+'%';
 
-export function validSites(trace) {
+export function validSites(trace,rules) {
   if (!fraction(trace?.density) || !Array.isArray(trace.cells) || trace.cells.length>256) return false;
   const {sites,polarity,cells,density}=trace;
   if (!fraction(polarity) || !Array.isArray(sites) || sites.length!==cells.length) return false;
@@ -23,11 +23,19 @@ export function validSites(trace) {
     if (![x,y].every(Number.isFinite) || ![share,water,coat].every(fraction) ||
         share>Math.abs(2*polarity-1)+1e-10 || Math.abs(Math.hypot(x,y)-(share?1:0))>1e-9) return false;
     if (site.length===6) {
-      if (!Array.isArray(rim) || rim.length!==SECTORS+1 || !Number.isFinite(rim[0]) ||
-          Math.abs(rim[0])>Math.PI || !rim.slice(1).every(fraction)) return false;
-      const ring={angle:rim[0],thickness:rim.slice(1)};
-      if (Math.abs(ring.thickness.reduce((a,b)=>a+b,0)/SECTORS-sample[2])>1e-10 ||
-          (share && Math.abs(siteCoat({ring},x,y)-coat)>1e-10)) return false;
+      if (!Array.isArray(rim) || !Number.isFinite(rim[0]) || Math.abs(rim[0])>Math.PI) return false;
+      const ring={angle:rim[0]};
+      let mean;
+      if (rim.length===2) {
+        if (rules<ARC_RULES || !validArcs(rim[1])) return false;
+        ring.arcs=rim[1];
+        mean=arcMean(ring.arcs,0,SECTORS);
+      } else {
+        if (rules>=ARC_RULES || rim.length!==SECTORS+1 || !rim.slice(1).every(fraction)) return false;
+        ring.thickness=rim.slice(1);
+        mean=ring.thickness.reduce((a,b)=>a+b,0)/SECTORS;
+      }
+      if (Math.abs(mean-sample[2])>1e-10 || (share && Math.abs(siteCoat({ring},x,y)-coat)>1e-10)) return false;
     } else if (coat!==sample[2]) return false;
     if (!share && (water!==sample[1] || coat!==sample[2])) return false;
     const base=traceResponse(sample[1],density,sample[2]), patch=traceResponse(water,density,coat);
@@ -41,7 +49,7 @@ export function siteMarks(world,v,body,picker) {
   if (!(world.rules>=POLARITY_RULES && body && world.living.has(body.id) && v.z>=1)) return [];
   const sample=world.buffers ? world.selectedId===body.id && world.development?.membraneSample :
     lastMembraneSample(world,body);
-  if (sample?.tick!==world.tick || !Array.isArray(sample.cells) || !validSites(sample.trace) ||
+  if (sample?.tick!==world.tick || !Array.isArray(sample.cells) || !validSites(sample.trace,world.rules) ||
       !sample.trace.density || sample.cells.length!==sample.trace.cells.length) return [];
   const {cells,trace}=sample;
   const marks=[];
@@ -117,6 +125,22 @@ function sectors(rim,shell) {
   // receptor footprint, independent of whether any coating remains.
   const angle=rim?.[0] ?? 0;
   let d='';
+  if (rim?.length===2) {
+    const a=rim[1];
+    const xy=(r,u)=>fixed(35+r*Math.cos(u))+' '+fixed(35+r*Math.sin(u));
+    // Use the same moving boundaries as the receptor. Even a notch
+    // narrower than one display bin can completely expose a small tip.
+    for (let i=0;i<a.length;i+=2) {
+      const h=a[i+1];
+      if (!h) continue;
+      const from=angle+((i?a[i-2]:0)-.5)*SECTOR_ANGLE;
+      const to=angle+(a[i]-.5)*SECTOR_ANGLE;
+      const wide=to-from>Math.PI?1:0, r=16+13*Math.sqrt(h);
+      d+='M'+xy(16,from)+'L'+xy(r,from)+'A'+fixed(r)+' '+fixed(r)+' 0 '+wide+' 1 '+xy(r,to)+
+        'L'+xy(16,to)+'A16 16 0 '+wide+' 0 '+xy(16,from)+'Z';
+    }
+    return '<path d="'+d+'" fill="#bbddf5"/>';
+  }
   for (let j=0;j<SECTORS;j++) {
     const t=rim?rim[j+1]:shell;
     if (!t) continue;

@@ -39,7 +39,18 @@ export function checkTraceReading(w, b, p, value) {
   const share=Math.abs(bias)*Math.min(n,1);
   x*=Math.sign(bias)/n; y*=Math.sign(bias)/n;
   let coat=p.shell ?? 0;
-  if (p.ring) {
+  if (p.ring?.arcs) {
+    // Integrate each interval against three periodic copies of the
+    // receptor arc. This never uses the solver's interval lookup.
+    const a=p.ring.arcs;
+    const center=(Math.atan2(y,x)-p.ring.angle)/SECTOR_ANGLE+.5;
+    const lo=((center%SECTORS)+SECTORS)%SECTORS-SITE_SECTORS/2;
+    coat=0;
+    for (let i=0;i<a.length;i+=2) for (const shift of [-SECTORS,0,SECTORS]) {
+      const start=Math.max(lo+shift,i?a[i-2]:0), end=Math.min(lo+shift+SITE_SECTORS,a[i]);
+      coat+=Math.max(0,end-start)*a[i+1]/SITE_SECTORS;
+    }
+  } else if (p.ring) {
     coat=0;
     const angle=Math.atan2(y,x)-p.ring.angle;
     for (const [i,thickness] of p.ring.thickness.entries()) {

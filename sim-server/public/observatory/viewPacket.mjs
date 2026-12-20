@@ -35,7 +35,7 @@ import { PLANKTON_RULES, looseStock } from '../full-sim/js/classes/plankton.mjs'
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { writeShell, recordedHit } from './surfaceView.mjs';
-import { RING_RULES, SECTORS, breached } from '../full-sim/js/classes/shellRing.mjs';
+import { RING_RULES, breached, validFootprint } from '../full-sim/js/classes/shellRing.mjs';
 import { packRing, readRings } from './shellPacket.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
@@ -1030,8 +1030,7 @@ export function validBiteFlow(flow, { rules, tick }) {
     if (row.footprint !== undefined) {
       const p = row.footprint;
       if (!(rules >= RING_RULES && target >= 0 && tick - last < CONTACT_TICKS &&
-          Array.isArray(p) && p.length === 2 && count(p[0]) && p[0] < SECTORS &&
-          count(p[1]) && p[1] > 0 && p[1] <= SECTORS / 2)) return false;
+          Array.isArray(p) && p.length === 2 && validFootprint(p[0], p[1], rules))) return false;
     }
     if (row.contact !== undefined && !validShellContact(row, flow.since, rules)) return false;
     if (row.side !== undefined && !validSide(row, flow.since, rules)) return false;

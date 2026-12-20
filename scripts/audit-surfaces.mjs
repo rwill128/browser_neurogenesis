@@ -53,6 +53,16 @@ function comparePatch(totals, tick, a, prey, fang, target, load, paid, budget) {
   const price = layerWork(width, prey.surfaceGenes.hardness);
   const here = before * price, there = opposite * price;
   totals.contacts++;
+  if (patch.continuous) {
+    const arcs=totals.arcs ??= { compressed:0, maxIntervals:0, totalError:0, maxError:0, subBin:0 };
+    arcs.maxIntervals=Math.max(arcs.maxIntervals,(target.ring?.arcs?.length ?? 2)/2);
+    if (count<1) arcs.subBin++;
+    if (patch.mergeError!==undefined) {
+      arcs.compressed++;
+      arcs.totalError+=patch.mergeError;
+      arcs.maxError=Math.max(arcs.maxError,patch.mergeError);
+    }
+  }
   if (!before) totals.bare++;
   if (!budget) {
     totals.noBudget++;

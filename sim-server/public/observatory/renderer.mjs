@@ -8,7 +8,7 @@ import { makeContactSkin } from './contactSkin.mjs';
 import { showImpacts } from './impactView.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { shellByte, shellFlash } from './surfaceView.mjs';
-import { SECTORS, SECTOR_ANGLE } from '../full-sim/js/classes/shellRing.mjs';
+import { ARC_RULES, SECTORS, SECTOR_ANGLE } from '../full-sim/js/classes/shellRing.mjs';
 import { gains } from './dyeField.mjs';
 import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
 import { ABUNDANCE_LAYER, abundance, leadingSource, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
@@ -216,11 +216,12 @@ export function makeRenderer(canvas, fallbackSurface) {
     rows = Math.max(1,Math.min(2048, Math.floor(limit/stripHeight))),
     cells = new Float32Array(stride * rows * 4);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, stride, rows, 0, gl.RGBA, gl.FLOAT, null);
-  // Only rows with a directional coating need a second upload. The last
-  // channel of the common texture guards stale rows across batch reuse.
-  const shellScale = uniform('shellScale'), shells = new Uint8Array(stride * rows * 4);
+  // Keep fractional bearings and widths in the close-up header. A width
+  // below one bin must not truncate to zero, the no-ring sentinel. Only
+  // damaged rows need a second upload of the 32 byte-sized map averages.
+  const shellScale = uniform('shellScale'), shells = new Float32Array(stride * rows * 4);
   texture(5, 'shells', gl.NEAREST);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, stride, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, stride, rows, 0, gl.RGBA, gl.FLOAT, null);
   texture(6, 'coatings', gl.NEAREST);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, stripWidth, rows*stripHeight, 0, gl.RED, gl.UNSIGNED_BYTE, null);
   let field, chemistry, lastField, lastTerrain, lastWorld, lastSize;
@@ -460,7 +461,7 @@ export function makeRenderer(canvas, fallbackSurface) {
       if (count) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, stride, count, gl.RGBA, gl.FLOAT, points);
       if (surface && count) {
         gl.activeTexture(gl.TEXTURE5);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, stride, count, gl.RGBA, gl.UNSIGNED_BYTE, film);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, stride, count, gl.RGBA, gl.FLOAT, film);
         if (rings) {
           gl.activeTexture(gl.TEXTURE0 + 6);
           for (const [y, samples] of rings)
@@ -561,11 +562,12 @@ export function makeRenderer(canvas, fallbackSurface) {
         for (const p of massPoints) {
           if (surface) {
             const ring = p.ring;
-            shells[i] = ring ? ring.start : shellByte(p);
-            shells[i+1] = Math.round(255 * shellFlash(p, tick));
-            shells[i+2] = ring ? Math.round(255 * (.5 + ring.angle / (2*Math.PI))) : 0;
+            shells[i] = ring ? ring.start : shellByte(p)/255;
+            shells[i+1] = Math.round(255 * shellFlash(p, tick))/255;
             shells[i+3] = ring ? ring.count : 0;
             if (ring) {
+              const angle = .5 + ring.angle / (2*Math.PI);
+              shells[i+2] = world.rules >= ARC_RULES ? angle : Math.round(255 * angle)/255;
               if (!bands) (strips ??= new Map()).set(row,bands=new Uint8Array(stride*SECTORS));
               let k = (i/4 - row*stride)*SECTORS;
               for (const h of ring.thickness) bands[k++] = h ? Math.max(1, Math.round(255*h)) : 0;
@@ -972,7 +974,12 @@ function simpleRenderer(canvas) {
               if (!amount) continue;
               const a = ring ? ring.angle + (i-.5)*SECTOR_ANGLE : 0;
               const width = r * (.035 + .13 * amount);
-              const hit = ring && (i-ring.start+SECTORS)%SECTORS >= ring.count ? 0 : fade;
+              let hit = fade;
+              if (ring && fade) {
+                // Dim the covered fraction of this projected map band.
+                const offset = (i-ring.start+SECTORS+1)%SECTORS-1;
+                hit *= Math.max(0, Math.min(offset+1,ring.count)-Math.max(0,offset));
+              }
               ctx.globalAlpha = alpha * surface * (.2 + .72 * amount) * (1 - .7 * hit);
               ctx.beginPath();
               ctx.arc(p.pos.x,p.pos.y,r-width/2,a,a+(ring ? SECTOR_ANGLE : 2*Math.PI));

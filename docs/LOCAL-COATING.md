@@ -1,5 +1,7 @@
 # Where the fang landed
 
+These examples track whole sections of coating. [Rules 133 follow the edges of a contact within each section](CONTINUOUS-COATING.md).
+
 **[Turn the coating on cell 5](rim-735.html)** and try **Half turn**. At tick 2,872, #727 took 50.71 energy from #735. With the same hit on the other half of the coating, #735 kept it all. This is a replay of a collision in Deep basin 20, seed 4093, in an 8× Archipelago under rules 125.
 
 ![A fang on the upper animal touches cell 5. The worn part of the rim is bare and the opposite patch still has 12.8% of a layer.](images/rim-profile.jpg)

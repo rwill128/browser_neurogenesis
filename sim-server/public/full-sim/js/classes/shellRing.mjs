@@ -2,9 +2,10 @@
 // Only a nonuniform cell needs an array. The existing shell scalar is its
 // mean, used for light collection, feeding costs and stored material.
 export const RING_RULES = 125;
-export const SECTORS = 32;
+import { ARC_RULES, SECTORS, SECTOR_ANGLE, validArcs, validFootprint, projectArcs,
+  arcPatch, wearArc, renewArcs, diluteArcs } from './coatingArcs.mjs';
+export { ARC_RULES, SECTORS, SECTOR_ANGLE, validArcs, validFootprint, arcMean } from './coatingArcs.mjs';
 const mask = SECTORS - 1;
-export const SECTOR_ANGLE = 2 * Math.PI / SECTORS;
 const wrap = a => a > Math.PI ? a - 2*Math.PI : a < -Math.PI ? a + 2*Math.PI : a;
 
 function mean(thickness, start = 0, count = SECTORS) {
@@ -18,9 +19,13 @@ export function validRing(p, rules, dormant = false) {
   if (r === undefined) return true;
   if (!r || rules < RING_RULES || dormant || !Number.isSafeInteger(p.shellHit) || p.shellHit < 0 ||
       !Number.isFinite(p.shell) || !Number.isFinite(r.angle) || Math.abs(r.angle) > Math.PI ||
-      !Number.isInteger(r.start) || r.start < 0 || r.start >= SECTORS ||
-      !Number.isInteger(r.count) || r.count < 1 || r.count > SECTORS/2 ||
+      !validFootprint(r.start,r.count,rules ?? (r.arcs ? ARC_RULES : RING_RULES)) ||
       !Array.isArray(r.thickness) || r.thickness.length !== SECTORS) return false;
+  if (r.arcs !== undefined || rules>=ARC_RULES) {
+    if (rules<ARC_RULES || !validArcs(r.arcs)) return false;
+    const bins=new Array(SECTORS);
+    return projectArcs(r.arcs,bins)===p.shell && bins.every((v,i)=>v===r.thickness[i]);
+  }
   let varied = false;
   for (const x of r.thickness) {
     if (!Number.isFinite(x) || x < 0 || x > 1) return false;
@@ -29,7 +34,8 @@ export function validRing(p, rules, dormant = false) {
   return varied && p.shell === mean(r.thickness);
 }
 
-export const breached = p => p.ring ? p.ring.thickness.includes(0) : p.shell === 0;
+export const breached = p => p.ring ? (p.ring.arcs ? p.ring.arcs.includes(0) :
+  p.ring.breached ?? p.ring.thickness.includes(0)) : p.shell === 0;
 
 function settle(p) {
   const t = p.ring.thickness;
@@ -46,8 +52,9 @@ function settle(p) {
 // Resolve one effective tip width along the circumference, at least one
 // sector and at most the near half. Align the first patch without giving
 // the world axes a privileged direction. Keep that frame on repeat hits.
-export function contactPatch(p, load) {
+export function contactPatch(p, load, rules) {
   const angle = Math.atan2(-load.ny, -load.nx);
+  if (rules>=ARC_RULES || p.ring?.arcs) return arcPatch(p,load,angle);
   const count = Math.max(1,Math.min(SECTORS/2,Math.round(load.width/(p.radius*SECTOR_ANGLE))));
   const r = p.ring, meanBefore = p.shell ?? 0;
   const start = r ? Math.round((angle-r.angle)/SECTOR_ANGLE - (count-1)/2) & mask : 0;
@@ -61,6 +68,7 @@ export function contactPatch(p, load) {
 // Keep the same work price per effective width as a first uniform strike.
 export function wearPatch(p, patch, remaining, tick) {
   if (!(remaining < patch.before)) return;
+  if (patch.continuous) return wearArc(p,patch,remaining,tick);
   const {start,count,angle} = patch;
   const r = p.ring ??= {angle:wrap(angle - (count-1)*SECTOR_ANGLE/2), start,count,
     thickness:new Array(SECTORS).fill(p.shell)};
@@ -78,6 +86,7 @@ export function wearPatch(p, patch, remaining, tick) {
 // cell-wide repair delay still applies. The rate and the available energy
 // budget are shared by area so a uniform coat pays the original price.
 export function renewRing(p, target, shed, rate, unit) {
+  if (p.ring.arcs) return renewArcs(p,target,shed,rate,unit);
   const t = p.ring.thickness;
   let gain = 0;
   for (let j=0; j<SECTORS; j++) {
@@ -94,6 +103,7 @@ export function renewRing(p, target, shed, rate, unit) {
 
 export function diluteShell(p, factor) {
   if (!p.ring) { p.shell *= factor; return; }
+  if (p.ring.arcs) return diluteArcs(p,factor);
   const t = p.ring.thickness;
   for (let j=0; j<SECTORS; j++) t[j] *= factor;
   settle(p);

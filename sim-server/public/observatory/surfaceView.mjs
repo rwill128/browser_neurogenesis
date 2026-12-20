@@ -54,7 +54,11 @@ export function inspectSurface(body, rules) {
       cell = i + 1;
     }
     if (rules >= RING_RULES && p.ring && (!profile || p.shellHit > profile.hit))
-      profile = { cell:i+1, hit:p.shellHit, ring:{ ...p.ring, thickness:p.ring.thickness.slice() } };
+      profile = { cell:i+1, hit:p.shellHit, ring:p.ring };
+  }
+  if (profile) {
+    const { ring } = profile;
+    profile.ring = { ...ring, thickness:ring.thickness.slice(), ...(ring.arcs && { arcs:ring.arcs.slice() }) };
   }
   return { coat, bias, hardness, coated, mean: amount / Math.max(1, body.massPoints.length),
     ...(cell && { hit, cell }), ...(profile && {profile}) };
@@ -94,7 +98,7 @@ export function surfacePanel(data, count, tick, reading, rules) {
     ${reading('Hardness', percent(hardness))}
     ${last ? reading('Last coating loss on live cells', 'Cell ' + cell + ' · t' + hit) : ''}
     ${rules >= RING_RULES
-      ? (data.profile?.cell <= count ? rimDiagram(data.profile.ring,data.profile.cell) : '') +
+      ? (data.profile?.cell <= count ? rimDiagram(data.profile.ring,data.profile.cell,rules) : '') +
         '<p>Pale rims show coating. A fang wears the part it touches. It can take energy through a gap even while the other side stays protected. Nearby joints turn the coating with the cell.</p>'
       : '<p>Pale rims show coating. ' + (last ? 'Copper flecks mark recent wear. ' : '') +
         'Each cell has one layer. Wear on one side thins the whole layer. A bite can take energy only after the coating is gone.</p>'}

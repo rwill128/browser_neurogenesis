@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Compare 43 matched replays of a single simulated fang strike, from whole sections of coating to measured arcs.">
+<title>A bite at the boundary · Neurogenesis</title>
+<style>
+:root{color-scheme:dark;--ink:#eff7fb;--fog:#acc2d1;--dim:#8faaba;--old:#ffc56e;--new:#66eac4;--steel:#8ebdda;--line:#284354;--deep:#081722;--panel:#0e2230;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;font:15px/1.48 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;background:#07131d;color:var(--ink)}
+*{box-sizing:border-box}body,h1,h2,p,figure,dl,dd{margin:0}
+body{min-height:100vh;background:radial-gradient(ellipse at 10% -12%,#10373e,transparent 52%),radial-gradient(ellipse at 98% 62%,#0e2137,transparent 56%)}
+main{max-width:1120px;padding:23px 28px 34px;margin:auto}
+header,footer,.row,.switch,.group,.width,.readings,.tip,.numbers,.dot,.key,.title{display:flex;align-items:center}
+header,footer,.row,.readings,.width,.tip,.title{justify-content:space-between}
+header,footer,.row,.group,.key{gap:10px}header,footer{flex-wrap:wrap;color:var(--fog);font-size:13px}
+.brand{display:flex;align-items:center;gap:9px;letter-spacing:.095em;font:650 12px var(--mono);text-transform:uppercase;color:var(--new)}
+h1{margin:15px 0 7px;line-height:1.06;letter-spacing:-.049em;font-size:clamp(33px,4.2vw,50px);font-weight:650;text-wrap:balance}
+h2{font-size:18px;font-weight:630;letter-spacing:-.026em}p{color:var(--fog);text-wrap:pretty}
+.lead{font-size:16px;max-width:880px;line-height:1.49}strong{color:var(--ink);font-weight:620}
+button,summary{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}button{background:#122939;border:1px solid #35566a;border-radius:9px;min-height:37px;padding:6px 12px;font-weight:590;font-size:13px}button:hover:not(:disabled){background:#1c394c;border-color:#6892a7}button:disabled{opacity:.4;cursor:default}button:focus-visible,summary:focus-visible,a:focus-visible,[role=slider]:focus-visible{outline:2px solid white;outline-offset:3px}
+a{color:var(--new);text-underline-offset:3px}
+.switch{gap:3px;padding:4px;background:#061620aa;border:1px solid #254152;border-radius:12px}button[aria-pressed]{background:none;border-color:transparent;color:#b2c9d6}button[aria-pressed=true]{color:#e8faff;background:#214152;border-color:#3d6176}
+.row{margin:19px 0 12px;flex-wrap:wrap}.group{gap:5px}.group button{background:#102331;font:550 13px var(--mono)}.group button.on{border-color:#86b4c4;background:#213e50}.group span{color:var(--fog);font-size:13px;margin-right:4px}
+.layout{display:grid;grid-template-columns:1.03fr 1fr;gap:14px;align-items:stretch}
+section{border:1px solid var(--line);border-radius:17px;background:linear-gradient(155deg,#102737,#0a1d2b);padding:17px 19px;min-width:0}
+.key,figcaption,.fine,.hint{font-size:12px;line-height:1.4;color:var(--fog)}
+.old{color:var(--old)}.new{color:var(--new)}
+.dot{font-size:13px;font-weight:580;gap:7px}
+.dot:before{content:'';display:inline-block;width:9px;height:9px;flex:none;background:currentColor;border-radius:50%}.new.dot:before{border-radius:1px;transform:rotate(45deg);width:8px;height:8px}
+.readings{gap:8px;margin:15px 0 4px}.readings>div{flex:1}.readings>div+div{padding-left:16px;border-left:1px solid var(--line)}
+.numbers{gap:9px;font:630 clamp(19px,2.25vw,26px) var(--mono);letter-spacing:-.036em;margin-top:4px}.numbers span{color:#b9cbd6;font-size:.84em;font-weight:460}.numbers i{font:400 .68em system-ui;color:#7193a7}
+svg{display:block;width:100%;overflow:visible}svg text{font-family:inherit;font-size:12px;font-variant-numeric:tabular-nums}
+#graph{margin:5px 0 0;cursor:crosshair;touch-action:pan-y;user-select:none;border-radius:6px}
+#graph svg{overflow:hidden}#graph text{fill:#a8becd}
+.width{gap:8px;background:#071823;border:1px solid #224052;border-radius:11px;padding:5px;margin-top:13px}
+.width button{font-size:21px;font-weight:450;line-height:1;width:43px;padding:5px;min-height:42px}
+#reading{text-align:center;line-height:1.35}#reading b{font:620 17px var(--mono)}#reading small{color:var(--fog);display:block;font-size:12px}
+#note{margin:12px 0 1px;font-size:14px;line-height:1.45;min-height:3em}
+#pose{border-radius:12px;background:radial-gradient(ellipse at 50% 65%,#17303e,#071823 76%);margin:12px 0 10px;overflow:hidden}
+#pose .label{font-size:13px;font-weight:600}
+#rim{margin:4px 0 3px}
+#rim text{font-size:12px}
+.tip{gap:8px;margin-top:10px}
+.tip strong{font-size:14px}.tip small{font-size:12px;color:var(--fog)}
+.bill{margin-top:13px;display:grid;grid-template-columns:1.04fr 1fr;gap:30px;align-items:center}
+.bill p{font-size:14px;margin-top:6px}
+.charges{display:grid;grid-template-columns:1fr auto auto;align-items:center;column-gap:24px;row-gap:6px;color:var(--fog);font-size:13px}
+.charges .dot{justify-content:flex-end}.previous{color:#99b8c9;font-size:.9em}.value{text-align:right;font:540 14px var(--mono);color:#d8e6ed}
+.charges .due{font-size:16px;font-weight:600;text-align:right;font-family:var(--mono)}
+.charges .last{padding-top:4px;border-top:1px solid var(--line)}
+.senses{font-size:14px;margin:18px 2px 10px;max-width:957px}.senses strong{margin-right:5px}details{margin:12px 2px;color:var(--fog);font-size:13px}summary{color:#d4e7ee;font-weight:550;min-height:32px}
+details p{max-width:860px;margin:5px 0 11px}
+table{width:100%;max-width:850px;text-align:right;border-collapse:collapse}th,td{border-bottom:1px solid var(--line);padding:5px 4px}
+th:first-child,td:first-child{text-align:left}
+footer{border-top:1px solid var(--line);padding-top:14px}
+@media(max-width:920px){main{padding:18px 18px 26px}.layout{gap:10px}section{padding:14px}.numbers{gap:6px;font-size:20px}.readings>div+div{padding-left:10px}.charges{column-gap:12px}.group span{display:none}.bill{gap:18px}.key{font-size:11px}}
+@media(max-width:760px){main{max-width:595px}.layout,.bill{grid-template-columns:1fr}.lead{font-size:15px}.switch{flex:1}.switch button{flex:1;white-space:nowrap}.group{flex:1;justify-content:center}.group span{display:block}.row{gap:7px}.row .group{flex-basis:100%}.bill{margin-top:10px}.group button{flex:1}.row{margin-top:14px}.numbers{font-size:23px}.bill{gap:14px}header{font-size:12px}.switch button{padding:6px 7px}.title .key{font-size:12px}}
+@media(max-width:480px){main{padding:14px 11px 24px}header{font-size:11px;gap:5px}.brand{font-size:10px;gap:6px}.brand svg{width:22px}h1{font-size:32px;margin-top:15px}.lead{font-size:14px}.switch button{font-size:12px;padding:5px}.row{margin-bottom:9px}.group span{font-size:12px}.group button{font-size:12px;padding:6px 5px}.group{gap:4px}section{padding:13px 12px;border-radius:13px}.dot{font-size:12px;gap:6px}.readings{margin-top:10px;gap:4px}.readings>div+div{padding-left:9px}.numbers{font-size:clamp(16px,5vw,22px);gap:6px}.title .key{font-size:11px}h2{font-size:16px}.width{margin-top:9px}#note{font-size:13px;min-height:0}#graph{margin-top:0}.fine{font-size:12px}.tip small{font-size:11px}.charges{column-gap:7px;font-size:12px}.value{font-size:12px}#reading b{font-size:15px}#reading small{font-size:11px}.bill p{font-size:13px}footer{font-size:12px}.bill .dot{font-size:11px}.charges .due{font-size:15px}table{font-size:11px}td,th{padding:6px 1px}}
+@media(max-width:360px){.group span,.title .key{display:none}.switch button{font-size:11px}.numbers{font-size:16px;gap:4px}.dot{font-size:11px}.tip small{font-size:10px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><svg viewBox="0 0 28 28" style="width:25px" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="none" stroke="#5aa3aa"/><path d="M7 4.25 A12 12 0 0 1 25.4 10" fill="none" stroke="#67edc7" stroke-width="3"/><circle cx="11" cy="13" r="4" fill="#96d5dd"/><circle cx="18" cy="18" r="3" fill="#ffc56e"/></svg>Neurogenesis</div>
+  <div>8× Archipelago &nbsp;·&nbsp; Seed 8219 &nbsp;·&nbsp; Tick 3,239</div>
+</header>
+<h1>One bite at the boundary</h1>
+<p class="lead">We widened a simulated fang by <strong>0.18%</strong> for one strike. With whole sections of coating, intake more than tripled. With the measured arc, intake fell slightly. Compare gene settings <strong>6.28</strong> and <strong>6.30</strong>.</p>
+<nav class="row" aria-label="Replay selection">
+<div class="switch" role="group" aria-label="Width range">
+  <button data-mode="0">Bare edge</button><button data-mode="1">Thick edge</button><button data-mode="2">All 43 widths</button>
+</div>
+<div class="group"><span>Gene</span><button id="before">Before</button><button id="after">After</button><button id="original">Original</button></div>
+</nav>
+<div class="layout">
+<section>
+<div class="title"><h2>Energy taken by #746</h2><span class="key" id="sub"></span></div>
+<div class="readings">
+  <div><div class="dot old">Rounded · R132</div><div class="numbers old" id="resultOld"></div></div>
+  <div><div class="dot new">Measured · R133</div><div class="numbers new" id="resultNew"></div></div>
+</div>
+<div id="graph" role="slider" tabindex="0" aria-label="Tip width in world units" aria-describedby="help"></div>
+<div class="fine" id="help">Select a point or use the arrows. Lines join measured samples.</div>
+<div class="width"><button id="back" aria-label="Previous measured width">←</button><output aria-live="polite" id="reading"></output><button id="next" aria-label="Next measured width">→</button></div>
+<p id="note"></p>
+</section>
+<section>
+<div class="title"><h2>Where the tip landed</h2><span class="key">Same pose in both runs</span></div>
+<figure><div id="pose"></div><figcaption>Rotated to face right at first contact. White outlines the projected tip. Colored arcs mark each footprint on the struck cell.</figcaption></figure>
+<div class="tip"><strong>The rim, unrolled</strong><small>Close-up before impact</small></div>
+<figure><div id="rim"></div><figcaption>Pale bars show coating on a square root scale so thin spots are visible. Each column spans 1/32 of the rim. The brackets show how much each rule counted.</figcaption></figure>
+</section>
+</div>
+<section class="bill">
+<div><h2>What it took to clear the coating</h2><p id="bill"></p><p>Only work left after clearing the coating can draw energy from #780’s reserves. The strike itself supplies no food.</p></div>
+<div id="charges" class="charges"></div>
+</section>
+<p class="senses"><strong>What the animals sensed</strong> Both cells reported touch and pressure. The fang also reported its intake. Neither brain received the tip width, a friction reading or a signal identifying a scrape.</p>
+<details><summary>How the test worked and all 43 measurements</summary>
+
+<p>Every pair began at the end of tick 3,238 in the same rules 132 save, after earlier hits had worn the coating. Each trial changed the width gene of fang 3 on #746 for one contact pass. At each setting the second replay used the rules 133 arc calculation for that pass alone. The incoming motion, hardness, closing work and starting coating matched within every pair. The original fang setting reproduces the ordinary world under rules 132.</p>
+<p>Width also affects feeding rate and the contact geometry. These 43 pairs describe one hit. They cannot establish a general advantage for wider or narrower fangs. Mechanical work is shown in millionths of a simulation work unit.</p>
+<table><caption>Energy taken at all measured widths</caption><thead><tr><th>Gene</th><th>Tip width</th><th>Rounded</th><th>Measured</th></tr></thead><tbody id="rows"></tbody></table>
+</details>
+<footer><a href="FANG-LOADS.md#what-reached-the-two-brains">What reached the two brains</a><a href="fang-746.html">Original width experiment</a><a href="RECEPTOR-PLACEMENT.md">Receptors on the same cell</a></footer>
+</main>
+<script>
+'use strict'
+const {samples,coat,original}={"samples":[{"gene":0.2,"width":1.0701343108507535,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":2.2785328670519456,"signed":-0.0784905069097057,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005496488438777903,"closing":0.00023714746518780394,"old":{"before":0,"after":0,"clear":0,"paid":7.349419794419085,"start":1,"count":2},"new":{"before":0.0017116635623664303,"after":0,"clear":4.124865672158362e-05,"paid":7.169327029891727,"start":0.6002589322824861,"count":2.4889853844088066}},{"gene":1,"width":1.2404163136747417,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":2.1933918091361355,"signed":-0.07848823164204118,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005496801481982667,"closing":0.0002371762746202744,"old":{"before":0.0035525543356362526,"after":0,"clear":9.923418661823443e-05,"paid":7.069861790557998,"start":0,"count":3},"new":{"before":0.002208888476296724,"after":0,"clear":6.170130857025695e-05,"paid":7.316018643446854,"start":0.40205211689863063,"count":2.8850379284303926}},{"gene":2,"width":1.453268817204727,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":2.0869654913808717,"signed":-0.0784855739223452,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005497167030939275,"closing":0.0002372099221491469,"old":{"before":0.0035525543356362526,"after":0,"clear":0.00011626253816810897,"paid":7.126279630576712,"start":0,"count":3},"new":{"before":0.0026665146665023867,"after":0,"clear":8.726559368289948e-05,"paid":7.364254928658762,"start":0.15430842198657047,"count":3.3801036084569205}},{"gene":3,"width":1.666121320734712,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.9805391782724104,"signed":-0.07848310290913732,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005497506789703613,"closing":0.00023724120155991404,"old":{"before":0.0026644157517271894,"after":0,"clear":9.996816728848763e-05,"paid":7.414314611265038,"start":0,"count":4},"new":{"before":0.0036645874268026748,"after":0,"clear":0.00013749434137237006,"paid":7.054787464759471,"start":31.90657957473104,"count":3.8751692884834483}},{"gene":4,"width":1.8789738242646974,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.8741128693366278,"signed":-0.07848079959575491,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005497823394581695,"closing":0.00023727035435634023,"old":{"before":0.0026644157517271894,"after":0,"clear":0.00011273943095089353,"paid":7.4048041247445315,"start":0,"count":4},"new":{"before":0.005399299529816508,"after":0,"clear":0.00022846057569294334,"paid":6.0576703049891725,"start":31.658864060191263,"count":4.370234968509976}},{"gene":5,"width":2.0918263277946827,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.7676865641617794,"signed":-0.07847864747068485,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498119134406127,"closing":0.0002372975902833574,"old":{"before":0.009717097822688545,"after":0,"clear":0.0004577362585251276,"paid":2.1352820459477213,"start":31,"count":5},"new":{"before":0.006780888822934804,"after":0,"clear":0.00031942239709039505,"paid":4.712883571632598,"start":31.411160562742225,"count":4.865300648538323}},{"gene":6,"width":2.3046788313246678,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6612602623885686,"signed":-0.07847663212112962,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498396005957225,"closing":0.00023732309238142662,"old":{"before":0.009717097822688545,"after":0,"clear":0.0005043129304452283,"paid":1.0808140611067476,"start":31,"count":5},"new":{"before":0.007907203188645717,"after":0,"clear":0.00041038022714774415,"paid":3.0582856376837415,"start":31.163467934346954,"count":5.360366328564851}},{"gene":6.25,"width":2.357891957207164,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6346536874389894,"signed":-0.07847614813896998,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498462485607414,"closing":0.00023732921624380852,"old":{"before":0.009717097822688545,"after":0,"clear":0.0005159570984252535,"paid":0.808749815637234,"start":31,"count":5},"new":{"before":0.008156997410005067,"after":0,"clear":0.0004331191053466272,"paid":2.6005154028756183,"start":31.10154635481649,"count":5.484132748570119}},{"gene":6.28,"width":2.364277532313064,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.631460898457775,"signed":-0.07847609057330265,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498470392540395,"closing":0.00023732994461578895,"old":{"before":0.009717097822688545,"after":0,"clear":0.0005173543985828565,"paid":0.7758971137045885,"start":31,"count":5},"new":{"before":0.008186216818470933,"after":0,"clear":0.0004358477557877562,"paid":2.5444595809301322,"start":31.094115805964066,"count":5.498984718971769}},{"gene":6.3,"width":2.3685345823836634,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6293323724718007,"signed":-0.07847605225659053,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498475655501,"closing":0.00023733042943162032,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004319049433510487,"paid":2.6233416451295763,"start":31,"count":6},"new":{"before":0.00820560886263492,"after":0,"clear":0.0004376668543196729,"paid":2.5069569853358273,"start":31.089162111527912,"count":5.5088860325722635}},{"gene":6.32,"width":2.372791632454263,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.627203846487025,"signed":-0.07847601398809156,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498480911813899,"closing":0.00023733091363641162,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004326812212163837,"paid":2.6070887722403966,"start":31,"count":6},"new":{"before":0.00822493129754306,"after":0,"clear":0.0004394859514451781,"paid":2.469349064329488,"start":31.08420842092164,"count":5.518787346172758}},{"gene":6.34,"width":2.3770486825248627,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6250753205034454,"signed":-0.07847597576771478,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498486161491672,"closing":0.00023733139723131674,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004334574990817187,"paid":2.590819574019693,"start":31,"count":6},"new":{"before":0.00824418449722811,"after":0,"clear":0.0004413050471666096,"paid":2.4316360852822525,"start":31.079254734138885,"count":5.528688659773252}},{"gene":6.36,"width":2.3813057325954627,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6229467945210603,"signed":-0.0784759375953695,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498491404546885,"closing":0.000237331880217488,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004342337769470538,"paid":2.574534124762257,"start":31,"count":6},"new":{"before":0.008263368833060664,"after":0,"clear":0.00044312414148697354,"paid":2.3938183149622367,"start":31.07430105117146,"count":5.538589973373746}},{"gene":6.38,"width":2.385562782666062,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6208182685398675,"signed":-0.07847589947096523,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498496640992054,"closing":0.0002373323625960737,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004350100548123887,"paid":2.5582324983274702,"start":31,"count":6},"new":{"before":0.008282484673748022,"after":0,"clear":0.0004449432344086072,"paid":2.3558960195603467,"start":31.069347372013,"count":5.54849128697424}},{"gene":6.4,"width":2.389819832736662,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.618689742559864,"signed":-0.0784758613944117,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498501870839676,"closing":0.00023733284436821964,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004357863326777238,"paid":2.541914768142409,"start":31,"count":6},"new":{"before":0.008301532385376547,"after":0,"clear":0.0004467623259341833,"paid":2.3178694646685325,"start":31.064393696656225,"count":5.558392600574734}},{"gene":6.42,"width":2.3940768828072616,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6165612165810481,"signed":-0.0784758233656189,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498507094102206,"closing":0.0002373333255350686,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004365626105430588,"paid":2.525581007204866,"start":31,"count":6},"new":{"before":0.008320512331434946,"after":0,"clear":0.00044858141606670705,"paid":2.2797389152784056,"start":31.059440025092954,"count":5.568293914175229}},{"gene":6.44,"width":2.3983339328778612,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6144326906034174,"signed":-0.07847578538449701,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498512310792074,"closing":0.00023733380609776048,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004373388884083938,"paid":2.509231288086376,"start":31,"count":6},"new":{"before":0.008339424872812608,"after":0,"clear":0.0004504005048081826,"paid":2.2415046358075816,"start":31.054486357317728,"count":5.578195227775723}},{"gene":6.46,"width":2.402590982948461,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6123041646269698,"signed":-0.07847574745095645,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498517520921683,"closing":0.00023733428605743286,"old":{"before":0.00809758151890712,"after":0,"clear":0.00043811516627372877,"paid":2.4928656829352223,"start":31,"count":6},"new":{"before":0.008358270367865833,"after":0,"clear":0.00045221959216194975,"paid":2.203166890050228,"start":31.049532693321453,"count":5.588096541376217}},{"gene":6.48,"width":2.406848033019061,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6101756386517025,"signed":-0.07847570956490788,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498522724503396,"closing":0.0002373347654152197,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004388914441390639,"paid":2.476484263479355,"start":31,"count":6},"new":{"before":0.008377049172390938,"after":0,"clear":0.0004540386781300126,"paid":2.1647259412311497,"start":31.04457903309867,"count":5.597997854976711}},{"gene":6.5,"width":2.4111050830896605,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6080471126776144,"signed":-0.07847567172626213,"x":5.003305387439914,"y":0.003187837607605548},"work":0.000549852792154955,"closing":0.0002373352441722526,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004396677220043989,"paid":2.460087101029397,"start":31,"count":6},"new":{"before":0.008395761639689917,"after":0,"clear":0.00045585776271537686,"paid":2.126182051956288,"start":31.039625376641197,"count":5.607899168577205}},{"gene":6.524280997924507,"width":2.416273354286098,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.6054629759412404,"signed":-0.07847562585183884,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498534222256927,"closing":0.00023733582460140021,"old":{"before":0.00809758151890712,"after":0,"clear":0.00044061016206625085,"paid":2.440159071383971,"start":31,"count":6},"new":{"before":0.008418390857448662,"after":0,"clear":0.0004580662203124212,"paid":2.0792498741385828,"start":31.033611395584558,"count":5.6199198573267495}},{"gene":6.75,"width":2.464318208972157,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.5814405381000527,"signed":-0.07847520270680602,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498592338170851,"closing":0.00023734117840352816,"old":{"before":0.00809758151890712,"after":0,"clear":0.00044937119532108646,"paid":2.253822692096371,"start":31,"count":6},"new":{"before":0.009821271631092709,"after":0,"clear":0.0005450265072518659,"paid":0.1170126096256318,"start":30.977704985795754,"count":5.731665588584292}},{"gene":7,"width":2.5175313348546533,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.5548339637020514,"signed":-0.07847474090982817,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498655759104643,"closing":0.00023734702110540521,"old":{"before":0.00809758151890712,"after":0,"clear":0.00045907466863777423,"paid":2.045241940849916,"start":31,"count":6},"new":{"before":0.013269076161432638,"after":0.0035700410598268986,"clear":0.0007522612433991536,"paid":0,"start":30.915785168685943,"count":5.855432008591379}},{"gene":7.5,"width":2.6239575866196456,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.5016208154283528,"signed":-0.07847383832611199,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498779704845634,"closing":0.00023735844026276742,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004784816152711494,"paid":1.6216190788870632,"start":31,"count":6},"new":{"before":0.01974506762736595,"after":0.01043921020392727,"clear":0.0011667251302034723,"paid":0,"start":30.791947203359086,"count":6.102964848603733}},{"gene":8,"width":2.730383838384638,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.448407667825001,"signed":-0.07847296270981198,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498899933827242,"closing":0.00023736951770388017,"old":{"before":0.00809758151890712,"after":0,"clear":0.0004978885619045246,"paid":1.190113291469847,"start":31,"count":6},"new":{"before":0.025716093706898143,"after":0.016772769058476567,"clear":0.0015811818483869432,"paid":0,"start":30.66811137994955,"count":6.3504976886179065}},{"gene":8.1,"width":2.751669088737637,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.43776503838213,"signed":-0.07847279071660238,"x":5.003305387439914,"y":0.003187837607605548},"work":0.000549892354828036,"closing":0.0002373716935319291,"old":{"before":0.00809758151890712,"after":0,"clear":0.0005017699512311997,"paid":1.102936630790531,"start":31,"count":6},"new":{"before":0.026854859593851914,"after":0.017980676994997738,"clear":0.0016640723600330513,"paid":0,"start":30.64334446385874,"count":6.400004256620377}},{"gene":8.2,"width":2.772954339090635,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.427122408964654,"signed":-0.07847261974505135,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498947021952497,"closing":0.00023737385641519772,"old":{"before":0.00809758151890712,"after":0,"clear":0.0005056513405578747,"paid":1.0154819026101967,"start":31,"count":6},"new":{"before":0.027976138754794166,"after":0.019170036959575965,"clear":0.0017469626001250806,"paid":0,"start":30.61857762890577,"count":6.449510824622848}},{"gene":8.25,"width":2.7835969642671348,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.421801094265367,"signed":-0.07847253463955728,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498958706388527,"closing":0.00023737493303858576,"old":{"before":0.00809758151890712,"after":0,"clear":0.0005075920352212123,"paid":0.9716520163386607,"start":31,"count":6},"new":{"before":0.028530346183121134,"after":0.01975789442968111,"clear":0.0017884076190949813,"paid":0,"start":30.606194241629964,"count":6.474264108623174}},{"gene":8.3,"width":2.7942395894436336,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.4164797795723443,"signed":-0.0784724497860827,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498970356098832,"closing":0.00023737600646886296,"old":{"before":0.00809758151890712,"after":0,"clear":0.0005095327298845498,"paid":0.9277546985956108,"start":31,"count":6},"new":{"before":0.02908033084603472,"after":0.020341272858797416,"clear":0.0018298525710829473,"paid":0,"start":30.59381087436759,"count":6.499017392625319}},{"gene":8.35,"width":2.8048822146201333,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.411158464885557,"signed":-0.07847236518350982,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498981971237992,"closing":0.000237377076720214,"old":{"before":0.05632245603055541,"after":0.047616538450876524,"clear":0.003557536209747716,"paid":0,"start":30,"count":7},"new":{"before":0.02962614081580731,"after":0.02092022323612841,"clear":0.0018712974563847317,"paid":0,"start":30.581427527030428,"count":6.523770676627464}},{"gene":8.4,"width":2.8155248397966326,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.4058371502049782,"signed":-0.0784722808307275,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005498993551959668,"closing":0.00023737814380673936,"old":{"before":0.05632245603055541,"after":0.04764942837261942,"clear":0.0035710346462363572,"paid":0,"start":30,"count":7},"new":{"before":0.030167823437815166,"after":0.02149479577987917,"clear":0.0019127422752930829,"paid":0,"start":30.569044199531163,"count":6.54852396062779}},{"gene":8.45,"width":2.8261674649731314,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.4005158355305802,"signed":-0.07847219672663107,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005499005098416607,"closing":0.0002373792077424563,"old":{"before":0.05632245603055541,"after":0.04768207063810371,"clear":0.003584533082724998,"paid":0,"start":30,"count":7},"new":{"before":0.030705425344390726,"after":0.022065039951939026,"clear":0.0019541870281082944,"paid":0,"start":30.556660891779757,"count":6.573277244629935}},{"gene":8.5,"width":2.8368100901496307,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.3951945208623355,"signed":-0.07847211287012237,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005499016610760654,"closing":0.00023738026854129926,"old":{"before":0.05632245603055541,"after":0.04771446803442607,"clear":0.0035980315192136393,"paid":0,"start":30,"count":7},"new":{"before":0.03123899246782718,"after":0.02263100447169782,"clear":0.001995631715114524,"paid":0,"start":30.544277603691626,"count":6.598030528630261}},{"gene":8.6,"width":2.8580953405026297,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.3845518915441977,"signed":-0.07847194589550809,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005499039533712998,"closing":0.00023738238078369257,"old":{"before":0.05632245603055541,"after":0.04777853916041346,"clear":0.0036250283921909223,"paid":0,"start":30,"count":7},"new":{"before":0.03229420267446573,"after":0.02375028580432376,"clear":0.0020785208928850015,"paid":0,"start":30.519511086150487,"count":6.647537096632732}},{"gene":8.7,"width":2.8793805908556274,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.3739092622503497,"signed":-0.0784717798982278,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005499062322013673,"closing":0.0002373844806437658,"old":{"before":0.05632245603055541,"after":0.04784166322786285,"clear":0.0036520252651682026,"paid":0,"start":30,"count":7},"new":{"before":0.03333380801053725,"after":0.02485301520784469,"clear":0.002161409810905716,"paid":0,"start":30.49474464622017,"count":6.697043664635203}},{"gene":8.8,"width":2.900665841208627,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.3632666329805772,"signed":-0.07847161486972586,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005499084976845635,"closing":0.0002373865682300814,"old":{"before":0.05632245603055541,"after":0.047903861083670965,"clear":0.003679022138145486,"paid":0,"start":30,"count":7},"new":{"before":0.03435815203925631,"after":0.02593955709237187,"clear":0.0022442984714590034,"paid":0,"start":30.469978283218552,"count":6.746550232639493}},{"gene":8.9,"width":2.9219510915616254,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.3526240037346708,"signed":-0.07847145080154608,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005499107499378022,"closing":0.00023738864364993646,"old":{"before":0.05632245603055541,"after":0.04796515296731012,"clear":0.003706019011122769,"paid":0,"start":30,"count":7},"new":{"before":0.035367568312424734,"after":0.027010265249179443,"clear":0.002327186876792467,"paid":0,"start":30.445211996474427,"count":6.7960568006419635}},{"gene":9,"width":2.9432363419146235,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.341981374512422,"signed":-0.0784712876853305,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005499129890766363,"closing":0.00023739070700938133,"old":{"before":0.05632245603055541,"after":0.04802555853279218,"clear":0.0037330158841000502,"paid":0,"start":30,"count":7},"new":{"before":0.03636238073261599,"after":0.028065483234852744,"clear":0.0024100750291306235,"paid":0,"start":30.420445785322954,"count":6.845563368644434}},{"gene":10,"width":3.156088845444609,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.2355550835470028,"signed":-0.07846970710983452,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005499346836592965,"closing":0.00023741069975590388,"old":{"before":0.05632245603055541,"after":0.04858481149084503,"clear":0.004002984613872871,"paid":0,"start":30,"count":7},"new":{"before":0.04557230378591572,"after":0.037834659246205334,"clear":0.0032389431095617314,"paid":0,"start":30.172787690436962,"count":7.340629048670962}},{"gene":11,"width":3.368941348974594,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.1291287947353084,"signed":-0.07846821321390496,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005499551845187542,"closing":0.00023742959451460778,"old":{"before":0.049282149026735986,"after":0.04203310504995207,"clear":0.003738834175689982,"paid":0,"start":30,"count":8},"new":{"before":0.053618142127643445,"after":0.04636909815085954,"clear":0.004067788158245286,"paid":0,"start":29.925136477223532,"count":7.83569472869749}},{"gene":12,"width":3.581793852504579,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":1.022702507904592,"signed":-0.07846679905753254,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005499745875417411,"closing":0.0002374474793191155,"old":{"before":0.049282149026735986,"after":0.04246364784530732,"clear":0.003975056814241201,"paid":0,"start":30,"count":8},"new":{"before":0.060707450156613905,"after":0.05388894897518523,"clear":0.004896612022526461,"paid":0,"start":29.677491593713057,"count":8.330760408724018}},{"gene":13,"width":3.794646356034565,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":0.9162762229000982,"signed":-0.07846545842231747,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005499929786132608,"closing":0.0002374644330369736,"old":{"before":0.08221432170159257,"after":0.07577807441866662,"clear":0.007025413675027673,"paid":0,"start":29,"count":9},"new":{"before":0.06700121075442037,"after":0.06056496347149442,"clear":0.005725416357335196,"paid":0,"start":29.42985254542782,"count":8.825826088750546}},{"gene":14,"width":4.00749885956455,"pose":{"fang":2.568909525361891,"target":2.1897072297614066,"first":0.8098499395827847,"signed":-0.07846418572005634,"x":5.003305387439914,"y":0.003187837607605548},"work":0.0005500104348875146,"closing":0.0002374805265323536,"old":{"before":0.08221432170159257,"after":0.0761197329500452,"clear":0.007419489103607561,"paid":0,"start":29,"count":9},"new":{"before":0.0726262034496433,"after":0.06653161469809592,"clear":0.006554202649592332,"paid":0,"start":29.182218888089665,"count":9.320891768777074}}],"coat":[0.010657663006908758,0,0,0,0,0,0,0.00427382143694405,0.01,0.026031989588455137,0.17793834158417834,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.3456717031004452,0.03792782610653397],"original":6.524280997924507,"initial":"2fc66e10b189e5f0c352a554288b7f14ede56b903100f2553b4066c9571bd458","end":"97b7412fdef21baf6838fe93cbbc4cc94471037d9ab0171261702f61cd31117d"}
+const $=s=>document.querySelector(s), fixed=(n,d=3)=>n.toFixed(d), gene=r=>fixed(r.gene,r.gene===original?4:2)
+const modes=[
+  {low:6.25,high:6.5,prior:6.28,chosen:6.30,max:3,step:1},
+  {low:8,high:9,prior:8.30,chosen:8.35,max:1.5,step:.5},
+  {low:0,high:14,prior:6.75,chosen:7,max:8,step:2}
+]
+let mode,subset,index,plotX
+const amber='#ffc56e',mint='#66eac4',TAU=2*Math.PI,unit=TAU/32
+const pt=(a,b)=>a.toFixed(3)+' '+b.toFixed(3)
+const svg=(w,h,label,body)=>'<svg aria-label="'+label+'" role="img" viewBox="0 0 '+w+' '+h+'">'+body+'</svg>'
+const text=(x,y,s,c='#a7c1d3',anchor='middle',extra='')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" fill="'+c+'" '+extra+'>'+s+'</text>'
+const line=(x,y,u,v,c,w=1,dash='')=>'<path d="M'+pt(x,y)+'L'+pt(u,v)+'" stroke="'+c+'" stroke-width="'+w+'" stroke-dasharray="'+dash+'"/>'
+const dot=(x,y,r,c,edge='none',width=1)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'" stroke="'+edge+'" stroke-width="'+width+'"/>'
+const rect=(x,y,w,h,c,r=0)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'" rx="'+r+'"/>'
+function plot() {
+  const g=$('#graph'),w=Math.round(g.clientWidth)||400,h=w<380?188:216
+  const {max,step}=modes[mode],left=28,right=w-14,top=15,base=h-43
+  const lo=subset[0].width,hi=subset.at(-1).width
+  const x=d=>left+(right-left)*(d-lo)/(hi-lo),y=d=>base-(base-top)*d/max
+  plotX=subset.map(r=>x(r.width))
+  let s=''
+  for(let v=0;v<=max;v+=step) {
+    s+=line(left,y(v),right,y(v),v?'#294352':'#607c8d')+text(left-8,y(v)+4,v,'','end')
+  }
+  const divisions=w<360?3:4
+  for(let j=0;j<=divisions;j++) {
+    const d=lo+(hi-lo)*j/divisions
+    s+=text(x(d),base+18,fixed(d,mode===0?3:2),'',j===0?'start':j===divisions?'end':'middle')
+  }
+  s+=text((right+left)/2,h-3,'Tip width in world units')
+  const active=plotX[index]
+  s+=line(active,top-3,active,base+3,'#b6cedd',1.25,'3 3')
+  if(mode!==2) {
+    const l=plotX[subset.findIndex(r=>r.gene===modes[mode].prior)]
+    const r=plotX[subset.findIndex(r=>r.gene===modes[mode].chosen)]
+    s+=rect(l,top-4,r-l,base-top+5,'#ffc56e11',2)
+  }
+  for(const [k,c] of [['old',amber],['new',mint]]) {
+    const pts=subset.map((r,i)=>pt(plotX[i],y(r[k].paid)))
+    s+='<path d="M'+pts.join('L')+'" fill="none" stroke="'+c+'" stroke-width="2" stroke-linejoin="round" opacity=".69" '+(k==='old'?'stroke-dasharray="5 3"':'')+'/>'
+    for (const i of [...subset.keys()].filter(i=>i!==index).concat(index)) {
+      const u=plotX[i],v=y(subset[i][k].paid),sel=i===index,rad=sel?5.1:mode===2?2.4:3.4
+      const tied=subset[i].old.paid===subset[i].new.paid
+      if(sel) s+=dot(u,v,tied&&k==='old'?10:7,'none',c,1.3)
+      if(k==='old')s+=dot(u,v,tied?rad+1.2:rad,c,'#172230',.6)
+      else s+='<path d="M'+pt(u-rad,v)+'L'+pt(u,v+rad)+'L'+pt(u+rad,v)+'L'+pt(u,v-rad)+'Z" fill="'+c+'" stroke="#0b1d28" stroke-width=".5"/>'
+    }
+  }
+  g.innerHTML=svg(w,h,'Energy transferred at '+subset.length+' measured tip widths',s)
+}
+function pose(r) {
+  const {x,y,fang,target,first}=r.pose,d=Math.hypot(x,y),scale=30
+  const ax=202-(d+target-fang)*scale/2,ay=90,bx=ax+d*scale
+  const tx=ax+first*x/d*scale,ty=ay-first*y/d*scale,rad=r.width*scale/2,R=target*scale
+  const theta=Math.atan2(ty-ay,tx-bx)
+  const origin=theta-(r.new.start+r.new.count/2)*unit
+  const point=(radius,a)=>pt(bx+radius*Math.cos(a),ay+radius*Math.sin(a))
+  const arc=(radius,a,b,c,width)=>'<path d="M'+point(radius,a)+'A'+radius+' '+radius+' 0 0 1 '+point(radius,b)+'" fill="none" stroke="'+c+'" stroke-width="'+width+'"/>'
+  let s='<defs><radialGradient id="f" cx=".3" cy=".3"><stop stop-color="#623e48"/><stop offset="1" stop-color="#321f34"/></radialGradient><radialGradient id="v" cx=".4" cy=".3"><stop stop-color="#264f69"/><stop offset="1" stop-color="#142d44"/></radialGradient></defs>'
+  s+=dot(ax,ay,fang*scale,'url(#f)','#dc8c92',1.4)+dot(bx,ay,R,'url(#v)','#89c7e8',1.2)
+  for(let i=0;i<32;i++) {
+    const a=origin+i*unit
+    s+=arc(R-4,a+.012,a+unit-.012,coat[i]?'#b0def8':'#36556b',coat[i]?1+9*Math.sqrt(coat[i]):.5)
+  }
+  s+=line(ax,ay,tx,ty,'#efb4b2',1.1,'3 3')+dot(tx,ty,rad,'#ecfafc15','#f5fbff',1.8)
+  s+=line(tx,ty-rad+1,tx,ty+rad-1,'#dae8eb',1,'3 3')
+  for(const [which,offset,c] of [['old',7,amber],['new',14,mint]]) {
+    const {start,count}=r[which],a=origin+start*unit,b=a+count*unit
+    s+=arc(R+offset,a,b,c,3.3)
+    for(const e of [a,b])s+=line(bx+(R+offset-3)*Math.cos(e),ay+(R+offset-3)*Math.sin(e),bx+(R+offset+3)*Math.cos(e),ay+(R+offset+3)*Math.sin(e),c,1.7)
+  }
+  s+=dot(bx+R*Math.cos(theta),ay+R*Math.sin(theta),3.4,'#fff','#0a1927',1.1)
+  const edge=ax-fang*scale, labelX=tx-rad-edge<50 ? edge/2 : Math.min(ax-23,(edge+tx-rad)/2)
+  s+=text(labelX,ay-4,'#746','#ffc2bc','middle','class="label"')+text(labelX,ay+14,'Fang 3','#ecc3c6')
+  s+=text(bx,ay-4,'#780','#ccedff','middle','class="label"')+text(bx,ay+14,'Swimmer 2','#bdd9ef')
+  $('#pose').innerHTML=svg(404,180,'Projected round tip at its first contact with the swimmer. Amber marks the whole sectors and mint the fractional arc.',s)
+}
+function rim(r) {
+  const w=Math.round($('#rim').clientWidth)||440, left=w<360?70:81,right=w-4,dx=(right-left)/12
+  const u=v=>left+(v+4)*dx
+  let s=text(0,34,'Coating','#b5d9ee','start')
+  for(let i=-4;i<8;i++) {
+    const v=coat[(i+32)%32],h=49*Math.sqrt(v/.35)
+    s+=rect(u(i)+1,5,dx-2,51,'#203749',2)
+    if(v) s+=rect(u(i)+1,56-h,dx-2,h,'#9acde8',1.6)
+
+  }
+  s+=text(u(3),34,'Bare','#c2d9e6')
+  for(const [name,k,y,c] of [['Rounded','old',75,amber],['Measured','new',101,mint]]) {
+    const {start,count}=r[k],i=start>16?start-32:start,l=u(i),end=u(i+count)
+    s+=text(0,y+4,name,c,'start')+line(left,y,right,y,'#324d5c')
+    if (index && mode!==2) {
+      const prev=subset[index-1][k]
+      const v=prev.start>16?prev.start-32:prev.start
+      if (Math.abs(v-i)>.1 || Math.abs(prev.count-count)>.1) {
+        s+=rect(u(Math.min(i,v)),y-9,Math.abs(i-v)*dx,18,c+'35')
+        s+=rect(u(Math.min(i+count,v+prev.count)),y-9,Math.abs(i+count-v-prev.count)*dx,18,c+'35')
+      }
+    }
+    for(let j=-4;j<=8;j++)s+=line(u(j),y-4,u(j),y+4,'#456177')
+    for(const xx of [l,end])s+=line(xx,5,xx,y,c+'88',1,'3 3')+line(xx,y-7,xx,y+7,c,2)
+    s+=line(l,y,end,y,c,4)
+  }
+  $('#rim').innerHTML=svg(w,112,'Twelve sections of the same pre-contact rim. The rounded footprint spans '+r.old.count+' sections and the measured one spans '+fixed(r.new.count)+'.',s)
+}
+function update() {
+  const r=subset[index],prev=subset[index-1],m=modes[mode],prior=prev && mode!==2
+  const focus=r.gene===original
+  $('#reading').innerHTML='<b>'+fixed(r.width,5)+'</b> units<small>'+(focus?'Original fang · ':'')+'Gene '+gene(r)+' · '+(index+1)+' of '+subset.length+'</small>'
+  $('#sub').textContent=prior?'Previous → selected':'Selected width'
+  for(const [id,k] of [['#resultOld','old'],['#resultNew','new']])$(id).innerHTML=(prior?'<span>'+fixed(prev[k].paid)+'</span><i>→</i>':'')+fixed(r[k].paid)
+  $('#next').disabled=index===subset.length-1
+  $('#back').disabled=index===0
+  $('#original').classList.toggle('on',focus)
+  for(const [id,key] of [['#before','prior'],['#after','chosen']]){
+    $(id).classList.toggle('on',r.gene===m[key])
+    $(id).textContent=fixed(m[key],2)
+    $(id).setAttribute('aria-label','Select gene '+fixed(m[key],2))
+  }
+  const g=$('#graph')
+  for(const [key,v] of Object.entries({'aria-valuemin':1,'aria-valuemax':subset.length,'aria-valuenow':index+1,'aria-valuetext':'Width '+fixed(r.width,5)+' units. Rounded intake '+fixed(r.old.paid)+', measured intake '+fixed(r.new.paid)}))g.setAttribute(key,v)
+  $('#note').innerHTML=[
+    'From <strong>6.28 to 6.30</strong> rounding adds a sixth, bare section. This lowers the average coating under the tip. The measured arc widens by only 0.010 of a section.',
+    'At gene <strong>8.35</strong> the rounded footprint adds a full section with 34.57% coating. The measured arc already reached part of this thicker layer.',
+    'At gene <strong>7.00</strong> the measured arc reaches enough thick coating to stop the meal. The rounded footprint still leaves it out.'
+  ][mode]
+  const micro=x=>fixed(x*1e6,1)
+  $('#bill').innerHTML='Closing supplied <strong>'+micro(r.closing)+'</strong> and friction added <strong>'+micro(r.work-r.closing)+'</strong> in both runs. That gave the fang <strong>'+micro(r.work)+'</strong> millionths of a work unit.'
+  let charges='<span></span><span class="dot old">Rounded</span><span class="dot new">Measured</span>'
+  for(const [name,fmt] of [
+    ['Rim sections',(v,k)=>{
+      const n=t=>Number.isInteger(t)?t:fixed(t)
+      return (prior ? '<span class="previous">'+n(prev[k].count)+' → </span>' : '')+n(v.count)
+    }],
+    ['Coating under tip',v=>fixed(v.before*100)+'%'],
+    ['Work to clear (10⁻⁶)',v=>micro(v.clear)],
+    ['Coating left',v=>fixed(v.after*100)+'%'],
+    ['Energy taken',v=>fixed(v.paid)]
+  ]){
+    const last=name==='Energy taken'
+    charges+='<span class="'+(last?'last':'')+'">'+name+'</span>'
+    for(const k of ['old','new']) charges+='<span class="'+(last?k+' due last':'value')+'">'+fmt(r[k],k)+'</span>'
+  }
+  $('#charges').innerHTML=charges
+  plot();pose(r);rim(r)
+}
+function choose(i){index=Math.min(subset.length-1,Math.max(0,i));update()}
+function setup(n,g) {
+  mode=n
+  const m=modes[n]
+  subset=samples.filter(s=>s.gene>=m.low&&s.gene<=m.high)
+  for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',Number(b.dataset.mode)===n)
+  choose(subset.findIndex(s=>s.gene===(g??m.chosen)))
+}
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>setup(Number(b.dataset.mode))
+$('#before').onclick=()=>setup(mode,modes[mode].prior)
+$('#after').onclick=()=>setup(mode,modes[mode].chosen)
+$('#original').onclick=()=>setup(2,original)
+$('#back').onclick=()=>choose(index-1)
+$('#next').onclick=()=>choose(index+1)
+const g=$('#graph')
+g.onkeydown=e=>{
+  const i={ArrowLeft:index-1,ArrowRight:index+1,ArrowUp:index+1,ArrowDown:index-1,Home:0,End:subset.length-1,PageUp:index+5,PageDown:index-5}[e.key]
+  if(i!==undefined){e.preventDefault();choose(i)}
+}
+function pick(e){
+  const x=e.clientX-g.getBoundingClientRect().left
+  const i=plotX.reduce((k,u,j)=>Math.abs(x-u)<Math.abs(x-plotX[k])?j:k,0)
+  if(i!==index)choose(i)
+}
+g.onpointerdown=e=>{g.setPointerCapture(e.pointerId);pick(e)}
+g.onpointermove=e=>{if(g.hasPointerCapture(e.pointerId))pick(e)}
+$('#rows').innerHTML=samples.map(r=>'<tr><td>'+gene(r)+(r.gene===original?' *':'')+'</td><td>'+fixed(r.width,5)+'</td><td>'+fixed(r.old.paid)+'</td><td>'+fixed(r.new.paid)+'</td></tr>').join('')
+$('#rows').closest('table').querySelector('caption').textContent+=' · * original fang'
+setup(0)
+window.addEventListener('resize',()=>{plot();rim(subset[index])})
+</script>
+</body>
+</html>

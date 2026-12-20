@@ -10,6 +10,24 @@ function coatingStrip(r, original) {
   const {start,count,thickness}=r.rim, n=thickness.length;
   const anchor=original.rim && original.hit.victim===r.hit.victim && original.hit.target===r.hit.target
     ? original.rim : r.rim;
+  if (r.rim.arcs) {
+    // Keep the true material boundaries, with a fixed seam across rows.
+    const a=r.rim.arcs, left=anchor.start+anchor.count/2-n/2;
+    let spans='',mark='';
+    for (let j=-1;j<=2;j++) {
+      const position=u=>4+9*(u+j*n-left);
+      for (let k=0;k<a.length;k+=2) {
+        const x=Math.max(4,position(k?a[k-2]:0)), end=Math.min(292,position(a[k]));
+        const h=48*Math.sqrt(a[k+1]);
+        if (end>x && h) spans+='<rect x="'+x+'" y="'+(55-h)+'" width="'+(end-x)+'" height="'+h+'" fill="#9cc8ef"/>';
+      }
+      const x=Math.max(4,position(start)), end=Math.min(292,position(start+count));
+      if (end>x) mark+='<rect x="'+x+'" y="5" width="'+(end-x)+'" height="50" fill="#ffce7938"/>'+
+        '<rect x="'+x+'" y="58" width="'+(end-x)+'" height="3" fill="#ffce79"/>';
+    }
+    return '<figure class="rim-strip"><svg viewBox="0 0 296 65" role="img" aria-label="Coating before contact">'+
+      spans+mark+'</svg><figcaption>Rim before contact, unrolled. Gold shows the actual contact arc. Height uses a square root scale.</figcaption></figure>';
+  }
   const first=(anchor.start+Math.floor(anchor.count/2)+n/2)%n;
   let bars='';
   for (let j=0;j<n;j++) {
@@ -64,13 +82,14 @@ export function widthReport({seed,scale,rules,rows}) {
   const details=sorted.map((r,i)=>{
     const h=r.hit;
     const title=(r===original?'Original · ':'')+'Gene '+fmt(r.gene);
-    const drawing=h?.pose?contactDiagram({...h,load:{friction:h.friction}},rules):'';
+    const drawing=h?.pose?contactDiagram({...h,load:{friction:h.friction,width:r.diameter}},rules):'';
     const target=h?'<p>Target #'+h.victim+' · cell '+h.target+(r.core?' · Core contact':'')+'</p>':'';
     const hit=h?.clear===null ? target+'<p>No closing load. No patch was sampled and no energy changed hands.</p>' :
       h?target+drawing+
       (r.core?'<p>The tip is retracted. The cell’s own diameter sets the contact width. Only closing motion can cause wear here.</p>':'')+
       '<div>Measured hardness<b>'+pc(h.hardness)+'</b></div>'+
-      (h.sectors ? '<div>Rim sections touched<b>'+h.sectors+'</b></div>'+coatingStrip(r,original)+
+      (h.sectors ? (r.rim?.arcs ? '<div>Contact arc<b>'+fmt(h.sectors*360/32)+'°</b></div>' :
+        '<div>Rim sections touched<b>'+h.sectors+'</b></div>')+coatingStrip(r,original)+
         '<div>Opposite side before contact<b>'+pc(h.opposite)+'</b></div>' : '')+
       (h.pose && !r.core && Number.isFinite(h.normal)
         ? '<div>Angle from head-on<b>'+(Math.acos(h.normal)*180/Math.PI).toFixed(1)+'°</b></div>':'')+
@@ -115,7 +134,7 @@ ${picks.join('')}
 <small><span style="color:#ffd18a">■ Closing</span>　 <span style="color:#65e2cc">■ Friction</span>　 <span style="color:white">│ Work to clear coating</span></small>
 </article><aside id="details" aria-live="polite">${details.join('')}</aside></div>
 <footer>The bar must pass the white mark for a bite to draw energy. The gene affects feeding strength and, when a tip projects, its diameter. Core marks the full diameter of the fang cell. Changing width can change which cell is reached. Each replay recalculates contact, slip and coating loss. The target’s reserve supplies the meal.
-${rows.some(r=>r.rim)?'<p>The simulation rounds contact width to whole sections of a 32-part rim and averages their coating. A small width change can bring a thick or bare section into the average all at once. Neither brain gets the diagram, a width reading or a wound type.</p>':''}</footer>
+${rows.some(r=>r.rim && !r.rim.arcs)?'<p>The simulation rounds contact width to whole sections of a 32-part rim and averages their coating. A small width change can bring a thick or bare section into the average all at once. Neither brain gets the diagram, a width reading or a wound type.</p>':''}</footer>
 </main><script>
 for(const box of document.querySelectorAll('fieldset')) {
   const slider=box.querySelector('input[type=range]');

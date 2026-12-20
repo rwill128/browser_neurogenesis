@@ -6,18 +6,21 @@ import { join } from 'node:path';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { layerWork } from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
+import { SECTOR_ANGLE } from '../../sim-server/public/full-sim/js/classes/shellRing.mjs';
+import { FangPass } from '../../sim-server/public/full-sim/js/engine/fangPass.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
+import { readWorld } from '../../scripts/run-world.mjs';
 import { replayCoating } from '../../scripts/replay-coating.mjs';
 
 const trial = { attacker: 25, fang: 10, prey: 26, target: 6, at: 98 };
 
-async function checkpoint(t, rules = 125) {
+async function checkpoint(t, rules = 125, until = rules === 125 ? 95 : 0) {
   const dir = await mkdtemp(join(tmpdir(), 'ng-coating-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const source = join(dir, 'prior.ngz');
   const w = await createBasin({ seed: 4093, scale: 1, rules, habitat: 'basin', gpu: false });
   t.after(() => w.dispose());
-  if (rules === 125) while (w.tick < 95) w.step();
+  while (w.tick < until) w.step();
   await writeFile(source, new Uint8Array(await new Response(saveStream(w)).arrayBuffer()));
   return { w, source };
 }
@@ -50,6 +53,7 @@ test('a natural bite through a gap pays, while the same loading on the opposite 
 });
 
 test('wrong tick, wrong tooth, missing ring and a legacy checkpoint cannot stand in for a paired bite', async t => {
+  const finish = FangPass.prototype.finish;
   const { source } = await checkpoint(t);
   const replay = change => replayCoating({ source, ...trial, ...change });
   await assert.rejects(replay({ at: 95 }), /before the contact/);
@@ -59,6 +63,70 @@ test('wrong tick, wrong tooth, missing ring and a legacy checkpoint cannot stand
   await assert.rejects(replay({ target: 0 }), /one-based/);
   const old = await checkpoint(t, 124);
   await assert.rejects(replay({ source: old.source }), /predates directional/);
+  assert.equal(FangPass.prototype.finish, finish);
+});
+
+// Independent interval intersections against the sparse, pre-impact layer.
+// At t88 the tip is straddling the material-coordinate seam.
+function coverage(arcs, start, count) {
+  let sum = 0;
+  for (let i = 0; i < arcs.length; i += 2) {
+    for (const shift of [0, 32]) {
+      const from = (i ? arcs[i-2] : 0) + shift, to = arcs[i] + shift;
+      sum += arcs[i+1] * Math.max(0, Math.min(to, start + count) - Math.max(from, start));
+    }
+  }
+  return sum / count;
+}
+
+test('polarized sensing sees the original layer before the turn in R132 and a fractional R133 sweep', async t => {
+  for (const rules of [132, 133]) {
+    const { source, w } = await checkpoint(t, rules, 87);
+    const early = await readWorld(source, undefined, { gpu: false });
+    t.after(() => early.dispose());
+    const target = world => world.living.get(26).massPoints[5];
+    const trace = world => {
+      const nd = world.living.get(26).brain.brainNode.neuronData;
+      const p = target(world);
+      const i = nd.policyLayout.inputs.indexOf(`organ/${p.policyOrigin}/${p.nodeType}/Food trace`);
+      assert.ok(i >= 0);
+      return nd.pendingState[i];
+    };
+    // Moving the coat one stage too early really does change this receptor.
+    const r = target(early).ring;
+    r.angle += r.angle > 0 ? -Math.PI : Math.PI;
+    early.step();
+    w.step();
+    assert.notEqual(trace(w), trace(early));
+    const result = await replayCoating({ source, ...trial, at: 88, sweep: rules === 133 });
+    const { original, rotated, contact, sweep, decisions } = result;
+    assert.equal(result.reference, await digest(w));
+    assert.equal(original.end, result.reference);
+    assert.equal(decisions.find(d => d.id === 26).targetTrace, trace(w));
+    assert.deepEqual(decisions.map(d => [d.id, d.draws]).sort(), [[25, 3], [26, 2]]);
+    assert.equal(original.impactOrientation, target(w).ring.angle);
+    assert.ok(Math.abs(Math.abs(original.impactOrientation - rotated.impactOrientation) - Math.PI) < 1e-12);
+    assert.ok(original.gain > 0 && rotated.gain === 0);
+    if (rules === 132) {
+      assert.equal(result.priorArcs, undefined);
+      assert.ok(Number.isInteger(original.start) && Number.isInteger(contact.count));
+      continue;
+    }
+    assert.ok(!Number.isInteger(original.start) && !Number.isInteger(contact.count));
+    assert.ok(original.start + contact.count > 32);
+    assert.deepEqual(sweep.priorArcs, result.priorArcs);
+    assert.deepEqual(original.arcsAfter, target(w).ring.arcs);
+    assert.notDeepEqual(sweep.priorArcs, original.arcsAfter);
+    assert.equal(sweep.rows.length, 32);
+    const { count } = contact;
+    assert.ok(Math.abs(count - contact.width / (target(w).radius * SECTOR_ANGLE)) < 1e-12);
+    for (const [i, row] of sweep.rows.entries()) {
+      assert.ok(Math.abs(row.start - (original.start - i + 32) % 32) < 2e-12);
+      assert.ok(Math.abs(coverage(sweep.priorArcs, row.start, count) - row.contacted) < 1e-12);
+      assert.ok(Math.abs(coverage(row.arcsAfter, row.start, count) - row.remaining) < 1e-12);
+      assert.equal(row.gain > 0, contact.work > row.cost);
+    }
+  }
 });
 
 test('full sweep covers every footprint and reconstructs the intact input without including damage from this strike',async t=>{

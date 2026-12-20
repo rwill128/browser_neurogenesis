@@ -1,6 +1,6 @@
 # Ten ticks of contact
 
-[See a current bite and the readings in both brains](#what-reached-the-two-brains). The original ten-tick comparison predates rules 125. [Local coating](LOCAL-COATING.md) explains how wear now stays on the part of a cell the fang touched. The rounded tip and friction calculations below still apply.
+[See how a wound changes a bite under rules 133](CONTINUOUS-COATING.md) or [inspect the rules 132 readings in both brains](#what-reached-the-two-brains). The original ten-tick comparison predates rules 125. [Local coating](LOCAL-COATING.md) explains how wear now stays on the part of a cell the fang touched. The rounded tip and friction calculations below still apply.
 
 In seed 1321, the same fang on #372 reached the same cell on #659 for ten consecutive ticks under both rules. The two worlds started with the same seed. The pose at each later tick could change in response to the new physics.
 
@@ -41,6 +41,8 @@ At the next neural observation, tick 3,240, we recorded these input values direc
 Pressure combines all recent impacts in each cell's own body frame. Intake encodes energy received as amount divided by one plus amount. The last column includes the whole animal's other earnings and expenses. These signals can influence a learned response. They do not identify the source, its geometry or its intent. Both brains also sampled food trace through the coating. [See the same swimmer later in the encounter](RECEPTOR-PLACEMENT.md).
 
 ### Where the approximation shows
+
+This section describes rules 132. [Compare the same bite under both methods at 43 widths](arc-746.html). Rules 133 integrate the overlap at each end of the tip.
 
 All 20 widths reached the same cell. Raising the fang gene from 6.25 to 6.5 widened the tip from 2.358 to 2.411 units. It included a sixth, bare section and the average thickness dropped. Intake rose from 0.81 to 2.46. At 2.943 units the seventh section was thick enough to block feeding altogether. **Whole sections produce abrupt changes.** Width also affects the feeding rate. The hardness slider holds contact geometry and the measured motion fixed and recomputes only the coating left.
 

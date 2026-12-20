@@ -1,3 +1,4 @@
+import { ARC_RULES } from '../full-sim/js/classes/shellRing.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 
 // Draw the measured disks in a frame where the struck cell is on the
@@ -24,7 +25,7 @@ export function contactDiagram(c, rules) {
   const disk = (a,b,r,fill,stroke,sw=1.5) =>
     `<circle cx="${fmt(a)}" cy="${fmt(b)}" r="${fmt(r)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
   const guide = (a,b,e,f) => `<path d="M${fmt(a)} ${fmt(b)}L${fmt(e)} ${fmt(f)}" stroke="#e3ecff" stroke-opacity=".7" stroke-dasharray="3 3" fill="none"/>`;
-  let projection = '', arrow = '', mark = '';
+  let projection = '', arrow = '', mark = '', patch = '', span = '';
   if (tip) {
     projection = guide(ax,ay,cx,cy) + disk(cx,cy,tip*scale,'#ffc96833','#ffcd76',2);
     if (!overlap) projection += guide(cx,cy,bx,ay);
@@ -35,6 +36,17 @@ export function contactDiagram(c, rules) {
     const nx = tip ? (d - tx) / (target + tip) : 1;
     const ny = tip ? -ty / (target + tip) : 0;
     const mx = bx - target * nx * scale, my = ay - target * ny * scale;
+    if (rules>=ARC_RULES && c.load?.width>0) {
+      // The orientation belongs to the measured contact. The body and
+      // material may have rotated by the time the observer sees the arc.
+      const center=Math.atan2(-ny,-nx), radius=target*scale*.82;
+      const sweep=Math.min(Math.PI,c.load.width/target);
+      const degrees=sweep*180/Math.PI;
+      const end=a=>fmt(bx+radius*Math.cos(a))+' '+fmt(ay+radius*Math.sin(a));
+      const path='M'+end(center-sweep/2)+'A'+fmt(radius)+' '+fmt(radius)+' 0 0 1 '+end(center+sweep/2);
+      span=' Copper marks the contact arc ('+(degrees<.05?'&lt;0.1':degrees.toFixed(1))+'°).';
+      patch='<path d="'+path+'" stroke="#ffab72" stroke-width="4" fill="none"/>';
+    }
     if (tip) mark = disk(mx,my,3.5,'white','#091526',1.5);
     if (signed) {
       const dx = -ny * Math.sign(signed), dy = nx * Math.sign(signed);
@@ -61,9 +73,9 @@ export function contactDiagram(c, rules) {
       <text x="8" y="68" fill="#ffae94">Fang</text><text x="288" y="68" fill="#a6dfff" text-anchor="end">Target</text>
       ${disk(ax,ay,fang*scale,'#ff896333','#ff987b')}
       ${disk(bx,ay,target*scale,'#81c3ff2b','#94cff6')}
-      ${projection}
+      ${projection}${patch}
       ${disk(ax,ay,2,'#ffad8c','none')}${disk(bx,ay,2,'#bfe0ff','none')}
       ${arrow}${mark}
     </svg>
-    <figcaption>${note}</figcaption></figure>`;
+    <figcaption>${note}${span}</figcaption></figure>`;
 }

@@ -1,5 +1,5 @@
 import { NodeType as N } from './constants.js';
-import { SECTOR_ANGLE, SECTORS } from './shellRing.mjs';
+import { SECTOR_ANGLE, SECTORS, arcMean } from './shellRing.mjs';
 import { traceAt, traceResponse } from './foodScent.mjs';
 
 // A cell can concentrate some of its existing receptors on one arc of
@@ -12,6 +12,7 @@ export function siteCoat(point, x, y) {
   const ring = point.ring;
   if (!ring) return point.shell ?? 0;
   const u = (Math.atan2(y,x) - ring.angle) / SECTOR_ANGLE - (SITE_SECTORS - 1) / 2;
+  if (ring.arcs) return arcMean(ring.arcs,u,SITE_SECTORS);
   const first = Math.floor(u), t = u - first, mask = SECTORS - 1;
   const a = ring.thickness;
   let total = (1-t)*a[first & mask] + t*a[(first+SITE_SECTORS) & mask];

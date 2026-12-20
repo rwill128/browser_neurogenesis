@@ -141,7 +141,7 @@ export class FangPass {
       // Geometry is shared. Re-evaluate velocities in stable contact order
       // so two touching arms cannot spend the same kinetic energy twice.
       const load = config.EVOLUTION_RULES >= LOAD_RULES ? toothLoad(tooth, body, fang) : undefined;
-      if (local && load) load.patch = contactPatch(target,load);
+      if (local && load) load.patch = contactPatch(target,load,config.EVOLUTION_RULES);
       if (load && config.EVOLUTION_RULES >= BEARING_RULES) load.directional = true;
       const before = load?.patch?.before ?? target.shell ?? 0;
       if (circulation && load) load.available = target.localReserve ?? source.share;

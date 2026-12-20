@@ -746,6 +746,10 @@ export function decodeBody(bytes, state, rules) {
     coatings ??= new Set();
     if (coatings.has(ring.thickness)) return false;
     coatings.add(ring.thickness);
+    if (ring.arcs) {
+      if (coatings.has(ring.arcs)) return false;
+      coatings.add(ring.arcs);
+    }
     return true;
   }
   const recycling = b.surfaceGenes?.recycling !== undefined;

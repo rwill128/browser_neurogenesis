@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { layerWork } from '../sim-server/public/full-sim/js/classes/livingSurface.mjs';
-import { RING_RULES, SECTORS } from '../sim-server/public/full-sim/js/classes/shellRing.mjs';
+import { ARC_RULES, RING_RULES, SECTORS, arcMean } from '../sim-server/public/full-sim/js/classes/shellRing.mjs';
 import { FangPass, projectFang } from '../sim-server/public/full-sim/js/engine/fangPass.mjs';
 import { LOAD_RULES } from '../sim-server/public/full-sim/js/engine/toothLoad.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
@@ -15,7 +15,23 @@ import { nativeFlowProvider } from './native-flow.mjs';
 import { widthReport } from './fang-width-report.mjs';
 import { advance, digest } from './replay-world.mjs';
 
+// A historical comparison starts with the actual pre-contact material,
+// including old discontinuities. Only the contact solver on this one
+// disposable copy receives the new rules. Sensing and motion are untouched.
+function convertRim(ring) {
+  const a=[];
+  for (const [i,v] of ring.thickness.entries()) {
+    if (a.length && a.at(-1)===v) a[a.length-2]=i+1;
+    else a.push(i+1,v);
+  }
+  ring.arcs=a;
+}
+
 export async function measureFang(w, id, cell, gene) {
+  return measure(w,id,cell,gene,false);
+}
+
+async function measure(w, id, cell, gene, continuous) {
   assert.ok(w.rules >= LOAD_RULES && Number.isSafeInteger(id) && id >= 0 && Number.isSafeInteger(cell) && cell > 0);
   const grid=w.state.spatialGrid, original=FangPass.prototype.finish;
   const body=w.living.get(id), fang=body?.massPoints[cell-1];
@@ -26,7 +42,7 @@ export async function measureFang(w, id, cell, gene) {
   // including material already removed by earlier fangs in the same pass.
   const rims = new WeakMap();
   function remember(p) {
-    if (p.ring) rims.set(p,p.ring.thickness.slice());
+    if (p.ring) rims.set(p,{thickness:p.ring.thickness.slice(),arcs:p.ring.arcs?.slice()});
     else rims.delete(p);
   }
   function record(a, prey, p, target, tooth, load, before, after, paid) {
@@ -42,12 +58,14 @@ export async function measureFang(w, id, cell, gene) {
     const resolved=w.rules<RING_RULES || !!load?.patch;
     if (load?.patch) {
       const {start,count,meanBefore}=load.patch;
-      const thickness=rims.get(target) ?? Array(SECTORS).fill(meanBefore);
-      const mean=k=>Array.from({length:count},(_,j)=>thickness[(k+j)%SECTORS])
+      const prior=rims.get(target);
+      const thickness=prior?.thickness ?? Array(SECTORS).fill(meanBefore);
+      const arcs=load.patch.continuous && (prior?.arcs ?? [SECTORS,meanBefore]);
+      const mean=k=>arcs ? arcMean(arcs,k,count) : Array.from({length:count},(_,j)=>thickness[(k+j)%SECTORS])
         .reduce((a,b)=>a+b,0)/count;
       assert.ok(Math.abs(mean(start)-before)<1e-12);
       assert.ok(Math.abs(mean(start+SECTORS/2)-load.patch.opposite)<1e-12);
-      row.rim={start,count,thickness};
+      row.rim={start,count,thickness,...(arcs && {arcs})};
     }
     row.hit={ victim:prey.id, target:prey.massPoints.indexOf(target)+1, hardness, paid,
       ...(resolved ? { before, after, clear:before * layerWork(row.diameter,hardness) } : { clear:null }),
@@ -80,8 +98,16 @@ export async function measureFang(w, id, cell, gene) {
         // Turning the rim changes its angle only. The ordered material
         // array and the solver's contact indices use the same frame.
         if (w.rules>=RING_RULES) for (const b of population)
-          for (const p of b.massPoints) if (p.ring) remember(p);
+          for (const p of b.massPoints) if (p.ring) {
+            if (continuous) convertRim(p.ring);
+            remember(p);
+          }
         Object.defineProperty(grid,'observeLoad',{configurable:true,value:record});
+        if (continuous) {
+          const args=Array.from(arguments);
+          args[1]=Object.create(config,{EVOLUTION_RULES:{value:ARC_RULES}});
+          return original.apply(this,args);
+        }
         return original.apply(this,arguments);
       } finally {
         delete grid.observeLoad;
@@ -95,16 +121,17 @@ export async function measureFang(w, id, cell, gene) {
   return row;
 }
 
-export async function compareWidths(open,id,cell,genes) {
+export async function compareWidths(open,id,cell,genes,compareArcs=false) {
   const baseline=await open();
   let initial,end,seed,scale,rules;
   try {
     ({seed,scale,rules}=baseline);
+    if (compareArcs) assert.equal(rules,ARC_RULES-1,'Start the arc comparison from rules 132');
     initial=await digest(baseline);
     await advance(baseline,!!baseline.fluid.solver);
     end=await digest(baseline);
   } finally { baseline.dispose(); }
-  const rows=[];
+  const rows=[],continuous=[];
   for (const gene of [undefined,...genes]) {
     const w=await open();
     try {
@@ -112,15 +139,25 @@ export async function compareWidths(open,id,cell,genes) {
       rows.push(await measureFang(w,id,cell,gene));
       if (gene === undefined) assert.equal(await digest(w),end,'Observer changed the original world');
     } finally { w.dispose(); }
+    if (!compareArcs) continue;
+    const copy=await open();
+    try {
+      assert.equal(await digest(copy),initial,'Source changed');
+      const alt=await measure(copy,id,cell,gene,true), old=rows.at(-1);
+      const geometry=r=>[r.gene,r.diameter,r.hit?.victim,r.hit?.target,r.hit?.pose,
+        r.hit?.closingWork,r.hit?.work,r.hit?.hardness,r.rim?.thickness];
+      assert.deepEqual(geometry(alt),geometry(old),'Another strike changed the comparison');
+      continuous.push(alt);
+    } finally { copy.dispose(); }
   }
-  return {seed,scale,rules,initial,end,rows};
+  return {seed,scale,rules,initial,end,rows,...(compareArcs && {continuous})};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const options=Object.fromEntries(['resume','id','cell','genes'].map(k=>[k,{type:'string'}]));
-  const {values:v}=parseArgs({options:{...options,'native-gpu':{type:'boolean'},html:{type:'boolean'},help:{type:'boolean'}}});
+  const {values:v}=parseArgs({options:{...options,'compare-arcs':{type:'boolean'},'native-gpu':{type:'boolean'},html:{type:'boolean'},help:{type:'boolean'}}});
   if (v.help || !v.resume || !v.id || !v.cell) {
-    console.error('node scripts/audit-fang-width.mjs --resume PREVIOUS.ngz --id 106 --cell 12 [--genes 0.2,3,7,10,14 --native-gpu --html]');
+    console.error('node scripts/audit-fang-width.mjs --resume PREVIOUS.ngz --id 106 --cell 12 [--genes 0.2,3,7,10,14 --native-gpu --html | --compare-arcs]');
     if (!v.help) process.exitCode=1;
   } else {
     const gpu=v['native-gpu']?await nativeFlowProvider():false;
@@ -133,7 +170,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       return w;
     };
     const genes=(v.genes??'0.2,3,7,10,14').split(',').map(Number);
-    const study=await compareWidths(open,Number(v.id),Number(v.cell),genes);
+    assert.ok(!(v.html && v['compare-arcs']),'The paired arc comparison emits JSON only');
+    const study=await compareWidths(open,Number(v.id),Number(v.cell),genes,v['compare-arcs']);
     console.log(v.html?widthReport(study):JSON.stringify(study));
   }
 }

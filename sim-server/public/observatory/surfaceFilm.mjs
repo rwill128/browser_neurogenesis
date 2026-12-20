@@ -12,15 +12,27 @@ export function footprintHistory() {
   return (point, patch, tick) => {
     const ring = point.ring;
     if (!ring || !patch) return {};
-    const key = patch.start * SECTORS + patch.count;
+    // Fractional endpoints make the old start*32+count key ambiguous.
+    // Number strings round-trip without merging closely spaced contacts.
+    const key = patch.start + '/' + patch.count;
     let history = rings.get(ring);
-    let entry = history?.get(key);
-    if (!entry || tick - entry.tick > REPAIR_DELAY) {
+    if (!history) {
       if (!(patch.before > 0)) return {};
-      if (!history) rings.set(ring, history = new Map());
-      history.set(key, entry = {});
+      rings.set(ring, history = new Map());
     }
-    if (patch.before > 0) entry.tick = tick;
+    // Insertion order tracks the last *positive* sample. Never retain
+    // more entries per ring than the original set of sector footprints.
+    for (const [k, entry] of history) {
+      if (tick - entry.tick <= REPAIR_DELAY) break;
+      history.delete(k);
+    }
+    const entry = history.get(key) ?? {};
+    if (patch.before > 0) {
+      entry.tick = tick;
+      history.delete(key);
+      if (history.size >= SECTORS*SECTORS/2) history.delete(history.keys().next().value);
+      history.set(key, entry);
+    }
     return entry;
   };
 }
@@ -73,7 +85,8 @@ export function trackSurface(world, subject, locus) {
     sample() {
       const point = alive() ? { x: p.pos.x, y: p.pos.y, radius: p.radius, shell: p.shell ?? 0 } : null;
       if (point && patches && p.ring) {
-        point.ring = { angle: p.ring.angle, thickness: p.ring.thickness.slice(), tracked: lastRing === p.ring };
+        point.ring = { angle: p.ring.angle, thickness: p.ring.thickness.slice(), tracked: lastRing === p.ring,
+          ...(p.ring.arcs && { arcs:p.ring.arcs.slice() }) };
       }
       const attackers = [];
       for (const [a, { fang, tick }] of teeth) {
@@ -119,19 +132,21 @@ export function surfaceOverlay(source, id) {
       if (point.ring) {
         // Follow the material frame at this sample. Only show the earlier
         // footprint if its actual ring is still present.
-        const { angle, thickness, tracked } = point.ring;
+        const { angle, thickness, arcs, tracked } = point.ring;
         const origin = angle - SECTOR_ANGLE / 2;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, 2 * Math.PI);
         ctx.strokeStyle = '#031225';
         ctx.lineWidth = 6;
         ctx.stroke();
-        for (let i = 0; i < SECTORS; i++) {
-          if (!thickness[i]) continue;
+        for (let i = 0; i < (arcs ? arcs.length/2 : SECTORS); i++) {
+          const h = arcs ? arcs[2*i+1] : thickness[i];
+          if (!h) continue;
+          const from = arcs && i ? arcs[2*i-2] : i, to = arcs ? arcs[2*i] : i+1;
           ctx.beginPath();
-          ctx.arc(x, y, r, origin + i * SECTOR_ANGLE, origin + (i + 1) * SECTOR_ANGLE);
+          ctx.arc(x, y, r, origin + from * SECTOR_ANGLE, origin + to * SECTOR_ANGLE);
           ctx.strokeStyle = pale;
-          ctx.lineWidth = 1.5 + 4 * thickness[i];
+          ctx.lineWidth = 1.5 + 4 * h;
           ctx.stroke();
         }
         if (tracked && recent && last.patch) {

@@ -1,3 +1,4 @@
+import { ARC_RULES } from '../full-sim/js/classes/shellRing.mjs';
 // One reusable record per observed controller. A change in shape between
 // a decision and display must not move an old signal onto a new limb.
 import { MEMBRANE_SENSE_RULES, MEMBRANE_SLOT } from '../full-sim/js/classes/membraneSense.mjs';
@@ -61,9 +62,11 @@ export function watchMembranes(world) {
           // A bite later in the same tick can remove or rotate the
           // material. Preserve exactly the ring the receptor sampled.
           if (p.ring) {
-            const rim = r.rims[i] ??= new Float64Array(1+p.ring.thickness.length);
-            rim[0] = p.ring.angle;
-            rim.set(p.ring.thickness,1);
+            const profile=p.ring.arcs ?? p.ring.thickness;
+            let rim=r.rims[i];
+            if (rim?.length!==1+profile.length) rim=r.rims[i]=new Float64Array(1+profile.length);
+            rim[0]=p.ring.angle;
+            rim.set(profile,1);
           } else r.rims[i] = undefined;
         }
         total += response;
@@ -101,7 +104,8 @@ export function lastMembraneSample(world,body) {
     sample.trace.sites = cells.map(([type],i) => {
       if (type === NodeType.EYE) return null;
       const a = [r.sites[5*i],r.sites[5*i+1],r.sites[5*i+2],r.sites[5*i+3],r.sites[5*i+4]];
-      if (r.rims[i]) a.push(Array.from(r.rims[i]));
+      const rim=r.rims[i];
+      if (rim) a.push(world.rules>=ARC_RULES ? [rim[0],Array.from(rim.subarray(1))] : Array.from(rim));
       return a;
     });
   }

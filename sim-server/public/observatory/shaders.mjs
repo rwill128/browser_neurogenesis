@@ -334,11 +334,12 @@ vec4 membrane(float aa) {
       // World-space angle in turns. The stored bearing is the center of
       // section zero. Only the last worn arc receives the copper highlight.
       float a=atan(v.y,v.x)*.15915494309-(film.b-.5);
-      int sector=int(floor(a*32.+.5)) & 31;
+      float bearing=a*32.+.5;
+      int sector=int(floor(bearing)) & 31;
       int cellOffset=int(props.z)*1024+nearest*32+sector;
       int stride=textureSize(coatings,0).x;
       coat=sqrt(texelFetch(coatings,ivec2(cellOffset%stride,cellOffset/stride),0).r);
-      if(((sector-int(round(255.*film.r))) & 31)>=int(round(255.*film.a))) hit=0.;
+      if(mod(bearing-film.r,32.)>=film.a) hit=0.;
     }
     if(coat>0.) {
       float halfWidth=.0175+.065*coat;

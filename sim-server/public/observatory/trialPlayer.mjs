@@ -1,7 +1,7 @@
 // This function also travels with downloaded HTML replays. Keep all
 // bindings local or pass them in the fixed presentation data. It reads
 // poses and receipts only. It cannot resume or mutate a world.
-export default function playTrial(root,r,signal,{N,icons,treatment},routeRenderer) {
+export default function playTrial(root,r,signal,{N,icons,treatment,approach},routeRenderer) {
   const wrapDelta=(d,span)=>d-Math.floor((d+span*.5)/span)*span;
   const palette=['#fc806e','#ffd16d','#a5df76','#c5a6fb','#f197dc','#7ce6cb','#87cafa','#4adebf','#e6a675','#cbb5ff'];
   const colors=['#6fe4ca','#f7b97c'];
@@ -264,8 +264,37 @@ export default function playTrial(root,r,signal,{N,icons,treatment},routeRendere
     }
     const response=history ? ' On '+full(large)+(large===1?' tick':' ticks')+
       (receipt?', using the original weights':', muting this signal')+' for one decision changed the requested thrust by at least 5% of full scale.' : '';
+    // Keep the threshold count and the two jump targets on the same clock
+    // as the recorded poses. No command is inferred from a body's motion.
+    const jump=(at,label)=>at==null?'':'<button type="button" data-when="'+at+'">'+label+' · +'+at+' ↗</button>';
+    function changes(a) {
+      const event={touch:'First touch',taken:'Taken by another animal',gone:'Particle lost',death:'Death'}[a.event];
+      const until={touch:'first touch',taken:'loss',gone:'loss',death:'death'}[a.event];
+      const count=a.ticks ? a.large+' of '+a.ticks+' ticks ≥5%'+(until?' before '+until:'') :
+        'No earlier tick';
+      const x=t=>(t*720/end).toFixed(2);
+      const bars=['',''];
+      for (let i=1;i<ordinary.length;i++) {
+        const shift=ordinary[i].stroke?.shift;
+        if (shift>0) bars[+(i>a.ticks)]+='M'+x(i)+' 41v-'+(20*shift).toFixed(2);
+      }
+      const width=.82*720/end;
+      const line=(at,color,id='')=>'<line '+id+' x1="'+x(at)+'" x2="'+x(at)+'" y1="0" y2="42" stroke="'+color+'" stroke-width="1.5"/>';
+      return `<div><b>Change in requested thrust</b><small>${count}</small></div>
+        <section class="cue-timeline"><svg viewBox="0 0 720 42" preserveAspectRatio="none" aria-hidden="true">
+          <path d="${bars[0]}" stroke="#6fe4ca" stroke-width="${width}"/>
+          <path d="${bars[1]}" stroke="#758ba1" stroke-width="${width}"/>
+          ${a.boundary==null?'':line(a.boundary,'#80caff')}${line(0,'white','id="cueCursor"')}
+        </svg><input type="range" id="cueSeek" min="0" max="${end}" aria-label="Explore thrust changes by tick"></section>
+        <div class="cue-jumps">
+          ${a.first===a.peak?'':jump(a.first,'First ≥5%')}
+          ${jump(a.peak,a.peak===peak?'Peak overall':'Earlier peak')}
+          ${jump(a.boundary,a.boundary===peak?event+' & peak':event)}
+          ${peak && peak!==a.peak && peak!==a.boundary ? jump(peak,'Peak overall'):''}
+        </div>`;
+    }
     const comparison=history?`<div class="cue-compare">
-      <div><b>One decision in the ordinary copy</b>${peak?'<button type="button" data-when="'+peak+'">Largest change · +'+peak+' ↗</button>':''}</div>
+      ${approach ? changes(approach) : '<div><b>One decision in the ordinary copy</b>'+(peak?jump(peak,'Largest change'):'')+'</div>'}
       <span></span>
       ${receipt?`<section class="cue-commands" aria-label="One motor command using three responses">
         ${['Current','Original','Muted'].map((label,i)=>`<div style="--ink:${[...colors,'#c1a7fe'][i]}">
@@ -296,6 +325,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment},routeRendere
       <details><summary>What this test measures</summary>
       <p>${treatment[1]} Both copies use the same starting world, solver and random draws for corresponding motors. Only the selected animal receives the intervention. Its actions can change the world around it. One comparison cannot establish a strategy.</p>
       ${history?`<p>The gold ring marks the cell with the largest normalized change from its recent average. A falling reading can stay negative after a meal. A signal can change even on a tick without a new stroke.</p>
+        ${approach?'<p>Each bar compares the strongest change in a fresh thrust request in the ordinary animal, holding the random draw fixed. The full height is a reversal at full power (200%). Mint covers ticks before the first feeding contact with the tracked particle, its loss or the animal’s death in either copy. Blue marks that event. Grey includes that tick and later decisions. A command on the contact tick can still affect the catch. A later one cannot.</p>':''}
         <p>For each fresh jet or swimming command, repeat the same draw with ${receipt?'the original weights for this signal':'just this signal muted'}. The arrow shows the actual thrust request most affected, with jet thrust opposite the exhaust. The other view follows that same motor if sampled. The two animals can diverge after the first change.</p>
         <p>Cell numbers can shift when tissue breaks off. “Was” gives the same cell’s number at the start. “New” marks tissue added since then.</p>
         <p>The 5% count measures the distance between the two requested thrust vectors. Either direction or effort can change it. A request does not guarantee motion. The gold ring shows the strongest normalized reading in the group. Other cells in the same group can contribute to the change.</p>
@@ -328,7 +358,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment},routeRendere
     ];
     el('.trial-ledger').innerHTML=rows.map(([label])=>'<div><span>'+label+'</span><b></b><b></b></div>').join('');
     const values=[...root.querySelectorAll('.trial-ledger b')];
-    const commands=el('.cue-commands');
+    const commands=el('.cue-commands'), cursor=el('#cueCursor'), cueSeek=el('#cueSeek');
     function compareDraw(s) {
       const vectors=s && [[s.effort,s.angle],[s.initial,s.angle-s.turn],[s.muted,s.angle-s.mutedTurn]];
       commands.classList.toggle('idle',!s);
@@ -350,6 +380,13 @@ export default function playTrial(root,r,signal,{N,icons,treatment},routeRendere
       slider.setAttribute('aria-valuetext','Tick '+(r.start+t));
       el('#trialAt').textContent='Tick '+full(r.start+t)+'   ·   +'+full(t);
       marker.setAttribute('x1',720*t/end);marker.setAttribute('x2',720*t/end);
+      if (cursor) {
+        cursor.setAttribute('x1',720*t/end);cursor.setAttribute('x2',720*t/end);
+        cueSeek.value=t;
+        const shift=ordinary[t]?.stroke?.shift;
+        cueSeek.setAttribute('aria-valuetext','Tick '+full(r.start+t)+
+          (shift?' · '+fmt(100*shift,1)+'% difference':' · no detected thrust change'));
+      }
       el('#trialPrev').disabled=!seek(t,-1);el('#trialNext').disabled=!seek(t,1);
       if (history) {
         const s=ordinary[t]?.stroke;
@@ -357,7 +394,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment},routeRendere
         el('[data-step="1"]').disabled=t===end;
         if (commands) compareDraw(s);
         el('.cue-compare > span').textContent=s ? (s.jet?'Jet ':'Swimmer ')+cell(s)+' · '+
-          (receipt?'same draw, three responses':s.shift<.0005?'Less than 0.05% of full thrust changed.':request(s.effort,s.angle)+
+          (receipt?'same draw · difference '+(s.shift<.0005?'<0.05':fmt(100*s.shift,1))+'% of full thrust':s.shift<.0005?'Less than 0.05% of full thrust changed.':request(s.effort,s.angle)+
           '   →   '+request(s.muted,s.angle-s.turn)+' if muted only now') :
           !t?'Same starting state. Step forward to see the next reading.':
           !ordinary[t]?.pose?'The ordinary animal has died.':'No detectable change to a fresh jet or swimming command.';
@@ -408,6 +445,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment},routeRendere
     };
     signal.addEventListener('abort',stop,{once:true});
     slider.oninput=()=>{stop();update(+slider.value);};
+    if (cueSeek) cueSeek.oninput=()=>{stop();update(+cueSeek.value);};
     if (el('#trialFirst')) el('#trialFirst').onclick=()=>{stop();update((studied?target.tick:other.first)-r.start);};
     for (const b of root.querySelectorAll('[data-when]')) b.onclick=()=>{stop();update(+b.dataset.when);};
     for (const b of root.querySelectorAll('[data-step]')) b.onclick=()=>{stop();update(+slider.value + Number(b.dataset.step));};
@@ -417,7 +455,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment},routeRendere
       routes=routeRenderer(root,r,t=>{stop();update(t);},fmt,colors);
       window.addEventListener('resize',()=>routes(+slider.value),{signal});
     }
-    update(studied && target ? target.tick-r.start : history && peak ? peak : target ? 0 : end);
+    update(approach ? approach.peak??0 : studied && target ? target.tick-r.start : history && peak ? peak : target ? 0 : end);
   }
   playback();
 }

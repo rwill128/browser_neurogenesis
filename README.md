@@ -26,7 +26,7 @@ Select an animal to see **Body motion**. A swimmer pushes the body and a jet rec
 
 ## Try this first
 
-[Did learning help this animal catch food?](docs/CUE-LEARNING.md) In **Ecosystem → Find an organism → Learning**, choose **Food trace & propulsion**. Open **Run an experiment → Two futures** to compare its current response with the one its original connections would give. In [this recording of #25](docs/learning-25.html), the blue ring follows one morsel. Watch which mouth catches it at +185, then compare how much each animal ate by +300.
+[Did learning help this animal catch food?](docs/CUE-LEARNING.md) In **Ecosystem → Find an organism → Learning**, choose **Food trace & propulsion**. Open **Run an experiment → Two futures** to compare its current response with the one its original connections would give. In [this recording of #25](docs/learning-25.html), the blue ring follows one morsel. Watch which mouth catches it at +185, then compare how much each animal ate by +300. In [its great-grandchild #952](docs/learning-952.html), one copy misses by just 0.22 units at +19.
 
 [Did a mouth change the next meal?](docs/FEEDING-CUES.md) In **Run an experiment → Two futures**, mute nearby food sensed by mouths, actual mouth intake or fang intake. The available choices follow the animal’s wiring. [Follow one mouth through three meals](docs/fringe-744.html) or [watch a jet respond after a bite](docs/intake-809.html). Step through a recording one tick at a time.
 

@@ -92,8 +92,16 @@ for (const seed of seeds) {
         wired:0,room:0,near:0,newSubjects:0,clear:0};
       cohort=enroll(start,seen,counts);
       if (openings) {
-        console.log(JSON.stringify({...counts,subjects:cohort.map(({id,cue,touching,target})=>
-          ({id,cue,touching,index:target.index,key:target.key}))}));
+        // Establish diet before either copy swims. The shared eating total
+        // includes compatible seeds, even when a fang collected them.
+        const subjects=cohort.map(({id,cue,touching,target})=>{
+          const b=start.living.get(id), seeds=b.observation.seedIntake??0;
+          const loose=b.energyGainedFromEating-seeds;
+          const prior={loose,seeds,prey:b.energyGainedFromPredation,light:b.energyGainedFromPhotosynthesis};
+          assert.ok(Object.values(prior).every(x=>Number.isFinite(x) && x>=0));
+          return {id,cue,touching,index:target.index,key:target.key,prior};
+        });
+        console.log(JSON.stringify({...counts,subjects}));
         continue;
       }
       console.error('Opening',seed,tick,cohort.map(r=>r.id).join(' '));

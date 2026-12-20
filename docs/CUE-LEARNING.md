@@ -12,6 +12,31 @@ Open these self-contained recordings in a browser. Pause and use the tick button
 
 These examples were chosen to illustrate different outcomes. In the same family as #870, ancestor #483 got the opening grain only with its current weights, its child #730 only with original weights, and grandchild #805 in neither world. Each faced a different opportunity. That sequence cannot establish the inheritance of a successful strategy.
 
+## What happened before contact?
+
+Drag across **Change in requested thrust**. Each bar shows how far the strongest affected jet or swimmer command moved on that tick when the ordinary animal used the original weights for one decision. A complete reversal at full power fills the plot. The white cursor follows playback. A blue line marks the earliest feeding contact with the tracked disk, removal by another animal, disappearance or subject death in **either** copy. Mint covers the ticks strictly before that event. If both animals and the particle last through the trial without contact, all 300 ticks count.
+
+The body receives its motor commands before it moves and checks for a meal. A command on the touch tick can still affect the catch, so we count that tick separately. Physical touch includes a mouth that receives no energy. The comparison ends at the first touch even if the particle survives. A neighbor taking a partial share can change the particle without removing it.
+
+Of the 82 clear comparisons, **52** crossed the 5% threshold before this boundary. Another **one** first crossed it on the boundary tick. **Six** crossed it only later, and **23** never did. All five one-sided catches had an earlier change. So did **40 of the 62 comparisons in which neither animal caught the particle**. A changed motor request is weak evidence of directed pursuit on its own. The time available also varies with the outcome, so these counts cannot estimate a causal success rate.
+
+In [#25](learning-25.html) the biggest change before contact was at +105. Jet 2 requested 5.2% power with its current response and 65% with the original response. The grain was already over 30 units away at that moment. The animal eventually caught it at +185. The largest difference of the entire recording occurred at +201. Use **Earlier peak**, **First touch** and **Peak overall** to compare them.
+
+### Animals that had lived entirely on loose food
+
+We checked each subject’s income before the split. Seventeen animals had positive intake from plankton or remains with exactly zero energy from light, live prey and seeds. That describes their recorded diet, without assuming they are specialists. One had both signals wired, giving 18 comparisons. Twelve of the 17 animals had at least one change of 5% before the boundary.
+
+Their current connections produced **six catches against four**, with both extra catches in a single direct line of descent in world 8053. Weighing animals equally by averaging the two tests for #481, mean loose intake was **237.29 versus 257.81**. Five animals earned over one extra unit with current strengths, eight with original strengths and four were within one unit. Only #25 and #952 changed which copy caught the opening particle. Both were food trace tests.
+
+| Four generations, each linked to its recording | Opening tick | First change ≥5% | Opening particle | Loose energy, current / original |
+| --- | ---: | ---: | --- | ---: |
+| [#25](learning-25.html) | 2,400 | +2 | Current only, +185 | 269.96 / 334.77 |
+| [#721, child of #25](learning-721.html) | 2,400 | +7 | Both missed | 150.65 / 221.62 |
+| [#766, child of #721](learning-766.html) | 2,400 | +1 | Both missed | 166.04 / 330.27 |
+| [#952, child of #766](learning-952.html) | 4,200 | +2 | Current only, +19 | 20.35 / 0 |
+
+In [#952](learning-952.html), jump to +14, then step to +19. Mouth 4 catches the particle while the other copy misses by just 0.22 units. The first three generations were alive at the same opening. They share ancestry and water. Each trial changes only one animal, and leaves its relatives running normally. The two extra catches are one family to investigate, with no independent replication yet.
+
 ## Run it on a living animal
 
 In **Ecosystem → Find an organism → Learning**, try **Food trace & propulsion**, **Mouth fringe & propulsion** or **Fang intake & propulsion**. A match needs the corresponding feeding organ, a mobile jet or swimmer and a recurrent brain with that signal wired into its sensory history and a record of original strengths. Zero weights and animals that have never eaten qualify. The finder does not guarantee a particle nearby.
@@ -55,8 +80,11 @@ node scripts/audit-cue-learning.mjs artifacts/senses/runs --openings
 node scripts/audit-cue-learning.mjs artifacts/fresh332 fresh --openings
 node scripts/audit-cue-learning.mjs artifacts/senses/runs original
 node scripts/audit-cue-learning.mjs artifacts/fresh332 fresh
+node scripts/audit-approach.mjs artifacts/senses/runs artifacts/fresh332
 ```
 
-All 85 recorded ordinary continuations matched independent whole-world digests, including continuing past a subject’s death. Rechecking all six branches of the three examples with capture enabled also matched their native digests. Chrome and native WebGPU agreed on the timing and amount of loose intake and the tracked catches in all three recordings. Across those recordings path lengths differed by up to 0.000000139 units and reserves by up to 0.000000098. Longer cross-runtime runs can diverge.
+The [timing audit](cue-approach.jsonl) replays each of the ten populated openings once, observing all enrolled subjects in the same unaltered world. It verifies opening particles, final world digests, full-window peak magnitudes and times and the counts of threshold crossings against the original 85 paired runs. The second copy’s events come from those paired runs. The [opening census](cue-openings.jsonl) includes lifetime energy by source before any intervention. The six interactive recordings agree with the native audit on the timing windows, counts and tracked catches.
+
+All 85 recorded ordinary continuations matched independent whole-world digests, including continuing past a subject’s death. Rechecking all six branches of the first three examples with capture enabled also matched their native digests. Chrome and native WebGPU agreed on the timing and amount of loose intake and the tracked catches in those three recordings. Across those recordings path lengths differed by up to 0.000000139 units and reserves by up to 0.000000098. Longer cross-runtime runs can diverge.
 
 In four alternating rounds after warmup on an Apple M5 Max with Node 24 and native WebGPU, 300 ticks of #25’s world averaged 2,916 ms without recording and 2,977 ms recording the ordinary comparison. Paired differences ranged from −1.1% to +4.1%. This shared-machine timing excludes restore, hashing, rendering and encoding. Running a second world costs another continuation. The experiment leaves normal evolution rules and the checkpoint format unchanged.

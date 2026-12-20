@@ -5,6 +5,7 @@ import { saveTrial } from './trialExport.mjs';
 import { compareWorld } from './session.mjs';
 import { icon } from './icons.mjs';
 import { cues } from './historyCues.mjs';
+import { approachWindow } from './trialApproach.mjs';
 
 const options = {
   bearing: ['Reverse one food bearing', 'Follow the first new food particle this animal sees outside the reach of its mouths. For up to 60 ticks, the second brain receives the opposite direction whenever it sees that particle. Distance and brightness stay true. The particle moves freely in both worlds.', 'Direction reversed', 'ticks with a reversed bearing'],
@@ -96,7 +97,8 @@ export async function trialDialog({source,session,world,id,syncClock,preferredCu
         ({phase,loading,fraction})=>show((phase?'2 / 2　':'1 / 2　')+
           (loading?'Restoring the starting world':phase?description[2]:'Ordinary'),fraction));
       if (signal.aborted) return;
-      const assets={ N, icons:{play:icon('play'),pause:icon('pause')}, treatment:description };
+      const assets={ N, icons:{play:icon('play'),pause:icon('pause')}, treatment:description,
+        approach:approachWindow(result) };
       playTrial(output,result,signal,assets,trialRoutes);
       const save=document.createElement('button');
       save.id='trialSave';

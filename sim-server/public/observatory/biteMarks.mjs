@@ -2,6 +2,7 @@
 // a seed meal and an impact are all independent of the balance shown here.
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
+import { drawFangs } from './fangView.mjs';
 
 const mint = '#72f2c6', coral = '#ff9686', gold = '#ffd484', white = '#d8e7f8';
 const ink = '#071423', font = 'system-ui, sans-serif';
@@ -331,7 +332,7 @@ export function biteLayer(canvas) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let ctx;
   return (world, v, enabled, selectedId, pair) => {
-    if (!enabled || !world.biteFlow || (!pair && v.z < 1.25)) {
+    if (!enabled || (!world.biteFlow && selectedId == null) || (!pair && v.z < 1.25)) {
       canvas.hidden = true;
       return;
     }
@@ -342,6 +343,7 @@ export function biteLayer(canvas) {
     ctx ??= canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, v.w, v.h);
-    canvas.hidden = !paint(ctx, world, v, world.biteFlow, selectedId, pair, motion.matches);
+    const reach = !pair && drawFangs(ctx, world, v, selectedId);
+    canvas.hidden = !paint(ctx, world, v, world.biteFlow, selectedId, pair, motion.matches) && !reach;
   };
 }

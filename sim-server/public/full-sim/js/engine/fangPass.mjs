@@ -34,6 +34,13 @@ function envelope(body, boxes, index, circulation) {
   return armed;
 }
 
+// A pose defines the search envelope before any obstruction or contact.
+// Use the same geometry when inspecting a living animal between strikes.
+export function projectFang(body, fang, config) {
+  return toothAxis(body, fang, body._sanitizePredatorRadiusGene(fang.predatorRadiusGene) /
+    config.PREDATOR_RADIUS_GENE_MAX, config.EVOLUTION_RULES >= LOAD_RULES);
+}
+
 function contact(population, body, fang, neighbors, config, reefs) {
   const { x, y } = fang.pos, reach = fang.radius * TOOTH_REACH;
   let tooth;
@@ -45,8 +52,7 @@ function contact(population, body, fang, neighbors, config, reefs) {
       const dx = p.pos.x + sx - x, dy = p.pos.y + sy - y;
       const d2 = dx * dx + dy * dy, r = reach + p.radius;
       if (d2 > r * r || p.detached) continue;
-      tooth ??= toothAxis(body, fang, body._sanitizePredatorRadiusGene(fang.predatorRadiusGene) /
-        config.PREDATOR_RADIUS_GENE_MAX, config.EVOLUTION_RULES >= LOAD_RULES);
+      tooth ??= projectFang(body, fang, config);
       considerSurface(tooth, { bodyRef: other, pointRef: p, originalIndex: i }, dx, dy, d2, p.radius);
     }
   }

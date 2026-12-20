@@ -21,6 +21,23 @@ Under **Ecosystem → Population → Watch bite**, select an animal and inspect 
 
 ![A bite by 731 at tick 1763 transfers 0.08 energy. Without friction about 0.1% of the coating would have remained.](images/fang-friction.jpg)
 
+## Where is the tip now?
+
+Select an animal and zoom in under **Natural** with **Bite feedback** on. Numbers identify the fang cells listed in **Organism → Fang reach**. Each amber ring marks the rounded end at maximum extension for this pose. The diameter comes from cell size and a heritable value. The cell's attached joints set the direction and extension. If they oppose one another strongly enough, only the cell itself can make contact.
+
+![Fangs 1, 3 and 8 on animal 422 in the 8× world. The panel gives diameter and distance beyond the rim.](images/fang-reach.jpg)
+
+Watch cell 1 at the upper right. Its tip measured 1.31 units across. It reached 1.69 units beyond the cell at tick 105 and only 0.16 units at tick 118. It folded inside at ticks 119–121, then emerged 0.24 units beyond the rim at tick 122. Cells 3 and 8 retained their full extension. This change in geometry requires no special motor command. The [inspector](../sim-server/public/observatory/fangView.mjs) uses the same [projection](../sim-server/public/full-sim/js/engine/fangPass.mjs) as the solver. The ring is a measurement overlay. Neighboring cells, struts and rocks can intervene before a tip gets that far.
+
+The earlier strike diagram shows the location at first tangency, which can lie closer to the fang. Older recordings without the new reach measurements still show any recorded strikes. A saved 8× continuation from tick 5,982 to 6,034 produced the same whole-world digest before and after the display change.
+
+To reproduce these 27 observations, use the [native runner](HEADLESS.md), open the recording and follow #422.
+
+```sh
+node scripts/audit-surfaces.mjs --native-gpu --rules 111 --scale 8 --seed 1321 --ticks 100 --save start.ngz
+node scripts/audit-surfaces.mjs --native-gpu --resume start.ngz --ticks 26 --record pose.ngv --record-every 1
+```
+
 ## Checks in the full world
 
 Three native 8× Archipelagos through tick 2,400 started with 704 organisms each. Earlier worlds made 3,109 payments. In 1,193 of those, four signs agreed on separation. Both the projected center velocities and the change in center positions pointed outward, center distance increased and overlap decreased. Using only center velocities would have included 450 more payments during increasing overlap. A single center test misses joint motion.

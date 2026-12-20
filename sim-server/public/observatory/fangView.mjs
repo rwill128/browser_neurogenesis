@@ -1,0 +1,107 @@
+import config from '../full-sim/js/config.js';
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
+import { projectFang } from '../full-sim/js/engine/fangPass.mjs';
+import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
+
+// Only inspector details carry the projection. A saved contact might have
+// ended several ticks ago, before this limb folded or was lost.
+export function inspectFangs(body, rules) {
+  if (!(rules >= LOAD_RULES) || body.isUnstable || !body._sanitizePredatorRadiusGene) return;
+  let fangs;
+  for (let i = 0; i < body.massPoints.length; i++) {
+    const p = body.massPoints[i];
+    if (p.nodeType !== NodeType.PREDATOR || p.detached) continue;
+    const t = projectFang(body, p, { EVOLUTION_RULES: rules, PREDATOR_RADIUS_GENE_MAX: config.PREDATOR_RADIUS_GENE_MAX });
+    (fangs ??= []).push({ cell: i+1, dx: t.ux*t.length, dy: t.uy*t.length, tip: t.tip });
+  }
+  return fangs;
+}
+
+function valid(fangs, body) {
+  // Coordinates and cell radii in the view packet have Float32 precision.
+  if (!Array.isArray(fangs) || !fangs.length || fangs.length > body.massPoints.length) return false;
+  let prior = 0;
+  for (const t of fangs) {
+    if (!Number.isSafeInteger(t?.cell) || t.cell <= prior || ![t.dx,t.dy,t.tip].every(Number.isFinite)) return false;
+    const p = body.massPoints[t.cell - 1];
+    if (p?.nodeType !== NodeType.PREDATOR || !(p.radius > 0)) return false;
+    if (t.tip === 0) {
+      if (t.dx || t.dy) return false;
+    } else {
+      const reach = (Math.hypot(t.dx,t.dy) + t.tip) / p.radius;
+      if (!(reach >= 1-1e-6 && reach <= TOOTH_REACH+1e-6 && t.tip >= .199999*p.radius && t.tip <= .780001*p.radius))
+        return false;
+    }
+    prior = t.cell;
+  }
+  return true;
+}
+
+export function fangPanel(body, fangs, rules, reading) {
+  if (!(rules >= LOAD_RULES) || !valid(fangs, body)) return '';
+  const rows = fangs.map(t => {
+    const r = body.massPoints[t.cell-1].radius;
+    const beyond = Math.max(0, Math.hypot(t.dx,t.dy) + t.tip - r);
+    return reading('Cell ' + t.cell, t.tip ? (2*t.tip).toFixed(2) + ' wide · ' +
+      (beyond < .005 ? '&lt;0.01' : beyond.toFixed(2)) + ' beyond rim' : 'Cell only');
+  });
+  return '<section class="block fang-reach"><div class="sectionhead"><h2>Fang reach</h2><small>World units</small></div>' +
+    rows.join('') + '<p>In close Natural view, amber rings show each rounded tip at full reach for this pose. ' +
+    'Tissue or rock can block a tip. See Recent bites for the last measured contact with coating.</p></section>';
+}
+
+// This is the end of the search, not where an impact necessarily occurs.
+// The ring depicts the actual radius. No minimum glyph size or drawn blade.
+export function drawFangs(ctx, world, v, id) {
+  if (id == null || v.z < 2 || !(world.rules >= LOAD_RULES)) return false;
+  const body = world.living.get(id);
+  if (!body) return false;
+  const fangs = world.buffers ? (id === world.selectedId && world.development?.fangs) : inspectFangs(body, world.rules);
+  if (!valid(fangs,body)) return false;
+  let drawn = false;
+  for (const { cell, dx, dy, tip } of fangs) {
+    const p = body.massPoints[cell-1], r = tip*v.z;
+    const x = v.w/2 + v.z * wrapDelta(p.pos.x - v.x, world.width);
+    const y = v.h/2 + v.z * wrapDelta(p.pos.y - v.y, world.height);
+    const endX = x+v.z*dx, endY = y+v.z*dy;
+    const label = p.radius*v.z >= (cell < 10 ? 11 : 14);
+    if (!tip && !label) continue;
+    const span = TOOTH_REACH*p.radius*v.z;
+    if (x+span < 0 || y+span < 0 || x-span > v.w || y-span > v.h) continue;
+    ctx.save();
+    if (tip) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(endX,endY);
+      ctx.strokeStyle = '#ffcd76cf';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(endX,endY,r,0,2*Math.PI);
+      ctx.fillStyle = '#ffc96838';
+      ctx.fill();
+      ctx.strokeStyle = '#151425db';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = '#ffcd76';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    if (label) {
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#241317';
+      ctx.fillStyle = tip ? '#ffe0a5' : '#dce5f4';
+      ctx.strokeText(String(cell),x,y);
+      ctx.fillText(String(cell),x,y);
+    }
+    ctx.restore();
+    drawn = true;
+  }
+  return drawn;
+}

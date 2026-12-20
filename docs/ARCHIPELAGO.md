@@ -15,7 +15,7 @@ Start an 8× Archipelago with seed 1321 and choose **Light & food** from the map
 | Pale | Bright | Abundant |
 | Dark blue | Dim | Scarce |
 
-The map smooths adjoining samples. The outlined square reports the actual number of particles there, including detritus, and the area-weighted mean of the displayed light. A partly eaten particle counts once. Seeds and pollen are separate. In close-up the background dims to keep the bodies visible. **Nutrients** shows the substrate that influences upkeep, food yield and reproduction. It cannot tell you how many drifting particles are present.
+The map smooths adjoining samples. The outlined square reports the actual number of particles there, including detritus, and the area-weighted mean of the displayed light. A partly eaten particle counts once. From rules 117 choose [Energy](FOOD-STOCK.md) to see how much food is left before digestion. Seeds and pollen are separate. In close-up the background dims to keep the bodies visible. **Nutrients** shows the substrate that influences upkeep, plankton energy at formation and reproduction. It cannot tell you how many drifting particles are present.
 
 **Top lifetime source** counts the organisms whose centers lie inside this same square. Each gets one vote for its largest source of gross intake so far, including energy gained elsewhere. Eating includes particles, detritus and seeds. Prey counts direct predation. Exact positive ties favor sunlight, then eating, matching the Diet layer. Individuals with zero intake have their own count. A sun-fed animal in dim water may have drifted in recently. Follow it over time before interpreting the reading as local success.
 

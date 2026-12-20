@@ -1,4 +1,5 @@
 import { membraneUpkeep } from '../full-sim/js/classes/membrane.mjs';
+import { PLANKTON_RULES } from '../full-sim/js/classes/plankton.mjs';
 
 const fraction = x => Number.isFinite(x) && x >= 0 && x <= 1;
 const percent = x => x > 0 && x < .005 ? '&lt;1%' : x < 1 && x >= .995 ? '&gt;99%' : Math.round(x * 100) + '%';
@@ -21,7 +22,7 @@ function depthScale({ optimum, tuned, depth }) {
   </svg>`;
 }
 
-export function membranePanel(data, reading, metric) {
+export function membranePanel(data, reading, metric, rules) {
   if (!data) return '';
   const { optimum, tuned, depth, conductance, breadth, plasticity, affinity } = data;
   if (![optimum, tuned, depth, conductance, breadth, plasticity, affinity].every(fraction)) return '';
@@ -35,6 +36,9 @@ export function membranePanel(data, reading, metric) {
       ${metric('Breadth', percent(breadth))}${metric('Plasticity', percent(plasticity))}${metric('Affinity', percent(affinity))}
     </div>
     <p>Depth under each cell stands in for pressure. Tolerance and the ability to acclimate add
-      ${percent(membraneUpkeep(data))} to base cell upkeep. Higher affinity improves uptake in nutrient-poor water and reduces it in rich water.</p>
+      ${percent(membraneUpkeep(data))} to base cell upkeep.
+      ${rules >= PLANKTON_RULES
+        ? 'Higher affinity helps extract energy from dilute food at the expense of richer meals. A particle keeps its concentration as it drifts.'
+        : 'Higher affinity improves uptake in nutrient-poor water and reduces it in rich water.'}</p>
   </section>`;
 }

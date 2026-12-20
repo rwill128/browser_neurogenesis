@@ -2,7 +2,7 @@ import { motionLayer, driftTint } from './particleMark.mjs';
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { lineImages } from './viewImages.mjs';
 import { abundanceOverview, groups, levels, sampleAbundance, shades } from './abundance.mjs';
-import { LIGHT_FOOD_LAYER, foodWindow, lightFoodKey, sampleLightFood } from './lightFoodLayer.mjs';
+import { LIGHT_FOOD_LAYER, foodScales, foodWindow, lightFoodKey, sampleLightFood } from './lightFoodLayer.mjs';
 
 // Both rasters are interpolated between samples. The frame and counters
 // always use an exact, whole window, including at the basin walls.
@@ -13,6 +13,17 @@ export function abundanceKey(key, frame, changed) {
     counters,
     hint;
   let outlines, comparison, sampleAt, span, stock, motion;
+  let foodGroup = 0, metered = false;
+  function chooseFood(index) {
+    foodGroup = index;
+    key.querySelectorAll('.foodChannel button').forEach((button, i) => button.setAttribute('aria-pressed', String(index === i)));
+    key.querySelector('strong').textContent = (index ? 'Energy' : 'Particles') + ' per 100 × 100';
+    const marks = foodScales[index];
+    key.querySelectorAll('.lightFoodKey > span').forEach((el, i) => {
+      el.textContent = i === 3 ? '0' : marks[2 - i] + (i === 0 ? '+' : '');
+    });
+    changed();
+  }
   function close() {
     frame.hidden = true;
     point = target = counters = hint = stock = null;
@@ -23,6 +34,8 @@ export function abundanceKey(key, frame, changed) {
     span = comparison ? foodWindow : 200;
     if (comparison) {
       key.innerHTML = lightFoodKey;
+      metered = false;
+      foodGroup = 0;
       counters = key.querySelectorAll('b');
       hint = key.querySelector('[data-sample]');
       stock = key.querySelector('[data-stock]');
@@ -89,6 +102,19 @@ export function abundanceKey(key, frame, changed) {
     }
     let labels = sample.totals, text = 'In square';
     if (comparison) {
+      if (metered !== (sample.energy !== undefined)) {
+        metered = sample.energy !== undefined;
+        key.querySelector('.foodChannel').hidden = !metered;
+        key.querySelector('[data-energy]').hidden = !metered;
+        key.querySelectorAll('.foodChannel button').forEach((button, i) => { button.onclick = () => chooseFood(i); });
+        if (!metered && foodGroup) chooseFood(0);
+      }
+      if (metered) {
+        const output = key.querySelector('[data-energy] output');
+        const value = sample.energy > 0 && sample.energy < .05 ? '<0.1' :
+          sample.energy.toLocaleString(undefined, { maximumFractionDigits: 1 });
+        if (output.textContent !== value) output.textContent = value;
+      }
       const moving = !wide && motionLayer(world);
       if (moving !== motion) {
         motion = moving;
@@ -141,7 +167,7 @@ export function abundanceKey(key, frame, changed) {
     update,
     survey,
     get group() {
-      return group;
+      return comparison ? foodGroup : group;
     },
   };
 }

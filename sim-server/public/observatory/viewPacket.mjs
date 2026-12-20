@@ -28,7 +28,8 @@ import { changedCommand, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from '
 import { backcrossChild } from './kinship.mjs';
 import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift } from './displayGeometry.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
-import { writeFoodMotion } from './foodMotion.mjs';
+import { validFoodStock, writeFoodMotion } from './foodMotion.mjs';
+import { PLANKTON_RULES, looseStock } from '../full-sim/js/classes/plankton.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { writeShell, readShell, recordedHit } from './surfaceView.mjs';
@@ -50,9 +51,9 @@ const BODY = 22, ROCK = 6;
 
 // Geometry grows with the population. The two RGBA textures and the survey
 // labels have a fixed size for the life of a world.
-export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0, ranges = 0, surface = 0, foodMotion = 0 }) {
+export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0, ranges = 0, surface = 0, foodMotion = 0, foodStock = 0 }) {
   return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) +
-    activities + ancestry + 8 * ranges + 2 * surface + 2 * foodMotion;
+    activities + ancestry + 8 * ranges + 2 * surface + 2 * foodMotion + 4 * foodStock;
 }
 
 export function geometryCapacity(bytes) {
@@ -104,6 +105,8 @@ function geometry([, buffer], counts) {
     // Keep the existing point stride and every earlier plane in place.
     surface: counts.surface ? take(Uint8Array, counts.surface * 2) : null,
     foodMotion: counts.foodMotion ? take(Uint8Array, counts.foodMotion * 2) : null,
+    // Earlier byte planes need not end on a four-byte boundary.
+    foodStock: counts.foodStock === undefined ? null : take(DataView, counts.foodStock * 4),
   };
 }
 
@@ -196,7 +199,8 @@ export function attachFeeding(rows, buffer, packet) {
 // File-backed frames need stricter checks than buffers from a local
 // worker. Bound every variable-length body walk before allocating proxies.
 export function validateReviewGeometry({buffers, counts, areas, mixes, meta}) {
-  const { bodies, points, links } = geometry(buffers, counts);
+  const { bodies, points, links, foodStock } = geometry(buffers, counts);
+  if (foodStock && !validFoodStock(foodStock)) throw new Error('Invalid food energy in recording.');
   let cells=0, edges=0;
   const bounded = (v, max) => Number.isSafeInteger(v) && v>=0 && v<=max;
   for(let i=0;i<bodies.length;i+=BODY) {
@@ -460,7 +464,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   return { mixes, motorStep };
 }
 
-function writeObjects(world, { rocks, motes, particles, foodMotion }) {
+function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
   let j = 0;
   for (const r of world.rocks) {
     rocks[j++] = r.x;
@@ -492,6 +496,15 @@ function writeObjects(world, { rocks, motes, particles, foodMotion }) {
   j = 0;
   for (const p of world.state.particles) {
     if (foodMotion) writeFoodMotion(foodMotion, 2 * (j / FOOD), p);
+    if (foodStock) {
+      const amount = looseStock(p);
+      if (amount === undefined) {
+        // A partial source has no complete energy map. Never infer the
+        // missing stock from radius, nutrients or recycled display bytes.
+        delete counts.foodStock;
+        foodStock = null;
+      } else foodStock.setFloat32(4 * (j / FOOD), amount, true);
+    }
     particles[j++] = p.pos.x;
     particles[j++] = p.pos.y;
     particles[j++] = p.size;
@@ -596,6 +609,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   }
   if (world.rules >= SURFACE_RULES) counts.surface = counts.points;
   if (world.rules >= CURRENT_DRIFT_RULES) counts.foodMotion = counts.particles;
+  if (world.rules >= PLANKTON_RULES) counts.foodStock = counts.particles;
   const mapBytes = depthOnly ? counts.cells : omitWater ? 0 : counts.cells * 10;
   const buffers = storage(counts, reusableBuffers, exactGeometry, mapBytes);
   const arrays = geometry(buffers, counts);
@@ -605,7 +619,9 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
   const { mixes, motorStep } = writeBodies(world, arrays, armOrigins, arrivals, islands);
-  const stock = writeObjects(world, arrays);
+  const stock = writeObjects(world, arrays, counts);
+  if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
+    buffers[1] = buffers[1].slice(0, arrays.foodStock.byteOffset);
 
   // Small immutable histories and reports are cloned by postMessage. Include
   // no body references, genomes, experience buffers or motes' payloads.

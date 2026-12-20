@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { auditCurrents, trackCurrents } from '../../scripts/audit-currents.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
+import { checkpointWriter } from '../../scripts/run-world.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { takeFood } from '../../sim-server/public/full-sim/js/classes/Particle.js';
 
@@ -44,6 +50,37 @@ test('finite detritus splits into actual gains, lost stock, expiry and surviving
     assert.equal(trace.finish().detritus.offshore.count, 0);
   } finally { trace.dispose(); }
   assert.equal('onParticleBite' in eater, false);
+});
+
+test('R117 balances partial shares at resume, subsequent arrivals, conversion losses and expiry', () => {
+  const grain = (whole, foodFraction = 1) => ({ ...parcel(250), planktonEnergy: whole, foodFraction });
+  const food = grain(80, .5), expires = grain(40, .25), scrap = parcel(250, 3);
+  const w = { ...scene(food, expires, scrap), rules: 117, tick: 2400 };
+  const trace = trackCurrents(w);
+  try {
+    const bite = (p, demand, capacity) =>
+      w.population[0].onParticleBite({ pos: { x: 1, y: 0 } }, p, takeFood(p, demand, 0, capacity));
+    bite(food, 40, 10); // 10 credited, 10 dissipated, 20 still available
+    const incoming = grain(60);
+    w.state.particles.push(incoming);
+    expires.life = 0;
+    trace.observe();
+    const mid = trace.finish();
+    assert.equal(food.planktonEnergy, 80);
+    assert.equal(mid.detritus.shelf.remainingStock, 3);
+    const r = mid.plankton.shelf;
+    assert.deepEqual(r.atResume, { count: 2, stock: 50 });
+    assert.deepEqual([r.storedAtStart, r.gained, r.dissipatedOnBite, r.expiredStock, r.remainingStock],
+      [110, 10, 10, 10, 80]);
+    bite(incoming, 100, 100); // capped by the whole parcel
+    bite(food, 100, 100);
+    trace.observe();
+    const end = trace.finish().plankton.shelf;
+    assert.deepEqual([end.eaten, end.expired, end.remaining, end.gainedOffshore, end.tastedOffshore],
+      [2, 1, 0, 90, 2]);
+    assert.equal(r.remainingStock, 80);
+  } finally { trace.dispose(); }
+  assert.throws(() => trackCurrents({ ...scene(parcel(2)), rules: 117 }), /Missing loose food stock/);
 });
 
 test('periodic distances use fixed enrollment and previous coordinates even when positions mutate in place', () => {
@@ -89,7 +126,7 @@ test('failed attachment preserves other observers and rolls back partial registr
   assert.equal(w.population[1].onParticleBite, existing);
 });
 
-for (const rules of [108, 112]) test(`the R${rules} observer preserves whole-world CPU checkpoint bytes`, async () => {
+for (const rules of [108, 112, 117]) test(`the R${rules} observer preserves whole-world CPU checkpoint bytes`, async () => {
   const options = { seed: 1321, scale: 1, habitat: 'archipelago', rules, gpu: false };
   const plain = await createBasin(options);
   let expected;
@@ -106,5 +143,29 @@ for (const rules of [108, 112]) test(`the R${rules} observer preserves whole-wor
     const rows = Object.values(result.rows).flatMap(Object.values);
     assert.ok(rows.some(r => r.movements > 0));
     assert.equal(rows.reduce((sum, r) => sum + r.remaining, 0), w.state.particles.length);
+    assert.equal(Object.values(result.rows.plankton).some(r => r.storedAtStart > 0), rules >= 117);
+  } finally { w.dispose(); }
+});
+
+test('the CLI resumes an exact checkpoint and checks both endpoints of the requested interval', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'audit-currents-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const w = await createBasin({ seed: 1321, scale: 1, habitat: 'archipelago', rules: 117, gpu: false });
+  const script = fileURLToPath(new URL('../../scripts/audit-currents.mjs', import.meta.url));
+  const run = (...args) => execFileSync(process.execPath, [script, ...args], { encoding: 'utf8', stdio: 'pipe' });
+  try {
+    for (let i = 0; i < 8; i++) w.step();
+    const source = { tick: w.tick, births: w.births, digest: await digest(w) };
+    const count = w.state.particles.length;
+    const { file } = await checkpointWriter(dir, 0, 'browser')(w);
+    for (let i = 0; i < 4; i++) w.step();
+    const result = JSON.parse(run('--resume', file, '--ticks', '4', '--expect-source', source.digest,
+      '--expect', await digest(w)));
+    assert.equal(result.tick, 12);
+    assert.deepEqual(result.source, source);
+    const rows = Object.values(result.rows).flatMap(Object.values);
+    assert.equal(rows.reduce((sum, r) => sum + r.atResume.count, 0), count);
+    assert.throws(() => run('--resume', file, '--expect-source', '0'.repeat(64)), /Source digest mismatch/);
+    assert.throws(() => run('--resume', file, '--rules', '117'), /Provide only --resume/);
   } finally { w.dispose(); }
 });

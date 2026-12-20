@@ -1,4 +1,5 @@
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
+import { PLANKTON_RULES } from '../full-sim/js/classes/plankton.mjs';
 
 // A display-only tail, in the same order as the four-float food records.
 // The first byte is direction. The next holds the detritus flag and seven
@@ -10,9 +11,19 @@ const speed = Float64Array.from({ length: 128 }, (_, i) => Math.expm1(i * scale)
 const sine = Float64Array.from({ length: 256 }, (_, i) => Math.sin(i / turns));
 sine[128] = 0;
 
-export function validFoodMotion({ foodMotion, particles }, rules) {
+export function validFoodMotion({ foodMotion, foodStock, particles }, rules) {
+  if (foodStock !== undefined && !(rules >= PLANKTON_RULES && foodStock === foodMotion)) return false;
   return foodMotion === undefined || (rules >= CURRENT_DRIFT_RULES &&
     Number.isSafeInteger(foodMotion) && foodMotion >= 0 && foodMotion === particles);
+}
+
+// Validate external frames before exposing any values to the map.
+export function validFoodStock(view) {
+  for (let offset = 0; offset < view.byteLength; offset += 4) {
+    const amount = view.getFloat32(offset, true);
+    if (!Number.isFinite(amount) || amount < 0) return false;
+  }
+  return true;
 }
 
 export function writeFoodMotion(bytes, offset, p) {

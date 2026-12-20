@@ -111,6 +111,7 @@ function shellContact(row, rules) {
     ${reading('Target coating', show(c.before) + ' → ' + show(c.after))}
     <div class="shell-loss" aria-hidden="true"><i style="width:${100*c.after}%"></i><i style="width:${100*(c.before-c.after)}%"></i></div>
     ${wearNote(c, rules, show)}
+    ${load ? '<p>A brain can sense touch and impact at the struck cell. It receives no tip width or attack type.</p>' : ''}
   </div>`;
 }
 

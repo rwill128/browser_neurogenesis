@@ -8,8 +8,10 @@ import { createBasin, MAX_HEADLESS_SCALE } from '../sim-server/public/observator
 import { CURRENT_RULES } from '../sim-server/public/observatory/dimensions.mjs';
 import { CURRENT_DRIFT_RULES } from '../sim-server/public/full-sim/js/engine/currentAt.mjs';
 import { PROVISION_RULES } from '../sim-server/public/full-sim/js/classes/provisions.mjs';
+import { PLANKTON_RULES, looseStock } from '../sim-server/public/full-sim/js/classes/plankton.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
+import { readWorld } from './run-world.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { depthBand, residence } from './audit-depth.mjs';
 
@@ -44,7 +46,7 @@ export function trackCurrents(w) {
       r.tasted = true;
     }
     if (r.stock !== undefined) {
-      const left = p.isEaten ? 0 : p.detritusEnergy;
+      const left = looseStock(p);
       assert.ok(r.stock - left >= gain - 1e-8);
       row.dissipatedOnBite += r.stock - left - gain;
       r.stock = left;
@@ -53,8 +55,9 @@ export function trackCurrents(w) {
   function enroll() {
     for (const p of w.state.particles) {
       if (tracked.has(p) || p.isEaten || !(p.life > 0)) continue;
-      const stock = p.detritusEnergy;
-      const type = stock === undefined ? 'plankton' : 'detritus';
+      const stock = looseStock(p);
+      const type = p.detritusEnergy === undefined ? 'plankton' : 'detritus';
+      if (w.rules >= PLANKTON_RULES) assert.ok(Number.isFinite(stock) && stock > 0, 'Missing loose food stock');
       const origin = band(p.pos);
       const row = rows[type][origin];
       row.count++;
@@ -98,14 +101,15 @@ export function trackCurrents(w) {
   }
   function finish() {
     const result = structuredClone(rows);
-    for (const { type, origin, stock } of tracked.values()) {
+    for (const [p, { type, origin }] of tracked) {
       const row = result[type][origin];
       row.remaining++;
-      row.remainingStock += stock ?? 0;
+      row.remainingStock += looseStock(p) ?? 0;
     }
     for (const [type, cohorts] of Object.entries(result)) for (const row of Object.values(cohorts)) {
       assert.equal(row.count, row.eaten + row.expired + row.remaining);
-      if (type === 'detritus') close(row.storedAtStart, row.gained + row.dissipatedOnBite + row.expiredStock + row.remainingStock);
+      if (type === 'detritus' || w.rules >= PLANKTON_RULES)
+        close(row.storedAtStart, row.gained + row.dissipatedOnBite + row.expiredStock + row.remainingStock);
     }
     return result;
   }
@@ -113,12 +117,21 @@ export function trackCurrents(w) {
     for (const b of attached) delete b.onParticleBite;
     attached.clear();
   }
-  try { enroll(); }
+  try {
+    enroll();
+    // On resumption these are surviving shares, with unknown earlier paths.
+    // storedAtStart includes this opening inventory and later enrollments.
+    if (w.tick > 0) for (const row of Object.values(rows).flatMap(Object.values)) {
+      row.atResume = { count: row.count, stock: row.storedAtStart };
+    }
+  }
   catch (error) { dispose(); throw error; }
   return { observe, finish, dispose };
 }
 
 export async function auditCurrents(w, ticks) {
+  assert.ok(w.habitat === 'archipelago' && w.rules >= PROVISION_RULES && w.rules <= CURRENT_RULES,
+    `Requires an R107–${CURRENT_RULES} Archipelago`);
   assert.ok(Number.isSafeInteger(ticks) && ticks > 0);
   const gpu = !!w.fluid.solver;
   const history = residence(w), trace = trackCurrents(w);
@@ -138,14 +151,19 @@ export async function auditCurrents(w, ticks) {
 
 async function main() {
   const { values: v } = parseArgs({ options: {
+    resume: { type: 'string' }, 'expect-source': { type: 'string' },
     seed: { type: 'string' }, scale: { type: 'string' }, rules: { type: 'string' },
     ticks: { type: 'string' }, 'native-gpu': { type: 'boolean' }, expect: { type: 'string' }, help: { type: 'boolean' },
   } });
   if (v.help) {
-    console.log('node scripts/audit-currents.mjs [--rules 108 --seed 1321 --scale 8 --ticks 9600] [--native-gpu] [--expect SHA256]');
+    console.log('node scripts/audit-currents.mjs [--resume WORLD.ngz [--expect-source SHA256] | --rules 108 --seed 1321 --scale 8] [--ticks 9600] [--native-gpu] [--expect SHA256]');
     console.log(`Rules 107–${CURRENT_RULES} supported. Use --rules 107 for the earlier drift model. Rows follow the first observed food location. Offshore bites use the mouth location.`);
+    console.log('Ticks are additional steps. Stock covers detritus and, from R117, plankton. storedAtStart includes atResume and all later arrivals.');
     return;
   }
+  if (v.resume != null && (!v.resume || v.seed != null || v.scale != null || v.rules != null))
+    throw new Error('Provide only --resume WORLD.ngz for a saved seed, size and rules.');
+  if (v['expect-source'] != null && !v.resume) throw new Error('--expect-source requires --resume.');
   const seed = Number(v.seed ?? 1321), scale = Number(v.scale ?? 8);
   const rules = Number(v.rules ?? CURRENT_DRIFT_RULES), ticks = Number(v.ticks ?? 9600);
   if (!Number.isInteger(rules) || rules < PROVISION_RULES || rules > CURRENT_RULES)
@@ -153,12 +171,16 @@ async function main() {
   if (!Number.isSafeInteger(ticks) || ticks <= 0 || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
     throw new Error('Expected a uint32 seed and positive integer ticks.');
   const gpu = v['native-gpu'] ? await nativeFlowProvider() : false;
-  const w = await createBasin({ habitat: 'archipelago', seed, scale, rules, gpu, maxScale: MAX_HEADLESS_SCALE });
+  const options = { gpu, maxScale: MAX_HEADLESS_SCALE };
+  const w = v.resume ? await readWorld(v.resume, undefined, options) :
+    await createBasin({ habitat: 'archipelago', seed, scale, rules, ...options });
   try {
-    assert.equal(!!w.fluid.solver, !!gpu);
+    assert.equal(!!w.fluid.solver, !!gpu, 'Match the solver to the save');
+    const source = v.resume ? { tick: w.tick, births: w.births, digest: await digest(w) } : undefined;
+    if (v['expect-source'] != null) assert.equal(source.digest, v['expect-source'], 'Source digest mismatch');
     const result = await auditCurrents(w, ticks);
     if (v.expect) assert.equal(result.digest, v.expect);
-    console.log(JSON.stringify(result, null, 2));
+    console.log(JSON.stringify({ ...result, source }, null, 2));
   } finally { w.dispose(); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

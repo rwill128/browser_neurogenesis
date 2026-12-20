@@ -91,7 +91,7 @@ vec3 water() {
   vec4 field = texture(ecology, uv);
   if(layer==${LIGHT_FOOD_LAYER}){
     if(!periodic && any(lessThan(min(pos,tank-pos), vec2(0.)))) return vec3(.012,.020,.041);
-    vec3 c=lightFoodColor(field.r, texture(abundanceMap, uv).r);
+    vec3 c=lightFoodColor(field.r, texture(abundanceMap, uv)[dietGroup]);
     return detailMap ? c*.4 : c;
   }
   vec4 chemicals=texture(chemistry,uv);

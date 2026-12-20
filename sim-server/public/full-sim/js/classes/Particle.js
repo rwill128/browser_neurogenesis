@@ -1,6 +1,7 @@
 import { CURRENT_DRIFT_RULES, currentAt } from '../engine/currentAt.mjs';
 import { PERIODIC_RULES, wrap } from '../engine/topology.mjs';
 import { philox4x32 } from '../engine/counterRandom.mjs';
+import { looseStock } from './plankton.mjs';
 import config from '../config.js';
 import {Vec2} from "../utils.js";
 
@@ -12,13 +13,13 @@ const WORD = 4294967296;
 
 export const MAX_PARTICLE_RADIUS = 2;
 
-// An ordinary particle has a local, consumer-dependent yield. Remove
-// material in proportion to the absorbed share of that yield. Preserve
-// this particle's identity, drift and decay. Detritus has a finite ceiling.
+// Remove material in proportion to the absorbed share of what this
+// consumer could extract. Never credit more than the carried stock.
+// Legacy plankton retain their consumer-dependent yield without a cap.
 export function takeFood(particle, yieldPerWhole, reserve, capacity) {
     if (particle.isEaten || !(particle.life > 0)) return 0;
     const fraction = particle.foodFraction ?? 1;
-    const available = Math.min(yieldPerWhole * fraction, particle.detritusEnergy ?? Infinity);
+    const available = Math.min(yieldPerWhole * fraction, looseStock(particle) ?? Infinity);
     const taken = Math.min(available, capacity - reserve);
     if (!(taken > 0 && reserve + taken > reserve)) return 0;
     if (taken < available) {
@@ -154,4 +155,4 @@ export class Particle {
         ctx.arc(this.pos.x, this.pos.y, this.size, 0, Math.PI * 2);
         ctx.fill();
     }
-} 
+}

@@ -370,9 +370,9 @@ export function makeRenderer(canvas, fallbackSurface) {
     if (!heat) uploadWater(world, fluid, state, layer === 6 || layer === CENSUS_LAYER);
     if (heat || comparison) {
       if (lastWorld !== world) lastWorld = null;
-      gl.uniform1i(dietGroup, group);
-      gl.uniform1i(detailMap, overview ? 0 : 1);
       const map = heat ? abundance(world) : foodDensity(world);
+      gl.uniform1i(dietGroup, heat ? group : map.energy && group === 1 ? 1 : 0);
+      gl.uniform1i(detailMap, overview ? 0 : 1);
       if (lastMap !== map || mapVersion !== map.version) {
         gl.activeTexture(gl.TEXTURE3);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, map.width, map.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, map.pixels);
@@ -650,7 +650,7 @@ const ramps = {
   6: [8, 69, 69, 7, 7, 28],
 };
 const dye = (value) => Math.max(0, Math.min(255, value));
-function paintMap(world, layer, pixels, boost) {
+function paintMap(world, layer, pixels, boost, group) {
   const { fluid, state, textures } = world;
   const chemistry = textures?.chemistry;
   if (layer === 5) {
@@ -666,7 +666,7 @@ function paintMap(world, layer, pixels, boost) {
     }
     return;
   }
-  const compare = layer === LIGHT_FOOD_LAYER ? lightFoodRaster(world) : null;
+  const compare = layer === LIGHT_FOOD_LAYER ? lightFoodRaster(world, group) : null;
   if (compare) layer = 1; // Reuse the exact Light calculation including reef shadows.
   const [r, g, b, endR, endG, endB] = ramps[layer];
   const packed = layer === 6 ? chemistry : textures?.field;
@@ -711,7 +711,7 @@ function simpleRenderer(canvas) {
     const version = layer === 6 ? terrainEpoch(world) : heat?.version ?? fieldVersion(world);
     if (world !== lastWorld || layer !== lastLayer || version !== lastVersion || group !== lastGroup || boost !== lastBoost) {
       if (heat) paintAbundance(heat, group, image.data);
-      else paintMap(world, layer, image.data, boost);
+      else paintMap(world, layer, image.data, boost, group);
       lastBoost = boost;
       lastGroup = group;
       surface.putImageData(image, 0, 0);

@@ -37,6 +37,7 @@ import {convexHull, Vec2} from '../utils.js';
 import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementType } from './constants.js';
 import {MassPoint} from "./MassPoint.js";
 import { MAX_PARTICLE_RADIUS, takeFood } from './Particle.js';
+import { PLANKTON_RULES, foodConcentration } from './plankton.mjs';
 import {Spring, assignBudMuscle} from "./Spring.js";
 import {Brain} from "./Brain.js";
 import { pruneDeferred } from './pruneDeferred.mjs';
@@ -5669,7 +5670,11 @@ export class SoftBody {
                                             }
 
                                             let energyGain = config.ENERGY_PER_PARTICLE;
-                                            if (this.nutrientField && runtimeState.fluidField) { // fluidFieldRef is runtimeState.fluidField in this context
+                                            if (config.EVOLUTION_RULES >= PLANKTON_RULES) {
+                                                const field = runtimeState.fluidField;
+                                                const i = field.IX(Math.floor(point.pos.x / field.scaleX), Math.floor(point.pos.y / field.scaleY));
+                                                energyGain *= transport(this.surfaceGenes, this.tunedDepth, field.depthField[i], foodConcentration(particle));
+                                            } else if (this.nutrientField && runtimeState.fluidField) {
                                                 const particleGx = Math.floor(particle.pos.x / runtimeState.fluidField.scaleX);
                                                 const particleGy = Math.floor(particle.pos.y / runtimeState.fluidField.scaleY);
                                                 const nutrientIdxAtParticle = runtimeState.fluidField.IX(particleGx, particleGy);

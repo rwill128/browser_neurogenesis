@@ -2,6 +2,7 @@ import { createEnvironmentFields, createLightField, createNutrientField, createV
 import { withRandomSource } from './randomScope.mjs';
 import { resolveConfigViews } from './configViews.mjs';
 import { stabilizeNewbornBody } from './newbornStability.mjs';
+import { PLANKTON_RULES, loadPlankton } from '../classes/plankton.mjs';
 
 function defaultRangeRandom(rng, min, max) {
   return min + rng() * (max - min);
@@ -75,6 +76,7 @@ export function spawnParticle(state, config, ParticleClass, rng) {
   const y = rng() * config.WORLD_HEIGHT;
   if (state.ambientFood && !state.ambientFood(x, y, rng)) return;
   const particle = withRandomSource(rng, () => new ParticleClass(x, y, state.fluidField));
+  if (config.EVOLUTION_RULES >= PLANKTON_RULES) loadPlankton(particle, state);
   state.particles.push(particle);
 }
 

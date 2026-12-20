@@ -106,6 +106,11 @@ test('core hits and unsupported targets can slide without friction, and earlier 
   const surface = rules => surfacePanel({ coat: 1, bias: .5, hardness: .25, mean: .4, coated: 1 }, 2, 1, () => '', rules);
   assert.match(surface(108), /depends on hardness, fang width/);
   assert.match(surface(109), /Joints aim and turn.*Closing motion.*Friction can add wear when a projecting tip slides.*harder coating resists/);
+  assert.match(surface(109), /At equal work, a narrower contact/);
+  assert.doesNotMatch(surface(109), /pierce|puncture|scrape/);
+  assert.doesNotMatch(recentBites(w, a), /no tip width/);
+  const fresh = contact();
+  assert.match(recentBites(fresh.w, fresh.b), /touch and impact.*no tip width or attack type/);
 });
 
 test('reject invalid loads, including impossible geometry and excessive friction, before presentation', () => {

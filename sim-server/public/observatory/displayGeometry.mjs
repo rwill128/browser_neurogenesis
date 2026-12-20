@@ -141,11 +141,13 @@ function readMote(m, a, j) {
   m.landed = !!a[j + 6];
 }
 
-function readFood(p, a, j, foodMotion) {
+function readFood(p, a, j, foodMotion, foodStock) {
   p.pos.x = a[j];
   p.pos.y = a[j + 1];
   p.size = a[j + 2];
   p.life = a[j + 3];
+  if (foodStock) p.foodStock = foodStock.getFloat32(4 * (j / FOOD), true);
+  else if (p.foodStock !== undefined) delete p.foodStock;
   if (foodMotion) readFoodMotion(p, foodMotion, 2 * (j / FOOD));
   else if (p.vel !== undefined) {
     // A reused particle from an earlier frame can outlive its motion plane.
@@ -160,8 +162,8 @@ function readMotes(motes, a) {
   return motes;
 }
 
-function readParticles(particles, a, foodMotion) {
-  for (let j = 0, i = 0; j < a.length; j += FOOD) readFood((particles[i++] ??= { pos: {} }), a, j, foodMotion);
+function readParticles(particles, a, foodMotion, foodStock) {
+  for (let j = 0, i = 0; j < a.length; j += FOOD) readFood((particles[i++] ??= { pos: {} }), a, j, foodMotion, foodStock);
   particles.length = a.length / FOOD;
   return particles;
 }
@@ -175,23 +177,24 @@ function streamDrift(view) {
     get: () => (drift.seeds ??= readMotes([], drift.motes)),
   });
   Object.defineProperty(view.state, 'particles', {
-    get: () => (drift.food ??= readParticles([], drift.particles, drift.foodMotion)),
+    get: () => (drift.food ??= readParticles([], drift.particles, drift.foodMotion, drift.foodStock)),
   });
   return drift;
 }
 
-export function readDrift(view, { motes, particles, foodMotion }, stream) {
+export function readDrift(view, { motes, particles, foodMotion, foodStock }, stream) {
   if (!stream) {
     readMotes(view.dispersal.motes, motes);
-    readParticles(view.state.particles, particles, foodMotion);
+    readParticles(view.state.particles, particles, foodMotion, foodStock);
     return;
   }
   const drift = (view.drift ??= streamDrift(view));
   drift.motes = motes;
   drift.particles = particles;
   drift.foodMotion = foodMotion;
+  drift.foodStock = foodStock;
   if (drift.seeds) readMotes(drift.seeds, motes);
-  if (drift.food) readParticles(drift.food, particles, foodMotion);
+  if (drift.food) readParticles(drift.food, particles, foodMotion, foodStock);
 }
 
 // Visit in file order. Check visibility before decoding the rest of each
@@ -206,7 +209,7 @@ export function visitDrift(view, mote, particle, x = 0, y = 0, hw = Infinity, hh
     return (dx > hw && dx < farX) || (dy > hh && dy < farY);
   }
   if (view.drift) {
-    const { motes, particles, foodMotion } = view.drift;
+    const { motes, particles, foodMotion, foodStock } = view.drift;
     const m = {},
       p = { pos: {} };
     for (let j = 0; j < motes.length; j += MOTE) {
@@ -217,7 +220,7 @@ export function visitDrift(view, mote, particle, x = 0, y = 0, hw = Infinity, hh
     if (!particle) return;
     for (let j = 0; j < particles.length; j += FOOD) {
       if (outside(particles[j], particles[j + 1])) continue;
-      readFood(p, particles, j, foodMotion);
+      readFood(p, particles, j, foodMotion, foodStock);
       particle(p);
     }
   } else {

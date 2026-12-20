@@ -33,6 +33,7 @@ import { recordChild } from './experience.mjs';
 import { stepWorld } from '../full-sim/js/engine/stepWorld.mjs';
 import { recycle } from './recycling.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
+import { PLANKTON_RULES, loadPlankton } from '../full-sim/js/classes/plankton.mjs';
 import { createFlow } from './flow.mjs';
 import { releaseBindings } from './basinBindings.mjs';
 import { createDescent } from './descent.mjs';
@@ -578,7 +579,9 @@ export async function createBasin({
         r = Math.sqrt(source()) * spread;
       const px = periodic ? wrap(x + r * Math.cos(a), width) : Math.max(2, Math.min(width - 2, x + r * Math.cos(a)));
       const py = periodic ? wrap(y + r * Math.sin(a), height) : Math.max(2, Math.min(height - 2, y + r * Math.sin(a)));
-      state.particles.push(withRandomSource(source, () => new Particle(px, py, fluid)));
+      const p = withRandomSource(source, () => new Particle(px, py, fluid));
+      if (rules >= PLANKTON_RULES) loadPlankton(p, state);
+      state.particles.push(p);
     }
   }
 

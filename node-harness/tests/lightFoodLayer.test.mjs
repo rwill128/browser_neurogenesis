@@ -4,7 +4,7 @@ import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { makeRenderer } from '../../sim-server/public/observatory/renderer.mjs';
 import { packView, unpackDisplay, unpackRecording, unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { ABUNDANCE_LAYER, abundance } from '../../sim-server/public/observatory/abundance.mjs';
-import { LIGHT_FOOD_LAYER, foodDensity, sampleLightFood } from '../../sim-server/public/observatory/lightFoodLayer.mjs';
+import { LIGHT_FOOD_LAYER, foodDensity, lightFoodRaster, sampleLightFood } from '../../sim-server/public/observatory/lightFoodLayer.mjs';
 import { abundanceKey } from '../../sim-server/public/observatory/abundanceKey.mjs';
 
 const point = (x, y, life = 1) => ({ pos: { x, y }, size: 1, life });
@@ -66,6 +66,57 @@ test('food agrees in living, linked, streamed and recorded views, including paus
   unpackDisplay(first, view);
   assert.deepEqual(foodDensity(view).counts, before);
   assert.equal(view.drift.food, undefined);
+});
+
+test('the energy map measures remaining food across both seams, including saved and rewound views', async t => {
+  const w = await createBasin({ gpu: false, seed: 1321, rules: 117 });
+  t.after(() => w.dispose());
+  const food = w.state.particles;
+  food.length = 4;
+  for (const p of food) Object.assign(p.pos, { x: 0, y: 0 });
+  Object.assign(food[0], { planktonEnergy: 100, foodFraction: .25 });
+  delete food[1].planktonEnergy;
+  Object.assign(food[1], { detritusEnergy: 75, foodFraction: .5 });
+  Object.assign(food[1].pos, { x: w.width - 1, y: w.height - 1 });
+  food[2].pos.x = 60; // Excluded right edge.
+  food[3].life = 0;
+  const first = packView(w).packet, view = unpackDisplay(first);
+  for (const v of [w, view, unpackView(first), unpackRecording(first)]) {
+    const { count, energy } = sampleLightFood(v, 0, 0);
+    assert.deepEqual([count, energy], [2, 100]);
+    assert.equal(v.drift?.food, undefined);
+  }
+  food[1].detritusEnergy = 15;
+  unpackDisplay(packView(w).packet, view);
+  assert.equal(sampleLightFood(view, 0, 0).energy, 40);
+  unpackDisplay(first, view);
+  assert.equal(sampleLightFood(view, 0, 0).energy, 100);
+  const old = await createBasin({ gpu: false, seed: 1321, rules: 116 });
+  t.after(() => old.dispose());
+  unpackDisplay(packView(old).packet, view);
+  assert.equal(Object.hasOwn(sampleLightFood(view, 0, 0), 'energy'), false);
+});
+
+test('two clouds of equal count can differ in food energy in the texture and Canvas raster', () => {
+  const particles = Array.from({ length: 36 }, () => ({ ...point(300, 220), planktonEnergy: 100 }));
+  const w = { width: 600, height: 440, rules: 117, state: { particles }, tick: 0, fluid: { size: 1 } };
+  function color(channel) {
+    const out = new Uint8ClampedArray(4);
+    lightFoodRaster(w, channel)(0, 0, out, 0);
+    return Array.from(out);
+  }
+  const rich = [14, 193, 216, 255];
+  assert.deepEqual(color(0), rich);
+  assert.deepEqual(color(1), rich);
+  for (const p of particles) p.foodFraction = .01;
+  w.paintVersion = 1;
+  const map = foodDensity(w), center = 11 * 30 + 15;
+  assert.equal(map.counts[center], 36);
+  assert.equal(map.energy[center], 36);
+  assert.equal(map.pixels[4 * center], 255);
+  assert.equal(map.pixels[4 * center + 1], 31);
+  assert.deepEqual(color(0), rich);
+  assert.deepEqual(color(1), [10, 38, 61, 255]);
 });
 
 test('mean illumination weights partial texels on both seams, independent of the smoothed particle color', () => {

@@ -1,4 +1,5 @@
-import { PROVISION_RULES } from '../full-sim/js/classes/provisions.mjs';
+import { PROVISION_RULES, FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
+import { PLANKTON_RULES } from '../full-sim/js/classes/plankton.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { MEMBRANE_RULES, sameMembrane } from '../full-sim/js/classes/membrane.mjs';
@@ -459,6 +460,17 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
             p.foodFraction < 1 && p.size === p.radius && !p.isEaten && p.life > 0 &&
             (p.detritusEnergy === undefined || (Number.isFinite(p.detritusEnergy) && p.detritusEnergy > 0)));
         }
+        if (h.rules >= PLANKTON_RULES) {
+          // A scrap records remaining energy. A grain keeps its original
+          // load, independent of the water at the save location.
+          if (Object.hasOwn(p, 'planktonEnergy')) {
+            check(!Object.hasOwn(p, 'detritusEnergy') && Number.isFinite(p.planktonEnergy) &&
+              p.planktonEnergy >= .1 * FOOD_YIELD && p.planktonEnergy <= 2 * FOOD_YIELD);
+          } else {
+            check(Number.isFinite(p.detritusEnergy) && p.detritusEnergy > 0 &&
+              Number.isFinite(p.detritusEnergy / (p.foodFraction ?? 1)));
+          }
+        } else check(!Object.hasOwn(p, 'planktonEnergy'));
         if (h.rules >= 36)
           check(bounded(p.walkKey, Number.MAX_SAFE_INTEGER) && bounded(p.walkAge, Number.MAX_SAFE_INTEGER));
         else check(p.walkKey === undefined && p.walkAge === undefined);

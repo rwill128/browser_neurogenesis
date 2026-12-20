@@ -256,7 +256,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? visionPanel(body, development?.vision, reading, w.rules, w) : ''}
     ${alive ? foodPanel(w, body, reading) : ''}
     ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules) : ''}
-    ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric) : ''}
+    ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric, w.rules) : ''}
     ${alive && provisions ? provisionPanel(development?.provisions, reading, metric, bar) : ''}
     ${alive ? experiencePanel(development?.experience, w.living) : ''}
     ${armGroupPanel(group, relation)}

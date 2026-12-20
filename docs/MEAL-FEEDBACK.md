@@ -67,6 +67,8 @@ Before observing this interval we enrolled 33 animals with a particle eye, mobil
 
 The ordinary runs gained 6.94 more than the silenced runs. Animal #733 alone gained 6.99 more and took three particles in either case. The totals give no reliable evidence of improved food seeking. The [separate test with #749](DIRECTIONAL-EYES.md#how-much-did-animal-749-eat) shows why following a single particle can also mislead.
 
+The [follow-up on #733](FOOD-STOCK.md#why-change-the-food) traces most of the difference to one particle crossing a nutrient boundary just before capture.
+
 ## Longer runs and cost
 
 At tick 9,600 the populations in seeds 4093, 6101 and 8123 were 414, 587 and 423, versus 327, 537 and 525 under rules 115. From ticks 2,401–9,600 the new runs had 1,992 direct births and 488 sprouts including 68 in another region. Of 2,167 births with 600 ticks of follow-up, 2,014 survived to that age. Loose food and prey income both rose in 4093 and fell in the other two worlds. These diverging populations are ecological observations. They do not isolate any one neural effect.

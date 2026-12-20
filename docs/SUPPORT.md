@@ -32,6 +32,24 @@ I replayed 17 animals in three copies of their oceans. One ran normally. In the 
 
 Of 47 cells at risk in the original diagrams, 28 broke off at the scheduled tick, ten were lost earlier, three died with their animal and six stayed. Twelve animals lost time with those cells attached. Preserving an active organ can change the animal’s options. This small, selected sample cannot establish a survival or reproductive advantage.
 
+## How far can a limb move a body?
+
+[Play three paired recordings](branch-motion.html). In #26, choose **Before break**, then **Break**. The gold-ringed swimmer disappears from both copies. The gap between them keeps widening. Switch to #732 and watch how much the end of the limb moves compared with the rest of the body.
+
+[![An ordinary body curves to the right. The outline of the same animal with one swimmer blocked drifts to the left.](images/branch-motion.jpg)](branch-motion.html)
+
+These are all three of the original 17 cases in which a motor on the predicted branch pushed water during follow-up. Both copies keep normal renewal, including the supporting cell. They agree on the full world state at the start of the 120 ticks. One copy blocks only the tested outlets after the command is charged, before either water motion or recoil. The animal still carries the cells, receives feedback and chooses its actions. The rest of each ocean runs normally.
+
+| Animal | Tested outlets | Pushes | Net impulse as a share of total | Cells tracked | Gap at break | Gap at end |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| #26 | Swimmer 16 | 65 | 71% | 14 | 12.25 | 14.19 |
+| #732 | Swimmer 14 | 67 | 12% | 13 | 0.51 | 0.46 |
+| #163 | Jet 2 and swimmer 3 | 145 | 76% | 4 | 1.02 | 3.47 |
+
+The numbers on the motors refer to the original saved animal. Distances use the mean cell diameter at the start of the paired interval. Compare the average position of the same surviving cells in both runs, excluding the tested motors. That keeps a lost branch from moving the average by itself. For #26 and #732 every tracked cell was outside the predicted branch. In #163 only the predicted side survived, so the four tracked cells were on that side.
+
+The compass adds the actual recoil vectors before integration. The percentage compares the magnitude of that sum with the sum of the individual magnitudes. Many of #732’s pushes opposed one another. Its existing grippers registered no rock attachment in the ordinary interval. Body rotation, water, other actuators and collisions can all affect the result. A small gap can coexist with considerable turning. The larger gap in #26 shows that the swimmer changed where the animal ended up. A pair of paths alone cannot tell us whether a particular movement was learned or useful.
+
 ## Repeating the comparison
 
 Use rules 143, native WebGPU water and Archipelago. Save at ticks 5,200, 6,000 and 6,500 for seeds 1321, 8053 and 9461 at 4× and 6113 at 8×. For example, run the following at this checkpoint with the [native runner](HEADLESS.md). Each continuation advances by the stated number of additional ticks. Rename the final saves to the tick numbers below in a separate folder for each world.
@@ -50,3 +68,12 @@ Each animal contributes its first qualifying snapshot. Both cells paid for renew
 The script checks the full restored state before each run. The ordinary run can observe several animals at once. Each intervention runs alone. The window begins one tick after the support’s scheduled expiry with no further renewal, even if death or another loss intervenes. The observer follows the original physical cells, including work done before shedding on their last step. It excludes later growth. The intake and light rows give gross receipts. A motor counts once on each tick it actually pushes water. The comparison can affect the animal before follow-up begins.
 
 The 8× restart from 6,000 to 6,500 reproduced the uninterrupted state digest `dcebfe74a698296a55f1ff61ff104e0cabf024d7afb1d2d210a69ae8b9d1a14d`. The reader ranks all cells in a single graph traversal for the selected animal only. Generating the diagram markup for #26 took a median 20.4 microseconds per call across 15 warmed batches of 1,000 in Node. That measurement excludes browser layout and drawing.
+
+To build the paired motor recordings from the same saves and case files, run the commands below. The final viewer is self-contained. The builder verifies the recorded events against the captions. A different device or later simulation can produce different animals and requires a fresh interpretation.
+
+```sh
+node scripts/branch-motion.mjs --native-gpu --out motor26.json 1321-4/6000.ngz results/archipelago-1321-4-143-6000-26.json
+node scripts/branch-motion.mjs --native-gpu --out motor732.json 6113-8/6500.ngz results/archipelago-6113-8-143-6500-732.json
+node scripts/branch-motion.mjs --native-gpu --out motor163.json 1321-4/5200.ngz results/archipelago-1321-4-143-5200-163.json
+node scripts/film-branch-motion.mjs motion.html motor26.json motor732.json motor163.json
+```

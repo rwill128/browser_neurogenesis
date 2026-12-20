@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How far can a limb move a body? · Browser Neurogenesis</title>
+<style>
+:root{color-scheme:dark;--ink:#edf5ff;--pale:#a6bbce;--line:#263c53;--mint:#7deacf;--rose:#ff9b8d;--gold:#ffcf79}
+*{box-sizing:border-box}
+body{margin:0;background:#07111e;color:var(--ink);font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1130px,94%);margin:clamp(15px,4vh,48px) auto}
+nav,header,.legend,.controls,.labels,.readout,.sides{display:flex;align-items:center;gap:10px}
+nav,.legend,.readout,.sides{justify-content:space-between}
+header{flex-wrap:wrap;justify-content:space-between;margin:16px 0}
+nav,small,.labels,#tick{font:12px/1.5 ui-monospace,monospace;color:var(--pale)}
+nav strong{font-weight:600;letter-spacing:.12em;color:var(--mint)}
+h1{font-size:clamp(24px,3.3vw,38px);font-weight:630;margin:0;letter-spacing:-.04em;line-height:1.2}
+h2{font-size:20px;margin:0 0 8px;line-height:1.2;letter-spacing:-.02em}
+p{color:var(--pale);margin:7px 0 0}
+button,summary,input{cursor:pointer}
+button{color:var(--ink);background:#15253a;border:1px solid var(--line);border-radius:8px;font:600 14px system-ui;min-height:39px;padding:7px 15px}
+button[aria-pressed=true],#play{color:#08252c;background:var(--mint);border-color:var(--mint)}
+button:hover{border-color:var(--mint)}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+article{display:grid;grid-template-columns:minmax(0,1fr) 295px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#0e1c2c}
+section{min-width:0;background:radial-gradient(ellipse at 55% 40%,#112d43,#081523 80%);display:flex;flex-direction:column}
+.legend{padding:15px 20px;flex-wrap:wrap;gap:7px 15px;font-size:13px;font-weight:550}
+.labels{font-size:13px;gap:18px;flex-wrap:wrap}
+.normal{color:var(--mint)}.blocked{color:var(--rose)}.gold{color:var(--gold)}
+#map{display:block;width:100%;height:clamp(330px,47vh,510px);flex:1;min-height:0}
+aside{padding:21px 22px;background:#101f30;border-left:1px solid var(--line)}
+.readout{align-items:baseline}
+.readout b{font:580 29px system-ui;letter-spacing:-.045em}
+#distance{color:var(--gold)}
+#arrows{width:100%;height:127px;display:block;margin:10px auto}
+.rule{border-top:1px solid var(--line);padding-top:14px;margin-top:15px}
+#outcome{font-size:14px}
+#events{display:flex;gap:6px;justify-content:center;padding:0 10px 13px}
+#events button{font-size:12px;min-height:33px;background:#112136;color:var(--pale);padding:5px 9px}
+#events button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+#seek{width:100%;min-width:30px;accent-color:var(--mint);margin:0;height:29px}
+.controls{padding:13px 17px;border-top:1px solid var(--line)}
+#play{min-width:85px}
+#tick{color:var(--ink);min-width:75px;white-space:nowrap}
+.sides{gap:12px;padding:6px 20px 12px;color:var(--pale);font:12px/1.4 ui-monospace,monospace}
+details{font-size:14px;color:var(--pale);padding:14px 4px}
+summary{color:var(--ink);font-weight:600}
+#caption{font-size:16px;max-width:87ch;margin:0 0 22px}
+@media(max-width:850px){article{display:block}aside{border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:18px}#map{flex:none;height:clamp(275px,54vw,415px)}#outcome{grid-column:1/-1;margin:0}.rule{margin:0;padding:0;border:0}#arrows{height:105px}header{margin:9px 0}#caption{font-size:14px;margin-bottom:14px}}
+@media(max-width:540px){nav{font-size:10px}.legend{padding:12px;gap:5px;font-size:12px}.labels{gap:11px;font-size:12px}.controls{gap:7px;padding:9px}#play{min-width:62px}button{padding:6px 10px;font-size:13px}.sides{padding:6px 11px 12px;font-size:10px}aside{padding:13px;gap:12px;grid-template-columns:1fr 1fr}.readout{display:block}.readout b{display:block;font-size:26px}.readout small{font-size:11px}aside p{font-size:13px}#tick{font-size:11px;min-width:63px}#arrows{height:86px}h2{font-size:17px}}
+</style>
+<main>
+<nav><strong>NEUROGENESIS</strong><span id="source"></span></nav>
+<header>
+  <h1>How far can a limb move a body?</h1>
+  <div id="cases" role="group" aria-label="Recorded animal"></div>
+</header>
+<p id="caption">Two copies of one ocean start together. In the coral copy, the marked motors still cost energy but can’t push the animal or the water. Everything else keeps running.</p>
+<article>
+<section aria-label="Two paths in the same coordinate system">
+<div class="legend"><div class="labels"><span class="normal">━ Ordinary</span><span class="blocked">┄ Push blocked</span></div><span id="which" class="gold"></span></div>
+<canvas id="map" role="img" aria-label="Both physical spring meshes with the path of the same surviving cells in each copy"></canvas>
+<div class="sides"><span id="start"></span><span id="end"></span></div>
+<div class="controls">
+<button id="play">Play</button><button id="prev" aria-label="Previous tick">−</button>
+<input type="range" id="seek" min="0" max="120" step="1" aria-label="Ticks since start">
+<button id="next" aria-label="Next tick">+</button><output id="tick" for="seek"></output>
+</div>
+<div id="events" role="group" aria-label="Jump to a recorded moment">
+<button>Start</button><button>Before break</button><button>Break</button><button>End</button>
+</div>
+</section>
+<aside>
+<div>
+<div class="readout"><b id="distance"></b><small>cell widths apart</small></div>
+<p id="basis"></p>
+<div class="rule readout"><b id="count"></b><small>pushes so far</small></div>
+</div>
+<div>
+<canvas id="arrows" role="img" aria-label="Measured pushes from a common origin. Gold shows the direction of their sum."></canvas>
+<p id="balance"></p>
+</div>
+<div class="rule" id="outcome"><h2 id="headline"></h2><p id="note"></p></div>
+</aside>
+</article>
+<details><summary>How to read the comparison</summary>
+<p>Both outlines use the same scale and fixed viewpoint. Gold rings identify the tested motors. A bright center marks the mean position of cells present throughout both runs, excluding the tested motors. Each path starts at the same white point. A cell width is the mean diameter of all cells at the start.</p>
+<p>The compass uses the same orientation as the map. Each mint line shows one measured impulse on the ordinary body. Longer lines mean larger pushes. Gold shows the net direction. The percentage divides the length of the summed impulses by the sum of their lengths. Alternating directions can cancel. Turning, current, other motors and collisions also affect the paths.</p>
+<p>The brain, other organs, neighbors, water and learning continue to respond in each world. A push counts once per active motor per tick. A cell may push just before it breaks away. After a break the bodies can keep drifting apart. Distance here measures how far the two outcomes differ. It does not establish that an animal was seeking food.</p>
+</details>
+</main>
+<script>
+'use strict';
+const {cases,names,colors}=/*RECORDING*/;
+const el=id=>document.getElementById(id);
+const field=(id,value)=>el(id).textContent=value;
+const mint='#7deacf',rose='#ff9b8d',gold='#ffcf79';
+const story=[
+  ['One swimmer moves the body','Swimmer 16 makes 65 pushes. Its branch comes away in both copies at tick 6,182. The paths continue to separate for a while after that.'],
+  ['Many pushes cancel','Swimmer 14 makes 67 pushes. Look at the opposing directions. By the end, the two paths are less than half a cell width apart.'],
+  ['The other side breaks away','Earlier losses changed the shape. The jet and swimmer stay attached as the other side falls away. Together they make 145 pushes in 120 ticks.']
+];
+let r,i,playing=false,last,frame,box,events;
+function context(id){
+  const canvas=el(id), {width:w,height:h}=canvas.getBoundingClientRect(), d=devicePixelRatio || 1;
+  if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){
+    canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
+  }
+  const g=canvas.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  g.lineCap='round';g.lineJoin='round';
+  return {g,w,h};
+}
+function line(g,x,y,u,v,color,size=1){
+  g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.strokeStyle=color;g.lineWidth=size;g.stroke();
+}
+function dot(g,x,y,radius,fill,edge,size=1){
+  g.beginPath();g.arc(x,y,radius,0,Math.PI*2);
+  if(fill){g.fillStyle=fill;g.fill()}
+  if(edge){g.lineWidth=size;g.strokeStyle=edge;g.stroke()}
+}
+function compass(pushes){
+  const {g,w,h}=context('arrows'),cx=w/2,cy=h/2,R=h*.44;
+  const extent=Math.max(...r.active.flatMap(f=>f.impulses.map(p=>Math.hypot(p[1],p[2]))),1e-8);
+  for(const rad of [R*.5,R])dot(g,cx,cy,rad,null,'#375169');
+  line(g,cx-R,cy,cx+R,cy,'#304558');line(g,cx,cy-R,cx,cy+R,'#304558');
+  let x=0,y=0,total=0;
+  for(const [id,u,v] of pushes){
+    line(g,cx,cy,cx+u*R/extent,cy+v*R/extent,'#76efcf74',1.6);
+    x+=u;y+=v;total+=Math.hypot(u,v);
+  }
+  if(total&&Math.hypot(x,y)>0){
+    const a=Math.atan2(y,x),u=cx+R*Math.cos(a),v=cy+R*Math.sin(a);
+    line(g,cx,cy,u,v,'#07111e',5);line(g,cx,cy,u,v,gold,2.6);
+    for(const t of [-.55,.55])line(g,u,v,u-8*Math.cos(a+t),v-8*Math.sin(a+t),gold,2.6);
+  }
+  dot(g,cx,cy,2.5,'white');
+  field('balance',total ? Math.round(100*Math.hypot(x,y)/total)+'% of the push remains after opposing directions cancel.' : 'Directions appear with the first push.');
+}
+function draw(){
+  const {g,w,h}=context('map');
+  const scale=Math.min((w-36)/box.width,(h-48)/box.height);
+  const X=x=>w/2+(x-box.x)*scale,Y=y=>h/2+(y-box.y)*scale;
+  const step=r.diameter*scale*2;
+  for(let x=X(0)%step;x<w;x+=step)for(let y=Y(0)%step;y<h;y+=step)dot(g,x,y,1.15,'#52748b65');
+  // Fix the frame to the union of the complete tracks. The path uses
+  // identical cells through each break, even as the body loses mass.
+  const xy=(j,k)=>[X(r.delta[j][2*k]),Y(r.delta[j][2*k+1])];
+  const [u,v]=xy(i,0),[s,t]=xy(i,1);
+  for(const k of [1,0]){
+    const color=k?rose:mint;
+    g.setLineDash(k?[4,5]:[]);g.beginPath();g.moveTo(...xy(0,k));
+    for(let j=1;j<=i;j++)g.lineTo(...xy(j,k));
+    g.lineWidth=2.4;g.strokeStyle=color;g.stroke();g.setLineDash([]);
+  }
+  dot(g,...xy(0,0),3,'#fff','#142938',2);
+  g.setLineDash([2,5]);line(g,u,v,s,t,'#ffcf79b0',1.4);g.setLineDash([]);
+  for(const k of [0,1]){
+    const f=(k?r.closed:r.active)[i],color=k?rose:mint;
+    const cells=new Map(f.cells.map(([id,x,y,z])=>[id,[X(x),Y(y),z*scale]]));
+    for(const [a,b] of f.links){
+      const [x,y]=cells.get(a),[u,v]=cells.get(b);
+      line(g,x,y,u,v,color+'3b',5);line(g,x,y,u,v,color+'c0',1.25);
+    }
+    for(const [id,[x,y,z]] of cells){
+      const role=r.roles[k][id],marked=r.outlets.includes(id);
+      if(k)g.setLineDash([3,2]);
+      else{
+        const grad=g.createRadialGradient(x-z*.27,y-z*.25,0,x,y,z);
+        grad.addColorStop(0,colors[role]+'ca');grad.addColorStop(1,'#0f253c');
+        dot(g,x,y,z+2,colors[role]+'29');dot(g,x,y,z,grad);
+      }
+      dot(g,x,y,z,k?'#ff9b8d09':null,color,k?1.7:1.25);
+      g.setLineDash([]);
+      if(!k)dot(g,x,y,Math.max(1,z*.35),colors[role],'#101a2d');
+      if(marked){
+        dot(g,x,y,z+3,null,gold,1.4);
+        if(k)line(g,x-z*.5,y+z*.5,x+z*.5,y-z*.5,rose,1.7);
+      }
+    }
+  }
+  for(const k of [1,0]){
+    dot(g,...xy(i,k),5,k?rose:mint,'#07111e',2);
+    dot(g,...xy(i,k),1.8,'white');
+  }
+  const n=step>93?1:2;
+  line(g,17,h-10,17+step*n/2,h-10,'#b3cce0',2);
+  g.fillStyle='#b3cce0';g.font='11px ui-monospace,monospace';
+  g.fillText(n+' cell width'+(n===1?'':'s'),17,h-18);
+  const pushes=r.active.slice(1,i+1).flatMap(f=>f.impulses);
+  field('distance',r.delta[i][4].toFixed(2));
+  field('count',pushes.length);
+  field('tick','Tick '+r.active[i].tick.toLocaleString('en-US'));
+  el('seek').value=i;
+  [...el('events').children].forEach((b,k)=>b.setAttribute('aria-pressed',events[k]===i));
+  compass(pushes);
+}
+function pause(){
+  playing=false;
+  cancelAnimationFrame(frame);
+  field('play',i===120?'Replay':'Play');
+}
+function jump(n){i=Math.max(0,Math.min(n,120));pause();draw()}
+function select(index){
+  r=cases[index];
+  const cut=r.active.findIndex((f,j)=>j&&f.cells.length<r.active[j-1].cells.length);
+  events=[0,cut-1,cut,120];
+  [...el('events').children].forEach((b,k)=>{
+    b.title='Tick '+r.active[events[k]].tick.toLocaleString('en-US');
+    b.onclick=()=>jump(events[k]);
+  });
+  [...el('cases').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===index));
+  field('source','Archipelago '+r.scale+'× · Seed '+r.seed);
+  field('which',r.outlets.map(id=>names[r.roles[0][id]]+' '+id).join(' + '));
+  field('basis','Tracking the same '+r.tracked.length+' surviving cells in both copies.');
+  field('headline',story[index][0]);field('note',story[index][1]);
+  const cells=[...r.active,...r.closed].flatMap(f=>f.cells);
+  const [x,y]=[1,2].map(k=>[Math.min(...cells.map(c=>c[k]-c[3])),Math.max(...cells.map(c=>c[k]+c[3]))]);
+  box={x:(x[0]+x[1])/2,y:(y[0]+y[1])/2,width:x[1]-x[0],height:y[1]-y[0]};
+  field('start','Start · '+r.active[0].tick.toLocaleString('en-US'));
+  field('end','Final gap · '+r.delta.at(-1)[4].toFixed(2)+' cell widths');
+  jump([76,58,78][index]);
+}
+function loop(now){
+  if(!playing)return;
+  const steps=Math.floor((now-last)/80);
+  if(steps>0){
+    i=Math.min(120,i+steps);last+=steps*80;draw();
+    if(i===120){pause();return}
+  }
+  frame=requestAnimationFrame(loop);
+}
+el('play').onclick=()=>{
+  if(playing){pause();return}
+  if(i===120)jump(0);
+  playing=true;field('play','Pause');last=performance.now();frame=requestAnimationFrame(loop);
+};
+el('seek').oninput=e=>jump(Number(e.target.value));
+el('prev').onclick=()=>jump(i-1);el('next').onclick=()=>jump(i+1);
+cases.forEach((c,k)=>{
+  const button=document.createElement('button');button.textContent='#'+c.id;
+  button.onclick=()=>select(k);el('cases').append(button,document.createTextNode(' '));
+});
+select(0);
+window.addEventListener('resize',draw);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+</script>
+</html>

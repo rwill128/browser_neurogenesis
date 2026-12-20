@@ -137,8 +137,9 @@ export class Propulsion {
     this.wy = (wake * Math.sin(angle)) / this.sy;
     // A temporary comparison can close this animal's motor outlets after
     // it has paid for the command, before either the water or body moves.
-    if (this.body[TRIAL]?.block) {
-      this.body[TRIAL].block(this.wx, this.wy);
+    const trial = this.body[TRIAL];
+    if (trial?.block && (!trial.blockPoints || trial.blockPoints.has(p))) {
+      trial.block(this.wx, this.wy);
       this.wx = this.wy = 0;
     }
   }

@@ -1,0 +1,98 @@
+// A single counterfactual forward pass. All memory, including receptor
+// adaptation and local recurrent state, starts just before the live pass.
+// Nothing from this calculation is applied to a motor or fed back to a brain.
+import { Brain } from '../full-sim/js/classes/Brain.js';
+import { NodeType as N, EyeTargetType } from '../full-sim/js/classes/constants.js';
+import { ORGAN_INPUTS } from '../full-sim/js/classes/organSenses.mjs';
+import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
+import { motorKeys, motorNoise } from '../full-sim/js/engine/motorNoise.mjs';
+import config from '../full-sim/js/config.js';
+
+const tau = 2 * Math.PI;
+const wrap = a => a >= Math.PI ? a - tau : a < -Math.PI ? a + tau : a;
+
+// Use the same two angular conventions as the core eye inputs and the
+// continuous organ channels. Alter only eyes that reported this particle.
+export function reversedInput(brain, input, eyes) {
+  const points = brain.softBody.massPoints;
+  const columns = brain.brainNode.neuronData.policyLayout.inputs;
+  const copy = input.slice();
+  for (const eye of eyes) {
+    const i = points.indexOf(eye);
+    if (i < 0 || !eye.seesTarget || eye.nodeType !== N.EYE ||
+        eye.eyeTargetType !== EyeTargetType.PARTICLE || eye.eyeSeedCoat !== -1) return;
+    const key = eye.policyOrigin + '/' + eye.nodeType + '/' + eye.eyeTargetType;
+    const j = columns.indexOf('angle/' + key);
+    const organ = input.length - (points.length - i) * ORGAN_INPUTS;
+    if (j < 0 || columns[organ + 11] !== 'organ/' + key + '/Eye forward' ||
+        columns[organ + 12] !== 'organ/' + key + '/Eye lateral') return;
+    const signal = eye.eyeTransmission;
+    const direction = wrap(eye.nearestTargetDirection + Math.PI);
+    const bearing = direction - brain.heading;
+    copy[j] = signal * (wrap(bearing) / Math.PI);
+    copy[organ + 11] = signal * Math.cos(bearing);
+    copy[organ + 12] = signal * Math.sin(bearing);
+  }
+  return copy;
+}
+
+export function previewOutputs(nd, input) {
+  // The pass replaces hidden vectors and local prior/now. The sensory
+  // trace, in contrast, is advanced in place. Share the read-only weights.
+  const shadow = {
+    weightsIH: nd.weightsIH, weightsHH: nd.weightsHH, weightsHO: nd.weightsHO,
+    biasesH: nd.biasesH, biasesO: nd.biasesO,
+    hiddenState: nd.hiddenState, hiddenLayerSize: nd.hiddenLayerSize,
+    localMemory: nd.localMemory && { ...nd.localMemory },
+    // products is a non-enumerable plan rebuilt for each neural layout.
+    temporal: nd.temporal && { ...nd.temporal, products: nd.temporal.products, senses: nd.temporal.senses.slice() },
+  };
+  Brain.prototype._propagateBrainOutputs.call({ brainNode: { neuronData: shadow } }, input);
+  return shadow.rawOutputs;
+}
+
+function draw(output, i, z) {
+  return z * (Math.exp(Math.max(-3, Math.min(1, output[i + 1]))) + 1e-6) + output[i];
+}
+
+// Capture the real pre-decision state, then wait until the sampler tells
+// us which motors took a fresh command. Never advance a cooldown twice.
+export function compareBearing(brain, input, eyes, publish) {
+  const b = brain.softBody, nd = brain.brainNode.neuronData;
+  if (!nd?.weightsHH || !nd.policyLayout || !Number.isFinite(brain.heading) ||
+      !b.massPoints.some(p => p.nodeType === N.JET || p.nodeType === N.SWIMMER)) return;
+  const alternate = reversedInput(brain, input, eyes);
+  if (!alternate) return;
+  const reversed = previewOutputs(nd, alternate);
+  const ports = nd.policyLayout.outputs, keys = motorKeys(ports);
+  return () => {
+    const actions = nd.currentFrameActionDetails;
+    let best, motors = 0;
+    for (let j = 0; j < actions.length; j++) {
+      const effort = actions[j], i = effort.outputIndex, port = ports[i];
+      const jet = port.endsWith('/JET/0');
+      if (!jet && !port.endsWith('/SWIMMER/0')) continue;
+      const yaw = actions[++j];
+      if (yaw?.outputIndex !== i + 2 || ports[i + 2] !== port.slice(0, -1) + '2') continue;
+      const cell = b.massPoints.findIndex(p => p.nodeType === (jet ? N.JET : N.SWIMMER) &&
+        port === p.policyOrigin + '/' + p.nodeType + (jet ? '/JET/0' : '/SWIMMER/0'));
+      if (cell < 0) continue;
+      const ze = motorNoise(config.EXPLORATION_SEED, b.id, b.absoluteAgeTicks, keys[i >>> 1]);
+      const za = motorNoise(config.EXPLORATION_SEED, b.id, b.absoluteAgeTicks, keys[(i + 2) >>> 1]);
+      // Decline a comparison if an external experiment used another key.
+      if (draw(nd.rawOutputs, i, ze) !== effort.sampledAction ||
+          draw(nd.rawOutputs, i + 2, za) !== yaw.sampledAction) continue;
+      const actual = thrustEffort(nd, effort.sampledAction);
+      const other = thrustEffort(nd, draw(reversed, i, ze));
+      const angle = yaw.sampledAction + brain.heading;
+      const reversedAngle = draw(reversed, i + 2, za) + brain.heading;
+      const shift = Math.hypot(actual * Math.cos(angle) - other * Math.cos(reversedAngle),
+        actual * Math.sin(angle) - other * Math.sin(reversedAngle));
+      motors++;
+      if (!best || shift > best.shift)
+        best = { cell: cell + 1, jet, actual, reversed: other, angle, reversedAngle, shift };
+    }
+    if (best) publish({ ...best, motors, eye: b.massPoints.indexOf(eyes[0]) + 1, eyes: eyes.length,
+      direction: eyes[0].nearestTargetDirection, signal: eyes[0].eyeTransmission });
+  };
+}

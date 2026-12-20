@@ -1,6 +1,7 @@
 import { PATH_RULES, validPathData } from './lifePath.mjs';
 import { FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { validFoodMotion } from './foodMotion.mjs';
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
@@ -126,6 +127,10 @@ function validate(packet, frame) {
   check(c.surface === undefined || (meta.rules >= SURFACE_RULES && c.surface === c.points));
   check(validFoodMotion(c, meta.rules));
   check(c.activities >= c.bodies && c.activities <= activityBytes(c.bodies, Math.max(meta.rules, 41)));
+  // A partial food-history plane could make the same observation available
+  // for some animals but silently missing for others.
+  if (meta.rules >= RECEPTOR_RULES && c.bodies)
+    check((c.activities - c.bodies) % Math.ceil(c.bodies / 8) === 0);
   check(
     Array.isArray(packet.mixes) &&
       Array.isArray(areas) &&

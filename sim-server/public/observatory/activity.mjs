@@ -1,4 +1,4 @@
-import { hasSeenMeal } from './foodHistory.mjs';
+import { hasBearingShift, hasSeenMeal } from './foodHistory.mjs';
 import { arrivalOf, arrivalFilters, arrivalMask } from './bankArrivals.mjs';
 import { armOrigin, differentRoles } from './armOrigins.mjs';
 import { armRank } from './frameArms.mjs';
@@ -87,6 +87,7 @@ export const filterGroups = [
     ['meal', 'Fed in the last second'],
     ['seedSight', 'Seeing a seed'],
     ['dimSight', 'Seeing in dim light'],
+    ['bearingShift', 'Food bearing changed a command'],
     ['seenMeal', 'Ate food seen earlier'],
     ['seedMeal', 'Fed on a seed'],
     ['survivedSeed', 'Sprouted after a bite'],
@@ -288,6 +289,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const extra = also !== 'all' && also !== filter && !arrivalMask.has(also);
   const check = (b, flags, key) => {
     if (key === 'deepWater') return inDeepWater(world, b);
+    if (key === 'bearingShift') return world.rules >= RECEPTOR_RULES && (b.bearingShift ?? hasBearingShift(world, b));
     if (key === 'seenMeal') return world.rules >= RECEPTOR_RULES && (b.seenMeal ?? hasSeenMeal(world, b));
     if (key === 'dimSight') return world.rules >= RECEPTOR_RULES && (b.seesDim ?? b.massPoints?.some(dimDetection));
     return matched(b, flags, key, world.tick, world.living, world.regions, world.founders);

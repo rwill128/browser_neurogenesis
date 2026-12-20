@@ -1,4 +1,5 @@
 import { EYE_REACH } from './dimensions.mjs';
+import { foodMark } from './foodView.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { NodeType, EyeTargetType } from '../full-sim/js/classes/constants.js';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
@@ -113,8 +114,9 @@ export function visionLayer(canvas) {
   let ctx;
   return (world, v, body) => {
     const rays = v.z >= 1 && body ? scanRays(world, v, body) : [];
-    canvas.hidden = !rays.length;
-    if (!rays.length) return;
+    const mark = v.z >= 1 && body && foodMark(world,v,body);
+    canvas.hidden = !rays.length && !mark;
+    if (canvas.hidden) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
     const w = Math.round(v.w*dpr), h = Math.round(v.h*dpr);
     if (canvas.width !== w) canvas.width = w;
@@ -152,6 +154,24 @@ export function visionLayer(canvas) {
       ctx.stroke();
       ctx.strokeStyle = '#ffcf72';
       ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (mark) {
+      ctx.save();
+      ctx.translate(mark.x,mark.y);
+      ctx.beginPath();
+      for (const x of [-1,1]) for (const y of [-1,1]) {
+        ctx.moveTo(x*6,y*13);
+        ctx.lineTo(x*13,y*13);
+        ctx.lineTo(x*13,y*6);
+      }
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#061725';
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+      ctx.strokeStyle = mark.bitten ? '#78ebd1' : '#ffd080';
+      ctx.lineWidth = 2;
       ctx.stroke();
       ctx.restore();
     }

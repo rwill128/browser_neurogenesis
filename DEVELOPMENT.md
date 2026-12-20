@@ -47,6 +47,8 @@ Keep watching whether predatory lineages can persist. Across three 8× Archipela
 
 ## Light and particle supply
 
+[Checkpoint 281](docs/FOOD-BEARING.md) shows how a first sight changed the command of a specific jet or swimmer. Of 1,308 comparisons, 123 reached 5% of full scale. Reversing a signal turned #620’s active swimmer idle. Hiding the same particle for all 53 readings left the catch time unchanged. Use the full replay to test consequences. Do not use highlighted events to estimate a catch rate.
+
 [Checkpoint 279](docs/MOTOR-LEARNING.md) teaches from the probability of a zero-effort command and the selected side of a grip switch. Earlier saves retain the old rule. Swimmers and jets show their probability of resting before the draw. Hidden variations behind identical commands no longer changed any of three 8× worlds. Delayed cue learning improved in two groups of 96 brains. Loose-food intake rose in two worlds and fell in a third. Fewer animals survived overall. Compare earlier and later policies in the same prospective feeding encounters before crediting learned food seeking. Record costly pulses that fail to reach a particle alongside successful interceptions.
 
 [Checkpoint 277](docs/PARTICLE-DIETS.md) separates exclusive and majority particle diets from zero solar intake. At tick 9,360 there were 13 exclusive eaters among 1,485 living animals. Six qualified for the later replay, all related. Three fed without issuing a positive jet command. The largest benefit of later weights persisted without new loose-food images. Check sensory history before enrollment and repeat across unrelated lines. Distinguish neural commands from the actual impulses when evaluating movement.

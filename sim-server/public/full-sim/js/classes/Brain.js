@@ -338,8 +338,12 @@ export class Brain {
             this.softBody.rewardStrategy === RLRewardStrategy.ENERGY_CHANGE) {
             nd.pendingForecast = predictChange(this.softBody, nd.rewardBaseline);
         }
+        // Optional first-sighting comparison. Sample after training and
+        // before advancing memory, then match only motors sampled here.
+        const compare = this.softBody.spatialGrid?.observeFood?.decision?.(this, inputVector);
         this._propagateBrainOutputs(inputVector);
         this._applyBrainActionsToPoints(dt);
+        compare?.();
         // Count a tick once, even if the controller resampled several
         // organs. Held actions and empty training windows count zero.
         // The body keeps its history when it loses or replaces a brain.

@@ -27,7 +27,7 @@ test('only a meal from a previously seen particle qualifies through live inspect
   const food = { pos: { x: 8, y: 10 } };
   const other = { pos: { ...food.pos } };
   const initial = packView(w).packet;
-  assert.equal(initial.counts.activities, activityBytes(n, RECEPTOR_RULES, false) + Math.ceil(n / 8));
+  assert.equal(initial.counts.activities, activityBytes(n, RECEPTOR_RULES, false) + 2 * Math.ceil(n / 8));
   const observer = w.state.spatialGrid.observeFood;
   w.step();
   for (const body of [a, b, c]) observer.sight(body, eye(body), food);
@@ -91,6 +91,7 @@ test('early R111 recordings and checkpoint conversions retain dim sight without 
   for (const sample of [live, unpackRecording(legacy)]) {
     assert.equal(sample.hasDimSight, true);
     assert.equal(sample.hasSeenMeal, false);
+    assert.equal(sample.hasBearingShift, false);
     assert.equal(observeLife(sample, 'dimSight').count, 1);
     assert.equal(find(sample).count, 0);
     assert.ok(sample.population.every(b => b.seenMeal === false));

@@ -1548,6 +1548,31 @@ dialog select,
 .idle-chance > div { display: grid; grid-template-columns: 52px 1fr 57px; gap: 6px; align-items: center; margin-top: 8px; }
 .idle-chance i { display: block; height: 5px; border-radius: 3px; background: #273949; }
 .idle-chance b { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.food-bearing {
+  margin: 14px 0;
+  padding: 11px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: #0c1b2b;
+}
+.food-bearing h3 { margin: 0; }
+.food-bearing small { color: var(--dim); font-size: 11px; }
+.food-bearing > small { display: block; margin-top: 5px; line-height: 1.5; }
+.bearing-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 12px 0;
+  padding: 10px 0;
+  text-align: center;
+  background: #081521;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.bearing-pair > div + div { border-left: 1px solid var(--edge); }
+.bearing-pair svg { display: block; margin: 0 auto; width: min(100%, 106px); }
+.bearing-pair strong { color: var(--ink); font: 11px var(--mono); }
+.food-bearing .reading { margin-top: 7px; font-size: 12px; }
+.food-bearing .reading b { font-size: 11px; white-space: normal; text-align: right; }
 
 .motor-sample,
 .motor-label {

@@ -1,4 +1,5 @@
-import { foodDetail } from './foodHistory.mjs';
+import { BEARING_THRESHOLD, BEARING_WINDOW, BITE_MARK_TICKS, foodDetail } from './foodHistory.mjs';
+import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { MIN_RESPONSE } from '../full-sim/js/classes/photoreceptor.mjs';
 
@@ -15,7 +16,7 @@ const valid = (r,tick) => {
 };
 
 const amt = n => n < .01 ? '&lt;0.01' : n.toFixed(2);
-const percent = n => (n < .0001 ? '&lt;0.01' : (100*n).toFixed(n < .01 ? 2 : 1)) + '%';
+const percent = n => (n === 0 ? '0' : n < .0001 ? '&lt;0.01' : (100*n).toFixed(n < .01 ? 2 : 1)) + '%';
 const signed = n => Math.abs(n) < .005 ? '0' : (n < 0 ? '−' : '+') + Math.abs(n).toFixed(2);
 
 // The gap is center to center. Use a common map scale and only the two
@@ -50,9 +51,90 @@ function diagram(m, w) {
   </figure>`;
 }
 
+const positive = n => count(n) && n > 0;
+const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
+
+// Recorded numbers are observations at the decision, not indices into the
+// current body. Growth, injury or a new brain may since have changed the mesh.
+function validBearing(r, tick) {
+  const a = r.bearing;
+  if (!a || !positive(r.compared) || r.compared > r.seen || !count(r.changed) || r.changed > r.compared ||
+      !count(a.tick) || a.tick <= r.since || a.tick > tick ||
+      ![a.eye,a.eyes,a.cell,a.motors].every(positive) || typeof a.jet !== 'boolean' ||
+      typeof a.detritus !== 'boolean' || !fraction(a.signal) || a.signal < MIN_RESPONSE ||
+      !fraction(a.actual) || !fraction(a.reversed) ||
+      ![a.direction,a.angle,a.reversedAngle,a.shift].every(Number.isFinite) ||
+      Math.abs(a.direction) > Math.PI || a.shift < 0 || a.shift > 2 + 1e-12 ||
+      (a.shift >= BEARING_THRESHOLD && !r.changed) ||
+      (a.bite !== undefined && (!count(a.bite) || a.bite < a.tick || a.bite > tick ||
+        !Number.isFinite(a.amount) || a.amount <= 0 ||
+        !(a.bite === a.tick ? r.same : r.prior)))) return false;
+  const gap = Math.hypot(a.actual * Math.cos(a.angle) - a.reversed * Math.cos(a.reversedAngle),
+    a.actual * Math.sin(a.angle) - a.reversed * Math.sin(a.reversedAngle));
+  return Math.abs(gap - a.shift) < 1e-9;
+}
+
+function history(w, body) {
+  return w.buffers ? w.selectedId === body.id && w.foodHistory : foodDetail(w,body);
+}
+
+export function foodMark(w, v, body) {
+  if (!(w.rules >= RECEPTOR_RULES) || !w.living.has(body.id)) return;
+  const r = history(w,body);
+  if (!valid(r,w.tick) || !validBearing(r,w.tick)) return;
+  const a = r.bearing;
+  if (w.tick - a.tick >= BEARING_WINDOW || !a.mark ||
+      ![a.mark.x,a.mark.y].every(Number.isFinite) ||
+      (a.bite !== undefined && w.tick - a.bite >= BITE_MARK_TICKS)) return;
+  const x = v.w/2 + v.z * wrapDelta(a.mark.x - v.x, w.width);
+  const y = v.h/2 + v.z * wrapDelta(a.mark.y - v.y, w.height);
+  if (x >= -15 && x <= v.w+15 && y >= -15 && y <= v.h+15)
+    return { x, y, bitten: a.bite !== undefined };
+}
+
+const degrees = a => a % (2 * Math.PI) * 180 / Math.PI;
+function bearingDial(label, effort, angle, direction, color) {
+  const length = 39 * effort;
+  const vector = effort ? `<g transform="rotate(${degrees(angle)})" stroke="${color}" stroke-width="3">
+    <path d="M0 0H${length}"/><circle cx="${length}" r="2.5" fill="${color}"/></g>` : '';
+  const command = effort ? percent(effort) + ' · ' + Math.round((degrees(angle)+360)%360)%360 + '°' : 'Idle';
+  return `<div style="color:${color}"><b>${label}</b>
+    <svg viewBox="-52 -52 104 104" aria-hidden="true" fill="none" stroke-linecap="round">
+      <g stroke="#335366"><circle r="39"/><circle r="19.5"/><path d="M-39 0H39M0 -39V39"/></g>
+      <g transform="rotate(${degrees(direction)})" stroke="#ffd080">
+        <path d="M0 0H42" stroke-dasharray="2 4"/><circle cx="45" r="3" fill="#ffd080"/></g>
+      ${vector}<circle r="2.3" fill="#edfaff"/>
+    </svg><strong>${command}</strong></div>`;
+}
+
+export function bearingPanel(r, tick, reading) {
+  if (!validBearing(r,tick)) return '';
+  const a = r.bearing;
+  const eye = 'Eye ' + a.eye + (a.eyes > 1 ? ' +' + (a.eyes - 1) : '');
+  const motor = (a.jet ? 'Jet ' : 'Swimmer ') + a.cell;
+  const result = a.bite === undefined ? 'No bite recorded' :
+    a.bite === a.tick ? 'Bite that tick' : 'Bite ' + (a.bite - a.tick).toLocaleString() +
+      (a.bite === a.tick + 1 ? ' tick later' : ' ticks later');
+  const caption = a.shift >= BEARING_THRESHOLD && tick - a.tick < BEARING_WINDOW ?
+    'Latest shift of 5% or more' : 'Latest comparison';
+  return `<div class="food-bearing">
+    <div class="sectionhead"><h3>Food bearing</h3><small>Tick ${a.tick.toLocaleString()}</small></div>
+    <small>${eye} → ${motor} · ${a.motors > 1 ? 'largest of ' + a.motors + ' shifts' : 'one fresh command'}</small>
+    <div class="bearing-pair">
+      ${bearingDial('As seen', a.actual, a.angle, a.direction, '#78ebd1')}
+      ${bearingDial('Reversed', a.reversed, a.reversedAngle, a.direction + Math.PI, '#c7b3ff')}
+    </div>
+    ${reading('Command shift', percent(a.shift) + ' of full scale')}
+    ${reading(a.detritus ? 'Same remains' : 'Same plankton',result)}
+    ${a.bite === undefined ? '' : reading('First bite',amt(a.amount)+' energy')}
+    <p>Gold marks the eye reading. The right dial reverses it with the same brain and random draw. Only the left command ran.</p>
+    <small>${caption} · ${r.changed.toLocaleString()} of ${r.compared.toLocaleString()} tests reached 5%</small>
+  </div>`;
+}
+
 export function foodPanel(w, body, reading) {
   if (!(w.rules >= RECEPTOR_RULES) || !w.living.has(body.id)) return '';
-  const r = w.buffers ? w.selectedId === body.id && w.foodHistory : foodDetail(w,body);
+  const r = history(w,body);
   if (!valid(r,w.tick)) return '';
   const a = r.last;
   const lead = a ? a.bite-a.sight : 0;
@@ -68,6 +150,7 @@ export function foodPanel(w, body, reading) {
     ${reading('Eaten on first sight',r.same.toLocaleString())}
     ${reading('Eaten with no sighting',r.unseen.toLocaleString())}
     <p>Each particle counts once. Sightings count up to the first bite and require an active brain.</p>
+    ${bearingPanel(r,w.tick,reading)}
     ${match}
   </section>`;
 }

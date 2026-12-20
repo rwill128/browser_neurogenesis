@@ -25,6 +25,8 @@ The [replay](../scripts/replay-coating.mjs) starts each trial from the same save
 
 Only −11.25°, 0°, +11.25° and +22.5° let the fang feed. All four yielded 50.705 to 50.713 energy, very close to the 50.713 available on a bare surface. The response saturates quickly here. The other 28 yielded zero. We selected this encounter for a clear contrast. The 32 trials measure sensitivity to orientation in this pose. They give no estimate of how often an attacker aims for a gap.
 
+**[Change the fang instead](fang-727.html).** In a second experiment we kept the original coating in place and varied only the fang gene during the contact pass. The six narrowest tips missed. The original reached three sectors and took 50.71 energy. The widest reached five and took 76.05. The gene affects feeding capacity as well as geometry. The larger meal cannot be attributed to tip width alone. The unmodified trial reproduced the same world digest in both experiments.
+
 ![The bite inspector reports the transfer of 50.71 energy between the two animals.](images/rim-attack.jpg)
 
 ## How wear moves
@@ -64,6 +66,8 @@ Use the optional WebGPU dependency described in [native-flow.mjs](../scripts/nat
 ```sh
 node scripts/audit-surfaces.mjs --rules 125 --scale 8 --seed 4093 --native-gpu --ticks 2851 --save before.ngz
 node scripts/replay-coating.mjs --resume before.ngz --at 2872 --attacker 727 --fang 12 --prey 735 --target 5 --native-gpu --sweep > readings.json
+node scripts/audit-surfaces.mjs --resume before.ngz --native-gpu --ticks 20 --save at2871.ngz
+node scripts/audit-fang-width.mjs --resume at2871.ngz --native-gpu --id 727 --cell 12 --genes 0.2,1,2,3,4,5,6,7,8,9,10,11,12,13,14 --html > fang-727.html
 node scripts/audit-surfaces.mjs --rules 125 --scale 8 --seed 9533 --native-gpu --ticks 3000 --save part.ngz
 node scripts/audit-surfaces.mjs --resume part.ngz --native-gpu --ticks 4200
 ```

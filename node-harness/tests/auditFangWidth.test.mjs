@@ -13,6 +13,32 @@ async function beforeHit() {
   return w;
 }
 
+test('a width replay carries moving gaps with the joints and measures only loaded patches',async()=>{
+  async function open() {
+    const w=await createBasin({rules:125,scale:1,habitat:'basin',seed:4093,gpu:false});
+    while (w.tick<97) w.step();
+    return w;
+  }
+  // compareWidths also requires the unchanged probe to reproduce the full
+  // world's digest, including the angle of every cell's worn coating.
+  const r=await compareWidths(open,25,10,[.2,7,14]);
+  const [actual,narrow,wide,unloaded]=r.rows;
+  assert.equal(narrow.hit,null);
+  assert.deepEqual([actual.hit.victim,actual.hit.target,actual.hit.sectors],[26,6,4]);
+  assert.equal(actual.hit.before,0);
+  assert.ok(actual.hit.opposite>0 && actual.hit.paid>0);
+  assert.deepEqual([wide.hit.victim,wide.hit.target,wide.hit.sectors],[26,6,6]);
+  assert.ok(wide.hit.before>0 && wide.hit.clear>wide.hit.work && wide.hit.work>0);
+  assert.equal(wide.hit.paid,0);
+  assert.equal(unloaded.hit.work,0);
+  assert.equal(unloaded.hit.clear,null);
+  assert.equal(unloaded.hit.before,undefined);
+  const html=widthReport(r);
+  assert.equal(html.match(/Rim sections touched/g).length,2);
+  assert.match(html,/No patch was sampled/);
+  assert.doesNotMatch(html,/undefined|NaN|Infinity/);
+});
+
 test('changing the actual fang gene rechecks reach, cost and transfer from the same complete pose',async()=>{
   const r=await compareWidths(beforeHit,39,6,[.2,5,14]);
   assert.notEqual(r.initial,r.end);

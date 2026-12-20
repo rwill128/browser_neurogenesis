@@ -33,7 +33,7 @@ export function widthReport({seed,scale,rules,rows}) {
   const picks=sorted.map((r,i)=>{
     const h=r.hit;
     const name=r===original?'Original':fmt(r.gene);
-    const meter=h?'<i style="width:'+width(h.closingWork)+'"></i><i style="width:'+width(h.work-h.closingWork)+
+    const meter=h && h.clear!==null?'<i style="width:'+width(h.closingWork)+'"></i><i style="width:'+width(h.work-h.closingWork)+
       '"></i><em style="left:'+width(h.clear)+'"></em>':'';
     const result=h?.paid?'+'+fmt(h.paid):!h?'Miss':!h.work?'No load':'0';
     return '<button aria-pressed="'+(r===original)+'" aria-controls="details" data-index="'+i+'"><span>'+name+
@@ -43,9 +43,13 @@ export function widthReport({seed,scale,rules,rows}) {
     const h=r.hit;
     const title=(r===original?'Original · ':'')+'Gene '+fmt(r.gene);
     const drawing=h?.pose?contactDiagram({...h,load:{friction:h.friction}},rules):'';
-    const hit=h?'<p>Target #'+h.victim+' · cell '+h.target+(r.core?' · Core contact':'')+'</p>'+drawing+
+    const target=h?'<p>Target #'+h.victim+' · cell '+h.target+(r.core?' · Core contact':'')+'</p>':'';
+    const hit=h?.clear===null ? target+'<p>No closing load. No patch was sampled and no energy changed hands.</p>' :
+      h?target+drawing+
       (r.core?'<p>The tip is retracted. The cell’s own diameter sets the contact width. Only closing motion can cause wear here.</p>':'')+
       '<div>Measured hardness<b>'+pc(h.hardness)+'</b></div>'+
+      (h.sectors ? '<div>Rim sections touched<b>'+h.sectors+'</b></div>'+
+        '<div>Opposite side before contact<b>'+pc(h.opposite)+'</b></div>' : '')+
       (h.pose && !r.core && Number.isFinite(h.normal)
         ? '<div>Angle from head-on<b>'+(Math.acos(h.normal)*180/Math.PI).toFixed(1)+'°</b></div>':'')+
       (h.pose?work('Sideways speed (units/tick)',Math.abs(h.slip)):'')+
@@ -94,10 +98,13 @@ for(const box of document.querySelectorAll('fieldset')) {
   const slider=box.querySelector('input[type=range]');
   const [setting,normal,both]=box.querySelectorAll('output');
   const {before,closing,work,low,high,price}=box.dataset;
+  // Range controls can normalize the input decimal. Use their initial
+  // value to restore the exact measured material price at this position.
+  const measured=slider.valueAsNumber;
   const percent=n=>n>0 && n<.00005 ? '<0.01%' : (100*n).toFixed(2)+'%';
   function update() {
     const value=slider.valueAsNumber;
-    const cost=value===Number(slider.defaultValue) ? +price : +low+(high-low)*value;
+    const cost=value===measured ? +price : +low+(high-low)*value;
     const left=w=>percent(Math.max(0,before*cost-w)/cost);
     setting.textContent=percent(value);
     normal.textContent=left(closing);

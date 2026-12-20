@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { layerWork } from '../sim-server/public/full-sim/js/classes/livingSurface.mjs';
+import { RING_RULES } from '../sim-server/public/full-sim/js/classes/shellRing.mjs';
 import { FangPass, projectFang } from '../sim-server/public/full-sim/js/engine/fangPass.mjs';
 import { LOAD_RULES } from '../sim-server/public/full-sim/js/engine/toothLoad.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
@@ -26,8 +27,12 @@ export async function measureFang(w, id, cell, gene) {
     assert.equal(row.hit,null);
     const hardness=prey.surfaceGenes.hardness;
     const { x,y,ux,uy,first,tip,radius }=tooth;
-    row.hit={ victim:prey.id, target:prey.massPoints.indexOf(target)+1, hardness, before, after, paid,
-      clear:before * layerWork(row.diameter,hardness),
+    // A geometric contact without a closing load has no sampled footprint.
+    // A whole-cell mean would misstate the material the tip met.
+    const resolved=w.rules<RING_RULES || !!load?.patch;
+    row.hit={ victim:prey.id, target:prey.massPoints.indexOf(target)+1, hardness, paid,
+      ...(resolved ? { before, after, clear:before * layerWork(row.diameter,hardness) } : { clear:null }),
+      ...(load?.patch && { sectors:load.patch.count, opposite:load.patch.opposite }),
       ...(load && { pose:{fang:p.radius,target:radius,first,signed:load.signed,
         x:tip?x*ux+y*uy:Math.sqrt(tooth.d2),y:tip?y*ux-x*uy:0},tipRatio:tip/p.radius,friction:load.friction,normal:load.normal }),
       work:load?.work ?? 0, closingWork:load?.normalWork ?? 0, slip:load?.signed ?? null };
@@ -36,8 +41,10 @@ export async function measureFang(w, id, cell, gene) {
   // for any GPU readback. Never edit an animal in another world.
   let finished;
   try {
-    FangPass.prototype.finish=function(population,config,g,reefs) {
-      if (g !== grid) return original.call(this,population,config,g,reefs);
+    FangPass.prototype.finish=function(population,config,g) {
+      // Forward the full pass, including the pre-step joint positions that
+      // turn worn coating. Dropping them freezes all the rims in this fork.
+      if (g !== grid) return original.apply(this,arguments);
       assert.ok(population.includes(body) && !fang.detached && body.massPoints.includes(fang));
       assert.equal(row.gene,undefined);
       const previous=fang.predatorRadiusGene;
@@ -52,7 +59,7 @@ export async function measureFang(w, id, cell, gene) {
         row.baseSap=config.ENERGY_SAPPED_PER_PREDATION_BASE +
           config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS*tooth.strength;
         Object.defineProperty(grid,'observeLoad',{configurable:true,value:record});
-        return original.call(this,population,config,g,reefs);
+        return original.apply(this,arguments);
       } finally {
         delete grid.observeLoad;
         fang.predatorRadiusGene=previous;

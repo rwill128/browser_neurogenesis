@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { RING_RULES } from '../sim-server/public/full-sim/js/classes/shellRing.mjs';
 import { loadFrames } from '../sim-server/public/observatory/checkpoints.mjs';
 import { trackSurface } from '../sim-server/public/observatory/surfaceFilm.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
@@ -19,6 +20,9 @@ export async function replayShell({ source, id, locus, breach, ticks = 1, gpu = 
   const blocks = [], runs = [];
   let initial, reference, hit;
   try {
+    // A patch mean cannot recover the pre-strike material in each sector.
+    // Writing a whole-cell scalar would also leave the live ring inconsistent.
+    if (w.rules >= RING_RULES) throw new Error('This replay requires a uniform coating. Local wear needs the original sector thicknesses.');
     assert.equal(!!w.fluid.solver, !!gpu, 'Match --native-gpu to the save');
     assert.ok(w.tick < breach, 'Start from a save before the breach');
     while (w.tick < breach - 1) await advance(w, gpu);
@@ -61,6 +65,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } });
   if (v.help || !v.resume || !v.id || !v.breach || !v.locus) {
     console.error('node scripts/replay-shell.mjs --resume WORLD.ngz --id ID --locus LOCUS --breach TICK [--ticks 1] [--native-gpu]');
+    console.error(`Supports uniform coatings in rules 104 through ${RING_RULES - 1}.`);
     if (!v.help) process.exitCode = 1;
   } else {
     console.log(JSON.stringify(await replayShell({ source: v.resume, id: Number(v.id), locus: v.locus,

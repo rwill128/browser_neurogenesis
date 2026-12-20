@@ -5,6 +5,7 @@ import { bindBudBend } from './bending.mjs';
 import { carryBud, clearGrowthSite } from './growthSites.mjs';
 import { buildTissue } from '../classes/tissue.mjs';
 import { SURFACE_RULES } from '../classes/surfaceGenes.mjs';
+import { diluteShell } from '../classes/shellRing.mjs';
 
 // World units per simulated second. Longer rods and larger cells take
 // longer to build. The actual endpoint moves only through spring forces,
@@ -155,7 +156,7 @@ export function advanceMaturation(body, dt, config, reefs) {
       a.point.radius = t === 1 ? a.grownRadius : a.radius + (a.grownRadius - a.radius) * f;
       // The same paid material coats a larger area as the bud unfurls.
       if (config.EVOLUTION_RULES >= SURFACE_RULES && a.point.shell && a.point.radius > oldRadius)
-        a.point.shell *= (oldRadius / a.point.radius) ** 2;
+        diluteShell(a.point, (oldRadius / a.point.radius) ** 2);
       a.point.mass = t === 1 ? a.grownMass : a.startMass + (a.grownMass - a.startMass) * f;
       a.point.invMass = 1 / a.point.mass;
       for (const { s, start, end } of a.rods) {

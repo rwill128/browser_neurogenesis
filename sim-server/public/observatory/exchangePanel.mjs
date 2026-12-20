@@ -1,9 +1,10 @@
 import { contactDiagram } from './contactDiagram.mjs';
-import { validShellContact } from './biteFlow.mjs';
+import { validShellContact, validSide } from './biteFlow.mjs';
 import { exchangeDetail } from './exchanges.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { layerWork } from '../full-sim/js/classes/livingSurface.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { RING_RULES } from '../full-sim/js/classes/shellRing.mjs';
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 function valid(row, tick) {
@@ -108,10 +109,22 @@ function shellContact(row, rules) {
       reading('Motion energy lost', measure(load.work, 'mass × (world units/tick)²')) + workSplit(load) : ''}
     ${reading('Target hardness', pct(c.hardness))}
     ${load ? removalCost(c) : ''}
-    ${reading('Target coating', show(c.before) + ' → ' + show(c.after))}
+    ${reading(rules >= RING_RULES ? 'Coating at contact' : 'Target coating', show(c.before) + ' → ' + show(c.after))}
     <div class="shell-loss" aria-hidden="true"><i style="width:${100*c.after}%"></i><i style="width:${100*(c.before-c.after)}%"></i></div>
     ${wearNote(c, rules, show)}
     ${load ? '<p>A brain can sense touch and impact at the struck cell. It receives no tip width or attack type.</p>' : ''}
+  </div>`;
+}
+
+function wornSide(row) {
+  if (!row) return '';
+  const s = row.side;
+  return `<div class="shell-contact side-bite">
+    <div class="sectionhead"><h3>Through a thin spot</h3><small>Tick ${s.tick.toLocaleString()}</small></div>
+    ${reading('#'+row.a+' took from #'+row.b,energy(s.paid)+' energy')}
+    ${reading('Cell '+s.cell+' before contact',pct(s.before))}
+    ${reading('Opposite side',pct(s.opposite))}
+    <p>The same work against the opposite side of this cell would have left no energy for the attacker. This holds the angle and width of the contact fixed.</p>
   </div>`;
 }
 
@@ -125,7 +138,7 @@ export function recentBites(w, body) {
       (w.buffers && w.selectedId !== id) || !Array.isArray(flow?.rows) ||
       !count(tick) || !count(flow.since) || flow.since >= tick || tick - flow.since > 60) return '';
   const pairs = new Map();
-  let received = 0, lost = 0, latest;
+  let received = 0, lost = 0, latest, side;
   for (const row of flow.rows) {
     if (row?.a !== id && row?.b !== id) continue;
     const { a, b, last, gain, blocked, hits } = row;
@@ -133,6 +146,8 @@ export function recentBites(w, body) {
         !Number.isFinite(gain) || gain < 0 || !count(blocked) || !count(hits) || !hits || blocked > hits) return '';
     if (validShellContact(row, flow.since, w.rules) && (!latest || row.contact.tick > latest.contact.tick ||
         (row.contact.tick === latest.contact.tick && row.contact.order > latest.contact.order))) latest = row;
+    if (validSide(row,flow.since,w.rules) && (!side || row.side.tick > side.side.tick ||
+        (row.side.tick === side.side.tick && row.side.order > side.side.order))) side = row;
     const other = a === id ? b : a;
     let pair = pairs.get(other);
     if (!pair) {
@@ -171,6 +186,7 @@ export function recentBites(w, body) {
       ${pairs.size > 1 ? `<tfoot><tr><th scope="row">All</th>${amounts({ received, lost })}</tr></tfoot>` : ''}
     </table></div>
     <small>Bars under tags show energy in reserve.</small>
+    ${wornSide(side)}
     ${shellContact(latest, w.rules)}
   </section>`;
 }

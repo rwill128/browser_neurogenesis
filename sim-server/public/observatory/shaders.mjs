@@ -41,6 +41,7 @@ uniform sampler2D ecology;
 uniform sampler2D chemistry;
 uniform sampler2D cells;
 uniform sampler2D shells;
+uniform sampler2D coatings;
 uniform float shellScale;
 uniform vec4 camera;
 uniform vec2 tank;
@@ -299,8 +300,18 @@ vec4 membrane(float aa) {
   // Lay the shell inside the cell's own radius. A recent blow interrupts
   // the sheen around that cell, even when it stripped the last material.
   if(shellScale>0. && q>.81-ar && q<1.+ar) {
-    vec2 film=texelFetch(shells,ivec2(nearest,int(props.z)),0).rg;
+    vec4 film=texelFetch(shells,ivec2(nearest,int(props.z)),0);
     float coat=sqrt(film.r), hit=film.g;
+    if(film.a>0.) {
+      // World-space angle in turns. The stored bearing is the center of
+      // section zero. Only the last worn arc receives the copper highlight.
+      float a=atan(v.y,v.x)*.15915494309-(film.b-.5);
+      int sector=int(floor(a*32.+.5)) & 31;
+      int cellOffset=int(props.z)*1024+nearest*32+sector;
+      int stride=textureSize(coatings,0).x;
+      coat=sqrt(texelFetch(coatings,ivec2(cellOffset%stride,cellOffset/stride),0).r);
+      if(((sector-int(round(255.*film.r))) & 31)>=int(round(255.*film.a))) hit=0.;
+    }
     if(coat>0.) {
       float halfWidth=.0175+.065*coat;
       float rim=band(q-1.+halfWidth,halfWidth,ar*.71);
@@ -310,7 +321,7 @@ vec4 membrane(float aa) {
     }
     if(hit>0.) {
       float arc=fract(atan(v.y,v.x)*1.27323954);
-      float fleck=band(arc-.5,.18,.09)*band(q-.925,.07,ar*.66);
+      float fleck=film.a>0. ? band(q-.925,.052,ar*.66) : band(arc-.5,.18,.09)*band(q-.925,.07,ar*.66);
       c=mix(c,vec3(1.,.57,.38),hit*fleck*shellScale);
     }
   }

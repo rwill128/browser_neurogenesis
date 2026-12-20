@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { layerWork } from '../sim-server/public/full-sim/js/classes/livingSurface.mjs';
+import { RING_RULES, SECTORS } from '../sim-server/public/full-sim/js/classes/shellRing.mjs';
 import { SURFACE_RULES } from '../sim-server/public/full-sim/js/classes/surfaceGenes.mjs';
 import { FANG_PASS_RULES } from '../sim-server/public/full-sim/js/engine/fangPass.mjs';
 import { LOAD_RULES } from '../sim-server/public/full-sim/js/engine/toothLoad.mjs';
@@ -21,6 +22,7 @@ import { saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 import { seedState } from '../sim-server/public/observatory/seed-state.mjs';
 import { donorState } from '../sim-server/public/observatory/donor-state.mjs';
 import { crossedRegion } from '../sim-server/public/observatory/seedJourney.mjs';
+import { footprintHistory } from '../sim-server/public/observatory/surfaceFilm.mjs';
 import { readWorld } from './run-world.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
@@ -30,6 +32,61 @@ const fresh = () => ({ count: 0, energy: 0 });
 function add(group, paid) {
   group.count++;
   group.energy += paid;
+}
+
+// Compare the price of clearing the actual footprint to the same width on
+// the opposite side of this cell. Hold the measured load and hardness fixed.
+// This asks whether work would remain, not how an opposite bite would move
+// the bodies or how much energy a second attacker could actually receive.
+function patchAudit() {
+  return {
+    contacts: 0, bare: 0, noBudget: 0, noBudgetAtFullReserve: 0, noBudgetBreaches: 0, cellLoss: 0,
+    localOnlyClear: 0, oppositeOnlyClear: 0, localOnlyResidual: 0, oppositeOnlyResidual: 0,
+    paidLocalOnlyResidual: 0, blockedOppositeOnlyResidual: 0,
+    examples: { local: [], opposite: [], noBudget: [] },
+  };
+}
+
+function comparePatch(totals, tick, a, prey, fang, target, load, paid, budget) {
+  const { patch, width, work } = load;
+  const { before, after, meanBefore, meanAfter, opposite, count } = patch;
+  const price = layerWork(width, prey.surfaceGenes.hardness);
+  const here = before * price, there = opposite * price;
+  totals.contacts++;
+  if (!before) totals.bare++;
+  if (!budget) {
+    totals.noBudget++;
+    // A same-pass debit can leave space that was unavailable at the
+    // opening. This is the actual reserve at this contact, not a cause.
+    if (a.creatureEnergy >= a.currentMaxEnergy) totals.noBudgetAtFullReserve++;
+    if (before > 0 && !after) totals.noBudgetBreaches++;
+  }
+  // A patch covers only part of the cell. The summed local thickness loss
+  // in loads.totalLoss is different from the loss in whole-cell means.
+  totals.cellLoss += meanBefore - meanAfter;
+  assert.ok(Math.abs(meanBefore - meanAfter - (before - after) * count / SECTORS) < 1e-12);
+  if (work >= here && work < there) totals.localOnlyClear++;
+  if (work >= there && work < here) totals.oppositeOnlyClear++;
+  let examples;
+  if (work > here && work <= there) {
+    totals.localOnlyResidual++;
+    if (paid > 0) {
+      totals.paidLocalOnlyResidual++;
+      examples = totals.examples.local;
+    }
+  } else if (work > there && work <= here) {
+    totals.oppositeOnlyResidual++;
+    if (budget && !paid) {
+      totals.blockedOppositeOnlyResidual++;
+      examples = totals.examples.opposite;
+    }
+  }
+  if (!budget && before > 0 && !after) examples = totals.examples.noBudget;
+  if (examples && examples.length < 4) examples.push({
+    tick, attacker: a.id, victim: prey.id, fang: fang.policyOrigin, locus: target.policyOrigin,
+    cell: prey.massPoints.indexOf(target) + 1, x: target.pos.x, y: target.pos.y,
+    width, work, paid, localCost: here, oppositeCost: there, ...patch,
+  });
 }
 
 // A point's identity survives changes to the array of tissues. A replacement
@@ -46,6 +103,11 @@ export function contactLedger(w) {
     minHardness, contacts:0, paid:0, neededFriction:0,
   }));
   if (w.rules >= CIRCULATION_RULES) loads.local = { ...fresh(), emptied: 0, largest: 0, examples: [] };
+  const footprints = w.rules >= RING_RULES && footprintHistory();
+  if (footprints) loads.patches = patchAudit();
+  // observeStrike fires synchronously before observeLoad only when the
+  // contact has a positive feeding budget. Wear alone need not qualify.
+  let fundedLoad;
   function observeLoad(a, prey, fang, target, tooth, load, before, after, paid) {
     loads.contacts++;
     if (!load) {
@@ -54,6 +116,12 @@ export function contactLedger(w) {
       return;
     }
     loads.closing++;
+    if (footprints) {
+      assert.equal(load.patch.before, before);
+      assert.equal(load.patch.after, after);
+      comparePatch(loads.patches, w.tick, a, prey, fang, target, load, paid, fundedLoad === load);
+      fundedLoad = undefined;
+    }
     if (!tooth.tip) loads.core++;
     else if (before>0) {
       const hardness=prey.surfaceGenes.hardness;
@@ -112,7 +180,8 @@ export function contactLedger(w) {
     lastMeal.set(target, { tick: w.tick, id: a.id });
   }
   function observeStrike(a, prey, fang, target, paid, before, after, potential,
-    tip, fangRadius, normal, lateral, slide, stationary) {
+    tip, fangRadius, normal, lateral, slide, stationary, load) {
+    if (footprints) fundedLoad = load;
     if (before > 0 && stationary !== undefined) {
       const m = strikes.motion;
       m.coated++;
@@ -122,9 +191,13 @@ export function contactLedger(w) {
       m.lossWithoutSlide += before - stationary;
       if (after === 0 && stationary > 0) m.breaksFromSlide++;
     }
-    const previous = lastStrike.get(target);
+    const previousCell = lastStrike.get(target);
+    const footprint = footprints && footprints(target, load.patch, w.tick);
+    const previous = footprint ? footprint.last : previousCell;
     add(strikes, paid);
-    repeat(strikes, previous, a.id);
+    // Cell-level encounter counts remain comparable across rules. Only
+    // exact footprint matches can contribute to a later breach or reuse.
+    repeat(strikes, previousCell, a.id);
     strikes.potential += potential;
     // Potential is the amount payable here with a bare target under the
     // current state. Summing it does not simulate a world without shell.
@@ -137,7 +210,8 @@ export function contactLedger(w) {
     // shell with no observed breach (including at load) proves nothing.
     let opening = before === 0 ? previous?.opening : null;
     const hit = () => ({ tick: w.tick, attacker: a.id, fang: fang.policyOrigin,
-      x: target.pos.x, y: target.pos.y, paid, potential, before, after });
+      x: target.pos.x, y: target.pos.y, paid, potential, before, after,
+      ...(footprint && { patch: { ...load.patch } }) });
     if (before > 0 && after === 0) {
       strikes.breached++;
       if (previous?.after === before && previous.after < previous.before && previous.tick < w.tick) {
@@ -162,7 +236,9 @@ export function contactLedger(w) {
         else opening.same = true;
       }
     }
-    lastStrike.set(target, { tick: w.tick, id: a.id, before, after, opening });
+    const last = { tick: w.tick, id: a.id, before, after, opening };
+    lastStrike.set(target, last);
+    if (footprint) footprint.last = last;
   }
   return { exchanges, strikes, loads, observeExchange, observeStrike, observeLoad };
 }
@@ -348,6 +424,10 @@ export async function auditSurfaces(w, { ticks, every = 600, movie, recordEvery 
     const { strikes, exchanges, loads } = contacts;
     if (loads) assert.equal(loads.paid, exchanges.count);
     if (loads?.local) assert.equal(loads.local.energy, exchanges.energy);
+    if (loads?.patches) {
+      assert.equal(loads.patches.contacts, loads.closing);
+      assert.equal(loads.patches.noBudget, loads.closing - strikes.count);
+    }
     const close = v => Math.abs(v - exchanges.energy) < 1e-8 * Math.max(1, exchanges.energy);
     assert.ok(close(income.predation), 'Exchange ledger and gross predation differ');
     if (strikes) {

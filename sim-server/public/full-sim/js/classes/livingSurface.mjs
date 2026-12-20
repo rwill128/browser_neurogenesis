@@ -1,5 +1,6 @@
 import { packMeal } from './provisions.mjs';
 import { receiveMeal } from './uptake.mjs';
+import { renewRing, wearPatch } from './shellRing.mjs';
 // R104. All distances are in world units. The capsule follows the current
 // mesh, so a bent or missing support changes the next contact immediately.
 export const TOOTH_REACH = 2.2;
@@ -22,7 +23,11 @@ export function depositShell(body, dt, tick) {
   for (const p of body.massPoints) {
     const target = coverageGoal(g, p.linkCount);
     const old = p.shell ?? 0;
-    if (old > target) {
+    if (p.ring) {
+      const unit = cost * p.radius * p.radius;
+      const deposit = tick - p.shellHit > REPAIR_DELAY ? Math.min(rate,(body.creatureEnergy-spent)*.1/unit) : 0;
+      spent += renewRing(p,target,.12*dt,deposit,unit);
+    } else if (old > target) {
       // An old tip can become an interior joint as its arm develops.
       p.shell = Math.max(target, old - .12 * dt);
     } else if (old < target && (p.shellHit === undefined || tick - p.shellHit > REPAIR_DELAY)) {
@@ -141,16 +146,22 @@ function press(tooth, body, fang, grid, sap, limit, load) {
   const { pointRef: target, bodyRef: prey } = tooth.item;
   if (load.fangLoad > 0) fang.impactLoad = (fang.impactLoad ?? 0) + load.fangLoad;
   if (load.targetLoad > 0) target.impactLoad = (target.impactLoad ?? 0) + load.targetLoad;
-  const before = target.shell ?? 0;
+  const before = load.patch?.before ?? target.shell ?? 0;
   const price = before ? layerWork(load.width, prey.surfaceGenes.hardness) : 0;
   const spent = before * price;
   let stationary = 0;
   if (before > 0) {
-    target.shell = Math.max(0, spent - load.work) / price;
-    target.shell = Math.min(before, target.shell);
-    if (target.shell < before) target.shellHit = grid.surfaceTick;
-    if (grid.observeStrike || grid.observeBiteFlow)
+    const remaining = Math.min(before, Math.max(0, spent - load.work) / price);
+    if (load.patch) wearPatch(target,load.patch,remaining,grid.surfaceTick);
+    else {
+      target.shell = remaining;
+      if (target.shell < before) target.shellHit = grid.surfaceTick;
+    }
+    if (grid.observeStrike || grid.observeBiteFlow) {
       stationary = Math.min(before, Math.max(0, spent - load.normalWork) / price);
+      if (load.patch) stationary = load.work === load.normalWork ? load.patch.after :
+        Math.max(load.patch.after,stationary);
+    }
   }
   const cap = Math.min(limit, body.currentMaxEnergy - body.creatureEnergy, prey.creatureEnergy);
   const rate = sap * (1 - .3 * (fang.shell ?? 0));
@@ -215,10 +226,11 @@ function transfer(tooth, body, fang, grid, before, paid, potential, normal, sign
     receiveMeal(fang, paid);
     grid.observeExchange?.(body, prey, paid, fang, target, tooth.d2, fang.radius + tooth.radius);
   } else paid = 0;
-  grid.observeStrike?.(body, prey, fang, target, paid, before, target.shell ?? 0, potential,
+  const after = load?.patch?.after ?? target.shell ?? 0;
+  grid.observeStrike?.(body, prey, fang, target, paid, before, after, potential,
     tooth.tip, fang.radius, normal, lateral, slide, stationary, load);
   // Viewer history is independent of any offline strike audit.
-  grid.observeBiteFlow?.(body, prey, fang, target, paid, before, target.shell ?? 0,
+  grid.observeBiteFlow?.(body, prey, fang, target, paid, before, after,
     tooth.tip, normal, lateral, slide, stationary, tooth, signed, load);
   return paid;
 }

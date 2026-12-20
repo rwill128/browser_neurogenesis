@@ -7,16 +7,19 @@ import { strutShields } from './fangShield.mjs';
 import { LOAD_RULES, toothLoad } from './toothLoad.mjs';
 import { startLateContact } from '../classes/uptake.mjs';
 import { CIRCULATION_RULES, circulate, debitCell } from './circulation.mjs';
+import { RING_RULES, contactPatch } from '../classes/shellRing.mjs';
+import { turnShell } from './turnShell.mjs';
 
 export const FANG_PASS_RULES = 105;
 
 // Use the final shape, including remodeled limbs. The disk boxes bound the
 // entire physical width of each link. Expand only disks capable of biting.
-function envelope(body, boxes, index, circulation) {
+function envelope(body, boxes, index, circulation, origins) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, armed = false;
   let split = false;
   if (!body.isUnstable) for (const p of body.massPoints) {
     if (p.detached) continue;
+    if (p.ring && origins) turnShell(body,p,origins,index/4);
     if (circulation && p.localReserve !== undefined) split = true;
     const { x, y } = p.pos;
     const fang = p.nodeType === NodeType.PREDATOR;
@@ -80,14 +83,15 @@ export class FangPass {
     this.circulation = {};
   }
 
-  finish(population, config, grid, reefs) {
+  finish(population, config, grid, reefs, origins) {
     const { armed, neighbors } = this;
     if (this.boxes.length < 4 * population.length) this.boxes = new Float64Array(5 * population.length);
     const boxes = this.boxes;
     const circulation = config.EVOLUTION_RULES >= CIRCULATION_RULES && this.circulation;
+    const local = config.EVOLUTION_RULES >= RING_RULES;
     let any = false;
     for (let i = 0; i < population.length; i++) {
-      armed[i] = envelope(population[i], boxes, i * 4, circulation);
+      armed[i] = envelope(population[i], boxes, i * 4, circulation, local && origins);
       if (armed[i]) any = true;
       if (neighbors[i]) neighbors[i].length = 0;
     }
@@ -136,14 +140,15 @@ export class FangPass {
       // Geometry is shared. Re-evaluate velocities in stable contact order
       // so two touching arms cannot spend the same kinetic energy twice.
       const load = config.EVOLUTION_RULES >= LOAD_RULES ? toothLoad(tooth, body, fang) : undefined;
-      const before = target.shell ?? 0;
+      if (local && load) load.patch = contactPatch(target,load);
+      const before = load?.patch?.before ?? target.shell ?? 0;
       if (circulation && load) load.available = target.localReserve ?? source.share;
       const max = config.ENERGY_SAPPED_PER_PREDATION_BASE + config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS;
       const intake = circulation ? (max > 0 ? sap / max : 0) : sap;
       startLateContact(fang, config.EVOLUTION_RULES);
       const paid = strike(tooth, body, fang, grid, intake, Math.min(receiver.room, source.stock), load) ?? 0;
       if (circulation && paid > 0) debitCell(prey, target, source.share, paid);
-      if (load !== undefined) grid.observeLoad?.(body, prey, fang, target, tooth, load, before, target.shell ?? 0, paid);
+      if (load !== undefined) grid.observeLoad?.(body, prey, fang, target, tooth, load, before, load?.patch?.after ?? target.shell ?? 0, paid);
       receiver.room -= paid;
       source.stock -= paid;
     }

@@ -1,6 +1,7 @@
 // An optional live observation, independent of the exchange log and saves.
 // Each of the 60 tick buckets contains only numbers.
-import { TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
+import { TOOTH_REACH, layerWork } from '../full-sim/js/classes/livingSurface.mjs';
+import { RING_RULES } from '../full-sim/js/classes/shellRing.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { FRICTION, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 
@@ -44,6 +45,13 @@ function observer(session) {
         if (load) slot.wear.push(load.closing, load.impulse, load.friction, load.work, load.width, load.normalWork);
         else slot.wear.push(0, 0, 0, 0, 0, 0);
       }
+    }
+    // A later bite through an already bare spot has no new wear to report.
+    // Keep that payment separate from the contact that first exposed it.
+    if (load?.patch && paid > 0) {
+      const other = load.patch.opposite, unit = layerWork(load.width,prey.surfaceGenes.hardness);
+      if (load.work <= unit * other)
+        (slot.sides ??= []).push(slot.events.length,prey.massPoints.indexOf(target)+1,before,other,load.work,unit);
     }
     slot.events.push(attacker.id, prey.id, paid, tag(fang), tag(target));
   };
@@ -91,11 +99,13 @@ export function snapshotBiteFlow(world) {
     const slot = slots[t % span];
     if (slot?.tick !== t) continue;
     const data = slot.events, wear = slot.wear;
-    let next = 0;
+    let next = 0, side = 0;
     for (let i = 0; i < data.length; i += 5) {
       const a = data[i], b = data[i + 1], paid = data[i + 2];
       const k = wear?.[next] === i ? next : -1;
       if (k !== -1) next += stride;
+      const j = slot.sides?.[side] === i ? side : -1;
+      if (j !== -1) side += 6;
       if (!living.has(a) && !living.has(b)) continue;
       let victims = attackers.get(a);
       if (!victims) attackers.set(a, victims = new Map());
@@ -112,6 +122,10 @@ export function snapshotBiteFlow(world) {
       row.paid = paid;
       row.fang = data[i + 3];
       row.target = data[i + 4];
+      if (j !== -1) {
+        const s = slot.sides;
+        row.side = {tick:t, order:i/5, paid, cell:s[j+1], before:s[j+2], opposite:s[j+3], work:s[j+4], unit:s[j+5]};
+      }
       // A later hit on bare tissue need not erase the preceding breach.
       if (k !== -1) {
         const c = row.contact ??= {};
@@ -159,6 +173,14 @@ export function snapshotBiteFlow(world) {
 // Old movies contain only the energy rows. Never synthesize a measurement
 // from shell flashes or from the currently visible points of either animal.
 const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
+export function validSide(row,since,rules) {
+  const s = row.side;
+  return rules >= RING_RULES && !!s && Number.isSafeInteger(s.tick) && s.tick>since && s.tick<=row.last &&
+    Number.isSafeInteger(s.order) && s.order>=0 && Number.isSafeInteger(s.cell) && s.cell>0 &&
+    Number.isFinite(s.paid) && s.paid>0 && s.paid<=row.gain && fraction(s.before) && fraction(s.opposite) &&
+    Number.isFinite(s.unit) && s.unit>0 && Number.isFinite(s.work) &&
+    s.before*s.unit < s.work && s.work<=s.opposite*s.unit;
+}
 // A diagram may use the recorded dimensions only if they describe a
 // possible contact. Legacy films still have useful scalar readings.
 function validPose(c) {

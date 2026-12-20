@@ -19,7 +19,7 @@ import { hasVariedTurns } from './turnView.mjs';
 import { roleMask, TRACTS } from './alleleSource.mjs';
 import { snapshotBites } from './biteHistory.mjs';
 import { startRecoilHistory } from './recoilHistory.mjs';
-import { snapshotBiteFlow, startBiteFlow, validShellContact } from './biteFlow.mjs';
+import { snapshotBiteFlow, startBiteFlow, validShellContact, validSide } from './biteFlow.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { nodeNames } from './tissues.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
@@ -27,13 +27,15 @@ import { hasJoinedBuilds } from './buildConnections.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
 import { changedCommand, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
-import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift } from './displayGeometry.mjs';
+import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift, readCoating } from './displayGeometry.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
 import { validFoodStock, writeFoodMotion } from './foodMotion.mjs';
 import { PLANKTON_RULES, looseStock } from '../full-sim/js/classes/plankton.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
-import { writeShell, readShell, recordedHit } from './surfaceView.mjs';
+import { writeShell, recordedHit } from './surfaceView.mjs';
+import { RING_RULES, breached } from '../full-sim/js/classes/shellRing.mjs';
+import { packRing, readRings } from './shellPacket.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
 import { hasBend } from './jointAngle.mjs';
@@ -312,7 +314,7 @@ export function activityBytes(n, rules, foodHistory = true) {
 function writeBodies(world, { bodies, points, links, activities, ancestry, ranges, surface }, armOrigins, arrivals, islands) {
   const { population, ancestralRegions: census, regions, founders, bankArrival, tick } = world;
   const tagged = world.rules >= FRAME_RULES;
-  let slot = 0, motorStep = false;
+  let slot = 0, motorStep = false, rings;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
@@ -423,6 +425,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       const p = nodes[i],
         type = p.nodeType;
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
+      if (p.ring && world.rules >= RING_RULES) (rings ??= []).push(packRing(k / POINT, p.ring));
       if (islands) { cx += p.pos.x; cy += p.pos.y; }
       points[k++] = p.pos.x;
       points[k++] = p.pos.y;
@@ -466,7 +469,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       links[l++] = nodes.indexOf(s.p2);
     }
   }
-  return { mixes, motorStep };
+  return { mixes, motorStep, rings };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -625,7 +628,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep } = writeBodies(world, arrays, armOrigins, arrivals, islands);
+  const { mixes, motorStep, rings } = writeBodies(world, arrays, armOrigins, arrivals, islands);
   const stock = writeObjects(world, arrays, counts);
   if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
     buffers[1] = buffers[1].slice(0, arrays.foodStock.byteOffset);
@@ -636,6 +639,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     buffers,
     counts,
     mixes,
+    ...(rings && { rings }),
     ...(armOrigins ? { armOrigins } : {}),
     ...(arrivals ? { arrivals } : {}),
     ...(islands ? { islets: islands.finish() } : {}),
@@ -703,7 +707,8 @@ export function packView(world, selectedId = null, reusableBuffers, {
 }
 
 function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges, surface }, recording) {
-  const source = recording ? { points, links, surface, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
+  const rings = readRings(packet, surface);
+  const source = recording ? { points, links, surface, rings, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
   view.hasArrivals = unpackArrivals(packet);
@@ -832,13 +837,13 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
         if ((type === 5 || type === 7) && source.motorVectors && (first || second)) b.flowMask |= 1 << type;
         if (surface && b.recentShell < 2) {
           const at = 2 * (k / POINT - 1);
-          if (recordedHit(surface[at + 1], view.tick) !== undefined) b.recentShell = surface[at] ? 1 : 2;
+          if (recordedHit(surface[at + 1], view.tick) !== undefined)
+            b.recentShell = breached({ shell: surface[at], ring: rings?.get(at / 2) }) ? 2 : 1;
         }
       } else {
         const p = (b.massPoints[n] ??= { pos: {} });
         readPoint(p, x, y, r, flags, first, second, view.eyeBearings, packet.meta.motorVectors);
-        if (surface) readShell(p, surface, 2 * (k / POINT - 1), view.tick);
-        else if (p.shell !== undefined) p.shell = p.shellHit = undefined;
+        readCoating(p, surface, rings, k / POINT - 1, view.tick);
       }
       sx += x;
       sy += y;
@@ -1006,6 +1011,7 @@ export function validBiteFlow(flow, { rules, tick }) {
     if (!row) return false;
     const { a, b, gain, blocked, hits, last, paid, fang, target } = row;
     if (row.contact !== undefined && !validShellContact(row, flow.since, rules)) return false;
+    if (row.side !== undefined && !validSide(row, flow.since, rules)) return false;
     if (!count(a) || !count(b) || a === b ||
         (previous && (a < previous.a || (a === previous.a && b <= previous.b))) ||
         !count(last) || last <= flow.since || last > tick ||

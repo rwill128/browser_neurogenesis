@@ -685,7 +685,7 @@ function validUnexposedPlan(plan, rules, genes = plan.dispersalGenes) {
     if (rules >= RECYCLING_RULES) return false;
   } else if (rules < RECYCLING_RULES || !Number.isFinite(trait) || trait < 0 || trait > 1 ||
       plan.surfaceGenes.directionality === undefined) return false;
-  if (plan.recycling !== undefined || genes?.recycling !== undefined) return false;
+  if (plan.recycling !== undefined || genes?.recycling !== undefined || genes?.ring !== undefined) return false;
   return plan.intakeLastTick === undefined && plan.surfaceGenes?.intakeLastTick === undefined &&
     genes?.intakeLastTick === undefined && !plan.blueprintPoints?.some(p => !validUnexposedPoint(p));
 }
@@ -720,6 +720,15 @@ export function decodeBody(bytes, state, rules) {
   if (b.lastExchange !== undefined) check(billed && validExchange(b.lastExchange));
   else check(!billed || !(rules >= EXCHANGE_RULES));
   const points = new Set(b.massPoints);
+  // Two living cells may have identical thicknesses, but a hit on one
+  // must never mutate the other through a shared archive reference.
+  let coatings;
+  function ownsCoating(ring) {
+    coatings ??= new Set();
+    if (coatings.has(ring.thickness)) return false;
+    coatings.add(ring.thickness);
+    return true;
+  }
   const recycling = b.surfaceGenes?.recycling !== undefined;
   const receptors = b.id >= 0 && b.surfaceGenes?.sensitivity !== undefined;
   const capacity = b.id >= 0 && recycling ? reclaimCapacity(b.surfaceGenes.recycling) : undefined;
@@ -731,6 +740,7 @@ export function decodeBody(bytes, state, rules) {
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
         validShell(p, rules, state.simulationStep, b.id < 0) &&
+        (p.ring === undefined || ownsCoating(p.ring)) &&
         validEyeState(p, receptors, b.surfaceGenes?.directionality) &&
         validReclaim(p, capacity) &&
         // A distribution can predate a change in stock or capacity.

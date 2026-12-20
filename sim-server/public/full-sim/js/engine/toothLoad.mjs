@@ -94,7 +94,7 @@ export function toothLoad(tooth, body, fang, apply = true) {
     a.p.prevPos.x += a.im * (impulse*a.nx + jt*a.tx);
     a.p.prevPos.y += a.im * (impulse*a.ny + jt*a.ty);
   }
-  return { closing, centerClosing, impulse, friction, work, normalWork, width: 2 * (tip || fang.radius),
+  return { nx, ny, closing, centerClosing, impulse, friction, work, normalWork, width: 2 * (tip || fang.radius),
     signed, normal, targetLoad: impulse * rows[1].im,
     fangLoad: impulse * Math.max(0, kn - rows[1].im) };
 }

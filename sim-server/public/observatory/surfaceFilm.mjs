@@ -1,5 +1,29 @@
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { RING_RULES, SECTORS, SECTOR_ANGLE } from '../full-sim/js/classes/shellRing.mjs';
+import { REPAIR_DELAY } from '../full-sim/js/classes/livingSurface.mjs';
 import { nodeNames } from './tissues.mjs';
+
+// A conservative lower bound on reuse. Accept only the identical material
+// sectors on a continuing ring, even if the cell turns. A partly overlapping
+// patch, a uniform cell or a possible repair breaks the chain of evidence.
+// A meal on bare tissue must never extend the repair-free interval.
+export function footprintHistory() {
+  const rings = new WeakMap();
+  return (point, patch, tick) => {
+    const ring = point.ring;
+    if (!ring || !patch) return {};
+    const key = patch.start * SECTORS + patch.count;
+    let history = rings.get(ring);
+    let entry = history?.get(key);
+    if (!entry || tick - entry.tick > REPAIR_DELAY) {
+      if (!(patch.before > 0)) return {};
+      if (!history) rings.set(ring, history = new Map());
+      history.set(key, entry = {});
+    }
+    if (patch.before > 0) entry.tick = tick;
+    return entry;
+  };
+}
 
 // Track the actual cell, never another expression of its locus. A movie
 // beginning after a breach makes no claim about what caused the opening.
@@ -11,27 +35,35 @@ export function trackSurface(world, subject, locus) {
   if ('observeStrike' in grid) throw new Error('A strike observer is already attached.');
   const alive = () => world.living.get(subject.id) === subject && !p.detached && subject.massPoints.includes(p);
   let hits = 0, blocked = 0, breaches = 0, lost = 0, last = null;
-  let opening = null, shared = null;
+  const patches = world.rules >= RING_RULES && footprintHistory();
+  const cell = {};
+  let lastRing, shared = null;
   const teeth = new Map();
   const events = [];
-  function observe(a, b, fang, target, paid, before, after) {
+  function observe(a, b, fang, target, paid, before, after, potential,
+    tip, fangRadius, normal, lateral, slide, stationary, load) {
     if (target !== p || b !== subject) return;
     teeth.set(a, { fang, tick: world.tick });
     hits++;
     if (paid === 0) blocked++;
     lost += paid;
     last = { tick: world.tick, attacker: a.id, fang: fang.policyOrigin, paid, before, after };
+    const record = patches ? patches(p, load?.patch, world.tick) : cell;
+    if (patches && load?.patch) {
+      last.patch = { ...load.patch };
+      lastRing = p.ring;
+    }
     // Keep the first later draw by a different animal readable, even if
     // several contacts occur between camera frames. Any repair ends a gap.
     if (before > 0) {
-      opening = null;
+      record.opening = null;
       if (after === 0) {
         breaches++;
-        opening = last;
+        record.opening = last;
       }
-    } else if (opening && paid > 0 && opening.tick < world.tick && opening.attacker !== a.id) {
-      shared = { breach: opening, meal: last };
-      opening = null;
+    } else if (record.opening && paid > 0 && record.opening.tick < world.tick && record.opening.attacker !== a.id) {
+      shared = { breach: record.opening, meal: last };
+      record.opening = null;
     }
     events.push(last);
   }
@@ -40,6 +72,9 @@ export function trackSurface(world, subject, locus) {
     position: () => alive() ? p.pos : null,
     sample() {
       const point = alive() ? { x: p.pos.x, y: p.pos.y, radius: p.radius, shell: p.shell ?? 0 } : null;
+      if (point && patches && p.ring) {
+        point.ring = { angle: p.ring.angle, thickness: p.ring.thickness.slice(), tracked: lastRing === p.ring };
+      }
       const attackers = [];
       for (const [a, { fang, tick }] of teeth) {
         if (world.tick - tick > 36 || world.living.get(a.id) !== a || fang.detached || !a.massPoints.includes(fang)) {
@@ -49,6 +84,7 @@ export function trackSurface(world, subject, locus) {
         }
       }
       return { start, locus, role: nodeNames[p.nodeType], point, hits, blocked, breaches, lost, last, shared, attackers,
+        ...(patches && { local: true }),
         events: events.splice(0) };
     },
     stop() { if (grid.observeStrike === observe) delete grid.observeStrike; },
@@ -80,7 +116,33 @@ export function surfaceOverlay(source, id) {
       const x = ((point.x - view.x) * view.z + w/2) / scale;
       const y = ((point.y - view.y) * view.z + h/2) / scale;
       const r = point.radius * view.z / scale + 6;
-      for (let i = 0; i < 4; i++) {
+      if (point.ring) {
+        // Follow the material frame at this sample. Only show the earlier
+        // footprint if its actual ring is still present.
+        const { angle, thickness, tracked } = point.ring;
+        const origin = angle - SECTOR_ANGLE / 2;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, 2 * Math.PI);
+        ctx.strokeStyle = '#031225';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+        for (let i = 0; i < SECTORS; i++) {
+          if (!thickness[i]) continue;
+          ctx.beginPath();
+          ctx.arc(x, y, r, origin + i * SECTOR_ANGLE, origin + (i + 1) * SECTOR_ANGLE);
+          ctx.strokeStyle = pale;
+          ctx.lineWidth = 1.5 + 4 * thickness[i];
+          ctx.stroke();
+        }
+        if (tracked && recent && last.patch) {
+          const from = origin + last.patch.start * SECTOR_ANGLE;
+          ctx.beginPath();
+          ctx.arc(x, y, r + 5, from, from + last.patch.count * SECTOR_ANGLE);
+          ctx.strokeStyle = amber;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      } else for (let i = 0; i < 4; i++) {
         ctx.beginPath();
         ctx.arc(x, y, r, Math.PI * (i * .5 + .10), Math.PI * (i * .5 + .40));
         ctx.strokeStyle = '#031225';
@@ -139,9 +201,9 @@ export function surfaceOverlay(source, id) {
       '#' + last.attacker + (last.before > 0 && last.after === 0 ? ' broke through' :
         last.paid > 0 ? ' drew energy' : ' was blocked') + '  ·  t' + last.tick;
     const y = height - 58;
-    text('SHELL', 29, y, 12, dim, true);
+    text(sample.local ? 'MEAN COATING' : 'SHELL', 29, y, 12, dim, true);
     text('STRIKES BLOCKED', 195, y, 12, dim, true);
-    text('BREACHES', 366, y, 12, dim, true);
+    text(sample.local ? 'PATCH BREACHES' : 'BREACHES', 366, y, 12, dim, true);
     text('ENERGY LOST', 482, y, 12, dim, true);
     text('LAST CONTACT', width - 29, y, 12, dim, true, true);
     text(point ? (point.shell * 100).toFixed(1) + '%' : '—', 29, y + 28, 20, pale, true);

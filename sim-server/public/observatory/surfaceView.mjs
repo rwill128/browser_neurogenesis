@@ -1,6 +1,8 @@
 import { SURFACE_RULES, validSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { coverageGoal, REPAIR_DELAY } from '../full-sim/js/classes/livingSurface.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { RING_RULES, breached as hasGap } from '../full-sim/js/classes/shellRing.mjs';
+import { rimDiagram } from './rimDiagram.mjs';
 
 // The rim is a short-lived cue on the struck cell. No contact direction
 // or split in the material is inferred from the timestamp.
@@ -35,13 +37,13 @@ export function recordedHit(code, tick) {
 // A naturally bare mouth or a growing bud does not count as a breach.
 export function recentlyStruck(body, tick, breached) {
   if (body.recentShell !== undefined) return body.recentShell >= (breached ? 2 : 1);
-  return body.massPoints?.some(p => (!breached || p.shell === 0) && shellFlash(p, tick) > 0);
+  return body.massPoints?.some(p => (!breached || hasGap(p)) && shellFlash(p, tick) > 0);
 }
 
 export function inspectSurface(body, rules) {
   if (!(rules >= SURFACE_RULES) || !validSurface(body.surfaceGenes)) return;
   const { coat, bias, hardness } = body.surfaceGenes;
-  let amount = 0, coated = 0, hit = -1, cell;
+  let amount = 0, coated = 0, hit = -1, cell, profile;
   for (let i = 0; i < body.massPoints.length; i++) {
     const p = body.massPoints[i];
     amount += p.shell ?? 0;
@@ -50,9 +52,11 @@ export function inspectSurface(body, rules) {
       hit = p.shellHit;
       cell = i + 1;
     }
+    if (rules >= RING_RULES && p.ring && (!profile || p.shellHit > profile.hit))
+      profile = { cell:i+1, hit:p.shellHit, ring:{ ...p.ring, thickness:p.ring.thickness.slice() } };
   }
   return { coat, bias, hardness, coated, mean: amount / Math.max(1, body.massPoints.length),
-    ...(cell && { hit, cell }) };
+    ...(cell && { hit, cell }), ...(profile && {profile}) };
 }
 
 const percent = (x) => x > 0 && x < .005 ? '&lt;1%' : Math.round(100 * x) + '%';
@@ -80,7 +84,11 @@ export function surfacePanel(data, count, tick, reading, rules) {
     ${reading('Inherited coat', percent(coat) + ' · ' + favoredTissue(data))}
     ${reading('Hardness', percent(hardness))}
     ${last ? reading('Last coating loss on live cells', 'Cell ' + cell + ' · t' + hit) : ''}
-    <p>Pale rims show coating. ${last ? 'Copper flecks mark recent wear. ' : ''}Each cell has one layer. Wear on one side thins the whole layer. A bite can take energy only after the coating is gone.</p>
+    ${rules >= RING_RULES
+      ? (data.profile?.cell <= count ? rimDiagram(data.profile.ring,data.profile.cell) : '') +
+        '<p>Pale rims show coating. A fang wears the part it touches. It can take energy through a gap even while the other side stays protected. Nearby joints turn the coating with the cell.</p>'
+      : '<p>Pale rims show coating. ' + (last ? 'Copper flecks mark recent wear. ' : '') +
+        'Each cell has one layer. Wear on one side thins the whole layer. A bite can take energy only after the coating is gone.</p>'}
     ${rules >= LOAD_RULES
       ? '<p>Cell size and a gene set the width of a rounded tip. Joints aim and turn it. Closing motion can wear the coating. Friction can add wear when a projecting tip slides against a supported cell. A harder coating resists both. At the same thickness and hardness, a tip half as wide needs half the work to clear the layer. The brain can sense impact but gets no tip width or attack type.</p>'
       : `<p>A fang gene sets the width of a rounded tip. The joints set its direction. If they give no clear direction, only the cell itself can bite.

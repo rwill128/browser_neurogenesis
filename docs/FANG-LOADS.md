@@ -1,5 +1,7 @@
 # Ten ticks of contact
 
+The encounters below predate rules 125. [Local coating](LOCAL-COATING.md) explains how wear now stays on the part of a cell the fang touched. The rounded tip and friction calculations below still apply.
+
 In seed 1321, the same fang on #372 reached the same cell on #659 for ten consecutive ticks under both rules. The two worlds started with the same seed. The pose at each later tick could change in response to the new physics.
 
 ![The earlier rule took 2.640 energy. With joint reactions the target retained 16.17% coating.](images/joint-reaction.jpg)
@@ -182,7 +184,7 @@ Read the last row of each continuation's audit under `loads.coatedTips`. A conta
 
 Neither brain receives an attack label. Whether either can infer sliding from its other inputs is untested. In the [rules 120 replay of #497](fang-497.html), the gold circle is the rounded end of a fang. Its radius comes from the fang cell’s radius and one inherited value. Its direction and extension depend on the live joints. A tooth is a contact shape attached to a cell. It has no independent mass, sharp edge or actuator.
 
-The [contact solver](../sim-server/public/full-sim/js/engine/toothLoad.mjs) uses the motion of the two surfaces where they meet. A closing contact can do work. Sideways slip can add work through friction when both sides have support. The [coating model](../sim-server/public/full-sim/js/classes/livingSurface.mjs) divides that work by a chosen material cost proportional to contact diameter and hardness. It stores **one thickness per cell**. The next bite can come from the opposite side and find the same depleted coating. The brain can receive touch, impact and changes in energy. It receives no tip diameter, friction reading or wound category.
+The [contact solver](../sim-server/public/full-sim/js/engine/toothLoad.mjs) uses the motion of the two surfaces where they meet. A closing contact can do work. Sideways slip can add work through friction when both sides have support. The [coating model](../sim-server/public/full-sim/js/classes/livingSurface.mjs) divides that work by a chosen material cost proportional to contact diameter and a hardness factor. Rules 120 stored **one thickness per cell**. A bite from the opposite side found the same depleted coating. The brain can receive touch, impact and changes in energy. It receives no tip diameter, friction reading or wound category.
 
 At tick 174, #497’s fifth cell contacted cell 10 of #674. Hardness was 88.03%, but only 1.906% of a full layer was present. The original tip measured 1.647 units across. Closing alone would have left 1.575% coating. With friction the animal took 10.57 energy. All 19 variants reached that same cell. At diameter 1.708, 0.025% of a layer remained and no energy changed hands. The much narrower 0.726 tip got a smaller meal than the 1.275 tip. The gene also changes feeding capacity.
 

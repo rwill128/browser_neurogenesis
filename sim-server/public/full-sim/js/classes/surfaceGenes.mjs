@@ -1,3 +1,5 @@
+import { validRing } from './shellRing.mjs';
+
 // Living shell is material paid for by an individual. Only the recipe
 // travels through the germline. Seed-coat chemistry is a separate trait.
 export const SURFACE_RULES = 104;
@@ -35,10 +37,12 @@ export function validSurfacePlan(body, rules) {
   if (g === undefined) {
     if (rules >= SURFACE_RULES) return false;
   } else if (rules < SURFACE_RULES || !validSurface(g)) return false;
-  return !body.blueprintPoints?.some(p => p.shell !== undefined || p.shellHit !== undefined);
+  return body.ring === undefined && g?.ring === undefined &&
+    !body.blueprintPoints?.some(p => p.shell !== undefined || p.shellHit !== undefined || p.ring !== undefined);
 }
 
 export function validShell(point, rules, tick, dormant = false) {
+  if (!validRing(point, rules, dormant)) return false;
   const { shell, shellHit } = point;
   if (shell === undefined && shellHit === undefined) return true;
   if (rules < SURFACE_RULES) return false;

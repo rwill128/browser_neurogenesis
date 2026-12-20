@@ -13,10 +13,14 @@ const scene = size => ({
 function device(limit) {
   const calls = [], noop = () => {};
   const gl = new Proxy({
-    RGBA8: 1, NO_ERROR: 0, error: 0, getParameter: () => limit,
+    RGBA8: 1, NO_ERROR: 0, TEXTURE0:100, TEXTURE2:102, error: 0, getParameter: () => limit,
+    activeTexture(slot) { this.bound = slot; },
     getShaderParameter: () => true, getProgramParameter: () => true,
     getError() { calls.push('check'); return this.error; },
-    texImage2D(_target, _level, format, w, h) { if (format === 1 && w > 1) calls.push([w, h]); },
+    texImage2D(_target, _level, format, w, h) {
+      assert.ok(w <= limit && h <= limit);
+      if (format === 1 && w > 1 && [this.TEXTURE0,this.TEXTURE2].includes(this.bound)) calls.push([w, h]);
+    },
     texSubImage2D() { calls.push('upload'); },
   }, {get: (obj, key) => obj[key] ?? noop});
   const canvas = { width: 600, height: 440, getContext: () => gl };

@@ -85,8 +85,17 @@ export class RecordedBody extends BodySummary {
   }
 }
 
+// Both the live proxies and the borrowed recording shape can have shown a
+// different cell last frame. Keep directional wear sparse in both pools.
+export function readCoating(p, surface, rings, slot, tick) {
+  if (surface) readShell(p, surface, 2 * slot, tick);
+  else if (p.shell !== undefined) p.shell = p.shellHit = undefined;
+  const ring = rings?.get(slot);
+  if (ring || p.ring) p.ring = ring;
+}
+
 function readShape(body, shape, cells = shape.massPoints, edges = shape.springs) {
-  const { points, links, eyeBearings, motorVectors, surface, tick } = body.source;
+  const { points, links, eyeBearings, motorVectors, surface, rings, tick } = body.source;
   const { massPoints, springs } = shape;
   let k = body.pointOffset;
   for (let i = 0; i < body.cellCount; i++, k += POINT) {
@@ -102,8 +111,7 @@ function readShape(body, shape, cells = shape.massPoints, edges = shape.springs)
       eyeBearings,
       motorVectors,
     );
-    if (surface) readShell(p, surface, 2 * (k / POINT), tick);
-    else if (p.shell !== undefined) p.shell = p.shellHit = undefined;
+    readCoating(p, surface, rings, k / POINT, tick);
     massPoints[i] = p;
   }
   massPoints.length = body.cellCount;

@@ -1599,7 +1599,7 @@ export function stepWorld(state, dt, options = {}) {
     // enter the population below and take their first physical step next tick.
     impacts.finish(population, runtimeConfig, state.fluidField?.reefs?.recordPair);
     if (runtimeConfig.EVOLUTION_RULES >= FANG_PASS_RULES) {
-      (contacts.fangs ??= new FangPass()).finish(population, runtimeConfig, state.spatialGrid, state.fluidField?.reefs);
+      (contacts.fangs ??= new FangPass()).finish(population, runtimeConfig, state.spatialGrid, state.fluidField?.reefs, contacts);
     }
     stepTiming.creatureUpdateMs += now() - start;
   }

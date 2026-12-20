@@ -43,8 +43,8 @@ function shellContact(row) {
     ${reading('Target hardness', pct(c.hardness))}
     ${reading('Target coating', pct(c.before) + ' → ' + pct(c.after))}
     <div class="shell-loss" aria-hidden="true"><i style="width:${100*c.after}%"></i><i style="width:${100*(c.before-c.after)}%"></i></div>
-    ${c.after === 0 && c.stationary > 0
-      ? `<p>At the same angle with no sideways motion, ${pct(c.stationary)} coating would have remained.</p>` : ''}
+    ${c.stationary > c.after
+      ? `<p>With no sideways motion, ${pct(c.stationary)} coating would have remained.</p>` : ''}
   </div>`;
 }
 

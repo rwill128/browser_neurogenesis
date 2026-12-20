@@ -684,11 +684,12 @@
         The same inherited value sets relative tip width and contributes to feeding strength.
         The supporting joints determine which way the tip faces. Zero degrees means the
         tip points straight at the target’s center. Without a clear direction only the
-        cell itself can bite, shown as Core contact.
+        cell itself can bite, shown as Core contact. This uses the inherited fang strength
+        and measures sideways motion across the line between the two cell centers.
       </p>
       <p>
-        A narrow fang facing straight into a hard coating causes more wear. A wide fang
-        moving sideways across a soft coating causes more wear. Sideways speed measures
+        The wear rule favors narrow tips on hard coatings in a head-on bite. Sliding
+        adds the most wear for broad tips on soft coatings. Sideways speed measures
         relative motion along the surface, including motion from impacts. Two cells
         drifting together produce no sliding effect. Stationary contact still wears the
         coating. A struck cell reports touch to the controller. The controller receives

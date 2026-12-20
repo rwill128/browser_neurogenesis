@@ -65,7 +65,12 @@ test('a core hit has no tip angle, bare and historical hits have no fabricated m
   const {w,a,first}=encounter({joint:false});
   assert.equal(first.contact.tipRatio,0);
   assert.match(recentBites(w,a),/Core contact/);
-  assert.doesNotMatch(recentBites(w,a),/head-on|Tip width/);
+  const moving=encounter({joint:false,slip:1});
+  assert.equal(moving.first.contact.stationary,first.contact.after);
+  assert.ok(moving.first.paid>0 && moving.first.contact.lateral===1);
+  const html=recentBites(moving.w,moving.a);
+  assert.doesNotMatch(html,/angle|head-on|Tip width/i);
+  assert.match(html,/With no sideways motion, 1.2% coating would have remained/);
   delete first.contact;
   assert.ok(validBiteFlow(w.biteFlow,w));
   assert.doesNotMatch(recentBites(w,a),/Last bite on coating/);
@@ -81,4 +86,13 @@ test('a film cannot claim an impossible coating history or inject untrusted read
     assert.equal(validBiteFlow(w.biteFlow,w),false);
     assert.doesNotMatch(recentBites(w,a),/Last bite on coating|<img>/);
   }
+});
+
+test('the panel distinguishes added wear from a breach when both bites are blocked', () => {
+  const {w,a,first}=encounter({slip:1,coating:.8});
+  assert.ok(first.contact.after>0 && first.contact.stationary>first.contact.after);
+  assert.equal(first.paid,0);
+  const html=recentBites(w,a);
+  assert.match(html,/With no sideways motion/);
+  assert.ok(html.includes((100*first.contact.stationary).toFixed(1)+'% coating would have remained'));
 });

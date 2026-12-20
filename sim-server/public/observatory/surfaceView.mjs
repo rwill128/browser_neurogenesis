@@ -80,7 +80,7 @@ export function surfacePanel(data, count, tick, reading) {
     ${reading('Hardness', percent(hardness))}
     ${last ? reading('Last hit on live cells', 'Cell ' + cell + ' · t' + hit) : ''}
     <p>Pale rims show coating. A bite wears down the struck cell’s coating before it can drain energy.
-      ${last ? 'Copper flecks mark recent hits. ' : ''}Harder coatings wear faster under narrow, direct bites.
-      Sideways motion adds more wear when a broad fang touches a softer coating.</p>
+      ${last ? 'Copper flecks mark recent hits. ' : ''}The wear rule favors narrow, head-on bites against hard coatings.
+      Sliding adds the most wear when a broad fang touches a soft coating.</p>
   </section>`;
 }

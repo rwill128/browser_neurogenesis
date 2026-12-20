@@ -19,7 +19,11 @@ export function seedBranches(population, rng, rules) {
   }
   // Use the branch-only stream after all preexisting founder traits.
   if (rules >= 41) for (const body of population) {
-    body.growthGenome.growthPlan.bending = Math.max(0, 2 * rng() - 1);
+    // One draw for the material expressed by future one-link buds. Keep
+    // the founder frame, later site affinities and original saves intact.
+    // Mutation can still clamp to zero, leaving a genuinely free joint.
+    const material = rng();
+    body.growthGenome.growthPlan.bending = rules >= 144 ? material : Math.max(0, 2 * material - 1);
     // Founder frames are triangulated. A latent material can be expressed
     // later, if a descendant exposes a joint by changing its geometry.
     for (const point of body.blueprintPoints) {

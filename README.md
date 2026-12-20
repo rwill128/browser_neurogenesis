@@ -34,6 +34,8 @@ For a closer look, choose **At the mouth** in [#950’s recording](docs/outlet-9
 
 [Compare one swimmer working and blocked](docs/branch-motion.html) in two copies of the same ocean. Choose **Start** on #26 and then #732. Both swimmers make about 65 pushes. One changes the rest of the body’s path much more than the other.
 
+[Watch a new swimmer fold back on itself](docs/grown-joints.html). Switch to **Whole body** to follow the animal. [Four paired worlds](docs/GROWN-JOINTS.md) show how often growing limbs kept their reach after changing the starting range of joint stiffness.
+
 [Watch what happens when one joint wears out](docs/renewal.html). Each pair follows the same animal in two copies of the ocean. In new worlds try **Find an organism → Body plan → Cells past their original lifespan**. Use **+ Add condition → Radial arms** to find older cells in bodies that still have at least two linked arms. **Organism → Base upkeep → Cell renewal** shows how much wear a living cell has postponed and [what that costs](docs/RENEWAL.md).
 
 Select an animal to see **Body motion**. A swimmer pushes the body and a jet recoils against its exhaust. Both can [rest completely](docs/PROPULSION.md#resting-a-motor) while the body coasts. [Inherited water coupling and thrust transmission](docs/PROPULSION.md) let a body coast, turn or travel with a current. The compass measures the mass center, so a wiggling limb alone cannot make the speed jump.

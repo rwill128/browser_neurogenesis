@@ -112,6 +112,9 @@ function emerge(body, program, config, reefs) {
   body.springs.push(...links);
   if (config.EVOLUTION_RULES >= 41) bindBudBend(body, item, rods[0].end);
   program.active = { point, rods, radius, grownRadius, startMass, grownMass, seconds, elapsed: 0 };
+  // A free hinge stores no bend. Sample its chosen axis here, before the
+  // pending plan drops it and the living springs begin to move.
+  body.spatialGrid?.observeBud?.(body, item, program.active);
   program.pending.shift();
   return true;
 }

@@ -21,6 +21,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Why do so many successful bodies still look like clumps?
 
+[Checkpoint 345](docs/GROWN-JOINTS.md) gives the starting growth programs a continuous range of joint material in new worlds. Across four pairs through tick 6,500 the share of fully followed postnatal hinges that folded below 75% of planned span fell from 81/670 to 40/740. Living animals with multiple linked inherited arms fell from 239 to 220. [Four single-joint replays](docs/grown-joints.html) include #142 folding far enough to overlap its own tissue and #132 folding in both copies. No general survival benefit was established.
+
 [Checkpoint 344](docs/OUTLETS.md#when-a-small-shift-decides-a-meal) adds **At the mouth**. In [#950](docs/outlet-950.html) either swimmer being blocked lost a 115.63-energy scrap. Hiding loose food or reversing that particle’s bearing left the catch at tick 6,515. In [#4](docs/outlet-flow.html), expressing the flow weights acquired by 5,200 brought a catch forward four ticks and changed the paying mouth. Total intake fell from 66.22 to 44.03. Both are selected encounters. A useful test of morphology should measure actual movement at the tip, the target’s trajectory and receipts.
 
 [Checkpoint 343](docs/OUTLETS.md) brings single-motor comparisons to Two futures and Cell support. [#773](docs/outlet-773.html) gripped a rock for 70 ticks ordinarily, 51 with jet 16 blocked, zero with swimmer 4 blocked.
@@ -41,7 +43,7 @@ Keep the common, irregular bodies in view. In the longer 4× run, only 84 of 246
 
 Check whether changing sensory input or later learning alters the outcome before claiming useful steering. Count seed and pollen contributions separately in later cohorts.
 
-Next, investigate what limits new growth in ordinary worlds. How easily can a dense, unmarked mesh acquire a new repeat? How do newly grown joints keep their reach under load? In the original branch initialization, half the draws clamp the material of postnatal growth to zero. Compare a continuous starting distribution under the same draws, keep flexibility reachable and check what happens to movement, feeding, survival and the rest of the ecology over several worlds.
+Next, separate missed expression from failed assembly. In the rules 143 Archipelago 1321 at 4×, the same two-pair stroke in #257 → #292 → #341 → #390 produced no paid growth, a late ordinary tip, then eight and six cells respectively. The last two each paid for nine. Trace why each pending cell failed. Test whether an independent sibling can use a blocked interval under the same costs, real growth rates and contact checks. Compare timing by age with a heritable window based on metabolic readiness. Keep the sample of unsuccessful plans and measure later reproduction. Check the residual self-overlap in #142 as a separate physics issue.
 
 ## Depth, defenses and perception
 

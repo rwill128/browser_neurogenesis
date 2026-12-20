@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A growing joint · Neurogenesis</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#edf6fc;--dim:#adc0d0;--mint:#79ebce;--warm:#ffbb83;--edge:#273e51;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+body{margin:0;background:#07121e;color:var(--ink);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1140px,94%);margin:clamp(13px,2.6vh,32px) auto 40px}
+button,select{background:#11263a;border:1px solid #345065;border-radius:8px;min-height:38px;color:inherit;font:550 14px system-ui;padding:6px 13px;cursor:pointer}
+button:hover:enabled,select:hover{background:#1d364d;border-color:#71a7ae}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid #feda86;outline-offset:3px}
+h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(24px,3vw,36px);font-weight:630;line-height:1.16;letter-spacing:-.04em;margin:15px 0 6px;text-wrap:balance}
+p{color:var(--dim)}nav,.brand,.switch,.bar,.key,.tools,article header,.timeline,.sides{display:flex;align-items:center;gap:9px}
+nav,.bar,article header,.sides{justify-content:space-between}
+.brand,.source,.sides,#tick,.status{font:12px/1.4 var(--mono);color:var(--dim)}
+.brand{letter-spacing:.1em;color:var(--mint);font-weight:650}
+.brand svg{width:32px}
+.switch{gap:5px;min-width:0}select{width:clamp(215px,30vw,375px);min-width:0;text-overflow:ellipsis}
+.arrow{padding:5px;font-size:22px;font-weight:400;width:37px;line-height:1}
+#note{max-width:99ch;font-size:15px;text-wrap:pretty}
+.bar{margin:16px 0 9px;flex-wrap:wrap;font-size:13px}
+.key{color:#c4d4e3;gap:6px 17px;flex-wrap:wrap}
+.key span{display:flex;align-items:center;gap:6px}
+.key i{width:11px;height:11px;display:inline-block;border:1.5px solid currentColor;border-radius:50%}
+.key .pivot{box-shadow:0 0 0 2px #07121e,0 0 0 3px currentColor;margin:0 3px}
+.key .tip{background:currentColor}
+.key .rest{width:21px;border:0;height:0;border-top:2px dashed #ecf6ff;border-radius:0}
+.modes{display:flex;gap:4px;border-radius:9px;background:#101f31;padding:3px}
+.modes button{border-color:transparent;font-size:13px;color:#c0d2dd;background:none;min-height:30px;padding:4px 11px;border-radius:7px}
+.modes button:hover:enabled{background:#1e374c}
+.modes button[aria-pressed=true]{border-color:var(--mint);color:var(--mint);background:#14363b}
+
+.panes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+article{border:1px solid var(--edge);border-radius:14px;overflow:hidden;background:#102133;--tone:var(--mint)}
+#trial{--tone:var(--warm)}
+article header{padding:10px 16px}
+h2{font-size:16px;font-weight:620;letter-spacing:-.012em;color:var(--tone)}
+h2:before{display:inline-block;content:'';width:17px;border-top:3px solid currentColor;vertical-align:middle;margin-right:8px}
+#trial h2:before{border-top-style:dashed}
+h2 small{font:13px var(--mono);font-weight:500;color:var(--ink);letter-spacing:0;white-space:nowrap;margin-left:7px}
+.status{font-size:12px;white-space:nowrap}
+canvas{display:block;width:100%}
+article canvas{height:clamp(238px,36vh,372px);background:radial-gradient(ellipse at 50% 48%,#103348,#0a1c2d 67%,#091827);border-block:1px solid #24394b}
+dl{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;padding:10px 16px 12px}
+dt{color:var(--dim);font-size:12px}dd{font-size:clamp(18px,1.8vw,23px);font-weight:540;letter-spacing:-.02em}
+dl div:first-child dd{color:var(--tone)}
+
+.timeline{margin:15px 0 5px;font-size:13px;color:#bdcede;justify-content:space-between;flex-wrap:wrap}
+.timeline strong{font-weight:550;color:#e1edf7}
+.chart{position:relative;padding-left:46px}
+#history{height:76px;border-radius:7px;background:#0c1d2d;cursor:ew-resize;touch-action:pan-y}
+#labels{position:absolute;inset:0 auto 0 0;display:flex;flex-direction:column;justify-content:space-between;font:11px/1.15 var(--mono);color:var(--dim);text-align:right;width:39px}
+.sides{font-size:11px;margin:4px 0 0 46px}
+.tools{margin-top:9px;gap:6px}
+#play{background:var(--mint);color:#052a23;border-color:transparent;min-width:78px;font-weight:650}
+#play:hover{background:#a1f5e0}
+#seek{cursor:ew-resize;flex:1;min-width:50px;min-height:36px;margin:0 5px;accent-color:var(--mint)}
+#tick{font-size:14px;color:var(--ink);min-width:96px;text-align:right}
+#focus{color:#ffdb97;padding-inline:11px}
+#focus[aria-current=true]{border-color:#b69a70;background:#302b29}
+details{border-top:1px solid var(--edge);margin-top:15px;padding:12px 0;color:var(--dim);font-size:13px}
+summary{cursor:pointer;color:#cee0ed;width:fit-content}
+details p{margin-top:8px;max-width:96ch}
+#failed{color:#ffd0a1;padding-block:24px}
+[hidden]{display:none!important}
+@media(max-width:810px){
+.panes{gap:8px}article header{padding:9px 11px}h2{font-size:15px}h2 small{display:block;margin:3px 0 0 25px}
+article canvas{height:min(286px,37vw)}dl{padding:9px 11px;gap:6px}
+dt{font-size:11px}.brand{font-size:11px}.key{gap:5px 12px}
+}
+@media(max-width:640px){
+main{width:94%;margin-top:12px}nav{align-items:stretch;flex-direction:column;gap:8px}
+.brand{font-size:10.5px}.brand svg{width:25px}select{flex:1;font-size:14px}
+h1{font-size:23px;margin-top:11px}#note{font-size:13px}
+.bar{margin:12px 0 8px;gap:8px}.key{font-size:11.5px;gap:5px 11px}
+.key i{height:8px;width:8px}.key .rest{width:14px}.modes button{font-size:12px;min-height:31px}.modes{width:100%}.modes button{flex:1}
+article{border-radius:10px}article header{display:block;padding:8px 10px;position:relative}
+h2{font-size:14px}h2 small{display:inline;font-size:11px;margin-left:6px}h2:before{width:13px;margin-right:5px}
+.status{display:block;margin:2px 0 0 18px;font-size:11px}
+article canvas{height:clamp(158px,50vw,254px)}
+dl{display:grid;grid-template-columns:auto;gap:4px;padding:8px 10px}
+dl div{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:0 3px}
+dd{font-size:15px}dl div:first-child dd{font-size:18px}
+.timeline{margin-top:12px;font-size:11px;gap:2px 8px}.timeline span{font-size:10px}.timeline strong{font-size:12px}
+.chart{padding-left:36px}#labels{width:30px;font-size:10px}#history{height:62px}.sides{margin-left:36px;font-size:10px}
+.tools{display:grid;grid-template-columns:auto auto auto 1fr auto;gap:5px;margin-top:3px}
+#seek{grid-column:1/-1;grid-row:1;width:100%;margin:0;min-height:24px}
+#play{min-width:65px;padding:5px 9px}#focus{font-size:12px;padding:4px 7px;justify-self:center}#tick{min-width:0;font-size:12px}
+details{font-size:12px;margin-top:12px}
+}
+@media(max-width:380px){
+article header,dl{padding-inline:7px}.status{font-size:10.5px}.tools button{padding-inline:6px}
+h2 small{font-size:10px}#play{min-width:56px}.arrow{width:32px}#tick{font-size:11px}dt{font-size:10.5px}.timeline{display:block}.timeline span{display:block}dd{font-size:14px}
+}
+</style>
+<main hidden>
+<nav aria-label="Animal selection">
+  <div class="brand"><svg viewBox="0 0 34 22" aria-hidden="true"><path d="M4 17L17 5L30 14" stroke="currentColor" stroke-width="2.2" fill="none"/><g stroke="currentColor" stroke-width="1.7" fill="#07121e"><circle cx="4" cy="17" r="3"/><circle cx="17" cy="5" r="4"/><circle cx="30" cy="14" r="3"/></g></svg>NEUROGENESIS　/　GROWING JOINTS</div>
+  <div class="switch">
+    <button class="arrow" id="previous" aria-label="Previous animal">‹</button>
+    <select id="case" aria-label="Recorded animal"></select>
+    <button class="arrow" id="next" aria-label="Next animal">›</button>
+  </div>
+</nav>
+<h1 id="title" aria-live="polite"></h1>
+<p id="note"></p>
+<div class="bar">
+  <div class="key">
+    <span><i></i><bdi id="axis"></bdi></span>
+    <span><i class="pivot"></i><bdi id="pivot"></bdi></span>
+    <span><i class="tip"></i><bdi id="tip"></bdi></span>
+    <span><i class="rest"></i>Rest direction</span>
+  </div>
+  <div class="modes" role="group" aria-label="Camera">
+    <button id="align" aria-pressed="true">Joint close-up</button>
+    <button id="whole" aria-pressed="false">Whole body</button>
+  </div>
+</div>
+<div class="panes">
+  <article id="base" aria-labelledby="original">
+    <header><h2 id="original">Original <small title="Bending material"></small></h2><span class="status"></span></header>
+    <canvas role="img"></canvas>
+    <dl><div><dt>Deflection</dt><dd></dd></div><div><dt>Axis to tip</dt><dd></dd></div><div><dt>Loose intake</dt><dd></dd></div></dl>
+  </article>
+  <article id="trial" aria-labelledby="changed">
+    <header><h2 id="changed">Changed <small title="Bending material"></small></h2><span class="status"></span></header>
+    <canvas role="img"></canvas>
+    <dl><div><dt>Deflection</dt><dd></dd></div><div><dt>Axis to tip</dt><dd></dd></div><div><dt>Loose intake</dt><dd></dd></div></dl>
+  </article>
+</div>
+<div class="timeline"><strong>Deflection from rest</strong><span>+ clockwise　− counterclockwise</span></div>
+<div class="chart"><div id="labels"><span></span><span>0°</span><span></span></div><canvas id="history" aria-hidden="true"></canvas></div>
+<div class="sides"><span id="first"></span><span id="duration"></span><span id="last"></span></div>
+<div class="tools" role="group" aria-label="Playback">
+  <button id="play">Play</button>
+  <button id="back" class="arrow" aria-label="Previous recorded frame">‹</button>
+  <button id="forward" class="arrow" aria-label="Next recorded frame">›</button>
+  <input id="seek" type="range" aria-label="Recorded tick" min="0" step="1">
+  <button id="focus" title="Return to the featured tick">Key moment</button>
+  <span id="tick" aria-live="off"></span>
+</div>
+<details>
+  <summary>What changed in these two copies?</summary>
+  <p id="measure"></p>
+  <p>The numbers beside Original and Changed give the bending material on a scale from 0 to 1. The two copies start together. Only this growing joint’s bending material changes. Zero means no angular spring. A positive value gives the joint a restoring force as it grows. Its two rods, contacts and other forces can still affect motion in either copy.</p>
+  <p>The dashed line turns with the first rod and ends at the unloaded tip position for the full-grown second rod. The arc shows the shortest turn from that guide to the actual tip. Deflection wraps at ±180°. The highlighted three-cell span runs straight from the axis cell to the tip, center to center. Loose intake is total energy the whole animal took from loose food since the tip emerged. Different meals alone cannot show which joint is better.</p>
+  <p>Both views use the same scale. They follow each body separately and show only recorded poses. Joint close-up centers the pivot and rotates the first rod to point right, from the axis to the pivot. Other cells may leave the close-up. The inset keeps the whole body in its original orientation. Play follows the recorded tick spacing at up to half speed, with 60 ticks in one simulated second. Use the arrow keys to step, Home and End to jump, and Space to play or pause.</p>
+  <p class="source" id="source"></p>
+</details>
+</main>
+<p id="failed" role="alert" hidden>These joint recordings could not be opened.</p>
+<noscript>This offline recording needs JavaScript to display the measured poses.</noscript>
+<script type="application/json" id="recording">__RECORDING__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const sides=['base','trial'], pi=Math.PI, tau=2*pi;
+const ink=['#79ebce','#ffbb83'];
+const sign=n=>(Math.abs(n)<.05?'0.0':(n<0?'−':'+')+Math.abs(n).toFixed(1))+'°';
+const fmt=n=>n.toLocaleString('en-US');
+const material=n=>n===0?'0 · free':n<.001?n.toPrecision(2):n.toFixed(3);
+const finite=Number.isFinite;
+const safe=n=>finite(n)&&Math.abs(n)<1e9;
+const natural=n=>Number.isSafeInteger(n)&&n>=0;
+let data,c,frames,index,feature,close=true,run=0,when,limit,overview,insetSize;
+const panels=sides.map(id=>({canvas:$(id).querySelector('canvas'),label:$(id).querySelector('small'),
+  status:$(id).querySelector('.status'),values:$(id).querySelectorAll('dd')}));
+function valid(r) {
+  if(!r || typeof (r.note??'')!=='string' || typeof (r.title??'')!=='string' || !natural(+r.id) ||
+     !natural(+r.seed) || !natural(+r.scale) || ![r.angle,r.length,r.span,r.focus].every(safe) ||
+     r.length<=0 || r.span<0) return false;
+  return sides.every(s=>{
+    const a=r[s];
+    return a && finite(a.material) && a.material>=0 && a.material<=1 && Array.isArray(a.frames) &&
+      a.frames.length>1 && a.frames.length===r.base.frames.length && a.frames.every((f,i)=>{
+        if(!f || !natural(f.tick) || (i && f.tick<=a.frames[i-1].tick) || f.tick!==r.base.frames[i].tick ||
+           ![f.error,f.reach,f.loose,f.mature].every(safe) || Math.abs(f.error)>180.01 ||
+           f.reach<0 || f.mature<0 || f.mature>1 || !Array.isArray(f.cells) || f.cells.length>256) return false;
+        const inside=j=>natural(j)&&j<f.cells.length;
+        return f.cells.every(p=>Array.isArray(p)&&p.length===4&&p.slice(0,3).every(safe)&&p[2]>0&&
+          natural(p[3]) && p[3]<data.colors.length) && Array.isArray(f.links) &&
+          f.links.length<=1024&&f.links.every(e=>Array.isArray(e)&&e.length===2&&e.every(inside)) &&
+          Array.isArray(f.joint)&&f.joint.length===3&&new Set(f.joint).size===3&&f.joint.every(inside);
+      });
+  });
+}
+function size(canvas) {
+  const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(3,window.devicePixelRatio||1);
+  const width=Math.round(w*d),height=Math.round(h*d);
+  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
+  const g=canvas.getContext('2d');g.setTransform(width/w,0,0,height/h,0,0);
+  g.clearRect(0,0,w,h);g.lineCap='round';g.lineJoin='round';
+  return {g,w,h};
+}
+// Do all rotations in the recorded x-right, y-down space. The unloaded
+// opening starts at the ray from the pivot back toward the axis cell.
+function pose(f,zoom=close) {
+  const [a,p]=f.joint.map(i=>f.cells[i]);
+  const first=Math.atan2(a[1]-p[1],a[0]-p[0]), turn=zoom?pi-first:0;
+  const co=Math.cos(turn),si=Math.sin(turn);
+  const cells=f.cells.map(([x,y,r,type])=>[(x-p[0])*co-(y-p[1])*si,(x-p[0])*si+(y-p[1])*co,r,type]);
+  const rest=first+turn+c.angle;
+  const guide=[c.length*Math.cos(rest),c.length*Math.sin(rest),0];
+  let x0=0,x1=0,y0=0,y1=0;
+  for(const [x,y,r] of [...(zoom?f.joint.map(i=>cells[i]):cells),guide]){
+    x0=Math.min(x0,x-r);x1=Math.max(x1,x+r);y0=Math.min(y0,y-r);y1=Math.max(y1,y+r);
+  }
+  const x=zoom?0:(x0+x1)/2,y=zoom?0:(y0+y1)/2;
+  return {cells,rest,guide,x,y,w:2*Math.max(x1-x,x-x0),h:2*Math.max(y1-y,y-y0)};
+}
+function fit() {
+  const w=Math.min(...panels.map(p=>p.canvas.clientWidth)),h=Math.min(...panels.map(p=>p.canvas.clientHeight));
+  const pad=w<260?12:21;
+  let width=0,height=0,extent=0;
+  for(const s of sides)for(const f of c[s].frames) {
+    const m=pose(f),all=close?pose(f,false):m;
+    extent=Math.max(extent,all.w,all.h);
+    width=Math.max(width,m.w);height=Math.max(height,m.h);
+  }
+  limit=Math.min((w-2*pad)/width,(h-2*pad)/height);
+  overview=extent;
+  // The axis runs left. Keep the full-body inset below it and size it
+  // once for both recordings, clear of the highlighted tissue and guide.
+  insetSize=Math.min(w*.26,h*.32,104);
+  if(close)for(const s of sides)for(const f of c[s].frames) {
+    const m=pose(f);
+    for(const [x,y,r] of [...f.joint.map(i=>m.cells[i]),m.guide]){
+      const space=Math.max(w/2+x*limit,h/2-y*limit)-r*limit;
+      insetSize=Math.min(insetSize,space-(w<290?10:15));
+    }
+  }
+}
+function draw(panel,f,color) {
+  const {g,w,h}=size(panel.canvas);
+  const m=pose(f),small=w<290;
+  const project=([x,y,r,t])=>[w/2+(x-m.x)*limit,h/2+(y-m.y)*limit,r*limit,t];
+  const pts=m.cells.map(project), [a,p,b]=f.joint.map(i=>pts[i]), end=project(m.guide);
+  function line(from,to,tone,d){
+    g.beginPath();g.moveTo(from[0],from[1]);g.lineTo(to[0],to[1]);
+    g.lineWidth=d;g.strokeStyle=tone;g.stroke();
+  }
+  function circle([x,y],r,fill,edge,d=1){
+    g.beginPath();g.arc(x,y,r,0,tau);
+    if(fill){g.fillStyle=fill;g.fill()}
+    if(edge){g.lineWidth=d;g.strokeStyle=edge;g.stroke()}
+  }
+  // The outer rings and the central dots are labels. Cell radii and all
+  // endpoints below come from this frame, including during maturation.
+  for(const [i,j] of f.links)line(pts[i],pts[j],'#8eacbc88',small?1.25:2);
+  for(const [i,q] of pts.entries()){
+    if(f.joint.includes(i))continue;
+    const t=data.colors[q[3]];
+    circle(q,q[2],'#0c2030','#6c8ba2',small?.8:1.3);
+    circle(q,q[2]*.94,t+'4a');circle(q,q[2]*.49,t+'bc');
+  }
+  const d=small?2.4:3.5;
+  for(const q of [a,b]){line(p,q,'#081422',d+3);line(p,q,color,d)}
+  const delta=f.error*pi/180;
+  const radius=Math.min(.75*c.length*limit,.75*Math.hypot(b[0]-p[0],b[1]-p[1]),p[0]-5,w-p[0]-5,p[1]-5,h-p[1]-5);
+  if(radius>3 && Math.abs(delta)>.01) {
+    g.beginPath();g.moveTo(p[0],p[1]);
+    g.arc(p[0],p[1],radius,m.rest,m.rest+delta,delta<0);g.closePath();
+    g.fillStyle=color+'28';g.fill();
+    g.beginPath();g.arc(p[0],p[1],radius,m.rest,m.rest+delta,delta<0);
+    g.strokeStyle=color;g.lineWidth=small?1.25:2;g.stroke();
+    if(radius>12 && radius*Math.abs(delta)>19){
+      const turn=m.rest+.72*delta;
+      g.save();g.translate(p[0]+radius*Math.cos(turn),p[1]+radius*Math.sin(turn));
+      g.rotate(turn+Math.sign(delta)*pi/2);g.beginPath();g.moveTo(-3,-3.5);g.lineTo(2,0);g.lineTo(-3,3.5);g.stroke();g.restore();
+    }
+  }
+  g.setLineDash(small?[3,3]:[5,5]);
+  line(p,end,'#06131b',small?3:4);line(p,end,'#e7f6ff',small?1.4:2);
+  g.setLineDash([]);
+  const sm=small?.74:1;
+  for(const q of [a,p,b]){
+    circle(q,q[2]+1.6*sm,'#081722',color,1.8*sm);
+    circle(q,q[2],q===b?color:'#122e40');
+    if(q===p)circle(q,q[2]*.62,null,color,1.8*sm);
+    if(q===b)circle(q,q[2]*.36,'#153040');
+  }
+  g.save();g.translate(end[0],end[1]);g.rotate(pi/4);
+  g.strokeStyle='#f3fbff';g.lineWidth=1.4*sm;g.fillStyle='#0c1d2c';
+  g.fillRect(-3*sm,-3*sm,6*sm,6*sm);g.strokeRect(-3*sm,-3*sm,6*sm,6*sm);
+  g.restore();
+  if(close&&insetSize>=24){
+    const all=pose(f,false),side=insetSize,margin=small?5:10;
+    const inset=(side-12)/overview;
+    const x=margin+side/2, y=h-margin-side/2;
+    const positions=all.cells.map(([u,v,r])=>[x+(u-all.x)*inset,y+(v-all.y)*inset,r*inset]);
+    g.beginPath();g.roundRect(margin,h-margin-side,side,side,7);
+    g.fillStyle='#071523ef';g.fill();g.strokeStyle='#466074';g.lineWidth=.8;g.stroke();
+    for(const [i,j] of f.links)line(positions[i],positions[j],'#688598',small?.75:1.3);
+    for(const q of positions)circle(q,Math.max(small?1.1:1.6,q[2]),'#86a4b7');
+    const [u,o,v]=f.joint.map(j=>positions[j]);
+    for(const q of [u,v])line(o,q,color,small?1.6:2);
+    for(const q of [u,o,v])circle(q,Math.max(small?1.6:2.6,q[2]),color);
+  }
+  // A fixed common ruler makes growth distinguishable from camera scale.
+  if(!small){
+    const n=[.1,.2,.5,1,2,5,10,20,50,100].filter(x=>x*limit<.14*w).at(-1);
+    if(n){
+      const v=close?32:h-13;g.strokeStyle='#98aec2';g.fillStyle='#bbcfdf';g.lineWidth=1;
+      g.beginPath();g.moveTo(15,v-3);g.lineTo(15,v);g.lineTo(15+limit*n,v);
+      g.lineTo(15+limit*n,v-3);g.stroke();g.font='11px ui-monospace, monospace';
+      g.fillText(n+(n===1?' unit':' units'),15,v-8);
+    }
+  }
+}
+function timeline(){
+  const {g,w,h}=size($('history')),start=frames[0].tick,span=frames.at(-1).tick-start;
+  const x=t=>5+(w-10)*(t-start)/span;
+  const extent=Math.max(15,Math.ceil(sides.reduce((v,s)=>c[s].frames.reduce((v,f)=>Math.max(v,Math.abs(f.error)),v),0)/15)*15);
+  const y=e=>h/2-(h/2-6)*e/extent;
+  $('labels').firstElementChild.textContent='+'+extent+'°';$('labels').lastElementChild.textContent='−'+extent+'°';
+  const grown=frames.find(f=>f.mature===1);
+  g.fillStyle='#2640557d';g.fillRect(0,0,grown?x(grown.tick):w,h);
+  g.strokeStyle='#526d81';g.lineWidth=1;g.beginPath();g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();
+  for(const [i,s] of sides.entries()){
+    g.setLineDash(i?[5,4]:[]);g.lineWidth=2;g.strokeStyle=ink[i];g.beginPath();
+    let prev;
+    for(const f of c[s].frames){
+      if(!prev||Math.abs(f.error-prev.error)>180)g.moveTo(x(f.tick),y(f.error));
+      else g.lineTo(x(f.tick),y(f.error));
+      prev=f;
+    }
+    g.stroke();
+  }
+  g.setLineDash([]);
+  for(const [pos,color] of [[x(frames[feature].tick),'#f3d3978c'],[x(frames[index].tick),'#d6e3ee']]){
+    g.strokeStyle=color;g.lineWidth=1;g.beginPath();g.moveTo(pos,0);g.lineTo(pos,h);g.stroke();
+  }
+  for(const [i,s] of sides.entries()){
+    const f=c[s].frames[index];g.beginPath();g.arc(x(f.tick),y(f.error),4,0,tau);
+    g.lineWidth=1.5;g.strokeStyle='#0c1c2c';g.fillStyle=ink[i];g.fill();g.stroke();
+  }
+}
+function show(i){
+  index=Math.max(0,Math.min(frames.length-1,i));
+  const tick='Tick '+fmt(frames[index].tick);
+  $('tick').textContent=tick;$('seek').value=frames[index].tick;
+  $('back').disabled=index===0;$('forward').disabled=index===frames.length-1;
+  $('focus').setAttribute('aria-current',String(index===feature));
+  const readings=[];
+  for(const [n,s] of sides.entries()){
+    const f=c[s].frames[index],panel=panels[n];
+    const name=n?'Changed':'Original';
+    const growth=f.mature===1?'Tip fully grown':'Tip '+Math.floor(100*f.mature)+'% grown';
+    panel.status.textContent=growth;
+    const values=[sign(f.error),f.reach.toFixed(2),f.loose.toFixed(2)];
+    panel.values.forEach((el,j)=>{el.textContent=values[j]});
+    const text=name+' joint, '+growth+', deflection '+values[0]+', span '+values[1]+', loose intake '+values[2]+'.';
+    readings.push(text);panel.canvas.setAttribute('aria-label',text);
+    draw(panel,f,ink[n]);
+  }
+  $('seek').setAttribute('aria-valuetext',tick+'. '+readings.join(' '));timeline();
+}
+function stop(){
+  cancelAnimationFrame(run);run=0;$('play').textContent='Play';
+}
+function advance(t){
+  if(!when)when=t;
+  const step=(frames[index+1].tick-frames[index].tick)*1000/30;
+  if(t-when>=step){
+    when=Math.max(when+step,t-30);show(index+1);
+    if(index===frames.length-1)return stop();
+  }
+  run=requestAnimationFrame(advance);
+}
+function toggle(){
+  if(run)return stop();
+  if(index===frames.length-1)show(0);
+  when=0;$('play').textContent='Pause';run=requestAnimationFrame(advance);
+}
+function seek(i){stop();show(i)}
+function choose(i){
+  stop();$('case').selectedIndex=i;c=data.cases[i];frames=c.base.frames;
+  feature=frames.reduce((best,f,j)=>Math.abs(f.tick-c.focus)<Math.abs(frames[best].tick-c.focus)?j:best,0);
+  $('seek').min=frames[0].tick;$('seek').max=frames.at(-1).tick;
+  $('title').textContent=c.title||'How much does one growing joint bend?';
+  $('note').textContent=c.note||'Two copies of the same animal grow the same tip. Only the resistance to bending at this joint changes.';
+  const roles=['Axis','Pivot','Tip'];
+  frames[0].joint.forEach((cell,n)=>{
+    $(roles[n].toLowerCase()).textContent=roles[n]+' · '+data.names[frames[0].cells[cell][3]].toLowerCase();
+  });
+  panels.forEach((panel,n)=>{panel.label.textContent=material(c[sides[n]].material)});
+  $('first').textContent='Tick '+fmt(frames[0].tick);$('last').textContent='Tick '+fmt(frames.at(-1).tick);
+  $('duration').textContent=((frames.at(-1).tick-frames[0].tick)/60).toFixed(2)+' s in the world';
+  $('measure').textContent='Unloaded span from the axis cell to the tip is '+c.span.toFixed(2)+' world units. The straight-line span can fall as the joint folds or as either rod compresses. The shaded interval on the chart shows tip growth.';
+  $('source').textContent='Archipelago · '+c.scale+'× · seed '+c.seed+' · animal #'+c.id+' · rules 143 · '+frames.length+' recorded poses per copy';
+  fit();show(feature);
+}
+function jump(tick){
+  seek(frames.reduce((i,a,j)=>Math.abs(a.tick-tick)<Math.abs(frames[i].tick-tick)?j:i,0));
+}
+function nearest(t){
+  const r=$('history').getBoundingClientRect(),f=(t-r.left-5)/(r.width-10);
+  jump(frames[0].tick+f*(frames.at(-1).tick-frames[0].tick));
+}
+try{
+  data=JSON.parse($('recording').textContent);
+  if(!Array.isArray(data.colors)||!data.colors.every(t=>typeof t==='string'&&/^#[0-9a-f]{6}$/i.test(t))||
+     !Array.isArray(data.names)||data.names.length!==data.colors.length||!data.names.every(t=>typeof t==='string')||
+     !Array.isArray(data.cases)||!data.cases.length||!data.cases.every(valid))throw Error('Invalid recording');
+  data.cases.forEach((r,i)=>{
+    const o=document.createElement('option'),f=r.base.frames[0];
+    o.textContent='#'+r.id+' · '+data.names[f.cells[f.joint[2]][3]]+' · tick '+fmt(f.tick);
+    o.title='Opening tip cell '+(f.joint[2]+1)+' · seed '+r.seed;
+    $('case').append(o);
+  });
+  document.querySelector('main').hidden=false;choose(0);
+  $('case').onchange=e=>choose(e.target.selectedIndex);
+  for(const [id,d] of [['previous',-1],['next',1]])$(id).onclick=()=>choose(($('case').selectedIndex+d+data.cases.length)%data.cases.length);
+  $('play').onclick=toggle;$('focus').onclick=()=>seek(feature);
+  $('back').onclick=()=>seek(index-1);$('forward').onclick=()=>seek(index+1);
+  for(const id of ['whole','align'])$(id).onclick=()=>{
+    close=id==='align';
+    $('align').setAttribute('aria-pressed',String(close));$('whole').setAttribute('aria-pressed',String(!close));
+    fit();show(index);
+  };
+  $('seek').oninput=e=>jump(Number(e.target.value));
+  $('history').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);nearest(e.clientX)};
+  $('history').onpointermove=e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))nearest(e.clientX)};
+  window.addEventListener('keydown',e=>{
+    if(e.altKey||e.metaKey||e.ctrlKey||e.target.closest('select'))return;
+    if(e.code==='Space'&&!e.target.closest('button,summary,input')){e.preventDefault();toggle();return}
+    const go={ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:frames.length-1};
+    if(e.target===$('seek')){go.ArrowUp=index+1;go.ArrowDown=index-1}
+    if(Object.hasOwn(go,e.key)){e.preventDefault();seek(go[e.key])}
+  });
+  window.addEventListener('resize',()=>{fit();show(index)});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+}catch(e){
+  document.querySelector('main').hidden=true;$('failed').hidden=false;
+}
+</script>
+</html>

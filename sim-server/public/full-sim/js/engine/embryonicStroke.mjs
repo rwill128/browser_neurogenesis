@@ -17,6 +17,7 @@ export function strokePath(start, bearing, hand, g) {
 export const FRAME_RULES = 87;
 export const DUPLICATION_RULES = 88;
 export const BUD_RULES = 140;
+export const RAY_RULES = 141;
 
 // 0 is the origin. The sign distinguishes a reflection from a rotation.
 // The upper digits identify a ray, the low four bits a material site.
@@ -163,10 +164,91 @@ function validBuds(body, rules, note) {
   return true;
 }
 
+// At this birth only, the suffix is a complete copy of one positive ray.
+// Match by material address, not array order, role or final coordinates.
+function validRay(body, rules, note) {
+  const { blueprintPoints: points, blueprintSprings: springs, planChange } = body;
+  if (
+    !note ||
+    rules < RAY_RULES ||
+    !Array.isArray(points) ||
+    !Array.isArray(springs) ||
+    planChange.buds !== undefined ||
+    planChange.duplication !== undefined ||
+    planChange.brace !== undefined ||
+    planChange.division !== undefined ||
+    planChange.fusion !== undefined
+  )
+    return false;
+  const { from, to, source, cells } = note;
+  if (
+    !Number.isInteger(from) || from < 2 || from > 7 || to !== from + 1 ||
+    !Number.isInteger(source) || source < 1 || source > from ||
+    !Number.isInteger(cells) || cells < 2 || cells > 14 || cells > points.length - 1 - 2 * from
+  )
+    return false;
+
+  const first = points.length - cells, sites = new Map();
+  let originals = 0;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i], key = p?.frameSite;
+    if (i >= first && (p?.frameRay !== true || key === undefined)) return false;
+    if (key === undefined) continue;
+    const ray = key >> 4;
+    if (key < 0 || ray > to || (ray === to) !== (i >= first)) return false;
+    if (ray === source) originals++;
+    sites.set(key, i);
+  }
+  const hub = sites.get(0);
+  if (hub === undefined || originals !== cells) return false;
+  const edges = new Set(), edge = (a, b) => Math.min(a, b) * points.length + Math.max(a, b);
+  let otherBrace = false;
+  for (const s of springs) {
+    const a = s?.p1Index, b = s?.p2Index;
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) return false;
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    if (lo < 0 || hi >= points.length || edges.has(edge(lo, hi))) return false;
+    edges.add(edge(lo, hi));
+    if (lo >= first || hi < first || lo === hub) continue;
+    // Material numbers need not follow spatial order. Besides the donor,
+    // at most one other existing first cell may brace the new first cell.
+    if (hi !== sites.get(to * 16 + 1) || (points[lo]?.frameSite & 15) !== 1) return false;
+    if (lo !== sites.get(source * 16 + 1)) {
+      if (otherBrace) return false;
+      otherBrace = true;
+    }
+  }
+  for (let ray = 1; ray <= to; ray++) {
+    const base = sites.get(ray * 16 + 1), next = sites.get(ray * 16 + 2);
+    if (base === undefined || next === undefined || !edges.has(edge(hub, base)) || !edges.has(edge(base, next)))
+      return false;
+  }
+  // Compare every internal and hub link both ways, including side forks.
+  // There are at most fourteen material addresses per ray.
+  const original = [hub], copy = [hub];
+  for (let i = first; i < points.length; i++) {
+    const old = sites.get(source * 16 + (points[i].frameSite & 15));
+    if (old === undefined) return false;
+    for (let j = 0; j < original.length; j++) {
+      if (edges.has(edge(old, original[j])) !== edges.has(edge(i, copy[j]))) return false;
+    }
+    original.push(old);
+    copy.push(i);
+  }
+  // The donor had to be a single connected piece without using the hub.
+  const reached = new Set([sites.get(to * 16 + 1)]);
+  for (const i of reached) {
+    for (let j = first; j < points.length; j++) if (edges.has(edge(i, j))) reached.add(j);
+  }
+  return reached.size === cells;
+}
+
 // An arm can lose cells or its original base between generations. Holes
 // are meaningful. Duplicate addresses or a reversed hand midway down a
 // single ray are not. Check inherited points, independent of the live mesh.
 export function validFrame(body, rules) {
+  const addedRay = body.planChange?.ray;
+  if (addedRay !== undefined && !validRay(body, rules, addedRay)) return false;
   const duplication = body.planChange?.duplication;
   if (duplication !== undefined && !validDuplication(body, rules, duplication)) return false;
   const note = body.planChange?.repeat;
@@ -176,6 +258,11 @@ export function validFrame(body, rules) {
   for (const p of body.blueprintPoints ?? []) {
     const key = p?.frameSite;
     if (p?.frameBud !== undefined && (rules < BUD_RULES || p.frameBud !== true || !key)) return false;
+    if (
+      p?.frameRay !== undefined &&
+      (rules < RAY_RULES || p.frameRay !== true || !(key >= 49) || p.frameBud !== undefined)
+    )
+      return false;
     if (key === undefined) continue;
     if (rules < FRAME_RULES || !frameSite(key)) return false;
     const address = Math.abs(key),

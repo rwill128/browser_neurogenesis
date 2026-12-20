@@ -65,6 +65,7 @@ export function newOrganLocus(point) {
   delete point.policyLocus;
   delete point.frameSite;
   delete point.frameBud;
+  delete point.frameRay;
   return point;
 }
 

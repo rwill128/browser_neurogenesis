@@ -196,10 +196,10 @@ export function compareTraits(parent, child) {
   const a = parent.blueprintPoints,
     b = child.blueprintPoints;
   const changes = [];
-  const buds = child.planChange?.buds;
+  const { buds, ray } = child.planChange ?? {};
   if (a.length !== b.length)
     changes.push((b.length > a.length ? '+' : '−') + Math.abs(b.length - a.length) + ' inherited cell' +
-      (buds && Math.abs(b.length - a.length) > 1 ? 's' : ''));
+      ((buds || ray) && Math.abs(b.length - a.length) > 1 ? 's' : ''));
   const before = new Int32Array(nodeNames.length);
   for (const p of a) before[p.nodeType]--;
   for (const p of b) before[p.nodeType]++;
@@ -209,6 +209,7 @@ export function compareTraits(parent, child) {
   // The historical changed counter measures cell mixes. Report shape
   // separately so a brace can move without becoming a new organ type.
   const anatomyChanged = changes.length > 0;
+  if (ray) changes.unshift('Gained a radial arm · ' + ray.from + ' → ' + ray.to);
   if (buds) changes.unshift((buds.fork ? 'Side branches added to ' : 'Tips extended on ') + buds.copies + ' arms');
   if (child.planChange?.scale) changes.push('Frame resized');
   if (child.planChange?.joint) changes.push('Joint reshaped');

@@ -3,7 +3,8 @@
 import { branchGenes, extendSegment } from './branches.mjs';
 import { clearGeometry } from './inheritedGeometry.mjs';
 import { newOrganLocus } from '../classes/neuralInheritance.mjs';
-import { matchedRows } from './embryonicStroke.mjs';
+import { divideRay } from './frameRay.mjs';
+import { RAY_RULES, matchedRows } from './embryonicStroke.mjs';
 
 // The point-add draw is uniform on [chance,1) when ordinary extrusion
 // did not fire. Reuse its residual for one opportunity per repeated row.
@@ -16,7 +17,14 @@ export function varyFrameBuds(body, config, chance, draw) {
   if (!groups.length) return false;
   const attempt = (draw-chance)/(1-chance);
   const probability = 1 - (1-chance)**groups.length;
-  if (attempt >= probability) return false;
+  if (attempt >= probability) {
+    // One extra mutable site for the number of sectors. Reuse only the
+    // residual after all ordinary branch and row opportunities have missed.
+    if (!(config.EVOLUTION_RULES >= RAY_RULES) || probability === 1) return false;
+    const draw = (attempt - probability) / (1 - probability);
+    if (draw >= chance) return false;
+    return divideRay(body, config, groups[0][1], draw / chance);
+  }
   const pick = attempt/probability*groups.length;
   const [row,members] = groups[Math.floor(pick)];
   const plan = branchGenes(body.growthGenome.growthPlan);

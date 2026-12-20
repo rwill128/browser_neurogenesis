@@ -16,7 +16,9 @@ p{margin:0 0 14px;max-width:83ch;color:#c4d4e4}
 button{font:inherit;color:inherit;background:#0e1e2e;cursor:pointer;border:1px solid var(--fine);border-radius:7px;padding:8px 14px}
 button:hover{border-color:#94b7cd}button[aria-pressed=true]{border-color:var(--aqua);background:#123037;color:var(--aqua)}
 :focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
-nav{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:17px}
+#series{display:flex;gap:6px;margin-top:14px;font-size:13px}
+#series button{padding:5px 14px}
+nav{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:9px}
 nav button{display:flex;flex-direction:column;align-items:center;padding:5px 2px;font-size:13px;gap:3px}
 nav canvas{width:100%;height:58px}
 .meta{color:var(--muted);font-size:13px}
@@ -44,11 +46,14 @@ footer{font-size:13px;color:var(--muted);margin-top:12px}
 </style>
 <main>
 <header><strong>Browser Neurogenesis</strong><span>Field recordings &nbsp; / &nbsp; Arm development</span></header>
+<div id="series" role="group" aria-label="Mutation">
+<button value="141">Whole arms</button><button value="140">Tips and forks</button>
+</div>
 <nav aria-label="Choose a recorded animal"></nav>
 <div class="meta"><h1></h1><span id="world"></span></div>
 <p id="caption"></p>
 <section id="stage" aria-label="Body plans and moving animal">
-<figure><figcaption>Parent plan <b></b></figcaption><canvas aria-label="Inherited structure of parent"></canvas><div class="stat"></div></figure>
+<figure><figcaption>Frame parent <b></b></figcaption><canvas aria-label="Inherited structure of parent"></canvas><div class="stat"></div></figure>
 <figure><figcaption>Child plan <b></b></figcaption><canvas aria-label="Inherited structure of offspring"></canvas><div class="stat"></div></figure>
 <figure><figcaption>Recorded child <b></b></figcaption><canvas aria-label="Recorded positions relative to the moving animal"></canvas><div class="stat"></div></figure>
 </section>
@@ -57,10 +62,10 @@ footer{font-size:13px;color:var(--muted);margin-top:12px}
 <input aria-label="Ticks after birth" type="range" value="0" min="0" max="150">
 <output></output>
 </div>
-<div class="key"><span><i></i><span id="marker"></span></span><span id="older"><i style="border-color:var(--aqua)"></i>Inherited from #732</span>
+<div class="key"><span><i></i><span id="marker"></span></span><span id="older"><i style="border-color:var(--aqua)"></i><span></span></span>
 <span>Each grid interval spans 5 world units</span></div>
 <div class="key" id="tissues"></div>
-<footer>Both plans show resting positions. The recording follows the child every four ticks at the same scale. Water, neighbors and the rest of the world ran throughout. These eight births were selected to show different outcomes.</footer>
+<footer><span id="interval"></span> Plans show resting positions. The frame parent supplied the layout, including when it came through pollen. The recording follows the child at the same scale. Water, neighbors and the rest of the world ran throughout. These births were selected to show different outcomes.</footer>
 </main>
 <script>
 'use strict';
@@ -69,6 +74,14 @@ const $ = s => document.querySelector(s);
 const plots = [...document.querySelectorAll('figure')];
 const play = $('#play'), slider = $('input');
 const captions = {
+  268:'The third arm of #53 divided along its entire length. Both halves carry three cells. The orange rings follow the new arm into #371 and #976.',
+  371:'All four arms passed to #371. Each first segment shortened by about 27% and turned about 12°. This animal later supplied the body plan of #976 through pollen.',
+  976:'A seed from #247 inherited four arms through pollen from #371. The second arm divided, making five. The earlier addition is in green. This offspring lived for only 140 ticks.',
+  441:'This child of #371 had four connected arms at birth. It reproduced five times. Move to the end to see how little of the inherited structure remained.',
+  687:'The two animals started with the same layout. Watch them at the same world ticks. While #441 lost most of its body, #687 kept all four arms and grew four more cells.',
+  221:'The five arms of #2 became six. The new arm includes the side branch of its source. All six first segments also changed angle at this birth.',
+  277:'The child of #221 inherited all six arms. Follow the three orange rings to see how the copied fork moves with the rest of the body.',
+  528:'A later birth changed three arms to four. This animal added seven cells during its life and lost part of an older arm. The original fourth arm remained connected.',
   189:'One cell on each of five arms split. Each new tip took some of the original cell’s mass and area. Follow the pink rings through #227 and #855.',
   227:'All five new tips passed from #189 to #227. A second change lengthened the first segment on every arm by 13% and turned it about 20°.',
   855:'The same five tips reached #855 through #189, #227, #297, #391, #567 and #725. The rings follow the original cells’ inherited identities across six births.',
@@ -78,7 +91,9 @@ const captions = {
   732:'Four matching cells divided at the second joint. Later, #732 passed all four new cells to #1050.',
   1050:'This offspring of #732 and pollen donor #203 inherited four forks. A new division at the third joint produced another four. Follow both sets in the recording.',
 };
-let r, scenes, size, index, last = 0, playing = false;
+let r, scenes, paired, size, index, last = 0, playing = false;
+const tabs = [...document.querySelectorAll('#series button')];
+for (const tab of tabs) tab.onclick = () => select(records.find(a => a.rules===Number(tab.value)));
 const thumbnails = [];
 for (const a of records) {
   const b = document.createElement('button'), c = document.createElement('canvas');
@@ -129,7 +144,7 @@ function paint(canvas, shape, scale, mini=false) {
     const dot = Math.max(mini ? 1.3 : 1.7, r), color=colors[t] || '#afc7db';
     if(k) {
       ctx.beginPath();ctx.arc(x,y,dot+(mini?1.1:3.2),0,2*Math.PI);
-      ctx.strokeStyle=k===1?'#ff94ce':'#87eed4';ctx.lineWidth=mini?1:1.65;ctx.stroke();
+      ctx.strokeStyle=k===1?(r.rules===141?'#ffb15e':'#ff94ce'):'#87eed4';ctx.lineWidth=mini?1:1.65;ctx.stroke();
     }
     ctx.beginPath();ctx.arc(x,y,dot,0,2*Math.PI);
     ctx.fillStyle=t===1?'#0e2031':color;ctx.fill();
@@ -140,52 +155,74 @@ function paint(canvas, shape, scale, mini=false) {
     }
   }
 }
-const stats = s => s.points.length+' cells · '+s.edges.length+' springs';
+const stats = s => s.points.length+' cell'+(s.points.length===1?'':'s')+' · '+s.edges.length+(s.edges.length===1?' spring':' springs');
+function poses(frames) {
+  let mesh;
+  return frames.map(({xy,mesh:m})=>{
+    if (m) mesh=m;
+    return {points:mesh.points.map((p,i)=>[xy[2*i],xy[2*i+1],...p]), edges:mesh.edges};
+  });
+}
 function render() {
+  if(paired) {
+    const parent=paired[index];
+    paint(plots[1].querySelector('canvas'),parent,size);
+    plots[1].querySelector('b').textContent='Tick '+(r.tick+r.step*index).toLocaleString('en-US');
+    plots[1].querySelector('.stat').textContent=stats(parent)+' · '+parent.points.filter(p=>p[4]).length+' marked';
+  }
   const s = scenes[index], count = s.points.filter(p=>p[4]).length;
   paint(plots[2].querySelector('canvas'),s,size);
-  plots[2].querySelector('b').textContent = 'Tick ' + (r.tick + 4*index).toLocaleString('en-US');
+  plots[2].querySelector('b').textContent = 'Tick ' + (r.tick + r.step*index).toLocaleString('en-US');
   plots[2].querySelector('.stat').textContent = stats(s) + ' · ' + count + ' marked';
   slider.value = index;
-  $('output').textContent = '+ ' + 4*index + ' ticks';
+  $('output').textContent = '+ ' + r.step*index + ' ticks';
 }
 function layout() {
   for(const [b,c,a] of thumbnails) {
+    b.style.display = a.rules===r.rules ? 'flex' : 'none';
+    if(a.rules!==r.rules) continue;
     b.setAttribute('aria-pressed',a===r);
     paint(c,a.child,Math.min(c.clientWidth-10,c.clientHeight-8)/bounds(a.child).span,true);
   }
   const canvases = plots.map(f=>f.querySelector('canvas'));
-  const span = Math.max(...[r.parent,r.child,...scenes].map(s=>bounds(s).span));
+  const span = Math.max(...[r.parent,r.child,...scenes,...(paired||[])].map(s=>bounds(s).span));
   size = Math.min(...canvases.flatMap(c=>[c.clientWidth,c.clientHeight]))*.86/span;
+  const labels = paired ? ['Shared plan','Parent #441','Child #687'] : ['Frame parent','Child plan','Recorded child'];
+  plots.forEach((p,i)=>p.querySelector('figcaption').firstChild.data=labels[i]+' ');
+  canvases[1].setAttribute('aria-label',paired?'Recorded positions of parent':'Inherited structure of offspring');
   [r.parent,r.child].forEach((s,i)=>{
-    plots[i].querySelector('b').textContent = '#' + s.id;
-    plots[i].querySelector('.stat').textContent = stats(s) + ' · Gen ' + s.generation;
+    plots[i].querySelector('b').textContent = paired ? 'At birth' : '#' + s.id;
+    plots[i].querySelector('.stat').textContent = stats(s) + (paired?'':' · Gen ' + s.generation);
     paint(canvases[i],s,size);
   });
   render();
 }
 function select(a) {
   r=a;index=0;last=0;
+  for(const tab of tabs) tab.setAttribute('aria-pressed',Number(tab.value)===r.rules);
+  $('#interval').textContent='Sampled every '+r.step+' ticks.'+(r.ended?' Last seen before tick '+r.ended.toLocaleString('en-US')+'.':'');
   $('h1').textContent=r.title;
-  $('#world').textContent='Archipelago  '+r.scale+'×  ·  Seed '+ r.seed + '  ·  Rules 140';
+  $('#world').textContent='Archipelago  '+r.scale+'×  ·  Seed '+ r.seed + '  ·  Rules '+r.rules;
   $('#caption').textContent=captions[r.id];
-  $('#older').hidden=r.id!==1050;
+  $('#older').hidden=!r.prior;
+  $('#older span').textContent=r.prior?'Inherited from #'+r.prior:'';
+  $('#marker').previousElementSibling.style.borderColor=r.rules===141?'#ffb15e':'#ff94ce';
   $('#marker').textContent='Cells first added in #'+r.origin;
-  let mesh;
-  scenes = r.frames.map(({xy,mesh:m})=>{
-    if (m) mesh=m;
-    return {points:mesh.points.map((p,i)=>[xy[2*i],xy[2*i+1],...p]), edges:mesh.edges};
-  });
+  scenes = poses(r.frames);
+  paired = r.paired ? poses(r.paired.frames) : null;
   slider.max=scenes.length-1;
   layout();
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches) setPlayback(true);
 }
 function setPlayback(on){
+  if(on && index===scenes.length-1) {index=0;render()}
   playing=on;last=0;
   play.textContent=on?'Pause':'Play';
 }
 function tick(t) {
   if(playing && t-last>=66) {
-    if(last) index=(index+1)%scenes.length;
+    if(last && index===scenes.length-1) {setPlayback(false);requestAnimationFrame(tick);return}
+    if(last) index++;
     last=t;render();
   }
   requestAnimationFrame(tick);
@@ -193,7 +230,7 @@ function tick(t) {
 slider.oninput=()=>{setPlayback(false);index=+slider.value;render()};
 play.onclick=()=>setPlayback(!playing);
 window.addEventListener('resize',layout);
-select(records[0]);
+select(records.find(a=>a.id===Number(location.hash.slice(1))) || records[0]);
 setPlayback(!matchMedia('(prefers-reduced-motion: reduce)').matches);
 requestAnimationFrame(tick);
 </script>

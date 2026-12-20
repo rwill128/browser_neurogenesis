@@ -8,7 +8,7 @@ import { changedForecast, completedOutlook } from './fringeView.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { collectIslets, readIslets } from './islets.mjs';
-import { BUD_RULES, DUPLICATION_RULES, FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
+import { BUD_RULES, DUPLICATION_RULES, FRAME_RULES, RAY_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { unpackArrivals } from './bankArrivals.mjs';
 import { displayOrigin, checkArmOrigins } from './armOrigins.mjs';
 import { armSite } from './frameArms.mjs';
@@ -313,11 +313,12 @@ function activityOffsets(n, rules) {
   const dimSprout = mouthOutlook + step, deepSprout = dimSprout + step, reserveSprout = deepSprout + step;
   const familyMeals = reserveSprout + step, offshoreMeals = familyMeals + step;
   const armBuds = offshoreMeals + step;
-  const seenMeal = rules >= BUD_RULES ? armBuds + step : rules >= MEAL_HISTORY_RULES ? offshoreMeals + step : rules >= OPENING_RULES ? reserveSprout + step : rules >= OUTLOOK_RULES ? mouthOutlook + step : rules >= FRINGE_RULES ? mouthForecast + step : rules >= RETINAL_RULES ? slipChange + step : rules >= DIRECTIONAL_RULES ? splitSight + step :
+  const extraRay = armBuds + step;
+  const seenMeal = rules >= RAY_RULES ? extraRay + step : rules >= BUD_RULES ? armBuds + step : rules >= MEAL_HISTORY_RULES ? offshoreMeals + step : rules >= OPENING_RULES ? reserveSprout + step : rules >= OUTLOOK_RULES ? mouthOutlook + step : rules >= FRINGE_RULES ? mouthForecast + step : rules >= RETINAL_RULES ? slipChange + step : rules >= DIRECTIONAL_RULES ? splitSight + step :
     rules >= MAP_HISTORY_RULES ? poseChange + step : dimSight + step;
   const bearingShift = seenMeal + step, uptakeShift = bearingShift + step, pressureShift = uptakeShift + step, mealLesson = pressureShift + step;
   const grainCaught = mealLesson + step, grainMissed = grainCaught + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed };
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed };
 }
 
 // Older R111 recordings contain dim sight alone or dim sight and seen meals.
@@ -344,7 +345,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   // a selected inspector listed several inherited sensory families.
   const multiSense = world.rules >= 33 ? [] : undefined;
   const feedingTests = world.rules >= OPENING_RULES ? [] : undefined;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -423,6 +424,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       activities[duplicated + (slot >>> 3)] |= 1 << (slot & 7);
     if (world.rules >= BUD_RULES && b.planChange?.buds)
       activities[armBuds + (slot >>> 3)] |= 1 << (slot & 7);
+    if (world.rules >= RAY_RULES && b.planChange?.ray)
+      activities[extraRay + (slot >>> 3)] |= 1 << (slot & 7);
     if (b.planChange) activities[n + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > responses && changedCommand(b)) activities[responses + (slot >>> 3)] |= 1 << (slot & 7);
@@ -816,8 +819,9 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (view.hasFeedingTests && (view.rules<OPENING_RULES || !Array.isArray(tests) || tests.length>packet.counts.bodies))
     throw new Error('Invalid feeding response roster.');
   let testIndex=0;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(packet.counts.bodies, view.rules);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(packet.counts.bodies, view.rules);
   const step = Math.ceil(packet.counts.bodies / 8);
+  view.hasExtraRay = view.rules >= RAY_RULES && activities.length >= extraRay + step;
   view.hasArmBuds = view.rules >= BUD_RULES && activities.length >= armBuds + step;
   view.hasDimSight = view.rules >= RECEPTOR_RULES && activities.length >= dimSight + step;
   view.hasMapChanges = view.rules >= MAP_HISTORY_RULES && activities.length >= poseChange + step;
@@ -866,6 +870,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.importedRole = !!(activities[crossed + (i >>> 3)] & bit);
     b.combinedRoles = !!(activities[combined + (i >>> 3)] & bit);
     b.duplicatedArm = !!(activities[duplicated + (i >>> 3)] & bit);
+    b.extraRay = view.hasExtraRay && !!(activities[extraRay + (i >>> 3)] & bit);
     b.armBuds = view.hasArmBuds && !!(activities[armBuds + (i >>> 3)] & bit);
     b.seesDim = view.hasDimSight && !!(activities[dimSight + (i >>> 3)] & bit);
     b.imageChange = view.hasMapChanges && !!(activities[imageChange + (i >>> 3)] & bit);

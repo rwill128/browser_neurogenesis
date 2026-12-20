@@ -55,6 +55,20 @@ function budReceipt(note, size) {
     note.copies >= 2 && note.copies <= 8 && size >= note.copies * 3 ? note : null;
 }
 
+function rayReceipt(note, size) {
+  return note && Number.isInteger(note.from) && note.from >= 2 && note.from < 8 && note.to === note.from + 1 &&
+    Number.isInteger(note.source) && note.source >= 1 && note.source <= note.from &&
+    Number.isInteger(note.cells) && note.cells >= 2 && note.cells <= 14 &&
+    size >= 1 + 2 * note.from + note.cells ? note : null;
+}
+
+// Only this birth's additions are at the end of the plan. Earlier copies
+// can still carry their tags, and surviving cells may have changed order.
+function livingSuffix(body, count) {
+  return body.blueprintPoints.slice(-count).map(({ policyLocus }) =>
+    body.massPoints.findIndex(p => policyLocus && !p.detached && p.policyOrigin === policyLocus));
+}
+
 // Only the selected organism sends a plan. No controller, genotype object,
 // live point reference or whole-population history crosses the worker boundary.
 export function inspectDevelopment(body, rules, fluid) {
@@ -68,6 +82,7 @@ export function inspectDevelopment(body, rules, fluid) {
   const bend = inspectBend(body);
   const arms = inspectArms(body);
   const buds = budReceipt(body.planChange?.buds, body.blueprintPoints.length);
+  const ray = rayReceipt(body.planChange?.ray, body.blueprintPoints.length);
   const seed = inspectSeed(body.dispersalGenes);
   const diet = inspectDiet(body, rules);
   const surface = inspectSurface(body, rules);
@@ -91,10 +106,8 @@ export function inspectDevelopment(body, rules, fluid) {
     .filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
   return {
     planChange: body.planChange ?? null,
-    // Only the last daughters belong to this birth. Earlier divisions may
-    // still carry frameBud and living tissue can already have changed order.
-    ...(buds && { budCells: body.blueprintPoints.slice(-buds.copies).map(({ policyLocus }) =>
-      body.massPoints.findIndex(p => policyLocus && !p.detached && p.policyOrigin === policyLocus)) }),
+    ...(buds && { budCells: livingSuffix(body, buds.copies) }),
+    ...(ray && { rayCells: livingSuffix(body, ray.cells) }),
     ...(body.observation?.firstMeals && { firstMeals: inspectMeals(body) }),
     ...(body.observation?.experience && { experience: inspectExperience(body) }),
     ...(body.temporalGene?.anticipation !== undefined && { anticipation: body.temporalGene.anticipation }),
@@ -274,6 +287,12 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
   const buds = budReceipt(data.planChange?.buds, data.points.length);
   const budCells = buds && Array.isArray(data.budCells) && data.budCells.length === buds.copies ? data.budCells : [];
   const budNote = buds ? `<small class="plan-change"><span style="color:#ff9cce">Pink rings</span> · ${buds.copies} arms ${buds.fork ? 'forked' : 'extended'} at birth from row ${buds.row}</small>` : '';
+  const ray = !buds && rayReceipt(data.planChange?.ray, data.points.length);
+  const rayCells = ray && Array.isArray(data.rayCells) && data.rayCells.length === ray.cells &&
+    data.rayCells.every(i => Number.isInteger(i) && i >= -1 && i < body.massPoints.length)
+    ? new Set(data.rayCells.filter(i => i >= 0)) : null;
+  const rayNote = ray ? `<small class="plan-change"><span style="color:#ffb15e">Orange rings</span> · ${ray.from} → ${ray.to} radial arms at birth<br>
+    Copied arm ${ray.source}${rayCells ? ' · ' + rayCells.size + ' of ' + ray.cells + (alive ? ' new cells remain' : ' new cells last seen') : ''}</small>` : '';
   const branch = alive && extendedBranch(body);
   const bend = data.bend;
   const joint = data.joints?.find((row) => row.key === pin);
@@ -336,14 +355,15 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
           : '';
         const grown = ages && ages[i] < body.absoluteAgeTicks;
         const daughter = buds && (ages ? budCells.includes(i) : i >= points.length - buds.copies);
-        const tip = daughter ? `<circle r="${Math.max(r * 1.78, .046 * side)}" fill="none" stroke="#ff9cce" stroke-width="${.016 * side}"/>` : '';
+        const copy = ray && (ages ? rayCells?.has(i) : i >= points.length - ray.cells);
+        const tip = daughter || copy ? `<circle r="${Math.max(r * 1.78, .046 * side)}" fill="none" stroke="${copy ? '#ffb15e' : '#ff9cce'}" stroke-width="${.016 * side}"/>` : '';
         const color = tissueColor(role);
         const extending = ages && data.growth?.index === i;
         const arc = extending
           ? `<circle r="${Math.max(r * 1.85, 1.25)}" fill="none" stroke="#6df4c3" stroke-width=".5" pathLength="1" stroke-dasharray="${data.growth.fraction} 1" transform="rotate(-90)"/>`
           : '';
         const ring = grown ? `<circle r="${r * 1.45}" fill="none" stroke="#f3fcff" stroke-width=".35"/>` : '';
-        return `<g transform="translate(${x} ${y})"><title>${names[role]}${daughter ? ' · added by arm division at birth' : ''}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
+        return `<g transform="translate(${x} ${y})"><title>${names[role]}${copy ? ' · new radial arm at birth' : daughter ? ' · added by arm division at birth' : ''}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
         ${locus}${tracking}${marker}${arc}${ring}${tip}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
         <circle r="${r * 0.67}" fill="${role === N.PREDATOR ? '#ec443e' : color}"/>
         ${role === N.EATER ? `<circle r="${r*.37}" fill="#060c19"/>` :
@@ -364,7 +384,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
     ${position && data.points[position.index]?.[3] === position.role ? '<small class="plan-change">Gold ring · Traced ' + names[position.role].toLowerCase() + ' in the plan</small>' : ''}
-    ${budNote}${armLegend(armPair)}${armCaption(data.arms, alive)}${measure}${notes}${angle}
+    ${budNote}${rayNote}${armLegend(armPair)}${armCaption(data.arms, alive)}${measure}${notes}${angle}
     ${alive && angle && bend.key ? `<button class="bend-pin" data-hinge="${bend.key}" aria-pressed="${pin === bend.key}">
       <svg aria-hidden="true" width="25" height="16" viewBox="0 0 25 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 13 12 5 23 12"/><circle cx="12" cy="5" r="3" fill="#162432"/></svg>
       <span>Trace hinge</span></button>` : ''}

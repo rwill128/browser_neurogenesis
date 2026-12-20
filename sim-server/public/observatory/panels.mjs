@@ -166,6 +166,7 @@ export function overview(w, view, advance = false) {
   const findBranch = includes('reach') || includes('activeTip');
   el('armHint').hidden = !includes('mirroredArms') && !includes('radialArms');
   const hint = includes('armRoles') ? 'Two living cells at matching positions have different roles. Either side may have changed.'
+    : includes('extraRay') ? 'Orange rings mark the arm added at this birth, including any forks. The living view follows its surviving cells.'
     : includes('armBuds') ? 'Pink rings mark the cells added by division on matching arms at this birth. Some may since have been shed.'
     : includes('armCarrier') ? 'Includes descendants with a copied position in their plan, even after shedding.'
     : includes('duplicatedArm') ? 'Only the first animal to carry a new copy. Choose Inherited a copied arm for descendants.' : '';

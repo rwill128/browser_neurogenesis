@@ -22,7 +22,9 @@ A **gold ring** is a mouth. It collects loose plankton and remains. A **red disk
 
 Try **Ecosystem → Find an organism → Feeding → Mouth and fang together**. Pick a cell number under the portrait to follow that cell and see where its last meal came from. [See both organs feeding on one animal](docs/CONTACT-FEEDING.md#one-animal-two-kinds-of-meal), [replay one bite at 43 tip widths](docs/arc-746.html) or [see which signals reach the brain](docs/CONTINUOUS-COATING.md).
 
-Choose **Ecosystem → Find an organism → Body plan → Arm cells divided at birth** to find a new fork or extension. The pink rings follow the new cells from the inherited plan to the living body. [Watch eight recorded births](docs/arm-divisions.html) offline, including an animal that inherited four forks and added four more. [How the arms evolve](docs/ARM-DIVISIONS.md) explains what the recordings show and how common the changes were.
+Choose **Ecosystem → Find an organism → Body plan → Gained a radial arm** to find a birth where one entire arm divided. Orange rings follow the new cells from the inherited plan to the living body. **Arm cells divided at birth** shows smaller changes such as forks and extensions in pink.
+
+[Watch a three-armed body plan gain a fourth arm and then a fifth through pollen](docs/arm-divisions.html). The offline viewer includes sixteen selected births, including relatives that lost their distinctive shape as they aged. [How the arms evolve](docs/ARM-DIVISIONS.md) explains what persisted and how often it happened.
 
 Select an animal to see **Body motion**. A swimmer pushes the body and a jet recoils against its exhaust. Both can [rest completely](docs/PROPULSION.md#resting-a-motor) while the body coasts. [Inherited water coupling and thrust transmission](docs/PROPULSION.md) let a body coast, turn or travel with a current. The compass measures the mass center, so a wiggling limb alone cannot make the speed jump.
 

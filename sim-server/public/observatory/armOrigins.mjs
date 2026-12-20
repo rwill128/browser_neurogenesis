@@ -14,7 +14,7 @@ export function armOrigin(body, founders) {
   if (!(body.id >= founders)) return null;
   let source = null;
   for (const p of body.blueprintPoints) {
-    if (p.frameBud || !(Math.abs(p.frameSite) >= 33)) continue;
+    if (p.frameBud || p.frameRay || !(Math.abs(p.frameSite) >= 33)) continue;
     const match = key.exec(p.policyLocus);
     if (!match) return null;
     const id = Number(match[1]);

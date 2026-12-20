@@ -5,7 +5,7 @@ import { MEMBRANE_RULES, acclimate, basalRate, membraneUpkeep, transport } from 
 import { INVESTMENT_RULES, invest } from './investment.mjs';
 import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading, anchorSurvivors } from './materialAxis.mjs';
 import { duplicateArm } from '../engine/duplicateArm.mjs';
-import { FRAME_RULES, DUPLICATION_RULES, BUD_RULES, frameSite } from '../engine/embryonicStroke.mjs';
+import { FRAME_RULES, DUPLICATION_RULES, BUD_RULES, RAY_RULES, frameSite } from '../engine/embryonicStroke.mjs';
 import { varyFrameBuds } from '../engine/frameBuds.mjs';
 import { nearJoin, seamSight } from './periodicSenses.mjs';
 import { PERIODIC_RULES, wrapDelta, binRuns } from '../engine/topology.mjs';
@@ -1988,6 +1988,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= 41 ? { bending: bending(rawPoint.bending) } : {}),
                 ...(config.EVOLUTION_RULES >= FRAME_RULES && frameSite(rawPoint.frameSite) ? { frameSite: rawPoint.frameSite } : {}),
                 ...(config.EVOLUTION_RULES >= BUD_RULES && rawPoint.frameBud === true ? { frameBud: true } : {}),
+                ...(config.EVOLUTION_RULES >= RAY_RULES && rawPoint.frameRay === true ? { frameRay: true } : {}),
                 relX: Number(rawPoint.relX) || 0,
                 relY: Number(rawPoint.relY) || 0,
                 radius: Math.max(0.5, Math.min(12, Number(rawPoint.radius) || 1)),
@@ -3579,7 +3580,7 @@ export class SoftBody {
                 varyFrameBuds(this, config, extrusionChance, additionDraw);
             }
 
-            if (config.EVOLUTION_RULES >= 31 && config.VARY_ANATOMY && !this.planChange?.duplication && !this.planChange?.buds)
+            if (config.EVOLUTION_RULES >= 31 && config.VARY_ANATOMY && !this.planChange?.duplication && !this.planChange?.buds && !this.planChange?.ray)
                 varyJoints(this, config, Math.random);
             if (config.EVOLUTION_RULES >= 2) varyOrganGenes(this, config);
             if (config.CONTRACTILE_SPRINGS) varyMuscles(this.blueprintSprings, config);

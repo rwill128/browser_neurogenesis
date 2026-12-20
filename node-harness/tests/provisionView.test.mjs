@@ -117,7 +117,7 @@ test('direct, worker and recorded views agree on the current store and local cos
     assert.match(html, n ? /No supplement/ : /17.36 short/);
     if (n) {
       assert.match(html, /Particles<b>5<\/b>/);
-      assert.match(render(w, b.id), /Gross lifetime intake[\s\S]*Food including seeds/);
+      assert.match(render(w, b.id), /Gross lifetime intake[\s\S]*Loose food[\s\S]*Seeds[\s\S]*Live prey/);
     }
     assert.equal(panel(unpackDisplay(packView(w, b.id).packet)), html);
     frames.push(html);

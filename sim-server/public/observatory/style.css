@@ -1824,10 +1824,24 @@ dialog select,
 .exchanges .loss { color: #ff9f87; }
 .exchanges p { margin: 6px 0; }
 .exchanges button { width: 100%; }
+.feed-map { width:100%; text-align:left; padding:4px 0 0; }
+.feed-role { display:grid; grid-template-columns: 101px 1fr; gap:6px; align-items:center; padding:6px 0; border-top:1px solid var(--edge); }
+.feed-role > span { display:grid; grid-template-columns:17px 1fr; align-items:center; gap:0 7px; }
+.feed-role b { color:var(--tone); font-size:13px; }
+.feed-role i { grid-row:span 2; width:16px; height:16px; border-radius:50%; }
+.feed-role .mouth { background:#060c19; border:4px solid var(--tone); }
+.feed-role .fang { background:radial-gradient(circle,#ffdfb2 24%,#eb443e 32%,#b91235 70%); }
+.feed-role > div { display:flex; flex-wrap:wrap; justify-content:end; gap:4px; }
+.feed-role button { min-width:29px; min-height:29px; padding:0 5px; font:600 12px var(--mono); color:var(--tone); background:#192736; border:1px solid #364351; border-radius:6px; }
+.feed-role button:is(:hover,[aria-pressed=true]) { border-color:var(--tone); background:#273849; color:#fff; }
+.feed-map > small { display:block; margin-top:3px; }
+.feed-map .feed-hint { margin:0 0 4px; }
+.feed-map .feed-last { color:var(--mint); font-variant-numeric:tabular-nums; }
 .feeding-watch { margin-top: 16px; }
 .feeding-watch h3 { margin: 0; }
 .feeding-watch > small { display: block; margin-top: 7px; }
-.feeding-watch button { width: 100%; justify-content: space-between; min-height: 32px; font-size: 12px; padding: 5px 8px; margin-top: 4px; background: #141f2c; }
+.feeding-watch button { width: 100%; flex-wrap:wrap; white-space:normal; gap:3px 6px; justify-content: space-between; min-height: 32px; font-size: 12px; padding: 5px 8px; margin-top: 4px; background: #141f2c; }
+.feeding-watch button small { width:100%; text-align:left; color:var(--mint); }
 .feeding-watch .dot { margin-right: 7px; }
 .feeding-watch button:is(:hover,[aria-pressed=true]) { background: #203142; box-shadow: inset 0 0 0 1px #ffe39a; }
 [data-feeding] { font-weight: 550; color: #b8c7d8; }

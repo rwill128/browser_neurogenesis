@@ -241,7 +241,7 @@ export function seedMeals(motes, stats, config) {
       body.creatureEnergy = Math.min(body.currentMaxEnergy, body.creatureEnergy + amount);
       body.energyGainedFromEating += amount;
       if (config.EVOLUTION_RULES >= PROVISION_RULES) packMeal(body, 'seeds', amount);
-      receiveMeal(p, amount);
+      receiveMeal(p, amount, tick, 'seeds');
       stats.seedIntake += amount;
       if (fang) stats.fangSeedIntake += amount;
       if (!child.creatureEnergy) {

@@ -30,10 +30,12 @@ test('two separate physical meals agree in direct, selected worker and seekable 
   const readings = b.massPoints.map(p => p.intakeLastTick ?? null);
   assert.ok(readings[3] > 0 && readings[5] > 0);
   const html = show(w,b);
+  assert.match(html,/Tick 1 · Plankton \+49\.42 energy/);
   assert.match(html, /Cell 4[^]*?\+49\.42 · 98% signal/);
   assert.match(html, /Cell 6[^]*?\+36\.90 · 97\.4% signal/);
   const {packet,transfer} = packView(w,id);
   assert.deepEqual(packet.detail.development.uptake, readings);
+  assert.equal(packet.detail.development.cellMeals[3].plankton, readings[3]);
   assert.ok(!('uptake' in packet.counts));
   const live = unpackDisplay(structuredClone(packet,{transfer}));
   const rows = v => feedingRows(v,v.living.get(id),v.development?.ages,null);
@@ -42,6 +44,10 @@ test('two separate physical meals agree in direct, selected worker and seekable 
   assert.doesNotMatch(rows(live), /49\.42|36\.90/);
   applyViewDetail(live,inspectView(w,id));
   assert.equal(rows(live),html);
+  // A damaged or newer receipt cannot be attached to this older frame.
+  live.development.cellMeals[3].tick = 2;
+  assert.doesNotMatch(rows(live), /Plankton \+49\.42/);
+  assert.equal(show(w,b),html);
   await writer.capture(w);
   await writer.finish();
   w.step();

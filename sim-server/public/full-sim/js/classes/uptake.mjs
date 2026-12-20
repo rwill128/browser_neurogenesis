@@ -19,9 +19,29 @@ export function startLateContact(point, rules) {
   }
 }
 
-export function receiveMeal(point, amount) {
+// A cell may take several kinds of food between two displayed frames.
+// Keep its last paid tick by object identity, outside the genome, save and
+// neural inputs. A new or restored point has no observation until it eats.
+const meals = new WeakMap();
+export function lastCellMeal(point) {
+  const row = meals.get(point);
+  return row && { ...row };
+}
+
+export function receiveMeal(point, amount, tick, source) {
   point.fedLastTick = true;
   // The contact pass resets only the living feeding organs of new worlds.
   // An older world must never acquire this state in a later feeding pass.
-  if (point.intakeLastTick !== undefined) point.intakeLastTick += amount;
+  if (point.intakeLastTick === undefined) return;
+  point.intakeLastTick += amount;
+  if (!(amount > 0) || !Number.isSafeInteger(tick) || !source) return;
+  let meal = meals.get(point);
+  if (!meal) {
+    meal = { tick, plankton: 0, remains: 0, prey: 0, seeds: 0 };
+    meals.set(point, meal);
+  } else if (meal.tick !== tick) {
+    meal.tick = tick;
+    meal.plankton = meal.remains = meal.prey = meal.seeds = 0;
+  }
+  meal[source] += amount;
 }

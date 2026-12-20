@@ -485,6 +485,7 @@ export function mountViewer(source) {
       // Endpoint identities survive the loss of cells elsewhere in the body.
       if (pinnedPart) {
         following = true;
+        if (b.dataset.feed) showLayer(0);
         camera.focus(selected, 'part');
         if (narrow.matches) togglePanel(false);
       }
@@ -676,7 +677,7 @@ export function mountViewer(source) {
     ramp('Scarce', 'Rich', '#080414', '#05594a'),
     ramp('Still', 'Fast', '#050813', '#2e78c9'),
     `<div class="dietKey"><strong>Top lifetime source</strong>
-      <span style="--dot:#bde978">Light</span><span style="--dot:#ffd376">Food</span>
+      <span style="--dot:#bde978">Light</span><span style="--dot:#ffd376">Food + seeds</span>
       <span style="--dot:#ff8d78">Prey</span><span style="--dot:#9ba9bf">None yet</span></div>`,
     '', // Interactive dye key
     ramp('Shallow', 'Deep', '#084545', '#07071c'),
@@ -1003,8 +1004,8 @@ export function mountViewer(source) {
     ['#ffa0d9', 'Pink grain · drifting pollen'],
     ['#99ffbc', 'Green capsule · dormant seed'],
     ['#bde978', 'Green rosette · absorbs sunlight'],
-    ['#ffd376', 'Gold ring · eats drifting food'],
-    ['#ff8d78', 'Red fang · can take energy from prey'],
+    ['#ffd376', 'Gold ring · mouth for plankton and remains'],
+    ['#ff8d78', 'Red disk · fang for biting live prey'],
     ['#e0ffff', 'Dark pupil · senses food or other bodies'],
     ['#a18bff', 'Purple core · controls a neural network'],
     ['#62e3f1', 'Waving thread · pushes on the water'],

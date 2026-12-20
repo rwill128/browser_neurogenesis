@@ -3,7 +3,7 @@ import test from 'node:test';
 import { digest } from '../../scripts/replay-world.mjs';
 import { NodeType } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { pointFields } from '../../sim-server/public/full-sim/js/classes/MassPoint.js';
-import { UPTAKE_RULES, feeder, receiveMeal, startLateContact, uptakeSignal } from '../../sim-server/public/full-sim/js/classes/uptake.mjs';
+import { UPTAKE_RULES, feeder, lastCellMeal, receiveMeal, startLateContact, uptakeSignal } from '../../sim-server/public/full-sim/js/classes/uptake.mjs';
 import { checkpointFrames, loadFrames, loadStream, saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { decodeBody, encodeBody } from '../../sim-server/public/observatory/specimens.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
@@ -45,6 +45,7 @@ for (const rules of [115, UPTAKE_RULES]) {
     assert.deepEqual(payments, [4.268, 2.134]);
     assert.equal(mouth.fedLastTick, true);
     const measured = rules >= UPTAKE_RULES;
+    assert.equal(lastCellMeal(mouth)?.remains, measured ? payments[0] + payments[1] : undefined);
     assert.equal(read(w), measured ? payments[0] + payments[1] : undefined);
     assert.equal(pointFields(mouth).includes('intakeLastTick'), measured);
     const file = await new Response(saveStream(w)).blob();
@@ -52,6 +53,7 @@ for (const rules of [115, UPTAKE_RULES]) {
     const copy = await load();
     t.after(() => copy.dispose());
     assert.equal(await load(read), read(w));
+    assert.equal(lastCellMeal(copy.living.get(5).massPoints[index]), undefined);
     assert.equal(await digest(copy), await digest(w));
     w.step();
     copy.step();

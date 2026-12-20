@@ -5764,7 +5764,8 @@ export class SoftBody {
                                                 this.onParticleBite?.(point, particle, energyGain);
                                                 if (config.EVOLUTION_RULES >= RECEPTOR_RULES)
                                                     this.spatialGrid.observeFood?.bite(this, point, particle, energyGain);
-                                                if (passive) receiveMeal(point, energyGain);
+                                                if (passive) receiveMeal(point, energyGain, grid.surfaceTick,
+                                                    particle.detritusEnergy !== undefined ? 'remains' : 'plankton');
                                             }
                                         }
                                     }

@@ -21,6 +21,7 @@ import { extendedBranch, branchLabel } from './branchReach.mjs';
 import { inspectCross } from './alleleSource.mjs';
 import { retentionKeys } from '../full-sim/js/classes/retention.mjs';
 import { tissueColor } from './tissues.mjs';
+import { NodeType as N } from '../full-sim/js/classes/constants.js';
 export { tissueColor } from './tissues.mjs';
 import { inspectGrowthRoute } from './growthRoute.mjs';
 import { inspectSites, sitePanel, siteColor, selectSite } from './growthSites.mjs';
@@ -257,7 +258,7 @@ function planChanges(data, names) {
 
 // Same spatial scale in both drawings. The inherited plan stays in its own
 // frame while the live springs rotate and deform with the animal.
-export function bodyComparison(body, data, names, alive, pin = null, position = null, armPair = null) {
+export function bodyComparison(body, data, names, alive, pin = null, position = null, armPair = null, feedingCell = null) {
   const { marks, notes } = planChanges(data, names);
   const branch = alive && extendedBranch(body);
   const bend = data.bend;
@@ -309,7 +310,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
       .join('');
     const nodes = points
       .map(([x, y, r, role], i) => {
-        const picked = ages && pin && (joint?.living === i || data.memory?.some(c => c.index === i && c.key === pin) ||
+        const picked = ages && pin && (feedingCell === i+1 || joint?.living === i || data.memory?.some(c => c.index === i && c.key === pin) ||
           data.motors?.some(c => c.index === i && c.key === pin));
         const traced = ages && tracked?.cells.includes(i);
         const marker = traced ? `<circle r="${r * 1.79}" fill="none" stroke="${siteColor(tracked, i)}" stroke-width=".7"/>` : picked ? `<circle r="${r * 1.7}" fill="none" stroke="#fff7cf" stroke-width=".65"/>` : '';
@@ -328,7 +329,9 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
         const ring = grown ? `<circle r="${r * 1.45}" fill="none" stroke="#f3fcff" stroke-width=".35"/>` : '';
         return `<g transform="translate(${x} ${y})"><title>${names[role]}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
         ${locus}${tracking}${marker}${arc}${ring}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
-        <circle r="${r * 0.67}" fill="${color}"/></g>`;
+        <circle r="${r * 0.67}" fill="${role === N.PREDATOR ? '#ec443e' : color}"/>
+        ${role === N.EATER ? `<circle r="${r*.37}" fill="#060c19"/>` :
+          role === N.PREDATOR ? `<circle r="${r*.26}" fill="#ffdfb2"/>` : ''}</g>`;
       })
       .join('');
     return `<figure><svg aria-hidden="true" viewBox="${center.x - side / 2} ${center.y - side / 2} ${side} ${side}">

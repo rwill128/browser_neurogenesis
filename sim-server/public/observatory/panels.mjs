@@ -25,7 +25,7 @@ import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { provisionPanel } from './provisionView.mjs';
 import { PROVISION_RULES } from '../full-sim/js/classes/provisions.mjs';
 import { exchangePanel, recentBites } from './exchangePanel.mjs';
-import { feedingRows } from './feedingWatch.mjs';
+import { feedingProfile, lifetimeSources } from './feedingWatch.mjs';
 import { dietPanel, feedingTotals } from './seedDietView.mjs';
 import { journeyPanel, seedTraits, seedStock } from './journeyView.mjs';
 import { crossPanel } from './crossView.mjs';
@@ -235,6 +235,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const sample = alive && (w.buffers ? development?.membraneSample : lastMembraneSample(w, body));
   const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path');
   const grainFocus = el('watchGrain')?.matches?.(':focus-visible');
+  const feedFocus = pane.querySelector?.('[data-feed]:focus-visible');
   const trailFocus = energy && el('energyTrail')?.querySelector?.('button:focus-visible');
   const turn = sample && traceTurnPanel(sample.turn,w.rules,w.tick);
   const lesson = alive && mealLessonPanel(w,body);
@@ -255,19 +256,17 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       ? `<button class="relation" data-body="${id}"><span>${label}</span><b>#${id} ${icon('right')}</b></button>`
       : reading(label, '#' + id + ' · deceased');
   }
-  const sources = [
-    ['Light', body.energyGainedFromPhotosynthesis, '#bde978'],
-    [provisions ? 'Food including seeds' : 'Food', body.energyGainedFromEating, '#ffd376'],
-    ['Predation', body.energyGainedFromPredation, '#ff8d78'],
-  ];
+  const feeding = alive && feedingProfile(w, body, development?.ages, pin);
+  const sources = lifetimeSources(body, development?.diet, w.rules);
   const sum = sources.reduce((n, s) => n + s[1], 0);
   const counts = new Map();
   for (const p of body.massPoints) counts.set(p.nodeType, (counts.get(p.nodeType) || 0) + 1);
   pane.innerHTML = `<section class="block profile">
     ${previousId == null ? '' : `<button class="kin-back" data-return-to="${previousId}">${icon('right')} Back to #${previousId}</button>`}
-    ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive, pin, position, group?.pair) : portrait(body)) : ''}
+    ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive, pin, position, group?.pair, feeding?.number) : portrait(body)) : ''}
     <h2 style="color:${formColor(body)}">Organism #${id}</h2>
     <small>${alive ? 'Generation ' + body.generation + ' · ' + (body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue') : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
+    ${feeding ? feeding.map : ''}
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     ${alive ? encounterButton(w, body) : ''}
     ${alive ? mealButton(development?.firstMeals) : ''}
@@ -316,8 +315,10 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${bar((body.creatureEnergy * 100) / Math.max(1, body.currentMaxEnergy), '#7ce9c8')}
     ${alive ? '<p>Reproduction threshold · ' + Math.round(body.reproductionEnergyThreshold) + ' energy</p>' : ''}
     ${provisions ? '<p>Gross lifetime intake, before setting any aside</p>' : alive ? '' : '<p>Lifetime intake</p>'}
-    ${sum ? sources.map(([s, v, c]) => reading(dot(c) + s, Math.round((v * 100) / sum) + '%')).join('') : '<small>No energy collected yet.</small>'}
-    ${alive ? feedingRows(w, body, development?.ages, pin) : ''}
+    ${sum ? sources.map(([s, v, c]) => reading(dot(c) + s,
+      (v > 0 && v < .1 ? '&lt;0.1' : v.toLocaleString('en-US',{maximumFractionDigits:1})) + ' · ' +
+      (v > 0 && v * 100 < sum ? '&lt;1' : Math.round(v * 100 / sum)) + '%')).join('') : '<small>No energy collected yet.</small>'}
+    ${feeding ? feeding.detail : ''}
     ${alive ? exchangePanel(w, body, !bites) : ''}
     </section>
     ${energy || ''}
@@ -395,6 +396,10 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     <h3>Cell functions</h3>${[...counts].map(([type, n]) => '<span class="pill">' + dot(tissueColor(type)) + nodeNames[type] + ' × ' + n + '</span>').join('')}
     </section>`;
   if (signals) signals.bind(el('membraneSignals'));
+  if (feedFocus && /^feed-[\d-]+$/.test(feedFocus.dataset.feed)) {
+    const container = feedFocus.closest('.feed-map') ? '.feed-map' : '.feeding-watch';
+    pane.querySelector(container + ' [data-feed="' + feedFocus.dataset.feed + '"]')?.focus({preventScroll:true});
+  }
   if (grainFocus) el('watchGrain')?.focus?.({preventScroll:true});
   if (energy) {
     const section = el('energyTrail');

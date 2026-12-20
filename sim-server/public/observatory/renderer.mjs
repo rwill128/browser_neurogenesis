@@ -116,7 +116,7 @@ function cellCode(p, rules) {
     const flow = motorFlow(p);
     return flow && (flow.x || flow.y) ? type + .5 + dischargeBearing(flow, rules) * (.375 / Math.PI) : type;
   }
-  if (p.fedLastTick && (type === 0 || type === 1)) return type + .999;
+  if (rules >= 61 && (type === 0 || type === 1)) return p.fedLastTick ? type + .999 : type;
   if (type === 3) return type + (p.neuronData?.isBrain ? .75 : 0);
   return type + Math.min(.999, Math.max(0, p.currentExertionLevel || 0));
 }
@@ -958,8 +958,11 @@ function simpleRenderer(canvas) {
           const r = p.radius;
           disk(p.pos, r, '#0c2238');
           disk(p.pos, .76 * r, tissueColor(p.nodeType));
-          if (p.nodeType === 0 || p.nodeType === 1)
-            disk(p.pos, (p.fedLastTick ? .45 : .20) * r, '#210f1c');
+          if (p.nodeType === 1) disk(p.pos, (p.fedLastTick ? .55 : .41) * r, '#060c19');
+          if (p.nodeType === 0) {
+            disk(p.pos, .76*r, '#ec443e');
+            disk(p.pos, (p.fedLastTick ? .45 : .29)*r, p.fedLastTick ? '#fff7dc' : '#ffca99');
+          }
           if (p.nodeType === 6) {
             const dx = p.seesTarget ? Math.cos(p.nearestTargetDirection) * .26 * r : 0;
             const dy = p.seesTarget ? Math.sin(p.nearestTargetDirection) * .26 * r : 0;

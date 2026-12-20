@@ -1,6 +1,36 @@
-import { SEED_JAW_RULES } from './seedDiet.mjs';
+import { SEED_DIET_RULES, SEED_JAW_RULES } from './seedDiet.mjs';
 import { nodeNames, tissueColor } from './tissues.mjs';
-import { UPTAKE_RULES, uptakeSignal, feeder } from '../full-sim/js/classes/uptake.mjs';
+import { NodeType as N } from '../full-sim/js/classes/constants.js';
+import { UPTAKE_RULES, uptakeSignal, feeder, lastCellMeal } from '../full-sim/js/classes/uptake.mjs';
+
+// Lifetime totals survive the loss of the organ that earned them. A recording
+// without the seed subtotal can only show the combined food counter.
+export function lifetimeSources(body, diet, rules) {
+  const total = body.energyGainedFromEating;
+  const seeds = diet?.intake;
+  const split = rules >= SEED_DIET_RULES && Number.isFinite(seeds) && seeds >= 0 && seeds <= total;
+  return [
+    ['Light', body.energyGainedFromPhotosynthesis, '#bde978'],
+    ...(split ? [['Loose food', total - seeds, tissueColor(N.EATER)], ['Seeds', seeds, '#99ffbc']] :
+      [[rules >= SEED_DIET_RULES ? 'Food including seeds' : 'Loose food', total, tissueColor(N.EATER)]]),
+    ['Live prey', body.energyGainedFromPredation, tissueColor(N.PREDATOR)],
+  ];
+}
+
+function receipt(meal, role, tick) {
+  if (!Number.isSafeInteger(meal?.tick) || meal.tick < 1 || meal.tick > tick) return;
+  const parts = [];
+  for (const k of ['plankton', 'remains', 'prey', 'seeds']) {
+    const amount = meal[k];
+    if (!Number.isFinite(amount) || amount < 0) return;
+    if (!amount) continue;
+    if (k !== 'seeds' && (k === 'prey') !== (role === N.PREDATOR)) return;
+    parts.push(k[0].toUpperCase() + k.slice(1) + ' ' + (amount < .01 ? '<0.01' : '+' + Number(amount.toFixed(2))));
+  }
+  if (parts.length) return { tick:meal.tick, text:parts.join(' · ') + ' energy' };
+}
+
+const dated = meal => 'Tick ' + meal.tick.toLocaleString() + ' · ' + meal.text;
 
 const labels = {
   gained: 'Energy in',
@@ -53,11 +83,14 @@ function feeders(world, body, ages) {
     const age = hasAges && ages[i], group = groups.get(age);
     const ordinal = group?.next;
     if (group) group.next++;
-    if (!feeder(role)) continue;
+    if (!feeder(role) || point.detached) continue;
     const key = group ? ['feed', body.id, role, body.absoluteAgeTicks - age, group.count, ordinal].join('-') : null;
     const state = feedingState(point, world.rules);
     const amount = measured && (world.buffers ? aligned && uptake[i] : point.intakeLastTick);
-    rows.push({ point, key, name: nodeNames[role] + ' · Cell ' + (i + 1), state, text: reading(state, amount) });
+    const meal = measured && (world.buffers ?
+      aligned && world.development?.cellMeals?.[i] : lastCellMeal(point));
+    rows.push({ point, key, number:i+1, name: nodeNames[role] + ' · Cell ' + (i + 1),
+      state, text: reading(state, amount), last:receipt(meal, role, world.tick) });
   }
   return rows;
 }
@@ -69,29 +102,58 @@ export function pinnedFeeder(world, body, pin) {
   return feeders(world, body, ages).find(row => row.key === pin) ?? null;
 }
 
-export function feedingRows(world, body, ages, pin) {
+export function feedingProfile(world, body, ages, pin) {
   const rows = feeders(world, body, ages);
+  if (!rows.length) return;
+  let selected;
+  const groups = [N.EATER, N.PREDATOR].map(role => {
+    const cells = rows.filter(r => r.point.nodeType === role);
+    if (!cells.length) return '';
+    const title = nodeNames[role] + (cells.length > 1 ? 's' : '');
+    const buttons = cells.map(row => {
+      const picked = row.key && pin === row.key;
+      if (picked) selected = row;
+      const label = 'Locate ' + row.name + ' in the water';
+      const attrs = row.key ? `data-feed="${row.key}" aria-pressed="${!!picked}"` : 'disabled';
+      return `<button type="button" ${attrs} title="${label}" aria-label="${label}">${row.number}</button>`;
+    }).join('');
+    return `<div class="feed-role" style="--tone:${tissueColor(role)}">
+      <span><i aria-hidden="true" class="${role === N.EATER ? 'mouth' : 'fang'}"></i><b>${title}</b>
+      <small>${role === N.EATER ? 'Loose food' : 'Live prey'}</small></span><div>${buttons}</div></div>`;
+  }).join('');
+  const latest = selected ?? rows.reduce((best,r) => (r.last?.tick ?? 0) > (best?.last?.tick ?? 0) ? r : best, null);
+  const last = latest?.last ? `<small class="feed-last">Cell ${latest.number} · ${dated(latest.last).replaceAll('<','&lt;')}</small>` : '';
+  const note = world.rules >= SEED_JAW_RULES ? '<small>' +
+    (rows.some(r=>r.point.nodeType !== rows[0].point.nodeType) ? 'Both types can' :
+      rows[0].point.nodeType === N.EATER ? 'Mouths can also' : 'Fangs can also') + ' eat compatible seeds.</small>' : '';
+  const header = rows[0].key ? '<small class="feed-hint">Choose a cell to follow it</small>' : '';
+  return { number:selected?.number, map:`<div class="feed-map" role="group" aria-label="Feeding cells">${header}${groups}${note}${last}</div>`,
+    detail:feedingRows(world, body, ages, pin, rows) };
+}
+
+export function feedingRows(world, body, ages, pin, rows = feeders(world, body, ages)) {
   if (!rows.length) return '';
   const automatic = world.rules >= SEED_JAW_RULES
     ? 'Mouths can take particles and fangs can draw from prey. Energy in can also come from a matching seed.'
     : 'Mouths take food and fangs draw from other animals automatically on contact.';
   const missing = rows.some(row => row.state === 'unknown');
   const note = world.rules >= UPTAKE_RULES ?
-    'Gross energy taken this tick and the signal available next tick. The brain may skip a sample. Touch alone gives no energy.' :
+    automatic + ' Gross energy taken this tick and the signal available next tick. Dated amounts show the last meal observed at that cell.' :
     world.rules < 61 ? 'These rules did not record feeding by cell.' :
     world.rules < 66 ? automatic + ' Intake logged can include overflow. Other contacts are unknown.' :
       automatic + (missing ? ' Unknown means contact data is missing.' : '');
   return '<div class="feeding-watch"><div class="sectionhead"><h3>Feeding</h3><small>Tick ' +
     world.tick.toLocaleString() + '</small></div>' +
-    rows.map(({ point, name, key, state, text }) => {
+    rows.map(({ point, name, key, state, text, last }) => {
       const attrs = key ? `data-feed="${key}" aria-pressed="${pin === key}" title="Locate ${name} in the water"` : 'disabled';
       return `<button type="button" ${attrs}><span><i class="dot" style="--tone:${tissueColor(point.nodeType)}"></i>${name}</span>
-        <b data-feeding="${state}">${text.replaceAll('<', '&lt;')}</b></button>`;
+        <b data-feeding="${state}">${text.replaceAll('<', '&lt;')}</b>
+        ${last ? '<small>' + dated(last).replaceAll('<','&lt;') + '</small>' : ''}</button>`;
     }).join('') + '<small>' + (rows[0].key ? 'Pin a cell to follow it. ' : '') + note + '</small></div>';
 }
 
-// Keep a brief receipt for a one-tick event when the inspector is closed.
-// Only ticks actually displayed in this watch can supply an observation.
+// Older films have no source receipts. Keep a brief fallback from ticks
+// actually displayed in this watch and clear it on a seek or pin change.
 export function feedingWatch(panel) {
   let previous, last, key;
   return (world, body, pin) => {
@@ -114,7 +176,8 @@ export function feedingWatch(panel) {
     current.dataset.feeding = state;
     current.textContent = text;
     const receipt = panel.querySelector('output');
-    receipt.hidden = !last || tick === last.tick;
-    receipt.textContent = receipt.hidden ? '' : 'Tick ' + last.tick.toLocaleString() + ' · ' + last.text;
+    const observed = item.last ?? (last && tick !== last.tick ? last : null);
+    receipt.hidden = !observed;
+    receipt.textContent = observed ? dated(observed) : '';
   };
 }

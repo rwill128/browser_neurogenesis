@@ -210,22 +210,21 @@ vec3 organ(vec2 p, float type, float q, float ar, float detail, float sense, vec
     c=mix(vec3(.06,.27,.18),c,disk(leaf,.72,ar));
     c+=vec3(.29,.52,.25)*band(leaf-.69,.018,ar)*detail*glow;
   } else if(type==0.) {
-    // Feeding opens the orifice for the observed transfer. Through
-    // rules 60 the same scalar displayed the issued feeding command.
-    float a=atan(u.y,u.x);
-    float jaw=.5+.5*cos(3.*a+q*1.2);
-    float hole=.12+.21*sense+.14*jaw;
-    c=mix(vec3(.97,.215,.21),vec3(1.,.74,.48),glow*.66+jaw*.39);
-    c=mix(c,vec3(.21,.018,.075),disk(q,hole,ar));
-    c+=vec3(.33,.18,.13)*band(q-hole,.03,ar)*detail;
-    c-=vec3(.58,.27,.23)*smoothstep(.83,.99,jaw)*detail;
+    // Solid red center, distinct from a mouth even in grayscale. The
+    // selected body's measured tooth projection is drawn by drawFangs.
+    float core=.29+.16*sense;
+    c=mix(vec3(.73,.045,.15),vec3(1.,.36,.26),glow+.16);
+    c+=vec3(.36,.20,.11)*band(q-.68,.035,ar)*detail;
+    c=mix(c,vec3(.53,.025,.12),disk(q,core+.085,ar));
+    c=mix(c,vec3(1.,.71+.22*sense,.54+.31*sense),disk(q,core,ar));
+    c+=vec3(.16,.33,.31)*disk(length(p+vec2(.09,.11)),.14,ar)*detail;
   } else if(type==1.) {
     c=mix(vec3(1.,.51,.16),vec3(1.,.91,.49),glow);
-    float inner=.20+.22*sense;
-    c=mix(c,vec3(.14,.045,.05),disk(q,inner,ar));
-    c+=vec3(.31,.24,.1)*band(q-inner-.05,.032,ar);
+    float inner=.41+.14*sense;
+    c=mix(c,black*.5,disk(q,inner,ar));
+    c+=vec3(.31,.24,.1)*band(q-inner-.04,.025,ar);
     float cilia=.5+.5*cos(13.*atan(u.y,u.x)+q*4.);
-    c*=1.-.22*detail*band(q-.57,.13,ar)*cilia;
+    c*=1.-.32*detail*band(q-.64,.11,ar)*cilia;
   } else if(type==3.) {
     vec3 purple=mix(vec3(.32,.092,.70),vec3(.8,.54,1.),glow);
     float rays=.5+.5*cos(6.*atan(u.y,u.x)+q*4.);

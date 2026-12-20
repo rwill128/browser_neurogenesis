@@ -28,6 +28,7 @@ import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
+import { POINT } from './displayGeometry.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { MIN_RESPONSE } from '../full-sim/js/classes/photoreceptor.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
@@ -99,6 +100,9 @@ export const filterGroups = [
     ['grip', 'Gripping a rock'],
   ]],
   ['Feeding', [
+    ['mouthOnly', 'Mouth without a fang'],
+    ['fangOnly', 'Fang without a mouth'],
+    ['mouthAndFang', 'Mouth and fang together'],
     ['meal', 'Fed in the last second'],
     ['familyMeals','First meals · compare a parent'],
     ['offshoreMeals','First meals · born in deep water'],
@@ -148,6 +152,23 @@ function received(nd, flags) {
 // Use the target's light at the eye, before sensitivity, bleaching and aging.
 export function dimDetection(p) {
   return p.nodeType === NodeType.EYE && p.seesTarget && p.eyeIrradiance > 0 && p.eyeIrradiance < MIN_RESPONSE;
+}
+
+// Read the current mesh, never intake history or the inherited plan. In a
+// recording the type is already in the point flags, so leave shapes lazy.
+function feedingAnatomy(body) {
+  const packed = body.source?.points;
+  const cells = packed ? null : body.massPoints;
+  const n = packed ? body.cellCount : cells?.length ?? 0;
+  let mouth = false, fang = false;
+  for (let i = 0; i < n; i++) {
+    if (!packed && cells[i].detached) continue;
+    const type = packed ? packed[body.pointOffset + i * POINT + 3] >> 2 : cells[i].nodeType;
+    if (type === NodeType.EATER) mouth = true;
+    if (type === NodeType.PREDATOR) fang = true;
+    if (mouth && fang) return 'mouthAndFang';
+  }
+  return mouth ? 'mouthOnly' : fang ? 'fangOnly' : null;
 }
 
 // Sample the displayed depth beneath the center, independent of light,
@@ -220,6 +241,10 @@ function matched(body, flags, filter, tick, living, regions, founders) {
       return recentlyStruck(body, tick, filter === 'shellBreach');
     case 'grip':
       return body.reefGrips > 0;
+    case 'mouthOnly':
+    case 'fangOnly':
+    case 'mouthAndFang':
+      return feedingAnatomy(body) === filter;
     case 'familyMeals': return body.familyMeals ?? matchedMeals(body.observation.firstMeals);
     case 'offshoreMeals': return body.offshoreMeals ?? (body.observation.firstMeals?.own?.depth >= .82 &&
       body.observation.firstMeals.own.totals.length > 0);

@@ -41,7 +41,7 @@ import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
 import { validFoodStock, writeFoodMotion } from './foodMotion.mjs';
 import { PLANKTON_RULES, looseStock } from '../full-sim/js/classes/plankton.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
-import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
+import { UPTAKE_RULES, feeder, lastCellMeal } from '../full-sim/js/classes/uptake.mjs';
 import { writeShell, recordedHit } from './surfaceView.mjs';
 import { RING_RULES, breached, validFootprint } from '../full-sim/js/classes/shellRing.mjs';
 import { packRing, readRings } from './shellPacket.mjs';
@@ -589,8 +589,15 @@ export function inspectView(world, id) {
   if (membraneSample) development.membraneSample = membraneSample;
   // Only the selected animal needs exact quantities. Use the same cell order
   // as ages, with null for a cell that has never had a feeding pass.
-  if (world.rules >= UPTAKE_RULES && b.massPoints.some(p => feeder(p.nodeType)))
+  if (world.rules >= UPTAKE_RULES && b.massPoints.some(p => feeder(p.nodeType))) {
     development.uptake = b.massPoints.map(p => feeder(p.nodeType) ? p.intakeLastTick ?? null : null);
+    for (let i = 0; i < b.massPoints.length; i++) {
+      const p = b.massPoints[i];
+      if (!feeder(p.nodeType)) continue;
+      const meal = lastCellMeal(p);
+      if (meal) (development.cellMeals ??= {})[i] = meal;
+    }
+  }
   return {
     id,
     ...(exchanges && { exchanges }),

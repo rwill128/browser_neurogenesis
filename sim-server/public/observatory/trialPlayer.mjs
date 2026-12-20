@@ -63,6 +63,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
       if (type!==N.EATER) disk(u,v,size*.70,color+'c9');
       if (type===N.EYE) disk(u,v,size*.38,'#102537','#c4ecff',.65);
       if (type===N.EATER) disk(u,v,size*.47,'#c392421f',color,.65);
+      if (type===N.PREDATOR) disk(u,v,size*.29,'#ffdfb2');
       if (type===N.NEURON) disk(u,v,size*.33,'#f7edff');
     }
     for (let i=Math.max(0,t-9);i<=t;i++) {
@@ -122,7 +123,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment}) {
       <div class="trial-ledger"></div>
       <details><summary>What this test measures</summary>
       <p>${treatment[1]} Both copies use the same starting world, solver and random draws for corresponding motors. Only the selected animal receives the intervention. Its actions can change the world around it. One comparison cannot establish a strategy.</p>
-      <p>Each view follows the body at the same scale. Rings mark mouths, yellow dots show plankton and copper dots show remains. A flash marks a transfer. “Food in view” refers to the optical sample before movement. It can be a different particle from the one eaten. The dotted line traces the center. Up to 160 nearby food disks appear. Neighbors, currents, rocks and seeds still interact in the full simulation outside this drawing.</p>
+      <p>Each view follows the body at the same scale. Gold rings mark mouths and red disks mark fangs. Yellow dots show plankton and copper dots show remains. A flash marks a transfer from a loose particle. “Food in view” refers to the optical sample before movement. It can be a different particle from the one eaten. The dotted line traces the center. Up to 160 nearby food disks appear. Neighbors, currents, rocks and seeds still interact in the full simulation outside this drawing.</p>
       <p>The graph counts energy from plankton and remains. Other intake includes light, seeds and prey. Particles eaten counts each disk with a positive transfer once, including partial meals. Each feeding tick counts once, even if several mouths fed. Upkeep includes movement. Reproduction, investment and losses also affect reserves. A copy stops at death.</p></details>`;
     const el=s=>root.querySelector(s), slider=el('#trialTime'), marker=el('#trialMark'), play=el('#trialPlay');
     const sections=[...root.querySelectorAll('.trial-pair section')];

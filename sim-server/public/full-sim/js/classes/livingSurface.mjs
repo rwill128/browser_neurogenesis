@@ -224,7 +224,7 @@ function transfer(tooth, body, fang, grid, before, paid, potential, normal, sign
     body.creatureEnergy = Math.min(body.currentMaxEnergy, body.creatureEnergy + paid);
     body.energyGainedFromPredation += paid;
     if (body.provisions) packMeal(body, 'prey', paid);
-    receiveMeal(fang, paid);
+    receiveMeal(fang, paid, grid.surfaceTick, 'prey');
     grid.observeExchange?.(body, prey, paid, fang, target, tooth.d2, fang.radius + tooth.radius);
   } else paid = 0;
   const after = load?.patch?.after ?? target.shell ?? 0;

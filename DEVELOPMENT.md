@@ -13,6 +13,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Depth, defenses and perception
 
+[Checkpoint 326](docs/CONTACT-FEEDING.md#one-animal-two-kinds-of-meal) separates the display of two existing organs. Only mouths eat loose particles and only fangs bite living tissue. Both can digest compatible seeds on disk contact. A two-cell, no-brain control collected both meals on the same tick. Reversing the targets gave neither cell energy. The observed mixed feeder in Archipelago 9461 used mouth 15 at tick 2,784 and fang 9 at 2,842. Keep diet history separate from current anatomy, especially after shedding.
+
+Last meals are per-cell observations outside the neural inputs and world save. Keep these observations through viewer recordings. A matched benchmark of six alternating pairs in 8× Archipelago 4093 produced the same end digest in all twelve runs. Median throughput with native WebGPU changed from 42.94 to 42.70 ticks/s and p95 tick time from 34.60 to 34.56 ms. Each run warmed up for 60 ticks and timed 240 with a viewer packet every third tick, excluding browser drawing.
+
 [Checkpoint 325](docs/PAIRED-TRIALS.md) adds **Two futures** and offline interactive exports. In nine births selected on anatomy, five took more loose energy without propulsion. Ordinary runs took 44 distinct grains against 48 with later updates held, 37 without propulsion and 41 without optical food input. See [repeated exploration sequences](docs/OFFSHORE-LEARNING.md) and the [wake and recoil controls](docs/OFFSHORE-MOTION.md). No reliable evidence of learned pursuit yet.
 
 A preliminary check reversed visible particle bearings in 423 observations with usable prior state. Among newly issued commands the effort vector changed by at least 0.05 for 48 of 82 with relevant temporal sensory connections and 2 of 340 without. These are repeated observations, selected for a food image. Test whether heritable, energy-costed changes to sensory gain or motor saturation help particular animals use bearings. Keep the same intake reward and test against rotated bearings and repeated exploration draws. Sensitivity alone says little about catching food.

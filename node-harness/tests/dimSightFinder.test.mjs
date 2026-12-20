@@ -46,7 +46,8 @@ test('a separate sight bit survives worker transfer and movie playback, and rese
   });
   eyeOf(observers[1]).eyeSeedCoat = 0;
   const { packet, transfer } = packView(w);
-  assert.equal(packet.counts.activities - activityBytes(n, RECEPTOR_RULES - 1), Math.ceil(n / 8));
+  // One bit for current dim sight and one for a previously seen meal.
+  assert.equal(packet.counts.activities - activityBytes(n, RECEPTOR_RULES - 1), 2 * Math.ceil(n / 8));
   const live = unpackDisplay(structuredClone(packet, { transfer }));
   const dir = await mkdtemp(join(tmpdir(), 'dim-sight-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

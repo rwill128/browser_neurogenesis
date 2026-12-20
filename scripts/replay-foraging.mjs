@@ -66,7 +66,7 @@ export function rotationFor(vision, offset, key, id) {
 
 // A newborn's initial policy includes all transmissions from its parents.
 // Compare only unchanged wiring. Refuse a transplant by shape alone.
-function wiring(nd) {
+export function wiring(nd) {
   return {
     origin: nd.controllerOrigin, layout: nd.policyLayout, hidden: nd.hiddenLayerSize,
     local: nd.localMemory?.rows.map(r => r.offset),
@@ -80,7 +80,7 @@ function subject(w, id) {
     'No particle eye on #' + id);
   return { b, nd };
 }
-function identity(w, b) {
+export function identity(w, b) {
   return [w.seed, w.scale, w.habitat, w.rules, b.id, b.parentBodyId, b.pollenParentId, b.observation.tick];
 }
 async function receipt(open, file, id, reference, gpu) {
@@ -114,12 +114,13 @@ function checkMatch(w, b, nd, birth) {
   return rows;
 }
 
-function instrument(w, b, trial, stats) {
+function instrument(w, b, trial, stats, witness) {
   const gather = Brain.prototype._gatherBrainInputs, act = Brain.prototype._applyBrainActionsToPoints;
   const train = Brain.prototype._trainRecurrentPolicy, kick = Propulsion.prototype.recoil;
   const eaten = new Set();
   assert.ok(!('onParticleBite' in b));
   Object.defineProperty(b, 'onParticleBite', { configurable: true, value(point, particle, amount) {
+    witness?.bite(w, point, particle, amount);
     const type = particle.detritusEnergy === undefined ? 'plankton' : 'detritus';
     const r = stats[type];
     if (!eaten.has(particle)) {
@@ -132,6 +133,7 @@ function instrument(w, b, trial, stats) {
   } });
   Brain.prototype._gatherBrainInputs = function (...args) {
     if (this.softBody !== b) return gather.apply(this, args);
+    witness?.input(w, b);
     if (trial.vision === 'blank') {
       const eyes = b.massPoints.filter(looseImage);
       if (eyes.length) stats.sightTicks++;
@@ -182,7 +184,7 @@ function instrument(w, b, trial, stats) {
 }
 
 const meal = () => ({ energy: 0, distinct: 0, bites: 0, first: null });
-async function trialRun(open, options, trial, birth, reference) {
+export async function trialRun(open, options, trial, birth, reference) {
   const { source, id, ticks, gpu } = options;
   const w = await open(source);
   let restore;
@@ -192,7 +194,7 @@ async function trialRun(open, options, trial, birth, reference) {
     if (reference) assert.equal(initial, reference.initial, 'World changed between trials');
     if (birth) {
       const rows = checkMatch(w, b, nd, birth);
-      if (trial?.policy === 'birth') {
+      if (trial?.policy === 'birth' || trial?.policy === 'earlier') {
         for (let i = 0; i < rows.length; i++)
           for (let j = 0; j < rows[i].length; j++) rows[i][j] = birth.rows[i][j];
       }
@@ -205,11 +207,12 @@ async function trialRun(open, options, trial, birth, reference) {
     const stats = { id, start, age: b.absoluteAgeTicks, ticks, initial, ...trial,
       initialReserve: b.creatureEnergy, initialCapacity: b.currentMaxEnergy,
       plankton: meal(), detritus: meal(), sightTicks: 0, impulses: 0, suppressed: 0, withheld: 0, draws: 0, death: null };
-    if (birth) stats.admission = birth.digest;
-    if (trial) restore = instrument(w, b, trial, stats);
+    if (birth?.digest) stats.admission = birth.digest;
+    if (trial) restore = instrument(w, b, trial, stats, options.witness);
     for (let i = 0; i < ticks; i++) {
       await advance(w, gpu);
       if (!w.living.has(id)) stats.death ??= w.tick;
+      options.witness?.frame(w, b);
     }
     stats.seeds = (b.observation.seedIntake ?? 0) - seeds;
     stats.motorCost = cost() - propulsion;

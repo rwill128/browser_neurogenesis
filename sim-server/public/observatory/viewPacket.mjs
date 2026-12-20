@@ -34,6 +34,7 @@ import { hasBend } from './jointAngle.mjs';
 import { activityFlags, dimDetection } from './activity.mjs';
 import { inspectDevelopment } from './development.mjs';
 import { startExchanges, exchangeDetail } from './exchanges.mjs';
+import { startFoodHistory, hasSeenMeal, foodDetail } from './foodHistory.mjs';
 
 /**
  * A display frame owns two transferable buffers. Never transfer the simulation's
@@ -275,22 +276,27 @@ function activityOffsets(n) {
   const unequal = combined + step, turns = unequal + step, dispersed = turns + step, restored = dispersed + step;
   const joined = restored + step, stroke = joined + step, several = stroke + step, ateSeed = several + step, survivedSeed = ateSeed + step;
   const seedSight = survivedSeed + step, duplicated = seedSight + step, dimSight = duplicated + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight };
+  const seenMeal = dimSight + step;
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, seenMeal };
 }
 
-export function activityBytes(n, rules) {
-  const planes = rules >= RECEPTOR_RULES ? 24 : rules >= DUPLICATION_RULES ? 23 : rules >= SEED_SIGHT_RULES ? 22 : rules >= SEED_DIET_RULES ? 21 : rules >= STROKE_RULES ? 19 : rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
+// The first R111 recordings contain dim sight alone. Checkpoint conversions
+// also lack the intervening observations needed to identify a prior sighting.
+export function activityBytes(n, rules, foodHistory = true) {
+  const planes = rules >= RECEPTOR_RULES ? (foodHistory ? 25 : 24) : rules >= DUPLICATION_RULES ? 23 : rules >= SEED_SIGHT_RULES ? 22 : rules >= SEED_DIET_RULES ? 21 : rules >= STROKE_RULES ? 19 : rules >= 67 ? 17 : rules >= 58 ? 16 : rules >= JOURNEY_RULES ? 15 : rules >= 53 ? 14 : rules >= 52 ? 13 : rules >= TRACTS ? 12 : rules >= 47 ? 10 : rules >= 46 ? 9 : rules >= 45 ? 8 : rules >= 41 ? 7 : rules >= 37 ? 6
     : rules >= 34 ? 4 : rules >= 33 ? 3 : rules >= 31 ? 2 : rules >= 28 ? 1 : 0;
   return n + planes * Math.ceil(n / 8);
 }
 
-function writeBodies(population, { bodies, points, links, activities, ancestry, ranges, surface }, census, regions, tagged, armOrigins, founders, arrivals, bankArrival, islands, tick) {
+function writeBodies(world, { bodies, points, links, activities, ancestry, ranges, surface }, armOrigins, arrivals, islands) {
+  const { population, ancestralRegions: census, regions, founders, bankArrival, tick } = world;
+  const tagged = world.rules >= FRAME_RULES;
   let slot = 0, motorStep = false;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
   const n = population.length;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight } = activityOffsets(n);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, seenMeal } = activityOffsets(n);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -323,6 +329,8 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
       const origin = displayOrigin(b, founders);
       if (origin !== null) armOrigins.push(slot, origin);
     }
+    if (activities.length > seenMeal && hasSeenMeal(world, b))
+      activities[seenMeal + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > duplicated && b.planChange?.duplication)
       activities[duplicated + (slot >>> 3)] |= 1 << (slot & 7);
     if (b.planChange) activities[n + (slot >>> 3)] |= 1 << (slot & 7);
@@ -473,10 +481,12 @@ export function inspectView(world, id) {
   const { change, ancestors, descent } = b.observation;
   const nd = b.brain?.brainNode?.neuronData;
   const exchanges = exchangeDetail(world, id);
+  const history = typeof world.step === 'function' && foodDetail(world, b);
   const bankSites = world.bankArrival?.(b)?.sites;
   return {
     id,
     ...(exchanges && { exchanges }),
+    ...(history && { foodHistory: history }),
     observation: {
       change, ancestors, backcrossChild: backcrossChild(b, world.living),
       ...(b.observation.seedBite && { seedBite: { ...b.observation.seedBite } }),
@@ -526,15 +536,16 @@ export function packView(world, selectedId = null, reusableBuffers, {
 } = {}) {
   // Start only at a live display or recording boundary. A checkpoint being
   // converted directly to a recording has no step() and no strike history.
-  let biteFlow;
+  let biteFlow, foodHistory = false;
   if (typeof world.step === 'function') {
     startExchanges(world);
+    foodHistory = startFoodHistory(world);
     if (startBiteFlow(world)) biteFlow = snapshotBiteFlow(world);
   }
   const { population, fluid, state } = world;
   const counts = {
     bodies: population.length,
-    activities: activityBytes(population.length, world.rules),
+    activities: activityBytes(population.length, world.rules, foodHistory),
     points: 0,
     springs: 0,
     rocks: world.rocks.length,
@@ -562,10 +573,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep } = writeBodies(
-    population, arrays, world.ancestralRegions, world.regions, world.rules >= FRAME_RULES,
-    armOrigins, world.founders, arrivals, world.bankArrival, islands, world.tick,
-  );
+  const { mixes, motorStep } = writeBodies(world, arrays, armOrigins, arrivals, islands);
   const stock = writeObjects(world, arrays);
 
   // Small immutable histories and reports are cloned by postMessage. Include
@@ -650,7 +658,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   view.hasArmOrigins = checkArmOrigins(packet, bodies, BODY);
   const origins = packet.armOrigins;
   let originIndex = 0;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight } = activityOffsets(packet.counts.bodies);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, seenMeal } = activityOffsets(packet.counts.bodies);
   let j = 0,
     k = 0,
     l = 0;
@@ -677,6 +685,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.combinedRoles = !!(activities[combined + (i >>> 3)] & bit);
     b.duplicatedArm = !!(activities[duplicated + (i >>> 3)] & bit);
     b.seesDim = view.hasDimSight && !!(activities[dimSight + (i >>> 3)] & bit);
+    b.seenMeal = view.hasSeenMeal && !!(activities[seenMeal + (i >>> 3)] & bit);
     b.seesSeed = !!(activities[seedSight + (i >>> 3)] & bit);
     b.survivedSeed = !!(activities[survivedSeed + (i >>> 3)] & bit);
     b.ateSeed = !!(activities[ateSeed + (i >>> 3)] & bit);
@@ -814,6 +823,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
 export function applyViewDetail(view, detail) {
   view.selectedId = detail?.id ?? null;
   view.exchanges = detail?.exchanges ?? null;
+  view.foodHistory = detail?.foodHistory ?? null;
   view.development = detail?.development ?? null;
   view.anchors = detail?.anchors ?? null;
   view.censusDetail = detail?.census ?? null;
@@ -969,7 +979,8 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.bites = packet.bites ?? null;
   view.relief = packet.relief ?? null;
   view.hasDuplications = view.rules >= DUPLICATION_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, DUPLICATION_RULES);
-  view.hasDimSight = view.rules >= RECEPTOR_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, RECEPTOR_RULES);
+  view.hasDimSight = view.rules >= RECEPTOR_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, RECEPTOR_RULES, false);
+  view.hasSeenMeal = view.hasDimSight && packet.counts.bodies > 0 && packet.counts.activities >= activityBytes(packet.counts.bodies, RECEPTOR_RULES);
   view.hasSeedSight = view.rules >= SEED_SIGHT_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, SEED_SIGHT_RULES);
   view.hasSeedDiet = view.rules >= SEED_DIET_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, SEED_DIET_RULES);
   view.hasStrokes = view.rules >= STROKE_RULES && packet.counts.activities >= activityBytes(packet.counts.bodies, STROKE_RULES);

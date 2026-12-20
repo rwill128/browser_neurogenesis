@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { NodeType } from '../../sim-server/public/full-sim/js/classes/constants.js';
+import { foodDetail, startFoodHistory, stopFoodHistory, hasSeenMeal } from '../../sim-server/public/observatory/foodHistory.mjs';
+import { foodPanel } from '../../sim-server/public/observatory/foodView.mjs';
+
+const mouth = x => ({ nodeType:NodeType.EATER, pos:{x,y:40} });
+const particle = x => ({ pos:{x,y:40} });
+const eye = { eyeIrradiance:.0075, eyeTransmission:.06 };
+const row = (k,v) => k + ' ' + v;
+function setup() {
+  const a = mouth(97), b = { id:0, massPoints:[a] };
+  const grid = [], w = { living:new Map([[0,b]]), tick:5, width:100, height:80, rules:111, state:{ spatialGrid:grid, get simulationStep() { return w.tick; } } };
+  assert.ok(startFoodHistory({...w}));
+  const {sight,bite} = grid.observeFood;
+  return { w,b,a,sight,bite };
+}
+
+test('the first registered sight and positive intake are unique even with many eyes, multiple bites and seams', () => {
+  const {w,b,a,sight,bite} = setup();
+  const food = particle(7);
+  w.tick = 6;
+  sight(b,eye,food);
+  sight(b,eye,food);
+  bite(b,a,food,0);
+  assert.equal(hasSeenMeal(w,b),false);
+  w.tick = 8;
+  a.pos.x = 1;
+  food.pos.x = 3;
+  sight(b,{...eye,eyeTransmission:.4},food);
+  bite(b,a,food,1.5);
+  assert.equal(hasSeenMeal(w,b),true);
+  const r = foodDetail(w,b);
+  assert.equal(r.since,5);
+  assert.equal(r.seen,1);
+  assert.equal(r.prior,1);
+  assert.equal(r.last.signal,.06);
+  assert.equal(r.last.sight,6);
+  assert.equal(r.last.bite,8);
+  assert.deepEqual(r.last.motion,{x:10,y:0,mx:4,my:0,fx:6,fy:0,mouth:4,food:4});
+  const panel = foodPanel(w,b,row);
+  assert.match(panel,/2 ticks after sight/);
+  assert.match(panel,/Gap 10.0 → 2.0/);
+  assert.match(panel,/0.75% → 6.0%/);
+  const linked = Object.create(w);
+  assert.ok(startFoodHistory(linked));
+  assert.equal(foodPanel(linked,b,row),panel);
+  assert.equal(hasSeenMeal(linked,b),true);
+  w.tick++;
+  bite(b,a,food,12);
+  sight(b,eye,food);
+  assert.deepEqual(foodDetail(w,b),r);
+  r.last.motion.x=-7;
+  assert.equal(foodDetail(w,b).last.motion.x,10);
+});
+
+test('no prior reading is claimed for a same-step bite or after an earlier blind bite', () => {
+  const {w,b,a,sight,bite} = setup();
+  const one = particle(4), two = particle(4);
+  w.tick++;
+  sight(b,eye,one);
+  bite(b,a,one,1);
+  bite(b,a,two,2);
+  w.tick++;
+  sight(b,eye,two);
+  for (const s of [one,two]) bite(b,a,s,3);
+  assert.deepEqual(foodDetail(w,b),{since:5,seen:1,same:1,unseen:1,prior:0});
+  assert.doesNotMatch(foodPanel(w,b,row),/<svg|after sight/);
+  const fresh = particle(1);
+  sight(b,eye,fresh);
+  const replacement = mouth(97);
+  b.massPoints[0] = replacement;
+  w.tick++;
+  bite(b,replacement,fresh,.5);
+  assert.equal(foodDetail(w,b).last.motion,undefined);
+  assert.match(foodPanel(w,b,row),/1 tick after sight/);
+  assert.doesNotMatch(foodPanel(w,b,row),/<svg/);
+});
+
+test('negative displacement can accompany a catch and damaged detail cannot fabricate a diagram', () => {
+  const {w,b,a,sight,bite} = setup();
+  const p=particle(4);
+  w.tick++;
+  sight(b,eye,p);
+  w.tick++;
+  a.pos.x=96;
+  p.pos.x=98;
+  bite(b,a,p,4);
+  const info=foodDetail(w,b);
+  assert.equal(info.last.motion.mouth,-1);
+  assert.equal(info.last.motion.food,6);
+  const view = {...w,buffers:[],selectedId:0,foodHistory:info};
+  assert.equal(foodPanel(w,b,row),foodPanel(view,b,row));
+  assert.match(foodPanel(view,b,row),/−1.00/);
+  info.last.motion.x='<svg>';
+  assert.doesNotMatch(foodPanel(view,b,row),/<svg/);
+  info.last.bite++;
+  assert.equal(foodPanel(view,b,row),'');
+  view.selectedId=1;
+  info.last.bite--;
+  assert.equal(foodPanel(view,b,row),'');
+  stopFoodHistory(w);
+  assert.equal(foodDetail(w,b),undefined);
+  assert.ok(startFoodHistory(w));
+  assert.equal(hasSeenMeal(w,b),false);
+  assert.equal(startFoodHistory({...w,rules:110}),false);
+});

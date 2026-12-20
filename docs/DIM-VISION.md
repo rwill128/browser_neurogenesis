@@ -31,6 +31,8 @@ The extra offshore food detections split into 9,760 loose particles and 751 seed
 
 ## Did vision help with a meal?
 
+For a live view of sightings and missed meals, see [Did the animal swim to the food?](FOOD-SIGHTINGS.md). That comparison enrolls animals before a catch.
+
 We selected all 15 observed successes across 11 animals where the first controller sighting of the particle was below 3% incoming light, the **eye** was at depth 0.82 or greater, and that same animal ate it at least 15 ticks later. We restored the entire basin just before first sight and ran each branch through 30 ticks after the original meal. Every ordinary replay matched the uninstrumented state digest.
 
 The [replay](../scripts/replay-particle.mjs) changes the selected animal only. Blank suppresses the chosen particle's neural reading whenever that particle wins the eye search. It does not rerun the search for a substitute. Reverse, left and right change only its reported bearing. No recoil suppresses propulsion recoil throughout the interval while keeping the ordinary bearings. Currents, joints, collisions, training and other animals continue running. The table gives the first tick with a positive transfer from that exact particle. A dash means no transfer within the window.

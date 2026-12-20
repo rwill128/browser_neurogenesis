@@ -1274,17 +1274,19 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   // The live worker reuses its view object when a crossing survey starts.
-  let arrivalOptions, dimSightOption;
+  let arrivalOptions, dimSightOption, seenMealOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
     const arrivals = next.hasArrivals ?? typeof next.bankArrival === 'function';
     const dimSight = next.hasDimSight ?? next.rules >= RECEPTOR_RULES;
-    if (reset || !world || arrivalOptions !== arrivals || dimSightOption !== dimSight ||
+    const seenMeal = next.hasSeenMeal ?? next.rules >= RECEPTOR_RULES;
+    if (reset || !world || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
         next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       arrivalOptions = arrivals;
       dimSightOption = dimSight;
+      seenMealOption = seenMeal;
       $('sightOption').hidden = !dimSight;
       $('arrivalLinks').hidden = !arrivals;
       for (const [key, available] of [
@@ -1296,6 +1298,7 @@ export function mountViewer(source) {
         ['armRoles', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
         ['seedSight', next.hasSeedSight ?? next.rules >= SEED_SIGHT_RULES],
         ['dimSight', dimSight],
+        ['seenMeal', seenMeal],
         ['survivedSeed', next.hasSeedDiet ?? next.rules >= SEED_DIET_RULES],
         ['seedMeal', next.hasSeedDiet ?? next.rules >= SEED_DIET_RULES],
         ['stroke', next.hasStrokes ?? next.rules >= STROKE_RULES],

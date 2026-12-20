@@ -13,7 +13,8 @@ const runs = [],
   ray = { x: 0, y: 0 };
 
 // The optical pass runs synchronously. Retain only scalars on the eye,
-// never references to an animal, a particle or a sleeping embryo.
+// never references to an animal, a particle or a sleeping embryo. Return
+// a winning loose particle to the caller without observing audit rays.
 export function seamSight(body, eye, food, config, fluid, light, gain) {
   const grid = body.spatialGrid,
     split = grid.pointCounts;
@@ -25,7 +26,7 @@ export function seamSight(body, eye, food, config, fluid, light, gain) {
   const n = binRuns(runs, x - span, y - span, x + span, y + span, width, height, config.GRID_CELL_SIZE);
   let best = radius * radius,
     rocks,
-    selected = false,
+    selected,
     tx,
     ty;
   for (let row = 0; row < n; row += 2) {
@@ -51,7 +52,7 @@ export function seamSight(body, eye, food, config, fluid, light, gain) {
         tx = ray.x;
         ty = ray.y;
         best = d2;
-        selected = true;
+        selected = target;
       }
     }
   }
@@ -61,10 +62,10 @@ export function seamSight(body, eye, food, config, fluid, light, gain) {
     ty = seed.y;
     best = (tx - x) ** 2 + (ty - y) ** 2;
     eye.eyeSeedCoat = seed.coat;
-    selected = true;
   }
-  if (!selected) return;
+  if (!selected && !seed) return;
   eye.seesTarget = true;
   eye.nearestTargetMagnitude = Math.sqrt(best) / radius;
   eye.nearestTargetDirection = Math.atan2(ty - y, tx - x);
+  if (food && !seed) return selected;
 }

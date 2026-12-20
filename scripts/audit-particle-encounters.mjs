@@ -21,7 +21,10 @@ import { binRuns, nearestImage, wrapDelta } from '../sim-server/public/full-sim/
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { seedState } from '../sim-server/public/observatory/seed-state.mjs';
 import { touchSeed } from '../sim-server/public/observatory/seedFeeding.mjs';
+import { approach } from '../sim-server/public/observatory/foodHistory.mjs';
 import { SEED_RADIUS } from '../sim-server/public/observatory/seedTravel.mjs';
+
+export { approach };
 
 const kindOf = s => s.kind === 'seed' ? 'seed' : s.detritusEnergy === undefined ? 'plankton' : 'detritus';
 const xy = s => s.kind === 'seed' ? s : s.pos;
@@ -44,17 +47,6 @@ export function identify(eye, candidates, world, radius) {
     match = s;
   }
   return match;
-}
-
-// Split the change in center-to-center distance equally over the two possible
-// orders of endpoint displacement. Positive amounts close the gap. A passively
-// drifting or flexing mouth can move just as far as a propelled one.
-export function approach(w, startMouth, startFood, mouth, food) {
-  const initial = gap(startMouth, startFood, w), final = gap(mouth, food, w);
-  const foodFirst = gap(startMouth, food, w), mouthFirst = gap(mouth, startFood, w);
-  const foodClosure = ((initial - foodFirst) + (mouthFirst - final)) / 2;
-  return { initial, final, foodClosure, mouthClosure: initial - final - foodClosure,
-    mouthTravel: gap(startMouth, mouth, w), foodTravel: gap(startFood, food, w) };
 }
 
 const counts = () => ({

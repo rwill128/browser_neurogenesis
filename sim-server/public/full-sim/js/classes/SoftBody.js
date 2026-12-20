@@ -4040,7 +4040,7 @@ export class SoftBody {
             fluidFieldRef,
             this.nutrientField,
             this.lightField,
-            { applyDefaultActivations: !brainNode && !config.SENSORY_CONTROL, dt }
+            { applyDefaultActivations: !brainNode && !config.SENSORY_CONTROL, dt, brainNode }
         ); // Removed particles argument
 
         if (brainNode) {
@@ -4078,11 +4078,11 @@ export class SoftBody {
     }
 
     // --- Refactored Helper Methods (Shells) ---
-    _updateSensoryInputsAndDefaultActivations(fluidFieldRef, nutrientField, lightField, { applyDefaultActivations = true, dt } = {}) { // Removed particles argument
+    _updateSensoryInputsAndDefaultActivations(fluidFieldRef, nutrientField, lightField, { applyDefaultActivations = true, dt, brainNode } = {}) {
         if (applyDefaultActivations) {
             this._applyDefaultActivationPatterns();
         }
-        this._updateEyeNodes(fluidFieldRef, lightField, dt);
+        this._updateEyeNodes(fluidFieldRef, lightField, dt, brainNode);
         this._updateJetAndSwimmerFluidSensor(fluidFieldRef);
     }
 
@@ -4144,12 +4144,15 @@ export class SoftBody {
         });
     }
 
-    _updateEyeNodes(fluidFieldRef = runtimeState.fluidField, lightField = this.lightField, dt = 1 / 60) {
+    _updateEyeNodes(fluidFieldRef = runtimeState.fluidField, lightField = this.lightField, dt = 1 / 60, brainNode) {
         const grid = this.spatialGrid, split = grid?.pointCounts;
         const bounds = grid?.contactBounds;
         const radius = config.EYE_DETECTION_RADIUS, optical = config.SENSORY_CONTROL;
         const seeSeeds = optical && config.EVOLUTION_RULES >= SEED_SIGHT_RULES;
         const receptors = optical && config.EVOLUTION_RULES >= RECEPTOR_RULES;
+        // Only a real controller sample counts. Optical probes can reuse
+        // both search paths without publishing an extra sighting.
+        const observer = receptors && brainNode ? grid?.observeFood : undefined;
         let gain;
         const size = config.GRID_CELL_SIZE, cols = config.GRID_COLS;
         for (const point of this.massPoints) {
@@ -4174,7 +4177,8 @@ export class SoftBody {
             const x = point.pos.x, y = point.pos.y;
             if (optical && config.EVOLUTION_RULES >= PERIODIC_RULES &&
                 nearJoin(grid, x, y, radius + (food ? 0 : grid.contactExtent || 0), config)) {
-                seamSight(this, point, food, config, fluidFieldRef, lightField, gain);
+                const particle = seamSight(this, point, food, config, fluidFieldRef, lightField, gain);
+                if (particle) observer?.sight(this, point, particle);
                 continue;
             }
             const left = Math.max(0, Math.floor((x - radius) / size));
@@ -4281,6 +4285,7 @@ export class SoftBody {
             if (food && seeSeeds && grid.seedSight) {
                 const seed = grid.seedSight(point, closestSq, fluidFieldRef, lightField, gain);
                 if (seed) {
+                    nearest = null;
                     pos = seed;
                     point.eyeSeedCoat = seed.coat;
                     const dx = x - seed.x, dy = y - seed.y;
@@ -4291,6 +4296,7 @@ export class SoftBody {
                 point.seesTarget = true;
                 point.nearestTargetMagnitude = Math.sqrt(closestSq) / radius;
                 point.nearestTargetDirection = Math.atan2(pos.y - y, pos.x - x);
+                if (food && nearest) observer?.sight(this, point, nearest);
             }
         }
     }
@@ -5684,8 +5690,12 @@ export class SoftBody {
                                             if (config.EVOLUTION_RULES >= PROVISION_RULES) packMeal(this, 'particles', energyGain);
                                             // A particle can pay out in small bites over many ticks.
                                             // Offline observers need the exact object before removal.
-                                            if (energyGain > 0) this.onParticleBite?.(point, particle, energyGain);
-                                            if (passive && energyGain > 0) point.fedLastTick = true;
+                                            if (energyGain > 0) {
+                                                this.onParticleBite?.(point, particle, energyGain);
+                                                if (config.EVOLUTION_RULES >= RECEPTOR_RULES)
+                                                    this.spatialGrid.observeFood?.bite(this, point, particle, energyGain);
+                                                if (passive) point.fedLastTick = true;
+                                            }
                                         }
                                     }
                                 }

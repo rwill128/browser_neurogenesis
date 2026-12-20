@@ -1,3 +1,4 @@
+import { CURRENT_DRIFT_RULES, currentAt } from '../engine/currentAt.mjs';
 import { PERIODIC_RULES, wrap } from '../engine/topology.mjs';
 import { philox4x32 } from '../engine/counterRandom.mjs';
 import config from '../config.js';
@@ -5,6 +6,7 @@ import {Vec2} from "../utils.js";
 
 // One local random block supplies two kicks and a decay draw. Allocate no
 // callbacks or arrays per step. The scratch words never escape the update.
+const current = { x: 0, y: 0 };
 const randomWords = new Uint32Array(4);
 const WORD = 4294967296;
 
@@ -73,13 +75,19 @@ export class Particle {
         }
 
         if (!this.fluidField) return;
-        const fluidGridX = Math.floor(this.pos.x / this.fluidField.scaleX); // Use scaleX
-        const fluidGridY = Math.floor(this.pos.y / this.fluidField.scaleY); // Use scaleY
-        const idx = this.fluidField.IX(fluidGridX, fluidGridY);
-
-        const fluidVelX = this.fluidField.Vx[idx];
-        const fluidVelY = this.fluidField.Vy[idx];
-
+        const field = this.fluidField;
+        let fluidVelX, fluidVelY;
+        if (config.EVOLUTION_RULES >= CURRENT_DRIFT_RULES && field.referenceSize > 0) {
+            // Both food and floating embryos sample the same water velocity.
+            // Particles retain their own drag, launch impulse and random walk.
+            currentAt(field, this.pos, this.radius, current);
+            fluidVelX = current.x;
+            fluidVelY = current.y;
+        } else {
+            const idx = field.IX(Math.floor(this.pos.x / field.scaleX), Math.floor(this.pos.y / field.scaleY));
+            fluidVelX = field.Vx[idx];
+            fluidVelY = field.Vy[idx];
+        }
         this.vel.x = this.vel.x * (1.0 - config.PARTICLE_FLUID_INFLUENCE) + fluidVelX * config.PARTICLE_FLUID_INFLUENCE;
         this.vel.y = this.vel.y * (1.0 - config.PARTICLE_FLUID_INFLUENCE) + fluidVelY * config.PARTICLE_FLUID_INFLUENCE;
         const local = this.walkKey !== undefined;

@@ -1,6 +1,7 @@
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { readImpact, readFrameSite } from './impactView.mjs';
 import { readShell } from './surfaceView.mjs';
+import { readFoodMotion } from './foodMotion.mjs';
 import { setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 
 export const POINT = 6,
@@ -140,11 +141,17 @@ function readMote(m, a, j) {
   m.landed = !!a[j + 6];
 }
 
-function readFood(p, a, j) {
+function readFood(p, a, j, foodMotion) {
   p.pos.x = a[j];
   p.pos.y = a[j + 1];
   p.size = a[j + 2];
   p.life = a[j + 3];
+  if (foodMotion) readFoodMotion(p, foodMotion, 2 * (j / FOOD));
+  else if (p.vel !== undefined) {
+    // A reused particle from an earlier frame can outlive its motion plane.
+    delete p.vel;
+    delete p.remains;
+  }
 }
 
 function readMotes(motes, a) {
@@ -153,8 +160,8 @@ function readMotes(motes, a) {
   return motes;
 }
 
-function readParticles(particles, a) {
-  for (let j = 0, i = 0; j < a.length; j += FOOD) readFood((particles[i++] ??= { pos: {} }), a, j);
+function readParticles(particles, a, foodMotion) {
+  for (let j = 0, i = 0; j < a.length; j += FOOD) readFood((particles[i++] ??= { pos: {} }), a, j, foodMotion);
   particles.length = a.length / FOOD;
   return particles;
 }
@@ -168,26 +175,29 @@ function streamDrift(view) {
     get: () => (drift.seeds ??= readMotes([], drift.motes)),
   });
   Object.defineProperty(view.state, 'particles', {
-    get: () => (drift.food ??= readParticles([], drift.particles)),
+    get: () => (drift.food ??= readParticles([], drift.particles, drift.foodMotion)),
   });
   return drift;
 }
 
-export function readDrift(view, { motes, particles }, stream) {
+export function readDrift(view, { motes, particles, foodMotion }, stream) {
   if (!stream) {
     readMotes(view.dispersal.motes, motes);
-    readParticles(view.state.particles, particles);
+    readParticles(view.state.particles, particles, foodMotion);
     return;
   }
   const drift = (view.drift ??= streamDrift(view));
   drift.motes = motes;
   drift.particles = particles;
+  drift.foodMotion = foodMotion;
   if (drift.seeds) readMotes(drift.seeds, motes);
-  if (drift.food) readParticles(drift.food, particles);
+  if (drift.food) readParticles(drift.food, particles, foodMotion);
 }
 
 // Visit in file order. Check visibility before decoding the rest of each
 // record. Most of a large world's drift is off screen under magnification.
+// The streaming path reuses each object, including pos and vel. Consumers
+// retaining a sample beyond the callback must copy the nested vectors.
 export function visitDrift(view, mote, particle, x = 0, y = 0, hw = Infinity, hh = Infinity) {
   const periodic = view.rules >= PERIODIC_RULES;
   const farX = periodic ? view.width - hw : Infinity, farY = periodic ? view.height - hh : Infinity;
@@ -196,7 +206,7 @@ export function visitDrift(view, mote, particle, x = 0, y = 0, hw = Infinity, hh
     return (dx > hw && dx < farX) || (dy > hh && dy < farY);
   }
   if (view.drift) {
-    const { motes, particles } = view.drift;
+    const { motes, particles, foodMotion } = view.drift;
     const m = {},
       p = { pos: {} };
     for (let j = 0; j < motes.length; j += MOTE) {
@@ -207,7 +217,7 @@ export function visitDrift(view, mote, particle, x = 0, y = 0, hw = Infinity, hh
     if (!particle) return;
     for (let j = 0; j < particles.length; j += FOOD) {
       if (outside(particles[j], particles[j + 1])) continue;
-      readFood(p, particles, j);
+      readFood(p, particles, j, foodMotion);
       particle(p);
     }
   } else {

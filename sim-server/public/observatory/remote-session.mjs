@@ -1,4 +1,5 @@
 import { terrainEpoch } from './terrainEpoch.mjs';
+import { validFoodMotion } from './foodMotion.mjs';
 import { applyViewDetail, geometryBytes, geometryCapacity, unpackDisplay, validBiteFlow } from './viewPacket.mjs';
 
 // A watch link is a capability for one loopback runner. Keep it in the URL
@@ -30,6 +31,7 @@ function readFrame(bytes, previous, validate, allowOmission = false) {
     (counts.ancestry !== undefined && counts.ancestry !== counts.bodies) ||
     (counts.ranges !== undefined && counts.ranges !== counts.bodies) ||
     (counts.surface !== undefined && counts.surface !== counts.points) ||
+    !validFoodMotion(counts, meta.rules) ||
     geometry < geometryBytes(counts)
   ) throw new Error('Incomplete runner buffers.');
   validate?.(frame);
@@ -87,7 +89,7 @@ export async function openRecording(token, selected = null) {
     const deadline = performance.now() + 10000;
     let response;
     do {
-      // Request a complete current geometry tail, including the shell plane
+      // Request the complete geometry tail, including shell and food motion
       // after optional census and form IDs. No observer is started here.
       response = await post(token, { op: 'frame', selected, version: null, base, ancestryRevision: null });
       if (response.status !== 204) break;

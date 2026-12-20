@@ -1,6 +1,7 @@
 import { PATH_RULES, validPathData } from './lifePath.mjs';
 import { FRAME_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { validFoodMotion } from './foodMotion.mjs';
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { validBasinCohorts } from './lifeCohorts.mjs';
@@ -123,6 +124,7 @@ function validate(packet, frame) {
     check(natural(c[k]));
   check([c.ancestry, c.ranges].every((n) => n === undefined || n === c.bodies));
   check(c.surface === undefined || (meta.rules >= SURFACE_RULES && c.surface === c.points));
+  check(validFoodMotion(c, meta.rules));
   check(c.activities >= c.bodies && c.activities <= activityBytes(c.bodies, Math.max(meta.rules, 41)));
   check(
     Array.isArray(packet.mixes) &&

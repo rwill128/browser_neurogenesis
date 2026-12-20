@@ -208,7 +208,7 @@ export const lightFoodKey = `<div class="lightFoodKey">
     return `<span>${n}${n === full ? '+' : ''}</span><div style="background:linear-gradient(to right,${swatch(empty, rich, t)},${swatch(bright, both, t)})"></div>`;
   }).join('')}
   <footer>Dim<span>Bright</span></footer>
-  <small>Smoothed · incl. detritus</small>
+  <small data-stock>Smoothed · incl. detritus</small>
   <section><span>Particles<b></b></span><span>Mean light<b></b></span></section>
   <small class="residentTitle">Top lifetime source</small>
   <dl class="residentMix" aria-label="Organisms by top lifetime source">

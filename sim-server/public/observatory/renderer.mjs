@@ -1,3 +1,4 @@
+import { markPadding, motionLayer, particleMark, driftTint } from './particleMark.mjs';
 import { chart, images } from './viewImages.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from '../full-sim/js/classes/seedPigment.mjs';
 import { markedDiet, matchCoat } from './seedDietView.mjs';
@@ -30,7 +31,7 @@ const responseColor = { sensor: '#ffc26b', received: '#ff9382', muted: '#c7aff4'
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const dietTints = [diet.unknown, diet.light, diet.food, diet.prey];
 const rgb = new Map(
-  [...palette, jointColor, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
+  [...palette, ...driftTint, jointColor, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
     hex,
     [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
   ]),
@@ -363,6 +364,8 @@ export function makeRenderer(canvas, fallbackSurface) {
     gl.uniform1i(archipelago, world.habitat === 'archipelago' ? 1 : 0);
     if (layer === 5) gl.uniform1i(enhance, boost ? 1 : 0);
     const comparison = layer === LIGHT_FOOD_LAYER;
+    const movingFood = comparison && motionLayer(world), mark = {};
+    const pad = movingFood ? markPadding : 4;
     const overview = (heat || comparison) && abundanceOverview(world, view);
     if (!heat) uploadWater(world, fluid, state, layer === 6 || layer === CENSUS_LAYER);
     if (heat || comparison) {
@@ -415,9 +418,16 @@ export function makeRenderer(canvas, fallbackSurface) {
       );
     }, (p) => {
       if (comparison && !(p.life > 0)) return;
+      if (movingFood && particleMark(p, z, mark)) {
+        const { span, radius, dx, dy, opacity, kind } = mark;
+        const edge = radius + 2 / z;
+        quad(18, p.pos.x - dx/2, p.pos.y - dy/2, span/2 + edge, edge, rgb.get(driftTint[kind]),
+          opacity, Math.atan2(dy, dx), radius, span);
+        return;
+      }
       const r = Math.max(1.3 / z, p.size * 1.28);
       quad(1, p.pos.x, p.pos.y, r, r, food, (0.42 + 0.52 * p.life) * Math.min(1, z * 1.3));
-    }, x, y, hw + 4, hh + 4);
+    }, x, y, hw + pad, hh + pad);
     // Draw complete batches. The device texture height never limits world population.
     // The common case uses one upload for both passes. If a magnified
     // viewport spans multiple batches, keep the full ones until every
@@ -746,6 +756,8 @@ function simpleRenderer(canvas) {
       ctx.arc(p.x + dx, p.y + dy, 1.7 / z, 0, Math.PI * 2);
     }
     const comparison = layer === LIGHT_FOOD_LAYER;
+    const movingFood = comparison && motionLayer(world), mark = {};
+    const pad = movingFood ? markPadding : 4;
     if (heat || comparison) {
       const overview = abundanceOverview(world, view);
       ctx.globalAlpha = overview ? 1 : heat ? .35 : .4;
@@ -782,7 +794,7 @@ function simpleRenderer(canvas) {
       return;
     }
     if (!heat && layer !== CENSUS_LAYER) {
-      const hw = w / (2 * z) + 4, hh = h / (2 * z) + 4;
+      const hw = w / (2 * z) + pad, hh = h / (2 * z) + pad;
       let foodStarted = false;
       function drift(dx, dy, m) {
         const pos = { x: m.x + dx, y: m.y + dy };
@@ -799,8 +811,29 @@ function simpleRenderer(canvas) {
         foodStarted = true;
         ctx.fillRect(pos.x + dx, pos.y + dy, 0.7, 0.7);
       }
+      function moving(dx, dy, pos) {
+        const px = pos.x + dx, py = pos.y + dy;
+        ctx.save();
+        ctx.globalAlpha = mark.opacity;
+        const color = driftTint[mark.kind];
+        if (mark.span * z > 1) {
+          const x0 = px - mark.dx, y0 = py - mark.dy;
+          const fade = ctx.createLinearGradient(x0, y0, px, py);
+          fade.addColorStop(0, color + '00');
+          fade.addColorStop(1, color + 'd0');
+          ctx.strokeStyle = fade;
+          ctx.lineWidth = Math.max(1.35/z, mark.radius * .54);
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(px, py); ctx.stroke();
+        }
+        disk({ x:px, y:py }, mark.radius + .75/z, '#142437');
+        disk({ x:px, y:py }, mark.radius, color);
+        ctx.restore();
+      }
       visitDrift(world, m => at(m, 2.2, drift), p => {
-        if (!comparison || p.life > 0) at(p.pos, .7, plankton);
+        if (comparison && !(p.life > 0)) return;
+        if (movingFood && particleMark(p, z, mark)) {
+          at(p.pos, mark.span + mark.radius + 1/z, moving);
+        } else at(p.pos, .7, plankton);
       }, x, y, hw, hh);
     }
     // The observed animal draws last, including across GPU batch boundaries.

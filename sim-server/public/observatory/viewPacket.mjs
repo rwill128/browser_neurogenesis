@@ -23,6 +23,8 @@ import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mj
 import { changedCommand, inheritedCommand } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift } from './displayGeometry.mjs';
+import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
+import { writeFoodMotion } from './foodMotion.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { writeShell, readShell, recordedHit } from './surfaceView.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -42,8 +44,9 @@ const BODY = 22, ROCK = 6;
 
 // Geometry grows with the population. The two RGBA textures and the survey
 // labels have a fixed size for the life of a world.
-export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0, ranges = 0, surface = 0 }) {
-  return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) + activities + ancestry + 8 * ranges + 2 * surface;
+export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0, ranges = 0, surface = 0, foodMotion = 0 }) {
+  return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) +
+    activities + ancestry + 8 * ranges + 2 * surface + 2 * foodMotion;
 }
 
 export function geometryCapacity(bytes) {
@@ -94,6 +97,7 @@ function geometry([, buffer], counts) {
     ranges: counts.ranges ? take(DataView, counts.ranges * 8) : null,
     // Keep the existing point stride and every earlier plane in place.
     surface: counts.surface ? take(Uint8Array, counts.surface * 2) : null,
+    foodMotion: counts.foodMotion ? take(Uint8Array, counts.foodMotion * 2) : null,
   };
 }
 
@@ -420,7 +424,7 @@ function writeBodies(population, { bodies, points, links, activities, ancestry, 
   return { mixes, motorStep };
 }
 
-function writeObjects(world, { rocks, motes, particles }) {
+function writeObjects(world, { rocks, motes, particles, foodMotion }) {
   let j = 0;
   for (const r of world.rocks) {
     rocks[j++] = r.x;
@@ -451,6 +455,7 @@ function writeObjects(world, { rocks, motes, particles }) {
   }
   j = 0;
   for (const p of world.state.particles) {
+    if (foodMotion) writeFoodMotion(foodMotion, 2 * (j / FOOD), p);
     particles[j++] = p.pos.x;
     particles[j++] = p.pos.y;
     particles[j++] = p.size;
@@ -545,6 +550,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     counts.springs += b.springs.length;
   }
   if (world.rules >= SURFACE_RULES) counts.surface = counts.points;
+  if (world.rules >= CURRENT_DRIFT_RULES) counts.foodMotion = counts.particles;
   const mapBytes = depthOnly ? counts.cells : omitWater ? 0 : counts.cells * 10;
   const buffers = storage(counts, reusableBuffers, exactGeometry, mapBytes);
   const arrays = geometry(buffers, counts);

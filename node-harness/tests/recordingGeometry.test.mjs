@@ -96,7 +96,7 @@ test('streamed pollen, seeds and food preserve order and the full inspection arr
   visitDrift(
     view,
     (m) => motes.push({ ...m }),
-    (p) => particles.push({ ...p, pos: { ...p.pos } }),
+    (p) => particles.push(structuredClone(p)),
   );
   assert.ok(particles.length && motes.length >= 3);
   assert.deepEqual(motes, live.dispersal.motes);

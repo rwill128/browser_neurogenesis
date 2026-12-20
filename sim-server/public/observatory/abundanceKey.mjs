@@ -1,3 +1,4 @@
+import { motionLayer, driftTint } from './particleMark.mjs';
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { lineImages } from './viewImages.mjs';
 import { abundanceOverview, groups, levels, sampleAbundance, shades } from './abundance.mjs';
@@ -11,10 +12,10 @@ export function abundanceKey(key, frame, changed) {
     target,
     counters,
     hint;
-  let outlines, comparison, sampleAt, span;
+  let outlines, comparison, sampleAt, span, stock, motion;
   function close() {
     frame.hidden = true;
-    point = target = counters = hint = null;
+    point = target = counters = hint = stock = null;
   }
   function open(layer) {
     comparison = layer === LIGHT_FOOD_LAYER;
@@ -24,6 +25,8 @@ export function abundanceKey(key, frame, changed) {
       key.innerHTML = lightFoodKey;
       counters = key.querySelectorAll('b');
       hint = key.querySelector('[data-sample]');
+      stock = key.querySelector('[data-stock]');
+      motion = false;
       return;
     }
     key.innerHTML = `<div class="abundanceKey">
@@ -86,6 +89,13 @@ export function abundanceKey(key, frame, changed) {
     }
     let labels = sample.totals, text = 'In square';
     if (comparison) {
+      const moving = !wide && motionLayer(world);
+      if (moving !== motion) {
+        motion = moving;
+        stock.innerHTML = moving
+          ? `<span style="color:${driftTint[0]}">● Plankton</span> · <span style="color:${driftTint[1]}">● Remains</span>`
+          : 'Smoothed · incl. detritus';
+      }
       const [none, light, food, prey] = sample.residents;
       const n = light + food + prey + none;
       labels = [sample.count, Math.round(100 * sample.light) + '%', light, food, prey, none];

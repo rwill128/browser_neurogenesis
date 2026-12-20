@@ -84,6 +84,7 @@ export async function startViewer({ paused = false } = {}) {
             if (!census) {
               // The optional bytes come last. The HTTP writer sends only
               // the prefix described by counts, even for a pinned world.
+              delete packet.counts.foodMotion;
               delete packet.counts.surface;
               delete packet.counts.ranges;
               delete packet.meta.rangePairs;

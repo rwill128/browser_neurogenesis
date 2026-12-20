@@ -1,12 +1,12 @@
 # Who can make a living in deep water?
 
-This study describes rules 103. The first experiment is now running in [rules 104](LIVING-SURFACES.md), including directional bites, inherited shell, paid repair and local touch. Adult pressure tolerance, acclimation and nutrient affinity are now in [rules 106](PRESSURE.md). The proposed solvent chemistry and low-light receptors remain open questions.
+This study describes rules 103. Later versions added [directional bites and local coating wear](LIVING-SURFACES.md), [pressure tolerance, acclimation and nutrient affinity](PRESSURE.md), [stored food that can supplement the birth nutrient requirement](PROVISIONS.md) and [transport of food in the same currents as seeds](PARTICLE-CURRENTS.md). The proposed solvent chemistry and low-light receptors remain open questions.
 
 An animal can inherit a good way to feed in darkness. Adults in rules 103 have no physiological setting for depth itself. The **Depth** layer measures the relief underneath a two-dimensional world. Animals move across that relief. There is no vertical swimming axis. The neural input called **Contact pressure** comes from impacts and contact with rocks.
 
 The distinction matters for the [four-armed grazers](ARCHIPELAGO.md#two-families-in-the-same-sea). At tick 9,600, #922 and its child #1584 experienced just 1.7% and 1.9% sunlight at their centers. Both stood over depth zero to three decimal places. They lived on a dark **shallow** bank.
 
-## What an offshore animal faces today
+## What an offshore animal faced in rules 103
 
 * **Less food and a higher cost of living.** [Local plankton supply](../sim-server/public/observatory/foodLight.mjs) falls to zero at depth 0.82. Currents can carry food across that boundary. In [the energy budget](../sim-server/public/full-sim/js/classes/SoftBody.js), base cell maintenance scales as 1/N and a whole ordinary particle yields 62 × N before dye effects and storage limits. N is local nutrient concentration with a floor of 0.1. At N = 0.2 a stationary body needs 25 times as many ordinary particles for base maintenance as at N = 1, assuming uniform exposure. Other organ costs, energy sources and the finite provision of detritus complicate actual survival.
 * **A separate reproductive barrier.** A direct parent needs at least 0.58 nutrients at its center even with a full reserve. It needs no light. A [seed](../sim-server/public/observatory/dispersal.mjs) also needs 8–24% incident light, depending on inherited dormancy. Room to grow, time and embryo provision still matter. [Water uptake and pressure](SEED-TRAVEL.md#what-happens-on-descent) can already rupture a wet casing at first descent. An intact dormant embryo has no upkeep.

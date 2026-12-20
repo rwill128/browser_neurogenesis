@@ -1,3 +1,5 @@
+import { currentAt } from '../full-sim/js/engine/currentAt.mjs';
+
 // A resting embryo has already been paid for. These clocks govern motion
 // and root development only. Neither clock measures remaining viability.
 export const SEED_TRAVEL_RULES = 83;
@@ -41,44 +43,12 @@ export function inheritTravel(genes, a, b, rate, draw) {
 export const SEED_RADIUS = 2.2; // shared with the swept rock test
 const rebound = 0.12; // same normal restitution as contact with a fixed reef
 
-// Cell-centred bilinear sample of the same velocity field that advects
-// dyes. A fluid unit moves referenceSize cells per second on either axis.
-// Stored carrier velocities stay in units of 100 world units/s so launch
-// and rock impact impulses have their original physical interpretation.
-// The very first cell on each face is a velocity boundary, not an interior
-// sample. Reconstruct the component normal to that face from the first real
-// cell centre to zero at the physical wall. Use the seed's in-water centre
-// even in the sliver a moving rock may push it into. Leave tangential flow
-// and all bulk velocities on the original bilinear stencil.
+const current = { x: 0, y: 0 };
 export function entrainSeed(m, fluid, dt) {
-  const x = m.x / fluid.scaleX - 0.5,
-    y = m.y / fluid.scaleY - 0.5;
-  const ix = Math.floor(x),
-    iy = Math.floor(y);
-  const fx = x - ix,
-    fy = y - iy;
-  const a = fluid.IX(ix, iy),
-    b = fluid.IX(ix + 1, iy);
-  const c = fluid.IX(ix, iy + 1),
-    d = fluid.IX(ix + 1, iy + 1);
-  const vx = fluid.Vx,
-    vy = fluid.Vy,
-    n = fluid.size;
-  let u = (vx[a] * (1 - fx) + vx[b] * fx) * (1 - fy) + (vx[c] * (1 - fx) + vx[d] * fx) * fy;
-  let v = (vy[a] * (1 - fx) + vy[b] * fx) * (1 - fy) + (vy[c] * (1 - fx) + vy[d] * fx) * fy;
-  if (!fluid.periodic && !fluid.useWrapping && (x < 1 || x > n - 2)) {
-    const col = x < 1 ? 1 : n - 2;
-    const gap = Math.max(SEED_RADIUS / fluid.scaleX, x < 1 ? x + 0.5 : n - 0.5 - x);
-    u = (vx[fluid.IX(col, iy)] * (1 - fy) + vx[fluid.IX(col, iy + 1)] * fy) * (gap / 1.5);
-  }
-  if (!fluid.periodic && !fluid.useWrapping && (y < 1 || y > n - 2)) {
-    const row = y < 1 ? 1 : n - 2;
-    const gap = Math.max(SEED_RADIUS / fluid.scaleY, y < 1 ? y + 0.5 : n - 0.5 - y);
-    v = (vy[fluid.IX(ix, row)] * (1 - fx) + vy[fluid.IX(ix + 1, row)] * fx) * (gap / 1.5);
-  }
+  currentAt(fluid, m, SEED_RADIUS, current);
   const drag = -Math.expm1(-dt / m.response);
-  m.vx += ((u * fluid.referenceSize * fluid.scaleX) / 100 - m.vx) * drag;
-  m.vy += ((v * fluid.referenceSize * fluid.scaleY) / 100 - m.vy) * drag;
+  m.vx += (current.x - m.vx) * drag;
+  m.vy += (current.y - m.vy) * drag;
 }
 
 function bound(current, next, length) {

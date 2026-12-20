@@ -331,6 +331,20 @@ void main() {
   }
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
+  if(kind==18) {
+    // The head stays at the measured center. The tapered stroke points
+    // back along the present velocity and has no effect on collisions.
+    float r=props.z, span=props.w, h=local.x-.5*span;
+    float u=h<0. && span*camera.z>1. ? clamp(1.+h/span,0.,1.) : 0.;
+    float tail=(1.-smoothstep(.0,max(1.2*aa,.42*r),abs(local.y)))*u*.88;
+    float q=length(vec2(h,local.y));
+    float head=1.-smoothstep(r-.6*aa,r+.55*aa,q);
+    float edge=1.-smoothstep(r+.35*aa,r+1.5*aa,q);
+    vec3 light=color.rgb + .18*(1.-smoothstep(.0,r,q));
+    vec3 ink=mix(color.rgb,vec3(.032,.08,.14),edge);
+    frag=vec4(mix(ink,light,head),color.a*max(tail,edge));
+    return;
+  }
   if(kind==17) {
     // Fixed screen width and a dark lip against pale or amber skin.
     float edge=abs(d-props.z)*camera.z;

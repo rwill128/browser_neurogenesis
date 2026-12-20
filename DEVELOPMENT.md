@@ -37,6 +37,8 @@ Keep watching whether predatory lineages can persist. Across three 8× Archipela
 
 ## Light and particle supply
 
+[Checkpoint 271](docs/PARTICLE-CURRENTS.md) puts plankton and remains in the same water velocity field as floating seeds. In three matched 8× worlds, 72% of plankton initially observed outside deep water reached it, up from 24%. Five of twenty direct children born offshore ate loose food there, up from one. No locally born parent stayed offshore through a direct birth of its own. In #890, removing sight of each captured particle left all three meal times unchanged. In #981, all 17 meals were too dim to see. Next test a heritable tradeoff between gathering light over time and reacting to rapid changes. Keep absent light and blocked rays uninformative. Compare vision against blinded and direction controls, and acquired weights against birth weights. Separately test mouth contact timing at the end of the particle step before changing the solver.
+
 [Rules 103](docs/ARCHIPELAGO.md#where-light-and-food-diverge) let water clarity and drifting food vary independently on the same shelf. Check the field, actual local intake and offspring separately. At 8× the clearest contrasting examples were a four-armed family eating on contact at 2% light and a three-armed photosynthetic family with no mouths. Keep that difference free to emerge or disappear. Never select a diet, behavior or population size based on an observer's map category.
 
 [Replaying further learning](docs/LEARNING-REPLAY.md) changed physical strokes and later meals for three related animals. One parent survived longer with further updates withheld while its direct child died earlier. A second gained more energy with learning and died on exactly the same tick either way.

@@ -527,7 +527,8 @@ export function mapDecisions(body) {
 // the effect of removing this cue on just this draw. On the other branch,
 // follow the same material motor if it was sampled on that tick. The
 // observed motor key is never passed into the animal's controller.
-export function strokeForCue(body, cue, matching) {
+export function strokeForCue(body, cue, matching, correction) {
+  if (correction===null && !matching) return;
   const nd=body.brain.brainNode.neuronData, s=nd.temporal;
   const columns=historyGroups(nd).get(cue);
   const signals=matching ? null : columns && withoutCue(s,columns);
@@ -546,10 +547,13 @@ export function strokeForCue(body, cue, matching) {
     if (!matching) {
       const draw=action=>action.sampledAction+
         (projectedMean(signals,action,coreMean(nd,action),signals.weights)-action.mean);
-      const muted=thrustEffort(nd,draw(a)), turn=second.sampledAction-draw(second);
-      const shift=Math.hypot(effort-muted*Math.cos(turn),muted*Math.sin(turn));
+      const muted=thrustEffort(nd,draw(a)), mutedTurn=second.sampledAction-draw(second);
+      const initialDraw=action=>sameDraw(action,action.mean+correction[action.outputIndex/2]);
+      const other=correction ? thrustEffort(nd,initialDraw(a)) : muted;
+      const turn=correction ? second.sampledAction-initialDraw(second) : mutedTurn;
+      const shift=Math.hypot(effort-other*Math.cos(turn),other*Math.sin(turn));
       if (shift<=(best?.shift ?? 1e-10)) continue;
-      local={muted,turn,shift};
+      local=correction ? {initial:other,turn,shift,muted,mutedTurn} : {muted,turn,shift};
     }
     const index=body.massPoints.findIndex(p=>key===p.policyOrigin+'/'+p.nodeType+(jet?'/JET/0':'/SWIMMER/0'));
     if (index<0) continue;

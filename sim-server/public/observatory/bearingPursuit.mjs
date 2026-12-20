@@ -2,6 +2,7 @@
 // No outcome, reserve threshold or motor action enters the choice of target.
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { looseStock } from '../full-sim/js/classes/plankton.mjs';
 
 export const PURSUIT_TICKS = 60;
 
@@ -22,40 +23,67 @@ function nearest(w, body, p, radius = p.radius) {
 // Subsequent compaction, duplicate walk keys and motion cannot redirect us.
 function opening(w, b, eye, p, near) {
   const m = b.massPoints[near.cell - 1];
-  const index = w.state.particles.indexOf(p), number = b.massPoints.indexOf(eye) + 1;
-  if (index < 0 || !number) throw new Error('Missing particle or eye at first sight.');
+  const index = w.state.particles.indexOf(p), number = eye ? b.massPoints.indexOf(eye) + 1 : null;
+  if (index < 0 || (eye && !number)) throw new Error('Missing particle or eye at first sight.');
   return Object.freeze({
     id:b.id, tick:w.tick, eye:number, ...near, index, key:p.walkKey, age:p.walkAge,
     x:p.pos.x, y:p.pos.y, vx:p.vel.x, vy:p.vel.y, radius:p.radius, life:p.life,
     decay:p.lifeDecay, fraction:p.foodFraction ?? 1, detritus:p.detritusEnergy !== undefined,
-    stock:p.detritusEnergy ?? p.planktonEnergy, eyeX:eye.pos.x, eyeY:eye.pos.y,
-    signal:eye.eyeTransmission, mouthX:m.pos.x, mouthY:m.pos.y, mouthRadius:m.radius,
+    stock:p.detritusEnergy ?? p.planktonEnergy,
+    ...(eye && {eyeX:eye.pos.x,eyeY:eye.pos.y,signal:eye.eyeTransmission}),
+    mouthX:m.pos.x, mouthY:m.pos.y, mouthRadius:m.radius,
   });
+}
+
+// At the split, before either continuation can affect which disk is
+// selected. The first slot breaks exact ties. This measures opportunity,
+// regardless of eye direction, fringe reach, later movement or outcome.
+export const OPENING_GAP=12;
+export function openingFood(w,b) {
+  if (!b.massPoints.some(p=>p.nodeType===N.EATER && !p.detached)) return null;
+  let best=null, point;
+  for (const p of w.state.particles) {
+    if ((p.foodFraction??1)!==1 || !(looseStock(p)>0)) continue;
+    const near=nearest(w,b,p);
+    if (near?.gap>0 && near.gap<=OPENING_GAP && (!best || near.gap<best.gap)) {
+      best=near;
+      point=p;
+    }
+  }
+  return best ? opening(w,b,null,point,best) : null;
 }
 
 // Forward sight and contact for the subject, and bite for ALL consumers.
 // Sample once after each complete step, including the sighting step.
-export function createBearingPursuit(w, b, { target:expected } = {}) {
+export function createBearingPursuit(w, b, { target:expected, atSplit=false } = {}) {
   const seen = new WeakSet();
   let target = null, particle = null, current = null, radius, age;
   let closest = null, closestCell = null, closestTick = null;
   let contact = null, caught = null, consumedBy = null, amount = 0, bites = 0;
   let reason = null, steps = 0, end = null;
 
-  function sight(body, eye, p) {
-    if (body !== b || target || !p || seen.has(p) || !(p.life > 0) || p.isEaten) return false;
-    seen.add(p);
-    const near = nearest(w, b, p);
-    if (!near || !(near.gap > 0)) return false;
-    const entry = opening(w, b, eye, p, near);
+  function begin(entry, p, near) {
     if (expected && Object.keys(entry).some(k => expected[k] !== entry[k]))
-      throw new Error('The first eligible particle sighting changed between trials.');
+      throw new Error(atSplit ? 'The opening particle changed between trials.' : 'The first eligible particle sighting changed between trials.');
     target = entry;
     particle = p;
     current = near;
     radius = p.radius;
     age = p.walkAge;
     return true;
+  }
+  if (atSplit) {
+    const entry=openingFood(w,b);
+    if (expected!==undefined && !!entry!==!!expected) throw new Error('The opening particle changed between trials.');
+    if (entry) begin(entry,w.state.particles[entry.index],{cell:entry.cell,gap:entry.gap});
+  }
+
+  function sight(body, eye, p) {
+    if (atSplit || body !== b || target || !p || seen.has(p) || !(p.life > 0) || p.isEaten) return false;
+    seen.add(p);
+    const near = nearest(w, b, p);
+    if (!near || !(near.gap > 0)) return false;
+    return begin(opening(w, b, eye, p, near),p,near);
   }
 
   // Closest signed edge gap AFTER the scan, at completed poses and the
@@ -108,7 +136,7 @@ export function createBearingPursuit(w, b, { target:expected } = {}) {
     current = dead || gone ? null : nearest(w, b, particle);
     measure(current);
     age = particle.walkAge;
-    if (dead || gone || steps === PURSUIT_TICKS) {
+    if (dead || gone || (!atSplit && steps === PURSUIT_TICKS)) {
       reason = caught !== null ? 'ate' : consumedBy !== null ? 'taken' :
         gone ? 'gone' : dead ? 'death' : 'elapsed';
       particle = null;
@@ -118,7 +146,7 @@ export function createBearingPursuit(w, b, { target:expected } = {}) {
   function summary() {
     if (!target) return null;
     const { tick:sight, eye, cell, gap } = target;
-    return { target, sight, eye, cell, gap, closest, closestCell, closestTick,
+    return { target, sight:atSplit ? null : sight, eye, cell, gap, closest, closestCell, closestTick,
       // Keep signed overlap for diagnosis, but close at most the opening gap.
       closure:closest === null ? null : gap - Math.max(0,closest), contact, caught, amount, bites,
       consumedBy, end, steps, reason:reason ?? (caught === null ? 'censored' : 'ate') };

@@ -8,6 +8,7 @@ import { TRACE_LABEL } from '../full-sim/js/classes/foodScent.mjs';
 import { CHANGE_LABEL } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { ORGAN_INPUTS } from '../full-sim/js/classes/organSenses.mjs';
 import { projectProducts } from '../full-sim/js/classes/sensoryProducts.mjs';
+import { CONTACT, MEMBRANE } from '../full-sim/js/classes/temporal.mjs';
 
 export const cues = {
   fringe: ['Mouth fringe', 'Nearby plankton and remains sensed around each mouth, even before a meal.'],
@@ -19,6 +20,29 @@ export const cues = {
   exchange: ['Membrane exchange', 'The potential for local nutrient exchange before the animal takes its share.'],
   flow: ['Water flow', 'Water flow measured along and across the body.'],
 };
+
+// Finder membership is about the available anatomy and connections.
+// A quiet animal with zero weights is still a valid comparison.
+export const feedingTests=[
+  ['fringeMotor','Mouth fringe & propulsion','fringe',1],
+  ['traceMotor','Food trace & propulsion','trace',2],
+  ['fangMotor','Fang intake & propulsion','fang',4],
+];
+export function feedingTestMask(body) {
+  const nd=body.brain?.brainNode?.neuronData, s=nd?.temporal;
+  if (!nd?.weightsHH || s?.received===undefined || !(s.gene.mask & (CONTACT|MEMBRANE)) || !s.weights.length) return 0;
+  let mouth=false, fang=false, mobile=false;
+  for (const p of body.massPoints) {
+    if (p.detached) continue;
+    if (p.nodeType===N.EATER) mouth=true;
+    else if (p.nodeType===N.PREDATOR) fang=true;
+    else if ((p.nodeType===N.JET || p.nodeType===N.SWIMMER) && !p.isFixed && p.invMass>0) mobile=true;
+  }
+  if (!mobile || !(mouth || fang)) return 0;
+  const groups=historyGroups(nd);
+  return (mouth && groups.has('fringe') ? 1 : 0) | (mouth && groups.has('trace') ? 2 : 0) |
+    (fang && groups.has('fang') ? 4 : 0);
+}
 
 export function cueForName(name) {
   if (!name?.startsWith('organ/')) return;
@@ -62,6 +86,34 @@ export function withoutCue(s, columns) {
   for (const j of columns) senses[2*n+j]=0;
   if (s.products) projectProducts(s.products,senses,n,senses,3*n);
   return {slots:s.slots,products:s.products,weights:s.weights,senses};
+}
+
+// Replace only this group's contribution to the completed motor means.
+// A mixed column can contain unrelated pairs too. Measure its change
+// when the group is absent, including the joint cap on product power.
+// Multiply that difference by (received - live), keeping the remaining
+// combinations at their live strengths. No change to the training inputs.
+export function receiptCorrection(s, columns) {
+  const {received,weights,senses}=s;
+  if (received===undefined) throw new Error('Missing original sensory weights.');
+  const reduced=withoutCue(s,columns);
+  if (!reduced) return null;
+  const n=s.slots.length, extra=s.products?.length ?? 0;
+  const count=weights.length/(n+extra);
+  let corrections=null;
+  for (let i=0;i<count;i++) {
+    let delta=0;
+    for (const j of columns) {
+      const k=i*n+j;
+      delta+=((received?.[k]??0)-weights[k])*senses[2*n+j];
+    }
+    for (let j=0;j<extra;j++) {
+      const k=count*n+i*extra+j;
+      delta+=((received?.[k]??0)-weights[k])*(senses[3*n+j]-reduced.senses[3*n+j]);
+    }
+    if (delta!==0) (corrections??=new Float64Array(count))[i]=delta;
+  }
+  return corrections;
 }
 
 // Called only on a temporary trial world. Observe before the optional

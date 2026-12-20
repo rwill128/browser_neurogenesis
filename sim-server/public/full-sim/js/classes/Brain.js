@@ -658,7 +658,13 @@ export class Brain {
         }
         const outputs = new Array(weightsHO.length);
         for (let j = 0; j < outputs.length; j++) outputs[j] = dot(weightsHO[j], hidden) + biasesO[j];
-        if (nd.temporal) driveTemporal(nd.temporal, inputVector, outputs, this.softBody?.[TRIAL]?.history);
+        if (nd.temporal) {
+            const trial = this.softBody?.[TRIAL];
+            driveTemporal(nd.temporal, inputVector, outputs, trial?.history);
+            // An experiment may compare the completed means before sampling.
+            // The real input features and eligibility remain with this brain.
+            trial?.project?.(nd, outputs);
+        }
         nd.rawOutputs = outputs;
     }
 

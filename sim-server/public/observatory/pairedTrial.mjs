@@ -7,10 +7,10 @@ import { maxBrowserScale } from './world.mjs';
 import { motionCharge, otherCharge } from './energyTrail.mjs';
 import { observeSupply, supplyStats } from './supplyTrial.mjs';
 import { createBearingPursuit } from './bearingPursuit.mjs';
-import { cues, historyGroups, sampleCue } from './historyCues.mjs';
+import { cues, historyGroups, receiptCorrection, sampleCue } from './historyCues.mjs';
 import { strokeForCue } from './responses.mjs';
 
-export const modes = ['learning','motor','vision','bearing','history'];
+export const modes = ['learning','motor','vision','bearing','history','receipt'];
 export const spans = [120,300,600];
 
 function meter(b) {
@@ -53,14 +53,17 @@ export function viewOfBody(w,b,includeFood=true) {
   return {x,y,reach,cells,links,food:nearby.slice(0,160).flat()};
 }
 
-export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing:match,supply=false,reference,cue,referenceArm}={}) {
+export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing:match,supply=false,reference,cue,referenceArm,asReceived=false}={}) {
   const b=w.living.get(id), grid=w.state.spatialGrid;
   if (w.rules<137 || !b) throw new Error('Select a living animal in a world using rules 137 or later.');
   if (mode!=='ordinary' && !modes.includes(mode)) throw new Error('Unknown comparison.');
-  const studyHistory = mode==='history' || cue!==undefined;
-  if (studyHistory && ((mode!=='ordinary' && mode!=='history') || typeof cue!=='string' || !Object.hasOwn(cues,cue) ||
-      !historyGroups(b.brain?.brainNode?.neuronData).has(cue)))
+  const receipt=mode==='receipt' || asReceived;
+  const studyHistory = receipt || mode==='history' || cue!==undefined;
+  const controller=b.brain?.brainNode?.neuronData;
+  if (studyHistory && ((mode!=='ordinary' && mode!==(receipt?'receipt':'history')) || typeof cue!=='string' ||
+      !Object.hasOwn(cues,cue) || !historyGroups(controller).has(cue)))
     throw new Error('Choose a history signal wired to this animal’s motors.');
+  if (receipt && controller.temporal.received===undefined) throw new Error('This brain lacks a record of its original weights.');
   if (!Number.isInteger(ticks) || ticks<1 || ticks>600) throw new Error('Invalid comparison length.');
   if (grid.observeRecoil || grid.observeFood || b[TRIAL] || (cue==='fang' && 'observeLoad' in grid))
     throw new Error('Use a separate world for this experiment.');
@@ -68,13 +71,15 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
   const seen=new WeakSet(), frames=[];
   // No search by position after the two paths diverge. The paired arm
   // verifies the opening sighting, then each follows its own live disk.
-  const watch=mode==='bearing' || match ? createBearingPursuit(w,b,match) : null;
+  const watch=receipt && cue!=='fang'
+    ? createBearingPursuit(w,b,{atSplit:true,target:referenceArm ? referenceArm.pursuit?.target??null : undefined})
+    : mode==='bearing' || match ? createBearingPursuit(w,b,match) : null;
   const survey=supply ? observeSupply(w,b,reference,capture) : null;
   const eyes=[];
   let rays=[], views=0, transfers;
   let batches=0, changed=0, first=null, encounters=0, meals=0, pushes=0, particles=0, receipts=0;
   let touch=false, ate=false, eye=false, wake=false, dead=false, eaten=0, current=[];
-  let reading=null, stroke, strike, mouths;
+  let reading=null, stroke, strike, mouths, correction=null;
   // An earlier cell can fall away between two meals. Remember the actual
   // point, not just the current ordinal or a potential future regrowth site.
   const opening=studyHistory && capture ? new WeakMap(b.massPoints.map((p,i)=>[p,i+1])) : null;
@@ -99,7 +104,18 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
     history:{ history() {
       reading=identify(sampleCue(b,cue,mode==='history'));
       if (mode==='history' && reading?.peak) mark();
-    }},
+    }, project:receipt ? (nd,outputs)=>{
+      if (!reading?.peak) return;
+      correction=receiptCorrection(nd.temporal,historyGroups(nd).get(cue));
+      if (!correction || mode!=='receipt') return;
+      let adjusted=false;
+      for (let j=0;j<correction.length;j++) {
+        const previous=outputs[2*j];
+        outputs[2*j]+=correction[j];
+        if (outputs[2*j]!==previous) adjusted=true;
+      }
+      if (adjusted) mark();
+    } : undefined},
     learning:{ train(nd,pass) {
       // The first batch can include experience from before the split.
       // Keep it in both copies. Roll back only later parameter changes.
@@ -129,7 +145,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
       return ()=>{
         const matching=referenceArm?.frames[w.tick-start]?.stroke;
         if (mode==='ordinary' ? reading?.peak : matching)
-          stroke=identify(strokeForCue(b,cue,matching));
+          stroke=identify(strokeForCue(b,cue,matching,receipt ? correction : undefined));
       };
     } : undefined,
     sight(body,point,p) {
@@ -155,7 +171,8 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
       eaten+=amount;
       receipts++;
       if (capture && studyHistory) {
-        (mouths??=[]).push(identify({cell:b.massPoints.indexOf(point)+1,remains:p.detritusEnergy!==undefined,amount}));
+        (mouths??=[]).push(identify({cell:b.massPoints.indexOf(point)+1,remains:p.detritusEnergy!==undefined,amount,
+          ...(watch?.particle===p && {tracked:true})}));
       }
       if (capture && watch?.particle===p) {
         (transfers??=[]).push({cell:b.massPoints.indexOf(point)+1,x:point.pos.x,y:point.pos.y,amount});
@@ -194,6 +211,7 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
     for (let i=1; i<=ticks; i++) {
       touch=ate=eye=wake=false;
       reading=null;
+      correction=null;
       stroke=undefined;
       strike=undefined;
       mouths=undefined;
@@ -226,9 +244,10 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
 export async function pairedTrial(file, {id,ticks,mode,start,cue}, report, gpu=true) {
   if (!spans.includes(ticks) || !modes.includes(mode) || !Number.isSafeInteger(id) || id<0)
     throw new Error('Choose an organism, a comparison and a duration.');
-  if (mode==='history' ? typeof cue!=='string' || !Object.hasOwn(cues,cue) : cue!==undefined)
+  const history=mode==='history' || mode==='receipt';
+  if (history ? typeof cue!=='string' || !Object.hasOwn(cues,cue) : cue!==undefined)
     throw new Error('Choose a valid history signal.');
-  const result={id,ticks,mode,start,arms:[],...(mode==='history' && {cue})};
+  const result={id,ticks,mode,start,arms:[],...(history && {cue})};
   for (const name of ['ordinary',mode]) {
     const phase=result.arms.length;
     const update=(loading,fraction)=>report?.({phase,loading,fraction});
@@ -239,7 +258,7 @@ export async function pairedTrial(file, {id,ticks,mode,start,cue}, report, gpu=t
       update(false,0);
       const match=mode==='bearing' ? (phase ? {target:result.arms[0].pursuit?.target ?? null} : {}) : undefined;
       const study={bearing:match,supply:mode==='motor',reference:result.arms[0]?.route,cue,
-        referenceArm:mode==='history' ? result.arms[0] : undefined};
+        referenceArm:history ? result.arms[0] : undefined,asReceived:mode==='receipt'};
       result.arms.push(await runArm(w,id,ticks,name,f=>update(false,f),true,study));
     } finally { w.dispose(); }
   }

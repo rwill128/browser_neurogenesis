@@ -24,6 +24,7 @@ import { hasUnequalBrace } from './braceView.mjs';
 import { hasJoinedBuilds } from './buildConnections.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
 import { changedCommand, hasMultipleSenses, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from './responses.mjs';
+import { feedingTests, feedingTestMask } from './historyCues.mjs';
 import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
@@ -131,6 +132,7 @@ export const filterGroups = [
     ['mouthOutlook', '12-step energy forecast'],
     ['mouthForecast', 'Mouth signal changed forecast'],
     ['mealLesson', 'Meal feedback changed thrust'],
+    ...feedingTests.map(([id,label])=>[id,label]),
     ['multiSense', 'Multiple senses in memory'],
     ['response', 'Responding to sensory history'],
     ['imageChange', 'Target position changed thrust'],
@@ -192,6 +194,8 @@ function inDeepWater(world, body) {
 
 function matched(body, flags, filter, tick, living, regions, founders) {
   switch (filter) {
+    case 'fringeMotor': case 'traceMotor': case 'fangMotor':
+      return (body.feedingTests ?? feedingTestMask(body)) & (filter==='fringeMotor'?1:filter==='traceMotor'?2:4);
     case 'multiSense':
       return body.multiSense ?? hasMultipleSenses(body.brain?.brainNode?.neuronData);
     case 'response':

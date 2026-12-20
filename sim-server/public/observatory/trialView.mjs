@@ -14,14 +14,17 @@ const options = {
 };
 const full=n=>n.toLocaleString('en-US');
 
-export function historyTreatment(key) {
+export function historyTreatment(key,initial=false) {
   const [label,meaning]=cues[key];
+  if (initial) return [label+' · original weights',meaning+
+    ' For this signal alone, the second copy uses the motor connections as they first developed. Both copies keep their senses, memories and ongoing learning.',
+    label+' · original weights','ticks with a change to a motor mean'];
   return ['Mute '+label.toLowerCase()+' history',meaning+
     ' In the second copy, mute only its normalized changes on the short path to the motors. The recurrent brain still gets the reading. Both animals keep learning.',
     label+' history muted','ticks with a nonzero signal muted'];
 }
 
-export async function trialDialog({source,session,world,id,syncClock}) {
+export async function trialDialog({source,session,world,id,syncClock,preferredCue}) {
   const dialog=document.getElementById('trialDialog'), stage=document.getElementById('trialStage');
   if (document.querySelector('dialog[open]')) return;
   const el=s=>stage.querySelector(s);
@@ -40,9 +43,10 @@ export async function trialDialog({source,session,world,id,syncClock}) {
   if (!b) { el('h2').textContent='This animal died before the pause.'; return; }
   const available=world.development?.trialOptions ?? [];
   const keys=world.development?.responses?.cues?.filter(k=>Object.hasOwn(cues,k)) ?? [];
+  const group=initial=>'<optgroup label="'+(initial?'Test lifetime learning':'Mute one sensory history')+'">'+
+    keys.map(k=>'<option value="'+(initial?'receipt-':'history-')+k+'">'+historyTreatment(k,initial)[0]+'</option>').join('')+'</optgroup>';
   const history=keys.length && available.includes('learning')
-    ? '<optgroup label="Mute one sensory history">'+keys.map(k=>'<option value="history-'+k+'">'+historyTreatment(k)[0]+'</option>').join('')+'</optgroup>'
-    : '';
+    ? (world.development.responses.retained!=null ? group(true) : '')+group(false) : '';
   if (!available.length) {
     el('h2').textContent='No controller or propulsion to test yet.';
     return;
@@ -57,8 +61,10 @@ export async function trialDialog({source,session,world,id,syncClock}) {
     <p id="trialExplain"></p>
     <div id="trialOutput"></div>`;
   const output=el('#trialOutput'), mode=el('#trialMode'), ticks=el('#trialTicks'), run=el('#trialRun');
-  const selectedCue=()=>mode.value.startsWith('history-') ? mode.value.slice(8) : undefined;
-  const treatment=()=>selectedCue() ? historyTreatment(selectedCue()) : options[mode.value];
+  if (preferredCue && keys.includes(preferredCue) && mode.querySelector('option[value="receipt-'+preferredCue+'"]'))
+    mode.value='receipt-'+preferredCue;
+  const selectedCue=()=>mode.value.split('-')[1];
+  const treatment=()=>selectedCue() ? historyTreatment(selectedCue(),mode.value.startsWith('receipt-')) : options[mode.value];
   function reset() {
     job?.abort();
     el('#trialExplain').textContent=treatment()[1];
@@ -86,7 +92,7 @@ export async function trialDialog({source,session,world,id,syncClock}) {
       file??=await session.save(f=>show('Copying the starting world',f));
       if (signal.aborted) return;
       const cue=selectedCue(), description=treatment();
-      const result=await compareWorld(source,file,{id,mode:cue?'history':mode.value,cue,ticks:Number(ticks.value),start},signal,
+      const result=await compareWorld(source,file,{id,mode:mode.value.split('-')[0],cue,ticks:Number(ticks.value),start},signal,
         ({phase,loading,fraction})=>show((phase?'2 / 2　':'1 / 2　')+
           (loading?'Restoring the starting world':phase?description[2]:'Ordinary'),fraction));
       if (signal.aborted) return;

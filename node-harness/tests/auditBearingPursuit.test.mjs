@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { digest } from '../../scripts/replay-world.mjs';
 import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
-import { createBearingPursuit, PURSUIT_TICKS } from '../../sim-server/public/observatory/bearingPursuit.mjs';
+import { createBearingPursuit, openingFood, OPENING_GAP, PURSUIT_TICKS } from '../../sim-server/public/observatory/bearingPursuit.mjs';
 import { loadStream, saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { runArm } from '../../sim-server/public/observatory/pairedTrial.mjs';
 import { reversedInput } from '../../sim-server/public/observatory/foodBearing.mjs';
@@ -147,6 +147,118 @@ test('the window covers exactly sixty feeding passes including the sight tick', 
   a.sample();
   assert.deepEqual(a.summary(),r);
   assert.equal(a.current,null);
+});
+
+test('split selection uses the closest intact edge across both seams, with slot order breaking ties', () => {
+  const {w,b,p} = scene();
+  const disk = (x,y,fields) => ({...p,pos:{x,y},...fields});
+  // Both mouths must clear the candidate. A closer center alone does not
+  // beat a smaller edge gap. Intact detritus is eligible too.
+  const scrap = disk(2,1,{radius:2.5,detritusEnergy:19});
+  delete scrap.planktonEnergy;
+  w.state.particles = [
+    disk(65,25), disk(0,58), // overlap on mouth 3 and tangency on mouth 1
+    disk(1,58,{foodFraction:.9}), disk(1,58,{isEaten:true}), disk(1,58,{life:0}),
+    disk(1,58,{planktonEnergy:0}), disk(2,58,{radius:.75}), scrap,
+    disk(69.5,25,{radius:2}), // same 1.5 gap to mouth 3
+  ];
+  const entry=openingFood(w,b);
+  assert.deepEqual([entry.index,entry.cell,entry.gap,entry.stock,entry.detritus],[7,1,1.5,19,true]);
+  assert.equal(entry.eye,null);
+  assert.ok(!('signal' in entry));
+  const a=createBearingPursuit(w,b,{atSplit:true,target:structuredClone(entry)});
+  assert.equal(a.particle,scrap);
+  assert.deepEqual(a.current,{cell:1,gap:1.5});
+  a.sample();
+  assert.deepEqual([a.summary().sight,a.summary().closestTick,a.summary().steps],[null,w.tick,1]);
+  b.massPoints[0].detached=true;
+  assert.equal(openingFood(w,b).cell,3);
+});
+
+test('split arms match the opening state exactly and an empty split cannot enroll a later sighting', () => {
+  const {w,b,m,n,eye,p} = scene();
+  p.pos={x:OPENING_GAP,y:58}; // through the seam plus both radii
+  w.state.particles=[p];
+  const target=openingFood(w,b);
+  assert.equal(target.gap,OPENING_GAP);
+  const begin=expected=>createBearingPursuit(w,b,{atSplit:true,target:expected});
+  assert.deepEqual(begin(JSON.parse(JSON.stringify(target))).target,target);
+  for (const key of ['tick','index','key','age','x','vy','stock','mouthX','gap'])
+    assert.throws(()=>begin({...target,[key]:target[key]+.01}),/opening particle changed/);
+  assert.throws(()=>begin(null),/opening particle changed/);
+  p.pos.x+=.01;
+  assert.equal(openingFood(w,b),null);
+  assert.throws(()=>begin(target),/opening particle changed/);
+  const empty=begin(null);
+  empty.sample();
+  p.pos.x=2;
+  w.tick++;
+  assert.ok(openingFood(w,b));
+  assert.equal(empty.sight(b,eye,p),false);
+  empty.bite(b,m,p,4);
+  empty.sample();
+  assert.equal(empty.particle,null);
+  assert.equal(empty.summary(),null);
+  m.detached=n.detached=true;
+  assert.equal(openingFood(w,b),null);
+});
+
+test('split tracking keeps the same disk for 120 steps, independent of sightings and compaction', () => {
+  const {w,b,m,eye,p} = scene();
+  const a=createBearingPursuit(w,b,{atSplit:true}), start=w.tick;
+  const [chosen]=w.state.particles;
+  assert.equal(a.particle,chosen);
+  a.sample();
+  w.state.particles.reverse(); // same key and geometry, now occupying the original slot
+  for (let step=1;step<=120;step++) {
+    w.tick++;
+    if (step===1) {
+      assert.equal(a.sight(b,eye,p),false);
+      a.bite(b,m,p,8);
+      assert.equal(a.summary().contact,null);
+    }
+    if (step===75) {
+      assert.equal(a.sight(b,eye,chosen),false);
+      assert.equal(a.particle,chosen);
+      assert.equal(a.summary().reason,'censored');
+      assert.equal(a.summary().amount,0);
+    }
+    if (step===120) {
+      m.pos={x:1,y:1};
+      chosen.isEaten=true;
+      a.bite(b,m,chosen,6);
+    }
+    a.sample();
+  }
+  const r=a.summary();
+  assert.deepEqual([r.steps,r.end,r.sight,r.eye,r.reason],[121,start+120,null,null,'ate']);
+  assert.deepEqual([r.contact,r.caught,r.closest,r.amount,r.bites,r.consumedBy],[w.tick,w.tick,-1,6,1,b.id]);
+  assert.equal(a.particle,null);
+});
+
+test('a competitor can take the split target even after a partial share and a change of nearest mouth', () => {
+  const {w,b,m,n} = scene();
+  const a=createBearingPursuit(w,b,{atSplit:true}), p=a.particle;
+  a.sample();
+  w.tick++;
+  p.radius=.5;
+  p.foodFraction=.25;
+  a.bite({id:8},m,p,12);
+  n.pos={x:4,y:1};
+  a.sample();
+  assert.deepEqual(a.current,{cell:3,gap:.5});
+  w.tick++;
+  p.isEaten=true;
+  a.bite({id:0},m,p,4);
+  a.sample();
+  const r=a.summary();
+  assert.deepEqual([r.reason,r.consumedBy,r.contact,r.caught,r.amount,r.bites],['taken',0,null,null,0,0]);
+  assert.deepEqual([r.closest,r.closestCell,r.closure,r.steps],[.5,3,2.5,3]);
+  assert.equal(a.current,null);
+  w.tick++;
+  a.bite(b,n,w.state.particles[1],6);
+  a.sample();
+  assert.deepEqual(a.summary(),r);
 });
 
 test('identical CPU restores see the same grain, then changing its bearing can change the physical gap', async t => {

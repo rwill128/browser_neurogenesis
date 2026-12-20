@@ -1,6 +1,7 @@
 import { MEAL_HISTORY_RULES } from './firstMeals.mjs';
 import { openMeals } from './firstMealsView.mjs';
 import { trialDialog } from './trialView.mjs';
+import { feedingTests } from './historyCues.mjs';
 import { OPENING_RULES, openingFilters } from './seedOpening.mjs';
 import { openEncounter } from './encounterView.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
@@ -257,8 +258,10 @@ export function mountViewer(source) {
   document.querySelectorAll('[data-page]').forEach((b) => (b.onclick = () => setPage(b.dataset.page)));
   $('environment').onclick = () => setPage(page === 'tune' ? 'overview' : 'tune');
 
+  let preferredCue;
   function select(b, follow = false, navigating = false) {
     pendingSignal = undefined;
+    preferredCue = undefined;
     if (!navigating) trail.length = 0;
     selected = b;
     trailAge = null;
@@ -400,7 +403,7 @@ export function mountViewer(source) {
     if (!b || !world) return;
     if (b.id === 'firstMeals') return compareMeals();
     if (b.id === 'compareWorld' && world.canCompare && !review && !token && selected) {
-      return trialDialog({source,session,world,id:selected.id,syncClock});
+      return trialDialog({source,session,world,id:selected.id,syncClock,preferredCue});
     }
     if (b.id === 'watchGrain') return watchGrain();
     if (b.dataset.startPassages != null) return startPassages(b);
@@ -548,6 +551,7 @@ export function mountViewer(source) {
       }
       select(latest, true, navigating);
       if (target && b.id === 'specimen') {
+        preferredCue=feedingTests.find(([key])=>selectors.some(p=>p.value===key))?.[2];
         const grain = selectors.find(p => p.value === 'grainCaught' || p.value === 'grainMissed')?.value;
         if (selectors.some(p => p.value === 'familyMeals' || p.value === 'offshoreMeals'))
           pendingSignal = {id:target.id, meals:true};
@@ -1410,6 +1414,7 @@ export function mountViewer(source) {
   }
   // The live worker reuses its view object when a crossing survey starts.
   let arrivalOptions, dimSightOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
+  let feedingTestOptions;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
@@ -1425,8 +1430,9 @@ export function mountViewer(source) {
     const slip = next.hasSlipChange ?? next.rules >= RETINAL_RULES;
     const mapChanges = next.hasMapChanges ?? next.rules >= MAP_HISTORY_RULES;
     const multiSense = next.hasMultiSense ?? next.rules >= 33;
+    const canTest = next.hasFeedingTests ?? next.rules >= OPENING_RULES;
     if (reset || !world || world.rules !== next.rules || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
-        bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || splitSightOption !== splitSight ||
+        feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || splitSightOption !== splitSight ||
         next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       arrivalOptions = arrivals;
@@ -1442,6 +1448,7 @@ export function mountViewer(source) {
       grainOption = grain;
       mapChangeOptions = mapChanges;
       multiSenseOption = multiSense;
+      feedingTestOptions = canTest;
       slipOption = slip;
       $('sightOption').hidden = !dimSight;
       $('biteOption').hidden = next.rules < SURFACE_RULES;
@@ -1471,6 +1478,7 @@ export function mountViewer(source) {
         ['mouthForecast', next.hasMouthForecast === true],
         ['mealLesson', lesson],
         ['multiSense', multiSense],
+        ...feedingTests.map(([key])=>[key,canTest]),
         ['grainCaught', grain],
         ['grainMissed', grain],
         ['seenMeal', seenMeal],

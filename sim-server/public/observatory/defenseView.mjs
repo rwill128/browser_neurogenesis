@@ -1,0 +1,136 @@
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { FANG_CONTROL_RULES, fangProjection } from '../full-sim/js/classes/fangControl.mjs';
+import { toxinCapacity } from '../full-sim/js/classes/fangDefense.mjs';
+import { makeShapeReader } from './displayGeometry.mjs';
+
+export const defenseChoices = [
+  ['fangBrace','Fang on a triangle'],
+  ['fangWithdrawn','Fang withdrawn at least halfway'],
+  ['fangWorn','Fang edge worn'],
+  ['fangStrain','Fang root under strain'],
+  ['fangPoison','Toxin in a fang'],
+  ['toxinStored','Toxin stored in tissue'],
+  ['selfWound','Injured by own fang'],
+];
+export const defenseKeys = new Set(defenseChoices.map(([key]) => key));
+
+const read = makeShapeReader();
+const isFang = p => p.nodeType === NodeType.PREDATOR && !p.detached;
+const joins = (s,p) => s.p1 === p ? s.p2 : s.p2 === p ? s.p1 : null;
+
+// A triangle is a topological observation. Two supports can still face
+// opposite ways, flex, or fold until they cancel the projection.
+export function fangLinks(shape, p) {
+  const links = [];
+  for (const s of shape.springs) {
+    const q = joins(s,p);
+    if (q && !s.detached && !q.detached && !links.includes(q)) links.push(q);
+  }
+  if (links.length > 1) for (const s of shape.springs) {
+    if (s.detached || s.p1 === s.p2 || !links.includes(s.p1) || !links.includes(s.p2)) continue;
+    return { links, pair:[shape.massPoints.indexOf(s.p1)+1,shape.massPoints.indexOf(s.p2)+1] };
+  }
+  return { links };
+}
+
+function affected(key,extension,wear,strain,load,loss) {
+  switch (key) {
+    case 'fangWithdrawn': return extension <= .5;
+    case 'fangWorn': return wear > 0;
+    case 'fangStrain': return strain > 0;
+    case 'fangPoison': return load > 0;
+    case 'selfWound': return loss > 0;
+    default: return false;
+  }
+}
+
+export function defenseMatch(world,body,key) {
+  if (!(world.rules >= FANG_CONTROL_RULES)) return false;
+  if (key === 'fangBrace') {
+    const shape = read(body);
+    return shape.massPoints.some(p => isFang(p) && fangLinks(shape,p).pair);
+  }
+  // All other tests can scan a recording without decoding a single mesh.
+  if (world.buffers) {
+    const row = body.fangState;
+    if (!row) return false;
+    if (key === 'toxinStored') return row[1];
+    for (let k=2; k<row.length; k+=6)
+      if (affected(key,row[k+1],row[k+2],row[k+3],row[k+4],row[k+5])) return true;
+    return false;
+  }
+  if (key === 'toxinStored') return body.massPoints.some(p => !p.detached && p.toxinStock > 0);
+  return body.massPoints.some(p => !p.detached && affected(key,fangProjection(p),p.edgeWear,
+    p.rootStrain,p.toxinLoad,p.selfWound));
+}
+
+export function inspectDefense(body,rules) {
+  if (!(rules >= FANG_CONTROL_RULES) || !body.surfaceGenes) return;
+  const {toxin,resistance,retraction} = body.surfaceGenes;
+  const capacity = toxinCapacity(toxin);
+  if (!capacity && !body.massPoints.some(isFang)) return;
+  return { capacity, resistance, retraction,
+    ...(capacity && { stock:body.massPoints.map(p => p.toxinStock ?? 0) }) };
+}
+
+const percent = n => n > 0 && n < .01 ? '&lt;1%' : n < 1 && n > .99 ? '&gt;99%' : Math.round(100*n)+'%';
+const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
+const energy = n => n>0 && n<.01 ? '&lt;0.01' : n.toFixed(2);
+
+export function defensePanel(world,body,development,reading) {
+  if (!(world.rules >= FANG_CONTROL_RULES)) return;
+  const detail = development?.defense;
+  let rows='', armed=0, triangles=0, poisoned=false, strained=false;
+  for (let i=0; i<body.massPoints.length; i++) {
+    const p = body.massPoints[i];
+    if (p.selfWound > 0) rows += reading('Cell '+(i+1)+' · self-bites', energy(p.selfWound)+' lost');
+    if (!isFang(p)) continue;
+    armed++;
+    const {links,pair} = fangLinks(body,p);
+    if (pair) triangles++;
+    const reach = Array.isArray(development?.fangs) && development.fangs.find(t=>t?.cell===i+1);
+    rows += reading('Fang '+(i+1),reach?.unsupported === true ? 'No outward support' :
+      !fangProjection(p) ? 'Withdrawn' : percent(fangProjection(p))+' extended');
+    rows += reading('Support',pair ? 'Triangle with '+pair.join(' and ') :
+      links.length+' joint'+(links.length === 1 ? '' : 's'));
+    if (Number.isFinite(reach?.axial) && reach.axial>0)
+      rows += reading('Axial compliance',reach.axial.toFixed(2));
+    if (p.edgeWear > 0) rows += reading('Edge wear',percent(p.edgeWear));
+    if (p.rootStrain > 0) {
+      rows += reading('Root strain',percent(p.rootStrain));
+      strained=true;
+    }
+    if (p.toxinLoad > 0) {
+      rows += reading('Toxin load',percent(p.toxinLoad));
+      poisoned=true;
+    }
+  }
+  if (armed) {
+    if (fraction(detail?.retraction)) rows += reading('Withdrawal bias',percent(detail.retraction));
+    if (fraction(detail?.resistance)) rows += reading('Resistance trait',percent(detail.resistance));
+    rows += '<p>Extension is the fraction of available travel. Opposing joints can cancel it. A triangle means two neighbors of the fang are also joined. Lower axial compliance means less give under the same head-on force.</p>';
+    if (strained) rows += '<p>Root strain records fatigue from recoil and weakens the next strike.</p>';
+    if (poisoned) rows += '<p>The lime mark means toxin entered the fang. The load weakens attacks and fades over time.</p>';
+  }
+  const stock = detail?.stock;
+  if (fraction(detail?.capacity) && detail.capacity && Array.isArray(stock) &&
+      stock.length === body.massPoints.length && stock.every(fraction)) {
+    let total=0, mass=0, best=0;
+    for (let i=0; i<stock.length; i++) {
+      const size = body.massPoints[i].radius**2;
+      mass += size;
+      total += size*stock[i];
+      if (stock[i]>stock[best]) best=i;
+    }
+    if (mass>0) rows += reading('Toxin stores', percent(Math.min(1,total/(mass*detail.capacity)))+' full');
+    if (total>0 && stock.length>1 && stock.some(n=>stock[best]-n>.001))
+      rows += reading('Highest concentration','Cell '+(best+1));
+    rows += '<p>Making toxin costs energy. A puncture releases some into the attacking fang. Larger cells can hold more.</p>';
+  }
+  if (!rows) return;
+  const title = armed ? 'Fang mechanics' : 'Tissue defense';
+  const summary = poisoned ? 'Toxin in fang' : strained ? 'Root strain' : triangles ? 'Triangle' :
+    armed ? armed+' fang'+(armed===1?'':'s') : stock ? 'Toxin stores' : 'Self-bite';
+  return { title, summary, html:'<section class="block" id="fangMechanics" tabindex="-1"><div class="sectionhead"><h2>'+
+    title+'</h2><small>'+summary+'</small></div>'+rows+'</section>' };
+}

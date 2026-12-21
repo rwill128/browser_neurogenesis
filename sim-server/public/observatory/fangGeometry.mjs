@@ -5,15 +5,17 @@ import { DYE_CHEMISTRY_RULES, dyeActivity } from '../full-sim/js/classes/dyeChem
 import { toothAxis } from '../full-sim/js/classes/livingSurface.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
+import { applyExtension, fangEfficiency, FANG_MECHANICS_RULES } from '../full-sim/js/engine/fangMechanics.mjs';
 
-// A fang has had no exertion command since rules 61. The first scalar
+// Rules 61–152 had no fang exertion command. The first scalar
 // remains the feeding observation. A negative second scalar distinguishes
-// a measured width from legacy exertion, including a resting zero.
+// a measured width from legacy exertion. Travel is in the sparse fang row.
 const INHIBITED = -2;
 
 function liveStrength(body, p, rules, power = inspectPower(body, rules)?.[body.massPoints.indexOf(p)]) {
   if (power === 0 || (rules >= DYE_CHEMISTRY_RULES && !dyeActivity(p)) ||
-      (rules >= FILTER_RULES && p.fouling >= 1)) return 0;
+      (rules >= FILTER_RULES && p.fouling >= 1) ||
+      (rules >= FANG_MECHANICS_RULES && !fangEfficiency(p))) return 0;
   return body._sanitizePredatorRadiusGene(p.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX;
 }
 
@@ -38,11 +40,17 @@ export function readFangStrength(value) {
 // Only expand teeth on visible bodies. In recordings, shape is the
 // borrowed set of points and springs. Do not cache it across bodies.
 // This is reach in the current pose, before a rock or tissue stops it.
-export function visibleFang(shape, p, rules, power) {
+export function fangPose(shape, p, rules, power) {
   if (!(rules >= LOAD_RULES) || power === 0 || p.nodeType !== NodeType.PREDATOR ||
       shape.isUnstable || p.detached || !(p.radius > 0)) return;
   const strength = shape._sanitizePredatorRadiusGene ? liveStrength(shape, p, rules, power) : p.fangStrength;
   if (!(strength > 0 && strength <= 1)) return;
   const tooth = toothAxis(shape, p, strength, true);
-  if (tooth.tip > 0) return tooth;
+  if (!tooth.tip && rules >= FANG_MECHANICS_RULES) return tooth;
+  if (tooth.tip > 0) return rules >= FANG_MECHANICS_RULES ? applyExtension(tooth,p) ?? undefined : tooth;
+}
+
+export function visibleFang(shape,p,rules,power) {
+  const pose = fangPose(shape,p,rules,power);
+  if (pose?.tip) return pose;
 }

@@ -1,5 +1,5 @@
 import { displayedPower } from './powerView.mjs';
-import { visibleFang } from './fangGeometry.mjs';
+import { fangPose } from './fangGeometry.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 
@@ -10,6 +10,7 @@ export function showTeeth(world, view, frame, read, focus, lights, paint) {
   if (view.z < .84 || !(world.rules >= LOAD_RULES)) return;
   const hw = view.w / (2*view.z) + 20, hh = view.h / (2*view.z) + 20;
   const opacity = Math.min(1, (view.z - .84) * 2);
+  let unsupported;
   for (const b of world.population) {
     const box = b.getBoundingBox?.();
     if (box) {
@@ -23,17 +24,24 @@ export function showTeeth(world, view, frame, read, focus, lights, paint) {
     for (let i=0; i<shape.massPoints.length; i++) {
       const p = shape.massPoints[i];
       if (p.nodeType !== 0) continue;
-      const tooth = visibleFang(shape, p, world.rules, power?.[i] ?? 1);
+      const tooth = fangPose(shape, p, world.rules, power?.[i] ?? 1);
       if (!tooth) continue;
+      if (!tooth.tip) {
+        unsupported ??= new Map();
+        if (!unsupported.has(b)) unsupported.set(b,[]);
+        unsupported.get(b)[i] = true;
+        continue;
+      }
       const { length, tip, ux, uy } = tooth;
       const lit = light && shape.massPoints[light.index] === p;
       paint(p.pos, length, tip, Math.atan2(uy, ux), opacity * (focus && b !== focus && !light ? .55 : 1),
-        lit ? 1-light.phase : 0, b.fouledFangs?.[i] ?? p.fouling ?? 0);
+        lit ? 1-light.phase : 0, b.fouledFangs?.[i] ?? p.fouling ?? 0, p.edgeWear ?? 0);
     }
   }
+  return unsupported;
 }
 
-export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow, fouling) {
+export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow, fouling, wear) {
   at(pos, length+tip, (dx, dy) => {
     const ux = Math.cos(bearing), uy = Math.sin(bearing);
     const x = pos.x + dx, y = pos.y + dy;
@@ -60,6 +68,65 @@ export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow, f
     ctx.arc(tx + tip*(.23*ux+.25*uy), ty + tip*(.23*uy-.25*ux), tip*.29, 0, Math.PI*2);
     ctx.fillStyle = '#fff4e2';
     ctx.fill();
+    if (wear) {
+      ctx.globalAlpha *= Math.sqrt(wear);
+      ctx.beginPath();
+      ctx.arc(tx,ty,tip*.76,bearing-1,bearing+1);
+      ctx.strokeStyle = '#5b2c34';
+      ctx.lineWidth = tip*.42;
+      ctx.stroke();
+    }
     ctx.globalAlpha = alpha;
   });
+}
+
+// Marks stay inside the physical disk. The socket can remain strained
+// after a tooth withdraws and can still be seen when projection is zero.
+export function canvasSocket(ctx,p,unsupported,z) {
+  const { x,y } = p.pos, r = p.radius;
+  const alpha = ctx.globalAlpha;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(.13*r,.75/z);
+  if (p.rootStrain > 0) {
+    ctx.globalAlpha = alpha*Math.min(1,2*Math.sqrt(p.rootStrain));
+    ctx.strokeStyle = '#ffce64';
+    ctx.beginPath();
+    ctx.moveTo(x-.45*r,y+.32*r);
+    ctx.lineTo(x-.18*r,y+.53*r);
+    ctx.lineTo(x,y+.29*r);
+    ctx.lineTo(x+.18*r,y+.53*r);
+    ctx.lineTo(x+.45*r,y+.32*r);
+    ctx.stroke();
+  }
+  if (p.edgeWear > 0) {
+    ctx.globalAlpha = alpha*Math.min(1,2*Math.sqrt(p.edgeWear));
+    ctx.strokeStyle = '#fff2c1';
+    ctx.beginPath();
+    for (const u of [-.28,0,.28]) {
+      ctx.moveTo(x+(u-.09)*r,y-.35*r);
+      ctx.lineTo(x+(u+.09)*r,y-.59*r);
+    }
+    ctx.stroke();
+  }
+  if (p.toxinLoad > 0) {
+    ctx.globalAlpha = alpha*Math.min(1,2*Math.sqrt(p.toxinLoad));
+    ctx.fillStyle = '#c0ff45';
+    ctx.beginPath();
+    ctx.arc(x,y,r*(.2+.23*p.toxinLoad),0,Math.PI*2);
+    ctx.fill();
+  }
+  if (unsupported || p.fangExtension === 0) {
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    if (unsupported) {
+      ctx.moveTo(x-.3*r,y-.3*r);
+      ctx.lineTo(x+.3*r,y+.3*r);
+      ctx.moveTo(x-.3*r,y+.3*r);
+      ctx.lineTo(x+.3*r,y-.3*r);
+    } else ctx.arc(x,y,.24*r,0,Math.PI*2);
+    ctx.strokeStyle = '#d4edff';
+    ctx.stroke();
+  }
+  ctx.restore();
 }

@@ -1,3 +1,4 @@
+import { readFangState } from './fangState.mjs';
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { readImpact, readFrameSite } from './impactView.mjs';
 import { readFangStrength } from './fangGeometry.mjs';
@@ -99,7 +100,7 @@ export function readCoating(p, surface, rings, slot, tick) {
 function readShape(body, shape, cells = shape.massPoints, edges = shape.springs) {
   const { points, links, eyeBearings, motorVectors, surface, rings, tick } = body.source;
   const { massPoints, springs } = shape;
-  let k = body.pointOffset;
+  let k = body.pointOffset, fangCursor = 2;
   for (let i = 0; i < body.cellCount; i++, k += POINT) {
     const p = (cells[i] ??= { pos: {} });
     readPoint(
@@ -114,6 +115,8 @@ function readShape(body, shape, cells = shape.massPoints, edges = shape.springs)
       motorVectors,
     );
     readCoating(p, surface, rings, k / POINT, tick);
+    if (body.fangState || p.fangExtension !== undefined)
+      fangCursor = readFangState(p,i,body.fangState,fangCursor);
     massPoints[i] = p;
   }
   massPoints.length = body.cellCount;

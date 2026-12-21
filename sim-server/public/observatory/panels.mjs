@@ -20,6 +20,7 @@ import { impactLabel } from './impactView.mjs';
 import { surfacePanel } from './surfaceView.mjs';
 import { powerPanel } from './powerView.mjs';
 import { filterPanel } from './filterView.mjs';
+import { defensePanel } from './defenseView.mjs';
 import { circulationPanel } from './circulationView.mjs';
 import { LOCAL_ENERGY_RULES } from '../full-sim/js/engine/localEnergy.mjs';
 import { membranePanel } from './membraneView.mjs';
@@ -331,6 +332,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const power = alive && powerPanel(w, body);
   const filter = alive && filterPanel(w, body, reading);
+  const defense = alive && defensePanel(w, body, development, reading);
   const reserves = alive ? circulationPanel(body, development?.circulation, reading, w.rules) : '';
   const local = w.rules >= LOCAL_ENERGY_RULES && !!reserves;
   const support = alive && structuralView(body, w.rules, development, el('cellSupport'), pin, w.canCompare);
@@ -376,6 +378,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
     ${filter ? `<button class="sense-link" type="button" aria-controls="filterFeeding">
       <span>${filter.title}</span><b>${filter.summary}</b>${icon('right')}</button>` : ''}
+    ${defense ? `<button class="sense-link" type="button" aria-controls="fangMechanics">
+      <span>${defense.title}</span><b>${defense.summary}</b>${icon('right')}</button>` : ''}
     ${local ? `<button class="sense-link" type="button" aria-controls="cellReserves">
       <span>Cell reserves</span><b>${power?.summary ?? (body.massPoints.length === 1 ? 'View cell' : 'View map')}</b>${icon('right')}</button>` :
     power ? `<button class="sense-link" type="button" aria-controls="cellPower">
@@ -395,6 +399,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? islandLink(w, body) : ''}
     </section>
     ${filter?.html ?? ''}
+    ${defense?.html ?? ''}
     ${adaptive && alive ? modulationPanel(development?.modulation, reading, bar, brainOff) : ''}
     ${genetic && alive ? rhythmPanel(development, body.absoluteAgeTicks, counts, pin) : ''}
     ${genetic && alive ? eyeResponsePanel(body, development?.eyeResponses) : ''}

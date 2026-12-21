@@ -6,6 +6,7 @@ import { inspectEyes } from './receptorView.mjs';
 import { inspectChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { inspectEyeResponses } from '../full-sim/js/classes/eyeResponses.mjs';
 import { inspectFangs } from './fangView.mjs';
+import { inspectDefense } from './defenseView.mjs';
 import { inspectProvisions } from '../full-sim/js/classes/provisions.mjs';
 import { inspectMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { EXCHANGE_RULES, validExchange } from '../full-sim/js/classes/recycling.mjs';
@@ -123,6 +124,7 @@ export function inspectDevelopment(body, rules, fluid) {
   const recoil = bodyMap && inspectRecoil(body);
   const mapChoice = bodyMap && mapDecisions(body);
   const fangs = inspectFangs(body, rules);
+  const defense = inspectDefense(body, rules);
   const circulation = inspectCirculation(body, rules);
   const membrane = inspectMembrane(body, rules, fluid);
   // The engine can refill the same receipt on the next tick. Detach it
@@ -164,6 +166,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(recoil && { recoil }),
     ...(mapChoice && { mapChoice }),
     ...(fangs && { fangs }),
+    ...(defense && { defense }),
     ...(circulation && { circulation }),
     ...(membrane ? { membrane, ...(membrane.basal && { expenses: inspectExpenses(body, rules) }) } : {}),
     ...(provisions ? { provisions } : {}),

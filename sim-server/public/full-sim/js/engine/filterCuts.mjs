@@ -76,4 +76,5 @@ export function cutFilter(tooth, body, fang, grid, onTear) {
   fang.fouling = Math.min(1,(fang.fouling ?? 0) + removed*mucus);
   grid.observeFilterCut?.(body,prey,fang,web,before,web.integrity,load);
   if (web.integrity < DEPLOYED) onTear?.(prey,web,body,fang);
+  return load;
 }

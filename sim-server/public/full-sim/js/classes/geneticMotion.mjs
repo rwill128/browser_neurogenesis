@@ -3,6 +3,7 @@ import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
 import { GRIP_SWITCHED, GRIP_THRESHOLD, gripClosed } from './gripLatch.mjs';
 import { combineEyes } from './eyeMotion.mjs';
+import { FANG_CONTROL_RULES, fangTarget } from './fangControl.mjs';
 import { localPower } from './tissuePower.mjs';
 import { circuitSupply } from './neuralPower.mjs';
 import { modulate, interruptModulation } from './modulation.mjs';
@@ -62,7 +63,8 @@ function ready(p, channel) {
   return !Number.isFinite(n) || n <= 0;
 }
 function canDrive(type) {
-  return type === N.SWIMMER || type === N.JET || type === N.EMITTER || type === N.ATTRACTOR || type === N.REPULSOR;
+  return type === N.SWIMMER || type === N.JET || type === N.EMITTER || type === N.ATTRACTOR || type === N.REPULSOR ||
+    (type === N.PREDATOR && config.EVOLUTION_RULES >= FANG_CONTROL_RULES);
 }
 
 function correction(body, phase, signal, direction, tick, scan) {
@@ -109,7 +111,7 @@ export function applyGeneticMotion(body, dt, fluidField) {
   }
   const change = body.modulation && correction(body, phase, signal, direction, tick, scan);
   const baseline = g.drive + (scan ? scan.drive : signal * g.sight) + (change?.drive ?? 0);
-  let heading, count = 0;
+  let heading, center, count = 0;
   for (const p of body.massPoints) {
     const type = p.nodeType;
     const thrust = type === N.SWIMMER || type === N.JET;
@@ -127,7 +129,19 @@ export function applyGeneticMotion(body, dt, fluidField) {
     }
     if (!issue) continue;
     count++;
-    if (thrust) {
+    if (type === N.PREDATOR) {
+      // Each fang samples the signed eye vector on its own side of the
+      // body. Both the receptor's steering weight and the inherited
+      // sight gain can reverse this response. Drive includes the optional
+      // learned correction, local contact and the organ's own phase.
+      let radial = 0;
+      if (scan) {
+        center ??= body.getAveragePosition();
+        const x = p.pos.x - center.x, y = p.pos.y - center.y;
+        radial = (x * scan.x + y * scan.y) / (Math.PI * Math.max(p.radius, Math.hypot(x, y)));
+      }
+      p.currentExertionLevel = fangTarget(body.surfaceGenes.retraction, drive + g.sight * radial);
+    } else if (thrust) {
       heading ??= bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, true);
       // The angle is a swimmer stroke or a jet exhaust. The fluid solver
       // determines the sign and magnitude of the actual reaction.

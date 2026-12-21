@@ -3,6 +3,7 @@ import { OPENING_RULES, canOpen, openingQuote, gatherOpeningLight } from './seed
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
+import { DEFENSE_RULES, FANG_GENES } from '../full-sim/js/classes/fangDefense.mjs';
 import { FAMILY_RULES, crossFamilies } from '../full-sim/js/classes/temporal.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -167,6 +168,11 @@ export function createDispersal({
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x46524e47) : null;
   const mucus = config.EVOLUTION_RULES >= FILTER_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x4d554355) : null;
+  const defenses = config.EVOLUTION_RULES >= DEFENSE_RULES ? {
+    retraction: mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52455452),
+    toxin: mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x544f584e),
+    resistance: mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5253544e),
+  } : null;
   const renewal = config.EVOLUTION_RULES >= RENEWAL_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52454e57) : null;
   const recycling = config.EVOLUTION_RULES >= RECYCLING_RULES
@@ -222,6 +228,7 @@ export function createDispersal({
     if (memory) body.surfaceGenes.traceMemory ??= memory();
     if (fringe) body.surfaceGenes.fringe ??= fringe();
     if (mucus) body.surfaceGenes.mucus ??= mucus();
+    if (defenses) for (const key of FANG_GENES) body.surfaceGenes[key] ??= defenses[key]();
     if (renewal) body.surfaceGenes.renewal ??= renewal();
     body.dispersalGenes ??= {
       allocation: 0.12 + 0.76 * rng(), // pollen investment vs seed provisioning
@@ -277,6 +284,9 @@ export function createDispersal({
     if (mucus) child.surfaceGenes.mucus = inheritAllele(
       parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.mucus ?? mucus, 'mucus');
+    if (defenses) for (const key of FANG_GENES) child.surfaceGenes[key] = inheritAllele(
+      parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
+      config.GLOBAL_MUTATION_RATE_MODIFIER, draw[key] ?? defenses[key], key);
     if (renewal) child.surfaceGenes.renewal = inheritAllele(
       parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.renewal ?? renewal, 'renewal');

@@ -87,6 +87,8 @@ export async function startViewer({ paused = false } = {}) {
               delete packet.counts.foodStock;
               delete packet.counts.foodMotion;
               delete packet.counts.surface;
+              // Directional wear names cells in the omitted coating plane.
+              delete packet.rings;
               delete packet.counts.ranges;
               delete packet.meta.rangePairs;
               delete packet.counts.ancestry;

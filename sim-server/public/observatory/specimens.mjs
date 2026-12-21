@@ -3,6 +3,7 @@ import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mj
 import { RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES, validFilterWeb, validFouling, validMucus } from '../full-sim/js/classes/filterGenes.mjs';
+import { DEFENSE_RULES, FANG_GENES, FANG_POINT_FIELDS, validFangGenes, validFangPoint } from '../full-sim/js/classes/fangDefense.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
@@ -636,6 +637,11 @@ function decode(bytes, state, kind, rules) {
       // the earlier surface traits. The physical effects are never genes.
       if (fields.includes('mucus')) check(fields.includes('renewal') && !(rules < FILTER_RULES));
       else if (polarity) check(!(rules >= FILTER_RULES));
+      if (FANG_GENES.some(key => fields.includes(key)))
+        check(fields.includes('mucus') && !(rules < DEFENSE_RULES) && FANG_GENES.every(key => fields.includes(key)));
+      else if (polarity) check(!(rules >= DEFENSE_RULES));
+      const defensePoint = FANG_POINT_FIELDS.some(key => fields.includes(key));
+      if (defensePoint) check(kind === BODY && !(rules < DEFENSE_RULES) && proto === MassPoint.prototype);
       const web = fields.includes('filterWeb'), fouling = fields.includes('fouling');
       if (web) check(kind === BODY && !(rules < FILTER_RULES) &&
         (proto === SoftBody.prototype || proto === Founder.prototype));
@@ -654,7 +660,7 @@ function decode(bytes, state, kind, rules) {
       const opening = fields.includes('opening') && fields.includes('journey');
       if (mobilization || opening) check(!(rules < OPENING_RULES) && kind !== PARTICLES);
       check(!fields.includes('solarWork'));
-      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling };
+      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling, defensePoint };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -669,7 +675,7 @@ function decode(bytes, state, kind, rules) {
       check(!lateOwner);
       lateOwner = v;
     }
-    if (schema.renewalPoint || schema.advanced || schema.fouling) (liveOnly ??= new Set()).add(v);
+    if (schema.renewalPoint || schema.advanced || schema.fouling || schema.defensePoint) (liveOnly ??= new Set()).add(v);
     // Only one body-wide recipe per specimen or donor. Checking the
     // owner also covers nested plans, pending buds and parent records.
     if (schema.mobilization) {
@@ -691,8 +697,10 @@ function decode(bytes, state, kind, rules) {
     refs.push(v);
     if (kind === BODY && proto === MassPoint.prototype) {
       readPointFields(v, fields, () => read(depth + 1), rules);
+      if (schema.defensePoint) for (const key of FANG_POINT_FIELDS)
+        if (fields.includes(key)) check(v[key] !== undefined);
       if (schema.advanced) check(Number.isInteger(v.deferredRole) && v.deferredRole >= 0 &&
-        v.deferredRole <= NodeType.REPULSOR && typeof v.policyOrigin === 'string' && v.policyOrigin.startsWith('dev/') && !v.detached);
+        v.deferredRole <= NodeType.REPULSOR && typeof v.policyOrigin === 'string' && v.policyOrigin.startsWith('dev/'));
     } else for (const field of fields) {
       if (external(proto, field)) {
         const link = byte();
@@ -720,12 +728,13 @@ function decode(bytes, state, kind, rules) {
   if (lateOwner) check(lateOwner === root?.brain?.brainNode?.neuronData &&
     Number.isSafeInteger(lateOwner.latePolicyAge));
   if (liveOnly) {
-    // Pending tissue and detached points can also use the MassPoint
-    // prototype. Only admitted tissue can have a growth or renewal receipt
-    // or have picked up secretions from another organism.
+    // Only tissue that has actually lived can have these receipts.
     check(root.id >= 0 && Array.isArray(root.massPoints));
-    for (const p of root.massPoints) liveOnly.delete(p);
-    check(liveOnly.size === 0);
+    for (const p of root.massPoints) if (liveOnly.delete(p)) {
+      check(!p.detached);
+      if (FANG_POINT_FIELDS.some(key => p[key] !== undefined)) check(validFangPoint(p, root.surfaceGenes));
+    }
+    if (liveOnly.size) checkRetiredSupports(root, liveOnly, rules);
   }
   if (mobilizationOwner) check(mobilizationOwner === (kind === BODY ? root.dispersalGenes : root.genes) &&
     validMobilization(mobilizationOwner,OPENING_RULES));
@@ -738,6 +747,7 @@ function decode(bytes, state, kind, rules) {
     Number.isFinite(polarityOwner.tracePolarity) && polarityOwner.tracePolarity >= 0 && polarityOwner.tracePolarity <= 1 &&
     polarityOwner.chemoreception !== undefined &&
     (!Object.hasOwn(polarityOwner,'mucus') || validMucus(polarityOwner)) &&
+    (!Object.hasOwn(polarityOwner,'toxin') || validFangGenes(polarityOwner)) &&
     (!Object.hasOwn(polarityOwner,'traceMemory') || (Number.isFinite(polarityOwner.traceMemory) &&
       polarityOwner.traceMemory >= 0 && polarityOwner.traceMemory <= 1)) &&
     (!Object.hasOwn(polarityOwner,'fringe') || (Number.isFinite(polarityOwner.fringe) &&
@@ -745,6 +755,31 @@ function decode(bytes, state, kind, rules) {
   else check(kind === PARTICLES || !(rules >= POLARITY_RULES));
   if (packWeights && root?.growthGenome) root.growthGenome = compactGrowth(root.growthGenome, shared);
   return root;
+}
+
+// A growing bud can outlive its anchor. Until advanceMaturation drops an
+// unsupported instruction it still references the old point by identity.
+// Preserve those references unchanged, but never allow a pending bud to
+// carry an earlier cell's reserve, injury or renewal history.
+function checkRetiredSupports(body, remaining, rules) {
+  const program = body.maturation;
+  check(Array.isArray(program?.pending));
+  const supports = new Set();
+  for (const item of program.pending) {
+    check(!remaining.has(item.point) && !item.point.detached && Array.isArray(item.links));
+    supports.add(item.axis);
+    for (const s of item.links) supports.add(s.p1);
+  }
+  if (program.active) {
+    supports.add(program.active.point);
+    for (const { s } of program.active.rods) supports.add(s.p1);
+  }
+  for (const p of remaining) {
+    check(p.detached === true && supports.has(p));
+    if (FANG_POINT_FIELDS.some(key => p[key] !== undefined)) check(validFangPoint(p, body.surfaceGenes, true));
+    if (p.fouling !== undefined) check(body.surfaceGenes?.mucus !== undefined && validFouling(p,true));
+  }
+  check(validRenewal(body,rules,false,[...remaining]));
 }
 
 // Allocate world arrays before decoding. Fill particles in place so restored

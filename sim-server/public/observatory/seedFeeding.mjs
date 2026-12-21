@@ -10,6 +10,7 @@ import { digestibility, SEED_JAW_RULES } from './seedDiet.mjs';
 import { seedState } from './seed-state.mjs';
 import { SEED_RADIUS } from './seedTravel.mjs';
 import { tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { FANG_CONTROL_RULES, fangProjection } from '../full-sim/js/classes/fangControl.mjs';
 
 // Minimum separation of two disks swept over the SAME part of one tick.
 // Two intersecting trails do not suffice if the disks passed at different times.
@@ -148,7 +149,9 @@ export function seedMeals(motes, stats, config) {
   // not decide which seed pays when a mouth has room for just one bite.
   const hits = [];
   function touch(body, p, x, y) {
-    const activity = tissueActivity(p);
+    const fang = jaws && p.nodeType === NodeType.PREDATOR;
+    const activity = fang && config.EVOLUTION_RULES >= FANG_CONTROL_RULES
+      ? tissueActivity(p) * fangProjection(p) : tissueActivity(p);
     if (!activity) return;
     const r = p.radius,
       g = body.dispersalGenes;
@@ -203,7 +206,6 @@ export function seedMeals(motes, stats, config) {
       }
     }
     if (!count) return;
-    const fang = jaws && p.nodeType === NodeType.PREDATOR;
     const scale = body._resolveDyeEffectScale(body._getDyeEcologyStateAtBodyCenter(true), {
       affinityKey: fang ? 'PREDATOR' : 'EATER',
       weight: Math.max(0, Number(fang ? config.DYE_PREDATOR_EFFECT_WEIGHT : config.DYE_EATER_EFFECT_WEIGHT) || 0.65),

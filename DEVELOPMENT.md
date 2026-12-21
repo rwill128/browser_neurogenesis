@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can living supports turn two teeth into a jaw?
+
+[Checkpoint 368](docs/FANG-SUPPORT.md) applies fatigue from the solved recoil, lets fangs retract, charges local repair and permits self-wounds, self-cut filters and defensive toxin. At 14,629 in the 4× Archipelago on seed 1321, #1453 drew from #1237 through two teeth with very different supports. The contact normals were 134° apart but the teeth pointed only 45° apart. Its seed carried the same frame into another region with two fangs replaced by mouths.
+
+Track actual tooth axes, reach and the motion of the bases before calling something a jaw. Separate contact pressure from active closure and compare descendants with controls across independent seeds. At 18,000 ticks the inherited support result went in opposite directions on 1321 and 1322. Try measuring how much the growth program constrains inward orientation before tuning attack strength again.
+
 ## Who actually benefits from a cut?
 
 [Checkpoint 367](docs/FILTER-MEMBRANES.md#a-parent-two-offspring-and-one-particle) follows one physical food parcel. On 8× seed 1324, #4783 cut its child's filter. Its mouth ate from the spill a tick later. When only the parent had to pass over that particle, a second offspring ate from it at age 24 ticks. In both cases the parent had three recorded children at +600. Keep the distinction between contact, paid energy and extra descendants. The offline census now ranks the filter share of lifetime intake by region. Only two of 3,040 living animals at tick 30,000 had acquired over a quarter that way. Look for repeatable contributions in later generations before changing uptake or growth.

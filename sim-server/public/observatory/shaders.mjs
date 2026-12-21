@@ -452,6 +452,25 @@ void main() {
     frag=vec4(.95,.74,1.,turn<props.w ? color.a*rim : 0.);
     return;
   }
+  if(kind==24) {
+    // Wear above the socket, recoil fatigue below. A lime core is
+    // toxin received through a puncture, independent of stored defense.
+    vec2 p=local/props.z;
+    float ar=.7*aa/props.z;
+    vec3 amount=min(vec3(1.),2.*sqrt(color.rgb));
+    float u=mod(p.x+.75*(p.y+.47)+.14,.28)-.14;
+    float wear=band(u,.063,ar)*band(p.y+.47,.12,ar)*band(p.x,.35,ar)*amount.r;
+    float zig=.29+.24*(1.-abs(abs(p.x)-.18)/.19);
+    float strain=band(p.y-zig,.08,ar)*band(p.x,.41,ar)*amount.g;
+    float poison=disk(length(p),.2+.23*color.b,ar)*amount.b;
+    float crossMark=band(abs(p.x)-abs(p.y),.07,ar)*disk(length(p),.42,ar);
+    float stop=props.w<0. ? crossMark : (props.w==0. ? band(length(p)-.24,.06,ar) : 0.);
+    vec3 ink=strain>wear ? vec3(1.,.81,.39) : vec3(1.,.95,.76);
+    ink=mix(ink,vec3(.75,1.,.27),poison);
+    ink=mix(ink,vec3(.83,.93,1.),stop);
+    frag=vec4(ink,color.a*max(max(wear,strain),max(poison,stop)));
+    return;
+  }
   if(kind==21) {
     // Match the moving aperture on Canvas. Keep this separate from
     // coating loss, chemistry and the bearing actually sensed last tick.
@@ -479,6 +498,7 @@ void main() {
     tissue+=vec3(.64,.57,.47)*exp(-8.*dot(p-vec2(.26,-.28),p-vec2(.26,-.28)));
     tissue+=vec3(.39,.18,.13)*band(p.y+.37,.06,.1)*shine;
     tissue=mix(tissue,vec3(.95,.74,1.),color.b*crown);
+    tissue=mix(tissue,vec3(.36,.17,.2),sqrt(color.r)*crown*band(edge-.76,.20,aa/r));
     frag=vec4(tissue,color.a*disk(edge,1.,aa/r));
     return;
   }

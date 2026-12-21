@@ -1,6 +1,7 @@
 import { displayedPower, canvasPower } from './powerView.mjs';
 import { filterGeometry, beadOffset, canvasFilter, canvasFouling } from './filterView.mjs';
-import { showTeeth, canvasTooth } from './toothView.mjs';
+import { showTeeth, canvasTooth, canvasSocket } from './toothView.mjs';
+import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { packShellFlash, displayedPatchMean } from './shellPacket.mjs';
 import { cellLight, lightColors, wideStrikes } from './biteLight.mjs';
 import { markPadding, motionLayer, particleMark, driftTint } from './particleMark.mjs';
@@ -427,11 +428,12 @@ export function makeRenderer(canvas, fallbackSurface) {
       }
       return flush();
     }
-    if (layer === 0 && !waterOnly) showTeeth(world, view, frame, shapeFor, focus, lights,
-      (pos, length, tip, angle, alpha, glow, fouling) => {
+    let unsupported;
+    if (layer === 0 && !waterOnly) unsupported = showTeeth(world, view, frame, shapeFor, focus, lights,
+      (pos, length, tip, angle, alpha, glow, fouling, wear) => {
         const pad = tip + 1/z;
         quad(20, pos.x + .5*length*Math.cos(angle), pos.y + .5*length*Math.sin(angle),
-          .5*length + pad, pad, [1, glow, fouling], alpha, angle, length, tip);
+          .5*length + pad, pad, [wear, glow, fouling], alpha, angle, length, tip);
       });
     for (const r of frame ? world.rocks : world.reefs.visible(x - hw, y - hh, x + hw, y + hh)) {
       const pad = r.radius * 1.28;
@@ -620,12 +622,17 @@ export function makeRenderer(canvas, fallbackSurface) {
           const p = massPoints[j], r = p.radius * .75;
           emit(21, p.pos.x + dx, p.pos.y + dy, r, r, white, background ? .47 : 1, 0, power[j], 0);
         }
-        if (layer === 0 && z >= .84 && (b.fouledFangs || !world.buffers)) {
+        const folded = unsupported?.get(b);
+        if (layer === 0 && z >= .84 && (folded || b.fangState?.length > 2 || b.fouledFangs || !world.buffers)) {
           for (let j=0; j<massPoints.length; j++) {
             const p = massPoints[j], amount = b.fouledFangs?.[j] ?? p.fouling;
-            if (!(amount > 0)) continue;
+            if (p.nodeType !== 0) continue;
             const r = p.radius + 1/z;
-            emit(23,p.pos.x+dx,p.pos.y+dy,r,r,white,background ? .47 : 1,0,p.radius,amount);
+            if (amount > 0) emit(23,p.pos.x+dx,p.pos.y+dy,r,r,white,background ? .47 : 1,0,p.radius,amount);
+            if (world.rules >= FANG_CONTROL_RULES &&
+                (folded?.[j] || p.fangExtension === 0 || p.edgeWear || p.rootStrain || p.toxinLoad))
+              emit(24,p.pos.x+dx,p.pos.y+dy,r,r,[p.edgeWear ?? 0,p.rootStrain ?? 0,p.toxinLoad ?? 0],
+                background ? .47 : 1,0,p.radius,folded?.[j] ? -1 : p.fangExtension ?? 1);
           }
         }
       }
@@ -897,7 +904,8 @@ function simpleRenderer(canvas) {
     function rock(dx, dy, r) {
       disk({ x: r.x + dx, y: r.y + dy }, r.radius, r.fixed ? '#304551' : '#4b656e');
     }
-    if (layer === 0 && !waterOnly) showTeeth(world, view, frame, shapeFor, focus, lights,
+    let unsupported;
+    if (layer === 0 && !waterOnly) unsupported = showTeeth(world, view, frame, shapeFor, focus, lights,
       (...args) => canvasTooth(ctx, at, ...args));
     for (const r of world.rocks) at(r, r.radius, rock);
     if (waterOnly) {
@@ -1033,6 +1041,11 @@ function simpleRenderer(canvas) {
           if (power && power[j] < 1) canvasPower(ctx, p, power[j], z);
           const fouling = b.fouledFangs?.[j] ?? p.fouling;
           if (fouling > 0) canvasFouling(ctx,p,fouling,z);
+          if (p.nodeType === 0 && z >= .84 && world.rules >= FANG_CONTROL_RULES) {
+            const folded = unsupported?.get(b)?.[j];
+            if (folded || p.fangExtension === 0 || p.edgeWear || p.rootStrain || p.toxinLoad)
+              canvasSocket(ctx,p,folded,z);
+          }
           if (surface && (p.shell > 0 || p.shellHit !== undefined)) {
             const fade = shellFlash(p, world.tick);
             const ring = p.ring;

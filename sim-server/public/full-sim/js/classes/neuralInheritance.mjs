@@ -22,6 +22,8 @@ import { MOTION_INPUTS } from './selfMotion.mjs';
 import { RETINAL_RULES } from './retinalMotion.mjs';
 import { mapColumns, BODY_MAP_RULES } from './bodyMap.mjs';
 import { hasMotionFeedback, hasCommandFeedback, remapCommands, motorOutputs } from './commandFeedback.mjs';
+import { FANG_CONTROL_RULES } from './fangControl.mjs';
+import { mulberry32 } from '../engine/random.mjs';
 
 import { LEARNING_TRANSFER } from './retention.mjs';
 export { LEARNING_TRANSFER };
@@ -233,9 +235,22 @@ export function initializeAdaptivePolicy(body, nd, parent) {
   const weightsIH = packed?.live ?? initializeMatrix(hidden, original, range);
   if (!packed && silent) for (const row of weightsIH) row.splice(start, 0, ...Array(silent).fill(0));
   const biasesH = initializeVector(hidden, recurrent ? 0.1 : 1);
-  const weightsHO = initializeMatrix(nd.outputVectorSize, hidden,
-    recurrent ? Math.sqrt(6 / (hidden + nd.outputVectorSize)) : 1);
-  const biasesO = initializeVector(nd.outputVectorSize, recurrent ? 0.1 : 1);
+  // Founders are stocked on a common stream, even when the world later
+  // discards these networks for inherited rhythms. Keep every old row
+  // and the next founder unchanged when adding the new motor pairs.
+  const extra = config.EVOLUTION_RULES >= FANG_CONTROL_RULES && body.generation === 0 && !growing
+    ? 2 * body.numPredatorNodes : 0;
+  const rows = nd.outputVectorSize - extra;
+  const weightsHO = initializeMatrix(rows, hidden, recurrent ? Math.sqrt(6 / (hidden + rows)) : 1);
+  const biasesO = initializeVector(rows, recurrent ? 0.1 : 1);
+  if (extra) {
+    const at = next.outputs.findIndex(name => name.endsWith('/PREDATOR/0'));
+    const draw = mulberry32(config.EXPLORATION_SEED ^ 0x46414e47 ^ Math.imul(body.id, 0x9e3779b9));
+    const scale = recurrent ? Math.sqrt(6 / (hidden + nd.outputVectorSize)) : 1;
+    const row = () => Array.from({ length: hidden }, () => (2 * draw() - 1) * scale);
+    weightsHO.splice(at, 0, ...Array.from({ length: extra }, row));
+    biasesO.splice(at, 0, ...Array.from({ length: extra }, () => (2 * draw() - 1) * (recurrent ? .1 : 1)));
+  }
   const weightsHH = recurrent ? initializeMatrix(hidden, hidden, 0.35 / hidden) : null;
   if (recurrent) for (let i = 0; i < hidden; i++) weightsHH[i][i] += 0.45;
   const innate = {

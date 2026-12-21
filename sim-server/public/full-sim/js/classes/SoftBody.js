@@ -29,6 +29,7 @@ import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mj
 import { buildTissue } from './tissue.mjs';
 import { SURFACE_RULES, validSurface } from './surfaceGenes.mjs';
 import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
+import { FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
 import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, depositShell } from './livingSurface.mjs';
 import config from '../config.js';
 import { varyGeometry, canAttach } from '../engine/inheritedGeometry.mjs';
@@ -4543,6 +4544,13 @@ export class SoftBody {
                     break;
                 }
                 case NodeType.PREDATOR: {
+                    if (config.EVOLUTION_RULES >= FANG_CONTROL_RULES && wasActuationEvaluated) {
+                        const price = config.PREDATOR_NODE_ENERGY_COST * activationMultiplier * costMultiplier * dt;
+                        const paid = moveFang(point, this._getNodeSenescenceScale(point) * tissueActivity(point), price, workBudget);
+                        currentFrameEnergyCost += paid / dt;
+                        this.energyCostFromPredatorNodes += paid;
+                        this.energyCostFromActuationEvents += paid;
+                    }
                     if (config.EVOLUTION_RULES >= 61) break;
                     const predatorCostThisFrame = splitActuationCost(config.PREDATOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
                     currentFrameEnergyCost += predatorCostThisFrame;
@@ -4715,7 +4723,7 @@ export class SoftBody {
             }
 
             if (config.EVOLUTION_RULES >= SURFACE_RULES)
-                depositShell(this, dt, this.spatialGrid?.surfaceTick, config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES);
+                depositShell(this, dt, this.spatialGrid?.surfaceTick, config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES, config.EVOLUTION_RULES);
             const softDrag = Math.max(0, Number(config.BODY_FLUID_DRAG_COEFF_SOFT) || 0.5);
             const rigidDrag = Math.max(0, Number(config.BODY_FLUID_DRAG_COEFF_RIGID) || 1.0);
             const softFeedback = Math.max(0, Number(config.BODY_TO_FLUID_FEEDBACK_SOFT) || 0.02);
@@ -5429,6 +5437,9 @@ export class SoftBody {
     }
 
     _fangSelfDamage(p1, i_p1, contactFang, predationRadius, p1ExertionClamped) {
+        // Retractable teeth injure their own tissue in the resolved strike
+        // pass using the same projected surface as an outside target.
+        if (config.EVOLUTION_RULES >= FANG_CONTROL_RULES) return;
         const tempDiffVec = this._tempVec1;
         let selfOverlaps = 0;
         for (let selfIdx = 0; selfIdx < this.massPoints.length; selfIdx++) {
@@ -5577,8 +5588,7 @@ export class SoftBody {
             }
             if ((coupled || p1.isFixed) && !contactFang) continue;
             if (contactFang && config.EVOLUTION_RULES >= FANG_PASS_RULES) {
-                // Foreign fangs share the resolved end pose. Keep self injury
-                // local, and leave seed contact flags intact for the next tick.
+                // Earlier rules resolve only foreign strikes at the end pose.
                 this._fangSelfDamage(p1, i_p1, true, 0, 0);
                 continue;
             }
@@ -6414,7 +6424,7 @@ export class SoftBody {
         const numEmitterPoints = this.numEmitterNodes;
         const numSwimmerPoints = this.numSwimmerNodes;
         const numEaterPoints = config.EVOLUTION_RULES >= 61 ? 0 : this.numEaterNodes;
-        const numPredatorPoints = config.EVOLUTION_RULES >= 61 ? 0 : this.numPredatorNodes;
+        const numPredatorPoints = hasFangOutput(config.EVOLUTION_RULES) ? this.numPredatorNodes : 0;
         const numEyeNodes = this.numEyeNodes;
         const numJetNodes = this.numJetNodes;
         const numPotentialGrabberPoints = this.numPotentialGrabberNodes;

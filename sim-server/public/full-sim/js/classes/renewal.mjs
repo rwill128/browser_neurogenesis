@@ -42,19 +42,21 @@ function withinBudget(age, life, trait, paid) {
   return paid <= (2 / 3) * trait * (ramp + Math.max(0, age - end)) + 1e-8;
 }
 
-export function validRenewal(body, rules, gamete = false) {
+export function validRenewal(body, rules, gamete = false, retired) {
   const trait = body.surfaceGenes?.renewal;
   const spent = body.energyCostFromRenewal;
   if (trait === undefined) return !(rules >= RENEWAL_RULES) && spent === undefined &&
-    (gamete || body.massPoints.every(p => p.renewedTicks === undefined && p.renewalStep === undefined));
+    (gamete || (retired ?? body.massPoints).every(p => p.renewedTicks === undefined && p.renewalStep === undefined));
   if (rules < RENEWAL_RULES || !Number.isFinite(trait) || trait < 0 || trait > 1) return false;
   if (gamete) return spent === undefined;
   if (spent !== undefined && (!(spent > 0 && spent <= body.energyCostFromBaseNodes) ||
       !Number.isFinite(spent) || body.id < 0 || !trait)) return false;
-  for (const p of body.massPoints) {
+  for (const p of retired ?? body.massPoints) {
     const { ageTicks: age, maxAgeTicks: life, renewedTicks: paid, renewalStep: step } = p;
+    // Aging increments once before shedding. A retained growth reference
+    // can be frozen on exactly the tick that crossed its lifespan.
     if (!Number.isSafeInteger(age) || age < 0 || !Number.isSafeInteger(life) || life < 1 ||
-        age - (paid ?? 0) >= life || p.senescenceScale !== senescenceScale(age - (paid ?? 0), life)) return false;
+        age - (paid ?? 0) >= life + (retired ? 1 : 0) || p.senescenceScale !== senescenceScale(age - (paid ?? 0), life)) return false;
     if (paid === undefined && step === undefined) continue;
     if (!spent || !(body.surfaceGenes.recycling > 0) ||
         !Number.isFinite(paid) || !Number.isFinite(step) || !(paid > 0 && step >= 0 && step <= paid) ||

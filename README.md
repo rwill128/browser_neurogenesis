@@ -14,6 +14,8 @@ To see where an animal gets the energy to move, select it and open **Organism �
 
 To follow a fight, choose **Ecosystem → Watch bite** in **Natural** view. [Watch a fang go silent and recover](docs/TISSUE-POWER.md). A pale line marks a cell with too little energy to act. Pause and look under **Local power** below the reserves map to check affected cells. [Watch two fangs meet](docs/RETURN-BITE.md) and follow the same swimmer through two attacks. [Bite colors](docs/BITE-COLORS.md) explains the numbers.
 
+To find an animal with a supported fang, try **Find an organism → Fangs and defense → Fang on a triangle** in a new world. Open **Organism → Fang mechanics** to see its reach, wear and recoil. [Follow two fangs through a bite and a pollen cross](docs/FANG-SUPPORT.md).
+
 To see a plume affect a neighbor, open **Dye** and choose **Find an organism → Dye chemistry**. The [Dye response guide](docs/DYE-CHEMISTRY.md) shows a swimmer recovering after passing through violet water and a fang disabled by cyan.
 
 To watch two eyes influence the same stroke, choose **Find an organism → Feeding → Food and body eyes** and add **Active brain**. The [Eye responses table](docs/EYE-RESPONSES.md) shows each eye’s inherited reflexes and changes learned since birth.

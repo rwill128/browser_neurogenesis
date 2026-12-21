@@ -10,6 +10,7 @@ import { ORGAN_INPUTS, ORGAN_LABELS, organLabels } from './organSenses.mjs';
 import { MEMBRANE_SLOT, MEMBRANE_LABEL, MEMBRANE_SENSE_RULES } from './membraneSense.mjs';
 import { BEARING_RULES, PRESSURE_FORWARD, PRESSURE_LATERAL } from './pressureBearing.mjs';
 import { feeder, UPTAKE_RULES, UPTAKE_SLOT } from './uptake.mjs';
+import { FANG_CONTROL_RULES, hasFangOutput } from './fangControl.mjs';
 import config from '../config.js';
 
 // A detached sample can outlive the active world. A resting motor clips
@@ -36,7 +37,7 @@ export function motorOutputs(body, ids, muscles = config.CONTRACTILE_SPRINGS, ru
   const points = body.massPoints,
     outputs = [];
   for (const role of EFFECTOR_ROLES) {
-    if (rules >= 61 && (role === 'EATER' || role === 'PREDATOR')) continue;
+    if ((role === 'EATER' && rules >= 61) || (role === 'PREDATOR' && !hasFangOutput(rules))) continue;
     for (const p of points) {
       if (role === 'GRABBER_TOGGLE' ? !p.canBeGrabber : p.nodeType !== N[role]) continue;
       const prefix = ids.get(p) + '/' + role + '/';
@@ -152,7 +153,9 @@ function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes,
 }
 
 export function validCommandColumns(layout, required, start, rules) {
-  if (rules >= 61 && layout.outputs.some(feedingOutput)) return false;
+  if (rules >= FANG_CONTROL_RULES) {
+    if (layout.outputs.some(s => typeof s === 'string' && s.includes('/EATER/'))) return false;
+  } else if (rules >= 61 && layout.outputs.some(feedingOutput)) return false;
   let count = 0, motion = 0, slips = 0, bearings = 0, membranes = 0, traces = 0, changes = 0, fringes = 0, map;
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
@@ -307,9 +310,15 @@ export function validCommands(body, rules) {
       return false;
   }
   const ids = new Map(body.massPoints.map((p) => [p, p.policyOrigin + '/' + p.nodeType]));
-  // A detached frame has no world header. Accept either complete layout,
-  // independently of whichever world happens to be bound to the runtime.
-  const version = rules ?? (nd.restingThrust ? 63 : layout.outputs.some(feedingOutput) ? 60 : 61);
+  // A detached embryo can be inspected before receiving its surface
+  // recipe. Resting thrust and a feeding motor coexist only from R153.
+  let version = rules;
+  if (version === undefined) {
+    const feeding = layout.outputs.some(feedingOutput);
+    if (body.surfaceGenes?.retraction !== undefined || (!body.surfaceGenes && nd.restingThrust && feeding))
+      version = FANG_CONTROL_RULES;
+    else version = nd.restingThrust ? 63 : feeding ? 60 : 61;
+  }
   const names = motorOutputs(body, ids, true, version);
   if (names.length !== layout.outputs.length || names.some((name, i) => name !== layout.outputs[i]))
     return false;

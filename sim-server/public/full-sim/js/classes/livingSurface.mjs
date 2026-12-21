@@ -1,3 +1,5 @@
+import { FANG_MECHANICS_RULES, mendFang } from '../engine/fangMechanics.mjs';
+import { maintainDefense } from './fangDefense.mjs';
 import { localPower } from './tissuePower.mjs';
 import { availableLocal, spendLocal } from '../engine/localEnergy.mjs';
 import { packMeal } from './provisions.mjs';
@@ -18,13 +20,17 @@ export function coverageGoal(genes, degree) {
 // Price by area. Repair draws from the same reserve as locomotion and is
 // throttled when reserves fall. No stored food value is minted on shedding.
 // Use the live degree counts already built for hydrodynamics.
-export function depositShell(body, dt, tick, local = false) {
+export function depositShell(body, dt, tick, local = false, rules = 0) {
   const g = body.surfaceGenes;
   if (!g || !(dt > 0 && body.creatureEnergy > 0)) return;
   const rate = .30 * dt * Math.min(1, body.creatureEnergy / 50);
   const cost = (5 + 4 * g.hardness) / 4;
   let spent = 0;
   for (const p of body.massPoints) {
+    if (local && rules >= FANG_MECHANICS_RULES) {
+      spent += mendFang(body,p,dt,body.creatureEnergy-spent);
+      spent += maintainDefense(body,p,dt,body.creatureEnergy-spent);
+    }
     // Wipe adhesive and renew an abraded edge before laying down new
     // coating. This uses local supply, independent of the tooth's ability
     // to feed, so even a completely fouled tooth can recover.
@@ -118,7 +124,7 @@ export function considerSurface(tooth, item, x, y, d2, radius) {
 
 // Suppress a hit through the animal's own folded limb or through rock.
 // Only query the reef index for a tooth which has found an actual target.
-export function exposed(tooth, body, fang, reefs) {
+export function exposed(tooth, body, fang, reefs, checkOwn = true) {
   const { x, y } = fang.pos;
   if (!tooth.tip) {
     const n = Math.sqrt(tooth.d2);
@@ -131,7 +137,7 @@ export function exposed(tooth, body, fang, reefs) {
     const t = entryAlongAxis(tooth, dx, dy, radius);
     return t <= tooth.first;
   };
-  for (const p of body.massPoints) {
+  if (checkOwn) for (const p of body.massPoints) {
     if (p !== fang && !p.detached && blocked(p.pos.x, p.pos.y, p.radius)) return false;
   }
   const r = tooth.length + tooth.tip;
@@ -169,7 +175,7 @@ function press(tooth, body, fang, grid, sap, limit, load) {
   const before = load.patch?.before ?? target.shell ?? 0;
   // A dulled edge spends a smaller fraction of its mechanical work
   // cutting. The remainder dissipates without opening the coating.
-  const sharpness = 1 - (fang.fouling ?? 0);
+  const sharpness = (1 - (fang.fouling ?? 0)) * (1 - (fang.edgeWear ?? 0));
   if (!(sharpness > 0)) return;
   const price = before ? layerWork(load.width, prey.surfaceGenes.hardness) / sharpness : 0;
   const spent = before * price;
@@ -192,6 +198,17 @@ function press(tooth, body, fang, grid, sap, limit, load) {
   // A partially inhibited fang can still wear a coat through physical
   // contact. Scale uptake after the ordinary local stock limit.
   const flow = (load.available === undefined ? rate : load.available * Math.min(1, rate)) * tissueActivity(fang);
+  if (load.mechanics) {
+    // A full stomach does not prevent puncture, toxin release or injury.
+    load.penetration = load.work > spent ? flow * -Math.expm1(-(load.work-spent)/(OPEN_WORK*load.width)) : 0;
+    if (body === prey) {
+      const lost = Math.min(limit,body.creatureEnergy,load.available ?? 0,load.penetration);
+      if (!(lost > 0 && body.creatureEnergy-lost < body.creatureEnergy)) return 0;
+      body.creatureEnergy -= lost;
+      target.selfWound = (target.selfWound ?? 0) + lost;
+      return lost;
+    }
+  }
   const draw = work => Math.min(cap, flow * -Math.expm1(-work / (OPEN_WORK * load.width)));
   const potential = draw(load.work);
   if (!(potential > 0 && body.creatureEnergy + potential > body.creatureEnergy)) return;
@@ -205,7 +222,7 @@ function press(tooth, body, fang, grid, sap, limit, load) {
 // breaking the covering can reach liquid reserves, even at a glancing hit.
 export function strike(tooth, body, fang, grid, sap, limit = Infinity, load) {
   const { pointRef: target, bodyRef: prey } = tooth.item;
-  fang.feedingContact = true;
+  if (body !== prey) fang.feedingContact = true;
   if (load === null) return;
   if (load) return press(tooth, body, fang, grid, sap, limit, load);
   const cap = Math.min(limit, body.currentMaxEnergy - body.creatureEnergy);

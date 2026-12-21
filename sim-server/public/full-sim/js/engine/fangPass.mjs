@@ -15,6 +15,10 @@ import { tissueActivity } from '../classes/dyeChemistry.mjs';
 import { FILTER_RULES } from '../classes/filterGenes.mjs';
 import { filterSpan, considerFilter, cutFilter } from './filterCuts.mjs';
 
+import { FANG_MECHANICS_RULES, applyExtension, stressFang } from './fangMechanics.mjs';
+import { punctureDefense } from '../classes/fangDefense.mjs';
+
+const EMPTY = [];
 export const FANG_PASS_RULES = 105;
 
 // Use the final shape, including remodeled limbs. The disk boxes bound the
@@ -48,13 +52,33 @@ function envelope(body, boxes, index, circulation, origins, localIncome) {
 // A pose defines the search envelope before any obstruction or contact.
 // Use the same geometry when inspecting a living animal between strikes.
 export function projectFang(body, fang, config) {
-  return toothAxis(body, fang, body._sanitizePredatorRadiusGene(fang.predatorRadiusGene) /
+  const tooth = toothAxis(body, fang, body._sanitizePredatorRadiusGene(fang.predatorRadiusGene) /
     config.PREDATOR_RADIUS_GENE_MAX, config.EVOLUTION_RULES >= LOAD_RULES);
+  return config.EVOLUTION_RULES >= FANG_MECHANICS_RULES ? applyExtension(tooth,fang) : tooth;
 }
 
-function contact(population, body, fang, neighbors, config, reefs, filters) {
+function contact(population, body, fang, neighbors, config, reefs, filters, ownIndex) {
   const { x, y } = fang.pos, reach = fang.radius * TOOTH_REACH;
   let tooth;
+  // A folded limb or a filter competes for first contact even in a
+  // solitary animal. There is still only one impulse per tooth.
+  const mechanics = config.EVOLUTION_RULES >= FANG_MECHANICS_RULES;
+  if (mechanics) {
+    for (let i=0; i<body.massPoints.length; i++) {
+      const p=body.massPoints[i];
+      if (p===fang || p.detached) continue;
+      const dx=p.pos.x-x, dy=p.pos.y-y, d2=dx*dx+dy*dy, r=reach+p.radius;
+      if (d2 > r*r) continue;
+      tooth ??= projectFang(body,fang,config);
+      if (!tooth) return;
+      considerSurface(tooth,{bodyRef:body, pointRef:p, originalIndex:i},dx,dy,d2,p.radius);
+    }
+    if (filters?.[ownIndex]) {
+      tooth ??= projectFang(body,fang,config);
+      if (!tooth) return;
+      considerFilter(tooth,filters[ownIndex],x,y);
+    }
+  }
   // Keep the target in the same continuous image as its supporting links.
   for (let n = 0; n < neighbors.length; n += 3) {
     const other = population[neighbors[n]], sx = neighbors[n+1], sy = neighbors[n+2];
@@ -64,6 +88,7 @@ function contact(population, body, fang, neighbors, config, reefs, filters) {
       const d2 = dx * dx + dy * dy, r = reach + p.radius;
       if (d2 > r * r || p.detached) continue;
       tooth ??= projectFang(body, fang, config);
+      if (!tooth) return;
       considerSurface(tooth, { bodyRef: other, pointRef: p, originalIndex: i }, dx, dy, d2, p.radius);
     }
   }
@@ -71,9 +96,10 @@ function contact(population, body, fang, neighbors, config, reefs, filters) {
     const span = filters[neighbors[n]];
     if (!span) continue;
     tooth ??= projectFang(body,fang,config);
+    if (!tooth) return;
     considerFilter(tooth,span,x-neighbors[n+1],y-neighbors[n+2]);
   }
-  if (!tooth?.item || !exposed(tooth, body, fang, reefs) || strutShields(tooth, fang, body)) return;
+  if (!tooth?.item || !exposed(tooth, body, fang, reefs, !mechanics) || strutShields(tooth, fang, body)) return;
   // The closest intervening strut may belong to a third animal whose
   // endpoint cells are both outside the tooth's search disk.
   for (let n = 0; n < neighbors.length; n += 3)
@@ -103,6 +129,7 @@ export class FangPass {
     const circulation = config.EVOLUTION_RULES >= CIRCULATION_RULES && this.circulation;
     const localIncome = config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES;
     const local = config.EVOLUTION_RULES >= RING_RULES;
+    const mechanics = config.EVOLUTION_RULES >= FANG_MECHANICS_RULES;
     const strands = config.EVOLUTION_RULES >= FILTER_RULES;
     let any = false, filters;
     for (let i = 0; i < population.length; i++) {
@@ -132,13 +159,13 @@ export class FangPass {
 
     const hits = [];
     for (let i = 0; i < population.length; i++) {
-      if (!armed[i] || !neighbors[i]?.length) continue;
+      if (!armed[i] || (!mechanics && !neighbors[i]?.length)) continue;
       const body = population[i];
       let dye;
       for (let index = 0; index < body.massPoints.length; index++) {
         const fang = body.massPoints[index];
         if (fang.nodeType !== NodeType.PREDATOR || fang.detached || !tissueActivity(fang)) continue;
-        const tooth = contact(population, body, fang, neighbors[i], config, reefs, filters);
+        const tooth = contact(population, body, fang, neighbors[i] ?? EMPTY, config, reefs, filters, i);
         if (!tooth) continue;
         if (tooth.item.web) {
           hits.push({ tooth, body, fang, index, depth: tooth.first / tooth.length });
@@ -167,7 +194,8 @@ export class FangPass {
     for (const hit of hits) {
       const { tooth, body, fang, sap } = hit;
       if (tooth.item.web) {
-        cutFilter(tooth,body,fang,grid,onTear);
+        const load = cutFilter(tooth,body,fang,grid,onTear);
+        if (mechanics && load) stressFang(body,fang,tooth,load,0,grid);
         continue;
       }
       const { bodyRef: prey, pointRef: target } = tooth.item;
@@ -186,8 +214,10 @@ export class FangPass {
       const max = config.ENERGY_SAPPED_PER_PREDATION_BASE + config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS;
       const intake = circulation ? (max > 0 ? sap / max : 0) : sap;
       startLateContact(fang, config.EVOLUTION_RULES);
+      const self = body === prey;
+      if (mechanics && load) load.mechanics = true;
       const beforeMeal = body.creatureEnergy;
-      const paid = strike(tooth, body, fang, grid, intake, Math.min(receiver.room, source.stock), load) ?? 0;
+      const paid = strike(tooth, body, fang, grid, intake, self ? source.stock : Math.min(receiver.room, source.stock), load) ?? 0;
       // Only material actually removed from this footprint abrades the
       // edge. A stationary touch, a missed tip or an open wound cannot.
       if (strands && before > 0 && load) {
@@ -196,10 +226,16 @@ export class FangPass {
           fang.fouling = Math.min(1,(fang.fouling ?? 0) + .65*lost*prey.surfaceGenes.hardness);
       }
       if (circulation && paid > 0) debitCell(prey, target, source.share, paid);
+      source.stock -= paid;
+      if (mechanics && load) {
+        stressFang(body,fang,tooth,load,load.penetration ?? 0,grid);
+        punctureDefense(body,fang,prey,target,load.penetration,grid);
+        if (self) grid.observeSelfStrike?.(body,fang,target,tooth,load,before,load.patch?.after ?? target.shell ?? 0,paid);
+      }
+      if (self) continue;
       if (localIncome && paid > 0) hit.income = body.creatureEnergy - beforeMeal;
       if (load !== undefined) grid.observeLoad?.(body, prey, fang, target, tooth, load, before, load?.patch?.after ?? target.shell ?? 0, paid);
       receiver.room -= paid;
-      source.stock -= paid;
     }
     // Another tooth can strike the very fang that just fed. Settle all
     // withdrawals first, then deposit only what remained after storage.

@@ -6,6 +6,8 @@ import { TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
 import { projectFang } from '../full-sim/js/engine/fangPass.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
+import { fangProjection } from '../full-sim/js/classes/fangControl.mjs';
+import { FANG_MECHANICS_RULES, fangEfficiency, rootSupport } from '../full-sim/js/engine/fangMechanics.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 
 // Only inspector details carry the projection. A saved contact might have
@@ -20,13 +22,19 @@ export function inspectFangs(body, rules) {
     const inhibited = rules >= DYE_CHEMISTRY_RULES && !dyeActivity(p);
     const depleted = power?.[i] === 0;
     const fouled = rules >= FILTER_RULES && p.fouling >= 1;
-    if (inhibited || depleted || fouled) {
+    const controlled = rules >= FANG_MECHANICS_RULES;
+    const withdrawn = controlled && !fangProjection(p);
+    const impaired = controlled && !fangEfficiency(p);
+    if (inhibited || depleted || fouled || withdrawn || impaired) {
       (fangs ??= []).push({ cell: i+1, dx: 0, dy: 0, tip: 0,
-        ...(inhibited && { inhibited }), ...(depleted && { depleted }), ...(fouled && { fouled }) });
+        ...(inhibited && { inhibited }), ...(depleted && { depleted }), ...(fouled && { fouled }),
+        ...(withdrawn && { withdrawn }), ...(impaired && { impaired }) });
       continue;
     }
     const t = projectFang(body, p, { EVOLUTION_RULES: rules, PREDATOR_RADIUS_GENE_MAX: config.PREDATOR_RADIUS_GENE_MAX });
-    (fangs ??= []).push({ cell: i+1, dx: t.ux*t.length, dy: t.uy*t.length, tip: t.tip });
+    if (!t) (fangs ??= []).push({ cell:i+1,dx:0,dy:0,tip:0,unsupported:true });
+    else (fangs ??= []).push({ cell: i+1, dx: t.ux*t.length, dy: t.uy*t.length, tip: t.tip,
+      ...(controlled && t.tip && { axial:rootSupport(body,p,t.ux,t.uy).axial }) });
   }
   return fangs;
 }
@@ -42,6 +50,8 @@ function valid(fangs, body, rules) {
     if (t.inhibited !== undefined && (t.inhibited !== true || t.tip !== 0)) return false;
     if (t.depleted !== undefined && (!(rules >= POWER_RULES) || t.depleted !== true || t.tip !== 0)) return false;
     if (t.fouled !== undefined && (!(rules >= FILTER_RULES) || t.fouled !== true || t.tip !== 0)) return false;
+    for (const state of [t.withdrawn,t.impaired,t.unsupported])
+      if (state !== undefined && (!(rules >= FANG_MECHANICS_RULES) || state !== true || t.tip !== 0)) return false;
     if (t.tip === 0) {
       if (t.dx || t.dy) return false;
     } else {
@@ -57,6 +67,9 @@ function valid(fangs, body, rules) {
 export function fangPanel(body, fangs, rules, reading) {
   if (!(rules >= LOAD_RULES) || !valid(fangs, body, rules)) return '';
   const rows = fangs.map(t => {
+    if (t.unsupported) return reading('Cell ' + t.cell, 'No outward support');
+    if (t.withdrawn) return reading('Cell ' + t.cell, 'Withdrawn');
+    if (t.impaired) return reading('Cell ' + t.cell, 'Disabled · see wear and toxin');
     if (t.fouled) return reading('Cell ' + t.cell, 'Fully fouled');
     if (t.depleted) return reading('Cell ' + t.cell, t.inhibited ? 'Low reserves and cyan' : 'Low reserves');
     if (t.inhibited) return reading('Cell ' + t.cell, 'Disabled by cyan');
@@ -66,7 +79,8 @@ export function fangPanel(body, fangs, rules, reading) {
       (beyond < .005 ? '&lt;0.01' : beyond.toFixed(2)) + ' beyond rim' : 'Cell only');
   });
   return '<section class="block fang-reach"><div class="sectionhead"><h2>Fang reach</h2><small>World units</small></div>' +
-    rows.join('') + '<p>In close Natural view, amber rings show each rounded tip at full reach for this pose. ' +
+    rows.join('') + '<p>In close Natural view, amber rings show each rounded tip at ' +
+    (rules >= FANG_MECHANICS_RULES ? 'its current extension. ' : 'full reach for this pose. ') +
     'Tissue or rock can block a tip. See Recent bites for the latest recorded bite on coating, if available.</p></section>';
 }
 
@@ -79,7 +93,7 @@ export function drawFangs(ctx, world, v, id) {
   const fangs = world.buffers ? (id === world.selectedId && world.development?.fangs) : inspectFangs(body, world.rules);
   if (!valid(fangs, body, world.rules)) return false;
   let drawn = false;
-  for (const { cell, dx, dy, tip, depleted } of fangs) {
+  for (const { cell, dx, dy, tip, depleted, unsupported, withdrawn } of fangs) {
     const p = body.massPoints[cell-1], r = tip*v.z;
     const x = v.w/2 + v.z * wrapDelta(p.pos.x - v.x, world.width);
     const y = v.h/2 + v.z * wrapDelta(p.pos.y - v.y, world.height);
@@ -115,7 +129,8 @@ export function drawFangs(ctx, world, v, id) {
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = '#241317';
       ctx.fillStyle = tip ? '#ffe0a5' : '#dce5f4';
-      const textY = depleted ? y - p.radius*v.z*.54 : y;
+      const marked = unsupported || withdrawn || p.toxinLoad || p.rootStrain || p.edgeWear;
+      const textY = marked ? y - p.radius*v.z - 6 : depleted ? y - p.radius*v.z*.54 : y;
       ctx.strokeText(String(cell),x,textY);
       ctx.fillText(String(cell),x,textY);
     }

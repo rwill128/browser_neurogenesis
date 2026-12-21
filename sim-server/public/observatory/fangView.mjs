@@ -5,6 +5,7 @@ import { DYE_CHEMISTRY_RULES, dyeActivity } from '../full-sim/js/classes/dyeChem
 import { TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
 import { projectFang } from '../full-sim/js/engine/fangPass.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 
 // Only inspector details carry the projection. A saved contact might have
@@ -18,9 +19,10 @@ export function inspectFangs(body, rules) {
     if (p.nodeType !== NodeType.PREDATOR || p.detached) continue;
     const inhibited = rules >= DYE_CHEMISTRY_RULES && !dyeActivity(p);
     const depleted = power?.[i] === 0;
-    if (inhibited || depleted) {
+    const fouled = rules >= FILTER_RULES && p.fouling >= 1;
+    if (inhibited || depleted || fouled) {
       (fangs ??= []).push({ cell: i+1, dx: 0, dy: 0, tip: 0,
-        ...(inhibited && { inhibited }), ...(depleted && { depleted }) });
+        ...(inhibited && { inhibited }), ...(depleted && { depleted }), ...(fouled && { fouled }) });
       continue;
     }
     const t = projectFang(body, p, { EVOLUTION_RULES: rules, PREDATOR_RADIUS_GENE_MAX: config.PREDATOR_RADIUS_GENE_MAX });
@@ -39,6 +41,7 @@ function valid(fangs, body, rules) {
     if (p?.nodeType !== NodeType.PREDATOR || !(p.radius > 0)) return false;
     if (t.inhibited !== undefined && (t.inhibited !== true || t.tip !== 0)) return false;
     if (t.depleted !== undefined && (!(rules >= POWER_RULES) || t.depleted !== true || t.tip !== 0)) return false;
+    if (t.fouled !== undefined && (!(rules >= FILTER_RULES) || t.fouled !== true || t.tip !== 0)) return false;
     if (t.tip === 0) {
       if (t.dx || t.dy) return false;
     } else {
@@ -54,6 +57,7 @@ function valid(fangs, body, rules) {
 export function fangPanel(body, fangs, rules, reading) {
   if (!(rules >= LOAD_RULES) || !valid(fangs, body, rules)) return '';
   const rows = fangs.map(t => {
+    if (t.fouled) return reading('Cell ' + t.cell, 'Fully fouled');
     if (t.depleted) return reading('Cell ' + t.cell, t.inhibited ? 'Low reserves and cyan' : 'Low reserves');
     if (t.inhibited) return reading('Cell ' + t.cell, 'Disabled by cyan');
     const r = body.massPoints[t.cell-1].radius;

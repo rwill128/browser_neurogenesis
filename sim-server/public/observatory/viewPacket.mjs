@@ -1,5 +1,7 @@
 import { POWER_RULES, inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { packPower, readPower } from './powerView.mjs';
+import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
+import { readFilter } from './filterView.mjs';
 import { validDrains } from './drainView.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
 import { LATE_POLICY_RULES } from '../full-sim/js/classes/policySnapshot.mjs';
@@ -350,7 +352,8 @@ export function activityBytes(n, rules, foodHistory = true) {
 function writeBodies(world, { bodies, points, links, activities, ancestry, ranges, surface }, armOrigins, arrivals, islands) {
   const { population, ancestralRegions: census, regions, founders, bankArrival, tick } = world;
   const tagged = world.rules >= FRAME_RULES;
-  let slot = 0, motorStep = false, rings, powerRows;
+  let slot = 0, motorStep = false, rings, powerRows, filterRows;
+  const filters = world.rules >= FILTER_RULES;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
@@ -503,11 +506,13 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     const nodes = b.massPoints;
     const power = world.rules >= POWER_RULES ? inspectPower(b, world.rules) : undefined;
     if (power) (powerRows ??= []).push(packPower(slot, power));
+    let filter = filters && b.filterWeb ? [slot, { ...b.filterWeb }, b.surfaceGenes.mucus] : null;
     const paidRenewal = renewalCounts && b.energyCostFromRenewal > 0;
     let cx = 0, cy = 0, beyond = 0, advanced = false, eyes = 0;
     for (let i = 0; i < nodes.length; i++) {
       const p = nodes[i],
         type = p.nodeType;
+      if (filters && p.fouling > 0) (filter ??= [slot, null, null]).push(i,p.fouling);
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
       if (p.ring && world.rules >= RING_RULES) (rings ??= []).push(packRing(k / POINT, p.ring));
       if (islands) { cx += p.pos.x; cy += p.pos.y; }
@@ -546,6 +551,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
         points[k++] = type === NodeType.PREDATOR ? packFang(b, p, world.rules, power?.[i] ?? 1) : p.currentExertionLevel;
       }
     }
+    if (filter) (filterRows ??= []).push(filter);
     if (world.rules >= DYE_CHEMISTRY_RULES) {
       const dye = chemistryFlags(b);
       if (dye & 1) activities[dyeLoss + (slot >>> 3)] |= 1 << (slot & 7);
@@ -564,7 +570,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       links[l++] = nodes.indexOf(s.p2);
     }
   }
-  return { mixes, motorStep, rings, powerRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers };
+  return { mixes, motorStep, rings, powerRows, filterRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -756,7 +762,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings, powerRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers } =
+  const { mixes, motorStep, rings, powerRows, filterRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands);
   const stock = writeObjects(world, arrays, counts);
   if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
@@ -775,6 +781,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     mixes,
     ...(rings && { rings }),
     ...(powerRows && { powerRows }),
+    ...(filterRows && { filterRows }),
     ...(armOrigins ? { armOrigins } : {}),
     ...(multiSense && { multiSense }),
     ...(feedingTests && { feedingTests }),
@@ -854,7 +861,11 @@ export function packView(world, selectedId = null, reusableBuffers, {
 
 function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges, surface }, recording) {
   const rings = readRings(packet, surface);
-  const { powerRows } = packet;
+  const { powerRows, filterRows } = packet;
+  if (filterRows !== undefined && (!(view.rules >= FILTER_RULES) || !Array.isArray(filterRows) ||
+      !filterRows.length || filterRows.length > packet.counts.bodies))
+    throw new Error('Invalid filter roster.');
+  let filterIndex = 0;
   if (powerRows !== undefined && (!(view.rules >= POWER_RULES) || !Array.isArray(powerRows) ||
       !powerRows.length || powerRows.length > packet.counts.bodies))
     throw new Error('Invalid cell power roster.');
@@ -1010,6 +1021,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       springCount = bodies[j++];
     if (powerRows?.[powerIndex]?.[0] === i) b.cellPower = readPower(powerRows[powerIndex++], cellCount);
     else if (b.cellPower) b.cellPower = undefined;
+    if (b.filterWeb) b.filterWeb = b.mucus = undefined;
+    if (b.fouledFangs) b.fouledFangs = undefined;
+    if (filterRows?.[filterIndex]?.[0] === i)
+      readFilter(filterRows[filterIndex++], b, view.tick, cellCount, n => points[k+n*POINT+3] >> 2);
     b.pastLifespan = 0;
     if (renewalCounts?.[renewalIndex] === i) {
       const count = renewalCounts[renewalIndex + 1];
@@ -1138,6 +1153,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   }
   // Reading in population order also rejects duplicate or invalid slots.
   if (powerRows && powerIndex !== powerRows.length) throw new Error('Invalid cell power roster.');
+  if (filterRows && filterIndex !== filterRows.length) throw new Error('Invalid filter roster.');
   if (multi && multiIndex !== multi.length) throw new Error('Invalid sensory history roster.');
   if (tests && testIndex!==tests.length) throw new Error('Invalid feeding response roster.');
   if (renewalCounts && renewalIndex !== renewalCounts.length) throw new Error('Invalid renewal roster.');

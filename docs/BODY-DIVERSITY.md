@@ -61,13 +61,15 @@ Of those 15, **13 occurred on #96398 alone**. The probe sampled instantaneous po
 
 ## A testable cycle of attacks and defenses
 
+**Follow-up.** [The filter experiment](FILTER-MEMBRANES.md) implements the two-mouth design in rules 152. It includes the three-way replay of #96398, a second test on an evolved family and a separate check of placement and provisioning.
+
 The [Biogenesis Color Mod guide](https://sourceforge.net/projects/biogenesiscolor/files/) describes how Lime favors isolation, Forest profits from contact, and some strikes leave the attacking Olive segment weakened. The useful idea here is that what worked a moment ago can change the next encounter.
 
 1. **Filters and currents.** Let a heritable secretion form a porous strand between feeding fringes. A short, affordable tuft can catch food on one joint. Separating arms increases the span. Flow loads the actual endpoints. A take depends on interception and transport to a working mouth. The same food cannot pay two animals. Test whether anchoring and active spreading help.
 2. **Raiders and theft.** Let fangs cut loaded strands where they touch. Release the trapped particles into the current. A mouth nearby can steal them. Crowding around a successful filter may favor small grazers and raiders, including animals that never made a cut.
 3. **Defense with a weak point.** A sticky strand could foul a passing fang. Repeated cutting should wear the attacker, and an emitter near the edge could protect it with the existing cyan chemistry. Amber reduces mouth intake, so a neighboring emitter could obstruct a filter while leaving a raider’s fang effective. A saturated strand adds drag, can tear and must be rebuilt. Use visible bowing, loaded particles and recoil on rupture to show the outcome.
 
-The proposed strands, fouling and cutting are experimental designs. [Dye chemistry](DYE-CHEMISTRY.md) already exists. Start with the same animal and current, comparing a functioning filter, an equally costly strip that creates drag without catching food, and the original animal. Then vary the frequencies of the resulting forms across seeds. Look for a rare form gaining ground against the resident population and losing that advantage as it becomes common. Measure descendants, energy sources, span, branching and survival through maturity. Preserve the possibility that a compact organism wins.
+These were the original experimental designs at checkpoint 365. [Dye chemistry](DYE-CHEMISTRY.md) already exists. Start with the same animal and current, comparing a functioning filter, an equally costly strip that creates drag without catching food, and the original animal. Then vary the frequencies of the resulting forms across seeds. Look for a rare form gaining ground against the resident population and losing that advantage as it becomes common. Measure descendants, energy sources, span, branching and survival through maturity. Preserve the possibility that a compact organism wins.
 
 ## Repeating the study
 

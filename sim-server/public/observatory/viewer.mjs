@@ -15,6 +15,8 @@ import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
 import { DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
+import { filterChoices } from './filterView.mjs';
 import { EYE_RESPONSE_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
@@ -593,6 +595,8 @@ export function mountViewer(source) {
         if (selectors.some(p => p.value === 'familyMeals' || p.value === 'offshoreMeals'))
           pendingSignal = {id:target.id, meals:true};
         else if (grain) pendingSignal = { id: target.id, grain };
+        else if (selectors.some(p => filterChoices.some(([key]) => key === p.value)))
+          pendingSignal = {id:target.id, panel:'filterFeeding'};
         else if (selectors.some(p => p.value === 'dyeLoss' || p.value === 'dyeSignal'))
           pendingSignal = {id:target.id, panel:'dyeResponse'};
         else if (selectors.some(p => openingFilters.some(([key]) => p.value === key)))
@@ -1743,6 +1747,7 @@ export function mountViewer(source) {
         ['dimSight', dimSight],
         ['mixedEyes', mixedEyes],
         ['dyeLoss', chemistry], ['dyeSignal', chemistry && usesRhythm(controller)],
+        ...filterChoices.map(([key]) => [key, next.rules >= FILTER_RULES]),
         ['splitSight', splitSight],
         ['bearingShift', bearingShift],
         ['uptakeShift', uptakeShift],

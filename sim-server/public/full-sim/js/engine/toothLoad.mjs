@@ -50,21 +50,41 @@ function rotation(rows, body, p, tooth, normalArm, tangentArm) {
   return true;
 }
 
+// A caught thread transmits its reaction to both mouths. Its contact
+// point is (1-t)A + tB + bend*perp(B-A)/|B-A|. Differentiate that last
+// term too so a bowed strand preserves angular as well as linear momentum.
+// The amount of bow is fixed over this instantaneous mechanical impulse.
+function thread(rows, { a, b, fraction: t, bend }, nx, ny) {
+  const x = b.pos.x - a.pos.x, y = b.pos.y - a.pos.y;
+  const length = Math.sqrt(x*x + y*y);
+  const scale = bend / (length*length*length);
+  const n = (nx*x + ny*y) * scale, s = (nx*y - ny*x) * scale;
+  add(rows, a, -nx*(1-t) + n*y, -ny*(1-t) - n*x, ny*(1-t) + s*y, -nx*(1-t) - s*x);
+  add(rows, b, -nx*t - n*y, -ny*t + n*x, ny*t - s*y, -nx*t + s*x);
+  return rows[1].im * (rows[1].nx**2 + rows[1].ny**2) +
+    rows[2].im * (rows[2].nx**2 + rows[2].ny**2);
+}
+
 // The two contact velocity rows are also the impulse response directions
 // by virtual work. Use the same contact point on both sides in the chosen
 // periodic image. The arm extends to first tangency, not through the prey.
 export function toothLoad(tooth, body, fang, apply = true, omitFriction = false) {
   const { ux, uy, tip, first, radius, x, y } = tooth;
-  const { bodyRef: prey, pointRef: target } = tooth.item;
+  const { bodyRef: prey, pointRef: target, web } = tooth.item;
   if (tip ? first < 0 : !(tooth.d2 > 0)) return null;
   const side = tip ? (x*uy - y*ux) / (radius + tip) : 0;
   const normal = Math.sqrt(Math.max(0, 1 - side*side));
   const nx = ux*normal + uy*side, ny = uy*normal - ux*side;
   const rows = [];
   add(rows, fang, nx, ny, -ny, nx);
-  add(rows, target, -nx, -ny, ny, -nx);
+  let targetMobility;
+  if (web) targetMobility = thread(rows, tooth.item, nx, ny);
+  else {
+    add(rows, target, -nx, -ny, ny, -nx);
+    targetMobility = rows[1].im;
+  }
   if (tip && !rotation(rows, body, fang, tooth, -first*side, first*normal + tip)) return null;
-  const grip = tip && rotation(rows, prey, target, null, 0, radius);
+  const grip = web || (tip && rotation(rows, prey, target, null, 0, radius));
   let closing = 0, lateral = 0, kn = 0, kt = 0, cross = 0, centerClosing = 0;
   for (const a of rows) {
     if (!a.im) continue;
@@ -95,6 +115,6 @@ export function toothLoad(tooth, body, fang, apply = true, omitFriction = false)
     a.p.prevPos.y += a.im * (impulse*a.ny + jt*a.ty);
   }
   return { nx, ny, closing, centerClosing, impulse, friction, work, normalWork, width: 2 * (tip || fang.radius),
-    signed, normal, targetLoad: impulse * rows[1].im,
-    fangLoad: impulse * Math.max(0, kn - rows[1].im) };
+    signed, normal, targetLoad: impulse * targetMobility,
+    fangLoad: impulse * Math.max(0, kn - targetMobility) };
 }

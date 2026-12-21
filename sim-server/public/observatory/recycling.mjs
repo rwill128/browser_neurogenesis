@@ -11,6 +11,10 @@ export function recycle(body, state, config, rng, dt) {
   // This is a terminal transfer. Any share that cannot enter the water
   // dissipates, even if another caller still holds the removed animal.
   body.creatureEnergy = 0;
+  if (body.filterWeb?.load>0) {
+    left += body.filterWeb.load;
+    body.filterWeb.load = 0;
+  }
   if (body.provisions) {
     left += body.provisions.held;
     body.provisions.held = 0;

@@ -1,4 +1,5 @@
 import { DYE_CHEMISTRY_RULES } from './dyeChemistry.mjs';
+import { FILTER_RULES } from './filterGenes.mjs';
 import { CHANGE_RULES } from './traceAdaptation.mjs';
 import { RENEWAL_RULES } from './renewal.mjs';
 import config from '../config.js';
@@ -26,7 +27,7 @@ const optional = new Set([
     ...reserved,
     'shell', 'shellHit', 'ring', 'localReserve', 'pigmentReady', 'eyeIrradiance', 'eyeScanX', 'eyeScanY', 'eyeAxisX', 'eyeAxisY',
     'reclaim', 'pressureX', 'pressureY', 'traceBaseline', 'fedLastTick', 'intakeLastTick', 'feedingContact', 'eyeSeedCoat',
-    'renewedTicks', 'renewalStep', 'dyeLoad', 'dyeSignal', 'dyeX', 'dyeY',
+    'renewedTicks', 'renewalStep', 'dyeLoad', 'dyeSignal', 'dyeX', 'dyeY', 'fouling',
     // The growth-order receipt is rare. Accept it last on restore so a
     // marked bud keeps the same reserved slots as an unmarked one.
     'deferredRole',
@@ -74,6 +75,7 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
             point.dyeX = undefined;
             point.dyeY = undefined;
         }
+        if (rules >= FILTER_RULES) point.fouling = undefined;
     }
 }
 
@@ -113,7 +115,7 @@ export function readPointFields(point, fields, read, rules) {
         // A headerless embryo can wake while a different basin is bound.
         // Reserve the whole optional tail in that case. Unused slots are
         // absent on the wire, including when the embryo predates pigment.
-        reserveSurface(point, rules ?? DYE_CHEMISTRY_RULES);
+        reserveSurface(point, rules ?? FILTER_RULES);
     }
     for (let i = 0; i < tail.length; i++) {
         const key = fields[start + i];

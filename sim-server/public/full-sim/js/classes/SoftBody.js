@@ -6069,7 +6069,7 @@ export class SoftBody {
     /**
      * Attempt reproduction with density-dependent fertility and local resource coupling.
      */
-    reproduce({ maxOffspring = null, reproductionIndex = null, birthSpace = null } = {}) {
+    reproduce({ maxOffspring = null, reproductionIndex = null, birthSpace = null, newbornGrantTrial = null } = {}) {
         if (this.failedReproductionCooldown > 0) {
             this.failedReproductionCooldown--;
             return []; // On cooldown from a previous failed attempt
@@ -6254,9 +6254,14 @@ export class SoftBody {
                 }
 
                 if (isSpotClear) {
-                    this.creatureEnergy -= energyForOneOffspring;
+                    // Private replay experiment only. Keep the sibling gate and
+                    // site search identical. An unaffordable quote spends nothing.
+                    const grant = newbornGrantTrial
+                        ? newbornGrantTrial(this, potentialChild, energyForOneOffspring) : energyForOneOffspring;
+                    if (newbornGrantTrial && !(Number.isFinite(grant) && grant > 0 && grant <= this.creatureEnergy)) break;
+                    this.creatureEnergy -= grant;
                     if (config.RECURRENT_LEARNING) this.energyTransferredToOffspring =
-                        (this.energyTransferredToOffspring || 0) + energyForOneOffspring;
+                        (this.energyTransferredToOffspring || 0) + grant;
                     if (payment > 0) spendProvisions(this, potentialChild, payment);
                     this._applyReproductionResourceDebitAt(spawnX, spawnY, payment);
 
@@ -6271,7 +6276,7 @@ export class SoftBody {
                     potentialChild.absoluteAgeTicks = 0;
                     potentialChild.reproductionEventsCompleted = 0;
                     potentialChild.ticksSinceLastReproduction = null;
-                    potentialChild.creatureEnergy = energyForOneOffspring;
+                    potentialChild.creatureEnergy = grant;
                     if (config.EVOLUTION_RULES >= LATE_POLICY_RULES && config.TRANSMIT_LEARNING)
                         retainLatePolicy(potentialChild, this.id, this.brain?.brainNode?.neuronData);
                     offspring.push(potentialChild);

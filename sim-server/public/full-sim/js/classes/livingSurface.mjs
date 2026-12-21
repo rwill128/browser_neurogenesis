@@ -25,6 +25,18 @@ export function depositShell(body, dt, tick, local = false) {
   const cost = (5 + 4 * g.hardness) / 4;
   let spent = 0;
   for (const p of body.massPoints) {
+    // Wipe adhesive and renew an abraded edge before laying down new
+    // coating. This uses local supply, independent of the tooth's ability
+    // to feed, so even a completely fouled tooth can recover.
+    if (local && p.fouling > 0) {
+      const unit = 1.2 * p.radius * p.radius;
+      const clean = Math.min(p.fouling, .4 * dt * localPower(p),
+        availableLocal(body,p) / unit, (body.creatureEnergy - spent) * .1 / unit);
+      if (clean > 0) {
+        spent += spendLocal(body,p,clean * unit);
+        p.fouling -= clean;
+      }
+    }
     const growth = local ? Math.min(rate * localPower(p), availableLocal(body,p)/(cost*p.radius*p.radius))
       : rate * localPower(p);
     const prior = spent;
@@ -155,7 +167,11 @@ function press(tooth, body, fang, grid, sap, limit, load) {
   if (load.fangLoad > 0) addPressure(fang,load.fangLoad,load.nx,load.ny,load.directional);
   if (load.targetLoad > 0) addPressure(target,load.targetLoad,-load.nx,-load.ny,load.directional);
   const before = load.patch?.before ?? target.shell ?? 0;
-  const price = before ? layerWork(load.width, prey.surfaceGenes.hardness) : 0;
+  // A dulled edge spends a smaller fraction of its mechanical work
+  // cutting. The remainder dissipates without opening the coating.
+  const sharpness = 1 - (fang.fouling ?? 0);
+  if (!(sharpness > 0)) return;
+  const price = before ? layerWork(load.width, prey.surfaceGenes.hardness) / sharpness : 0;
   const spent = before * price;
   let stationary = 0;
   if (before > 0) {

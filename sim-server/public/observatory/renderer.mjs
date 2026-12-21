@@ -1,4 +1,5 @@
 import { displayedPower, canvasPower } from './powerView.mjs';
+import { filterGeometry, beadOffset, canvasFilter, canvasFouling } from './filterView.mjs';
 import { showTeeth, canvasTooth } from './toothView.mjs';
 import { packShellFlash, displayedPatchMean } from './shellPacket.mjs';
 import { cellLight, lightColors, wideStrikes } from './biteLight.mjs';
@@ -427,10 +428,10 @@ export function makeRenderer(canvas, fallbackSurface) {
       return flush();
     }
     if (layer === 0 && !waterOnly) showTeeth(world, view, frame, shapeFor, focus, lights,
-      (pos, length, tip, angle, alpha, glow) => {
+      (pos, length, tip, angle, alpha, glow, fouling) => {
         const pad = tip + 1/z;
         quad(20, pos.x + .5*length*Math.cos(angle), pos.y + .5*length*Math.sin(angle),
-          .5*length + pad, pad, [1, glow, 0], alpha, angle, length, tip);
+          .5*length + pad, pad, [1, glow, fouling], alpha, angle, length, tip);
       });
     for (const r of frame ? world.rocks : world.reefs.visible(x - hw, y - hh, x + hw, y + hh)) {
       const pad = r.radius * 1.28;
@@ -568,6 +569,14 @@ export function makeRenderer(canvas, fallbackSurface) {
           Math.atan2(p.y - q.y, p.x - q.x),
         );
       }
+      if (layer === 0 && z >= .48 && b.filterWeb) {
+        const shift = [beadOffset(b.filterWeb),0,0];
+        filterGeometry(b.filterWeb,massPoints,(ax,ay,bx,by,integrity,load,miter) => {
+          shift[1] = miter;
+          quad(22, (ax+bx)*.5, (ay+by)*.5, Math.hypot(bx-ax,by-ay)*.5+2, 1.25 + 1/z,
+            shift, background ? .47 : 1, Math.atan2(by-ay,bx-ax), integrity, load);
+        });
+      }
       const power = surface && z >= .84 && displayedPower(world,b);
       if (!frame) membrane(0, 0);
       else images(frame, box.minX - 9, box.minY - 9, box.maxX + 9, box.maxY + 9, membrane);
@@ -610,6 +619,14 @@ export function makeRenderer(canvas, fallbackSurface) {
           if (power[j] === 1) continue;
           const p = massPoints[j], r = p.radius * .75;
           emit(21, p.pos.x + dx, p.pos.y + dy, r, r, white, background ? .47 : 1, 0, power[j], 0);
+        }
+        if (layer === 0 && z >= .84 && (b.fouledFangs || !world.buffers)) {
+          for (let j=0; j<massPoints.length; j++) {
+            const p = massPoints[j], amount = b.fouledFangs?.[j] ?? p.fouling;
+            if (!(amount > 0)) continue;
+            const r = p.radius + 1/z;
+            emit(23,p.pos.x+dx,p.pos.y+dy,r,r,white,background ? .47 : 1,0,p.radius,amount);
+          }
         }
       }
     }
@@ -979,6 +996,7 @@ function simpleRenderer(canvas) {
         ctx.lineTo(s.p2.pos.x, s.p2.pos.y);
       }
       ctx.stroke();
+      if (layer === 0 && z >= .48 && b.filterWeb) canvasFilter(ctx,b.filterWeb,massPoints,z);
       const power = surface && z >= .84 && displayedPower(world,b);
       for (let j=0; j<massPoints.length; j++) {
         const p = massPoints[j];
@@ -1013,6 +1031,8 @@ function simpleRenderer(canvas) {
             disk({ x: p.pos.x + dx, y: p.pos.y + dy }, .41 * r, '#041527');
           }
           if (power && power[j] < 1) canvasPower(ctx, p, power[j], z);
+          const fouling = b.fouledFangs?.[j] ?? p.fouling;
+          if (fouling > 0) canvasFouling(ctx,p,fouling,z);
           if (surface && (p.shell > 0 || p.shellHit !== undefined)) {
             const fade = shellFlash(p, world.tick);
             const ring = p.ring;

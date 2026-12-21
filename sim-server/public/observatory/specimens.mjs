@@ -2,6 +2,7 @@ import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mjs';
 import { RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
+import { FILTER_RULES, validFilterWeb, validFouling, validMucus } from '../full-sim/js/classes/filterGenes.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { validProvisions } from '../full-sim/js/classes/provisions.mjs';
@@ -631,6 +632,14 @@ function decode(bytes, state, kind, rules) {
       // when waking a seed or donor without a rules header.
       if (fields.includes('renewal'))
         check(memory && fields.includes('fringe') && !(rules < RENEWAL_RULES));
+      // The secretion allele must appear on the same unique recipe as
+      // the earlier surface traits. The physical effects are never genes.
+      if (fields.includes('mucus')) check(fields.includes('renewal') && !(rules < FILTER_RULES));
+      else if (polarity) check(!(rules >= FILTER_RULES));
+      const web = fields.includes('filterWeb'), fouling = fields.includes('fouling');
+      if (web) check(kind === BODY && !(rules < FILTER_RULES) &&
+        (proto === SoftBody.prototype || proto === Founder.prototype));
+      if (fouling) check(kind === BODY && !(rules < FILTER_RULES) && proto === MassPoint.prototype);
       const renewalBill = fields.includes('energyCostFromRenewal');
       const renewalPoint = fields.includes('renewedTicks') || fields.includes('renewalStep');
       if (renewalBill || renewalPoint) check(kind === BODY && !(rules < RENEWAL_RULES));
@@ -645,7 +654,7 @@ function decode(bytes, state, kind, rules) {
       const opening = fields.includes('opening') && fields.includes('journey');
       if (mobilization || opening) check(!(rules < OPENING_RULES) && kind !== PARTICLES);
       check(!fields.includes('solarWork'));
-      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge };
+      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -655,12 +664,12 @@ function decode(bytes, state, kind, rules) {
     const { proto, fields, flags } = schema;
     count(fields.length);
     const v = allocateRecord(proto, fields);
-    if (schema.renewalBill || schema.late) check(depth === 0);
+    if (schema.renewalBill || schema.late || schema.web) check(depth === 0);
     if (schema.lateAge) {
       check(!lateOwner);
       lateOwner = v;
     }
-    if (schema.renewalPoint || schema.advanced) (liveOnly ??= new Set()).add(v);
+    if (schema.renewalPoint || schema.advanced || schema.fouling) (liveOnly ??= new Set()).add(v);
     // Only one body-wide recipe per specimen or donor. Checking the
     // owner also covers nested plans, pending buds and parent records.
     if (schema.mobilization) {
@@ -696,6 +705,7 @@ function decode(bytes, state, kind, rules) {
         v[field] = read(depth + 1, packWeights && field === 'weightsIH');
       }
     }
+    if (schema.web) check(Array.isArray(v.massPoints) && validFilterWeb(v, state.simulationStep));
     if (flags & 1)
       Object.defineProperty(v, '__growthGenomeSanitized', {
         value: true,
@@ -711,7 +721,8 @@ function decode(bytes, state, kind, rules) {
     Number.isSafeInteger(lateOwner.latePolicyAge));
   if (liveOnly) {
     // Pending tissue and detached points can also use the MassPoint
-    // prototype. Only admitted tissue can have a growth or renewal receipt.
+    // prototype. Only admitted tissue can have a growth or renewal receipt
+    // or have picked up secretions from another organism.
     check(root.id >= 0 && Array.isArray(root.massPoints));
     for (const p of root.massPoints) liveOnly.delete(p);
     check(liveOnly.size === 0);
@@ -726,6 +737,7 @@ function decode(bytes, state, kind, rules) {
   if (polarityOwner) check(polarityOwner === (kind === BODY ? root?.surfaceGenes : root?.genome?.surfaceGenes) &&
     Number.isFinite(polarityOwner.tracePolarity) && polarityOwner.tracePolarity >= 0 && polarityOwner.tracePolarity <= 1 &&
     polarityOwner.chemoreception !== undefined &&
+    (!Object.hasOwn(polarityOwner,'mucus') || validMucus(polarityOwner)) &&
     (!Object.hasOwn(polarityOwner,'traceMemory') || (Number.isFinite(polarityOwner.traceMemory) &&
       polarityOwner.traceMemory >= 0 && polarityOwner.traceMemory <= 1)) &&
     (!Object.hasOwn(polarityOwner,'fringe') || (Number.isFinite(polarityOwner.fringe) &&
@@ -879,9 +891,12 @@ export function decodeBody(bytes, state, rules) {
   const recycling = b.surfaceGenes?.recycling !== undefined;
   const receptors = b.id >= 0 && b.surfaceGenes?.sensitivity !== undefined;
   const capacity = b.id >= 0 && recycling ? reclaimCapacity(b.surfaceGenes.recycling) : undefined;
+  // Only the two supports can ingest stored plankton in the absence of
+  // a contact. Keep touch and uptake separate in the sensory history.
+  const web = b.filterWeb;
   check(
     b.massPoints.every(
-      (p) =>
+      (p, i) =>
         p instanceof MassPoint &&
         (!(rules >= LATCH_RULES) || (typeof p.isGrabbing === 'boolean' &&
           (!p.isGrabbing || (p.canBeGrabber && b.id >= 0)) &&
@@ -889,6 +904,7 @@ export function decodeBody(bytes, state, rules) {
         p.pos instanceof Vec2 &&
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
+        (p.fouling === undefined || (b.surfaceGenes?.mucus !== undefined && validFouling(p))) &&
         validShell(p, rules, state.simulationStep, b.id < 0) &&
         (p.ring === undefined || ownsCoating(p.ring)) &&
         validEyeState(p, receptors, b.surfaceGenes?.directionality) &&
@@ -910,7 +926,7 @@ export function decodeBody(bytes, state, rules) {
           feeder(p.nodeType) && typeof p.fedLastTick === 'boolean')) &&
         (p.feedingContact === undefined || ((rules === undefined || rules >= 66) &&
           typeof p.fedLastTick === 'boolean' && typeof p.feedingContact === 'boolean' &&
-          (!p.fedLastTick || p.feedingContact))),
+          (!p.fedLastTick || p.feedingContact || (web?.meals > 0 && (web.a === i || web.b === i))))),
     ),
   );
   check(validRenewal(b, rules));

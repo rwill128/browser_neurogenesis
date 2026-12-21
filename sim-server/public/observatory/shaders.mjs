@@ -1,3 +1,4 @@
+import { DEPLOYED } from '../full-sim/js/engine/filterShape.mjs';
 import { lightColors } from './biteLight.mjs';
 import { contactShader } from './contactSkin.mjs';
 import { dyeShader } from './dyeField.mjs';
@@ -423,6 +424,34 @@ void main() {
   }
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
+  if(kind==22) {
+    // Two strands joined by fine fibers. The retained food is a single
+    // energy pool, so the beads encode load along both halves of the web.
+    float t=local.x+bounds.x-2., y=local.y, r=.54+.28*props.z;
+    if(t<0. || local.x>bounds.x-2.+y*color.g) discard;
+    float cloth=band(y,r,aa);
+    float rail=band(abs(y)-r,.075,aa);
+    vec2 uv=fract(vec2(t+y,t-y)/1.6)-.5;
+    float weave=band(min(abs(uv.x),abs(uv.y))*1.6,.049,aa*.84);
+    float lace=max(rail,cloth*weave*smoothstep(1.,4.,camera.w));
+    vec3 edge=props.z<${DEPLOYED} ? vec3(1.,.68,.58) : vec3(.67,1.,.93);
+    vec3 ink=mix(vec3(.04,.43,.48),edge,lace);
+    float cover=max(.65*cloth,lace);
+    if(props.w>0.) {
+      float q=length(vec2(mod(t+color.r,3.2)-1.6,y));
+      float bead=disk(q,max(.36+.54*props.w,.55/camera.z),aa*.68);
+      ink=mix(ink,vec3(1.,.64,.08)+vec3(.0,.33,.54)*disk(q,.23,aa),bead);
+      cover=max(cover,bead);
+    }
+    frag=vec4(ink,color.a*cover);
+    return;
+  }
+  if(kind==23) {
+    float turn=fract(atan(-local.x,local.y)/6.28318530718+1.);
+    float rim=band(d-.53*props.z,max(.10*props.z,.4/camera.z),aa*.72);
+    frag=vec4(.95,.74,1.,turn<props.w ? color.a*rim : 0.);
+    return;
+  }
   if(kind==21) {
     // Match the moving aperture on Canvas. Keep this separate from
     // coating loss, chemistry and the bearing actually sensed last tick.
@@ -449,6 +478,7 @@ void main() {
     tissue=mix(tissue,vec3(1.,.61,.44)+color.g*vec3(0.,.32,.4),crown*shine);
     tissue+=vec3(.64,.57,.47)*exp(-8.*dot(p-vec2(.26,-.28),p-vec2(.26,-.28)));
     tissue+=vec3(.39,.18,.13)*band(p.y+.37,.06,.1)*shine;
+    tissue=mix(tissue,vec3(.95,.74,1.),color.b*crown);
     frag=vec4(tissue,color.a*disk(edge,1.,aa/r));
     return;
   }

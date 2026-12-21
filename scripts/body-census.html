@@ -27,11 +27,23 @@ article p{font-size:13px}.foot{margin:16px 0}#tally{font-size:13px;min-width:92p
 article button{border:0;background:none;padding:0;font-size:13px;color:#84dfcd;margin:7px 0 0}article button:hover{text-decoration:underline}
 #lookup{color:#eaf4fa;background:#102133;width:100px;border:1px solid #355165;border-radius:8px;font:inherit;padding:8px}
 #feedback{color:#ffbf82}.diet{display:flex;gap:2px;height:4px;margin:12px 0 6px}
+#history{margin-top:20px;border:1px solid #284156;border-radius:10px;background:#0d1c2b;padding:16px}
+#history a{color:#8be8d7}#history b{font-size:16px}#history label{font-size:13px}
+#traces{display:grid;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));gap:18px;margin-top:12px}
+#traces svg{display:block;width:100%;height:66px;background:#091522;border-radius:5px;margin:7px 0}
+#history input{display:block;width:100%;accent-color:#73e6ce;margin:14px 0}
 @media(max-width:830px){.columns{grid-template-columns:1fr;gap:24px}main{padding:22px 16px}#gallery{grid-template-columns:1fr 1fr}}
 @media(max-width:570px){#gallery{grid-template-columns:1fr}.tools{gap:4px}select,button{padding:7px}h1{font-size:29px}}
 </style>
 <main>
 <header><div><div id="meta"></div><h1>What shapes survived?</h1></div><label>Region <select id="area"><option value="-1">Entire world</option></select></label></header>
+<div id="history" hidden>
+  <div class="row"><b id="run"></b><a href="latest.html">Latest census</a>
+    <label>Browse bodies at tick <select id="editions"></select></label></div>
+  <div id="traces"></div>
+  <input type="range" id="sample" aria-label="Inspect an earlier population sample" min="0" step="1">
+  <p id="stamp"></p>
+</div>
 <div class="columns">
 <div><h2>Living bodies</h2><p id="summary" class="sub"></p><div id="sizes"></div><p id="small" class="foot"></p></div>
 <div><h2>Most common inherited cell mixes</h2><p id="shared" class="sub"></p><div id="mixes"></div><p class="foot">Select a row to compare bodies that started with the same mix. Their joints and proportions can differ.</p></div>
@@ -43,7 +55,7 @@ article button{border:0;background:none;padding:0;font-size:13px;color:#84dfcd;m
 <button id="prev" aria-label="Previous six">←</button><span id="tally"></span><button id="next" aria-label="Next six">→</button>
 <button id="all" hidden>Clear filter</button></div></div><p role="status" id="feedback"></p>
 <div class="legend" id="legend"></div><div id="gallery"></div>
-<p class="foot">Each pair shows the inherited plan and the living mesh of one animal at the same scale. Scale varies between animals. Edges trace joints. Circles show tissue and cell radius. Orientation can change during life. Added cells include any lost later. Offspring count admitted children recorded while the parent was alive. Family shows living parents and direct descendants one generation away, including pollen donors. The strip shows shares of lifetime intake from light, food including seeds, and attacks on living prey.</p>
+<p class="foot">Each pair shows the inherited plan and the living mesh of one animal at the same scale. Scale varies between animals. Edges trace joints. Circles show tissue and cell radius. Orientation can change during life. Added cells include any lost later. Offspring count admitted children recorded while the parent was alive. Family shows up to four living ancestors along the first parent’s line, the pollen parent and living children. A turquoise line joins the mouths supporting an open filter. Gold at its bend marks stored food. The strip shows shares of lifetime intake from light, food including seeds, and attacks on living prey.</p>
 </section></main>
 <script>
 const data = /*CENSUS*/;
@@ -56,6 +68,65 @@ const node = (tag,text,css) => {
   if (css) el.className = css;
   return el;
 };
+if(data.animals.some(a=>a.filter)){
+  $('order').add(new Option('Most filter intake','meals'));
+  $('order').add(new Option('Most food held','load'));
+  $('order').add(new Option('Most food spilled','spilled'));
+  $('order').value='meals';
+}
+function historyPanel() {
+  if(!data.snapshots)return;
+  $('history').hidden=false;
+  $('run').textContent='Whole world · '+({normal:'Natural run',absent:'No membranes',sealed:'Sealed membranes'}[data.mode]);
+  for(const tick of data.snapshots)$('editions').add(new Option(fmt(tick),String(tick)));
+  $('editions').value=String(data.tick);
+  $('editions').onchange=()=>location.href='tick-'+Number($('editions').value)+'.html';
+  const series=data.series, slider=$('sample');
+  if(!series.length){
+    slider.hidden=true;
+    $('stamp').textContent='Starting checkpoint. Open Latest census after the next save to see the history.';
+    return;
+  }
+  const plots=[['n','Population','#80e7ce'],['large','8+ living cells','#89bdff'],
+    ['active','Open filters','#edbc6e'],['parents','Filter-fed parents','#cdabfc']];
+  const x=i=>series.length===1?100:2+196*i/(series.length-1);
+  function shape(svg,tag,props) {
+    const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const [k,v] of Object.entries(props))e.setAttribute(k,v);
+    svg.append(e);
+    return e;
+  }
+  const refresh=plots.map(([k,title,color])=>{
+    const box=node('div'), value=node('b');
+    value.style.color=color;
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 200 66');
+    svg.setAttribute('preserveAspectRatio','none');
+    const max=series.reduce((a,b)=>Math.max(a,b[k]),1);
+    const y=i=>61-55*series[i][k]/max;
+    shape(svg,'polyline',{points:series.map((_,i)=>x(i)+','+y(i)).join(' '),
+      stroke:color,'stroke-width':2,fill:'none','stroke-linejoin':'round'});
+    const mark=shape(svg,'line',{y1:0,y2:66,stroke:color,opacity:.55});
+    const dot=shape(svg,'circle',{r:3,fill:color});
+    box.append(node('small',title),svg,value);
+    $('traces').append(box);
+    return i=>{
+      mark.setAttribute('x1',x(i));mark.setAttribute('x2',x(i));
+      dot.setAttribute('cx',x(i));dot.setAttribute('cy',y(i));
+      const r=series[i];
+      value.textContent=fmt(r[k])+(k==='n'?'':' · '+percent(r[k],r.n));
+    };
+  });
+  slider.value=slider.max=String(series.length-1);
+  slider.oninput=()=>{
+    const i=Number(slider.value), r=series[i];
+    for(const plot of refresh)plot(i);
+    $('stamp').textContent='Sample at tick '+fmt(r.tick)+' · Max generation '+r.generation+
+      ' · Tears this interval '+r.tears+' · Energy from spills eaten by other mouths '+fmt(Math.round(r.other))+' · Bodies below at tick '+fmt(data.tick);
+  };
+  slider.oninput();
+}
+historyPanel();
 const key = a => a.plan.map(p=>p[3]).sort((a,b)=>a-b).join(',');
 const tally = a => {
   const counts = new Map();
@@ -85,6 +156,14 @@ function mesh(a,plan,span) {
     const [x1,y1]=cells[i], [x2,y2]=cells[j];
     draw('line',{x1,y1,x2,y2,stroke:'#89acbe','stroke-width':1.6});
   }
+  if(!plan && a.filter?.mid) {
+    const {a:i,b:j,mid,load}=a.filter;
+    const x=(mid[0]-box.x)*scale,y=(mid[1]-box.y)*scale;
+    const [u,v]=cells[i],[s,t]=cells[j];
+    draw('polyline',{points:[u,v,x,y,s,t].join(' '),stroke:'#6bffe1','stroke-width':2.9,
+      'stroke-linejoin':'round',fill:'none'});
+    if(load>0)draw('circle',{cx:x,cy:y,r:1.3+Math.sqrt(load)*.13,fill:'#ffc456'});
+  }
   for (const [cx,cy,r,c] of cells) {
     draw('circle',{cx,cy,r,stroke:c,'stroke-width':1.2,fill:'#0b1723'});
     draw('circle',{cx,cy,r:r*.79,fill:c,opacity:.24});
@@ -108,9 +187,16 @@ function family(id) {
 }
 function gallery() {
   const field = $('order').value;
-  const value = a => field==='live'||field==='plan' ? a[field].length : a[field];
-  const matches = focal ? [focal,...rows.filter(a=>a.id===focal.parent || a.id===focal.donor ||
-    a.parent===focal.id || a.donor===focal.id)] :
+  const value = a => field==='live'||field==='plan' ? a[field].length : (a[field] ?? a.filter?.[field] ?? 0);
+  const relatives = new Map();
+  if(focal) {
+    const previous=['Parent','Grandparent','Great-grandparent','Great-great-grandparent'];
+    focal.ancestors.forEach((id,i)=>relatives.set(id,previous[focal.ancestors.length-1-i]));
+    relatives.set(focal.id,'Selected animal');
+    if(focal.donor!=null && !relatives.has(focal.donor)) relatives.set(focal.donor,'Pollen parent');
+    for(const a of rows) if(a.parent===focal.id || a.donor===focal.id) relatives.set(a.id,'Offspring');
+  }
+  const matches = focal ? [...relatives.keys()].map(id=>byID.get(id)).filter(Boolean) :
     rows.filter(a=>!selected || key(a)===selected).sort((a,b)=>value(b)-value(a)||a.id-b.id);
   $('order').hidden=!!focal;
   $('specimens').textContent=focal?'Living family of #'+focal.id:'Individual bodies';
@@ -128,7 +214,7 @@ function gallery() {
       pane.append(mesh(a,plan,span),node('small',plan?'Inherited · '+a.plan.length:'Living · '+a.live.length));
       pair.append(pane);
     }
-    if(focal) card.append(node('p',a===focal?'Selected animal':a.id===focal.parent||a.id===focal.donor?'Parent':'Offspring'));
+    if(focal) card.append(node('p',relatives.get(a.id)));
     card.append(head,pair,node('p',fmt(a.age)+' ticks old · '+a.growth+' added · '+a.children+' offspring'));
     const total=a.intake.reduce((s,v)=>s+v,0);
     if(total>0){
@@ -141,6 +227,13 @@ function gallery() {
         labels.push(['Light','Food','Prey'][i]+' '+Math.round(100*amount/total)+'%');
       });
       card.append(bar,node('p',labels.join(' · ')));
+    }
+    if(a.filter){
+      const f=a.filter;
+      const mouths=p=>p.filter(c=>c[3]===1).length;
+      card.append(node('p','Mouths · '+mouths(a.plan)+' inherited → '+mouths(a.live)+' living'));
+      card.append(node('p','Filter · '+Math.round(f.meals)+' absorbed · '+Math.round(f.load)+' held · '+Math.round(f.cost)+' spent'));
+      if(f.tears || f.spilled) card.append(node('p',f.tears+(f.tears===1?' tear':' tears')+' · '+Math.round(f.spilled)+' spilled'));
     }
     const inspect=node('button','Compare family of #'+a.id+' →');
     inspect.onclick=()=>family(a.id);
@@ -192,6 +285,7 @@ $('next').onclick=()=>{offset+=6;gallery()};
 $('order').onchange=()=>{offset=0;gallery()};
 $('search').onsubmit=e=>{e.preventDefault();family(Number($('lookup').value))};
 $('area').onchange=$('all').onclick=()=>{focal=null;selected='';$('lookup').value='';update()};
-update();
+if(data.focus!==undefined)family(data.focus);
+else update();
 </script>
 </html>

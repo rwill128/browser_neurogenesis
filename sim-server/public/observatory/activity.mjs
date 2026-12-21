@@ -38,6 +38,7 @@ import { EYE_RESPONSE_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
 import { MIN_RESPONSE } from '../full-sim/js/classes/photoreceptor.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { hasSplitSight } from './splitSight.mjs';
+import { filterChoices, filterMatch } from './filterView.mjs';
 import { PERIODIC_RULES, wrap } from '../full-sim/js/engine/topology.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 
@@ -152,6 +153,7 @@ export const filterGroups = [
     ['mouthOnly', 'Mouth without a fang'],
     ['fangOnly', 'Fang without a mouth'],
     ['mouthAndFang', 'Mouth and fang together'],
+    ...filterChoices,
     ['meal', 'Fed in the last second'],
     ['familyMeals','First meals · compare a parent'],
     ['offshoreMeals','First meals · born in deep water'],
@@ -467,6 +469,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'uptakeShift') return world.rules >= UPTAKE_RULES && (b.uptakeShift ?? hasUptakeShift(world, b));
     if (key === 'seenMeal') return world.rules >= RECEPTOR_RULES && (b.seenMeal ?? hasSeenMeal(world, b));
     if (key === 'dimSight') return world.rules >= RECEPTOR_RULES && (b.seesDim ?? b.massPoints?.some(dimDetection));
+    if (key === 'fouled' || key.startsWith('filter')) return filterMatch(world, b, key);
     if (key === 'dyeLoss' || key === 'dyeSignal')
       return world.rules >= DYE_CHEMISTRY_RULES && !!((b.dyeFlags ?? chemistryFlags(b)) & (key === 'dyeLoss' ? 1 : 2));
     if (key === 'mixedEyes') return world.rules >= EYE_RESPONSE_RULES && (b.mixedEyes ?? hasMixedEyes(b));

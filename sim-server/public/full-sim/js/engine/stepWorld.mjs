@@ -13,6 +13,8 @@ import { LOCAL_ENERGY_RULES, openLocal } from './localEnergy.mjs';
 import { circulate } from './circulation.mjs';
 import { DYE_CHEMISTRY_RULES, sampleChemistry } from '../classes/dyeChemistry.mjs';
 import { FANG_PASS_RULES, FangPass } from './fangPass.mjs';
+import { FILTER_RULES } from '../classes/filterGenes.mjs';
+import { FilterPass, reindexFilter } from './filterPass.mjs';
 import { CollisionPass } from './collisions.mjs';
 import { SURFACE_RULES } from '../classes/surfaceGenes.mjs';
 import { withRandomSource } from './randomScope.mjs';
@@ -1487,6 +1489,8 @@ export function stepWorld(state, dt, options = {}) {
     }
   }
   const impacts = contacts?.impacts;
+  const filters = runtimeConfig.EVOLUTION_RULES >= FILTER_RULES && state.spatialGrid
+    ? new FilterPass(state,runtimeConfig,dt,scatter) : null;
   const { order, reverse } = creatureExecutionPlan;
   const originalSlots = contacts && !reverse ? new Map() : null;
   if (originalSlots) {
@@ -1512,7 +1516,9 @@ export function stepWorld(state, dt, options = {}) {
 
     const tUpdate = now();
     const updateRng = organismDraws ? organismDraws.update(body.id, state.simulationStep) : rng;
+    const oldCells = filters && body.filterWeb ? body.massPoints : null;
     withRandomSource(updateRng, () => body.updateSelf(dt, state.fluidField, scatter));
+    if (oldCells) reindexFilter(body,oldCells,filters);
     if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot, body, meals);
     stepTiming.creatureUpdateMs += (now() - tUpdate);
     // Only this body has integrated. Other bodies may receive forces or
@@ -1617,8 +1623,11 @@ export function stepWorld(state, dt, options = {}) {
     // All surviving bodies have now moved. Dispersed and direct offspring
     // enter the population below and take their first physical step next tick.
     impacts.finish(population, runtimeConfig, state.fluidField?.reefs?.recordPair);
+    // All ordinary mouths have had their turn. Only the stock still in the
+    // water can be trapped, using the actual endpoints after contact.
+    if (filters) for (const body of population) filters.update(body);
     if (runtimeConfig.EVOLUTION_RULES >= FANG_PASS_RULES) {
-      (contacts.fangs ??= new FangPass()).finish(population, runtimeConfig, state.spatialGrid, state.fluidField?.reefs, contacts);
+      (contacts.fangs ??= new FangPass()).finish(population, runtimeConfig, state.spatialGrid, state.fluidField?.reefs, contacts, filters?.onTear);
     }
     stepTiming.creatureUpdateMs += now() - start;
   }
@@ -1627,7 +1636,10 @@ export function stepWorld(state, dt, options = {}) {
   meals?.finish();
   if (!impacts && runtimeConfig.EVOLUTION_RULES >= LOCAL_ENERGY_RULES) {
     const scratch = {};
-    for (const body of population) if (!body.isUnstable) circulate(body,scratch,true);
+    for (const body of population) {
+      filters?.update(body);
+      if (!body.isUnstable) circulate(body,scratch,true);
+    }
   }
   if (contacts) state.spatialGrid.contactBounds = null;
   const creatureLoopMs = now() - creatureLoopStart;

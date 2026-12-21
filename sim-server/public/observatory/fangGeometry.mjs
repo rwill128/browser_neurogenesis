@@ -4,6 +4,7 @@ import { inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { DYE_CHEMISTRY_RULES, dyeActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { toothAxis } from '../full-sim/js/classes/livingSurface.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 
 // A fang has had no exertion command since rules 61. The first scalar
 // remains the feeding observation. A negative second scalar distinguishes
@@ -11,7 +12,8 @@ import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 const INHIBITED = -2;
 
 function liveStrength(body, p, rules, power = inspectPower(body, rules)?.[body.massPoints.indexOf(p)]) {
-  if (power === 0 || (rules >= DYE_CHEMISTRY_RULES && !dyeActivity(p))) return 0;
+  if (power === 0 || (rules >= DYE_CHEMISTRY_RULES && !dyeActivity(p)) ||
+      (rules >= FILTER_RULES && p.fouling >= 1)) return 0;
   return body._sanitizePredatorRadiusGene(p.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX;
 }
 

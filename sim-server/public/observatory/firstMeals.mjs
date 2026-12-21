@@ -1,5 +1,6 @@
 import { MEAL_HISTORY_RULES, SAMPLED, SIGNAL, OVERLAP, WAKE, TOUCH, ATE, SECOND, YOUTH }
   from '../full-sim/js/classes/firstMeals.mjs';
+import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { motionCharge, otherCharge } from './energyTrail.mjs';
 export { MEAL_HISTORY_RULES, SAMPLED, SIGNAL, OVERLAP, WAKE, TOUCH, ATE, SECOND, YOUTH };
 
@@ -61,10 +62,11 @@ export function inspectMeals(b) {
 
 const natural = x => Number.isSafeInteger(x) && x>=0;
 const positive = x => Number.isFinite(x) && x>=0;
-const validBits = Array.from({length:64},(_,v) =>
-  (!(v&ATE) || !!(v&TOUCH)) && (!(v&OVERLAP) || !!(v&SIGNAL)) && (!(v&SIGNAL) || !!(v&SAMPLED)));
+const validBits = filtered => Array.from({length:64},(_,v) =>
+  (filtered || !(v&ATE) || !!(v&TOUCH)) && (!(v&OVERLAP) || !!(v&SIGNAL)) && (!(v&SIGNAL) || !!(v&SAMPLED)));
+const directBits = validBits(false), filterBits = validBits(true);
 
-function valid(s, ticks, path) {
+function valid(s, ticks, path, bits) {
   if (!s || !natural(s.born) || !natural(s.mouths) || !positive(s.reserve) ||
       !positive(s.depth) || s.depth>1 || !Array.isArray(s.bits) || !Array.isArray(s.totals) ||
       s.bits.length!==Math.ceil(ticks/5) || s.totals.length!==Math.floor(ticks/SECOND)*width) return false;
@@ -77,7 +79,7 @@ function valid(s, ticks, path) {
     if (!natural(x) || x >= 2**(6*count)) return false;
     for (let j=0;j<count;j++) {
       const flags=(x>>>(j*6))&63;
-      if (!validBits[flags]) return false;
+      if (!bits[flags]) return false;
       if (flags&ATE) ate=true;
     }
     const age=i*5+count;
@@ -99,19 +101,24 @@ function valid(s, ticks, path) {
   return true;
 }
 
-export function validMeals(log, rules, tick, age, parent, donor, display=false, path) {
+export function validMeals(log, rules, tick, age, parent, donor, display=false, path, filtered=display) {
   if (!(rules >= MEAL_HISTORY_RULES)) return log===undefined;
   if (!log || !natural(age) || !natural(tick-age)) return false;
   const ticks=Math.min(YOUTH,age);
+  // A mouth can digest stored plankton long after the particle was caught.
+  // A living body has a cumulative filter receipt. Ancestor excerpts and
+  // display histories carry only the six event flags and energy totals.
+  const allowed = rules >= FILTER_RULES ? filterBits : directBits;
   if (log.current!==(display ? undefined : ticks===YOUTH ? null : 0) ||
-      !valid(log.own,display ? ticks-ticks%SECOND : ticks,path) || log.own.born!==tick-age) return false;
+      !valid(log.own,display ? ticks-ticks%SECOND : ticks,path,filtered ? allowed : directBits) ||
+      log.own.born!==tick-age) return false;
   for (const key of ['parent','donor']) {
     const s=log[key];
     if (s===undefined) continue;
     if (!natural(key==='parent' ? parent : donor) || !s || !natural(s.born) ||
         s.born+SECOND>=log.own.born) return false;
     const available = Math.min(YOUTH,log.own.born-1-s.born);
-    if (!valid(s,available-available%SECOND)) return false;
+    if (!valid(s,available-available%SECOND,undefined,allowed)) return false;
   }
   return true;
 }

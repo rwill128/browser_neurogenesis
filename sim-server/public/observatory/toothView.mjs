@@ -28,12 +28,12 @@ export function showTeeth(world, view, frame, read, focus, lights, paint) {
       const { length, tip, ux, uy } = tooth;
       const lit = light && shape.massPoints[light.index] === p;
       paint(p.pos, length, tip, Math.atan2(uy, ux), opacity * (focus && b !== focus && !light ? .55 : 1),
-        lit ? 1-light.phase : 0);
+        lit ? 1-light.phase : 0, b.fouledFangs?.[i] ?? p.fouling ?? 0);
     }
   }
 }
 
-export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow) {
+export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow, fouling) {
   at(pos, length+tip, (dx, dy) => {
     const ux = Math.cos(bearing), uy = Math.sin(bearing);
     const x = pos.x + dx, y = pos.y + dy;
@@ -50,6 +50,12 @@ export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow) {
     ctx.arc(tx, ty, tip * .8, 0, Math.PI*2);
     ctx.fillStyle = glow ? '#fff4d2' : '#ff695c';
     ctx.fill();
+    if (fouling) {
+      ctx.globalAlpha *= fouling;
+      ctx.fillStyle = '#f1bdff';
+      ctx.fill();
+      ctx.globalAlpha = alpha * opacity;
+    }
     ctx.beginPath();
     ctx.arc(tx + tip*(.23*ux+.25*uy), ty + tip*(.23*uy-.25*ux), tip*.29, 0, Math.PI*2);
     ctx.fillStyle = '#fff4e2';

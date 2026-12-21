@@ -5,6 +5,7 @@ import { validMotion } from '../full-sim/js/classes/motionGene.mjs';
 import { validMeals } from './firstMeals.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
+import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { SOLUTE_LIMIT, SOLUTE_RULES } from './solute.mjs';
@@ -631,7 +632,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const b = specimen(await input.frame());
       check(bounded(b.id, state.nextSoftBodyId - 1) && !w.living.has(b.id));
       check(typeof b.observation?.change === 'string' && !b.observation.change.includes('<'));
-      check(validMeals(b.observation.firstMeals,h.rules,w.tick,b.absoluteAgeTicks,b.parentBodyId,b.pollenParentId,false,b.observation.path));
+      check(validMeals(b.observation.firstMeals,h.rules,w.tick,b.absoluteAgeTicks,b.parentBodyId,b.pollenParentId,
+        false,b.observation.path,b.filterWeb?.meals > 0));
       if (h.rules >= LIFE_RULES) check(validExperience(b, state.nextSoftBodyId));
       else check(!Object.hasOwn(b.observation, 'experience'));
       if (h.rules >= INVESTMENT_RULES) check(validInvestment(b));
@@ -717,6 +719,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       if (live && h.rules >= TRACE_RULES) check(donor.genome.surfaceGenes.chemoreception === live.surfaceGenes.chemoreception);
       if (live && h.rules >= CHANGE_RULES) check(donor.genome.surfaceGenes.traceMemory === live.surfaceGenes.traceMemory);
       if (live && h.rules >= FRINGE_RULES) check(donor.genome.surfaceGenes.fringe === live.surfaceGenes.fringe);
+      if (live && h.rules >= FILTER_RULES) check(donor.genome.surfaceGenes.mucus === live.surfaceGenes.mucus);
       if (live && h.rules >= RENEWAL_RULES) check(donor.genome.surfaceGenes.renewal === live.surfaceGenes.renewal);
       if (live && h.rules >= POLARITY_RULES) check(donor.genome.surfaceGenes.tracePolarity === live.surfaceGenes.tracePolarity);
       if (live && h.rules >= RECEPTOR_RULES) check(donor.genome.surfaceGenes.sensitivity === live.surfaceGenes.sensitivity);
@@ -787,6 +790,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         check(!Object.hasOwn(m, 'policy') && !Object.hasOwn(m, 'latePolicy') && !Object.hasOwn(m, 'latePolicyAge') &&
           m.reclaim === undefined && m.tracePolarity === undefined &&
           m.traceMemory === undefined && m.traceBaseline === undefined && m.fringe === undefined &&
+          m.mucus === undefined && m.filterWeb === undefined && m.fouling === undefined &&
           m.renewal === undefined && m.energyCostFromRenewal === undefined &&
           m.renewedTicks === undefined && m.renewalStep === undefined &&
           m.opening === undefined && m.mobilization === undefined &&

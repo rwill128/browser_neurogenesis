@@ -12,6 +12,8 @@ import { RING_RULES, contactPatch } from '../classes/shellRing.mjs';
 import { turnShell } from './turnShell.mjs';
 import { BEARING_RULES } from '../classes/pressureBearing.mjs';
 import { tissueActivity } from '../classes/dyeChemistry.mjs';
+import { FILTER_RULES } from '../classes/filterGenes.mjs';
+import { filterSpan, considerFilter, cutFilter } from './filterCuts.mjs';
 
 export const FANG_PASS_RULES = 105;
 
@@ -50,7 +52,7 @@ export function projectFang(body, fang, config) {
     config.PREDATOR_RADIUS_GENE_MAX, config.EVOLUTION_RULES >= LOAD_RULES);
 }
 
-function contact(population, body, fang, neighbors, config, reefs) {
+function contact(population, body, fang, neighbors, config, reefs, filters) {
   const { x, y } = fang.pos, reach = fang.radius * TOOTH_REACH;
   let tooth;
   // Keep the target in the same continuous image as its supporting links.
@@ -64,6 +66,12 @@ function contact(population, body, fang, neighbors, config, reefs) {
       tooth ??= projectFang(body, fang, config);
       considerSurface(tooth, { bodyRef: other, pointRef: p, originalIndex: i }, dx, dy, d2, p.radius);
     }
+  }
+  if (filters) for (let n = 0; n < neighbors.length; n += 3) {
+    const span = filters[neighbors[n]];
+    if (!span) continue;
+    tooth ??= projectFang(body,fang,config);
+    considerFilter(tooth,span,x-neighbors[n+1],y-neighbors[n+2]);
   }
   if (!tooth?.item || !exposed(tooth, body, fang, reefs) || strutShields(tooth, fang, body)) return;
   // The closest intervening strut may belong to a third animal whose
@@ -88,16 +96,28 @@ export class FangPass {
     this.circulation = {};
   }
 
-  finish(population, config, grid, reefs, origins) {
+  finish(population, config, grid, reefs, origins, onTear) {
     const { armed, neighbors } = this;
     if (this.boxes.length < 4 * population.length) this.boxes = new Float64Array(5 * population.length);
     const boxes = this.boxes;
     const circulation = config.EVOLUTION_RULES >= CIRCULATION_RULES && this.circulation;
     const localIncome = config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES;
     const local = config.EVOLUTION_RULES >= RING_RULES;
-    let any = false;
+    const strands = config.EVOLUTION_RULES >= FILTER_RULES;
+    let any = false, filters;
     for (let i = 0; i < population.length; i++) {
       armed[i] = envelope(population[i], boxes, i * 4, circulation, local && origins, localIncome);
+      if (strands && population[i].filterWeb) {
+        const span = filterSpan(population[i]);
+        if (span) {
+          (filters ??= [])[i] = span;
+          const k = i*4;
+          boxes[k] = Math.min(boxes[k],span.x);
+          boxes[k+1] = Math.max(boxes[k+1],span.x);
+          boxes[k+2] = Math.min(boxes[k+2],span.y);
+          boxes[k+3] = Math.max(boxes[k+3],span.y);
+        }
+      }
       if (armed[i]) any = true;
       if (neighbors[i]) neighbors[i].length = 0;
     }
@@ -118,8 +138,12 @@ export class FangPass {
       for (let index = 0; index < body.massPoints.length; index++) {
         const fang = body.massPoints[index];
         if (fang.nodeType !== NodeType.PREDATOR || fang.detached || !tissueActivity(fang)) continue;
-        const tooth = contact(population, body, fang, neighbors[i], config, reefs);
+        const tooth = contact(population, body, fang, neighbors[i], config, reefs, filters);
         if (!tooth) continue;
+        if (tooth.item.web) {
+          hits.push({ tooth, body, fang, index, depth: tooth.first / tooth.length });
+          continue;
+        }
         // Use the body's own dye sample from this turn. Do not re-sample
         // water after other animals have discharged into it.
         dye ??= body._resolveDyeEffectScale(body.lastDyeEcologyState, {
@@ -142,6 +166,10 @@ export class FangPass {
     hits.sort(compare);
     for (const hit of hits) {
       const { tooth, body, fang, sap } = hit;
+      if (tooth.item.web) {
+        cutFilter(tooth,body,fang,grid,onTear);
+        continue;
+      }
       const { bodyRef: prey, pointRef: target } = tooth.item;
       const receiver = budget(body), source = budget(prey);
       // Geometry is shared. Re-evaluate velocities in stable contact order
@@ -160,6 +188,13 @@ export class FangPass {
       startLateContact(fang, config.EVOLUTION_RULES);
       const beforeMeal = body.creatureEnergy;
       const paid = strike(tooth, body, fang, grid, intake, Math.min(receiver.room, source.stock), load) ?? 0;
+      // Only material actually removed from this footprint abrades the
+      // edge. A stationary touch, a missed tip or an open wound cannot.
+      if (strands && before > 0 && load) {
+        const lost = before - (load.patch?.after ?? target.shell);
+        if (lost > 0 && prey.surfaceGenes.hardness > 0)
+          fang.fouling = Math.min(1,(fang.fouling ?? 0) + .65*lost*prey.surfaceGenes.hardness);
+      }
       if (circulation && paid > 0) debitCell(prey, target, source.share, paid);
       if (localIncome && paid > 0) hit.income = body.creatureEnergy - beforeMeal;
       if (load !== undefined) grid.observeLoad?.(body, prey, fang, target, tooth, load, before, load?.patch?.after ?? target.shell ?? 0, paid);

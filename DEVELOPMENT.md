@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Why do so many animals look alike after 82 generations?
+
+[Checkpoint 365](docs/BODY-DIVERSITY.md) investigates a real 4× Archipelago after 110,361 ticks. This save predates local spending. In Sheltered bay 5, 84.4% of the living animals had three or four cells. In Deep basin 2 the figure was 39.2%. Across both habitats a fang and a chloroplast were widespread. Testing inheritance without competition produced expanding frames. A single follow-up of 1,496 newborns found no consistent reproductive advantage for smaller bodies across the two regions.
+
+Test capabilities that depend on the physical arrangement of tissue. Animal #96398 grew widely separated mouths. A passive probe found 13 loose particles between them that its cells missed. First compare the same geometry with a porous feeding membrane, a plain attachment with the same drag and upkeep, and an unmodified control. Track actual water loading, tears, feeding and offspring. Test whether a rare form gains ground against a common one and whether that advantage reverses as frequencies change. Keep both small forms and old saves viable. No change to world rules in this study.
+
 ## Can one arm sustain work longer than another?
 
 [Checkpoint 364](docs/LOCAL-ENERGY.md) charges ordinary work to the cells doing it and credits income to the cells collecting it. In new worlds with rules 151, multicellular tissue measures power against its own capacity. Comparing with the richest cell let a meal in one arm shut down a swimmer that had just gained energy in another. Saved worlds keep their rules.

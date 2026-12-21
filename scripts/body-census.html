@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Body plans · Neurogenesis</title>
+<style>
+*{box-sizing:border-box}body{background:#08121e;color:#eaf4fa;font:15px/1.5 system-ui,sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1150px;padding:36px 32px;margin:auto}
+header,.row,.bar,.legend,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #2a4052;padding-bottom:21px}h1,h2,p{margin:0}h1{font-size:34px;letter-spacing:-1.3px;line-height:1.3}h2{font-size:20px;letter-spacing:-.4px}
+small,#meta,p,label{color:#a5bacc;font-size:14px}#meta{color:#7ee3d2;font:13px ui-monospace,monospace;letter-spacing:.02em;margin-bottom:6px}
+select,button{font:inherit;color:inherit;border:1px solid #355165;background:#102133;border-radius:8px;padding:8px 12px;cursor:pointer}
+button:enabled:hover,select:hover{border-color:#72e6ce}button:disabled{opacity:.45;cursor:auto}label{display:flex;gap:8px;align-items:center}
+select{color:#eaf4fa} .columns{display:grid;grid-template-columns:1fr 1.18fr;gap:48px;padding:24px 0 27px}
+.bar{margin:8px 0;display:grid;grid-template-columns:64px 1fr 44px 48px;gap:8px;font-size:13px;color:#b4c9d9;text-align:right}
+.bar span:first-child{text-align:left}.track{background:#192d3d;height:11px;border-radius:2px}.fill{background:#5eceba;height:100%;border-radius:2px}
+strong{color:#f0f7ff;font-weight:600} .bar strong{font-size:14px}.sub{margin:3px 0 16px}
+#mixes{display:grid;gap:5px}.mix{display:grid;grid-template-columns:62px 1fr 103px;align-items:center;gap:9px;text-align:left;padding:3px 10px;min-height:50px;background:#102033;border:1px solid #182f43;font-size:14px}
+.mix[aria-pressed=true]{border-color:#7ee3d2}.mix span:last-child{text-align:right;color:#8fe9d5}.mix svg{height:44px}
+section{border-top:1px solid #2a4052;padding-top:23px}.legend{justify-content:flex-start;gap:14px;font-size:13px;color:#b4c9d9;padding:16px 0}
+i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 5px 1px 0}#gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}
+article{border:1px solid #263c4f;border-radius:11px;background:#0e1c2b;padding:12px 14px}
+article .row{font-size:13px;color:#a6bfd1}article .row b{font-size:16px;color:#f0f7ff}
+.pair{display:grid;grid-template-columns:1fr 1fr;text-align:center;margin:8px 0 12px;gap:2px}
+.pair div{background:radial-gradient(ellipse,#132b3c,#0b1825);border-radius:5px}
+svg{display:block;width:100%;height:auto}.pair small{display:block;padding:0 0 6px;font-size:12px}
+article p{font-size:13px}.foot{margin:16px 0}#tally{font-size:13px;min-width:92px;text-align:center}.tools{gap:6px}
+article button{border:0;background:none;padding:0;font-size:13px;color:#84dfcd;margin:7px 0 0}article button:hover{text-decoration:underline}
+#lookup{color:#eaf4fa;background:#102133;width:100px;border:1px solid #355165;border-radius:8px;font:inherit;padding:8px}
+#feedback{color:#ffbf82}.diet{display:flex;gap:2px;height:4px;margin:12px 0 6px}
+@media(max-width:830px){.columns{grid-template-columns:1fr;gap:24px}main{padding:22px 16px}#gallery{grid-template-columns:1fr 1fr}}
+@media(max-width:570px){#gallery{grid-template-columns:1fr}.tools{gap:4px}select,button{padding:7px}h1{font-size:29px}}
+</style>
+<main>
+<header><div><div id="meta"></div><h1>What shapes survived?</h1></div><label>Region <select id="area"><option value="-1">Entire world</option></select></label></header>
+<div class="columns">
+<div><h2>Living bodies</h2><p id="summary" class="sub"></p><div id="sizes"></div><p id="small" class="foot"></p></div>
+<div><h2>Most common inherited cell mixes</h2><p id="shared" class="sub"></p><div id="mixes"></div><p class="foot">Select a row to compare bodies that started with the same mix. Their joints and proportions can differ.</p></div>
+</div>
+<section id="browse">
+<div class="row"><h2 id="specimens">Individual bodies</h2><div class="tools">
+<form id="search"><input id="lookup" required type="text" inputmode="numeric" pattern="[0-9]+" placeholder="ID" aria-label="Organism ID"> <button>Family</button></form>
+<select id="order" aria-label="Order specimens"><option value="live">Largest living</option><option value="plan">Largest inherited</option><option value="growth">Most cells added</option><option value="children">Most offspring</option><option value="age">Oldest</option></select>
+<button id="prev" aria-label="Previous six">←</button><span id="tally"></span><button id="next" aria-label="Next six">→</button>
+<button id="all" hidden>Clear filter</button></div></div><p role="status" id="feedback"></p>
+<div class="legend" id="legend"></div><div id="gallery"></div>
+<p class="foot">Each pair shows the inherited plan and the living mesh of one animal at the same scale. Scale varies between animals. Edges trace joints. Circles show tissue and cell radius. Orientation can change during life. Added cells include any lost later. Offspring count admitted children recorded while the parent was alive. Family shows living parents and direct descendants one generation away, including pollen donors. The strip shows shares of lifetime intake from light, food including seeds, and attacks on living prey.</p>
+</section></main>
+<script>
+const data = /*CENSUS*/;
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString('en-US');
+const percent = (n,total) => total ? (100*n/total).toFixed(1)+'%' : '—';
+const node = (tag,text,css) => {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (css) el.className = css;
+  return el;
+};
+const key = a => a.plan.map(p=>p[3]).sort((a,b)=>a-b).join(',');
+const tally = a => {
+  const counts = new Map();
+  for (const v of a) counts.set(v,(counts.get(v)??0)+1);
+  return counts;
+};
+const mixName = mix => Array.from(tally(mix.split(',')), ([k,n]) => (n>1?n+'× ':'')+data.names[k]).join(' · ');
+function bounds(points) {
+  const axis = i => [Math.min(...points.map(p => p[i]-p[2])), Math.max(...points.map(p => p[i]+p[2]))];
+  const [l,r]=axis(0),[t,b]=axis(1);
+  return {x:(l+r)/2,y:(b+t)/2,span:Math.max(r-l,b-t)};
+}
+function mesh(a,plan,span) {
+  const points = plan ? a.plan : a.live;
+  const box = bounds(points), scale = 84/(span || box.span);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','-54 -50 108 100');
+  svg.setAttribute('role','img');
+  svg.setAttribute('aria-label',mixName(key({plan:points})));
+  function draw(tag,attrs) {
+    const shape = document.createElementNS(svg.namespaceURI,tag);
+    for (const [k,v] of Object.entries(attrs)) shape.setAttribute(k,v);
+    svg.append(shape);
+  }
+  const cells = points.map(([x,y,r,k]) => [(x-box.x)*scale,(y-box.y)*scale,r*scale,data.colors[k]]);
+  for (const [i,j] of plan ? a.joints : a.links) {
+    const [x1,y1]=cells[i], [x2,y2]=cells[j];
+    draw('line',{x1,y1,x2,y2,stroke:'#89acbe','stroke-width':1.6});
+  }
+  for (const [cx,cy,r,c] of cells) {
+    draw('circle',{cx,cy,r,stroke:c,'stroke-width':1.2,fill:'#0b1723'});
+    draw('circle',{cx,cy,r:r*.79,fill:c,opacity:.24});
+    draw('circle',{cx,cy,r:r*.46,fill:c});
+  }
+  return svg;
+}
+const byID=new Map(data.animals.map(a=>[a.id,a]));
+let rows=[], offset=0, selected='', focal=null;
+function family(id) {
+  if (!byID.has(id)) {
+    $('feedback').textContent='No living animal with that ID in this snapshot.';
+    return;
+  }
+  $('area').value='-1';
+  selected='';
+  focal=byID.get(id);
+  $('lookup').value=id;
+  update();
+  $('browse').scrollIntoView();
+}
+function gallery() {
+  const field = $('order').value;
+  const value = a => field==='live'||field==='plan' ? a[field].length : a[field];
+  const matches = focal ? [focal,...rows.filter(a=>a.id===focal.parent || a.id===focal.donor ||
+    a.parent===focal.id || a.donor===focal.id)] :
+    rows.filter(a=>!selected || key(a)===selected).sort((a,b)=>value(b)-value(a)||a.id-b.id);
+  $('order').hidden=!!focal;
+  $('specimens').textContent=focal?'Living family of #'+focal.id:'Individual bodies';
+  $('all').hidden=!selected&&!focal;
+  $('tally').textContent = matches.length ? fmt(offset+1)+'–'+fmt(Math.min(offset+6,matches.length))+' of '+fmt(matches.length) : '0 animals';
+  $('prev').disabled=!offset;
+  $('next').disabled=offset+6>=matches.length;
+  $('gallery').replaceChildren();
+  for (const a of matches.slice(offset,offset+6)) {
+    const card=node('article'), head=node('div',undefined,'row'), pair=node('div',undefined,'pair');
+    head.append(node('b','#'+a.id),node('span',data.areas[a.region]+' · Gen '+a.gen));
+    const span=Math.max(bounds(a.plan).span,bounds(a.live).span);
+    for (const plan of [true,false]) {
+      const pane=node('div');
+      pane.append(mesh(a,plan,span),node('small',plan?'Inherited · '+a.plan.length:'Living · '+a.live.length));
+      pair.append(pane);
+    }
+    if(focal) card.append(node('p',a===focal?'Selected animal':a.id===focal.parent||a.id===focal.donor?'Parent':'Offspring'));
+    card.append(head,pair,node('p',fmt(a.age)+' ticks old · '+a.growth+' added · '+a.children+' offspring'));
+    const total=a.intake.reduce((s,v)=>s+v,0);
+    if(total>0){
+      const bar=node('div',undefined,'diet'), labels=[];
+      a.intake.forEach((amount,i)=>{
+        const segment=node('div');
+        segment.style.width=100*amount/total+'%';
+        segment.style.background=data.colors[2-i];
+        bar.append(segment);
+        labels.push(['Light','Food','Prey'][i]+' '+Math.round(100*amount/total)+'%');
+      });
+      card.append(bar,node('p',labels.join(' · ')));
+    }
+    const inspect=node('button','Compare family of #'+a.id+' →');
+    inspect.onclick=()=>family(a.id);
+    if(a!==focal)card.append(inspect);
+    $('gallery').append(card);
+  }
+}
+function update() {
+  offset=0;
+  $('feedback').textContent='';
+  rows=data.animals.filter(a=>+$('area').value<0||a.region===+$('area').value);
+  const n=rows.length, small=rows.filter(a=>[3,4].includes(a.live.length));
+  const fromSmall=small.filter(a=>[3,4].includes(a.plan.length));
+  $('summary').textContent=fmt(n)+' animals · '+percent(small.length,n)+' have three or four cells';
+  $('sizes').replaceChildren();
+  for (const size of [1,2,3,4,5,6,7,8]) {
+    const line=node('div',undefined,'bar'),track=node('div',undefined,'track'),fill=node('div',undefined,'fill');
+    const count=rows.filter(a=>Math.min(8,a.live.length)===size).length;
+    fill.style.width=n?100*count/n+'%':'0%';
+    track.append(fill);
+    line.append(node('span',size===8?'8+ cells':size===1?'1 cell':size+' cells'),track,node('strong',fmt(count)),node('span',percent(count,n)));
+    $('sizes').append(line);
+  }
+  $('small').textContent=small.length ? fmt(fromSmall.length)+' of the '+fmt(small.length)+' three- and four-cell animals inherited plans of that size.' : 'No three- or four-cell bodies here.';
+  const mixes=[...tally(rows.map(key))].sort((a,b)=>b[1]-a[1]);
+  const both=rows.filter(a=>a.plan.some(p=>p[3]===0)&&a.plan.some(p=>p[3]===2));
+  $('shared').textContent=fmt(mixes.length)+' mixes · '+percent(both.length,n)+' inherited a fang and a chloroplast';
+  $('mixes').replaceChildren();
+  for (const [k,count] of mixes.slice(0,5)) {
+    const button=node('button',undefined,'mix');
+    const example=rows.find(a=>key(a)===k);
+    button.append(mesh(example,true),node('span',mixName(k)),node('span',fmt(count)+' · '+percent(count,n)));
+    button.setAttribute('aria-pressed',k===selected);
+    button.onclick=()=>{ focal=null; selected=selected===k?'':k; update(); };
+    $('mixes').append(button);
+  }
+  gallery();
+}
+$('meta').textContent=data.habitat.toUpperCase()+' '+data.scale+'×  /  SEED '+data.seed+'  /  TICK '+fmt(data.tick)+'  /  RULES '+data.rules;
+data.areas.forEach((name,i)=>$('area').add(new Option(name+' · '+fmt(data.animals.filter(a=>a.region===i).length),String(i))));
+data.names.forEach((name,i)=>{
+  const item=node('span',name), dot=node('i');
+  dot.style.backgroundColor=data.colors[i];
+  item.prepend(dot);
+  $('legend').append(item);
+});
+$('prev').onclick=()=>{offset-=6;gallery()};
+$('next').onclick=()=>{offset+=6;gallery()};
+$('order').onchange=()=>{offset=0;gallery()};
+$('search').onsubmit=e=>{e.preventDefault();family(Number($('lookup').value))};
+$('area').onchange=$('all').onclick=()=>{focal=null;selected='';$('lookup').value='';update()};
+update();
+</script>
+</html>

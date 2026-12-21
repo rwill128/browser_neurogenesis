@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // One process owns one world. The launcher pipes controls to stdin and reads
 // small progress records on stdout. No commands depend on an open browser tab.
+import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
 import { open, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -11,12 +12,17 @@ import { createInterface } from 'node:readline';
 async function replaceSave(engine, file) {
   // Keep the previous complete .ngz intact if compression or storage fails.
   const temp = file + '.part';
+  // A producer can fail before the asynchronous open completes. Establish
+  // ownership first so a late open cannot recreate an already removed file.
+  const output = createWriteStream(temp, { mode: 0o600, flags: 'wx' });
+  await once(output, 'open');
   try {
-    await pipeline(engine.stream(), createWriteStream(temp, { mode: 0o600, flags: 'wx' }));
+    await pipeline(engine.stream(), output);
     const handle = await open(temp, 'r+');
     try { await handle.sync(); } finally { await handle.close(); }
     await rename(temp, file);
   } finally {
+    output.destroy();
     await rm(temp, { force: true });
   }
 }

@@ -17,6 +17,8 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Can the world keep running without the tab?
 
+[Checkpoint 359](docs/RENDERING.md#checks-with-the-viewer-closed) closes a race between a failed save and creation of its temporary file. All 200 interrupted saves kept the previous world and left no partial file. A separate 4× rules 148 handoff preserved the whole simulation through tick 3,346, including individual eye weights.
+
 [Checkpoint 357](docs/RENDERING.md#letting-the-launcher-run-the-world) hands the complete world to a local process when the eye button is clicked. With the application tab closed, the same 8× world reached 35.85 ticks/s over a 35-second interval versus 37.43 directly. Both tested browser returns matched the local saves and uninterrupted runs. Preserve single ownership during failures and retain the in-tab option when the launcher is unavailable. Longer tests should measure memory and periodic checkpoint cost on larger saves.
 
 ## How much does the live view cost?

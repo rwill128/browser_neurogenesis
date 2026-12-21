@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, readdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -69,6 +70,24 @@ test('stopping during launch leaves the starting tick and file intact',async t=>
   await f.run();
   assert.equal(f.states.at(-1).tick,12);
   assert.equal(await readFile(f.path,'utf8'),'original');
+});
+
+test('a failing producer can retry in the same directory without leaving a late partial file', async t=>{
+  const f = await fixture(t);
+  const stream = f.engine.stream;
+  f.engine.stream = async function*() {
+    assert.equal(existsSync(f.path + '.part'), true);
+    throw Error('before first byte');
+  };
+  await assert.rejects(f.run(), /before first byte/);
+  assert.deepEqual(await readdir(f.dir), ['world.ngz']);
+  assert.equal(await readFile(f.path, 'utf8'), 'original');
+  f.engine.stream = async function*() {
+    f.stop();
+    yield* stream.call(this);
+  };
+  await f.run();
+  assert.equal(await readFile(f.path, 'utf8'), 'tick 14');
 });
 
 test('a mismatched return cannot replace the viewer or resume the wrong tick',async t=>{

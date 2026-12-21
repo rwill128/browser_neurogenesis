@@ -23,6 +23,10 @@ The handoff needs the local Python launcher, POSIX file locks, Node 22.12 or new
 
 ### Checks with the viewer closed
 
+Checkpoint 359 makes the local process wait for its temporary file to open before requesting the first bytes of a save. An immediate producer failure could previously finish cleanup before the open completed. In 200 interrupted saves, a late partial file appeared 115 times before the change and zero times after. The preceding complete world remained readable in both trials. The regression test also retries a save in the same directory.
+
+An independent handoff started from a 4× Adaptive rhythms Archipelago, seed 1321, rules 148, at tick 385. After the viewer closed, the local process advanced from tick 1,732 to 3,038 over four seconds. The browser export at tick 3,346 matched both the local return file and the uninterrupted simulation after decompression, including the per-eye learning state.
+
 On the 8× green plume world, two separate runs advanced with the application tab closed. The first covered ticks 16,732 to 17,219 in 15.00 seconds (32.46 ticks/s). The second covered 16,723 to 17,978 in 35.00 seconds (35.85 ticks/s). Running the same second interval directly through the engine reached 37.43 ticks/s. Status samples update about once per second, so these rates are estimates. Both runs used three WebGPU and particle helpers.
 
 On reconnect, the re-exported browser checkpoints at ticks 17,234 and 18,012 matched the local saves and uninterrupted reference runs byte for byte after decompression. The tests also cover an interrupted rolling save, a stop during saving, mismatched world returns and launcher ownership across restarts. Run the checks from the project root with a suitable local save.

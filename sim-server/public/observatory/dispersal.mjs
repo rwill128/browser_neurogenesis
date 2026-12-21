@@ -553,7 +553,7 @@ export function createDispersal({
       retainLatePolicy(child, pollen.passesPolicy ? donor.record.id : body.id, policy,
         pollen.passesPolicy ? pollen.policy : null);
     if (journeys) seedJourney(pollen, seed, release, state.simulationStep);
-    onPollination?.(seed.journey);
+    onPollination?.(seed.journey,seed,body,donor.record.id);
     if (regions) seed.regionId = undefined;
     return restSeed(seed, child, config.EVOLUTION_RULES);
   }
@@ -810,6 +810,7 @@ export function createDispersal({
       const seed = journeys?.get(body);
       if (!seed) return;
       journeys.delete(body);
+      if (observation && seed.parentGrip) observation.parentGrip=seed.parentGrip;
       if (observation && seed.opening) observation.opening = seed.opening;
       if (exposed && observation) observation.seedExposure = seed.exposure;
       return seed.journey;

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What happened before a seed sprouted?
+
+[Checkpoint 373](docs/PARENT-GRIPS.md) preserves an encounter between the two parents while their seed is dormant and after they die. Rules 157 add observation only. In the 8× world 1324, #2705 keeps the energy reversal and the seed journey that identifies its own pollen donor as the first eater. At tick 18,000, 21 of 209 living sprouts had parents attached at pollination. Five recorded a reversal. Do not treat this snapshot as the rate among all seeds.
+
+The first prospectively selected pairs in 1326 and 1327 warrant tracking what else the connected cells are doing. A cleaner can be bitten by its own partner and still receive energy through pores. A transfer reversal can result from paying the metabolic cost of cleaning. Account for these mechanisms separately and check whether movement, feeding or attack really changes.
+
 ## Which encounters turn into recurring relationships?
 
 [Checkpoint 372](docs/GRIP-HISTORY.md) starts new worlds on rules 156. Inspect the latest four encounters and lifetime transfers even after separation. Existing saves keep their rules. In 8× seed 1325, #2454 and two children cleaned different jets with the same inherited swimmer while receiving energy. Three grandchildren touched others with the same swimmer but never gripped there. The jet initiated each of the three grips. Trace both sides of an encounter, including the ancestry of their individual working cells. Different recorded roots can carry the same inherited site.

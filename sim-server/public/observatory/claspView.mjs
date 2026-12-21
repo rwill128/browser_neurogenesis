@@ -1,5 +1,6 @@
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { GRIP_HISTORY_RULES, gripHistory } from './gripHistory.mjs';
+import { PARENT_GRIP_RULES, reversedAtPollination } from './parentGrip.mjs';
 
 const historyChoices = [
   ['gripNetSent','Lifetime · sent more than received'],
@@ -7,6 +8,15 @@ const historyChoices = [
   ['gripCleanReturn','Lifetime · cleaned an energy sender'],
 ];
 export const gripHistoryKeys = new Set(historyChoices.map(([key]) => key));
+const parentChoices = [
+  ['parentGrip','Parents attached at pollination'],
+  ['parentReversal','Energy reversed at pollination'],
+];
+export const parentGripKeys = new Set(parentChoices.map(([key]) => key));
+export function claspRulesFor(key) {
+  if (parentGripKeys.has(key)) return PARENT_GRIP_RULES;
+  return gripHistoryKeys.has(key) ? GRIP_HISTORY_RULES : CLASP_RULES;
+}
 export const claspChoices = [
   ['clasped','Gripped to another organism'],
   ['claspTip','Initiated a grip'],
@@ -18,6 +28,7 @@ export const claspChoices = [
   ['claspCleaned','Being cleaned now'],
   ['hardened','Hardened after a strike'],
   ...historyChoices,
+  ...parentChoices,
 ];
 export const claspKeys = new Set(claspChoices.map(([key]) => key));
 
@@ -38,9 +49,13 @@ export function claspIndex(world) {
 }
 
 export function claspMatch(world,body,key,index) {
-  if (!(world.rules >= CLASP_RULES)) return false;
+  if (!(world.rules >= claspRulesFor(key))) return false;
+  if (parentGripKeys.has(key)) {
+    const r = body.observation?.parentGrip;
+    return !!r && (key==='parentGrip' || reversedAtPollination(r));
+  }
   if (gripHistoryKeys.has(key)) {
-    const h = world.rules >= GRIP_HISTORY_RULES && gripHistory(body);
+    const h = gripHistory(body);
     if (!h) return false;
     if (key==='gripNetSent') return h.sent > h.received;
     if (key==='gripNetReceived') return h.received > h.sent;
@@ -139,6 +154,48 @@ function pairRows(r,id,reading,relation,sites) {
 const countLabel = (n,label) => n.toLocaleString()+' '+label+(n===1?'':'s');
 const measures = [['received','Received'],['sent','Sent'],['cost','Cleaning cost']];
 const bar = (key,value,max) => '<i aria-hidden="true"><i class="grip-'+key+'" style="width:'+value/max*100+'%"></i></i>';
+
+// Always place the seed parent on the left. Only the arrow changes sides
+// when the net transfer across all attached cells changes direction.
+function parentFlow(label,r,sent,received,count) {
+  const net=sent-received;
+  let text=!count?'Detached':sent?'Balanced':'No flow', tone='', description=text;
+  if (net) {
+    const amount=units(Math.abs(net)), from=net>0?r.parent:r.donor, to=net>0?r.donor:r.parent;
+    tone=net>0?'grip-seed':'grip-pollen';
+    text=net>0?amount+' →':'← '+amount;
+    description='#'+from+' sent '+amount+' net energy to #'+to;
+  }
+  return '<span>'+label+'</span><b class="'+tone+'" role="img" aria-label="'+description+'">'+text+'</b>';
+}
+
+export function parentGripPanel(world,body,reading,relation) {
+  const r=body.observation.parentGrip;
+  if (!(world.rules>=PARENT_GRIP_RULES) || !r || !world.living.has(body.id)) return;
+  const sprout=body.observation.journey?.[12];
+  const reversal=reversedAtPollination(r);
+  const scale=Math.max(r.sent,r.received);
+  const direction=(from,to,amount,key)=>'<span>#'+from+' → #'+to+'</span>'+
+    bar(key,amount,scale)+'<b>'+units(amount)+'</b>';
+  const cost=(id,amount,other)=>amount?
+    '<p>#'+id+' spent '+units(amount)+' energy cleaning #'+other+'.</p>':'';
+  const summary=reversal?'Flow reversed':!r.afterCount?'Detached':'Attached';
+  const html='<section class="block" id="parentGrip" data-child="'+body.id+'" tabindex="-1"><div class="sectionhead">'+
+    '<h2>Parents at pollination</h2><small>Tick '+r.tick.toLocaleString()+'</small></div>'+
+    '<div class="grip-parents">'+relation('Seed parent',r.parent)+relation('Pollen parent',r.donor)+'</div>'+
+    '<div class="parent-flow"><span>Net energy</span><b>#'+r.parent+'</b><strong>'+(reversal?'Reversed':'')+'</strong><b>#'+r.donor+'</b>'+
+    parentFlow('Tick before',r,r.beforeSent,r.beforeReceived,r.count)+
+    parentFlow('Seed formed',r,r.afterSent,r.afterReceived,r.afterCount)+'</div>'+
+    '<div class="grip-total"><h3>Before pollination</h3>'+
+    reading('Time attached',countLabel(r.tick-r.start,'tick'))+
+    reading('Grips on prior tick',r.count+(r.peak>r.count?' · peak '+r.peak:''))+
+    (scale?'<p>Energy transferred through tick '+(r.tick-1).toLocaleString()+'</p><div class="grip-bars">'+
+      direction(r.parent,r.donor,r.sent,'seed')+direction(r.donor,r.parent,r.received,'pollen')+'</div>':
+      '<p>No energy passed between them before the seed formed.</p>')+
+    cost(r.parent,r.cost,r.donor)+cost(r.donor,r.otherCost,r.parent)+'</div>'+
+    (sprout>r.tick?reading('Seed sprouted',countLabel(sprout-r.tick,'tick')+' later'):'')+'</section>';
+  return {summary,html};
+}
 
 function historyRows(h,world,id,rows,reading,relation,previous) {
   const scale = Math.max(h.sent,h.received,h.cost);

@@ -45,6 +45,7 @@ import { PLANKTON_RULES, loadPlankton } from '../full-sim/js/classes/plankton.mj
 import { createFlow } from './flow.mjs';
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { ClaspPass } from '../full-sim/js/engine/clasps.mjs';
+import { PARENT_GRIP_RULES, beginParentGrip, finishParentGrip } from './parentGrip.mjs';
 import { GRIP_HISTORY_RULES, recordGrips } from './gripHistory.mjs';
 import { releaseBindings } from './basinBindings.mjs';
 import { createDescent } from './descent.mjs';
@@ -388,10 +389,17 @@ export async function createBasin({
   let survey, cohorts;
   const living = new Map();
   if (rules >= CLASP_RULES) state.claspPass = new ClaspPass();
+  const pendingGrips=rules>=PARENT_GRIP_RULES ? [] : null;
   const dispersal = createDispersal({
     genetic, adaptive,
     archipelago,
-    onPollination: row => survey?.pollination(row),
+    onPollination(row,seed,bearer,donor) {
+      survey?.pollination(row);
+      if (pendingGrips && state.claspPass.rows.length) {
+        const record=beginParentGrip(seed,bearer,living.get(donor),state.claspPass.rows);
+        if (record) pendingGrips.push(record);
+      }
+    },
     onLanding: row => survey?.landing(row),
     organismDraws: local,
     state, config, rng, regions, living, maxMotes: dispersalLimit(area, rules),
@@ -720,6 +728,10 @@ export async function createBasin({
     const result = withRandomSource(rng, () => stepWorld(state, DT, opts));
     if (rules >= GRIP_HISTORY_RULES && state.claspPass.links.length)
       recordGrips(state.claspPass.links,world.tick);
+    if (pendingGrips?.length) {
+      for (const record of pendingGrips) finishParentGrip(record,state.claspPass.rows);
+      pendingGrips.length=0;
+    }
     exchange?.finish(state.nutrientField, DT);
     world.checkpoint.emissionDebt = config.particleEmissionDebt;
     if (admissions && admissions.parentTicks + admissions.seedTicks > delayedBefore) admissions.delayedTicks++;

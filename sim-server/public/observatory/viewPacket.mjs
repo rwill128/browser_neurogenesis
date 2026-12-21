@@ -1,5 +1,6 @@
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { readClasps, readArmorRow, readArmorPoint } from './claspState.mjs';
+import { PARENT_GRIP_RULES, writeParentGrip, readParentGrip } from './parentGrip.mjs';
 import { GRIP_HISTORY_RULES, writeGripHistory, readGripHistory } from './gripHistory.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { recordWeapon, readWeaponRow, readWeaponPoint } from './weaponState.mjs';
@@ -376,7 +377,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const defenses = world.rules >= FANG_CONTROL_RULES;
   const weapons = world.rules >= WEAPON_RULES;
   const clasps = world.rules >= CLASP_RULES;
-  let gripRows;
+  let gripRows, parentGrips;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
@@ -397,6 +398,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     l = 0;
   for (const b of population) {
     const o = b.observation;
+    if (o.parentGrip) (parentGrips ??= []).push(writeParentGrip(slot,o.parentGrip));
     if (o.gripHistory)
       (gripRows ??= []).push(writeGripHistory(slot,o.gripHistory,fullGripHistory || selectedId===b.id));
     let mix = index.get(o.cellMix);
@@ -602,7 +604,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       links[l++] = nodes.indexOf(s.p2);
     }
   }
-  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers };
+  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -797,7 +799,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers } =
+  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const stock = writeObjects(world, arrays, counts);
   if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
@@ -821,6 +823,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(weaponRows && { weaponRows }),
     ...(armorRows && { armorRows }),
     ...(gripRows && { gripRows }),
+    ...(parentGrips && { parentGrips }),
     ...(world.clasps?.length && { clasps:world.clasps.map(row => ({...row})) }),
     ...(armOrigins ? { armOrigins } : {}),
     ...(multiSense && { multiSense }),
@@ -910,7 +913,11 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       !armorRows.length || armorRows.length > packet.counts.bodies))
     throw new Error('Invalid hardened tissue roster.');
   let armorIndex = 0;
-  const {gripRows}=packet;
+  const {gripRows,parentGrips}=packet;
+  if (parentGrips!==undefined && (!(view.rules>=PARENT_GRIP_RULES) || !Array.isArray(parentGrips) ||
+      !parentGrips.length || parentGrips.length>packet.counts.bodies))
+    throw Error('Invalid parental grip roster.');
+  let parentGripIndex=0;
   if (gripRows !== undefined && (!(view.rules>=GRIP_HISTORY_RULES) || !Array.isArray(gripRows) ||
       !gripRows.length || gripRows.length>packet.counts.bodies))
     throw Error('Invalid grip history roster.');
@@ -1075,6 +1082,9 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       donor = bodies[j++];
     b.parentBodyId = o.parent = parent < 0 ? null : parent;
     b.pollenParentId = o.donor = donor < 0 ? null : donor;
+    if (parentGrips?.[parentGripIndex]?.[0]===i)
+      o.parentGrip=readParentGrip(parentGrips[parentGripIndex++],b,view.tick);
+    else if (o.parentGrip) o.parentGrip=undefined;
     b.generation = bodies[j++];
     b.absoluteAgeTicks = bodies[j++];
     const cellCount = bodies[j++],
@@ -1230,6 +1240,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   // Reading in population order also rejects duplicate or invalid slots.
   if (powerRows && powerIndex !== powerRows.length) throw new Error('Invalid cell power roster.');
   if (armorRows && armorIndex !== armorRows.length) throw new Error('Invalid hardened tissue roster.');
+  if (parentGrips && parentGripIndex!==parentGrips.length) throw Error('Invalid parental grip roster.');
   if (gripRows && gripIndex !== gripRows.length) throw Error('Invalid grip history roster.');
   if (weaponRows && weaponIndex !== weaponRows.length) throw new Error('Invalid thorn roster.');
   if (fangRows && fangIndex !== fangRows.length) throw new Error('Invalid fang roster.');
@@ -1247,6 +1258,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
 export function applyViewDetail(view, detail) {
   const b = detail && view.living.get(detail.id);
   let history;
+  if (detail?.observation?.parentGrip!==undefined) throw Error('Invalid parental grip location.');
   if (detail?.observation?.gripHistory !== undefined) throw Error('Invalid grip history location.');
   if (detail?.gripRecord !== undefined) {
     if (!(view.rules>=GRIP_HISTORY_RULES) || !b?.observation.gripHistory || detail.gripRecord?.[0]!==detail.id)

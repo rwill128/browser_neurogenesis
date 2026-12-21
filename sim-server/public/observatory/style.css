@@ -1587,6 +1587,26 @@ dialog select,
 .grip-values { display: grid; grid-template-columns: repeat(3,1fr); gap: 9px; margin-top: 9px; }
 .grip-values b { display: block; margin: 3px 0 5px; font: 12px var(--mono); }
 .grip-values i { height: 3px; }
+.grip-parents { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.grip-parents > :is(.reading, .relation) {
+  display: flex; flex-direction: column; align-items: start; gap: 4px; padding: 8px;
+  margin: 10px 0; font-size: 12px; text-align: left; border-radius: 8px;
+}
+.grip-parents .reading { border: 1px solid var(--edge); }
+.grip-parents .reading b { white-space: normal; font-size: 11px; }
+.grip-seed, .grip-parents > :first-child b, .parent-flow b:first-of-type { color: var(--mint); }
+.grip-pollen, .grip-parents > :last-child b, .parent-flow b:nth-of-type(2) { color: #fac36a; }
+.parent-flow {
+  display: grid; grid-template-columns: auto auto 1fr auto; align-items: center;
+  font-size: 12px; gap: 7px 6px; background: #0c1724; padding: 10px; border-radius: 8px;
+  color: #b5c3d4; font-variant-numeric: tabular-nums;
+}
+.parent-flow strong { text-align: center; color: var(--ink); font-size: 11px; }
+.parent-flow b { font: 12px var(--mono); }
+.parent-flow [role="img"] { grid-column: 2 / -1; text-align: center; }
+#parentGrip .reading { font-size: 12px; }
+#parentGrip .reading b { font-size: 11px; }
+#parentGrip p { font-size: 12px; }
 :is(#watchBite,#watchClasp) {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);

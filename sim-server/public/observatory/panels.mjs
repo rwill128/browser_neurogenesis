@@ -1,4 +1,4 @@
-import { claspPanel, showClaspWatch } from './claspView.mjs';
+import { claspPanel, parentGripPanel, showClaspWatch } from './claspView.mjs';
 import { canopyPanel, canopyReport } from './canopyView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { modulationPanel, usesRhythm } from './adaptiveView.mjs';
@@ -277,15 +277,23 @@ export function overview(w, view, advance = false) {
 // Live cards above a pinned reading appear and disappear as the animal
 // moves. Preserve the visible row's position across DOM replacement. Once
 // the reader scrolls away, or a remap loses the pin, leave the scroll alone.
-export function retainReading(pane, pin) {
+export function retainReading(pane, pin, childId) {
   const field = pin?.startsWith('response-') ? 'response' : pin?.startsWith('feed-') ? 'feed' : null;
+  if (field) {
+    const sections = field === 'feed' ? ['.feed-map', '.feeding-watch'] : ['#sensoryHistory'];
+    const selectors = sections.map(section => section + ' [data-' + field + '][aria-pressed="true"]');
+    const restore = anchorReading(pane,selectors,field,pin);
+    if (restore) return restore;
+  }
+  if (childId != null) return anchorReading(pane,['#parentGrip'],'child',String(childId));
+}
+
+function anchorReading(pane,selectors,field,pin) {
   const scroller = pane.parentElement;
-  if (!field || !scroller || pane.hidden) return;
+  if (!scroller || pane.hidden) return;
   const viewport = scroller.getBoundingClientRect();
   if (viewport.bottom <= viewport.top) return;
-  const selectors = field === 'feed' ? ['.feed-map', '.feeding-watch'] : ['#sensoryHistory'];
-  for (const section of selectors) {
-    const selector = section + ' [data-' + field + '][aria-pressed="true"]';
+  for (const selector of selectors) {
     const row = pane.querySelector(selector);
     if (row?.dataset[field] !== pin) continue;
     const before = row.getBoundingClientRect();
@@ -328,7 +336,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path');
   const grainFocus = el('watchGrain')?.matches?.(':focus-visible');
   const feedFocus = pane.querySelector?.('[data-feed]:focus-visible');
-  const restoreReading = alive && pin ? retainReading(pane, pin) : undefined;
+  const restoreReading = alive && (pin || obs.parentGrip) ? retainReading(pane, pin, obs.parentGrip && id) : undefined;
   const trailFocus = energy && el('energyTrail')?.querySelector?.('button:focus-visible');
   const turn = sample && traceTurnPanel(sample.turn,w.rules,w.tick);
   const lesson = !genetic && alive && mealLessonPanel(w,body);
@@ -338,6 +346,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const encounters = el('gripPartners');
   const gripFocus = encounters?.dataset?.id===String(id) && encounters.querySelector('summary:focus-visible');
   const clasp = claspPanel(w,body,development,reading,relation,encounters);
+  const parentGrip = parentGripPanel(w,body,reading,relation);
   const canopy = alive && canopyPanel(canopyReport(w,body));
   const filter = alive && filterPanel(w, body, reading);
   const defense = alive && defensePanel(w, body, development, reading);
@@ -389,6 +398,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
     ${clasp ? `<button class="sense-link" type="button" aria-controls="livingGrips">
       <span>${clasp.title}</span><b>${clasp.summary}</b>${icon('right')}</button>` : ''}
+    ${parentGrip ? `<button class="sense-link" type="button" aria-controls="parentGrip">
+      <span>Parents at pollination</span><b>${parentGrip.summary}</b>${icon('right')}</button>` : ''}
     ${canopy ? `<button class="sense-link" type="button" aria-controls="canopy">
       <span>${canopy.title}</span><b>${canopy.summary}</b>${icon('right')}</button>` : ''}
     ${filter ? `<button class="sense-link" type="button" aria-controls="filterFeeding">
@@ -442,6 +453,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? experiencePanel(development?.experience, w.living, w.controller) : ''}
     ${armGroupPanel(group, relation)}
     ${alive ? motionPanel(development?.motion, development?.path, pin) : ''}
+    ${parentGrip?.html ?? ''}
     ${alive ? journeyPanel(w, body, pin) : ''}
     ${alive ? seedTraits(development?.seed, w) : ''}
     ${alive ? dietPanel(development?.diet, pin) : ''}

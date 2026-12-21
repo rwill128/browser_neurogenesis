@@ -8,6 +8,7 @@ import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS, sameWeaponGenes } from '../full-sim/js/classes/thornVenom.mjs';
 import { CLASP_RULES, CLASP_FIELDS, sameClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
+import { PARENT_GRIP_RULES, validParentGrip } from './parentGrip.mjs';
 import { GRIP_HISTORY_RULES, hasOpenGrip, validGripHistory } from './gripHistory.mjs';
 import { DEFENSE_RULES, FANG_GENES, FANG_POINT_FIELDS } from '../full-sim/js/classes/fangDefense.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
@@ -565,6 +566,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       // Only a cold cache can supply the precomputed collector geometry.
       check(b.collectors === undefined && b.aperture === undefined);
       const o = b.observation;
+      if (o?.parentGrip !== undefined)
+        check(h.rules>=PARENT_GRIP_RULES && b.id>=0 && validParentGrip(o.parentGrip,
+          b.parentBodyId,b.pollenParentId,b.id,o.journey?.[3]));
       if (o?.gripHistory !== undefined)
         check(h.rules >= GRIP_HISTORY_RULES && b.id >= 0 && validGripHistory(
           o.gripHistory,b.id,w.tick,o.tick,state.nextSoftBodyId));
@@ -838,6 +842,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         }
         if (m.releaseX !== undefined || m.releaseY !== undefined)
           check(m.kind === 'pollen' && Number.isFinite(m.releaseX) && Number.isFinite(m.releaseY));
+        if (m.parentGrip !== undefined) check(h.rules>=PARENT_GRIP_RULES && m.kind==='seed');
         if (m.journey !== undefined)
           check(m.kind === 'seed' && (validJourney(m.journey, w.tick, 8) ||
             (m.landed && validJourney(m.journey, w.tick, 12))));
@@ -867,6 +872,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           if (exposed) check(Number.isFinite(m.exposure) && m.exposure >= 0 &&
             (m.exposure < EXPOSURE_LIMIT || (m.exposure === EXPOSURE_LIMIT && m.landed)));
           const child = specimen(await input.frame());
+          if (m.parentGrip !== undefined) check(validParentGrip(m.parentGrip,
+            child.parentBodyId,child.pollenParentId,state.nextSoftBodyId,m.journey?.[3]));
           check(child.observation?.firstMeals === undefined);
           check(validSolarWork(m, child, fluid.config));
           if (h.rules >= RECYCLING_RULES) check(child.id === -1);

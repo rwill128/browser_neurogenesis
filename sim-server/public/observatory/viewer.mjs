@@ -1,6 +1,4 @@
-import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
-import { claspKeys, gripHistoryKeys } from './claspView.mjs';
-import { GRIP_HISTORY_RULES } from './gripHistory.mjs';
+import { claspKeys, claspRulesFor, gripHistoryKeys, parentGripKeys } from './claspView.mjs';
 import { tipKeys } from './tipView.mjs';
 import { WEAPON_RULES } from '../full-sim/js/classes/weaponGenes.mjs';
 import { biteLights } from './biteLight.mjs';
@@ -597,6 +595,7 @@ export function mountViewer(source) {
       const target = world.living.get(Number(b.dataset.body));
       if (!target && b.classList.contains('first-child')) return notify('The first child has died.');
       if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
+      if (!target && b.closest('#parentGrip')) return notify('This parent has died.');
       if (b.id === 'watchClasp') return watchGrip(target, Number(b.dataset.partner));
       const historical = b.closest('#gripPartners');
       if (historical && !target) return notify('This partner has died.');
@@ -626,6 +625,8 @@ export function mountViewer(source) {
         else if (grain) pendingSignal = { id: target.id, grain };
         else if (selectors.some(p => filterChoices.some(([key]) => key === p.value)))
           pendingSignal = {id:target.id, panel:'filterFeeding'};
+        else if (selectors.some(p => parentGripKeys.has(p.value)))
+          pendingSignal = {id:target.id, panel:'parentGrip'};
         else if (selectors.some(p => claspKeys.has(p.value)))
           pendingSignal = {id:target.id, panel:'livingGrips',history:selectors.some(p=>gripHistoryKeys.has(p.value))};
         else if (selectors.some(p => defenseKeys.has(p.value) || tipKeys.has(p.value)))
@@ -1781,7 +1782,7 @@ export function mountViewer(source) {
         ['mixedEyes', mixedEyes],
         ['dyeLoss', chemistry], ['dyeSignal', chemistry && usesRhythm(controller)],
         ...filterChoices.map(([key]) => [key, next.rules >= FILTER_RULES]),
-        ...Array.from(claspKeys,key=>[key,next.rules >= (gripHistoryKeys.has(key) ? GRIP_HISTORY_RULES : CLASP_RULES)]),
+        ...Array.from(claspKeys,key=>[key,next.rules >= claspRulesFor(key)]),
         ...Array.from(defenseKeys,key=>[key,next.rules >= FANG_CONTROL_RULES]),
         ...Array.from(tipKeys,key=>[key,next.rules >= WEAPON_RULES]),
         ['splitSight', splitSight],

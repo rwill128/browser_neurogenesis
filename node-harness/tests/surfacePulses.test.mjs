@@ -4,6 +4,7 @@ import { ClaspPass } from '../../sim-server/public/full-sim/js/engine/clasps.mjs
 import { injectVenom } from '../../sim-server/public/full-sim/js/classes/thornVenom.mjs';
 import { startSurfacePulses, snapshotPulses, readPulses, PULSE_TICKS } from '../../sim-server/public/observatory/surfacePulses.mjs';
 import { drawPulses } from '../../sim-server/public/observatory/surfaceDraw.mjs';
+import { claspPanel } from '../../sim-server/public/observatory/claspView.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { packView, unpackDisplay, unpackRecording } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
@@ -37,7 +38,8 @@ test('pulses show bound venom and the exact removed fraction of mixed loads on t
   const rows=snapshotPulses(w);
   assert.equal(stings,1);
   assert.deepEqual(rows[0],{tick:10,a:0,i:1,b:1,j:0,sting:.25,clean:0,venomRemoved:0});
-  assert.deepEqual(rows[1],{tick:10,a:0,i:0,b:1,j:0,sting:0,clean:pass.rows[0].scrubB,venomRemoved:.25-q.venomLoad});
+  assert.deepEqual(rows[1],{tick:10,a:0,i:0,b:1,j:0,sting:0,clean:pass.rows[0].scrubB,venomRemoved:.25-q.venomLoad,
+    wash:{toxin:.25-q.toxinLoad,mucus:0,dyeBefore:0,dyeAfter:0,cost:2*pass.rows[0].scrubB}});
   assert.ok(Math.abs(rows[1].venomRemoved-rows[1].clean/2)<1e-12);
   assert.deepEqual(readPulses(rows,w,3),rows);
   w.tick++;sting();
@@ -46,6 +48,35 @@ test('pulses show bound venom and the exact removed fraction of mixed loads on t
   assert.deepEqual(snapshotPulses(w).map(x=>x.tick),[11]);
   w.tick++;
   assert.equal(snapshotPulses(w),undefined);
+});
+
+test('an observed wash reports the paying cell, mixed material and a transient dye crossing on both sides',()=>{
+  const {a,b,p,q,w,grip}=fixture();
+  p.cleaning=1;p.permeability=0;q.nodeType=1;q.dyeLoad=.81;q.fouling=.1;
+  grip();
+  const [r]=snapshotPulses(w);
+  assert.equal(r.lift,10);
+  assert.equal(r.wash.cost,a.energyCostFromBaseNodes);
+  assert.equal(b.creatureEnergy,6);
+  assert.equal(r.wash.dyeBefore,.81);
+  assert.equal(r.wash.dyeAfter,q.dyeLoad);
+  assert.equal(r.wash.mucus,.1-q.fouling);
+  w.tick++;grip();
+  w.surfacePulses=readPulses(snapshotPulses(w),w,3);
+  const line=(a,b)=>a+' '+b+'\n';
+  for(const body of [a,b]){
+    const html=claspPanel(w,body,null,line,line).html;
+    assert.match(html,/Removed dye, mucus This tick/);
+    assert.match(html,/Paid 0.040 energy #0 · Chloroplast 1/);
+    assert.match(html,/Washed cell #1 · Mouth 1/);
+    assert.match(html,/At tick 10 the dye fell/);
+  }
+  assert.equal(r.wash.dyeAfter,w.surfacePulses[0].wash.dyeBefore);
+  w.tick=10+PULSE_TICKS;
+  assert.equal(snapshotPulses(w)[0].lift,undefined);
+  for(const changes of [{lift:11},{lift:0},{lift:undefined},{wash:null},{wash:{...r.wash,cost:-1}},
+    {wash:{...r.wash,mucus:1}},{wash:{...r.wash,dyeBefore:NaN}}])
+    assert.throws(()=>readPulses([{...r,...changes}],{...w,tick:10},3),/surface pulse/);
 });
 
 test('no pulse from unbound stock, simulated omission, unexpressed allele, or old rules',()=>{
@@ -65,6 +96,28 @@ test('no pulse from unbound stock, simulated omission, unexpressed allele, or ol
   old.sting();
   assert.equal(snapshotPulses(old.w),undefined);
   assert.equal(old.grid.observeSurfacePulse,undefined);
+});
+
+test('the gold ring follows the crossing even as another wash arrives, with a static reduced-motion shape',()=>{
+  const {w,p,q,grip}=fixture();
+  p.cleaning=1;q.dyeLoad=.81;
+  const radii=[];
+  const ctx=new Proxy({}, {get:(_,k)=>(...args)=>{if(k==='arc')radii.push(args[2])}});
+  function frame(reduced=false){
+    radii.length=0;
+    drawPulses(ctx,w,{w:400,h:200,z:10,x:99,y:10},snapshotPulses(w),null,0,reduced);
+    return radii.filter(r=>r>14);
+  }
+  grip();
+  const first=frame(),fixed=frame(true);
+  assert.equal(first.length,4);
+  w.tick++;
+  grip();
+  assert.ok(frame()[0]>first[0]);
+  assert.deepEqual(frame(true),fixed);
+  w.tick=10+PULSE_TICKS;
+  grip();
+  assert.deepEqual(frame(),[]);
 });
 
 test('follow physical sites through reindexing and never move a trace onto replacement tissue',()=>{

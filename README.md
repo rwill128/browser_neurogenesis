@@ -22,6 +22,8 @@ Try **Living grips → Lifetime · cleaned an attacker**. In one encounter a fan
 
 Choose **Ecosystem → Watch sting** or **Watch cleaning** to follow a recent contact. Pink marks move inward where venom binds. A cyan wash carries material away. See [a thorn sting one cell while a chloroplast cleans another](docs/SURFACE-CHEMISTRY.md), then follow an animal that started eating again after its offspring washed dye off its mouth.
 
+A broken gold ring means a wash lifted a dye block. Select either animal’s label to see [what came off and which cell paid](docs/WASH-AND-FLOW.md). If a well-supplied swimmer stays idle, look under **Organism → Water impulses** to see whether its current inputs could start a stroke.
+
 To follow a fight, choose **Ecosystem → Watch bite** in **Natural** view. [Watch a fang go silent and recover](docs/TISSUE-POWER.md). A pale line marks a cell with too little energy to act. Pause and look under **Local power** below the reserves map to check affected cells. [Watch two fangs meet](docs/RETURN-BITE.md) and follow the same swimmer through two attacks. [Bite colors](docs/BITE-COLORS.md) explains the numbers.
 
 To find an animal with a supported fang, try **Find an organism → Fangs and defense → Fang on a triangle** in a new world. Open **Organism → Fang mechanics** to see its reach, wear and recoil. [Follow two fangs through a bite and a pollen cross](docs/FANG-SUPPORT.md).

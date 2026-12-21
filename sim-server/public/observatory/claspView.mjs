@@ -1,6 +1,8 @@
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, gripHistory, pairWounded, cleanedAttacker } from './gripHistory.mjs';
 import { PARENT_GRIP_RULES, reversedAtPollination } from './parentGrip.mjs';
+import { PULSE_TICKS, washedMaterials } from './surfacePulses.mjs';
+import { tissueName } from './tissues.mjs';
 
 const historyChoices = [
   ['gripNetSent','Lifetime · sent more than received'],
@@ -381,6 +383,26 @@ function historyRows(h,world,id,rows,reading,relation,previous) {
   return out+'</details></div>';
 }
 
+function recentWashes(world,id,reading) {
+  const site=(id,i)=>'#'+id+' · '+(tissueName(world.living.get(id).massPoints[i])??'Cell')+' '+(i+1);
+  let out='';
+  for (const r of world.surfacePulses??[]) {
+    if (!r.wash || (r.a!==id && r.b!==id) || r.tick>world.tick || r.tick<=world.tick-PULSE_TICKS ||
+        !world.living.has(r.a) || !world.living.has(r.b)) continue;
+    const w=r.wash, materials=washedMaterials(r);
+    const age=world.tick-r.tick;
+    const when=age ? countLabel(age,'tick')+' ago' : 'This tick';
+    out+='<div class="grip-pair">'+reading('Removed '+materials.join(', '),when)+
+      reading('Paid '+units(w.cost)+' energy',site(r.a,r.i))+
+      reading('Washed cell',site(r.b,r.j));
+    if(w.dyeBefore>w.dyeAfter)
+      out+=reading('Dye load',w.dyeBefore.toFixed(4)+' → '+w.dyeAfter.toFixed(4));
+    if(r.lift)out+='<p>At tick '+r.lift.toLocaleString()+' the dye fell below 0.8. This lifted the dye block. The cell still needs energy to work.</p>';
+    out+='</div>';
+  }
+  return out?'<h3>Latest wash at each contact</h3>'+out:'';
+}
+
 export function claspPanel(world,body,development,reading,relation,previous) {
   if (!(world.rules >= CLASP_RULES)) return;
   const alive = world.living.has(body.id);
@@ -394,6 +416,7 @@ export function claspPanel(world,body,development,reading,relation,previous) {
   const traits = development?.claspSites;
   const sites = Array.isArray(traits) && traits.length===cells.length && traits.every(p=>p && validClaspGenes(p)) ? traits : null;
   let detail = currentRoutes(rows,body.id,relation), armor = '';
+  if(alive) detail+=recentWashes(world,body.id,reading);
   if (history) detail += historyRows(h,world,body.id,rows,reading,relation,previous);
   if (history && rows.length) detail += '<h3>Active grips</h3>';
   for (const row of rows) detail += pairRows(row,body.id,reading,relation,sites);
@@ -402,7 +425,7 @@ export function claspPanel(world,body,development,reading,relation,previous) {
   else if (rows.length)
     detail += '<p>No energy has passed through these grips. Both cells need open pores and a difference in relative reserves.</p>';
   if (rows.some(r => r.cleanA || r.cleanB))
-    detail += '<p>Cleaning totals measure the load of contaminants removed since contact. The cleaner spends its own energy.</p>';
+    detail += '<p>Cleaning totals show how much venom, toxin, dye and mucus came off a cell during this grip. The cleaner pays for each wash. Energy flows separately through pores.</p>';
   for (let i=0; i<cells.length; i++) if (cells[i].reactionArmor > 0)
     armor += reading('Cell '+(i+1)+' · hardening',percent(cells[i].reactionArmor));
   if (armor) detail += armor + '<p>Copper arcs mark temporary hardening after a strike. A contracted cell exchanges less energy.</p>';

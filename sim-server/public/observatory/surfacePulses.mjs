@@ -1,4 +1,5 @@
 import { venomCapacity } from '../full-sim/js/classes/thornVenom.mjs';
+import { dyeActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 
 // Short-lived display observations. Keep the last actual change of each
 // kind between two physical points. A later shot must not follow a new
@@ -26,11 +27,14 @@ export function startSurfacePulses(world) {
   }
   // Use a separate hook from the research instruments. A paused display
   // may stop asking for frames, so prune on emission as well as on read.
-  const observe=(a,p,b,q,sting,clean,venomRemoved)=>{
+  const observe=(a,p,b,q,sting,clean,venomRemoved,wash)=>{
     trim();
     const key=tag(p)+'/'+tag(q)+(sting?'v':'c');
+    // At high speed several strokes can happen between displayed frames.
+    // Keep the crossing's own timestamp separate from the latest stroke.
+    const lift=wash && (lifted(wash) ? world.tick : live.get(key)?.lift);
     live.delete(key);
-    live.set(key,{tick:world.tick,a:a.id,p,b:b.id,q,sting,clean,venomRemoved});
+    live.set(key,{tick:world.tick,a:a.id,p,b:b.id,q,sting,clean,venomRemoved,wash,lift});
   };
   Object.defineProperty(grid,'observeSurfacePulse',{value:observe,configurable:true});
   sessions.set(world,{live,trim});
@@ -41,16 +45,35 @@ export function snapshotPulses(world){
   if(!s)return;
   s.trim();
   let rows;
-  for(const {tick,a,p,b,q,sting,clean,venomRemoved} of s.live.values()){
+  for(const {tick,a,p,b,q,sting,clean,venomRemoved,wash,lift} of s.live.values()){
     if(p.detached || q.detached)continue;
     const i=world.living.get(a)?.massPoints.indexOf(p), j=world.living.get(b)?.massPoints.indexOf(q);
     if(!(i>=0 && j>=0))continue;
-    (rows??=[]).push({tick,a,i,b,j,sting,clean,venomRemoved});
+    const row={tick,a,i,b,j,sting,clean,venomRemoved};
+    if(wash)row.wash={...wash};
+    if(lift>world.tick-PULSE_TICKS)row.lift=lift;
+    (rows??=[]).push(row);
   }
   return rows;
 }
 
 const fraction=x=>Number.isFinite(x) && x>=0 && x<=1;
+const lifted=w=>!dyeActivity({dyeLoad:w.dyeBefore}) && dyeActivity({dyeLoad:w.dyeAfter})>0;
+function validWash(r,tick){
+  const w=r.wash;
+  if(w===undefined)return r.lift===undefined; // earlier recordings
+  return r.clean && w && [w.toxin,w.mucus,w.dyeBefore,w.dyeAfter].every(fraction) &&
+    w.dyeBefore>=w.dyeAfter && Number.isFinite(w.cost) && w.cost>0 &&
+    Math.abs(r.clean-(r.venomRemoved+w.toxin+w.mucus+w.dyeBefore-w.dyeAfter))<1e-12 &&
+    (r.lift===undefined || (Number.isSafeInteger(r.lift) && r.lift>=1 &&
+      r.lift>tick-PULSE_TICKS && r.lift<=r.tick)) && (r.lift===r.tick)===lifted(w);
+}
+
+export function washedMaterials(r){
+  const w=r.wash;
+  return [r.venomRemoved && 'venom', w?.toxin && 'toxin', w?.dyeBefore>w?.dyeAfter && 'dye',
+    w?.mucus && 'mucus'].filter(Boolean);
+}
 export function readPulses(rows,view,points){
   if(rows===undefined)return;
   // A living point can emit at most one sting and one wash per tick.
@@ -75,7 +98,7 @@ export function readPulses(rows,view,points){
     if(!r || !Number.isSafeInteger(r.tick) || r.tick<prior || r.tick>view.tick ||
         !validSite(r.a,r.i) || !validSite(r.b,r.j) || r.a===r.b && (r.clean || r.i===r.j) ||
         !fraction(r.sting) || !fraction(r.clean) || !!r.sting===!!r.clean ||
-        !fraction(r.venomRemoved) || r.venomRemoved>r.clean+1e-12 ||
+        !fraction(r.venomRemoved) || r.venomRemoved>r.clean+1e-12 || !validWash(r,view.tick) ||
         (r.sting && (r.venomRemoved || !venomous(view.living.get(r.a),r.i))))
       throw Error('Invalid surface pulse.');
     if(r.tick!==prior)emitters.clear();

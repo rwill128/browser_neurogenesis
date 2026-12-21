@@ -85,7 +85,16 @@ export function mountViewer(source) {
   const plotVision = visionLayer($('sightMarks'));
   const reduceBites = matchMedia('(prefers-reduced-motion: reduce)');
   const plotBites = biteLayer($('biteMarks'), reduceBites);
-  const pair = pairTracker((body,partner) => partner == null ? select(body,true) : watchGrip(body,partner));
+  const pair = pairTracker((body,partner) => {
+    if (partner != null) return watchGrip(body,partner);
+    const contact=pair.chemistryPair;
+    select(body,true);
+    if (contact && world.surfacePulses?.some(r=>r.wash &&
+        ((r.a===contact.a && r.b===contact.b) || (r.a===contact.b && r.b===contact.a)))) {
+      pendingSignal={id:body.id,panel:'livingGrips'};
+      revealSignal();
+    }
+  });
   function watchGrip(body,partner) {
     if (!body || !world.clasps?.some(r => (r.a===body.id && r.b===partner) || (r.a===partner && r.b===body.id)))
       return notify('The grip has ended.');

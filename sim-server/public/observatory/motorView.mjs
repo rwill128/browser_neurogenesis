@@ -5,6 +5,7 @@ import { strokeShare } from '../full-sim/js/classes/propulsion.mjs';
 import { inspectChoice, choicePanel } from './motorChoice.mjs';
 import { AGING_JET_RULES, senescenceScale } from '../full-sim/js/classes/senescence.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
+import { motorReachPanel } from './motorReach.mjs';
 
 // The startup grid is square in cells and rectangular in world units.
 // Rules 62 convert a physical impulse to grid components at injection.
@@ -143,7 +144,7 @@ function motorAge(row, rules) {
     <p>Relative to a young cell given the same command, before dye and current effects.</p></div>`;
 }
 
-export function motorPanel(rows, pin, rules) {
+export function motorPanel(rows, pin, rules, reach) {
   if (!rows?.length) return '';
   const selected = rows.find((row) => row.key === pin);
   const samples = rows
@@ -165,6 +166,7 @@ export function motorPanel(rows, pin, rules) {
     <div class="motor-label"><span>Cell</span><span>Effort</span><span>To water</span></div>
     ${samples}
     ${selected ? motorAge(selected, rules) + choicePanel(selected) : ''}
+    ${motorReachPanel(reach)}
     <p>Choose a cell to locate it. Arrows show the push on the water this tick, before mixing. A dash means the next step is needed.</p></section>`;
 }
 

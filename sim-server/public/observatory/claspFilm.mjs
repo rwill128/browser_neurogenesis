@@ -1,7 +1,7 @@
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { seedState } from './seed-state.mjs';
-import { snapshotPulses, startSurfacePulses } from './surfacePulses.mjs';
+import { snapshotPulses, startSurfacePulses, washedMaterials } from './surfacePulses.mjs';
 import { drawPulses, involvesPair, STING_COLOR, WASH_COLOR } from './surfaceDraw.mjs';
 import { tissueName } from './tissues.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
@@ -314,7 +314,11 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
       const mid=total ? bottom-79 : bottom+4, offset=sting && wash ? 15 : 0;
       rect(-292,mid-22-offset,584,44+2*offset,13);
       if(sting) label(sting,'Venom in',mid-offset,STING_COLOR);
-      if(wash) label(wash,wash.venomRemoved?'Venom out':'Surface wash',mid+offset,WASH_COLOR);
+      if(wash) {
+        const material=washedMaterials(wash)[0];
+        label(wash,wash.lift===wash.tick?'Block lifted':material?
+          material[0].toUpperCase()+material.slice(1)+' out':'Surface wash',mid+offset,WASH_COLOR);
+      }
     }
     if(total>0) {
       rect(-292,bottom-35,584,74,15);

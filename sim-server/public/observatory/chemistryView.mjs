@@ -3,10 +3,10 @@ import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { tissueName } from './tissues.mjs';
 import { weightChange } from './eyeResponseView.mjs';
 import { DYE_LAYER } from './dyeField.mjs';
-import { PULSE_TICKS } from './surfacePulses.mjs';
+import { PULSE_TICKS, washedMaterials } from './surfacePulses.mjs';
 
 const pairKey=(a,b)=>Math.min(a,b)+'/'+Math.max(a,b);
-const priority=r=>r.sting && r.clean ? 4 : r.venom ? 3 : r.sting ? 2 : 1;
+const priority=r=>r.lift ? 5 : r.sting && r.clean ? 4 : r.venom ? 3 : r.sting ? 2 : 1;
 const order=(x,y)=>priority(y)-priority(x) || y.last-x.last || x.a-y.a || x.b-y.b;
 
 // Group by direction before ranking. If A stings B and B washes A, neither
@@ -14,14 +14,19 @@ const order=(x,y)=>priority(y)-priority(x) || y.last-x.last || x.a-y.a || x.b-y.
 function recentContacts(w,only) {
   if (!(w.rules>=158) || !w.surfacePulses?.length) return [];
   const bySource=new Map();
-  for (const {tick,a,b,sting,clean,venomRemoved} of w.surfacePulses) {
+  for (const pulse of w.surfacePulses) {
+    const {tick,a,b,sting,clean,venomRemoved,lift}=pulse;
     if (a===b || tick<=w.tick-PULSE_TICKS || tick>w.tick || !w.living.has(a) || !w.living.has(b)) continue;
     if (only && !(a===only.a && b===only.b || b===only.a && a===only.b)) continue;
     const key=a+'/'+b;
     let r=bySource.get(key);
     if (!r) bySource.set(key,r={a,b});
     if (sting) r.sting=tick;
-    if (clean) r.clean=tick;
+    if (clean) {
+      r.clean=tick;
+      r.wash=pulse;
+      if(lift)r.lift=Math.max(lift,r.lift??0);
+    }
     if (venomRemoved) r.venom=tick;
     r.last=tick;
   }
@@ -31,9 +36,12 @@ function recentContacts(w,only) {
 export function chemistryLabels(w,pair) {
   const [r]=recentContacts(w,pair);
   if (!r) return;
-  const tags=r.sting && r.clean ? ['Stung and cleaned','Received both'] :
+  const material=r.wash && washedMaterials(r.wash)[0];
+  const tags=r.lift ? ['Washed off dye','Dye block lifted'] :
+    r.sting && r.clean ? ['Stung and cleaned','Received both'] :
     r.venom ? ['Removed venom','Venom reduced'] :
-    r.sting ? ['Stung partner','Was stung'] : ['Cleaned partner','Was cleaned'];
+    r.sting ? ['Stung partner','Was stung'] : material ?
+      ['Removed '+material,material[0].toUpperCase()+material.slice(1)+' reduced'] : ['Cleaned partner','Was cleaned'];
   const source=r.a===pair.a?0:1;
   return {tags:source ? tags.reverse() : tags,source,tone:r.sting?'#ff98c9':'#6cedff'};
 }
@@ -63,7 +71,7 @@ export function chemistryFinder(button,{current,tracking,track,notify}) {
     // Recordings without surface events keep their original layout.
     if (shown) button.hidden=false;
     button.disabled=!shown;
-    const sting=!!shown?.sting;
+    const sting=!!shown?.sting && !shown.lift;
     button.dataset.effect=sting?'sting':'wash';
     action.textContent=!shown?'Watch contact':(active?'Next ':'Watch ')+(sting?'sting':'cleaning');
     ids.textContent=shown?'#'+shown.a+' → #'+shown.b:'';
@@ -73,8 +81,10 @@ export function chemistryFinder(button,{current,tracking,track,notify}) {
       label.textContent='Stung and cleaned · last '+PULSE_TICKS+' ticks';
       return;
     }
-    const age=w.tick-(shown.sting || shown.venom || shown.clean);
-    label.textContent=(sting && shown.clean?'Stung and cleaned':shown.venom?'Removed venom':sting?'Venom bound':'Cleaned')+
+    const age=w.tick-(shown.lift || shown.sting || shown.venom || shown.clean);
+    const material=shown.wash && washedMaterials(shown.wash)[0];
+    label.textContent=(shown.lift?'Dye block lifted':sting && shown.clean?'Stung and cleaned':
+      shown.venom?'Removed venom':sting?'Venom bound':material?'Removed '+material:'Cleaned')+
       (age?' · '+age+(age===1?' tick ago':' ticks ago'):' this tick');
   }
   button.onclick=()=>{
@@ -82,7 +92,7 @@ export function chemistryFinder(button,{current,tracking,track,notify}) {
     // An update during pointer-down must never redirect a click to another
     // pair, a reversed interaction, or an earlier sample after a seek.
     const live=shown && recentContacts(w,shown).find(r=>r.a===shown.a);
-    if (!live || ['sting','clean','venom'].some(k=>shown[k] && !(live[k]>=shown[k]))) {
+    if (!live || ['sting','clean','venom','lift'].some(k=>shown[k] && !(live[k]>=shown[k]))) {
       notify('That contact is no longer visible.');
     } else track(shown.a,shown.b);
     painted=null;

@@ -17,6 +17,17 @@ function setup(...surfacePulses){
   return {w,button,...nodes,...ctl,calls,notices};
 }
 
+test('an earlier dye threshold crossing keeps its own age through another wash and takes priority',()=>{
+  const dye={...wash(1,2,100),wash:{dyeBefore:.79,dyeAfter:.78},lift:97};
+  const {w,small,b,span}=setup(sting(0,1,100),wash(0,1,100),dye);
+  assert.equal(b.textContent,'Watch cleaning');
+  assert.equal(span.textContent,'#1 → #2');
+  assert.equal(small.textContent,'Dye block lifted · 3 ticks ago');
+  assert.deepEqual(chemistryLabels(w,{a:2,b:1}).tags,['Dye block lifted','Washed off dye']);
+  delete dye.lift;
+  assert.deepEqual(chemistryLabels(w,{a:1,b:2}).tags,['Removed dye','Dye reduced']);
+});
+
 test('watch prioritizes a sting and wash from the same source across cells, then venom removal, sting, wash',()=>{
   const {w,b,span,small,button,calls}=setup(
     sting(0,1,80),wash(2,3,93,.05),sting(4,5,98),wash(2,3,99),wash(0,1,100),wash(4,2,100));

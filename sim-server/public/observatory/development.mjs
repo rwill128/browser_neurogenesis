@@ -37,6 +37,7 @@ import { inspectSites, sitePanel, siteColor, selectSite } from './growthSites.mj
 import { inspectResponses, mapDecisions } from './responses.mjs';
 import { inspectBend, inspectJoints } from './jointAngle.mjs';
 import { inspectMotors, inspectMotion } from './motorView.mjs';
+import { inspectMotorReach } from './motorReach.mjs';
 import { inspectMemory } from './neuralView.mjs';
 import { inspectModulation } from '../full-sim/js/classes/modulation.mjs';
 import { motionPhenotype } from '../full-sim/js/classes/geneticMotion.mjs';
@@ -129,6 +130,7 @@ export function inspectDevelopment(body, rules, fluid) {
   const fangs = inspectFangs(body, rules);
   const defense = inspectDefense(body, rules);
   const circulation = inspectCirculation(body, rules);
+  const motorReach = inspectMotorReach(body,rules);
   const membrane = inspectMembrane(body, rules, fluid);
   // The engine can refill the same receipt on the next tick. Detach it
   // from the current-pose quote before sending this observation.
@@ -193,6 +195,7 @@ export function inspectDevelopment(body, rules, fluid) {
         : null,
     ]),
     motors: inspectMotors(body),
+    ...(motorReach && { motorReach }),
     ...(body.waterCoupling !== undefined ? { motion: inspectMotion(body) } : {}),
     muscles: inspectMuscles(body),
     memory: inspectMemory(body),

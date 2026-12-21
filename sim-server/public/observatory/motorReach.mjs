@@ -1,0 +1,80 @@
+import { NodeType as N } from '../full-sim/js/classes/constants.js';
+import { DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { EYE_RESPONSE_RULES, eyeRow } from '../full-sim/js/classes/eyeResponses.mjs';
+import { motionPhenotype } from '../full-sim/js/classes/geneticMotion.mjs';
+import { validMotion } from '../full-sim/js/classes/motionGene.mjs';
+
+const unit=x=>Number.isFinite(x) && x>=0 && x<=1;
+const gain=x=>Number.isFinite(x) && Math.abs(x)<=1;
+
+function ceiling({drive,senses,terms,neural,pulse,touch}){
+  // Leave room for roundoff in the two sums, products and normalization.
+  // All inhibitory or absent senses have an exact ceiling of zero.
+  const safe=senses>0?senses+8*Number.EPSILON*(terms+1):0;
+  return drive+safe+neural+pulse+touch;
+}
+
+// applyGeneticMotion uses the same signed drive for all swimmers and jets,
+// with different phases and local contact. Allow every favorable input to
+// coincide, even if the clocks, visibility or geometry would prevent it.
+// This bounds a NEW command. Losing an eye need not erase a held stroke.
+export function inspectMotorReach(body,rules){
+  if(!Number.isSafeInteger(rules) || rules<147 || !validMotion(body?.motionGene) || !Array.isArray(body.massPoints))return;
+  const g=motionPhenotype(body.motionGene);
+  const separate=rules>=EYE_RESPONSE_RULES, chemical=rules>=DYE_CHEMISTRY_RULES;
+  if(separate!==Array.isArray(body.eyeResponses) || chemical!==Array.isArray(body.dyeReceptors))return;
+  let motors=0, held=false, neuron=false, senses=0, terms=0;
+  for(const p of body.massPoints){
+    // The legacy strongest-sighting loop can still consume a detached
+    // eye's last reading until it leaves the array.
+    if(!separate && p.detached && p.nodeType===N.EYE && p.seesTarget)return;
+    if(p.detached)continue;
+    if(p.nodeType===N.SWIMMER || p.nodeType===N.JET){
+      motors++;
+      if(p.currentExertionLevel>0)held=true;
+    }
+    if(p.nodeType===N.NEURON)neuron=true;
+    if(p.nodeType!==N.EYE)continue;
+    // Rules 147 use one strongest sighting and a shared signed gain.
+    // Later combineEyes divides by max(1, sum of nonnegative signals).
+    // The direct drive is therefore bounded by the largest positive
+    // coefficient across ALL living eyes and enabled chemical receptors.
+    const sight=separate?eyeRow(body.eyeResponses,p)?.drive:g.sight;
+    if(!gain(sight))return;
+    senses=Math.max(senses,sight);
+    terms++;
+    if(chemical){
+      const r=eyeRow(body.dyeReceptors,p);
+      if(typeof r?.enabled!=='boolean' || !gain(r.drive) || !r.enabled && p.dyeSignal>0)return;
+      if(r.enabled){senses=Math.max(senses,r.drive);terms++}
+    }
+  }
+  if(!motors)return;
+  // All learned eye readouts and exploration are inside modulate's tanh.
+  // Allow the full inherited gain regardless of current power or weights.
+  const gene=body.modulation?.gene;
+  if(body.modulation && (typeof gene?.enabled!=='boolean' || !unit(gene.reliance)))return;
+  const neural=neuron && gene?.enabled?gene.reliance:0;
+  const touch=Math.max(0,g.touch);
+  const report={motors,held,drive:g.drive,senses,terms,neural,pulse:g.pulse,touch};
+  const upper=ceiling(report);
+  return {...report,upper,blocked:upper<=0};
+}
+
+const signed=x=>!x?'0':(x<0?'−':'+')+(Math.abs(x)<.001?Math.abs(x).toPrecision(2):Math.abs(x).toFixed(3));
+
+// A review may have no measurement or a damaged optional inspector row.
+export function motorReachPanel(r){
+  if(!r || !Number.isSafeInteger(r.motors) || r.motors<1 || typeof r.held!=='boolean' ||
+     !gain(r.drive) || ![r.senses,r.pulse,r.touch,r.neural].every(unit) ||
+     !Number.isSafeInteger(r.terms) || r.terms<0 || r.upper!==ceiling(r) || r.blocked!==(r.upper<=0))return '';
+  const title=r.blocked?'No new stroke can start':'Drive for a new stroke';
+  const detail=r.blocked?
+    'Even together, the strongest inputs cannot push drive above zero with these cells.'+
+      (r.held?' An earlier command can still run.':''):
+    'A new stroke needs positive drive. These inputs may never peak together.';
+  return `<div class="motor-reach"><h3>${title}</h3>
+    <div class="reading"><span>Drive upper bound</span><b>${signed(r.upper)}</b></div>
+    <p>Base ${signed(r.drive)} · Pulse ${signed(r.pulse)} · Touch ${signed(r.touch)} · Eyes and dye ${signed(r.senses)} · Brain ${signed(r.neural)}</p>
+    <p>${detail}</p></div>`;
+}

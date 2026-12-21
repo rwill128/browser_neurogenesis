@@ -11,13 +11,23 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What does cleaning cost, and can the recipient use a transfer?
+
+[Checkpoint 377](docs/WASH-AND-FLOW.md) follows the two processes separately. Watch cleaning names the material that came off. A broken gold ring marks a wash that lifted a dye block. Select either animal to see which cells were involved and the cost of the latest wash. Water impulses now checks whether the available signals could ever start another jet or swimmer stroke. Rules remain at 158.
+
+Two 12× Archipelagos, seeds 1330 and 1331, yielded 4,052 new attached pairs over ticks 12,001–15,000. Of 159 that cleaned, 75 exchanged no energy in that encounter during observation. All 13 pairs that sent energy both ways simultaneously shared a lineage root. Both measured replays matched the original decompressed saves exactly. In 1329, #2167’s swimmer could not start a stroke. With pores open it supplied neighbors through its springs. With pores closed it drew from them.
+
+Continue the private 6,000-tick replays for #3898 and #4102 in 1330, and #3844 and #4586 in 1331. Compare intact, pair pores closed, an exchange blocked elsewhere and attachment prevented. Compare survival, admitted children and children that reproduce. Both pairs had the opportunity to exchange at multiple sites. Neither washed on the first observed visit. For a separate cleaning test, use paid ineffective strokes and compare the same physical tissue at matched opportunities to act.
+
+The force audit found an inconsistency in attractors and repulsors near retirement. Their bills fall with age but applied strength and reach stay high. Address it in a new rules version after the matched studies. Keep replay of 158 exact and test held commands across all three controllers. The repulsor on #2232 was still young, so this cannot explain its encounter.
+
 ## What makes the same partner give and take at once?
 
 [Checkpoint 376](docs/GRIP-ROUTES.md) follows #2232 and #2167 from their first collision. They sent energy in opposite directions through different cells on 2,483 of 3,530 ticks together. The finder separates simultaneous flow with one partner from a reversal over the life of one grip. The camera marks each path in the sender’s color. Films also show recent direct births. No changes to rules 158.
 
 Both grips reversed at the birth of #2428. In a single-tick replay, delaying the parent’s debit until just after the exchange kept the same newborn but prevented both reversals. This accounts for the direction change on that tick. Only in the intact run did both partners have a child that reproduced, but an exchange intervention on a different local pair also changed the outcome. The partners share #900 as an ancestor outside their two short history windows.
 
-Next, measure where energy entering an individual cell actually goes. The swimmer on #2167 received 529.25 and returned 1.22 through its own grip but produced no measured impulse. Separate redistribution, new tissue, other organs’ work, reproduction, capacity loss and subsequent export. Follow those mechanisms over more lineages before introducing a new pressure. Preserve independent counterfactuals at fixed geometry and quantify performance in mature worlds.
+The swimmer on #2167 received 529.25 and returned 1.22 through its own grip but produced no measured impulse. Checkpoint 377 follows its reserves through the surrounding springs. Follow those mechanisms over more lineages before introducing a new pressure. Preserve independent counterfactuals at fixed geometry and quantify performance in mature worlds.
 
 ## When does cleaning restore useful work?
 

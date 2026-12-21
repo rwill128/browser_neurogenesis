@@ -32,7 +32,7 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
     const age=world.tick-r.tick;
     if(age<0 || age>=PULSE_TICKS)continue;
     const q=disk(world.living.get(r.b),r.j);
-    const pad=1.55*q.r+9/v.z;
+    const pad=1.55*q.r+(r.lift?19:9)/v.z;
     images(frame,q.x-pad,q.y-pad,q.x+pad,q.y+pad,(dx,dy)=>{
       const x=v.w/2+(q.x+dx-v.x)*v.z, y=v.h/2+(q.y+dy-v.y)*v.z;
       const p=disk(world.living.get(r.a),r.i);
@@ -70,6 +70,25 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
       const phase=reduced ? .3 : t;
       const ring=r.sting ? size*(1.1-.27*phase)+2*k : size+(.11*size+6*k)*phase+2*k;
       const count=r.sting?3:4;
+      // One broken gold ring expands on the crossing's own clock. Further
+      // strokes can renew the cyan wash without restarting this cue.
+      if(r.lift){
+        const elapsed=(world.tick-r.lift)/PULSE_TICKS;
+        if(elapsed>=0 && elapsed<1){
+          ctx.save();
+          ctx.globalAlpha*=1-elapsed*elapsed;
+          const travel=reduced ? .45 : Math.sqrt(elapsed);
+          const radius=size+(7+8*travel)*k;
+          const arc=.4-.28*travel;
+          for(let j=0;j<4;j++){
+            ctx.rotate(tau/4);
+            ctx.beginPath();
+            ctx.arc(0,0,radius,-arc,arc);
+            line('#ffdb83',2.8*k);
+          }
+          ctx.restore();
+        }
+      }
       // Keep the centre of the tissue and its action visible.
       for(let j=0;j<count;j++){
         ctx.rotate(tau/count);

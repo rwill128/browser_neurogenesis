@@ -8,7 +8,7 @@ const edge='#061625', tau=2*Math.PI;
 
 // Read three packed coordinates without constructing the entire recorded
 // body. A site index always refers to this frame, even in a fading mark.
-function disk(body,index){
+export function disk(body,index){
   if(body.source?.points){
     const points=body.source.points, k=body.pointOffset+index*POINT;
     return {x:points[k],y:points[k+1],r:points[k+2]};

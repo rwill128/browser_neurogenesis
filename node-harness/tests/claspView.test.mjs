@@ -138,7 +138,7 @@ test('watch and pair tags distinguish one-way energy, reversals and simultaneous
   w.clasps=[other,link];
   showClaspWatch(button,w);
   assert.equal(names.textContent,'#0 & #1');
-  assert.equal(label.textContent,'2 grips · Both ways');
+  assert.equal(label.textContent,'1 grip · Flow reversed');
   assert.deepEqual(gripLabels(w.clasps,1,0),['Sending','Receiving']);
   assert.deepEqual(gripLabels(w.clasps,0,1),['Receiving','Sending']);
   assert.deepEqual(gripLabels([{...link,flow:0}],0,1),['Being cleaned','Cleaning']);

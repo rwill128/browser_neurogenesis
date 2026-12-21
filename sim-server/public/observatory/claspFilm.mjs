@@ -6,12 +6,30 @@ import { drawPulses, involvesPair, STING_COLOR, WASH_COLOR } from './surfaceDraw
 import { tissueName } from './tissues.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { feedingActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { drawGripRoutes, shadeGripSurroundings, gripColors } from './gripArrows.mjs';
 
 // Follow the two original individuals through every contact. Sum positive
 // and negative transfers separately, including ticks between movie frames.
 export function gripMeter(world,a,b) {
   if (!(world.rules>=CLASP_RULES) || a===b) throw Error('Choose two organisms in a world with living grips.');
   let first=true, last, sent=0, received=0, pollinations, seed;
+  let nextId, newborns=[];
+  // Only a stepped, private world has admission provenance and a monotonic
+  // ID cursor. A packed display cannot prove a child was born on this tick.
+  function births(){
+    const next=world.state?.nextSoftBodyId;
+    if(!Number.isSafeInteger(next))return;
+    if(nextId!=null)for(let id=nextId;id<next;id++){
+      const child=world.living.get(id);
+      if(!child || child.observation?.tick!==world.tick || child.observation.journey)continue;
+      const parent=child.parentBodyId;
+      if(parent===a || parent===b)newborns.push({id,parent,tick:world.tick});
+    }
+    nextId=next;
+    if(!newborns.length)return;
+    newborns=newborns.filter(c=>world.tick-c.tick<48 && world.living.has(c.id));
+    if(newborns.length)return newborns.slice();
+  }
   // Follow the most recent seed these exact two animals made during
   // filming. Read the packed parents, never materialize a dormant embryo.
   function sharedSeed() {
@@ -47,8 +65,8 @@ export function gripMeter(world,a,b) {
       links.push({...r});
     }
     sent+=out; received+=back;
-    const shared=sharedSeed();
-    return {a,b,links,out,back,sent,received,...(shared && {shared})};
+    const shared=sharedSeed(),children=births();
+    return {a,b,links,out,back,sent,received,...(shared && {shared}),...(children && {children})};
   }
   let prior;
   function center() {
@@ -109,7 +127,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
   const film=document.createElement('canvas');
   const w=film.width=source.width,h=film.height=source.height;
   const ctx=film.getContext('2d'),scale=Math.min(w/960,h/600);
-  const gold='#ffcd7e', mint='#76f3ce', ink='rgba(6,15,29,.92)';
+  const [gold,mint]=gripColors, ink='rgba(6,15,29,.92)';
   let side,vertical;
   function rect(x,y,width,height,r=10) {
     ctx.fillStyle=ink;
@@ -122,6 +140,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
   }
   function draw(view,row){
     ctx.drawImage(source,0,0);
+    if(row.links.length>1)shadeGripSurroundings(ctx,world,view,row,source);
     ctx.save();
     ctx.translate(w/2,h/2);ctx.scale(scale,scale);
     ctx.textAlign='center';ctx.textBaseline='middle';
@@ -137,7 +156,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
         side=x>=0?1:-1;
         vertical=y>=0?1:-1;
       }
-      const ty=s*vertical*Math.min(174,Math.abs(y)+82);
+      let ty=s*vertical*Math.min(174,Math.abs(y)+82);
       // Use an actual cell as the pin, even on a crescent whose centre
       // of mass falls in the water or on a third creature.
       let px=x,py=y,best=Infinity;
@@ -152,6 +171,21 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
       ctx.font='600 17px system-ui';
       const width=ctx.measureText(label).width+28;
       const tx=s*side*Math.min(385,w/(2*scale)-width/2-8,Math.max(232,Math.abs(x)+125));
+      // Keep a callout off a grip on a long arm. It may be far from
+      // either centre of mass. Try the nearest clear height first.
+      const obstruction=[];
+      for(const r of row.links)for(const [owner,i] of [[r.a,r.i],[r.b,r.j]]){
+        const p=world.living.get(owner).massPoints[i];
+        const [u,v]=pos(p.pos),pad=p.radius*view.z/scale+9;
+        if(Math.abs(u-tx)<width/2+pad)obstruction.push([v,pad+16]);
+      }
+      if(obstruction.length){
+        const clear=y=>Math.abs(y)<=h/(2*scale)-105 && obstruction.every(([v,pad])=>Math.abs(y-v)>pad);
+        for(let step=0;step<360;step+=10){
+          if(clear(ty-step)){ty-=step;break}
+          if(clear(ty+step)){ty+=step;break}
+        }
+      }
       ctx.strokeStyle=color;ctx.lineWidth=1.4;
       ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(px,py);ctx.stroke();
       ctx.beginPath();ctx.arc(px,py,3.5,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
@@ -160,7 +194,11 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
     }
     // Outer arcs identify the two real endpoints even when other animals
     // overlap the pair. Keep the tissue and moving transfer pulse visible.
-    for (const r of row.links) {
+    if(row.links.length>1){
+      ctx.save();ctx.resetTransform();
+      drawGripRoutes(ctx,world,view,row);
+      ctx.restore();
+    }else for (const r of row.links) {
       for (const [id,i] of [[r.a,r.i],[r.b,r.j]]) {
         const cell=world.living.get(id)?.massPoints[i];
         if (!cell) continue;
@@ -184,6 +222,31 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
     const top=28-h/(2*scale),bottom=h/(2*scale)-54;
     rect(-114,top-16,228,32);
     text(header,0,top,'#e9f2ff',15);
+    if(n>1 && !row.mouth){
+      const x0=w/(2*scale)-135;
+      rect(x0-123,top-16,246,64);
+      const reading=(id,amount,y,color)=>{
+        const units=amount>0 && amount<.001?'<0.001':amount.toFixed(3);
+        text('#'+id+' sent '+units,x0,y,color,15);
+      };
+      reading(a,row.out,top,gold);
+      reading(b,row.back,top+27,mint);
+    }
+    if(row.children){
+      const recent=row.children.at(-1),age=world.tick-recent.tick;
+      const left=135-w/(2*scale),ty=top+(control || row.mouth ? 36 : 0);
+      rect(left-123,ty-16,246,58);
+      text('Parent #'+recent.parent,left,ty,recent.parent===a?gold:mint,15);
+      text('Newborn #'+recent.id+'  ·  '+(age?'−'+age+'t':'Now'),left,ty+24,'#fff',14);
+      const child=world.living.get(recent.id);
+      for(const cell of child.massPoints){
+        if(cell.detached)continue;
+        const [x,y]=pos(cell.pos), radius=cell.radius*view.z/scale+3;
+        ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
+        ctx.strokeStyle='#061120';ctx.lineWidth=3.5;ctx.stroke();
+        ctx.strokeStyle='#fff';ctx.lineWidth=1.65;ctx.stroke();
+      }
+    }
     if(row.mouth){
       const {slot,activity,total,meal,reserve,capacity,cells}=row.mouth;
       const x0=w/(2*scale)-151;

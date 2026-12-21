@@ -1,4 +1,4 @@
-import { claspKeys, claspRulesFor, gripHistoryKeys, parentGripKeys } from './claspView.mjs';
+import { claspKeys, claspRulesFor, gripHistoryKeys, parentGripKeys, opposingPartner } from './claspView.mjs';
 import { pairWounded } from './gripHistory.mjs';
 import { tipKeys } from './tipView.mjs';
 import { WEAPON_RULES } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -599,6 +599,11 @@ export function mountViewer(source) {
       if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
       if (!target && b.closest('#parentGrip')) return notify('This parent has died.');
       if (b.id === 'watchClasp') return watchGrip(target, Number(b.dataset.partner));
+      if (target && b.id==='specimen' && selectors.some(p=>p.value==='claspOpposing')) {
+        const partner=opposingPartner(world.clasps,target.id);
+        if(partner==null)return notify('These flows have changed. Try the next match.');
+        return watchGrip(target,partner);
+      }
       if (target && b.id==='specimen' && selectors.some(p=>p.value==='gripWounds')) {
         const link = world.clasps?.find(r=>(r.a===target.id || r.b===target.id) && pairWounded(world,r.a,r.b,r));
         if (link) return watchGrip(target,link.a===target.id ? link.b : link.a);
@@ -1404,6 +1409,7 @@ export function mountViewer(source) {
       pair.bitePair?.b,
       pair.chemistryPair?.a,
       pair.chemistryPair?.b,
+      pair.chemistryPair?.grip,
       pair.active,
       focus?.id,
       pinnedPart,

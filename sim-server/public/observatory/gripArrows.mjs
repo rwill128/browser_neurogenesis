@@ -1,0 +1,104 @@
+import { nearestImage } from '../full-sim/js/engine/topology.mjs';
+import { chart, images } from './viewImages.mjs';
+import { disk, involvesPair } from './surfaceDraw.mjs';
+
+// Tracked animals keep their colors when a gradient reverses. The arrow
+// always takes the sender's color. The receiver keeps its own rim.
+export const gripColors=['#ffcd7e','#76f3ce'];
+const ink='#08111e';
+
+// Isolate a tracked pair in a crowd. Use the two visible meshes that the
+// camera already follows. Independent circles and actual springs leave
+// gaps between limbs, so a third animal in that gap stays in the shade.
+export function shadeGripSurroundings(ctx,world,v,pair,source){
+  const a=world.living.get(pair.a),b=world.living.get(pair.b);
+  if(!a || !b)return;
+  ctx.save();
+  ctx.fillStyle='rgba(1,8,23,.48)';
+  ctx.fillRect(0,0,v.w,v.h);
+  ctx.beginPath();
+  const x=p=>v.w/2+(nearestImage(p.pos.x,v.x,world.width)-v.x)*v.z;
+  const y=p=>v.h/2+(nearestImage(p.pos.y,v.y,world.height)-v.y)*v.z;
+  const highlighted=[a,b];
+  if(pair.children)for(const c of pair.children){
+    const child=world.living.get(c.id);
+    if(child)highlighted.push(child);
+  }
+  for(const body of highlighted){
+    for(const p of body.massPoints){
+      if(p.detached)continue;
+      const radius=p.radius*v.z*1.19+2;
+      ctx.moveTo(x(p)+radius,y(p));ctx.arc(x(p),y(p),radius,0,2*Math.PI);
+    }
+    for(const {p1,p2} of body.springs){
+      if(p1.detached || p2.detached)continue;
+      const u=x(p1), w=y(p1), s=x(p2), t=y(p2), dx=s-u, dy=t-w;
+      const d=Math.hypot(dx,dy);
+      if(!d || Math.abs(dx)>world.width*v.z/2 || Math.abs(dy)>world.height*v.z/2)continue;
+      const k=(Math.min(p1.radius,p2.radius)*v.z*.85+2)/d;
+      ctx.moveTo(u+dy*k,w-dx*k);ctx.lineTo(s+dy*k,t-dx*k);
+      ctx.lineTo(s-dy*k,t+dx*k);ctx.lineTo(u-dy*k,w+dx*k);ctx.closePath();
+    }
+  }
+  ctx.clip();
+  if(source)ctx.drawImage(source,0,0);
+  else ctx.clearRect(0,0,v.w,v.h);
+  ctx.restore();
+}
+
+export function drawGripRoutes(ctx,world,v,pair,reduced=false){
+  const rows=pair.links ?? world.clasps;
+  if(!rows?.length)return false;
+  const frame=chart(world,v);
+  let painted=false;
+  for(const r of rows){
+    if(!involvesPair(r,pair))continue;
+    const first=world.living.get(r.a),second=world.living.get(r.b);
+    if(!first || !second)continue;
+    const p=disk(first,r.i),q=disk(second,r.j);
+    const a=r.flow<0?q:p,b=r.flow<0?p:q;
+    const sender=r.flow<0?r.b:r.a;
+    const tint=gripColors[Number(sender!==pair.a)],other=gripColors[Number(sender===pair.a)];
+    const dx=nearestImage(b.x,a.x,world.width)-a.x;
+    const dy=nearestImage(b.y,a.y,world.height)-a.y;
+    const length=Math.hypot(dx,dy)*v.z;
+    if(length<5)continue;
+    const pad=Math.max(a.r,b.r)+8/v.z;
+    images(frame,a.x+Math.min(dx,0)-pad,a.y+Math.min(dy,0)-pad,
+      a.x+Math.max(dx,0)+pad,a.y+Math.max(dy,0)+pad,(sx,sy)=>{
+        const x=(a.x+sx-v.x)*v.z+v.w/2, y=(a.y+sy-v.y)*v.z+v.h/2;
+        const power=Math.sqrt(Math.abs(r.flow)/(.08+Math.abs(r.flow)));
+        const k=Math.min(1.35,length/24);
+        ctx.save();
+        ctx.translate(x,y);ctx.rotate(Math.atan2(dy,dx));
+        ctx.lineJoin='round';ctx.lineCap='round';
+        const stroke=(color,width)=>{
+          ctx.strokeStyle=ink;ctx.lineWidth=width+2.6*k;ctx.stroke();
+          ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+        };
+        // Mark the outer side of each disk. Leave the interior open for
+        // the organ and the inner side for the transfer itself.
+        for(const [cx,radius,direction,color] of [[0,a.r,Math.PI,tint],[length,b.r,0,other]]){
+          ctx.beginPath();ctx.arc(cx,0,radius*v.z+2.5*k,direction-1.85,direction+1.85);
+          stroke(color,2.05*k);
+        }
+        if(r.flow){
+          const lo=Math.min(.22*length,.45*a.r*v.z), hi=length-Math.min(.18*length,.38*b.r*v.z);
+          const width=(2+3*power)*k, tip=(4.6+1.6*power)*k;
+          ctx.beginPath();ctx.moveTo(lo,0);ctx.lineTo(hi,0);stroke(tint,width);
+          ctx.beginPath();ctx.moveTo(hi-tip,-tip*.82);ctx.lineTo(hi,0);ctx.lineTo(hi-tip,tip*.82);
+          stroke(tint,3*k);
+          // The bright parcel is only a timing cue. The arrow still
+          // identifies the direction on pause and with reduced motion.
+          if(!reduced){
+            const phase=((r.age-1)%18)/17;
+            ctx.fillStyle='#fff';
+            ctx.beginPath();ctx.arc(lo+phase*(hi-lo-tip*.6),0,width*.43,0,2*Math.PI);ctx.fill();
+          }
+        }
+        ctx.restore();
+        painted=true;
+      });
+  }
+  return painted;
+}

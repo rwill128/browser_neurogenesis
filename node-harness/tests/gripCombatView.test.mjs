@@ -80,7 +80,7 @@ test('watch picks the cleaner first and can read the opposite account when live 
   const button={dataset:{},querySelector:k=>k==='span'?names:label};
   showClaspWatch(button,world);
   assert.equal(names.textContent,'#0 & #1');
-  assert.equal(label.textContent,'2 grips · Cleaned attacker');
+  assert.equal(label.textContent,'1 grip · Cleaned attacker');
   delete b.observation.gripHistory;
   assert.deepEqual(gripInjuries(world,0,1),['Hit recorded','Hit recorded']);
 });

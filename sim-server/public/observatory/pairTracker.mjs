@@ -1,5 +1,6 @@
 import { gripLabels, gripInjuries } from './claspView.mjs';
 import { chemistryLabels } from './chemistryView.mjs';
+import { gripColors } from './gripArrows.mjs';
 import { involvedRows, biteBalances, biteColor, biteValue, reserveFraction } from './biteMarks.mjs';
 
 // The closest free center lies on the desired axis or an edge of a
@@ -209,6 +210,8 @@ export function pairTracker(inspect) {
             button.style.setProperty('--reserve', 100 * reserveFraction(body) + '%');
           } else if (chemical) {
             markers[i].style?.setProperty('--tone', i===chemical.source ? chemical.tone : '#def0ff');
+          } else if (target.grip) {
+            markers[i].style?.setProperty('--tone',gripColors[i]);
           } else if (labels) {
             const label = labels[i];
             markers[i].style?.setProperty('--tone', label==='Sending' ? '#fac36a' :

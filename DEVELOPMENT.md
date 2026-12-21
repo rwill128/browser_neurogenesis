@@ -11,13 +11,19 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What makes the same partner give and take at once?
+
+[Checkpoint 376](docs/GRIP-ROUTES.md) follows #2232 and #2167 from their first collision. They sent energy in opposite directions through different cells on 2,483 of 3,530 ticks together. The finder separates simultaneous flow with one partner from a reversal over the life of one grip. The camera marks each path in the sender’s color. Films also show recent direct births. No changes to rules 158.
+
+Both grips reversed at the birth of #2428. In a single-tick replay, delaying the parent’s debit until just after the exchange kept the same newborn but prevented both reversals. This accounts for the direction change on that tick. Only in the intact run did both partners have a child that reproduced, but an exchange intervention on a different local pair also changed the outcome. The partners share #900 as an ancestor outside their two short history windows.
+
+Next, measure where energy entering an individual cell actually goes. The swimmer on #2167 received 529.25 and returned 1.22 through its own grip but produced no measured impulse. Separate redistribution, new tissue, other organs’ work, reproduction, capacity loss and subsequent export. Follow those mechanisms over more lineages before introducing a new pressure. Preserve independent counterfactuals at fixed geometry and quantify performance in mature worlds.
+
 ## When does cleaning restore useful work?
 
 [Checkpoint 375](docs/SURFACE-CHEMISTRY.md) adds **Watch sting** and **Watch cleaning** to Ecosystem. Follow actual venom binding and residue removal on the affected cells, including in recordings. One animal stung a chloroplast while cleaning a swimmer on the same partner. The assays now distinguish expressed thorns from dormant alleles. Rules and saved physics remain at 158.
 
 Two 8× Archipelagos reached generation 17. None of 628 new first grips restored a completely inactive cell. Among 8,875 cleaning strokes including return visits, one restored a parent's mouth. Two bites yielded 4.89 energy. The same food overlapped a disabled mouth without being eaten when the cleaner paid but removed nothing. Losing another cell then reduced capacity from 500 to 400 and erased the reserve advantage. Longer comparisons of two other encounters found no consistent reproductive gain.
-
-Next, track how much energy moves in opposite directions through separate connections. In 1329 one connection from #2232 to #2167 carried 529.25 forward and 1.22 back by tick 17,420. Another sent 240.77 back. Start before they met, distinguish separate routes and test the effects of closing pores, losing the grip and perturbing a different pair. Exclude fertilization before contact when measuring new offspring.
 
 ## Can the animal being cleaned exploit the connection?
 

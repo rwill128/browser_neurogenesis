@@ -25,7 +25,8 @@ export const claspChoices = [
   ['claspTip','Initiated a grip'],
   ['claspGiving','Sending energy now'],
   ['claspReceiving','Receiving energy now'],
-  ['claspBoth','Energy has flowed both ways'],
+  ['claspOpposing','Sending and receiving with one partner now'],
+  ['claspBoth','Energy reversed on one grip'],
   ['claspCleaning','Cleaning a partner now'],
   ['claspReturn','Cleaned a partner that sent energy'],
   ['claspCleaned','Being cleaned now'],
@@ -34,6 +35,45 @@ export const claspChoices = [
   ...parentChoices,
 ];
 export const claspKeys = new Set(claspChoices.map(([key]) => key));
+
+// Positive flow leaves the initiating cell. Express all rows from the
+// selected organism's perspective, regardless of which cell attached.
+const partnerOf = (r,id) => r.a===id ? r.b : r.b===id ? r.a : undefined;
+const flowFrom = (r,id) => r.a===id ? r.flow : -r.flow;
+function addFlow(route,flow) {
+  route.links++;
+  if (flow>0) route.out+=flow;
+  if (flow<0) route.back-=flow;
+}
+
+export function gripRoutes(rows,a,b) {
+  const route={out:0,back:0,links:0};
+  if (a===b || b==null) return route;
+  for (const r of rows ?? []) {
+    if (partnerOf(r,a)===b) addFlow(route,flowFrom(r,a));
+  }
+  return route;
+}
+
+// One cell can have only one grip. Opposite signs on the same tick
+// therefore require separate cells. Rank by the smaller of the two sums.
+function opposingRoutes(rows,id) {
+  const partners=new Map();
+  for (const r of rows) {
+    const other=partnerOf(r,id);
+    if (other==null || other===id || !r.flow) continue;
+    let route=partners.get(other);
+    if (!route) partners.set(other,route={other,out:0,back:0,links:0});
+    addFlow(route,flowFrom(r,id));
+  }
+  const strength=r=>Math.min(r.out,r.back);
+  return [...partners.values()].filter(r=>r.out && r.back)
+    .sort((a,b)=>strength(b)-strength(a) || a.other-b.other);
+}
+
+export function opposingPartner(rows,id) {
+  if (rows?.length>=2) return opposingRoutes(rows,id)[0]?.other;
+}
 
 // Built on demand once per search. Multiple grips can involve the same
 // pair, so a reversal must be observed on one particular connection.
@@ -71,6 +111,7 @@ export function claspMatch(world,body,key,index) {
   if (key === 'hardened') return world.buffers ? !!body.armorState :
     body.massPoints.some(p => !p.detached && p.reactionArmor > 0);
   const links=index.get(body.id);
+  if (key==='claspOpposing') return opposingPartner(links,body.id)!=null;
   return links?.some(r => {
     const a = r.a === body.id;
     switch (key) {
@@ -124,7 +165,8 @@ export function gripInjuries(world,a,b) {
   return injury(world,a,b)?.labels;
 }
 
-// Prefer a wounded cleaner, then other wounded pairs, then exchanges.
+// Prefer a wounded cleaner, then other wounded pairs, then active
+// opposing transfers, then historical reversals on an individual grip.
 export function showClaspWatch(button,world) {
   if (!button) return;
   button.hidden = !(world.rules >= CLASP_RULES);
@@ -138,23 +180,36 @@ export function showClaspWatch(button,world) {
     label.textContent = 'No active grip';
     return;
   }
-  let pick, cleaner, best = -1;
+  // Count every link of a pair before ranking it. An individual link
+  // can never reveal simultaneous transfers in opposite directions.
+  const pairs=new Map();
   for (const row of rows) {
+    const key=row.a<row.b ? row.a+'/'+row.b : row.b+'/'+row.a;
+    let pair=pairs.get(key);
+    if (!pair) pairs.set(key,pair={out:0,back:0,links:0,score:-1});
+    addFlow(pair,flowFrom(row,Math.min(row.a,row.b)));
     const hit = injury(world,row.a,row.b,row);
-    const score = hit ? (hit.cleaner!=null ? 5 : 4) :
-      row.forward && row.backward ? 3 : row.forward || row.backward ? 2 :
+    const score = hit ? (hit.cleaner!=null ? 6 : 5) :
+      row.forward && row.backward ? 3 : row.flow || row.forward || row.backward ? 2 :
       row.cleanA || row.cleanB ? 1 : 0;
-    if (score > best || (score === best && row.age > pick.age)) {
-      best = score;
-      pick = row;
-      cleaner = hit?.cleaner;
+    if (score>pair.score || (score===pair.score && row.age>pair.row.age)) {
+      pair.score=score;
+      pair.row=row;
+      pair.cleaner=hit?.cleaner;
     }
   }
+  let best;
+  for (const pair of pairs.values()) {
+    if (pair.score<4 && pair.out && pair.back) pair.score=4;
+    pair.rank=pair.score===4 ? Math.min(pair.out,pair.back) : pair.row.age;
+    if (!best || pair.score>best.score || (pair.score===best.score && pair.rank>best.rank)) best=pair;
+  }
+  const {row:pick,cleaner,links,score}=best;
   button.dataset.body = cleaner ?? pick.a;
   button.dataset.partner = cleaner===pick.b ? pick.a : pick.b;
   button.querySelector('span').textContent = '#'+button.dataset.body+' & #'+button.dataset.partner;
-  label.textContent = rows.length + (rows.length===1 ? ' grip' : ' grips') + ' · ' +
-    ['Attached','Cleaned','One way','Both ways','Partner hit','Cleaned attacker'][best];
+  label.textContent = countLabel(links,'grip')+' · '+
+    ['Attached','Cleaned','Energy moved','Flow reversed','Both sending','Partner hit','Cleaned attacker'][score];
 }
 
 function pairRows(r,id,reading,relation,sites) {
@@ -188,6 +243,33 @@ function pairRows(r,id,reading,relation,sites) {
 const countLabel = (n,label) => n.toLocaleString()+' '+label+(n===1?'':'s');
 const measures = [['received','Received'],['sent','Sent'],['cost','Cleaning cost']];
 const bar = (key,value,max) => '<i aria-hidden="true"><i class="grip-'+key+'" style="width:'+value/max*100+'%"></i></i>';
+const signedUnits = n => {
+  const amount=Math.abs(n);
+  return (n>0?'+':n<0?'−':'')+(amount>0 && amount<.001 ? amount.toPrecision(2) : units(amount));
+};
+
+// Keep current transfers above the cumulative history. Both arrows use
+// the inspector's cell on the left, and one energy scale per partner.
+function currentRoutes(rows,id,relation) {
+  if (rows.length<2) return '';
+  let detail='';
+  for (const {other,out,back} of opposingRoutes(rows,id)) {
+    const scale=Math.max(out,back);
+    detail+='<div class="grip-total">'+relation('Both ways this tick',other)+
+      '<div class="grip-bars grip-combat">';
+    for (const row of rows) {
+      if (partnerOf(row,id)!==other || !row.flow) continue;
+      const own=row.a===id ? row.i : row.j, theirs=row.a===id ? row.j : row.i;
+      const flow=flowFrom(row,id);
+      detail+='<span>Cell '+(own+1)+(flow>0?' → ':' ← ')+'their cell '+(theirs+1)+'</span>'+
+        bar(flow>0?'sent':'received',Math.abs(flow),scale)+'<b>'+signedUnits(-flow)+'</b>';
+    }
+    detail+='</div><div class="grip-values"><span>Sent<b class="grip-sent">'+units(out)+'</b></span>'+
+      '<span>Received<b class="grip-received">'+units(back)+'</b></span><span>Net<b>'+
+      signedUnits(back-out)+'</b></span></div></div>';
+  }
+  return detail;
+}
 
 // Always place the seed parent on the left. Only the arrow changes sides
 // when the net transfer across all attached cells changes direction.
@@ -311,11 +393,12 @@ export function claspPanel(world,body,development,reading,relation,previous) {
   const cells = alive ? body.massPoints : [];
   const traits = development?.claspSites;
   const sites = Array.isArray(traits) && traits.length===cells.length && traits.every(p=>p && validClaspGenes(p)) ? traits : null;
-  let detail = history ? historyRows(h,world,body.id,rows,reading,relation,previous) : '', armor = '';
+  let detail = currentRoutes(rows,body.id,relation), armor = '';
+  if (history) detail += historyRows(h,world,body.id,rows,reading,relation,previous);
   if (history && rows.length) detail += '<h3>Active grips</h3>';
   for (const row of rows) detail += pairRows(row,body.id,reading,relation,sites);
   if (rows.some(r => r.forward || r.backward))
-    detail += '<p>The bars compare energy sent (amber) and received (mint) since each grip began. A reversal alone cannot establish a benefit to both organisms.</p>';
+    detail += '<p>Each split bar tracks energy sent (amber) and received (mint) since that grip began. A reversal alone cannot establish a benefit to both organisms.</p>';
   else if (rows.length)
     detail += '<p>No energy has passed through these grips. Both cells need open pores and a difference in relative reserves.</p>';
   if (rows.some(r => r.cleanA || r.cleanB))

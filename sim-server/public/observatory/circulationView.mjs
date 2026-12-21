@@ -1,6 +1,6 @@
 import { CIRCULATION_RULES } from '../full-sim/js/engine/circulation.mjs';
 import { LOCAL_ENERGY_RULES } from '../full-sim/js/engine/localEnergy.mjs';
-import { nodeNames, tissueColor } from './tissues.mjs';
+import { tissueName, pointColor } from './tissues.mjs';
 
 // The points are ordered like the displayed mesh. A film must keep its
 // own numbers even as the next tick redistributes fluid on the live body.
@@ -33,7 +33,7 @@ export function circulationPanel(body, levels, reading, rules) {
   }
   const local = rules >= LOCAL_ENERGY_RULES;
   if (!Number.isFinite(total) || (!local && levels[max] - levels[min] < .01)) return '';
-  const label = i => (local ? nodeNames[points[i].nodeType] ?? 'Cell' : 'Cell') + ' ' + (i+1);
+  const label = i => (local ? tissueName(points[i]) ?? 'Cell' : 'Cell') + ' ' + (i+1);
   if (local && points.length === 1) {
     return `<section class="block circulation" id="cellReserves" tabindex="-1">
       <div class="sectionhead"><h2>Cell reserves</h2><small>One cell</small></div>
@@ -56,7 +56,7 @@ export function circulationPanel(body, levels, reading, rules) {
     const r = Math.max(2, p.radius * scale);
     const level = capacity ? Math.min(1,levels[i]/capacity) : levels[max] ? levels[i]/levels[max] : 0;
     const rim = i === min ? '#ffad86' : '#76ebcd';
-    const ink = local ? tissueColor(p.nodeType) : rim;
+    const ink = local ? pointColor(p) : rim;
     const mark = contrast && (i === min || (local && i === max));
     const center = `cx="${x(p)}" cy="${y(p)}"`;
     return `<g><title>${label(i)} · ${amount(levels[i])} energy</title>

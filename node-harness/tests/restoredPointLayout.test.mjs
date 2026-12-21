@@ -5,6 +5,7 @@ import { encodeBody, decodeBody } from '../../sim-server/public/observatory/spec
 import { MassPoint, assignOrigin, pointFields, readPointFields } from '../../js/classes/MassPoint.js';
 import { NodeType as N } from '../../js/classes/constants.js';
 import { receiveMeal, startLateContact } from '../../sim-server/public/full-sim/js/classes/uptake.mjs';
+import { WEAPON_RULES } from '../../sim-server/public/full-sim/js/classes/weaponGenes.mjs';
 import { CHANGE_RULES } from '../../sim-server/public/full-sim/js/classes/traceAdaptation.mjs';
 import { withRandomSource } from '../../js/engine/randomScope.mjs';
 
@@ -45,8 +46,9 @@ test('restored body points share the fresh layout and maintain exact wire order 
   }
 });
 
-test('odd order, unknown slots and explicit undefined retain the original sparse records', async (t) => {
-  const w = await createBasin({ seed: 1321, scale: 1, gpu: false });
+for (const rules of [WEAPON_RULES - 1, WEAPON_RULES]) test(
+  'odd order, unknown slots and explicit undefined retain the original sparse records, rules ' + rules, async (t) => {
+  const w = await createBasin({ seed: 1321, scale: 1, rules, gpu: false });
   t.after(() => w.dispose());
   const body = w.population[0];
   const prefix = { senescenceScale: 1, activationIntervalGene: 2 };
@@ -62,10 +64,13 @@ test('odd order, unknown slots and explicit undefined retain the original sparse
     { policyOrigin: 'old', ...prefix },
     { nodeType: 2, ageTicks: 0 },
   ]) {
-    body.example = Object.assign(MassPoint.forRestore(), data);
+    // R154 requires the complete weapon recipe even on an inactive organ.
+    // Keep the original sparse cases alongside their current equivalents.
+    const record = rules >= WEAPON_RULES ? { fangAngle: -.2, thorn: true, venom: .4, ...data } : data;
+    body.example = Object.assign(MassPoint.forRestore(), record);
     const bytes = encodeBody(body);
     const copy = decodeBody(bytes, w.state);
-    assert.deepEqual(Reflect.ownKeys(copy.example), Object.keys(data));
+    assert.deepEqual(Reflect.ownKeys(copy.example), Object.keys(record));
     assert.deepEqual(encodeBody(copy), bytes);
   }
 });
@@ -115,4 +120,20 @@ test('a known earlier rules header leaves an unused meal and vision tail sparse'
     assert.ok(!Object.hasOwn(point, key));
   }
   assert.deepEqual(pointFields(point), fields);
+});
+
+test('early R154 weapon fields in the optional tail keep their byte order after restore', async t => {
+  const w = await createBasin({ seed: 1321, scale: 1, rules: WEAPON_RULES, gpu: false });
+  t.after(() => w.dispose());
+  const body = w.population[0], p = body.massPoints[0];
+  const { fangAngle, thorn, venom } = p;
+  for (const k of ['fangAngle', 'thorn', 'venom', 'venomLoad']) delete p[k];
+  Object.assign(p, { fangAngle, thorn, venom, venomLoad: .2 });
+  assert.deepEqual(pointFields(p).slice(-4), ['fangAngle', 'thorn', 'venom', 'venomLoad']);
+  const bytes = encodeBody(body);
+  for (const rules of [undefined, WEAPON_RULES]) {
+    const restored = decodeBody(bytes, w.state, rules);
+    assert.deepEqual(pointFields(restored.massPoints[0]), pointFields(p));
+    assert.deepEqual(encodeBody(restored), bytes);
+  }
 });

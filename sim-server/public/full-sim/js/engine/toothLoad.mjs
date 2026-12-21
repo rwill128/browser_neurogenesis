@@ -31,7 +31,9 @@ function rotation(rows, body, p, tooth, normalArm, tangentArm) {
     if (tooth) {
       // d theta / d q = -(I - e eᵀ) perp(u) / (|sum e| length).
       // Using q-p rather than p-q leaves the projector unchanged.
-      const dot = -(x * tooth.ux + y * tooth.uy) / length;
+      // A fixed angle relative to the root has zero angular derivative.
+      // Use the root here, and the rotated contact arm in toothLoad.
+      const dot = -(x * (tooth.rootX ?? tooth.ux) + y * (tooth.rootY ?? tooth.uy)) / length;
       scale += dot;
       x *= dot / (length * length);
       y *= dot / (length * length);

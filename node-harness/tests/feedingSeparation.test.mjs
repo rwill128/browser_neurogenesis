@@ -12,7 +12,7 @@ import { createBasin, DT } from '../../sim-server/public/observatory/world.mjs';
 
 // Prescribe the closing motion only. The regular world pass builds the
 // contact grid, resolves loose food, then checks fangs at the shared pose.
-async function contact(t, swapped, withSeeds = false, { mouthLoad, fangLoad, baths, seedEnergy = 2, gap = 3.5 } = {}) {
+async function contact(t, swapped, withSeeds = false, { mouthLoad, fangLoad, baths, seedEnergy = 2, gap = 3.5, angle = 0 } = {}) {
   const w = await createBasin({ seed: 11, scale: 1, gpu: false });
   t.after(() => w.dispose());
   const [body, prey] = w.population;
@@ -31,7 +31,9 @@ async function contact(t, swapped, withSeeds = false, { mouthLoad, fangLoad, bat
     p.pos.x = p.prevPos.x = x;
     p.pos.y = p.prevPos.y = 80;
   }
-  fang.predatorRadiusGene = 7;
+  // The meal is on the extension of the one horizontal support.
+  // Override the random founder's insertion and specialization too.
+  Object.assign(fang,{predatorRadiusGene:7,fangAngle:angle,thorn:false});
   body.massPoints = [mouth, fang];
   body.springs = [{ p1: mouth, p2: fang, restLength: 10 }];
   body.numEaterNodes = body.numPredatorNodes = 1;
@@ -220,4 +222,11 @@ test('a grain, live prey and two seeds can pay different parts of the same anima
   const next = feedingProfile({...w,tick:5},body,ages,key);
   assert.equal(next.number,2);
   assert.match(next.map,/Cell 2 · Tick 1 · Prey/);
+});
+
+test('a sideways fang misses axial prey while the same mouth still receives its grain', async t => {
+  const { body, mouth, fang, prey } = await contact(t,false,false,{angle:Math.PI/2});
+  assert.equal(prey.creatureEnergy,50);
+  assert.equal(body.energyGainedFromPredation,0);
+  assert.ok(mouth.intakeLastTick > 0 && !fang.fedLastTick);
 });

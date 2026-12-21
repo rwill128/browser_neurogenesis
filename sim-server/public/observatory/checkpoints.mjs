@@ -6,6 +6,7 @@ import { validMeals } from './firstMeals.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
+import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS, sameWeaponGenes } from '../full-sim/js/classes/thornVenom.mjs';
 import { DEFENSE_RULES, FANG_GENES, FANG_POINT_FIELDS } from '../full-sim/js/classes/fangDefense.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -723,6 +724,11 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       if (live && h.rules >= FILTER_RULES) check(donor.genome.surfaceGenes.mucus === live.surfaceGenes.mucus);
       if (live && h.rules >= DEFENSE_RULES) for (const key of FANG_GENES)
         check(donor.genome.surfaceGenes[key] === live.surfaceGenes[key]);
+      if (live && h.rules >= VENOM_RULES) {
+        const plan = donor.genome.blueprintPoints;
+        check(plan.length === live.blueprintPoints.length &&
+          plan.every((p, i) => sameWeaponGenes(p, live.blueprintPoints[i])));
+      }
       if (live && h.rules >= RENEWAL_RULES) check(donor.genome.surfaceGenes.renewal === live.surfaceGenes.renewal);
       if (live && h.rules >= POLARITY_RULES) check(donor.genome.surfaceGenes.tracePolarity === live.surfaceGenes.tracePolarity);
       if (live && h.rules >= RECEPTOR_RULES) check(donor.genome.surfaceGenes.sensitivity === live.surfaceGenes.sensitivity);
@@ -795,6 +801,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           m.traceMemory === undefined && m.traceBaseline === undefined && m.fringe === undefined &&
           m.mucus === undefined && m.filterWeb === undefined && m.fouling === undefined &&
           !FANG_GENES.some(key => Object.hasOwn(m,key)) && !FANG_POINT_FIELDS.some(key => Object.hasOwn(m,key)) &&
+          !WEAPON_FIELDS.some(key => Object.hasOwn(m,key)) && !VENOM_FIELDS.some(key => Object.hasOwn(m,key)) &&
           m.renewal === undefined && m.energyCostFromRenewal === undefined &&
           m.renewedTicks === undefined && m.renewalStep === undefined &&
           m.opening === undefined && m.mobilization === undefined &&

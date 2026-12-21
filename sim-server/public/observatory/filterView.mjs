@@ -1,3 +1,4 @@
+import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { FILTER_RULES, MIN_MUCUS, validWebState } from '../full-sim/js/classes/filterGenes.mjs';
 import { DEPLOYED, filterMidpoint } from '../full-sim/js/engine/filterShape.mjs';
@@ -60,9 +61,10 @@ export function filterPanel(world, body, reading) {
     const cells = body.massPoints;
     for (let i = 0; i < cells.length; i++) {
       const fouling = world.buffers ? body.fouledFangs[i] : cells[i].fouling;
-      if (fouling > 0) fangRows += reading('Fang '+(i+1), percent(fouling)+' fouled');
+      if (fouling > 0) fangRows += reading((isThorn(cells[i])?'Thorn ':'Fang ')+(i+1), percent(fouling)+' fouled');
     }
-    fangRows += '<p>Sticky strands and wear reduce the fang’s bite. Cleaning costs the cell energy. Low reserves and cyan can weaken it further.</p>';
+    if (cells.some(isThorn)) fangRows += '<p>Sticky strands and wear reduce cutting power. Cleaning costs the cell energy.</p>';
+    else fangRows += '<p>Sticky strands and wear reduce the fang’s bite. Cleaning costs the cell energy. Low reserves and cyan can weaken it further.</p>';
   }
   if (web) {
     const active = web.a >= 0;
@@ -82,7 +84,7 @@ export function filterPanel(world, body, reading) {
     filterRows += reading('Inherited mucus',percent(body.mucus ?? body.surfaceGenes.mucus));
   }
   if (!web && !fangRows) return;
-  const title = web ? 'Filter membrane' : 'Fang fouling';
+  const title = web ? 'Filter membrane' : body.massPoints.some(isThorn) ? 'Tip fouling' : 'Fang fouling';
   const summary = status ?? 'Cleaning';
   const html = '<section class="block" id="filterFeeding" tabindex="-1"><div class="sectionhead"><h2>'+title+
     '</h2><small>'+summary+'</small></div>'+filterRows+fangRows+'</section>';

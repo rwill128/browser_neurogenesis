@@ -1,3 +1,5 @@
+import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { thornColor } from './tissues.mjs';
 import { inspectMeals } from './firstMeals.mjs';
 import { inspectRecoil } from './recoilHistory.mjs';
 import { inspectBodyMap } from './bodyMapView.mjs';
@@ -166,6 +168,8 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(recoil && { recoil }),
     ...(mapChoice && { mapChoice }),
     ...(fangs && { fangs }),
+    ...(rules >= WEAPON_RULES && body.blueprintPoints.some(isThorn) &&
+      { thornPlan:body.blueprintPoints.flatMap((p,i)=>isThorn(p)?[i]:[]) }),
     ...(defense && { defense }),
     ...(circulation && { circulation }),
     ...(membrane ? { membrane, ...(membrane.basal && { expenses: inspectExpenses(body, rules) }) } : {}),
@@ -448,7 +452,9 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
         const grip = ages && grips?.cells[i];
         const latch = grip == null ? '' : `<circle r="${Math.max(1.48 * r, .039 * side)}" fill="none"
           stroke="${gripColors[grip]}" stroke-width="${.015 * side}"${grip === 0 ? ' pathLength="12" stroke-dasharray="2 1"' : ''}/>`;
-        const color = tissueColor(role);
+        const thorn = role === N.PREDATOR && (ages ? isThorn(body.massPoints[i]) :
+          Array.isArray(data.thornPlan) && data.thornPlan.includes(i));
+        const color = thorn ? (ages ? thornColor(body.massPoints[i]) : '#ffefcb') : tissueColor(role);
         const extending = ages && data.growth?.index === i;
         const arc = extending
           ? `<circle r="${Math.max(r * 1.85, 1.25)}" fill="none" stroke="#6df4c3" stroke-width=".5" pathLength="1" stroke-dasharray="${data.growth.fraction} 1" transform="rotate(-90)"/>`
@@ -456,10 +462,11 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
         const ring = grown ? `<circle r="${r * 1.45}" fill="none" stroke="#f3fcff" stroke-width=".35"/>` : '';
         const early = ages && delayed.has(i) ? `<circle r="${Math.max(2.1*r, .048*side)}" fill="none"
           stroke="#d5b0ff" stroke-width="${.016*side}" pathLength="16" stroke-dasharray="3 1"/>` : '';
-        return `<g transform="translate(${x} ${y})"><title>${names[role]}${copy ? ' · new radial arm at birth' : daughter ? ' · added by arm division at birth' : ''}${grip == null ? '' : ' · Grip ' + (i + 1) + ' · ' + gripLabels[grip]}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
+        return `<g transform="translate(${x} ${y})"><title>${thorn ? 'Thorn' : names[role]}${copy ? ' · new radial arm at birth' : daughter ? ' · added by arm division at birth' : ''}${grip == null ? '' : ' · Grip ' + (i + 1) + ' · ' + gripLabels[grip]}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
         ${locus}${tracking}${marker}${arc}${ring}${tip}${latch}${early}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
-        <circle r="${r * 0.67}" fill="${role === N.PREDATOR ? '#ec443e' : color}"/>
+        <circle r="${r * 0.67}" fill="${role === N.PREDATOR && !thorn ? '#ec443e' : color}"/>
         ${role === N.EATER ? `<circle r="${r*.37}" fill="#060c19"/>` :
+          thorn ? `<path d="M0 ${-.5*r} L${.29*r} 0 L0 ${.5*r} L${-.29*r} 0 Z" fill="#352547"/>` :
           role === N.PREDATOR ? `<circle r="${r*.26}" fill="#ffdfb2"/>` : ''}</g>`;
       })
       .join('');
@@ -493,7 +500,7 @@ export function musclePanel(body, data, names, reading, pin = null) {
     .map((m, i) => {
       const s = body.springs[m.edge];
       if (!s) return '';
-      const label = names[s.p1.nodeType] + ' – ' + names[s.p2.nodeType];
+      const label = (isThorn(s.p1)?'Thorn':names[s.p1.nodeType]) + ' – ' + (isThorn(s.p2)?'Thorn':names[s.p2.nodeType]);
       const pct = Math.round(m.activation * 100);
       return `<button data-muscle="${m.key}" class="muscle-sample" aria-pressed="${pin === m.key}" title="Shortening capacity ${Math.round(m.capacity * 100)}% · tension ${m.tension.toFixed(1)}">
       <span><em>${i + 1}</em>${label}</span><i><b style="width:${pct}%"></b></i><strong>${pct}%</strong></button>`;

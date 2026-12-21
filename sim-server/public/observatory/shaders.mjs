@@ -223,6 +223,16 @@ vec3 organ(vec2 p, float type, float q, float ar, float detail, float sense, vec
     c=mix(green,pigment,detail);
     c=mix(vec3(.06,.27,.18),c,disk(leaf,.72,ar));
     c+=vec3(.29,.52,.25)*band(leaf-.69,.018,ar)*detail*glow;
+  } else if(type<0. && layer==0) {
+    // Passive thorns have an ivory socket with a dark diamond. Violet
+    // appears only while the cell has venom to inject.
+    float load=clamp((sense-.1)/.75,0.,1.);
+    c=mix(vec3(1.,.94,.80),vec3(.73,.33,1.),smoothstep(0.,.4,load));
+    c*=.78+.42*glow;
+    float cut=abs(p.x)*1.65+abs(p.y);
+    c=mix(c,vec3(.21,.14,.28),disk(cut,.54,ar)*detail);
+    c+=vec3(.55,.32,.74)*disk(cut,.34*load,ar)*detail*load;
+    c+=vec3(.12,.17,.22)*band(q-.67,.052,ar)*detail;
   } else if(type==0. && layer==0) {
     // At colony scale keep the entire center scarlet. The dark ridge and
     // pale feeding flash emerge only when they resolve inside the disk.
@@ -452,6 +462,14 @@ void main() {
     frag=vec4(.95,.74,1.,turn<props.w ? color.a*rim : 0.);
     return;
   }
+  if(kind==25) {
+    vec2 p=local/props.z;
+    float turn=mod(atan(p.y,p.x)+.52359878,1.04719755)-.52359878;
+    float dist=length(vec2(cos(turn),sin(turn))*length(p)-vec2(.63,0.));
+    float cover=disk(dist,max(.62/camera.z/props.z,.09+.11*props.w),.66*aa/props.z);
+    frag=vec4(1.,.31,.73,color.a*cover*min(1.,.2+1.4*sqrt(props.w)));
+    return;
+  }
   if(kind==24) {
     // Wear above the socket, recoil fatigue below. A lime core is
     // toxin received through a puncture, independent of stored defense.
@@ -497,8 +515,13 @@ void main() {
     tissue=mix(tissue,vec3(1.,.61,.44)+color.g*vec3(0.,.32,.4),crown*shine);
     tissue+=vec3(.64,.57,.47)*exp(-8.*dot(p-vec2(.26,-.28),p-vec2(.26,-.28)));
     tissue+=vec3(.39,.18,.13)*band(p.y+.37,.06,.1)*shine;
+    if(color.r<0.) {
+      tissue=mix(vec3(1.,.94,.8),vec3(.7,.32,1.),smoothstep(0.,.4,-1.-color.r));
+      tissue*=.67+.42*shine;
+      tissue+=vec3(.35,.42,.47)*crown*shine;
+    }
     tissue=mix(tissue,vec3(.95,.74,1.),color.b*crown);
-    tissue=mix(tissue,vec3(.36,.17,.2),sqrt(color.r)*crown*band(edge-.76,.20,aa/r));
+    if(color.r>0.) tissue=mix(tissue,vec3(.36,.17,.2),sqrt(color.r)*crown*band(edge-.76,.20,aa/r));
     frag=vec4(tissue,color.a*disk(edge,1.,aa/r));
     return;
   }

@@ -2,6 +2,8 @@ import { NodeType } from '../full-sim/js/classes/constants.js';
 import { FANG_CONTROL_RULES, fangProjection } from '../full-sim/js/classes/fangControl.mjs';
 import { toxinCapacity } from '../full-sim/js/classes/fangDefense.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
+import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { facingTips } from './tipView.mjs';
 
 export const defenseChoices = [
   ['fangBrace','Fang on a triangle'],
@@ -48,7 +50,7 @@ export function defenseMatch(world,body,key) {
   if (!(world.rules >= FANG_CONTROL_RULES)) return false;
   if (key === 'fangBrace') {
     const shape = read(body);
-    return shape.massPoints.some(p => isFang(p) && fangLinks(shape,p).pair);
+    return shape.massPoints.some(p => isFang(p) && !isThorn(p) && fangLinks(shape,p).pair);
   }
   // All other tests can scan a recording without decoding a single mesh.
   if (world.buffers) {
@@ -80,17 +82,34 @@ const energy = n => n>0 && n<.01 ? '&lt;0.01' : n.toFixed(2);
 export function defensePanel(world,body,development,reading) {
   if (!(world.rules >= FANG_CONTROL_RULES)) return;
   const detail = development?.defense;
-  let rows='', armed=0, triangles=0, poisoned=false, strained=false;
+  const pair = facingTips(world,body);
+  let rows='', armed=0, triangles=0, thorns=0, poisoned=false, strained=false, envenomed=false;
+  if (pair) {
+    rows += reading('Fangs '+pair.a+' and '+pair.b,Math.round(pair.angle)+'° apart') +
+      reading('Gap between tips',pair.gap.toFixed(2)+' units') +
+      '<p>The tips point toward one another. The gap uses their current extension, before anything blocks them. This measures orientation alone.</p>';
+  }
   for (let i=0; i<body.massPoints.length; i++) {
     const p = body.massPoints[i];
     if (p.selfWound > 0) rows += reading('Cell '+(i+1)+' · self-bites', energy(p.selfWound)+' lost');
+    if (p.venomLoad > 0) {
+      rows += reading('Cell '+(i+1)+' · venom load',percent(p.venomLoad));
+      envenomed=true;
+    }
     if (!isFang(p)) continue;
-    armed++;
+    const thorn = isThorn(p);
+    if (thorn) thorns++;
+    else armed++;
     const {links,pair} = fangLinks(body,p);
     if (pair) triangles++;
     const reach = Array.isArray(development?.fangs) && development.fangs.find(t=>t?.cell===i+1);
-    rows += reading('Fang '+(i+1),reach?.unsupported === true ? 'No outward support' :
-      !fangProjection(p) ? 'Withdrawn' : percent(fangProjection(p))+' extended');
+    rows += reading((thorn?'Thorn ':'Fang ')+(i+1),reach?.unsupported === true ? 'No outward support' :
+      thorn ? 'Fixed' : !fangProjection(p) ? 'Withdrawn' : percent(fangProjection(p))+' extended');
+    if (world.rules >= WEAPON_RULES && p.fangAngle) {
+      const degrees = Math.round(Math.abs(p.fangAngle)*180/Math.PI);
+      rows += reading('Socket angle',(degrees || '&lt;1')+'° '+(p.fangAngle<0?'left':'right'));
+    }
+    if (thorn) rows += reading('Venom',p.venom > 0 ? percent((p.venomStock ?? 0)/p.venom)+' full' : 'No production');
     rows += reading('Support',pair ? 'Triangle with '+pair.join(' and ') :
       links.length+' joint'+(links.length === 1 ? '' : 's'));
     if (Number.isFinite(reach?.axial) && reach.axial>0)
@@ -105,13 +124,15 @@ export function defensePanel(world,body,development,reading) {
       poisoned=true;
     }
   }
-  if (armed) {
-    if (fraction(detail?.retraction)) rows += reading('Withdrawal bias',percent(detail.retraction));
+  if (armed || thorns) {
+    if (armed && fraction(detail?.retraction)) rows += reading('Withdrawal bias',percent(detail.retraction));
     if (fraction(detail?.resistance)) rows += reading('Resistance trait',percent(detail.resistance));
-    rows += '<p>Extension is the fraction of available travel. Opposing joints can cancel it. A triangle means two neighbors of the fang are also joined. Lower axial compliance means less give under the same head-on force.</p>';
+    if (thorns) rows += '<p>Fixed thorns can cut tissue and filters. They take no food. Violet shows stored venom. Ivory means the thorn is dry or empty.</p>';
+    if (armed) rows += '<p>Extension is the fraction of available travel. Opposing joints can cancel it. A triangle means two neighbors of the fang are also joined. Lower axial compliance means less give under the same head-on force.</p>';
     if (strained) rows += '<p>Root strain records fatigue from recoil and weakens the next strike.</p>';
-    if (poisoned) rows += '<p>The lime mark means toxin entered the fang. The load weakens attacks and fades over time.</p>';
+    if (poisoned) rows += '<p>The lime mark means toxin entered the tip. The load weakens attacks and fades over time.</p>';
   }
+  if (envenomed) rows += '<p>Pink dots mark tissue hit by a venomous thorn. A 50% load halves the power available from local reserves. The dose fades as the cell clears it.</p>';
   const stock = detail?.stock;
   if (fraction(detail?.capacity) && detail.capacity && Array.isArray(stock) &&
       stock.length === body.massPoints.length && stock.every(fraction)) {
@@ -128,8 +149,9 @@ export function defensePanel(world,body,development,reading) {
     rows += '<p>Making toxin costs energy. A puncture releases some into the attacking fang. Larger cells can hold more.</p>';
   }
   if (!rows) return;
-  const title = armed ? 'Fang mechanics' : 'Tissue defense';
-  const summary = poisoned ? 'Toxin in fang' : strained ? 'Root strain' : triangles ? 'Triangle' :
+  const title = thorns ? (armed ? 'Fangs and thorns' : 'Thorns') : armed ? 'Fang mechanics' : 'Tissue defense';
+  const summary = envenomed ? 'Venom' : pair ? 'Facing fangs' : thorns ? thorns+' thorn'+(thorns===1?'':'s') :
+    poisoned ? 'Toxin in fang' : strained ? 'Root strain' : triangles ? 'Triangle' :
     armed ? armed+' fang'+(armed===1?'':'s') : stock ? 'Toxin stores' : 'Self-bite';
   return { title, summary, html:'<section class="block" id="fangMechanics" tabindex="-1"><div class="sectionhead"><h2>'+
     title+'</h2><small>'+summary+'</small></div>'+rows+'</section>' };

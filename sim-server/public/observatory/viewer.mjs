@@ -1,3 +1,5 @@
+import { tipKeys } from './tipView.mjs';
+import { WEAPON_RULES } from '../full-sim/js/classes/weaponGenes.mjs';
 import { biteLights } from './biteLight.mjs';
 import { LATE_POLICY_RULES } from '../full-sim/js/classes/policySnapshot.mjs';
 import { MEAL_HISTORY_RULES } from './firstMeals.mjs';
@@ -599,7 +601,7 @@ export function mountViewer(source) {
         else if (grain) pendingSignal = { id: target.id, grain };
         else if (selectors.some(p => filterChoices.some(([key]) => key === p.value)))
           pendingSignal = {id:target.id, panel:'filterFeeding'};
-        else if (selectors.some(p => defenseKeys.has(p.value)))
+        else if (selectors.some(p => defenseKeys.has(p.value) || tipKeys.has(p.value)))
           pendingSignal = {id:target.id, panel:'fangMechanics'};
         else if (selectors.some(p => p.value === 'dyeLoss' || p.value === 'dyeSignal'))
           pendingSignal = {id:target.id, panel:'dyeResponse'};
@@ -1753,6 +1755,7 @@ export function mountViewer(source) {
         ['dyeLoss', chemistry], ['dyeSignal', chemistry && usesRhythm(controller)],
         ...filterChoices.map(([key]) => [key, next.rules >= FILTER_RULES]),
         ...Array.from(defenseKeys,key=>[key,next.rules >= FANG_CONTROL_RULES]),
+        ...Array.from(tipKeys,key=>[key,next.rules >= WEAPON_RULES]),
         ['splitSight', splitSight],
         ['bearingShift', bearingShift],
         ['uptakeShift', uptakeShift],

@@ -187,3 +187,21 @@ test('a core transmits only a central impulse and a degenerate surface has no re
     assert.deepEqual(invalid, before);
   }
 });
+
+test('angled insertion rotates the lever but keeps the root derivative, even beyond a right angle', async()=>{
+  const { applyExtension }=await import('../../sim-server/public/full-sim/js/engine/fangMechanics.mjs');
+  for(const angle of [0,.8,-Math.PI/2,Math.PI/2,2.48,-2.6,Math.PI]) for(const thorn of [false,true]){
+    const fang=point(599,0,2,2), a=body(1,fang,[[-5,-2],[-5,2]]);
+    Object.assign(fang,{fangAngle:angle,thorn});
+    const tooth=applyExtension(toothAxis(a,fang,.5,true),fang);
+    const {ux,uy}=tooth;
+    close(ux,Math.cos(angle));close(uy,Math.sin(angle));
+    const x=4*ux-.45*uy,y=4*uy+.45*ux;
+    const target=point(599+x,y,3,1.5), b=body(2,target,[[3,0],[0,4]]);
+    considerSurface(tooth,{bodyRef:b,pointRef:target,originalIndex:0},x,y,x*x+y*y,target.radius);
+    move(fang,.13*ux-.03*uy,.13*uy+.03*ux);
+    move(a.massPoints[1],-.02,.07);
+    move(a.massPoints[2],.01,-.04);
+    react({a,b,fang,target,tooth,shift:0});
+  }
+});

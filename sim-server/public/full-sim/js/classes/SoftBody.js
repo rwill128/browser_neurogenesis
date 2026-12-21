@@ -30,6 +30,7 @@ import { buildTissue } from './tissue.mjs';
 import { SURFACE_RULES, validSurface } from './surfaceGenes.mjs';
 import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
 import { FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
+import { WEAPON_RULES, seedWeapons, setWeaponGenes, isThorn } from './weaponGenes.mjs';
 import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, depositShell } from './livingSurface.mjs';
 import config from '../config.js';
 import { varyGeometry, canAttach } from '../engine/inheritedGeometry.mjs';
@@ -2001,6 +2002,7 @@ export class SoftBody {
                 neuronDataBlueprint,
                 activationIntervalGene: this._sanitizeActivationIntervalGene(rawPoint.activationIntervalGene ?? this._randomActivationIntervalGene()),
                 predatorRadiusGene: this._sanitizePredatorRadiusGene(rawPoint.predatorRadiusGene ?? this._randomPredatorRadiusGene()),
+                ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, rawPoint) : {}),
                 // Founders can carry a latent target before a cell becomes an eye.
                 eyeTargetType: nodeType === NodeType.EYE || (variationScale() === 0 && rawPoint.eyeTargetType != null)
                     ? (Number(rawPoint.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
@@ -2380,6 +2382,7 @@ export class SoftBody {
                 neuronDataBlueprint,
                 activationIntervalGene: newActivation,
                 predatorRadiusGene: this._sanitizePredatorRadiusGene((predA + predB) * 0.5),
+                ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, sourcePoint) : {}),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(sourcePoint?.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2635,6 +2638,7 @@ export class SoftBody {
                     : null,
                 activationIntervalGene: this._sanitizeActivationIntervalGene(src.activationIntervalGene ?? this._randomActivationIntervalGene()),
                 predatorRadiusGene: this._sanitizePredatorRadiusGene(src.predatorRadiusGene ?? this._randomPredatorRadiusGene()),
+                ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, src) : {}),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(src.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2874,6 +2878,7 @@ export class SoftBody {
         newPoint.predatorRadiusGene = this._sanitizePredatorRadiusGene(
             parentPredatorRadiusGene * (0.9 + Math.random() * 0.2)
         );
+        if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(newPoint, anchor);
         newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
         newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
         newPoint.eyeTargetType = (development?.roll(6) ?? Math.random()) < 0.5 ? EyeTargetType.PARTICLE : EyeTargetType.FOREIGN_BODY_POINT;
@@ -3408,6 +3413,7 @@ export class SoftBody {
                     mirrorPoint.canBeGrabber = Boolean(newPoint.canBeGrabber);
                     mirrorPoint.activationIntervalGene = this._sanitizeActivationIntervalGene(newPoint.activationIntervalGene ?? this._randomActivationIntervalGene());
                     mirrorPoint.predatorRadiusGene = this._sanitizePredatorRadiusGene(newPoint.predatorRadiusGene ?? this._randomPredatorRadiusGene());
+                    if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(mirrorPoint, newPoint, true);
                     mirrorPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
                     mirrorPoint.swimmerActuation = { magnitude: 0, angle: 0 };
                     mirrorPoint.eyeTargetType = newPoint.eyeTargetType;
@@ -3963,6 +3969,7 @@ export class SoftBody {
     }
 
     _instantiatePhenotypeFromBlueprint(spawnX, spawnY, mutateBends = false) {
+        if (config.EVOLUTION_RULES >= WEAPON_RULES) seedWeapons(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= 11) setOrganLoci(this);
         this.massPoints = [];
         this.springs = [];
@@ -3984,6 +3991,7 @@ export class SoftBody {
             newPoint.predatorRadiusGene = this._sanitizePredatorRadiusGene(
                 bp.predatorRadiusGene ?? this._randomPredatorRadiusGene()
             );
+            if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(newPoint, bp);
             newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
             newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
             newPoint.eyeTargetType = bp.eyeTargetType === undefined ? EyeTargetType.PARTICLE : bp.eyeTargetType;
@@ -4544,6 +4552,14 @@ export class SoftBody {
                     break;
                 }
                 case NodeType.PREDATOR: {
+                    // A rigid spine has no motor. It pays ordinary tissue
+                    // upkeep, plus a small premium for maintaining its point.
+                    if (config.EVOLUTION_RULES >= WEAPON_RULES && isThorn(point)) {
+                        const cost = baseNodeCostThisFrame * .12 * point.predatorRadiusGene / config.PREDATOR_RADIUS_GENE_MAX;
+                        currentFrameEnergyCost += cost;
+                        this.energyCostFromPredatorNodes += cost * dt;
+                        break;
+                    }
                     if (config.EVOLUTION_RULES >= FANG_CONTROL_RULES && wasActuationEvaluated) {
                         const price = config.PREDATOR_NODE_ENERGY_COST * activationMultiplier * costMultiplier * dt;
                         const paid = moveFang(point, this._getNodeSenescenceScale(point) * tissueActivity(point), price, workBudget);

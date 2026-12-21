@@ -1,6 +1,8 @@
 import { displayedPower, canvasPower } from './powerView.mjs';
 import { filterGeometry, beadOffset, canvasFilter, canvasFouling } from './filterView.mjs';
-import { showTeeth, canvasTooth, canvasSocket } from './toothView.mjs';
+import { showTeeth, canvasTooth, canvasSocket, canvasVenom, thornCharge } from './toothView.mjs';
+import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { thornColor } from './tissues.mjs';
 import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { packShellFlash, displayedPatchMean } from './shellPacket.mjs';
 import { cellLight, lightColors, wideStrikes } from './biteLight.mjs';
@@ -430,10 +432,10 @@ export function makeRenderer(canvas, fallbackSurface) {
     }
     let unsupported;
     if (layer === 0 && !waterOnly) unsupported = showTeeth(world, view, frame, shapeFor, focus, lights,
-      (pos, length, tip, angle, alpha, glow, fouling, wear) => {
+      (pos, length, tip, angle, alpha, glow, fouling, wear, charge) => {
         const pad = tip + 1/z;
         quad(20, pos.x + .5*length*Math.cos(angle), pos.y + .5*length*Math.sin(angle),
-          .5*length + pad, pad, [wear, glow, fouling], alpha, angle, length, tip);
+          .5*length + pad, pad, [charge === undefined ? wear : -1-charge, glow, fouling], alpha, angle, length, tip);
       });
     for (const r of frame ? world.rocks : world.reefs.visible(x - hw, y - hh, x + hw, y + hh)) {
       const pad = r.radius * 1.28;
@@ -602,7 +604,7 @@ export function makeRenderer(canvas, fallbackSurface) {
           cells[i++] = p.pos.x + dx;
           cells[i++] = p.pos.y + dy;
           cells[i++] = p.radius;
-          cells[i++] = anatomy ? cellCode(p, world.rules) : p.nodeType;
+          cells[i++] = layer===0 && isThorn(p) ? -.9+.75*thornCharge(p) : anatomy ? cellCode(p, world.rules) : p.nodeType;
         }
         const flash = Math.max(0, 1 - (tick - b.observation.lastMeal) / 14);
         emit(
@@ -623,11 +625,13 @@ export function makeRenderer(canvas, fallbackSurface) {
           emit(21, p.pos.x + dx, p.pos.y + dy, r, r, white, background ? .47 : 1, 0, power[j], 0);
         }
         const folded = unsupported?.get(b);
-        if (layer === 0 && z >= .84 && (folded || b.fangState?.length > 2 || b.fouledFangs || !world.buffers)) {
+        if (layer === 0 && z >= .84 && (folded || b.weaponState || b.fangState?.length > 2 || b.fouledFangs || !world.buffers)) {
           for (let j=0; j<massPoints.length; j++) {
             const p = massPoints[j], amount = b.fouledFangs?.[j] ?? p.fouling;
-            if (p.nodeType !== 0) continue;
             const r = p.radius + 1/z;
+            if (p.venomLoad > 0)
+              emit(25,p.pos.x+dx,p.pos.y+dy,r,r,white,background ? .47 : 1,0,p.radius,p.venomLoad);
+            if (p.nodeType !== 0) continue;
             if (amount > 0) emit(23,p.pos.x+dx,p.pos.y+dy,r,r,white,background ? .47 : 1,0,p.radius,amount);
             if (world.rules >= FANG_CONTROL_RULES &&
                 (folded?.[j] || p.fangExtension === 0 || p.edgeWear || p.rootStrain || p.toxinLoad))
@@ -1028,9 +1032,17 @@ function simpleRenderer(canvas) {
           const alpha = ctx.globalAlpha;
           if (surface) ctx.globalAlpha = alpha * surface;
           disk(p.pos, r, '#0c2238');
-          disk(p.pos, .76 * r, p.nodeType === 0 ? '#ff4055' : tissueColor(p.nodeType));
+          disk(p.pos, .76 * r, isThorn(p) ? thornColor(p) : p.nodeType === 0 ? '#ff4055' : tissueColor(p.nodeType));
           if (p.nodeType === 1) disk(p.pos, (p.fedLastTick ? .55 : .41) * r, '#060c19');
-          if (p.nodeType === 0 && r*z*d > 3.6) {
+          if (isThorn(p)) {
+            ctx.fillStyle = '#352547';
+            ctx.beginPath();
+            ctx.moveTo(p.pos.x,p.pos.y-r*.54);
+            ctx.lineTo(p.pos.x-r*.32,p.pos.y);
+            ctx.lineTo(p.pos.x,p.pos.y+r*.54);
+            ctx.lineTo(p.pos.x+r*.32,p.pos.y);
+            ctx.fill();
+          } else if (p.nodeType === 0 && r*z*d > 3.6) {
             disk(p.pos, (p.fedLastTick ? .35 : .18)*r, p.fedLastTick ? '#fff7dc' : '#ff9192');
           }
           if (p.nodeType === 6) {
@@ -1039,6 +1051,7 @@ function simpleRenderer(canvas) {
             disk({ x: p.pos.x + dx, y: p.pos.y + dy }, .41 * r, '#041527');
           }
           if (power && power[j] < 1) canvasPower(ctx, p, power[j], z);
+          if (p.venomLoad > 0 && z >= .84) canvasVenom(ctx,p,z);
           const fouling = b.fouledFangs?.[j] ?? p.fouling;
           if (fouling > 0) canvasFouling(ctx,p,fouling,z);
           if (p.nodeType === 0 && z >= .84 && world.rules >= FANG_CONTROL_RULES) {

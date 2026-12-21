@@ -10,9 +10,27 @@ export const fangEfficiency = p =>
 
 // Slide a fixed-radius tip in its socket. A fully withdrawn tooth and a
 // tooth without a resolvable support axis only have passive body collision.
-export function applyExtension(tooth, fang) {
-  const fraction = fangProjection(fang);
+export function applyExtension(tooth, fang, angle = fang.fangAngle) {
+  const fraction = fang.thorn ? 1 : fangProjection(fang);
   if (!tooth.tip || !(fraction > 0)) return null;
+  // The insertion angle lives in the socket's moving frame. Keep the
+  // original support vector for angular velocity and reaction torque.
+  if (angle) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const {ux,uy} = tooth;
+    tooth.rootX = ux;
+    tooth.rootY = uy;
+    tooth.ux = c*ux - s*uy;
+    tooth.uy = s*ux + c*uy;
+  }
+  if (fang.thorn) {
+    // A slender rigid spine with the same outer reach as the open tooth.
+    // Concentrate work by reducing contact width, never by adding impulse.
+    const tip = fang.radius * (.09 + .12 * tooth.strength);
+    tooth.length += tooth.tip - tip;
+    tooth.tip = tip;
+    tooth.thorn = true;
+  }
   if (fraction < 1) {
     const rim = fang.radius - tooth.tip;
     tooth.length = rim + fraction * (tooth.length - rim);

@@ -1,3 +1,4 @@
+import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { SEED_DIET_RULES, SEED_JAW_RULES } from './seedDiet.mjs';
 import { nodeNames, tissueColor } from './tissues.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
@@ -83,7 +84,7 @@ function feeders(world, body, ages) {
     const age = hasAges && ages[i], group = groups.get(age);
     const ordinal = group?.next;
     if (group) group.next++;
-    if (!feeder(role) || point.detached) continue;
+    if (!feeder(role) || point.detached || isThorn(point)) continue;
     const key = group ? ['feed', body.id, role, body.absoluteAgeTicks - age, group.count, ordinal].join('-') : null;
     const state = feedingState(point, world.rules);
     const amount = measured && (world.buffers ? aligned && uptake[i] : point.intakeLastTick);

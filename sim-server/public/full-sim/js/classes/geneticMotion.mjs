@@ -62,9 +62,10 @@ function ready(p, channel) {
   const n = p.actuationCooldownByChannel?.[channel];
   return !Number.isFinite(n) || n <= 0;
 }
-function canDrive(type) {
+function canDrive(p) {
+  const type = p.nodeType;
   return type === N.SWIMMER || type === N.JET || type === N.EMITTER || type === N.ATTRACTOR || type === N.REPULSOR ||
-    (type === N.PREDATOR && config.EVOLUTION_RULES >= FANG_CONTROL_RULES);
+    (type === N.PREDATOR && !p.thorn && config.EVOLUTION_RULES >= FANG_CONTROL_RULES);
 }
 
 function correction(body, phase, signal, direction, tick, scan) {
@@ -76,7 +77,7 @@ function correction(body, phase, signal, direction, tick, scan) {
     if (p.nodeType === N.NEURON && localPower(p) < 1) impaired = true;
     if (p.nodeType === N.EYE) light = Math.max(light, (p.eyeIrradiance ?? 0) * localPower(p));
     if (p.canBeGrabber && ready(p, 'grabber')) fresh = true;
-    if (canDrive(p.nodeType) && ready(p, 'node')) {
+    if (canDrive(p) && ready(p, 'node')) {
       fresh = true;
       if (p.nodeType === N.SWIMMER || p.nodeType === N.JET) turning = true;
     }
@@ -115,7 +116,7 @@ export function applyGeneticMotion(body, dt, fluidField) {
   for (const p of body.massPoints) {
     const type = p.nodeType;
     const thrust = type === N.SWIMMER || type === N.JET;
-    const issue = canDrive(type) && body._shouldEvaluatePointActuation(p, 'node');
+    const issue = canDrive(p) && body._shouldEvaluatePointActuation(p, 'node');
     const grip = p.canBeGrabber && body._shouldEvaluatePointActuation(p, 'grabber');
     if (!issue && !grip) continue;
 

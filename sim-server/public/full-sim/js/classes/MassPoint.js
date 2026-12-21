@@ -1,5 +1,6 @@
 import { DYE_CHEMISTRY_RULES } from './dyeChemistry.mjs';
 import { FILTER_RULES } from './filterGenes.mjs';
+import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS } from './thornVenom.mjs';
 import { DEFENSE_RULES, FANG_POINT_FIELDS } from './fangDefense.mjs';
 import { CHANGE_RULES } from './traceAdaptation.mjs';
 import { RENEWAL_RULES } from './renewal.mjs';
@@ -29,6 +30,9 @@ const optional = new Set([
     'shell', 'shellHit', 'ring', 'localReserve', 'pigmentReady', 'eyeIrradiance', 'eyeScanX', 'eyeScanY', 'eyeAxisX', 'eyeAxisY',
     'reclaim', 'pressureX', 'pressureY', 'traceBaseline', 'fedLastTick', 'intakeLastTick', 'feedingContact', 'eyeSeedCoat',
     'renewedTicks', 'renewalStep', 'dyeLoad', 'dyeSignal', 'dyeX', 'dyeY', 'fouling', ...FANG_POINT_FIELDS,
+    // Early R154 archives placed these genes in the tail. Preserve that
+    // order on import as well as the fixed prefix used by new points.
+    ...WEAPON_FIELDS, ...VENOM_FIELDS,
     // The growth-order receipt is rare. Accept it last on restore so a
     // marked bud keeps the same reserved slots as an unmarked one.
     'deferredRole',
@@ -85,6 +89,15 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
             point.toxinStock = undefined;
             point.toxinLoad = undefined;
         }
+        if (rules >= VENOM_RULES) {
+            if (point.fangAngle === undefined) {
+                point.fangAngle = undefined;
+                point.thorn = undefined;
+                point.venom = undefined;
+            }
+            point.venomStock = undefined;
+            point.venomLoad = undefined;
+        }
     }
 }
 
@@ -93,7 +106,10 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
 // or even after a point has started moving.
 function hasKnownOrder(fields, start) {
     if (fields[start - 1] !== 'senescenceScale') return false;
-    for (let i = 0; i < start; i++) if (optional.has(fields[i])) return false;
+    for (let i = 0; i < start; i++) {
+        if (fields[i] === 'fangAngle' && fields[i + 1] === 'thorn' && fields[i + 2] === 'venom') i += 2;
+        else if (optional.has(fields[i])) return false;
+    }
     let cursor = start;
     for (const key of optional) {
         if (fields[cursor] !== key) continue;
@@ -124,7 +140,7 @@ export function readPointFields(point, fields, read, rules) {
         // A headerless embryo can wake while a different basin is bound.
         // Reserve the whole optional tail in that case. Unused slots are
         // absent on the wire, including when the embryo predates pigment.
-        reserveSurface(point, rules ?? DEFENSE_RULES);
+        reserveSurface(point, rules ?? VENOM_RULES);
     }
     for (let i = 0; i < tail.length; i++) {
         const key = fields[start + i];
@@ -182,6 +198,14 @@ export class MassPoint {
         this.neuronData = null;
         this.currentExertionLevel = 0; // New: For dynamic energy costs
         this.predatorRadiusGene = Number(config.PREDATOR_RADIUS_GENE_MIN) || 0.2;
+        // These genes exist before activation, even in a non-weapon bud.
+        // Keep them in the fixed prefix so sparse and fully reserved
+        // cells grow their optional state in the same order.
+        if (config.EVOLUTION_RULES >= VENOM_RULES) {
+            this.fangAngle = 0;
+            this.thorn = false;
+            this.venom = 0;
+        }
         this.reefGripOnly = Boolean(config.SENSORY_CONTROL);
         this.reefContact = null;
         this.isGrabbing = false; // New: For NN-controlled grabbing state

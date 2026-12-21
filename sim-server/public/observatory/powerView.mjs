@@ -1,7 +1,7 @@
 import { POWER_RULES, inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { LOCAL_ENERGY_RULES } from '../full-sim/js/engine/localEnergy.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
-import { nodeNames, tissueColor } from './tissues.mjs';
+import { tissueName, pointColor } from './tissues.mjs';
 
 // A frame shows the power available for the next action. Recompute from
 // current reserves, never from last tick's command or the bite history.
@@ -56,12 +56,12 @@ export function powerPanel(world, body) {
       silentNeurons++;
       if (cells[i].neuronData?.isBrain) coreOff = true;
     }
-    const name = nodeNames[type] + ' ' + (i+1);
+    const name = tissueName(cells[i]) + ' ' + (i+1);
     if (v < lowest) {
       lowest = v;
       summary = name + (v ? ' · ' + percent(v) : ' inactive');
     }
-    rows += '<div class="reading"><span><i class="dot" style="background:' + tissueColor(type) +
+    rows += '<div class="reading"><span><i class="dot" style="background:' + pointColor(cells[i]) +
       '"></i>' + name + '</span><b>' +
       (v ? percent(v) : 'Inactive') + '</b></div>';
   }

@@ -1,3 +1,6 @@
+import { tipChoices, tipMatch, tipKeys } from './tipView.mjs';
+import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { recordedThorn } from './weaponState.mjs';
 import { inspectModulation } from '../full-sim/js/classes/modulation.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { matchedMeals } from './firstMeals.mjs';
@@ -150,7 +153,7 @@ export const filterGroups = [
     ['dyeLoss', 'Activity reduced by 10%+'],
     ['dyeSignal', 'Detecting dye at 5%+'],
   ]],
-  ['Fangs and defense', defenseChoices],
+  ['Fangs and defense', [...tipChoices,...defenseChoices]],
   ['Feeding', [
     ['mouthOnly', 'Mouth without a fang'],
     ['fangOnly', 'Fang without a mouth'],
@@ -221,7 +224,7 @@ function feedingAnatomy(body) {
     if (!packed && cells[i].detached) continue;
     const type = packed ? packed[body.pointOffset + i * POINT + 3] >> 2 : cells[i].nodeType;
     if (type === NodeType.EATER) mouth = true;
-    if (type === NodeType.PREDATOR) fang = true;
+    if (type === NodeType.PREDATOR && !(packed ? recordedThorn(body.weaponState,i) : isThorn(cells[i]))) fang = true;
     if (mouth && fang) return 'mouthAndFang';
   }
   return mouth ? 'mouthOnly' : fang ? 'fangOnly' : null;
@@ -472,6 +475,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'seenMeal') return world.rules >= RECEPTOR_RULES && (b.seenMeal ?? hasSeenMeal(world, b));
     if (key === 'dimSight') return world.rules >= RECEPTOR_RULES && (b.seesDim ?? b.massPoints?.some(dimDetection));
     if (key === 'fouled' || key.startsWith('filter')) return filterMatch(world, b, key);
+    if (tipKeys.has(key)) return tipMatch(world,b,key);
     if (defenseKeys.has(key)) return defenseMatch(world,b,key);
     if (key === 'dyeLoss' || key === 'dyeSignal')
       return world.rules >= DYE_CHEMISTRY_RULES && !!((b.dyeFlags ?? chemistryFlags(b)) & (key === 'dyeLoss' ? 1 : 2));

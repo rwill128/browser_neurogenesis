@@ -2,6 +2,9 @@ import { displayedPower } from './powerView.mjs';
 import { fangPose } from './fangGeometry.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+
+export const thornCharge = p => p.venomStock>0 ? .4+.6*p.venomStock/p.venom : 0;
 
 // Paint the available reach *behind* rock and tissue. A projection is a
 // search volume that stops at its first obstacle, never a blade through
@@ -35,13 +38,14 @@ export function showTeeth(world, view, frame, read, focus, lights, paint) {
       const { length, tip, ux, uy } = tooth;
       const lit = light && shape.massPoints[light.index] === p;
       paint(p.pos, length, tip, Math.atan2(uy, ux), opacity * (focus && b !== focus && !light ? .55 : 1),
-        lit ? 1-light.phase : 0, b.fouledFangs?.[i] ?? p.fouling ?? 0, p.edgeWear ?? 0);
+        lit ? 1-light.phase : 0, b.fouledFangs?.[i] ?? p.fouling ?? 0, p.edgeWear ?? 0,
+        isThorn(p) ? thornCharge(p) : undefined);
     }
   }
   return unsupported;
 }
 
-export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow, fouling, wear) {
+export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow, fouling, wear, charge) {
   at(pos, length+tip, (dx, dy) => {
     const ux = Math.cos(bearing), uy = Math.sin(bearing);
     const x = pos.x + dx, y = pos.y + dy;
@@ -52,11 +56,11 @@ export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow, f
     ctx.moveTo(x + uy*tip*.74, y - ux*tip*.74);
     ctx.arc(tx, ty, tip, bearing-Math.PI/2, bearing+Math.PI/2);
     ctx.lineTo(x - uy*tip*.74, y + ux*tip*.74);
-    ctx.fillStyle = '#ab0d32';
+    ctx.fillStyle = charge === undefined ? '#ab0d32' : charge ? '#be78ff' : '#ffefcb';
     ctx.fill();
     ctx.beginPath();
     ctx.arc(tx, ty, tip * .8, 0, Math.PI*2);
-    ctx.fillStyle = glow ? '#fff4d2' : '#ff695c';
+    ctx.fillStyle = charge !== undefined ? charge ? '#f1ceff' : '#fffaf0' : glow ? '#fff4d2' : '#ff695c';
     ctx.fill();
     if (fouling) {
       ctx.globalAlpha *= fouling;
@@ -78,6 +82,22 @@ export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow, f
     }
     ctx.globalAlpha = alpha;
   });
+}
+
+export function canvasVenom(ctx,p,z) {
+  const load=p.venomLoad;
+  const r=p.radius;
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1,.2+1.4*Math.sqrt(load));
+  ctx.fillStyle='#ff50b9';
+  for (let i=0; i<6; i++) {
+    const angle=Math.PI*i/3;
+    ctx.beginPath();
+    ctx.arc(p.pos.x+.63*r*Math.cos(angle),p.pos.y+.63*r*Math.sin(angle),
+      Math.max(.62/z,(.09+.11*load)*r),0,Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 // Marks stay inside the physical disk. The socket can remain strained

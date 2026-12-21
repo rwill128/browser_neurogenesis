@@ -16,6 +16,7 @@ import { FILTER_RULES } from '../classes/filterGenes.mjs';
 import { filterSpan, considerFilter, cutFilter } from './filterCuts.mjs';
 
 import { FANG_MECHANICS_RULES, applyExtension, stressFang } from './fangMechanics.mjs';
+import { injectVenom } from '../classes/thornVenom.mjs';
 import { punctureDefense } from '../classes/fangDefense.mjs';
 
 const EMPTY = [];
@@ -54,7 +55,10 @@ function envelope(body, boxes, index, circulation, origins, localIncome) {
 export function projectFang(body, fang, config) {
   const tooth = toothAxis(body, fang, body._sanitizePredatorRadiusGene(fang.predatorRadiusGene) /
     config.PREDATOR_RADIUS_GENE_MAX, config.EVOLUTION_RULES >= LOAD_RULES);
-  return config.EVOLUTION_RULES >= FANG_MECHANICS_RULES ? applyExtension(tooth,fang) : tooth;
+  if (!(config.EVOLUTION_RULES >= FANG_MECHANICS_RULES)) return tooth;
+  // Paired research worlds can straighten a locus without erasing it
+  // from the heritable plan or changing a single developmental draw.
+  return applyExtension(tooth,fang,body.spatialGrid?.straightWeapon?.(body,fang) ? 0 : fang.fangAngle);
 }
 
 function contact(population, body, fang, neighbors, config, reefs, filters, ownIndex) {
@@ -165,9 +169,10 @@ export class FangPass {
       for (let index = 0; index < body.massPoints.length; index++) {
         const fang = body.massPoints[index];
         if (fang.nodeType !== NodeType.PREDATOR || fang.detached || !tissueActivity(fang)) continue;
+        if (fang.thorn && grid.omitThorn?.(body,fang)) continue;
         const tooth = contact(population, body, fang, neighbors[i] ?? EMPTY, config, reefs, filters, i);
         if (!tooth) continue;
-        if (tooth.item.web) {
+        if (tooth.item.web || tooth.thorn) {
           hits.push({ tooth, body, fang, index, depth: tooth.first / tooth.length });
           continue;
         }
@@ -195,7 +200,7 @@ export class FangPass {
       const { tooth, body, fang, sap } = hit;
       if (tooth.item.web) {
         const load = cutFilter(tooth,body,fang,grid,onTear);
-        if (mechanics && load) stressFang(body,fang,tooth,load,0,grid);
+        if (mechanics && load && !tooth.thorn) stressFang(body,fang,tooth,load,0,grid);
         continue;
       }
       const { bodyRef: prey, pointRef: target } = tooth.item;
@@ -212,12 +217,14 @@ export class FangPass {
       const before = load?.patch?.before ?? target.shell ?? 0;
       if (circulation && load) load.available = target.localReserve ?? source.share;
       const max = config.ENERGY_SAPPED_PER_PREDATION_BASE + config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS;
-      const intake = circulation ? (max > 0 ? sap / max : 0) : sap;
-      startLateContact(fang, config.EVOLUTION_RULES);
+      // Thorn wounds are limited by actual work and local reserves. No
+      // gut capacity, dietary bonus or hunger scales a passive puncture.
+      const intake = tooth.thorn ? 1 : circulation ? (max > 0 ? sap / max : 0) : sap;
+      if (!tooth.thorn) startLateContact(fang, config.EVOLUTION_RULES);
       const self = body === prey;
       if (mechanics && load) load.mechanics = true;
       const beforeMeal = body.creatureEnergy;
-      const paid = strike(tooth, body, fang, grid, intake, self ? source.stock : Math.min(receiver.room, source.stock), load) ?? 0;
+      const paid = strike(tooth, body, fang, grid, intake, self || tooth.thorn ? source.stock : Math.min(receiver.room, source.stock), load) ?? 0;
       // Only material actually removed from this footprint abrades the
       // edge. A stationary touch, a missed tip or an open wound cannot.
       if (strands && before > 0 && load) {
@@ -228,11 +235,14 @@ export class FangPass {
       if (circulation && paid > 0) debitCell(prey, target, source.share, paid);
       source.stock -= paid;
       if (mechanics && load) {
-        stressFang(body,fang,tooth,load,load.penetration ?? 0,grid);
+        if (tooth.thorn) {
+          injectVenom(body,fang,prey,target,load.penetration,grid);
+          grid.observeThorn?.(body,prey,fang,target,tooth,load,before,load.patch?.after ?? target.shell ?? 0,paid);
+        } else stressFang(body,fang,tooth,load,load.penetration ?? 0,grid);
         punctureDefense(body,fang,prey,target,load.penetration,grid);
         if (self) grid.observeSelfStrike?.(body,fang,target,tooth,load,before,load.patch?.after ?? target.shell ?? 0,paid);
       }
-      if (self) continue;
+      if (self || tooth.thorn) continue;
       if (localIncome && paid > 0) hit.income = body.creatureEnergy - beforeMeal;
       if (load !== undefined) grid.observeLoad?.(body, prey, fang, target, tooth, load, before, load?.patch?.after ?? target.shell ?? 0, paid);
       receiver.room -= paid;

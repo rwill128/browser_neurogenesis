@@ -150,6 +150,7 @@ export function seedMeals(motes, stats, config) {
   const hits = [];
   function touch(body, p, x, y) {
     const fang = jaws && p.nodeType === NodeType.PREDATOR;
+    if (fang && p.thorn) return;
     const activity = fang && config.EVOLUTION_RULES >= FANG_CONTROL_RULES
       ? tissueActivity(p) * fangProjection(p) : tissueActivity(p);
     if (!activity) return;

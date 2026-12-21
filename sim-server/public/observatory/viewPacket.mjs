@@ -1,3 +1,5 @@
+import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { recordWeapon, readWeaponRow, readWeaponPoint } from './weaponState.mjs';
 import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { recordFang, readFangRow, readFangState } from './fangState.mjs';
 import { POWER_RULES, inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
@@ -203,14 +205,22 @@ export function attachFeeding(rows, buffer, packet) {
   validateReviewGeometry({ ...packet, buffers: [null, buffer] });
   const { bodies, points, activities } = geometry([null, buffer], packet.counts);
   const { ateSeed } = activityOffsets(rows.length);
-  let offset = 0;
+  const { weaponRows } = packet;
+  if (weaponRows !== undefined && (!(packet.meta?.rules >= WEAPON_RULES) ||
+      !Array.isArray(weaponRows) || !weaponRows.length || weaponRows.length > rows.length))
+    throw Error('Invalid thorn roster.');
+  let offset = 0, index = 0;
   for (let j = 0; j < rows.length; j++) {
     const i = j * BODY, age = bodies[i + 5], count = bodies[i + 6], growth = bodies[i + 18];
     const light = bodies[i + 15], food = bodies[i + 16], prey = bodies[i + 17];
     if (!Number.isSafeInteger(age) || age < 0 || !count || !Number.isSafeInteger(growth) || growth < 0 ||
         !(light >= 0 && food >= 0 && prey >= 0 && Number.isFinite(light + food + prey)))
       throw new Error('Invalid feeding record.');
-    let x = 0, y = 0, eaters = 0, predators = 0;
+    let x = 0, y = 0, eaters = 0, predators = 0, thorns = 0;
+    if (weaponRows?.[index]?.[0] === j) {
+      const row = readWeaponRow(weaponRows[index++],count,k=>points[offset+k*POINT+3] >> 2);
+      for (let k=1; k<row.length; k+=6) if (row[k+2]) thorns++;
+    }
     for (let k = 0; k < count; k++, offset += POINT) {
       x += points[offset];
       y += points[offset + 1];
@@ -220,11 +230,15 @@ export function attachFeeding(rows, buffer, packet) {
     }
     // Food includes seeds. A fang can now contribute to the same total
     // as a mouth. The activity bit records a lifetime meal, not its organ.
-    if (packet.meta?.rules >= SEED_JAW_RULES && predators &&
+    if (packet.meta?.rules >= SEED_JAW_RULES && predators > thorns &&
         (activities.length <= ateSeed + (j >>> 3) || (activities[ateSeed + (j >>> 3)] & (1 << (j & 7)))))
       rows[j].ambiguousFood = true;
+    // A tissue origin identifies the predator role alone. Keep mixed
+    // thorn/fang bodies out of the single-predator attribution test.
+    if (predators === thorns) predators = 0;
     Object.assign(rows[j], { x: x/count, y: y/count, count, age, growth, light, food, prey, eaters, predators });
   }
+  if (weaponRows && index!==weaponRows.length) throw Error('Invalid thorn roster.');
 }
 
 // File-backed frames need stricter checks than buffers from a local
@@ -354,9 +368,10 @@ export function activityBytes(n, rules, foodHistory = true) {
 function writeBodies(world, { bodies, points, links, activities, ancestry, ranges, surface }, armOrigins, arrivals, islands) {
   const { population, ancestralRegions: census, regions, founders, bankArrival, tick } = world;
   const tagged = world.rules >= FRAME_RULES;
-  let slot = 0, motorStep = false, rings, powerRows, filterRows, fangRows;
+  let slot = 0, motorStep = false, rings, powerRows, filterRows, fangRows, weaponRows;
   const filters = world.rules >= FILTER_RULES;
   const defenses = world.rules >= FANG_CONTROL_RULES;
+  const weapons = world.rules >= WEAPON_RULES;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
@@ -509,13 +524,14 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     const nodes = b.massPoints;
     const power = world.rules >= POWER_RULES ? inspectPower(b, world.rules) : undefined;
     if (power) (powerRows ??= []).push(packPower(slot, power));
-    let fangRow;
+    let fangRow, weaponRow;
     let filter = filters && b.filterWeb ? [slot, { ...b.filterWeb }, b.surfaceGenes.mucus] : null;
     const paidRenewal = renewalCounts && b.energyCostFromRenewal > 0;
     let cx = 0, cy = 0, beyond = 0, advanced = false, eyes = 0;
     for (let i = 0; i < nodes.length; i++) {
       const p = nodes[i],
         type = p.nodeType;
+      if (weapons) weaponRow = recordWeapon(weaponRow,slot,i,p);
       if (defenses) fangRow = recordFang(fangRow,slot,i,p);
       if (filters && p.fouling > 0) (filter ??= [slot, null, null]).push(i,p.fouling);
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
@@ -556,6 +572,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
         points[k++] = type === NodeType.PREDATOR ? packFang(b, p, world.rules, power?.[i] ?? 1) : p.currentExertionLevel;
       }
     }
+    if (weaponRow) (weaponRows ??= []).push(weaponRow);
     if (fangRow) (fangRows ??= []).push(fangRow);
     if (filter) (filterRows ??= []).push(filter);
     if (world.rules >= DYE_CHEMISTRY_RULES) {
@@ -576,7 +593,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       links[l++] = nodes.indexOf(s.p2);
     }
   }
-  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers };
+  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -664,11 +681,11 @@ export function inspectView(world, id) {
   if (membraneSample) development.membraneSample = membraneSample;
   // Only the selected animal needs exact quantities. Use the same cell order
   // as ages, with null for a cell that has never had a feeding pass.
-  if (world.rules >= UPTAKE_RULES && b.massPoints.some(p => feeder(p.nodeType))) {
-    development.uptake = b.massPoints.map(p => feeder(p.nodeType) ? p.intakeLastTick ?? null : null);
+  if (world.rules >= UPTAKE_RULES && b.massPoints.some(p => feeder(p.nodeType) && !isThorn(p))) {
+    development.uptake = b.massPoints.map(p => feeder(p.nodeType) && !isThorn(p) ? p.intakeLastTick ?? null : null);
     for (let i = 0; i < b.massPoints.length; i++) {
       const p = b.massPoints[i];
-      if (!feeder(p.nodeType)) continue;
+      if (!feeder(p.nodeType) || isThorn(p)) continue;
       const meal = lastCellMeal(p);
       if (meal) (development.cellMeals ??= {})[i] = meal;
     }
@@ -768,7 +785,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers } =
+  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands);
   const stock = writeObjects(world, arrays, counts);
   if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
@@ -789,6 +806,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(powerRows && { powerRows }),
     ...(filterRows && { filterRows }),
     ...(fangRows && { fangRows }),
+    ...(weaponRows && { weaponRows }),
     ...(armOrigins ? { armOrigins } : {}),
     ...(multiSense && { multiSense }),
     ...(feedingTests && { feedingTests }),
@@ -868,7 +886,11 @@ export function packView(world, selectedId = null, reusableBuffers, {
 
 function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges, surface }, recording) {
   const rings = readRings(packet, surface);
-  const { powerRows, filterRows, fangRows } = packet;
+  const { powerRows, filterRows, fangRows, weaponRows } = packet;
+  if (weaponRows !== undefined && (!(view.rules >= WEAPON_RULES) || !Array.isArray(weaponRows) ||
+      !weaponRows.length || weaponRows.length > packet.counts.bodies))
+    throw new Error('Invalid thorn roster.');
+  let weaponIndex = 0;
   if (fangRows !== undefined && (!(view.rules >= FANG_CONTROL_RULES) || !Array.isArray(fangRows) ||
       !fangRows.length || fangRows.length > packet.counts.bodies))
     throw new Error('Invalid fang roster.');
@@ -1035,7 +1057,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     if (fangRows?.[fangIndex]?.[0] === i)
       b.fangState = readFangRow(fangRows[fangIndex++],cellCount,n => points[k+n*POINT+3] >> 2);
     else if (b.fangState) b.fangState = undefined;
-    let fangCursor = 2;
+    if (weaponRows?.[weaponIndex]?.[0] === i)
+      b.weaponState = readWeaponRow(weaponRows[weaponIndex++],cellCount,n => points[k+n*POINT+3] >> 2);
+    else if (b.weaponState) b.weaponState = undefined;
+    let fangCursor = 2, weaponCursor = 1;
     if (b.filterWeb) b.filterWeb = b.mucus = undefined;
     if (b.fouledFangs) b.fouledFangs = undefined;
     if (filterRows?.[filterIndex]?.[0] === i)
@@ -1124,6 +1149,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
         readCoating(p, surface, rings, k / POINT - 1, view.tick);
         if (b.fangState || p.fangExtension !== undefined)
           fangCursor = readFangState(p,n,b.fangState,fangCursor);
+        if (b.weaponState || p.fangAngle !== undefined)
+          weaponCursor = readWeaponPoint(p,n,b.weaponState,weaponCursor);
       }
       sx += x;
       sy += y;
@@ -1170,6 +1197,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   }
   // Reading in population order also rejects duplicate or invalid slots.
   if (powerRows && powerIndex !== powerRows.length) throw new Error('Invalid cell power roster.');
+  if (weaponRows && weaponIndex !== weaponRows.length) throw new Error('Invalid thorn roster.');
   if (fangRows && fangIndex !== fangRows.length) throw new Error('Invalid fang roster.');
   if (filterRows && filterIndex !== filterRows.length) throw new Error('Invalid filter roster.');
   if (multi && multiIndex !== multi.length) throw new Error('Invalid sensory history roster.');

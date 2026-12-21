@@ -1,3 +1,4 @@
+import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { modulationPanel, usesRhythm } from './adaptiveView.mjs';
 import { mealButton } from './firstMealsView.mjs';
 import { livingSprouts } from './openingView.mjs';
@@ -361,7 +362,10 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const sources = lifetimeSources(body, development?.diet, w.rules);
   const sum = sources.reduce((n, s) => n + s[1], 0);
   const counts = new Map();
-  for (const p of body.massPoints) counts.set(p.nodeType, (counts.get(p.nodeType) || 0) + 1);
+  for (const p of body.massPoints) {
+    const role=isThorn(p) ? 'Thorn' : p.nodeType;
+    counts.set(role,(counts.get(role) || 0)+1);
+  }
   pane.innerHTML = `<section class="block profile">
     ${previousId == null ? '' : `<button class="kin-back" data-return-to="${previousId}">${icon('right')} Back to #${previousId}</button>`}
     ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive, pin, position, group?.pair, feeding?.number) : portrait(body)) : ''}
@@ -515,7 +519,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
             .join('')
         : ''
     }
-    <h3>Cell functions</h3>${[...counts].map(([type, n]) => '<span class="pill">' + dot(tissueColor(type)) + nodeNames[type] + ' × ' + n + '</span>').join('')}
+    <h3>Cell functions</h3>${[...counts].map(([type, n]) => '<span class="pill">' + dot(type==='Thorn'?'#ffefcb':tissueColor(type)) + (nodeNames[type]??type) + ' × ' + n + '</span>').join('')}
     </section>`;
   if (signals) signals.bind(el('membraneSignals'));
   if (support) support.bind(el('cellSupport'));

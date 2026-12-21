@@ -1,3 +1,4 @@
+import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { SEED_JAW_RULES, digestibility, halfWidth, validDiet } from './seedDiet.mjs';
 import { seedPigment } from '../full-sim/js/classes/seedPigment.mjs';
 import { EyeTargetType, NodeType } from '../full-sim/js/classes/constants.js';
@@ -30,7 +31,7 @@ export function inspectDiet(body, rules) {
     breadth: g.breadth,
     mouths: body.massPoints.reduce((n, p) => n + Number(p.nodeType === NodeType.EATER), 0),
     ...(rules >= SEED_JAW_RULES ? {
-      fangs: body.massPoints.reduce((n, p) => n + Number(p.nodeType === NodeType.PREDATOR), 0),
+      fangs: body.massPoints.reduce((n, p) => n + Number(p.nodeType === NodeType.PREDATOR && !isThorn(p)), 0),
       fangIntake: o?.fangSeedIntake ?? 0,
     } : {}),
     intake: o?.seedIntake ?? 0,

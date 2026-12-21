@@ -735,6 +735,9 @@ export class Brain {
                 // A cooling actuator keeps its old command but owns its rows.
                 const start = cursor;
                 cursor += width;
+                // The homologous row stays aligned for offspring that inherit
+                // a mobile fang here. A passive spine owns no action or reward.
+                if (!grab && type === NodeType.PREDATOR && p.thorn) continue;
                 if (!nd.rawOutputs || nd.rawOutputs.length < cursor) continue;
                 if (typeof body._shouldEvaluatePointActuation === 'function' &&
                     !body._shouldEvaluatePointActuation(p, grab ? 'grabber' : 'node')) continue;

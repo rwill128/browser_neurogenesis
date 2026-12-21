@@ -180,3 +180,72 @@ test('a continuous U-shaped body can close two facing fangs on the same prey cel
   close(a.creatureEnergy+v.creatureEnergy,140);
   assert.ok(left.rootStrain>0 && right.rootStrain>0);
 });
+
+const angledRules={...rules,EVOLUTION_RULES:154};
+function snag({thorn=true,angle=Math.PI/2,speed=.075,own=false,shell=0,charged=true}={}){
+  const p=point(70,80,2,N.PREDATOR),base=point(62,80,2),q=point(70,84);
+  Object.assign(p,{thorn,fangAngle:angle,venom:charged ? .85 : 0,venomStock:charged ? .8 : undefined});
+  q.shell=shell;
+  q.prevPos.y+=speed;
+  const a=animal(1,p,base,...(own?[q]:[])),v=own?a:animal(2,q);
+  a.springs.push({p1:p,p2:base,stiffness:120});
+  const calls=[],grid=a.spatialGrid={surfaceTick:4,observeThorn:(...args)=>calls.push(args),
+    observeStrike:assert.fail,observeExchange:assert.fail,observeBiteFlow:assert.fail,observeLoad:assert.fail};
+  const run=()=>new FangPass().finish(own?[a]:[a,v],angledRules,grid);
+  return {p,base,q,a,v,calls,grid,run};
+}
+test('a sideways passive thorn punctures a moving cell at full storage without feeding or fatigue',()=>{
+  const {p,q,a,v,calls,run}=snag();
+  const t=projectFang(a,p,angledRules);
+  close(t.ux,0);close(t.uy,1);
+  close(t.tip+t.length,4.4);
+  run();
+  assert.equal(calls.length,1);
+  const lost=calls[0][8];
+  assert.ok(lost>0 && q.venomLoad>0 && p.venomStock<.8);
+  close(20-lost,v.creatureEnergy);close(20-lost,q.localReserve);
+  close(40,a.creatureEnergy);close(p.localReserve,20);
+  close(a.energyGainedFromPredation,0);
+  assert.ok(!p.feedingContact && !p.fedLastTick && !p.edgeWear && !p.rootStrain);
+  assert.ok(p.pos.y-p.prevPos.y<0);
+  assert.equal(q.selfWound,undefined);
+});
+test('an open dry puncture injures equally, a blocked or stationary contact never injects',()=>{
+  const charged=snag(),dry=snag({charged:false}),stopped=snag({speed:0}),armor=snag({speed:.01,shell:1});
+  for(const c of [charged,dry,stopped,armor])c.run();
+  close(charged.v.creatureEnergy,dry.v.creatureEnergy);
+  assert.equal(dry.q.venomLoad,undefined);
+  assert.equal(stopped.calls.length,0);
+  assert.ok(armor.q.shell<1 && armor.q.shell>0);
+  for(const c of [stopped,armor]){
+    close(c.v.creatureEnergy,20);close(c.p.venomStock,.8);
+    assert.equal(c.q.venomLoad,undefined);
+  }
+});
+test('a spine can pierce its own tissue, with one local debit, no reward and a real dose',()=>{
+  const {p,q,a,calls,run}=snag({own:true});
+  run();
+  assert.equal(calls.length,1);
+  assert.ok(q.selfWound>0 && q.venomLoad>0);
+  close(q.selfWound,calls[0][8]);close(a.creatureEnergy,60-q.selfWound);
+  close(q.localReserve,20-q.selfWound);
+  close(p.localReserve,20);
+});
+test('angle controls act in the moving joint frame and can hide an inherited spine without editing it',()=>{
+  const {a,p,base,v,grid,run}=snag();
+  grid.straightWeapon=()=>true;
+  run();close(v.creatureEnergy,20);
+  close(p.fangAngle,Math.PI/2);
+  grid.straightWeapon=undefined;
+  base.pos.x=70;base.pos.y=72;
+  const t=projectFang(a,p,angledRules);
+  close(t.ux,-1);close(t.uy,0);
+});
+test('a hooked feeding fang uses the same rotated axis but retains intake, strain and paid sharpening',()=>{
+  const {a,p,v,grid,run}=snag({thorn:false,charged:false});
+  for(const key of ['observeLoad','observeStrike','observeExchange','observeBiteFlow'])delete grid[key];
+  a.currentMaxEnergy=100;
+  run();
+  assert.ok(p.rootStrain>0 && p.edgeWear>0 && a.energyGainedFromPredation>0);
+  close(a.creatureEnergy+v.creatureEnergy,60);
+});

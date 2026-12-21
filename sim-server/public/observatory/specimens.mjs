@@ -3,6 +3,8 @@ import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mj
 import { RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES, validFilterWeb, validFouling, validMucus } from '../full-sim/js/classes/filterGenes.mjs';
+import { validWeaponGenes } from '../full-sim/js/classes/weaponGenes.mjs';
+import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS, sameWeaponGenes, validVenomPoint } from '../full-sim/js/classes/thornVenom.mjs';
 import { DEFENSE_RULES, FANG_GENES, FANG_POINT_FIELDS, validFangGenes, validFangPoint } from '../full-sim/js/classes/fangDefense.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -31,6 +33,7 @@ import { restoreTemporal, validAdmission, checkedTemporalGene } from '../full-si
 import { LATCH_RULES, validGripHistory } from '../full-sim/js/classes/gripLatch.mjs';
 import { validNeuralSupply } from '../full-sim/js/classes/neuralPower.mjs';
 import { validCommands, validCommandColumns } from '../full-sim/js/classes/commandFeedback.mjs';
+import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { LATE_POLICY_RULES, policySize, temporalSuffix } from '../full-sim/js/classes/policySnapshot.mjs';
 import { paired } from '../full-sim/js/classes/deferredPolicy.mjs';
 import { bodyPrefix, reserveBody, bodyFields, prepareHeader } from '../full-sim/js/classes/bodySlots.mjs';
@@ -507,6 +510,7 @@ function decode(bytes, state, kind, rules) {
   const packWeights = kind === BODY && packedPolicyEnabled();
   const shared = new Set();
   let polarityOwner, forecastOwner, mobilizationOwner, openingOwner, liveOnly, lateOwner;
+  let weaponPlans, weaponPoints, unarmed;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
@@ -642,6 +646,15 @@ function decode(bytes, state, kind, rules) {
       else if (polarity) check(!(rules >= DEFENSE_RULES));
       const defensePoint = FANG_POINT_FIELDS.some(key => fields.includes(key));
       if (defensePoint) check(kind === BODY && !(rules < DEFENSE_RULES) && proto === MassPoint.prototype);
+      // A weapon locus can be silent on a non-weapon organ. Its full
+      // recipe travels in pollen. The local stock and dose never do.
+      const weapon = WEAPON_FIELDS.some(key => fields.includes(key));
+      const venomPoint = VENOM_FIELDS.some(key => fields.includes(key));
+      if (weapon) check(!(rules < VENOM_RULES) && kind !== PARTICLES &&
+        (proto === Object.prototype || (kind === BODY && proto === MassPoint.prototype)) &&
+        WEAPON_FIELDS.every(key => fields.includes(key)));
+      else if (proto === MassPoint.prototype) unarmed = true;
+      if (venomPoint) check(weapon && proto === MassPoint.prototype);
       const web = fields.includes('filterWeb'), fouling = fields.includes('fouling');
       if (web) check(kind === BODY && !(rules < FILTER_RULES) &&
         (proto === SoftBody.prototype || proto === Founder.prototype));
@@ -660,7 +673,7 @@ function decode(bytes, state, kind, rules) {
       const opening = fields.includes('opening') && fields.includes('journey');
       if (mobilization || opening) check(!(rules < OPENING_RULES) && kind !== PARTICLES);
       check(!fields.includes('solarWork'));
-      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling, defensePoint };
+      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling, defensePoint, weapon, venomPoint };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -675,7 +688,7 @@ function decode(bytes, state, kind, rules) {
       check(!lateOwner);
       lateOwner = v;
     }
-    if (schema.renewalPoint || schema.advanced || schema.fouling || schema.defensePoint) (liveOnly ??= new Set()).add(v);
+    if (schema.renewalPoint || schema.advanced || schema.fouling || schema.defensePoint || schema.venomPoint) (liveOnly ??= new Set()).add(v);
     // Only one body-wide recipe per specimen or donor. Checking the
     // owner also covers nested plans, pending buds and parent records.
     if (schema.mobilization) {
@@ -713,6 +726,15 @@ function decode(bytes, state, kind, rules) {
         v[field] = read(depth + 1, packWeights && field === 'weightsIH');
       }
     }
+    if (schema.weapon) {
+      check(validWeaponGenes(v));
+      if (proto === MassPoint.prototype) (weaponPoints ??= []).push(v);
+      else (weaponPlans ??= new Set()).add(v);
+      if (schema.venomPoint) {
+        for (const key of VENOM_FIELDS) if (fields.includes(key)) check(v[key] !== undefined);
+        check(validVenomPoint(v));
+      }
+    }
     if (schema.web) check(Array.isArray(v.massPoints) && validFilterWeb(v, state.simulationStep));
     if (flags & 1)
       Object.defineProperty(v, '__growthGenomeSanitized', {
@@ -727,6 +749,21 @@ function decode(bytes, state, kind, rules) {
   check(cursor === bytes.length);
   if (lateOwner) check(lateOwner === root?.brain?.brainNode?.neuronData &&
     Number.isSafeInteger(lateOwner.latePolicyAge));
+  if (weaponPlans || weaponPoints || (rules >= VENOM_RULES && kind !== PARTICLES)) {
+    const plan = (kind === BODY ? root : root.genome)?.blueprintPoints;
+    check(!unarmed && Array.isArray(plan) && plan.length === weaponPlans?.size);
+    const loci = new Map();
+    for (const p of plan) {
+      check(weaponPlans.delete(p));
+      if (p.policyLocus != null) loci.set(p.policyLocus, p);
+    }
+    // Includes pending buds and retired supports. A postnatal outgrowth
+    // need not correspond to a blueprint site.
+    if (weaponPoints) for (const p of weaponPoints) {
+      const site = loci.get(p.policyOrigin);
+      if (site) check(sameWeaponGenes(p, site));
+    }
+  }
   if (liveOnly) {
     // Only tissue that has actually lived can have these receipts.
     check(root.id >= 0 && Array.isArray(root.massPoints));
@@ -878,7 +915,10 @@ function restoreLatePolicy(b, state, rules) {
   check(b.brain.brainNode === null && !b.massPoints.some(p => p.nodeType === NodeType.NEURON || p.neuronData?.isBrain));
   check(policy && Object.getPrototypeOf(policy) === Object.prototype &&
     Object.keys(policy).length === 2 && policy.template && policy.live);
-  const t = policy.template, version = rules ?? LATE_POLICY_RULES;
+  const t = policy.template;
+  // A dormant seed wakes from its own frame without a world header. As for
+  // a live policy, the retraction gene dates the return of fang motor rows.
+  const version = rules ?? (b.surfaceGenes?.retraction !== undefined ? FANG_CONTROL_RULES : LATE_POLICY_RULES);
   check(Object.getPrototypeOf(t) === Object.prototype && Object.keys(t).every(k => policyFields.has(k)) &&
     t.innate !== policy.live && t.temporal && Object.getPrototypeOf(t.temporal) === Object.prototype &&
     t.temporal.creditDecay !== undefined && t.temporal.anticipation !== undefined && t.temporal.keepCore !== undefined);

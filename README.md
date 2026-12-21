@@ -16,6 +16,8 @@ To follow a fight, choose **Ecosystem → Watch bite** in **Natural** view. [Wat
 
 To find an animal with a supported fang, try **Find an organism → Fangs and defense → Fang on a triangle** in a new world. Open **Organism → Fang mechanics** to see its reach, wear and recoil. [Follow two fangs through a bite and a pollen cross](docs/FANG-SUPPORT.md).
 
+In that same menu, try **Fangs facing each other** or **Thorn holding venom**. Each point inherits an angle relative to its moving supports. Fixed thorns puncture tissue without feeding. [See a backward thorn reach around a joint and a young animal sting its parent](docs/THORN-ANGLE.md).
+
 To see a plume affect a neighbor, open **Dye** and choose **Find an organism → Dye chemistry**. The [Dye response guide](docs/DYE-CHEMISTRY.md) shows a swimmer recovering after passing through violet water and a fang disabled by cyan.
 
 To watch two eyes influence the same stroke, choose **Find an organism → Feeding → Food and body eyes** and add **Active brain**. The [Eye responses table](docs/EYE-RESPONSES.md) shows each eye’s inherited reflexes and changes learned since birth.

@@ -10,6 +10,7 @@ import { emptyProvisions } from '../../sim-server/public/full-sim/js/classes/pro
 import { compactOrigin } from '../../sim-server/public/full-sim/js/engine/materialIdentity.mjs';
 import { mulberry32 } from '../../sim-server/public/full-sim/js/engine/random.mjs';
 import { withRandomSource } from '../../sim-server/public/full-sim/js/engine/randomScope.mjs';
+import { decodeBody, encodeBody } from '../../sim-server/public/observatory/specimens.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 
 const policy = b => b.brain.brainNode?.neuronData;
@@ -17,7 +18,7 @@ const policy = b => b.brain.brainNode?.neuronData;
 // Use a real direct birth, supplying room and nutrients at the landing site.
 // Replace just the neural locus in the germline for the second child. The
 // parent's live policy, physical organs and other birth loci stay in place.
-async function family(t, rules = 146, prepare) {
+async function family(t, rules = 146, prepare, parentIndex = 0) {
   const w = await createBasin({ rules, habitat: 'archipelago', scale: 1, seed: 11, gpu: false });
   const rate = config.GLOBAL_MUTATION_RATE_MODIFIER;
   t.after(() => { config.GLOBAL_MUTATION_RATE_MODIFIER = rate; w.dispose(); });
@@ -34,7 +35,7 @@ async function family(t, rules = 146, prepare) {
     setOrganLoci(b, true);
     return b;
   }
-  const parent = w.population[0];
+  const parent = w.population[parentIndex];
   prepare?.(parent);
   const donor = policy(parent);
   donor.weightsHO[0][0] += 0.25;
@@ -50,7 +51,7 @@ async function family(t, rules = 146, prepare) {
   assert.ok(policy(early));
   assert.equal(early.latePolicy, undefined);
   assert.equal(late.brain.brainNode, null);
-  return { donor, early, late, birth };
+  return { parent, donor, early, late, birth };
 }
 
 function express(b, seed = 811, growthProgram = [{ op: 'GROW' }]) {
@@ -64,6 +65,23 @@ function express(b, seed = 811, growthProgram = [{ op: 'GROW' }]) {
   assert.equal(neuron?.nodeType, N.NEURON);
   assert.equal(b.brain.brainNode, neuron);
   return policy(b);
+}
+
+for (const rules of [153, 154]) {
+  test(`a headerless R${rules} embryo can wake with inherited fang motor rows before growing a brain`, async t => {
+    const { parent, late } = await family(t, rules, undefined, 2);
+    // Supply the surface and resting depth normally installed by dispersal.
+    late.surfaceGenes = { ...parent.surfaceGenes };
+    late.id = -1;
+    late.tunedDepth = late.surfaceGenes.optimum;
+    const outputs = late.latePolicy.template.outputs;
+    assert.ok(outputs.some(key => key.includes('/PREDATOR/')));
+    const frame = encodeBody(late);
+    const restored = decodeBody(frame, {});
+    assert.equal(restored.brain.brainNode, null);
+    assert.deepEqual(restored.latePolicy.template.outputs, outputs);
+    assert.throws(() => decodeBody(frame, {}, 152), /Invalid or oversized specimen/);
+  });
 }
 
 test('a late first controller receives the same birth motor weights and no activity or memories', async t => {

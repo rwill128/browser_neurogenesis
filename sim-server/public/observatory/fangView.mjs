@@ -8,6 +8,7 @@ import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { fangProjection } from '../full-sim/js/classes/fangControl.mjs';
 import { FANG_MECHANICS_RULES, fangEfficiency, rootSupport } from '../full-sim/js/engine/fangMechanics.mjs';
+import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 
 // Only inspector details carry the projection. A saved contact might have
@@ -23,12 +24,13 @@ export function inspectFangs(body, rules) {
     const depleted = power?.[i] === 0;
     const fouled = rules >= FILTER_RULES && p.fouling >= 1;
     const controlled = rules >= FANG_MECHANICS_RULES;
-    const withdrawn = controlled && !fangProjection(p);
+    const withdrawn = controlled && !isThorn(p) && !fangProjection(p);
     const impaired = controlled && !fangEfficiency(p);
-    if (inhibited || depleted || fouled || withdrawn || impaired) {
+    const envenomed = rules >= WEAPON_RULES && p.venomLoad >= 1;
+    if (inhibited || depleted || fouled || withdrawn || impaired || envenomed) {
       (fangs ??= []).push({ cell: i+1, dx: 0, dy: 0, tip: 0,
         ...(inhibited && { inhibited }), ...(depleted && { depleted }), ...(fouled && { fouled }),
-        ...(withdrawn && { withdrawn }), ...(impaired && { impaired }) });
+        ...(withdrawn && { withdrawn }), ...(impaired && { impaired }), ...(envenomed && { envenomed }) });
       continue;
     }
     const t = projectFang(body, p, { EVOLUTION_RULES: rules, PREDATOR_RADIUS_GENE_MAX: config.PREDATOR_RADIUS_GENE_MAX });
@@ -50,13 +52,16 @@ function valid(fangs, body, rules) {
     if (t.inhibited !== undefined && (t.inhibited !== true || t.tip !== 0)) return false;
     if (t.depleted !== undefined && (!(rules >= POWER_RULES) || t.depleted !== true || t.tip !== 0)) return false;
     if (t.fouled !== undefined && (!(rules >= FILTER_RULES) || t.fouled !== true || t.tip !== 0)) return false;
+    if (t.envenomed !== undefined && (!(rules >= WEAPON_RULES) || t.envenomed !== true || t.tip !== 0)) return false;
     for (const state of [t.withdrawn,t.impaired,t.unsupported])
       if (state !== undefined && (!(rules >= FANG_MECHANICS_RULES) || state !== true || t.tip !== 0)) return false;
     if (t.tip === 0) {
       if (t.dx || t.dy) return false;
     } else {
       const reach = (Math.hypot(t.dx,t.dy) + t.tip) / p.radius;
-      if (!(reach >= 1-1e-6 && reach <= TOOTH_REACH+1e-6 && t.tip >= .199999*p.radius && t.tip <= .780001*p.radius))
+      const thorn = rules >= WEAPON_RULES && isThorn(p);
+      if (!(reach >= 1-1e-6 && reach <= TOOTH_REACH+1e-6 &&
+          t.tip >= (thorn ? .089999 : .199999)*p.radius && t.tip <= (thorn ? .210001 : .780001)*p.radius))
         return false;
     }
     prior = t.cell;
@@ -67,6 +72,7 @@ function valid(fangs, body, rules) {
 export function fangPanel(body, fangs, rules, reading) {
   if (!(rules >= LOAD_RULES) || !valid(fangs, body, rules)) return '';
   const rows = fangs.map(t => {
+    if (t.envenomed) return reading('Cell ' + t.cell, 'Disabled by venom');
     if (t.unsupported) return reading('Cell ' + t.cell, 'No outward support');
     if (t.withdrawn) return reading('Cell ' + t.cell, 'Withdrawn');
     if (t.impaired) return reading('Cell ' + t.cell, 'Disabled · see wear and toxin');
@@ -78,7 +84,8 @@ export function fangPanel(body, fangs, rules, reading) {
     return reading('Cell ' + t.cell, t.tip ? (2*t.tip).toFixed(2) + ' wide · ' +
       (beyond < .005 ? '&lt;0.01' : beyond.toFixed(2)) + ' beyond rim' : 'Cell only');
   });
-  return '<section class="block fang-reach"><div class="sectionhead"><h2>Fang reach</h2><small>World units</small></div>' +
+  const title = body.massPoints.some(isThorn) ? 'Tip reach' : 'Fang reach';
+  return '<section class="block fang-reach"><div class="sectionhead"><h2>'+title+'</h2><small>World units</small></div>' +
     rows.join('') + '<p>In close Natural view, amber rings show each rounded tip at ' +
     (rules >= FANG_MECHANICS_RULES ? 'its current extension. ' : 'full reach for this pose. ') +
     'Tissue or rock can block a tip. See Recent bites for the latest recorded bite on coating, if available.</p></section>';
@@ -129,7 +136,7 @@ export function drawFangs(ctx, world, v, id) {
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = '#241317';
       ctx.fillStyle = tip ? '#ffe0a5' : '#dce5f4';
-      const marked = unsupported || withdrawn || p.toxinLoad || p.rootStrain || p.edgeWear;
+      const marked = unsupported || withdrawn || p.toxinLoad || p.rootStrain || p.edgeWear || p.venomLoad || isThorn(p);
       const textY = marked ? y - p.radius*v.z - 6 : depleted ? y - p.radius*v.z*.54 : y;
       ctx.strokeText(String(cell),x,textY);
       ctx.fillText(String(cell),x,textY);

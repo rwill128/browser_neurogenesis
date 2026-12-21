@@ -348,3 +348,18 @@ test('seed processing scales with physical perimeter and fang size but never inc
   assert.equal(bite({ tooth: 14, coat: 0.8 }), 0);
   assert.equal(bite({ tooth: 14, x: 40 + 2 * SEED_RADIUS + 0.001 }), 0);
 });
+
+test('a thorn cannot harvest a seed, even with a matching coat, room and full reserves',()=>{
+  const p=cell(40,40,NodeType.PREDATOR);
+  Object.assign(p,{radius:SEED_RADIUS,predatorRadiusGene:14,thorn:true});
+  const b=body(7,p);
+  b._sanitizePredatorRadiusGene=n=>n;
+  const m=seed(40,40,{coat:.5,embryo:{creatureEnergy:200}});
+  const stats={}, meals=seedMeals([m],stats,{...config,EVOLUTION_RULES:154,PREDATOR_RADIUS_GENE_MAX:14});
+  meals.reset(1/60,1,80);
+  meals.index(0,m,m.x,m.y);
+  meals.touch(b,p,40,40);
+  assert.equal(stats.seedContacts,0);
+  assert.equal(m.embryo.creatureEnergy,200);
+  assert.equal(b.creatureEnergy,10);
+});

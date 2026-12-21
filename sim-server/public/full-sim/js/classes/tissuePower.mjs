@@ -1,3 +1,4 @@
+import { WEAPON_RULES } from './weaponGenes.mjs';
 import { LOCAL_ENERGY_RULES } from '../engine/localEnergy.mjs';
 
 // The liquid stock already circulates over the live springs. A bite
@@ -52,7 +53,10 @@ export function prepareTissuePower(body, rules = POWER_RULES) {
   const local = rules >= LOCAL_ENERGY_RULES && body.massPoints.length > 1;
   const ref = reference(body,local);
   for (const p of body.massPoints) {
-    const power = powerFraction(available(body,p), ref,local);
+    // Apply venom once across all consumers of local power, including the
+    // eyes and motors. Further rationing acts on that reduced power.
+    let power = powerFraction(available(body,p), ref,local);
+    if (rules >= WEAPON_RULES && p.venomLoad > 0) power *= Math.max(0, 1 - p.venomLoad);
     // The passive latch costs nothing to maintain. Complete local failure
     // releases it, including during a long controller cooldown. A fresh
     // close command is needed once supply returns.
@@ -63,8 +67,8 @@ export function prepareTissuePower(body, rules = POWER_RULES) {
   }
 }
 
-// The finished frame shows readiness for the next action, including
-// damage sustained after the last motor evaluation.
+// The display reports reserve depletion separately from venom exposure.
+// Include damage sustained after the last motor evaluation.
 export function inspectPower(body, rules) {
   if (!(rules >= POWER_RULES)) return;
   const local = rules >= LOCAL_ENERGY_RULES && body.massPoints.length > 1;

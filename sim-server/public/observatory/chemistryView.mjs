@@ -1,6 +1,6 @@
 import { DYE_CHEMISTRY_RULES, inspectChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
-import { nodeNames } from './tissues.mjs';
+import { tissueName } from './tissues.mjs';
 import { weightChange } from './eyeResponseView.mjs';
 import { DYE_LAYER } from './dyeField.mjs';
 
@@ -72,7 +72,7 @@ export function chemistryPanel(body, state) {
     affected.push(`<tr><th scope="row">${label}</th><td>${swatch(dye)}</td>
       <td>${percent(loss)}${bar(dye,loss)}</td></tr>`);
   }
-  for (const r of cells) tissue(nodeNames[points[r.index].nodeType] + ' ' + (r.index + 1), r.color, r);
+  for (const r of cells) tissue(tissueName(points[r.index]) + ' ' + (r.index + 1), r.color, r);
   for (const r of muscles) tissue('Muscle ' + (r.a + 1) + '–' + (r.b + 1), 'Violet', r);
   return `<section class="block dye-response" id="dyeResponse">
     <div class="sectionhead"><h2>Dye response</h2><small>${affected.length ? 'Up to ' +

@@ -1,4 +1,5 @@
 import { FANG_MECHANICS_RULES, mendFang } from '../engine/fangMechanics.mjs';
+import { VENOM_RULES, maintainVenom } from './thornVenom.mjs';
 import { maintainDefense } from './fangDefense.mjs';
 import { localPower } from './tissuePower.mjs';
 import { availableLocal, spendLocal } from '../engine/localEnergy.mjs';
@@ -30,6 +31,7 @@ export function depositShell(body, dt, tick, local = false, rules = 0) {
     if (local && rules >= FANG_MECHANICS_RULES) {
       spent += mendFang(body,p,dt,body.creatureEnergy-spent);
       spent += maintainDefense(body,p,dt,body.creatureEnergy-spent);
+      if (rules >= VENOM_RULES) spent += maintainVenom(body,p,dt,body.creatureEnergy-spent);
     }
     // Wipe adhesive and renew an abraded edge before laying down new
     // coating. This uses local supply, independent of the tooth's ability
@@ -201,11 +203,11 @@ function press(tooth, body, fang, grid, sap, limit, load) {
   if (load.mechanics) {
     // A full stomach does not prevent puncture, toxin release or injury.
     load.penetration = load.work > spent ? flow * -Math.expm1(-(load.work-spent)/(OPEN_WORK*load.width)) : 0;
-    if (body === prey) {
-      const lost = Math.min(limit,body.creatureEnergy,load.available ?? 0,load.penetration);
-      if (!(lost > 0 && body.creatureEnergy-lost < body.creatureEnergy)) return 0;
-      body.creatureEnergy -= lost;
-      target.selfWound = (target.selfWound ?? 0) + lost;
+    if (body === prey || tooth.thorn) {
+      const lost = Math.min(limit,prey.creatureEnergy,load.available ?? 0,load.penetration);
+      if (!(lost > 0 && prey.creatureEnergy-lost < prey.creatureEnergy)) return 0;
+      prey.creatureEnergy -= lost;
+      if (body === prey) target.selfWound = (target.selfWound ?? 0) + lost;
       return lost;
     }
   }
@@ -222,7 +224,7 @@ function press(tooth, body, fang, grid, sap, limit, load) {
 // breaking the covering can reach liquid reserves, even at a glancing hit.
 export function strike(tooth, body, fang, grid, sap, limit = Infinity, load) {
   const { pointRef: target, bodyRef: prey } = tooth.item;
-  if (body !== prey) fang.feedingContact = true;
+  if (body !== prey && !tooth.thorn) fang.feedingContact = true;
   if (load === null) return;
   if (load) return press(tooth, body, fang, grid, sap, limit, load);
   const cap = Math.min(limit, body.currentMaxEnergy - body.creatureEnergy);

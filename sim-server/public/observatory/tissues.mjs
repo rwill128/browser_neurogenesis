@@ -1,3 +1,5 @@
+import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+
 // Stable display vocabulary shared by the simulation and its detached viewer.
 export const nodeNames = [
   'Fang',
@@ -28,3 +30,7 @@ const colors = [
 export function tissueColor(role) {
   return colors[role] ?? '#b1c5da';
 }
+
+export const thornColor = p => p.venomStock > 0 ? '#cb80ff' : '#ffefcb';
+export const tissueName = p => isThorn(p) ? 'Thorn' : nodeNames[p.nodeType];
+export const pointColor = p => isThorn(p) ? thornColor(p) : tissueColor(p.nodeType);

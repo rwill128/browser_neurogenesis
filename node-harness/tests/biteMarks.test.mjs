@@ -138,3 +138,11 @@ test('a glancing contact follows the struck sectors as they turn, even with a ne
   assert.equal(result.arcs[0][4], ring.angle - step / 2 + Math.PI);
   assert.ok(result.shifts.some(([x,y]) => x === 24 * .88 && y === 0));
 });
+
+test('the pair readout reports both directions when a bite and a block coincide', () => {
+  const draw = scene();
+  const { labels } = draw([strike(0, 1, 3), strike(1, 0, 0)], { pair: { a: 0, b: 1 } });
+  assert.ok(labels.includes('#0 bit #1  ·  +3.0'));
+  assert.ok(labels.includes('#0 blocked #1'));
+  assert.ok(labels.includes('Same tick'));
+});

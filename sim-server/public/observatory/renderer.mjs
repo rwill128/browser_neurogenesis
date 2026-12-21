@@ -1,3 +1,4 @@
+import { cellLight, lightColors, wideStrikes } from './biteLight.mjs';
 import { markPadding, motionLayer, particleMark, driftTint } from './particleMark.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { chart, images } from './viewImages.mjs';
@@ -34,7 +35,7 @@ const responseColor = { sensor: '#ffc26b', received: '#ff9382', muted: '#c7aff4'
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const dietTints = [diet.unknown, diet.light, diet.food, diet.prey];
 const rgb = new Map(
-  [...palette, ...dyeTints, ...driftTint, jointColor, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
+  [...palette, ...lightColors, ...dyeTints, ...driftTint, jointColor, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
     hex,
     [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
   ]),
@@ -52,10 +53,12 @@ function traceHead(p, z, mark) {
   return true;
 }
 
-// Only the ordinary, close-up anatomy layer carries the material tint.
-// Fade with CSS resolution so the overview and the diagnostic keys stay clear.
+// Resolve the coating at colony scale. Skip the shell texture uploads
+// altogether in the overview and on maps with their own color key.
 function shellDetail(world, layer, zoom) {
-  return layer === 0 && world.rules >= SURFACE_RULES ? Math.min(1, Math.max(0, (zoom - 1.4) / 1.6)) : 0;
+  if (layer !== 0 || !(world.rules >= SURFACE_RULES)) return 0;
+  const t = Math.min(1, Math.max(0, (zoom - .34) / .38));
+  return t*t*(3 - 2*t);
 }
 
 // At basin scale even a whole animal can be smaller than a pixel. Put
@@ -341,7 +344,7 @@ export function makeRenderer(canvas, fallbackSurface) {
       );
     }
   }
-  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false, waterOnly = false) {
+  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false, waterOnly = false, lights = null) {
     const heat = layer === ABUNDANCE_LAYER;
     const { x, y, z, w, h } = view,
       { fluid, state, tick } = world;
@@ -359,7 +362,7 @@ export function makeRenderer(canvas, fallbackSurface) {
       const { surface, renderer } = fallback;
       if (surface.width !== canvas.width) surface.width = canvas.width;
       if (surface.height !== canvas.height) surface.height = canvas.height;
-      return renderer.draw(world, view, layer, focus, pin, trace, group, boost, waterOnly);
+      return renderer.draw(world, view, layer, focus, pin, trace, group, boost, waterOnly, lights);
     }
     if (fallback) {
       fallback.surface.remove();
@@ -515,7 +518,8 @@ export function makeRenderer(canvas, fallbackSurface) {
         continue;
       const { massPoints, springs } = shapeFor(b);
       const tint = rgb.get(tintFor(b, layer, world, trace));
-      const background = b !== focus && ((focus && layer === 0) || (heat && group && leadingSource(b) !== group));
+      const light = layer === 0 && lights?.get(b.id);
+      const background = !light && b !== focus && ((focus && layer === 0) || (heat && group && leadingSource(b) !== group));
       for (const p of massPoints) {
         if (p.reefContact?.gripped)
           quad(5, p.pos.x, p.pos.y, p.radius + 1.5, p.radius + 1.5, white, 0.92, 0, p.radius * 1.35);
@@ -588,7 +592,7 @@ export function makeRenderer(canvas, fallbackSurface) {
           box.height / 2 + 9,
           tint,
           flash,
-          0,
+          light?.code ?? 0,
           row++,
           massPoints.length,
         );
@@ -614,6 +618,10 @@ export function makeRenderer(canvas, fallbackSurface) {
         Math.atan2(dy, dx),
         activation,
       );
+    });
+    if (layer === 0) wideStrikes(world, lights, z, shapeFor, (cx, cy, r, bearing, color, alpha) => {
+      const size = r + 3 / z;
+      quad(19, cx, cy, size, size, rgb.get(color), alpha, bearing + .12 * Math.PI, r, .38);
     });
     showDyeEffects(world, focus, z, layer, pin, (pos, r, color, loss) => {
       const size = r + 3 / z;
@@ -798,7 +806,7 @@ function simpleRenderer(canvas) {
       (frame.right - frame.left) / sx + 2, (frame.bottom - frame.top) / sy + 2);
     ctx.restore();
   }
-  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false, waterOnly = false) {
+  function draw(world, view, layer, focus = null, pin = null, trace = null, group = 0, boost = false, waterOnly = false, lights = null) {
     const heat = layer === ABUNDANCE_LAYER;
     const { x, y, z, w, h } = view;
     const surface = shellDetail(world, layer, z);
@@ -922,8 +930,9 @@ function simpleRenderer(canvas) {
     }
     function paintBody(dx, dy, b) {
       if (dx || dy) ctx.translate(dx, dy);
+      const light = layer === 0 && lights?.get(b.id);
       if (heat && group) ctx.globalAlpha = b !== focus && leadingSource(b) !== group ? .24 : 1;
-      else if (focus) ctx.globalAlpha = b !== focus && layer === 0 ? 0.47 : 1;
+      else if (focus) ctx.globalAlpha = !light && b !== focus && layer === 0 ? 0.47 : 1;
       const { massPoints, springs } = shapeFor(b);
       const tint = tintFor(b, layer, world, trace);
       if (z >= 0.6) for (const p of massPoints) {
@@ -958,19 +967,26 @@ function simpleRenderer(canvas) {
         // physical disk at inspection scale so it cannot bury a neighbor.
         const rim = layer === 0 ? Math.min(.35 * p.radius, 1.25 / z) : .35 * p.radius;
         disk(p.pos, p.radius + rim, tint);
+        if (light && massPoints[light.index]) {
+          const alpha = ctx.globalAlpha;
+          ctx.globalAlpha *= cellLight(p, massPoints[light.index], light);
+          disk(p.pos, p.radius + rim, lightColors[light.role]);
+          ctx.globalAlpha = alpha;
+        }
         if (b === focus) {
           ctx.lineWidth = 1.4 / z;
           ctx.strokeStyle = '#effffb';
           ctx.stroke();
         }
-        if (layer === 0 && z > 1.3) {
+        if (surface || (layer === 0 && z > 1.3)) {
           const r = p.radius;
+          const alpha = ctx.globalAlpha;
+          if (surface) ctx.globalAlpha = alpha * surface;
           disk(p.pos, r, '#0c2238');
-          disk(p.pos, .76 * r, tissueColor(p.nodeType));
+          disk(p.pos, .76 * r, p.nodeType === 0 ? '#ff4055' : tissueColor(p.nodeType));
           if (p.nodeType === 1) disk(p.pos, (p.fedLastTick ? .55 : .41) * r, '#060c19');
-          if (p.nodeType === 0) {
-            disk(p.pos, .76*r, '#ec443e');
-            disk(p.pos, (p.fedLastTick ? .45 : .29)*r, p.fedLastTick ? '#fff7dc' : '#ffca99');
+          if (p.nodeType === 0 && r*z*d > 3.6) {
+            disk(p.pos, (p.fedLastTick ? .35 : .18)*r, p.fedLastTick ? '#fff7dc' : '#ff9192');
           }
           if (p.nodeType === 6) {
             const dx = p.seesTarget ? Math.cos(p.nearestTargetDirection) * .26 * r : 0;
@@ -979,30 +995,34 @@ function simpleRenderer(canvas) {
           }
           if (surface && (p.shell > 0 || p.shellHit !== undefined)) {
             const fade = shellFlash(p, world.tick);
-            const alpha = ctx.globalAlpha;
             const ring = p.ring;
             for (let i=0; i<(ring ? SECTORS : 1); i++) {
               const amount = Math.sqrt(ring ? ring.thickness[i] : shellByte(p)/255);
               if (!amount) continue;
               const a = ring ? ring.angle + (i-.5)*SECTOR_ANGLE : 0;
-              const width = r * (.035 + .13 * amount);
-              let hit = fade;
-              if (ring && fade) {
-                // Dim the covered fraction of this projected map band.
-                const offset = (i-ring.start+SECTORS+1)%SECTORS-1;
-                hit *= Math.max(0, Math.min(offset+1,ring.count)-Math.max(0,offset));
-              }
-              ctx.globalAlpha = alpha * surface * (.2 + .72 * amount) * (1 - .7 * hit);
+              // A hairline at the display's resolution, dimmed in
+              // proportion to the material left on this side.
+              const width = Math.max(r * (.04 + .17 * amount), Math.min(.34*r, .84/(z*d)));
+              ctx.globalAlpha = alpha * surface * amount * (1.85 - .85 * amount);
               ctx.beginPath();
               ctx.arc(p.pos.x,p.pos.y,r-width/2,a,a+(ring ? SECTOR_ANGLE : 2*Math.PI));
-              ctx.strokeStyle = '#b7edf1';
+              ctx.strokeStyle = '#398aff';
               ctx.lineWidth = width;
               ctx.stroke();
+              // A fine reflection only along surviving upper-left arcs.
+              if (r*z*d > 8 && (!ring || Math.cos(a) + Math.sin(a) < -1.1)) {
+                ctx.beginPath();
+                ctx.arc(p.pos.x,p.pos.y,r-width*.25,ring ? a : Math.PI*1.03,
+                  ring ? a+SECTOR_ANGLE : Math.PI*1.47);
+                ctx.strokeStyle = '#a9e7ff';
+                ctx.lineWidth = .24*width;
+                ctx.stroke();
+              }
             }
             if (fade) {
               ctx.globalAlpha = alpha * surface * fade;
               ctx.strokeStyle = '#ff9261';
-              ctx.lineWidth = .14 * r;
+              ctx.lineWidth = .08 * r;
               if (ring) {
                 const a = ring.angle + (ring.start-.5)*SECTOR_ANGLE;
                 ctx.beginPath();
@@ -1014,13 +1034,27 @@ function simpleRenderer(canvas) {
                 ctx.stroke();
               }
             }
-            ctx.globalAlpha = alpha;
           }
+          ctx.globalAlpha = alpha;
         }
       }
       if (dx || dy) ctx.translate(-dx, -dy);
     }
     ctx.globalAlpha = 1;
+    if (layer === 0) wideStrikes(world, lights, z, shapeFor, (cx, cy, r, bearing, color, alpha) => {
+      ctx.globalAlpha = alpha;
+      at({ x: cx, y: cy }, r + 3/z, (dx, dy) => {
+        ctx.beginPath();
+        ctx.arc(cx+dx, cy+dy, r, bearing - .38*Math.PI, bearing + .38*Math.PI);
+        ctx.lineWidth = 4/z;
+        ctx.strokeStyle = '#101421';
+        ctx.stroke();
+        ctx.lineWidth = 2/z;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+    });
     function paintPins(dx, dy) {
       if (dx || dy) ctx.translate(dx, dy);
       showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {

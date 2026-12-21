@@ -1,3 +1,4 @@
+import { lightColors } from './biteLight.mjs';
 import { contactShader } from './contactSkin.mjs';
 import { dyeShader } from './dyeField.mjs';
 import { ABUNDANCE_LAYER, abundanceShader } from './abundance.mjs';
@@ -25,6 +26,8 @@ layout(location=1) in vec4 tint;
 layout(location=2) in vec4 data;
 uniform vec4 camera;
 uniform vec2 screen;
+uniform highp sampler2D cells;
+flat out vec4 impact;
 out vec2 local;
 out vec2 pos;
 flat out vec4 color;
@@ -34,7 +37,16 @@ void main() {
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;
   local = corner * rect.zw;
   bounds = rect.zw;
-  float a = data.y;
+  // Bodies need no rotation, so their angle can address the contact
+  // in this very batch, including the right periodic image of a limb.
+  bool body = data.x==4. || data.x==9. || data.x==10.;
+  float a = body ? 0. : data.y;
+  impact = vec4(0.);
+  if (body && data.y>=1.) {
+    int index=int(data.y-1.) / 4;
+    if(index<int(data.w))
+      impact=vec4(texelFetch(cells,ivec2(index,int(data.z)),0).xyz,data.y);
+  }
   pos = rect.xy + mat2(cos(a),sin(a),-sin(a),cos(a)) * local;
   vec2 clip = (pos - camera.xy) * camera.z / screen * 2.;
   gl_Position = vec4(clip.x,-clip.y,0.,1.);
@@ -50,6 +62,7 @@ in vec2 pos;
 flat in vec4 color;
 flat in vec4 props;
 flat in vec2 bounds;
+flat in vec4 impact;
 out vec4 frag;
 uniform sampler2D ecology;
 uniform sampler2D chemistry;
@@ -209,6 +222,15 @@ vec3 organ(vec2 p, float type, float q, float ar, float detail, float sense, vec
     c=mix(green,pigment,detail);
     c=mix(vec3(.06,.27,.18),c,disk(leaf,.72,ar));
     c+=vec3(.29,.52,.25)*band(leaf-.69,.018,ar)*detail*glow;
+  } else if(type==0. && layer==0) {
+    // At colony scale keep the entire center scarlet. The dark ridge and
+    // pale feeding flash emerge only when they resolve inside the disk.
+    c=vec3(1.,.251,.333);
+    c*=1.-.25*(1.-glow)*detail;
+    c+=vec3(.18,.15,.08)*band(q-.62,.03,ar)*detail*glow;
+    c=mix(c,vec3(.55,.016,.115),band(q-.46,.04,ar)*detail);
+    c=mix(c,vec3(1.,.57+.40*sense,.57+.29*sense),disk(q,.18+.17*sense,ar)*detail);
+    c+=vec3(.17,.33,.30)*disk(length(p+vec2(.145,.19)),.11,ar)*detail;
   } else if(type==0.) {
     // Solid red center, distinct from a mouth even in grayscale. The
     // selected body's measured tooth projection is drawn by drawFangs.
@@ -271,6 +293,8 @@ vec3 organ(vec2 p, float type, float q, float ar, float detail, float sense, vec
 }
 // A smooth union follows the live cells. Glass is tinted by inherited
 // form. The dark internal boundary sits on the physical cell radius.
+const vec3 strikeColors[4] = vec3[4](${lightColors.map(hex =>
+  'vec3(' + [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)+'.').join(',') + ')/255.').join(',')});
 vec4 membrane(float aa) {
   float gap=7., d=1000., q=1000., code=0., r=1.;
   int nearest=0;
@@ -290,9 +314,19 @@ vec4 membrane(float aa) {
   float boundary=0.;
   if(compressSkin) boundary=contactRim(gap,r,d);
   vec3 ink=color.rgb;
+  float flash=0.;
+  vec3 tone=vec3(0.);
+  if(impact.w>0.) {
+    float age=fract(impact.w);
+    float radius=length(pos-impact.xy)/max(impact.z,1.5);
+    float front=max(0.,1.-abs(radius-12.*age)/4.);
+    flash=(1.-age)*(.62*max(0.,1.-radius/9.)+.36*front);
+    tone=strikeColors[(int(impact.w)-1)&3];
+    ink=mix(ink,tone,flash);
+  }
   float px=d*camera.z;
   float glass=1.-smoothstep(-aa,aa,d);
-  float detail=smoothstep(.24,.94,camera.z);
+  float detail=max(shellScale,smoothstep(.24,.94,camera.z));
   if(detail==0.) return vec4(ink,glass);
   // Keep diagnostic colors tied to the legends, including at close range.
   bool keyed = layer==4 || layer==7 || layer==${ABUNDANCE_LAYER};
@@ -324,9 +358,9 @@ vec4 membrane(float aa) {
   // particular predator or eater without knowing where transfer occurred.
   if(keyed) c=mix(ink,c,.34*near);
   else c+=vec3(.66,.35,.08)*color.a*glass*(.10+.85*roll);
-  // Lay the shell inside the cell's own radius. A recent blow interrupts
-  // the sheen around that cell, even when it stripped the last material.
-  if(shellScale>0. && q>.81-ar && q<1.+ar) {
+  // Blue follows surviving material. A separate, thinner copper mark
+  // shows recent wear, including on a side that is now completely bare.
+  if(shellScale>0. && q>.78-ar && q<1.+ar) {
     vec4 film=texelFetch(shells,ivec2(nearest,int(props.z)),0);
     float coat=sqrt(film.r), hit=film.g;
     if(film.a>0.) {
@@ -341,19 +375,29 @@ vec4 membrane(float aa) {
       if(mod(bearing-film.r,32.)>=film.a) hit=0.;
     }
     if(coat>0.) {
-      float halfWidth=.0175+.065*coat;
+      float halfWidth=.02+.085*coat;
       float rim=band(q-1.+halfWidth,halfWidth,ar*.71);
       float gloss=clamp(.48-.38*v.y-.26*v.x,0.,1.);
-      vec3 pearl=mix(vec3(.25,.58,.66),vec3(.92,1.,.97),gloss);
-      c=mix(c,pearl,rim*shellScale*(.20+.72*coat)*(1.-.70*hit));
+      vec3 blue=mix(vec3(.06,.28,.85),vec3(.28,.64,1.),gloss);
+      float ice=band(q-1.+.50*halfWidth,.24*halfWidth,ar*.50);
+      blue=mix(blue,vec3(.66,.91,1.),ice*near*gloss*gloss);
+      c=mix(c,blue,rim*shellScale*coat*(1.85-.85*coat));
     }
     if(hit>0.) {
       float arc=fract(atan(v.y,v.x)*1.27323954);
-      float fleck=film.a>0. ? band(q-.925,.052,ar*.66) : band(arc-.5,.18,.09)*band(q-.925,.07,ar*.66);
+      float fleck=band(q-.925,.04,ar*.66);
+      if(film.a==0.) fleck*=band(arc-.5,.18,.09);
       c=mix(c,vec3(1.,.57,.38),hit*fleck*shellScale);
     }
   }
   vec4 result=mix(vec4(ink,glass),vec4(c,max(glass*.90+rim*.08,glow*.27)),detail);
+  // Keep the anatomy recognizable inside the flash. Only the membrane
+  // brightens fully, leaving the contrast of the surviving armor intact.
+  if(flash>0.) {
+    float light=flash*smoothstep(.80,1.42,q);
+    result.rgb+=light*(.68*tone+vec3(.13));
+    result.a=max(result.a,light*.68*exp(-max(0.,d)*.9));
+  }
   if(props.x==9.) {
     float marker=band(px-2.3,.42,aa*camera.z);
     result=mix(result,vec4(mix(vec3(.021,.04,.066),vec3(.84,1.,.96),marker),.92),

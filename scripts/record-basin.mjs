@@ -31,7 +31,7 @@ const { values, tokens } = parseArgs({
   options: {
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
-    'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
+    controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     x: { type: 'string' }, y: { type: 'string' },
     watch: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
@@ -40,6 +40,7 @@ if (values.help) {
   console.log(`Usage: node scripts/record-basin.mjs [options]
   --out FILE.mp4    --metadata FILE.json    --ffmpeg PATH    --quiet
   --scale 8         --habitat ${DEFAULT_HABITAT}    --seed 1321      --cpu (fluid)
+  --controller adaptive|genetic|neural    For new recordings. Use adaptive to match the browser. Default neural.
   --watch           Read BASIN_WATCH_URL for a paused --viewer --forever runner.
                     Capture every tick and leave it paused. Use --fps 60 for real time.
   --resume FILE.ngz   Open a saved world instead of specifying --seed, --scale, --habitat or --cpu.
@@ -59,6 +60,11 @@ if (values.help) {
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
+}
+if (values.controller !== undefined) {
+  if (values.resume || values.watch) throw new Error('A recording of an existing world keeps its controller.');
+  if (!['adaptive', 'genetic', 'neural'].includes(values.controller))
+    throw new Error('Choose --controller adaptive, neural or genetic.');
 }
 let origin = 'http://localhost', token;
 if (values.watch) {
@@ -89,7 +95,7 @@ if (!Number.isInteger(ticksPerFrame)) throw new Error('For this frame rate, supp
 const frames = Math.round(Number(values.seconds) * fps);
 const options = {
   fps, frames, ticksPerFrame, linked: values.watch, resumed: values.watch ? undefined : Boolean(values.resume),
-  camera: values.camera, seed: integer('seed', 0), habitat: values.habitat,
+  camera: values.camera, controller: values.controller, seed: integer('seed', 0), habitat: values.habitat,
   gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
@@ -194,9 +200,10 @@ try {
       ? await (await import('/observatory/checkpoints.mjs')).loadStream(
           document.querySelector('input').files[0].stream(), undefined, { maxScale: maxBrowserScale },
         )
-      : await createBasin({ seed, habitat, scale, gpu });
+      : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller });
     const originTick = world.tick;
     const biteLog = opts.bites ? await import('/observatory/biteFlow.mjs') : null;
+    const lights = opts.bites && (await import('/observatory/biteLight.mjs')).biteLights;
     const drawBites = opts.bites ? (await import('/observatory/biteMarks.mjs')).bitePainter() : null;
     let composed;
     if (drawBites) {
@@ -277,13 +284,13 @@ try {
       const joint = sampleJoint?.(world, subject);
       const shell = followSurface?.sample();
       if (i === opts.frames - 1) followSurface?.stop();
-      renderer.draw(world, view, 0, overlay && !shell ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin);
+      const biteFlow = drawBites ? (remote ? world.biteFlow : biteLog.snapshotBiteFlow(world)) ?? null : undefined;
+      renderer.draw(world, view, 0, overlay && !shell ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin,
+        null, 0, false, false, lights ? lights(world.tick, biteFlow) : null);
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
       // Read while this exact draw is still the current WebGL drawing buffer.
       let surface = overlay ? overlay(shell ?? joint ?? command ?? growth, target, view) : canvas;
-      let biteFlow;
       if (drawBites) {
-        biteFlow = (remote ? world.biteFlow : biteLog.snapshotBiteFlow(world)) ?? null;
         composed.drawImage(canvas, 0, 0);
         drawBites(composed, world, view, biteFlow, opts.follow);
         surface = composed.canvas;
@@ -303,7 +310,7 @@ try {
     };
     return { hardware, backend, dt: DT, worldWidth: world.width, worldHeight: world.height,
       grid: world.fluid.size, founders: world.founders, initialPopulation: world.population.length,
-      seed: world.seed, habitat: world.habitat, scale: world.scale, gpu: backend === 'WebGPU', originTick };
+      controller: world.controller ?? 'neural', rules: world.rules, seed: world.seed, habitat: world.habitat, scale: world.scale, gpu: backend === 'WebGPU', originTick };
   }, { ...options, token });
 
   const log = (...args) => { if (!values.quiet) console.log(...args); };

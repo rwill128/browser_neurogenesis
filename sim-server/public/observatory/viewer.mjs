@@ -1,3 +1,4 @@
+import { biteLights } from './biteLight.mjs';
 import { LATE_POLICY_RULES } from '../full-sim/js/classes/policySnapshot.mjs';
 import { MEAL_HISTORY_RULES } from './firstMeals.mjs';
 import { openMeals } from './firstMealsView.mjs';
@@ -73,7 +74,8 @@ export function mountViewer(source) {
   const plotHinge = hingePlot($('hingeTrace'));
   const supportLayer = $('supportMarks');
   const plotVision = visionLayer($('sightMarks'));
-  const plotBites = biteLayer($('biteMarks'));
+  const reduceBites = matchMedia('(prefers-reduced-motion: reduce)');
+  const plotBites = biteLayer($('biteMarks'), reduceBites);
   const pair = pairTracker((body) => select(body, true));
   const ranges = rangePanel((id) => {
     const body = world?.living.get(id);
@@ -1361,7 +1363,9 @@ export function mountViewer(source) {
     if (dirty || frame.drawn !== key) {
       const trace = layer === ROUTES_LAYER ? routes.trace : null;
       if (waterOnly) $('hover').hidden = true;
-      renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace, abundance.group, dye.boost, waterOnly);
+      const feedback = showBites && (!pair.active || !!pair.bitePair);
+      const lights = feedback ? biteLights(world.tick, world.biteFlow, reduceBites.matches, pair.bitePair) : null;
+      renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace, abundance.group, dye.boost, waterOnly, lights);
       if (layer === DYE_LAYER && !world.waterOmitted) dye.update();
       if (layer === NUTRIENT_LAYER) nutrients.update();
       if (layer === ABUNDANCE_LAYER || layer === LIGHT_FOOD_LAYER) abundance.update(world, camera);
@@ -1377,7 +1381,7 @@ export function mountViewer(source) {
       plotVision(world, camera.view, sightToggle.checked && !pair.active && !pinnedPart &&
         (layer === 0 || layer === LIGHT_FOOD_LAYER) ? focus : null,
         layer === TRACE_LAYER && !pinnedPart ? focus : null, layer === TRACE_LAYER ? $('membraneSignals')?.dataset : null);
-      plotBites(world, camera.view, showBites && (!pair.active || !!pair.bitePair), biteId, pair.bitePair);
+      plotBites(world, camera.view, feedback, biteId, pair.bitePair);
       frame.drawn = key;
     }
     if (timestamp - meterStart >= 1200) {

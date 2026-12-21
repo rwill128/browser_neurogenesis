@@ -77,6 +77,7 @@ test('a core hit has no tip angle, bare and historical hits have no fabricated m
   assert.doesNotMatch(html,/angle|head-on|Tip width/i);
   assert.match(html,/With no sideways motion, 1.2% coating would have remained/);
   delete first.contact;
+  delete first.coatedLast;
   assert.ok(validBiteFlow(w.biteFlow,w));
   assert.doesNotMatch(recentBites(w,a),/Last bite on coating/);
   assert.equal(encounter({coating:0}).first.contact,undefined);

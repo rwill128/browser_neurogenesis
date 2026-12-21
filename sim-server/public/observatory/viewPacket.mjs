@@ -1254,6 +1254,8 @@ export function validBiteFlow(flow, { rules, tick }) {
           Array.isArray(p) && p.length === 2 && validFootprint(p[0], p[1], rules))) return false;
     }
     if (row.contact !== undefined && !validShellContact(row, flow.since, rules, tick)) return false;
+    if (Object.hasOwn(row, 'coatedLast') && (row.coatedLast !== true || !row.contact ||
+        row.contact.tick !== last || row.contact.paid !== paid)) return false;
     if (!validBiteCommands(row,flow.since,rules,tick)) return false;
     if (row.side !== undefined && !validSide(row, flow.since, rules)) return false;
     if (!count(a) || !count(b) || a === b ||

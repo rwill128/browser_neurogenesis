@@ -153,8 +153,10 @@ export function snapshotBiteFlow(world) {
         const s = slot.sides;
         row.side = {tick:t, order:i/eventStride, paid, cell:s[j+1], before:s[j+2], opposite:s[j+3], work:s[j+4], unit:s[j+5]};
       }
-      // A later hit on bare tissue need not erase the preceding breach.
+      // A later bare hit keeps the historical contact but must detach it
+      // from the on-map endpoints, even at the same tick and payment.
       if (k !== -1) {
+        row.coatedLast = true;
         const c = row.contact ??= {};
         c.tick = t;
         c.order = i / eventStride;
@@ -190,7 +192,7 @@ export function snapshotBiteFlow(world) {
           load.width = wear[k+19];
           load.normalWork = wear[k+20];
         } else if (c.load) delete c.load;
-      }
+      } else if (row.coatedLast) delete row.coatedLast;
     }
   }
   if (!rows.length) return;

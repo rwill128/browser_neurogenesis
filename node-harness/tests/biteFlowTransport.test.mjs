@@ -142,6 +142,32 @@ test('recording rejects impossible balances, repeated pairs and stale or missing
   assert.deepEqual((await file.frame(0)).view.biteFlow, flow);
 });
 
+test('recordings may omit the coating marker but cannot attach stale or inconsistent readings', async t => {
+  const w = await basin(t), recorder = await movie(t);
+  const contact = { tick: 2, order: 0, before: .2, after: 0, hardness: .5, tipRatio: .5,
+    normal: 1, lateral: 0, slide: 0, stationary: 0, paid: 1 };
+  const row = { a: 0, b: 1, gain: 3, blocked: 0, hits: 2, last: 2, paid: 1, fang: -1, target: 0, contact };
+  const marked = { ...row, coatedLast: true };
+  const valid = value => validBiteFlow({ since: 0, rows: [value] }, { rules: 104, tick: 2 });
+  assert.ok(valid(row));
+  assert.ok(valid(marked));
+  for (const coatedLast of [false, 1, null, undefined]) assert.ok(!valid({ ...row, coatedLast }));
+  for (const bad of [undefined, { ...contact, tick: 1 }, { ...contact, paid: 2 }, { ...contact, before: 0 }])
+    assert.ok(!valid({ ...marked, contact: bad }));
+  w.step();
+  for (const entry of [row, marked]) {
+    w.step();
+    const { packet } = packView(w, null, undefined, { exactGeometry: true });
+    packet.biteFlow = { since: 0, rows: [entry] };
+    await recorder.capture({
+      tick: w.tick, snapshot: () => packet,
+      inspectGroup: (lo, hi) => w.population.slice(lo, hi).map(b => inspectView(w, b.id)),
+    });
+  }
+  const file = await recorder.open();
+  for (const i of [0, 1, 0]) assert.deepEqual((await file.frame(i)).view.biteFlow.rows[0], i ? marked : row);
+});
+
 test('description limit omits entire optional fields, preferring the preexisting tissue receipt', () => {
   const base = { meta: { rules: 104 } };
   const biteFlow = { since: 0, rows: [{ a: 0 }] };

@@ -20,7 +20,7 @@ Hardness makes **both** sources of wear less effective. The work to clear the co
 
 The old overlay centered a fixed 120° arc on the line to the fang cell. That line can already miss the true contact at impact. A projecting tip can reach around the side of the disk. Later the target can turn while the two bodies move apart.
 
-In close Natural view, a short gold arc shows which sectors were touched in a blocked strike. A coral arc marks the footprint of a strike that took energy. The white arrow shows the direction of payment. The arc can include sectors that were already bare. A complete halo identifies a participant without implying a contact direction. The on-screen balances add up to 60 ticks of transfers. The symbols last at most 12 ticks and use only the latest attempt for each attacker and target.
+In close Natural view, a short blue arc shows which sectors were touched in a blocked strike. A coral arc marks the footprint of a strike that took energy. The mint arrow points toward the fang that received energy. The arc can include sectors that were already bare. A complete halo identifies a participant without implying a contact direction. The on-screen balances add up to 60 ticks of transfers. The symbols last at most 12 ticks and use only the latest attempt for each attacker and target.
 
 ### Two individual strikes
 

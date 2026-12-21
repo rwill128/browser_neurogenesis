@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can I see a defense fail as it happens?
+
+[Checkpoint 361](docs/BITE-COLORS.md) makes red fangs and the local blue coating visible in Natural view. A block lights the defender blue. A transfer lights the receiving fang mint and the losing tissue coral. The latest strike can differ from the 60-tick balance, even during the same contact. The four early Archipelagos had 1,914 strikes and a median uninterrupted exchange of three ticks. Rules remain at 149.
+
+Keep pacing as a separate question. Compare reserve changes over whole encounters, time to first breach and time to separation or death, including contacts that never pay. Look at established populations and both sides of the exchange before changing the energy budget.
+
 ## What can an animal do to its neighbors with dye?
 
 [Checkpoint 360](docs/DYE-CHEMISTRY.md) adds local inhibition, recovery, costly inherited resistance and independent chemical sensing under rules 149. Of 891 animals never observed with emitters, 65 experienced at least 10% tissue inhibition. Replaying one stroke from #81 showed a much larger effect from muting a receptor than from resetting its learned weights. Test the emitter's contribution separately from the receiver's response. Track reproduction across longer runs, especially given the lower birth counts in the two new 8× runs. Green has no direct inhibitory effect. No signaling convention or fitness advantage has been established.

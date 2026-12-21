@@ -73,6 +73,38 @@ test('directed totals keep multiple fangs, reciprocal strikes and last blocked c
   assert.deepEqual(snapshotBiteFlow(w), expected);
 });
 
+test('the final strike alone associates coating history with a pair’s latest cells', () => {
+  const { w, grid } = scene(50, 149);
+  startBiteFlow(w);
+  const a = w.living.get(0), b = w.living.get(1);
+  a.surfaceGenes = b.surfaceGenes = { hardness: .5 };
+  const hit = (from, to, index, paid, before, after) => {
+    const fang = from.massPoints[index];
+    fang.radius = 2;
+    grid.observeBiteFlow(from, to, fang, to.massPoints[index], paid, before, after, 1, 1, 0, 0, after);
+  };
+  const rows = () => snapshotBiteFlow(w).rows;
+  w.tick++;
+  hit(a, b, 0, 1, .2, 0);
+  hit(b, a, 0, 0, .8, .4);
+  const breach = rows()[0];
+  assert.equal(breach.coatedLast, true);
+  hit(a, b, 1, 1, 0, 0);
+  const [bare, defended] = rows();
+  assert.equal(bare.target, 1);
+  assert.deepEqual(bare.contact, breach.contact);
+  assert.equal(bare.last, bare.contact.tick);
+  assert.equal(bare.paid, bare.contact.paid);
+  assert.ok(!Object.hasOwn(bare, 'coatedLast'));
+  assert.equal(defended.coatedLast, true);
+  hit(a, b, 2, 0, .3, .1);
+  assert.equal(rows()[0].coatedLast, true);
+  assert.equal(rows()[0].contact.order, 3);
+  w.tick++;
+  hit(a, b, 1, 1, 0, 0);
+  assert.ok(!Object.hasOwn(rows()[0], 'coatedLast'));
+});
+
 test('resolve surviving point identity across reindexing, lost tissue and either death', () => {
   const { w, strike } = scene();
   startBiteFlow(w);

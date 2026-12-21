@@ -3,20 +3,28 @@ import assert from 'node:assert/strict';
 import { createBasin, pigment } from '../../sim-server/public/observatory/world.mjs';
 import { makeRenderer } from '../../sim-server/public/observatory/renderer.mjs';
 import { packView, unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
+import { SECTORS, SECTOR_ANGLE } from '../../sim-server/public/full-sim/js/classes/shellRing.mjs';
 
 // Exercise the legacy, non-repeating map path. Capture the raster passed to Canvas, before scaling and organism overlays.
 // This keeps pixel-level checks available without a browser or native canvas.
 function canvasProbe() {
-  const maps = [], tints = [], draws = [];
+  const maps = [], tints = [], draws = [], fills = [], rims = [];
+  let arc;
   const surface = {
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     putImageData: ({ data }) => maps.push(data.slice()),
   };
   const context = {
     save() {}, restore() {}, rect() {}, clip() {},
-    setTransform() {}, translate() {}, scale() {}, beginPath() {}, arc() {},
-    fill() {}, fillRect() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {},
-    stroke() { tints.push(this.strokeStyle); },
+    globalAlpha: 1,
+    setTransform() {}, translate() {}, scale() {}, beginPath() { arc = undefined; },
+    arc(x, y, radius, start, end) { arc = { x, y, radius, start, end }; },
+    fill() { if (arc) fills.push({ ...arc, color: this.fillStyle }); },
+    fillRect() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {},
+    stroke() {
+      tints.push(this.strokeStyle);
+      if (arc && this.strokeStyle === '#398aff') rims.push({ ...arc, width: this.lineWidth, alpha: this.globalAlpha });
+    },
     drawImage(map, x, y, width, height) { draws.push([map.width, map.height, x, y, width, height]); },
   };
   const renderer = makeRenderer({
@@ -25,11 +33,11 @@ function canvasProbe() {
     ownerDocument: { createElement: () => ({ getContext: () => surface }) },
   });
   assert.equal(renderer.backend, 'Canvas 2D');
-  return { maps, tints, draws, draw: renderer.draw };
+  return { maps, tints, draws, fills, rims, draw: renderer.draw };
 }
 const camera = { x: 300, y: 220, w: 600, h: 440, z: 1 };
 
-test('Canvas shows a living shell and damage only in the close anatomy view, including a stripped cell', async t => {
+test('Canvas shows shell and damage at colony scale, including wear on a stripped cell', async t => {
   const w = await createBasin({ rules: 104, scale: 1, seed: 1321, habitat: 'basin', gpu: false });
   t.after(() => w.dispose());
   const body = w.population[0], [a, b] = body.massPoints;
@@ -39,12 +47,37 @@ test('Canvas shows a living shell and damage only in the close anatomy view, inc
   for (const world of [w, unpackView(packView(w).packet)]) {
     const { draw, tints } = canvasProbe();
     const close = { ...camera, ...body.getAveragePosition(), z: 5 };
-    draw(world, camera, 0);
+    draw(world, { ...camera, z: .25 }, 0);
     draw(world, close, 4);
-    assert.ok(!tints.includes('#b7edf1') && !tints.includes('#ff9261'));
+    assert.ok(!tints.includes('#398aff') && !tints.includes('#ff9261'));
+    draw(world, { ...close, z: .6 }, 0);
+    assert.ok(tints.includes('#398aff') && tints.includes('#ff9261'));
+    tints.length = 0;
     draw(world, close, 0);
-    assert.ok(tints.includes('#b7edf1') && tints.includes('#ff9261'));
+    assert.ok(tints.includes('#398aff') && tints.includes('#ff9261'));
   }
+});
+
+test('a scarlet fang and hollow golden mouth retain distinct cores while the blue rim follows surviving material', async t => {
+  const w = await createBasin({ rules: 125, scale: 1, seed: 1321, habitat: 'basin', gpu: false });
+  t.after(() => w.dispose());
+  const [fang, mouth] = w.population[0].massPoints;
+  fang.nodeType = 0;
+  mouth.nodeType = 1;
+  const thickness = Array(SECTORS).fill(0);
+  thickness[2] = .25;
+  thickness[3] = .75;
+  fang.shell = 1 / SECTORS;
+  fang.shellHit = w.tick;
+  fang.ring = { angle: 0, start: 0, count: 2, thickness };
+  const { draw, fills, rims } = canvasProbe();
+  draw(w, { ...camera, ...fang.pos, z: 8 }, 0);
+  const colors = p => fills.filter(a => a.x === p.pos.x && a.y === p.pos.y).map(a => a.color);
+  assert.ok(colors(fang).includes('#ff4055') && !colors(fang).includes('#060c19'));
+  assert.deepEqual(colors(mouth).slice(-2), ['#ffd479', '#060c19']);
+  const coat = rims.filter(a => a.x === fang.pos.x && a.y === fang.pos.y);
+  assert.deepEqual(coat.map(a => a.start), [1.5 * SECTOR_ANGLE, 2.5 * SECTOR_ANGLE]);
+  assert.ok(coat[0].width < coat[1].width && coat[0].alpha < coat[1].alpha);
 });
 
 test('Canvas diagnostics use live and packed field channels, including opaque depth and RGB dye', async t => {

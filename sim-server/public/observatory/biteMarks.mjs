@@ -2,12 +2,13 @@
 // a seed meal and an impact are all independent of the balance shown here.
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { SECTOR_ANGLE } from '../full-sim/js/classes/shellRing.mjs';
+import { LIGHT_TICKS } from './biteLight.mjs';
 import { CONTACT_TICKS } from './biteFlow.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
 import { drawFringes } from './fringeView.mjs';
 import { drawFangs } from './fangView.mjs';
 
-const mint = '#72f2c6', coral = '#ff9686', gold = '#ffd484', white = '#d8e7f8';
+const mint = '#72f2c6', coral = '#ff9686', blue = '#80c3ff', red = '#ff6976', white = '#d8e7f8';
 const ink = '#071423', font = 'system-ui, sans-serif';
 const directions = [[0,-1], [0,1], [-1,0], [1,0], [-.71,-.71], [.71,-.71], [-.71,.71], [.71,.71]];
 
@@ -61,7 +62,7 @@ export function biteValue(r) {
 }
 
 export function biteColor(r) {
-  if (!r.taken && !r.lost) return r.blockedIncoming ? gold : white;
+  if (!r.taken && !r.lost) return r.blockedIncoming ? (r.blockedOutgoing ? white : blue) : red;
   return evenTrade(r) ? white : r.net > 0 ? mint : coral;
 }
 
@@ -131,11 +132,12 @@ function shield(ctx, x, y, size) {
   ctx.moveTo(0, -7); ctx.lineTo(6, -4.5);
   ctx.quadraticCurveTo(6, 4, 0, 7.5);
   ctx.quadraticCurveTo(-6, 4, -6, -4.5); ctx.closePath();
-  ctx.fillStyle = '#332711';
+  ctx.fillStyle = '#1651b9';
   ctx.fill();
   ctx.lineJoin = 'round';
+  ctx.lineWidth = 4; ctx.strokeStyle = ink; ctx.stroke();
   ctx.lineWidth = 1.7;
-  ctx.strokeStyle = gold;
+  ctx.strokeStyle = '#c2ecff';
   ctx.stroke();
   ctx.beginPath(); ctx.moveTo(-2.5, 0); ctx.lineTo(2.5, 0); ctx.stroke();
   ctx.restore();
@@ -169,8 +171,23 @@ function contact(ctx, fang, wound, row, tick, age, zoom, reciprocal) {
   ctx.save();
   ctx.globalAlpha = Math.min(1, (CONTACT_TICKS - age) / 4);
   const width = Math.min(5, 2 + zoom * .21);
-  markTissue(ctx, wound, row.footprint, width, row.paid > 0 ? coral : gold);
+  markTissue(ctx, wound, row.footprint, width, row.paid > 0 ? coral : blue);
   if (row.paid > 0) markTissue(ctx, fang, null, width, mint);
+  else {
+    // Two red flanks keep the attacking tooth visible behind a shield
+    // even when both cells nearly share a screen pixel.
+    const a = Math.atan2(-dy, -dx);
+    ctx.beginPath();
+    for (const sign of [-1, 1]) {
+      const axis = a + sign * 1.5;
+      const size = fang.r + 3;
+      ctx.moveTo(fang.x + size * Math.cos(axis-.6), fang.y + size * Math.sin(axis-.6));
+      ctx.lineTo(fang.x + (size+1)*Math.cos(axis), fang.y + (size+1)*Math.sin(axis));
+      ctx.lineTo(fang.x + size * Math.cos(axis+.6), fang.y + size * Math.sin(axis+.6));
+    }
+    ctx.lineWidth = 4.1; ctx.strokeStyle = ink; ctx.stroke();
+    ctx.lineWidth = 2.3; ctx.strokeStyle = red; ctx.stroke();
+  }
   // Only the exchange symbols move between centers. Never offset a
   // measured patch to make space for a simultaneous reciprocal transfer.
   ctx.translate(x, y);
@@ -181,8 +198,13 @@ function contact(ctx, fang, wound, row, tick, age, zoom, reciprocal) {
   const clear = row.footprint ? Math.min(d * .88, wound.r + 14) : 0;
   if (row.paid > 0) {
     const part = (tick % 9) / 9;
-    const mid = Math.max(clear, d * (.36 + .28 * part));
-    const size = Math.min(7, d * .22);
+    const mid = d * (.26 + .48 * part);
+    const size = Math.min(7, Math.max(3.5, d * .26));
+    // A bright mint front moves from the paying cell into the fang.
+    ctx.beginPath();
+    ctx.moveTo(mid-size*1.15, 0); ctx.lineTo(mid, 0);
+    ctx.lineWidth = 5; ctx.strokeStyle = ink; ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = mint; ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(mid - size * .55, -size * .78); ctx.lineTo(mid + size * .46, 0);
     ctx.lineTo(mid - size * .55, size * .78);
@@ -190,7 +212,7 @@ function contact(ctx, fang, wound, row, tick, age, zoom, reciprocal) {
     ctx.lineWidth = 2.7; ctx.strokeStyle = '#f1fff9'; ctx.stroke();
   } else {
     ctx.translate(Math.max(clear, d / 2), 0); ctx.rotate(-Math.atan2(dy, dx));
-    shield(ctx, 0, 0, Math.min(1.05, .55 + zoom * .045));
+    shield(ctx, 0, 0, Math.min(1.25, .78 + zoom * .052));
   }
   ctx.restore();
 }
@@ -223,7 +245,22 @@ function tag(ctx, b, subject, alpha) {
   ctx.globalAlpha = 1;
 }
 
-function legend(ctx, v, ticks, pair, selectedId) {
+// A positive running balance can coincide with a newly blocked bite.
+// Only name the material if the final strike itself supplied that reading.
+export function strikeCaption(row) {
+  const c = row.coatedLast && row.contact;
+  if (row.paid > 0) {
+    const gain = biteValue({ net: row.paid, taken: row.paid, lost: 0 });
+    return '#' + row.a + (c ? ' broke through #' + row.b + '’s shell' : ' bit #' + row.b) + '  ·  ' + gain;
+  }
+  const percent = x => x > 0 && x < .001 ? '<0.1%' : Number((100*x).toFixed(1)) + '%';
+  const blocked = '#' + row.b + ' blocked #' + row.a;
+  if (!c) return blocked;
+  const from = percent(c.before), to = percent(c.after);
+  return blocked + '  ·  Shell ' + (from === to ? to + ' left' : from + ' → ' + to);
+}
+
+function legend(ctx, v, ticks, pair, selectedId, latest, reverse) {
   const compact = v.w < 560;
   const scope = pair ? 'Pair' : selectedId == null ? 'Bites' : (compact ? '#' : 'Bites · #') + selectedId;
   const label = scope + ' · ' + ticks + (compact ? 't' : ticks === 1 ? ' tick' : ' ticks');
@@ -232,17 +269,38 @@ function legend(ctx, v, ticks, pair, selectedId) {
   const pos = x + Math.ceil(ctx.measureText(label).width) + 27;
   const shieldLabel = pos + 114 + ctx.measureText('Blocked bite').width + 13 + x <= v.w
     ? 'Blocked bite' : 'Blocked';
-  const reserveX = pos + 114 + Math.ceil(ctx.measureText(shieldLabel).width) + 13;
-  const w = reserveX - x + (compact ? 0 : 70);
-  ctx.beginPath(); ctx.roundRect(x, y, w, 27, 7);
+  const shift = compact ? 0 : 58;
+  const reserveX = pos + 114 + shift + Math.ceil(ctx.measureText(shieldLabel).width) + 13;
+  const w = Math.min(v.w-2*x, reserveX - x + (compact ? 0 : 70));
+  const caption = latest && strikeCaption(latest);
+  ctx.beginPath(); ctx.roundRect(x, y, w, reverse ? 71 : caption ? 51 : 27, 7);
   ctx.fillStyle = '#071523e6'; ctx.fill();
   ctx.font = '600 11px ' + font;
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillStyle = white; ctx.fillText(label, x + 9, y + 13);
   ctx.fillStyle = mint; ctx.fillText('+ Gain', pos, y + 13);
   ctx.fillStyle = coral; ctx.fillText('− Loss', pos + 48, y + 13);
-  shield(ctx, pos + 103, y + 13, .8);
-  ctx.fillStyle = gold; ctx.fillText(shieldLabel, pos + 114, y + 13);
+  if (!compact) {
+    ctx.fillStyle = red;
+    ctx.fillText('● Fang', pos + 97, y + 13);
+  }
+  shield(ctx, pos + 103 + shift, y + 13, .8);
+  ctx.fillStyle = blue; ctx.fillText(shieldLabel, pos + 114 + shift, y + 13);
+  if (caption) {
+    ctx.fillStyle = '#2d4056'; ctx.fillRect(x+9,y+26,w-18,1);
+    ctx.font = '600 12px ' + font;
+    ctx.fillStyle = latest.paid ? mint : blue;
+    ctx.fillText(caption, x + 9, y + 38, w - (compact ? 18 : 96));
+    if (reverse) {
+      ctx.fillStyle = reverse.paid ? mint : blue;
+      ctx.fillText(strikeCaption(reverse), x + 9, y + 58, w - (compact ? 18 : 96));
+    }
+    if (!compact) {
+      ctx.fillStyle = '#aabed6'; ctx.font = '500 11px ' + font;
+      ctx.textAlign = 'right'; ctx.fillText(reverse ? 'Same tick' : 'Last strike', x + w - 10, y + 38);
+      ctx.textAlign = 'left'; ctx.font = '600 11px ' + font;
+    }
+  }
   if (!compact) {
     ctx.fillStyle = white; ctx.fillRect(reserveX, y + 12, 10, 2);
     ctx.fillText('Reserve', reserveX + 15, y + 13);
@@ -301,14 +359,18 @@ export function bitePainter() {
         cells.push(xy);
       }
     }
-    const occupied = [{ x: 200, y: 69, w: 200, h: 18 }];
+    const occupied = [{ x: 251, y: 91, w: 251, h: 39 }];
     if (v.w < 940) occupied.push({ x: 98, y: v.h - 103, w: 96, h: 24 });
     const next = new Map();
     let drawn = false;
     ctx.save();
     ctx.lineCap = ctx.lineJoin = 'round';
     const contacts = new Map();
+    let latest;
     for (const r of rows) {
+      if ((pair || selectedId != null) && world.tick - r.last < LIGHT_TICKS &&
+          (!latest || r.last > latest.last || (r.last === latest.last && r.a !== latest.a && r.paid > latest.paid)))
+        latest = r;
       // Anchor each tag near the most recent contact. A stable choice of
       // partner on ties avoids alternating ends during reciprocal feeding.
       for (const id of [r.a, r.b]) {
@@ -349,15 +411,17 @@ export function bitePainter() {
       drawn = true;
     }
     prior = next;
-    if (drawn || pair) legend(ctx, v, world.tick - flow.since, !!pair, selectedId);
+    if (drawn || pair) {
+      const reverse = latest && rows.find(r => r.last === latest.last && r.a === latest.b && r.b === latest.a);
+      legend(ctx, v, world.tick - flow.since, !!pair, selectedId, latest, reverse);
+    }
     ctx.restore();
     return drawn || !!pair;
   };
 }
 
-export function biteLayer(canvas) {
+export function biteLayer(canvas, motion = matchMedia('(prefers-reduced-motion: reduce)')) {
   const paint = bitePainter();
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let ctx;
   return (world, v, enabled, selectedId, pair) => {
     if (!enabled || (!world.biteFlow && selectedId == null) || (!pair && v.z < 1.25)) {

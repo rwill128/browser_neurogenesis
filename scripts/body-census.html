@@ -45,7 +45,7 @@ article button{border:0;background:none;padding:0;font-size:13px;color:#84dfcd;m
   <p id="stamp"></p>
 </div>
 <div class="columns">
-<div><h2>Living bodies</h2><p id="summary" class="sub"></p><div id="sizes"></div><p id="small" class="foot"></p></div>
+<div><h2>Living bodies</h2><p id="summary" class="sub"></p><div id="sizes"></div><p id="small" class="foot"></p><p id="fed" class="foot"></p></div>
 <div><h2>Most common inherited cell mixes</h2><p id="shared" class="sub"></p><div id="mixes"></div><p class="foot">Select a row to compare bodies that started with the same mix. Their joints and proportions can differ.</p></div>
 </div>
 <section id="browse">
@@ -69,7 +69,12 @@ const node = (tag,text,css) => {
   return el;
 };
 if(data.animals.some(a=>a.filter)){
+  for(const a of data.animals)if(a.filter && a.filter.share===undefined){
+    const intake=a.intake.reduce((sum,n)=>sum+n,0);
+    a.filter.share=intake>0?a.filter.meals/intake:0;
+  }
   $('order').add(new Option('Most filter intake','meals'));
+  $('order').add(new Option('Largest share from filtering','share'));
   $('order').add(new Option('Most food held','load'));
   $('order').add(new Option('Most food spilled','spilled'));
   $('order').value='meals';
@@ -232,6 +237,7 @@ function gallery() {
       const f=a.filter;
       const mouths=p=>p.filter(c=>c[3]===1).length;
       card.append(node('p','Mouths · '+mouths(a.plan)+' inherited → '+mouths(a.live)+' living'));
+      card.append(node('p','Filter share · '+percent(f.share,1)+' of lifetime intake'));
       card.append(node('p','Filter · '+Math.round(f.meals)+' absorbed · '+Math.round(f.load)+' held · '+Math.round(f.cost)+' spent'));
       if(f.tears || f.spilled) card.append(node('p',f.tears+(f.tears===1?' tear':' tears')+' · '+Math.round(f.spilled)+' spilled'));
     }
@@ -258,6 +264,14 @@ function update() {
     $('sizes').append(line);
   }
   $('small').textContent=small.length ? fmt(fromSmall.length)+' of the '+fmt(small.length)+' three- and four-cell animals inherited plans of that size.' : 'No three- or four-cell bodies here.';
+  if(data.rules>=152){
+    const fed=rows.filter(a=>a.filter?.share>0), parents=fed.filter(a=>a.children>0);
+    const grown=parents.filter(a=>a.plan.filter(p=>p[3]===1).length<2);
+    const quarter=fed.filter(a=>a.filter.share>.25);
+    $('fed').textContent=fmt(fed.length)+' fed through filters · '+fmt(parents.length)+' had offspring · '+
+      fmt(grown.length)+' of those parents grew a required mouth. Filtering supplied over 25% of lifetime intake for '+
+      fmt(quarter.length)+' of '+fmt(n)+' animals.';
+  }
   const mixes=[...tally(rows.map(key))].sort((a,b)=>b[1]-a[1]);
   const both=rows.filter(a=>a.plan.some(p=>p[3]===0)&&a.plan.some(p=>p[3]===2));
   $('shared').textContent=fmt(mixes.length)+' mixes · '+percent(both.length,n)+' inherited a fang and a chloroplast';

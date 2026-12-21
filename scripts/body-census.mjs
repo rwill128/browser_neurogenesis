@@ -14,8 +14,10 @@ export async function census(w) {
     let filter;
     if(b.filterWeb) {
       const f=b.filterWeb;
+      const intake=b.energyGainedFromPhotosynthesis+b.energyGainedFromEating+b.energyGainedFromPredation;
       const mid=f.integrity>=DEPLOYED && filterMidpoint(live[f.a],live[f.b],f.bow);
       filter={a:f.a,b:f.b,mid:mid && [round(mid.x),round(mid.y)],load:round(f.load),
+        share:intake>0 ? f.meals/intake : 0,
         meals:round(f.meals),cost:round(f.cost),tears:f.tears,spilled:round(f.spilled)};
     }
     return {

@@ -53,6 +53,23 @@ In 4× seed 1321, #846 cut #460’s rebuilt strand at tick 11,745, releasing 71.
 
 By tick 18,000 in the three natural runs below, fangs severed 34 strands, including 12 carrying food. Other animals ate 1,103.13 energy units directly from spills of all causes, including snags and lost endpoints. No cutter was recorded directly eating the parcel it released. A particle caught again in another filter loses its provenance when mixed into that cargo. These observations support opportunistic scavenging. Deliberate raiding or a stable cycle in which each form counters another remains unproven.
 
+## A parent, two offspring and one particle
+
+![A V-shaped membrane on the green animal, the same view one tick after it parted and the following tick when the pink animal fed](images/filter-spill-4783.jpg)
+
+The 8× run produced a direct payoff later. In 1324 at tick **26,246**, the pink parent's ninth cell, a fang, severed the strand between cells five and ten of its own offspring #4884. Both #4783 and #4884 carried the same ten-cell layout. The line held 24.7304 units. At 26,247, the parent's sixth cell, a mouth, took 18.6568 units from that particle. Its total food intake increased by 33.7034 on that tick. Crediting the entire increase to the cut would overstate the benefit.
+
+In a matched replay, block only #4783's **direct mouth uptake of this exact particle**. The fang still strikes, the strand still tears, and other mouths can eat. Both arms matched through the release, including the fang, fouling, cargo and the parent's reserves. With the block, #5238, another direct child of #4783, was born at 26,264 and ate 12.1471 from the spill at 26,288. It was 24 ticks old. Two independent pairs of replays reproduced the same contact and energy records.
+
+| Time after the cut | Parent energy, ordinary | Parent energy, blocked |
+| --- | ---: | ---: |
+| Release | 618.96 | 618.96 |
+| One tick | 652.43 | 633.77 |
+| 60 ticks | 220.38 | 203.34 |
+| 600 ticks | 231.48 | 225.05 |
+
+Both parents went from two to three recorded children and were alive at the end. This shows an immediate advantage and a competing use for the parcel within the same family. It gives no evidence of intention, kin recognition or a long-term reproductive advantage. The images show successive frames at ticks 26,245–26,247. The particle receipt establishes where the meal went.
+
 ## Cross-world comparison
 
 Full WebGPU water, three helpers, Adaptive rhythms and uninterrupted physics in every region. Each row is a census at **tick 18,000**. The counts of filter-fed parents include living animals with any positive delivery and at least one recorded child. Either can happen first. Inherited and living counts include different stages of growth and tissue loss. The previous version lacks all three new mechanisms. The absent and sealed controls retain wear from hitting armor.
@@ -68,6 +85,18 @@ Full WebGPU water, three helpers, Adaptive rhythms and uninterrupted physics in 
 | 8× 1324 | 152 | 871 | 749 | 807 | 87 | 21 | 17 |
 
 Large bodies were already common at this age in 1322. At tick 24,000 the two 4× runs still differed sharply. In seed 1321, 1,208 of 1,347 animals inherited both fang and chloroplast. In 1322, 209 of 702 did. The first ecosystem may still converge on a familiar combination. Follow well beyond generation 22 and compare against the [82-generation population](BODY-DIVERSITY.md). Count recurrent shapes and descendants within regions. A high count of tissue mixes alone can conceal dominance by one form.
+
+## Do filters supply a substantial part of the diet?
+
+At tick 30,000, **144 of 3,040** living animals across the three natural runs had ever filtered food. Of the 96 that had also reproduced, 25 had inherited fewer than two mouths. Those animals needed growth to form their filters. Only two living animals received over a quarter of their lifetime intake through a filter. In the offline gallery, select **Largest share from filtering** to inspect them. The denominator adds light, food and predation. Delivered filter meals are already in food. It excludes initial reserves, and young animals have had less time to feed. The quarter threshold is descriptive and has no role in selection.
+
+| World | Alive | Had filtered | Filter-fed parents | Parents needing growth | Highest share |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 4× 1321 | 1,526 | 58 | 37 | 11 | #7005 · 25.9% |
+| 4× 1322 | 720 | 46 | 34 | 6 | #5798 · 17.4% |
+| 8× 1324 | 794 | 40 | 25 | 8 | #5890 · 32.1% |
+
+In the 8× world, 14 of 114 animals in Deep basin 23 had filtered, compared with zero of 154 in Sheltered bay 15. Region counts use the animal's current residence and lifetime meals. A migrant may have eaten elsewhere. In 4× seed 1321, 1,412 of 1,526 inherited both fang and chloroplast, even as the number of distinct inherited mixes reached 834. Persisting large bodies and convergence on one organ combination can happen together.
 
 ## What the model pays for
 
@@ -105,6 +134,10 @@ node scripts/filter-evolution.mjs previous 4 1322 18000 151 normal 6000 > previo
 node scripts/filter-evolution.mjs bay 4 1321 30000 152 normal 3000 > bay.jsonl
 node scripts/filter-evolution.mjs sea 8 1324 40000 152 normal 6000 > sea.jsonl
 node scripts/body-census.mjs coast/tick-15000.ngz family.html 2031
+node scripts/replay-spill.mjs sea/tick-24000.ngz 26246 4783 4884 600 > one-particle.json
+node scripts/record-basin.mjs --resume sea/tick-24000.ngz --camera follow --follow 4783 \
+  --span 56 --start 2174 --ticks-per-frame 1 --fps 24 --seconds 6 --width 1280 --height 800 \
+  --metadata family-cut.json --out family-cut.mp4
 for mode in normal sealed absent
 do
   node scripts/replay-filter.mjs coast/tick-12000.ngz 1567 6000 "$mode" > "1567-$mode.json"

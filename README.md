@@ -22,6 +22,8 @@ Try **Living grips → Lifetime · cleaned an attacker**. In one encounter a fan
 
 Choose **Ecosystem → Watch sting** or **Watch cleaning** to follow a recent contact. Pink marks move inward where venom binds. A cyan wash carries material away. See [a thorn sting one cell while a chloroplast cleans another](docs/SURFACE-CHEMISTRY.md), then follow an animal that started eating again after its offspring washed dye off its mouth.
 
+Try **Find an organism → Living grips → Gripping a co-parent**. Choose a shared child to see when it sprouted, then **Watch parents** to return to both adults. [Follow the two parents that met again and see what happened to their child](docs/FAMILY-CONTACTS.md).
+
 Look for **Fang bit its cleaner** or **Washed each other**. [Compare a cleaner bitten by its former mate with two chloroplasts that both harvested more light](docs/WASHED-FANG.md). In **Find an organism → Push and pull**, follow [two repulsors pushing against a grip](docs/FIELD-FORCES.md).
 
 A broken gold ring means a wash lifted a dye block. Select either animal’s label to see [what came off and which cell paid](docs/WASH-AND-FLOW.md). If a well-supplied swimmer stays idle, look under **Organism → Water impulses** to see whether its current inputs could start a stroke.

@@ -158,3 +158,23 @@ test('real census including physics contacts leaves exact checkpoint bytes uncha
   assert.ok(r.bins.new.all.attached);
   assert.equal(await digest(w),await digest(other));
 });
+
+test('shared living children at opening define the cohort even when no one meets',async()=>{
+  const w=fixture([
+    {hits:[[0,1],[1,0],[0,5]],rows:[link(0,1,.2,0,.01)],births:[0]},
+    {hits:[[0,12],[3,1]]},
+    {rows:[link(1,0,.3,0,.02)]}
+  ],[link(2,3,.1)],{
+    6:{parentBodyId:0,pollenParentId:1},7:{parentBodyId:1,pollenParentId:0},
+    8:{parentBodyId:2,pollenParentId:3},9:{parentBodyId:4,pollenParentId:5},
+    10:{parentBodyId:0},11:{parentBodyId:1,pollenParentId:400}
+  });
+  const raw=await survey(w);
+  assert.deepEqual(censusReport(raw).coParents,{
+    pairs:3,held:['2/3'],adults:2,
+    joint:{contacts:1,attached:1,flow:1,wash:1},
+    other:{contacts:2,attached:0,flow:0,wash:0}
+  });
+  delete raw.opening;
+  assert.equal(censusReport(raw).coParents,undefined);
+});

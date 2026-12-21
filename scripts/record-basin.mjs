@@ -33,7 +33,7 @@ const { values, tokens } = parseArgs({
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
     rules: { type: 'string' }, controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     x: { type: 'string' }, y: { type: 'string' }, 'grip-control': { type: 'string' },
-    'partner-mouth': { type: 'string' },
+    'partner-mouth': { type: 'string' }, 'family-child': { type: 'string' },
     partner: { type: 'string' }, watch: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
@@ -64,6 +64,8 @@ if (values.help) {
                     seed the pair formed together during filming while it remains in the water.
   --grip-control closed|unclean|grip-only|apart   For --resume and --partner only.
                     Block energy exchange, cleaning, both services or all grips for this pair.
+  --family-child ID  With --resume and --partner, show a second view of a living child of the
+                    two subjects. Both views use the same world and tick.
   --partner-mouth N Follow the partner's Nth cell (1-based, must be a mouth at load).
                     Show loose food intake in a private --resume recording from tick zero of the clip.
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
@@ -149,6 +151,11 @@ if (values['grip-control']!==undefined) {
     throw Error('--grip-control requires closed, unclean, grip-only or apart, --resume and --partner.');
   options.gripControl=values['grip-control'];
 }
+if (values['family-child']!==undefined) {
+  if (!values.resume || values.watch || options.partner===undefined)
+    throw Error('--family-child requires --resume and --partner.');
+  options.familyChild=integer('family-child',0);
+}
 if (values['partner-mouth']!==undefined) {
   if (!values.resume || values.watch || options.partner===undefined || options.start!==0)
     throw Error('--partner-mouth requires --resume, --partner and --start 0.');
@@ -231,6 +238,8 @@ try {
         )
       : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
+    const family = opts.familyChild===undefined ? null : await import('/observatory/familyFilm.mjs');
+    const child = family?.followChild(world,opts.follow,opts.partner,opts.familyChild);
     const pair = opts.partner === undefined ? null :
       (await import('/observatory/claspFilm.mjs')).gripFilm(canvas,world,opts.follow,opts.partner,opts.gripControl,opts.partnerMouth);
     const wounds=[];
@@ -341,6 +350,12 @@ try {
       // Read while this exact draw is still the current WebGL drawing buffer.
       let surface = overlay ? overlay(shell ?? joint ?? command ?? growth, target, view) : canvas;
       if (pair) surface = pair.draw(view,exchange);
+      if (child) {
+        exchange.child=child();
+        family.drawChild(world,renderer,canvas,surface,exchange.child,
+          opts.gripControl || exchange.mouth || exchange.children);
+        if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('Child view failed at tick '+target);
+      }
       if (drawBites) {
         composed.drawImage(canvas, 0, 0);
         drawBites(composed, world, view, biteFlow, opts.follow);

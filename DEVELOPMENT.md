@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Do two parents treat each other differently?
+
+[Checkpoint 379](docs/FAMILY-CONTACTS.md) follows the seed parent, pollen parent and living child across live views, replays and two simultaneous camera views. In **Find an organism → Living grips**, choose **Cleaning a co-parent now**. The family card can show when the seed formed, when it sprouted and whether a previous grip ended before the current encounter.
+
+Co-parents in two 12× worlds touched somewhat more often than nearby comparison animals. After contact we saw no consistent difference in gripping. Only two co-parent pairs washed, both in 1330. Separate 6,000-tick trials of two-way exchange found adult survival shifted in opposite directions when we prevented attachment. Changing a different pair’s exchange also shifted descendant counts. Keep the controls for local effects separate from long-term outcomes. Next test whether a cell could use surface chemistry to vary what it spends on a wash independently of grip strength and pore flow. Compare with simply washing less.
+
 ## What happens to the cell that pays for a wash?
 
 [Checkpoint 378](docs/WASHED-FANG.md) follows the physical cells. In **Ecosystem → Watch cleaning**, a washed fang can be seen biting its cleaner, or two cells washing one another. Click a label to inspect either animal without losing the pair. The markers follow the same cells across reindexing and disappear when either cell is lost.

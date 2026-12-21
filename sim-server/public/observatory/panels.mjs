@@ -1,3 +1,4 @@
+import { familyPanel, familyFilter, familyTarget } from './gripFamily.mjs';
 import { claspPanel, parentGripPanel, showClaspWatch } from './claspView.mjs';
 import { canopyPanel, canopyReport } from './canopyView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -237,14 +238,20 @@ export function overview(w, view, advance = false) {
   el('another').disabled = count < 2;
   el('noMatch').hidden = !!body;
   sample.hidden = !body;
+  delete sample.dataset.familyPair;
   if (body) {
     sample.dataset.body = body.id;
+    const filter=familyFilter(main,also);
+    const group=filter && familyTarget(w,body.id,filter);
+    if(group)sample.dataset.familyPair=group.a+'/'+group.b;
     const area = w.regions.areas[body.observation.regionId];
     const branch = findBranch && extendedBranch(body);
     const past = includes('pastLifespan') && pastLifespan(body);
     const origin = (includes('armCarrier') || includes('armRoles')) ? armOrigin(body, w.founders) : null;
     sample.innerHTML = `${portrait(body)}<div class="barbox">${grain ? 'Watch' : 'Follow'} #${body.id}
       <small>${area.name} · Gen ${body.generation} · ${quantity(body.massPoints.length, 'cell')}</small>
+      ${group ? '<small class="branch-label">'+(filter==='childOfGrip'?'Parents #'+group.a+' &amp; #'+group.b:
+        'With #'+(group.a===body.id?group.b:group.a)+' · '+quantity(group.young.length,'living child','living children'))+'</small>' : ''}
       ${crossing ? '<small class="branch-label">' + arrivalLabel(w, body) + '</small>' : ''}
       ${origin != null ? '<small class="branch-label">Arm copied in #' + origin + '</small>' : ''}
       ${past ? '<small class="branch-label">' + quantity(past, 'cell') + ' past the original limit</small>' : ''}
@@ -347,6 +354,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const encounters = el('gripPartners');
   const gripFocus = encounters?.dataset?.id===String(id) && encounters.querySelector('summary:focus-visible');
   const clasp = claspPanel(w,body,development,reading,relation,encounters);
+  const family = alive && familyPanel(w,body,portrait);
   const parentGrip = parentGripPanel(w,body,reading,relation);
   const canopy = alive && canopyPanel(canopyReport(w,body));
   const filter = alive && filterPanel(w, body, reading);
@@ -402,6 +410,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Push and pull</span><b>${fieldPair ? "Tracking pair" : "Active this tick"}</b>${icon('right')}</button>` : ''}
     ${clasp ? `<button class="sense-link" type="button" aria-controls="livingGrips">
       <span>${clasp.title}</span><b>${clasp.summary}</b>${icon('right')}</button>` : ''}
+    ${family ? `<button class="sense-link" type="button" aria-controls="gripFamily">
+      <span>Family contacts</span><b>${family.summary}</b>${icon('right')}</button>` : ''}
     ${parentGrip ? `<button class="sense-link" type="button" aria-controls="parentGrip">
       <span>Parents at pollination</span><b>${parentGrip.summary}</b>${icon('right')}</button>` : ''}
     ${canopy ? `<button class="sense-link" type="button" aria-controls="canopy">
@@ -428,6 +438,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Food &amp; reserves</span><b>${development.path.age.toLocaleString('en-US')} ticks</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
+    ${family?.html ?? ''}
     ${clasp?.html ?? ''}
     ${canopy?.html ?? ''}
     ${filter?.html ?? ''}

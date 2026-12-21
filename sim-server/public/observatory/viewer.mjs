@@ -1,3 +1,4 @@
+import { familyFilter, familyTarget, familyIndex } from './gripFamily.mjs';
 import { claspKeys, claspRulesFor, gripHistoryKeys, parentGripKeys, opposingPartner } from './claspView.mjs';
 import { pairWounded } from './gripHistory.mjs';
 import { fieldKeys, fieldIndex } from './fieldView.mjs';
@@ -87,15 +88,18 @@ export function mountViewer(source) {
   const plotVision = visionLayer($('sightMarks'));
   const reduceBites = matchMedia('(prefers-reduced-motion: reduce)');
   const plotBites = biteLayer($('biteMarks'), reduceBites);
+  function sharedChild(a,b) {
+    return familyIndex(world).parents.get(a)?.some(g=>g.a===b || g.b===b);
+  }
   const pair = pairTracker((body,partner) => {
-    if (partner != null) return watchGrip(body,partner);
+    if (partner != null) return watchGrip(body,partner,sharedChild(body.id,partner));
     if (pair.fieldPair) return watchField(body,pair.fieldPair.a===body.id?pair.fieldPair.b:pair.fieldPair.a);
     const contact=pair.chemistryPair;
     select(body,true);
     if (contact && world.surfacePulses?.some(r=>r.wash &&
         ((r.a===contact.a && r.b===contact.b) || (r.a===contact.b && r.b===contact.a)))) {
       pair.startChemistry(contact.a,contact.b);
-      pendingSignal={id:body.id,panel:'livingGrips'};
+      pendingSignal={id:body.id,panel:sharedChild(contact.a,contact.b)?'gripFamily':'livingGrips'};
       revealSignal();
     }
   });
@@ -109,7 +113,18 @@ export function mountViewer(source) {
     pendingSignal={id:body.id,panel:'fieldForces'};
     revealSignal();
   }
-  function watchGrip(body,partner) {
+  function followFamily(body){
+    if(!body)return notify('That family member is no longer alive.');
+    const navigating=page==='details' && selected;
+    if(navigating && body.id!==selected.id){
+      if(trail.length===64)trail.shift();
+      trail.push(selected.id);
+    }
+    select(body,true,!!navigating);
+    pendingSignal={id:body.id,panel:'gripFamily'};
+    revealSignal();
+  }
+  function watchGrip(body,partner,family=false) {
     if (!body || !world.clasps?.some(r => (r.a===body.id && r.b===partner) || (r.a===partner && r.b===body.id)))
       return notify('The grip has ended.');
     if (layer !== 0) showLayer(0);
@@ -119,7 +134,7 @@ export function mountViewer(source) {
     }
     select(body,true,page==='details');
     pair.start(body.id,partner,null,null,true);
-    pendingSignal = {id:body.id,panel:'livingGrips',history:pairWounded(world,body.id,partner)};
+    pendingSignal = {id:body.id,panel:family?'gripFamily':'livingGrips',history:pairWounded(world,body.id,partner)};
     revealSignal();
   }
   const ranges = rangePanel((id) => {
@@ -615,6 +630,20 @@ export function mountViewer(source) {
       }
       return select(previous, true, true);
     }
+    if (b.closest('#gripFamily')) {
+      const card=b.closest('.kin-pair');
+      if(!card)return;
+      const key=card.dataset.familyA+'/'+card.dataset.familyB;
+      const g=familyIndex(world).pairs.get(key);
+      if(!g?.young.length)return notify('This family contact has ended.');
+      if(b.dataset.familyWatch!=null){
+        if(!g.links)return notify('These parents are no longer attached.');
+        return watchGrip(world.living.get(Number(b.dataset.familyWatch)),Number(b.dataset.other),true);
+      }
+      const id=Number(b.dataset.familyChild??b.dataset.familyParent);
+      if(id!==g.a && id!==g.b && !g.young.includes(id))return notify('That family member is no longer alive.');
+      return followFamily(world.living.get(id));
+    }
     if (b.id === 'pick') select(world.population.at(-1), true);
     if (b.dataset.body !== undefined || b.dataset.root !== undefined) {
       const target = world.living.get(Number(b.dataset.body));
@@ -623,6 +652,13 @@ export function mountViewer(source) {
       if (!target && b.closest('#parentGrip')) return notify('This parent has died.');
       if (b.id === 'watchClasp') return watchGrip(target, Number(b.dataset.partner));
       if (b.id==='specimen') {
+        const family=familyFilter(selectors[0].value,selectors[1].value);
+        if(family){
+          const g=target && familyTarget(world,target.id,family);
+          if(!g || g.a+'/'+g.b!==b.dataset.familyPair)return notify('That family contact has ended. Try another match.');
+          if(family==='childOfGrip')return followFamily(target);
+          return watchGrip(target,g.a===target.id?g.b:g.a,true);
+        }
         const field=selectors.find(s=>fieldKeys.has(s.value));
         if(field){
           const r=target && fieldIndex(world,field.value).get(target.id);

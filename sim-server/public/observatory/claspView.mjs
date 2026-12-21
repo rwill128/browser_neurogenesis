@@ -1,3 +1,4 @@
+import { familyChoices, familyKeys, familyIndex, familyMatch } from './gripFamily.mjs';
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, gripHistory, pairWounded, cleanedAttacker } from './gripHistory.mjs';
 import { PARENT_GRIP_RULES, reversedAtPollination } from './parentGrip.mjs';
@@ -33,6 +34,7 @@ export const claspChoices = [
   ['claspReturn','Cleaned a partner that sent energy'],
   ['claspCleaned','Being cleaned now'],
   ['hardened','Hardened after a strike'],
+  ...familyChoices,
   ...historyChoices,
   ...parentChoices,
 ];
@@ -95,6 +97,7 @@ export function claspIndex(world) {
 
 export function claspMatch(world,body,key,index) {
   if (!(world.rules >= claspRulesFor(key))) return false;
+  if (familyKeys.has(key)) return familyMatch(index.families ??= familyIndex(world),body.id,key);
   if (parentGripKeys.has(key)) {
     const r = body.observation?.parentGrip;
     return !!r && (key==='parentGrip' || reversedAtPollination(r));
@@ -405,7 +408,8 @@ function recentWashes(world,id,reading) {
     if(r.lift)out+='<p>At tick '+r.lift.toLocaleString()+' the dye fell below 0.8. This lifted the dye block. The cell still needs energy to work.</p>';
     out+='</div>';
   }
-  return out?'<h3>Latest wash at each contact</h3>'+out:'';
+  return out?'<h3>Latest wash at each contact</h3>'+out+
+    '<p>A cleaning surface automatically spends local energy to strip material from the cell it grips. This can restore a blocked mouth or even a fang.</p>':'';
 }
 
 export function claspPanel(world,body,development,reading,relation,previous) {

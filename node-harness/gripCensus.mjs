@@ -15,6 +15,9 @@ export async function gripCensus(w,{ticks,parallel=true}) {
   const role=p=>isThorn(p)?'THORN':names.get(p.nodeType);
   const pass=w.state.claspPass,from=w.tick,births=w.births;
   const pairs=new Map(),people=new Map(),active=new Map(),sites=new WeakMap();
+  // Capture nonparticipants as well. Reconstructing this roster from
+  // contacts would omit every child and adult that never met anyone.
+  const opening=w.population.map(b=>[b.id,b.parentBodyId??null,b.pollenParentId??null]);
   const payments=[],paid=new Map(),undo=[];
   let next=w.state.nextSoftBodyId,selected=null,serial=0;
   function subject(b){
@@ -212,7 +215,7 @@ export async function gripCensus(w,{ticks,parallel=true}) {
   for(const c of pairs.values())for(const e of c.episodes)e.openAtEnd=e.end===w.tick;
   return {seed:w.seed,scale:w.scale,rules:w.rules,from,to:w.tick,births:w.births-births,
     endpoint:{tick:w.tick,n:w.population.length,births:w.births,deaths:w.deaths,links:w.clasps.map(r=>({...r}))},
-    selected,transitions,changes,payments,subjects:[...people.values()],pairs:[...pairs.values()]};
+    opening,selected,transitions,changes,payments,subjects:[...people.values()],pairs:[...pairs.values()]};
 }
 
 // Count pairs once within each group. Later visits may involve either
@@ -294,7 +297,45 @@ export function censusReport(raw){
   }
   const {seed,scale,rules,from,to,selected,births,transitions}=raw;
   const subjects=selected?[people.get(selected.actor),people.get(selected.partner)]:[];
-  return {seed,scale,rules,from,to,selected,subjects,kin:selected?family(...subjects):null,
+  return {seed,scale,rules,from,to,coParents:coParentReport(raw),selected,subjects,kin:selected?family(...subjects):null,
     bins,newByRoot,receivers,births,directBirths:raw.payments.reduce((s,p)=>s+p.children.length,0),
     payments:raw.payments.length,transitions,matches,reversals};
+}
+
+// Child and parents all had to be alive at opening. Compare other
+// contacts of these same adults, counting each physical pair once.
+// Exclude later arrivals and separate ongoing grips from new contacts.
+export function coParentReport({opening,pairs}){
+  if(!opening)return; // Older censuses have no complete opening roster.
+  const ids=new Set(opening.map(([id])=>id)),families=new Map(),adults=new Set();
+  const key=(a,b)=>Math.min(a,b)+'/'+Math.max(a,b);
+  for(const [child,a,b] of opening){
+    if(a===b || !ids.has(a) || !ids.has(b) || a>=child || b>=child)continue;
+    const k=key(a,b);
+    if(!families.has(k))families.set(k,[]);
+    families.get(k).push(child);
+  }
+  const empty=()=>({contacts:0,attached:0,flow:0,wash:0});
+  const joint=empty(),other=empty(),held=[];
+  function count(group,p){
+    group.contacts++;
+    if(p.episodes.length)group.attached++;
+    if(p.episodes.some(e=>e.ab || e.ba))group.flow++;
+    if(p.episodes.some(e=>e.cleanA || e.cleanB))group.wash++;
+  }
+  for(const p of pairs){
+    const k=key(p.a,p.b);
+    if(!families.has(k))continue;
+    if(p.heldAtLoad)held.push(k);
+    else if(p.hits){
+      count(joint,p);
+      adults.add(p.a);adults.add(p.b);
+    }
+  }
+  for(const p of pairs){
+    if(p.heldAtLoad || !p.hits || !ids.has(p.a) || !ids.has(p.b) ||
+       families.has(key(p.a,p.b)) || !(adults.has(p.a)||adults.has(p.b)))continue;
+    count(other,p);
+  }
+  return {pairs:families.size,held,adults:adults.size,joint,other};
 }

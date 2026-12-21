@@ -1,5 +1,6 @@
 import { gripLabels, gripInjuries } from './claspView.mjs';
 import { chemistryLabels } from './chemistryView.mjs';
+import { fieldLabels } from './fieldView.mjs';
 import { gripColors } from './gripArrows.mjs';
 import { involvedRows, biteBalances, biteColor, biteValue, reserveFraction } from './biteMarks.mjs';
 
@@ -143,10 +144,17 @@ export function pairTracker(inspect) {
       return !!target;
     },
     get bitePair() {
-      return target && !target.roles && !target.feeding && !target.grip && !target.chemistry ? target : null;
+      return target && !target.roles && !target.feeding && !target.grip && !target.chemistry && !target.field ? target : null;
     },
     get chemistryPair() {
       return target && (target.grip || target.chemistry) ? target : null;
+    },
+    get fieldPair() {
+      return target?.field ? target : null;
+    },
+    startField(a,b) {
+      this.start(a,b);
+      target.field=true;
     },
     startChemistry(a,b) {
       this.start(a,b);
@@ -189,7 +197,8 @@ export function pairTracker(inspect) {
         target.version = world.version;
         target.bites = showBites;
         const chemical = target.chemistry && chemistryLabels(world,target);
-        const labels = chemical ? chemical.tags : target.grip && gripLabels(world.clasps,a.id,b.id);
+        const labels = target.field ? fieldLabels(world,target) :
+          chemical ? chemical.tags : target.grip && gripLabels(world.clasps,a.id,b.id);
         if (target.grip && !labels) {
           stop();
           return true;
@@ -208,6 +217,10 @@ export function pairTracker(inspect) {
           if (recent) {
             markers[i].style.setProperty('--tone', biteColor(recent));
             button.style.setProperty('--reserve', 100 * reserveFraction(body) + '%');
+          } else if (target.field && labels) {
+            const pull=labels[i]==='Attractor' || labels[i]==='Pulled';
+            const push=labels[i]==='Repulsor' || labels[i]==='Pushed';
+            markers[i].style?.setProperty('--tone',pull?'#b5a0ff':push?'#ffac62':'#e1f6ff');
           } else if (chemical) {
             markers[i].style?.setProperty('--tone', i===chemical.source ? chemical.tone : '#def0ff');
           } else if (target.grip) {

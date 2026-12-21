@@ -67,7 +67,7 @@ import { shedDisconnected } from './connectivity.mjs';
 import { noteFeeding, WAKE, TOUCH, ATE } from './firstMeals.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
 import { GRIP_SWITCHED, LATCH_RULES, NODE_EVALUATED, GRIP_EVALUATED } from './gripLatch.mjs';
-import { AGING_JET_RULES, senescenceScale } from './senescence.mjs';
+import { AGING_FIELD_RULES, AGING_JET_RULES, senescenceScale } from './senescence.mjs';
 import { tissueActivity, feedingActivity, chemistryMaintenance, chemicalUnits } from './dyeChemistry.mjs';
 import { Propulsion, varyCoupling, STROKE_GATE_RULES, JET_MIN_EFFORT, SWIMMER_MIN_STRENGTH, motorCapacity, swimStrength } from './propulsion.mjs';
 import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
@@ -5530,11 +5530,14 @@ export class SoftBody {
             const p1Gx = Math.max(0, Math.min(cols - 1, Math.floor(x / size)));
             const p1Gy = Math.max(0, Math.min(rows - 1, Math.floor(y / size)));
 
-            // Attractor/Repulsor logic: find nearest foreign point and apply force
-            if ((p1.nodeType === NodeType.ATTRACTOR || p1.nodeType === NodeType.REPULSOR) && (p1.currentExertionLevel || 0) * localPower(p1) > 0.01) {
-                let nearestForeignPoint = null;
+            // Apply the same available effort as the energy budget, even
+            // between decisions. Preserve the stored command and older saves.
+            const field = p1.nodeType === NodeType.ATTRACTOR || p1.nodeType === NodeType.REPULSOR;
+            const p1Exertion = field ? (p1.currentExertionLevel || 0) * (config.EVOLUTION_RULES >= AGING_FIELD_RULES
+                ? this._getNodeSenescenceScale(p1) * localPower(p1) : localPower(p1)) : 0;
+            if (p1Exertion > 0.01) {
+                let nearestForeignPoint = null, nearestForeignBody = null;
                 const isAttractor = p1.nodeType === NodeType.ATTRACTOR;
-                const p1Exertion = p1.currentExertionLevel * localPower(p1);
 
                 const radiusMultiplier = isAttractor
                     ? config.ATTRACTION_RADIUS_MULTIPLIER_BASE + config.ATTRACTION_RADIUS_MULTIPLIER_MAX_BONUS * p1Exertion
@@ -5574,6 +5577,7 @@ export class SoftBody {
                             if (distSq < min_dist_sq && !item.bodyRef.isUnstable && !candidate.detached) {
                                 min_dist_sq = distSq;
                                 nearestForeignPoint = candidate;
+                                nearestForeignBody = item.bodyRef;
                             }
                         }
                     }
@@ -5592,11 +5596,17 @@ export class SoftBody {
                     forceDir.normalizeInPlace();
                     const forceOnP1 = forceDir.mulInPlace(finalForceMagnitude);
 
-                    if (!p1.isFixed) {
-                        p1.applyForce(forceOnP1);
-                    }
-                    if (!nearestForeignPoint.isFixed) {
-                        nearestForeignPoint.applyForce(forceOnP1.clone().mulInPlace(-1));
+                    // A replay can withhold just this force after paying
+                    // for the field. Observe only actual nonzero writes.
+                    const activeForce = (!p1.isFixed || !nearestForeignPoint.isFixed) && (forceOnP1.x || forceOnP1.y);
+                    if (!activeForce || !grid.omitFieldForce?.(this,p1,nearestForeignBody,nearestForeignPoint,
+                            forceOnP1.x,forceOnP1.y,p1Exertion,interactionRadius)) {
+                        if (!p1.isFixed) p1.applyForce(forceOnP1);
+                        if (!nearestForeignPoint.isFixed) nearestForeignPoint.applyForce(forceOnP1.clone().mulInPlace(-1));
+                        if (grid.observeFieldForce && activeForce) {
+                            grid.observeFieldForce(this,p1,nearestForeignBody,nearestForeignPoint,
+                                forceOnP1.x,forceOnP1.y,p1Exertion,interactionRadius);
+                        }
                     }
                 }
             }

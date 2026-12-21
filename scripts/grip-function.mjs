@@ -27,7 +27,7 @@ async function run(mode){
   try{
     for(const k of ['seed','scale','rules','tick'])if(sample[k]!==undefined)assert.equal(h[k],sample[k],k);
     assert.ok(h.tick<event.tick && event.tick<=h.tick+measure,'Measurement must include the selected stroke.');
-    const r=await h.intervene({ticks,measure,event,mode});
+    const r=await h.intervene({ticks,measure,event,mode,trackExistingChildren:true});
     assert.equal(r.to,h.tick+ticks);
     const [pair]=r.results;
     assert.equal(pair.a.id,event.actor);

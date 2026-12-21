@@ -1,6 +1,6 @@
 // Serialized into a separate browser by startChrome. Use the real solver
 // and track admission independently of a living parent's offspring counter.
-export async function gripTrial(w,{ticks,closed,focus,control,event,measure,parallel=true,mode=closed?'closed':'normal'}) {
+export async function gripTrial(w,{ticks,closed,focus,control,event,measure,trackExistingChildren=false,parallel=true,mode=closed?'closed':'normal'}) {
   // An event adds a physical-cell replay to the same birth and seed ledger.
   // Keep helpers nested because Playwright sends just this function to Chrome.
   if(event!==undefined){
@@ -44,6 +44,19 @@ export async function gripTrial(w,{ticks,closed,focus,control,event,measure,para
     individual(a);individual(b);
   }
   if(!pairs.size)throw Error('No eligible pair at this tick');
+  // A pair may have produced a child before a later bite or wash.
+  // Follow these survivors separately. Neither their birth nor their
+  // earlier offspring count toward later reproductive success.
+  const existing=[];
+  if(trackExistingChildren){
+    if(!focus)throw Error('Choose a pair for earlier offspring');
+    for(const b of w.living.values()){
+      if(b.parentBodyId!==b.pollenParentId && focus.includes(b.parentBodyId) && focus.includes(b.pollenParentId)){
+        individual(b.id);
+        existing.push({id:b.id,born:b.observation.tick});
+      }
+    }
+  }
   const grid=w.state.spatialGrid;
   const target=control && key(...control);
   if (target && (!focus || control.length!==2 || control[0]===control[1] ||
@@ -165,6 +178,7 @@ export async function gripTrial(w,{ticks,closed,focus,control,event,measure,para
     return {seed:w.seed,scale:w.scale,rules:w.rules,from:w.tick-ticks,to:w.tick,n:w.population.length,births:w.births,
       deaths:w.deaths,closed,mode,
       ...(study && {measure:study.data}),...(target && {control,affected}),
+      ...(trackExistingChildren && {existing:existing.map(({id,born})=>({...outcome(id),born}))}),
       results:[...pairs.values()].map(p=>({...p,a:outcome(p.a),b:outcome(p.b)}))};
   }finally{
     for(const restore of undo.reverse())restore();

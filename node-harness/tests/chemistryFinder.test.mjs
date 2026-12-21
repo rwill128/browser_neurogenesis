@@ -96,3 +96,14 @@ test('chemistry tracking survives separation and fading and never activates a bi
   pair.start(0,1);
   assert.ok(pair.bitePair && !pair.chemistryPair);
 });
+
+test('a cleaned fang can wound the cleaner, and a later one-way wash leaves earlier mutual timing intact',()=>{
+  const first={...wash(1,2,74),bite:{tick:95,washed:74,removed:3}};
+  const {button,span,small,calls}=setup(first,{...wash(3,4,91),mutual:91},{...wash(4,3,99),mutual:91});
+  assert.equal(span.textContent,'#2 bit #1');
+  assert.equal(small.textContent,'Fang bit its cleaner · 5 ticks ago');
+  button.onclick();
+  assert.deepEqual(calls,[{a:1,b:2}]);
+  assert.ok(['#3 ↔ #4','#4 ↔ #3'].includes(span.textContent));
+  assert.equal(small.textContent,'Washed each other · 9 ticks ago');
+});

@@ -12,6 +12,12 @@ export const POINT = 6,
   MOTE = 7,
   FOOD = 4;
 
+// Read the type without unpacking every point on the body.
+export function pointRole(b,i){
+  if(!b || !Number.isSafeInteger(i) || i<0 || i>=(b.cellCount??b.massPoints.length))return;
+  return b.source?.points ? b.source.points[b.pointOffset+i*POINT+3]>>2 : b.massPoints[i].nodeType;
+}
+
 const gripped = Object.freeze({ gripped: true });
 const activeBrain = Object.freeze({ isBrain: true });
 

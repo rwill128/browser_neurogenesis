@@ -1,7 +1,10 @@
+import { startFieldForces, snapshotForces, readForces } from './fieldForces.mjs';
+import { drawFields } from './fieldDraw.mjs';
+import { fieldLabels } from './fieldView.mjs';
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { seedState } from './seed-state.mjs';
-import { snapshotPulses, startSurfacePulses, washedMaterials } from './surfacePulses.mjs';
+import { PULSE_TICKS, snapshotPulses, startSurfacePulses, mutualWashes, washedMaterials } from './surfacePulses.mjs';
 import { drawPulses, involvesPair, STING_COLOR, WASH_COLOR } from './surfaceDraw.mjs';
 import { tissueName } from './tissues.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
@@ -116,11 +119,17 @@ export function followMouth(world,id,number){
 export function gripFilm(source,world,a,b,control,partnerMouth) {
   const meter=gripMeter(world,a,b);
   const mouth=partnerMouth===undefined?null:followMouth(world,b,partnerMouth);
-  if(typeof world.step==='function')startSurfacePulses(world);
+  if(typeof world.step==='function'){
+    startSurfacePulses(world);
+    startFieldForces(world);
+  }
   function observe(){
     const row=meter.observe();
     const pulses=(world.surfacePulses??snapshotPulses(world))?.filter(r=>involvesPair(r,row));
     if(pulses?.length)row.pulses=pulses;
+    const data=world.fieldForces??readForces(snapshotForces(world),world,Number.MAX_SAFE_INTEGER);
+    const forces=data?.filter(r=>involvesPair(r,row));
+    if(forces?.length)row.fieldForces=forces;
     if(mouth)row.mouth=mouth();
     return row;
   }
@@ -147,6 +156,9 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
     const pos=p=>[(nearestImage(p.x,view.x,world.width)-view.x)*view.z/scale,
       (nearestImage(p.y,view.y,world.height)-view.y)*view.z/scale];
     // Label the outside of each body. Keep the two contact faces visible.
+    const labels=fieldLabels(row,row);
+    const bite=row.pulses?.filter(r=>r.bite).sort((x,y)=>y.bite.tick-x.bite.tick)[0];
+    const mutual=mutualWashes(row.pulses).size>0;
     function tag(id,color,s){
       const body=world.living.get(id);
       if(!body)return;
@@ -167,7 +179,8 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
       }
       const cleaning=row.links.some(r=>(id===r.a?r.scrubB:r.scrubA)>0);
       const stinging=row.pulses?.some(r=>r.a===id && r.sting && r.tick===world.tick);
-      const label='#'+id+(cleaning && stinging?'  ·  Stinging + cleaning':cleaning?'  ·  Cleaning':stinging?'  ·  Stinging':'');
+      const label='#'+id+(bite ? (bite.a===id?'  ·  Cleaner bitten':'  ·  Bit its cleaner') :
+        mutual?'  ·  Washed each other':cleaning && stinging?'  ·  Stinging + cleaning':cleaning?'  ·  Cleaning':stinging?'  ·  Stinging':labels?'  ·  '+labels[id===a?0:1]:'');
       ctx.font='600 17px system-ui';
       const width=ctx.measureText(label).width+28;
       const tx=s*side*Math.min(385,w/(2*scale)-width/2-8,Math.max(232,Math.abs(x)+125));
@@ -214,6 +227,11 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
       ctx.save();
       ctx.resetTransform();
       drawPulses(ctx,world,view,row.pulses,row);
+      ctx.restore();
+    }
+    if(row.fieldForces){
+      ctx.save();ctx.resetTransform();
+      drawFields(ctx,world,view,row,null,false,row.fieldForces);
       ctx.restore();
     }
     tag(a,gold,1);tag(b,mint,-1);
@@ -300,9 +318,9 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
       }
     }
     const total=row.sent+row.received;
-    if(row.pulses){
+    if(row.pulses?.some(r=>r.tick>world.tick-PULSE_TICKS)){
       const sting=row.pulses.findLast(r=>r.sting);
-      const wash=row.pulses.findLast(r=>r.clean);
+      const wash=row.pulses.findLast(r=>r.clean && r.tick>world.tick-PULSE_TICKS);
       const site=(id,i)=>'#'+id+' '+tissueName(world.living.get(id).massPoints[i])+' '+(i+1);
       const label=(r,title,y,color)=>{
         const legend=site(r.a,r.i)+'   →   '+site(r.b,r.j);

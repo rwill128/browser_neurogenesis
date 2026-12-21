@@ -198,3 +198,91 @@ test('the worker, recording and reused display agree on transient contacts witho
   assert.equal(unpackDisplay(empty,live).surfacePulses,undefined);
   assert.equal(await digest(w),await digest(reference));
 });
+
+test('the washed fang must bite the paying cell and a later stroke cannot reset the wound clock',()=>{
+  const {a,b,p,q,thorn,grid,w,grip}=fixture();
+  p.cleaning=1;
+  q.nodeType=0;
+  q.dyeLoad=.5;
+  grip();
+  w.tick++;
+  const bite=(site,target,amount=5)=>grid.observeWashedBite(b,site,a,target,amount);
+  bite(q,thorn);
+  bite({...q},p);
+  bite(q,p,0);
+  assert.equal(snapshotPulses(w)[0].bite,undefined);
+  bite(q,p);
+  grip();
+  const [r]=snapshotPulses(w);
+  assert.equal(r.tick,11);
+  assert.deepEqual(r.bite,{tick:11,washed:10,removed:5});
+  assert.deepEqual(readPulses([r],w,3),[r]);
+  q.thorn=true;
+  assert.throws(()=>readPulses([r],w,3),/surface pulse/);
+  q.thorn=false;
+  for(const changes of [{tick:12},{washed:11},{washed:12},{removed:0},{removed:NaN},{washed:-1}]){
+    assert.throws(()=>readPulses([{...r,bite:{...r.bite,...changes}}],w,3),/surface pulse/);
+  }
+  w.tick+=PULSE_TICKS-1;
+  grip();
+  assert.deepEqual(snapshotPulses(w)[0].bite,r.bite);
+  w.tick++;
+  assert.equal(snapshotPulses(w)[0].bite,undefined);
+  a.massPoints[0]={...p};
+  assert.equal(snapshotPulses(w),undefined);
+});
+
+test('two washes must match both physical cells on one tick before the finder calls them mutual',async()=>{
+  const {p,q,w,grip}=fixture();
+  const {chemistryLabels}=await import('../../sim-server/public/observatory/chemistryView.mjs');
+  const {mutualWashes}=await import('../../sim-server/public/observatory/surfacePulses.mjs');
+  p.cleaning=q.cleaning=1;
+  q.dyeLoad=p.dyeLoad=.3;
+  grip();
+  w.surfacePulses=snapshotPulses(w);
+  const [x,y]=w.surfacePulses;
+  assert.equal(mutualWashes(w.surfacePulses).size,2);
+  for(const change of [{mutual:9},{i:1},{j:1},{a:2},{clean:0}]){
+    assert.equal(mutualWashes([x,{...y,...change}]).size,0);
+  }
+  const pair={a:x.b,b:x.a};
+  assert.deepEqual(chemistryLabels(w,pair).tags,['Washed each other','Washed each other']);
+  x.bite={tick:w.tick,washed:9,removed:1};
+  assert.deepEqual(chemistryLabels(w,pair).tags,['Bit its cleaner','Cleaner bitten']);
+});
+
+test('a one-sided stroke preserves an earlier two-way wash for exactly its own display window',async()=>{
+  const {p,q,w,grip}=fixture();
+  const {mutualWashes}=await import('../../sim-server/public/observatory/surfacePulses.mjs');
+  p.cleaning=q.cleaning=1;
+  q.dyeLoad=p.dyeLoad=.3;
+  grip();
+  w.tick++;
+  q.cleaning=0;
+  grip();
+  let rows=readPulses(snapshotPulses(w),w,3);
+  assert.deepEqual(rows.map(r=>r.tick),[10,11]);
+  assert.deepEqual([...mutualWashes(rows).values()],[10,10]);
+  w.tick=10+PULSE_TICKS;
+  rows=readPulses(snapshotPulses(w),w,3);
+  assert.equal(rows.length,1);
+  assert.equal(mutualWashes(rows).size,0);
+});
+
+test('a bite at the end of the wash window has its own full lifetime',()=>{
+  const {w,p,q,a,b,grid,grip}=fixture();
+  p.cleaning=1;
+  q.dyeLoad=.5;
+  q.nodeType=0;
+  grip();
+  grid.observeWashedBite(b,q,a,p,2);
+  assert.equal(snapshotPulses(w)[0].bite,undefined);
+  w.tick+=PULSE_TICKS-1;
+  grid.observeWashedBite(b,q,a,p,3);
+  w.tick+=PULSE_TICKS-1;
+  const [r]=readPulses(snapshotPulses(w),w,3);
+  assert.equal(r.bite.removed,3);
+  assert.throws(()=>readPulses([{...r,bite:undefined}],w,3),/surface pulse/);
+  w.tick++;
+  assert.equal(snapshotPulses(w),undefined);
+});

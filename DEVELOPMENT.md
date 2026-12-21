@@ -11,6 +11,16 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What happens to the cell that pays for a wash?
+
+[Checkpoint 378](docs/WASHED-FANG.md) follows the physical cells. In **Ecosystem → Watch cleaning**, a washed fang can be seen biting its cleaner, or two cells washing one another. Click a label to inspect either animal without losing the pair. The markers follow the same cells across reindexing and disappear when either cell is lost.
+
+In the 12× Archipelago with seed 1330, #4059 washed #3675’s fang. Four bites from that fang took 32.11 energy from the cleaner itself, compared with 24.46 when the cleaner paid but left the material in place. Swapping only the fang’s dye reversed the first bite difference. The two had already produced #4596 together. In 1331, two chloroplasts of #4231 and #4312 gained a little light from each other’s washes. Neither observation settles which descendants benefit. Use the new named wash replay to measure particular contacts separately from prospective first-encounter counts.
+
+[Push and pull](docs/FIELD-FORCES.md) shows which cells an attractor or repulsor acted on, even when a separate grip connects the partners. Rules 159 make aging affect reach and force consistently with cost. Existing worlds retain their rules. In 8× seed 1329, withholding #937’s repulsor force on #1006 changed their positions and left the release tick unchanged. The observations and replay controls do not change the default controller, the parallel schedule or the scale.
+
+Continue the 6,000-tick exchange controls from checkpoint 377 and both named wash studies. Preserve separate counts for older surviving children, new admissions from earlier seeds, new conceptions and offspring that reproduce. A disjoint exchange intervention in 1331 changed whether #3844 had a reproducing child even though its own first exchange and death tick matched. Long-horizon differences require controls for divergence elsewhere. Make it possible to see a living child shared by two interacting animals without relying on a common lineage name. Keep checking which events are missed when animals die or a contact lies outside the recording.
+
 ## What does cleaning cost, and can the recipient use a transfer?
 
 [Checkpoint 377](docs/WASH-AND-FLOW.md) follows the two processes separately. Watch cleaning names the material that came off. A broken gold ring marks a wash that lifted a dye block. Select either animal to see which cells were involved and the cost of the latest wash. Water impulses now checks whether the available signals could ever start another jet or swimmer stroke. Rules remain at 158.

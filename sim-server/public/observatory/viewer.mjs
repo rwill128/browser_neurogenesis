@@ -1,5 +1,7 @@
 import { claspKeys, claspRulesFor, gripHistoryKeys, parentGripKeys, opposingPartner } from './claspView.mjs';
 import { pairWounded } from './gripHistory.mjs';
+import { fieldKeys, fieldIndex } from './fieldView.mjs';
+import { FIELD_VIEW_RULES } from './fieldForces.mjs';
 import { tipKeys } from './tipView.mjs';
 import { WEAPON_RULES } from '../full-sim/js/classes/weaponGenes.mjs';
 import { biteLights } from './biteLight.mjs';
@@ -87,14 +89,26 @@ export function mountViewer(source) {
   const plotBites = biteLayer($('biteMarks'), reduceBites);
   const pair = pairTracker((body,partner) => {
     if (partner != null) return watchGrip(body,partner);
+    if (pair.fieldPair) return watchField(body,pair.fieldPair.a===body.id?pair.fieldPair.b:pair.fieldPair.a);
     const contact=pair.chemistryPair;
     select(body,true);
     if (contact && world.surfacePulses?.some(r=>r.wash &&
         ((r.a===contact.a && r.b===contact.b) || (r.a===contact.b && r.b===contact.a)))) {
+      pair.startChemistry(contact.a,contact.b);
       pendingSignal={id:body.id,panel:'livingGrips'};
       revealSignal();
     }
   });
+  $('stopPair').addEventListener('click',()=>{dirty=pendingPanel=true});
+  function watchField(body,other){
+    if(!body || !world.living.has(other))return notify('This pair is no longer alive.');
+    if(layer!==0)showLayer(0);
+    select(body,true);
+    pair.startField(body.id,other);
+    details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair);
+    pendingSignal={id:body.id,panel:'fieldForces'};
+    revealSignal();
+  }
   function watchGrip(body,partner) {
     if (!body || !world.clasps?.some(r => (r.a===body.id && r.b===partner) || (r.a===partner && r.b===body.id)))
       return notify('The grip has ended.');
@@ -295,7 +309,7 @@ export function mountViewer(source) {
     }
     // Never expose the previous animal's controls while its replacement
     // is waiting for a worker packet or the next panel refresh.
-    if (name === 'details' && world) details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge);
+    if (name === 'details' && world) details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair);
     page = name;
     for (const target of ['details', 'overview', 'tune']) $(target).hidden = target !== page;
     document
@@ -543,7 +557,7 @@ export function mountViewer(source) {
         $('ranges').scrollIntoView({ block: 'start' });
         notify('Comparing living members of both forms.');
       } else {
-        details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge);
+        details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair);
         notify(ranges.first === null ? 'Comparison cancelled.' :
           'Form #' + form + ' selected. Inspect another form and choose Compare under Inheritance.', 4800);
       }
@@ -608,6 +622,15 @@ export function mountViewer(source) {
       if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
       if (!target && b.closest('#parentGrip')) return notify('This parent has died.');
       if (b.id === 'watchClasp') return watchGrip(target, Number(b.dataset.partner));
+      if (b.id==='specimen') {
+        const field=selectors.find(s=>fieldKeys.has(s.value));
+        if(field){
+          const r=target && fieldIndex(world,field.value).get(target.id);
+          if(!r)return notify('That force has ended. Try another match.');
+          return watchField(target,r.b);
+        }
+      }
+      if(b.closest('#fieldForces') && selected)return watchField(target,selected.id);
       if (target && b.id==='specimen' && selectors.some(p=>p.value==='claspOpposing')) {
         const partner=opposingPartner(world.clasps,target.id);
         if(partner==null)return notify('These flows have changed. Try the next match.');
@@ -1419,6 +1442,8 @@ export function mountViewer(source) {
       pair.chemistryPair?.a,
       pair.chemistryPair?.b,
       pair.chemistryPair?.grip,
+      pair.fieldPair?.a,
+      pair.fieldPair?.b,
       pair.active,
       focus?.id,
       pinnedPart,
@@ -1454,7 +1479,8 @@ export function mountViewer(source) {
         (layer === 0 || layer === LIGHT_FOOD_LAYER) ? focus : null,
         layer === TRACE_LAYER && !pinnedPart ? focus : null, layer === TRACE_LAYER ? $('membraneSignals')?.dataset : null);
       plotBites(world, camera.view, feedback, biteId, pair.bitePair,
-        layer===0 && !pinnedPart && (!pair.active || !!pair.chemistryPair || !!pair.bitePair), pair.chemistryPair);
+        layer===0 && !pinnedPart && (!pair.active || !!pair.chemistryPair || !!pair.bitePair || !!pair.fieldPair),
+        pair.fieldPair ?? pair.chemistryPair);
       frame.drawn = key;
     }
     if (timestamp - meterStart >= 1200) {
@@ -1502,7 +1528,7 @@ export function mountViewer(source) {
         }
         if (page === 'details') {
           while (trail.length && !world.living.has(trail.at(-1))) trail.pop();
-          details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge);
+          details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair);
           revealSignal();
         }
       }
@@ -1821,6 +1847,7 @@ export function mountViewer(source) {
         ['dyeLoss', chemistry], ['dyeSignal', chemistry && usesRhythm(controller)],
         ...filterChoices.map(([key]) => [key, next.rules >= FILTER_RULES]),
         ...Array.from(claspKeys,key=>[key,next.rules >= claspRulesFor(key)]),
+        ...Array.from(fieldKeys,key=>[key,next.rules >= FIELD_VIEW_RULES]),
         ...Array.from(defenseKeys,key=>[key,next.rules >= FANG_CONTROL_RULES]),
         ...Array.from(tipKeys,key=>[key,next.rules >= WEAPON_RULES]),
         ['splitSight', splitSight],

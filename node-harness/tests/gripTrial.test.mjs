@@ -138,3 +138,20 @@ test('measuring a real first grip preserves state, income, and the built-in woun
   while(reference.tick<ticks)reference.step();
   assert.equal(await digest(w),await digest(reference));
 });
+
+test('previous co-parented survivors have their own follow-up and never count as new admissions',async()=>{
+  const w=fixture();
+  const old={id:9,parentBodyId:1,pollenParentId:0,creatureEnergy:7,observation:{tick:3,offspring:2}};
+  w.living.set(9,old);
+  const result=await gripTrial(w,{ticks:5,focus:[0,1],parallel:false,trackExistingChildren:true});
+  assert.equal(result.existing.length,1);
+  const [child]=result.existing;
+  assert.equal(child.id,9);
+  assert.equal(child.born,3);
+  assert.equal(child.alive,1);
+  assert.equal(child.kids,0);
+  assert.equal(child.admitted,0);
+  for(const p of [result.results[0].a,result.results[0].b]){
+    assert.deepEqual(p.children.map(c=>c.id),[2,3]);
+  }
+});

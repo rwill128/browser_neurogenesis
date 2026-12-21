@@ -1,7 +1,7 @@
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, gripHistory, pairWounded, cleanedAttacker } from './gripHistory.mjs';
 import { PARENT_GRIP_RULES, reversedAtPollination } from './parentGrip.mjs';
-import { PULSE_TICKS, washedMaterials } from './surfacePulses.mjs';
+import { PULSE_TICKS, mutualWashes, washedMaterials } from './surfacePulses.mjs';
 import { tissueName } from './tissues.mjs';
 
 const historyChoices = [
@@ -384,10 +384,11 @@ function historyRows(h,world,id,rows,reading,relation,previous) {
 }
 
 function recentWashes(world,id,reading) {
+  const mutual=mutualWashes(world.surfacePulses);
   const site=(id,i)=>'#'+id+' · '+(tissueName(world.living.get(id).massPoints[i])??'Cell')+' '+(i+1);
   let out='';
   for (const r of world.surfacePulses??[]) {
-    if (!r.wash || (r.a!==id && r.b!==id) || r.tick>world.tick || r.tick<=world.tick-PULSE_TICKS ||
+    if (!r.wash || (r.a!==id && r.b!==id) || r.tick>world.tick || Math.max(r.tick,r.bite?.tick??0)<=world.tick-PULSE_TICKS ||
         !world.living.has(r.a) || !world.living.has(r.b)) continue;
     const w=r.wash, materials=washedMaterials(r);
     const age=world.tick-r.tick;
@@ -395,6 +396,10 @@ function recentWashes(world,id,reading) {
     out+='<div class="grip-pair">'+reading('Removed '+materials.join(', '),when)+
       reading('Paid '+units(w.cost)+' energy',site(r.a,r.i))+
       reading('Washed cell',site(r.b,r.j));
+    if(mutual.has(r))out+='<p>These cells washed each other at tick '+mutual.get(r).toLocaleString()+'. </p>';
+    if(r.bite)out+='<p class="grip-alert">At tick '+r.bite.tick.toLocaleString()+
+      ' this fang took '+units(r.bite.removed)+' energy from the very cell that washed it at tick '+
+      r.bite.washed.toLocaleString()+'.</p>';
     if(w.dyeBefore>w.dyeAfter)
       out+=reading('Dye load',w.dyeBefore.toFixed(4)+' → '+w.dyeAfter.toFixed(4));
     if(r.lift)out+='<p>At tick '+r.lift.toLocaleString()+' the dye fell below 0.8. This lifted the dye block. The cell still needs energy to work.</p>';

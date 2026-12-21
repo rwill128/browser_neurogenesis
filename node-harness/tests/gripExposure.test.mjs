@@ -205,3 +205,25 @@ test('real-world audit restores original functions and leaves full checkpoint by
   assert.equal(a.state.spatialGrid.observePartnerWound,prev);
   assert.equal(await digest(a),await digest(b));
 });
+
+test('a named ongoing wash can be replayed without becoming a first-encounter candidate',async()=>{
+  const start=()=>fixture([{links:[contact(8,9,.9,.85,'dyeLoad',{age:4})]}],[{a:8,b:9}]);
+  const inspect={actor:8,partner:9,cleaner:{slot:0},target:{slot:0},tick:51};
+  const options={ticks:1,parallel:false};
+  const detail=await gripExposure(start(),{...options,inspect});
+  assert.equal(detail.replay.gain,0);
+  assert.equal(detail.replay.row.age,4);
+  assert.equal(detail.primary,null);
+  assert.equal(detail.largest,null);
+  assert.deepEqual(detail.pairs,(await gripExposure(start(),options)).pairs);
+  const wrong=await gripExposure(start(),{...options,inspect:{...inspect,cleaner:{slot:1}}});
+  assert.equal(wrong.replay,null);
+});
+
+test('a named wash for a replay requires both physical cells at the opening boundary',async()=>{
+  const inspect={actor:8,partner:9,cleaner:{slot:0},target:{slot:0},tick:51,checkExisting:true};
+  const frame={links:[contact(8,9,.5,.25)]};
+  await assert.rejects(gripExposure(fixture([frame]),{ticks:1,parallel:false,inspect}),/did not exist/);
+  const held=fixture([{links:[contact(8,9,.5,.25,'dyeLoad',{age:3})]}],[{a:8,b:9}]);
+  assert.equal((await gripExposure(held,{ticks:1,parallel:false,inspect})).replay.tick,51);
+});

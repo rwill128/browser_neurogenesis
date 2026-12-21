@@ -131,7 +131,7 @@ export async function gripExposure(w,{ticks,parallel=true,inspect,traceVenom=fal
   const rank=(a,b)=>a.tick-b.tick || a.actor-b.actor || a.partner-b.partner ||
     a.cleaner.slot-b.cleaner.slot || a.target.slot-b.target.slot;
   const cmp=(x,y)=>Math.abs(x-y)<=1e-9*Math.max(1,Math.abs(x),Math.abs(y));
-  let receipts=0;
+  let receipts=0,priorSites;
   function scrub(c,e,r,a,p,b,q,amount,pre,post,received){
     if(!(amount>0))return;
     const loads=['venomLoad','toxinLoad','dyeLoad','fouling'];
@@ -153,7 +153,11 @@ export async function gripExposure(w,{ticks,parallel=true,inspect,traceVenom=fal
     if(projected)e.projectedRestorations=(e.projectedRestorations??0)+1;
     const eligible=!c.heldAtLoad && e===c.first && c.present && gain>0;
     const record=venom && pre.venomLoad>post.venomLoad;
-    if(!eligible && !record && !restored && !projected)return;
+    // A viewer can name a particular wash from a later episode or a
+    // grip already underway. This never changes prospective selection.
+    const requested=inspect && inspect.actor===a.id && inspect.partner===b.id && inspect.tick===w.tick &&
+      a.massPoints[inspect.cleaner.slot]===p && b.massPoints[inspect.target.slot]===q;
+    if(!eligible && !record && !restored && !projected && !requested)return;
     const event={tick:w.tick,actor:a.id,partner:b.id,start:e.start,cleaner:site(a,p),target:site(b,q),
       gain,restored,removed:amount,cost:2*amount*q.radius*q.radius,received,
       pre,post,afterFlow:read(q),refreshed:{before,after,gain:refreshed},row:{...r}};
@@ -169,11 +173,14 @@ export async function gripExposure(w,{ticks,parallel=true,inspect,traceVenom=fal
       venom.doses.push(details);
       nextDose.push({details,b,q});
     }
+    if(requested){
+      if(priorSites && (!priorSites[0].includes(p) || !priorSites[1].includes(q)))
+        throw Error('The named wash used a cell that did not exist at the previous tick.');
+      replay=event;
+    }
     if(!eligible)return;
     if(restored && (!primary || rank(event,primary)<0))primary=event;
     if(!largest || gain>largest.gain || (gain===largest.gain && rank(event,largest)<0))largest=event;
-    if(inspect && inspect.actor===a.id && inspect.partner===b.id && inspect.tick===w.tick &&
-      inspect.cleaner.slot===event.cleaner.slot && inspect.target.slot===event.target.slot)replay=event;
   }
   watch(grid,'observeClasp',(r,a,p,b,q)=>{
     const c=pair(a,b);
@@ -200,6 +207,8 @@ export async function gripExposure(w,{ticks,parallel=true,inspect,traceVenom=fal
   });
   try {
     for(let t=0;t<ticks;t++){
+      if(inspect?.checkExisting && inspect.tick===w.tick+1)priorSites=[inspect.actor,inspect.partner].map(id=>
+        w.living.get(id)?.massPoints.slice()??[]);
       next=w.state.nextSoftBodyId;
       const follow=nextDose;
       if(venom)nextDose=[];

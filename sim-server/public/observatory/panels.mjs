@@ -47,6 +47,7 @@ import { responsePanel } from './responseView.mjs';
 import { backcrossChild, livingKin } from './kinship.mjs';
 import { censusDetail } from './censusPanel.mjs';
 import { motorPanel, motionPanel } from './motorView.mjs';
+import { fieldPanel } from './fieldView.mjs';
 import { memoryPanel } from './neuralView.mjs';
 import { observeLife, pastLifespan } from './activity.mjs';
 import { extendedBranch, branchLabel } from './branchReach.mjs';
@@ -307,7 +308,7 @@ function anchorReading(pane,selectors,field,pin) {
   }
 }
 
-export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null) {
+export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null, fieldPair = null) {
   const pane = el('details');
   if (!body) {
     // The empty inspector has no live values. Keep its focus and hit target
@@ -375,6 +376,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       : reading(label, '#' + id + ' · deceased');
   }
   const feeding = alive && feedingProfile(w, body, development?.ages, pin);
+  const fields = alive && fieldPanel(w,body,reading,relation,fieldPair);
   const sources = lifetimeSources(body, development?.diet, w.rules);
   const sum = sources.reduce((n, s) => n + s[1], 0);
   const counts = new Map();
@@ -396,6 +398,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Run an experiment</span><b>Two futures</b>${icon('right')}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
+    ${fields ? `<button class="sense-link" type="button" aria-controls="fieldForces">
+      <span>Push and pull</span><b>${fieldPair ? "Tracking pair" : "Active this tick"}</b>${icon('right')}</button>` : ''}
     ${clasp ? `<button class="sense-link" type="button" aria-controls="livingGrips">
       <span>${clasp.title}</span><b>${clasp.summary}</b>${icon('right')}</button>` : ''}
     ${parentGrip ? `<button class="sense-link" type="button" aria-controls="parentGrip">
@@ -495,6 +499,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     }
     ${genetic ? '' : retentionPanel(development?.retention, obs.parent == null)}
     ${alive && !genetic ? responsePanel(development?.responses, pin) : ''}
+    ${fields || ''}
     ${alive ? motorPanel(development?.motors, pin, w.rules, development?.motorReach) : ''}
     ${alive && !genetic ? memoryPanel(development?.memory, pin) : ''}
     ${development ? musclePanel(body, development, nodeNames, reading, pin) : ''}

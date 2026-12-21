@@ -683,8 +683,10 @@ export async function createBasin({
     }
   }
 
-  if (rules>=GRIP_COMBAT_RULES) state.spatialGrid.observePartnerWound=(a,b,p,q,removed,credited,thorn)=>
+  if (rules>=GRIP_COMBAT_RULES) state.spatialGrid.observePartnerWound=(a,b,p,q,removed,credited,thorn)=>{
     recordPartnerWound(world.tick,a,b,removed,credited,thorn);
+    if(!thorn)state.spatialGrid.observeWashedBite?.(a,p,b,q,removed);
+  };
 
   function step() {
     if (fluid.transportPending) throw new Error('Await fluid.settled() before advancing the next nutrient step.');

@@ -30,7 +30,30 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
   for(const r of rows){
     if(pair ? !involvesPair(r,pair) : selectedId!=null && selectedId!==r.a && selectedId!==r.b)continue;
     const age=world.tick-r.tick;
-    if(age<0 || age>=PULSE_TICKS)continue;
+    if(age<0)continue;
+    // Mark the wounded cell separately. Either animal can move after
+    // contact, including across the seam, before the next display frame.
+    if(r.bite){
+      const p=disk(world.living.get(r.a),r.i),pad=p.r+18/v.z;
+      const t=(world.tick-r.bite.tick)/PULSE_TICKS;
+      images(frame,p.x-pad,p.y-pad,p.x+pad,p.y+pad,(dx,dy)=>{
+        ctx.save();
+        ctx.translate(v.w/2+(p.x+dx-v.x)*v.z,v.h/2+(p.y+dy-v.y)*v.z);
+        const rad=Math.max(4,p.r*v.z)+(reduced?4:2+5*t);
+        ctx.globalAlpha=1-t*t;
+        ctx.lineJoin='round';
+        ctx.beginPath();
+        for(let i=0;i<4;i++){
+          ctx.moveTo(rad+5,-4);ctx.lineTo(rad,0);ctx.lineTo(rad+5,4);
+          ctx.rotate(Math.PI/2);
+        }
+        ctx.strokeStyle=edge;ctx.lineWidth=5;ctx.stroke();
+        ctx.strokeStyle='#ff6966';ctx.lineWidth=2.6;ctx.stroke();
+        ctx.restore();
+        painted=true;
+      });
+    }
+    if(age>=PULSE_TICKS)continue;
     const q=disk(world.living.get(r.b),r.j);
     const pad=1.55*q.r+(r.lift?19:9)/v.z;
     images(frame,q.x-pad,q.y-pad,q.x+pad,q.y+pad,(dx,dy)=>{

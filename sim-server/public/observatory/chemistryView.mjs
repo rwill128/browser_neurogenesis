@@ -3,20 +3,20 @@ import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { tissueName } from './tissues.mjs';
 import { weightChange } from './eyeResponseView.mjs';
 import { DYE_LAYER } from './dyeField.mjs';
-import { PULSE_TICKS, washedMaterials } from './surfacePulses.mjs';
+import { PULSE_TICKS, mutualWashes, washedMaterials } from './surfacePulses.mjs';
 
 const pairKey=(a,b)=>Math.min(a,b)+'/'+Math.max(a,b);
-const priority=r=>r.lift ? 5 : r.sting && r.clean ? 4 : r.venom ? 3 : r.sting ? 2 : 1;
+const priority=r=>r.bite ? 7 : r.mutual ? 6 : r.lift ? 5 : r.sting && r.clean ? 4 : r.venom ? 3 : r.sting ? 2 : 1;
 const order=(x,y)=>priority(y)-priority(x) || y.last-x.last || x.a-y.a || x.b-y.b;
 
 // Group by direction before ranking. If A stings B and B washes A, neither
 // has done both. Multiple sites may work on different cells of one partner.
 function recentContacts(w,only) {
   if (!(w.rules>=158) || !w.surfacePulses?.length) return [];
-  const bySource=new Map();
+  const bySource=new Map(), mutual=mutualWashes(w.surfacePulses);
   for (const pulse of w.surfacePulses) {
     const {tick,a,b,sting,clean,venomRemoved,lift}=pulse;
-    if (a===b || tick<=w.tick-PULSE_TICKS || tick>w.tick || !w.living.has(a) || !w.living.has(b)) continue;
+    if (a===b || Math.max(tick,pulse.bite?.tick??0)<=w.tick-PULSE_TICKS || tick>w.tick || !w.living.has(a) || !w.living.has(b)) continue;
     if (only && !(a===only.a && b===only.b || b===only.a && a===only.b)) continue;
     const key=a+'/'+b;
     let r=bySource.get(key);
@@ -25,10 +25,12 @@ function recentContacts(w,only) {
     if (clean) {
       r.clean=tick;
       r.wash=pulse;
+      if(pulse.bite)r.bite=Math.max(r.bite??0,pulse.bite.tick);
+      if(mutual.has(pulse))r.mutual=Math.max(r.mutual??0,mutual.get(pulse));
       if(lift)r.lift=Math.max(lift,r.lift??0);
     }
     if (venomRemoved) r.venom=tick;
-    r.last=tick;
+    r.last=Math.max(tick,r.bite??0);
   }
   return [...bySource.values()].sort(order);
 }
@@ -37,7 +39,8 @@ export function chemistryLabels(w,pair) {
   const [r]=recentContacts(w,pair);
   if (!r) return;
   const material=r.wash && washedMaterials(r.wash)[0];
-  const tags=r.lift ? ['Washed off dye','Dye block lifted'] :
+  const tags=r.bite ? ['Cleaner bitten','Bit its cleaner'] :
+    r.mutual ? ['Washed each other','Washed each other'] : r.lift ? ['Washed off dye','Dye block lifted'] :
     r.sting && r.clean ? ['Stung and cleaned','Received both'] :
     r.venom ? ['Removed venom','Venom reduced'] :
     r.sting ? ['Stung partner','Was stung'] : material ?
@@ -71,12 +74,19 @@ export function chemistryFinder(button,{current,tracking,track,notify}) {
     // Recordings without surface events keep their original layout.
     if (shown) button.hidden=false;
     button.disabled=!shown;
-    const sting=!!shown?.sting && !shown.lift;
+    const sting=!!shown?.sting && !shown.lift && !shown.bite && !shown.mutual;
     button.dataset.effect=sting?'sting':'wash';
     action.textContent=!shown?'Watch contact':(active?'Next ':'Watch ')+(sting?'sting':'cleaning');
     ids.textContent=shown?'#'+shown.a+' → #'+shown.b:'';
     if (!shown) {label.textContent='No recent sting or wash';return}
     if (shown===active) action.textContent='Refocus';
+    if(shown.bite || shown.mutual){
+      const age=w.tick-(shown.bite||shown.mutual);
+      label.textContent=(shown.bite?'Fang bit its cleaner':'Washed each other')+
+        (age?' · '+age+(age===1?' tick ago':' ticks ago'):' this tick');
+      ids.textContent=shown.bite?'#'+shown.b+' bit #'+shown.a:'#'+shown.a+' ↔ #'+shown.b;
+      return;
+    }
     if (sting && shown.clean && shown.sting!==shown.clean) {
       label.textContent='Stung and cleaned · last '+PULSE_TICKS+' ticks';
       return;
@@ -92,7 +102,7 @@ export function chemistryFinder(button,{current,tracking,track,notify}) {
     // An update during pointer-down must never redirect a click to another
     // pair, a reversed interaction, or an earlier sample after a seek.
     const live=shown && recentContacts(w,shown).find(r=>r.a===shown.a);
-    if (!live || ['sting','clean','venom','lift'].some(k=>shown[k] && !(live[k]>=shown[k]))) {
+    if (!live || ['sting','clean','venom','lift','bite','mutual'].some(k=>shown[k] && !(live[k]>=shown[k]))) {
       notify('That contact is no longer visible.');
     } else track(shown.a,shown.b);
     painted=null;

@@ -50,7 +50,9 @@ async function contact(t, swapped, withSeeds = false, { mouthLoad, fangLoad, bat
     b.brain.brainNode = null;
     b.__newbornStabilityApplied = true;
     b.surfaceGenes.packing = 0;
-    b.creatureEnergy = 50;
+    // Isolate dye at full tissue power. Leave room for both kinds
+    // of meal even when the chamber contains very large seeds.
+    b.creatureEnergy = b === body ? 200 : 50;
     b.currentMaxEnergy = 500;
     b.updateSelf = dt => {
       if (b === prey) target.pos.x = swapped ? left : right;
@@ -92,7 +94,7 @@ test('one passive animal takes a loose grain through its mouth and live reserve 
   assert.deepEqual(lastCellMeal(mouth), {tick:1, plankton:mouth.intakeLastTick, prey:0, remains:0, seeds:0});
   assert.deepEqual(lastCellMeal(fang), {tick:1, plankton:0, prey:fang.intakeLastTick, remains:0, seeds:0});
   assert.equal(prey.creatureEnergy, 50 - fang.intakeLastTick);
-  assert.equal(body.creatureEnergy, 50 + mouth.intakeLastTick + fang.intakeLastTick);
+  assert.equal(body.creatureEnergy, 200 + mouth.intakeLastTick + fang.intakeLastTick);
 });
 
 test('amber leaves loose food and the mouth’s seed untouched while the fang still takes both kinds of meal', async t => {
@@ -170,7 +172,7 @@ test('partial filtering can finish a scrap without an endless tail or minting en
 test('swap the two sources and neither organ can take the other’s meal', async t => {
   const { body, mouth, fang, prey, grain } = await contact(t, true);
   assert.ok(grain.life > 0 && !grain.isEaten && grain.foodFraction === undefined);
-  assert.equal(body.creatureEnergy, 50);
+  assert.equal(body.creatureEnergy, 200);
   assert.equal(prey.creatureEnergy, 50);
   assert.equal(body.energyGainedFromEating, 0);
   assert.equal(body.energyGainedFromPredation, 0);
@@ -191,7 +193,7 @@ test('both organs can still digest compatible seeds, counted as eating even at t
   assert.equal(body.observation.seedIntake, 4);
   assert.equal(body.energyGainedFromEating, 4);
   assert.equal(body.energyGainedFromPredation, 0);
-  assert.equal(body.creatureEnergy, 54);
+  assert.equal(body.creatureEnergy, 204);
   assert.equal(prey.creatureEnergy, 50);
   assert.ok(!grain.isEaten);
   assert.equal(lastCellMeal(fang).seeds, 2);

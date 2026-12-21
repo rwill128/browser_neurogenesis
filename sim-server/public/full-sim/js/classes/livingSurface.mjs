@@ -1,4 +1,5 @@
 import { localPower } from './tissuePower.mjs';
+import { availableLocal, spendLocal } from '../engine/localEnergy.mjs';
 import { packMeal } from './provisions.mjs';
 import { receiveMeal } from './uptake.mjs';
 import { renewRing, wearPatch } from './shellRing.mjs';
@@ -17,14 +18,16 @@ export function coverageGoal(genes, degree) {
 // Price by area. Repair draws from the same reserve as locomotion and is
 // throttled when reserves fall. No stored food value is minted on shedding.
 // Use the live degree counts already built for hydrodynamics.
-export function depositShell(body, dt, tick) {
+export function depositShell(body, dt, tick, local = false) {
   const g = body.surfaceGenes;
   if (!g || !(dt > 0 && body.creatureEnergy > 0)) return;
   const rate = .30 * dt * Math.min(1, body.creatureEnergy / 50);
   const cost = (5 + 4 * g.hardness) / 4;
   let spent = 0;
   for (const p of body.massPoints) {
-    const growth = rate * localPower(p);
+    const growth = local ? Math.min(rate * localPower(p), availableLocal(body,p)/(cost*p.radius*p.radius))
+      : rate * localPower(p);
+    const prior = spent;
     const target = coverageGoal(g, p.linkCount);
     const old = p.shell ?? 0;
     if (p.ring) {
@@ -41,6 +44,7 @@ export function depositShell(body, dt, tick) {
       p.shell = Math.min(target, old + amount);
       spent += (p.shell - old) * unit;
     }
+    if (local && spent > prior) spendLocal(body,p,spent-prior);
   }
   if (spent > 0) {
     body.creatureEnergy -= spent;

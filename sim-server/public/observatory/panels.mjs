@@ -20,6 +20,7 @@ import { impactLabel } from './impactView.mjs';
 import { surfacePanel } from './surfaceView.mjs';
 import { powerPanel } from './powerView.mjs';
 import { circulationPanel } from './circulationView.mjs';
+import { LOCAL_ENERGY_RULES } from '../full-sim/js/engine/localEnergy.mjs';
 import { membranePanel } from './membraneView.mjs';
 import { lastMembraneSample } from './membraneHistory.mjs';
 import { energyTrailPanel } from './energyTrailView.mjs';
@@ -328,6 +329,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const signals = sample && membraneSignals(sample, w.rules, w.tick, id, el('membraneSignals'));
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const power = alive && powerPanel(w, body);
+  const reserves = alive ? circulationPanel(body, development?.circulation, reading, w.rules) : '';
+  const local = w.rules >= LOCAL_ENERGY_RULES && !!reserves;
   const support = alive && structuralView(body, w.rules, development, el('cellSupport'), pin, w.canCompare);
   const provisions = w.rules >= PROVISION_RULES;
   const bites = alive ? recentBites(w, body) : '';
@@ -369,7 +372,9 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Run an experiment</span><b>Two futures</b>${icon('right')}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
-    ${power ? `<button class="sense-link" type="button" aria-controls="cellPower">
+    ${local ? `<button class="sense-link" type="button" aria-controls="cellReserves">
+      <span>Cell reserves</span><b>${power?.summary ?? (body.massPoints.length === 1 ? 'View cell' : 'View map')}</b>${icon('right')}</button>` :
+    power ? `<button class="sense-link" type="button" aria-controls="cellPower">
       <span>Local power</span><b>${power.summary}</b>${icon('right')}</button>` : ''}
     ${lesson ? `<button class="sense-link" type="button" aria-controls="mealLesson">
       <span>Meal &amp; thrust</span><b>${lesson.label}</b>${icon('right')}</button>` : ''}
@@ -392,8 +397,9 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${lesson?.html ?? ''}
     ${bites}
     ${alive ? pressurePanel(w, body, reading) : ''}
+    ${local ? reserves : ''}
     ${power?.html ?? ''}
-    ${alive ? circulationPanel(body, development?.circulation, reading, w.rules) : ''}
+    ${local ? '' : reserves}
     ${alive ? fangPanel(body, development?.fangs, w.rules, reading) : ''}
     ${alive ? bodyMapPanel(body, development, reading, w.rules, w.tick) : ''}
     ${alive ? uptakePanel(w, body, reading) : ''}

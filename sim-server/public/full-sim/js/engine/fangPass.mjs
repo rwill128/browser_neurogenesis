@@ -7,6 +7,7 @@ import { strutShields } from './fangShield.mjs';
 import { LOAD_RULES, toothLoad } from './toothLoad.mjs';
 import { startLateContact } from '../classes/uptake.mjs';
 import { CIRCULATION_RULES, circulate, debitCell } from './circulation.mjs';
+import { LOCAL_ENERGY_RULES, creditLocal, openLocal, settleLocal } from './localEnergy.mjs';
 import { RING_RULES, contactPatch } from '../classes/shellRing.mjs';
 import { turnShell } from './turnShell.mjs';
 import { BEARING_RULES } from '../classes/pressureBearing.mjs';
@@ -16,7 +17,7 @@ export const FANG_PASS_RULES = 105;
 
 // Use the final shape, including remodeled limbs. The disk boxes bound the
 // entire physical width of each link. Expand only disks capable of biting.
-function envelope(body, boxes, index, circulation, origins) {
+function envelope(body, boxes, index, circulation, origins, localIncome) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, armed = false;
   let split = false;
   if (!body.isUnstable) for (const p of body.massPoints) {
@@ -34,7 +35,7 @@ function envelope(body, boxes, index, circulation, origins) {
     right = Math.max(right, x + r);
     bottom = Math.max(bottom, y + r);
   }
-  if (split) circulate(body, circulation);
+  if (split) circulate(body, circulation, localIncome);
   boxes[index] = left;
   boxes[index + 1] = right;
   boxes[index + 2] = top;
@@ -92,10 +93,11 @@ export class FangPass {
     if (this.boxes.length < 4 * population.length) this.boxes = new Float64Array(5 * population.length);
     const boxes = this.boxes;
     const circulation = config.EVOLUTION_RULES >= CIRCULATION_RULES && this.circulation;
+    const localIncome = config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES;
     const local = config.EVOLUTION_RULES >= RING_RULES;
     let any = false;
     for (let i = 0; i < population.length; i++) {
-      armed[i] = envelope(population[i], boxes, i * 4, circulation, local && origins);
+      armed[i] = envelope(population[i], boxes, i * 4, circulation, local && origins, localIncome);
       if (armed[i]) any = true;
       if (neighbors[i]) neighbors[i].length = 0;
     }
@@ -138,7 +140,8 @@ export class FangPass {
       return budgets.get(b);
     }
     hits.sort(compare);
-    for (const { tooth, body, fang, sap } of hits) {
+    for (const hit of hits) {
+      const { tooth, body, fang, sap } = hit;
       const { bodyRef: prey, pointRef: target } = tooth.item;
       const receiver = budget(body), source = budget(prey);
       // Geometry is shared. Re-evaluate velocities in stable contact order
@@ -155,11 +158,21 @@ export class FangPass {
       const max = config.ENERGY_SAPPED_PER_PREDATION_BASE + config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS;
       const intake = circulation ? (max > 0 ? sap / max : 0) : sap;
       startLateContact(fang, config.EVOLUTION_RULES);
+      const beforeMeal = body.creatureEnergy;
       const paid = strike(tooth, body, fang, grid, intake, Math.min(receiver.room, source.stock), load) ?? 0;
       if (circulation && paid > 0) debitCell(prey, target, source.share, paid);
+      if (localIncome && paid > 0) hit.income = body.creatureEnergy - beforeMeal;
       if (load !== undefined) grid.observeLoad?.(body, prey, fang, target, tooth, load, before, load?.patch?.after ?? target.shell ?? 0, paid);
       receiver.room -= paid;
       source.stock -= paid;
     }
+    // Another tooth can strike the very fang that just fed. Settle all
+    // withdrawals first, then deposit only what remained after storage.
+    if (localIncome) for (const { body, fang, income } of hits) {
+      if (!(income > 0)) continue;
+      if (fang.localReserve === undefined) openLocal(body, budgets.get(body).stock);
+      creditLocal(body, fang, income);
+    }
+    if (localIncome) for (const body of budgets.keys()) settleLocal(body,circulation);
   }
 }

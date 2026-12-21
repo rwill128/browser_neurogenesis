@@ -1,12 +1,14 @@
 # When a bite silences a cell
 
+This encounter used rules 150. Saved worlds retain their original rules. [New worlds also charge cells directly for their work](LOCAL-ENERGY.md) and measure power against each cell’s own storage capacity.
+
 Follow the upper red tooth on the purple animal. Both its teeth are out at tick 431. At 445 the upper one is empty. At 491 it can extend again. The lower tooth kept working.
 
 ![Three frames from the same encounter showing the upper fang disappear and return](images/fang-recovery-26.jpg)
 
 In this 8× Archipelago, seed 1321, #236 drained cell 3 of #26 at tick 444. The cell had zero power for the next 16 ticks. Some power returned at 461. The same animal still had 11 cells. The fang stayed attached the entire time.
 
-In Natural view, look for a closing colored center and a pale horizontal line when the cell loses all power. Pause and open **Organism → Local power** to see which cells are affected. The display gives the supply available for the next action. Dye can inhibit it further. New worlds use rules 150. Older saves retain their original rules.
+In Natural view, look for a closing colored center and a pale horizontal line when the cell loses all power. Pause and open **Organism → Local power** in this replay to see which cells are affected. The display gives the supply available for the next action. Dye can inhibit it further.
 
 ## Does it change a fight?
 

@@ -1,4 +1,5 @@
 import { POWER_RULES, inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
+import { LOCAL_ENERGY_RULES } from '../full-sim/js/engine/localEnergy.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { nodeNames, tissueColor } from './tissues.mjs';
 
@@ -65,10 +66,12 @@ export function powerPanel(world, body) {
       (v ? percent(v) : 'Inactive') + '</b></div>';
   }
   if (!rows) return '';
+  const note = world.rules >= LOCAL_ENERGY_RULES ?
+    'These cells start the next tick below full power. A pale line marks zero power. Upkeep and dye can further limit what a cell can do.' :
+    'Power available for the next action from each cell’s reserves. Dye can reduce this further. A pale line marks an inactive cell. As it refills, it can work again.';
   const html = '<section class="block" id="cellPower" tabindex="-1"><div class="sectionhead"><h2>Local power</h2><small>' +
     (inactive ? inactive + ' inactive' : 'Reduced') + '</small></div>' + rows +
-    '<p>Power available for the next action from each cell’s reserves. Dye can reduce this further. ' +
-    'A pale line marks an inactive cell. As it refills, it can work again.</p></section>';
+    '<p>' + note + '</p></section>';
   return { summary, html, silentNeurons, coreOff };
 }
 

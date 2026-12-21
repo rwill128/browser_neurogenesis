@@ -138,7 +138,7 @@ test('grip releases at shutdown, passive armor stays intact, and active repair a
 });
 
 test('continue a natural mid-outage checkpoint with identical state and no hidden timer',async t=>{
-  const w=await createBasin({ controller:'adaptive', scale:4, habitat:'archipelago', seed:1321, gpu:false });
+  const w=await createBasin({ controller:'adaptive', scale:4, habitat:'archipelago', seed:1321, gpu:false, rules:150 });
   t.after(()=>w.dispose());
   assert.equal(w.rules,150);
   while(w.tick<300 && !w.population.some(b=>inspectPower(b,w.rules)?.includes(0))) w.step();

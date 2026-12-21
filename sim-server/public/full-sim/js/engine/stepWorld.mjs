@@ -9,6 +9,8 @@ import { PERIODIC_RULES, wrap } from './topology.mjs';
 import { NodeType } from '../classes/constants.js';
 import { spawnParticle } from './initWorld.mjs';
 import { POWER_RULES, prepareTissuePower } from '../classes/tissuePower.mjs';
+import { LOCAL_ENERGY_RULES, openLocal } from './localEnergy.mjs';
+import { circulate } from './circulation.mjs';
 import { DYE_CHEMISTRY_RULES, sampleChemistry } from '../classes/dyeChemistry.mjs';
 import { FANG_PASS_RULES, FangPass } from './fangPass.mjs';
 import { CollisionPass } from './collisions.mjs';
@@ -1479,7 +1481,8 @@ export function stepWorld(state, dt, options = {}) {
   // A CPU deposit can otherwise affect only later animals in loop order.
   if (runtimeConfig.EVOLUTION_RULES >= DYE_CHEMISTRY_RULES) {
     for (const body of population) {
-      if (runtimeConfig.EVOLUTION_RULES >= POWER_RULES) prepareTissuePower(body);
+      if (runtimeConfig.EVOLUTION_RULES >= LOCAL_ENERGY_RULES) openLocal(body);
+      if (runtimeConfig.EVOLUTION_RULES >= POWER_RULES) prepareTissuePower(body,runtimeConfig.EVOLUTION_RULES);
       sampleChemistry(body, state.fluidField, dt);
     }
   }
@@ -1622,6 +1625,10 @@ export function stepWorld(state, dt, options = {}) {
   if (runtimeConfig.EVOLUTION_RULES >= 17 && state.spatialGrid) state.spatialGrid.growthSpace = null;
   if (meals?.sight) state.spatialGrid.seedSight = null;
   meals?.finish();
+  if (!impacts && runtimeConfig.EVOLUTION_RULES >= LOCAL_ENERGY_RULES) {
+    const scratch = {};
+    for (const body of population) if (!body.isUnstable) circulate(body,scratch,true);
+  }
   if (contacts) state.spatialGrid.contactBounds = null;
   const creatureLoopMs = now() - creatureLoopStart;
   stepTiming.reproductionMs += Math.max(0, creatureLoopMs - stepTiming.creatureUpdateMs);

@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
 import { debitCell } from '../../sim-server/public/full-sim/js/engine/circulation.mjs';
+import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
+import { tissueColor } from '../../sim-server/public/observatory/tissues.mjs';
 import { circulationPanel, inspectCirculation } from '../../sim-server/public/observatory/circulationView.mjs';
 import { details } from '../../sim-server/public/observatory/panels.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
@@ -54,6 +56,41 @@ test('missing, incomplete, invalid or old readings cannot label a cell, and negl
   assert.equal(show(b, [0, 1, 2]), '');
 });
 
+test('local work map identifies the actual tissues and makes no claim about what drained them', () => {
+  const b = chain();
+  const types = [N.EYE, N.JET, N.PHOTOSYNTHETIC];
+  b.massPoints.forEach((p,i) => { p.nodeType = types[i]; });
+  const map = show(b, [1, 0, 4], 151);
+  assert.match(map, /id="cellReserves"/);
+  assert.match(map, /5.00 energy/);
+  assert.match(map, /Lowest · Jet 2 0.00/);
+  assert.match(map, /Fullest · Chloroplast 3 4.00/);
+  assert.match(map, /<title>Eye 1 · 1.00 energy<\/title>/);
+  assert.equal((map.match(/stroke-width="1.6"/g) ?? []).length, 2);
+  for (const type of types) assert.ok(map.includes('fill="' + tissueColor(type) + '"'));
+  assert.doesNotMatch(map, /After contact|bite|fang|NaN/);
+  const past = show(b, [1, 0, 4], 150);
+  assert.match(past, /After contact/);
+  assert.doesNotMatch(past, /id="cellReserves"|spend energy/);
+});
+
+test('nearly even, empty and single-cell reserves are readable without false extremes', () => {
+  const b = chain();
+  for (const levels of [[1, 1, 1], [5, 5.02, 5], [0, 0, 0]]) {
+    const map = show(b, levels, 151);
+    assert.match(map, /Average per cell/);
+    assert.doesNotMatch(map, /stroke-width="1.6"|Lowest|Fullest|NaN|Infinity/);
+  }
+  for (const levels of [[1, 2], [0, NaN, 3], [1, -1, 2], [0, Infinity, 1]]) {
+    assert.equal(show(b, levels, 151), '');
+  }
+  b.massPoints.length = 1;
+  b.massPoints[0].nodeType = N.EATER;
+  const solo = show(b, [.125], 151);
+  assert.match(solo, /Mouth 1 0.13 energy/);
+  assert.doesNotMatch(solo, /<svg|Lowest|Fullest/);
+});
+
 async function basin(t, rules) {
   const w = await createBasin({ seed: 11, scale: 1, rules, habitat: 'archipelago', gpu: false });
   t.after(() => w.dispose());
@@ -64,11 +101,33 @@ function inspector(t) {
   const pane = {};
   globalThis.document = { getElementById: id => id === 'details' ? pane : null };
   t.after(() => { delete globalThis.document; });
-  return (view, id) => {
+  return (view, id, full = false) => {
     details(view, view.living.get(id), false);
+    if (full) return pane.innerHTML;
     return pane.innerHTML.match(/<section class="block circulation">[\s\S]*?<\/section>/)?.[0] ?? '';
   };
 }
+
+test('R151 links the live reserve map and impaired cell details without a bite history', async t => {
+  const w = await basin(t, 151), render = inspector(t);
+  const b = w.population.find(body => body.massPoints.length > 1);
+  const levels = b.massPoints.map((p,i) => p.localReserve = i ? 40 : 1);
+  const view = unpackDisplay(packView(w,b.id).packet);
+  assert.deepEqual(view.development.circulation,levels);
+  for (const source of [w,view]) {
+    const html = render(source,b.id,true);
+    assert.match(html,/aria-controls="cellReserves"[\s\S]*?1 inactive/);
+    assert.ok(html.indexOf('id="cellReserves"') > 0 && html.indexOf('id="cellReserves"') < html.indexOf('id="cellPower"'));
+  }
+  for (const p of b.massPoints) p.localReserve = 40;
+  unpackDisplay(packView(w,b.id,view.buffers).packet,view);
+  const healthy = render(view,b.id,true);
+  assert.match(healthy,/aria-controls="cellReserves"/);
+  assert.match(healthy,/Average per cell/);
+  assert.doesNotMatch(healthy,/id="cellPower"/);
+  delete view.development.circulation;
+  assert.doesNotMatch(render(view,b.id,true),/cellReserves/);
+});
 
 test('changing selection or reusing a packet from R109 cannot retain a previous distribution', async t => {
   const w = await basin(t, 110), [a, b] = w.population, render = inspector(t);

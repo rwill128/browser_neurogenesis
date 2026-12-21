@@ -10,7 +10,9 @@ On macOS with Python 3, double-click **Start Neurogenesis.command**. Leave its T
 
 Open the Observatory to start an 8× Archipelago with **Adaptive rhythms**. Each animal inherits a movement pattern. Whether it grows neurons, uses them and lets them change its movements can all evolve. Under **Ecosystem → Find an organism → Adaptive rhythms**, compare **Active brain** with **No neural cells**. Select an animal and look for **Brain influence** to see how much its movements actually change.
 
-To follow a fight, choose **Ecosystem → Watch bite** in **Natural** view. [Watch a fang go silent and recover](docs/TISSUE-POWER.md). A pale line marks a cell with too little energy to act. Pause and open **Organism → Local power** to check affected cells. [Watch two fangs meet](docs/RETURN-BITE.md) and follow the same swimmer through two attacks. [Bite colors](docs/BITE-COLORS.md) explains the numbers.
+To see where an animal gets the energy to move, select it and open **Organism → Cell reserves**. Watch the fill inside each cell as it works, feeds or shares energy through the joints. [See how moving the light from one arm to the other changed which jet could keep firing](docs/LOCAL-ENERGY.md).
+
+To follow a fight, choose **Ecosystem → Watch bite** in **Natural** view. [Watch a fang go silent and recover](docs/TISSUE-POWER.md). A pale line marks a cell with too little energy to act. Pause and look under **Local power** below the reserves map to check affected cells. [Watch two fangs meet](docs/RETURN-BITE.md) and follow the same swimmer through two attacks. [Bite colors](docs/BITE-COLORS.md) explains the numbers.
 
 To see a plume affect a neighbor, open **Dye** and choose **Find an organism → Dye chemistry**. The [Dye response guide](docs/DYE-CHEMISTRY.md) shows a swimmer recovering after passing through violet water and a fang disabled by cyan.
 

@@ -1,7 +1,8 @@
+import { settleLocal } from './localEnergy.mjs';
 // An allocation of the existing liquid reserve, never a second energy store.
-// Undisturbed bodies keep an implicit uniform distribution. Only the first
-// withdrawal materializes it. The authoritative scalar also includes birth,
-// storage, motion, ordinary food and repair between contact passes.
+// Before rules 151 only the first withdrawal materialized the distribution.
+// Local work now needs it from the first tick. The scalar remains authoritative
+// across birth, storage, motion, meals and repair between contact passes.
 export const CIRCULATION_RULES = 110;
 const CONDUCTANCE = 1 / 8;
 
@@ -15,9 +16,8 @@ export function debitCell(body, p, share, paid) {
   p.localReserve = Math.max(0, p.localReserve - paid);
 }
 
-// Reuse only numbers between bodies. The graph can change even at the same
-// cell count, so derive degrees and endpoints from the current live links.
-export function circulate(body, scratch = {}) {
+// Rules 110–150 distribute general income by remaining storage space.
+function balanceReserves(body) {
   const cells = body.massPoints, n = cells.length;
   if (!n) return;
   const stock = Math.max(0, body.creatureEnergy);
@@ -29,7 +29,7 @@ export function circulate(body, scratch = {}) {
   }
   if (!total || stock === 0 || stock >= body.currentMaxEnergy) {
     for (const p of cells) p.localReserve = stock / n;
-    return;
+    return false;
   }
   if (total > stock) {
     const ratio = stock / total;
@@ -39,39 +39,72 @@ export function circulate(body, scratch = {}) {
     for (const p of cells) p.localReserve += (capacity - p.localReserve) * fraction;
   }
 
+  return true;
+}
+
+export function circulate(body, scratch = {}, local = false) {
+  if (!(local ? settleLocal(body,scratch) : balanceReserves(body))) return;
+  const cells = body.massPoints, n = cells.length;
   const springs = body.springs;
   if (!springs.length) return;
-  if (!(scratch.degree?.length >= n)) {
-    scratch.degree = new Uint32Array(n);
-    scratch.delta = new Float64Array(n);
+  if (!(scratch.delta?.length >= n)) scratch.delta = new Float64Array(n);
+  const { delta } = scratch;
+  let graph = graphs.get(springs);
+  if (!graph || graph.length !== 3 * springs.length) {
+    graph = new Uint32Array(3 * springs.length);
+    graphs.set(springs, graph);
+  } else if (exchange(cells, springs, graph, delta, true)) {
+    return;
   }
-  if (!(scratch.ends?.length >= 2 * springs.length))
-    scratch.ends = new Uint32Array(2 * springs.length);
-  const { degree, delta, ends } = scratch;
+
+  if (!(scratch.degree?.length >= n)) scratch.degree = new Uint32Array(n);
+  const { degree } = scratch;
   degree.fill(0, 0, n);
-  delta.fill(0, 0, n);
   let count = 0;
   for (const s of springs) {
     const { p1, p2 } = s;
     if (s.detached || p1 === p2 || !p1 || !p2 || p1.detached || p2.detached) continue;
     const a = cells.indexOf(p1), b = cells.indexOf(p2);
     if (a < 0 || b < 0) continue;
-    ends[count++] = a;
-    ends[count++] = b;
+    graph[count] = a;
+    graph[count + 1] = b;
+    count += 3;
     degree[a]++;
     degree[b]++;
   }
-  // Simultaneous symmetric transfers. Even on a high-degree star the sum
-  // of an endpoint's outgoing coefficients cannot exceed CONDUCTANCE.
-  for (let k = 0; k < count; k += 2) {
-    const a = ends[k], b = ends[k + 1], p = cells[a], q = cells[b];
+  for (let k = 0; k < count; k += 3)
+    graph[k + 2] = Math.max(degree[graph[k]], degree[graph[k + 1]]);
+  // Zero terminates a filtered list. Recheck skipped links next tick, even
+  // if all remaining endpoints are unchanged and an old cut has healed.
+  if (count < graph.length) graph[count + 2] = 0;
+  exchange(cells, springs, graph, delta, false);
+}
+
+// Cache only endpoint indices and the larger endpoint degree. A weak key
+// releases this numeric table when a mesh is retired. No cell, body, length
+// or reserve is held here. Check identities in the transfer loop, committing
+// nothing until the entire topology matches, including the very last edge.
+const graphs = new WeakMap();
+function exchange(cells, springs, graph, delta, verify) {
+  delta.fill(0, 0, cells.length);
+  for (let k = 0, i = 0; k < graph.length; k += 3, i++) {
+    const a = graph[k], b = graph[k + 1], p = cells[a], q = cells[b];
+    const degree = graph[k + 2];
+    if (!degree) {
+      if (verify) return false;
+      break;
+    }
+    if (verify) {
+      const s = springs[i];
+      if (!p || !q || s.p1 !== p || s.p2 !== q || s.detached || p.detached || q.detached) return false;
+    }
     const dx = p.pos.x - q.pos.x, dy = p.pos.y - q.pos.y;
     const r = p.radius + q.radius;
     const travel = Math.min(1, r*r / (dx*dx + dy*dy));
-    const amount = (p.localReserve - q.localReserve) * CONDUCTANCE * travel /
-      Math.max(degree[a], degree[b]);
+    const amount = (p.localReserve - q.localReserve) * CONDUCTANCE * travel / degree;
     delta[a] -= amount;
     delta[b] += amount;
   }
-  for (let i = 0; i < n; i++) cells[i].localReserve += delta[i];
+  for (let i = 0; i < cells.length; i++) cells[i].localReserve += delta[i];
+  return true;
 }

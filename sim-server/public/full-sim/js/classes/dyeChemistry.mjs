@@ -32,16 +32,18 @@ export function inheritChemistry(a, b, chance, draw) {
   return genes;
 }
 
+export function chemicalUnits(body, p) {
+  if (p.detached || !body.chemistry) return 0;
+  const color = roles[p.nodeType];
+  if (color) return body.chemistry[color] ** 2;
+  return p.nodeType === N.EYE && body.dyeReceptors && eyeRow(body.dyeReceptors, p)?.enabled ? .16 : 0;
+}
+
 export function chemistryMaintenance(body) {
   const genes = body.chemistry;
   if (!genes) return 0;
   let units = (body.muscles?.length ?? 0) * genes.Violet ** 2;
-  for (const p of body.massPoints) {
-    if (p.detached) continue;
-    const color = roles[p.nodeType];
-    if (color) units += genes[color] ** 2;
-    else if (p.nodeType === N.EYE && body.dyeReceptors && eyeRow(body.dyeReceptors, p)?.enabled) units += .16;
-  }
+  for (const p of body.massPoints) units += chemicalUnits(body,p);
   return .25 * units;
 }
 

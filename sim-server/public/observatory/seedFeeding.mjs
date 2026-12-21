@@ -1,6 +1,7 @@
 import { PROVISION_RULES, packMeal } from '../full-sim/js/classes/provisions.mjs';
 import { receiveMeal, startLateContact } from '../full-sim/js/classes/uptake.mjs';
 import { PERIODIC_RULES, nearestImage, binRuns } from '../full-sim/js/engine/topology.mjs';
+import { LOCAL_ENERGY_RULES, creditLocal } from '../full-sim/js/engine/localEnergy.mjs';
 import { sightPosition } from '../full-sim/js/classes/organSenses.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
@@ -241,9 +242,11 @@ export function seedMeals(motes, stats, config) {
         stats.bittenSeeds++;
       }
       child.creatureEnergy -= amount;
-      body.creatureEnergy = Math.min(body.currentMaxEnergy, body.creatureEnergy + amount);
+      const beforeMeal = body.creatureEnergy;
+      body.creatureEnergy = Math.min(body.currentMaxEnergy, beforeMeal + amount);
       body.energyGainedFromEating += amount;
       if (config.EVOLUTION_RULES >= PROVISION_RULES) packMeal(body, 'seeds', amount);
+      if (config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES) creditLocal(body, p, body.creatureEnergy - beforeMeal);
       receiveMeal(p, amount, tick, 'seeds');
       stats.seedIntake += amount;
       if (fang) stats.fangSeedIntake += amount;

@@ -1,6 +1,7 @@
 import { localPower } from './tissuePower.mjs';
 import config from '../config.js';
 import { tissueActivity } from './dyeChemistry.mjs';
+import { LOCAL_ENERGY_RULES, availableLocal, creditLocal, spendLocal } from '../engine/localEnergy.mjs';
 
 // Experimental units. The ordinary elastic limit and strain sensor keep the
 // unloaded length. Only a soft edge can exert active axial tension.
@@ -10,6 +11,57 @@ const RISE = 0.045,
 const ACCELERATION_LIMIT = 1200; // world units/s² at the lighter endpoint
 const TENSION_RATE = 0.0025; // energy per unit force per second
 const WORK_RATE = 0.0007; // energy per unit of positive mechanical work
+
+// Between activation and the final mesh position a shell may also draw on
+// either attachment. Reserve enough for shortening to zero, then return
+// unused stock to those same cells. The hold is never part of a save.
+const reservedWork = Symbol();
+let claim = new Float64Array(32);
+let endpoints = new Uint32Array(64);
+
+function fundTension(body, dt) {
+  const cells = body.massPoints, edges = body.muscles;
+  if (claim.length < cells.length) claim = new Float64Array(2 * cells.length);
+  if (endpoints.length < 2 * edges.length) endpoints = new Uint32Array(4 * edges.length);
+  claim.fill(0, 0, cells.length);
+  let k = 0;
+  // Add all claims before spending. Branches on a shared joint get the
+  // same funding fraction regardless of the order of springs in the genome.
+  for (const s of edges) {
+    if (!(s.muscleTension > 0)) continue;
+    const { p1, p2 } = s;
+    const a = cells.indexOf(p1), b = cells.indexOf(p2);
+    if (a < 0 || b < 0 || p1.detached || p2.detached) {
+      s.muscleTension = 0;
+      continue;
+    }
+    endpoints[k++] = a;
+    endpoints[k++] = b;
+    const dx = p1.pos.x - p2.pos.x, dy = p1.pos.y - p2.pos.y;
+    const length = Math.sqrt(dx * dx + dy * dy);
+    s[reservedWork] = length * s.muscleTension * WORK_RATE;
+    const share = .5 * (s[reservedWork] + s.muscleTension * TENSION_RATE * dt);
+    claim[a] += share;
+    claim[b] += share;
+  }
+  for (let i = 0; i < cells.length; i++) {
+    if (claim[i] > 0) claim[i] = Math.min(1, availableLocal(body, cells[i]) / claim[i]);
+  }
+  let cost = 0;
+  k = 0;
+  for (const s of edges) {
+    if (!(s.muscleTension > 0)) continue;
+    const scale = Math.min(claim[endpoints[k++]], claim[endpoints[k++]]);
+    s.muscleTension *= scale;
+    s[reservedWork] *= scale;
+    const rate = s.muscleTension * TENSION_RATE;
+    const share = .5 * (s[reservedWork] + rate * dt);
+    spendLocal(body, s.p1, share);
+    spendLocal(body, s.p2, share);
+    cost += rate;
+  }
+  return cost;
+}
 
 export function capacity(value) {
   return Number.isFinite(value) ? Math.min(MAX_CONTRACTION, Math.max(0, value)) : 0;
@@ -53,6 +105,7 @@ export function bindMuscles(body, reset) {
 // Pay for tension on every tick, including cooldowns and static holds.
 export function activateMuscles(body, dt) {
   let cost = 0;
+  const local = config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES && body.massPoints;
   for (const s of body.muscles) {
     const { p1, p2 } = s;
     const target = body.motionGene || body.brain?.brainNode ? s.excitation : 0;
@@ -68,8 +121,9 @@ export function activateMuscles(body, dt) {
       Math.min(localPower(p1), localPower(p2));
     const cap = ACCELERATION_LIMIT / Math.max(0.01, p1.invMass, p2.invMass);
     s.muscleTension = s.isRigid ? 0 : Math.min(cap, s.stiffness * stroke) * s.activation * tissue;
-    cost += s.muscleTension * TENSION_RATE;
+    if (!local) cost += s.muscleTension * TENSION_RATE;
   }
+  if (local) cost = fundTension(body, dt);
   body.energyCostFromMuscleTension = (body.energyCostFromMuscleTension || 0) + cost * dt;
   return cost;
 }
@@ -78,6 +132,7 @@ export function activateMuscles(body, dt) {
 // and externally stretched muscles return no chemical energy to the animal.
 export function debitMuscleWork(body) {
   let work = 0;
+  const local = config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES && body.massPoints;
   for (const s of body.muscles) {
     if (!(s.muscleTension > 0)) continue;
     const a = s.p1.pos,
@@ -85,9 +140,19 @@ export function debitMuscleWork(body) {
     const dx = a.x - b.x,
       dy = a.y - b.y;
     const shortening = s.lengthAtActivation - Math.sqrt(dx * dx + dy * dy);
-    work += s.muscleTension * Math.max(0, shortening);
+    const done = s.muscleTension * Math.max(0, shortening);
+    if (local) {
+      const budget = s[reservedWork];
+      if (!budget) continue;
+      const paid = Math.min(budget, done * WORK_RATE);
+      const refund = .5 * (budget - paid);
+      s[reservedWork] = 0;
+      creditLocal(body, s.p1, refund);
+      creditLocal(body, s.p2, refund);
+      work += paid;
+    } else work += done;
   }
-  const cost = work * WORK_RATE;
+  const cost = local ? work : work * WORK_RATE;
   body.energyCostFromMuscleWork = (body.energyCostFromMuscleWork || 0) + cost;
   body.creatureEnergy = Math.max(0, body.creatureEnergy - cost);
   if (body.creatureEnergy === 0) body._markUnstable('energy_depleted');

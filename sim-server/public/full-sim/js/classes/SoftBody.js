@@ -1,4 +1,5 @@
-import { localPower } from './tissuePower.mjs';
+import { localPower, setLocalPower } from './tissuePower.mjs';
+import { LOCAL_ENERGY_RULES, creditLocal, spendLocal, availableLocal, openLocal } from '../engine/localEnergy.mjs';
 import { LATE_POLICY_RULES, retainLatePolicy } from './policySnapshot.mjs';
 import { FRINGE_RULES, fringeUpkeep } from './mouthFringe.mjs';
 import { RENEWAL_RULES, renewCell } from './renewal.mjs';
@@ -64,7 +65,7 @@ import { noteFeeding, WAKE, TOUCH, ATE } from './firstMeals.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
 import { GRIP_SWITCHED, LATCH_RULES, NODE_EVALUATED, GRIP_EVALUATED } from './gripLatch.mjs';
 import { AGING_JET_RULES, senescenceScale } from './senescence.mjs';
-import { tissueActivity, chemistryMaintenance } from './dyeChemistry.mjs';
+import { tissueActivity, chemistryMaintenance, chemicalUnits } from './dyeChemistry.mjs';
 import { Propulsion, varyCoupling, STROKE_GATE_RULES, JET_MIN_EFFORT, SWIMMER_MIN_STRENGTH, motorCapacity, swimStrength } from './propulsion.mjs';
 import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
@@ -4377,10 +4378,27 @@ export class SoftBody {
 
         const upkeepFraction = Math.max(0, Math.min(1, Number(config.ACTUATION_UPKEEP_COST_FRACTION) || 0));
         const activationMultiplier = Math.max(0, Number(config.ACTUATION_ACTIVATION_COST_MULTIPLIER) || 0);
+        const local = config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES;
+        if (local) openLocal(this);
+        const edgeProtection = local && this.chemistry ? .25 * this.chemistry.Violet ** 2 : 0;
+        let protection = (this.muscles?.length ?? 0) * edgeProtection;
+        if (edgeProtection && this.muscles) for (const s of this.muscles) {
+            spendLocal(this,s.p1,.5*dt*edgeProtection);
+            spendLocal(this,s.p2,.5*dt*edgeProtection);
+        }
 
-        const splitActuationCost = (baseCost, evaluated) => {
-            const upkeepCost = baseCost * upkeepFraction;
-            const activationCost = evaluated ? (baseCost * activationMultiplier) : 0;
+        let workBudget;
+        const splitActuationCost = (baseCost, evaluated, point) => {
+            let upkeepCost = baseCost * upkeepFraction;
+            let activationCost = evaluated ? (baseCost * activationMultiplier) : 0;
+            if (local && point && (upkeepCost + activationCost) * dt > workBudget) {
+                // Cost is quadratic in delivered effort. Limit both the
+                // physical output and its bill, preserving the held command.
+                const fraction = workBudget / ((upkeepCost + activationCost) * dt);
+                setLocalPower(point, localPower(point) * Math.sqrt(fraction));
+                upkeepCost *= fraction;
+                activationCost *= fraction;
+            }
             this.energyCostFromActuationUpkeep += upkeepCost * dt;
             this.energyCostFromActuationEvents += activationCost * dt;
             return upkeepCost + activationCost;
@@ -4410,6 +4428,9 @@ export class SoftBody {
         const trial = this.spatialGrid?.renewalTrial;
         let exposure = 0;
         for (const point of this.massPoints) {
+            const openingCost = currentFrameEnergyCost;
+            const openingGain = currentFrameEnergyGain;
+            const openingPoison = poisonDamageThisFrame;
             let costMultiplier = 1.0;
             let mapIdx = -1;
 
@@ -4472,6 +4493,14 @@ export class SoftBody {
             } else baseNodeCostThisFrame = basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost);
             currentFrameEnergyCost += baseNodeCostThisFrame;
             this.energyCostFromBaseNodes += baseNodeCostThisFrame * dt;
+            const resistance = local ? .25 * chemicalUnits(this,point) : 0;
+            if (local) {
+                protection += resistance;
+                const latch = point.__actuationEvaluatedThisTick & GRIP_SWITCHED
+                    ? config.GRABBING_NODE_ENERGY_COST * costMultiplier * activationMultiplier : 0;
+                workBudget = Math.max(0, availableLocal(this,point) -
+                    (baseNodeCostThisFrame + resistance + latch) * dt);
+            }
 
             // Pay for the effort this tissue can deliver, including during
             // a held stroke. Inactive tissue still pays basal maintenance.
@@ -4483,19 +4512,19 @@ export class SoftBody {
             // NodeType specific costs
             switch (point.nodeType) {
                 case NodeType.EMITTER: {
-                    const emitterCostThisFrame = splitActuationCost(config.EMITTER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
+                    const emitterCostThisFrame = splitActuationCost(config.EMITTER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point);
                     currentFrameEnergyCost += emitterCostThisFrame;
                     this.energyCostFromEmitterNodes += emitterCostThisFrame * dt;
                     break;
                 }
                 case NodeType.SWIMMER: {
-                    const swimmerCostThisFrame = splitActuationCost(config.SWIMMER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
+                    const swimmerCostThisFrame = splitActuationCost(config.SWIMMER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point);
                     currentFrameEnergyCost += swimmerCostThisFrame;
                     this.energyCostFromSwimmerNodes += swimmerCostThisFrame * dt;
                     break;
                 }
                 case NodeType.JET: {
-                    const jetCostThisFrame = splitActuationCost(config.JET_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
+                    const jetCostThisFrame = splitActuationCost(config.JET_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point);
                     currentFrameEnergyCost += jetCostThisFrame;
                     this.energyCostFromJetNodes += jetCostThisFrame * dt;
                     break;
@@ -4544,13 +4573,13 @@ export class SoftBody {
                     break;
                 }
                 case NodeType.ATTRACTOR: {
-                    const attractorCostThisFrame = splitActuationCost(config.ATTRACTOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
+                    const attractorCostThisFrame = splitActuationCost(config.ATTRACTOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point);
                     currentFrameEnergyCost += attractorCostThisFrame;
                     this.energyCostFromAttractorNodes += attractorCostThisFrame * dt;
                     break;
                 }
                 case NodeType.REPULSOR: {
-                    const repulsorCostThisFrame = splitActuationCost(config.REPULSOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated);
+                    const repulsorCostThisFrame = splitActuationCost(config.REPULSOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point);
                     currentFrameEnergyCost += repulsorCostThisFrame;
                     this.energyCostFromRepulsorNodes += repulsorCostThisFrame * dt;
                     break;
@@ -4607,9 +4636,14 @@ export class SoftBody {
                  currentFrameEnergyCost += eyeCostThisFrame;
                  this.energyCostFromEyeNodes += eyeCostThisFrame * dt;
             }
+            if (local) {
+                creditLocal(this,point,currentFrameEnergyGain-openingGain);
+                spendLocal(this,point,(currentFrameEnergyCost-openingCost+resistance)*dt +
+                    (poisonDamageThisFrame-openingPoison)*dt*60);
+            }
         }
 
-        const protectionCost = chemistryMaintenance(this);
+        const protectionCost = local ? protection : chemistryMaintenance(this);
         currentFrameEnergyCost += protectionCost;
         this.energyCostFromBaseNodes += protectionCost * dt;
         if (config.CONTRACTILE_SPRINGS && this.muscles) currentFrameEnergyCost += activateMuscles(this, dt);
@@ -4680,7 +4714,8 @@ export class SoftBody {
                 }
             }
 
-            if (config.EVOLUTION_RULES >= SURFACE_RULES) depositShell(this, dt, this.spatialGrid?.surfaceTick);
+            if (config.EVOLUTION_RULES >= SURFACE_RULES)
+                depositShell(this, dt, this.spatialGrid?.surfaceTick, config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES);
             const softDrag = Math.max(0, Number(config.BODY_FLUID_DRAG_COEFF_SOFT) || 0.5);
             const rigidDrag = Math.max(0, Number(config.BODY_FLUID_DRAG_COEFF_RIGID) || 1.0);
             const softFeedback = Math.max(0, Number(config.BODY_TO_FLUID_FEEDBACK_SOFT) || 0.02);
@@ -5422,6 +5457,7 @@ export class SoftBody {
             const totalSelfDamage = Math.min(this.creatureEnergy, damagePerOverlap * overlapFactor * tissueActivity(p1));
             if (totalSelfDamage > 0) {
                 this.creatureEnergy -= totalSelfDamage;
+                if (config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES) spendLocal(this,p1,totalSelfDamage);
             }
         }
     }
@@ -5808,9 +5844,13 @@ export class SoftBody {
                                             } else if (config.EVOLUTION_RULES >= 9 && particle.detritusEnergy !== undefined) {
                                                 energyGain = Math.min(energyGain, Math.max(0, particle.detritusEnergy));
                                             }
-                                            this.creatureEnergy = Math.min(this.currentMaxEnergy, this.creatureEnergy + energyGain); // Use currentMaxEnergy
+                                            const beforeMeal = this.creatureEnergy;
+                                            this.creatureEnergy = Math.min(this.currentMaxEnergy, beforeMeal + energyGain);
                                             this.energyGainedFromEating += energyGain;
                                             if (config.EVOLUTION_RULES >= PROVISION_RULES) packMeal(this, 'particles', energyGain);
+                                            // Packed material counts as food acquired, but cannot power the mouth.
+                                            if (config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES)
+                                                creditLocal(this, point, this.creatureEnergy - beforeMeal);
                                             // A particle can pay out in small bites over many ticks.
                                             // Offline observers need the exact object before removal.
                                             if (energyGain > 0) {

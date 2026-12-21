@@ -1,10 +1,19 @@
+import { LOCAL_ENERGY_RULES } from '../engine/localEnergy.mjs';
+
 // The liquid stock already circulates over the live springs. A bite
 // withdraws from the struck cell. Freeze its consequence at the next
 // tick boundary so even reciprocal strikes get the same opening pose.
 export const POWER_RULES = 150;
 export const localPower = p => p.localPower ?? 1;
+export function setLocalPower(p, power) {
+  if (p.localPower !== undefined) p.localPower = power;
+  else if (power < 1) Object.defineProperty(p, 'localPower', {
+    value: power, writable: true, configurable: true,
+  });
+}
 
-function reference(body) {
+function reference(body, local) {
+  if (local) return body.currentMaxEnergy / body.massPoints.length;
   let peak = 0;
   for (const p of body.massPoints) {
     if (p.localReserve > peak && !p.detached) peak = p.localReserve;
@@ -16,10 +25,19 @@ function reference(body) {
   return body.massPoints.length === 1 ? .1 * (body.currentMaxEnergy || 0) : peak;
 }
 
-export function powerFraction(reserve, ref) {
+export function powerFraction(reserve, ref, local = false) {
   // Bodies with no withdrawals have no local deficit. A newly attached
   // point joins the circulation calculation at the next contact pass.
   if (reserve === undefined) return 1;
+  // A meal can fill a mouth in one step. Once income is local, using
+  // the richest cell as the reference can disable a distant motor
+  // without draining it. Use a fixed fraction of its own capacity.
+  if (local) {
+    if (reserve >= .30*ref && reserve > 0) return 1;
+    if (reserve <= .02*ref) return 0;
+    const t = (reserve/ref - .02) / .28;
+    return t*t*(3 - 2*t);
+  }
   if (reserve <= .2*ref) return 0;
   if (reserve >= .7*ref) return 1;
   const t = (reserve / ref - .2) * 2;
@@ -30,20 +48,18 @@ function available(body, p) {
   return p.localReserve ?? (body.massPoints.length === 1 ? body.creatureEnergy : undefined);
 }
 
-export function prepareTissuePower(body) {
-  const ref = reference(body);
+export function prepareTissuePower(body, rules = POWER_RULES) {
+  const local = rules >= LOCAL_ENERGY_RULES && body.massPoints.length > 1;
+  const ref = reference(body,local);
   for (const p of body.massPoints) {
-    const power = powerFraction(available(body,p), ref);
+    const power = powerFraction(available(body,p), ref,local);
     // The passive latch costs nothing to maintain. Complete local failure
     // releases it, including during a long controller cooldown. A fresh
     // close command is needed once supply returns.
     if (!power && p.canBeGrabber && p.isGrabbing) p.isGrabbing = false;
     // A transient derived from saved reserves, never a second energy
     // store. Keep it out of archives, blueprints and inherited traits.
-    if (p.localPower !== undefined) p.localPower = power;
-    else if (power < 1) Object.defineProperty(p, 'localPower', {
-      value: power, writable: true, configurable: true,
-    });
+    setLocalPower(p,power);
   }
 }
 
@@ -51,11 +67,12 @@ export function prepareTissuePower(body) {
 // damage sustained after the last motor evaluation.
 export function inspectPower(body, rules) {
   if (!(rules >= POWER_RULES)) return;
-  const ref = reference(body);
+  const local = rules >= LOCAL_ENERGY_RULES && body.massPoints.length > 1;
+  const ref = reference(body,local);
   const cells = body.massPoints;
   let levels;
   for (let i=0; i<cells.length; i++) {
-    const power = powerFraction(available(body,cells[i]), ref);
+    const power = powerFraction(available(body,cells[i]), ref,local);
     if (power < 1) (levels ??= Array(cells.length).fill(1))[i] = power;
   }
   return levels;

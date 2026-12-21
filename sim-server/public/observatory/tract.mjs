@@ -1,4 +1,5 @@
 import { MovementType, NodeType } from '../full-sim/js/classes/constants.js';
+import { CLASP_FIELDS } from '../full-sim/js/classes/claspGenes.mjs';
 
 const inherited = /^locus\/(0|[1-9]\d*)\/(0|[1-9]\d*)$/;
 const continuation = 0.75;
@@ -49,7 +50,7 @@ function copyOrgan(base, source) {
   const point = { ...base, nodeType: source.nodeType };
   if (point.nodeType === NodeType.SWIMMER) point.movementType = MovementType.NEUTRAL;
   for (const key of ['canBeGrabber', 'eyeTargetType', 'activationIntervalGene', 'predatorRadiusGene',
-    'fangAngle', 'thorn', 'venom']) {
+    'fangAngle', 'thorn', 'venom', ...CLASP_FIELDS]) {
     if (Object.hasOwn(source, key)) point[key] = source[key];
     else delete point[key];
   }

@@ -31,6 +31,7 @@ import { SURFACE_RULES, validSurface } from './surfaceGenes.mjs';
 import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
 import { FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
 import { WEAPON_RULES, seedWeapons, setWeaponGenes, isThorn } from './weaponGenes.mjs';
+import { CLASP_RULES, seedClaspGenes, setClaspGenes } from './claspGenes.mjs';
 import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, depositShell } from './livingSurface.mjs';
 import config from '../config.js';
 import { varyGeometry, canAttach } from '../engine/inheritedGeometry.mjs';
@@ -67,7 +68,7 @@ import { noteFeeding, WAKE, TOUCH, ATE } from './firstMeals.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
 import { GRIP_SWITCHED, LATCH_RULES, NODE_EVALUATED, GRIP_EVALUATED } from './gripLatch.mjs';
 import { AGING_JET_RULES, senescenceScale } from './senescence.mjs';
-import { tissueActivity, chemistryMaintenance, chemicalUnits } from './dyeChemistry.mjs';
+import { tissueActivity, feedingActivity, chemistryMaintenance, chemicalUnits } from './dyeChemistry.mjs';
 import { Propulsion, varyCoupling, STROKE_GATE_RULES, JET_MIN_EFFORT, SWIMMER_MIN_STRENGTH, motorCapacity, swimStrength } from './propulsion.mjs';
 import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
@@ -2003,6 +2004,7 @@ export class SoftBody {
                 activationIntervalGene: this._sanitizeActivationIntervalGene(rawPoint.activationIntervalGene ?? this._randomActivationIntervalGene()),
                 predatorRadiusGene: this._sanitizePredatorRadiusGene(rawPoint.predatorRadiusGene ?? this._randomPredatorRadiusGene()),
                 ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, rawPoint) : {}),
+                ...(config.EVOLUTION_RULES >= CLASP_RULES ? setClaspGenes({}, rawPoint) : {}),
                 // Founders can carry a latent target before a cell becomes an eye.
                 eyeTargetType: nodeType === NodeType.EYE || (variationScale() === 0 && rawPoint.eyeTargetType != null)
                     ? (Number(rawPoint.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
@@ -2383,6 +2385,7 @@ export class SoftBody {
                 activationIntervalGene: newActivation,
                 predatorRadiusGene: this._sanitizePredatorRadiusGene((predA + predB) * 0.5),
                 ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, sourcePoint) : {}),
+                ...(config.EVOLUTION_RULES >= CLASP_RULES ? setClaspGenes({}, sourcePoint) : {}),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(sourcePoint?.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2639,6 +2642,7 @@ export class SoftBody {
                 activationIntervalGene: this._sanitizeActivationIntervalGene(src.activationIntervalGene ?? this._randomActivationIntervalGene()),
                 predatorRadiusGene: this._sanitizePredatorRadiusGene(src.predatorRadiusGene ?? this._randomPredatorRadiusGene()),
                 ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, src) : {}),
+                ...(config.EVOLUTION_RULES >= CLASP_RULES ? setClaspGenes({}, src) : {}),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(src.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2879,6 +2883,7 @@ export class SoftBody {
             parentPredatorRadiusGene * (0.9 + Math.random() * 0.2)
         );
         if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(newPoint, anchor);
+        if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(newPoint, anchor);
         newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
         newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
         newPoint.eyeTargetType = (development?.roll(6) ?? Math.random()) < 0.5 ? EyeTargetType.PARTICLE : EyeTargetType.FOREIGN_BODY_POINT;
@@ -3414,6 +3419,7 @@ export class SoftBody {
                     mirrorPoint.activationIntervalGene = this._sanitizeActivationIntervalGene(newPoint.activationIntervalGene ?? this._randomActivationIntervalGene());
                     mirrorPoint.predatorRadiusGene = this._sanitizePredatorRadiusGene(newPoint.predatorRadiusGene ?? this._randomPredatorRadiusGene());
                     if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(mirrorPoint, newPoint, true);
+                    if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(mirrorPoint, newPoint);
                     mirrorPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
                     mirrorPoint.swimmerActuation = { magnitude: 0, angle: 0 };
                     mirrorPoint.eyeTargetType = newPoint.eyeTargetType;
@@ -3970,6 +3976,7 @@ export class SoftBody {
 
     _instantiatePhenotypeFromBlueprint(spawnX, spawnY, mutateBends = false) {
         if (config.EVOLUTION_RULES >= WEAPON_RULES) seedWeapons(this, config.EXPLORATION_SEED);
+        if (config.EVOLUTION_RULES >= CLASP_RULES) seedClaspGenes(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= 11) setOrganLoci(this);
         this.massPoints = [];
         this.springs = [];
@@ -3992,6 +3999,7 @@ export class SoftBody {
                 bp.predatorRadiusGene ?? this._randomPredatorRadiusGene()
             );
             if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(newPoint, bp);
+            if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(newPoint, bp);
             newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
             newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
             newPoint.eyeTargetType = bp.eyeTargetType === undefined ? EyeTargetType.PARTICLE : bp.eyeTargetType;
@@ -4581,13 +4589,13 @@ export class SoftBody {
                     if (hasLightField && hasFluidField && mapIdx !== -1) { // mapIdx would have been calculated if hasFluidField
                         const baseLightValue = this.lightField[mapIdx] !== undefined ? this.lightField[mapIdx] : 0.0;
                         const effectiveLightValue = incidentLight(fluidFieldRef, baseLightValue,
-                            point.pos.x, point.pos.y) * config.globalLightMultiplier;
+                            point.pos.x, point.pos.y, point) * config.globalLightMultiplier;
                         photosynthesisDyeScale ??= this._resolveDyeEffectScale(dyeState, {
                             affinityKey: 'PHOTOSYNTHETIC',
                             weight: Math.max(0, Number(config.DYE_PHOTOSYNTHESIS_EFFECT_WEIGHT) || 0.55)
                         });
                         let energyGainThisPoint = effectiveLightValue * config.PHOTOSYNTHESIS_EFFICIENCY * (point.radius / 5) * dt * photosynthesisDyeScale;
-                        energyGainThisPoint *= tissueActivity(point);
+                        energyGainThisPoint *= feedingActivity(point);
                         if (config.EVOLUTION_RULES >= SURFACE_RULES && point.shell) energyGainThisPoint *= 1 - .28 * point.shell;
                         currentFrameEnergyGain += energyGainThisPoint;
                         this.energyGainedFromPhotosynthesis += energyGainThisPoint; // Lifetime total
@@ -5783,7 +5791,7 @@ export class SoftBody {
         for (let point of this.massPoints) {
             if (!passive && point.isFixed) continue;
             if (point.nodeType === NodeType.EATER) {
-                const activity = tissueActivity(point);
+                const activity = feedingActivity(point);
                 if (!activity) continue;
                 const pointExertion = point.currentExertionLevel || 0;
                 const effectiveEatingRadiusMultiplier = config.EATING_RADIUS_MULTIPLIER_BASE + (config.EATING_RADIUS_MULTIPLIER_MAX_BONUS * pointExertion);

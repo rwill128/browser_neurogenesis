@@ -126,6 +126,8 @@ test('streams real specimens, skips dormant embryos and rejects truncation or tr
   const data = Buffer.from(await new Response(saveStream(w)).arrayBuffer());
   const r = await censusStream(Readable.from([data]));
   assert.equal(r.living, w.population.length);
+  assert.equal(r.grips.active,w.clasps.length);
+  assert.equal(r.grips.bothWays,w.clasps.filter(row=>row.forward && row.backward).length);
   assert.equal(
     r.points,
     w.population.reduce((n, b) => n + b.massPoints.length, 0),

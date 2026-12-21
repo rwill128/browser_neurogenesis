@@ -1,3 +1,4 @@
+import { gripLabels } from './claspView.mjs';
 import { involvedRows, biteBalances, biteColor, biteValue, reserveFraction } from './biteMarks.mjs';
 
 // The closest free center lies on the desired axis or an edge of a
@@ -111,7 +112,7 @@ export function pairTracker(inspect) {
     }
     const button = marker.firstElementChild;
     // Each seek constructs new display bodies, even if both IDs survive.
-    button.onclick = () => inspect(body);
+    button.onclick = () => inspect(body, target.grip ? (index===0 ? target.b : target.a) : undefined);
     // The plan record establishes physical presence, but does not give
     // a living index. Never guess which of two lookalike cells to ring.
     if (site && (matches !== 1 || !site.present())) marked = null;
@@ -140,10 +141,11 @@ export function pairTracker(inspect) {
       return !!target;
     },
     get bitePair() {
-      return target && !target.roles && !target.feeding ? target : null;
+      return target && !target.roles && !target.feeding && !target.grip ? target : null;
     },
-    start(a, b, feeding = null, roles = null) {
-      target = { a, b, feeding, roles, first: true };
+    start(a, b, feeding = null, roles = null, grip = false) {
+      target = { a, b, feeding, roles, grip, first: true };
+      root.classList?.toggle('livingGrip', grip);
       if (observer) {
         for (const el of [root, ...controls, ...markers.map(m => m.firstElementChild)]) observer.observe(el);
       }
@@ -170,17 +172,26 @@ export function pairTracker(inspect) {
       if (target.first || target.roles || target.version !== world.version || target.bites !== showBites) {
         target.version = world.version;
         target.bites = showBites;
+        const labels = target.grip && gripLabels(world.clasps,a.id,b.id);
+        if (target.grip && !labels) {
+          stop();
+          return true;
+        }
         const totals = showBites && this.bitePair && world.biteFlow ? biteBalances(involvedRows(world.biteFlow, null, target)) : null;
         root.hidden = false;
         for (const [i, body] of [a, b].entries()) {
           const button = markers[i].firstElementChild;
           const site = target.roles?.[i];
-          const role = site ? ' · ' + site.name + (site.present() ? '' : ' plan') : '';
+          const role = labels ? ' · ' + labels[i] : site ? ' · ' + site.name + (site.present() ? '' : ' plan') : '';
           const recent = totals?.get(body.id);
           markers[i].classList?.toggle('bite-total', !!recent);
           if (recent) {
             markers[i].style.setProperty('--tone', biteColor(recent));
             button.style.setProperty('--reserve', 100 * reserveFraction(body) + '%');
+          } else if (labels) {
+            const label = labels[i];
+            markers[i].style?.setProperty('--tone', label==='Sending' ? '#fac36a' :
+              label==='Receiving' ? '#7ce9c8' : label==='Attached' ? '#d9acff' : '#55efff');
           } else markers[i].style?.removeProperty('--tone');
           const text = '#' + body.id + role + (recent ? '  ' + biteValue(recent) : '');
           if (button.textContent === text) continue;

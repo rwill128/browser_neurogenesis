@@ -2,7 +2,7 @@ import { NodeType } from '../classes/constants.js';
 import { MIN_MUCUS } from '../classes/filterGenes.mjs';
 import { MAX_PARTICLE_RADIUS, takeFood } from '../classes/Particle.js';
 import { looseStock } from '../classes/plankton.mjs';
-import { tissueActivity } from '../classes/dyeChemistry.mjs';
+import { tissueActivity, feedingActivity } from '../classes/dyeChemistry.mjs';
 import { receiveMeal } from '../classes/uptake.mjs';
 import { ATE, noteFeeding } from '../classes/firstMeals.mjs';
 import { packMeal } from '../classes/provisions.mjs';
@@ -69,7 +69,7 @@ function swallow(body,web,p,field,tick,flow,share) {
   // never creates more energy than remains in the web.
   const speed=transport(body.surfaceGenes,body.tunedDepth,field.depthField[i],1);
   const before=body.creatureEnergy;
-  const meal=Math.min(flow*speed*tissueActivity(p),share,web.load,body.currentMaxEnergy-before);
+  const meal=Math.min(flow*speed*feedingActivity(p),share,web.load,body.currentMaxEnergy-before);
   if (!(meal>0 && before+meal>before)) return;
   web.load-=meal;
   web.meals+=meal;

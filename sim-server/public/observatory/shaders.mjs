@@ -434,6 +434,44 @@ void main() {
   }
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
+  if(kind==26) {
+    // Both endpoints carry the same tint until actual energy moves.
+    float unit=bounds.y*.25;
+    float h=props.z/unit, edge=.68*aa/unit;
+    vec2 p=local/unit;
+    vec2 end=vec2(abs(p.x)-h,p.y);
+    float rope=length(vec2(max(0.,end.x),p.y));
+    float cap=length(end);
+    vec3 cable=mix(vec3(.85,.67,1.),vec3(1.,.52,.29),smoothstep(.42,.9,color.r));
+    vec3 port=props.w<0. ? cable : p.x<0. ? vec3(.98,.77,.42) : vec3(.49,.91,.78);
+    vec3 rim=vec3(.055,.05,.14);
+    vec3 ink=mix(rim,cable,disk(rope,.77,edge));
+    ink=mix(ink,rim,disk(cap,1.85,edge));
+    ink=mix(ink,port,disk(cap,1.32,edge));
+    float cover=max(disk(rope,1.52,edge),disk(cap,1.85,edge));
+    if((p.x<0. ? color.g : color.b)>.5) {
+      float star=disk(min(abs(end.x),abs(p.y)),.52,edge)*disk(cap,2.52,edge);
+      ink=mix(ink,vec3(.3,.98,1.),star);
+      cover=max(cover,star);
+    }
+    if(props.w>=0.) {
+      float tip=(props.w*2.-1.)*(h-1.)+.75;
+      vec2 q=vec2(p.x-tip,abs(p.y)), v=vec2(-1.5,1.3);
+      float dart=length(q-v*clamp(dot(q,v)/dot(v,v),0.,1.));
+      float outline=disk(dart,1.,edge);
+      ink=mix(mix(ink,rim,outline),vec3(1.,.99,.94),disk(dart,.52,edge));
+      cover=max(cover,outline);
+    }
+    frag=vec4(ink,cover*color.a);
+    return;
+  }
+  if(kind==27) {
+    float r=props.z;
+    float turn=mod(atan(local.y,local.x)+.78539816,1.57079633)-.78539816;
+    float plate=band(d-1.09*r,max(.07*r,.5/camera.z),aa*.72)*band(turn,.53,aa/r);
+    frag=vec4(1.,.69,.42,color.a*plate*(.4+.6*sqrt(props.w)));
+    return;
+  }
   if(kind==22) {
     // Two strands joined by fine fibers. The retained food is a single
     // energy pool, so the beads encode load along both halves of the web.

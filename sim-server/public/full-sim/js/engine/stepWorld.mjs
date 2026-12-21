@@ -16,6 +16,9 @@ import { FANG_PASS_RULES, FangPass } from './fangPass.mjs';
 import { FILTER_RULES } from '../classes/filterGenes.mjs';
 import { FilterPass, reindexFilter } from './filterPass.mjs';
 import { CollisionPass } from './collisions.mjs';
+import { updateCanopy } from './canopy.mjs';
+import { shedWound } from './woundDebris.mjs';
+import { CLASP_RULES } from '../classes/claspGenes.mjs';
 import { SURFACE_RULES } from '../classes/surfaceGenes.mjs';
 import { withRandomSource } from './randomScope.mjs';
 import { setOrganLoci } from '../classes/neuralInheritance.mjs';
@@ -1370,6 +1373,7 @@ export function stepWorld(state, dt, options = {}) {
   // Index receptive tissue while the same body is in the grid pass.
   const indexReceiver = allowReproduction && state.spatialGrid ? dispersal?.prepareReceivers?.() : null;
   const contacts = updateSpatialGrid(state, runtimeConfig, constants, true, trackContacts, reproductionIndex, indexReceiver);
+  updateCanopy(state.fluidField, population, runtimeConfig);
   stepTiming.spatialGridMs += (now() - t0);
 
   t0 = now();
@@ -1622,13 +1626,17 @@ export function stepWorld(state, dt, options = {}) {
     const start = now();
     // All surviving bodies have now moved. Dispersed and direct offspring
     // enter the population below and take their first physical step next tick.
-    impacts.finish(population, runtimeConfig, state.fluidField?.reefs?.recordPair);
+    impacts.finish(population, runtimeConfig, state.fluidField?.reefs?.recordPair, state.claspPass);
     // All ordinary mouths have had their turn. Only the stock still in the
     // water can be trapped, using the actual endpoints after contact.
     if (filters) for (const body of population) filters.update(body);
     if (runtimeConfig.EVOLUTION_RULES >= FANG_PASS_RULES) {
-      (contacts.fangs ??= new FangPass()).finish(population, runtimeConfig, state.spatialGrid, state.fluidField?.reefs, contacts, filters?.onTear);
+      const wound = runtimeConfig.EVOLUTION_RULES >= CLASP_RULES && scatter
+        ? (a,p,b,q,load,lost) => shedWound(state,scatter,a,p,b,q,load,lost) : null;
+      (contacts.fangs ??= new FangPass()).finish(population, runtimeConfig, state.spatialGrid,
+        state.fluidField?.reefs, contacts, filters?.onTear, wound);
     }
+    state.claspPass?.finish(state,runtimeConfig,dt);
     stepTiming.creatureUpdateMs += now() - start;
   }
   if (runtimeConfig.EVOLUTION_RULES >= 17 && state.spatialGrid) state.spatialGrid.growthSpace = null;

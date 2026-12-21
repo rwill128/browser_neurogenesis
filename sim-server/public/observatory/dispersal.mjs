@@ -25,6 +25,7 @@ import { EYE_RESPONSE_RULES, seedEyeResponses, inheritEyes, eyePlan, releaseEyes
 import { seedMotion, inheritMotion } from '../full-sim/js/classes/motionGene.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { WEAPON_RULES, mutateWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
+import { CLASP_RULES, mutateClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { SEED_RADIUS, SEED_TRAVEL_RULES, inheritTravel, floatingTime, responseTime, rootingTime, rootingLight, entrainSeed, moveSeed } from './seedTravel.mjs';
 import { JOURNEY_RULES, seedJourney } from './seedJourney.mjs';
 import { copyProfile } from '../full-sim/js/classes/growthPairs.mjs';
@@ -249,6 +250,10 @@ export function createDispersal({
     if (config.EVOLUTION_RULES >= WEAPON_RULES) {
       const weapon = draw.weapon ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x574d5554);
       mutateWeapons(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, weapon);
+    }
+    if (config.EVOLUTION_RULES >= CLASP_RULES) {
+      const clasp = draw.clasp ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x434d5554);
+      mutateClaspGenes(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, clasp);
     }
     const a = parent.dispersalGenes;
     const b = donor?.dispersalGenes ?? a;

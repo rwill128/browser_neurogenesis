@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 import { createGunzip } from 'node:zlib';
 import { NodeType as N } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { TRACE_RULES } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
+import { CLASP_RULES } from '../sim-server/public/full-sim/js/classes/claspGenes.mjs';
 import { decodeBody } from '../sim-server/public/observatory/specimens.mjs';
 import { descentFrameCount } from '../sim-server/public/observatory/descent.mjs';
 import { ancestralRegionFrameCount } from '../sim-server/public/observatory/ancestralRegions.mjs';
@@ -401,7 +402,26 @@ async function inspect(chunks) {
   for (let i = 0; i < planes; i++) await frame(true, bytes, bytes);
   await frame(true, bytes * 8);
   for (let i = 0; i < h.particles; i += 2048) await frame(true);
-  for (let i = 0; i < h.bodies; i++) census.body(decodeBody(await frame(), {}));
+  let points=0;
+  for (let i = 0; i < h.bodies; i++) {
+    const body=decodeBody(await frame(), {});
+    points+=body.massPoints.length;
+    census.body(body);
+  }
+  const grips={active:0,transferring:0,bothWays:0,cleaning:0,oldest:0};
+  check(h.rules >= CLASP_RULES ? bounded(h.clasps,Math.floor(points/2)) : h.clasps===undefined);
+  for(let i=0;i<h.clasps;i+=2048){
+    const rows=JSON.parse(await frame());
+    check(Array.isArray(rows) && rows.length===Math.min(2048,h.clasps-i));
+    for(const r of rows) {
+      check(Number.isFinite(r.flow) && bounded(r.age,h.world.tick) && r.age>0);
+      grips.active++;
+      if(r.flow) grips.transferring++;
+      if(r.forward>0 && r.backward>0) grips.bothWays++;
+      if(r.scrubA>0 || r.scrubB>0) grips.cleaning++;
+      grips.oldest=Math.max(grips.oldest,r.age);
+    }
+  }
   for (let i = 0; i < h.donors; i++) await frame(true);
   const policyFrames = 2 * (h.policyTemplates ?? 0) + (h.dormantTemplates ?? 0);
   for (let i = 0; i < policyFrames; i++) await frame(true);
@@ -421,7 +441,9 @@ async function inspect(chunks) {
   for (let i = 0; i < comparisonFrames; i++) await frame(true);
   check((await frame(false, 128)).toString() === VERSION);
   check(!buffer.length && (await input.next()).done);
-  return census.finish();
+  const result=census.finish();
+  if(h.rules >= CLASP_RULES) result.grips=grips;
+  return result;
 }
 
 export function censusStream(compressed) {

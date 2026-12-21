@@ -1,3 +1,4 @@
+import { CLASP_RULES, setClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { thornColor } from './tissues.mjs';
 import { inspectMeals } from './firstMeals.mjs';
@@ -171,6 +172,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(rules >= WEAPON_RULES && body.blueprintPoints.some(isThorn) &&
       { thornPlan:body.blueprintPoints.flatMap((p,i)=>isThorn(p)?[i]:[]) }),
     ...(defense && { defense }),
+    ...(rules >= CLASP_RULES && { claspSites:body.massPoints.map(p => setClaspGenes({},p)) }),
     ...(circulation && { circulation }),
     ...(membrane ? { membrane, ...(membrane.basal && { expenses: inspectExpenses(body, rules) }) } : {}),
     ...(provisions ? { provisions } : {}),

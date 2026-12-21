@@ -240,7 +240,7 @@ export class CollisionPass {
     this.used.push(b);
     return b;
   }
-  finish(population, config, recordPair) {
+  finish(population, config, recordPair, clasps) {
     this.hits = 0;
     visitSweeps(
       this.boxes,
@@ -268,6 +268,7 @@ export class CollisionPass {
     // Reuse numerical storage without keeping any retired tissue alive.
     for (let i = 0; i < this.hits; i++) {
       const c = this.contacts[i];
+      if (clasps && !c.r) clasps.consider(c.a.b.body, c.p, c.b.b.body, c.q);
       c.p = c.q = c.r = c.a.p = c.a.q = c.b.p = c.b.q = c.a.b = c.b.b = null;
     }
     for (const a of this.used) {

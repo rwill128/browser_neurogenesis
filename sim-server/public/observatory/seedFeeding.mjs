@@ -9,7 +9,7 @@ import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { digestibility, SEED_JAW_RULES } from './seedDiet.mjs';
 import { seedState } from './seed-state.mjs';
 import { SEED_RADIUS } from './seedTravel.mjs';
-import { tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { feedingActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { FANG_CONTROL_RULES, fangProjection } from '../full-sim/js/classes/fangControl.mjs';
 
 // Minimum separation of two disks swept over the SAME part of one tick.
@@ -152,7 +152,7 @@ export function seedMeals(motes, stats, config) {
     const fang = jaws && p.nodeType === NodeType.PREDATOR;
     if (fang && p.thorn) return;
     const activity = fang && config.EVOLUTION_RULES >= FANG_CONTROL_RULES
-      ? tissueActivity(p) * fangProjection(p) : tissueActivity(p);
+      ? feedingActivity(p) * fangProjection(p) : feedingActivity(p);
     if (!activity) return;
     const r = p.radius,
       g = body.dispersalGenes;

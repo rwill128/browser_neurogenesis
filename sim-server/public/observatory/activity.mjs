@@ -1,3 +1,4 @@
+import { claspChoices, claspKeys, claspMatch, claspIndex } from './claspView.mjs';
 import { tipChoices, tipMatch, tipKeys } from './tipView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { recordedThorn } from './weaponState.mjs';
@@ -154,6 +155,7 @@ export const filterGroups = [
     ['dyeSignal', 'Detecting dye at 5%+'],
   ]],
   ['Fangs and defense', [...tipChoices,...defenseChoices]],
+  ['Living grips',claspChoices],
   ['Feeding', [
     ['mouthOnly', 'Mouth without a fang'],
     ['fangOnly', 'Fang without a mouth'],
@@ -436,7 +438,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const mask = (arrivalMask.get(filter) ?? 0) | (arrivalMask.get(also) ?? 0);
   const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
   const extra = !requirePose && also !== 'all' && also !== filter && !arrivalMask.has(also);
-  let compared, decision, bites, commands;
+  let compared, decision, bites, commands, clasps;
   const adaptive = world.controller === 'adaptive';
   const check = (b, flags, key, modulation) => {
     if (key === 'adaptiveBrain') return adaptive && !!(modulation & ACTIVE);
@@ -476,6 +478,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'dimSight') return world.rules >= RECEPTOR_RULES && (b.seesDim ?? b.massPoints?.some(dimDetection));
     if (key === 'fouled' || key.startsWith('filter')) return filterMatch(world, b, key);
     if (tipKeys.has(key)) return tipMatch(world,b,key);
+    if (claspKeys.has(key)) return claspMatch(world,b,key,clasps ??= claspIndex(world));
     if (defenseKeys.has(key)) return defenseMatch(world,b,key);
     if (key === 'dyeLoss' || key === 'dyeSignal')
       return world.rules >= DYE_CHEMISTRY_RULES && !!((b.dyeFlags ?? chemistryFlags(b)) & (key === 'dyeLoss' ? 1 : 2));

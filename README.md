@@ -12,6 +12,8 @@ Open the Observatory to start an 8× Archipelago with **Adaptive rhythms**. Each
 
 To see where an animal gets the energy to move, select it and open **Organism → Cell reserves**. Watch the fill inside each cell as it works, feeds or shares energy through the joints. [See how moving the light from one arm to the other changed which jet could keep firing](docs/LOCAL-ENERGY.md).
 
+In a new world, choose **Ecosystem → Watch grip**. Follow a pulse between two animals, select either label and open **Living grips** to see the two directions of flow. Try **Find an organism → Living grips → Cleaned a partner that sent energy**. [One animal used a repulsor to clean a neighbor’s fang while energy crossed from a thorn into a neuron](docs/LIVING-GRIPS.md). The study replays each connection with the pores closed to see who benefited.
+
 To follow a fight, choose **Ecosystem → Watch bite** in **Natural** view. [Watch a fang go silent and recover](docs/TISSUE-POWER.md). A pale line marks a cell with too little energy to act. Pause and look under **Local power** below the reserves map to check affected cells. [Watch two fangs meet](docs/RETURN-BITE.md) and follow the same swimmer through two attacks. [Bite colors](docs/BITE-COLORS.md) explains the numbers.
 
 To find an animal with a supported fang, try **Find an organism → Fangs and defense → Fang on a triangle** in a new world. Open **Organism → Fang mechanics** to see its reach, wear and recoil. [Follow two fangs through a bite and a pollen cross](docs/FANG-SUPPORT.md).

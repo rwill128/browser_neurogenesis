@@ -48,7 +48,7 @@ export function seamSight(body, eye, food, config, fluid, light, gain) {
         const d2 = dx * dx + dy * dy;
         if (!(d2 < best)) continue;
         rocks ??= fluid?.reefs?.visible?.(x - radius, y - radius, x + radius, y + radius);
-        if (!sightPosition(eye, ray, fluid, rocks, light, gain)) continue;
+        if (!sightPosition(eye, ray, fluid, rocks, light, gain, target)) continue;
         tx = ray.x;
         ty = ray.y;
         best = d2;

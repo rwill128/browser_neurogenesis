@@ -43,6 +43,8 @@ import { recycle } from './recycling.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { PLANKTON_RULES, loadPlankton } from '../full-sim/js/classes/plankton.mjs';
 import { createFlow } from './flow.mjs';
+import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
+import { ClaspPass } from '../full-sim/js/engine/clasps.mjs';
 import { releaseBindings } from './basinBindings.mjs';
 import { createDescent } from './descent.mjs';
 import { pinAncestralRegions } from './ancestralRegions.mjs';
@@ -384,6 +386,7 @@ export async function createBasin({
   const local = rules >= 49 ? organismDraws(seed) : null;
   let survey, cohorts;
   const living = new Map();
+  if (rules >= CLASP_RULES) state.claspPass = new ClaspPass();
   const dispersal = createDispersal({
     genetic, adaptive,
     archipelago,
@@ -401,6 +404,7 @@ export async function createBasin({
     ripples = [];
   const world = {
     ...size,
+    ...(state.claspPass && { clasps: state.claspPass.rows }),
     ...(genetic && { controller }),
     rules,
     descent,

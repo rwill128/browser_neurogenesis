@@ -1,3 +1,4 @@
+import { readArmorPoint } from './claspState.mjs';
 import { readWeaponPoint } from './weaponState.mjs';
 import { readFangState } from './fangState.mjs';
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
@@ -101,7 +102,7 @@ export function readCoating(p, surface, rings, slot, tick) {
 function readShape(body, shape, cells = shape.massPoints, edges = shape.springs) {
   const { points, links, eyeBearings, motorVectors, surface, rings, tick } = body.source;
   const { massPoints, springs } = shape;
-  let k = body.pointOffset, fangCursor = 2, weaponCursor = 1;
+  let k = body.pointOffset, fangCursor = 2, weaponCursor = 1, armorCursor = 1;
   for (let i = 0; i < body.cellCount; i++, k += POINT) {
     const p = (cells[i] ??= { pos: {} });
     readPoint(
@@ -118,6 +119,8 @@ function readShape(body, shape, cells = shape.massPoints, edges = shape.springs)
     readCoating(p, surface, rings, k / POINT, tick);
     if (body.fangState || p.fangExtension !== undefined)
       fangCursor = readFangState(p,i,body.fangState,fangCursor);
+    if (body.armorState || p.reactionArmor !== undefined)
+      armorCursor = readArmorPoint(p,i,body.armorState,armorCursor);
     if (body.weaponState || p.fangAngle !== undefined)
       weaponCursor = readWeaponPoint(p,i,body.weaponState,weaponCursor);
     massPoints[i] = p;

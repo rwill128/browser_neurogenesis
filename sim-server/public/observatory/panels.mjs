@@ -1,3 +1,5 @@
+import { claspPanel, showClaspWatch } from './claspView.mjs';
+import { canopyPanel, canopyReport } from './canopyView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { modulationPanel, usesRhythm } from './adaptiveView.mjs';
 import { mealButton } from './firstMealsView.mjs';
@@ -168,6 +170,7 @@ export function overview(w, view, advance = false) {
   }))
     el(id).textContent = n;
   showCohorts(el('birthHistory'), w);
+  showClaspWatch(el('watchClasp'), w);
   const mixes = new Set();
   for (const body of w.population) mixes.add(body.observation.cellMix);
   el('mixes').textContent = mixes.size + (mixes.size === 1 ? ' cell mix' : ' cell mixes');
@@ -332,6 +335,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const signals = sample && membraneSignals(sample, w.rules, w.tick, id, el('membraneSignals'));
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const power = alive && powerPanel(w, body);
+  const clasp = alive && claspPanel(w,body,development,reading,relation);
+  const canopy = alive && canopyPanel(canopyReport(w,body));
   const filter = alive && filterPanel(w, body, reading);
   const defense = alive && defensePanel(w, body, development, reading);
   const reserves = alive ? circulationPanel(body, development?.circulation, reading, w.rules) : '';
@@ -380,6 +385,10 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Run an experiment</span><b>Two futures</b>${icon('right')}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
+    ${clasp ? `<button class="sense-link" type="button" aria-controls="livingGrips">
+      <span>${clasp.title}</span><b>${clasp.summary}</b>${icon('right')}</button>` : ''}
+    ${canopy ? `<button class="sense-link" type="button" aria-controls="canopy">
+      <span>${canopy.title}</span><b>${canopy.summary}</b>${icon('right')}</button>` : ''}
     ${filter ? `<button class="sense-link" type="button" aria-controls="filterFeeding">
       <span>${filter.title}</span><b>${filter.summary}</b>${icon('right')}</button>` : ''}
     ${defense ? `<button class="sense-link" type="button" aria-controls="fangMechanics">
@@ -402,6 +411,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Food &amp; reserves</span><b>${development.path.age.toLocaleString('en-US')} ticks</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
+    ${clasp?.html ?? ''}
+    ${canopy?.html ?? ''}
     ${filter?.html ?? ''}
     ${defense?.html ?? ''}
     ${adaptive && alive ? modulationPanel(development?.modulation, reading, bar, brainOff) : ''}

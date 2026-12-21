@@ -7,7 +7,8 @@ import { packMeal } from './provisions.mjs';
 import { receiveMeal } from './uptake.mjs';
 import { renewRing, wearPatch } from './shellRing.mjs';
 import { addPressure } from './pressureBearing.mjs';
-import { tissueActivity } from './dyeChemistry.mjs';
+import { tissueActivity, feedingActivity } from './dyeChemistry.mjs';
+import { CLASP_RULES, surfaceOpenness } from './claspGenes.mjs';
 // R104. All distances are in world units. The capsule follows the current
 // mesh, so a bent or missing support changes the next contact immediately.
 export const TOOTH_REACH = 2.2;
@@ -32,6 +33,8 @@ export function depositShell(body, dt, tick, local = false, rules = 0) {
       spent += mendFang(body,p,dt,body.creatureEnergy-spent);
       spent += maintainDefense(body,p,dt,body.creatureEnergy-spent);
       if (rules >= VENOM_RULES) spent += maintainVenom(body,p,dt,body.creatureEnergy-spent);
+      if (rules >= CLASP_RULES && p.reactionArmor > 0)
+        p.reactionArmor = Math.max(0, p.reactionArmor - .2 * dt) || undefined;
     }
     // Wipe adhesive and renew an abraded edge before laying down new
     // coating. This uses local supply, independent of the tooth's ability
@@ -162,6 +165,24 @@ function shellWear(strength, hard, normal, slide, potential, power) {
 const LAYER_WORK = .015;
 const OPEN_WORK = .00025;
 
+// The struck tissue contracts under load even when its outer coating
+// stays intact. Apply only after all strikes and local meals have settled.
+// At a fixed width, several small hits have the effect of their summed
+// work. The living cell funds the response and never gains shell material.
+export function reactArmor(body, p, work, width) {
+  const prior = p.reactionArmor ?? 0;
+  if (!(p.hardening > prior && work > 0 && width > 0 && body.creatureEnergy > 0) || p.detached) return 0;
+  const price = .45 * p.radius * p.radius;
+  const response = (p.hardening - prior) * -Math.expm1(-work / (3 * OPEN_WORK * width));
+  const cost = Math.min(price * response, availableLocal(body,p), body.creatureEnergy);
+  if (!(body.creatureEnergy - cost < body.creatureEnergy)) return 0;
+  const paid = spendLocal(body,p,cost);
+  body.creatureEnergy -= paid;
+  body.energyCostFromBaseNodes += paid;
+  p.reactionArmor = Math.min(p.hardening, prior + paid / price);
+  return paid;
+}
+
 // A full coating on one cell. Multiplying by its remaining fraction gives
 // the work needed before this contact can draw any reserve.
 export function layerWork(width, hardness) {
@@ -199,7 +220,11 @@ function press(tooth, body, fang, grid, sap, limit, load) {
   const rate = sap * (1 - .3 * (fang.shell ?? 0));
   // A partially inhibited fang can still wear a coat through physical
   // contact. Scale uptake after the ordinary local stock limit.
-  const flow = (load.available === undefined ? rate : load.available * Math.min(1, rate)) * tissueActivity(fang);
+  // Contracted tissue exposes less liquid after the coating opens. The
+  // same restriction limits a fang's own intake. A thorn has no intake.
+  const activity = tooth.thorn ? tissueActivity(fang) : feedingActivity(fang);
+  const flow = (load.available === undefined ? rate : load.available * Math.min(1, rate)) *
+    activity * surfaceOpenness(target);
   if (load.mechanics) {
     // A full stomach does not prevent puncture, toxin release or injury.
     load.penetration = load.work > spent ? flow * -Math.expm1(-(load.work-spent)/(OPEN_WORK*load.width)) : 0;

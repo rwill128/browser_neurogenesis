@@ -33,7 +33,7 @@ const { values, tokens } = parseArgs({
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
     rules: { type: 'string' }, controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     x: { type: 'string' }, y: { type: 'string' },
-    watch: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
+    partner: { type: 'string' }, watch: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
 if (values.help) {
@@ -58,6 +58,8 @@ if (values.help) {
                     --follow ID on a local run or save. Measure actual strikes from frame one onward.
   --bites           Show Natural view bite feedback and record each frame's recent transfers.
                     Use a close view without another overlay.
+  --partner ID      With --camera follow --follow ID, track a second individual and all energy
+                    transferred through their grips from the first recorded tick.
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
@@ -128,6 +130,12 @@ if (values.bites) {
   if (options.shell || options.growthSite || options.command || options.joint)
     throw new Error('--bites cannot be combined with another recording overlay.');
   options.bites = true;
+}
+if (values.partner !== undefined) {
+  options.partner = integer('partner',0);
+  if (options.camera!=='follow' || options.follow===null || options.follow===options.partner ||
+      options.bites || options.shell || options.growthSite || options.command || options.joint)
+    throw Error('--partner needs --camera follow, two distinct IDs and no other overlay.');
 }
 if (values.camera === 'fixed') {
   const x = Number(values.x), y = Number(values.y);
@@ -206,6 +214,8 @@ try {
         )
       : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
+    const pair = opts.partner === undefined ? null :
+      (await import('/observatory/claspFilm.mjs')).gripFilm(canvas,world,opts.follow,opts.partner);
     const biteLog = opts.bites ? await import('/observatory/biteFlow.mjs') : null;
     const lights = opts.bites && (await import('/observatory/biteLight.mjs')).biteLights;
     const drawBites = opts.bites ? (await import('/observatory/biteMarks.mjs')).bitePainter() : null;
@@ -251,10 +261,10 @@ try {
       }
       if (!opts.site && (!subject || !world.living.has(subject.id))) {
         // Do not silently transfer a requested individual's annotation to a relative.
-        subject = overlay || (drawBites && opts.follow !== null) ? null : choose(subject);
+        subject = overlay || pair || (drawBites && opts.follow !== null) ? null : choose(subject);
       }
       if (subject) {
-        const p = followSurface?.position() ?? subject.getAveragePosition();
+        const p = pair?.center() ?? followSurface?.position() ?? subject.getAveragePosition();
         const ease = i === 0 ? 1 : 1 - Math.exp(-6 / opts.fps);
         focus.x += (p.x - focus.x) * ease;
         focus.y += (p.y - focus.y) * ease;
@@ -270,6 +280,7 @@ try {
         const extent = Math.max(0, mid - pixels / (2 * z));
         return mid + Math.max(-extent, Math.min(extent, (p - mid) * (1 - pan)));
       };
+      if (pair) return { x:focus.x,y:focus.y,z,w,h };
       return { x: limit(focus.x, center.x, w), y: limit(focus.y, center.y, h), z, w, h };
     }
     window.captureFrame = async i => {
@@ -280,8 +291,10 @@ try {
         // Every physics tick consumes the completed previous water field.
         // Fast or slow encoding never changes the number of solver passes.
         if (backend === 'WebGPU') await world.fluid.settled();
+        if (i && world.tick < target) pair?.observe();
       }
       if (world.tick !== target || world.fluid.backend !== backend) throw new Error('Tick or backend changed');
+      const exchange = pair?.observe();
       const view = camera(i);
       const growth = film?.growthSample(world, subject, opts.growthSite);
       const command = sampleCommand?.(world, subject);
@@ -294,6 +307,7 @@ try {
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
       // Read while this exact draw is still the current WebGL drawing buffer.
       let surface = overlay ? overlay(shell ?? joint ?? command ?? growth, target, view) : canvas;
+      if (pair) surface = pair.draw(view,exchange);
       if (drawBites) {
         composed.drawImage(canvas, 0, 0);
         drawBites(composed, world, view, biteFlow, opts.follow);
@@ -302,8 +316,8 @@ try {
       }
       const image = surface.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
-      const sample = remote || overlay || drawBites || i % opts.fps === 0 || i === opts.frames - 1 ? {
-        growth, command, joint, shell, biteFlow, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
+      const sample = remote || overlay || pair || drawBites || i % opts.fps === 0 || i === opts.frames - 1 ? {
+        growth, command, joint, shell, biteFlow, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
         dispersal: world.dispersal?.stats, branches: world.divergence?.branches,

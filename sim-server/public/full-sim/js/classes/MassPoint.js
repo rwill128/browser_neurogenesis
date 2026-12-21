@@ -1,6 +1,7 @@
 import { DYE_CHEMISTRY_RULES } from './dyeChemistry.mjs';
 import { FILTER_RULES } from './filterGenes.mjs';
 import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS } from './thornVenom.mjs';
+import { CLASP_RULES, setClaspGenes } from './claspGenes.mjs';
 import { DEFENSE_RULES, FANG_POINT_FIELDS } from './fangDefense.mjs';
 import { CHANGE_RULES } from './traceAdaptation.mjs';
 import { RENEWAL_RULES } from './renewal.mjs';
@@ -32,7 +33,7 @@ const optional = new Set([
     'renewedTicks', 'renewalStep', 'dyeLoad', 'dyeSignal', 'dyeX', 'dyeY', 'fouling', ...FANG_POINT_FIELDS,
     // Early R154 archives placed these genes in the tail. Preserve that
     // order on import as well as the fixed prefix used by new points.
-    ...WEAPON_FIELDS, ...VENOM_FIELDS,
+    ...WEAPON_FIELDS, ...VENOM_FIELDS, 'reactionArmor',
     // The growth-order receipt is rare. Accept it last on restore so a
     // marked bud keeps the same reserved slots as an unmarked one.
     'deferredRole',
@@ -98,6 +99,7 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
             point.venomStock = undefined;
             point.venomLoad = undefined;
         }
+        if (rules >= CLASP_RULES) point.reactionArmor = undefined;
     }
 }
 
@@ -140,7 +142,7 @@ export function readPointFields(point, fields, read, rules) {
         // A headerless embryo can wake while a different basin is bound.
         // Reserve the whole optional tail in that case. Unused slots are
         // absent on the wire, including when the embryo predates pigment.
-        reserveSurface(point, rules ?? VENOM_RULES);
+        reserveSurface(point, rules ?? (point.adhesion === undefined ? VENOM_RULES : CLASP_RULES));
     }
     for (let i = 0; i < tail.length; i++) {
         const key = fields[start + i];
@@ -206,6 +208,7 @@ export class MassPoint {
             this.thorn = false;
             this.venom = 0;
         }
+        if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(this);
         this.reefGripOnly = Boolean(config.SENSORY_CONTROL);
         this.reefContact = null;
         this.isGrabbing = false; // New: For NN-controlled grabbing state

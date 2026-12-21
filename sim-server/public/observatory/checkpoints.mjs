@@ -7,6 +7,7 @@ import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS, sameWeaponGenes } from '../full-sim/js/classes/thornVenom.mjs';
+import { CLASP_RULES, CLASP_FIELDS, sameClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { DEFENSE_RULES, FANG_GENES, FANG_POINT_FIELDS } from '../full-sim/js/classes/fangDefense.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -171,6 +172,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     dispersion: dispersal.stats,
     divergence: w.checkpoint.divergence,
     bodies: w.population.length,
+    ...(w.clasps && { clasps: w.clasps.length }),
     particles: state.particles.length,
     donors: donors.size,
     ...(policies ? { policyTemplates: policies.rows.length } : {}),
@@ -197,6 +199,8 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     yield encodeBody(body, checkpoint.motorSamples ? withMotorSamples(body) : undefined);
   }
   onProgress(0.8);
+  // Only stable IDs, cell indices and the current ledger cross this boundary.
+  if (w.clasps) for (let i=0;i<w.clasps.length;i+=chunk) yield json(w.clasps.slice(i,i+chunk));
   // Gametes are shared by all grains from a single donor, even after its death.
   for (const donor of donors.values()) yield donorFrame(donor, encodeGamete, !!reusable);
   if (policies) {
@@ -655,6 +659,16 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       w.population.push(b);
       w.living.set(b.id, b);
     }
+    if (state.claspPass) {
+      let sites=0;
+      for (const b of w.population) sites+=b.massPoints.length;
+      check(bounded(h.clasps, Math.floor(sites/2)));
+      for(let i=0;i<h.clasps;i+=chunk) {
+        const rows=await input.record();
+        check(Array.isArray(rows) && rows.length===Math.min(chunk,h.clasps-i));
+        state.claspPass.restore(rows,w.living,w.tick,check,w.width,w.height);
+      }
+    } else check(h.clasps===undefined);
     // A first child may already have died. Where both records survive,
     // verify the direction of the link before the viewer can follow it.
     if (h.rules >= LIFE_RULES) for (const parent of w.population) {
@@ -727,7 +741,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       if (live && h.rules >= VENOM_RULES) {
         const plan = donor.genome.blueprintPoints;
         check(plan.length === live.blueprintPoints.length &&
-          plan.every((p, i) => sameWeaponGenes(p, live.blueprintPoints[i])));
+          plan.every((p, i) => sameWeaponGenes(p, live.blueprintPoints[i]) &&
+            (h.rules < CLASP_RULES || sameClaspGenes(p, live.blueprintPoints[i]))));
       }
       if (live && h.rules >= RENEWAL_RULES) check(donor.genome.surfaceGenes.renewal === live.surfaceGenes.renewal);
       if (live && h.rules >= POLARITY_RULES) check(donor.genome.surfaceGenes.tracePolarity === live.surfaceGenes.tracePolarity);
@@ -802,6 +817,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           m.mucus === undefined && m.filterWeb === undefined && m.fouling === undefined &&
           !FANG_GENES.some(key => Object.hasOwn(m,key)) && !FANG_POINT_FIELDS.some(key => Object.hasOwn(m,key)) &&
           !WEAPON_FIELDS.some(key => Object.hasOwn(m,key)) && !VENOM_FIELDS.some(key => Object.hasOwn(m,key)) &&
+          !CLASP_FIELDS.some(key => Object.hasOwn(m,key)) && !Object.hasOwn(m,'reactionArmor') &&
           m.renewal === undefined && m.energyCostFromRenewal === undefined &&
           m.renewedTicks === undefined && m.renewalStep === undefined &&
           m.opening === undefined && m.mobilization === undefined &&

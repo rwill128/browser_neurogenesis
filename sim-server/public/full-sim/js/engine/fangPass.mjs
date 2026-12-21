@@ -1,7 +1,8 @@
 // R105. Resolve feeding at one shared pose after mechanical contacts.
 // Old worlds keep their per-body scan. No observer or camera owns this pass.
 import { NodeType } from '../classes/constants.js';
-import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike } from '../classes/livingSurface.mjs';
+import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, reactArmor } from '../classes/livingSurface.mjs';
+import { CLASP_RULES } from '../classes/claspGenes.mjs';
 import { visitSweeps } from './bodyPairs.mjs';
 import { strutShields } from './fangShield.mjs';
 import { LOAD_RULES, toothLoad } from './toothLoad.mjs';
@@ -126,7 +127,7 @@ export class FangPass {
     this.circulation = {};
   }
 
-  finish(population, config, grid, reefs, origins, onTear) {
+  finish(population, config, grid, reefs, origins, onTear, onWound) {
     const { armed, neighbors } = this;
     if (this.boxes.length < 4 * population.length) this.boxes = new Float64Array(5 * population.length);
     const boxes = this.boxes;
@@ -235,6 +236,9 @@ export class FangPass {
       if (circulation && paid > 0) debitCell(prey, target, source.share, paid);
       source.stock -= paid;
       if (mechanics && load) {
+        if (config.EVOLUTION_RULES >= CLASP_RULES && target.hardening > 0 && load.work > 0)
+          hit.reaction = load;
+        if (paid > 0 && (self || tooth.thorn)) onWound?.(body,fang,prey,target,load,paid);
         if (tooth.thorn) {
           injectVenom(body,fang,prey,target,load.penetration,grid);
           grid.observeThorn?.(body,prey,fang,target,tooth,load,before,load.patch?.after ?? target.shell ?? 0,paid);
@@ -255,5 +259,13 @@ export class FangPass {
       creditLocal(body, fang, income);
     }
     if (localIncome) for (const body of budgets.keys()) settleLocal(body,circulation);
+    // Simultaneous strikes all see the same prior contraction. A response
+    // spends only the stock still present after the last withdrawal.
+    if (config.EVOLUTION_RULES >= CLASP_RULES) for (const {tooth,reaction} of hits) {
+      if (!reaction) continue;
+      const {bodyRef,pointRef} = tooth.item;
+      const paid = reactArmor(bodyRef,pointRef,reaction.work,reaction.width);
+      if (paid > 0) grid.observeHardening?.(bodyRef,pointRef,paid);
+    }
   }
 }

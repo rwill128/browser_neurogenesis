@@ -1562,7 +1562,13 @@ dialog select,
   margin-right: 5px;
 }
 
-#watchBite {
+#vitals ~ #watchClasp { margin-top: 7px; }
+#livingGrips .grip-pair { border-bottom: 1px solid var(--edge); padding-bottom: 12px; }
+#livingGrips .reading { margin-top: 8px; font-size: 12px; }
+#livingGrips .reading b { font-size: 11px; }
+#livingGrips .grip-flow { margin: 6px 0 12px; height: 4px; border-radius: 2px; background: var(--mint); overflow: hidden; }
+#livingGrips .grip-flow i { display: block; height: 100%; background: #fac36a; }
+:is(#watchBite,#watchClasp) {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
   gap: 0 6px;
@@ -1576,14 +1582,14 @@ dialog select,
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-#watchBite :is(svg, b) { grid-row: 1 / span 2; }
-#watchBite b { font-weight: 550; }
-#watchBite span { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
-#watchBite small { color: #b6c7d9; font-size: 11px; white-space: normal; }
-#watchBite:enabled:hover { background: #1a3542; }
-#watchBite:disabled { background: #141f2c; color: var(--dim); cursor: default; }
-#watchBite:disabled small { grid-row: 1 / span 2; grid-column: 3; }
-#watchBite:disabled span { display: none; }
+:is(#watchBite,#watchClasp) :is(svg, b) { grid-row: 1 / span 2; }
+:is(#watchBite,#watchClasp) b { font-weight: 550; }
+:is(#watchBite,#watchClasp) span { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+:is(#watchBite,#watchClasp) small { color: #b6c7d9; font-size: 11px; white-space: normal; }
+:is(#watchBite,#watchClasp):enabled:hover { background: #1a3542; }
+:is(#watchBite,#watchClasp):disabled { background: #141f2c; color: var(--dim); cursor: default; }
+:is(#watchBite,#watchClasp):disabled small { grid-row: 1 / span 2; grid-column: 3; }
+:is(#watchBite,#watchClasp):disabled span { display: none; }
 
 .search-row {
   display: flex;
@@ -2486,6 +2492,7 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .neighbor circle { display: none; }
 #pairFocus.feeding .neighbor { --tone: #70f1d0; }
 #pairFocus.feeding .neighbor:nth-child(2) { --tone: #ffac8f; }
+#pairFocus.livingGrip path { opacity: .4; stroke-width: 1; }
 #pairFocus.feeding path { opacity: .35; stroke-width: 1; }
 #pairFocus.feeding circle { display: block; fill: none; stroke: var(--tone); stroke-width: 2.6; filter: drop-shadow(0 0 2px #041120); }
 

@@ -95,6 +95,7 @@ async function study(w, { ticks, idA, idB, rate }) {
   }
 
   async function bridge() {
+    if (w.rules >= 155) throw Error('Use clasp-evolution for saves with native grips');
     if (w.rules < LOCAL_ENERGY_RULES) throw Error('Exchange requires a save with local reserves');
     const a = w.living.get(idA), b = w.living.get(idB);
     if (!a || !b) throw Error('Both selected animals must be alive at the starting tick');

@@ -4,6 +4,7 @@ import { distances as gaps, profileSize } from '../sim-server/public/observatory
 import { dimensions, populationLimit, dispersalLimit, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { ancestralRegionFrameCount } from '../sim-server/public/observatory/ancestralRegions.mjs';
 import { TRACE_RULES } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
+import { CLASP_RULES } from '../sim-server/public/full-sim/js/classes/claspGenes.mjs';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
@@ -55,7 +56,8 @@ async function readArchive(chunks) {
   const planes = (h.backend === 'CPU' ? 15 : 10) + Number(h.rules >= TRACE_RULES);
   for (let i = 0; i < planes; i++) await frame(true, plane, plane);
   await frame(true, 8 * plane);
-  const opaque = Math.ceil(h.particles / 2048) + h.bodies + h.donors +
+  check(h.rules >= CLASP_RULES ? count(h.clasps) : h.clasps===undefined);
+  const opaque = Math.ceil(h.particles / 2048) + h.bodies + Math.ceil((h.clasps??0)/2048) + h.donors +
     2 * (h.policyTemplates ?? 0) + (h.dormantTemplates ?? 0);
   for (let i = 0; i < opaque; i++) await frame(true);
   for (let i = 0; i < h.motes; i += 2048) {

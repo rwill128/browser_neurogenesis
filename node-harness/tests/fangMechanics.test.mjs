@@ -4,6 +4,8 @@ import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/const
 import { tissueActivity } from '../../sim-server/public/full-sim/js/classes/dyeChemistry.mjs';
 import { depositShell } from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
 import { FangPass, projectFang } from '../../sim-server/public/full-sim/js/engine/fangPass.mjs';
+import { shedWound, DEBRIS_SHARE, MIN_FRAGMENT } from '../../sim-server/public/full-sim/js/engine/woundDebris.mjs';
+import { takeFood } from '../../sim-server/public/full-sim/js/classes/Particle.js';
 import { rootSupport, stressFang, mendFang } from '../../sim-server/public/full-sim/js/engine/fangMechanics.mjs';
 
 const rules = {
@@ -209,6 +211,63 @@ test('a sideways passive thorn punctures a moving cell at full storage without f
   assert.ok(!p.feedingContact && !p.fedLastTick && !p.edgeWear && !p.rootStrain);
   assert.ok(p.pos.y-p.prevPos.y<0);
   assert.equal(q.selfWound,undefined);
+});
+
+test('only actual injury to the contact face can leave a finite edible fragment',()=>{
+  function trial({thorn=true,own=false,speed=.25,shell=0}={}){
+    const {a,v,p,q,grid}=snag({thorn,own,speed,shell});
+    const state={particles:[],simulationStep:7,spatialGrid:grid};
+    const scatter=(film,energy)=>state.particles.push({...film,detritusEnergy:energy,
+      life:1,radius:1,draw:Math.random()});
+    if(!thorn && !own){
+      a.currentMaxEnergy*=2;
+      delete grid.observeLoad;delete grid.observeStrike;delete grid.observeExchange;delete grid.observeBiteFlow;
+    }
+    const prior=v.creatureEnergy, rng=Math.random;
+    new FangPass().finish(own?[a]:[a,v],{...angledRules,EVOLUTION_RULES:155},grid,null,null,null,
+      (...args)=>shedWound(state,scatter,...args));
+    assert.equal(Math.random,rng);
+    return {a,v,p,q,particles:state.particles,lost:prior-v.creatureEnergy};
+  }
+  for(const own of [true,false]){
+    const {a,q,lost,particles}=trial({own});
+    assert.equal(particles.length,1);
+    const [food]=particles;
+    nearWound(food,lost,q);
+    assert.equal(food.draw,trial({own}).particles[0].draw);
+    assert.equal(a.energyGainedFromPredation,0);
+    const first=takeFood(food,100,0,lost*.1);
+    const second=takeFood(food,100,0,100);
+    close(first+second,lost*DEBRIS_SHARE);
+    close(takeFood(food,100,0,100),0);
+  }
+  function nearWound(food,lost,q){
+    close(food.detritusEnergy,lost*DEBRIS_SHARE);
+    close(food.pos.y,q.pos.y-q.radius);
+    close(food.pos.y-food.prevPos.y,q.pos.y-q.prevPos.y);
+  }
+  assert.equal(trial({speed:0}).particles.length,0);
+  assert.equal(trial({speed:.01,shell:1}).particles.length,0);
+  const fed=trial({thorn:false});
+  assert.ok(fed.a.energyGainedFromPredation>0);
+  assert.equal(fed.particles.length,0);
+});
+
+test('sub-grain loss, suppression and a full particle pool leave no phantom parcel',()=>{
+  const {a,p,v,q,grid}=snag();
+  const state={particles:[{}],simulationStep:1,spatialGrid:grid};
+  const load={nx:0,ny:1};
+  shedWound(state,assert.fail,a,p,v,q,load,.5*MIN_FRAGMENT/DEBRIS_SHARE);
+  grid.omitDebris=()=>true;
+  shedWound(state,assert.fail,a,p,v,q,load,5);
+  grid.omitDebris=()=>false;
+  let observations=0;
+  grid.observeWoundDebris=(_b,_p,_v,_q,lost,parcel)=>{
+    observations++;assert.equal(lost,5);assert.equal(parcel,undefined);
+  };
+  shedWound(state,()=>{},a,p,v,q,load,5);
+  assert.equal(observations,1);
+  assert.equal(state.particles.length,1);
 });
 test('an open dry puncture injures equally, a blocked or stationary contact never injects',()=>{
   const charged=snag(),dry=snag({charged:false}),stopped=snag({speed:0}),armor=snag({speed:.01,shell:1});

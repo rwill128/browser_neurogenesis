@@ -79,6 +79,7 @@ function sequence(seed, phase) {
     draw.toxin = birthChannel(0x36000000);
     draw.resistance = birthChannel(0x31000000);
     draw.weapon = birthChannel(0x33000000);
+    draw.clasp = birthChannel(0x35000000);
     draw.growthTurns = birthChannel(0x30000000);
     draw.directionality = birthChannel(0x34000000);
     draw.growthStroke = birthChannel(0x38000000);
@@ -119,6 +120,7 @@ function sequence(seed, phase) {
       draw.toxin.reset();
       draw.resistance.reset();
       draw.weapon.reset();
+      draw.clasp.reset();
       draw.growthTurns.reset();
       draw.directionality.reset();
       draw.growthStroke.reset();

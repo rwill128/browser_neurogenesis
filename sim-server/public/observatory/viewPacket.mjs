@@ -1,3 +1,5 @@
+import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
+import { readClasps, readArmorRow, readArmorPoint } from './claspState.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { recordWeapon, readWeaponRow, readWeaponPoint } from './weaponState.mjs';
 import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
@@ -368,10 +370,11 @@ export function activityBytes(n, rules, foodHistory = true) {
 function writeBodies(world, { bodies, points, links, activities, ancestry, ranges, surface }, armOrigins, arrivals, islands) {
   const { population, ancestralRegions: census, regions, founders, bankArrival, tick } = world;
   const tagged = world.rules >= FRAME_RULES;
-  let slot = 0, motorStep = false, rings, powerRows, filterRows, fangRows, weaponRows;
+  let slot = 0, motorStep = false, rings, powerRows, filterRows, fangRows, weaponRows, armorRows;
   const filters = world.rules >= FILTER_RULES;
   const defenses = world.rules >= FANG_CONTROL_RULES;
   const weapons = world.rules >= WEAPON_RULES;
+  const clasps = world.rules >= CLASP_RULES;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
@@ -524,13 +527,14 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     const nodes = b.massPoints;
     const power = world.rules >= POWER_RULES ? inspectPower(b, world.rules) : undefined;
     if (power) (powerRows ??= []).push(packPower(slot, power));
-    let fangRow, weaponRow;
+    let fangRow, weaponRow, armorRow;
     let filter = filters && b.filterWeb ? [slot, { ...b.filterWeb }, b.surfaceGenes.mucus] : null;
     const paidRenewal = renewalCounts && b.energyCostFromRenewal > 0;
     let cx = 0, cy = 0, beyond = 0, advanced = false, eyes = 0;
     for (let i = 0; i < nodes.length; i++) {
       const p = nodes[i],
         type = p.nodeType;
+      if (clasps && p.reactionArmor > 0) (armorRow ??= [slot]).push(i,p.reactionArmor);
       if (weapons) weaponRow = recordWeapon(weaponRow,slot,i,p);
       if (defenses) fangRow = recordFang(fangRow,slot,i,p);
       if (filters && p.fouling > 0) (filter ??= [slot, null, null]).push(i,p.fouling);
@@ -572,6 +576,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
         points[k++] = type === NodeType.PREDATOR ? packFang(b, p, world.rules, power?.[i] ?? 1) : p.currentExertionLevel;
       }
     }
+    if (armorRow) (armorRows ??= []).push(armorRow);
     if (weaponRow) (weaponRows ??= []).push(weaponRow);
     if (fangRow) (fangRows ??= []).push(fangRow);
     if (filter) (filterRows ??= []).push(filter);
@@ -593,7 +598,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       links[l++] = nodes.indexOf(s.p2);
     }
   }
-  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers };
+  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -785,7 +790,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers } =
+  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands);
   const stock = writeObjects(world, arrays, counts);
   if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
@@ -807,6 +812,8 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(filterRows && { filterRows }),
     ...(fangRows && { fangRows }),
     ...(weaponRows && { weaponRows }),
+    ...(armorRows && { armorRows }),
+    ...(world.clasps?.length && { clasps:world.clasps.map(row => ({...row})) }),
     ...(armOrigins ? { armOrigins } : {}),
     ...(multiSense && { multiSense }),
     ...(feedingTests && { feedingTests }),
@@ -886,11 +893,15 @@ export function packView(world, selectedId = null, reusableBuffers, {
 
 function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges, surface }, recording) {
   const rings = readRings(packet, surface);
-  const { powerRows, filterRows, fangRows, weaponRows } = packet;
+  const { powerRows, filterRows, fangRows, weaponRows, armorRows } = packet;
   if (weaponRows !== undefined && (!(view.rules >= WEAPON_RULES) || !Array.isArray(weaponRows) ||
       !weaponRows.length || weaponRows.length > packet.counts.bodies))
     throw new Error('Invalid thorn roster.');
   let weaponIndex = 0;
+  if (armorRows !== undefined && (!(view.rules >= CLASP_RULES) || !Array.isArray(armorRows) ||
+      !armorRows.length || armorRows.length > packet.counts.bodies))
+    throw new Error('Invalid hardened tissue roster.');
+  let armorIndex = 0;
   if (fangRows !== undefined && (!(view.rules >= FANG_CONTROL_RULES) || !Array.isArray(fangRows) ||
       !fangRows.length || fangRows.length > packet.counts.bodies))
     throw new Error('Invalid fang roster.');
@@ -1060,7 +1071,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     if (weaponRows?.[weaponIndex]?.[0] === i)
       b.weaponState = readWeaponRow(weaponRows[weaponIndex++],cellCount,n => points[k+n*POINT+3] >> 2);
     else if (b.weaponState) b.weaponState = undefined;
-    let fangCursor = 2, weaponCursor = 1;
+    if (armorRows?.[armorIndex]?.[0] === i)
+      b.armorState = readArmorRow(armorRows[armorIndex++],cellCount);
+    else if (b.armorState) b.armorState = undefined;
+    let fangCursor = 2, weaponCursor = 1, armorCursor = 1;
     if (b.filterWeb) b.filterWeb = b.mucus = undefined;
     if (b.fouledFangs) b.fouledFangs = undefined;
     if (filterRows?.[filterIndex]?.[0] === i)
@@ -1149,6 +1163,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
         readCoating(p, surface, rings, k / POINT - 1, view.tick);
         if (b.fangState || p.fangExtension !== undefined)
           fangCursor = readFangState(p,n,b.fangState,fangCursor);
+        if (b.armorState || p.reactionArmor !== undefined)
+          armorCursor = readArmorPoint(p,n,b.armorState,armorCursor);
         if (b.weaponState || p.fangAngle !== undefined)
           weaponCursor = readWeaponPoint(p,n,b.weaponState,weaponCursor);
       }
@@ -1197,6 +1213,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   }
   // Reading in population order also rejects duplicate or invalid slots.
   if (powerRows && powerIndex !== powerRows.length) throw new Error('Invalid cell power roster.');
+  if (armorRows && armorIndex !== armorRows.length) throw new Error('Invalid hardened tissue roster.');
   if (weaponRows && weaponIndex !== weaponRows.length) throw new Error('Invalid thorn roster.');
   if (fangRows && fangIndex !== fangRows.length) throw new Error('Invalid fang roster.');
   if (filterRows && filterIndex !== filterRows.length) throw new Error('Invalid filter roster.');
@@ -1413,6 +1430,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.islets = readIslets(packet);
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
+  view.clasps = readClasps(packet.clasps, view, packet.counts.points);
   for (const name of ['traceBodies','traceTurns','traceChanges']) {
     const examples = packet[name];
     const first = name === 'traceChanges' ? CHANGE_RULES : TRACE_RULES;

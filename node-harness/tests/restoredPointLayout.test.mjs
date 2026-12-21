@@ -6,6 +6,7 @@ import { MassPoint, assignOrigin, pointFields, readPointFields } from '../../js/
 import { NodeType as N } from '../../js/classes/constants.js';
 import { receiveMeal, startLateContact } from '../../sim-server/public/full-sim/js/classes/uptake.mjs';
 import { WEAPON_RULES } from '../../sim-server/public/full-sim/js/classes/weaponGenes.mjs';
+import { CLASP_RULES, setClaspGenes } from '../../sim-server/public/full-sim/js/classes/claspGenes.mjs';
 import { CHANGE_RULES } from '../../sim-server/public/full-sim/js/classes/traceAdaptation.mjs';
 import { withRandomSource } from '../../js/engine/randomScope.mjs';
 
@@ -46,7 +47,7 @@ test('restored body points share the fresh layout and maintain exact wire order 
   }
 });
 
-for (const rules of [WEAPON_RULES - 1, WEAPON_RULES]) test(
+for (const rules of [WEAPON_RULES - 1, WEAPON_RULES, CLASP_RULES]) test(
   'odd order, unknown slots and explicit undefined retain the original sparse records, rules ' + rules, async (t) => {
   const w = await createBasin({ seed: 1321, scale: 1, rules, gpu: false });
   t.after(() => w.dispose());
@@ -66,7 +67,8 @@ for (const rules of [WEAPON_RULES - 1, WEAPON_RULES]) test(
   ]) {
     // R154 requires the complete weapon recipe even on an inactive organ.
     // Keep the original sparse cases alongside their current equivalents.
-    const record = rules >= WEAPON_RULES ? { fangAngle: -.2, thorn: true, venom: .4, ...data } : data;
+    const record = rules >= WEAPON_RULES ? { fangAngle: -.2, thorn: true, venom: .4,
+      ...(rules >= CLASP_RULES ? setClaspGenes({}) : {}), ...data } : data;
     body.example = Object.assign(MassPoint.forRestore(), record);
     const bytes = encodeBody(body);
     const copy = decodeBody(bytes, w.state);

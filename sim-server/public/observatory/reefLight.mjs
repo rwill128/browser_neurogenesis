@@ -1,11 +1,11 @@
 import { binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { DIFFUSE_LIGHT as DIFFUSE } from '../full-sim/js/engine/canopy.mjs';
 
 // Approximate each rock as an opaque sphere standing one radius above the
 // substrate. A fixed 45° source in the upper left projects an ellipse with
 // axes sqrt(2) r, r and centre offset r along the down-right diagonal.
 // A finite source softens its edge. Diffuse sky light still reaches the floor.
-const DIFFUSE = 0.2,
-  EDGE = 0.2;
+const EDGE = 0.2;
 const REACH = Math.sqrt(1.5) * (1 + EDGE);
 const INNER2 = (1 - EDGE) ** 2,
   OUTER2 = (1 + EDGE) ** 2;

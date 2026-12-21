@@ -1,3 +1,4 @@
+import { showClasps, canvasClasps, canvasArmor } from './claspDraw.mjs';
 import { displayedPower, canvasPower } from './powerView.mjs';
 import { filterGeometry, beadOffset, canvasFilter, canvasFouling } from './filterView.mjs';
 import { showTeeth, canvasTooth, canvasSocket, canvasVenom, thornCharge } from './toothView.mjs';
@@ -625,10 +626,14 @@ export function makeRenderer(canvas, fallbackSurface) {
           emit(21, p.pos.x + dx, p.pos.y + dy, r, r, white, background ? .47 : 1, 0, power[j], 0);
         }
         const folded = unsupported?.get(b);
-        if (layer === 0 && z >= .84 && (folded || b.weaponState || b.fangState?.length > 2 || b.fouledFangs || !world.buffers)) {
+        if (layer === 0 && z >= .84 && (folded || b.weaponState || b.armorState || b.fangState?.length > 2 || b.fouledFangs || !world.buffers)) {
           for (let j=0; j<massPoints.length; j++) {
             const p = massPoints[j], amount = b.fouledFangs?.[j] ?? p.fouling;
             const r = p.radius + 1/z;
+            if (p.reactionArmor > 0) {
+              const bound = p.radius*1.2 + 1/z;
+              emit(27,p.pos.x+dx,p.pos.y+dy,bound,bound,white,background ? .47 : 1,0,p.radius,p.reactionArmor);
+            }
             if (p.venomLoad > 0)
               emit(25,p.pos.x+dx,p.pos.y+dy,r,r,white,background ? .47 : 1,0,p.radius,p.venomLoad);
             if (p.nodeType !== 0) continue;
@@ -641,6 +646,9 @@ export function makeRenderer(canvas, fallbackSurface) {
         }
       }
     }
+    if (layer === 0) showClasps(world,z,focus,(x,y,angle,half,size,alpha,tension,phase,cleanStart,cleanEnd) => {
+      quad(26,x,y,half+size*4,size*4,[tension,+cleanStart,+cleanEnd],alpha,angle,half,phase);
+    });
     showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {
       if (pinned) {
         for (const p of [pinned.p1, pinned.p2]) {
@@ -1125,10 +1133,12 @@ function simpleRenderer(canvas) {
           }
           ctx.globalAlpha = alpha;
         }
+        if (layer === 0 && z >= .84 && p.reactionArmor > 0) canvasArmor(ctx,p,z);
       }
       if (dx || dy) ctx.translate(-dx, -dy);
     }
     ctx.globalAlpha = 1;
+    if (layer === 0) canvasClasps(ctx,frame,world,z,focus);
     if (layer === 0) wideStrikes(world, lights, z, shapeFor, (cx, cy, r, bearing, color, alpha) => {
       ctx.globalAlpha = alpha;
       at({ x: cx, y: cy }, r + 3/z, (dx, dy) => {

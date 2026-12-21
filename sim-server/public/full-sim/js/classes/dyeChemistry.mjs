@@ -2,6 +2,7 @@
 // no producer ID, immunity to self, or second map of scripted hazard zones.
 import { fangEfficiency } from '../engine/fangMechanics.mjs';
 import { localPower } from './tissuePower.mjs';
+import { surfaceOpenness } from './claspGenes.mjs';
 import { NodeType as N } from './constants.js';
 import { eyeRow } from './eyeResponses.mjs';
 
@@ -16,6 +17,7 @@ const unit = v => Number.isFinite(v) && v >= 0 && v <= 1;
 const clamp = v => Math.min(1, Math.max(0, v));
 export const dyeActivity = tissue => tissue.dyeLoad ? Math.max(0, 1 - tissue.dyeLoad / .8) : 1;
 export const tissueActivity = tissue => dyeActivity(tissue) * localPower(tissue) * (1 - (tissue.fouling ?? 0)) * fangEfficiency(tissue);
+export const feedingActivity = p => tissueActivity(p) * surfaceOpenness(p);
 
 // Four independent investments. Pay only for the living structures
 // protected by each trait. High resistance is expensive even in clear water.

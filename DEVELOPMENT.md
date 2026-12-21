@@ -11,11 +11,17 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can an attack put part of an animal out of action?
+
+[Checkpoint 363](docs/TISSUE-POWER.md) makes the supply in each living cell govern its work in new worlds, rules 150. In a recorded encounter #26 lost one tooth for 16 ticks while its other tooth stayed active. In a matched replay, losing a jet changed how #82 turned against the attacker and how much it lost to further bites. Keeping a swimmer powered in another encounter changed the path only slightly. The paired replay operates on the original mesh and circulating stock. All experimental overrides live in the research script.
+
+Watch for actual recovery and subsequent feeding on the same limb. The three naturally disabled fangs recovered some power, but none took another meal from prey in these short observations. Compare long, branched and compact forms before drawing conclusions about selection. Watch for accidental starvation of lone cells. Keep the existing fight readouts and make the consequences legible on the moving bodies.
+
 ## What makes a fight worth watching?
 
 [Checkpoint 362](docs/RETURN-BITE.md) shows what changes on the bodies. In an 8× Archipelago, #409 feeds with one arm, gets hit on another, bites back, blocks a fang and then loses more through a swimmer that was already low on energy. A two-camera recording lets us check the sequence at any tick. The projecting teeth, cuts and local reserves come from the living simulation. Rules remain at 149.
 
-The goal is an exchange you can anticipate from posture and anatomy and understand without reading a number. Keep the numbers for inspection. A promising next experiment is whether limited local supply should constrain motor work. Can a drained swimmer turn an injury into a curved escape or expose another arm? Compare the same initial encounters with intact circulation, local limits and restored uniform distribution. Check that long limbs can still work and the change leaves an opportunity to escape. No local motor penalty has been introduced.
+The goal is an exchange you can anticipate from posture and anatomy and understand without reading a number. The first two-camera study keeps rules 149 so its original encounter remains reproducible.
 
 ## Can I see a defense fail as it happens?
 

@@ -31,7 +31,7 @@ const { values, tokens } = parseArgs({
   options: {
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
-    controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
+    rules: { type: 'string' }, controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     x: { type: 'string' }, y: { type: 'string' },
     watch: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
@@ -40,6 +40,7 @@ if (values.help) {
   console.log(`Usage: node scripts/record-basin.mjs [options]
   --out FILE.mp4    --metadata FILE.json    --ffmpeg PATH    --quiet
   --scale 8         --habitat ${DEFAULT_HABITAT}    --seed 1321      --cpu (fluid)
+  --rules N                      Use historical simulation rules for a new world.
   --controller adaptive|genetic|neural    For new recordings. Use adaptive to match the browser. Default neural.
   --watch           Read BASIN_WATCH_URL for a paused --viewer --forever runner.
                     Capture every tick and leave it paused. Use --fps 60 for real time.
@@ -61,6 +62,8 @@ if (values.help) {
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
 }
+if (values.rules !== undefined && (values.watch || values.resume))
+  throw new Error('A recording of an existing world keeps its rules.');
 if (values.controller !== undefined) {
   if (values.resume || values.watch) throw new Error('A recording of an existing world keeps its controller.');
   if (!['adaptive', 'genetic', 'neural'].includes(values.controller))
@@ -95,6 +98,7 @@ if (!Number.isInteger(ticksPerFrame)) throw new Error('For this frame rate, supp
 const frames = Math.round(Number(values.seconds) * fps);
 const options = {
   fps, frames, ticksPerFrame, linked: values.watch, resumed: values.watch ? undefined : Boolean(values.resume),
+  rules: values.rules === undefined ? undefined : integer('rules'),
   camera: values.camera, controller: values.controller, seed: integer('seed', 0), habitat: values.habitat,
   gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
@@ -200,7 +204,7 @@ try {
       ? await (await import('/observatory/checkpoints.mjs')).loadStream(
           document.querySelector('input').files[0].stream(), undefined, { maxScale: maxBrowserScale },
         )
-      : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller });
+      : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
     const biteLog = opts.bites ? await import('/observatory/biteFlow.mjs') : null;
     const lights = opts.bites && (await import('/observatory/biteLight.mjs')).biteLights;

@@ -1,3 +1,5 @@
+import { interruptCommands, peripheralSupply } from './neuralPower.mjs';
+import { localPower } from './tissuePower.mjs';
 import { LATE_POLICY_RULES, unpackPolicy } from './policySnapshot.mjs';
 import { forgetLatePolicy } from './bodySlots.mjs';
 import { TRIAL } from './trialControl.mjs';
@@ -270,6 +272,14 @@ export class Brain {
         const nd = this.brainNode?.neuronData;
         if (!nd) return;
 
+        this._discardCredit(nd);
+
+        // Continuity telemetry: track topology-driven RL resets per creature.
+        this.softBody.rlBufferResetsDueToTopology = (this.softBody.rlBufferResetsDueToTopology || 0) + 1;
+        this.softBody.nnTopologyVersion = (this.softBody.nnTopologyVersion || 0) + 1;
+    }
+
+    _discardCredit(nd) {
         nd.experienceBuffer = [];
         if (nd.eligibility) delete nd.eligibility;
         if (nd.returnPower !== undefined) delete nd.returnPower;
@@ -290,10 +300,6 @@ export class Brain {
         nd.currentFrameActionDetails = [];
         nd.previousEnergyForReward = this.softBody.creatureEnergy;
         nd.previousEnergyChangeForNN = 0;
-
-        // Continuity telemetry: track topology-driven RL resets per creature.
-        this.softBody.rlBufferResetsDueToTopology = (this.softBody.rlBufferResetsDueToTopology || 0) + 1;
-        this.softBody.nnTopologyVersion = (this.softBody.nnTopologyVersion || 0) + 1;
     }
 
     /**
@@ -365,6 +371,21 @@ export class Brain {
             typeof nd.hiddenLayerSize !== 'number' ||
             typeof nd.outputVectorSize !== 'number') {
             if (!config.SENSORY_CONTROL) this.softBody._applyFallbackBehaviors(dt, fluidFieldRef);
+            return;
+        }
+
+        // A silent core cannot settle a reward, drive a motor or sample an
+        // observation. Discard unfinished credit across the gap. Recurrent
+        // state, acquired weights, motor clocks and latch state survive.
+        if (!localPower(this.brainNode)) {
+            interruptCommands(this.softBody);
+            if (nd.pendingState || nd.experienceBuffer.length) {
+                this._discardCredit(nd);
+                if (nd.temporal) clearTemporalCredit(nd.temporal);
+                if (nd.localMemory) delete nd.localMemory.supply;
+            }
+            nd.commandFeedback?.fill(0);
+            nd.rawOutputs = null;
             return;
         }
 
@@ -661,7 +682,7 @@ export class Brain {
             for (let i = 0; i < row.length; i++) sum += row[i] * inputVector[i];
             hidden[h] = sum;
         }
-        if (nd.localMemory) advanceLocal(nd.localMemory, inputVector, prior, hidden, UPDATE);
+        if (nd.localMemory) advanceLocal(nd.localMemory, inputVector, prior, hidden, UPDATE, peripheralSupply(this.softBody, nd));
         let sumSquares = 0;
         for (let h = 0; h < hidden.length; h++) {
             const val = hidden[h] + biasesH[h];
@@ -699,6 +720,7 @@ export class Brain {
         const points = body.massPoints;
         const keys = config.EVOLUTION_RULES >= 35 && nd.policyLayout ? motorKeys(nd.policyLayout.outputs) : null;
         const commands = nd.commandFeedback;
+        const drive = localPower(this.brainNode);
         nd.currentFrameActionDetails = [];
         let cursor = 0;
         for (const actuator of actuators) {
@@ -724,7 +746,7 @@ export class Brain {
                         const closed = !!p.isGrabbing;
                         const threshold = closed ? -GRIP_THRESHOLD : GRIP_THRESHOLD;
                         nd.currentFrameActionDetails.at(-1).gripThreshold = threshold;
-                        p.isGrabbing = gripClosed(sample, threshold);
+                        p.isGrabbing = gripClosed(sample, threshold) && localPower(p) > 0;
                         if (p.isGrabbing !== closed) p.__actuationEvaluatedThisTick |= GRIP_SWITCHED;
                     } else {
                         p.isGrabbing = gripClosed(sample);
@@ -735,13 +757,13 @@ export class Brain {
                         p.dyeColor[j] = sigmoid(sampleAction(nd, start + 2 * j, labels[j], body, keys)) * 255;
                         if (commands) commands[start / 2 + j] = p.dyeColor[j] / 255;
                     }
-                    p.currentExertionLevel = sigmoid(sampleAction(nd, start + 6, labels[3], body, keys));
+                    p.currentExertionLevel = drive * sigmoid(sampleAction(nd, start + 6, labels[3], body, keys));
                     if (commands) commands[start / 2 + 3] = p.currentExertionLevel;
                 } else if (type === NodeType.SWIMMER || type === NodeType.JET) {
                     const magnitude = sampleAction(nd, start, labels[0], body, keys);
                     const direction = sampleAction(nd, start + 2, labels[1], body, keys);
                     const angle = direction + (hasOrganSenses() ? this.heading : 0);
-                    p.currentExertionLevel = thrustEffort(nd, magnitude);
+                    p.currentExertionLevel = drive * thrustEffort(nd, magnitude);
                     if (commands) {
                         // Normalized thrust in the body's frame at issuance.
                         // A later turn must not change a held measurement.
@@ -758,7 +780,7 @@ export class Brain {
                         p.jetData.currentAngle = angle;
                     }
                 } else {
-                    p.currentExertionLevel = sigmoid(sampleAction(nd, start, labels[0], body, keys));
+                    p.currentExertionLevel = drive * sigmoid(sampleAction(nd, start, labels[0], body, keys));
                     if (commands) commands[start / 2] = p.currentExertionLevel;
                 }
             }
@@ -770,7 +792,7 @@ export class Brain {
                 s.__actuationEvaluatedThisTick = false;
                 if (!body._shouldEvaluatePointActuation(s, 'edge')) continue;
                 const command = sampleAction(nd, j, 'Contraction', body, keys);
-                s.excitation = Math.max(0, Math.tanh(command));
+                s.excitation = drive * Math.max(0, Math.tanh(command));
                 if (commands) commands[j / 2] = s.excitation;
             }
         }
@@ -969,6 +991,7 @@ export class Brain {
                     if (nd.localMemory?.prior) {
                         step.before = nd.localMemory.prior;
                         step.local = nd.localMemory.now;
+                        if (nd.localMemory.supply) step.supply = nd.localMemory.supply;
                     }
                 }
                 nd.experienceBuffer.push(step);

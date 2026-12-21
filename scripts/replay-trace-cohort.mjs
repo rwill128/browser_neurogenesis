@@ -30,6 +30,7 @@ import { POLARITY_RULES, TRACE_RULES, TRACE_SLOT, traceAt, traceResponse } from 
 import { CHANGE_RULES, CHANGE_SLOT, changeSignal } from '../sim-server/public/full-sim/js/classes/traceAdaptation.mjs';
 import { MEMBRANE } from '../sim-server/public/full-sim/js/classes/temporal.mjs';
 import { siteCoat, traceSite } from '../sim-server/public/full-sim/js/classes/traceSites.mjs';
+import { localPower } from '../sim-server/public/full-sim/js/classes/tissuePower.mjs';
 import { motorKeys, motorNoise } from '../sim-server/public/full-sim/js/engine/motorNoise.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { approach } from '../sim-server/public/observatory/foodHistory.mjs';
@@ -56,7 +57,10 @@ export function restrictTrace(b, input, offset, stride, mode) {
     if (p.nodeType === N.EYE) continue;
     const j=offset + i*stride;
     const response=input[j+TRACE_SLOT], change=input[j+CHANGE_SLOT];
-    assert.equal(change,changeSignal(response,traceSite(p).baseline),'Mismatched adaptation sample');
+    const power = localPower(p);
+    const expected = power ? changeSignal(response / power, traceSite(p).baseline) * power : 0;
+    if (power === 1) assert.equal(change, expected, 'Mismatched adaptation sample');
+    else assert.ok(Math.abs(change - expected) < 1e-12, 'Mismatched attenuated adaptation sample');
     if (mode !== 'levelOnly' && response !== 0) {
       input[j+TRACE_SLOT]=0;
       sample.changed=true;
@@ -99,13 +103,14 @@ function placeReceptors(w, b, input, offset, stride, mode) {
     const { x, y, share, distributed, patch } = traceSite(p);
     const slot = offset + i * stride + TRACE_SLOT;
     const mix = value => share === 1 ? value : distributed + share * (value - distributed);
-    assert.equal(input[slot], mix(patch), 'Trace site out of sync with control input');
+    assert.equal(input[slot], mix(patch) * localPower(p), 'Trace site out of sync with control input');
     if (!share) continue;
     let value = distributed;
     if (mode === 'flipped') {
       const trace = traceAt(w.fluid, p.pos.x - p.radius * x, p.pos.y - p.radius * y);
       value = mix(traceResponse(trace, density, siteCoat(p, -x, -y)));
     }
+    value *= localPower(p);
     if (value !== input[slot]) sample.changed = true;
     input[slot] = value;
   }

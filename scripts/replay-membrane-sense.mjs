@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { NodeType as N } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { MEMBRANE_LABEL, MEMBRANE_SENSE_RULES, MEMBRANE_SLOT, membraneResponse } from '../sim-server/public/full-sim/js/classes/membraneSense.mjs';
 import { ORGAN_INPUTS } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
+import { localPower } from '../sim-server/public/full-sim/js/classes/tissuePower.mjs';
 import { motorKeys, motorNoise } from '../sim-server/public/full-sim/js/engine/motorNoise.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
@@ -60,7 +61,7 @@ export function membraneSample(w, b, input, equalize) {
     if (p.nodeType === N.EYE) continue;
     const j = start + i * ORGAN_INPUTS, v = input[j];
     assert.ok(layout[j].endsWith('/' + MEMBRANE_LABEL));
-    assert.equal(v, reading(w, b, p), 'Wrong membrane input or tile');
+    assert.equal(v, reading(w, b, p) * localPower(p), 'Wrong membrane input or tile');
     min = Math.min(min, v);
     max = Math.max(max, v);
     sum += v;

@@ -1,6 +1,7 @@
 import config from '../full-sim/js/config.js';
 import { NodeType } from '../full-sim/js/classes/constants.js';
-import { DYE_CHEMISTRY_RULES, tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { POWER_RULES, inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
+import { DYE_CHEMISTRY_RULES, dyeActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
 import { projectFang } from '../full-sim/js/engine/fangPass.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
@@ -10,12 +11,16 @@ import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 // ended several ticks ago, before this limb folded or was lost.
 export function inspectFangs(body, rules) {
   if (!(rules >= LOAD_RULES) || body.isUnstable || !body._sanitizePredatorRadiusGene) return;
+  const power = inspectPower(body, rules);
   let fangs;
   for (let i = 0; i < body.massPoints.length; i++) {
     const p = body.massPoints[i];
     if (p.nodeType !== NodeType.PREDATOR || p.detached) continue;
-    if (rules >= DYE_CHEMISTRY_RULES && !tissueActivity(p)) {
-      (fangs ??= []).push({ cell: i+1, dx: 0, dy: 0, tip: 0, inhibited: true });
+    const inhibited = rules >= DYE_CHEMISTRY_RULES && !dyeActivity(p);
+    const depleted = power?.[i] === 0;
+    if (inhibited || depleted) {
+      (fangs ??= []).push({ cell: i+1, dx: 0, dy: 0, tip: 0,
+        ...(inhibited && { inhibited }), ...(depleted && { depleted }) });
       continue;
     }
     const t = projectFang(body, p, { EVOLUTION_RULES: rules, PREDATOR_RADIUS_GENE_MAX: config.PREDATOR_RADIUS_GENE_MAX });
@@ -24,7 +29,7 @@ export function inspectFangs(body, rules) {
   return fangs;
 }
 
-function valid(fangs, body) {
+function valid(fangs, body, rules) {
   // Coordinates and cell radii in the view packet have Float32 precision.
   if (!Array.isArray(fangs) || !fangs.length || fangs.length > body.massPoints.length) return false;
   let prior = 0;
@@ -33,6 +38,7 @@ function valid(fangs, body) {
     const p = body.massPoints[t.cell - 1];
     if (p?.nodeType !== NodeType.PREDATOR || !(p.radius > 0)) return false;
     if (t.inhibited !== undefined && (t.inhibited !== true || t.tip !== 0)) return false;
+    if (t.depleted !== undefined && (!(rules >= POWER_RULES) || t.depleted !== true || t.tip !== 0)) return false;
     if (t.tip === 0) {
       if (t.dx || t.dy) return false;
     } else {
@@ -46,8 +52,9 @@ function valid(fangs, body) {
 }
 
 export function fangPanel(body, fangs, rules, reading) {
-  if (!(rules >= LOAD_RULES) || !valid(fangs, body)) return '';
+  if (!(rules >= LOAD_RULES) || !valid(fangs, body, rules)) return '';
   const rows = fangs.map(t => {
+    if (t.depleted) return reading('Cell ' + t.cell, t.inhibited ? 'Low reserves and cyan' : 'Low reserves');
     if (t.inhibited) return reading('Cell ' + t.cell, 'Disabled by cyan');
     const r = body.massPoints[t.cell-1].radius;
     const beyond = Math.max(0, Math.hypot(t.dx,t.dy) + t.tip - r);
@@ -66,9 +73,9 @@ export function drawFangs(ctx, world, v, id) {
   const body = world.living.get(id);
   if (!body) return false;
   const fangs = world.buffers ? (id === world.selectedId && world.development?.fangs) : inspectFangs(body, world.rules);
-  if (!valid(fangs,body)) return false;
+  if (!valid(fangs, body, world.rules)) return false;
   let drawn = false;
-  for (const { cell, dx, dy, tip } of fangs) {
+  for (const { cell, dx, dy, tip, depleted } of fangs) {
     const p = body.massPoints[cell-1], r = tip*v.z;
     const x = v.w/2 + v.z * wrapDelta(p.pos.x - v.x, world.width);
     const y = v.h/2 + v.z * wrapDelta(p.pos.y - v.y, world.height);
@@ -104,8 +111,9 @@ export function drawFangs(ctx, world, v, id) {
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = '#241317';
       ctx.fillStyle = tip ? '#ffe0a5' : '#dce5f4';
-      ctx.strokeText(String(cell),x,y);
-      ctx.fillText(String(cell),x,y);
+      const textY = depleted ? y - p.radius*v.z*.54 : y;
+      ctx.strokeText(String(cell),x,textY);
+      ctx.fillText(String(cell),x,textY);
     }
     ctx.restore();
     drawn = true;

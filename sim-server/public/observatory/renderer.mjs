@@ -1,3 +1,4 @@
+import { displayedPower, canvasPower } from './powerView.mjs';
 import { showTeeth, canvasTooth } from './toothView.mjs';
 import { packShellFlash, displayedPatchMean } from './shellPacket.mjs';
 import { cellLight, lightColors, wideStrikes } from './biteLight.mjs';
@@ -567,6 +568,7 @@ export function makeRenderer(canvas, fallbackSurface) {
           Math.atan2(p.y - q.y, p.x - q.x),
         );
       }
+      const power = surface && z >= .84 && displayedPower(world,b);
       if (!frame) membrane(0, 0);
       else images(frame, box.minX - 9, box.minY - 9, box.maxX + 9, box.maxY + 9, membrane);
       function membrane(dx, dy) {
@@ -604,6 +606,11 @@ export function makeRenderer(canvas, fallbackSurface) {
           row++,
           massPoints.length,
         );
+        if (power) for (let j=0; j<power.length; j++) {
+          if (power[j] === 1) continue;
+          const p = massPoints[j], r = p.radius * .75;
+          emit(21, p.pos.x + dx, p.pos.y + dy, r, r, white, background ? .47 : 1, 0, power[j], 0);
+        }
       }
     }
     showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {
@@ -972,7 +979,9 @@ function simpleRenderer(canvas) {
         ctx.lineTo(s.p2.pos.x, s.p2.pos.y);
       }
       ctx.stroke();
-      for (const p of massPoints) {
+      const power = surface && z >= .84 && displayedPower(world,b);
+      for (let j=0; j<massPoints.length; j++) {
+        const p = massPoints[j];
         // Canvas has no surface buffer. Keep a fine rim around the
         // physical disk at inspection scale so it cannot bury a neighbor.
         const rim = layer === 0 ? Math.min(.35 * p.radius, 1.25 / z) : .35 * p.radius;
@@ -1003,6 +1012,7 @@ function simpleRenderer(canvas) {
             const dy = p.seesTarget ? Math.sin(p.nearestTargetDirection) * .26 * r : 0;
             disk({ x: p.pos.x + dx, y: p.pos.y + dy }, .41 * r, '#041527');
           }
+          if (power && power[j] < 1) canvasPower(ctx, p, power[j], z);
           if (surface && (p.shell > 0 || p.shellHit !== undefined)) {
             const fade = shellFlash(p, world.tick);
             const ring = p.ring;

@@ -1,5 +1,6 @@
 // Chemistry reads the same advected RGB field that blocks sight. There is
 // no producer ID, immunity to self, or second map of scripted hazard zones.
+import { localPower } from './tissuePower.mjs';
 import { NodeType as N } from './constants.js';
 import { eyeRow } from './eyeResponses.mjs';
 
@@ -12,7 +13,8 @@ roles[N.SWIMMER] = roles[N.JET] = 'Violet';
 roles[N.PHOTOSYNTHETIC] = 'Red';
 const unit = v => Number.isFinite(v) && v >= 0 && v <= 1;
 const clamp = v => Math.min(1, Math.max(0, v));
-export const tissueActivity = tissue => tissue.dyeLoad ? Math.max(0, 1 - tissue.dyeLoad / .8) : 1;
+export const dyeActivity = tissue => tissue.dyeLoad ? Math.max(0, 1 - tissue.dyeLoad / .8) : 1;
+export const tissueActivity = tissue => dyeActivity(tissue) * localPower(tissue);
 
 // Four independent investments. Pay only for the living structures
 // protected by each trait. High resistance is expensive even in clear water.
@@ -89,7 +91,10 @@ export function chemicalSignal(f, i, hue) {
 
 function sense(p, receptor, f, x, y) {
   const value = (u, v) => chemicalSignal(f, f.IX(u,v), receptor.hue);
-  const signal = value(x, y);
+  // Attenuate this receptor once. The surrounding samples describe the
+  // water gradient, which does not change as the receiving cell recovers.
+  const power = localPower(p);
+  const signal = power ? value(x, y) * power : 0;
   if (!signal && !p.dyeSignal) return;
   p.dyeSignal = signal;
   // A centered slope at the grid resolution. A uniform plume conveys
@@ -141,7 +146,7 @@ export function inspectChemistry(body) {
   body.massPoints.forEach((p,index) => {
     if (p.detached) return;
     const color = roles[p.nodeType];
-    if (color) cells.push({ index, color, load: p.dyeLoad ?? 0, activity: tissueActivity(p) });
+    if (color) cells.push({ index, color, load: p.dyeLoad ?? 0, activity: dyeActivity(p) });
     if (p.nodeType !== N.EYE || !body.dyeReceptors) return;
     const r = eyeRow(body.dyeReceptors, p);
     if (r?.enabled) sensors.push({ index, signal: p.dyeSignal ?? 0, hue: r.hue * 360,
@@ -150,7 +155,7 @@ export function inspectChemistry(body) {
   });
   if (body.muscles) for (const s of body.muscles) if (s.dyeLoad > 0)
     muscles.push({ a: body.massPoints.indexOf(s.p1), b: body.massPoints.indexOf(s.p2),
-      load: s.dyeLoad, activity: tissueActivity(s) });
+      load: s.dyeLoad, activity: dyeActivity(s) });
   return { resistance: { ...body.chemistry }, cells, sensors, muscles };
 }
 

@@ -1,3 +1,4 @@
+import { displayedPower } from './powerView.mjs';
 import { CHIP_TICKS } from './biteFlow.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 
@@ -76,10 +77,12 @@ export function shadeReserves(ctx, world, v, drains, visible, read) {
     const subject = visible.get(id);
     if (!subject) continue;
     const points = read(subject.body).massPoints;
+    const power = displayedPower(world,subject.body);
     if (points.length !== levels.length) continue;
     const alpha = Math.min(1,(60-subject.age)/12);
     for (let i=0; i<levels.length; i++) {
-      if (levels[i] >= .97) continue;
+      // Leave the inactive cell's pale seam visible.
+      if (levels[i] >= .97 || power?.[i] === 0) continue;
       const p = points[i], r = .76*p.radius*v.z;
       if (r < 3) continue;
       const x = v.w/2 + wrapDelta(p.pos.x-v.x,world.width)*v.z;

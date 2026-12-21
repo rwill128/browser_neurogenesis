@@ -16,11 +16,18 @@ export const traceRate = gene => -Math.expm1(-Math.LN2 / traceHalfLife(gene));
 export const changeSignal = (response, baseline) =>
   (response - baseline) / (.04 + response + baseline);
 
-export function adaptTrace(point, site, response, rate, observe) {
+export function adaptTrace(point, site, response, rate, observe, power = 1) {
+  // A silent sensor cannot sample a new baseline. Its first observation
+  // after a gap starts neutral, as it did on the day it grew.
+  if (!power) {
+    site.baseline = 0;
+    if (observe) point.traceBaseline = undefined;
+    return 0;
+  }
   // A bud has no exposure history. Never present its first sample as
   // a sudden arrival in food. The parent transmits kinetics only.
   const prior = point.traceBaseline ?? response;
   site.baseline = prior;
   if (observe) point.traceBaseline = prior + rate * (response - prior);
-  return changeSignal(response, prior);
+  return changeSignal(response, prior) * power;
 }

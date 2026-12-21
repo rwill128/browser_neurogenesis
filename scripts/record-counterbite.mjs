@@ -13,7 +13,7 @@ async function follow(id, span, name) {
   const base = resolve(out, name);
   if (!process.argv.includes('--use-existing')) {
     const child = spawnSync(process.execPath, [recorder,
-      '--scale', '8', '--seed', '1322', '--controller', 'adaptive', '--habitat', 'archipelago',
+      '--rules', '149', '--scale', '8', '--seed', '1322', '--controller', 'adaptive', '--habitat', 'archipelago',
       '--bites', '--camera', 'follow', '--follow', String(id), '--span', String(span),
       '--start', '45', '--seconds', '6', '--width', '1280', '--height', '800',
       '--ticks-per-frame', '1', '--fps', '24', '--out', base+'.mp4', '--metadata', base+'.json'

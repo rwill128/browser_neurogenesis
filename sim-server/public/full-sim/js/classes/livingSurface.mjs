@@ -1,3 +1,4 @@
+import { localPower } from './tissuePower.mjs';
 import { packMeal } from './provisions.mjs';
 import { receiveMeal } from './uptake.mjs';
 import { renewRing, wearPatch } from './shellRing.mjs';
@@ -23,18 +24,19 @@ export function depositShell(body, dt, tick) {
   const cost = (5 + 4 * g.hardness) / 4;
   let spent = 0;
   for (const p of body.massPoints) {
+    const growth = rate * localPower(p);
     const target = coverageGoal(g, p.linkCount);
     const old = p.shell ?? 0;
     if (p.ring) {
       const unit = cost * p.radius * p.radius;
-      const deposit = tick - p.shellHit > REPAIR_DELAY ? Math.min(rate,(body.creatureEnergy-spent)*.1/unit) : 0;
+      const deposit = tick - p.shellHit > REPAIR_DELAY ? Math.min(growth,(body.creatureEnergy-spent)*.1/unit) : 0;
       spent += renewRing(p,target,.12*dt,deposit,unit);
     } else if (old > target) {
       // An old tip can become an interior joint as its arm develops.
       p.shell = Math.max(target, old - .12 * dt);
     } else if (old < target && (p.shellHit === undefined || tick - p.shellHit > REPAIR_DELAY)) {
       const unit = cost * p.radius * p.radius;
-      const amount = Math.min(target - old, rate, (body.creatureEnergy - spent) * .1 / unit);
+      const amount = Math.min(target - old, growth, (body.creatureEnergy - spent) * .1 / unit);
       if (!(amount > 0)) continue;
       p.shell = Math.min(target, old + amount);
       spent += (p.shell - old) * unit;

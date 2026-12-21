@@ -8,6 +8,7 @@ import { NodeType as N, EyeTargetType } from '../sim-server/public/full-sim/js/c
 import { POLARITY_RULES, TRACE_LABEL, TRACE_RULES, TRACE_SLOT, traceAt, traceResponse } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
 import { SECTOR_ANGLE, SECTORS } from '../sim-server/public/full-sim/js/classes/shellRing.mjs';
 import { SITE_SECTORS } from '../sim-server/public/full-sim/js/classes/traceSites.mjs';
+import { localPower } from '../sim-server/public/full-sim/js/classes/tissuePower.mjs';
 import { ORGAN_INPUTS } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { motorKeys, motorNoise } from '../sim-server/public/full-sim/js/engine/motorNoise.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
@@ -35,7 +36,7 @@ export function checkTraceReading(w, b, p, value) {
     if (r>1e-8) { x+=dx/r; y+=dy/r; }
   }
   const n=Math.sqrt(x*x+y*y), bias=tracePolarity*2-1;
-  if (n<=1e-8 || !bias) return assert.equal(value,center);
+  if (n<=1e-8 || !bias) return assert.equal(value,center * localPower(p));
   const share=Math.abs(bias)*Math.min(n,1);
   x*=Math.sign(bias)/n; y*=Math.sign(bias)/n;
   let coat=p.shell ?? 0;
@@ -60,7 +61,7 @@ export function checkTraceReading(w, b, p, value) {
     }
   }
   const rim=traceAt(w.fluid,p.pos.x+p.radius*x,p.pos.y+p.radius*y);
-  assert.ok(Math.abs(value-((1-share)*center+share*traceResponse(rim,density,coat))) < 1e-10,
+  assert.ok(Math.abs(value-localPower(p)*((1-share)*center+share*traceResponse(rim,density,coat))) < 1e-10,
     'Local trace signal disagrees with the measured pose and coating');
 }
 

@@ -53,7 +53,7 @@ function median(values) {
 const worlds = [];
 for (const seed of [1321, 1322]) {
   for (const scale of [4, 8]) {
-    const host = await startChrome({ seed, scale, habitat: 'archipelago', controller: 'adaptive' }, { intervene: observe });
+    const host = await startChrome({ seed, scale, rules: 149, habitat: 'archipelago', controller: 'adaptive' }, { intervene: observe });
     try {
       const world = await host.intervene(2400);
       const { strikes, ...info } = world;

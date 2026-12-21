@@ -27,6 +27,7 @@ import { validBrace } from '../full-sim/js/engine/braces.mjs';
 import { validBends } from '../full-sim/js/engine/bending.mjs';
 import { restoreTemporal, validAdmission, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { LATCH_RULES, validGripHistory } from '../full-sim/js/classes/gripLatch.mjs';
+import { validNeuralSupply } from '../full-sim/js/classes/neuralPower.mjs';
 import { validCommands, validCommandColumns } from '../full-sim/js/classes/commandFeedback.mjs';
 import { LATE_POLICY_RULES, policySize, temporalSuffix } from '../full-sim/js/classes/policySnapshot.mjs';
 import { paired } from '../full-sim/js/classes/deferredPolicy.mjs';
@@ -948,7 +949,7 @@ export function decodeBody(bytes, state, rules) {
   }
   const nd = b.brain.brainNode?.neuronData;
   restoreLatePolicy(b, state, rules);
-  check(validCommands(b, rules) && validGripHistory(nd, rules));
+  check(validCommands(b, rules) && validGripHistory(nd, rules) && validNeuralSupply(nd, rules));
   check(validForecast(b, rules));
   if (nd?.temporal !== undefined) {
     check(nd.policyLayout?.inputs?.length === nd.inputVectorSize &&

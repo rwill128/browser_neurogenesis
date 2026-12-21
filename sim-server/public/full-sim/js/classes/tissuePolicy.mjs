@@ -71,11 +71,15 @@ function indexRows(rows) {
 // from a unit that really was involved, but had an activation of zero.
 function remapTrace(nd, old, from) {
   const move = (values) => from.map((i) => (i == null ? null : (values?.[i] ?? null)));
+  const supply = values => from.map(i => i == null ? 1 : values[i]);
   for (const step of nd.experienceBuffer ?? []) {
+    if (step.supply) step.supply = supply(step.supply);
     if (step.local) step.local = move(step.local);
     if (step.before) step.before = move(step.before);
   }
-  return { now: move(old?.now), prior: nd.pendingState || old?.prior ? move(old?.prior) : null };
+  const trace = { now: move(old?.now), prior: nd.pendingState || old?.prior ? move(old?.prior) : null };
+  if (old?.supply) trace.supply = supply(old.supply);
+  return trace;
 }
 
 // Clip the baseline and live coefficients by the same factor. Otherwise
@@ -179,6 +183,7 @@ export function configureTissue(body, nd, parent, growing, retain, transfer, fra
       for (const step of nd.experienceBuffer ?? []) {
         delete step.local;
         delete step.before;
+        if (step.supply) delete step.supply;
       }
     }
     return;

@@ -3,7 +3,9 @@ import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
 import { GRIP_SWITCHED, GRIP_THRESHOLD, gripClosed } from './gripLatch.mjs';
 import { combineEyes } from './eyeMotion.mjs';
-import { modulate } from './modulation.mjs';
+import { localPower } from './tissuePower.mjs';
+import { circuitSupply } from './neuralPower.mjs';
+import { modulate, interruptModulation } from './modulation.mjs';
 import { bodyHeading } from './organSenses.mjs';
 
 const TAU = 2 * Math.PI;
@@ -66,20 +68,23 @@ function canDrive(type) {
 function correction(body, phase, signal, direction, tick, scan) {
   const g = body.modulation.gene;
   if (!g.enabled || !g.reliance) return;
-  let fresh = false, turning = false, touch = 0, light = 0;
+  let impaired = false, fresh = false, turning = false, touch = 0, light = 0;
   for (const p of body.massPoints) {
     if (touching(p, tick)) touch = 1;
-    if (p.nodeType === N.EYE) light = Math.max(light, p.eyeIrradiance ?? 0);
+    if (p.nodeType === N.NEURON && localPower(p) < 1) impaired = true;
+    if (p.nodeType === N.EYE) light = Math.max(light, (p.eyeIrradiance ?? 0) * localPower(p));
     if (p.canBeGrabber && ready(p, 'grabber')) fresh = true;
     if (canDrive(p.nodeType) && ready(p, 'node')) {
       fresh = true;
       if (p.nodeType === N.SWIMMER || p.nodeType === N.JET) turning = true;
     }
   }
+  const supply = impaired ? circuitSupply(body) : null;
+  if (supply?.common === 0) return interruptModulation(body);
   if (!fresh && !body.muscles?.some(s => ready(s, 'edge'))) return;
   const bearing = signal ? direction - bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, false) : 0;
   if (scan) scan.heading = bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, false);
-  return modulate(body, phase, signal, bearing, touch, light, turning, scan);
+  return modulate(body, phase, signal, bearing, touch, light, turning, scan, supply);
 }
 
 // Called after the normal sensor pass. Only issue commands here. Cooldowns,
@@ -117,7 +122,7 @@ export function applyGeneticMotion(body, dt, fluidField) {
     if (grip) {
       count++;
       const closed = !!p.isGrabbing;
-      p.isGrabbing = gripClosed(4 * drive, closed ? -GRIP_THRESHOLD : GRIP_THRESHOLD);
+      p.isGrabbing = localPower(p) > 0 && gripClosed(4 * drive, closed ? -GRIP_THRESHOLD : GRIP_THRESHOLD);
       if (closed !== p.isGrabbing) p.__actuationEvaluatedThisTick |= GRIP_SWITCHED;
     }
     if (!issue) continue;

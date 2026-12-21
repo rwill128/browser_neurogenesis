@@ -1,3 +1,4 @@
+import { localPower } from './tissuePower.mjs';
 import { LATE_POLICY_RULES, retainLatePolicy } from './policySnapshot.mjs';
 import { FRINGE_RULES, fringeUpkeep } from './mouthFringe.mjs';
 import { RENEWAL_RULES, renewCell } from './renewal.mjs';
@@ -4195,9 +4196,9 @@ export class SoftBody {
                             aimEyes(this, this.surfaceGenes.directionality);
                     }
                     exposeEye(point, fluidFieldRef, lightField, gain, dt);
-                    // Even a saturated receptor cannot exceed its ready pigment.
-                    // Keep the scan pose and recovery above, skip only the search.
-                    if (point.pigmentReady < MIN_RESPONSE) continue;
+                    // Bleaching is passive. Keep the scan pose and recovery
+                    // even when a drained eye cannot transmit a usable ray.
+                    if (point.pigmentReady * localPower(point) < MIN_RESPONSE) continue;
                 }
                 if (config.EVOLUTION_RULES >= 5 && config.globalLightMultiplier <= 0) continue;
             }
@@ -4451,7 +4452,7 @@ export class SoftBody {
                 let work = 0;
                 if (point.renewalStep) point.renewalStep = 0;
                 if (renewal && point.ageTicks * 5 > 3 * point.maxAgeTicks && point !== trial?.omit) {
-                    work = renewCell(point, renewal, dt, reused, baseNodeCostThisFrame);
+                    work = renewCell(point, renewal * localPower(point), dt, reused, baseNodeCostThisFrame);
                     if (work > 0) {
                         // A subtotal of base upkeep, charged exactly once.
                         this.energyCostFromRenewal = (this.energyCostFromRenewal ?? 0) + work * dt;
@@ -4475,7 +4476,7 @@ export class SoftBody {
             // Pay for the effort this tissue can deliver, including during
             // a held stroke. Inactive tissue still pays basal maintenance.
             const capacityNow = point.nodeType === NodeType.SWIMMER || point.nodeType === NodeType.JET
-                ? motorCapacity(this, point) : this._getNodeSenescenceScale(point);
+                ? motorCapacity(this, point) : this._getNodeSenescenceScale(point) * localPower(point);
             const exertion = (point.currentExertionLevel || 0) * capacityNow;
             const exertionSq = exertion * exertion; // Calculate once if used multiple times
             const wasActuationEvaluated = (point.__actuationEvaluatedThisTick & NODE_EVALUATED) !== 0;
@@ -4778,13 +4779,13 @@ export class SoftBody {
                 const rigidMix = totalSprings > 0 ? Math.min(1, point.rigidLinkCount / totalSprings) : 0;
 
                 // --- Fluid Interactions (should occur even if fixed) ---
-                if (point.nodeType === NodeType.EMITTER) {
+                if (point.nodeType === NodeType.EMITTER && localPower(point) > 0) {
                     emitterDyeScale ??= this._resolveDyeEffectScale(dyeState, {
                         affinityKey: 'EMITTER',
                         weight: Math.max(0, Number(config.DYE_EMITTER_EFFECT_WEIGHT) || 0.4),
                         includeEmitterInhibition: true
                     });
-                    let dyeEmissionStrength = 50 * (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point) * emitterDyeScale;
+                    const dyeEmissionStrength = 50 * (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point) * emitterDyeScale * localPower(point);
                     fluidFieldRef.addDensity(fluidGridX, fluidGridY, point.dyeColor[0], point.dyeColor[1], point.dyeColor[2], dyeEmissionStrength);
                 }
 
@@ -5459,10 +5460,10 @@ export class SoftBody {
             const p1Gy = Math.max(0, Math.min(rows - 1, Math.floor(y / size)));
 
             // Attractor/Repulsor logic: find nearest foreign point and apply force
-            if ((p1.nodeType === NodeType.ATTRACTOR || p1.nodeType === NodeType.REPULSOR) && (p1.currentExertionLevel || 0) > 0.01) {
+            if ((p1.nodeType === NodeType.ATTRACTOR || p1.nodeType === NodeType.REPULSOR) && (p1.currentExertionLevel || 0) * localPower(p1) > 0.01) {
                 let nearestForeignPoint = null;
                 const isAttractor = p1.nodeType === NodeType.ATTRACTOR;
-                const p1Exertion = p1.currentExertionLevel;
+                const p1Exertion = p1.currentExertionLevel * localPower(p1);
 
                 const radiusMultiplier = isAttractor
                     ? config.ATTRACTION_RADIUS_MULTIPLIER_BASE + config.ATTRACTION_RADIUS_MULTIPLIER_MAX_BONUS * p1Exertion

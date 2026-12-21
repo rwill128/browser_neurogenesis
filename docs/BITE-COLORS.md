@@ -41,12 +41,12 @@ With Chrome, Playwright and FFmpeg available, run from the repository root. The 
 ```sh
 node scripts/audit-bite-timing.mjs
 
-node scripts/record-basin.mjs --scale 8 --seed 1321 --habitat archipelago \
+node scripts/record-basin.mjs --rules 149 --scale 8 --seed 1321 --habitat archipelago \
   --controller adaptive --bites --camera follow --width 1280 --height 800 \
   --ticks-per-frame 1 --fps 24 --follow 137 --span 66 --seconds 15 \
   --out artifacts/combat361/close.mp4 --metadata artifacts/combat361/close.json
 
-node scripts/record-basin.mjs --scale 8 --seed 1321 --habitat archipelago \
+node scripts/record-basin.mjs --rules 149 --scale 8 --seed 1321 --habitat archipelago \
   --controller adaptive --bites --camera follow --width 1280 --height 800 \
   --ticks-per-frame 1 --fps 24 --follow 26 --span 75 --start 165 --seconds 6 \
   --out artifacts/combat361/trade.mp4 --metadata artifacts/combat361/trade.json

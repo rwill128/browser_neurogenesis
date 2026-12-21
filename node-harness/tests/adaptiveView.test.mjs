@@ -10,6 +10,7 @@ import { details } from '../../sim-server/public/observatory/panels.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
 import { applyViewDetail, inspectView, packView, unpackDisplay } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { NodeType } from '../../sim-server/public/full-sim/js/classes/constants.js';
 
 async function basin(t, controller = 'adaptive') {
   const world = await createBasin({ gpu: false, seed: 1321, controller, habitat: 'archipelago', scale: 4 });
@@ -29,6 +30,23 @@ function panel(t) {
     return pane.innerHTML;
   };
 }
+
+test('a living circuit can temporarily go offline without losing its inherited limit', async t => {
+  const w = await basin(t), show = panel(t);
+  const b = w.population.find(b => activeModulation(b) && b.massPoints.length > neuronCount(b));
+  const view = unpackDisplay(packView(w,b.id).packet);
+  assert.match(show(view), /brain active/);
+  for (const p of b.massPoints) p.localReserve = p.nodeType === NodeType.NEURON ? 0 : 10;
+  unpackDisplay(packView(w,b.id,view.buffers).packet,view);
+  const html = show(view);
+  assert.match(html,/brain offline/);
+  assert.match(html,/All neurons are low on reserves/);
+  assert.match(html,/Inherited limit/);
+  assert.doesNotMatch(html,/brain active|Waiting for a fresh motor/);
+  for (const p of b.massPoints) p.localReserve = 10;
+  unpackDisplay(packView(w,b.id,view.buffers).packet,view);
+  assert.match(show(view), /brain active/);
+});
 
 test('adaptive brain activity and lifetime updates survive transfer, switching worlds and shedding the circuit', async t => {
   const w = await basin(t), show = panel(t);

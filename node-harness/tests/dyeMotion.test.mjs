@@ -9,6 +9,7 @@ import { motorFlow } from '../../sim-server/public/full-sim/js/classes/motorFlow
 import { sampleChemistry, chemistryMaintenance } from '../../sim-server/public/full-sim/js/classes/dyeChemistry.mjs';
 import { activateMuscles, debitMuscleWork } from '../../sim-server/public/full-sim/js/classes/muscles.mjs';
 import { Spring } from '../../sim-server/public/full-sim/js/classes/Spring.js';
+import { prepareTissuePower } from '../../sim-server/public/full-sim/js/classes/tissuePower.mjs';
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' != ' + b);
 async function basin(t) {
@@ -19,7 +20,7 @@ async function basin(t) {
 
 // Hold the mesh, water and motor activation constant. Give the same body a
 // different local load, then measure the physical stroke and its energy bill.
-function propel(w, bytes, type, load, fresh, { idle = false, current = 0, other = false } = {}) {
+function propel(w, bytes, type, load, fresh, { idle = false, current = 0, other = false, reserve } = {}) {
   const b = decodeBody(bytes, w.state, w.rules);
   w.fluid.clear();
   w.fluid.Vx.fill(current);
@@ -42,6 +43,7 @@ function propel(w, bytes, type, load, fresh, { idle = false, current = 0, other 
     }
   }
   motor.dyeLoad = load;
+  if (reserve !== undefined) supply(b, motor, reserve);
   const command = { ...motor.jetData, ...motor.swimmerActuation, level: motor.currentExertionLevel };
   const key = type === N.JET ? 'energyCostFromJetNodes' : 'energyCostFromSwimmerNodes';
   const cost = b[key];
@@ -57,6 +59,53 @@ function propel(w, bytes, type, load, fresh, { idle = false, current = 0, other 
       sum + p.mass * (p.pos[axis] - p.prevPos[axis]) / DT, 0)),
   };
 }
+
+// Change the distribution alone. Keep total energy and all commands fixed.
+function supply(b, cell, ratio) {
+  const share = b.creatureEnergy / (b.massPoints.length-1+ratio);
+  for (const p of b.massPoints) p.localReserve = p === cell ? share*ratio : share;
+  prepareTissuePower(b);
+}
+
+test('local motor failure removes recoil and discharge, preserving drift and the other stroke', async t => {
+  const w = await basin(t);
+  const bytes = encodeBody(w.population.find(b => b.numSwimmerNodes && b.numJetNodes));
+  for (const type of [N.SWIMMER, N.JET]) for (const fresh of [false,true]) {
+    const sample = options => propel(w, bytes, type, 0, fresh, options);
+    const full = sample({ reserve:1 }), half = sample({ reserve:.45 });
+    const idle = sample({ idle:true });
+    assert.ok(full.cost > 0);
+    close(half.cost, full.cost/4);
+    close(half.wake.x, full.wake.x/2);
+    close(half.wake.y, full.wake.y/2);
+    for (let i=0; i<2; i++) close(half.momentum[i]-idle.momentum[i], (full.momentum[i]-idle.momentum[i])/2);
+    for (const opts of [{}, { current:.1 }, { other:true }]) {
+      assert.deepEqual(sample({ ...opts, reserve:0 }), sample({ ...opts, idle:true }));
+    }
+  }
+});
+
+test('a drained emitter stops adding dye to water and paying for its discharge', async t => {
+  const w = await basin(t);
+  const bytes = encodeBody(w.population.find(b => b.massPoints.length>1 && b.massPoints.some(p => p.nodeType === N.EMITTER)));
+  function discharge(ratio) {
+    const b = decodeBody(bytes,w.state,w.rules);
+    const gland = b.massPoints.find(p => p.nodeType === N.EMITTER);
+    for (const p of b.massPoints) p.currentExertionLevel = p === gland ? .5 : 0;
+    supply(b, gland, ratio);
+    let dye = 0;
+    w.fluid.addDensity = (x,y,r,g,b,n) => { dye += n; };
+    const initial = b.energyCostFromEmitterNodes;
+    const state = b._updateEnergyBudget(DT, w.fluid, b.nutrientField, b.lightField);
+    b._performPhysicalUpdates(DT,w.fluid,state);
+    return { dye, cost:b.energyCostFromEmitterNodes-initial };
+  }
+  const full = discharge(1), half = discharge(.45);
+  assert.ok(full.dye>0 && full.cost>0);
+  close(half.cost, full.cost/4);
+  close(half.dye, full.dye/2);
+  assert.deepEqual(discharge(0),{ dye:0,cost:0 });
+});
 
 test('violet reduces held and fresh work, water discharge and whole-body recoil without cancelling passive drift', async t => {
   const w = await basin(t);
@@ -93,11 +142,12 @@ test('red impairs only the affected collector and preserves upkeep on both cells
   const b = w.population.find(b => b.massPoints.filter(p => p.nodeType === N.PHOTOSYNTHETIC).length === 2);
   const bytes = encodeBody(b);
   w.state.lightField.fill(1);
-  function collect(first, second) {
+  function collect(first, second, reserve) {
     const copy = decodeBody(bytes, w.state, w.rules);
     const [a, b] = copy.massPoints.filter(p => p.nodeType === N.PHOTOSYNTHETIC);
     a.dyeLoad = first;
     b.dyeLoad = second;
+    if (reserve !== undefined) supply(copy, a, reserve);
     copy._updateEnergyBudget(DT, w.fluid, w.state.nutrientField, w.state.lightField);
     return { gain: copy.energyGainedFromPhotosynthesisThisTick, upkeep: copy.energyCostFromBaseNodes + copy.energyCostFromPhotosyntheticNodes };
   }
@@ -107,6 +157,8 @@ test('red impairs only the affected collector and preserves upkeep on both cells
   close(both.upkeep, neither.upkeep);
   close(both.gain, left.gain + right.gain);
   close(collect(.4, 0).gain, left.gain / 2 + right.gain);
+  close(collect(0, 0, 0).gain, right.gain);
+  close(collect(0, 0, .45).gain, left.gain / 2 + right.gain);
 });
 
 test('red resistance protects photosynthesis but still costs energy in clear water', async t => {

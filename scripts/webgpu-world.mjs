@@ -158,7 +158,7 @@ async function sendCheckpoint(w, { compressed, blockBytes }) {
   if (!w.fluid.solver) throw new Error('WebGPU device lost while saving.');
 }
 
-export async function startChrome({ resume, seed, habitat, scale, controller }, { census, intervene }) {
+export async function startChrome({ resume, seed, habitat, scale, controller, rules }, { census, intervene }) {
   if (resume) await access(resume);
   const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
   const bridgeServer = await bridge(resume);
@@ -174,12 +174,12 @@ export async function startChrome({ resume, seed, habitat, scale, controller }, 
     });
     const page = await browser.newPage();
     await page.goto(bridgeServer.url);
-    const world = await page.evaluateHandle(async ({ resume, seed, habitat, scale, controller }) => {
+    const world = await page.evaluateHandle(async ({ resume, seed, habitat, scale, controller, rules }) => {
       const { createBasin, maxBrowserScale } = await import('./observatory/world.mjs');
       if (!resume && scale > maxBrowserScale(habitat)) throw new Error('World exceeds the Chrome heap limit. Use the Node runner.');
       const { loadStream } = await import('./observatory/checkpoints.mjs');
       const w = resume ? await loadStream((await fetch('resume')).body, undefined, { maxScale: maxBrowserScale }) :
-        await createBasin({ seed, habitat, scale, controller, gpu: true });
+        await createBasin({ seed, habitat, scale, controller, rules, gpu: true });
       if (!w.fluid.solver) throw new Error(resume ?
         'Expected a WebGPU checkpoint. Omit --webgpu to open CPU saves.' : 'Hardware WebGPU is unavailable.');
       const info = w.fluid.solver.device.adapterInfo;
@@ -187,7 +187,7 @@ export async function startChrome({ resume, seed, habitat, scale, controller }, 
         throw new Error('A hardware WebGPU adapter is required.');
       }
       return w;
-    }, { resume: Boolean(resume), seed, habitat, scale, controller });
+    }, { resume: Boolean(resume), seed, habitat, scale, controller, rules });
     const info = await world.evaluate(w => {
       const { tick, seed, habitat, scale, width, height } = w;
       const { vendor, architecture, description } = w.fluid.solver.device.adapterInfo;

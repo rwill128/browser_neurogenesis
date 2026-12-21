@@ -1,4 +1,5 @@
 import { ARC_RULES } from '../full-sim/js/classes/shellRing.mjs';
+import { localPower } from '../full-sim/js/classes/tissuePower.mjs';
 // One reusable record per observed controller. A change in shape between
 // a decision and display must not move an old signal onto a new limb.
 import { MEMBRANE_SENSE_RULES, MEMBRANE_SLOT } from '../full-sim/js/classes/membraneSense.mjs';
@@ -33,6 +34,7 @@ export function watchMembranes(world) {
         data: new Float64Array(points.length * width), tick:0 });
     }
     const a = r.data;
+    r.reduced = false;
     let lo = 1, hi = 0, total = 0, count = 0, strongest = 0;
     r.tick = state.simulationStep;
     let j = input.length - points.length * ORGAN_INPUTS + MEMBRANE_SLOT;
@@ -50,6 +52,14 @@ export function watchMembranes(world) {
       a[k+5] = b.nutrientField[tile];
       a[k+6] = f.depthField[tile];
       if (r.trace) {
+        // A bite later this tick can alter the visible reserves. Preserve
+        // which fraction of this sample actually reached the controller.
+        const power = localPower(p);
+        if (power < 1) {
+          if (!r.reduced) (r.power ??= new Float64Array(points.length)).fill(1);
+          r.reduced = true;
+          r.power[i] = power;
+        }
         const response = input[j + TRACE_SLOT - MEMBRANE_SLOT];
         r.trace[3*i] = response;
         const site = polar && traceSite(p);
@@ -114,6 +124,7 @@ export function lastMembraneSample(world,body) {
   const sample = { tick:r.tick, cells, links:r.links.map(pair => pair.slice()) };
   if (r.trace) sample.trace = { density:r.density, cells:cells.map(([type],i) =>
     type === NodeType.EYE ? null : [r.trace[3*i],r.trace[3*i+1],r.trace[3*i+2]]) };
+  if (r.reduced) sample.trace.power = Array.from(r.power);
   if (r.change && Number.isFinite(r.strongest)) sample.trace.change = { memory:r.memory,
     cells:cells.map(([type],i) => type === NodeType.EYE ? null : [r.change[2*i],r.change[2*i+1]]) };
   if (r.sites) {

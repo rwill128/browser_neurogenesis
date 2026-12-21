@@ -548,7 +548,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     function specimen(bytes) {
       const b = decodeBody(bytes, state, h.rules);
       germline(b);
-      check(adaptive ? validModulation(b) : b.modulation === undefined);
+      check(adaptive ? validModulation(b, h.rules) : b.modulation === undefined);
       check(eyes ? validEyeResponses(b) : b.eyeResponses === undefined);
       check(receptors ? validEyeResponses(b, true) : b.dyeReceptors === undefined);
       check(validExposure(b, chemistry));

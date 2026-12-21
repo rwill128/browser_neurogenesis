@@ -6,7 +6,9 @@ const incoming = 2 + localFields.length;
 // incoming vector from the prior controller and an outgoing vector to it.
 export const localWidth = (H) => incoming + 2 * H;
 
-export function advanceLocal(local, input, prior, projection, update) {
+export function advanceLocal(local, input, prior, projection, update, supply) {
+  if (supply) local.supply = supply;
+  else if (local.supply) delete local.supply;
   const H = prior.length, outgoing = incoming + H;
   const before = local.prior = local.now;
   // History retains each observed vector until the end of the training window.
@@ -14,13 +16,19 @@ export function advanceLocal(local, input, prior, projection, update) {
   for (let j = 0; j < local.rows.length; j++) {
     const { offset, theta } = local.rows[j];
     const previous = before[j] ?? 0;
+    const gain = supply?.[j] ?? 1;
+    if (!gain) {
+      now[j] = previous;
+      continue;
+    }
+    const rate = gain * update;
     let value = theta[0] + theta[1] * previous;
     for (let i = 0; i < localFields.length; i++) {
       value += theta[2 + i] * input[offset + localFields[i]];
     }
     for (let h = 0; h < H; h++) value += theta[incoming + h] * prior[h];
-    const state = now[j] = (1 - update) * previous + update * Math.tanh(value);
-    for (let h = 0; h < H; h++) projection[h] += theta[outgoing + h] * state;
+    const state = now[j] = (1 - rate) * previous + rate * Math.tanh(value);
+    for (let h = 0; h < H; h++) projection[h] += theta[outgoing + h] * state * gain;
   }
 }
 
@@ -41,13 +49,18 @@ export function reverseLocal(local, step, g, start, delta, earlier, update) {
     const { offset, theta } = local.rows[j];
     const previous = step.before?.[j] ?? 0;
     const row = start + j * width;
+    const gain = step.supply?.[j] ?? 1;
+    // A silent step passed memory through unchanged. The carry continues
+    // to an earlier sample, with no synaptic credit for this step.
+    if (!gain) continue;
+    const rate = gain * update;
     let adjoint = g[carry + j];
     for (let h = 0; h < H; h++) {
-      adjoint += g[delta + h] * theta[outgoing + h];
-      g[row + outgoing + h] += g[delta + h] * state;
+      adjoint += g[delta + h] * theta[outgoing + h] * gain;
+      g[row + outgoing + h] += g[delta + h] * state * gain;
     }
-    const candidate = (state - (1 - update) * previous) / update;
-    const d = update * adjoint * Math.max(0, 1 - candidate * candidate);
+    const candidate = (state - (1 - rate) * previous) / rate;
+    const d = rate * adjoint * Math.max(0, 1 - candidate * candidate);
     g[row] += d;
     g[row + 1] += d * previous;
     for (let i = 0; i < localFields.length; i++) {
@@ -57,7 +70,7 @@ export function reverseLocal(local, step, g, start, delta, earlier, update) {
       g[row + incoming + h] += d * step.prior[h];
       g[earlier + h] += d * theta[incoming + h];
     }
-    g[carry + j] = (1 - update) * adjoint + theta[1] * d;
+    g[carry + j] = (1 - rate) * adjoint + theta[1] * d;
   }
 }
 

@@ -8,6 +8,7 @@ import { PERIODIC_RULES, wrap } from './topology.mjs';
 
 import { NodeType } from '../classes/constants.js';
 import { spawnParticle } from './initWorld.mjs';
+import { POWER_RULES, prepareTissuePower } from '../classes/tissuePower.mjs';
 import { DYE_CHEMISTRY_RULES, sampleChemistry } from '../classes/dyeChemistry.mjs';
 import { FANG_PASS_RULES, FangPass } from './fangPass.mjs';
 import { CollisionPass } from './collisions.mjs';
@@ -1476,8 +1477,12 @@ export function stepWorld(state, dt, options = {}) {
   const creatureLoopStart = now();
   // All organs sample the settled water before any emitter deposits dye.
   // A CPU deposit can otherwise affect only later animals in loop order.
-  if (runtimeConfig.EVOLUTION_RULES >= DYE_CHEMISTRY_RULES)
-    for (const body of population) sampleChemistry(body, state.fluidField, dt);
+  if (runtimeConfig.EVOLUTION_RULES >= DYE_CHEMISTRY_RULES) {
+    for (const body of population) {
+      if (runtimeConfig.EVOLUTION_RULES >= POWER_RULES) prepareTissuePower(body);
+      sampleChemistry(body, state.fluidField, dt);
+    }
+  }
   const impacts = contacts?.impacts;
   const { order, reverse } = creatureExecutionPlan;
   const originalSlots = contacts && !reverse ? new Map() : null;

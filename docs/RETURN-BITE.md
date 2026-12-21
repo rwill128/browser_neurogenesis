@@ -1,5 +1,7 @@
 # The return bite
 
+This recording preserves checkpoint 362 and rules 149. In [new worlds](TISSUE-POWER.md), depletion can also shut down the damaged cell.
+
 Follow the orange animal’s lower arm. The striped turquoise cell is a swimmer. A gold animal approaches it from below.
 
 At tick 129 a red fang on the gold animal cuts through the swimmer’s blue rim. At 141 the two animals meet fang to fang. **Orange takes energy and blocks the return bite.** Step forward once and both teeth find resistance. The bodies keep turning. At 157 the gold animal reaches the same swimmer with a different fang.
@@ -33,7 +35,7 @@ Open `artifacts/combat362/watch.html`. Choose **Fang against fang**. Switch betw
 To record the light collector recovering, use the same setup.
 
 ```sh
-node scripts/record-basin.mjs --scale 8 --seed 1321 --habitat archipelago \
+node scripts/record-basin.mjs --rules 149 --scale 8 --seed 1321 --habitat archipelago \
   --controller adaptive --bites --camera follow --width 1280 --height 800 \
   --ticks-per-frame 1 --fps 24 --follow 137 --span 66 --start 15 --seconds 6 \
   --out artifacts/combat362/recovery.mp4 --metadata artifacts/combat362/recovery.json

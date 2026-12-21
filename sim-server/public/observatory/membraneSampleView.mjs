@@ -30,7 +30,7 @@ function changeTint(n) {
   const t = Math.sqrt(Math.abs(n)), to = n < 0 ? [255, 150, 103] : [79, 245, 194];
   return 'rgb(' + [103, 126, 151].map((x,i) => Math.round(x + (to[i]-x)*t)).join(',') + ')';
 }
-function changeReading(trace, i) {
+function changeReading(trace, i, power) {
   const [baseline, change] = trace.change.cells[i], now = trace.cells[i][0];
   const row = (name, value) => `<div class="sense-row">${name}<b>${signal(value)}</b></div>
       <div class="sense-level"><i style="width:${100*value}%"></i></div>`;
@@ -38,7 +38,8 @@ function changeReading(trace, i) {
     <span>Change</span><strong style="color:${changeColor(change)}">${signed(change)}</strong>
     <div class="sense-scale"><i style="left:${50*(1+change)}%"></i></div>
     <div class="sense-row"><span>−1</span><span>0</span><span>+1</span></div>
-    ${row('Baseline',baseline)}${row('Now',now)}
+    ${row('Baseline',baseline * (trace.power?.[i] ?? 1))}${row('Now',now)}
+    ${power}
   </div>`;
 }
 // This pose belongs to the neural observation. The living animal may
@@ -116,7 +117,7 @@ export function membraneSignals(data, rules, tick, id, previous) {
   function picture(i) {
     const [x, y, r] = pose[i], [,,,,, nutrient, depth] = cells[i], value = valueAt(i);
     const readings = chemical && polar
-      ? `<div class="sense-row">Cell only <b>${signal(traceResponse(trace.cells[i][1],trace.density,trace.cells[i][2]))}</b></div>
+      ? `<div class="sense-row">Cell only <b>${signal(traceResponse(trace.cells[i][1],trace.density,trace.cells[i][2]) * (trace.power?.[i] ?? 1))}</b></div>
          <div class="sense-row">Density <b>${percent(trace.density)}</b></div>` : chemical
       ? `<div class="sense-row">Trace <b>${signal(trace.cells[i][1])}</b></div>
          <div class="sense-row">Coating <b>${Math.round(trace.cells[i][2] * 100)}%</b></div>`
@@ -126,12 +127,15 @@ export function membraneSignals(data, rules, tick, id, previous) {
       <path d="${struts}" fill="none" stroke="#7190aa" stroke-width="2.3"/>${tissue}
       <circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r + 2)}" stroke="white" stroke-width="1.6" fill="none" pointer-events="none"/>
     </svg>`;
-    if (changing) return map + changeReading(trace,i);
+    const power = polar && trace.power?.[i] < 1
+      ? `<div class="sense-row">Power at sample <b>${percent(trace.power[i])}</b></div>` : '';
+    if (changing) return map + changeReading(trace,i,power);
     return map + `
     <div><span>Signal</span><strong style="color:${adapted && value<.125 ? '#b5a7ff' : tint(value)}">${signal(value)}</strong>
       <div class="sense-scale" style="background:linear-gradient(to right,${colors.join(',')})"><i style="left:${100 * value}%"></i></div>
       <div class="sense-row"><span>0</span><span>1</span></div>
       ${readings}
+      ${power}
       ${chemical && adapted ? `<div class="sense-row">Change <b style="color:${changeColor(trace.change.cells[i][1])}">${signed(trace.change.cells[i][1])}</b></div>` : ''}
     </div>`;
   }

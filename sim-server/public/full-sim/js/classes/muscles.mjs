@@ -1,3 +1,4 @@
+import { localPower } from './tissuePower.mjs';
 import config from '../config.js';
 import { tissueActivity } from './dyeChemistry.mjs';
 
@@ -61,9 +62,10 @@ export function activateMuscles(body, dt) {
       s.restLength * s.contractility,
       Math.max(0, s.restLength - p1.radius - p2.radius),
     );
-    // The contractile tissue samples its own midpoint. A fouled mouth or
-    // fang on either end does not suppress passive elasticity or tension.
-    const tissue = Math.min(p1.senescenceScale, p2.senescenceScale) * tissueActivity(s);
+    // Dye acts at the midpoint. Both attachment sites must be able to
+    // transmit active tension. Passive spring force is independent of supply.
+    const tissue = Math.min(p1.senescenceScale, p2.senescenceScale) * tissueActivity(s) *
+      Math.min(localPower(p1), localPower(p2));
     const cap = ACCELERATION_LIMIT / Math.max(0.01, p1.invMass, p2.invMass);
     s.muscleTension = s.isRigid ? 0 : Math.min(cap, s.stiffness * stroke) * s.activation * tissue;
     cost += s.muscleTension * TENSION_RATE;

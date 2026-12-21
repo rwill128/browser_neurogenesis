@@ -8,6 +8,7 @@ import { createDispersal } from '../../sim-server/public/observatory/dispersal.m
 import { seedMeals, touchSeed } from '../../sim-server/public/observatory/seedFeeding.mjs';
 import { dormantSeeds, seedState } from '../../sim-server/public/observatory/seed-state.mjs';
 import { SEED_RADIUS } from '../../sim-server/public/observatory/seedTravel.mjs';
+import { prepareTissuePower } from '../../sim-server/public/full-sim/js/classes/tissuePower.mjs';
 
 const config = {
   EVOLUTION_RULES: 84,
@@ -100,6 +101,33 @@ test('one mouth shares its dose across seeds, respects capacity and leaves stabl
   assert.equal(motes.length, 5);
   meals.finish();
   assert.deepEqual(motes, [pollen, far]);
+});
+
+test('both mouths and fangs need local supply to feed on a compatible seed', () => {
+  for (const type of [NodeType.EATER,NodeType.PREDATOR]) {
+    const p = cell(40,40,type), q = cell(45,40,NodeType.EYE), b = body(7,p,q);
+    p.predatorRadiusGene = 5;
+    b._sanitizePredatorRadiusGene = n => n;
+    b.energyGainedFromPredation = 0;
+    b.surfaceGenes = { packing:0 };
+    b.provisions = emptyProvisions();
+    b.observation = {};
+    const meal = seed(40,40);
+    const meals = seedMeals([meal],{}, { ...config,EVOLUTION_RULES:150,PREDATOR_RADIUS_GENE_MAX:10 });
+    function feed(stock) {
+      p.localReserve = stock;
+      q.localReserve = 10-stock;
+      prepareTissuePower(b);
+      meals.reset(1/60,1,1);
+      meals.index(0,meal,40,40);
+      meals.touch(b,p,40,40);
+    }
+    feed(0);
+    assert.equal(meal.embryo.creatureEnergy,12);
+    assert.equal(b.creatureEnergy,10);
+    feed(5);
+    assert.ok(meal.embryo.creatureEnergy<12 && b.creatureEnergy>10);
+  }
 });
 
 test('R107 stores only the compatible part of a seed meal that fits in reserve', () => {

@@ -423,6 +423,17 @@ void main() {
   }
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
+  if(kind==21) {
+    // Match the moving aperture on Canvas. Keep this separate from
+    // coating loss, chemistry and the bearing actually sensed last tick.
+    float r=bounds.x, level=props.z;
+    float width=max(.07*r,.47/camera.z);
+    float seam=level==0. ? disk(length(vec2(max(abs(local.x)-.58*r,0.),local.y)),width,aa*.7) : 0.;
+    float cover=level==0. ? 1. : smoothstep(r*level-.5*aa,r*level+.5*aa,abs(local.y));
+    vec3 ink=mix(vec3(.031,.063,.133),vec3(1.,.87,.75),seam);
+    frag=vec4(ink,color.a*disk(d,r,aa)*cover*(.85+.15*seam));
+    return;
+  }
   if(kind==20) {
     // A rounded, telescoping fang. The half-disk at the leading edge
     // has exactly the inherited tip radius, even on a bent limb.

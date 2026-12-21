@@ -1,3 +1,4 @@
+import { displayedPower } from './powerView.mjs';
 import { visibleFang } from './fangGeometry.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
@@ -18,9 +19,11 @@ export function showTeeth(world, view, frame, read, focus, lights, paint) {
     }
     const shape = read(b);
     const light = lights?.get(b.id);
-    for (const p of shape.massPoints) {
+    const power = displayedPower(world,b);
+    for (let i=0; i<shape.massPoints.length; i++) {
+      const p = shape.massPoints[i];
       if (p.nodeType !== 0) continue;
-      const tooth = visibleFang(shape, p, world.rules);
+      const tooth = visibleFang(shape, p, world.rules, power?.[i] ?? 1);
       if (!tooth) continue;
       const { length, tip, ux, uy } = tooth;
       const lit = light && shape.massPoints[light.index] === p;

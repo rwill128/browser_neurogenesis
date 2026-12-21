@@ -1,6 +1,8 @@
 // An optional recurrent controller adjusts a body's inherited oscillator.
 // Both the recurrent readouts and individual eye connections can learn.
 // No target labels, desired bearings or feeding bonuses.
+import { circuitSupply, interruptCommands } from './neuralPower.mjs';
+import { POWER_RULES } from './tissuePower.mjs';
 import { rebindEyes } from './eyeResponses.mjs';
 import { neuralSight, settleEyes } from './eyeMotion.mjs';
 import config from '../config.js';
@@ -100,7 +102,7 @@ export function rebindModulation(body) {
 
 // Settle only commands already issued. Construction costs and energy moved
 // into descendants are booked separately from the parent's motor outcome.
-function settle(body, m, s, width) {
+function settle(body, m, s, width, supply) {
   const balance = body.creatureEnergy + (body.energyTransferredToOffspring ?? 0) + (body.autonomousInvestment ?? 0);
   const age = body.absoluteAgeTicks;
   if (s.last >= 0) {
@@ -110,11 +112,14 @@ function settle(body, m, s, width) {
     s.mean += .04 * advantage;
     const trial = body[TRIAL];
     const step = .018 * m.gene.plasticity * advantage;
+    const eyeStep = step * (supply?.common ?? 1);
     const decay = .94 ** dt;
-    let changed = body.eyeResponses && settleEyes(body.eyeResponses, step, decay, trial?.freezeModulation);
-    if (body.dyeReceptors && settleEyes(body.dyeReceptors, step, decay, trial?.freezeModulation)) changed = true;
+    let changed = body.eyeResponses && settleEyes(body.eyeResponses, eyeStep, decay, trial?.freezeModulation);
+    if (body.dyeReceptors && settleEyes(body.dyeReceptors, eyeStep, decay, trial?.freezeModulation)) changed = true;
     for (let i = 0; i < 2 * width; i++) {
-      const next = clamp(s.weights[i] + step * s.trace[i], -2, 2);
+      const gain = supply ? (i < 4 ? supply.first : supply.second) : 1;
+      if (!gain) s.trace[i] = 0;
+      const next = clamp(s.weights[i] + gain * step * s.trace[i], -2, 2);
       if (next !== s.weights[i]) changed = true;
       if (!trial?.freezeModulation) s.weights[i] = next;
       s.trace[i] *= decay;
@@ -129,26 +134,45 @@ function settle(body, m, s, width) {
   s.last = age;
 }
 
+// Keep learned connections and recurrent memory during a supply outage.
+// Neither held commands nor eligibility should span a period in which
+// the inherited rhythm alone controlled the animal.
+export function interruptModulation(body) {
+  const s = body.modulation?.state;
+  if (!s || s.last < 0) return;
+  interruptCommands(body);
+  s.last = -1;
+  s.drive = s.turn = 0;
+  s.trace.fill(0);
+  for (const rows of [body.eyeResponses, body.dyeReceptors])
+    if (rows) for (const r of rows) r.trace?.fill(0);
+}
+
 // Called once per fresh command tick. A cooling motor keeps the previous
 // physical command. Delay and contact do not generate extra learning draws.
-export function modulate(body, phase, signal, relativeBearing, contact, light, turning, scan) {
+export function modulate(body, phase, signal, relativeBearing, contact, light, turning, scan, supply = circuitSupply(body)) {
   const m = body.modulation, g = m.gene;
   const width = Math.min(UNITS, 2 * neuronCount(body));
   if (!width || !g.enabled || !g.reliance) return;
+  if (supply?.common === 0) return interruptModulation(body);
   const s = m.state ??= firstSample(m);
-  settle(body, m, s, width);
+  settle(body, m, s, width, supply);
   const reserve = 2 * body.creatureEnergy / Math.max(1, body.currentMaxEnergy) - 1;
   const x = signal * Math.cos(relativeBearing), y = signal * Math.sin(relativeBearing);
   const sin = Math.sin(phase), cos = Math.cos(phase), w = g.network;
   const noise = key => g.plasticity ? motorNoise(config.EXPLORATION_SEED, body.id, body.absoluteAgeTicks, key) : 0;
   const push = noise(0x41444150), steer = turning ? noise(0x5455524e) : 0;
-  const eyes = scan && neuralSight(body, scan, width, push, steer);
+  const common = supply?.common ?? 1;
+  const eyes = scan && neuralSight(body, scan, width, push * common, steer * common);
   let drive = 0, turn = 0;
   for (let u = 0; u < width; u++) {
     const i = STRIDE * u, k = 2 * u, h = s.hidden[u];
+    const gain = supply ? (u < 2 ? supply.first : supply.second) : 1;
+    if (!gain) continue;
     const activation = Math.tanh(w[i] + w[i+1]*reserve + (eyes ? eyes.hidden[u] : w[i+2]*x + w[i+3]*y) +
       w[i+4]*contact + w[i+5]*light + w[i+6]*s.mean + w[i+7]*sin + w[i+8]*cos + w[i+9]*h);
-    const value = s.hidden[u] = .6*h + .4*activation;
+    const state = s.hidden[u] = gain === 1 ? .6*h + .4*activation : h + .4*gain*(activation-h);
+    const value = gain * state;
     drive += value * (w[i+10] + s.weights[k]);
     turn += value * (w[i+11] + s.weights[k+1]);
     // Gaussian exploration gives a signed eligibility for each readout.
@@ -159,8 +183,8 @@ export function modulate(body, phase, signal, relativeBearing, contact, light, t
   const scale = 1 / Math.sqrt(width);
   const strength = g.reliance;
   const jitter = .18 * Math.sqrt(g.plasticity);
-  s.drive = strength * Math.tanh(drive * scale + (eyes?.drive ?? 0) + jitter * push);
-  s.turn = turning ? Math.PI * strength * Math.tanh(turn * scale + (eyes?.turn ?? 0) + jitter * steer) : 0;
+  s.drive = strength * Math.tanh(drive * scale + common * (eyes?.drive ?? 0) + common * jitter * push);
+  s.turn = turning ? Math.PI * strength * Math.tanh(turn * scale + common * (eyes?.turn ?? 0) + common * jitter * steer) : 0;
   const trial = body[TRIAL];
   if (trial?.silenceModulation && (s.drive || s.turn)) {
     trial.onSilent?.();
@@ -201,7 +225,7 @@ export function validTransmission(deltas) {
   return deltas === null || (boundedRow(deltas, OUTPUTS, 2) && deltas.some(v => v !== 0));
 }
 
-export function validModulation(body) {
+export function validModulation(body, rules = POWER_RULES) {
   const m = body.modulation, age = body.absoluteAgeTicks, life = body.observation?.experience;
   if (!m || !validModulationGene(m.gene) || !validTransmission(m.received) ||
       m.inherited !== (m.received !== null) || !Number.isSafeInteger(m.samples) || m.samples < 0 ||
@@ -212,7 +236,9 @@ export function validModulation(body) {
   const s = m.state;
   if (s === null) return true;
   return !!s && activeModulation(body) && m.samples > 0 &&
-    Number.isSafeInteger(s.last) && s.last >= 0 && s.last < age && Number.isFinite(s.balance) &&
+    Number.isSafeInteger(s.last) && s.last < age && Number.isFinite(s.balance) &&
+    (s.last >= 0 || (rules >= POWER_RULES && s.last === -1 && s.drive === 0 && s.turn === 0 &&
+      Array.isArray(s.trace) && !s.trace.some(Boolean))) &&
     Number.isFinite(s.mean) && Math.abs(s.mean) <= 1 &&
     Number.isFinite(s.drive) && Math.abs(s.drive) <= m.gene.reliance &&
     Number.isFinite(s.turn) && Math.abs(s.turn) <= Math.PI * m.gene.reliance &&

@@ -1,6 +1,7 @@
 import config from '../full-sim/js/config.js';
 import { NodeType } from '../full-sim/js/classes/constants.js';
-import { DYE_CHEMISTRY_RULES, tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
+import { DYE_CHEMISTRY_RULES, dyeActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { toothAxis } from '../full-sim/js/classes/livingSurface.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 
@@ -9,15 +10,15 @@ import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 // a measured width from legacy exertion, including a resting zero.
 const INHIBITED = -2;
 
-function liveStrength(body, p, rules) {
-  if (rules >= DYE_CHEMISTRY_RULES && !tissueActivity(p)) return 0;
+function liveStrength(body, p, rules, power = inspectPower(body, rules)?.[body.massPoints.indexOf(p)]) {
+  if (power === 0 || (rules >= DYE_CHEMISTRY_RULES && !dyeActivity(p))) return 0;
   return body._sanitizePredatorRadiusGene(p.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX;
 }
 
-export function packFang(body, p, rules) {
+export function packFang(body, p, rules, power) {
   if (!(rules >= LOAD_RULES) || body.isUnstable || p.detached || !body._sanitizePredatorRadiusGene)
     return p.currentExertionLevel ?? 0;
-  const strength = liveStrength(body, p, rules);
+  const strength = liveStrength(body, p, rules, power);
   return strength === 0 ? INHIBITED : -strength;
 }
 
@@ -35,10 +36,10 @@ export function readFangStrength(value) {
 // Only expand teeth on visible bodies. In recordings, shape is the
 // borrowed set of points and springs. Do not cache it across bodies.
 // This is reach in the current pose, before a rock or tissue stops it.
-export function visibleFang(shape, p, rules) {
-  if (!(rules >= LOAD_RULES) || p.nodeType !== NodeType.PREDATOR ||
+export function visibleFang(shape, p, rules, power) {
+  if (!(rules >= LOAD_RULES) || power === 0 || p.nodeType !== NodeType.PREDATOR ||
       shape.isUnstable || p.detached || !(p.radius > 0)) return;
-  const strength = shape._sanitizePredatorRadiusGene ? liveStrength(shape, p, rules) : p.fangStrength;
+  const strength = shape._sanitizePredatorRadiusGene ? liveStrength(shape, p, rules, power) : p.fangStrength;
   if (!(strength > 0 && strength <= 1)) return;
   const tooth = toothAxis(shape, p, strength, true);
   if (tooth.tip > 0) return tooth;

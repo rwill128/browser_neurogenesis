@@ -8,6 +8,7 @@ import { emptyProvisions } from '../../sim-server/public/full-sim/js/classes/pro
 import { encodeBody, decodeBody } from '../../sim-server/public/observatory/specimens.mjs';
 import { packView, unpackView, unpackRecording } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { snapshotBites } from '../../sim-server/public/observatory/biteHistory.mjs';
+import { prepareTissuePower } from '../../sim-server/public/full-sim/js/classes/tissuePower.mjs';
 
 // Keep the actual digestion, injury, grid scan and end-of-tick path. No
 // controller, default activation or grab command runs in the chamber.
@@ -43,6 +44,43 @@ async function chamber(t, type, rules = 61) {
   };
   return { body, other, p, food, prey, step: () => body._finalizeUpdateAndCheckStability(DT) };
 }
+
+test('a depleted mouth leaves the same touching grain available until supply returns', async t => {
+  const { body, p, food, step } = await chamber(t, N.EATER, 150);
+  const grain = food(25, 1.5);
+  body.currentMaxEnergy = 100;
+  body.creatureEnergy = 2;
+  prepareTissuePower(body);
+  step();
+  assert.ok(!grain.isEaten && !p.fedLastTick);
+  assert.equal(body.creatureEnergy, 2);
+  body.creatureEnergy = 10;
+  prepareTissuePower(body);
+  step();
+  assert.ok(grain.isEaten && p.fedLastTick);
+  assert.ok(body.creatureEnergy>10);
+});
+
+test('drained attractors and repulsors stop acting on a neighbor in range', async t => {
+  for (const type of [N.ATTRACTOR, N.REPULSOR]) {
+    const { body, p, prey, step } = await chamber(t, type, 150);
+    prey(26, { isFixed:true });
+    p.currentExertionLevel = 1;
+    body.currentMaxEnergy = 100;
+    function force(energy) {
+      let x = 0;
+      p.applyForce = f => { x += f.x; };
+      body.creatureEnergy = energy;
+      prepareTissuePower(body);
+      step();
+      return x;
+    }
+    assert.equal(force(2),0);
+    const half = force(4.5), full = force(10);
+    assert.ok(type === N.ATTRACTOR ? full > 0 : full < 0);
+    assert.ok(half*full > 0 && Math.abs(half) < Math.abs(full));
+  }
+});
 
 test('passive mouth catches the rim of a drifting grain across a bucket edge, independent of effort', async (t) => {
   const { p, body, step, food } = await chamber(t, N.EATER);

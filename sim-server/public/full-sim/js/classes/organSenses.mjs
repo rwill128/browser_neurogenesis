@@ -6,6 +6,7 @@ import { MEMBRANE_SENSE_RULES, MEMBRANE_LABEL, MEMBRANE_SLOT, membraneResponse }
 import config from '../config.js';
 import { MIN_RESPONSE as DETECTION_THRESHOLD, adaptPigment, receptorSignal } from './photoreceptor.mjs';
 import { angularGain } from './eyeAperture.mjs';
+import { localPower } from './tissuePower.mjs';
 import { UPTAKE_RULES, UPTAKE_SLOT, feeder, uptakeSignal } from './uptake.mjs';
 import { materialHeading } from './materialAxis.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from './seedPigment.mjs';
@@ -146,17 +147,17 @@ export function sightPosition(eye, pos, fluid, rocks, lightField, gain) {
     const light = fluid?.IX ? incidentLight(fluid, lightField?.[cell] ?? 0, pos.x, pos.y) : 1;
     if (gain !== undefined) {
       const incident = Math.max(0, light * (config.globalLightMultiplier ?? 1));
-      const age = clamp01(eye.senescenceScale ?? 1);
+      const capacity = clamp01(eye.senescenceScale ?? 1) * localPower(eye);
       // The candidate position is already in the eye's periodic image.
       // Target light stays measurable separately from optical collection.
       const aperture = eye.eyeAxisX || eye.eyeAxisY
         ? angularGain(eye.eyeAxisX, eye.eyeAxisY, pos.x-eye.pos.x, pos.y-eye.pos.y) : 1;
       // Reject only when a perfectly clear path would already be too dim.
       // Apply extinction before saturation, including for overbright water.
-      if (!(receptorSignal(Math.min(1, incident * aperture), gain, eye.pigmentReady, age) >= DETECTION_THRESHOLD))
+      if (!(receptorSignal(Math.min(1, incident * aperture), gain, eye.pigmentReady, capacity) >= DETECTION_THRESHOLD))
         return false;
       const raw = incident * rayTransmittance(fluid, eye.pos, pos, rocks);
-      const response = receptorSignal(Math.min(1, raw * aperture), gain, eye.pigmentReady, age);
+      const response = receptorSignal(Math.min(1, raw * aperture), gain, eye.pigmentReady, capacity);
       if (!(response >= DETECTION_THRESHOLD)) return false;
       eye.eyeIrradiance = Math.min(1, raw);
       eye.eyeTransmission = response;
@@ -209,13 +210,14 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
   const surfaceTick = config.EVOLUTION_RULES >= SURFACE_RULES ? body.spatialGrid?.surfaceTick : undefined;
   for (let i = 0; i < count; i++, offset += ORGAN_INPUTS) {
     const point = single ?? body.massPoints[i];
+    const power = localPower(point);
     const local = fieldCell(fluid, point.pos);
     // Convert both grid components to world units before rotation.
     const vx = (fluid?.Vx?.[local] || 0) * sx;
     const vy = (fluid?.Vy?.[local] || 0) * sy;
-    out[offset] = (red?.[local] || 0) / 255;
-    out[offset + 1] = (green?.[local] || 0) / 255;
-    out[offset + 2] = (blue?.[local] || 0) / 255;
+    out[offset] = (red?.[local] || 0) / 255 * power;
+    out[offset + 1] = (green?.[local] || 0) / 255 * power;
+    out[offset + 2] = (blue?.[local] || 0) / 255 * power;
     // A full organ still feels contact. Reserve change remains a separate input.
     const feeding = config.EVOLUTION_RULES >= 66 ? point.feedingContact : config.EVOLUTION_RULES >= 61 && point.fedLastTick;
     const load = config.EVOLUTION_RULES >= 70 ? point.impactLoad : undefined;
@@ -228,7 +230,7 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     const reef = point.reefContact?.pressure ?? 0;
     const pressure = load === undefined ? 0 : impactPressure(load);
     out[offset + 9] = load === undefined ? reef : Math.max(reef, pressure);
-    out[offset + 10] = clamp01(incidentLight(fluid, lightField?.[local] || 0, point.pos.x, point.pos.y) * light);
+    out[offset + 10] = clamp01(incidentLight(fluid, lightField?.[local] || 0, point.pos.x, point.pos.y) * light) * power;
     out[offset + 14] = change;
 
     const target = point.eyeDyeIndex ?? -1;
@@ -236,12 +238,15 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     const transmission = point.seesTarget ? point.eyeTransmission ?? 0 : 0;
     if (directional && point.nodeType !== NodeType.EYE) {
       out[offset + MEMBRANE_SLOT] = membrane && local >= 0
-        ? membraneResponse(membrane, body.tunedDepth, fluid.depthField[local], body.nutrientField[local])
+        ? membraneResponse(membrane, body.tunedDepth, fluid.depthField[local], body.nutrientField[local]) * power
         : 0;
-      out[offset + TRACE_SLOT] = polar ? sampleTraceSite(point,fluid,density,body.surfaceGenes.tracePolarity) : density
+      // Compare raw occupancies before applying the cell's power to each
+      // output. Changing supply alone must not look like entering food.
+      const response = polar ? sampleTraceSite(point,fluid,density,body.surfaceGenes.tracePolarity) : density
         ? traceResponse(traceAt(fluid, point.pos.x, point.pos.y), density, point.shell ?? 0) : 0;
+      out[offset + TRACE_SLOT] = response * power;
       out[offset + CHANGE_SLOT] = adapting
-        ? adaptTrace(point, traceSite(point), out[offset + TRACE_SLOT], rate, observe) : 0;
+        ? adaptTrace(point, traceSite(point), response, rate, observe, power) : 0;
       if (pressure || reef) readPressure(point,out,offset+PRESSURE_FORWARD,cos,sin,pressure,reef);
       else {
         out[offset + PRESSURE_FORWARD] = blankForward;
@@ -269,7 +274,7 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
       out[offset + 12] = transmission * Math.sin(bearing);
     }
     out[offset + FRINGE_SLOT] = config.EVOLUTION_RULES >= FRINGE_RULES && point.nodeType === NodeType.EATER
-      ? fringeSignal(point, body.surfaceGenes?.fringe, body.spatialGrid, config) : transmission;
+      ? (power ? fringeSignal(point, body.surfaceGenes?.fringe, body.spatialGrid, config) * power : 0) : transmission;
     out[offset + 15] = config.EVOLUTION_RULES >= UPTAKE_RULES && feeder(point.nodeType)
       ? uptakeSignal(point.intakeLastTick ?? 0) : transmission * (1 - (point.nearestTargetMagnitude || 0));
   }

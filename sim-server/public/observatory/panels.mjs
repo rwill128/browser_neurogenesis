@@ -18,6 +18,7 @@ import { showRelief } from './seabedPanel.mjs';
 import { showPassages } from './passagePanel.mjs';
 import { impactLabel } from './impactView.mjs';
 import { surfacePanel } from './surfaceView.mjs';
+import { powerPanel } from './powerView.mjs';
 import { circulationPanel } from './circulationView.mjs';
 import { membranePanel } from './membraneView.mjs';
 import { lastMembraneSample } from './membraneHistory.mjs';
@@ -326,14 +327,18 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const lesson = !genetic && alive && mealLessonPanel(w,body);
   const signals = sample && membraneSignals(sample, w.rules, w.tick, id, el('membraneSignals'));
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
+  const power = alive && powerPanel(w, body);
   const support = alive && structuralView(body, w.rules, development, el('cellSupport'), pin, w.canCompare);
   const provisions = w.rules >= PROVISION_RULES;
   const bites = alive ? recentBites(w, body) : '';
   const group = alive ? armGroup(w, body) : null;
   const position = w.recordedTrace?.tissueMode && w.recordedTrace.paths.get(id)?.position;
   const nd = genetic ? null : body.brain?.brainNode?.neuronData;
-  const control = adaptive ? (development?.modulation?.active ? 'Adaptive rhythm · brain active' : 'Rhythm alone') :
+  const brainOff = adaptive && development?.modulation?.active && power?.silentNeurons === development.modulation.neurons;
+  const control = brainOff ? 'Adaptive rhythm · brain offline' :
+    adaptive ? (development?.modulation?.active ? 'Adaptive rhythm · brain active' : 'Rhythm alone') :
     genetic ? 'Genetic rhythms' :
+    power?.coreOff ? 'Neural control · core offline' :
     body.massPoints.some((p) => p.neuronData?.isBrain) ? 'Neural control' : 'No active neural tissue';
   const evidence = w.descent.inspect(body.id)?.evidence;
   const formId = body.formId ?? obs.descent?.form;
@@ -364,6 +369,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Run an experiment</span><b>Two futures</b>${icon('right')}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
+    ${power ? `<button class="sense-link" type="button" aria-controls="cellPower">
+      <span>Local power</span><b>${power.summary}</b>${icon('right')}</button>` : ''}
     ${lesson ? `<button class="sense-link" type="button" aria-controls="mealLesson">
       <span>Meal &amp; thrust</span><b>${lesson.label}</b>${icon('right')}</button>` : ''}
     ${upkeep ? `<button class="upkeep-link" type="button" aria-controls="upkeep" title="Inspect the cost of keeping these cells alive">
@@ -378,13 +385,14 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Food &amp; reserves</span><b>${development.path.age.toLocaleString('en-US')} ticks</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
-    ${adaptive && alive ? modulationPanel(development?.modulation, reading, bar) : ''}
+    ${adaptive && alive ? modulationPanel(development?.modulation, reading, bar, brainOff) : ''}
     ${genetic && alive ? rhythmPanel(development, body.absoluteAgeTicks, counts, pin) : ''}
     ${genetic && alive ? eyeResponsePanel(body, development?.eyeResponses) : ''}
     ${alive ? chemistryPanel(body, development?.chemistry) : ''}
     ${lesson?.html ?? ''}
     ${bites}
     ${alive ? pressurePanel(w, body, reading) : ''}
+    ${power?.html ?? ''}
     ${alive ? circulationPanel(body, development?.circulation, reading, w.rules) : ''}
     ${alive ? fangPanel(body, development?.fangs, w.rules, reading) : ''}
     ${alive ? bodyMapPanel(body, development, reading, w.rules, w.tick) : ''}

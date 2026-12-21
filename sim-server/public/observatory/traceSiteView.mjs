@@ -3,10 +3,19 @@ import { CHANGE_RULES, changeSignal } from '../full-sim/js/classes/traceAdaptati
 import { SITE_SECTORS, siteCoat } from '../full-sim/js/classes/traceSites.mjs';
 import { ARC_RULES, SECTOR_ANGLE, SECTORS, validArcs, arcMean } from '../full-sim/js/classes/shellRing.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
+import { POWER_RULES } from '../full-sim/js/classes/tissuePower.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { lastMembraneSample } from './membraneHistory.mjs';
 
 const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
+function validPower(trace, rules) {
+  const { power,cells } = trace;
+  if (power === undefined) return true;
+  if (!(rules >= POWER_RULES && Array.isArray(power) && power.length === cells.length)) return false;
+  for (let i = 0; i < cells.length; i++)
+    if (!fraction(power[i]) || (cells[i] === null && power[i] !== 1)) return false;
+  return true;
+}
 const fixed = n => n.toFixed(2);
 export const signal = n => n > 0 && n < .0005 ? '&lt;0.001' : n.toFixed(3);
 export const percent = x => x > 0 && x < .005 ? '&lt;1%' : x < 1 && x > .995 ? '&gt;99%' : Math.round(100*x)+'%';
@@ -16,18 +25,21 @@ export const percent = x => x > 0 && x < .005 ? '&lt;1%' : x < 1 && x > .995 ? '
 export function validChanges(trace, rules) {
   const change = trace?.change;
   if (!(rules >= CHANGE_RULES && fraction(change?.memory) && Array.isArray(change.cells) &&
-      Array.isArray(trace.cells) && trace.cells.length <= 256 && change.cells.length === trace.cells.length)) return false;
+      Array.isArray(trace.cells) && trace.cells.length <= 256 && change.cells.length === trace.cells.length &&
+      validPower(trace,rules))) return false;
   return trace.cells.every((sample,i) => {
     const row = change.cells[i];
     if (sample === null) return row === null;
-    return Array.isArray(sample) && fraction(sample[0]) && Array.isArray(row) && row.length === 2 &&
-      fraction(row[0]) && Number.isFinite(row[1]) &&
-      Math.abs(changeSignal(sample[0],row[0])-row[1]) < 1e-12;
+    const power = trace.power?.[i] ?? 1;
+    if (!(Array.isArray(sample) && fraction(sample[0]) && Array.isArray(row) && row.length === 2 &&
+        fraction(row[0]) && Number.isFinite(row[1]))) return false;
+    return power ? Math.abs(power*changeSignal(sample[0]/power,row[0])-row[1]) < 1e-12 :
+      sample[0] === 0 && row[0] === 0 && row[1] === 0;
   });
 }
 
 export function validSites(trace,rules) {
-  if (!fraction(trace?.density) || !Array.isArray(trace.cells) || trace.cells.length>256) return false;
+  if (!fraction(trace?.density) || !Array.isArray(trace.cells) || trace.cells.length>256 || !validPower(trace,rules)) return false;
   const {sites,polarity,cells,density}=trace;
   if (!fraction(polarity) || !Array.isArray(sites) || sites.length!==cells.length) return false;
   return cells.every((sample,i)=>{
@@ -55,7 +67,7 @@ export function validSites(trace,rules) {
     } else if (coat!==sample[2]) return false;
     if (!share && (water!==sample[1] || coat!==sample[2])) return false;
     const base=traceResponse(sample[1],density,sample[2]), patch=traceResponse(water,density,coat);
-    return Math.abs(sample[0]-((1-share)*base+share*patch))<1e-9;
+    return Math.abs(sample[0]-(trace.power?.[i] ?? 1)*((1-share)*base+share*patch))<1e-9;
   });
 }
 
@@ -175,7 +187,7 @@ function sectors(rim,shell) {
 export function placement(trace,i,adapted = false) {
   if (!trace.density) return '';
   const [x,y,share,water,coat,rim]=trace.sites[i], [value,center,shell]=trace.cells[i];
-  const base=traceResponse(center,trace.density,shell);
+  const base=traceResponse(center,trace.density,shell) * (trace.power?.[i] ?? 1);
   const shift=value-base;
   const tiny=Math.abs(shift)<.0005, amount=(shift<0?'−':'+')+Math.abs(shift).toFixed(3);
   const difference=adapted ? 'Rim effect '+(tiny?'&lt;0.001':amount) :

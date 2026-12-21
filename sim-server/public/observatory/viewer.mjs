@@ -13,6 +13,7 @@ import { BUD_RULES, DUPLICATION_RULES, FRAME_RULES, RAY_RULES } from '../full-si
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
+import { DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
@@ -344,13 +345,14 @@ export function mountViewer(source) {
   const neuralOnly = new Set([
     'reshapedLearned', 'waitingPolicy', 'lateController', 'biteInputs', 'biteCommands', 'bearingShift', 'uptakeShift',
   ]);
-  const learningGroups = [], adaptiveGroups = [], adaptiveOnly = new Set();
+  const learningGroups = [], dyeGroups = [], adaptiveGroups = [], adaptiveOnly = new Set();
   for (const picker of selectors) {
     picker.add(new Option(picker === selectors[0] ? 'All organisms' : 'Also require…', 'all'));
     for (const [title, group] of filterGroups) {
       const menu = document.createElement('optgroup');
       menu.label = title;
       if (title === 'Learning') learningGroups.push(menu);
+      if (title === 'Dye chemistry') dyeGroups.push(menu);
       if (title === 'Adaptive rhythms') adaptiveGroups.push(menu);
       for (const [value, label] of group) {
         if (title === 'Learning') neuralOnly.add(value);
@@ -589,6 +591,8 @@ export function mountViewer(source) {
         if (selectors.some(p => p.value === 'familyMeals' || p.value === 'offshoreMeals'))
           pendingSignal = {id:target.id, meals:true};
         else if (grain) pendingSignal = { id: target.id, grain };
+        else if (selectors.some(p => p.value === 'dyeLoss' || p.value === 'dyeSignal'))
+          pendingSignal = {id:target.id, panel:'dyeResponse'};
         else if (selectors.some(p => openingFilters.some(([key]) => p.value === key)))
           pendingSignal = {id:target.id, panel:'seedOpening'};
         else if (selectors.some(p => p.value === 'biteCommands')) pendingSignal = {id:target.id, panel:'biteCommand'};
@@ -1654,13 +1658,14 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   // The live worker reuses its view object when a crossing survey starts.
-  let arrivalOptions, dimSightOption, mixedEyesOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
+  let arrivalOptions, dimSightOption, dyeOption, mixedEyesOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
   let feedingTestOptions, renewalOption, advancedBudOption, lateOption, controllerOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
     const arrivals = next.hasArrivals ?? typeof next.bankArrival === 'function';
     const dimSight = next.hasDimSight ?? next.rules >= RECEPTOR_RULES;
+    const chemistry = next.hasChemistry ?? next.rules >= DYE_CHEMISTRY_RULES;
     const mixedEyes = next.hasMixedEyes ?? next.rules >= EYE_RESPONSE_RULES;
     const splitSight = next.hasSplitSight ?? next.rules >= DIRECTIONAL_RULES;
     const seenMeal = next.hasSeenMeal ?? next.rules >= RECEPTOR_RULES;
@@ -1678,7 +1683,7 @@ export function mountViewer(source) {
     const renewal = next.hasRenewalCounts ?? next.rules >= RENEWAL_RULES;
     const controller = next.controller ?? 'neural';
     if (reset || !world || controllerOption !== controller || world.rules !== next.rules || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
-        lateOption !== late || advancedBudOption !== advancedBuds || renewalOption !== renewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
+        lateOption !== late || advancedBudOption !== advancedBuds || renewalOption !== renewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
         next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       controllerOption = controller;
@@ -1690,6 +1695,8 @@ export function mountViewer(source) {
       biteCommandOption = next.hasBiteCommands;
       biteInputOption = next.hasBiteInputs;
       dimSightOption = dimSight;
+      dyeOption = chemistry;
+      for (const group of dyeGroups) group.hidden = !chemistry;
       mixedEyesOption = mixedEyes;
       splitSightOption = splitSight;
       seenMealOption = seenMeal;
@@ -1731,6 +1738,7 @@ export function mountViewer(source) {
         ['seedSight', next.hasSeedSight ?? next.rules >= SEED_SIGHT_RULES],
         ['dimSight', dimSight],
         ['mixedEyes', mixedEyes],
+        ['dyeLoss', chemistry], ['dyeSignal', chemistry && usesRhythm(controller)],
         ['splitSight', splitSight],
         ['bearingShift', bearingShift],
         ['uptakeShift', uptakeShift],
@@ -1871,6 +1879,7 @@ export function mountViewer(source) {
     if (world.habitat === 'archipelago') camera.reset(true);
     if (!token && params.get('layer') === 'light-food') showLayer(LIGHT_FOOD_LAYER);
     if (!token && params.get('layer') === 'trace') showLayer(TRACE_LAYER);
+    if (!token && params.get('layer') === 'dye') showLayer(DYE_LAYER);
     if (!token && params.get('layer') === 'nutrients') showLayer(NUTRIENT_LAYER);
     // A link to the opening population can point straight at one individual.
     // Local runners, restored worlds and later restarts have their own view.

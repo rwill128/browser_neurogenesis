@@ -8,6 +8,7 @@ import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { digestibility, SEED_JAW_RULES } from './seedDiet.mjs';
 import { seedState } from './seed-state.mjs';
 import { SEED_RADIUS } from './seedTravel.mjs';
+import { tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 
 // Minimum separation of two disks swept over the SAME part of one tick.
 // Two intersecting trails do not suffice if the disks passed at different times.
@@ -146,6 +147,8 @@ export function seedMeals(motes, stats, config) {
   // not decide which seed pays when a mouth has room for just one bite.
   const hits = [];
   function touch(body, p, x, y) {
+    const activity = tissueActivity(p);
+    if (!activity) return;
     const r = p.radius,
       g = body.dispersalGenes;
     const left = Math.max(0, Math.floor((Math.min(x, p.pos.x) - r - marginX) / size));
@@ -204,7 +207,7 @@ export function seedMeals(motes, stats, config) {
       affinityKey: fang ? 'PREDATOR' : 'EATER',
       weight: Math.max(0, Number(fang ? config.DYE_PREDATOR_EFFECT_WEIGHT : config.DYE_EATER_EFFECT_WEIGHT) || 0.65),
     });
-    let work = budget * scale;
+    let work = budget * scale * activity;
     // A covered mouth or fang presents less working surface. This can
     // slow a compatible meal but never changes which coats are digestible.
     if (config.EVOLUTION_RULES >= SURFACE_RULES && p.shell) work *= 1 - .3 * p.shell;

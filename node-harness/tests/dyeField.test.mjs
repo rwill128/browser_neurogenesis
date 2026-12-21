@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { waterEffects } from '../../sim-server/public/observatory/dyeKey.mjs';
 import {
   dyeField,
   gains,
@@ -59,4 +60,13 @@ test('fixed hue-preserving enhancement resolves faint pigment and keeps peak int
   assert.ok(gains[1] > 10);
   assert.ok(Math.abs(gains[255] - 0.92) < 1e-12);
   for (let i = 1; i <= 255; i++) assert.ok(i * gains[i] > (i - 1) * gains[i - 1]);
+});
+
+test('water readout distinguishes harmless hue, mixed pathways and recovery from stored load', () => {
+  assert.equal(waterEffects([64, 64, 64]), 'No chemical activity');
+  assert.equal(waterEffects([0, 120, 0]), 'Green · signal only');
+  assert.equal(waterEffects([0, 1, 1]), 'Detectable by tuned receptors');
+  assert.equal(waterEffects([0, 100, 100]), 'Cyan · weakens fangs');
+  assert.equal(waterEffects([0, 60, 120]), 'Cyan · weakens fangs\nBlue · speeds recovery');
+  assert.equal(waterEffects([120, 60, 0]), 'Amber · slows mouths\nRed · dims photosynthesis');
 });

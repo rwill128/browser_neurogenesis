@@ -1,5 +1,20 @@
 import { lineImages } from './viewImages.mjs';
 import { dyeField, measureLight, sampleDye, strongestDye } from './dyeField.mjs';
+import { DYE_CHEMISTRY_RULES, reactionStrength } from '../full-sim/js/classes/dyeChemistry.mjs';
+
+const actions = {
+  Cyan: 'weakens fangs', Amber: 'slows mouths', Red: 'dims photosynthesis',
+  Violet: 'weakens movement', Blue: 'speeds recovery',
+};
+export function waterEffects([r, g, b]) {
+  if (r === g && g === b) return 'No chemical activity';
+  const effects = [];
+  for (const color in actions) {
+    if (reactionStrength(color, r, g, b)) effects.push(color + ' · ' + actions[color]);
+  }
+  if (!effects.length && g > Math.max(r, b)) return 'Green · signal only';
+  return effects.join('\n') || 'Detectable by tuned receptors';
+}
 
 const percent = (t) => (t > 0 && t < 0.005 ? '<1%' : '≈' + Math.round(100 * t) + '%');
 const label = (node, text) => {
@@ -45,6 +60,7 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
       <div class="dyeSample" title="RGB in the displayed water cell, before enhancement. Each channel ranges from 0 to 255.">
         <span></span><b></b><b></b><b></b>
       </div>
+      <div class="dyeEffects" hidden title="Potential effects of continued exposure, estimated from the displayed water. Check Dye response on the organism for actual losses."></div>
       <div class="dyeActions"><button data-find-dye title="Visit the strongest dye cell in this frame">Find dye</button>
         <button data-measure title="Estimate light between two fixed points using this frame’s 8-bit dye and rock positions" aria-pressed="false">Measure light</button></div>
       <div class="dyeReadout"></div>
@@ -56,6 +72,7 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
       life: key.querySelector('[data-life]'),
       sample: key.querySelector('.dyeSample span'),
       channels: key.querySelectorAll('.dyeSample b'),
+      effects: key.querySelector('.dyeEffects'),
       result: key.querySelector('.dyeReadout'),
     };
     controls.life.onclick = () => {
@@ -125,6 +142,8 @@ export function dyeKey(key, overlay, { current, camera, inspect, changed, notify
     const rgb = sampleDye(field, tip || start || peak || view);
     label(controls.sample, end ? 'End' : valid ? 'Here' : start ? 'Start' : peak ? 'Site' : 'Center');
     for (let i = 0; i < 3; i++) label(controls.channels[i], 'RGB'[i] + ' ' + rgb[i]);
+    controls.effects.hidden = !(w.rules >= DYE_CHEMISTRY_RULES);
+    if (!controls.effects.hidden) label(controls.effects, waterEffects(rgb));
     controls.life.hidden = !wide();
     let result = overview() ? 'Tap with Inspect to zoom in.' : 'Dye can dim an animal’s view.';
     overlay.hidden = !start && !peak;

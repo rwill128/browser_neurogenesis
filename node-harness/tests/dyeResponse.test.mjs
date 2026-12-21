@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { rayTransmittance } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
 
-async function experiment(t, rules) {
+async function experiment(t, rules = 148) {
   const w = await createBasin({ seed: 1321, gpu: false, rules });
   t.after(() => w.dispose());
   const b = w.population[0];
@@ -89,4 +89,16 @@ test('internal dye samples are private to the body and independent of diagnostic
   assert.deepEqual(next, first._getDyeEcologyStateAtBodyCenter());
   assert.equal(neighbor.r, 144);
   assert.deepEqual(snapshot, copy);
+});
+
+test('new chemistry leaves the old broad hue bonus and fertility penalty inactive, even in dense water', async t => {
+  const { sample, photo, fertility } = await experiment(t, 149);
+  for (const rgb of [[255, 0, 0], [0, 255, 0], [255, 255, 255]]) {
+    const state = sample(...rgb);
+    assert.equal(state.response, 0);
+    assert.equal(state.overexposure, 0);
+    assert.equal(state.emitterInhibitionScale, 1);
+    assert.equal(photo(state), 1);
+    assert.equal(fertility(state), 1);
+  }
 });

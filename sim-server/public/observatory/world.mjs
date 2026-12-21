@@ -1,3 +1,4 @@
+import { DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { releaseFoodTrace } from './foodTrace.mjs';
 import { SOLUTE_RULES, TRANSPORT_INTERVAL, RECOVERY_INTERVAL, RECOVERY_SHARE } from './solute.mjs';
@@ -252,6 +253,10 @@ export async function createBasin({
     ...profile,
     EVOLUTION_RULES: rules,
     ADAPTIVE_RHYTHMS: adaptive,
+    // Local reversible chemistry replaces broad hue multipliers and the
+    // old raw red-channel drain. Restore both on earlier saves.
+    DYE_ECOLOGY_ENABLED: rules < DYE_CHEMISTRY_RULES,
+    RED_DYE_POISON_STRENGTH: rules >= DYE_CHEMISTRY_RULES ? 0 : profile.RED_DYE_POISON_STRENGTH,
     // Larger reserves must still be filled. Provisioning, thresholds and
     // tissue shed on breakage use the same capacity as the living animal.
     // Install both profiles explicitly when switching an active basin.

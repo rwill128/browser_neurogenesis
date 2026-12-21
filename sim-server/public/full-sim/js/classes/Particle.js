@@ -16,11 +16,15 @@ export const MAX_PARTICLE_RADIUS = 2;
 // Remove material in proportion to the absorbed share of what this
 // consumer could extract. Never credit more than the carried stock.
 // Legacy plankton retain their consumer-dependent yield without a cap.
-export function takeFood(particle, yieldPerWhole, reserve, capacity) {
+export function takeFood(particle, yieldPerWhole, reserve, capacity, activity = 1) {
     if (particle.isEaten || !(particle.life > 0)) return 0;
     const fraction = particle.foodFraction ?? 1;
     const available = Math.min(yieldPerWhole * fraction, looseStock(particle) ?? Infinity);
-    const taken = Math.min(available, capacity - reserve);
+    // Inhibition limits throughput, not the value of the meal. Half activity
+    // processes at most half a whole grain per contact, leaving the rest
+    // for another mouth. The same mouth can finish that half next tick.
+    let taken = Math.min(available, capacity - reserve);
+    if (activity < fraction) taken = Math.min(taken, available * (activity / fraction));
     if (!(taken > 0 && reserve + taken > reserve)) return 0;
     if (taken < available) {
         const left = (available - taken) / available;

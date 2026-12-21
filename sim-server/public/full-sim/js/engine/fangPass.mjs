@@ -10,6 +10,7 @@ import { CIRCULATION_RULES, circulate, debitCell } from './circulation.mjs';
 import { RING_RULES, contactPatch } from '../classes/shellRing.mjs';
 import { turnShell } from './turnShell.mjs';
 import { BEARING_RULES } from '../classes/pressureBearing.mjs';
+import { tissueActivity } from '../classes/dyeChemistry.mjs';
 
 export const FANG_PASS_RULES = 105;
 
@@ -23,7 +24,9 @@ function envelope(body, boxes, index, circulation, origins) {
     if (p.ring && origins) turnShell(body,p,origins,index/4);
     if (circulation && p.localReserve !== undefined) split = true;
     const { x, y } = p.pos;
-    const fang = p.nodeType === NodeType.PREDATOR;
+    // An inactive tooth still participates in the body collision solver.
+    // Its projection cannot hit, abrade a shell or draw a feeding receipt.
+    const fang = p.nodeType === NodeType.PREDATOR && tissueActivity(p) > 0;
     const r = p.radius * (fang ? TOOTH_REACH : 1);
     if (fang) armed = true;
     left = Math.min(left, x - r);
@@ -112,7 +115,7 @@ export class FangPass {
       let dye;
       for (let index = 0; index < body.massPoints.length; index++) {
         const fang = body.massPoints[index];
-        if (fang.nodeType !== NodeType.PREDATOR || fang.detached) continue;
+        if (fang.nodeType !== NodeType.PREDATOR || fang.detached || !tissueActivity(fang)) continue;
         const tooth = contact(population, body, fang, neighbors[i], config, reefs);
         if (!tooth) continue;
         // Use the body's own dye sample from this turn. Do not re-sample

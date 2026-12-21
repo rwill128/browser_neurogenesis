@@ -28,30 +28,44 @@ function living(body, row) {
     p.policyOrigin === row.policyOrigin && p.eyeTargetType === row.target && p.materialProof === row.materialProof);
 }
 
-function response(id, draw, parent, chance, inherited = null) {
+function response(id, draw, parent, chance, inherited = null, chemical = false) {
   function allele(v) {
     if (!parent) return signed(draw);
     if (chance > 0 && draw() < chance) v += (draw() - draw()) * .36;
     return Math.max(-1, Math.min(1, v));
   }
+  let tuning;
+  if (chemical) {
+    let enabled = parent ? parent.enabled : draw() < .45;
+    let hue = parent ? parent.hue : draw();
+    if (parent && chance > 0) {
+      if (draw() < chance) enabled = !enabled;
+      if (draw() < chance) hue += (draw() - draw()) * .18;
+    }
+    tuning = { enabled, hue: hue - Math.floor(hue) };
+  }
   return {
-    ...id, drive: allele(parent?.drive), steer: allele(parent?.steer),
-    inputs: Array.from({ length: 8 }, (_, i) => allele(parent?.inputs[i])),
+    ...id, ...tuning, drive: allele(parent?.drive), steer: allele(parent?.steer),
+    inputs: Array.from({ length: chemical ? 12 : 8 }, (_, i) => allele(parent?.inputs[i])),
     inherited: inherited?.slice() ?? null, learned: null, trace: null,
   };
 }
 
-export function seedEyeResponses(body, draw) {
-  body.eyeResponses = [];
+export function seedEyeResponses(body, draw, chemical = false) {
+  const rows = body[chemical ? 'dyeReceptors' : 'eyeResponses'] = [];
   for (const p of body.massPoints)
-    if (p.nodeType === N.EYE) body.eyeResponses.push(response(identity(p), draw));
+    if (p.nodeType === N.EYE) rows.push(response(identity(p), draw, null, 0, null, chemical));
 }
 
 // Bind freshly grown tissue only after successful placement. A developmental
 // address includes the site, visit, mirror, slot and actual supporting tissue.
 // The two body-wide sight loci seed new growth without consuming world draws.
 export function rebindEyes(body, resetBrain) {
-  const rows = body.eyeResponses;
+  bindRows(body, body.eyeResponses, resetBrain, false);
+  if (body.dyeReceptors) bindRows(body, body.dyeReceptors, resetBrain, true);
+}
+
+function bindRows(body, rows, resetBrain, chemical) {
   if (!rows) return;
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
@@ -64,7 +78,8 @@ export function rebindEyes(body, resetBrain) {
     if (p.nodeType !== N.EYE || p.detached || eyeRow(rows, p)) continue;
     let seed = (body.motionGene.sight * 2**32) ^ Math.imul(body.motionGene.steer * 2**32, 16777619);
     for (const c of p.policyOrigin) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
-    rows.push(response(identity(p), mulberry32(Math.imul(seed ^ p.eyeTargetType, 16777619))));
+    const draw = mulberry32(Math.imul(seed ^ p.eyeTargetType, 16777619) ^ (chemical ? 0x44594553 : 0));
+    rows.push(response(identity(p), draw, null, 0, null, chemical));
   }
 }
 
@@ -83,13 +98,13 @@ function genes({ learned, trace, inherited, ...g }) {
 
 // Only the birth plan is shared between pollen grains. Capture any learned
 // offsets and later growth at release, even for a donor with cached DNA.
-export function eyePlan(body) {
-  return body.eyeResponses.filter(born).map(genes);
+export function eyePlan(body, rows = body.eyeResponses) {
+  return rows.filter(born).map(genes);
 }
 
-export function releaseEyes(body) {
+export function releaseEyes(body, rows = body.eyeResponses) {
   const changes = [];
-  for (const r of body.eyeResponses) {
+  for (const r of rows) {
     const inherited = transmit(body, r);
     if (born(r)) {
       if (inherited) changes.push({ policyOrigin: r.policyOrigin, inherited });
@@ -102,20 +117,23 @@ export function releaseEyes(body) {
 // the growth program and must be expressed on matching tissue before use.
 // Only the parent's living developed eyes can be passed on, never a growing
 // archive of unused connections. Ephemeral grown/ addresses stay local.
-export function inheritEyes(child, parent, donor, chance, draw) {
-  const rows = child.eyeResponses = [];
+export function inheritEyes(child, parent, donor, chance, draw, chemical = false) {
+  const key = chemical ? 'dyeReceptors' : 'eyeResponses';
+  const rows = child[key] = [];
+  const plan = chemical ? donor?.dyeGenes : donor?.eyeGenes;
+  const changes = chemical ? donor?.dyeChanges : donor?.eyeChanges;
   if (!child.massPoints) return;
   for (const p of child.massPoints) {
     if (p.nodeType !== N.EYE) continue;
     const donated = donor && donor.donorFrame !== donor.loci.includes(p.policyOrigin);
-    const source = eyeRow(donated ? donor.eyeGenes : parent.eyeResponses, p);
+    const source = eyeRow(donated ? plan : parent[key], p);
     const offset = !source ? null : donated
-      ? donor.eyeChanges.find(r => r.policyOrigin === p.policyOrigin)?.inherited
+      ? changes.find(r => r.policyOrigin === p.policyOrigin)?.inherited
       : transmit(parent, source);
-    rows.push(response(identity(p), draw, source, chance, offset));
+    rows.push(response(identity(p), draw, source, chance, offset, chemical));
   }
   const pollen = donor && !donor.donorFrame;
-  const candidates = pollen ? donor.eyeChanges : parent.eyeResponses;
+  const candidates = pollen ? changes : parent[key];
   let matches;
   for (const r of candidates) {
     if (!developed(r) || (!pollen && !living(parent, r))) continue;
@@ -123,7 +141,7 @@ export function inheritEyes(child, parent, donor, chance, draw) {
     if (!matches?.(r.policyOrigin)) continue;
     const { policyOrigin, target, materialProof } = r;
     rows.push(response({ policyOrigin, target, ...(materialProof && { materialProof }) },
-      draw, r, chance, pollen ? r.inherited : transmit(parent, r)));
+      draw, r, chance, pollen ? r.inherited : transmit(parent, r), chemical));
   }
 }
 
@@ -150,11 +168,13 @@ export function inspectEyeResponses(body) {
 const bounded = (v, limit = 1) => Number.isFinite(v) && Math.abs(v) <= limit;
 const vector = (a, n, limit) => Array.isArray(a) && a.length === n && a.every(v => bounded(v, limit));
 const retained = v => vector(v, 6, 2) && v.some(nonzero);
-function validGene(r) {
+function validGene(r, chemical) {
   return typeof r?.policyOrigin === 'string' && r.policyOrigin.length <= 216 &&
     (born(r) || developed(r) || r.policyOrigin.startsWith('grown/')) && validPointProof(r) &&
     (r.target === EyeTargetType.PARTICLE || r.target === EyeTargetType.FOREIGN_BODY_POINT) &&
-    bounded(r.drive) && bounded(r.steer) && vector(r.inputs, 8, 1);
+    bounded(r.drive) && bounded(r.steer) && vector(r.inputs, chemical ? 12 : 8, 1) &&
+    (chemical ? typeof r.enabled === 'boolean' && Number.isFinite(r.hue) && r.hue >= 0 && r.hue < 1
+      : r.enabled === undefined && r.hue === undefined);
 }
 
 function matchesPlan(rows, points) {
@@ -171,21 +191,21 @@ function matchesPlan(rows, points) {
   return !planned.size;
 }
 
-export function validEyePlan(genome, live) {
-  const rows = genome.eyeGenes;
-  if (!Array.isArray(rows) || !rows.every(r => validGene(r) && born(r) &&
+export function validEyePlan(genome, live, chemical = false) {
+  const rows = chemical ? genome.dyeGenes : genome.eyeGenes;
+  if (!Array.isArray(rows) || !rows.every(r => validGene(r, chemical) && born(r) &&
     r.learned === undefined && r.inherited === undefined && r.trace === undefined) ||
     !matchesPlan(rows, genome.blueprintPoints)) return false;
   if (!live) return true;
-  const expected = live.eyeResponses.filter(born);
+  const expected = (chemical ? live.dyeReceptors : live.eyeResponses).filter(born);
   return expected.length === rows.length && rows.every((r, i) => {
     const a = expected[i];
     return a.policyOrigin === r.policyOrigin && a.target === r.target && a.drive === r.drive &&
-      a.steer === r.steer && a.inputs.every((v, j) => v === r.inputs[j]);
+      a.hue === r.hue && a.enabled === r.enabled && a.steer === r.steer && a.inputs.every((v, j) => v === r.inputs[j]);
   });
 }
 
-export function validEyeRelease(rows, genes, adaptive) {
+export function validEyeRelease(rows, genes, adaptive, chemical = false) {
   if (!Array.isArray(rows) || !genes) return false;
   const keys = new Set();
   for (const r of rows) {
@@ -193,18 +213,18 @@ export function validEyeRelease(rows, genes, adaptive) {
     keys.add(r.policyOrigin);
     if (r.learned !== undefined || r.trace !== undefined) return false;
     if (developed(r)) {
-      if (!validGene(r) || (r.inherited !== null && !(adaptive && retained(r.inherited)))) return false;
+      if (!validGene(r, chemical) || (r.inherited !== null && !(adaptive && retained(r.inherited)))) return false;
     } else if (!adaptive || !retained(r.inherited) || !genes.some(g => g.policyOrigin === r.policyOrigin)) return false;
   }
   return true;
 }
 
-export function validEyeResponses(body) {
-  const rows = body.eyeResponses;
+export function validEyeResponses(body, chemical = false) {
+  const rows = chemical ? body.dyeReceptors : body.eyeResponses;
   if (!Array.isArray(rows)) return false;
   const keys = new Set(), arrays = new Set();
   for (const r of rows) {
-    if (!validGene(r) || (r.inherited !== null && !(body.modulation && retained(r.inherited)))) return false;
+    if (!validGene(r, chemical) || (r.inherited !== null && !(body.modulation && retained(r.inherited)))) return false;
     if (r.policyOrigin.startsWith('grown/') && (r.inherited !== null || !living(body, r))) return false;
     const key = r.policyOrigin + ':' + r.target + ':' + (r.materialProof ?? '');
     if (keys.has(key)) return false;

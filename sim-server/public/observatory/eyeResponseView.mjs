@@ -9,7 +9,7 @@ const signed = (v, digits) => {
 
 // Each output has three connections from this eye. Compare against the
 // actual birth offsets so a newborn never gets credit for parental learning.
-function weightChange(eye, start) {
+export function weightChange(eye, start) {
   const delta = eye.learned.slice(start, start + 3).map((w, i) => w - (eye.inherited?.[start + i] ?? 0));
   const peak = Math.max(...delta.map(Math.abs));
   // Small weight changes are common in dim water. Keep their signs in

@@ -1,3 +1,4 @@
+import { DYE_CHEMISTRY_RULES, validChemistry, validExposure } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES, validEyePlan, validEyeRelease, validEyeResponses } from '../full-sim/js/classes/eyeResponses.mjs';
 import { validModulation, validModulationGene, validTransmission } from '../full-sim/js/classes/modulation.mjs';
 import { validMotion } from '../full-sim/js/classes/motionGene.mjs';
@@ -392,6 +393,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     if (!Object.hasOwn(h, 'rules')) h.rules = 1;
     validateRules(h.rules);
     const eyes = genetic && h.rules >= EYE_RESPONSE_RULES;
+    const chemistry = h.rules >= DYE_CHEMISTRY_RULES, receptors = genetic && chemistry;
     if (genetic) check(h.rules >= 147 && h.policyTemplates === 0);
     check(h.motorSamples === undefined || (h.motorSamples === true && h.rules >= 26));
     if (h.scale > (typeof maxScale === 'function' ? maxScale(h.habitat) : maxScale))
@@ -548,6 +550,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       germline(b);
       check(adaptive ? validModulation(b) : b.modulation === undefined);
       check(eyes ? validEyeResponses(b) : b.eyeResponses === undefined);
+      check(receptors ? validEyeResponses(b, true) : b.dyeReceptors === undefined);
+      check(validExposure(b, chemistry));
       if (genetic) check(b.brain.brainNode === null && !b.latePolicy &&
         (adaptive || !b.observation?.experience?.updates) && b.massPoints.every(p => !p.neuronData?.isBrain));
       // Only a cold cache can supply the precomputed collector geometry.
@@ -687,6 +691,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     else check(h.rules < PASSAGE_RULES || h.habitat !== 'archipelago');
     const donors = new Map();
     const eyeGenes = eyes ? new Map() : null;
+    const dyeGenes = receptors ? new Map() : null;
     // A donor can be gone when its pollen drifts into another habitat.
     // Keep its sensory gene for the template check even in a review import.
     const donorGenes = h.rules >= CREDIT_TIME_RULES ? new Map() : null;
@@ -697,6 +702,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const live = w.living.get(id);
       check(eyes ? validEyePlan(donor.genome, live) : donor.genome.eyeGenes === undefined);
       if (eyes) eyeGenes.set(id, donor.genome.eyeGenes);
+      check(chemistry ? validChemistry(donor.genome.chemistry, live?.chemistry) : donor.genome.chemistry === undefined);
+      check(receptors ? validEyePlan(donor.genome, live, true) : donor.genome.dyeGenes === undefined);
+      if (receptors) dyeGenes.set(id, donor.genome.dyeGenes);
       if (genetic && live) check(validMotion(donor.genome.motionGene, live.motionGene));
       check(adaptive ? validModulationGene(donor.genome.modulationGene, live?.modulation?.gene)
         : donor.genome.modulationGene === undefined);
@@ -797,6 +805,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           check(m.kind === 'seed' && (validJourney(m.journey, w.tick, 8) ||
             (m.landed && validJourney(m.journey, w.tick, 12))));
         if (h.rules >= 3 && m.kind === 'pollen') check(typeof m.passesPolicy === 'boolean');
+        check(receptors && m.kind === 'pollen' ? validEyeRelease(m.dyeChanges, dyeGenes.get(source), adaptive, true)
+          : m.dyeChanges === undefined);
         check(eyes && m.kind === 'pollen' ? validEyeRelease(m.eyeChanges, eyeGenes.get(source), adaptive)
           : m.eyeChanges === undefined);
         check(adaptive && m.kind === 'pollen' ? validTransmission(m.modulationChanges) : m.modulationChanges === undefined);

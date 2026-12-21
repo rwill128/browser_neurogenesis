@@ -33,6 +33,7 @@ import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { POINT } from './displayGeometry.mjs';
 import { EyeTargetType, NodeType } from '../full-sim/js/classes/constants.js';
+import { chemistryFlags, DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
 import { MIN_RESPONSE } from '../full-sim/js/classes/photoreceptor.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
@@ -142,6 +143,10 @@ export const filterGroups = [
     ['shellHit', 'Shell recently struck'],
     ['shellBreach', 'Shell broken through'],
     ['grip', 'Gripping a rock'],
+  ]],
+  ['Dye chemistry', [
+    ['dyeLoss', 'Activity reduced by 10%+'],
+    ['dyeSignal', 'Detecting dye at 5%+'],
   ]],
   ['Feeding', [
     ['mouthOnly', 'Mouth without a fang'],
@@ -462,6 +467,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'uptakeShift') return world.rules >= UPTAKE_RULES && (b.uptakeShift ?? hasUptakeShift(world, b));
     if (key === 'seenMeal') return world.rules >= RECEPTOR_RULES && (b.seenMeal ?? hasSeenMeal(world, b));
     if (key === 'dimSight') return world.rules >= RECEPTOR_RULES && (b.seesDim ?? b.massPoints?.some(dimDetection));
+    if (key === 'dyeLoss' || key === 'dyeSignal')
+      return world.rules >= DYE_CHEMISTRY_RULES && !!((b.dyeFlags ?? chemistryFlags(b)) & (key === 'dyeLoss' ? 1 : 2));
     if (key === 'mixedEyes') return world.rules >= EYE_RESPONSE_RULES && (b.mixedEyes ?? hasMixedEyes(b));
     if (key === 'splitSight') return world.rules >= DIRECTIONAL_RULES && (b.splitSight ?? hasSplitSight(b, world.width, world.height));
     return matched(b, flags, key, world.tick, world.living, world.regions, world.founders);

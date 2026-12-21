@@ -1,5 +1,6 @@
 import { TRIAL } from './trialControl.mjs';
 import { NodeType } from './constants.js';
+import { tissueActivity } from './dyeChemistry.mjs';
 
 // A lower coupling reduces both passive pickup and drag. The range is
 // logarithmic so an equal-sized mutation means the same fractional change
@@ -26,8 +27,12 @@ export function crossCoupling(a, b, weight) {
 export const STROKE_GATE_RULES = 100;
 export const JET_MIN_EFFORT = 0.01;
 export const SWIMMER_MIN_STRENGTH = 0.0001;
-export const swimStrength = (point, age, dye) =>
-  Math.max(0, (Number(point.swimmerActuation?.magnitude) || 0) * age * dye);
+// A command can span many ticks. Recompute the fraction the tissue can
+// deliver for the current tick without weakening the stored command.
+export const motorCapacity = (body, point) =>
+  body._getNodeSenescenceScale(point) * tissueActivity(point);
+export const swimStrength = (point, capacity, dye) =>
+  Math.max(0, (Number(point.swimmerActuation?.magnitude) || 0) * capacity * dye);
 
 // The surviving mesh is connected. Split the stroke into rigid translation,
 // rotation and a residual deformation. Keep both components of momentum.
@@ -81,12 +86,12 @@ export class Propulsion {
         // reduce the gain of another motor. Flow can change during the pass,
         // so never reject a jet here using the starting water velocity.
         if (gated) {
-          const age = body._getNodeSenescenceScale(p);
+          const capacity = motorCapacity(body, p);
           if (p.nodeType === NodeType.JET) {
-            if (!((p.currentExertionLevel || 0) * age > JET_MIN_EFFORT) || !p.maxEffectiveJetVelocity)
+            if (!((p.currentExertionLevel || 0) * capacity > JET_MIN_EFFORT) || !p.maxEffectiveJetVelocity)
               continue;
           } else {
-            const strength = swimStrength(p, age, swimmerDye);
+            const strength = swimStrength(p, capacity, swimmerDye);
             if (!(strength > SWIMMER_MIN_STRENGTH)) continue;
             // The eventual cost is at least local. Even at maximum possible
             // gain this stroke must reach the water's component-sum cutoff.

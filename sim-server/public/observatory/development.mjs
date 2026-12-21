@@ -3,6 +3,7 @@ import { inspectRecoil } from './recoilHistory.mjs';
 import { inspectBodyMap } from './bodyMapView.mjs';
 import { retinalDetail } from './retinalView.mjs';
 import { inspectEyes } from './receptorView.mjs';
+import { inspectChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { inspectEyeResponses } from '../full-sim/js/classes/eyeResponses.mjs';
 import { inspectFangs } from './fangView.mjs';
 import { inspectProvisions } from '../full-sim/js/classes/provisions.mjs';
@@ -114,6 +115,7 @@ export function inspectDevelopment(body, rules, fluid) {
   const diet = inspectDiet(body, rules);
   const surface = inspectSurface(body, rules);
   const vision = inspectEyes(body, rules);
+  const chemistry = inspectChemistry(body);
   const eyeResponses = body.motionGene && inspectEyeResponses(body);
   const retinal = vision && retinalDetail(body,rules);
   if (retinal) vision.retinal = retinal;
@@ -138,6 +140,7 @@ export function inspectDevelopment(body, rules, fluid) {
     planChange: body.planChange ?? null,
     ...(body.motionGene && { rhythm: motionPhenotype(body.motionGene) }),
     ...(eyeResponses && { eyeResponses }),
+    ...(chemistry && { chemistry }),
     ...(body.modulation && { modulation: inspectModulation(body) }),
     ...(advanced && { advanced }),
     ...(buds && { budCells: livingSuffix(body, buds.copies) }),

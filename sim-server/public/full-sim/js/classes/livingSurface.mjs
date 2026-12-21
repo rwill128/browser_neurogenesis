@@ -2,6 +2,7 @@ import { packMeal } from './provisions.mjs';
 import { receiveMeal } from './uptake.mjs';
 import { renewRing, wearPatch } from './shellRing.mjs';
 import { addPressure } from './pressureBearing.mjs';
+import { tissueActivity } from './dyeChemistry.mjs';
 // R104. All distances are in world units. The capsule follows the current
 // mesh, so a bent or missing support changes the next contact immediately.
 export const TOOTH_REACH = 2.2;
@@ -166,7 +167,9 @@ function press(tooth, body, fang, grid, sap, limit, load) {
   }
   const cap = Math.min(limit, body.currentMaxEnergy - body.creatureEnergy, prey.creatureEnergy);
   const rate = sap * (1 - .3 * (fang.shell ?? 0));
-  const flow = load.available === undefined ? rate : load.available * Math.min(1, rate);
+  // A partially inhibited fang can still wear a coat through physical
+  // contact. Scale uptake after the ordinary local stock limit.
+  const flow = (load.available === undefined ? rate : load.available * Math.min(1, rate)) * tissueActivity(fang);
   const draw = work => Math.min(cap, flow * -Math.expm1(-work / (OPEN_WORK * load.width)));
   const potential = draw(load.work);
   if (!(potential > 0 && body.creatureEnergy + potential > body.creatureEnergy)) return;

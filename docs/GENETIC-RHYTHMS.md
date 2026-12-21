@@ -1,5 +1,7 @@
 # Does lifetime learning earn its cost?
 
+From rules 149, each eye can also express a [chemical receptor](DYE-CHEMISTRY.md) with its own inherited sensitivity, drive and steering.
+
 Choose **Start a world → Behavior → Genetic rhythms**. The Observatory now starts with [Adaptive rhythms](ADAPTIVE-RHYTHMS.md). Choose **Neural network** to reproduce the original comparison below. A world keeps its controller for life, including after a checkpoint or recovery. Existing saves continue to use their original neural rules. To compare, start the same habitat, seed, size and water backend twice. Use the same tick count even if one finishes much earlier.
 
 For an example, try a 4× Archipelago with seed 1321. Pause near the start and follow #110. Select a jet or swimmer in **Organism → Inherited rhythm**. Mint shows the animal's reference drive. Gold shows the offset for that organ. The percentages are actual motor effort. A cue can change the drive and a cooldown can hold the previous command. The arrow and **Water impulses** show the physical result. **Two futures** can block propulsion or a mouth on a disposable copy.

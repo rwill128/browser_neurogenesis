@@ -384,7 +384,9 @@ void main() {
     frag=vec4(mix(ink,light,head),color.a*max(tail,edge));
     return;
   }
-  if(kind==17) {
+  if(kind==17 || kind==19) {
+    // Tissue loss fills clockwise from twelve o'clock.
+    if(kind==19 && fract(atan(local.x,-local.y)/6.28318530718 + 1.)>props.w) discard;
     // Fixed screen width and a dark lip against pale or amber skin.
     float edge=abs(d-props.z)*camera.z;
     vec3 tint=mix(color.rgb,vec3(.06,.05,.08),smoothstep(.65,1.5,edge));
@@ -392,7 +394,7 @@ void main() {
     return;
   }
   if(kind==16) {
-    float r=d*camera.z;
+    float r=(d-bounds.x)*camera.z + 3.;
     vec3 tint=mix(color.rgb,vec3(.013,.036,.074),smoothstep(1.15,1.95,r));
     frag=vec4(tint,1.-smoothstep(1.95,2.95,r));
     return;

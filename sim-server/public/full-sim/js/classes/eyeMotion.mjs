@@ -7,7 +7,15 @@ import { eyeRow, strength } from './eyeResponses.mjs';
 export function combineEyes(body) {
   let scan;
   for (const p of body.massPoints) {
-    if (p.nodeType !== N.EYE || p.detached || !p.seesTarget) continue;
+    if (p.nodeType !== N.EYE || p.detached) continue;
+    if (p.dyeSignal > 0) {
+      const receptor = eyeRow(body.dyeReceptors, p);
+      scan ??= { total: 0, drive: 0, x: 0, y: 0, heading: 0 };
+      scan.total += p.dyeSignal;
+      scan.drive += p.dyeSignal * receptor.drive;
+      scan.x += p.dyeX * receptor.steer;
+      scan.y += p.dyeY * receptor.steer;
+    }
     const signal = strength(p);
     if (!(signal > 0)) continue;
     const r = eyeRow(body.eyeResponses, p);
@@ -34,7 +42,18 @@ const clamp = (x, max) => Math.max(-max, Math.min(max, x));
 export function neuralSight(body, scan, width, push, steer) {
   const input = { drive: 0, turn: 0, hidden: [0, 0, 0, 0] };
   for (const p of body.massPoints) {
-    if (p.nodeType !== N.EYE || p.detached || !p.seesTarget) continue;
+    if (p.nodeType !== N.EYE || p.detached) continue;
+    if (p.dyeSignal > 0) {
+      const receptor = eyeRow(body.dyeReceptors, p);
+      const cos = Math.cos(scan.heading), sin = Math.sin(scan.heading);
+      const value = p.dyeSignal / scan.total;
+      const x = (p.dyeX * cos + p.dyeY * sin) / scan.total;
+      const y = (p.dyeY * cos - p.dyeX * sin) / scan.total;
+      const w = receptor.inputs;
+      for (let u = 0; u < width; u++)
+        input.hidden[u] += w[3*u] * value + w[3*u+1] * x + w[3*u+2] * y;
+      readout(input, receptor, value, x, y, push, steer);
+    }
     const signal = strength(p) / scan.total;
     if (!(signal > 0)) continue;
     const r = eyeRow(body.eyeResponses, p);
@@ -42,18 +61,24 @@ export function neuralSight(body, scan, width, push, steer) {
     const x = signal * Math.cos(angle), y = signal * Math.sin(angle);
     for (let u = 0; u < width; u++)
       input.hidden[u] += r.inputs[2*u] * x + r.inputs[2*u+1] * y;
-    const w = r.learned ??= r.inherited?.slice() ?? Array(6).fill(0);
-    const t = r.trace ??= Array(6).fill(0);
-    input.drive += w[0]*signal + w[1]*x + w[2]*y;
-    input.turn += w[3]*signal + w[4]*x + w[5]*y;
-    t[0] = clamp(t[0] + push*signal, 6);
-    t[1] = clamp(t[1] + push*x, 6);
-    t[2] = clamp(t[2] + push*y, 6);
-    t[3] = clamp(t[3] + steer*signal, 6);
-    t[4] = clamp(t[4] + steer*x, 6);
-    t[5] = clamp(t[5] + steer*y, 6);
+    readout(input, r, signal, x, y, push, steer);
   }
   return input;
+}
+
+// A chemical gradient and a sighting on the same organ have separate
+// weights and eligibility. Both can contribute on the same decision.
+function readout(input, r, signal, x, y, push, steer) {
+  const w = r.learned ??= r.inherited?.slice() ?? Array(6).fill(0);
+  const t = r.trace ??= Array(6).fill(0);
+  input.drive += w[0]*signal + w[1]*x + w[2]*y;
+  input.turn += w[3]*signal + w[4]*x + w[5]*y;
+  t[0] = clamp(t[0] + push*signal, 6);
+  t[1] = clamp(t[1] + push*x, 6);
+  t[2] = clamp(t[2] + push*y, 6);
+  t[3] = clamp(t[3] + steer*signal, 6);
+  t[4] = clamp(t[4] + steer*x, 6);
+  t[5] = clamp(t[5] + steer*y, 6);
 }
 
 export function settleEyes(rows, step, decay, frozen) {

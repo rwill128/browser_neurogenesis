@@ -1,5 +1,7 @@
 # Did the green plume help its producers?
 
+This study used the older dye rules. [Local chemistry and chemical receptors](DYE-CHEMISTRY.md) started with rules 149.
+
 **Checkpoint 355.** The main colony caused the plume. The replays give no consistent evidence that flooding the water with green helped that colony leave more surviving descendants. This experiment changes no simulation rules or viewer defaults.
 
 ## What happened to the animals in the screenshot?

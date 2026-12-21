@@ -830,28 +830,55 @@ input[type='range'] {
   border-radius: 7px;
   margin: 9px 0 5px;
 }
-.eye-responses table {
+:is(.eye-responses, .dye-response) table {
   width: 100%;
   margin: 7px 0 9px;
   border-collapse: collapse;
   text-align: right;
   font: 12px var(--mono);
 }
-.eye-responses th {
+:is(.eye-responses, .dye-response) th {
   font: 12px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
-.eye-responses thead { color: var(--dim); }
-.eye-responses th:first-child { text-align: left; }
-.eye-responses tbody { border-top: 1px solid var(--edge); }
-.eye-responses :is(td, th) { padding: 6px 0; }
+:is(.eye-responses, .dye-response) thead { color: var(--dim); }
+:is(.eye-responses, .dye-response) th:first-child { text-align: left; }
+:is(.eye-responses, .dye-response) tbody { border-top: 1px solid var(--edge); }
+:is(.eye-responses, .dye-response) :is(td, th) { padding: 6px 0; }
 .eye-responses td div {
   height: 3px;
   background: linear-gradient(to right, var(--mint) var(--input), var(--edge) var(--input));
   border-radius: 3px;
   margin: 3px 0 0 8px;
 }
-.eye-responses .eye-learning { color: #c5b4ff; }
-.eye-responses .eye-learning > * { padding-top: 0; }
+:is(.eye-responses, .dye-response) .eye-learning { color: #c5b4ff; }
+:is(.eye-responses, .dye-response) .eye-learning > * { padding-top: 0; }
+.dye-response .dye-resistance {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 16px;
+  margin: 6px 0 3px;
+  color: var(--ink);
+  font-size: 12px;
+}
+.dye-resistance > span { display: flex; align-items: center; }
+.dye-resistance b { margin-left: auto; font: 12px var(--mono); }
+.dye-response i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dye);
+  margin-right: 5px;
+}
+.dye-response td .dye-bar {
+  display: block;
+  height: 3px;
+  margin: 3px 0 0 8px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--dye) var(--level), var(--edge) var(--level));
+}
+.dye-response th[title] { cursor: help; }
+.dye-response table + small { display: block; }
 .pill {
   display: inline-block;
   color: #d1dcea;
@@ -2784,6 +2811,7 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .dyeSample b:nth-of-type(1) { color: #ffa3a5; }
 .dyeSample b:nth-of-type(2) { color: #91eac0; }
 .dyeSample b:nth-of-type(3) { color: #98cafe; }
+.dyeEffects { margin: 0 0 9px; font-size: 12px; line-height: 1.45; white-space: pre-line; color: #dce6f5; }
 .dyeReadout { font-size: 11.5px; color: #c0cfe2; margin-top: 8px; text-align: center; }
 .nutrientKey { display: grid; gap: 8px; width: 197px; color: #b6c8de; }
 .nutrientKey > div { display: flex; align-items: center; justify-content: space-between; gap: 7px; }

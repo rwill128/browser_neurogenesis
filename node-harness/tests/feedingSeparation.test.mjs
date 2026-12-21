@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import config from '../../sim-server/public/full-sim/js/config.js';
 import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { lastCellMeal } from '../../sim-server/public/full-sim/js/classes/uptake.mjs';
+import { takeFood } from '../../sim-server/public/full-sim/js/classes/Particle.js';
+import { sampleChemistry } from '../../sim-server/public/full-sim/js/classes/dyeChemistry.mjs';
 import { feedingProfile, lifetimeSources } from '../../sim-server/public/observatory/feedingWatch.mjs';
 import { stepWorld } from '../../sim-server/public/full-sim/js/engine/stepWorld.mjs';
 import { seedMeals } from '../../sim-server/public/observatory/seedFeeding.mjs';
@@ -10,7 +12,7 @@ import { createBasin, DT } from '../../sim-server/public/observatory/world.mjs';
 
 // Prescribe the closing motion only. The regular world pass builds the
 // contact grid, resolves loose food, then checks fangs at the shared pose.
-async function contact(t, swapped, withSeeds = false) {
+async function contact(t, swapped, withSeeds = false, { mouthLoad, fangLoad, baths, seedEnergy = 2, gap = 3.5 } = {}) {
   const w = await createBasin({ seed: 11, scale: 1, gpu: false });
   t.after(() => w.dispose());
   const [body, prey] = w.population;
@@ -20,7 +22,7 @@ async function contact(t, swapped, withSeeds = false) {
   // At left a prey cell reaches the bare mouth. At right it reaches
   // the projecting tooth before a core collision can arrest approach.
   // A loose disk of radius 1.5 touches either organ at its respective end.
-  const left = 77, right = 93.5;
+  const left = 77, right = 90 + gap;
   for (const [p, x, radius, nodeType] of [
     [mouth, 80, 2, N.EATER], [fang, 90, 2, N.PREDATOR],
     [target, swapped ? left - .25 : right + .25, 1, N.PHOTOSYNTHETIC],
@@ -33,6 +35,15 @@ async function contact(t, swapped, withSeeds = false) {
   body.massPoints = [mouth, fang];
   body.springs = [{ p1: mouth, p2: fang, restLength: 10 }];
   body.numEaterNodes = body.numPredatorNodes = 1;
+  // Immerse both tissues together, then present the meal in clean water.
+  // This isolates chemical binding from any generic affinity for dyed water.
+  if (baths) {
+    body.chemistry = { Amber: 0, Cyan: 0, Red: 0, Violet: 0 };
+    for (const [r, g, b] of baths) {
+      const bath = { densityR: [r], densityG: [g], densityB: [b], scaleX: 1, scaleY: 1, IX: () => 0 };
+      for (let i = 0; i < 120; i++) sampleChemistry(body, bath, DT);
+    }
+  }
   prey.massPoints = [target];
   prey.springs = [];
   for (const b of w.population) {
@@ -43,6 +54,9 @@ async function contact(t, swapped, withSeeds = false) {
     b.currentMaxEnergy = 500;
     b.updateSelf = dt => {
       if (b === prey) target.pos.x = swapped ? left : right;
+      // Prescribe exact loads at contact after this tick's clearance.
+      if (b === body && fangLoad !== undefined) fang.dyeLoad = fangLoad;
+      if (b === body && mouthLoad !== undefined) mouth.dyeLoad = mouthLoad;
       b._finalizeUpdateAndCheckStability(dt);
     };
   }
@@ -54,7 +68,7 @@ async function contact(t, swapped, withSeeds = false) {
   const stats = {}, motes = [];
   if (withSeeds) {
     for (const p of [mouth, fang]) motes.push({ kind: 'seed', x: p.pos.x, y: 83, landed: true,
-      coat: body.dispersalGenes.digestion, embryo: { creatureEnergy: 2 } });
+      coat: body.dispersalGenes.digestion, embryo: { creatureEnergy: seedEnergy } });
   }
   const meals = seedMeals(motes, stats, config);
   meals.reset(DT, motes.length, 1);
@@ -62,7 +76,7 @@ async function contact(t, swapped, withSeeds = false) {
   stepWorld(w.state, DT, { config, rng: w.checkpoint.rng, useContactBounds: true,
     creatureExecutionMode: 'legacy_reverse', maintainCreatureFloor: false, maintainParticleFloor: false,
     applySelectedPointPush: false, applyEmitters: false, dispersal: { meals, step: () => [] } });
-  return { body, mouth, fang, prey, grain, stats };
+  return { body, mouth, fang, prey, grain, stats, motes };
 }
 
 test('one passive animal takes a loose grain through its mouth and live reserve through its fang in the same tick', async t => {
@@ -79,6 +93,78 @@ test('one passive animal takes a loose grain through its mouth and live reserve 
   assert.deepEqual(lastCellMeal(fang), {tick:1, plankton:0, prey:fang.intakeLastTick, remains:0, seeds:0});
   assert.equal(prey.creatureEnergy, 50 - fang.intakeLastTick);
   assert.equal(body.creatureEnergy, 50 + mouth.intakeLastTick + fang.intakeLastTick);
+});
+
+test('amber leaves loose food and the mouth’s seed untouched while the fang still takes both kinds of meal', async t => {
+  const { mouth, fang, prey, grain, stats, motes } = await contact(t, false, true, { baths: [[100, 100, 0]] });
+  assert.equal(grain.isEaten, false);
+  assert.ok(grain.life > 0 && grain.foodFraction === undefined);
+  assert.equal(mouth.feedingContact, false);
+  assert.equal(mouth.fedLastTick, false);
+  assert.equal(mouth.intakeLastTick, 0);
+  assert.equal(lastCellMeal(mouth), undefined);
+  assert.equal(motes.length, 1);
+  assert.equal(motes[0].x, mouth.pos.x);
+  assert.equal(motes[0].embryo.creatureEnergy, 2);
+  assert.equal(motes[0].bitten, undefined);
+  assert.equal(stats.seedContacts, 1);
+  assert.equal(lastCellMeal(fang).seeds, 2);
+  assert.ok(lastCellMeal(fang).prey > 0 && prey.creatureEnergy < 50);
+});
+
+test('cyan disables the fang for prey and seeds while the mouth still filters and the tooth core still collides', async t => {
+  const { mouth, fang, prey, grain, stats, motes } = await contact(t, false, true, { baths: [[0, 100, 100]] });
+  assert.ok(grain.isEaten && lastCellMeal(mouth).plankton > 0);
+  assert.equal(lastCellMeal(mouth).seeds, 2);
+  assert.equal(fang.feedingContact, false);
+  assert.equal(fang.fedLastTick, false);
+  assert.equal(fang.intakeLastTick, 0);
+  assert.equal(lastCellMeal(fang), undefined);
+  assert.equal(prey.creatureEnergy, 50);
+  assert.equal(motes[0].x, fang.pos.x);
+  assert.equal(motes[0].bitten, undefined);
+  assert.equal(stats.seedContacts, 1);
+  assert.equal(stats.fangSeedIntake, 0);
+  const overlap = await contact(t, false, false, { fangLoad: 1, gap: 2.9 });
+  assert.ok(overlap.fang.impactLoad > 0);
+  assert.equal(overlap.prey.creatureEnergy, 50);
+  assert.equal(overlap.fang.feedingContact, false);
+});
+
+test('after cyan exposure, a blue rinse restores prey intake faster than clear water', async t => {
+  const cyan = [0, 100, 100];
+  const clear = await contact(t, false, false, { baths: [cyan, [0, 0, 0]] });
+  const blue = await contact(t, false, false, { baths: [cyan, [0, 0, 100]] });
+  assert.ok(clear.fang.intakeLastTick > 0 && clear.fang.intakeLastTick < blue.fang.intakeLastTick);
+  assert.equal(blue.mouth.intakeLastTick, clear.mouth.intakeLastTick);
+});
+
+test('partial inhibition scales prey, seed and grain processing locally and conserves the remaining material', async t => {
+  const seedEnergy = 1000;
+  const full = await contact(t, false, true, { seedEnergy });
+  const half = await contact(t, false, true, { seedEnergy, mouthLoad: .4, fangLoad: .4 });
+  for (const [organ, food] of [['mouth', 'plankton'], ['mouth', 'seeds'], ['fang', 'prey'], ['fang', 'seeds']]) {
+    const control = lastCellMeal(full[organ])[food];
+    assert.ok(control > 0);
+    assert.equal(lastCellMeal(half[organ])[food], control / 2);
+  }
+  assert.equal(half.grain.foodFraction, .5);
+  assert.equal(half.grain.isEaten, false);
+  assert.equal(half.motes[0].embryo.creatureEnergy, seedEnergy - lastCellMeal(half.mouth).seeds);
+  assert.equal(half.motes[1].embryo.creatureEnergy, seedEnergy - lastCellMeal(half.fang).seeds);
+  assert.equal(half.prey.creatureEnergy, 50 - lastCellMeal(half.fang).prey);
+});
+
+test('partial filtering can finish a scrap without an endless tail or minting energy', () => {
+  const p = { detritusEnergy: 7, radius: 1, life: 1 };
+  assert.equal(takeFood(p, 62, 0, 100, 0), 0);
+  assert.deepEqual(p, { detritusEnergy: 7, radius: 1, life: 1 });
+  assert.equal(takeFood(p, 62, 0, 100, .5), 3.5);
+  assert.equal(p.detritusEnergy, 3.5);
+  assert.equal(p.foodFraction, .5);
+  assert.equal(takeFood(p, 62, 0, 100, .5), 3.5);
+  assert.equal(p.isEaten, true);
+  assert.equal(takeFood(p, 62, 0, 100, .5), 0);
 });
 
 test('swap the two sources and neither organ can take the other’s meal', async t => {

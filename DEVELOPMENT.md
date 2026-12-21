@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What can an animal do to its neighbors with dye?
+
+[Checkpoint 360](docs/DYE-CHEMISTRY.md) adds local inhibition, recovery, costly inherited resistance and independent chemical sensing under rules 149. Of 891 animals never observed with emitters, 65 experienced at least 10% tissue inhibition. Replaying one stroke from #81 showed a much larger effect from muting a receptor than from resetting its learned weights. Test the emitter's contribution separately from the receiver's response. Track reproduction across longer runs, especially given the lower birth counts in the two new 8× runs. Green has no direct inhibitory effect. No signaling convention or fitness advantage has been established.
+
 ## Can one eye steer toward something and another steer away?
 
 [Checkpoint 358](docs/EYE-RESPONSES.md) gives each eye independent inherited reflexes and separate adaptive connections under rules 148. In a 4× run, #13 grew neurons and the acquired weights from each eye measurably changed the same stroke. Across four Archipelagos, 91 animals produced positive thrust while seeing both food and foreign tissue. Keep the question of fitness open. Compare matched continuations with learning frozen separately for each eye, using meals, injuries and surviving offspring as outcomes.

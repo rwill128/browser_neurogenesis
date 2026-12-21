@@ -31,6 +31,15 @@ function paint(w, v=view) {
   return { circles, labels, drawn };
 }
 
+test('an inactive fang loses its projected bite ring until the tissue can feed again', () => {
+  const body = jaw(), w = { ...scene(body), rules: 149 };
+  body.massPoints[0].dyeLoad = .8;
+  assert.deepEqual(paint(w).circles, []);
+  assert.match(fangPanel(body, inspectFangs(body,149),149,row), /Cell 1 Disabled by cyan/);
+  body.massPoints[0].dyeLoad = .79;
+  assert.equal(paint(w).circles.length, 1);
+});
+
 test('the rounded tip has its physical width, projects through a seam and retracts at opposing joints', () => {
   const body = jaw(), w = scene(body), [fang] = body.massPoints;
   const [t] = inspectFangs(body,111);

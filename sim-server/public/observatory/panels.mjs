@@ -6,6 +6,7 @@ import { encounterButton } from './encounterView.mjs';
 import { mealLessonPanel } from './mealLessonView.mjs';
 import { bodyMapPanel } from './bodyMapView.mjs';
 import { visionPanel } from './receptorView.mjs';
+import { chemistryPanel } from './chemistryView.mjs';
 import { eyeResponsePanel } from './eyeResponseView.mjs';
 import { foodPanel, pressurePanel, uptakePanel } from './foodView.mjs';
 import { fangPanel } from './fangView.mjs';
@@ -380,6 +381,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${adaptive && alive ? modulationPanel(development?.modulation, reading, bar) : ''}
     ${genetic && alive ? rhythmPanel(development, body.absoluteAgeTicks, counts, pin) : ''}
     ${genetic && alive ? eyeResponsePanel(body, development?.eyeResponses) : ''}
+    ${alive ? chemistryPanel(body, development?.chemistry) : ''}
     ${lesson?.html ?? ''}
     ${bites}
     ${alive ? pressurePanel(w, body, reading) : ''}

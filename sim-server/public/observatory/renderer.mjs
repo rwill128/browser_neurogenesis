@@ -6,6 +6,7 @@ import { markedDiet, matchCoat } from './seedDietView.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { makeContactSkin } from './contactSkin.mjs';
 import { showImpacts } from './impactView.mjs';
+import { showDyeEffects, dyeTints } from './chemistryView.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { shellByte, shellFlash } from './surfaceView.mjs';
 import { ARC_RULES, SECTORS, SECTOR_ANGLE } from '../full-sim/js/classes/shellRing.mjs';
@@ -33,7 +34,7 @@ const responseColor = { sensor: '#ffc26b', received: '#ff9382', muted: '#c7aff4'
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const dietTints = [diet.unknown, diet.light, diet.food, diet.prey];
 const rgb = new Map(
-  [...palette, ...driftTint, jointColor, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
+  [...palette, ...dyeTints, ...driftTint, jointColor, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
     hex,
     [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
   ]),
@@ -614,6 +615,14 @@ export function makeRenderer(canvas, fallbackSurface) {
         activation,
       );
     });
+    showDyeEffects(world, focus, z, layer, pin, (pos, r, color, loss) => {
+      const size = r + 3 / z;
+      quad(19, pos.x, pos.y, size, size, rgb.get(color), 1, 0, r, loss);
+    }, (x1, y1, x2, y2, color) => {
+      const dx = x2 - x1, dy = y2 - y1;
+      quad(15, x1 + dx / 2, y1 + dy / 2, Math.hypot(dx, dy) / 2 + 5 / z, 5 / z,
+        rgb.get(color), 1, Math.atan2(dy, dx), 1 / z);
+    }, (x, y, color) => quad(16, x, y, 5 / z, 5 / z, rgb.get(color)));
     if (layer === 0) showImpacts(focus, z, (pos, r, alpha) => {
       const size = r + 3 / z;
       quad(17, pos.x, pos.y, size, size, [1, .63, .34], alpha, 0, r);
@@ -1029,6 +1038,32 @@ function simpleRenderer(canvas) {
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
+        ctx.stroke();
+      });
+      const dyeStroke = color => {
+        ctx.strokeStyle = '#0b1120';
+        ctx.lineWidth = 4.2 / z;
+        ctx.stroke();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2 / z;
+        ctx.stroke();
+      };
+      showDyeEffects(world, focus, z, layer, pin, (pos, r, color, loss) => {
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, r, -Math.PI / 2, 2 * Math.PI * loss - Math.PI / 2);
+        dyeStroke(color);
+      }, (x1, y1, x2, y2, color) => {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        dyeStroke(color);
+      }, (x, y, color) => {
+        ctx.beginPath();
+        ctx.arc(x, y, 4 / z, 0, 2 * Math.PI);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = '#0b1120';
+        ctx.lineWidth = 1.2 / z;
         ctx.stroke();
       });
       if (layer === 0) showImpacts(focus, z, (pos, r, alpha) => {

@@ -112,6 +112,7 @@ function settle(body, m, s, width) {
     const step = .018 * m.gene.plasticity * advantage;
     const decay = .94 ** dt;
     let changed = body.eyeResponses && settleEyes(body.eyeResponses, step, decay, trial?.freezeModulation);
+    if (body.dyeReceptors && settleEyes(body.dyeReceptors, step, decay, trial?.freezeModulation)) changed = true;
     for (let i = 0; i < 2 * width; i++) {
       const next = clamp(s.weights[i] + step * s.trace[i], -2, 2);
       if (next !== s.weights[i]) changed = true;
@@ -177,7 +178,8 @@ export function inspectModulation(body) {
   const neurons = neuronCount(body), active = enabled && reliance > 0 && neurons > 0;
   return {
     enabled, neurons, active, reliance, plasticity, retention, samples: m.samples, updates: m.updates,
-    last: m.state?.last ?? -1, inherited: m.inherited || !!body.eyeResponses?.some(r => r.inherited), influence: m.samples ? m.total / m.samples : 0,
+    last: m.state?.last ?? -1, inherited: m.inherited || !!body.eyeResponses?.some(r => r.inherited) ||
+      !!body.dyeReceptors?.some(r => r.inherited), influence: m.samples ? m.total / m.samples : 0,
     drive: active && m.state ? m.state.drive : 0, turn: active && m.state ? m.state.turn : 0,
   };
 }

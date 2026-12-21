@@ -1,5 +1,6 @@
 import config from '../full-sim/js/config.js';
 import { NodeType } from '../full-sim/js/classes/constants.js';
+import { DYE_CHEMISTRY_RULES, tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
 import { projectFang } from '../full-sim/js/engine/fangPass.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
@@ -13,6 +14,10 @@ export function inspectFangs(body, rules) {
   for (let i = 0; i < body.massPoints.length; i++) {
     const p = body.massPoints[i];
     if (p.nodeType !== NodeType.PREDATOR || p.detached) continue;
+    if (rules >= DYE_CHEMISTRY_RULES && !tissueActivity(p)) {
+      (fangs ??= []).push({ cell: i+1, dx: 0, dy: 0, tip: 0, inhibited: true });
+      continue;
+    }
     const t = projectFang(body, p, { EVOLUTION_RULES: rules, PREDATOR_RADIUS_GENE_MAX: config.PREDATOR_RADIUS_GENE_MAX });
     (fangs ??= []).push({ cell: i+1, dx: t.ux*t.length, dy: t.uy*t.length, tip: t.tip });
   }
@@ -27,6 +32,7 @@ function valid(fangs, body) {
     if (!Number.isSafeInteger(t?.cell) || t.cell <= prior || ![t.dx,t.dy,t.tip].every(Number.isFinite)) return false;
     const p = body.massPoints[t.cell - 1];
     if (p?.nodeType !== NodeType.PREDATOR || !(p.radius > 0)) return false;
+    if (t.inhibited !== undefined && (t.inhibited !== true || t.tip !== 0)) return false;
     if (t.tip === 0) {
       if (t.dx || t.dy) return false;
     } else {
@@ -42,6 +48,7 @@ function valid(fangs, body) {
 export function fangPanel(body, fangs, rules, reading) {
   if (!(rules >= LOAD_RULES) || !valid(fangs, body)) return '';
   const rows = fangs.map(t => {
+    if (t.inhibited) return reading('Cell ' + t.cell, 'Disabled by cyan');
     const r = body.massPoints[t.cell-1].radius;
     const beyond = Math.max(0, Math.hypot(t.dx,t.dy) + t.tip - r);
     return reading('Cell ' + t.cell, t.tip ? (2*t.tip).toFixed(2) + ' wide · ' +

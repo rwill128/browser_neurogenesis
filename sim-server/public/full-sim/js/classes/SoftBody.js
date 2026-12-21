@@ -63,7 +63,8 @@ import { noteFeeding, WAKE, TOUCH, ATE } from './firstMeals.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
 import { GRIP_SWITCHED, LATCH_RULES, NODE_EVALUATED, GRIP_EVALUATED } from './gripLatch.mjs';
 import { AGING_JET_RULES, senescenceScale } from './senescence.mjs';
-import { Propulsion, varyCoupling, STROKE_GATE_RULES, JET_MIN_EFFORT, SWIMMER_MIN_STRENGTH, swimStrength } from './propulsion.mjs';
+import { tissueActivity, chemistryMaintenance } from './dyeChemistry.mjs';
+import { Propulsion, varyCoupling, STROKE_GATE_RULES, JET_MIN_EFFORT, SWIMMER_MIN_STRENGTH, motorCapacity, swimStrength } from './propulsion.mjs';
 import { capacity, varyMuscles, activateMuscles, debitMuscleWork } from './muscles.mjs';
 import { runtimeState } from "../engine/runtimeState.js";
 import {
@@ -942,14 +943,11 @@ export class SoftBody {
 
     _computeDyeEcologyStateAt(worldX, worldY, out) {
         if (!config.DYE_ECOLOGY_ENABLED) {
-            return {
-                ...this._sampleLocalDyeAt(worldX, worldY),
-                match: 0.5,
-                preferredMatch: 0.5,
-                response: 0,
-                overexposure: 0,
-                emitterInhibitionScale: 1
-            };
+            const sample = this._sampleLocalDyeAt(worldX, worldY, out);
+            sample.match = sample.preferredMatch = .5;
+            sample.response = sample.overexposure = 0;
+            sample.emitterInhibitionScale = 1;
+            return sample;
         }
 
         const sample = this._sampleLocalDyeAt(worldX, worldY, out);
@@ -4474,7 +4472,11 @@ export class SoftBody {
             currentFrameEnergyCost += baseNodeCostThisFrame;
             this.energyCostFromBaseNodes += baseNodeCostThisFrame * dt;
 
-            const exertion = (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point);
+            // Pay for the effort this tissue can deliver, including during
+            // a held stroke. Inactive tissue still pays basal maintenance.
+            const capacityNow = point.nodeType === NodeType.SWIMMER || point.nodeType === NodeType.JET
+                ? motorCapacity(this, point) : this._getNodeSenescenceScale(point);
+            const exertion = (point.currentExertionLevel || 0) * capacityNow;
             const exertionSq = exertion * exertion; // Calculate once if used multiple times
             const wasActuationEvaluated = (point.__actuationEvaluatedThisTick & NODE_EVALUATED) !== 0;
             // NodeType specific costs
@@ -4531,6 +4533,7 @@ export class SoftBody {
                             weight: Math.max(0, Number(config.DYE_PHOTOSYNTHESIS_EFFECT_WEIGHT) || 0.55)
                         });
                         let energyGainThisPoint = effectiveLightValue * config.PHOTOSYNTHESIS_EFFICIENCY * (point.radius / 5) * dt * photosynthesisDyeScale;
+                        energyGainThisPoint *= tissueActivity(point);
                         if (config.EVOLUTION_RULES >= SURFACE_RULES && point.shell) energyGainThisPoint *= 1 - .28 * point.shell;
                         currentFrameEnergyGain += energyGainThisPoint;
                         this.energyGainedFromPhotosynthesis += energyGainThisPoint; // Lifetime total
@@ -4605,6 +4608,9 @@ export class SoftBody {
             }
         }
 
+        const protectionCost = chemistryMaintenance(this);
+        currentFrameEnergyCost += protectionCost;
+        this.energyCostFromBaseNodes += protectionCost * dt;
         if (config.CONTRACTILE_SPRINGS && this.muscles) currentFrameEnergyCost += activateMuscles(this, dt);
 
         // Apply poison damage after the loop, before other adjustments
@@ -4783,8 +4789,8 @@ export class SoftBody {
                 }
 
                 if (point.nodeType === NodeType.JET) {
-                    const ageScale = this._getNodeSenescenceScale(point);
-                    const exertion = (point.currentExertionLevel || 0) * ageScale;
+                    const capacityNow = motorCapacity(this, point);
+                    const exertion = (point.currentExertionLevel || 0) * capacityNow;
                     if (exertion > JET_MIN_EFFORT) {
                         const currentFluidSpeedSq = fluidVx ** 2 + fluidVy ** 2;
                         if (currentFluidSpeedSq < point.maxEffectiveJetVelocity ** 2) {
@@ -4792,10 +4798,10 @@ export class SoftBody {
                                 affinityKey: 'JET',
                                 weight: Math.max(0, Number(config.DYE_JET_EFFECT_WEIGHT) || 0.35)
                             });
-                            // The energy bill already uses age-adjusted effort. Scale before
+                            // The energy bill already uses tissue-adjusted effort. Scale before
                             // clipping so the mesh recoils from the actual exhaust.
                             const finalMagnitude = config.EVOLUTION_RULES >= AGING_JET_RULES
-                                ? point.jetData.currentMagnitude * ageScale * jetDyeScale
+                                ? point.jetData.currentMagnitude * capacityNow * jetDyeScale
                                 : point.jetData.currentMagnitude * jetDyeScale;
                             const angle = point.jetData.currentAngle;
                             if (stroke) {
@@ -4813,7 +4819,7 @@ export class SoftBody {
 
                 if (point.nodeType === NodeType.SWIMMER && !point.isFixed) {
                     swimmerDyeScale ??= this._swimmerDyeScale(dyeState);
-                    const magnitude = swimStrength(point, this._getNodeSenescenceScale(point), swimmerDyeScale);
+                    const magnitude = swimStrength(point, motorCapacity(this, point), swimmerDyeScale);
                     const angle = Number(point.swimmerActuation?.angle) || 0;
                     if (magnitude > SWIMMER_MIN_STRENGTH) {
                         if (stroke) {
@@ -5412,7 +5418,7 @@ export class SoftBody {
             const overlapFactor = Math.min(selfOverlaps, maxOverlaps);
             const damagePerOverlap = (Number(config.PREDATOR_SELF_DAMAGE_BASE) || 0)
                 + ((Number(config.PREDATOR_SELF_DAMAGE_MAX_BONUS) || 0) * exertion);
-            const totalSelfDamage = Math.min(this.creatureEnergy, damagePerOverlap * overlapFactor);
+            const totalSelfDamage = Math.min(this.creatureEnergy, damagePerOverlap * overlapFactor * tissueActivity(p1));
             if (totalSelfDamage > 0) {
                 this.creatureEnergy -= totalSelfDamage;
             }
@@ -5714,6 +5720,8 @@ export class SoftBody {
         for (let point of this.massPoints) {
             if (!passive && point.isFixed) continue;
             if (point.nodeType === NodeType.EATER) {
+                const activity = tissueActivity(point);
+                if (!activity) continue;
                 const pointExertion = point.currentExertionLevel || 0;
                 const effectiveEatingRadiusMultiplier = config.EATING_RADIUS_MULTIPLIER_BASE + (config.EATING_RADIUS_MULTIPLIER_MAX_BONUS * pointExertion);
                 // Search with the largest possible food disk, then test the
@@ -5794,7 +5802,7 @@ export class SoftBody {
                                             energyGain *= eaterDyeScale;
                                             if (config.EVOLUTION_RULES >= SURFACE_RULES && point.shell) energyGain *= 1 - .3 * point.shell;
                                             if (limited) {
-                                                energyGain = takeFood(particle, energyGain, this.creatureEnergy, this.currentMaxEnergy);
+                                                energyGain = takeFood(particle, energyGain, this.creatureEnergy, this.currentMaxEnergy, activity);
                                                 if (!(energyGain > 0)) continue;
                                             } else if (config.EVOLUTION_RULES >= 9 && particle.detritusEnergy !== undefined) {
                                                 energyGain = Math.min(energyGain, Math.max(0, particle.detritusEnergy));

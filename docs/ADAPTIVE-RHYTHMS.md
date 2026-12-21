@@ -1,5 +1,7 @@
 # When does a brain help?
 
+From rules 149, eyes can also develop [chemical receptors](DYE-CHEMISTRY.md) with their own inherited and learned responses to the water.
+
 Open the Observatory with no options. The 8× Archipelago starts with **Adaptive rhythms** and, on a supported local browser, **Parallel WebGPU**. In the opening population of 704 animals on seed 1321, 333 had no neural cells, 96 had neural tissue with no active circuit and 275 could use their brains to change movement.
 
 Choose **Ecosystem → Find an organism → Adaptive rhythms**. Follow an animal with an **Active brain**, then one with **No neural cells**. Both can move if they have working motors. The first can adjust its inherited movements as it gains experience. **Rhythm alone** also finds animals with unused neural tissue. **Updated through learning** and **Inherited learned changes** describe an animal's history and can remain true after it loses its brain.

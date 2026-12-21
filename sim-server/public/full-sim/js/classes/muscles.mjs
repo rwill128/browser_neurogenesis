@@ -1,4 +1,5 @@
 import config from '../config.js';
+import { tissueActivity } from './dyeChemistry.mjs';
 
 // Experimental units. The ordinary elastic limit and strain sensor keep the
 // unloaded length. Only a soft edge can exert active axial tension.
@@ -60,7 +61,9 @@ export function activateMuscles(body, dt) {
       s.restLength * s.contractility,
       Math.max(0, s.restLength - p1.radius - p2.radius),
     );
-    const tissue = Math.min(p1.senescenceScale, p2.senescenceScale);
+    // The contractile tissue samples its own midpoint. A fouled mouth or
+    // fang on either end does not suppress passive elasticity or tension.
+    const tissue = Math.min(p1.senescenceScale, p2.senescenceScale) * tissueActivity(s);
     const cap = ACCELERATION_LIMIT / Math.max(0.01, p1.invMass, p2.invMass);
     s.muscleTension = s.isRigid ? 0 : Math.min(cap, s.stiffness * stroke) * s.activation * tissue;
     cost += s.muscleTension * TENSION_RATE;

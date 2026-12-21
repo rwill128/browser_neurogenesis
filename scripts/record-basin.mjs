@@ -59,7 +59,8 @@ if (values.help) {
   --bites           Show Natural view bite feedback and record each frame's recent transfers.
                     Use a close view without another overlay.
   --partner ID      With --camera follow --follow ID, track a second individual and all energy
-                    transferred through their grips from the first recorded tick.
+                    transferred through their grips from the first recorded tick. Mark the most recent
+                    seed the pair formed together during filming while it remains in the water.
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);

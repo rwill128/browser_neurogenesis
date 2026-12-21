@@ -1,5 +1,6 @@
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
-import { claspKeys } from './claspView.mjs';
+import { claspKeys, gripHistoryKeys } from './claspView.mjs';
+import { GRIP_HISTORY_RULES } from './gripHistory.mjs';
 import { tipKeys } from './tipView.mjs';
 import { WEAPON_RULES } from '../full-sim/js/classes/weaponGenes.mjs';
 import { biteLights } from './biteLight.mjs';
@@ -255,6 +256,7 @@ export function mountViewer(source) {
       return watchGrain(grain);
     }
     const panel = $(pendingSignal.panel);
+    if (panel && pendingSignal.history && $('gripPartners')) $('gripPartners').open = true;
     if (panel && pendingSignal.sense) {
       panel.dataset.picked = '-1';
       panel.querySelector('button[data-sense="' + pendingSignal.sense + '"]')?.click();
@@ -596,7 +598,9 @@ export function mountViewer(source) {
       if (!target && b.classList.contains('first-child')) return notify('The first child has died.');
       if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
       if (b.id === 'watchClasp') return watchGrip(target, Number(b.dataset.partner));
-      if (b.closest('#livingGrips') && selected) return watchGrip(target, selected.id);
+      const historical = b.closest('#gripPartners');
+      if (historical && !target) return notify('This partner has died.');
+      if (!historical && b.closest('#livingGrips') && selected) return watchGrip(target, selected.id);
       const latest =
         target ||
         world.population.findLast(
@@ -610,6 +614,10 @@ export function mountViewer(source) {
         trail.push(selected.id);
       }
       select(latest, true, navigating);
+      if (historical) {
+        pendingSignal = {id:target.id,panel:'livingGrips',history:true};
+        return revealSignal();
+      }
       if (target && b.id === 'specimen') {
         preferredCue=feedingTests.find(([key])=>selectors.some(p=>p.value===key))?.[2];
         const grain = selectors.find(p => p.value === 'grainCaught' || p.value === 'grainMissed')?.value;
@@ -619,7 +627,7 @@ export function mountViewer(source) {
         else if (selectors.some(p => filterChoices.some(([key]) => key === p.value)))
           pendingSignal = {id:target.id, panel:'filterFeeding'};
         else if (selectors.some(p => claspKeys.has(p.value)))
-          pendingSignal = {id:target.id, panel:'livingGrips'};
+          pendingSignal = {id:target.id, panel:'livingGrips',history:selectors.some(p=>gripHistoryKeys.has(p.value))};
         else if (selectors.some(p => defenseKeys.has(p.value) || tipKeys.has(p.value)))
           pendingSignal = {id:target.id, panel:'fangMechanics'};
         else if (selectors.some(p => p.value === 'dyeLoss' || p.value === 'dyeSignal'))
@@ -1773,7 +1781,7 @@ export function mountViewer(source) {
         ['mixedEyes', mixedEyes],
         ['dyeLoss', chemistry], ['dyeSignal', chemistry && usesRhythm(controller)],
         ...filterChoices.map(([key]) => [key, next.rules >= FILTER_RULES]),
-        ...Array.from(claspKeys,key=>[key,next.rules >= CLASP_RULES]),
+        ...Array.from(claspKeys,key=>[key,next.rules >= (gripHistoryKeys.has(key) ? GRIP_HISTORY_RULES : CLASP_RULES)]),
         ...Array.from(defenseKeys,key=>[key,next.rules >= FANG_CONTROL_RULES]),
         ...Array.from(tipKeys,key=>[key,next.rules >= WEAPON_RULES]),
         ['splitSight', splitSight],

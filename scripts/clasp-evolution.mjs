@@ -1,5 +1,5 @@
 // R155. One unmodified Archipelago or a matched replay of one pair.
-// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE]
+// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE] [--rules=156]
 // MODE normal, closed, touch, apart, unclean or tether. Controls never produce saves.
 import { mkdir, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -115,7 +115,9 @@ async function observe(w,{ticks,mode,idA,idB}) {
     family:a?[family(a),family(b)]:undefined,elapsed:(performance.now()-begin)/1000};
 }
 
-const [dir,s,z,t,interval='3000',resume,x,y,mode='normal']=process.argv.slice(2);
+const args=process.argv.slice(2);
+const rules=args.includes('--rules=156')?156:155;
+const [dir,s,z,t,interval='3000',resume,x,y,mode='normal']=args.filter(x=>x!=='--rules=156');
 const [scale,seed,ticks,every]=[s,z,t,interval].map(Number);
 const idA=x==null?null:Number(x), idB=y==null?null:Number(y);
 if(!dir||![scale,seed,ticks,every].every(Number.isSafeInteger)||ticks<1||every<1||
@@ -123,9 +125,9 @@ if(!dir||![scale,seed,ticks,every].every(Number.isSafeInteger)||ticks<1||every<1
    ((mode!=='normal'||x!=null) && (!resume||![idA,idB].every(Number.isSafeInteger)||idA===idB)))
   throw Error('Expected DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE]');
 await mkdir(dir);
-const host=await startChrome({scale,seed,habitat:'archipelago',controller:'adaptive',rules:155,resume},{intervene:observe});
+const host=await startChrome({scale,seed,habitat:'archipelago',controller:'adaptive',rules,resume},{intervene:observe});
 try {
-  if(host.tick>=ticks || host.scale!==scale || host.seed!==seed || host.rules!==155 ||
+  if(host.tick>=ticks || host.scale!==scale || host.seed!==seed || host.rules!==rules ||
      host.habitat!=='archipelago' || host.controller!=='adaptive') throw Error('Wrong experiment or end tick');
   let tick=host.tick;
   while(tick<ticks){

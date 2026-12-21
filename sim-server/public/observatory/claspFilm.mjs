@@ -1,11 +1,31 @@
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { nearestImage } from '../full-sim/js/engine/topology.mjs';
+import { seedState } from './seed-state.mjs';
 
 // Follow the two original individuals through every contact. Sum positive
 // and negative transfers separately, including ticks between movie frames.
 export function gripMeter(world,a,b) {
   if (!(world.rules>=CLASP_RULES) || a===b) throw Error('Choose two organisms in a world with living grips.');
-  let first=true, last, sent=0, received=0;
+  let first=true, last, sent=0, received=0, pollinations, seed;
+  // Follow the most recent seed these exact two animals made during
+  // filming. Read the packed parents, never materialize a dormant embryo.
+  function sharedSeed() {
+    const d=world.dispersal;
+    if (!d?.stats) return;
+    if (pollinations!==d.stats.pollinated) {
+      pollinations=d.stats.pollinated;
+      for (const m of d.motes) {
+        if (m.kind!=='seed' || m.journey?.[3]!==world.tick) continue;
+        const {parentBodyId:parent,pollenParentId:donor}=seedState(m);
+        if ((parent===a && donor===b) || (parent===b && donor===a))
+          seed={m,parent,donor};
+      }
+    }
+    if (!seed) return;
+    const {m,parent,donor}=seed;
+    if (!d.motes.includes(m)) { seed=undefined; return }
+    return {parent,donor,x:m.x,y:m.y,release:m.journey[0],fertilized:m.journey[3],landed:!!m.landed};
+  }
   function observe() {
     if (first && (!world.living.has(a) || !world.living.has(b))) throw Error('Both animals must be alive at the start.');
     if (!first && last+1!==world.tick) throw Error('Missing grip observation');
@@ -22,7 +42,8 @@ export function gripMeter(world,a,b) {
       links.push({...r});
     }
     sent+=out; received+=back;
-    return {a,b,links,out,back,sent,received};
+    const shared=sharedSeed();
+    return {a,b,links,out,back,sent,received,...(shared && {shared})};
   }
   let prior;
   function center() {
@@ -88,15 +109,47 @@ export function gripFilm(source,world,a,b) {
       rect(tx-width/2,ty-16,width,32,9);
       text(label,tx,ty,color,17);
     }
+    // Outer arcs identify the two real endpoints even when other animals
+    // overlap the pair. Keep the tissue and moving transfer pulse visible.
+    for (const r of row.links) {
+      for (const [id,i] of [[r.a,r.i],[r.b,r.j]]) {
+        const cell=world.living.get(id)?.massPoints[i];
+        if (!cell) continue;
+        const [x,y]=pos(cell.pos), radius=cell.radius*view.z/scale+3;
+        ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
+        ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke();
+        ctx.strokeStyle=id===a?gold:mint;ctx.lineWidth=2;ctx.stroke();
+      }
+    }
     tag(a,gold,1);tag(b,mint,-1);
     const n=row.links.length;
     const header='Tick '+world.tick.toLocaleString('en-US')+'   ·   '+(n?n+' grip'+(n===1?'':'s'):'No grip');
     const top=28-h/(2*scale),bottom=h/(2*scale)-54;
     rect(-114,top-16,228,32);
     text(header,0,top,'#e9f2ff',15);
+    if(row.shared) {
+      const [x,y]=pos(row.shared), color='#f4bfff';
+      const label=row.shared.landed?'Shared seed landed':'Shared seed';
+      const ty=top+38;
+      const tx=x>0?-156:156;
+      if (Math.abs(x)<w/scale/2 && Math.abs(y)<h/scale/2) {
+        ctx.beginPath();ctx.arc(x,y,12,0,2*Math.PI);
+        ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke();
+        ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+        const d=Math.hypot(tx-x,ty-y);
+        if(d>12) {
+          ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(x+12*(tx-x)/d,y+12*(ty-y)/d);
+          ctx.lineWidth=1.2;ctx.stroke();
+        }
+        rect(tx-86,ty-15,172,30,8);
+        text(label,tx,ty,color,15);
+      }
+    }
     rect(-292,bottom-35,584,74,15);
     const units=v=>v>0 && v<.01?'<0.01':v.toFixed(2);
-    text('Energy passed since the first frame',0,bottom-15,'#bfcee1',14);
+    const active=row.out>0 && row.back>0?'Both sending':row.out>0?'#'+a+' sending':
+      row.back>0?'#'+b+' sending':'No flow';
+    text(active+' now     ·     Energy since the first frame',0,bottom-15,'#e5edf8',14);
     text('#'+a+'   →   #'+b+'     '+units(row.sent),-138,bottom+10,gold,18);
     text('#'+b+'   →   #'+a+'     '+units(row.received),138,bottom+10,mint,18);
     const total=row.sent+row.received;

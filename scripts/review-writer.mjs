@@ -92,7 +92,7 @@ export async function openReviewWriter(destination, publish = link) {
     failed = true;
     const before = bytes;
     const { buffers, ...packet } = world.snapshot
-      ? await world.snapshot(null)
+      ? await world.snapshot(null, true)
       : packView(world, null, undefined, { exactGeometry: true }).packet;
     const { tick } = packet.meta;
     const key = JSON.stringify(identity(packet.meta, packet.fluid));
@@ -128,7 +128,7 @@ export async function openReviewWriter(destination, publish = link) {
           if (!world.inspectGroup) throw new Error('This runner cannot export groups of inspectors.');
           group.push(...(await world.inspectGroup(i, end)));
         } else {
-          for (let j = i; j < end; j++) group.push(inspectView(world, world.population[j].id));
+          for (let j = i; j < end; j++) group.push(inspectView(world, world.population[j].id, false));
         }
         if (group.length !== end - i || group.some((detail) => !detail))
           throw new Error('Missing organism inspection in recording.');

@@ -11,7 +11,7 @@ export function chromeInspectors(world) {
       async (w, [start, end, recording]) => {
         if (!w.fluid.solver) throw new Error('WebGPU device lost before inspection.');
         const { inspectView } = await import('./observatory/viewPacket.mjs');
-        const group = w.population.slice(start, end).map((b) => inspectView(w, b.id));
+        const group = w.population.slice(start, end).map((b) => inspectView(w, b.id, !recording));
         // Check completeness before encoding. A sparse entry would serialize
         // as null, so iterate every index, including any holes.
         if (recording) {

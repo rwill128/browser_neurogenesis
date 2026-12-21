@@ -1,5 +1,12 @@
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
+import { GRIP_HISTORY_RULES, gripHistory } from './gripHistory.mjs';
 
+const historyChoices = [
+  ['gripNetSent','Lifetime · sent more than received'],
+  ['gripNetReceived','Lifetime · received more than sent'],
+  ['gripCleanReturn','Lifetime · cleaned an energy sender'],
+];
+export const gripHistoryKeys = new Set(historyChoices.map(([key]) => key));
 export const claspChoices = [
   ['clasped','Gripped to another organism'],
   ['claspTip','Initiated a grip'],
@@ -10,6 +17,7 @@ export const claspChoices = [
   ['claspReturn','Cleaned a partner that sent energy'],
   ['claspCleaned','Being cleaned now'],
   ['hardened','Hardened after a strike'],
+  ...historyChoices,
 ];
 export const claspKeys = new Set(claspChoices.map(([key]) => key));
 
@@ -31,6 +39,15 @@ export function claspIndex(world) {
 
 export function claspMatch(world,body,key,index) {
   if (!(world.rules >= CLASP_RULES)) return false;
+  if (gripHistoryKeys.has(key)) {
+    const h = world.rules >= GRIP_HISTORY_RULES && gripHistory(body);
+    if (!h) return false;
+    if (key==='gripNetSent') return h.sent > h.received;
+    if (key==='gripNetReceived') return h.received > h.sent;
+    // The two actions must involve the same partner in one encounter.
+    // The lifetime count can include encounters outside the recent list.
+    return h.returns > 0;
+  }
   if (key === 'hardened') return world.buffers ? !!body.armorState :
     body.massPoints.some(p => !p.detached && p.reactionArmor > 0);
   const links=index.get(body.id);
@@ -119,13 +136,64 @@ function pairRows(r,id,reading,relation,sites) {
   return '<div class="grip-pair">'+out+'</div>';
 }
 
-export function claspPanel(world,body,development,reading,relation) {
+const countLabel = (n,label) => n.toLocaleString()+' '+label+(n===1?'':'s');
+const measures = [['received','Received'],['sent','Sent'],['cost','Cleaning cost']];
+const bar = (key,value,max) => '<i aria-hidden="true"><i class="grip-'+key+'" style="width:'+value/max*100+'%"></i></i>';
+
+function historyRows(h,world,id,rows,reading,relation,previous) {
+  const scale = Math.max(h.sent,h.received,h.cost);
+  let out = '<div class="grip-total">'+reading(countLabel(h.meetings,'encounter'),countLabel(h.ticks,'tick')+' attached');
+  if (scale) {
+    out += '<h3>'+(world.living.has(id) ? 'Lifetime energy' : 'Energy through last sighting')+'</h3><div class="grip-bars">';
+    for (const [key,label] of measures)
+      out += '<span>'+label+'</span>'+bar(key,h[key],scale)+'<b>'+units(h[key])+'</b>';
+    out += '</div>';
+  } else out += '<p>No energy transferred or spent on cleaning.</p>';
+  if (h.cleaned) out += reading('Load removed from others',units(h.cleaned));
+  if (h.cleared) out += reading('Load removed by others',units(h.cleared));
+  if (h.returns) out += '<p>Cleaned an energy sender in '+countLabel(h.returns,'encounter')+'.</p>';
+  const open = previous?.dataset?.id===String(id) ? previous.open : !rows.length;
+  const recentMax = Math.max(...h.recent.map(r=>Math.max(r.sent,r.received,r.cost)));
+  out += '<details id="gripPartners" data-id="'+id+'"'+(open?' open':'')+'><summary>Recent encounters · '+h.recent.length+'</summary>';
+  for (const r of h.recent) {
+    const active = r.end===world.tick && world.living.has(r.id) && rows.some(x=>x.a===r.id || x.b===r.id);
+    const start = r.start.toLocaleString(), end = r.end.toLocaleString();
+    const label = active ? 'Since tick '+start : r.start===r.end ? 'Tick '+start : 'Ticks '+start+'–'+end;
+    out += '<div class="grip-visit">'+relation(label,r.id)+
+      '<small>'+countLabel(r.end-r.start+1,'tick')+(r.peak>1 ? ' · up to '+countLabel(r.peak,'grip') : '')+
+      (scale && !r.sent && !r.received ? ' · no transfer' : '')+'</small>';
+    // For a single meeting the totals above already describe this pair.
+    if (h.meetings===1) {
+      out += '</div>';
+      continue;
+    }
+    if (r.sent || r.received || r.cost) {
+      out += '<div class="grip-values">';
+      for (const [key,name] of measures)
+        out += '<span>'+name+'<b class="grip-'+key+'">'+units(r[key])+'</b>'+bar(key,r[key],recentMax)+'</span>';
+      out += '</div>';
+    }
+    if (r.cleaned) out += reading('Load removed from partner',units(r.cleaned));
+    if (r.cleared) out += reading('Load removed by partner',units(r.cleared));
+    out += '</div>';
+  }
+  return out+'</details></div>';
+}
+
+export function claspPanel(world,body,development,reading,relation,previous) {
   if (!(world.rules >= CLASP_RULES)) return;
-  const rows = world.clasps?.filter(r => r.a === body.id || r.b === body.id) ?? [];
-  const cells = body.massPoints;
+  const alive = world.living.has(body.id);
+  const h = world.rules >= GRIP_HISTORY_RULES && gripHistory(body);
+  // An inspector can outlive its subject or be left over from a later
+  // recording frame while seeking backwards.
+  const history = h && h.recent[0].end <= world.tick;
+  if (!alive && !history) return;
+  const rows = alive && world.clasps?.filter(r => r.a === body.id || r.b === body.id) || [];
+  const cells = alive ? body.massPoints : [];
   const traits = development?.claspSites;
   const sites = Array.isArray(traits) && traits.length===cells.length && traits.every(p=>p && validClaspGenes(p)) ? traits : null;
-  let detail = '', armor = '';
+  let detail = history ? historyRows(h,world,body.id,rows,reading,relation,previous) : '', armor = '';
+  if (history && rows.length) detail += '<h3>Active grips</h3>';
   for (const row of rows) detail += pairRows(row,body.id,reading,relation,sites);
   if (rows.some(r => r.forward || r.backward))
     detail += '<p>The bars compare energy sent (amber) and received (mint) since each grip began. A reversal alone cannot establish a benefit to both organisms.</p>';
@@ -146,10 +214,12 @@ export function claspPanel(world,body,development,reading,relation) {
     if (strengths) detail += '<h3>Strongest inherited traits</h3>'+strengths;
   }
   if (!detail) return;
-  const title='Living grips', summary=rows.length > 1 ? rows.length+' grips' :
-    rows.length ? 'With #'+(rows[0].a===body.id ? rows[0].b : rows[0].a) : armor ? 'Hardened' : 'Unattached';
+  const title=alive ? 'Living grips' : 'Grips · last seen', summary=rows.length > 1 ? rows.length+' grips' :
+    rows.length ? 'With #'+(rows[0].a===body.id ? rows[0].b : rows[0].a) :
+    history ? countLabel(h.meetings,'encounter') : armor ? 'Hardened' : 'Unattached';
+  const status = history && !rows.length ? !alive ? '' : armor ? 'Hardened' : 'Unattached' : summary;
   return { title,summary,html:'<section class="block" id="livingGrips" tabindex="-1"><div class="sectionhead"><h2>'+
-    title+'</h2><small>'+summary+'</small></div>'+detail+'</section>' };
+    title+'</h2><small>'+status+'</small></div>'+detail+'</section>' };
 }
 
 // A tracked pair can have several grips. Label only what moved on this

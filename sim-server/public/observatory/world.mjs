@@ -45,6 +45,7 @@ import { PLANKTON_RULES, loadPlankton } from '../full-sim/js/classes/plankton.mj
 import { createFlow } from './flow.mjs';
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { ClaspPass } from '../full-sim/js/engine/clasps.mjs';
+import { GRIP_HISTORY_RULES, recordGrips } from './gripHistory.mjs';
 import { releaseBindings } from './basinBindings.mjs';
 import { createDescent } from './descent.mjs';
 import { pinAncestralRegions } from './ancestralRegions.mjs';
@@ -717,6 +718,8 @@ export async function createBasin({
     const delayedBefore = admissions && admissions.parentTicks + admissions.seedTicks;
     exchange?.begin(state.spatialGrid);
     const result = withRandomSource(rng, () => stepWorld(state, DT, opts));
+    if (rules >= GRIP_HISTORY_RULES && state.claspPass.links.length)
+      recordGrips(state.claspPass.links,world.tick);
     exchange?.finish(state.nutrientField, DT);
     world.checkpoint.emissionDebt = config.particleEmissionDebt;
     if (admissions && admissions.parentTicks + admissions.seedTicks > delayedBefore) admissions.delayedTicks++;

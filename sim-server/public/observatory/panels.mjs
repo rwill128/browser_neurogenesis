@@ -335,7 +335,9 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const signals = sample && membraneSignals(sample, w.rules, w.tick, id, el('membraneSignals'));
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const power = alive && powerPanel(w, body);
-  const clasp = alive && claspPanel(w,body,development,reading,relation);
+  const encounters = el('gripPartners');
+  const gripFocus = encounters?.dataset?.id===String(id) && encounters.querySelector('summary:focus-visible');
+  const clasp = claspPanel(w,body,development,reading,relation,encounters);
   const canopy = alive && canopyPanel(canopyReport(w,body));
   const filter = alive && filterPanel(w, body, reading);
   const defense = alive && defensePanel(w, body, development, reading);
@@ -539,6 +541,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     pane.querySelector(container + ' [data-feed="' + feedFocus.dataset.feed + '"]')?.focus({preventScroll:true});
   }
   if (grainFocus) el('watchGrain')?.focus?.({preventScroll:true});
+  if (gripFocus) el('gripPartners')?.querySelector('summary')?.focus({preventScroll:true});
   restoreReading?.();
   if (energy) {
     const section = el('energyTrail');

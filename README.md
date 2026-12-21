@@ -14,6 +14,8 @@ To see where an animal gets the energy to move, select it and open **Organism �
 
 In a new world, choose **Ecosystem → Watch grip**. Follow a pulse between two animals, select either label and open **Living grips** to see the two directions of flow. Try **Find an organism → Living grips → Cleaned a partner that sent energy**. [One animal used a repulsor to clean a neighbor’s fang while energy crossed from a thorn into a neuron](docs/LIVING-GRIPS.md). The study replays each connection with the pores closed to see who benefited.
 
+In a new world, **Living grips → Recent encounters** follows a relationship after release. Compare energy sent, received and spent on cleaning. Use **Find an organism → Living grips → Lifetime · cleaned an energy sender** to find former partners. [Follow one swimmer through three generations](docs/GRIP-HISTORY.md) and see why a seed that sprouted after both parents died changed the result of a replay.
+
 To follow a fight, choose **Ecosystem → Watch bite** in **Natural** view. [Watch a fang go silent and recover](docs/TISSUE-POWER.md). A pale line marks a cell with too little energy to act. Pause and look under **Local power** below the reserves map to check affected cells. [Watch two fangs meet](docs/RETURN-BITE.md) and follow the same swimmer through two attacks. [Bite colors](docs/BITE-COLORS.md) explains the numbers.
 
 To find an animal with a supported fang, try **Find an organism → Fangs and defense → Fang on a triangle** in a new world. Open **Organism → Fang mechanics** to see its reach, wear and recoil. [Follow two fangs through a bite and a pollen cross](docs/FANG-SUPPORT.md).

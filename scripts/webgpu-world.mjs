@@ -73,7 +73,7 @@ async function bridge(resume) {
         target.destroy();
       }
     },
-    snapshot: (world, selectedId) => snapshot(world, selectedId, receivers),
+    snapshot: (world, selectedId, recording) => snapshot(world, selectedId, receivers, recording),
     close() {
       server.close();
       server.closeAllConnections();
@@ -83,16 +83,16 @@ async function bridge(resume) {
 
 // Only an active viewer pays the packing cost. Freeze the small metadata
 // together with the geometry, so later steps cannot change an in-flight view.
-async function snapshot(world, selectedId, receivers) {
-  const frame = await world.evaluateHandle(async (w, id) => {
+async function snapshot(world, selectedId, receivers, recording) {
+  const frame = await world.evaluateHandle(async (w, [id, fullGripHistory]) => {
     const { packView } = await import('./observatory/viewPacket.mjs');
     await w.fluid.settled();
     if (!w.fluid.solver) throw new Error('WebGPU device lost before snapshot.');
     // Bridge buffers are single-use. Avoid uploading capacity reserved for
     // future births across both loopback connections.
-    const { packet, transfer } = packView(w, id, undefined, { exactGeometry: true });
+    const { packet, transfer } = packView(w, id, undefined, { exactGeometry: true, fullGripHistory });
     return structuredClone(packet, { transfer });
-  }, selectedId);
+  }, [selectedId, recording]);
   const path = 'view/' + randomUUID();
   try {
     const packet = await frame.evaluate(({ buffers, ...data }) => ({
@@ -226,7 +226,7 @@ export async function startChrome({ resume, seed, habitat, scale, controller, ru
       pinAncestry: () => world.evaluate(w => { w.pinAncestry(); }),
       clearAncestry: () => world.evaluate(w => { w.clearAncestry(); }),
       stream: compressed => bridgeServer.stream(world, compressed),
-      snapshot: selectedId => bridgeServer.snapshot(world, selectedId),
+      snapshot: (selectedId, recording = false) => bridgeServer.snapshot(world, selectedId, recording),
       recordedTissue: () => world.evaluate(async w => {
         const { extractTissue } = await import('./observatory/recordedTissue.mjs');
         const data = extractTissue(w.population, w.rules);

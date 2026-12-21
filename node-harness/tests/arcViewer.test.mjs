@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
 import { ARC_RULES, SECTOR_ANGLE, contactPatch, wearPatch } from '../../sim-server/public/full-sim/js/classes/shellRing.mjs';
-import { REPAIR_DELAY } from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
+import { REPAIR_DELAY, depositShell } from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { observeLife } from '../../sim-server/public/observatory/activity.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
 import { packView, unpackDisplay, unpackRecording, validBiteFlow } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { inspectSurface } from '../../sim-server/public/observatory/surfaceView.mjs';
+import { displayedPatchMean, packShellFlash } from '../../sim-server/public/observatory/shellPacket.mjs';
 import { footprintHistory } from '../../sim-server/public/observatory/surfaceFilm.mjs';
 import { rimDiagram } from '../../sim-server/public/observatory/rimDiagram.mjs';
 import { makeRenderer } from '../../sim-server/public/observatory/renderer.mjs';
@@ -57,10 +58,12 @@ test('map packets keep a sub-bin breach, exact contact footprint and a detached 
   assert.equal(exact.cell,1);
   assert.deepEqual(live.development.surface.profile,exact);
   assert.equal(wire.rings[0][5],true);
+  assert.equal(wire.rings[0][6],0);
   assert.ok(!validBiteFlow(wire.biteFlow,{...wire.meta,rules:132}));
   assert.ok(validBiteFlow(wire.biteFlow,wire.meta));
   for (const view of [w,live,film]) {
     assert.equal(observeLife(view,'shellBreach').body.id,b.id);
+    assert.equal(displayedPatchMean(view.living.get(b.id).massPoints[0].ring),0);
     if (view === w) continue;
     assert.deepEqual(view.biteFlow.rows.find(q => q.b===b.id).footprint,[31.875,.25]);
     const projected = view.living.get(b.id).massPoints[0].ring;
@@ -78,6 +81,7 @@ test('map packets keep a sub-bin breach, exact contact footprint and a detached 
     const {view,detail} = await file.frame(i);
     assert.equal(observeLife(view,'shellBreach').count,i);
     assert.equal(view.living.get(b.id).shape,null);
+    assert.equal(displayedPatchMean(view.living.get(b.id).massPoints[0].ring),i ? 0 : undefined);
     assert.deepEqual((await detail(b.id)).development.surface.profile,i ? exact : undefined);
   }
   const diagram = rimDiagram(exact.ring,1,ARC_RULES);
@@ -105,6 +109,58 @@ test('the projected breach flag is versioned and consistent with completely bare
   assert.throws(() => read([slot,angle,start,count,samples],132),/shell/);
   const partial = read([...legacy,false]);
   assert.equal(observeLife(partial,'shellBreach').count,0);
+  assert.equal(displayedPatchMean(partial.population[0].massPoints[0].ring),undefined);
+  const old = [slot,angle,start,count,samples,true];
+  assert.equal(displayedPatchMean(read(old).population[0].massPoints[0].ring),undefined);
+  for (const mean of [undefined,null,false,NaN,Infinity,-.001,1.001])
+    assert.throws(() => read([...old,mean]),/shell/);
+  assert.throws(() => read([...legacy,false,0]),/shell/);
+  assert.throws(() => read([...old,0,0]),/shell/);
+  assert.throws(() => read([...legacy,true,.1],132),/shell/);
+});
+
+test('a worn patch can have coating left beside an older gap and refills only when the animal repairs it', async t => {
+  const w = await basin(t), b = w.population[0], p = b.massPoints[0];
+  p.shell = .5;
+  wear(p,0);
+  const patch = contactPatch(p, { nx:1, ny:0, width:.25*p.radius*SECTOR_ANGLE }, ARC_RULES);
+  wearPatch(p,patch,.125,0);
+  const sample = () => {
+    const ring = structuredClone(p.ring);
+    const view = unpackDisplay(packView(w).packet);
+    const image = view.living.get(b.id).massPoints[0].ring;
+    assert.deepEqual(p.ring,ring);
+    assert.equal(image.patchMean,displayedPatchMean(p.ring));
+    return image;
+  };
+  const worn = sample();
+  assert.equal(worn.breached,true);
+  assert.equal(worn.patchMean,.125);
+  const body = { massPoints:[p], creatureEnergy:100, energyCostFromBaseNodes:0,
+    surfaceGenes:{ coat:1, bias:1, hardness:.5 } };
+  p.linkCount = 1;
+  depositShell(body,1/60,REPAIR_DELAY);
+  assert.equal(sample().patchMean,.125);
+  depositShell(body,1/60,REPAIR_DELAY+1);
+  const repaired = sample();
+  assert.equal(repaired.patchMean,.13);
+  assert.equal(repaired.breached,false);
+  assert.equal(worn.patchMean,.125);
+});
+
+test('the float shell texture distinguishes unknown, bare and newly repaired patches throughout the flash', () => {
+  for (let k=0; k<=255; k++) {
+    const flash = k/255;
+    assert.equal(packShellFlash(flash),flash);
+    assert.equal(packShellFlash(flash,{}),flash);
+    for (const patchMean of [0,1e-14,.123456,1]) {
+      const g = Math.fround(packShellFlash(flash,{patchMean}));
+      assert.ok(g >= 2);
+      assert.equal((Math.floor(g*.5)-1)/255,flash);
+      assert.equal(g%2 === 0,patchMean === 0);
+      assert.ok(Math.abs(g%2 - patchMean) < 1/16384);
+    }
+  }
 });
 
 test('the Canvas wear marker follows a fractional arc in the same orientation as its map ring', async t => {

@@ -304,7 +304,10 @@ vec4 membrane(float aa) {
     vec2 localPoint=pos-cell.xy;
     float l=length(localPoint);
     if(compressSkin) gap=smoothGap(gap,l-cell.z);
-    float s=l-cell.z*1.54;
+    // Pull the decorative skin back around the socket. At a distance
+    // keep the uninterrupted silhouette. The physical disk never changes.
+    float socket=layer==0 && cell.w<1. ? smoothstep(.84,1.5,camera.z) : 0.;
+    float s=l-cell.z*(1.54-.38*socket);
     float h=max(2.20-abs(d-s),0.);
     // Blend normals across the same live union as the silhouette.
     slope=mix(slope,localPoint,clamp(.5+(d-s)/4.4,0.,1.));
@@ -360,9 +363,13 @@ vec4 membrane(float aa) {
   else c+=vec3(.66,.35,.08)*color.a*glass*(.10+.85*roll);
   // Blue follows surviving material. A separate, thinner copper mark
   // shows recent wear, including on a side that is now completely bare.
-  if(shellScale>0. && q>.78-ar && q<1.+ar) {
+  if(shellScale>0. && q>.72-ar && q<1.+ar) {
     vec4 film=texelFetch(shells,ivec2(nearest,int(props.z)),0);
-    float coat=sqrt(film.r), hit=film.g;
+    float coat=sqrt(film.r), hit=film.g, patchMean=-1.;
+    if(hit>=2.) {
+      patchMean=mod(hit,2.);
+      hit=(floor(hit*.5)-1.)/255.;
+    }
     if(film.a>0.) {
       // World-space angle in turns. The stored bearing is the center of
       // section zero. Only the last worn arc receives the copper highlight.
@@ -373,15 +380,17 @@ vec4 membrane(float aa) {
       int stride=textureSize(coatings,0).x;
       coat=sqrt(texelFetch(coatings,ivec2(cellOffset%stride,cellOffset/stride),0).r);
       if(mod(bearing-film.r,32.)>=film.a) hit=0.;
+      else if(patchMean>=0.) coat=sqrt(patchMean);
     }
     if(coat>0.) {
-      float halfWidth=.02+.085*coat;
+      float halfWidth=.028+.11*coat;
       float rim=band(q-1.+halfWidth,halfWidth,ar*.71);
       float gloss=clamp(.48-.38*v.y-.26*v.x,0.,1.);
-      vec3 blue=mix(vec3(.06,.28,.85),vec3(.28,.64,1.),gloss);
+      float bevel=smoothstep(1.-2.*halfWidth,1.-.55*halfWidth,q);
+      vec3 blue=mix(vec3(.035,.14,.54),vec3(.15,.56,1.),.33*gloss+.67*bevel);
       float ice=band(q-1.+.50*halfWidth,.24*halfWidth,ar*.50);
-      blue=mix(blue,vec3(.66,.91,1.),ice*near*gloss*gloss);
-      c=mix(c,blue,rim*shellScale*coat*(1.85-.85*coat));
+      blue=mix(blue,vec3(.66,.91,1.),ice*near*(.20+.80*gloss*gloss));
+      c=mix(c,blue,rim*shellScale*coat*(2.-coat));
     }
     if(hit>0.) {
       float arc=fract(atan(v.y,v.x)*1.27323954);
@@ -414,6 +423,24 @@ void main() {
   }
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
+  if(kind==20) {
+    // A rounded, telescoping fang. The half-disk at the leading edge
+    // has exactly the inherited tip radius, even on a bent limb.
+    float r=props.w, span=props.z;
+    vec2 p=vec2(local.x-.5*span,local.y)/r;
+    float radius=length(vec2(max(0.,p.x),p.y));
+    float edge=radius+.26*clamp(-p.x*r/span,0.,1.);
+    float shine=sqrt(max(0.,1.-edge*edge));
+    float grain=.5+.5*cos(12.*p.x);
+    vec3 tissue=mix(vec3(.42,.008,.10),vec3(1.,.10,.17),shine);
+    tissue+=vec3(.22,.09,.04)*grain*shine*(1.-smoothstep(-.9,-.4,p.x));
+    float crown=smoothstep(-.55,.45,p.x+.12*shine);
+    tissue=mix(tissue,vec3(1.,.61,.44)+color.g*vec3(0.,.32,.4),crown*shine);
+    tissue+=vec3(.64,.57,.47)*exp(-8.*dot(p-vec2(.26,-.28),p-vec2(.26,-.28)));
+    tissue+=vec3(.39,.18,.13)*band(p.y+.37,.06,.1)*shine;
+    frag=vec4(tissue,color.a*disk(edge,1.,aa/r));
+    return;
+  }
   if(kind==18) {
     // The head stays at the measured center. The tapered stroke points
     // back along the present velocity and has no effect on collisions.

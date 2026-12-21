@@ -1,3 +1,4 @@
+import { validDrains } from './drainView.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
 import { LATE_POLICY_RULES } from '../full-sim/js/classes/policySnapshot.mjs';
 import { NodeType, EyeTargetType } from '../full-sim/js/classes/constants.js';
@@ -27,13 +28,14 @@ import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { frameBits, impactBits, impactCode, validCellFlags } from './impactView.mjs';
+import { packFang, validFangScalar } from './fangGeometry.mjs';
 import { crossedRegion, JOURNEY_RULES } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
 import { roleMask, TRACTS } from './alleleSource.mjs';
 import { snapshotBites } from './biteHistory.mjs';
 import { startRecoilHistory } from './recoilHistory.mjs';
 import { validBiteCommands } from './biteCommands.mjs';
-import { CONTACT_TICKS, snapshotBiteFlow, startBiteFlow, validShellContact, validSide } from './biteFlow.mjs';
+import { CONTACT_TICKS, snapshotBiteFlow, startBiteFlow, validBiteChips, validShellContact, validSide } from './biteFlow.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { packNutrientSites } from './nutrientSites.mjs';
 import { nodeNames } from './tissues.mjs';
@@ -238,7 +240,9 @@ export function validateReviewGeometry({buffers, counts, areas, mixes, meta}) {
   if(cells!==counts.points || edges!==counts.springs) throw new Error('Invalid recording geometry.');
   for(let i=0;i<points.length;i+=POINT)
     if(!Number.isFinite(points[i]) || !Number.isFinite(points[i+1]) || !Number.isFinite(points[i+2]) ||
-       !validCellFlags(points[i+3], nodeNames.length, meta?.rules, meta?.frameSites === true)) throw new Error('Invalid cell in recording.');
+       !validCellFlags(points[i+3], nodeNames.length, meta?.rules, meta?.frameSites === true) ||
+       ((points[i+3] >> 2) === NodeType.PREDATOR && !validFangScalar(points[i+5], meta?.rules)))
+      throw new Error('Invalid cell in recording.');
 }
 
 // A linked terrain update uses the same clamped bytes as chemistry alpha.
@@ -535,7 +539,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
           if (activities.length > dimSight && dimDetection(p))
             activities[dimSight + (slot >>> 3)] |= 1 << (slot & 7);
         } else points[k++] = type === 3 && p.neuronData?.isBrain ? nd?.localMemory?.rows.length ?? 0 : 0;
-        points[k++] = p.currentExertionLevel;
+        points[k++] = type === NodeType.PREDATOR ? packFang(b, p, world.rules) : p.currentExertionLevel;
       }
     }
     if (world.rules >= DYE_CHEMISTRY_RULES) {
@@ -1268,13 +1272,14 @@ export function validBiteFlow(flow, { rules, tick }) {
         !(fang === -1 || count(fang)) || !(target === -1 || count(target))) return false;
     previous = row;
   }
-  return true;
+  return validBiteChips(flow, rules, tick) && validDrains(flow, rules);
 }
 
 // The latest endpoints can disappear independently. Checking their indices
 // on a recording must not materialize the shapes of every animal in a fight.
-function readBiteFlow(flow, living) {
+function readBiteFlow(flow, living, rules) {
   if (flow === undefined) return null;
+  if (!validDrains(flow, rules, living)) throw new Error('Invalid cell reserves in display frame.');
   for (const { a, b, fang, target, footprint } of flow.rows) {
     const attacker = living.get(a), prey = living.get(b);
     if ((!attacker && !prey) || fang >= (attacker?.cellCount ?? attacker?.massPoints.length ?? 0) ||
@@ -1342,7 +1347,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
       throw new Error('Invalid food trace selection');
     view[name] = examples;
   }
-  view.biteFlow = readBiteFlow(packet.biteFlow, view.living);
+  view.biteFlow = readBiteFlow(packet.biteFlow, view.living, view.rules);
   readRocks(view, packet.counts, arrays);
   readDrift(view, arrays, streamDrift);
   return view;

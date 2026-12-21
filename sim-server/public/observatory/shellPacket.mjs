@@ -1,4 +1,20 @@
-import { ARC_RULES, RING_RULES, SECTORS, breached, validFootprint } from '../full-sim/js/classes/shellRing.mjs';
+import { ARC_RULES, RING_RULES, SECTORS, arcMean, breached, validFootprint } from '../full-sim/js/classes/shellRing.mjs';
+
+// Measure the material present now, including repair since the last hit.
+// The 32 map averages cannot resolve a narrow cut across a bin boundary.
+export function displayedPatchMean(ring) {
+  return ring?.arcs ? arcMean(ring.arcs, ring.start, ring.count) : ring?.patchMean;
+}
+
+// RGBA32F film.g. Legacy rows retain the normalized flash. Each flash
+// byte otherwise owns two units, with the first unit holding the mean.
+// One float32 step at 512 keeps even a trace of new coating above zero.
+export function packShellFlash(flash, ring) {
+  const byte = Math.round(255 * flash);
+  const mean = displayedPatchMean(ring);
+  if (mean === undefined) return byte / 255;
+  return 2 * (1 + byte) + (mean > 0 ? Math.max(1 / 16384, mean) : 0);
+}
 
 // Most cells have no directional wear. Only those with a ring need an
 // absolute point slot in the frame description. Hex keeps the 32 sector
@@ -10,10 +26,10 @@ export function packRing(slot, ring) {
     const byte = v > 0 ? Math.max(1, Math.round(v * 255)) : 0;
     samples += byte.toString(16).padStart(2, '0');
   }
-  // An opening can be narrower than one map sample. Preserve that fact
-  // for the finder without putting the full interval list on every cell.
+  // The finder asks about any gap. The renderer needs the current mean
+  // on the last worn patch, which may be elsewhere on this same cell.
   const row = [slot, angle, start, count, samples];
-  if (ring.arcs) row.push(breached({ ring }));
+  if (ring.arcs) row.push(breached({ ring }), displayedPatchMean(ring));
   return row;
 }
 
@@ -24,8 +40,13 @@ export function validRingRows({ rings, meta, counts }) {
   const continuous = meta.rules >= ARC_RULES;
   let last = -1;
   for (const row of rings) {
-    if (!Array.isArray(row) || row.length !== (continuous ? 6 : 5) ||
-        (continuous && typeof row[5] !== 'boolean')) return false;
+    if (!Array.isArray(row)) return false;
+    if (continuous) {
+      // Older recordings carry only the boolean for a cell-wide breach.
+      if ((row.length !== 6 && row.length !== 7) || typeof row[5] !== 'boolean') return false;
+      if (row.length === 7 && (!Number.isFinite(row[6]) || row[6] < 0 || row[6] > 1 ||
+          (row[6] === 0 && !row[5]))) return false;
+    } else if (row.length !== 5) return false;
     const [slot, angle, start, count, samples] = row;
     if (!Number.isSafeInteger(slot) || slot <= last || slot >= counts.points ||
         !Number.isFinite(angle) || Math.abs(angle) > Math.PI ||
@@ -40,7 +61,7 @@ export function readRings(packet, surface) {
   if (packet.rings === undefined) return;
   if (!surface || !validRingRows(packet)) throw new Error('Invalid shell sectors.');
   const rings = new Map();
-  for (const [slot, angle, start, count, samples, gap] of packet.rings) {
+  for (const [slot, angle, start, count, samples, gap, patchMean] of packet.rings) {
     const thickness = [];
     let sum = 0;
     for (let i = 0; i < samples.length; i += 2) {
@@ -53,7 +74,8 @@ export function readRings(packet, surface) {
     const mean = surface[slot * 2];
     if (!mean || !sum || Math.abs(mean - sum / SECTORS) > 1.5 || (gap === false && thickness.includes(0)))
       throw new Error('Inconsistent shell sectors.');
-    rings.set(slot, { angle, start, count, thickness, ...(gap !== undefined && { breached: gap }) });
+    rings.set(slot, { angle, start, count, thickness, ...(gap !== undefined && { breached: gap }),
+      ...(patchMean !== undefined && { patchMean }) });
   }
   return rings;
 }

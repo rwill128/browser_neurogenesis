@@ -1,3 +1,4 @@
+import { scatter, shadeReserves } from './strikeMotion.mjs';
 // Observed tissue-to-tissue transfers only. A full reserve, photosynthesis,
 // a seed meal and an impact are all independent of the balance shown here.
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
@@ -192,13 +193,35 @@ function contact(ctx, fang, wound, row, tick, age, zoom, reciprocal) {
   // measured patch to make space for a simultaneous reciprocal transfer.
   ctx.translate(x, y);
   ctx.rotate(Math.atan2(dy, dx));
-  if (reciprocal) ctx.translate(0, Math.min(7, d * .2));
+  // Short-lived intake streaks mark the size and direction of a real
+  // transfer. They fade at the fang even when the prey has moved away.
+  if (row.paid > 0 && d > 18 && age < 8) {
+    ctx.save();
+    const strength = Math.min(1, Math.sqrt(row.paid / 24));
+    const phase = (tick % 8) / 8;
+    ctx.globalAlpha *= (.38 + .62*strength)*(1-age/8);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const end = (phase+i/3)%1;
+      const x = d*(.12+.78*end);
+      const offset = Math.sin(end*Math.PI)*(i-1)*Math.min(6,d/10);
+      ctx.beginPath();
+      ctx.moveTo(x-Math.min(end*.6,.20)*d, offset);
+      ctx.lineTo(x, offset*.73);
+      ctx.lineWidth = 1.3 + strength*2;
+      ctx.strokeStyle = end < .36 ? '#ff874c' : mint;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // Leave the actual tooth, cleft and draining organ in view.
+  if (reciprocal || d > 25) ctx.translate(0, Math.min(34, d * .52));
   // At tangency the midpoint often lies on top of the struck material.
   // Leave enough room to see it, even when the two radii differ.
   const clear = row.footprint ? Math.min(d * .88, wound.r + 14) : 0;
   if (row.paid > 0) {
     const part = (tick % 9) / 9;
-    const mid = d * (.26 + .48 * part);
+    const mid = d * (.18 + .64 * part);
     const size = Math.min(7, Math.max(3.5, d * .26));
     // A bright mint front moves from the paying cell into the fang.
     ctx.beginPath();
@@ -344,7 +367,9 @@ export function bitePainter() {
         (age < CONTACT_TICKS ? 500 : 0) - distance - age * 4 + (prior.has(r.id) ? 60 : 0);
       visible.set(r.id, { ...r, x, y, w, h, age, body, priority, reserve: reserveFraction(body) });
     }
-    if (!visible.size) { prior.clear(); return false; }
+    shadeReserves(ctx, world, v, flow.drains, visible, read);
+    const chips = !reduced && scatter(ctx, world, v, flow.chips, pair);
+    if (!visible.size) { prior.clear(); return chips; }
     const candidates = [...visible.values()].sort((a,b) => b.priority - a.priority || a.id - b.id);
     const limit = Math.min(v.z < 2.5 ? 5 : 10, Math.max(3, Math.floor(v.w * v.h / 78000)));
     const labels = pair ? [] : candidates.slice(0, 2 * limit);
@@ -390,6 +415,11 @@ export function bitePainter() {
     for (const { r, fang, wound } of contacts.values()) {
       const reverse = contacts.get(r.b + '/' + r.a)?.r;
       const reciprocal = reverse?.fang === r.target && reverse.target === r.fang;
+      // Keep both labels clear of the opening and the material in flight.
+      // Do not cover a twisting contact just because there is room between arms.
+      if (v.w > 640 && v.z >= 2 && !pair)
+        occupied.push({ x:(fang.x+wound.x)/2, y:(fang.y+wound.y)/2,
+          w:Math.abs(fang.x-wound.x)/2+34, h:Math.abs(fang.y-wound.y)/2+34 });
       contact(ctx, fang, wound, r, reduced ? 4 : world.tick, world.tick - r.last, v.z, reciprocal);
       drawn = true;
     }
@@ -416,7 +446,7 @@ export function bitePainter() {
       legend(ctx, v, world.tick - flow.since, !!pair, selectedId, latest, reverse);
     }
     ctx.restore();
-    return drawn || !!pair;
+    return drawn || chips || !!pair;
   };
 }
 

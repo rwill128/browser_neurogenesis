@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What makes a fight worth watching?
+
+[Checkpoint 362](docs/RETURN-BITE.md) shows what changes on the bodies. In an 8× Archipelago, #409 feeds with one arm, gets hit on another, bites back, blocks a fang and then loses more through a swimmer that was already low on energy. A two-camera recording lets us check the sequence at any tick. The projecting teeth, cuts and local reserves come from the living simulation. Rules remain at 149.
+
+The goal is an exchange you can anticipate from posture and anatomy and understand without reading a number. Keep the numbers for inspection. A promising next experiment is whether limited local supply should constrain motor work. Can a drained swimmer turn an injury into a curved escape or expose another arm? Compare the same initial encounters with intact circulation, local limits and restored uniform distribution. Check that long limbs can still work and the change leaves an opportunity to escape. No local motor penalty has been introduced.
+
 ## Can I see a defense fail as it happens?
 
 [Checkpoint 361](docs/BITE-COLORS.md) makes red fangs and the local blue coating visible in Natural view. A block lights the defender blue. A transfer lights the receiving fang mint and the losing tissue coral. The latest strike can differ from the 60-tick balance, even during the same contact. The four early Archipelagos had 1,914 strikes and a median uninterrupted exchange of three ticks. Rules remain at 149.

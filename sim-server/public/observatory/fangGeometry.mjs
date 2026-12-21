@@ -1,0 +1,45 @@
+import config from '../full-sim/js/config.js';
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { DYE_CHEMISTRY_RULES, tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { toothAxis } from '../full-sim/js/classes/livingSurface.mjs';
+import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+
+// A fang has had no exertion command since rules 61. The first scalar
+// remains the feeding observation. A negative second scalar distinguishes
+// a measured width from legacy exertion, including a resting zero.
+const INHIBITED = -2;
+
+function liveStrength(body, p, rules) {
+  if (rules >= DYE_CHEMISTRY_RULES && !tissueActivity(p)) return 0;
+  return body._sanitizePredatorRadiusGene(p.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX;
+}
+
+export function packFang(body, p, rules) {
+  if (!(rules >= LOAD_RULES) || body.isUnstable || p.detached || !body._sanitizePredatorRadiusGene)
+    return p.currentExertionLevel ?? 0;
+  const strength = liveStrength(body, p, rules);
+  return strength === 0 ? INHIBITED : -strength;
+}
+
+export function validFangScalar(value, rules) {
+  if (value >= 0 && value <= 1) return true;
+  return (rules >= LOAD_RULES && value >= -1 && value < 0) ||
+    (rules >= DYE_CHEMISTRY_RULES && value === INHIBITED);
+}
+
+export function readFangStrength(value) {
+  if (value === INHIBITED) return 0;
+  if (value >= -1 && value < 0) return -value;
+}
+
+// Only expand teeth on visible bodies. In recordings, shape is the
+// borrowed set of points and springs. Do not cache it across bodies.
+// This is reach in the current pose, before a rock or tissue stops it.
+export function visibleFang(shape, p, rules) {
+  if (!(rules >= LOAD_RULES) || p.nodeType !== NodeType.PREDATOR ||
+      shape.isUnstable || p.detached || !(p.radius > 0)) return;
+  const strength = shape._sanitizePredatorRadiusGene ? liveStrength(shape, p, rules) : p.fangStrength;
+  if (!(strength > 0 && strength <= 1)) return;
+  const tooth = toothAxis(shape, p, strength, true);
+  if (tooth.tip > 0) return tooth;
+}

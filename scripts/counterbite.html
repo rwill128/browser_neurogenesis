@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The return bite · Neurogenesis</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:clamp(12px,3vh,32px) 16px;background:#080f1a;color:#ecf4ff;font:15px/1.45 -apple-system,system-ui,sans-serif}main{margin:auto;max-width:1080px}header,nav,section,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:14px}h1{font-size:24px;line-height:1.1;font-weight:650;letter-spacing:-.5px;margin:0 0 6px}
+small,footer{color:#a0b2c6;font-size:13px}video{display:block;width:100%;height:min(62vh,65vw);object-fit:contain;background:#040911;border-radius:10px}video[hidden]{display:none}
+button{font:inherit;font-size:14px;line-height:1;font-weight:550;background:#141f30;border:1px solid #2b3b51;color:#d9e5f3;padding:11px;border-radius:8px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#7cdec5}button[aria-pressed=true]{color:#7df2d4;background:#143a3b;border-color:#237168}
+button#play{color:#092322;background:#77e7c8;width:83px}input{min-width:75px;accent-color:#77e7c8;flex:1;cursor:pointer}section{padding:14px 0}output{font:13px ui-monospace,monospace;min-width:64px;text-align:right}
+p{font-size:17px;min-height:1.7em;line-height:1.4;margin:13px 0;color:#dae6f5}footer{border-top:1px solid #203045;padding-top:12px;justify-content:space-between}
+i{display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:50%;background:#ff936e}#b i{background:#ffdb5a}
+@media(max-width:580px){body{padding:12px}button{font-size:12px;padding:10px 7px}p{font-size:15px}footer{font-size:12px}}
+</style>
+</head><body>
+<main>
+<header><div><h1>The return bite</h1><small>Neurogenesis &nbsp; / &nbsp; 8× Archipelago &nbsp; / &nbsp; Seed 1322</small></div><nav aria-label="Follow a creature">
+<button id="a" aria-pressed="true"><i></i>Follow #409</button>
+<button id="b" aria-pressed="false"><i></i>Follow #699</button></nav></header>
+<video preload="auto" src="counterbite.mp4" muted playsinline loop aria-label="Follow the orange animal"></video>
+<video preload="auto" src="flank.mp4" muted playsinline loop hidden aria-label="Follow the gold animal"></video>
+<section><button id="play">Play</button><button id="back" aria-label="Previous tick">◀</button><button id="next" aria-label="Next tick">▶</button>
+<input type="range" min="45" max="188" step="1" value="45" id="seek" aria-label="Tick">
+<output id="when">Tick 45</output></section>
+<nav id="chapters" aria-label="Jump to a moment"><button data-tick="71">First meal</button><button data-tick="129">Shell breaks</button><button data-tick="141">Fang against fang</button><button data-tick="157">Second opening</button></nav>
+<p id="description"></p>
+<footer><span>One frame per tick · ⅕ simulation speed</span><span>Space to play or pause &nbsp; · &nbsp; ← → to step</span></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), clips=[...document.querySelectorAll('video')];
+let current=clips[0], tick=45;
+const descriptions=[
+[45,'Watch the red fang on the upper arm of the orange animal. The gold animal approaches from below.'],
+[71,'Orange feeds on the green animal above it. Watch the cell at the point of contact darken.'],
+[100,'Follow the lower arm of the orange animal. Its striped turquoise swimmer is now within reach of a gold fang.'],
+[129,'Gold cuts through the swimmer’s coating. Blue fragments scatter and the swimmer goes dark.'],
+[140,'Orange strikes back. The two red fangs meet.'],
+[141,'Orange takes energy while its own coating blocks the return bite. Step forward once to see both attacks blocked.'],
+[142,'Both fangs meet resistance. Watch the gold fang slide past its opponent.'],
+[157,'A different gold fang reaches the same swimmer. The swimmer darkens again, then slowly begins to refill.']
+];
+function update(t){
+ tick=Math.max(45,Math.min(188,t));$('seek').value=tick;$('when').textContent='Tick '+tick;
+ $('description').textContent=descriptions.filter(([start])=>start<=tick).at(-1)[1];
+ for(const b of $('chapters').children)b.setAttribute('aria-pressed',Number(b.dataset.tick)===tick);
+}
+function jump(t){current.pause();update(t);current.currentTime=(tick-45+.1)/24}
+function switchTo(i){
+ if(current===clips[i])return;
+ const run=!current.paused;
+ current.pause();current.hidden=true;current=clips[i];current.hidden=false;
+ $('a').setAttribute('aria-pressed',i===0);$('b').setAttribute('aria-pressed',i===1);
+ jump(tick);if(run)current.play();
+}
+for(const v of clips){v.playbackRate=.5;v.onclick=()=>$('play').click()}
+$('a').onclick=()=>switchTo(0);$('b').onclick=()=>switchTo(1);
+$('play').onclick=()=>current.paused?current.play():current.pause();
+$('back').onclick=()=>jump(tick-1);$('next').onclick=()=>jump(tick+1);
+$('seek').oninput=e=>jump(Number(e.target.value));
+for(const b of $('chapters').children)b.onclick=()=>jump(Number(b.dataset.tick));
+onkeydown=e=>{
+ if(e.altKey||e.metaKey||e.ctrlKey)return;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();jump(tick+(e.key==='ArrowRight'?1:-1))}
+ if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();$('play').click()}
+};
+function frame(){
+ const t=45+Math.floor(current.currentTime*24+.0001);
+ if(t!==tick&&!current.seeking)update(t);
+ const label=current.paused?'Play':'Pause';if($('play').textContent!==label)$('play').textContent=label;
+ requestAnimationFrame(frame);
+}
+update(45);frame();
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches)current.play().catch(()=>{});
+</script></body></html>

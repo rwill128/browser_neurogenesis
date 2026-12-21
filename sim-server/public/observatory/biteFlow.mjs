@@ -1,3 +1,4 @@
+import { measureDrains } from './drainView.mjs';
 // An optional live observation, independent of the exchange log and saves.
 // Each of the 60 tick buckets contains only numbers.
 import { TOOTH_REACH, layerWork } from '../full-sim/js/classes/livingSurface.mjs';
@@ -10,6 +11,34 @@ import { watchBiteInputs, validBiteInputs } from './biteInputs.mjs';
 const sessions = new WeakMap();
 const span = 60, wearStride = 15, loadStride = wearStride + 6, eventStride = 8;
 export const CONTACT_TICKS = 12;
+export const CHIP_TICKS = 24;
+const chipLimit = 64;
+
+// A new or bare hit can replace a row's contact immediately. Record where
+// material actually came off, independently of the animal's later pose.
+// Rank by the width and depth of the cut and its remaining visible time.
+function rememberChip(session, tick, order, a, b, target, load, loss, cleared) {
+  const chips = session.chips ??= [];
+  while (chips.length && tick - chips[0].tick >= CHIP_TICKS) chips.shift();
+  if (chips.length === chipLimit) {
+    let weakest = -1, score = loss * load.width * CHIP_TICKS;
+    for (let i = 0; i < chips.length; i++) {
+      const c = chips[i], weight = c.loss * c.width * (CHIP_TICKS - (tick - c.tick));
+      if (weight < score || (weight === score && weakest < 0)) {
+        weakest = i;
+        score = weight;
+      }
+    }
+    if (weakest < 0) return;
+    chips.splice(weakest, 1);
+  }
+  // Outward from the struck surface. The solver measures signed relative
+  // slip along (ny, -nx) in world units per tick, before friction.
+  const nx = -load.nx || 0, ny = -load.ny || 0, radius = target.radius;
+  const x = target.pos.x + nx * radius, y = target.pos.y + ny * radius;
+  chips.push({ tick, order, a, b, x, y, nx, ny, radius, width: load.width,
+    loss, cleared, slip: load.signed || 0 });
+}
 
 // Identity follows a surviving point through reindexing. Neither a replacement
 // at its old slot nor a copy with its inherited locus can acquire the marker.
@@ -47,6 +76,10 @@ function observer(session) {
         // Only the solver has the work done before that correction.
         if (load) slot.wear.push(load.closing, load.impulse, load.friction, load.work, load.width, load.normalWork);
         else slot.wear.push(0, 0, 0, 0, 0, 0);
+        // Before local coating, a bite wore the whole layer uniformly.
+        if (load?.patch && before > after)
+          rememberChip(session, tick, slot.events.length / eventStride, attacker.id, prey.id,
+            target, load, before - after, after === 0);
       }
     }
     // A bare patch can transmit pressure just as a coated one can.
@@ -205,7 +238,44 @@ export function snapshotBiteFlow(world) {
     }
   }
   rows.sort((p, q) => p.a - q.a || p.b - q.b);
-  return { since, rows };
+  const flow = { since, rows };
+  const drains = measureDrains(rows, living, world.rules);
+  if (drains) flow.drains = drains;
+  if (session.chips) for (const chip of session.chips) {
+    if (tick - chip.tick < CHIP_TICKS && attackers.get(chip.a)?.has(chip.b))
+      (flow.chips ??= []).push({ ...chip });
+  }
+  return flow;
+}
+
+// Validate after the ordered rows. An older cut can outlast its cell, or
+// even the coating at its old site, without belonging to the newest bite.
+export function validBiteChips(flow, rules, tick) {
+  if (!flow) return false;
+  if (!Object.hasOwn(flow, 'chips')) return true;
+  const { chips, rows } = flow;
+  if (!(rules >= RING_RULES) || !Array.isArray(rows) || !Array.isArray(chips) || !chips.length || chips.length > chipLimit) return false;
+  const pairs = new Map();
+  for (const row of rows) if (row?.contact)
+    pairs.set(row.a + '/' + row.b, { contact: row.contact, remaining: row.hits });
+  let previous;
+  for (const e of chips) {
+    if (!e || !Number.isSafeInteger(e.tick) || e.tick <= flow.since || e.tick > tick || tick - e.tick >= CHIP_TICKS ||
+        !Number.isSafeInteger(e.order) || e.order < 0 ||
+        (previous && (previous.tick > e.tick || (previous.tick === e.tick && previous.order >= e.order))) ||
+        !Number.isSafeInteger(e.a) || !Number.isSafeInteger(e.b) ||
+        ![e.x,e.y,e.radius,e.width,e.slip].every(n => Number.isFinite(n) && Math.abs(n) < 1e7) ||
+        !Number.isFinite(e.nx) || !Number.isFinite(e.ny) || Math.abs(e.nx*e.nx + e.ny*e.ny - 1) > 1e-8 ||
+        !(e.radius > 0 && e.width > 0 && e.loss > 0 && fraction(e.loss)) || typeof e.cleared !== 'boolean') return false;
+    const pair = pairs.get(e.a + '/' + e.b), c = pair?.contact;
+    if (!c || c.tick < e.tick || (c.tick === e.tick && c.order < e.order)) return false;
+    const latest = e.tick === c.tick && e.order === c.order;
+    if (--pair.remaining < (latest ? 0 : 1)) return false;
+    if (latest && (e.radius !== c.pose?.target || e.slip !== c.pose.signed ||
+        e.width !== c.load?.width || e.loss !== c.before - c.after || e.cleared !== (c.after === 0))) return false;
+    previous = e;
+  }
+  return true;
 }
 
 // Old movies contain only the energy rows. Never synthesize a measurement

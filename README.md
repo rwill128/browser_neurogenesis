@@ -10,7 +10,7 @@ On macOS with Python 3, double-click **Start Neurogenesis.command**. Leave its T
 
 Open the Observatory to start an 8× Archipelago with **Adaptive rhythms**. Each animal inherits a movement pattern. Whether it grows neurons, uses them and lets them change its movements can all evolve. Under **Ecosystem → Find an organism → Adaptive rhythms**, compare **Active brain** with **No neural cells**. Select an animal and look for **Brain influence** to see how much its movements actually change.
 
-To follow a fight, choose **Ecosystem → Watch bite** in **Natural** view. [See a red fang break through a blue shell](docs/BITE-COLORS.md) one tick after a block.
+To follow a fight, choose **Ecosystem → Watch bite** in **Natural** view. [Watch two fangs meet](docs/RETURN-BITE.md) and follow the same swimmer through two attacks. [Bite colors](docs/BITE-COLORS.md) explains the numbers.
 
 To see a plume affect a neighbor, open **Dye** and choose **Find an organism → Dye chemistry**. The [Dye response guide](docs/DYE-CHEMISTRY.md) shows a swimmer recovering after passing through violet water and a fang disabled by cyan.
 

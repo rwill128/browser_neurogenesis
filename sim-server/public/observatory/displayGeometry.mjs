@@ -1,5 +1,6 @@
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
 import { readImpact, readFrameSite } from './impactView.mjs';
+import { readFangStrength } from './fangGeometry.mjs';
 import { readShell } from './surfaceView.mjs';
 import { readFoodMotion } from './foodMotion.mjs';
 import { setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -50,6 +51,7 @@ export function readPoint(p, x, y, radius, flags, first, second, eyeBearings, mo
   const feeding = type === 0 || type === 1;
   p.fedLastTick = feeding && first === 1;
   p.feedingContact = feeding && (first === 1 || first === 2) ? true : feeding && first === 3 ? false : undefined;
+  if (type === 0 || p.nodeType === 0) p.fangStrength = type === 0 ? readFangStrength(second) : undefined;
   p.impactPressure = readImpact(flags);
   p.frameSite = readFrameSite(flags);
   p.nodeType = type;
@@ -60,7 +62,7 @@ export function readPoint(p, x, y, radius, flags, first, second, eyeBearings, mo
     if (motorVectors) setMotorFlow(p, first, second);
     else forgetMotorFlow(p);
     p.currentExertionLevel = undefined;
-  } else p.currentExertionLevel = second;
+  } else p.currentExertionLevel = type === 0 && second < 0 ? 0 : second;
 }
 
 // A recording owns its immutable buffers until the last reference to that

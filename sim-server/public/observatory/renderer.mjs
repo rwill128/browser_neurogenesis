@@ -1,3 +1,5 @@
+import { showTeeth, canvasTooth } from './toothView.mjs';
+import { packShellFlash, displayedPatchMean } from './shellPacket.mjs';
 import { cellLight, lightColors, wideStrikes } from './biteLight.mjs';
 import { markPadding, motionLayer, particleMark, driftTint } from './particleMark.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -423,6 +425,12 @@ export function makeRenderer(canvas, fallbackSurface) {
       }
       return flush();
     }
+    if (layer === 0 && !waterOnly) showTeeth(world, view, frame, shapeFor, focus, lights,
+      (pos, length, tip, angle, alpha, glow) => {
+        const pad = tip + 1/z;
+        quad(20, pos.x + .5*length*Math.cos(angle), pos.y + .5*length*Math.sin(angle),
+          .5*length + pad, pad, [1, glow, 0], alpha, angle, length, tip);
+      });
     for (const r of frame ? world.rocks : world.reefs.visible(x - hw, y - hh, x + hw, y + hh)) {
       const pad = r.radius * 1.28;
       quad(6, r.x, r.y, pad, pad, r.fixed ? [0.26, 0.36, 0.43] : [0.3, 0.43, 0.47], 1, 0, r.id, r.grips);
@@ -568,7 +576,7 @@ export function makeRenderer(canvas, fallbackSurface) {
           if (surface) {
             const ring = p.ring;
             shells[i] = ring ? ring.start : shellByte(p)/255;
-            shells[i+1] = Math.round(255 * shellFlash(p, tick))/255;
+            shells[i+1] = packShellFlash(shellFlash(p, tick), ring);
             shells[i+3] = ring ? ring.count : 0;
             if (ring) {
               const angle = .5 + ring.angle / (2*Math.PI);
@@ -865,6 +873,8 @@ function simpleRenderer(canvas) {
     function rock(dx, dy, r) {
       disk({ x: r.x + dx, y: r.y + dy }, r.radius, r.fixed ? '#304551' : '#4b656e');
     }
+    if (layer === 0 && !waterOnly) showTeeth(world, view, frame, shapeFor, focus, lights,
+      (...args) => canvasTooth(ctx, at, ...args));
     for (const r of world.rocks) at(r, r.radius, rock);
     if (waterOnly) {
       if (frame) ctx.restore();
@@ -996,14 +1006,35 @@ function simpleRenderer(canvas) {
           if (surface && (p.shell > 0 || p.shellHit !== undefined)) {
             const fade = shellFlash(p, world.tick);
             const ring = p.ring;
+            const patch = displayedPatchMean(ring);
+            // Clip only the last measured cut. Neighboring portions of
+            // the same averaged sector can still have material on them.
+            if (patch !== undefined) {
+              const from = ring.angle + (ring.start-.5) * SECTOR_ANGLE;
+              const to = from + ring.count * SECTOR_ANGLE;
+              if (patch > 0) {
+                const amount = Math.sqrt(patch), width = r*(.056+.22*amount);
+                ctx.globalAlpha = alpha * surface * amount * (2 - amount);
+                ctx.beginPath();
+                ctx.arc(p.pos.x, p.pos.y, r-width/2, from, to);
+                ctx.strokeStyle = '#398aff';
+                ctx.lineWidth = width;
+                ctx.stroke();
+              }
+              ctx.save();
+              ctx.beginPath();
+              ctx.moveTo(p.pos.x,p.pos.y);
+              ctx.arc(p.pos.x,p.pos.y,1.25*r,to,from+2*Math.PI);
+              ctx.clip();
+            }
             for (let i=0; i<(ring ? SECTORS : 1); i++) {
               const amount = Math.sqrt(ring ? ring.thickness[i] : shellByte(p)/255);
               if (!amount) continue;
               const a = ring ? ring.angle + (i-.5)*SECTOR_ANGLE : 0;
               // A hairline at the display's resolution, dimmed in
               // proportion to the material left on this side.
-              const width = Math.max(r * (.04 + .17 * amount), Math.min(.34*r, .84/(z*d)));
-              ctx.globalAlpha = alpha * surface * amount * (1.85 - .85 * amount);
+              const width = Math.max(r * (.056 + .22 * amount), Math.min(.34*r, .84/(z*d)));
+              ctx.globalAlpha = alpha * surface * amount * (2 - amount);
               ctx.beginPath();
               ctx.arc(p.pos.x,p.pos.y,r-width/2,a,a+(ring ? SECTOR_ANGLE : 2*Math.PI));
               ctx.strokeStyle = '#398aff';
@@ -1019,6 +1050,7 @@ function simpleRenderer(canvas) {
                 ctx.stroke();
               }
             }
+            if (patch !== undefined) ctx.restore();
             if (fade) {
               ctx.globalAlpha = alpha * surface * fade;
               ctx.strokeStyle = '#ff9261';

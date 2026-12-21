@@ -1,6 +1,8 @@
 // An optional recurrent controller adjusts a body's inherited oscillator.
-// The input circuit evolves. Only its two outgoing weights per unit learn
-// within a lifetime. No target labels, desired bearings or feeding bonuses.
+// Both the recurrent readouts and individual eye connections can learn.
+// No target labels, desired bearings or feeding bonuses.
+import { rebindEyes } from './eyeResponses.mjs';
+import { neuralSight, settleEyes } from './eyeMotion.mjs';
 import config from '../config.js';
 import { NodeType as N } from './constants.js';
 import { motorNoise } from '../engine/motorNoise.mjs';
@@ -83,6 +85,7 @@ function firstSample(m) {
 // grows back it starts with the birth weights, never with a stale reward.
 export function rebindModulation(body) {
   const m = body.modulation;
+  if (body.eyeResponses) rebindEyes(body, !activeModulation(body));
   if (!m?.state) return;
   const width = Math.min(UNITS, 2 * neuronCount(body));
   if (!width) m.state = null;
@@ -108,7 +111,7 @@ function settle(body, m, s, width) {
     const trial = body[TRIAL];
     const step = .018 * m.gene.plasticity * advantage;
     const decay = .94 ** dt;
-    let changed = false;
+    let changed = body.eyeResponses && settleEyes(body.eyeResponses, step, decay, trial?.freezeModulation);
     for (let i = 0; i < 2 * width; i++) {
       const next = clamp(s.weights[i] + step * s.trace[i], -2, 2);
       if (next !== s.weights[i]) changed = true;
@@ -127,7 +130,7 @@ function settle(body, m, s, width) {
 
 // Called once per fresh command tick. A cooling motor keeps the previous
 // physical command. Delay and contact do not generate extra learning draws.
-export function modulate(body, phase, signal, relativeBearing, contact, light, turning) {
+export function modulate(body, phase, signal, relativeBearing, contact, light, turning, scan) {
   const m = body.modulation, g = m.gene;
   const width = Math.min(UNITS, 2 * neuronCount(body));
   if (!width || !g.enabled || !g.reliance) return;
@@ -138,10 +141,11 @@ export function modulate(body, phase, signal, relativeBearing, contact, light, t
   const sin = Math.sin(phase), cos = Math.cos(phase), w = g.network;
   const noise = key => g.plasticity ? motorNoise(config.EXPLORATION_SEED, body.id, body.absoluteAgeTicks, key) : 0;
   const push = noise(0x41444150), steer = turning ? noise(0x5455524e) : 0;
+  const eyes = scan && neuralSight(body, scan, width, push, steer);
   let drive = 0, turn = 0;
   for (let u = 0; u < width; u++) {
     const i = STRIDE * u, k = 2 * u, h = s.hidden[u];
-    const activation = Math.tanh(w[i] + w[i+1]*reserve + w[i+2]*x + w[i+3]*y +
+    const activation = Math.tanh(w[i] + w[i+1]*reserve + (eyes ? eyes.hidden[u] : w[i+2]*x + w[i+3]*y) +
       w[i+4]*contact + w[i+5]*light + w[i+6]*s.mean + w[i+7]*sin + w[i+8]*cos + w[i+9]*h);
     const value = s.hidden[u] = .6*h + .4*activation;
     drive += value * (w[i+10] + s.weights[k]);
@@ -154,8 +158,8 @@ export function modulate(body, phase, signal, relativeBearing, contact, light, t
   const scale = 1 / Math.sqrt(width);
   const strength = g.reliance;
   const jitter = .18 * Math.sqrt(g.plasticity);
-  s.drive = strength * Math.tanh(drive * scale + jitter * push);
-  s.turn = turning ? Math.PI * strength * Math.tanh(turn * scale + jitter * steer) : 0;
+  s.drive = strength * Math.tanh(drive * scale + (eyes?.drive ?? 0) + jitter * push);
+  s.turn = turning ? Math.PI * strength * Math.tanh(turn * scale + (eyes?.turn ?? 0) + jitter * steer) : 0;
   const trial = body[TRIAL];
   if (trial?.silenceModulation && (s.drive || s.turn)) {
     trial.onSilent?.();
@@ -173,7 +177,7 @@ export function inspectModulation(body) {
   const neurons = neuronCount(body), active = enabled && reliance > 0 && neurons > 0;
   return {
     enabled, neurons, active, reliance, plasticity, retention, samples: m.samples, updates: m.updates,
-    last: m.state?.last ?? -1, inherited: m.inherited, influence: m.samples ? m.total / m.samples : 0,
+    last: m.state?.last ?? -1, inherited: m.inherited || !!body.eyeResponses?.some(r => r.inherited), influence: m.samples ? m.total / m.samples : 0,
     drive: active && m.state ? m.state.drive : 0, turn: active && m.state ? m.state.turn : 0,
   };
 }

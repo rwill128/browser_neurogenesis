@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can one eye steer toward something and another steer away?
+
+[Checkpoint 358](docs/EYE-RESPONSES.md) gives each eye independent inherited reflexes and separate adaptive connections under rules 148. In a 4× run, #13 grew neurons and the acquired weights from each eye measurably changed the same stroke. Across four Archipelagos, 91 animals produced positive thrust while seeing both food and foreign tissue. Keep the question of fitness open. Compare matched continuations with learning frozen separately for each eye, using meals, injuries and surviving offspring as outcomes.
+
 ## Can the world keep running without the tab?
 
 [Checkpoint 357](docs/RENDERING.md#letting-the-launcher-run-the-world) hands the complete world to a local process when the eye button is clicked. With the application tab closed, the same 8× world reached 35.85 ticks/s over a 35-second interval versus 37.43 directly. Both tested browser returns matched the local saves and uninterrupted runs. Preserve single ownership during failures and retain the in-tab option when the launcher is unavailable. Longer tests should measure memory and periodic checkpoint cost on larger saves.

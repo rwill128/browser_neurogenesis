@@ -830,6 +830,28 @@ input[type='range'] {
   border-radius: 7px;
   margin: 9px 0 5px;
 }
+.eye-responses table {
+  width: 100%;
+  margin: 7px 0 9px;
+  border-collapse: collapse;
+  text-align: right;
+  font: 12px var(--mono);
+}
+.eye-responses th {
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.eye-responses thead { color: var(--dim); }
+.eye-responses th:first-child { text-align: left; }
+.eye-responses tbody { border-top: 1px solid var(--edge); }
+.eye-responses :is(td, th) { padding: 6px 0; }
+.eye-responses td div {
+  height: 3px;
+  background: linear-gradient(to right, var(--mint) var(--input), var(--edge) var(--input));
+  border-radius: 3px;
+  margin: 3px 0 0 8px;
+}
+.eye-responses .eye-learning { color: #c5b4ff; }
+.eye-responses .eye-learning > * { padding-top: 0; }
 .pill {
   display: inline-block;
   color: #d1dcea;

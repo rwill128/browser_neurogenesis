@@ -91,7 +91,8 @@ test('genetic motion mutates on an independent reproducible channel, with cyclic
 
 test('genetic worlds retain moving bodies, pollen and dormant embryos at an exact continuation', async t => {
   const w = await world(t);
-  for (let i = 0; i < 600; i++) w.step();
+  // Independent steering changes the first pollination time in this seed.
+  while (w.tick < 1200 && !w.dispersal.motes.some(m => m.kind === 'seed')) w.step();
   assert.ok(w.dispersal.motes.some(m => m.kind === 'seed'));
   assert.ok(w.dispersal.motes.some(m => m.kind === 'pollen'));
   const file = await new Response(saveStream(w)).blob();

@@ -32,7 +32,8 @@ import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { POINT } from './displayGeometry.mjs';
-import { NodeType } from '../full-sim/js/classes/constants.js';
+import { EyeTargetType, NodeType } from '../full-sim/js/classes/constants.js';
+import { EYE_RESPONSE_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
 import { MIN_RESPONSE } from '../full-sim/js/classes/photoreceptor.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { hasSplitSight } from './splitSight.mjs';
@@ -75,6 +76,18 @@ export function modulationFlags(body) {
 export function validModulationFlags(bits) {
   return Number.isInteger(bits) && (bits & (ACTIVE | UPDATED | RECEIVED | NO_NEURONS)) === bits &&
     !((bits & NO_NEURONS) && (bits & ACTIVE));
+}
+
+// Anatomical specialization counts even between scans and before first sight.
+export function eyeTargetBit(p) {
+  if (p.detached || p.nodeType !== NodeType.EYE) return 0;
+  return p.eyeTargetType === EyeTargetType.PARTICLE ? 1 : p.eyeTargetType === EyeTargetType.FOREIGN_BODY_POINT ? 2 : 0;
+}
+
+function hasMixedEyes(body) {
+  let mask = 0;
+  for (const p of body.massPoints) if ((mask |= eyeTargetBit(p)) === 3) return true;
+  return false;
 }
 
 export const filterGroups = [
@@ -141,6 +154,7 @@ export const filterGroups = [
     ['grainMissed', 'Watched particle · no meal'],
     ['seedSight', 'Seeing a seed'],
     ['dimSight', 'Seeing in dim light'],
+    ['mixedEyes', 'Food and body eyes'],
     ['splitSight', 'Eyes on different targets'],
     ['bearingShift', 'Food bearing changed a command'],
     ['uptakeShift', 'Intake changed a command'],
@@ -448,6 +462,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'uptakeShift') return world.rules >= UPTAKE_RULES && (b.uptakeShift ?? hasUptakeShift(world, b));
     if (key === 'seenMeal') return world.rules >= RECEPTOR_RULES && (b.seenMeal ?? hasSeenMeal(world, b));
     if (key === 'dimSight') return world.rules >= RECEPTOR_RULES && (b.seesDim ?? b.massPoints?.some(dimDetection));
+    if (key === 'mixedEyes') return world.rules >= EYE_RESPONSE_RULES && (b.mixedEyes ?? hasMixedEyes(b));
     if (key === 'splitSight') return world.rules >= DIRECTIONAL_RULES && (b.splitSight ?? hasSplitSight(b, world.width, world.height));
     return matched(b, flags, key, world.tick, world.living, world.regions, world.founders);
   };

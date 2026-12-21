@@ -6,11 +6,11 @@ For an example, try a 4× Archipelago with seed 1321. Pause near the start and f
 
 ## What can evolve
 
-Each body has one repeating signal and eleven independently inherited values. There are no predefined behaviors or goals.
+Each body has one repeating signal and eleven inherited values, plus separate genes for each eye. There are no predefined behaviors or goals.
 
 - Pace sets a period of 16–256 ticks. Phase, baseline drive, pulse amplitude and the lag between organs shape the rhythm. The clock runs on lifetime age, including after reproduction.
 - Each organ gets a stable position in the cycle from its inherited address. Losing a neighbor leaves that position unchanged. A muscle uses both endpoints. Mutating one shared timing gene can change the coordination of a whole body.
-- Bearing and sweep move each stroke with the body. The strongest visible target can raise or reduce drive and deflect the command. The eye supplies direction, proximity and transmission. Sight gain and steering are separate genes. A jet points its exhaust, while a swimmer points its stroke.
+- Bearing and sweep move each stroke with the body. In new worlds [each eye](EYE-RESPONSES.md) can raise or reduce drive and deflect the command independently. The eye supplies direction, proximity and transmission. Saved worlds with rules 147 still use the strongest sighting. A jet points its exhaust, while a swimmer points its stroke.
 - Contact changes local drive at the touched organ and connected muscles. Grips keep their latch between threshold crossings. Emitters inherit hue. Food collection and bites still require physical contact.
 
 In Archipelago, each locus has an 8% chance to vary at conception under the default mutation setting. A direct child at zero mutation copies the program exactly. At fertilization, each locus can come from either parent even at zero mutation. Pollen retains the donor's values after its death. A seed freezes the result through dormancy.

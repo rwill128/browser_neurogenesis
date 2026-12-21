@@ -89,7 +89,12 @@ export function setOrganLoci(body, admitted = false) {
     }
     bp.policyLocus = body.id < 0 ? null : 'locus/' + body.id + '/' + i;
     if (admitted) {
-      assignOrigin(body.massPoints[i], bp.policyLocus);
+      const point = body.massPoints[i];
+      if (body.eyeResponses && point.nodeType === N.EYE) {
+        const row = body.eyeResponses.find(r => r.policyOrigin === point.policyOrigin);
+        if (row) row.policyOrigin = bp.policyLocus;
+      }
+      assignOrigin(point, bp.policyLocus);
       renamed = true;
     }
   }

@@ -2,6 +2,7 @@ import config from '../config.js';
 import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
 import { GRIP_SWITCHED, GRIP_THRESHOLD, gripClosed } from './gripLatch.mjs';
+import { combineEyes } from './eyeMotion.mjs';
 import { modulate } from './modulation.mjs';
 import { bodyHeading } from './organSenses.mjs';
 
@@ -62,7 +63,7 @@ function canDrive(type) {
   return type === N.SWIMMER || type === N.JET || type === N.EMITTER || type === N.ATTRACTOR || type === N.REPULSOR;
 }
 
-function correction(body, phase, signal, direction, tick) {
+function correction(body, phase, signal, direction, tick, scan) {
   const g = body.modulation.gene;
   if (!g.enabled || !g.reliance) return;
   let fresh = false, turning = false, touch = 0, light = 0;
@@ -77,7 +78,8 @@ function correction(body, phase, signal, direction, tick) {
   }
   if (!fresh && !body.muscles?.some(s => ready(s, 'edge'))) return;
   const bearing = signal ? direction - bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, false) : 0;
-  return modulate(body, phase, signal, bearing, touch, light, turning);
+  if (scan) scan.heading = bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, false);
+  return modulate(body, phase, signal, bearing, touch, light, turning, scan);
 }
 
 // Called after the normal sensor pass. Only issue commands here. Cooldowns,
@@ -88,7 +90,9 @@ export function applyGeneticMotion(body, dt, fluidField) {
   const phase = g.phase + TAU * (body.absoluteAgeTicks % g.period) / g.period;
   const tick = body.spatialGrid?.surfaceTick;
   let signal = 0, direction = 0;
-  if (body.numEyeNodes !== 0) {
+  const scan = body.eyeResponses && body.numEyeNodes !== 0 ? combineEyes(body) : undefined;
+  // Rules 147 save files keep their strongest-eye controller.
+  if (!body.eyeResponses && body.numEyeNodes !== 0) {
     for (const p of body.massPoints) {
       if (p.nodeType !== N.EYE || !p.seesTarget) continue;
       const strength = p.eyeTransmission * (1 - p.nearestTargetMagnitude);
@@ -98,8 +102,8 @@ export function applyGeneticMotion(body, dt, fluidField) {
       }
     }
   }
-  const change = body.modulation && correction(body, phase, signal, direction, tick);
-  const baseline = g.drive + signal * g.sight + (change?.drive ?? 0);
+  const change = body.modulation && correction(body, phase, signal, direction, tick, scan);
+  const baseline = g.drive + (scan ? scan.drive : signal * g.sight) + (change?.drive ?? 0);
   let heading, count = 0;
   for (const p of body.massPoints) {
     const type = p.nodeType;
@@ -123,7 +127,9 @@ export function applyGeneticMotion(body, dt, fluidField) {
       // The angle is a swimmer stroke or a jet exhaust. The fluid solver
       // determines the sign and magnitude of the actual reaction.
       const aim = heading + g.bearing + g.sweep * Math.cos(angle);
-      const command = aim + signal * g.steer * Math.sin(direction - aim) + (change?.turn ?? 0);
+      const deflection = scan ? scan.y * Math.cos(aim) - scan.x * Math.sin(aim)
+        : signal * g.steer * Math.sin(direction - aim);
+      const command = aim + deflection + (change?.turn ?? 0);
       const effort = p.currentExertionLevel = Math.max(0, Math.tanh(drive));
       if (type === N.SWIMMER) {
         p.swimmerActuation.angle = command;

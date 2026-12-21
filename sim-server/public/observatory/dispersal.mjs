@@ -18,6 +18,7 @@ import { SEED_DIET_RULES, seedDiet, inheritDiet } from './seedDiet.mjs';
 import { SURFACE_RULES, seedSurface, inheritSurface, inheritAllele } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { seedMeals } from './seedFeeding.mjs';
 import { seedModulation, inheritModulation, transmitModulation } from '../full-sim/js/classes/modulation.mjs';
+import { EYE_RESPONSE_RULES, seedEyeResponses, inheritEyes, eyePlan, releaseEyes } from '../full-sim/js/classes/eyeResponses.mjs';
 import { seedMotion, inheritMotion } from '../full-sim/js/classes/motionGene.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { SEED_RADIUS, SEED_TRAVEL_RULES, inheritTravel, floatingTime, responseTime, rootingTime, rootingLight, entrainSeed, moveSeed } from './seedTravel.mjs';
@@ -61,6 +62,7 @@ function captureGamete(body, rules) {
   // marker without copying thousands of scalar profile fields twice.
   const genome = body.exportBlueprint();
   if (body.motionGene) genome.motionGene = { ...body.motionGene };
+  if (body.eyeResponses) genome.eyeGenes = eyePlan(body);
   if (body.modulation) genome.modulationGene = body.modulation.gene;
   if (genome.growthGenome?.__growthGenomeSanitized)
     genome.growthGenome = copyProfile(genome.growthGenome);
@@ -165,6 +167,8 @@ export function createDispersal({
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52454359) : null;
   const modulation = adaptive ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x41445054) : null;
   const motion = genetic || adaptive ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x4d4f544e) : null;
+  const eyes = motion && config.EVOLUTION_RULES >= EYE_RESPONSE_RULES
+    ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x45594553) : null;
   const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
@@ -193,6 +197,7 @@ export function createDispersal({
     if (motion) {
       body.motionGene = seedMotion(motion);
       if (modulation) body.modulation = seedModulation(modulation);
+      if (eyes) seedEyeResponses(body, eyes);
       body.brain.initialize();
     }
     if (surface) body.surfaceGenes ??= seedSurface(surface);
@@ -227,6 +232,8 @@ export function createDispersal({
       config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.motion ?? draw);
     if (modulation) child.modulation = inheritModulation(parent.modulation, donor?.modulationGene, donor?.changes,
       config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.modulation ?? draw);
+    if (eyes) inheritEyes(child, parent, donor,
+      config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.eyes ?? draw);
     if (surface) child.surfaceGenes = inheritSurface(parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
       config.GLOBAL_MUTATION_RATE_MODIFIER, draw.surface ?? surface);
     if (membrane) inheritMembrane(child, parent.surfaceGenes, donor?.surfaceGenes ?? parent.surfaceGenes,
@@ -362,6 +369,7 @@ export function createDispersal({
     if (regions) grain.regionId = undefined;
     if (policy) grain.policy = policy;
     if (modulation) grain.modulationChanges = transmitModulation(body.modulation);
+    if (eyes) grain.eyeChanges = releaseEyes(body);
     grain.donor = donor;
     regions?.trackMote(grain);
     stats.released++;
@@ -464,6 +472,7 @@ export function createDispersal({
     inherit(child, body, {
       dispersalGenes: donor.genes, surfaceGenes: donor.genome.surfaceGenes, motionGene: donor.genome.motionGene,
       modulationGene: donor.genome.modulationGene, changes: pollen.modulationChanges,
+      eyeGenes: donor.genome.eyeGenes, eyeChanges: pollen.eyeChanges, donorFrame: frame === donor, loci,
     }, draw);
     child.pollenParentId = donor.record.id;
     child.pollenRootId = donor.record.lineageRootId;

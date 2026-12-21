@@ -13,6 +13,7 @@ import { BUD_RULES, DUPLICATION_RULES, FRAME_RULES, RAY_RULES } from '../full-si
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
+import { EYE_RESPONSE_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
@@ -1653,13 +1654,14 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   // The live worker reuses its view object when a crossing survey starts.
-  let arrivalOptions, dimSightOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
+  let arrivalOptions, dimSightOption, mixedEyesOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
   let feedingTestOptions, renewalOption, advancedBudOption, lateOption, controllerOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
     const arrivals = next.hasArrivals ?? typeof next.bankArrival === 'function';
     const dimSight = next.hasDimSight ?? next.rules >= RECEPTOR_RULES;
+    const mixedEyes = next.hasMixedEyes ?? next.rules >= EYE_RESPONSE_RULES;
     const splitSight = next.hasSplitSight ?? next.rules >= DIRECTIONAL_RULES;
     const seenMeal = next.hasSeenMeal ?? next.rules >= RECEPTOR_RULES;
     const bearingShift = next.hasBearingShift === true;
@@ -1676,7 +1678,7 @@ export function mountViewer(source) {
     const renewal = next.hasRenewalCounts ?? next.rules >= RENEWAL_RULES;
     const controller = next.controller ?? 'neural';
     if (reset || !world || controllerOption !== controller || world.rules !== next.rules || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
-        lateOption !== late || advancedBudOption !== advancedBuds || renewalOption !== renewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || splitSightOption !== splitSight ||
+        lateOption !== late || advancedBudOption !== advancedBuds || renewalOption !== renewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
         next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       controllerOption = controller;
@@ -1688,6 +1690,7 @@ export function mountViewer(source) {
       biteCommandOption = next.hasBiteCommands;
       biteInputOption = next.hasBiteInputs;
       dimSightOption = dimSight;
+      mixedEyesOption = mixedEyes;
       splitSightOption = splitSight;
       seenMealOption = seenMeal;
       bearingShiftOption = bearingShift;
@@ -1727,6 +1730,7 @@ export function mountViewer(source) {
         ['armRoles', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
         ['seedSight', next.hasSeedSight ?? next.rules >= SEED_SIGHT_RULES],
         ['dimSight', dimSight],
+        ['mixedEyes', mixedEyes],
         ['splitSight', splitSight],
         ['bearingShift', bearingShift],
         ['uptakeShift', uptakeShift],

@@ -6,6 +6,7 @@ import { encounterButton } from './encounterView.mjs';
 import { mealLessonPanel } from './mealLessonView.mjs';
 import { bodyMapPanel } from './bodyMapView.mjs';
 import { visionPanel } from './receptorView.mjs';
+import { eyeResponsePanel } from './eyeResponseView.mjs';
 import { foodPanel, pressurePanel, uptakePanel } from './foodView.mjs';
 import { fangPanel } from './fangView.mjs';
 import { showCohorts } from './cohortPanel.mjs';
@@ -58,10 +59,12 @@ const bar = (n, color) =>
 const reading = (key, value) => '<div class="reading"><span>' + key + '</span><b>' + value + '</b></div>';
 const metric = (label, value) => '<div>' + label + '<b>' + value + '</b></div>';
 
-function rhythmPanel(rhythm, age, counts, motors, pin, modulation) {
-  if (!rhythm) return '';
+function rhythmPanel(development, age, counts, pin) {
+  if (!development?.rhythm) return '';
+  const { rhythm, motors, modulation, eyeResponses } = development;
   const { period, phase, drive, pulse, touch, sight } = rhythm;
-  if (!Number.isSafeInteger(period) || period < 1 || ![phase, drive, pulse, touch, sight, age].every(Number.isFinite)) return '';
+  if (!Number.isSafeInteger(period) || period < 1 || ![phase, drive, pulse, touch, age].every(Number.isFinite) ||
+      (!eyeResponses && !Number.isFinite(sight))) return '';
   const signed = n => (n > 0 ? '+' : '') + n.toFixed(2);
   const outlets = (motors ?? []).filter(m => Number.isSafeInteger(m.index) && Number.isFinite(m.command) &&
     Number.isFinite(m.offset) && typeof m.key === 'string' && /^motor-[a-zA-Z0-9%_.!~*'()-]+$/.test(m.key));
@@ -92,7 +95,7 @@ function rhythmPanel(rhythm, age, counts, motors, pin, modulation) {
     ${reading('Base drive', signed(drive))}
     ${reading('Pulse amplitude', pulse.toFixed(2))}
     ${reading('Touch response', signed(touch))}
-    ${reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
+    ${eyeResponses ? '' : reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
     <p>Positive responses increase drive. Negative responses reduce it.${!modulation && counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
   </section>`;
 }
@@ -375,7 +378,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? islandLink(w, body) : ''}
     </section>
     ${adaptive && alive ? modulationPanel(development?.modulation, reading, bar) : ''}
-    ${genetic && alive ? rhythmPanel(development?.rhythm, body.absoluteAgeTicks, counts, development?.motors, pin, development?.modulation) : ''}
+    ${genetic && alive ? rhythmPanel(development, body.absoluteAgeTicks, counts, pin) : ''}
+    ${genetic && alive ? eyeResponsePanel(body, development?.eyeResponses) : ''}
     ${lesson?.html ?? ''}
     ${bites}
     ${alive ? pressurePanel(w, body, reading) : ''}

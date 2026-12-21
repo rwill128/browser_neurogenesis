@@ -10,6 +10,8 @@ On macOS with Python 3, double-click **Start Neurogenesis.command**. Leave its T
 
 Open the Observatory to start an 8× Archipelago with **Adaptive rhythms**. Each animal inherits a movement pattern. Whether it grows neurons, uses them and lets them change its movements can all evolve. Under **Ecosystem → Find an organism → Adaptive rhythms**, compare **Active brain** with **No neural cells**. Select an animal and look for **Brain influence** to see how much its movements actually change.
 
+To watch two eyes influence the same stroke, choose **Find an organism → Feeding → Food and body eyes** and add **Active brain**. The [Eye responses table](docs/EYE-RESPONSES.md) shows each eye’s inherited reflexes and changes learned since birth.
+
 [Parallel WebGPU](docs/SINGLE-WORLD.md) starts automatically in supported browsers. Look for **WebGPU · +3 workers** near the tick rate. In **Start a world**, you can turn off the extra workers to save memory, choose **Genetic rhythms** to skip learning or select the original **Neural network**. Saved worlds keep their behavior settings.
 
 [See how adaptive rhythms work and what happened in 12 matched experiments](docs/ADAPTIVE-RHYTHMS.md). To inspect an individual, try **Organism → Two futures → Freeze new learning**.

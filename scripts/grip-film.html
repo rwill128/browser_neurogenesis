@@ -55,7 +55,7 @@ const films=/* FILMS */;
 const $=s=>document.querySelector(s), video=$('video'),range=$('input');
 const rows=[['fromGrip','From grip',1],['toGrip','Through grip',-1],['cleaning','Cleaning',-1],
  ['fromFang','From bites',1],['bitten','Lost to bites',-1],['thorn','Thorn wounds',-1]];
-const names={normal:'Normal','grip-only':'Grip only',apart:'No grip'};
+const names={normal:'Normal',closed:'Closed pores',unclean:'No cleaning','grip-only':'Grip only',apart:'No grip'};
 const fmt=v=>!v?'0':(v<0?'−':'+')+(Math.abs(v)<.01?Math.abs(v).toPrecision(3):Math.abs(v).toFixed(2));
 let film,index=0,interval='total';
 function draw(i){
@@ -100,6 +100,8 @@ function choose(k){
   $('#tabs').hidden=films.filter(peers).length===1;
   $('#tabs').style.display=$('#tabs').hidden?'none':'flex';
   $('#mode').textContent=film.mode==='apart'?'This pair can still collide and bite. They cannot attach.':
+    film.mode==='closed'?'This pair can attach and clean each other. They cannot exchange energy through the grip.':
+    film.mode==='unclean'?'This pair can attach and exchange energy. They cannot clean each other.':
     film.mode==='grip-only'?'This pair can attach. They cannot clean each other or exchange energy through the grip.':
     $('#tabs').hidden?'Recorded without intervention.':'Switch trials to compare this tick. The normal run has all interactions enabled.';
   $('#label').textContent=film.scale+'× · Seed '+film.seed+' · Rules '+film.rules;

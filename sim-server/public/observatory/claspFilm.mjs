@@ -1,6 +1,11 @@
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { seedState } from './seed-state.mjs';
+import { snapshotPulses, startSurfacePulses } from './surfacePulses.mjs';
+import { drawPulses, involvesPair, STING_COLOR, WASH_COLOR } from './surfaceDraw.mjs';
+import { tissueName } from './tissues.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { feedingActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 
 // Follow the two original individuals through every contact. Sum positive
 // and negative transfers separately, including ticks between movie frames.
@@ -56,8 +61,51 @@ export function gripMeter(world,a,b) {
   return {observe,center};
 }
 
-export function gripFilm(source,world,a,b,control) {
+// Only install in the recorder's private world. Keep cell identity even
+// when the animal sheds an earlier point or loses the mouth entirely.
+export function followMouth(world,id,number){
+  const body=world.living.get(id), cell=body?.massPoints[number-1];
+  if(!(world.rules>=158) || !Number.isSafeInteger(number) || number<1 ||
+      cell?.nodeType!==NodeType.EATER || cell.detached)throw Error('Choose a living mouth on the partner in rules 158 or later.');
+  const grid=world.state.spatialGrid;
+  if('observeFood' in grid)throw Error('A food observer is already active.');
+  let total=0, opening, meal;
+  grid.observeFood={
+    sight(){},
+    contact(b,p,particle){
+      if(p===cell)opening={particle,tick:world.tick,energy:b.creatureEnergy};
+    },
+    bite(b,p,particle){
+      if(p!==cell)return;
+      if(opening?.particle!==particle || opening.tick!==world.tick)throw Error('Missing mouth contact.');
+      const credit=b.creatureEnergy-opening.energy;
+      opening=undefined;
+      if(!(credit>0))return;
+      if(meal?.tick!==world.tick)meal={tick:world.tick,credit:0};
+      meal.credit+=credit;
+      total+=credit;
+    },
+  };
+  return ()=>{
+    const alive=world.living.get(id)===body;
+    const slot=alive && !cell.detached ? body.massPoints.indexOf(cell) : -1;
+    return {slot,total,...(alive && {reserve:body.creatureEnergy,capacity:body.currentMaxEnergy,cells:body.massPoints.length}),
+      ...(slot>=0 && {activity:feedingActivity(cell),dye:cell.dyeLoad??0}),
+      ...(meal && {meal:{...meal}})};
+  };
+}
+
+export function gripFilm(source,world,a,b,control,partnerMouth) {
   const meter=gripMeter(world,a,b);
+  const mouth=partnerMouth===undefined?null:followMouth(world,b,partnerMouth);
+  if(typeof world.step==='function')startSurfacePulses(world);
+  function observe(){
+    const row=meter.observe();
+    const pulses=(world.surfacePulses??snapshotPulses(world))?.filter(r=>involvesPair(r,row));
+    if(pulses?.length)row.pulses=pulses;
+    if(mouth)row.mouth=mouth();
+    return row;
+  }
   const film=document.createElement('canvas');
   const w=film.width=source.width,h=film.height=source.height;
   const ctx=film.getContext('2d'),scale=Math.min(w/960,h/600);
@@ -89,7 +137,6 @@ export function gripFilm(source,world,a,b,control) {
         side=x>=0?1:-1;
         vertical=y>=0?1:-1;
       }
-      const tx=s*side*Math.min(385,Math.max(232,Math.abs(x)+125));
       const ty=s*vertical*Math.min(174,Math.abs(y)+82);
       // Use an actual cell as the pin, even on a crescent whose centre
       // of mass falls in the water or on a third creature.
@@ -100,9 +147,11 @@ export function gripFilm(source,world,a,b,control) {
         if(d<best){best=d;px=u;py=v}
       }
       const cleaning=row.links.some(r=>(id===r.a?r.scrubB:r.scrubA)>0);
-      const label='#'+id+(cleaning?'  ·  Cleaning':'');
+      const stinging=row.pulses?.some(r=>r.a===id && r.sting && r.tick===world.tick);
+      const label='#'+id+(cleaning && stinging?'  ·  Stinging + cleaning':cleaning?'  ·  Cleaning':stinging?'  ·  Stinging':'');
       ctx.font='600 17px system-ui';
       const width=ctx.measureText(label).width+28;
+      const tx=s*side*Math.min(385,w/(2*scale)-width/2-8,Math.max(232,Math.abs(x)+125));
       ctx.strokeStyle=color;ctx.lineWidth=1.4;
       ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(px,py);ctx.stroke();
       ctx.beginPath();ctx.arc(px,py,3.5,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
@@ -121,15 +170,52 @@ export function gripFilm(source,world,a,b,control) {
         ctx.strokeStyle=id===a?gold:mint;ctx.lineWidth=2;ctx.stroke();
       }
     }
+    // Put the chemical marks over the ownership rings. Otherwise a wash
+    // is hidden precisely when its grip is active.
+    if(row.pulses){
+      ctx.save();
+      ctx.resetTransform();
+      drawPulses(ctx,world,view,row.pulses,row);
+      ctx.restore();
+    }
     tag(a,gold,1);tag(b,mint,-1);
     const n=row.links.length;
     const header='Tick '+world.tick.toLocaleString('en-US')+'   ·   '+(n?n+' grip'+(n===1?'':'s'):'No grip');
     const top=28-h/(2*scale),bottom=h/(2*scale)-54;
     rect(-114,top-16,228,32);
     text(header,0,top,'#e9f2ff',15);
-    if(control){
+    if(row.mouth){
+      const {slot,activity,total,meal,reserve,capacity,cells}=row.mouth;
+      const x0=w/(2*scale)-151;
+      const age=meal?world.tick-meal.tick:Infinity;
+      const label=slot<0?'Mouth lost':activity===0?'Inactive':activity<.01?'Below 1%':Math.round(activity*100)+'% active';
+      rect(x0-139,top-16,278,capacity?85:58);
+      text('#'+b+' mouth  ·  '+label,x0,top,mint,15);
+      text('Loose food   +'+total.toFixed(2)+' energy',x0,top+24,age<12?gold:'#e9f2ff',15);
+      if(capacity)text(cells+' cells   ·   '+reserve.toFixed(1)+' / '+capacity.toFixed(0)+' stored',
+        x0,top+49,reserve>capacity?'#ff98a4':'#bdcbde',14);
+      if(slot>=0){
+        const p=world.living.get(b).massPoints[slot];
+        const [x,y]=pos(p.pos),radius=p.radius*view.z/scale+14;
+        ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
+        ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.stroke();
+        ctx.strokeStyle='#fff';ctx.lineWidth=1.4;ctx.stroke();
+        if(activity>0){
+          ctx.beginPath();ctx.arc(x,y,radius,-Math.PI/2,Math.PI*(2*activity-.5));
+          ctx.strokeStyle=mint;ctx.lineWidth=4;ctx.stroke();
+        }
+        if(age<12){
+          ctx.globalAlpha=1-age/12;
+          ctx.beginPath();ctx.arc(x,y,radius+4+age,0,2*Math.PI);
+          ctx.strokeStyle=gold;ctx.lineWidth=3;ctx.stroke();
+          ctx.globalAlpha=1;
+        }
+      }
+    }
+    if(control || row.mouth){
       rect(-w/(2*scale)+12,top-16,256,32);
-      text(control==='apart'?'Control · No grip':'Control · Grip only',
+      text(control==='apart'?'Control · No grip':control==='unclean'?'Control · No cleaning':
+        control==='closed'?'Control · Closed pores':control?'Control · Grip only':'Normal · Cleaning enabled',
         -w/(2*scale)+140,top,'#ffcd7e',15);
     }
     if(row.shared) {
@@ -150,15 +236,31 @@ export function gripFilm(source,world,a,b,control) {
         text(label,tx,ty,color,15);
       }
     }
-    rect(-292,bottom-35,584,74,15);
-    const units=v=>v>0 && v<.01?'<0.01':v.toFixed(2);
-    const active=row.out>0 && row.back>0?'Both sending':row.out>0?'#'+a+' sending':
-      row.back>0?'#'+b+' sending':'No flow';
-    text(active+' now     ·     Grip transfers since the first frame',0,bottom-15,'#e5edf8',14);
-    text('#'+a+'   →   #'+b+'     '+units(row.sent),-138,bottom+10,gold,18);
-    text('#'+b+'   →   #'+a+'     '+units(row.received),138,bottom+10,mint,18);
     const total=row.sent+row.received;
+    if(row.pulses){
+      const sting=row.pulses.findLast(r=>r.sting);
+      const wash=row.pulses.findLast(r=>r.clean);
+      const site=(id,i)=>'#'+id+' '+tissueName(world.living.get(id).massPoints[i])+' '+(i+1);
+      const label=(r,title,y,color)=>{
+        const legend=site(r.a,r.i)+'   →   '+site(r.b,r.j);
+        const age=world.tick-r.tick;
+        text(title,-209,y,color,16);
+        text(legend,27,y,'#ecf7ff',15);
+        text(age?'−'+age+'t':'Now',239,y,age?'#98aec6':color,14);
+      };
+      const mid=total ? bottom-79 : bottom+4, offset=sting && wash ? 15 : 0;
+      rect(-292,mid-22-offset,584,44+2*offset,13);
+      if(sting) label(sting,'Venom in',mid-offset,STING_COLOR);
+      if(wash) label(wash,wash.venomRemoved?'Venom out':'Surface wash',mid+offset,WASH_COLOR);
+    }
     if(total>0) {
+      rect(-292,bottom-35,584,74,15);
+      const units=v=>v>0 && v<.01?'<0.01':v.toFixed(2);
+      const active=row.out>0 && row.back>0?'Both sending':row.out>0?'#'+a+' sending':
+        row.back>0?'#'+b+' sending':'No flow';
+      text(active+' now     ·     Grip transfers since the first frame',0,bottom-15,'#e5edf8',14);
+      text('#'+a+'   →   #'+b+'     '+units(row.sent),-138,bottom+10,gold,18);
+      text('#'+b+'   →   #'+a+'     '+units(row.received),138,bottom+10,mint,18);
       const k=530*row.sent/total;
       ctx.fillStyle=gold;ctx.fillRect(-265,bottom+28,k,3);
       ctx.fillStyle=mint;ctx.fillRect(-265+k,bottom+28,530-k,3);
@@ -166,5 +268,5 @@ export function gripFilm(source,world,a,b,control) {
     ctx.restore();
     return film;
   }
-  return {...meter,draw};
+  return {...meter,observe,draw};
 }

@@ -17,6 +17,7 @@ const { values, positionals } = parseArgs({
     speed: { type: 'string', default: '1' },
     steady: { type: 'boolean' },
     parallel: { type: 'boolean' },
+    resume: { type: 'string' },
     port: { type: 'string' },
   },
 });
@@ -40,6 +41,19 @@ try {
     const page = await browser.newPage({ viewport: { width: 1500, height: 940 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    // The HUD clock refreshes roughly four times per second. Observe actual
+    // worker deliveries independently of HUD refreshes and animation frames.
+    await page.addInitScript(() => {
+      window.deliveries = [];
+      window.Worker = class extends Worker {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener('message', ({ data }) => {
+            if (data?.packet?.meta) window.deliveries.push(performance.now());
+          });
+        }
+      };
+    });
     const root = resolve(directory, 'sim-server/public');
     if (!values.port) await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
@@ -58,15 +72,29 @@ try {
     const origin = values.port ? 'http://127.0.0.1:' + values.port : 'http://localhost';
     await page.goto(
       origin + '/observatory/?seed=1321&size=' + scale + '&habitat=' + habitat + (values.cpu ? '&flow=cpu' : '') +
-        (values.parallel ? '&compute=parallel' : ''),
+        (values.parallel ? '&compute=parallel' : '&compute=single') + (values.resume ? '&paused=1' : ''),
     );
     const button = page.locator('#speed').getByRole('button', { name: speed + '×', exact: true });
     await page.waitForFunction(() => document.querySelector('#clock').dataset.tick !== undefined, null, {
       timeout: 90000,
     });
+    let restored;
+    if (values.resume) {
+      await page.locator('#archive').click();
+      await page.locator('#openWorld:enabled').waitFor();
+      const start = performance.now();
+      await page.locator('#loadFile').setInputFiles(resolve(values.resume));
+      await page.locator('#files').waitFor({ state: 'hidden', timeout: 90000 });
+      await page.locator('#play[aria-label="Play"]:enabled').waitFor();
+      restored = {
+        restoredTick: Number(await page.locator('#clock').getAttribute('data-tick')),
+        loadMs: Math.round(performance.now() - start),
+      };
+    }
     await button.click();
     if (await button.getAttribute('aria-pressed') !== 'true') throw new Error('Speed control did not change.');
-    await page.waitForFunction(() => Number(document.querySelector('#clock').dataset.tick) >= 6, null, {
+    if (restored) await page.locator('#play').click();
+    await page.waitForFunction((from) => Number(document.querySelector('#clock').dataset.tick) >= from + 6, restored?.restoredTick ?? 0, {
       timeout: 90000,
     });
     const { width, height } = dimensions(scale, undefined, habitat);
@@ -80,11 +108,14 @@ try {
       const el = (id) => document.getElementById(id);
       const frame = () => new Promise(requestAnimationFrame);
       const tick = () => Number(el('clock').dataset.tick);
+      const living = () => Number(el('count').textContent.replace(/\D/g, ''));
       const backend = el('engine').textContent.split(' · ')[0];
       const helpers = Number(el('engine').textContent.match(/\+(\d+) workers?/)?.[1] ?? 0);
       const initial = tick(),
+        initialLiving = living(),
         gaps = [],
         start = performance.now();
+      window.deliveries.length = 0;
       let last = start;
       while (tick() < initial + ticks) {
         if (performance.now() - start > 180000) throw new Error('Stalled viewer');
@@ -97,22 +128,30 @@ try {
         last = now;
       }
       const final = tick(),
+        finalLiving = living(),
         ms = last - start;
+      const updates = window.deliveries.map((time, i, arrivals) => time - (i ? arrivals[i - 1] : start));
       el('play').click();
       while (el('engine').dataset.state === 'pending') await frame();
       const pauseMs = performance.now() - last;
       gaps.sort((a, b) => a - b);
+      updates.sort((a, b) => a - b);
       const round = (x) => Math.round(x * 100) / 100;
       const quantile = (q) => round(gaps[Math.ceil(q * gaps.length) - 1]);
       return {
         backend,
         helpers,
+        seed: el('seedLabel').textContent,
         initial,
         final,
+        initialLiving,
+        finalLiving,
         elapsedMs: round(ms),
         ticksPerSecond: round(((final - initial) * 1000) / ms),
         frames: gaps.length,
         framesPerSecond: round((gaps.length * 1000) / ms),
+        workerSnapshotsPerSecond: round((updates.length * 1000) / ms),
+        p95SnapshotMs: updates.length ? round(updates[Math.ceil(0.95 * updates.length) - 1]) : null,
         p50FrameMs: quantile(0.5),
         p95FrameMs: quantile(0.95),
         maxFrameMs: quantile(1),
@@ -122,7 +161,7 @@ try {
     }, { ticks, steady: !!values.steady });
     if (errors.length) throw new Error(errors.join('\n'));
     if (!!values.parallel !== !!result.helpers) throw new Error('The viewer did not use the requested workers.');
-    console.log(JSON.stringify({ directory: values.port ? origin : directory, habitat, scale, speed, steady: !!values.steady, chrome: browser.version(), ...result }));
+    console.log(JSON.stringify({ directory: values.port ? origin : directory, habitat, scale, speed, steady: !!values.steady, chrome: browser.version(), ...restored, ...result }));
     await page.close();
   }
 } finally {

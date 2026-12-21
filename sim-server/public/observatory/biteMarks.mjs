@@ -8,6 +8,7 @@ import { CONTACT_TICKS } from './biteFlow.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
 import { drawFringes } from './fringeView.mjs';
 import { drawFangs } from './fangView.mjs';
+import { drawPulses } from './surfaceDraw.mjs';
 
 const mint = '#72f2c6', coral = '#ff9686', blue = '#80c3ff', red = '#ff6976', white = '#d8e7f8';
 const ink = '#071423', font = 'system-ui, sans-serif';
@@ -453,8 +454,10 @@ export function bitePainter() {
 export function biteLayer(canvas, motion = matchMedia('(prefers-reduced-motion: reduce)')) {
   const paint = bitePainter();
   let ctx;
-  return (world, v, enabled, selectedId, pair) => {
-    if (!enabled || (!world.biteFlow && selectedId == null) || (!pair && v.z < 1.25)) {
+  return (world, v, enabled, selectedId, pair, chemistry=false, partners=null) => {
+    const bites=enabled && (world.biteFlow || selectedId!=null) && (pair || v.z>=1.25);
+    const traces=chemistry && world.surfacePulses && (partners || pair || v.z>=1.25);
+    if (!bites && !traces) {
       canvas.hidden = true;
       return;
     }
@@ -465,8 +468,10 @@ export function biteLayer(canvas, motion = matchMedia('(prefers-reduced-motion: 
     ctx ??= canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, v.w, v.h);
-    const fringe = !pair && drawFringes(ctx, world, v, selectedId);
-    const reach = !pair && drawFangs(ctx, world, v, selectedId);
-    canvas.hidden = !paint(ctx, world, v, world.biteFlow, selectedId, pair, motion.matches) && !reach && !fringe;
+    const fringe = bites && !pair && drawFringes(ctx, world, v, selectedId);
+    const reach = bites && !pair && drawFangs(ctx, world, v, selectedId);
+    const marks = bites && paint(ctx, world, v, world.biteFlow, selectedId, pair, motion.matches);
+    const pulses = traces && drawPulses(ctx,world,v,world.surfacePulses,partners??pair,selectedId,motion.matches);
+    canvas.hidden = !(marks || pulses || reach || fringe);
   };
 }

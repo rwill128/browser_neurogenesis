@@ -319,13 +319,17 @@
                 <summary>Time to first child <small></small></summary>
                 <div class="cohort-body"></div>
               </details>
-              <button type="button" id="watchBite" hidden disabled>
+              <button type="button" id="watchBite" class="watch-pair" hidden disabled>
                 <i data-icon="follow"></i><b>Watch bite</b>
                 <span></span><small>No recent pair to track</small>
               </button>
-              <button type="button" id="watchClasp" hidden disabled>
+              <button type="button" id="watchClasp" class="watch-pair" hidden disabled>
                 <i data-icon="follow"></i><b>Watch grip</b>
                 <span></span><small>No active grip</small>
+              </button>
+              <button type="button" id="watchChemistry" class="watch-pair" hidden disabled>
+                <i data-icon="follow"></i><b>Watch contact</b>
+                <span></span><small>No recent sting or wash</small>
               </button>
             </section>
             <section class="block" id="bitePanel" hidden>
@@ -950,6 +954,17 @@
         Hits count if the pair started the tick attached, even if they
         let go that tick. From bites shows energy the attacker could use.
         A victim can lose more than that. Thorn hits give no energy.
+      </p>
+      <p>
+        Watch sting and Watch cleaning follow a pair even after the
+        animals let go. In Natural view, pink marks move inward where
+        venom binds. A cyan wash moves outward where a partner removes
+        material. Pink drops in that wash mean it removed some venom.
+        The arrow in the button points from the source to the recipient,
+        whose outline is white while the marks are visible.
+        One animal can sting and clean the same partner on different cells.
+        Each pair of cells shows its latest sting and latest wash for up to
+        24 ticks. Pause to cycle through recent pairs.
       </p>
       <p>
         Choose Living grips → Parents attached at pollination to find a

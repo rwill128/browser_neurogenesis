@@ -42,6 +42,7 @@ import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { LIGHT_FOOD_LAYER } from './lightFoodLayer.mjs';
 import { bitePanel } from './bitePanel.mjs';
 import { biteFinder } from './biteFinder.mjs';
+import { chemistryFinder } from './chemistryView.mjs';
 import { visionLayer } from './receptorView.mjs';
 import { biteLayer } from './biteMarks.mjs';
 import { regionalPanel } from './regionalPanel.mjs';
@@ -954,6 +955,17 @@ export function mountViewer(source) {
       dirty = true;
     },
   });
+  const contactWatch = chemistryFinder($('watchChemistry'), {
+    current: () => world, tracking: () => pair.chemistryPair, notify,
+    track(a,b) {
+      pinnedPart = null;
+      following = false;
+      showLayer(0);
+      pair.startChemistry(a,b);
+      if (narrow.matches) togglePanel(false);
+      dirty = true;
+    },
+  });
   $('layers').children[CENSUS_LAYER].hidden = true;
   $('layers').children[ROUTES_LAYER].hidden = true;
   $('layers').children[TRACE_LAYER].hidden = true;
@@ -1390,6 +1402,8 @@ export function mountViewer(source) {
       biteId,
       pair.bitePair?.a,
       pair.bitePair?.b,
+      pair.chemistryPair?.a,
+      pair.chemistryPair?.b,
       pair.active,
       focus?.id,
       pinnedPart,
@@ -1424,7 +1438,8 @@ export function mountViewer(source) {
       plotVision(world, camera.view, sightToggle.checked && !pair.active && !pinnedPart &&
         (layer === 0 || layer === LIGHT_FOOD_LAYER) ? focus : null,
         layer === TRACE_LAYER && !pinnedPart ? focus : null, layer === TRACE_LAYER ? $('membraneSignals')?.dataset : null);
-      plotBites(world, camera.view, feedback, biteId, pair.bitePair);
+      plotBites(world, camera.view, feedback, biteId, pair.bitePair,
+        layer===0 && !pinnedPart && (!pair.active || !!pair.chemistryPair || !!pair.bitePair), pair.chemistryPair);
       frame.drawn = key;
     }
     if (timestamp - meterStart >= 1200) {
@@ -1452,7 +1467,10 @@ export function mountViewer(source) {
             : rate !== undefined
               ? rate.toFixed(1) + ' ticks/s' + (token ? '' : ' · target ' + Math.round(speed / DT))
               : 'Running');
-      if (page === 'overview' && !document.body.classList.contains('hide-panel')) encounters.refresh();
+      if (page === 'overview' && !document.body.classList.contains('hide-panel')) {
+        encounters.refresh();
+        contactWatch.refresh();
+      }
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
@@ -1846,6 +1864,7 @@ export function mountViewer(source) {
       ranges.reset();
       bites.reset();
       encounters.reset();
+      contactWatch.reset();
       places.reset();
       islets.reset();
       delete $('specimen').dataset.body;

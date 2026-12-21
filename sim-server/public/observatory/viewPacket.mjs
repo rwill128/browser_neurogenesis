@@ -1,5 +1,6 @@
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { readClasps, readArmorRow, readArmorPoint } from './claspState.mjs';
+import { startSurfacePulses, snapshotPulses, readPulses } from './surfacePulses.mjs';
 import { PARENT_GRIP_RULES, writeParentGrip, readParentGrip } from './parentGrip.mjs';
 import { GRIP_HISTORY_RULES, pairWounded, writeGripHistory, readGripHistory } from './gripHistory.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -759,8 +760,10 @@ export function packView(world, selectedId = null, reusableBuffers, {
 } = {}) {
   // Start only at a live display or recording boundary. A checkpoint being
   // converted directly to a recording has no step() and no strike history.
-  let biteFlow, foodHistory = false;
+  let biteFlow, surfacePulses, foodHistory = false;
   if (typeof world.step === 'function') {
+    startSurfacePulses(world);
+    surfacePulses=snapshotPulses(world);
     startExchanges(world);
     foodHistory = startFoodHistory(world);
     startRecoilHistory(world);
@@ -835,6 +838,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(islands ? { islets: islands.finish() } : {}),
     bites: snapshotBites(world),
     ...(biteFlow ? { biteFlow } : {}),
+    ...(surfacePulses && { surfacePulses }),
     ...(world.rules >= BEARING_RULES && world.state.spatialGrid?.observeBiteFlow?.inputs ? { biteInputs:true, biteCommands:true } : {}),
     ...(sites && { nutrientSites: sites }),
     ...(world.terrain ? { relief: world.terrain.relief } : {}),
@@ -1473,6 +1477,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
   view.clasps = readClasps(packet.clasps, view, packet.counts.points);
+  view.surfacePulses=readPulses(packet.surfacePulses,view,packet.counts.points);
   for (const name of ['traceBodies','traceTurns','traceChanges']) {
     const examples = packet[name];
     const first = name === 'traceChanges' ? CHANGE_RULES : TRACE_RULES;

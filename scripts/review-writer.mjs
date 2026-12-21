@@ -24,6 +24,11 @@ export function reviewDescription(packet, limit = limits.description) {
   const description = json(packet);
   if (description.byteLength <= limit) return { description };
   const field = tissueField(packet.meta.rules), reason = 'description size limit';
+  // A transient mark must never displace the older tissue and bite records.
+  if (packet.surfacePulses !== undefined) {
+    const { surfacePulses, ...prior } = packet;
+    return { ...reviewDescription(prior, limit), surfacePulsesSkipped: reason };
+  }
   const { biteFlow, [field]: tissue, ...base } = packet;
   if (biteFlow !== undefined && tissue !== undefined) {
     const prior = json({ ...base, [field]: tissue });

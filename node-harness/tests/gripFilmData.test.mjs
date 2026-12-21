@@ -41,3 +41,17 @@ test('a skipped step, altered flow, wrong rule or missing receipts cannot captio
     assert.throws(()=>gripFilmData(...input));
   }
 });
+
+test('a cleaning or exchange control can only caption a matching trial with that channel silent',()=>{
+  for (const mode of ['closed','unclean']) {
+    const [c,t]=scene();
+    c.gripControl=t.mode=mode;
+    assert.throws(()=>gripFilmData(c,t));
+    for(const link of [c.samples[1].exchange.links[0],t.measure.links[0].row]){
+      if(mode==='closed')link.flow=0;
+      else link.scrubA=0;
+    }
+    if(mode==='closed')for(const s of c.samples)s.exchange.received=0;
+    assert.equal(gripFilmData(c,t).mode,mode);
+  }
+});

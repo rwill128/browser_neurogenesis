@@ -57,10 +57,14 @@ test('a joint seed can sprout after both parents die and later reproduce through
 
 test('the cohort and named control close just the requested pore pair',async()=>{
   for(const opts of [{closed:'0/1'},{focus:[1,0],mode:'closed'}]){
-    const w=fixture();
+    const w=fixture(),step=w.step;
+    w.step=function(){
+      assert.equal(this.state.spatialGrid.omitExchange({id:1},{id:2}),false);
+      step.call(this);
+    };
     const {results:[p]}=await gripTrial(w,{ticks:1,parallel:false,...opts});
     assert.equal(p.ab+p.ba,0);assert.equal(p.attached,1);
-    assert.equal(w.state.spatialGrid.omitExchange({id:1},{id:2}),false);
+    assert.equal(w.state.spatialGrid.omitExchange,undefined);
     assert.ok(p.cleanA && p.cleanB);
   }
 });
@@ -94,14 +98,17 @@ test('a comparison intervention affects only the disjoint pair and detects oppor
     assert.equal(result.results[0].ba,2);
   }
   await assert.rejects(gripTrial(fixture(),{ticks:1,parallel:false,focus:[0,0]}),/distinct/);
-  const w=fixture();
+  const w=fixture(),grid=w.state.spatialGrid,step=w.step;
+  w.step=function(){
+    for(const hook of [grid.omitCleaning,grid.omitExchange]){
+      assert.equal(hook({id:0},{id:1}),true);
+      assert.equal(hook({id:0},{id:3}),false);
+    }
+    assert.equal(grid.omitClasp,undefined);
+    step.call(this);
+  };
   await gripTrial(w,{ticks:1,parallel:false,focus:[0,1],mode:'grip-only'});
-  const grid=w.state.spatialGrid;
-  for(const hook of [grid.omitCleaning,grid.omitExchange]){
-    assert.equal(hook({id:0},{id:1}),true);
-    assert.equal(hook({id:0},{id:3}),false);
-  }
-  assert.equal(grid.omitClasp,undefined);
+  assert.deepEqual(Reflect.ownKeys(grid),[]);
 });
 
 test('measuring a real first grip preserves state, income, and the built-in wound observer',async t=>{

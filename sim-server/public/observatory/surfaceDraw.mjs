@@ -1,0 +1,98 @@
+import { POINT } from './displayGeometry.mjs';
+import { nearestImage } from '../full-sim/js/engine/topology.mjs';
+import { chart, images } from './viewImages.mjs';
+import { PULSE_TICKS } from './surfacePulses.mjs';
+
+export const STING_COLOR='#ff76bb', WASH_COLOR='#5bf4ff';
+const edge='#061625', tau=2*Math.PI;
+
+// Read three packed coordinates without constructing the entire recorded
+// body. A site index always refers to this frame, even in a fading mark.
+function disk(body,index){
+  if(body.source?.points){
+    const points=body.source.points, k=body.pointOffset+index*POINT;
+    return {x:points[k],y:points[k+1],r:points[k+2]};
+  }
+  const p=body.massPoints[index];
+  return {x:p.pos.x,y:p.pos.y,r:p.radius};
+}
+
+export function involvesPair(r,pair){
+  return r.a===pair.a && r.b===pair.b || r.a===pair.b && r.b===pair.a;
+}
+
+// The live view and the pair recorder share a clock. A freshly deposited
+// bolus moves inward. A wash carries material away from the recipient.
+// After contact we only mark the recipient, never join separated cells.
+export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
+  let painted=false;
+  const frame=chart(world,v);
+  for(const r of rows){
+    if(pair ? !involvesPair(r,pair) : selectedId!=null && selectedId!==r.a && selectedId!==r.b)continue;
+    const age=world.tick-r.tick;
+    if(age<0 || age>=PULSE_TICKS)continue;
+    const q=disk(world.living.get(r.b),r.j);
+    const pad=1.55*q.r+9/v.z;
+    images(frame,q.x-pad,q.y-pad,q.x+pad,q.y+pad,(dx,dy)=>{
+      const x=v.w/2+(q.x+dx-v.x)*v.z, y=v.h/2+(q.y+dy-v.y)*v.z;
+      const p=disk(world.living.get(r.a),r.i);
+      const u=(nearestImage(p.x,q.x,world.width)-q.x)*v.z;
+      const w=(nearestImage(p.y,q.y,world.height)-q.y)*v.z;
+      const tint=r.sting?STING_COLOR:WASH_COLOR;
+      const t=age/PULSE_TICKS, a=Math.atan2(w,u);
+      const size=Math.max(3,q.r*v.z);
+      const bold=!!pair || selectedId!=null;
+      const k=Math.min(1,Math.max(.48,size/16))*(bold?1.13:1);
+      const opacity=1-t*t;
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.rotate(a);
+      ctx.globalAlpha=opacity*(bold?1:.88);
+      ctx.lineCap='round';
+      ctx.lineJoin='round';
+      const line=(color,width)=>{
+        ctx.strokeStyle=edge;ctx.lineWidth=width+2*k;ctx.stroke();
+        ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+      };
+      const distance=Math.hypot(u,w);
+      if(!age && distance>0){
+        // Source arc faces the touched cell. A dart crosses the contact.
+        ctx.beginPath();
+        ctx.arc(distance,0,p.r*v.z+1.5*k,Math.PI-.65,Math.PI+.65);
+        line(tint,2.3*k);
+        const contact=distance*q.r/(q.r+p.r);
+        if(distance>10){
+          ctx.beginPath();
+          ctx.moveTo(contact+4*k,-3*k);ctx.lineTo(contact-1*k,0);ctx.lineTo(contact+4*k,3*k);
+          line('#fff',1.6*k);
+        }
+      }
+      const phase=reduced ? .3 : t;
+      const ring=r.sting ? size*(1.1-.27*phase)+2*k : size+(.11*size+6*k)*phase+2*k;
+      const count=r.sting?3:4;
+      // Keep the centre of the tissue and its action visible.
+      for(let j=0;j<count;j++){
+        ctx.rotate(tau/count);
+        ctx.beginPath();ctx.arc(0,0,ring,.22*tau/count,.78*tau/count);
+        line(tint,2.45*k);
+        if(size<6 || reduced)continue;
+        ctx.rotate(Math.PI/count);
+        if(r.sting){
+          const tip=Math.max(size*.34,ring-6*k);
+          ctx.beginPath();
+          ctx.moveTo(tip+3*k,-2.5*k);ctx.lineTo(tip,0);ctx.lineTo(tip+3*k,2.5*k);
+          line(tint,1.6*k);
+        }else{
+          const tip=ring+(1.8+3*phase)*k;
+          ctx.beginPath();ctx.arc(tip,0,2.2*k,0,tau);
+          ctx.fillStyle=r.venomRemoved>0?STING_COLOR:'#e2ffff';ctx.fill();
+          line(tint,.85*k);
+        }
+        ctx.rotate(-Math.PI/count);
+      }
+      ctx.restore();
+      painted=true;
+    });
+  }
+  return painted;
+}

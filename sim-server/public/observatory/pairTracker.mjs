@@ -1,4 +1,5 @@
 import { gripLabels, gripInjuries } from './claspView.mjs';
+import { chemistryLabels } from './chemistryView.mjs';
 import { involvedRows, biteBalances, biteColor, biteValue, reserveFraction } from './biteMarks.mjs';
 
 // The closest free center lies on the desired axis or an edge of a
@@ -141,7 +142,14 @@ export function pairTracker(inspect) {
       return !!target;
     },
     get bitePair() {
-      return target && !target.roles && !target.feeding && !target.grip ? target : null;
+      return target && !target.roles && !target.feeding && !target.grip && !target.chemistry ? target : null;
+    },
+    get chemistryPair() {
+      return target && (target.grip || target.chemistry) ? target : null;
+    },
+    startChemistry(a,b) {
+      this.start(a,b);
+      target.chemistry=true;
     },
     start(a, b, feeding = null, roles = null, grip = false) {
       target = { a, b, feeding, roles, grip, first: true };
@@ -179,12 +187,13 @@ export function pairTracker(inspect) {
         target.historyB = historyB;
         target.version = world.version;
         target.bites = showBites;
-        const labels = target.grip && gripLabels(world.clasps,a.id,b.id);
+        const chemical = target.chemistry && chemistryLabels(world,target);
+        const labels = chemical ? chemical.tags : target.grip && gripLabels(world.clasps,a.id,b.id);
         if (target.grip && !labels) {
           stop();
           return true;
         }
-        const injuries = labels && gripInjuries(world,a.id,b.id);
+        const injuries = target.grip && gripInjuries(world,a.id,b.id);
         const totals = showBites && this.bitePair && world.biteFlow ? biteBalances(involvedRows(world.biteFlow, null, target)) : null;
         root.hidden = false;
         for (const [i, body] of [a, b].entries()) {
@@ -198,6 +207,8 @@ export function pairTracker(inspect) {
           if (recent) {
             markers[i].style.setProperty('--tone', biteColor(recent));
             button.style.setProperty('--reserve', 100 * reserveFraction(body) + '%');
+          } else if (chemical) {
+            markers[i].style?.setProperty('--tone', i===chemical.source ? chemical.tone : '#def0ff');
           } else if (labels) {
             const label = labels[i];
             markers[i].style?.setProperty('--tone', label==='Sending' ? '#fac36a' :

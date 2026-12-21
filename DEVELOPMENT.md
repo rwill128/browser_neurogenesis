@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When does cleaning restore useful work?
+
+[Checkpoint 375](docs/SURFACE-CHEMISTRY.md) adds **Watch sting** and **Watch cleaning** to Ecosystem. Follow actual venom binding and residue removal on the affected cells, including in recordings. One animal stung a chloroplast while cleaning a swimmer on the same partner. The assays now distinguish expressed thorns from dormant alleles. Rules and saved physics remain at 158.
+
+Two 8× Archipelagos reached generation 17. None of 628 new first grips restored a completely inactive cell. Among 8,875 cleaning strokes including return visits, one restored a parent's mouth. Two bites yielded 4.89 energy. The same food overlapped a disabled mouth without being eaten when the cleaner paid but removed nothing. Losing another cell then reduced capacity from 500 to 400 and erased the reserve advantage. Longer comparisons of two other encounters found no consistent reproductive gain.
+
+Next, track how much energy moves in opposite directions through separate connections. In 1329 one connection from #2232 to #2167 carried 529.25 forward and 1.22 back by tick 17,420. Another sent 240.77 back. Start before they met, distinguish separate routes and test the effects of closing pores, losing the grip and perturbing a different pair. Exclude fertilization before contact when measuring new offspring.
+
 ## Can the animal being cleaned exploit the connection?
 
 [Checkpoint 374](docs/GRIP-CONFLICTS.md) starts fresh worlds on rules 158. Watch a wounded pair or find a cleaner that was bitten or punctured by the same partner. Count direct wounds separately from grip transfer and cleaning, with liquid bite income measured after packing provisions. Both cleaning surfaces now act from the same opening chemistry. Existing saves keep the prior order.

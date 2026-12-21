@@ -1562,7 +1562,7 @@ dialog select,
   margin-right: 5px;
 }
 
-#vitals ~ #watchClasp { margin-top: 7px; }
+.watch-pair + .watch-pair { margin-top: 7px; }
 #livingGrips .grip-pair { border-bottom: 1px solid var(--edge); padding-bottom: 12px; }
 #livingGrips .reading { margin-top: 8px; font-size: 12px; }
 #livingGrips .reading b { font-size: 11px; }
@@ -1616,7 +1616,7 @@ dialog select,
 #parentGrip .reading { font-size: 12px; }
 #parentGrip .reading b { font-size: 11px; }
 #parentGrip p { font-size: 12px; }
-:is(#watchBite,#watchClasp) {
+.watch-pair {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
   gap: 0 6px;
@@ -1630,14 +1630,17 @@ dialog select,
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-:is(#watchBite,#watchClasp) :is(svg, b) { grid-row: 1 / span 2; }
-:is(#watchBite,#watchClasp) b { font-weight: 550; }
-:is(#watchBite,#watchClasp) span { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
-:is(#watchBite,#watchClasp) small { color: #b6c7d9; font-size: 11px; white-space: normal; }
-:is(#watchBite,#watchClasp):enabled:hover { background: #1a3542; }
-:is(#watchBite,#watchClasp):disabled { background: #141f2c; color: var(--dim); cursor: default; }
-:is(#watchBite,#watchClasp):disabled small { grid-row: 1 / span 2; grid-column: 3; }
-:is(#watchBite,#watchClasp):disabled span { display: none; }
+.watch-pair :is(svg, b) { grid-row: 1 / span 2; }
+.watch-pair b { font-weight: 550; }
+.watch-pair span { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.watch-pair small { color: #b6c7d9; font-size: 11px; white-space: normal; }
+.watch-pair:enabled:hover { background: #1a3542; }
+.watch-pair:disabled { background: #141f2c; color: var(--dim); cursor: default; }
+.watch-pair:disabled small { grid-row: 1 / span 2; grid-column: 3; }
+.watch-pair:disabled span { display: none; }
+#watchChemistry:enabled { color: #6cedff; }
+#watchChemistry[data-effect="sting"]:enabled { color: #ff98c9; }
+#watchChemistry small { text-wrap: balance; }
 
 .search-row {
   display: flex;

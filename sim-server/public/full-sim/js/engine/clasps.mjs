@@ -167,8 +167,14 @@ export class ClaspPass {
         // p's activity, so quote its work on the same opening chemistry
         // as q's. Older worlds evaluated p after q had already cleaned it.
         const opening=simultaneous && p.cleaning>0 && q.cleaning>0 ? tissueActivity(p) : undefined;
+        const tracer=grid.observeSurfacePulse;
+        const vp=p.venomLoad??0, vq=q.venomLoad??0;
         row.scrubA=scrub(b,q,p,reverse,dt);
         row.scrubB=scrub(a,p,q,row.match,dt,opening);
+        if(tracer){
+          if(row.scrubA>0)tracer(b,q,a,p,0,row.scrubA,vp-(p.venomLoad??0));
+          if(row.scrubB>0)tracer(a,p,b,q,0,row.scrubB,vq-(q.venomLoad??0));
+        }
       } else row.scrubA=row.scrubB=0;
       row.cleanA+=row.scrubA;row.cleanB+=row.scrubB;
       row.flow=grid.omitExchange?.(a,b,p,q)?0:exchange(a,p,b,q,row.conductance);

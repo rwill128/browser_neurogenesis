@@ -6,7 +6,7 @@ export function gripFilmData(clip,trial) {
   const {measure,results:[pair]}=trial;
   const a=pair.a.id,b=pair.b.id;
   assert.equal(clip.gripControl??'normal',trial.mode);
-  assert.ok(['normal','grip-only','apart'].includes(trial.mode) && !trial.control);
+  assert.ok(['normal','closed','unclean','grip-only','apart'].includes(trial.mode) && !trial.control);
   assert.equal(clip.rules,trial.rules);
   assert.ok(Array.isArray(measure.strikes),'Run grip-controls again with strike observations enabled');
   assert.deepEqual([clip.seed,clip.scale,clip.originTick,clip.follow,clip.partner,clip.ticksPerFrame],
@@ -28,6 +28,11 @@ export function gripFilmData(clip,trial) {
     if(frame)assert.equal(measure.frames[frame-1].tick,tick);
     assert.deepEqual([exchange.a,exchange.b],[a,b]);
     assert.deepEqual(exchange.links,links.map(l=>l.row));
+    if(frame)for(const {row} of links){
+      assert.notEqual(trial.mode,'apart');
+      if(trial.mode==='closed'||trial.mode==='grip-only')assert.equal(row.flow,0);
+      if(trial.mode==='unclean'||trial.mode==='grip-only')assert.equal(row.scrubA+row.scrubB,0);
+    }
     assert.deepEqual(exchange.strikes,hits.map(({attached,...r})=>r));
     if(links.length && !last && !events.some(e=>e.name==='Attach'))mark('Attach',frame);
     const delta=[values(),values()];

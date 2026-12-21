@@ -55,5 +55,6 @@ export function injectVenom(body, thorn, victim, target, penetration, grid) {
   }
   const added = (target.venomLoad ?? 0) - before;
   grid?.observeVenom?.(body, victim, thorn, target, released, added);
+  if (added>0) grid?.observeSurfacePulse?.(body,thorn,victim,target,added,0,0);
   return added;
 }

@@ -33,6 +33,7 @@ const { values, tokens } = parseArgs({
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
     rules: { type: 'string' }, controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     x: { type: 'string' }, y: { type: 'string' }, 'grip-control': { type: 'string' },
+    'partner-mouth': { type: 'string' },
     partner: { type: 'string' }, watch: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
@@ -61,8 +62,10 @@ if (values.help) {
   --partner ID      With --camera follow --follow ID, track a second individual and all energy
                     transferred through their grips from the first recorded tick. Mark the most recent
                     seed the pair formed together during filming while it remains in the water.
-  --grip-control grip-only|apart   For --resume and --partner only. In this private replay,
-                    block both services for the pair or prevent its grips entirely.
+  --grip-control closed|unclean|grip-only|apart   For --resume and --partner only.
+                    Block energy exchange, cleaning, both services or all grips for this pair.
+  --partner-mouth N Follow the partner's Nth cell (1-based, must be a mouth at load).
+                    Show loose food intake in a private --resume recording from tick zero of the clip.
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
@@ -142,9 +145,14 @@ if (values.partner !== undefined) {
 }
 if (values['grip-control']!==undefined) {
   if (!values.resume || values.watch || options.partner===undefined ||
-      !['grip-only','apart'].includes(values['grip-control']))
-    throw Error('--grip-control requires grip-only or apart, --resume and --partner.');
+      !['closed','unclean','grip-only','apart'].includes(values['grip-control']))
+    throw Error('--grip-control requires closed, unclean, grip-only or apart, --resume and --partner.');
   options.gripControl=values['grip-control'];
+}
+if (values['partner-mouth']!==undefined) {
+  if (!values.resume || values.watch || options.partner===undefined || options.start!==0)
+    throw Error('--partner-mouth requires --resume, --partner and --start 0.');
+  options.partnerMouth=integer('partner-mouth');
 }
 if (values.camera === 'fixed') {
   const x = Number(values.x), y = Number(values.y);
@@ -224,13 +232,14 @@ try {
       : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
     const pair = opts.partner === undefined ? null :
-      (await import('/observatory/claspFilm.mjs')).gripFilm(canvas,world,opts.follow,opts.partner,opts.gripControl);
+      (await import('/observatory/claspFilm.mjs')).gripFilm(canvas,world,opts.follow,opts.partner,opts.gripControl,opts.partnerMouth);
     const wounds=[];
     if (pair && !remote) {
       const grid=world.state.spatialGrid;
       const named=(a,b)=>a.id===opts.follow && b.id===opts.partner || a.id===opts.partner && b.id===opts.follow;
       if(opts.gripControl==='apart')grid.omitClasp=named;
-      if(opts.gripControl==='grip-only')grid.omitCleaning=grid.omitExchange=named;
+      if(opts.gripControl==='grip-only' || opts.gripControl==='unclean')grid.omitCleaning=named;
+      if(opts.gripControl==='grip-only' || opts.gripControl==='closed')grid.omitExchange=named;
       const prior=grid.observePartnerWound;
       grid.observePartnerWound=(a,b,p,q,removed,credited,thorn)=>{
         prior?.(a,b,p,q,removed,credited,thorn);

@@ -3,6 +3,93 @@ import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { tissueName } from './tissues.mjs';
 import { weightChange } from './eyeResponseView.mjs';
 import { DYE_LAYER } from './dyeField.mjs';
+import { PULSE_TICKS } from './surfacePulses.mjs';
+
+const pairKey=(a,b)=>Math.min(a,b)+'/'+Math.max(a,b);
+const priority=r=>r.sting && r.clean ? 4 : r.venom ? 3 : r.sting ? 2 : 1;
+const order=(x,y)=>priority(y)-priority(x) || y.last-x.last || x.a-y.a || x.b-y.b;
+
+// Group by direction before ranking. If A stings B and B washes A, neither
+// has done both. Multiple sites may work on different cells of one partner.
+function recentContacts(w,only) {
+  if (!(w.rules>=158) || !w.surfacePulses?.length) return [];
+  const bySource=new Map();
+  for (const {tick,a,b,sting,clean,venomRemoved} of w.surfacePulses) {
+    if (a===b || tick<=w.tick-PULSE_TICKS || tick>w.tick || !w.living.has(a) || !w.living.has(b)) continue;
+    if (only && !(a===only.a && b===only.b || b===only.a && a===only.b)) continue;
+    const key=a+'/'+b;
+    let r=bySource.get(key);
+    if (!r) bySource.set(key,r={a,b});
+    if (sting) r.sting=tick;
+    if (clean) r.clean=tick;
+    if (venomRemoved) r.venom=tick;
+    r.last=tick;
+  }
+  return [...bySource.values()].sort(order);
+}
+
+export function chemistryLabels(w,pair) {
+  const [r]=recentContacts(w,pair);
+  if (!r) return;
+  const tags=r.sting && r.clean ? ['Stung and cleaned','Received both'] :
+    r.venom ? ['Removed venom','Venom reduced'] :
+    r.sting ? ['Stung partner','Was stung'] : ['Cleaned partner','Was cleaned'];
+  const source=r.a===pair.a?0:1;
+  return {tags:source ? tags.reverse() : tags,source,tone:r.sting?'#ff98c9':'#6cedff'};
+}
+
+export function chemistryFinder(button,{current,tracking,track,notify}) {
+  const action=button.querySelector('b'), ids=button.querySelector('span'), label=button.querySelector('small');
+  let shown,painted,watching;
+  function reset(){
+    shown=painted=watching=null;
+    button.hidden=button.disabled=true;
+  }
+  function refresh(){
+    const w=current(),pair=tracking();
+    if (!(w.rules>=158)) return reset();
+    if (button.matches(':active') || (w.version!=null && painted===w.version && pair===watching)) return;
+    painted=w.version;
+    watching=pair;
+    // Each unordered pair gets one stop when cycling a paused sample.
+    const seen=new Map();
+    for (const r of recentContacts(w)) {
+      const key=pairKey(r.a,r.b);
+      if (!seen.has(key)) seen.set(key,r);
+    }
+    const list=[...seen.values()],active=pair && seen.get(pairKey(pair.a,pair.b));
+    shown=active ? list[(list.indexOf(active)+1)%list.length] : list[0];
+    // Avoid moving the controls below this row whenever a mark fades.
+    // Recordings without surface events keep their original layout.
+    if (shown) button.hidden=false;
+    button.disabled=!shown;
+    const sting=!!shown?.sting;
+    button.dataset.effect=sting?'sting':'wash';
+    action.textContent=!shown?'Watch contact':(active?'Next ':'Watch ')+(sting?'sting':'cleaning');
+    ids.textContent=shown?'#'+shown.a+' → #'+shown.b:'';
+    if (!shown) {label.textContent='No recent sting or wash';return}
+    if (shown===active) action.textContent='Refocus';
+    if (sting && shown.clean && shown.sting!==shown.clean) {
+      label.textContent='Stung and cleaned · last '+PULSE_TICKS+' ticks';
+      return;
+    }
+    const age=w.tick-(shown.sting || shown.venom || shown.clean);
+    label.textContent=(sting && shown.clean?'Stung and cleaned':shown.venom?'Removed venom':sting?'Venom bound':'Cleaned')+
+      (age?' · '+age+(age===1?' tick ago':' ticks ago'):' this tick');
+  }
+  button.onclick=()=>{
+    const w=current();
+    // An update during pointer-down must never redirect a click to another
+    // pair, a reversed interaction, or an earlier sample after a seek.
+    const live=shown && recentContacts(w,shown).find(r=>r.a===shown.a);
+    if (!live || ['sting','clean','venom'].some(k=>shown[k] && !(live[k]>=shown[k]))) {
+      notify('That contact is no longer visible.');
+    } else track(shown.a,shown.b);
+    painted=null;
+    refresh();
+  };
+  return {reset,refresh};
+}
 
 const colors = { Cyan: '#66ecfa', Amber: '#ffd06c', Violet: '#d599ff', Red: '#ff8c85', Blue: '#78a6ff', Green: '#6deab6' };
 export const dyeTints = Object.values(colors);

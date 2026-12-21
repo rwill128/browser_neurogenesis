@@ -18,6 +18,8 @@ In a new world, **Living grips → Recent encounters** follows a relationship af
 
 Try **Living grips → Lifetime · cleaned an attacker**. In one encounter a fang sent energy back to the cell cleaning it while biting that very cell. [Compare three replays of the attack](docs/GRIP-CONFLICTS.md) and see how removing just the physical grip changed the number of bites.
 
+Choose **Ecosystem → Watch sting** or **Watch cleaning** to follow a recent contact. Pink marks move inward where venom binds. A cyan wash carries material away. See [a thorn sting one cell while a chloroplast cleans another](docs/SURFACE-CHEMISTRY.md), then follow an animal that started eating again after its offspring washed dye off its mouth.
+
 To follow a fight, choose **Ecosystem → Watch bite** in **Natural** view. [Watch a fang go silent and recover](docs/TISSUE-POWER.md). A pale line marks a cell with too little energy to act. Pause and look under **Local power** below the reserves map to check affected cells. [Watch two fangs meet](docs/RETURN-BITE.md) and follow the same swimmer through two attacks. [Bite colors](docs/BITE-COLORS.md) explains the numbers.
 
 To find an animal with a supported fang, try **Find an organism → Fangs and defense → Fang on a triangle** in a new world. Open **Organism → Fang mechanics** to see its reach, wear and recoil. [Follow two fangs through a bite and a pollen cross](docs/FANG-SUPPORT.md).

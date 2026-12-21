@@ -1,7 +1,7 @@
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { readClasps, readArmorRow, readArmorPoint } from './claspState.mjs';
 import { PARENT_GRIP_RULES, writeParentGrip, readParentGrip } from './parentGrip.mjs';
-import { GRIP_HISTORY_RULES, writeGripHistory, readGripHistory } from './gripHistory.mjs';
+import { GRIP_HISTORY_RULES, pairWounded, writeGripHistory, readGripHistory } from './gripHistory.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { recordWeapon, readWeaponRow, readWeaponPoint } from './weaponState.mjs';
 import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
@@ -824,7 +824,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(armorRows && { armorRows }),
     ...(gripRows && { gripRows }),
     ...(parentGrips && { parentGrips }),
-    ...(world.clasps?.length && { clasps:world.clasps.map(row => ({...row})) }),
+    ...(world.clasps?.length && { clasps:world.clasps.map(row => pairWounded(world,row.a,row.b,row) ? {...row,wounded:true} : {...row}) }),
     ...(armOrigins ? { armOrigins } : {}),
     ...(multiSense && { multiSense }),
     ...(feedingTests && { feedingTests }),
@@ -1075,7 +1075,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.formColorIndex = marker >> 4 ? (marker >> 4) - 1 : undefined;
     const o = b.observation;
     if (gripRows?.[gripIndex]?.[0]===i)
-      o.gripHistory=readGripHistory(gripRows[gripIndex++],id,view.tick);
+      o.gripHistory=readGripHistory(gripRows[gripIndex++],id,view.tick,view.rules);
     else if (o.gripHistory) o.gripHistory=undefined;
     b.lineageRootId = bodies[j++];
     const parent = bodies[j++],
@@ -1263,11 +1263,12 @@ export function applyViewDetail(view, detail) {
   if (detail?.gripRecord !== undefined) {
     if (!(view.rules>=GRIP_HISTORY_RULES) || !b?.observation.gripHistory || detail.gripRecord?.[0]!==detail.id)
       throw Error('Invalid grip history subject.');
-    history=readGripHistory(detail.gripRecord,b.id,view.tick);
+    history=readGripHistory(detail.gripRecord,b.id,view.tick,view.rules);
     // A same-tick selection may expand the recent list, never revise the
     // frame's lifetime totals or replace records with another timeline.
     const stored=writeGripHistory(b.id,b.observation.gripHistory,true);
-    if (stored.some((x,i)=>x!==detail.gripRecord[i])) throw Error('Inconsistent grip history.');
+    if (stored.some((x,i)=>x!==detail.gripRecord[i]) || detail.gripRecord[stored.length]===-1)
+      throw Error('Inconsistent grip history.');
   }
   view.selectedId = detail?.id ?? null;
   view.exchanges = detail?.exchanges ?? null;

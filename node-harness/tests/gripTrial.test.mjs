@@ -74,3 +74,60 @@ test('following a pair from before its first contact leaves the whole simulation
   await gripTrial(w,{ticks,focus:[0,1],parallel:false});
   assert.equal(await digest(w),await digest(reference));
 });
+
+test('a comparison intervention affects only the disjoint pair and detects opportunities',async()=>{
+  for(const mode of ['closed','unclean']){
+    for(const control of [[1,3],[3,3],[3],[3,-1]]){
+      await assert.rejects(gripTrial(fixture(),{ticks:1,parallel:false,focus:[0,1],mode,control}),/disjoint/);
+    }
+    const w=fixture(),step=w.step,control=[3,4];
+    w.step=function(){
+      step.call(this);
+      const grid=this.state.spatialGrid;
+      const hook=mode==='closed'?grid.omitExchange:grid.omitCleaning;
+      for(const [a,b,want] of [[4,3,true],[3,4,true],[3,1,false],[0,1,false]])
+        assert.equal(hook({id:a},{id:b}),want);
+    };
+    const result=await gripTrial(w,{ticks:1,parallel:false,focus:[0,1],mode,control});
+    assert.equal(result.affected,2);
+    assert.equal(result.results[0].ab,1);
+    assert.equal(result.results[0].ba,2);
+  }
+  await assert.rejects(gripTrial(fixture(),{ticks:1,parallel:false,focus:[0,0]}),/distinct/);
+  const w=fixture();
+  await gripTrial(w,{ticks:1,parallel:false,focus:[0,1],mode:'grip-only'});
+  const grid=w.state.spatialGrid;
+  for(const hook of [grid.omitCleaning,grid.omitExchange]){
+    assert.equal(hook({id:0},{id:1}),true);
+    assert.equal(hook({id:0},{id:3}),false);
+  }
+  assert.equal(grid.omitClasp,undefined);
+});
+
+test('measuring a real first grip preserves state, income, and the built-in wound observer',async t=>{
+  const cfg={seed:1321,habitat:'archipelago',scale:2,gpu:false,rules:158,controller:'adaptive'};
+  const w=await createBasin(cfg),reference=await createBasin(cfg);
+  t.after(()=>{w.dispose();reference.dispose()});
+  while(!reference.clasps.length && reference.tick<600)reference.step();
+  const {a,b}=reference.clasps[0];
+  const ticks=reference.tick+12;
+  const strikes=[],grid=w.state.spatialGrid,observe=grid.observePartnerWound;
+  grid.observePartnerWound=(...args)=>{
+    observe(...args);
+    if(args[0].id===a && args[1].id===b || args[0].id===b && args[1].id===a)
+      strikes.push([w.tick,...args.slice(4)]);
+  };
+  const {measure,results:[p]}=await gripTrial(w,{ticks,measure:ticks,focus:[a,b],parallel:false});
+  assert.equal(measure.frames.length,ticks);
+  assert.equal(measure.links[0].tick,reference.tick);
+  assert.deepEqual(measure.strikes.map(x=>[x.tick,x.removed,x.credited,x.thorn]),strikes);
+  const flows=measure.links.map(x=>x.row.a===a?x.row.flow:-x.row.flow);
+  assert.equal(p.ab,flows.reduce((n,f)=>n+Math.max(0,f),0));
+  assert.equal(p.ba,flows.reduce((n,f)=>n-Math.min(0,f),0));
+  for(const {row,quoted} of measure.links){
+    assert.ok(Number.isFinite(quoted));
+    if(!row.scrubA && !row.scrubB)assert.equal(quoted,row.flow);
+  }
+  while(reference.tick<ticks)reference.step();
+  assert.equal(await digest(w),await digest(reference));
+});

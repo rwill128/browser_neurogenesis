@@ -1,3 +1,4 @@
+import { GRIP_COMBAT_RULES, validOpenCombat } from './gripHistory.mjs';
 import { CLASP_RULES, MAX_CONDUCTANCE } from '../full-sim/js/classes/claspGenes.mjs';
 
 const fraction = x => Number.isFinite(x) && x >= 0 && x <= 1;
@@ -28,6 +29,9 @@ export function readClasps(rows, view, count) {
         !positive(r.cleanA) || !positive(r.cleanB) || !fraction(r.scrubA) || !fraction(r.scrubB) ||
         r.scrubA > r.cleanA || r.scrubB > r.cleanB)
       throw Error('Invalid clasp state.');
+    if (r.wounded!==undefined && (!(view.rules>=GRIP_COMBAT_RULES) || r.wounded!==true) ||
+        view.rules>=GRIP_COMBAT_RULES && !validOpenCombat(view.living.get(r.a),view.living.get(r.b),view.tick,!!r.wounded))
+      throw Error('Invalid wounded pair.');
   }
   return rows;
 }

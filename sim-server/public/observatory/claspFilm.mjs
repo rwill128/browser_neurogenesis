@@ -56,7 +56,7 @@ export function gripMeter(world,a,b) {
   return {observe,center};
 }
 
-export function gripFilm(source,world,a,b) {
+export function gripFilm(source,world,a,b,control) {
   const meter=gripMeter(world,a,b);
   const film=document.createElement('canvas');
   const w=film.width=source.width,h=film.height=source.height;
@@ -127,6 +127,11 @@ export function gripFilm(source,world,a,b) {
     const top=28-h/(2*scale),bottom=h/(2*scale)-54;
     rect(-114,top-16,228,32);
     text(header,0,top,'#e9f2ff',15);
+    if(control){
+      rect(-w/(2*scale)+12,top-16,256,32);
+      text(control==='apart'?'Control · No grip':'Control · Grip only',
+        -w/(2*scale)+140,top,'#ffcd7e',15);
+    }
     if(row.shared) {
       const [x,y]=pos(row.shared), color='#f4bfff';
       const label=row.shared.landed?'Shared seed landed':'Shared seed';
@@ -149,7 +154,7 @@ export function gripFilm(source,world,a,b) {
     const units=v=>v>0 && v<.01?'<0.01':v.toFixed(2);
     const active=row.out>0 && row.back>0?'Both sending':row.out>0?'#'+a+' sending':
       row.back>0?'#'+b+' sending':'No flow';
-    text(active+' now     ·     Energy since the first frame',0,bottom-15,'#e5edf8',14);
+    text(active+' now     ·     Grip transfers since the first frame',0,bottom-15,'#e5edf8',14);
     text('#'+a+'   →   #'+b+'     '+units(row.sent),-138,bottom+10,gold,18);
     text('#'+b+'   →   #'+a+'     '+units(row.received),138,bottom+10,mint,18);
     const total=row.sent+row.received;

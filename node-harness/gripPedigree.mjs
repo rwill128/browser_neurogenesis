@@ -2,8 +2,8 @@
 // function, so keep all its dependencies local. Observe solver contacts
 // and completed steps without changing any contacts or random draws.
 export async function observeGrips(w,{ticks,fields,parallel}) {
-  if (![155,156].includes(w.rules) || !Number.isSafeInteger(ticks) || ticks<=0)
-    throw Error('Expected R155 or R156 and a positive duration');
+  if (![155,156,157,158].includes(w.rules) || !Number.isSafeInteger(ticks) || ticks<=0)
+    throw Error('Expected R155–158 and a positive duration');
   if (fields?.length!==7) throw Error('Expected all seven contact traits');
   if (parallel) {
     const {enableParallelFlow}=await import('./observatory/parallelFlow.mjs');

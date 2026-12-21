@@ -9,7 +9,7 @@ import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS, sameWeaponGenes } from '../full-sim/js/classes/thornVenom.mjs';
 import { CLASP_RULES, CLASP_FIELDS, sameClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { PARENT_GRIP_RULES, validParentGrip } from './parentGrip.mjs';
-import { GRIP_HISTORY_RULES, hasOpenGrip, validGripHistory } from './gripHistory.mjs';
+import { GRIP_HISTORY_RULES, hasOpenGrip, validGripHistory, validOpenCombat } from './gripHistory.mjs';
 import { DEFENSE_RULES, FANG_GENES, FANG_POINT_FIELDS } from '../full-sim/js/classes/fangDefense.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -571,7 +571,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           b.parentBodyId,b.pollenParentId,b.id,o.journey?.[3]));
       if (o?.gripHistory !== undefined)
         check(h.rules >= GRIP_HISTORY_RULES && b.id >= 0 && validGripHistory(
-          o.gripHistory,b.id,w.tick,o.tick,state.nextSoftBodyId));
+          o.gripHistory,b.id,w.tick,o.tick,state.nextSoftBodyId,h.rules));
       if (h.rules >= OPENING_RULES && b.id >= 0 && o?.journey !== undefined) {
         const q = o.opening;
         // The trail retains the reserve at admission, even after thinning.
@@ -677,7 +677,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         state.claspPass.restore(rows,w.living,w.tick,check,w.width,w.height);
       }
       if (h.rules>=GRIP_HISTORY_RULES) for (const {a,b,row} of state.claspPass.links)
-        check(hasOpenGrip(a,b.id,w.tick,row.age) && hasOpenGrip(b,a.id,w.tick,row.age));
+        check(hasOpenGrip(a,b.id,w.tick,row.age) && hasOpenGrip(b,a.id,w.tick,row.age) &&
+          validOpenCombat(a,b,w.tick));
     } else check(h.clasps===undefined);
     // A first child may already have died. Where both records survive,
     // verify the direction of the link before the viewer can follow it.

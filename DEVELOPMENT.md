@@ -11,11 +11,19 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can the animal being cleaned exploit the connection?
+
+[Checkpoint 374](docs/GRIP-CONFLICTS.md) starts fresh worlds on rules 158. Watch a wounded pair or find a cleaner that was bitten or punctured by the same partner. Count direct wounds separately from grip transfer and cleaning, with liquid bite income measured after packing provisions. Both cleaning surfaces now act from the same opening chemistry. Existing saves keep the prior order.
+
+Two 8× prospective samples found 13 new pairs cleaning and receiving energy on the same tick among 1,327 eligible first grips. In 1327 the cleaner’s grandparent bit the cleaning emitter. With both services disabled the grip allowed three withdrawals totaling 31.11. With no grip only one bite landed for 18.79. In 1326 a swimmer stayed silent through 1,028 ticks of cleaning. Its only new child that later reproduced came from a seed already fertilized before the experiment. Unrelated interventions elsewhere could change long-term outcomes. Neither case establishes a general strategy.
+
+Keep the independent 1328 and 1329 runs separate from these cases. Track the opportunity to meet, recent relatedness and whether cleaning actually restores work. Test both immediate chemical changes and the next opening when venom affects power. Compare the same cell and the same pose without the removal while preserving payment, plus a separate comparison without paying. Retain null results and report later reproductive outcomes separately.
+
+The full suite passed 3,123 tests with 31 skips. Chrome WebGPU checks passed 41 with five skipped. A fresh 8× 4×-speed run on WebGPU with three helpers under shared load ran at 43.12 ticks/s, 60.09 frames/s and 18.88 ms p95 frame time. This is an early-world measurement. The older populations and machine load varied.
+
 ## What happened before a seed sprouted?
 
 [Checkpoint 373](docs/PARENT-GRIPS.md) preserves an encounter between the two parents while their seed is dormant and after they die. Rules 157 add observation only. In the 8× world 1324, #2705 keeps the energy reversal and the seed journey that identifies its own pollen donor as the first eater. At tick 18,000, 21 of 209 living sprouts had parents attached at pollination. Five recorded a reversal. Do not treat this snapshot as the rate among all seeds.
-
-The first prospectively selected pairs in 1326 and 1327 warrant tracking what else the connected cells are doing. A cleaner can be bitten by its own partner and still receive energy through pores. A transfer reversal can result from paying the metabolic cost of cleaning. Account for these mechanisms separately and check whether movement, feeding or attack really changes.
 
 ## Which encounters turn into recurring relationships?
 

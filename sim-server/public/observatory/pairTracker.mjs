@@ -1,4 +1,4 @@
-import { gripLabels } from './claspView.mjs';
+import { gripLabels, gripInjuries } from './claspView.mjs';
 import { involvedRows, biteBalances, biteColor, biteValue, reserveFraction } from './biteMarks.mjs';
 
 // The closest free center lies on the desired axis or an edge of a
@@ -169,7 +169,14 @@ export function pairTracker(inspect) {
         stop();
         return false;
       }
-      if (target.first || target.roles || target.version !== world.version || target.bites !== showBites) {
+      // A paused worker can expand either partner's history on inspection
+      // without changing the simulation tick or display version.
+      const historyA = target.grip && a.observation?.gripHistory;
+      const historyB = target.grip && b.observation?.gripHistory;
+      if (target.first || target.roles || target.version !== world.version || target.bites !== showBites ||
+          target.historyA !== historyA || target.historyB !== historyB) {
+        target.historyA = historyA;
+        target.historyB = historyB;
         target.version = world.version;
         target.bites = showBites;
         const labels = target.grip && gripLabels(world.clasps,a.id,b.id);
@@ -177,13 +184,16 @@ export function pairTracker(inspect) {
           stop();
           return true;
         }
+        const injuries = labels && gripInjuries(world,a.id,b.id);
         const totals = showBites && this.bitePair && world.biteFlow ? biteBalances(involvedRows(world.biteFlow, null, target)) : null;
         root.hidden = false;
         for (const [i, body] of [a, b].entries()) {
           const button = markers[i].firstElementChild;
           const site = target.roles?.[i];
-          const role = labels ? ' · ' + labels[i] : site ? ' · ' + site.name + (site.present() ? '' : ' plan') : '';
+          const role = labels ? ' · ' + labels[i] + (injuries ? ' · ' + injuries[i] : '') :
+            site ? ' · ' + site.name + (site.present() ? '' : ' plan') : '';
           const recent = totals?.get(body.id);
+          markers[i].classList?.toggle('grip-wound', !!injuries);
           markers[i].classList?.toggle('bite-total', !!recent);
           if (recent) {
             markers[i].style.setProperty('--tone', biteColor(recent));

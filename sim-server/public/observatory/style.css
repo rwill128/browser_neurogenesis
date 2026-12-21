@@ -1577,6 +1577,15 @@ dialog select,
 .grip-received { color: var(--mint); }
 .grip-sent { color: #fac36a; }
 .grip-cost { color: #cfb9ff; }
+.grip-bite { color: #7ecfff; }
+.grip-loss { color: #ff8c80; }
+.grip-thorn { color: #ff9bcf; }
+.grip-combat { margin: 10px 0; }
+.grip-combat i i { min-width: 1px; }
+#livingGrips .grip-alert {
+  margin: 10px 0; padding: 5px 9px; border-left: 2px solid #ff8c80;
+  color: #ffbdac; background: #ff8c800d; font-size: 12px;
+}
 #gripPartners { margin-top: 8px; }
 #gripPartners summary { padding: 7px 0; color: var(--mint); font-size: 13px; font-weight: 550; cursor: pointer; }
 #gripPartners summary:focus-visible { outline: 2px solid var(--mint); }
@@ -2532,6 +2541,7 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 #pairFocus.feeding .neighbor { --tone: #70f1d0; }
 #pairFocus.feeding .neighbor:nth-child(2) { --tone: #ffac8f; }
 #pairFocus.livingGrip path { opacity: .4; stroke-width: 1; }
+#pairFocus.livingGrip .grip-wound button { border-color: #ff8c80; }
 #pairFocus.feeding path { opacity: .35; stroke-width: 1; }
 #pairFocus.feeding circle { display: block; fill: none; stroke: var(--tone); stroke-width: 2.6; filter: drop-shadow(0 0 2px #041120); }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ClaspPass, exchange, pull, recognition, scrub } from '../../sim-server/public/full-sim/js/engine/clasps.mjs';
+import { ClaspPass, exchange, pull, recognition, scrub, RECIPROCAL_CLEANING_RULES } from '../../sim-server/public/full-sim/js/engine/clasps.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { checkpointFrames, loadFrames } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
@@ -14,11 +14,12 @@ function site(x,amount=8){
 function body(id,p){
   return {id,massPoints:[p],currentMaxEnergy:10,creatureEnergy:p.localReserve,energyCostFromBaseNodes:0};
 }
-function fixture() {
+function fixture(rules) {
   const p=site(99),q=site(1,2),a=body(0,p),b=body(1,q);
   p.adhesion=.8;
   const grid={},pass=new ClaspPass(),living=new Map([[a.id,a],[b.id,b]]);
-  const step=()=>pass.finish({spatialGrid:grid},config,1/60);
+  const settings={...config,EVOLUTION_RULES:rules};
+  const step=()=>pass.finish({spatialGrid:grid},settings,1/60);
   const touch=()=>{pass.consider(a,p,b,q);step()};
   return {a,b,p,q,pass,touch,step,grid,living};
 }
@@ -109,6 +110,69 @@ test('paid cleaning lowers partner loads in proportion without creating stock or
   near(q.dyeLoad,.398);near(q.fouling,.199);near(q.venomLoad,.199);near(q.toxinLoad,.199);
   near(q.localReserve,2);near(q.venomStock,.5);near(scrub(a,p,q,1,1/60),0);
   p.localReserve=7.99;near(scrub(a,p,q,0,1/60),0);
+});
+
+function matchedCleaners(rules,swap=false){
+  const f=fixture(rules),{a,p,b,q}=f;
+  q.localReserve=b.creatureEnergy=a.creatureEnergy;
+  for(const cell of [p,q])Object.assign(cell,{cleaning:1,adhesion:1,dyeLoad:.4});
+  if(swap)[a.id,b.id]=[b.id,a.id];
+  return f;
+}
+
+test('legacy grips retain the second cleaner’s same-tick advantage and resulting transfer',()=>{
+  for(const rules of [155,156,157]){
+    const {touch,pass}=matchedCleaners(rules);
+    touch();
+    const r=pass.rows[0];
+    near(r.scrubA,.01);near(r.scrubB,.01025);
+    near(r.flow,-.00002);
+  }
+});
+
+test('equally supplied reciprocal cleaners never manufacture a transfer when IDs break a tie',()=>{
+  for(const swap of [false,true]){
+    const {a,p,b,q,pass,touch,step}=matchedCleaners(RECIPROCAL_CLEANING_RULES,swap);
+    touch();
+    const r=pass.rows[0];
+    near(r.scrubA,.01);near(r.scrubB,.01);
+    for(let t=1;t<32;t++){
+      assert.equal(p.dyeLoad,q.dyeLoad);
+      assert.equal(r.forward,0);assert.equal(r.backward,0);
+      assert.equal(p.localReserve,q.localReserve);
+      near(a.creatureEnergy+a.energyCostFromBaseNodes,8);
+      near(b.creatureEnergy+b.energyCostFromBaseNodes,8);
+      step();
+    }
+    near(p.dyeLoad,0);near(r.cleanA,.4);near(r.cleanB,.4);
+    near(p.localReserve,7.2);near(q.localReserve,7.2);
+  }
+});
+
+test('changing the initiating cell reverses the signed flow while preserving physical work on mixed loads',()=>{
+  function run(reverse){
+    const {a,b,p,q,pass,touch,step,grid}=fixture(RECIPROCAL_CLEANING_RULES);
+    Object.assign(p,{adhesion:reverse?0:1,cleaning:.8,dyeLoad:.4,venomLoad:.1,localPower:.9});
+    Object.assign(q,{adhesion:reverse?1:0,cleaning:.5,fouling:.2,toxinLoad:.3});
+    touch();
+    const r=pass.rows[0];
+    const pWork=.02*.8*.5*.9, qWork=.02*.5*.8*.7;
+    near(a.energyCostFromBaseNodes,2*pWork);
+    near(b.energyCostFromBaseNodes,2*qWork);
+    near(p.dyeLoad+p.venomLoad,.5-qWork);
+    near(q.toxinLoad+q.fouling,.5-pWork);
+    near(p.localReserve+q.localReserve,10-2*(pWork+qWork));
+    assert.equal(r.a,reverse?b.id:a.id);
+    const flow=r.flow;
+    grid.omitCleaning=()=>true;
+    step();
+    assert.equal(r.scrubA,0);assert.equal(r.scrubB,0);
+    near(a.energyCostFromBaseNodes,2*pWork);near(b.energyCostFromBaseNodes,2*qWork);
+    return {flow,p,q};
+  }
+  const first=run(false),second=run(true);
+  assert.ok(first.flow>0);assert.equal(first.flow,-second.flow);
+  for(const k of ['p','q'])assert.equal(first[k].localReserve,second[k].localReserve);
 });
 
 test('invalid endpoint, impossible flow, double attachment, age or nonfinite values fail closed',()=>{

@@ -3,6 +3,8 @@ import { addPressure } from '../classes/pressureBearing.mjs';
 import { MAX_CONDUCTANCE, surfaceOpenness } from '../classes/claspGenes.mjs';
 import { wrapDelta } from './topology.mjs';
 
+export const RECIPROCAL_CLEANING_RULES = 158;
+
 // A contact receptor reads a circular surface marker. Chromatic dye can
 // mask a true signal or impersonate another. It has no owner or kin tag.
 export function recognition(p, q, water) {
@@ -57,12 +59,12 @@ const loads = ['venomLoad','toxinLoad','dyeLoad','fouling'];
 // A cleaning patch draws from its own reserves. Dilution makes the same
 // secretion less effective on a large cell. Remove a proportional share
 // of all bound material, never any defensive stock or inherited capacity.
-export function scrub(body, p, q, match, dt) {
+export function scrub(body, p, q, match, dt, openingActivity) {
   if (!(p.cleaning > 0 && p.localReserve > 0)) return 0;
   const total = (q.venomLoad ?? 0)+(q.toxinLoad ?? 0)+(q.dyeLoad ?? 0)+(q.fouling ?? 0);
   if (!(total > 0)) return 0;
   const area = q.radius*q.radius;
-  const amount = Math.min(area,total*area, 1.2*dt*p.radius*p.radius*p.cleaning*match*tissueActivity(p),
+  const amount = Math.min(area,total*area, 1.2*dt*p.radius*p.radius*p.cleaning*match*(openingActivity ?? tissueActivity(p)),
     p.localReserve/2, body.creatureEnergy/2);
   if (!(amount > 0)) return 0;
   const fraction = Math.max(0,1-amount/(area*total));
@@ -121,6 +123,7 @@ export class ClaspPass {
     const grid=state.spatialGrid, water=state.fluidField;
     const {links,rows,busy,candidates}=this;
     const width=config.WORLD_WIDTH, height=config.WORLD_HEIGHT;
+    const simultaneous=config.EVOLUTION_RULES>=RECIPROCAL_CLEANING_RULES;
     const existing = links.length;
     for (let k=0; k<candidates.length; k+=4) {
       const a=candidates[k],p=candidates[k+1],b=candidates[k+2],q=candidates[k+3];
@@ -159,9 +162,14 @@ export class ClaspPass {
       // is unnecessary for hostile attachment but both membranes gate flow.
       row.conductance=MAX_CONDUCTANCE*Math.sqrt(p.permeability*q.permeability)*row.match*reverse*
         (1-.7*tension)*surfaceOpenness(p)*surfaceOpenness(q);
-      const clean=!grid.omitCleaning?.(a,b,p,q);
-      row.scrubA=clean?scrub(b,q,p,reverse,dt):0;
-      row.scrubB=clean?scrub(a,p,q,row.match,dt):0;
+      if (!grid.omitCleaning?.(a,b,p,q) && (p.cleaning>0 || q.cleaning>0)) {
+        // Each point has only one partner. The first scrub can change
+        // p's activity, so quote its work on the same opening chemistry
+        // as q's. Older worlds evaluated p after q had already cleaned it.
+        const opening=simultaneous && p.cleaning>0 && q.cleaning>0 ? tissueActivity(p) : undefined;
+        row.scrubA=scrub(b,q,p,reverse,dt);
+        row.scrubB=scrub(a,p,q,row.match,dt,opening);
+      } else row.scrubA=row.scrubB=0;
       row.cleanA+=row.scrubA;row.cleanB+=row.scrubB;
       row.flow=grid.omitExchange?.(a,b,p,q)?0:exchange(a,p,b,q,row.conductance);
       if(row.flow>0)row.forward+=row.flow;

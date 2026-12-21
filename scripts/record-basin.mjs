@@ -32,7 +32,7 @@ const { values, tokens } = parseArgs({
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
     rules: { type: 'string' }, controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
-    x: { type: 'string' }, y: { type: 'string' },
+    x: { type: 'string' }, y: { type: 'string' }, 'grip-control': { type: 'string' },
     partner: { type: 'string' }, watch: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
@@ -61,6 +61,8 @@ if (values.help) {
   --partner ID      With --camera follow --follow ID, track a second individual and all energy
                     transferred through their grips from the first recorded tick. Mark the most recent
                     seed the pair formed together during filming while it remains in the water.
+  --grip-control grip-only|apart   For --resume and --partner only. In this private replay,
+                    block both services for the pair or prevent its grips entirely.
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
@@ -137,6 +139,12 @@ if (values.partner !== undefined) {
   if (options.camera!=='follow' || options.follow===null || options.follow===options.partner ||
       options.bites || options.shell || options.growthSite || options.command || options.joint)
     throw Error('--partner needs --camera follow, two distinct IDs and no other overlay.');
+}
+if (values['grip-control']!==undefined) {
+  if (!values.resume || values.watch || options.partner===undefined ||
+      !['grip-only','apart'].includes(values['grip-control']))
+    throw Error('--grip-control requires grip-only or apart, --resume and --partner.');
+  options.gripControl=values['grip-control'];
 }
 if (values.camera === 'fixed') {
   const x = Number(values.x), y = Number(values.y);
@@ -216,7 +224,21 @@ try {
       : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
     const pair = opts.partner === undefined ? null :
-      (await import('/observatory/claspFilm.mjs')).gripFilm(canvas,world,opts.follow,opts.partner);
+      (await import('/observatory/claspFilm.mjs')).gripFilm(canvas,world,opts.follow,opts.partner,opts.gripControl);
+    const wounds=[];
+    if (pair && !remote) {
+      const grid=world.state.spatialGrid;
+      const named=(a,b)=>a.id===opts.follow && b.id===opts.partner || a.id===opts.partner && b.id===opts.follow;
+      if(opts.gripControl==='apart')grid.omitClasp=named;
+      if(opts.gripControl==='grip-only')grid.omitCleaning=grid.omitExchange=named;
+      const prior=grid.observePartnerWound;
+      grid.observePartnerWound=(a,b,p,q,removed,credited,thorn)=>{
+        prior?.(a,b,p,q,removed,credited,thorn);
+        if(named(a,b) && world.tick>originTick+opts.start)
+          wounds.push({tick:world.tick,attacker:a.id,target:b.id,removed,credited,thorn,
+            from:a.massPoints.indexOf(p),to:b.massPoints.indexOf(q)});
+      };
+    }
     const biteLog = opts.bites ? await import('/observatory/biteFlow.mjs') : null;
     const lights = opts.bites && (await import('/observatory/biteLight.mjs')).biteLights;
     const drawBites = opts.bites ? (await import('/observatory/biteMarks.mjs')).bitePainter() : null;
@@ -296,6 +318,7 @@ try {
       }
       if (world.tick !== target || world.fluid.backend !== backend) throw new Error('Tick or backend changed');
       const exchange = pair?.observe();
+      if (exchange && !remote) exchange.strikes=wounds.splice(0);
       const view = camera(i);
       const growth = film?.growthSample(world, subject, opts.growthSite);
       const command = sampleCommand?.(world, subject);

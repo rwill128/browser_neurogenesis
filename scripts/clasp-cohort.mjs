@@ -18,7 +18,7 @@ if(!resume || !Number.isSafeInteger(ticks) || ticks<=0)throw Error('Expected SAV
 async function trial(closed) {
   const host=await startChrome({resume},{intervene:gripTrial});
   try {
-    if(host.rules!==155 && host.rules!==156)throw Error('Choose an R155 or R156 world');
+    if(![155,156,157,158].includes(host.rules))throw Error('Choose an R155–158 world');
     return await host.intervene({ticks,closed,focus,mode});
   } finally {await host.dispose()}
 }

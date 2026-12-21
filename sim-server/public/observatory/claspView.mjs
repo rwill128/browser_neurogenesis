@@ -1,11 +1,13 @@
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
-import { GRIP_HISTORY_RULES, gripHistory } from './gripHistory.mjs';
+import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, gripHistory, pairWounded, cleanedAttacker } from './gripHistory.mjs';
 import { PARENT_GRIP_RULES, reversedAtPollination } from './parentGrip.mjs';
 
 const historyChoices = [
   ['gripNetSent','Lifetime · sent more than received'],
   ['gripNetReceived','Lifetime · received more than sent'],
   ['gripCleanReturn','Lifetime · cleaned an energy sender'],
+  ['gripCleanedAttacker','Lifetime · cleaned an attacker'],
+  ['gripWounds','Attached pair with wounds'],
 ];
 export const gripHistoryKeys = new Set(historyChoices.map(([key]) => key));
 const parentChoices = [
@@ -14,6 +16,7 @@ const parentChoices = [
 ];
 export const parentGripKeys = new Set(parentChoices.map(([key]) => key));
 export function claspRulesFor(key) {
+  if (key==='gripCleanedAttacker' || key==='gripWounds') return GRIP_COMBAT_RULES;
   if (parentGripKeys.has(key)) return PARENT_GRIP_RULES;
   return gripHistoryKeys.has(key) ? GRIP_HISTORY_RULES : CLASP_RULES;
 }
@@ -54,11 +57,13 @@ export function claspMatch(world,body,key,index) {
     const r = body.observation?.parentGrip;
     return !!r && (key==='parentGrip' || reversedAtPollination(r));
   }
+  if (key==='gripWounds') return index.get(body.id)?.some(r=>pairWounded(world,r.a,r.b,r)) ?? false;
   if (gripHistoryKeys.has(key)) {
     const h = gripHistory(body);
     if (!h) return false;
     if (key==='gripNetSent') return h.sent > h.received;
     if (key==='gripNetReceived') return h.received > h.sent;
+    if (key==='gripCleanedAttacker') return h.attackedWhileCleaning>0;
     // The two actions must involve the same partner in one encounter.
     // The lifetime count can include encounters outside the recent list.
     return h.returns > 0;
@@ -92,8 +97,34 @@ const units = n => n>0 && n<.001 ? '&lt;0.001' : n.toFixed(n>0 && n<1 ? 3 : 2);
 const direction = sign => sign > 0 ? 'Sending' : sign < 0 ? 'Receiving' : 'No flow';
 const marker = n => Math.round(n*360)%360 + '°';
 
-// Keep a stable subject while a grip persists. Prefer an exchange over
-// an inert tether, especially one that has changed direction.
+// A live unselected animal can have just one encounter in its packet.
+// Use either partner's account of this meeting. Never infer roles from
+// lifetime totals or a previous meeting with the same animal.
+function injury(world,a,b,row) {
+  if (!pairWounded(world,a,b,row)) return;
+  const account = (id,other) => world.living.get(id)?.observation?.gripHistory?.recent
+    .find(r=>r.id===other && r.end===world.tick && r.combat);
+  const r = account(a,b) ?? account(b,a);
+  if (!r) return {labels:['Hit recorded','Hit recorded']};
+  const {inflicted:i,suffered:s} = r.combat;
+  const role = (hit,took) => {
+    if (took.bites || took.thorns) {
+      if (hit.bites || hit.thorns) return 'Traded hits';
+      return took.bites && took.thorns ? 'Wounded' : took.bites ? 'Bitten' : 'Thorn wound';
+    }
+    return hit.bites && hit.thorns ? 'Hit partner' : hit.bites ? 'Bit partner' : 'Struck with thorn';
+  };
+  const labels = [role(i,s),role(s,i)];
+  const cleaner = cleanedAttacker(r) ? (r.id===b ? a : b) :
+    r.cleared && (i.drain || i.wound) ? r.id : undefined;
+  return {labels:r.id===b ? labels : labels.reverse(),cleaner};
+}
+
+export function gripInjuries(world,a,b) {
+  return injury(world,a,b)?.labels;
+}
+
+// Prefer a wounded cleaner, then other wounded pairs, then exchanges.
 export function showClaspWatch(button,world) {
   if (!button) return;
   button.hidden = !(world.rules >= CLASP_RULES);
@@ -107,20 +138,23 @@ export function showClaspWatch(button,world) {
     label.textContent = 'No active grip';
     return;
   }
-  let pick, best = -1;
+  let pick, cleaner, best = -1;
   for (const row of rows) {
-    const score = row.forward && row.backward ? 3 : row.forward || row.backward ? 2 :
+    const hit = injury(world,row.a,row.b,row);
+    const score = hit ? (hit.cleaner!=null ? 5 : 4) :
+      row.forward && row.backward ? 3 : row.forward || row.backward ? 2 :
       row.cleanA || row.cleanB ? 1 : 0;
     if (score > best || (score === best && row.age > pick.age)) {
       best = score;
       pick = row;
+      cleaner = hit?.cleaner;
     }
   }
-  button.dataset.body = pick.a;
-  button.dataset.partner = pick.b;
-  button.querySelector('span').textContent = '#'+pick.a+' & #'+pick.b;
+  button.dataset.body = cleaner ?? pick.a;
+  button.dataset.partner = cleaner===pick.b ? pick.a : pick.b;
+  button.querySelector('span').textContent = '#'+button.dataset.body+' & #'+button.dataset.partner;
   label.textContent = rows.length + (rows.length===1 ? ' grip' : ' grips') + ' · ' +
-    ['Attached','Cleaned','One way','Both ways'][best];
+    ['Attached','Cleaned','One way','Both ways','Partner hit','Cleaned attacker'][best];
 }
 
 function pairRows(r,id,reading,relation,sites) {
@@ -132,7 +166,7 @@ function pairRows(r,id,reading,relation,sites) {
   const p = sites?.[site];
   let out = relation(a ? 'Gripping' : 'Gripped by',partner) +
     reading('Cell '+(site+1)+' ↔ their cell '+((a ? r.j : r.i)+1), r.age.toLocaleString()+' tick'+(r.age===1?'':'s')) +
-    reading('Energy this tick',direction(flow)+(flow ? ' '+units(Math.abs(flow)) : '')) +
+    reading('Grip flow this tick',direction(flow)+(flow ? ' '+units(Math.abs(flow)) : '')) +
     reading('Sent / received',units(sent)+' / '+units(received));
   if (sent || received) {
     const sentShare = 100*sent/(sent+received);
@@ -189,19 +223,42 @@ export function parentGripPanel(world,body,reading,relation) {
     '<div class="grip-total"><h3>Before pollination</h3>'+
     reading('Time attached',countLabel(r.tick-r.start,'tick'))+
     reading('Grips on prior tick',r.count+(r.peak>r.count?' · peak '+r.peak:''))+
-    (scale?'<p>Energy transferred through tick '+(r.tick-1).toLocaleString()+'</p><div class="grip-bars">'+
+    (scale?'<p>Grip transfers through tick '+(r.tick-1).toLocaleString()+'</p><div class="grip-bars">'+
       direction(r.parent,r.donor,r.sent,'seed')+direction(r.donor,r.parent,r.received,'pollen')+'</div>':
-      '<p>No energy passed between them before the seed formed.</p>')+
+      '<p>No energy passed through their grips before the seed formed.</p>')+
     cost(r.parent,r.cost,r.donor)+cost(r.donor,r.otherCost,r.parent)+'</div>'+
     (sprout>r.tick?reading('Seed sprouted',countLabel(sprout-r.tick,'tick')+' later'):'')+'</section>';
   return {summary,html};
 }
 
+// Everything on the scale is energy entering or leaving the inspector's
+// subject. A victim's drain and the attacker's usable credit can differ.
+function combatBars(r,partner) {
+  const {inflicted:i,suffered:s}=r.combat;
+  const scale=Math.max(r.received,i.liquid,r.sent,r.cost,s.drain,s.wound);
+  const entry=(key,label,value,gain=false)=>value?
+    '<span>'+label+'</span>'+bar(key,value,scale)+'<b>'+(gain?'+':'−')+units(value)+'</b>':'';
+  const target=partner==null?'partners':'#'+partner;
+  const blows=[];
+  if (i.drain) blows.push(countLabel(i.bites,'bite')+' drained '+units(i.drain)+' from '+target+'.');
+  if (i.wound) blows.push((partner==null?'Partners':target)+' lost '+units(i.wound)+' to '+countLabel(i.thorns,'thorn hit')+'.');
+  if (s.drain && partner!=null) blows.push(target+' gained '+units(s.liquid)+' from biting.');
+  return (scale?'<div class="grip-bars grip-combat">'+
+    entry('received','From grips',r.received,true)+entry('bite','From bites',i.liquid,true)+
+    entry('sent','Sent by grip',r.sent)+entry('cost','Cleaning cost',r.cost)+
+    entry('loss','Lost to '+countLabel(s.bites,'bite'),s.drain)+
+    entry('thorn','Lost to '+countLabel(s.thorns,'thorn hit'),s.wound)+'</div>':'')+
+    (blows.length?'<p>'+blows.join(' ')+'</p>':'');
+}
+
 function historyRows(h,world,id,rows,reading,relation,previous) {
   const scale = Math.max(h.sent,h.received,h.cost);
   let out = '<div class="grip-total">'+reading(countLabel(h.meetings,'encounter'),countLabel(h.ticks,'tick')+' attached');
-  if (scale) {
-    out += '<h3>'+(world.living.has(id) ? 'Lifetime energy' : 'Energy through last sighting')+'</h3><div class="grip-bars">';
+  if (scale || h.combat)
+    out += '<h3>'+(world.living.has(id) ? 'Lifetime energy with partners' : 'Energy through last sighting')+'</h3>';
+  if (h.combat) out += combatBars(h,h.meetings===1?h.recent[0].id:null);
+  else if (scale) {
+    out += '<div class="grip-bars">';
     for (const [key,label] of measures)
       out += '<span>'+label+'</span>'+bar(key,h[key],scale)+'<b>'+units(h[key])+'</b>';
     out += '</div>';
@@ -209,7 +266,10 @@ function historyRows(h,world,id,rows,reading,relation,previous) {
   if (h.cleaned) out += reading('Load removed from others',units(h.cleaned));
   if (h.cleared) out += reading('Load removed by others',units(h.cleared));
   if (h.returns) out += '<p>Cleaned an energy sender in '+countLabel(h.returns,'encounter')+'.</p>';
-  const open = previous?.dataset?.id===String(id) ? previous.open : !rows.length;
+  if (h.attackedWhileCleaning)
+    out += '<p class="grip-alert">Cleaned an attacker in '+countLabel(h.attackedWhileCleaning,'encounter')+'.</p>';
+  const open = previous?.dataset?.id===String(id) ? previous.open :
+    !rows.length || h.recent.some(r=>r.combat && r.end===world.tick);
   const recentMax = Math.max(...h.recent.map(r=>Math.max(r.sent,r.received,r.cost)));
   out += '<details id="gripPartners" data-id="'+id+'"'+(open?' open':'')+'><summary>Recent encounters · '+h.recent.length+'</summary>';
   for (const r of h.recent) {
@@ -218,13 +278,15 @@ function historyRows(h,world,id,rows,reading,relation,previous) {
     const label = active ? 'Since tick '+start : r.start===r.end ? 'Tick '+start : 'Ticks '+start+'–'+end;
     out += '<div class="grip-visit">'+relation(label,r.id)+
       '<small>'+countLabel(r.end-r.start+1,'tick')+(r.peak>1 ? ' · up to '+countLabel(r.peak,'grip') : '')+
-      (scale && !r.sent && !r.received ? ' · no transfer' : '')+'</small>';
+      ((scale || r.combat) && !r.sent && !r.received ? ' · no transfer by grip' : '')+'</small>';
     // For a single meeting the totals above already describe this pair.
     if (h.meetings===1) {
       out += '</div>';
       continue;
     }
-    if (r.sent || r.received || r.cost) {
+    if (cleanedAttacker(r)) out += '<p class="grip-alert">Cleaned this attacker.</p>';
+    if (r.combat) out += combatBars(r,r.id);
+    else if (r.sent || r.received || r.cost) {
       out += '<div class="grip-values">';
       for (const [key,name] of measures)
         out += '<span>'+name+'<b class="grip-'+key+'">'+units(r[key])+'</b>'+bar(key,r[key],recentMax)+'</span>';
@@ -255,7 +317,7 @@ export function claspPanel(world,body,development,reading,relation,previous) {
   if (rows.some(r => r.forward || r.backward))
     detail += '<p>The bars compare energy sent (amber) and received (mint) since each grip began. A reversal alone cannot establish a benefit to both organisms.</p>';
   else if (rows.length)
-    detail += '<p>So far no energy has crossed. Both cells need open pores and a difference in relative reserves.</p>';
+    detail += '<p>No energy has passed through these grips. Both cells need open pores and a difference in relative reserves.</p>';
   if (rows.some(r => r.cleanA || r.cleanB))
     detail += '<p>Cleaning totals measure the load of contaminants removed since contact. The cleaner spends its own energy.</p>';
   for (let i=0; i<cells.length; i++) if (cells[i].reactionArmor > 0)

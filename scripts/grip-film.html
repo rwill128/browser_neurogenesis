@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who benefits? · Neurogenesis</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:clamp(16px,3vw,42px);max-width:1480px;font:16px/1.48 system-ui;color:#ecf2ff;background:#070e1a;font-variant-numeric:tabular-nums}
+h1,h2,p{margin:0}h1{font-size:clamp(32px,4vw,56px);letter-spacing:-.05em;line-height:1.12;margin:.15em 0}
+h2{font-size:20px;letter-spacing:-.025em}small,p,footer{color:#a6b7ca}
+header,nav,.row,.transport{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+header{margin-bottom:26px;gap:20px}small{font-size:12px;font-weight:650;letter-spacing:.13em;text-transform:uppercase;color:#6ee3ca}
+nav{justify-content:start}button{border-radius:9px;border:1px solid #2b3e53;background:#101e30;color:inherit;padding:9px 14px;font:inherit;cursor:pointer;font-size:14px;font-weight:560}
+button:hover{background:#203650}button:focus-visible,input:focus-visible{outline:3px solid #90bfff}
+button[aria-pressed=true],#play{color:#082328;background:#78e2c7;border-color:transparent}
+main{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(318px,1fr);gap:clamp(20px,3vw,48px)}
+video{display:block;background:#000;width:100%;aspect-ratio:1056/686;border-radius:14px;border:1px solid #243850}
+.transport{margin:15px 0;flex-wrap:nowrap}input{min-width:40px;flex:1;accent-color:#78e2c7}#play{width:76px}
+aside{align-self:start}.rule,section{border-top:1px solid #25354a;padding-top:14px;margin-top:17px}
+section .row:first-child{margin-bottom:8px}section .row{font-size:14px;margin:4px 0}b{font-weight:590}
+.meter{flex:1;position:relative;height:6px;background:#142033;border-radius:4px;margin:0 8px}
+.meter i{position:absolute;top:0;height:100%;left:0;border-radius:4px;background:currentColor}
+strong{font-weight:640;font-size:22px}output{font-size:15px}footer{font-size:14px;margin:26px 0 0;max-width:78ch}
+.gain{color:#79e5c6}.loss{color:#ff9486}section .value{min-width:72px;text-align:right}
+#events button{font-size:13px;padding:7px 10px}#events button.on{border-color:#78e2c7;color:#78e2c7}
+#timeline{padding:12px 0 4px;text-wrap:balance;min-height:48px}#clock{font-weight:650}
+@media(max-width:870px){main{grid-template-columns:1fr}body{max-width:740px}}@media(max-width:470px){.transport button{padding:7px}#play{width:58px}#clock{font-size:13px}}
+</style>
+<header>
+  <div><small>Neurogenesis · Encounter replay</small><h1>Who benefits?</h1><p>Follow the energy between two animals, one tick at a time.</p></div>
+  <nav aria-label="Recorded encounters" id="pairs"></nav>
+</header>
+<main>
+  <div>
+    <nav aria-label="Experiment" id="tabs" style="margin-bottom:10px"></nav>
+    <p id="mode" style="font-size:14px;margin-bottom:14px"></p>
+    <video muted playsinline preload="auto" aria-label="Recorded simulation"></video>
+    <div class="transport">
+      <button id="play">Play</button><button id="prev" aria-label="Previous tick">−1</button>
+      <input type="range" aria-label="Replay tick" min="0" step="1" value="0">
+      <button id="next" aria-label="Next tick">+1</button><output id="clock"></output>
+    </div>
+    <nav aria-label="Jump to an event" id="events"></nav>
+    <p id="timeline"></p>
+  </div>
+  <aside>
+    <div class="row"><small id="label"></small><output id="bond"></output></div>
+    <nav class="rule" aria-label="Energy interval"><button id="total">Since start</button><button id="delta">This tick</button></nav>
+    <div id="accounts"></div>
+    <footer>These totals count energy exchanged through grips, cleaning costs and direct wounds between these two animals. A bite can put some energy into storage. Only liquid income appears as a gain. Other feeding, metabolism and later reproduction are outside this balance.</footer>
+  </aside>
+</main>
+<script>
+'use strict';
+const films=/* FILMS */;
+const $=s=>document.querySelector(s), video=$('video'),range=$('input');
+const rows=[['fromGrip','From grip',1],['toGrip','Through grip',-1],['cleaning','Cleaning',-1],
+ ['fromFang','From bites',1],['bitten','Lost to bites',-1],['thorn','Thorn wounds',-1]];
+const names={normal:'Normal','grip-only':'Grip only',apart:'No grip'};
+const fmt=v=>!v?'0':(v<0?'−':'+')+(Math.abs(v)<.01?Math.abs(v).toPrecision(3):Math.abs(v).toFixed(2));
+let film,index=0,interval='total';
+function draw(i){
+  index=Math.max(0,Math.min(i,film.frames.length-1));
+  const frame=film.frames[index], values=frame[interval];
+  range.value=index;
+  $('#clock').textContent='Tick '+frame.tick.toLocaleString('en-US');
+  $('#bond').textContent=frame.grips?frame.grips+(frame.grips===1?' grip':' grips'):'No active grip';
+  const scale=Math.max(.0000001,...values.flatMap(x=>Object.values(x)));
+  $('#accounts').innerHTML=values.map((x,k)=>{
+    const sum=rows.reduce((s,[key,,sign])=>s+x[key]*sign,0);
+    return '<section><div class="row"><h2>#'+(k?film.b:film.a)+'</h2><strong class="'+(sum<0?'loss':'gain')+'">'+fmt(sum)+'</strong></div>'+
+    rows.map(([key,name,sign])=>{
+      const v=x[key]*sign;
+      return '<div class="row"><span>'+name+'</span><span class="meter"><i class="'+(sign<0?'loss':'gain')+'" style="width:'+Math.abs(v)*100/scale+'%"></i></span><b class="value '+(v<0?'loss':v?'gain':'')+'">'+fmt(v)+'</b></div>';
+    }).join('')+'</section>';
+  }).join('');
+  for(const button of $('#events').children)button.classList.toggle('on',+button.dataset.frame===index);
+  const notes=[];
+  frame.delta.forEach((x,k)=>{
+    const id='#'+(k?film.b:film.a);
+    if(x.bitten)notes.push(id+' lost '+fmt(-x.bitten).slice(1)+' to bites');
+    if(x.thorn)notes.push(id+' took a thorn wound');
+    if(x.cleaning)notes.push(id+' spent '+fmt(x.cleaning).slice(1)+' cleaning');
+    if(x.fromGrip)notes.push(id+' received '+fmt(x.fromGrip).slice(1)+' through the grip');
+  });
+  $('#timeline').textContent=notes.length?notes.join(' · '):'No direct energy change between these two on this tick.';
+}
+function seek(i){
+  video.pause();draw(i);
+  video.currentTime=(index+.2)/film.fps;
+}
+function choose(k){
+  const tick=film && film.seed===films[k].seed && film.a===films[k].a && film.b===films[k].b
+    ?film.frames[index].tick:null;
+  video.pause();film=films[k];
+  const peers=f=>film.seed===f.seed && film.a===f.a && film.b===f.b;
+  for(const el of $('#pairs').children)el.setAttribute('aria-pressed',peers(films[+el.dataset.i]));
+  [...$('#tabs').children].forEach((b,i)=>{
+    b.hidden=!peers(films[i]);b.setAttribute('aria-pressed',i===k);
+  });
+  $('#tabs').hidden=films.filter(peers).length===1;
+  $('#tabs').style.display=$('#tabs').hidden?'none':'flex';
+  $('#mode').textContent=film.mode==='apart'?'This pair can still collide and bite. They cannot attach.':
+    film.mode==='grip-only'?'This pair can attach. They cannot clean each other or exchange energy through the grip.':
+    $('#tabs').hidden?'Recorded without intervention.':'Switch trials to compare this tick. The normal run has all interactions enabled.';
+  $('#label').textContent=film.scale+'× · Seed '+film.seed+' · Rules '+film.rules;
+  range.max=film.frames.length-1;
+  $('#events').replaceChildren();
+  const cues=new Map();
+  for(const {name,frame} of film.events){
+    const names=cues.get(frame)??[];
+    names.push(name);cues.set(frame,names);
+  }
+  for(const [frame,names] of cues){
+    const el=document.createElement('button');
+    el.textContent=names.filter(n=>n!=='First clean'||!names.includes('Clean + receive')).join(' · ');
+    el.dataset.frame=frame;el.onclick=()=>seek(frame);
+    $('#events').append(el);
+  }
+  const match=film.frames.findIndex(s=>s.tick===tick);
+  const start=match>=0?match:(film.events.find(e=>e.name==='Clean + receive')?.frame??0);
+  video.src='data:video/mp4;base64,'+film.mp4;
+  draw(start);
+  video.onloadedmetadata=()=>seek(start);
+}
+films.forEach((f,i)=>{
+  const el=document.createElement('button');
+  if(i===films.findIndex(g=>g.a===f.a && g.b===f.b && g.seed===f.seed)){
+    const pair=document.createElement('button');
+    pair.textContent='#'+f.a+' & #'+f.b;pair.dataset.i=i;
+    pair.onclick=()=>choose(i);$('#pairs').append(pair);
+  }
+  el.textContent=names[f.mode];
+  el.onclick=()=>choose(i);$('#tabs').append(el);
+});
+function unit(value){
+  interval=value;
+  for(const id of ['total','delta'])$('#'+id).setAttribute('aria-pressed',id===value);
+  draw(index);
+}
+$('#total').onclick=()=>unit('total');$('#delta').onclick=()=>unit('delta');
+$('#prev').onclick=()=>seek(index-1);$('#next').onclick=()=>seek(index+1);range.oninput=()=>seek(+range.value);
+$('#play').onclick=()=>{if(video.paused){if(index===film.frames.length-1)seek(0);video.play()}else video.pause()};
+video.onclick=$('#play').onclick;
+video.onplay=()=>{$('#play').textContent='Pause'};
+video.onpause=()=>{$('#play').textContent='Play'};
+function update(time){
+  if(!video.paused && !video.seeking)draw(Math.floor(time*film.fps+.001));
+}
+if(video.requestVideoFrameCallback){
+  function tick(_,info){update(info.mediaTime);video.requestVideoFrameCallback(tick)}
+  video.requestVideoFrameCallback(tick);
+}else video.ontimeupdate=()=>update(video.currentTime);
+video.onended=()=>draw(film.frames.length-1);
+choose(0);unit('total');
+</script>
+</html>

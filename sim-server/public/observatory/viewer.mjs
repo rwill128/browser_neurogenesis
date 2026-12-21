@@ -1,4 +1,5 @@
 import { claspKeys, claspRulesFor, gripHistoryKeys, parentGripKeys } from './claspView.mjs';
+import { pairWounded } from './gripHistory.mjs';
 import { tipKeys } from './tipView.mjs';
 import { WEAPON_RULES } from '../full-sim/js/classes/weaponGenes.mjs';
 import { biteLights } from './biteLight.mjs';
@@ -94,7 +95,7 @@ export function mountViewer(source) {
     }
     select(body,true,page==='details');
     pair.start(body.id,partner,null,null,true);
-    pendingSignal = {id:body.id,panel:'livingGrips'};
+    pendingSignal = {id:body.id,panel:'livingGrips',history:pairWounded(world,body.id,partner)};
     revealSignal();
   }
   const ranges = rangePanel((id) => {
@@ -597,6 +598,10 @@ export function mountViewer(source) {
       if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
       if (!target && b.closest('#parentGrip')) return notify('This parent has died.');
       if (b.id === 'watchClasp') return watchGrip(target, Number(b.dataset.partner));
+      if (target && b.id==='specimen' && selectors.some(p=>p.value==='gripWounds')) {
+        const link = world.clasps?.find(r=>(r.a===target.id || r.b===target.id) && pairWounded(world,r.a,r.b,r));
+        if (link) return watchGrip(target,link.a===target.id ? link.b : link.a);
+      }
       const historical = b.closest('#gripPartners');
       if (historical && !target) return notify('This partner has died.');
       if (!historical && b.closest('#livingGrips') && selected) return watchGrip(target, selected.id);

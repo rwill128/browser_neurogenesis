@@ -46,7 +46,7 @@ import { createFlow } from './flow.mjs';
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { ClaspPass } from '../full-sim/js/engine/clasps.mjs';
 import { PARENT_GRIP_RULES, beginParentGrip, finishParentGrip } from './parentGrip.mjs';
-import { GRIP_HISTORY_RULES, recordGrips } from './gripHistory.mjs';
+import { GRIP_HISTORY_RULES, recordGrips, GRIP_COMBAT_RULES, recordPartnerWound } from './gripHistory.mjs';
 import { releaseBindings } from './basinBindings.mjs';
 import { createDescent } from './descent.mjs';
 import { pinAncestralRegions } from './ancestralRegions.mjs';
@@ -682,6 +682,9 @@ export async function createBasin({
       obs.prey = b.energyGainedFromPredation;
     }
   }
+
+  if (rules>=GRIP_COMBAT_RULES) state.spatialGrid.observePartnerWound=(a,b,p,q,removed,credited,thorn)=>
+    recordPartnerWound(world.tick,a,b,removed,credited,thorn);
 
   function step() {
     if (fluid.transportPending) throw new Error('Await fluid.settled() before advancing the next nutrient step.');

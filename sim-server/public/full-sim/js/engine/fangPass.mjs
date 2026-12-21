@@ -235,6 +235,11 @@ export class FangPass {
       }
       if (circulation && paid > 0) debitCell(prey, target, source.share, paid);
       source.stock -= paid;
+      // The settled withdrawal already includes the target's local limit.
+      // Record liquid income after packing provisions, before later hits
+      // or armor reactions change the balances. A thorn has no intake.
+      if (paid > 0 && !self) grid.observePartnerWound?.(body,prey,fang,target,paid,
+        tooth.thorn ? 0 : body.creatureEnergy-beforeMeal,!!tooth.thorn);
       if (mechanics && load) {
         if (config.EVOLUTION_RULES >= CLASP_RULES && target.hardening > 0 && load.work > 0)
           hit.reaction = load;

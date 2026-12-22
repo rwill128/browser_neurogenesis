@@ -4,6 +4,8 @@ import { toxinCapacity } from '../full-sim/js/classes/fangDefense.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { facingTips } from './tipView.mjs';
+import { tissueName } from './tissues.mjs';
+import { HIT_TICKS } from './thornHits.mjs';
 
 export const defenseChoices = [
   ['fangBrace','Fang on a triangle'],
@@ -12,7 +14,8 @@ export const defenseChoices = [
   ['fangStrain','Fang root under strain'],
   ['fangPoison','Toxin in a fang'],
   ['toxinStored','Toxin stored in tissue'],
-  ['selfWound','Injured by own fang'],
+  ['selfHit','Recent self-injury'],
+  ['selfWound','Injured by own fang or thorn'],
 ];
 export const defenseKeys = new Set(defenseChoices.map(([key]) => key));
 
@@ -46,8 +49,18 @@ function affected(key,extension,wear,strain,load,loss) {
   }
 }
 
+// The cumulative loss survives a save. Only a recent witness can tell us
+// which weapon did it and when. A thorn can also scrape without injury.
+function latestSelfHit(world,id) {
+  const valid = h => h.a===id && h.loss>0 && h.tick<=world.tick && h.tick>world.tick-HIT_TICKS;
+  const fang = world.selfHits?.findLast(valid);
+  const thorn = world.thornHits?.findLast(h=>h.a===h.b && valid(h));
+  return thorn && (!fang || thorn.tick>fang.tick) ? thorn : fang;
+}
+
 export function defenseMatch(world,body,key) {
   if (!(world.rules >= FANG_CONTROL_RULES)) return false;
+  if (key==='selfHit') return !!latestSelfHit(world,body.id);
   if (key === 'fangBrace') {
     const shape = read(body);
     return shape.massPoints.some(p => isFang(p) && !isThorn(p) && fangLinks(shape,p).pair);
@@ -83,7 +96,13 @@ export function defensePanel(world,body,development,reading) {
   if (!(world.rules >= FANG_CONTROL_RULES)) return;
   const detail = development?.defense;
   const pair = facingTips(world,body);
+  const hit = latestSelfHit(world,body.id);
   let rows='', armed=0, triangles=0, thorns=0, poisoned=false, strained=false, envenomed=false;
+  if (hit) {
+    const name=i=>tissueName(body.massPoints[i])+' '+(i+1);
+    rows += '<div class="own-wound">'+reading(name(hit.i)+' → '+name(hit.j),energy(hit.loss)+' lost')+
+      '<p>Self-injury at tick '+hit.tick.toLocaleString('en-US')+'. At 125% zoom or closer, look for the red ring with three rays in Natural view with Bite feedback on.</p></div>';
+  }
   if (pair) {
     rows += reading('Fangs '+pair.a+' and '+pair.b,Math.round(pair.angle)+'° apart') +
       reading('Gap between tips',pair.gap.toFixed(2)+' units') +
@@ -91,7 +110,7 @@ export function defensePanel(world,body,development,reading) {
   }
   for (let i=0; i<body.massPoints.length; i++) {
     const p = body.massPoints[i];
-    if (p.selfWound > 0) rows += reading('Cell '+(i+1)+' · self-bites', energy(p.selfWound)+' lost');
+    if (p.selfWound > 0) rows += reading('Cell '+(i+1)+' · total self-injury', energy(p.selfWound)+' lost');
     if (p.venomLoad > 0) {
       rows += reading('Cell '+(i+1)+' · venom load',percent(p.venomLoad));
       envenomed=true;
@@ -150,9 +169,9 @@ export function defensePanel(world,body,development,reading) {
   }
   if (!rows) return;
   const title = thorns ? (armed ? 'Fangs and thorns' : 'Thorns') : armed ? 'Fang mechanics' : 'Tissue defense';
-  const summary = envenomed ? 'Venom' : pair ? 'Facing fangs' : thorns ? thorns+' thorn'+(thorns===1?'':'s') :
+  const summary = hit ? 'Self-injury' : envenomed ? 'Venom' : pair ? 'Facing fangs' : thorns ? thorns+' thorn'+(thorns===1?'':'s') :
     poisoned ? 'Toxin in fang' : strained ? 'Root strain' : triangles ? 'Triangle' :
-    armed ? armed+' fang'+(armed===1?'':'s') : stock ? 'Toxin stores' : 'Self-bite';
+    armed ? armed+' fang'+(armed===1?'':'s') : stock ? 'Toxin stores' : 'Self-injury';
   return { title, summary, html:'<section class="block" id="fangMechanics" tabindex="-1"><div class="sectionhead"><h2>'+
     title+'</h2><small>'+summary+'</small></div>'+rows+'</section>' };
 }

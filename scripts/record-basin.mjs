@@ -316,8 +316,10 @@ try {
     const lights = opts.bites && (await import('/observatory/biteLight.mjs')).biteLights;
     const biteMarks = opts.bites && await import('/observatory/biteMarks.mjs');
     const thornLog = opts.bites && !pair && await import('/observatory/thornHits.mjs');
+    const selfLog = thornLog && await import('/observatory/selfHits.mjs');
     const thornDraw = thornLog && await import('/observatory/thornDraw.mjs');
     if(thornLog && !remote)thornLog.startThornHits(world);
+    if(selfLog && !remote)selfLog.startSelfHits(world);
     const drawBites = biteMarks && biteMarks.bitePainter({contactsOnly:!!pair,frameTicks:opts.ticksPerFrame});
     let composed;
     if (drawBites) {
@@ -414,6 +416,10 @@ try {
         ? (remote ? world.thornHits : thornLog.snapshotThornHits(world))?.filter(hit=>
           opts.follow==null || hit.a===opts.follow || hit.b===opts.follow)
         : undefined;
+      const selfHits = selfLog
+        ? (remote ? world.selfHits : selfLog.snapshotSelfHits(world))?.filter(hit=>
+          opts.follow==null || hit.a===opts.follow)
+        : undefined;
       const biteFlow = pair && recent ? biteMarks.encounterBites(recent,exchange) : recent;
       renderer.draw(world, view, 0, overlay && !shell && !trial ? subject : null, touch?.pin ?? joint?.pin ?? command?.pin ?? growth?.pin,
         null, 0, false, false, lights ? lights(world.tick, biteFlow) : null);
@@ -431,13 +437,14 @@ try {
         composed.drawImage(canvas, 0, 0);
         drawBites(composed, world, view, biteFlow, opts.follow);
         if(thornHits?.length)thornDraw.drawThornHits(composed,world,view,thornHits,null,opts.follow);
+        if(selfHits?.length)thornDraw.drawSelfHits(composed,world,view,selfHits,opts.follow);
         surface = composed.canvas;
       }
       if (drawBites && !remote && i === opts.frames - 1) biteLog.stopBiteFlow(world);
       const image = surface.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
       const sample = remote || overlay || pair || drawBites || i % opts.fps === 0 || i === opts.frames - 1 ? {
-        growth, command, joint, shell, brace, tip, touch, biteFlow, thornHits, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
+        growth, command, joint, shell, brace, tip, touch, biteFlow, thornHits, selfHits, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
         dispersal: world.dispersal?.stats, branches: world.divergence?.branches,

@@ -96,7 +96,7 @@ test('injury, exposure and retraction survive worker transfer, proxy reuse and b
       assert.match(html,/Fang 7 40% extended/);
       assert.match(html,/Root strain 26%/);
       assert.match(html,/Toxin load 44%/);
-      assert.match(html,/Cell 3 · self-bites 3.50 lost/);
+      assert.match(html,/Cell 3 · total self-injury 3.50 lost/);
       if (view.development) assert.match(html,/Axial compliance/);
     }
   }

@@ -796,6 +796,9 @@ input[type='range'] {
   font: 12px var(--mono);
   color: #e6edf7;
 }
+.own-wound { border-left: 2px solid #ff465f; padding-left: 11px; }
+.own-wound .reading, .own-wound .reading b { color: #ffa8ad; }
+.own-wound p { margin: 6px 0 14px; }
 .reading .dot {
   margin: 0 7px 1px 0;
 }

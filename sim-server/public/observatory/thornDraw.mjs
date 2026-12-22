@@ -4,6 +4,35 @@ import { HIT_TICKS } from './thornHits.mjs';
 
 const edge='#051423', blue='#82d5ff', coral='#ff745d';
 
+// The cut stays on the original contact side after recoil. Three short
+// strokes spread over the far edge without pointing toward a meal.
+function selfImpact(ctx,hit,r,t,k,reduced){
+  const travel=reduced ? .4 : 1-(1-t)**4;
+  const weight=Math.min(1,Math.sqrt(hit.loss/12));
+  const radius=r+k*(3+travel*3);
+  const width=(2.2+weight)*k;
+  ctx.globalAlpha=1-t*t;
+  ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.rotate(hit.angle);
+  ctx.beginPath();
+  ctx.arc(0,0,radius,.46,2*Math.PI-.46);
+  ctx.lineWidth=width+3*k;ctx.strokeStyle=edge;ctx.stroke();
+  ctx.lineWidth=width;ctx.strokeStyle='#ff465f';ctx.stroke();
+  for(let i=-1;i<=1;i++){
+    ctx.save();ctx.rotate(Math.PI+i*.45);
+    const start=radius+(4+travel*6)*k;
+    ctx.beginPath();ctx.moveTo(start,0);
+    ctx.lineTo(start+(i?5:9)*k*(1-.6*travel),0);
+    ctx.lineWidth=5*k;ctx.strokeStyle=edge;ctx.stroke();
+    ctx.lineWidth=2.6*k;ctx.strokeStyle='#ff8890';ctx.stroke();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.moveTo(radius,-3*k);ctx.lineTo(r-2*k,0);ctx.lineTo(radius,3*k);
+  ctx.lineWidth=5*k;ctx.strokeStyle=edge;ctx.stroke();
+  ctx.lineWidth=2.4*k;ctx.strokeStyle='#fff0db';ctx.stroke();
+}
+
 // A split blue rim sheds chips where the thorn struck. A puncture adds
 // a red burst on the victim. Unlike a meal, nothing flies into the thorn.
 function impact(ctx,hit,r,t,k,reduced){
@@ -54,21 +83,33 @@ function impact(ctx,hit,r,t,k,reduced){
   }
 }
 
+// A fang self-hit carries just one body ID. Thorns already report both
+// endpoints. Keep either kind of self-injury out of two-animal replays.
 export function drawThornHits(ctx,world,v,rows,pair,selectedId,reduced=false){
+  return drawWounds(ctx,world,v,rows,pair,selectedId,reduced,false);
+}
+
+export function drawSelfHits(ctx,world,v,rows,selectedId,reduced=false){
+  return drawWounds(ctx,world,v,rows,null,selectedId,reduced,true);
+}
+
+function drawWounds(ctx,world,v,rows,pair,selectedId,reduced,fang){
   const frame=chart(world,v);
   let painted=false;
   for(const hit of rows){
-    if(pair ? !involvesPair(hit,pair) : selectedId!=null && selectedId!==hit.a && selectedId!==hit.b)continue;
+    const target=fang?hit.a:hit.b;
+    if(pair ? !involvesPair(hit,pair) : selectedId!=null && selectedId!==hit.a && selectedId!==target)continue;
     const t=(world.tick-hit.tick)/HIT_TICKS;
     if(t<0 || t>=1)continue;
-    const p=disk(world.living.get(hit.b),hit.j);
+    const p=disk(world.living.get(target),hit.j);
     const r=Math.max(3,p.r*v.z);
     const k=Math.min(1.24,Math.max(.48,r/14))*(pair || selectedId!=null ? 1.12 : 1);
     const pad=(r+35*k)/v.z;
     images(frame,p.x-pad,p.y-pad,p.x+pad,p.y+pad,(dx,dy)=>{
       ctx.save();
       ctx.translate(v.w/2+(p.x+dx-v.x)*v.z,v.h/2+(p.y+dy-v.y)*v.z);
-      impact(ctx,hit,r,t,k,reduced);
+      if(hit.loss>0 && hit.a===target)selfImpact(ctx,hit,r,t,k,reduced);
+      else impact(ctx,hit,r,t,k,reduced);
       ctx.restore();
       painted=true;
     });

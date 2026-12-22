@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When an eye holds up the fang that keeps hitting it
+
+[Checkpoint 413](docs/FANG-ANGLE.md) adds **Find an organism → Fangs and defense → Recent self-injury**. Follow the red ring with three rays. Inspect the last weapon, the injured cell and the withdrawal. In 375 ticks, #5035's fang drew energy from an eye 205 times. Turning that fang by either sign of 0.4 radians cut this to seven. The eye was also one of its supports. Measure deployment, reserve recovery, seed income, scavenging and descendants before drawing conclusions about which arrangement works best.
+
 ## Surplus energy travels through the same joints faster
 
 [Checkpoint 412](docs/RESERVE-OVERFLOW.md) reuses the connections between living cells while several of them overflow in one settlement. Mean time per tick fell 1.25–2.19% in six paired 12× and 16× runs. All ending worlds matched byte for byte. Measure the cost of rebuilding connectivity again if growing, shedding and detached limbs change how often producers overflow.

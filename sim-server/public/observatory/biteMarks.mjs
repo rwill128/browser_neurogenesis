@@ -8,7 +8,7 @@ import { CONTACT_TICKS } from './biteFlow.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
 import { drawFringes } from './fringeView.mjs';
 import { drawFangs } from './fangView.mjs';
-import { drawThornHits } from './thornDraw.mjs';
+import { drawThornHits, drawSelfHits } from './thornDraw.mjs';
 import { drawPulses } from './surfaceDraw.mjs';
 import { drawGripRoutes, shadeGripSurroundings } from './gripArrows.mjs';
 import { drawFields } from './fieldDraw.mjs';
@@ -481,11 +481,12 @@ export function biteLayer(canvas, motion = matchMedia('(prefers-reduced-motion: 
   return (world, v, enabled, selectedId, pair, chemistry=false, partners=null, showThorns=enabled) => {
     const bites=enabled && (world.biteFlow || selectedId!=null) && (pair || v.z>=1.25);
     const thorns=showThorns && world.thornHits && (partners || pair || v.z>=1.25);
+    const own=enabled && world.selfHits && !partners && !pair && v.z>=1.25;
     const traces=chemistry && world.surfacePulses && (partners || pair || v.z>=1.25);
     const routes=chemistry && partners?.grip;
     const fields=chemistry && world.fieldForces && !pair && (partners?.field ||
       (!partners && (selectedId!=null ? v.z>=1.25 : v.z>=3.25)));
-    if (!bites && !thorns && !traces && !routes && !fields) {
+    if (!bites && !thorns && !own && !traces && !routes && !fields) {
       canvas.hidden = true;
       return;
     }
@@ -505,6 +506,7 @@ export function biteLayer(canvas, motion = matchMedia('(prefers-reduced-motion: 
     const arrows = routes && drawGripRoutes(ctx,world,v,partners,motion.matches);
     const punctures=thorns && drawThornHits(ctx,world,v,world.thornHits,partners??pair,selectedId,motion.matches);
     const pulses = traces && drawPulses(ctx,world,v,world.surfacePulses,partners??pair,selectedId,motion.matches);
-    canvas.hidden = !(marks || punctures || arrows || pulses || reach || fringe || force);
+    const wounds = own && drawSelfHits(ctx,world,v,world.selfHits,selectedId,motion.matches);
+    canvas.hidden = !(marks || punctures || wounds || arrows || pulses || reach || fringe || force);
   };
 }

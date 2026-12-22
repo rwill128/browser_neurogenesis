@@ -18,7 +18,7 @@ The grip began to pull at 12,371. By 12,409 the rounded end of the thorn was 0.0
 | Grip disabled | 12,447 | 0.251 | 0.00599 | 0.137 → 0.000 | 94.60 |
 | Original | 12,485 | 0.263 | 0.00647 | 0.133 → 0.000 | 94.60 |
 
-The coating measurement is local. A later contact can strike repaired material or a different patch. The two replays had three and nine loaded contacts in total. The table stops at the first puncture in each. Neither thorn injected venom or gained energy. The wound reduced the original jet’s reserves to 5.402. On the next tick it had 4.07% of its power available. By tick 12,496 it was back at full power with 32.497 in reserve. Power alone cannot tell us how much thrust the controller requested.
+The coating measurement is local. A later contact can strike repaired material or a different patch. The two replays had three and nine loaded contacts in total. The table stops at the first puncture in each. Neither thorn injected venom or gained energy. The wound reduced the original jet’s reserves to 5.402. On the next tick it had 4.07% of its power available. By tick 12,496 it was back at full power with 32.497 in reserve. The [jet experiment](JET-STROKE.md) measures what the controller requested and how far the child moved.
 
 ## Separating the pull from cleaning
 

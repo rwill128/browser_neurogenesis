@@ -783,11 +783,13 @@
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <small>Field guide · Archipelago 1340 · 16×</small>
       <h2 id="thornReplayTitle">One grip delayed a wound by 38 ticks</h2>
-      <p><b class="tr-parent">Parent #4522</b> strikes <b class="tr-child">child #7005</b> with a thorn. The glow inside the child’s jet shows its energy.</p>
+      <p data-encounter><b class="tr-parent">Parent #4522</b> strikes <b class="tr-child">child #7005</b>. The jet’s glow shows its energy. The white arrow shows how hard it pushes the child and in which direction.</p>
+      <p data-paths hidden>Each trail follows the child’s center of mass for ten ticks after the puncture. Each clock starts at that replay’s wound. Each grid square spans 0.1 world units.</p>
       <p data-loading role="status">Opening the recordings…</p>
       <div data-pair hidden>
         <div class="tr-top">
           <output data-clock for="thornFrame" aria-live="off"></output>
+          <button type="button" data-path-toggle aria-pressed="false">Jet paths</button>
           <button type="button" data-zoom aria-pressed="false">Close-up</button>
         </div>
         <div class="tr-panels">
@@ -811,6 +813,7 @@
           <button type="button" data-tick="12409">First hit</button>
           <button type="button" data-tick="12447">First wound</button>
           <button type="button" data-tick="12485">Later wound</button>
+          <button type="button" data-tick="12488">Jet fires</button>
           <button type="button" data-tick="12500">Thorn lost</button>
         </div>
         <p data-caption aria-live="polite" aria-atomic="true"></p>
@@ -820,7 +823,9 @@
           <p>The striped bar shows how much coating the hit removed. The solid part shows what remains. Both use the first hit’s starting amount as the scale. A later strike may touch a different patch or a repaired one.</p>
           <p>Blocking this pair’s grip also prevents washing and energy transfer through it. In a third replay, removing only the pull and its pressure signal also brought the wound forward. The child kept its other grip on #7284, outside this view.</p>
           <p>Both animals survived to tick 12,600. The parent gained no energy from either puncture. The recordings show one encounter and do not establish a survival advantage.</p>
-          <p>Both views use the same scale and tick. Colors identify the two animals. The lines below each body trace energy in the child’s jet from 0 to 100. The vertical line marks the selected tick.</p>
+          <p>The encounter panes use the same scale and tick. Colors identify the two animals. The lines below each body trace energy in the child’s jet from 0 to 100. The vertical line marks the selected tick.</p>
+          <p>The jet samples its inherited rhythm, eye signal and touch every other tick. Its command can stay at zero even with energy available. The effort shown is what the jet can supply after accounting for the wound. This child has no living neurons.</p>
+          <p>Choose Jet paths to compare three replays of each wound. The blocked jet pays for each stroke but pushes no water. The restored motor can fire at the commanded strength and pays for the extra effort. All three keep the injury. The distances measure displacement from the start. A jet cell spans 3.01 units, much larger than any of these shifts.</p>
         </details>
       </div>
     </dialog>

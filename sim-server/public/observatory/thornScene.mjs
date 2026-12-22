@@ -1,4 +1,5 @@
 import data from './thornReplayData.mjs';
+import {push,output,jetPaths,explainPaths} from './jetPaths.mjs';
 const {arms,from,to,sites,edges,thorn,jet,clasp,factor}=data;
 const at=(i,t)=>arms[i].poses[t-from];
 const tick=t=>t.toLocaleString('en-US');
@@ -54,6 +55,7 @@ function geometry(i,t,zoom){
   tag('Jet',jet,'#adfff4');
   if(live(thorn))tag('Thorn',thorn,'#ffe1c1');
   if(frame.grip&&!zoom)tag('Grip',clasp[0],'#fffacb');
+  marks.push(push(i,t,x(jet),y(jet),sites[jet].r));
   if(hit){
     const [a,b]=hit.contact.map(n=>n/factor);
     marks.push(`<circle cx="${a}" cy="${b}" r="${2.1*s}" fill="url(#${id}-glow)"/>`,
@@ -87,37 +89,49 @@ export function caption(t){
   if(t===12447)return 'The second hit leaves just 0.015 coating in the original. Without the grip the thorn breaks through and drains 94.6 energy from the jet.';
   if(t===12448||t===12486){
     const i=Number(t===12448),activity=Math.round(100*at(i,t).activity);
-    return `One tick after the wound ${i?'without the grip':'in the original'}, the jet’s available power fell to ${activity}%. The recording does not measure thrust.`;
+    return `One tick after the wound ${i?'without the grip':'in the original'}, the jet has ${activity}% power. Touch suppresses its command entirely. It spends nothing on thrust.`;
   }
+  if(t>=12449&&t<=12451)return 'Without the grip, the jet stays silent for four ticks after the wound. It samples touch every other tick and keeps its last command in between.';
+  if(t===12452)return 'The injured jet fires for the first time without the grip. Its output is still limited by the wound.';
   if(t<12485)return 'The jet lost energy without the grip. In the original it has yet to be punctured.';
-  if(t<12500)return 'The third hit drains 94.6 energy in the original, 38 ticks after the wound in the other replay.';
+  if(t===12485)return 'The third hit drains 94.6 energy in the original, 38 ticks after the wound in the other replay.';
+  if(t===12487)return 'The original jet holds its last command for one more tick. Touch has cleared, but the next sample is still one tick away.';
+  if(t===12488)return 'The jet fires again. It commands 51% effort but delivers just 14%. Choose Jet paths to see how much it slows the child’s drift.';
+  if(t<12496)return 'The original jet is firing at reduced strength as its energy recovers. The white arrow shows the push on the body.';
+  if(t<12500)return 'The jet can deliver its full command again, even though its reserves are still refilling.';
   return 'The thorn expired at tick 12,500 in both replays. The jet remains connected to the child.';
 }
 
 export function thornScene(dialog){
   const get=s=>dialog.querySelector(s),range=get('#thornFrame'),play=get('[data-play]'),zoom=get('[data-zoom]');
+  const toggle=get('[data-path-toggle]');
   const jumps=dialog.querySelectorAll('[data-tick]'),views=dialog.querySelectorAll('[data-view]');
   views.forEach((v,i)=>{
     v.innerHTML=`<div class="tr-body"></div><div class="tr-record"><b></b><span></span></div>
       <div class="tr-coat" aria-hidden="true"></div>
+      <div class="tr-motor"><span>Command → effort</span><b></b></div>
       <div class="tr-energy"><span>Jet energy</span><strong></strong></div>
       <div class="tr-line">${history(arms[i])}<i></i></div>`;
   });
-  range.min=from;
-  range.max=to;
-  let timer,t,close;
+  let timer,t,close,paths,returnTick;
   function pause(){
     clearInterval(timer);
     timer=undefined;
     play.textContent='Play';
   }
   function draw(next){
-    t=Math.max(from,Math.min(to,next));
+    t=Math.max(+range.min,Math.min(+range.max,next));
     range.value=t;
-    range.setAttribute('aria-valuetext','Tick '+tick(t));
-    get('[data-clock]').textContent='Tick '+tick(t);
-    get('[data-prev]').disabled=t===from;
-    get('[data-next]').disabled=t===to;
+    const clock=paths?(t===0?'Impact':'Impact + '+t):'Tick '+tick(t);
+    range.setAttribute('aria-valuetext',clock);
+    get('[data-clock]').textContent=clock;
+    get('[data-prev]').disabled=t===+range.min;
+    get('[data-next]').disabled=t===+range.max;
+    if(paths){
+      views.forEach((v,i)=>v.nextElementSibling.innerHTML=jetPaths(i,t));
+      get('[data-caption]').textContent=explainPaths(t);
+      return;
+    }
     zoom.setAttribute('aria-pressed',close);
     jumps.forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.tick)===t));
     views.forEach((v,i)=>{
@@ -127,6 +141,7 @@ export function thornScene(dialog){
       v.querySelector('.tr-record b').textContent=label;
       v.querySelector('.tr-record span').textContent=hit?'Coat '+detail:detail;
       v.querySelector('.tr-record').classList.toggle('tr-wound',loss>0);
+      v.querySelector('.tr-motor b').textContent=output(i,t);
       const bar=v.querySelector('.tr-coat');
       bar.style.setProperty('--before',(hit?100*hit.before/initialCoat:0)+'%');
       bar.style.setProperty('--after',(hit?100*hit.after/initialCoat:0)+'%');
@@ -138,6 +153,21 @@ export function thornScene(dialog){
     if(text!==p.textContent)p.textContent=text;
   }
   function seek(next){pause();draw(next)}
+  views.forEach(v=>v.insertAdjacentHTML('afterend','<div hidden></div>'));
+  function mode(trace){
+    if(trace)returnTick=t;
+    paths=trace;
+    range.min=trace?0:from;
+    range.max=trace?10:to;
+    range.setAttribute('aria-label',trace?'Ticks after each puncture':'Recorded tick in both replays');
+    toggle.setAttribute('aria-pressed',trace);
+    toggle.textContent=trace?'Back to encounter':'Jet paths';
+    get('[data-paths]').hidden=!trace;
+    get('[data-encounter]').hidden=zoom.hidden=get('.tr-jumps').hidden=trace;
+    views.forEach(v=>{v.hidden=trace;v.nextElementSibling.hidden=!trace});
+    seek(trace?10:returnTick);
+  }
+  toggle.onclick=()=>mode(!paths);
   range.oninput=()=>seek(Number(range.value));
   get('[data-prev]').onclick=()=>seek(t-1);
   get('[data-next]').onclick=()=>seek(t+1);
@@ -148,18 +178,19 @@ export function thornScene(dialog){
   zoom.onclick=()=>{close=!close;draw(t)};
   play.onclick=()=>{
     if(timer!==undefined)return pause();
-    if(t===to)draw(from);
+    if(t===+range.max)draw(+range.min);
     play.textContent='Pause';
     timer=setInterval(()=>{
       if(!dialog.open)return pause();
       draw(t+1);
-      if(t===to)pause();
-    },95);
+      if(t===+range.max)pause();
+    },paths?350:95);
   };
   return {pause,reset(){
     get('details').open=false;
     close=matchMedia('(max-width: 550px)').matches;
-    seek(12447);
+    returnTick=12447;
+    mode(false);
     get('[data-pair]').hidden=false;
   }};
 }

@@ -60,3 +60,57 @@ test('the second hit leaves coating in one replay and punctures the jet in the o
     assert.match(caption(t+1),/4%/);
   }
 });
+
+import jets from '../../sim-server/public/observatory/jetReplayData.mjs';
+import {push,output,jetPaths,explainPaths} from '../../sim-server/public/observatory/jetPaths.mjs';
+
+test('jet arrows show real recoil and the first weak stroke follows a silent command',()=>{
+  for(const [i,{motion,hit}] of jets.entries()){
+    assert.equal(motion.length,to-from);
+    assert.equal(output(i,from),'—');
+    assert.equal(push(i,from,0,0,1),'');
+    assert.equal(arms[i].hits[hit].loss.toFixed(1),'94.6');
+    let firings=0;
+    for(const [j,[command,effort,x,y]] of motion.entries()){
+      const t=from+j+1;
+      assert.ok(Math.abs(command*pose(i,t).activity-effort)<2e-7);
+      const arrow=push(i,t,0,0,1);
+      if(command===0) {
+        assert.deepEqual([effort,x,y],[0,0,0]);
+        assert.equal(arrow,'');
+      }else{
+        firings++;
+        assert.ok(arrow.includes('rotate('+Math.atan2(y,x)*180/Math.PI+')'));
+        assert.ok(arrow.includes('H'+Math.hypot(x,y)));
+      }
+    }
+    assert.equal(firings,i?127:135);
+    const delay=i?4:2;
+    for(let t=hit+1;t<=hit+delay;t++)assert.equal(output(i,t),'0% → 0%');
+    assert.ok(motion[hit+delay-from][1]>0);
+    assert.ok(motion[hit+delay-from][1]<motion[hit+delay-from][0]);
+  }
+  assert.equal(output(0,12488),'51% → 14%');
+  assert.match(caption(12488),/51%.*14%/);
+});
+
+test('the center follows the same path until the first active pulse, then a blocked jet drifts farther',()=>{
+  for(const [i,{paths,hit}] of jets.entries()){
+    assert.equal(paths.length,3);
+    const delay=i?4:2;
+    for(const path of paths){
+      assert.equal(path.length,11);
+      assert.deepEqual(path[0],[0,0]);
+      assert.deepEqual(path.slice(0,delay+1),paths[0].slice(0,delay+1));
+      assert.ok(path.every(([x,y])=>x>-.8&&x<=0&&y>=0&&y<.45));
+    }
+    assert.notDeepEqual(paths[1][delay+1],paths[0][delay+1]);
+    assert.notDeepEqual(paths[2][delay+1],paths[0][delay+1]);
+    assert.deepEqual(paths.map(p=>Math.hypot(...p[10]).toFixed(3)),
+      i?['0.695','0.773','0.662']:['0.618','0.767','0.436']);
+    for(let t=0;t<=10;t++){
+      assert.ok(jetPaths(i,t).includes((hit+t).toLocaleString('en-US')));
+      assert.ok(explainPaths(t).length>0);
+    }
+  }
+});

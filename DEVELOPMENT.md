@@ -11,11 +11,15 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## A jet slowed a drifting child
+
+[Checkpoint 406](docs/JET-STROKE.md) follows the child after its parent’s thorn hit its jet. Choose **Jet fires** and **Jet paths** in the thorn replay. Contact silenced the first two ticks in the original before eight weakened strokes. With its jet the child moved 0.618 units over ten ticks. It moved 0.767 with the outlet blocked and 0.436 with motor capacity restored. These are measured displacements from three complete replays of the same wound. Rules stay at 167. Investigate whether different organs can inherit opposite reactions to local contact without prescribing any behavior.
+
 ## A grip delayed a puncture
 
 [Checkpoint 405](docs/GRIP-THORN.md) adds live thorn feedback and a synchronized two-world replay to the Field guide. Choose **Does washing pay? → Archipelago 1340 → Watch this grip delay a thorn wound**. Blue fragments show coating loss and a coral burst shows a puncture that drained energy. Neither counts as a meal. The recorder keeps the two observations on separate clocks and discards marks when either original tissue disappears.
 
-The child held its parent with one chloroplast while a different cell, its jet, took the hit. The grip altered the approach. Disabling just the pair’s pull and associated pressure brought the wound forward by 38 ticks. Suppressing only that pressure signal left it unchanged. The jet had 4% of power available one tick after the wound and full power again ten ticks later. Check whether it actually tried to fire during this interval. Simulation rules remain at 167.
+The child held its parent with one chloroplast while a different cell, its jet, took the hit. The grip altered the approach. Disabling just the pair’s pull and associated pressure brought the wound forward by 38 ticks. Suppressing only that pressure signal left it unchanged. The jet had 4% of power available one tick after the wound and full power again ten ticks later. The next study measures actual strokes. Simulation rules remain at 167.
 
 ## Who benefits from cleaning?
 

@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 
-export async function gripThorn(w,{x,y,ticks,mode,parallel=true,start=w.tick+1}) {
+export async function gripThorn(w,{x,y,ticks,mode,parallel=true,start=w.tick+1,jet}) {
   const from=w.tick,grid=w.state.spatialGrid,pass=w.state.claspPass;
   const a=w.living.get(x),b=w.living.get(y);
   if(!a||!b||a===b||!pass||w.rules!==166||!Number.isSafeInteger(ticks)||ticks<1||
@@ -94,6 +94,8 @@ export async function gripThorn(w,{x,y,ticks,mode,parallel=true,start=w.tick+1})
   }
   try{
     const study=washCosts(w,x,y,hook,washLight);
+    const motor=jet===undefined?null:
+      (await import(root+'observatory/jetTrial.mjs')).jetTrial(w,b,hook,jet);
     frame();
     // All disk contacts offered by CollisionPass, including busy sites
     // and failed attachments. Strut contacts use a different path.
@@ -122,6 +124,7 @@ export async function gripThorn(w,{x,y,ticks,mode,parallel=true,start=w.tick+1})
     });
     observe('observeThorn',(l,r,p,q,t,load,before,after,paid)=>{
       if(!isPair(l,r))return;
+      if(l===a)motor?.strike(q,paid);
       const {ux,uy,first,tip,length,x,y}=t;
       const {closing,centerClosing,impulse,friction,normalWork,work,penetration,width,available}=load;
       strikes.push({tick:w.tick,i:identity(l,p),j:identity(r,q),from:l.id,to:r.id,
@@ -134,12 +137,12 @@ export async function gripThorn(w,{x,y,ticks,mode,parallel=true,start=w.tick+1})
     for(let i=0;i<ticks;i++){
       pre.clear();w.step();
       if(parallel){await w.fluid.settled();if(!w.fluid.solver)throw Error('Lost WebGPU')}
-      study.sample();frame();
+      study.sample();motor?.sample();frame();
     }
     const out=study.summary();
     if(out.contacts!==impulses.length)throw Error('Missed a successful pull');
     return {mode,seed:w.seed,rules:w.rules,start,scale:w.scale,width:cfg.WORLD_WIDTH,height:cfg.WORLD_HEIGHT,
-      ...out,sites,frames,disks,probes,impulses,strikes,venom};
+      ...out,...(motor&&{motor:motor.summary()}),sites,frames,disks,probes,impulses,strikes,venom};
   }finally{
     for(const fn of undo.reverse())fn();
   }

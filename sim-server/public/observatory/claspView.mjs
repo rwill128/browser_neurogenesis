@@ -429,7 +429,7 @@ function washActivity(r,label){
   const {start,first,before,after,paid}=r.series;
   const count=r.tick-start+1;
   const pct=v=>(v*100).toFixed(1)+'%';
-  const effect=after>before ? washEffects[label] : after===0 ? 'The cell was still inactive after washing.' : '';
+  const effect=after>before ? !r.bite?.thorn && washEffects[label] : after===0 ? 'The cell was still inactive after washing.' : '';
   const row=(name,value)=>'<div><span>'+name+'</span><i><b style="width:'+pct(value)+'"></b></i><b>'+pct(value)+'</b></div>';
   return '<div class="wash-activity"><strong>'+label+' activity</strong>'+
     (count>1?row('At start',first):'')+row('Before wash',before)+row('After wash',after)+
@@ -452,9 +452,12 @@ function recentWashes(world,id,reading,plan) {
       reading('Washed cell',site(r.b,r.j))+
       (plan ? plan(id===r.a ? r.i : r.j) : '');
     if(mutual.has(r))out+='<p>These cells washed each other at tick '+mutual.get(r).toLocaleString()+'.</p>';
-    if(r.bite)out+='<p class="grip-alert">At tick '+r.bite.tick.toLocaleString()+
-      ' this fang bit the cell that washed it at tick '+r.bite.washed.toLocaleString()+
-      '. The bitten cell lost '+units(r.bite.removed)+' energy.</p>';
+    if(r.bite){
+      const hit=r.bite;
+      out+='<p class="grip-alert">At tick '+hit.tick.toLocaleString()+
+        (hit.thorn?' this thorn pierced':' this fang bit')+' the cell that washed it at tick '+hit.washed.toLocaleString()+
+        (hit.thorn?'. The cleaner lost ':'. The bitten cell lost ')+units(hit.removed)+' energy.</p>';
+    }
     if(r.series){
       hasActivity=true;
       out+=washActivity(r,tissueName(world.living.get(r.b).massPoints[r.j])??'Cell');

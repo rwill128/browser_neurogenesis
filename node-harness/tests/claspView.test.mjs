@@ -62,6 +62,15 @@ test('a bite reports the actual loss separately and an old wash has no inferred 
   assert.doesNotMatch(legacy,/activity|white arc|could drain/);
 });
 
+test('both inspectors report the original wash and later puncture, even if cleaning continued',()=>{
+  const thorn={nodeType:0,thorn:true},hit={tick:39,washed:37,removed:7,thorn:true};
+  const html=washPanel(thorn,{start:37,first:.5,before:.6,after:.65,paid:.32},hit);
+  assert.match(html,/tick 39 this thorn pierced the cell that washed it at tick 37/);
+  assert.match(html,/The cleaner lost 7.00 energy/);
+  assert.match(html,/4 washes · #3 paid 0.320 energy in total/);
+  assert.doesNotMatch(html,/could do more damage|bitten|gain|fang|credited/i);
+});
+
 async function fixture(t,rules=155) {
   const w=await createBasin({rules,seed:1321,scale:1,controller:'adaptive',habitat:'archipelago',gpu:false});
   t.after(()=>w.dispose());

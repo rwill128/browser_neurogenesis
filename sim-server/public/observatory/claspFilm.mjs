@@ -5,7 +5,7 @@ import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { seedState } from './seed-state.mjs';
 import { PULSE_TICKS, snapshotPulses, startSurfacePulses, mutualWashes, washedMaterials } from './surfacePulses.mjs';
-import { drawPulses, involvesPair, STING_COLOR, WASH_COLOR } from './surfaceDraw.mjs';
+import { cleanerWoundLabels, drawPulses, involvesPair, STING_COLOR, WASH_COLOR } from './surfaceDraw.mjs';
 import { tissueName } from './tissues.mjs';
 import { transferSites } from './claspView.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
@@ -198,7 +198,9 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
       (nearestImage(p.y,view.y,world.height)-view.y)*view.z/scale];
     // Label the outside of each body. Keep the two contact faces visible.
     const labels=fieldLabels(row,row);
-    const bite=row.pulses?.filter(r=>r.bite).sort((x,y)=>y.bite.tick-x.bite.tick)[0];
+    const bite=row.pulses?.filter(r=>r.bite && r.bite.tick<=world.tick && r.bite.tick>world.tick-PULSE_TICKS)
+      .sort((x,y)=>y.bite.tick-x.bite.tick)[0];
+    const woundLabels=bite && cleanerWoundLabels(bite.bite);
     const mutual=mutualWashes(row.pulses).size>0;
     const wash=row.pulses?.findLast(r=>r.clean && r.tick>world.tick-PULSE_TICKS);
     function tag(id,color,s){
@@ -221,7 +223,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
       }
       const cleaning=row.links.some(r=>(id===r.a?r.scrubB:r.scrubA)>0);
       const stinging=row.pulses?.some(r=>r.a===id && r.sting && r.tick===world.tick);
-      const label='#'+id+(bite ? (bite.a===id?'  ·  Cleaner bitten':'  ·  Bit its cleaner') :
+      const label='#'+id+(bite ? '  ·  '+woundLabels[bite.a===id?0:1] :
         mutual?'  ·  Washed each other':cleaning && stinging?'  ·  Stinging + cleaning':cleaning?'  ·  Cleaning':stinging?'  ·  Stinging':labels?'  ·  '+labels[id===a?0:1]:'');
       ctx.font='600 17px system-ui';
       const width=ctx.measureText(label).width+28;

@@ -3,8 +3,13 @@ import { nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { chart, images } from './viewImages.mjs';
 import { PULSE_TICKS } from './surfacePulses.mjs';
 
-export const STING_COLOR='#ff76bb', WASH_COLOR='#5bf4ff';
+export const STING_COLOR='#ff76bb', WASH_COLOR='#5bf4ff', PUNCTURE_COLOR='#ffefcb';
 const edge='#061625', tau=2*Math.PI;
+
+// Both the camera and the recorder describe these in cleaner-first order.
+export function cleanerWoundLabels(hit){
+  return hit.thorn ? ['Cleaner pierced','Pierced its cleaner'] : ['Cleaner bitten','Bit its cleaner'];
+}
 
 // Read three packed coordinates without constructing the entire recorded
 // body. A site index always refers to this frame, even in a fading mark.
@@ -33,8 +38,8 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
     if(age<0)continue;
     // Mark the wounded cell separately. Either animal can move after
     // contact, including across the seam, before the next display frame.
-    if(r.bite){
-      const p=disk(world.living.get(r.a),r.i),pad=p.r+18/v.z;
+    if(r.bite && r.bite.tick<=world.tick && r.bite.tick>world.tick-PULSE_TICKS){
+      const p=disk(world.living.get(r.a),r.i),pad=p.r+(r.bite.thorn?30:18)/v.z;
       const t=(world.tick-r.bite.tick)/PULSE_TICKS;
       images(frame,p.x-pad,p.y-pad,p.x+pad,p.y+pad,(dx,dy)=>{
         ctx.save();
@@ -43,12 +48,25 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
         ctx.globalAlpha=1-t*t;
         ctx.lineJoin='round';
         ctx.beginPath();
+        // Ivory diamonds identify a puncture even without venom. Keep the
+        // centre of the cleaner visible, including under reduced motion.
+        const scale=pair || selectedId!=null ? 1.45 : 1;
+        if(r.bite.thorn)ctx.rotate(Math.PI/4);
         for(let i=0;i<4;i++){
-          ctx.moveTo(rad+5,-4);ctx.lineTo(rad,0);ctx.lineTo(rad+5,4);
+          if(r.bite.thorn){
+            ctx.moveTo(rad,0);ctx.lineTo(rad+5*scale,-3*scale);ctx.lineTo(rad+10*scale,0);
+            ctx.lineTo(rad+5*scale,3*scale);ctx.closePath();
+          }else{
+            ctx.moveTo(rad+5,-4);ctx.lineTo(rad,0);ctx.lineTo(rad+5,4);
+          }
           ctx.rotate(Math.PI/2);
         }
-        ctx.strokeStyle=edge;ctx.lineWidth=5;ctx.stroke();
-        ctx.strokeStyle='#ff6966';ctx.lineWidth=2.6;ctx.stroke();
+        ctx.strokeStyle=edge;ctx.lineWidth=r.bite.thorn?3:5;ctx.stroke();
+        if(r.bite.thorn){
+          ctx.fillStyle=PUNCTURE_COLOR;ctx.fill();
+        }else{
+          ctx.strokeStyle='#ff6966';ctx.lineWidth=2.6;ctx.stroke();
+        }
         ctx.restore();
         painted=true;
       });

@@ -57,17 +57,17 @@ export function startSurfacePulses(world) {
     live.set(key,{tick:world.tick,a:a.id,p,b:b.id,q,sting,clean,venomRemoved,wash,series,lift,bite,mutual});
   };
   Object.defineProperty(grid,'observeSurfacePulse',{value:observe,configurable:true});
-  // A later bite must come from the washed fang and hit the paying
+  // A later wound must come from the washed weapon and hit the paying
   // cell. Never infer this from a wound elsewhere on the same animal.
-  function bitten(a,fang,b,target,removed){
+  function wounded(a,weapon,b,target,removed,thorn){
     if(!live.size || !(removed>0))return;
-    const i=tags.get(target),j=tags.get(fang);
+    const i=tags.get(target),j=tags.get(weapon);
     if(!i || !j)return;
     const row=live.get(i+'/'+j+'c');
     if(row?.wash && row.a===b.id && row.b===a.id && row.tick<world.tick && row.tick>world.tick-PULSE_TICKS)
-      row.bite={tick:world.tick,washed:row.tick,removed};
+      row.bite={tick:world.tick,washed:row.tick,removed,...(thorn && {thorn:true})};
   }
-  Object.defineProperty(grid,'observeWashedBite',{value:bitten,configurable:true});
+  Object.defineProperty(grid,'observeWashedBite',{value:wounded,configurable:true});
   sessions.set(world,{live,trim});
 }
 
@@ -143,9 +143,10 @@ export function readPulses(rows,view,points){
     return Number.isSafeInteger(id) && id>=0 && body && Number.isSafeInteger(i)
       && i>=0 && i<(body.cellCount??body.massPoints.length);
   }
-  function fang(body,i){
-    return pointRole(body,i)===NodeType.PREDATOR &&
-      !(body.source?.points ? recordedThorn(body.weaponState,i) : isThorn(body.massPoints[i]));
+  function matchesWeapon(body,i,thorn){
+    if(thorn!==undefined && thorn!==true)return false;
+    const actual=body.source?.points ? recordedThorn(body.weaponState,i) : isThorn(body.massPoints[i]);
+    return pointRole(body,i)===NodeType.PREDATOR && !!actual===(thorn===true);
   }
   function venomous(body,i){
     // Packed views carry only expressed weapons. Avoid waking the mesh.
@@ -162,7 +163,7 @@ export function readPulses(rows,view,points){
         !validSite(r.a,r.i) || !validSite(r.b,r.j) || r.a===r.b && (r.clean || r.i===r.j) ||
         !fraction(r.sting) || !fraction(r.clean) || !!r.sting===!!r.clean ||
         !fraction(r.venomRemoved) || r.venomRemoved>r.clean+1e-12 || !validWash(r,view.tick) ||
-        (r.bite && !fang(view.living.get(r.b),r.j)) ||
+        (r.bite && !matchesWeapon(view.living.get(r.b),r.j,r.bite.thorn)) ||
         (r.sting && (r.venomRemoved || !venomous(view.living.get(r.a),r.i))))
       throw Error('Invalid surface pulse.');
     if(r.tick!==prior)emitters.clear();

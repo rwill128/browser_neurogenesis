@@ -494,7 +494,8 @@ export function biteLayer(canvas, motion = matchMedia('(prefers-reduced-motion: 
     ctx ??= canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, v.w, v.h);
-    if(routes || fields && partners)shadeGripSurroundings(ctx,world,v,partners);
+    if(routes || fields && partners || traces && partners?.chemistry)
+      shadeGripSurroundings(ctx,world,v,partners);
     const force = fields && drawFields(ctx,world,v,partners,selectedId,motion.matches);
     const fringe = bites && !pair && drawFringes(ctx, world, v, selectedId);
     const reach = bites && !pair && drawFangs(ctx, world, v, selectedId);

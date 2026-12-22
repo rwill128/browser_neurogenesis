@@ -86,6 +86,12 @@ Both partners stayed attached for every scheduled tick. After that the altered p
 
 The trial uses the exact price traced at settlement before dividing by surface area. Read `measure.prices` for the payment series. In the debit control only the experiment records those payments as such. The ordinary grip history records no successful forward scrub and the creature pays the same local, whole-body and upkeep debits. Through the first 181 ticks only forward removal is suppressed. Later changes in contact, behavior and ecology are unconstrained.
 
+## Still dormant at tick 30,000
+
+We followed both copies for 17,530 ticks from 12,470. The 181 local charges matched exactly. Both seeds of #3973 in the altered world had landed. They were still pending after 1,072 and 1,017 attempts. The ordinary cleaner's direct child #5766 had four offspring by this later count. The sole child that #3593 conceived after the fork in the ordinary world never reproduced. No child conceived after the fork had arrived for either partner in the altered world.
+
+Earlier conceptions change the picture. The seed fertilized at 10,886 sprouted at 12,692 in both worlds and its offspring count reached three in the ordinary world and six in the altered one. Another seed, fertilized at 11,772, sprouted only in the ordinary world by the cutoff and had seven offspring there. #3593 had four pending seeds ordinarily and five in the altered world. These outcomes provide no clear evidence of a lasting benefit for both animals. The surviving seeds and the sensitivity to unrelated contacts limit what we can infer.
+
 ## Repeating the comparison
 
 Use fresh output paths with Chrome, hardware WebGPU and playwright-core. For the original 1333 run substitute 159 for 160. Playback of older saves preserves their rules. The private replay observer can measure new losses from the fork even when an old save lacks a lifetime record.
@@ -98,6 +104,7 @@ node scripts/grip-controls.mjs leaf 160 160 contact --mechanical
 node scripts/grip-controls.mjs leaf 5530 160 follow
 node scripts/grip-function.mjs leaf 5530 160 inert inert-once inert-all
 node scripts/grip-debits.mjs leaf 5530 181 matched
+node scripts/grip-debits.mjs leaf 17530 181 extended --follow-both
 node scripts/grip-pedigree.mjs islands/tick-12000.ngz 3000 early.raw.json > early.json
 node scripts/grip-pedigree.mjs islands/tick-15000.ngz 3000 late.raw.json > late.json
 ```

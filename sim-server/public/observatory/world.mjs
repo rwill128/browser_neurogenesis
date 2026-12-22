@@ -692,7 +692,7 @@ export async function createBasin({
   };
   if (rules>=GRIP_COMBAT_RULES) state.spatialGrid.observePartnerWound=(a,b,p,q,removed,credited,thorn)=>{
     recordPartnerWound(world.tick,a,b,removed,credited,thorn);
-    if(!thorn)state.spatialGrid.observeWashedBite?.(a,p,b,q,removed);
+    state.spatialGrid.observeWashedBite?.(a,p,b,q,removed,thorn);
   };
 
   function step() {

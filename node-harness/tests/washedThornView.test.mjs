@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { drawPulses } from '../../sim-server/public/observatory/surfaceDraw.mjs';
+import { gripFilm } from '../../sim-server/public/observatory/claspFilm.mjs';
+import { POINT } from '../../sim-server/public/observatory/displayGeometry.mjs';
+
+const view={x:50,y:50,w:960,h:600,z:10};
+function fixture(){
+  const body=(id,x)=>({id,massPoints:[{pos:{x,y:50},radius:1}],getAveragePosition:()=>({x,y:50})});
+  const a=body(1,40),b=body(2,60);
+  Object.assign(b.massPoints[0],{nodeType:0,thorn:true});
+  const pulse={a:1,i:0,b:2,j:0,tick:74,clean:.1,sting:0,venomRemoved:0,
+    wash:{dyeBefore:.2,dyeAfter:.1,toxin:0,mucus:0,cost:.2},bite:{tick:95,washed:74,removed:3,thorn:true}};
+  return {tick:100,width:100,height:100,rules:161,fieldForces:[],surfacePulses:[pulse],living:new Map([[1,a],[2,b]])};
+}
+
+function trace(){
+  const fills=[],labels=[],strokes=[],shifts=[];
+  let diamonds=0;
+  const ctx=new Proxy({
+    translate:(x,y)=>shifts.push([x,y]),
+    beginPath:()=>{diamonds=0},
+    closePath:()=>{diamonds++},
+    stroke(){strokes.push(this.strokeStyle)},
+    fill(){fills.push([this.fillStyle,diamonds])},
+    fillText:s=>labels.push(s),
+    measureText:()=>({width:160}),
+  },{get:(o,k)=>o[k]??(()=>{})});
+  return {ctx,fills,labels,strokes,shifts};
+}
+
+test('four ivory diamonds follow only the paying cell after release in live and lazy replay views',()=>{
+  const world=fixture();
+  for(const reduced of [false,true]){
+    const {ctx,fills,shifts,strokes}=trace();
+    const pair={a:2,b:1};
+    assert.ok(drawPulses(ctx,world,view,world.surfacePulses,pair,null,reduced));
+    assert.deepEqual(shifts,[[380,300]]);
+    assert.deepEqual(fills,[['#ffefcb',4]]);
+    assert.ok(!strokes.includes('#ff6966'));
+    // The recorded coordinates suffice for marking the cleaner.
+    const points=new Float32Array(POINT);
+    points.set([40,50,1]);
+    world.living.set(1,{id:1,pointOffset:0,source:{points},get massPoints(){throw Error('Expanded mesh')}});
+  }
+  world.tick=119;
+  assert.equal(drawPulses(trace().ctx,world,view,world.surfacePulses,null,null),false);
+});
+
+test('the pair film distinguishes a washed thorn from a washed fang after the grip breaks',t=>{
+  const previous=globalThis.document;
+  t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document});
+  for(const thorn of [true,false]){
+    const w=fixture(),{ctx,labels,fills,strokes}=trace();
+    if(!thorn){
+      delete w.surfacePulses[0].bite.thorn;
+      delete w.living.get(2).massPoints[0].thorn;
+    }
+    globalThis.document={createElement:()=>({getContext:()=>ctx})};
+    const film=gripFilm({width:view.w,height:view.h},w,2,1);
+    const row=film.observe();
+    assert.equal(row.links.length,0);
+    film.draw(view,row);
+    assert.deepEqual(labels.slice(0,2),thorn?['#2  ·  Pierced its cleaner','#1  ·  Cleaner pierced']:
+      ['#2  ·  Bit its cleaner','#1  ·  Cleaner bitten']);
+    assert.equal(fills.some(([color,n])=>color==='#ffefcb' && n===4),thorn);
+    assert.equal(strokes.includes('#ff6966'),!thorn);
+  }
+});

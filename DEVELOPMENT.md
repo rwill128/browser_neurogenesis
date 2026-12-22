@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What does cleaning a weapon cost?
+
+[Checkpoint 389](docs/WASHED-THORN.md) follows real grips in four 12× worlds. Of 794 cases with another grip after injury, the victim washed that same weapon in 192. In 140 it was hurt again afterward. Use **Watch cleaning** to follow the two actual cells. Ivory diamonds mark a thorn puncturing its cleaner. A matched replay of #6614 isolated an 11% stronger first puncture from removing dye. Release time and later injuries changed too. The [extended family follow-up](docs/SURPLUS.md) still includes dormant seeds.
+
+Test whether cells can evolve different responses to their local energy and the direction of flow. Preserve separate prices for cleaning and transport. Compare ordinary transfers with immediate quotes, then replay the same physical pair under different responses before attributing a survival or reproductive benefit. Keep the older rules reproducible.
+
 ## Can the same growth instruction make different working structures?
 
 [Checkpoint 388](docs/SHARED-SITE.md) compares living bodies and actual spring endpoints from a shared growth site. Choose **Added springs from a shared site** in the finder. In two 12× worlds, 52 of 60 inherited sites that kept their reach, matured a tip on one stem and had a candidate in range added a spring. Three of those programs arrived in pollen. The two longest repeated building chains each spanned three individuals. The #1672 jet support reduced excursion and changed encounters. Both controls admitted one extra child.

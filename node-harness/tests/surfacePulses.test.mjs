@@ -337,3 +337,28 @@ test('only focused washes show the tissue arc and old observations remain legibl
   delete rows[0].series;
   assert.ok(!draw(pair));
 });
+
+test('a washed thorn can puncture its own cleaner and stays distinct from a fang on replay',()=>{
+  const {a,b,p,q,thorn,grid,w,grip}=fixture(161);
+  p.cleaning=1;
+  Object.assign(q,{nodeType:0,thorn:true,dyeLoad:.5});
+  grip();
+  grid.observeWashedBite(b,q,a,p,2,true);
+  assert.equal(snapshotPulses(w)[0].bite,undefined);
+  w.tick++;
+  grid.observeWashedBite(b,q,a,thorn,2,true);
+  assert.equal(snapshotPulses(w)[0].bite,undefined);
+  grid.observeWashedBite(b,q,a,p,2,true);
+  grip();
+  a.massPoints.reverse();
+  const [row]=readPulses(snapshotPulses(w),w,3);
+  assert.equal(row.i,1);
+  assert.deepEqual(row.bite,{tick:11,washed:10,removed:2,thorn:true});
+  for(const flag of [false,undefined,1,'true',null]){
+    assert.throws(()=>readPulses([{...row,bite:{...row.bite,thorn:flag}}],w,3),/surface pulse/);
+  }
+  q.thorn=false;
+  assert.throws(()=>readPulses([row],w,3),/surface pulse/);
+  b.massPoints[0]={...q,thorn:true};
+  assert.equal(snapshotPulses(w),undefined);
+});

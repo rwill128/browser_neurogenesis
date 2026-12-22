@@ -165,3 +165,29 @@ test('a cleaned fang can wound the cleaner, and a later one-way wash leaves earl
   assert.ok(['#3 ↔ #4','#4 ↔ #3'].includes(span.textContent));
   assert.equal(small.textContent,'Washed each other · 9 ticks ago');
 });
+
+test('a thorn piercing its cleaner retains both exact cells through a later wash elsewhere',()=>{
+  const first={...wash(1,2,74),i:3,j:6,bite:{tick:95,washed:74,removed:3,thorn:true}};
+  const {w,button,b,span,small,calls,notices}=setup(first,wash(1,2,100));
+  assert.equal(b.textContent,'Watch cleaning');
+  assert.equal(span.textContent,'#2 pierced #1');
+  assert.equal(small.textContent,'Thorn pierced its cleaner · 5 ticks ago');
+  const labels=chemistryLabels(w,{a:2,b:1});
+  assert.deepEqual(labels.tags,['Pierced its cleaner','Cleaner pierced']);
+  assert.deepEqual(labels.slots,[6,3]);
+  assert.equal(labels.source,1);
+  assert.equal(labels.tone,'#ffefcb');
+  button.onclick();
+  assert.deepEqual(calls,[{a:1,b:2}]);
+  // A new fang interaction between the same animals is a different event.
+  w.surfacePulses=[{...wash(1,2,98),bite:{tick:100,washed:98,removed:1}}];
+  w.version++;button.onclick();
+  assert.equal(calls.length,1);
+  assert.equal(notices.length,1);
+  assert.equal(small.textContent,'Fang bit its cleaner this tick');
+  w.surfacePulses=[first];
+  for (const tick of [94,119]) {
+    w.tick=tick;
+    assert.ok(!chemistryLabels(w,{a:1,b:2})?.tags.includes('Cleaner pierced'));
+  }
+});

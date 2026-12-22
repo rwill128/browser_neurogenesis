@@ -192,7 +192,7 @@ export function createObserver(w){
 }
 
 export async function returnWork(w,{to}){
-  check(w.rules===165&&Number.isSafeInteger(to)&&w.tick<to,'Expected R165 and a future tick');
+  check([165,166].includes(w.rules)&&Number.isSafeInteger(to)&&w.tick<to,'Expected R165 or R166 and a future tick');
   const {enableParallelFlow}=await import('./parallelFlow.mjs');
   const {enableParallelDrift}=await import('./parallelDrift.mjs');
   check(await enableParallelFlow(w)&&await enableParallelDrift(w,2),'Three workers required');

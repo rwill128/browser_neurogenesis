@@ -1,5 +1,5 @@
 // One unmodified Archipelago or a matched replay of one pair.
-// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE] [--rules=165]
+// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE] [--rules=166]
 // MODE normal, closed, touch, apart, unclean or tether. Controls never produce saves.
 import { mkdir, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -182,7 +182,7 @@ async function observe(w,{ticks,mode,idA,idB}) {
 const args=process.argv.slice(2);
 const versions=args.filter(x=>x.startsWith('--rules='));
 const rules=Number(versions[0]?.slice(8)??155);
-if(versions.length>1 || ![155,156,157,158,159,160,161,162,163,164,165].includes(rules))throw Error('Expected --rules from 155 to 165');
+if(versions.length>1 || !Number.isSafeInteger(rules) || rules<155 || rules>166)throw Error('Expected --rules from 155 to 166');
 const [dir,s,z,t,interval='3000',resume,x,y,mode='normal']=args.filter(x=>!x.startsWith('--rules='));
 const [scale,seed,ticks,every]=[s,z,t,interval].map(Number);
 const idA=x==null?null:Number(x), idB=y==null?null:Number(y);

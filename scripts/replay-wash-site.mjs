@@ -24,10 +24,10 @@ export function chooseWash(r,i,j){
 // thereafter compare actual references, even across aging or index shifts.
 export async function washSite(w,{cleaner,target,seed,scale,from,to,mode,prices,parallel=true}){
   const priced=mode==='priced',silent=priced||mode==='skip';
-  if(w.rules!==161 || w.controller!=='adaptive' || w.seed!==seed || w.scale!==scale || w.tick!==from ||
+  if(![161,165,166].includes(w.rules) || w.controller!=='adaptive' || w.seed!==seed || w.scale!==scale || w.tick!==from ||
      !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to<=from ||
      !['natural','inert','skip','priced'].includes(mode))
-    throw Error('Expected a matched adaptive R161 wash fork');
+    throw Error('Expected a matched adaptive R161, R165 or R166 wash fork');
   if(priced ? !Array.isArray(prices)||!prices.length||!(prices[0]>0)||prices.length>to-from||
       Array.from(prices).some(v=>!Number.isFinite(v)||v<0) : prices!==undefined)
     throw Error('Expected one price for every tick of the opening attachment');
@@ -36,6 +36,7 @@ export async function washSite(w,{cleaner,target,seed,scale,from,to,mode,prices,
   const {sampleEnergy}=await import(base+'observatory/energyTrail.mjs');
   const {tissueActivity}=await import(base+'full-sim/js/classes/dyeChemistry.mjs');
   const {lastCellMeal}=await import(base+'full-sim/js/classes/uptake.mjs');
+  const {motorFlow}=await import(base+'full-sim/js/classes/motorFlow.mjs');
   const {seedState}=await import(base+'observatory/seed-state.mjs');
   const grid=w.state.spatialGrid,undo=[];
   if(grid.omitCleaning || grid.omitExchange || grid.supportTreatment)throw Error('Intervention already active');
@@ -76,10 +77,14 @@ export async function washSite(w,{cleaner,target,seed,scale,from,to,mode,prices,
     sampleEnergy(data,body,body.observation.path.length);
     const [energy,capacity,food,seeds,prey,light,upkeep,motion,gifts,path]=data;
     const meal=lastCellMeal(u);
+    // A new arrival or checkpoint has no observed stroke. Copy the
+    // settled vector before the next tick reuses the flow object.
+    const thrust = w.tick>from && !u.detached && body.massPoints.includes(u) && motorFlow(u);
     return {energy,capacity,food,seeds,prey,light,upkeep,motion,gifts,path,
       growth:body.totalGrowthEnergySpent,investment:body.autonomousInvestment??0,
       lostLight:body.observation.path.lostLight, cells:body.massPoints.length,
       cell:u.detached||!body.massPoints.includes(u)?null:surface(u),
+      ...(thrust && { motor:{x:thrust.x,y:thrust.y,effort:u.currentExertionLevel} }),
       meal:meal?.tick===w.tick?meal:undefined};
   }
   const frames=[],grips=[],wounds=[],washes=[],spines=[],venom=[],births=[],sites=[];

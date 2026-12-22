@@ -2,16 +2,17 @@ import { RESPONSE_RULES, validResponse } from '../full-sim/js/classes/membraneRe
 import { surfaceCard } from './surfaceTrace.mjs';
 import { familyChoices, familyKeys, familyIndex, familyMatch } from './gripFamily.mjs';
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
-import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, gripHistory, pairWounded, cleanedAttacker } from './gripHistory.mjs';
+import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, WASH_HISTORY_RULES, gripHistory, pairWounded, cleanedAttacker } from './gripHistory.mjs';
 import { PARENT_GRIP_RULES, reversedAtPollination } from './parentGrip.mjs';
 import { PULSE_TICKS, mutualWashes, washedMaterials } from './surfacePulses.mjs';
-import { tissueName } from './tissues.mjs';
+import { nodeNames, tissueColor, tissueName } from './tissues.mjs';
 
 const historyChoices = [
   ['gripNetSent','Lifetime · sent more than received'],
   ['gripNetReceived','Lifetime · received more than sent'],
   ['gripCleanReturn','Lifetime · cleaned an energy sender'],
   ['gripCleanedAttacker','Lifetime · cleaned an attacker'],
+  ['gripMutualWash','Washed each other'],
   ['gripWounds','Attached pair with wounds'],
 ];
 export const gripHistoryKeys = new Set(historyChoices.map(([key]) => key));
@@ -21,6 +22,7 @@ const parentChoices = [
 ];
 export const parentGripKeys = new Set(parentChoices.map(([key]) => key));
 export function claspRulesFor(key) {
+  if (key==='gripMutualWash') return WASH_HISTORY_RULES;
   if (key==='gripCleanedAttacker' || key==='gripWounds') return GRIP_COMBAT_RULES;
   if (parentGripKeys.has(key)) return PARENT_GRIP_RULES;
   return gripHistoryKeys.has(key) ? GRIP_HISTORY_RULES : CLASP_RULES;
@@ -111,6 +113,8 @@ export function claspMatch(world,body,key,index) {
     if (key==='gripNetSent') return h.sent > h.received;
     if (key==='gripNetReceived') return h.received > h.sent;
     if (key==='gripCleanedAttacker') return h.attackedWhileCleaning>0;
+    if (key==='gripMutualWash') return h.recent[0]?.end <= world.tick &&
+      !!h.washes?.some(pair => pair.id !== body.id && pair.out?.tick <= world.tick && pair.in?.tick <= world.tick);
     // The two actions must involve the same partner in one encounter.
     // The lifetime count can include encounters outside the recent list.
     return h.returns > 0;
@@ -373,7 +377,53 @@ function combatBars(r,partner) {
     (blows.length?'<p>'+blows.join(' ')+'</p>':'');
 }
 
-function historyRows(h,world,id,rows,reading,relation,previous) {
+function followBoth(world,id,partner,offered) {
+  if (offered.has(partner) || !world.living.has(id) || !world.living.has(partner)) return '';
+  offered.add(partner);
+  return '<button type="button" data-visit-partner="'+partner+'" data-owner="'+id+
+    '" title="Keep both animals in view after they let go">Follow both · #'+id+' &amp; #'+partner+'</button>';
+}
+
+// The tissue codes describe the moment of washing. A point number in the
+// current body could refer to different tissue, or no longer exist.
+const washName = role => role === 10 ? 'Thorn' : nodeNames[role];
+const washColor = role => role === 10 ? '#ffefcb' : tissueColor(role);
+const washMaterials = ['venom','toxin','dye','mucus'];
+function washDirection(s, payer, target, reverse) {
+  const from = washName(s.from), to = washName(s.to);
+  const removed = washMaterials.filter((_,i) => s.mask & (1 << i)).join(', ');
+  const end = role => '<span style="color:'+washColor(role)+'">'+washName(role)+'</span>';
+  const pct = v => (v*100).toFixed(1)+'%';
+  const before = pct(s.before), after = pct(s.after);
+  const change = s.after > s.before ? '<div class="wash-change" title="Activity just before and after this wash">'+to+' activity <b>'+
+    (before === after ? 'up &lt;0.1 percentage point' : before+' → '+after)+'</b></div>' : '';
+  return '<div class="wash-stroke"><div class="wash-path" role="img" aria-label="#'+payer+' '+from+
+    ' washed #'+target+' '+to+'">'+end(reverse ? s.to : s.from)+
+    '<i'+(reverse ? ' class="reverse"' : '')+'></i>'+end(reverse ? s.from : s.to)+'</div>'+
+    '<div>Tick '+s.tick.toLocaleString()+' · #'+payer+' paid '+units(s.cost)+' energy</div>'+
+    '<div>Removed '+removed+'</div>'+change+'</div>';
+}
+
+// A later encounter can replace one direction independently. Never pair
+// totals from different partners or imply that the strokes were simultaneous.
+function washPartners(world,id,h,offered) {
+  if (!(world.rules >= WASH_HISTORY_RULES) || !h.washes?.length) return;
+  const pairs = h.washes.filter(p => p.id !== id && !(p.out?.tick > world.tick || p.in?.tick > world.tick));
+  if (!pairs.length) return;
+  const first = pairs.find(p => p.out && p.in) ?? pairs[0];
+  const card = pair => '<div class="wash-pair"><div class="wash-ids"><b>#'+id+'</b><span>'+
+    (pair.out && pair.in ? 'Washed each other' : 'One way recorded')+'</span><b>#'+pair.id+'</b></div>'+
+    (pair.out ? washDirection(pair.out,id,pair.id,false) : '')+
+    (pair.in ? washDirection(pair.in,pair.id,id,true) : '')+
+    followBoth(world,id,pair.id,offered)+'</div>';
+  return {
+    featured: '<h3>Cleaning partners</h3><div class="wash-note">Last wash each way with up to four partners. '+
+      'Arrows point to the cell washed at the time.</div>'+card(first),
+    more: pairs.filter(p => p !== first).map(card).join(''),
+  };
+}
+
+function historyRows(h,world,id,rows,reading,relation,previous,offered,washes) {
   const scale = Math.max(h.sent,h.received,h.cost);
   let out = '<div class="grip-total">'+reading(countLabel(h.meetings,'encounter'),countLabel(h.ticks,'tick')+' attached');
   if (scale || h.combat)
@@ -393,8 +443,9 @@ function historyRows(h,world,id,rows,reading,relation,previous) {
   const open = previous?.dataset?.id===String(id) ? previous.open :
     !rows.length || h.recent.some(r=>r.combat && r.end===world.tick);
   const recentMax = Math.max(...h.recent.map(r=>Math.max(r.sent,r.received,r.cost)));
-  const offered = new Set();
-  out += '<details id="gripPartners" data-id="'+id+'"'+(open?' open':'')+'><summary>Recent encounters · '+h.recent.length+'</summary>';
+  out += '<details id="gripPartners" data-id="'+id+'"'+(open?' open':'')+'><summary>'+
+    (washes?.more ? 'More washes &amp; encounters' : 'Recent encounters · '+h.recent.length)+'</summary>';
+  if (washes?.more) out += '<h3>Other cleaning partners</h3>'+washes.more+'<h3>Recent encounters · '+h.recent.length+'</h3>';
   for (const r of h.recent) {
     const active = r.end===world.tick && world.living.has(r.id) && rows.some(x=>x.a===r.id || x.b===r.id);
     const start = r.start.toLocaleString(), end = r.end.toLocaleString();
@@ -402,11 +453,7 @@ function historyRows(h,world,id,rows,reading,relation,previous) {
     out += '<div class="grip-visit">'+relation(label,r.id)+
       '<small>'+countLabel(r.end-r.start+1,'tick')+(r.peak>1 ? ' · up to '+countLabel(r.peak,'grip') : '')+
       ((scale || r.combat) && !r.sent && !r.received ? ' · no transfer by grip' : '')+'</small>';
-    if (!offered.has(r.id) && world.living.has(id) && world.living.has(r.id)) {
-      offered.add(r.id);
-      out += '<button type="button" data-visit-partner="'+r.id+'" data-owner="'+id+
-        '" title="Keep both animals in view after they let go">Follow both · #'+id+' &amp; #'+r.id+'</button>';
-    }
+    out += followBoth(world,id,r.id,offered);
     // For a single meeting the totals above already describe this pair.
     if (h.meetings===1) {
       out += '</div>';
@@ -501,9 +548,12 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   const sites = Array.isArray(traits) && traits.length===cells.length && traits.every(p=>p && validClaspGenes(p) && (world.rules<RESPONSE_RULES || validResponse(p))) ? traits : null;
   const plan = planLabels(world,body,development,sites,reading);
   let detail = rows.length && plan ? surfaceCard(world,body,development,relation) : '', armor = '';
+  const offered = history && new Set();
+  const washes = history && washPartners(world,body.id,h,offered);
+  if (washes) detail += washes.featured;
   detail += currentRoutes(rows,body.id,relation);
   if(alive) detail+=recentWashes(world,body.id,reading,plan);
-  if (history) detail += historyRows(h,world,body.id,rows,reading,relation,previous);
+  if (history) detail += historyRows(h,world,body.id,rows,reading,relation,previous,offered,washes);
   if (history && rows.length) detail += '<h3>Active grips</h3>';
   for (const row of rows) detail += pairRows(row,body.id,reading,relation,sites,plan);
   if (rows.some(r => r.forward || r.backward))

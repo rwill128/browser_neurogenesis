@@ -130,7 +130,7 @@ function candidate(b) {
 
 export function returnCensus(input,{limit=10}={}) {
   const samples=input.slice().sort((a,b)=>a.tick-b.tick), end=samples.at(-1);
-  assert(end?.rules===RETURN_RULES && Number.isSafeInteger(limit) && limit>=0);
+  assert([RETURN_RULES,166].includes(end?.rules) && Number.isSafeInteger(limit) && limit>=0);
   const {people,snapshots}=collect(samples), draws=organismDraws(end.seed);
   const observed=[...people.values()].filter(b=>b.views.length);
   const children=observed.filter(b=>b.birth.parent!=null), matched=[];

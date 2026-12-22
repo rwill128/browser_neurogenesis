@@ -164,7 +164,7 @@ function jointPreferences(rows) {
 
 export function siteCensus(input,{includeExamples=false,checkPollen=false}={}) {
   const samples=input.slice().sort((a,b)=>a.tick-b.tick),end=samples.at(-1);
-  assert(samples.length&&[162,163,164,165].includes(end.rules));
+  assert(samples.length&&[162,163,164,165,166].includes(end.rules));
   const children=cohort(samples),rows=matches(children);
   const mapped=children.filter(b=>b.source),primary=rows.filter(r=>known(r.source));
   let checked=0;

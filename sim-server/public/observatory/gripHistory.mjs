@@ -1,6 +1,9 @@
+import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+
 // A receipt belongs to an individual. It never enters the controller,
 // contact solver, germline or a descendant's opening reserves.
 export const GRIP_HISTORY_RULES = 156;
+export const WASH_HISTORY_RULES = 166;
 const KEEP = 4;
 
 export function gripHistory(body) {
@@ -8,10 +11,40 @@ export function gripHistory(body) {
   return h && h.recent.length > KEEP ? { ...h, recent:h.recent.slice(0,KEEP) } : h;
 }
 
-function note(body, partner, tick, flow, cleaned, cleared, otherCell) {
-  const h = body.observation.gripHistory ??= {
+function history(body) {
+  return body.observation.gripHistory ??= {
     ticks:0, meetings:0, sent:0, received:0, cleaned:0, cleared:0, cost:0, returns:0, recent:[],
   };
+}
+
+// Physical contacts can push a paid wash out of the recent encounter list
+// before these partners meet again. Only a new payment moves this list.
+function remember(body, id, side, tick, from, to, mask, cost, before, after) {
+  const list = history(body).washes ??= [];
+  let i = 0;
+  while (i < list.length && list[i].id !== id) i++;
+  const pair = list[i] ?? {id};
+  for (; i > 0; i--) list[i] = list[i - 1];
+  list[0] = pair;
+  if (list.length > KEEP) list.length = KEEP;
+  const s = pair[side] ??= {};
+  s.tick = tick;
+  s.from = from;
+  s.to = to;
+  s.mask = mask;
+  s.cost = cost;
+  s.before = before;
+  s.after = after;
+}
+
+export function recordWash(tick, a, p, b, q, mask, cost, before, after) {
+  const from = isThorn(p) ? 10 : p.nodeType, to = isThorn(q) ? 10 : q.nodeType;
+  remember(a, b.id, 'out', tick, from, to, mask, cost, before, after);
+  remember(b, a.id, 'in', tick, from, to, mask, cost, before, after);
+}
+
+function note(body, partner, tick, flow, cleaned, cleared, otherCell) {
+  const h = history(body);
   const list = h.recent;
   if (list[0]?.end !== tick) h.ticks++;
   // All active encounters fit even if an animal has more than four
@@ -74,10 +107,33 @@ function validAmounts(h) {
   return quantities.every(k=>amount(h[k])) && (h.cleaned>0)===(h.cost>0);
 }
 
+function validWashes(h,id,tick,born,nextId,rules) {
+  const list = h.washes;
+  if (rules < WASH_HISTORY_RULES || !(h.cleaned || h.cleared)) return list === undefined;
+  if (!Array.isArray(list) || !list.length || list.length > KEEP || list.length > h.meetings) return false;
+  let latest = tick, paid = 0;
+  for (let i = 0; i < list.length; i++) {
+    const pair = list[i];
+    if (!plain(pair) || !count(pair.id,nextId-1) || pair.id === id || !(pair.out || pair.in)) return false;
+    for (let j = 0; j < i; j++) if (list[j].id === pair.id) return false;
+    for (const side of ['out','in']) {
+      const s = pair[side];
+      if (s === undefined) continue;
+      if (!plain(s) || !count(s.tick,latest) || s.tick <= born || !count(s.from,10) || !count(s.to,10) ||
+          !count(s.mask,15) || !s.mask || !amount(s.cost) || !s.cost ||
+          !amount(s.before) || !amount(s.after) || s.before > s.after || s.after > 1) return false;
+    }
+    if (pair.out) paid += pair.out.cost;
+    if (pair.in && !h.cleared) return false;
+    latest = Math.max(pair.out?.tick ?? 0, pair.in?.tick ?? 0);
+  }
+  return paid <= h.cost + 1e-9 * h.cost;
+}
+
 export function validGripHistory(h,id,tick,born,nextId,rules=GRIP_HISTORY_RULES) {
   if (!plain(h) || !count(h.ticks,tick-born) || !h.ticks ||
       !count(h.meetings,Number.MAX_SAFE_INTEGER) || h.meetings<1 ||
-      !count(h.returns,h.meetings) || !validAmounts(h) ||
+      !count(h.returns,h.meetings) || !validAmounts(h) || !validWashes(h,id,tick,born,nextId,rules) ||
       !Array.isArray(h.recent) || !h.recent.length || h.recent.length>h.meetings ||
       (h.returns>0 && !(h.cleaned>0 && h.received>0))) return false;
   const n=h.attackedWhileCleaning??0;
@@ -152,6 +208,16 @@ export function writeGripHistory(slot,h,full) {
     appendCombat(row,h.combat);
     row.push(h.attackedWhileCleaning??0);
   }
+  // Keep all four partners even in the short roster. Both directions
+  // can be required by the finder before the player selects a body.
+  if (h.washes) {
+    row.push(-2,h.washes.length);
+    for (const pair of h.washes) {
+      row.push(pair.id,(pair.out ? 1 : 0) | (pair.in ? 2 : 0));
+      for (const s of [pair.out,pair.in]) if (s)
+        row.push(s.tick,s.from,s.to,s.mask,s.cost,s.before,s.after);
+    }
+  }
   const n=Math.min(h.recent.length,full?KEEP:1);
   for(let i=0;i<n;i++){
     const r=h.recent[i];
@@ -162,7 +228,7 @@ export function writeGripHistory(slot,h,full) {
 }
 
 export function readGripHistory(row,id,tick,rules=GRIP_HISTORY_RULES) {
-  if(!Array.isArray(row) || row.length<19 || row.length>21+21*KEEP)
+  if(!Array.isArray(row) || row.length<19 || row.length>21+21*KEEP+2+16*KEEP)
     throw Error('Invalid grip history.');
   const [,ticks,meetings,sent,received,cleaned,cleared,cost,returns]=row;
   const h={ticks,meetings,sent,received,cleaned,cleared,cost,returns,recent:[]};
@@ -171,6 +237,22 @@ export function readGripHistory(row,id,tick,rules=GRIP_HISTORY_RULES) {
     h.combat=decodeCombat(row,j+1);
     if(row[j+11]!==0)h.attackedWhileCleaning=row[j+11];
     j+=12;
+  }
+  if (row[j] === -2) {
+    const n = row[j+1];
+    if (!(rules>=WASH_HISTORY_RULES && count(n,KEEP) && n)) throw Error('Invalid wash history.');
+    h.washes = [];
+    j += 2;
+    for (let i = 0; i < n; i++) {
+      const pair = {id:row[j++]}, flags = row[j++];
+      if (!count(flags,3) || !flags) throw Error('Invalid wash direction.');
+      for (const side of ['out','in']) if (flags & (side==='out'?1:2)) {
+        pair[side] = {tick:row[j],from:row[j+1],to:row[j+2],mask:row[j+3],
+          cost:row[j+4],before:row[j+5],after:row[j+6]};
+        j += 7;
+      }
+      h.washes.push(pair);
+    }
   }
   while(j<row.length){
     const r={id:row[j],start:row[j+1],end:row[j+2],count:row[j+3],peak:row[j+4],

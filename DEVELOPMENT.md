@@ -11,13 +11,19 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What does cleaning do for the two animals?
+
+[Checkpoint 398](docs/WASH-PARTNERS.md) records the last paid wash in each direction for four partners per animal. In new worlds, **Find an organism → Washed each other** finds pairs even after separation. **Living grips → Cleaning partners** shows which tissue paid, what it removed and how much the receiving tissue recovered. **Follow both** tracks the living pair.
+
+In a 12× Archipelago, #3898 cleaned a fang on #3078. Later that fang cleaned a jet on #3898 while a different fang bit #3607. With identical commands and all three payments matched, the jet's first impulse was 1.68% stronger after cleaning. Neither animal had more offspring by 18,000 in the broader comparison. The two share ancestors. Across the whole world, 81 distinct pairs retained evidence of cleaning each other. Six full state comparisons against the previous rules matched after excluding the new observations and rules number.
+
+Next, compare relatives with other animals that had similar chances to make contact. Investigate which structures #3078 lost and why. Measure the cost of building the shadow map and searching across world seams in restored worlds with parallel physics.
+
 ## Can one growth instruction make several working parts?
 
 [Checkpoint 397](docs/GROWTH-RETURNS.md) lets the last growth instruction inherit a return to an earlier one. The sites take turns within the same time and energy budget. In new worlds use **Find an organism → Development → Final site points to an earlier site**. **Living cells by build** separates the survivors of each payment. Track shows the full history of represented groups.
 
 Across four 12× Archipelagos at tick 18,000, 130 animals had actually returned and 40 later paid at the destination. In 1339 pollen from #2228 passed the program to #3078. Its first site made a thorn and emitter, then a chloroplast and two eyes, then a fang and repulsor. Its second site added a fang. Only that last fang survived to 18,000. #3389 used the same route to grow a swimmer and an eye. The same runs exposed two save errors involving a self-contacting newborn fang and a spring payment on a chart boundary. Both have replay checks.
-
-Next, separate the effects of cleaning from its costs for #3078 and #3898 in 1339. Test whether a cleaned fang bites the cleaner, a neighbor or nobody and whether the jet it later cleans pushes more water. Check kinship, survival and subsequent admissions. Profile eye searches and canopy construction against whole restored worlds in both timing orders, with complete state comparisons.
 
 ## Can a branch inherit its starting joint?
 

@@ -50,7 +50,8 @@ import { createFlow } from './flow.mjs';
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { ClaspPass } from '../full-sim/js/engine/clasps.mjs';
 import { PARENT_GRIP_RULES, beginParentGrip, finishParentGrip } from './parentGrip.mjs';
-import { GRIP_HISTORY_RULES, recordGrips, GRIP_COMBAT_RULES, recordPartnerWound } from './gripHistory.mjs';
+import { GRIP_HISTORY_RULES, recordGrips, GRIP_COMBAT_RULES, recordPartnerWound,
+  WASH_HISTORY_RULES, recordWash } from './gripHistory.mjs';
 import { releaseBindings } from './basinBindings.mjs';
 import { createDescent } from './descent.mjs';
 import { pinAncestralRegions } from './ancestralRegions.mjs';
@@ -691,6 +692,9 @@ export async function createBasin({
 
   if (rules >= BALANCE_RULES) state.spatialGrid.observeLightLoss = (body, lost) => {
     body.observation.path.lostLight += lost;
+  };
+  if (rules>=WASH_HISTORY_RULES) state.spatialGrid.recordWash=(a,p,b,q,mask,cost,before,after)=>{
+    recordWash(world.tick,a,p,b,q,mask,cost,before,after);
   };
   if (rules>=GRIP_COMBAT_RULES) state.spatialGrid.observePartnerWound=(a,b,p,q,removed,credited,thorn)=>{
     recordPartnerWound(world.tick,a,b,removed,credited,thorn);

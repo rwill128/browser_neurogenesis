@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { observeLife } from '../../sim-server/public/observatory/activity.mjs';
+import {
+  claspChoices, claspPanel, claspRulesFor, gripHistoryKeys,
+} from '../../sim-server/public/observatory/claspView.mjs';
+import {
+  WASH_HISTORY_RULES, gripHistory, readGripHistory, recordGrips, recordWash, writeGripHistory,
+} from '../../sim-server/public/observatory/gripHistory.mjs';
+
+const key = 'gripMutualWash';
+const render = (w,b) => claspPanel(w,b,null,(k,v)=>k+' '+v,()=>'',null)?.html ?? '';
+const fixture = () => {
+  const population = [0,2,5,8,11,13].map(id=>({id,observation:{},massPoints:[{nodeType:3}],activityFlags:0}));
+  const living = new Map(population.map(b=>[b.id,b]));
+  return {world:{rules:WASH_HISTORY_RULES,tick:100,population,living},actors:population};
+};
+const part = role => ({nodeType:role===10 ? 0 : role,thorn:role===10,radius:1});
+function wash(t,a,from,b,to,mask=4,before=.25,after=.25,cost=.025) {
+  const p=part(from),q=part(to);
+  recordWash(t,a,p,b,q,mask,cost,before,after);
+  recordGrips([{a,b,p,q,row:{flow:0,scrubA:0,scrubB:cost/2}}],t);
+}
+
+test('Washed each other uses two payments involving the same partner even in the short roster', () => {
+  assert.equal(claspRulesFor(key),WASH_HISTORY_RULES);
+  assert.ok(gripHistoryKeys.has(key));
+  assert.deepEqual(claspChoices.find(([k])=>k===key),[key,'Washed each other']);
+  const {world:w,actors:[a,b,c,d]}=fixture();
+  wash(4,a,2,b,0);
+  wash(9,c,1,a,7);
+  assert.equal(observeLife(w,key).count,0);
+  wash(38,b,0,a,7);
+  wash(41,a,10,d,2);
+  assert.equal(observeLife(w,key).count,2);
+  assert.equal(observeLife(w,'all',null,null,false,key).count,2);
+  for (const full of [true,false]) {
+    const row=writeGripHistory(0,gripHistory(a),full);
+    const h=readGripHistory(row,a.id,w.tick,w.rules);
+    assert.equal(h.recent.length,full?4:1);
+    assert.equal(h.recent[0].id,d.id);
+    const proxy={id:a.id,observation:{gripHistory:h},activityFlags:0,get massPoints(){throw Error('Expanded mesh')}};
+    assert.equal(observeLife({...w,population:[proxy]},key).count,1);
+  }
+  // Later one-way partners can eventually displace this pair's record.
+  wash(44,c,2,a,7);
+  wash(48,a,2,w.population[4],7);
+  wash(50,a,2,w.population[5],7);
+  assert.deepEqual(gripHistory(a).washes.map(p=>p.id),[13,11,5,8]);
+  assert.equal(observeLife({...w,population:[a]},key).count,0);
+});
+
+test('the arrows stay on actual tissues after loss and cost follows the payer when inspectors reverse', () => {
+  const {world:w,actors:[a,b]}=fixture();
+  wash(4,a,2,b,0,12,.34,.46,.015);
+  wash(27,b,0,a,7,3,.1,.1,.027);
+  const direct=render(w,a), reversed=render(w,b);
+  const out='#0 Chloroplast washed #2 Fang', back='#2 Fang washed #0 Jet';
+  assert.match(direct,/#0<.*Washed each other.*#2</s);
+  assert.ok(direct.indexOf(out) < direct.indexOf(back));
+  assert.ok(reversed.indexOf(back) < reversed.indexOf(out));
+  assert.match(direct, /#2 Fang washed #0 Jet"><span[^>]*>Jet<.*class="reverse".*Fang</s);
+  assert.match(reversed, /#0 Chloroplast washed #2 Fang"><span[^>]*>Fang<.*class="reverse".*Chloroplast</s);
+  for(const html of [direct,reversed]) {
+    assert.ok(html.includes(out) && html.includes(back));
+    assert.match(html,/Tick 4 · #0 paid 0.015 energy.*Removed dye, mucus/s);
+    assert.match(html,/Tick 27 · #2 paid 0.027 energy.*Removed venom, toxin/s);
+    assert.match(html,/Fang activity <b>34.0% → 46.0%/);
+    assert.doesNotMatch(html,/Neuron|Jet activity|simultaneous|benefit|cooperat|symbiosis|could drain/);
+    assert.equal(html.match(/data-visit-partner/g)?.length,1);
+  }
+  wash(70,a,10,b,2,4,.5,.500001,.0001);
+  const next=render(w,a);
+  assert.match(next,/#0 Thorn washed #2 Chloroplast/);
+  assert.doesNotMatch(next,/Tick 4 ·|Fang activity|50.0% → 50.0%/);
+  assert.match(next,/Tick 70 · #0 paid &lt;0.001 energy/);
+  assert.match(next,/Chloroplast activity <b>up &lt;0.1 percentage point/);
+});
+
+test('newest two-way partner is featured even after release and absent partners get no follow action', () => {
+  const {world:w,actors:[a,b,c]}=fixture();
+  wash(6,a,1,b,8);
+  wash(6,b,5,a,7);
+  wash(11,c,10,a,9,15);
+  const html=render(w,a), more=html.indexOf('id="gripPartners"');
+  assert.ok(more>0);
+  assert.match(html.slice(0,more), /Washed each other.*data-visit-partner="2"/s);
+  assert.match(html.slice(more), /One way recorded.*#5 Thorn washed #0 Repulsor.*Removed venom, toxin, dye, mucus/s);
+  assert.equal(html.match(/data-visit-partner="5"/g)?.length,1);
+  assert.match(render(w,c), /One way recorded/);
+  assert.doesNotMatch(render(w,c), /Washed each other/);
+  w.living.delete(b.id);
+  assert.match(render(w,a), /Washed each other/);
+  assert.doesNotMatch(render(w,a), /data-visit-partner="2"/);
+  w.living.delete(a.id);
+  assert.doesNotMatch(render(w,a),/data-visit-partner=/);
+});
+
+test('an old packet or a seek before these payments cannot publish a two-way wash', () => {
+  const {world:w,actors:[a,b]}=fixture();
+  wash(5,a,1,b,2);
+  wash(9,b,4,a,5);
+  for(const view of [{...w,tick:6},{...w,rules:WASH_HISTORY_RULES-1}]) {
+    assert.doesNotMatch(render(view,a),/wash-path|Washed each other/);
+    assert.equal(observeLife(view,key).count,0);
+  }
+  delete a.observation.gripHistory.washes;
+  assert.doesNotMatch(render(w,a),/wash-path|Washed each other/);
+  assert.equal(observeLife({...w,population:[a]},key).count,0);
+});

@@ -60,7 +60,7 @@ const loads = ['venomLoad','toxinLoad','dyeLoad','fouling'];
 // A cleaning patch draws from its own reserves. Dilution makes the same
 // secretion less effective on a large cell. Remove a proportional share
 // of all bound material, never any defensive stock or inherited capacity.
-export function scrub(body, p, q, match, dt, openingActivity, trace, partner) {
+export function scrub(body, p, q, match, dt, openingActivity, trace, partner, receipt) {
   if (!(p.cleaning > 0 && p.localReserve > 0)) return 0;
   const total = (q.venomLoad ?? 0)+(q.toxinLoad ?? 0)+(q.dyeLoad ?? 0)+(q.fouling ?? 0);
   if (!(total > 0)) return 0;
@@ -68,13 +68,17 @@ export function scrub(body, p, q, match, dt, openingActivity, trace, partner) {
   const amount = Math.min(area,total*area, 1.2*dt*p.radius*p.radius*p.cleaning*match*(openingActivity ?? tissueActivity(p)),
     p.localReserve/2, body.creatureEnergy/2);
   if (!(amount > 0)) return 0;
-  const opening=trace?tissueActivity(q):0;
+  const opening=trace || receipt ? tissueActivity(q) : 0;
   const fraction = Math.max(0,1-amount/(area*total));
   const venom=q.venomLoad??0, toxin=q.toxinLoad??0, dye=q.dyeLoad??0, mucus=q.fouling??0;
   for (const key of loads) if (q[key] > 0) q[key] *= fraction;
   p.localReserve -= 2*amount;
   body.creatureEnergy -= 2*amount;
   body.energyCostFromBaseNodes += 2*amount;
+  if (receipt) {
+    const mask = (venom>0?1:0) | (toxin>0?2:0) | (dye>0?4:0) | (mucus>0?8:0);
+    receipt(body,p,partner,q,mask,2*amount,opening,tissueActivity(q));
+  }
   // The next wash can remove the last trace. Observe this stroke while
   // the opening load and the actual local debit are still available.
   if (trace) trace(body,p,partner,q,0,amount/area,venom-(q.venomLoad??0),{
@@ -182,8 +186,8 @@ export class ClaspPass {
         // secretion rate changes. Surface recognition stays the same.
         const ab=regulated ? row.match*washGate(a,p) : row.match;
         const ba=regulated ? reverse*washGate(b,q) : reverse;
-        row.scrubA=scrub(b,q,p,ba,dt,undefined,tracer,a);
-        row.scrubB=scrub(a,p,q,ab,dt,opening,tracer,b);
+        row.scrubA=scrub(b,q,p,ba,dt,undefined,tracer,a,grid.recordWash);
+        row.scrubB=scrub(a,p,q,ab,dt,opening,tracer,b,grid.recordWash);
       } else row.scrubA=row.scrubB=0;
       row.cleanA+=row.scrubA;row.cleanB+=row.scrubB;
       const closed=grid.omitExchange?.(a,b,p,q);

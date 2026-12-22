@@ -11,6 +11,16 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Who paid, who moved, who bit?
+
+[Checkpoint 382](docs/CLEANING-AND-MOTION.md) pins the Watch cleaning labels to the two cells. Living grips explains what that tissue can do with greater activity. The pair recorder accepts `--bites` and keeps third-party attacks separate. In 1332, #2488 bit #2398 only in the no-wash replay from 6,629. #2067 attacked the opposite side of the very same cell in both. The paired films matched all 692 tooth contacts, all grip records and all five paid pair strikes in the measured interval.
+
+In four selected encounters the first small motion change could be reproduced just by letting the cleaner’s controller see what it had spent for one decision. The result explains neither later bites nor whether learning helped. In independent world 1333 a fang both washed and sent energy to a relative’s chloroplast. With both sets of pores closed, allowing washing left the recipient 4.063 energy ahead over 160 ticks. No wash restored a completely inactive cell during the 500 ticks surveyed.
+
+The #2722 and #2822 continuations through 12,207 have finished. Both lived longer without washing. #2722 had two reproducing children instead of one. #2822 still had one. Follow #3110 and #2814 separately through 13,820. Preserve the original comparison even if their offspring differ. Before adding any new social gene, check whether these effects persist outside relatives and when partners have similar opportunities. Compare energy already at capacity with energy that would otherwise have funded reproduction, movement or growth.
+
+Rules remain at 159. Under changing concurrent load, 12× seed 1331 from tick 15,000 ran at 8.49, 9.62, 9.65 and 8.49 ticks/s in previous, current, current, previous order without helpers. Parallel 8× seed 1329 from 18,000 ran at 18.68 ticks/s with three helpers. All five averaged about 60 frames/s. These runs check responsiveness and do not establish a speed gain.
+
 ## What happens after they let go?
 
 [Checkpoint 381](docs/RETURN-VISITS.md) adds **Living grips → Recent encounters → Follow both**. Track the same two IDs through release and reattachment. A single flowing connection identifies the cells. The selected animal’s inspector traces inherited positions to the parent that supplied them, including tracts copied into a pollen donor’s frame. The pedigree tool now tracks cleaning even when no energy came back.

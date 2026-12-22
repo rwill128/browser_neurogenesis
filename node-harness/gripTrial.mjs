@@ -419,8 +419,18 @@ export async function gripTrial(w,{ticks,response,closed,focus,control,event,mea
         if(q===target)add(thorn?'thornLost':'biteLost',removed);
       });
       function weapon(a,b,p,q,t,load,before,after,paid){
-        if(!keep() || !involved(p,q))return;
+        // A third tooth can open the very patch a partner hits later.
+        // Keep solver order and physical site IDs for both bodies, even
+        // when the washed cell itself never touches that third tooth.
+        if(!keep() || !(a===actor || a===partner || b===actor || b===partner))return;
+        const patch=load?.patch;
+        // The solver reports a whole-cell mean when no load resolved.
+        // Only a real footprint measures the thickness beneath this tip.
         data.weapons.push({...points(a,p,b,q),thorn:isThorn(p),before,after,paid,
+          focal:involved(p,q),loaded:!!load,
+          ...(load && {closing:load.closing,impulse:load.impulse,normalWork:load.normalWork}),
+          patch:patch?{angle:patch.angle,start:patch.start,count:patch.count,
+            meanBefore:patch.meanBefore,meanAfter:patch.meanAfter}:null,
           work:load?.work??0,penetration:load?.penetration??0});
       }
       watch(grid,'observeLoad',weapon);

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chemistryFinder, chemistryLabels } from '../../sim-server/public/observatory/chemistryView.mjs';
 import { pairTracker } from '../../sim-server/public/observatory/pairTracker.mjs';
+import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
+import { POINT } from '../../sim-server/public/observatory/displayGeometry.mjs';
 
 const sting=(a,b,tick)=>({tick,a,i:0,b,j:0,sting:.12,clean:0,venomRemoved:0});
 const wash=(a,b,tick,venomRemoved=0)=>({tick,a,i:1,b,j:1,sting:0,clean:.1,venomRemoved});
@@ -40,6 +42,62 @@ test('watch prioritizes a sting and wash from the same source across cells, then
   button.onclick();button.onclick();button.onclick();
   assert.deepEqual(calls,[{a:0,b:1},{a:2,b:3},{a:4,b:5},{a:4,b:2}]);
   assert.equal(span.textContent,'#0 → #1');
+});
+
+test('the two labels use this wash, preserve the direction on reversal and read a packed thorn without expanding it',()=>{
+  const pulse={...wash(1,2,99),i:0,wash:{dyeBefore:.6,dyeAfter:.5},
+    series:{first:.9,before:.172,after:.191}};
+  const {w}=setup(pulse);
+  const points=new Float32Array(3*POINT);
+  points[2*POINT+3]=N.PREDATOR<<2;
+  const target={cellCount:2,source:{points},pointOffset:POINT,get massPoints(){throw Error('Expanded mesh')}};
+  w.living=new Map([[1,{massPoints:[{nodeType:N.JET}]}],[2,target]]);
+  const read=()=>chemistryLabels(w,{a:2,b:1});
+  assert.deepEqual(read().tags,['Fang 17 → 19% active','Jet removed dye']);
+  assert.deepEqual(read().slots,[1,0]);
+  target.weaponState=[5,1,0,true,.5,0,0];
+  pulse.series.before=.994; pulse.series.after=1;
+  assert.equal(read().tags[0],'Thorn >99 → 100% active');
+  pulse.series.before=pulse.series.after=0;
+  assert.equal(read().tags[0],'Thorn 0% active');
+  w.tick=123;
+  assert.equal(read(),undefined);
+});
+
+test('follow the site of the named event even if another cell cleaned later',()=>{
+  const earlier={...wash(1,2,95),i:4,j:2,lift:95};
+  const {w}=setup(earlier,wash(1,2,100));
+  const read=()=>chemistryLabels(w,{a:1,b:2});
+  assert.deepEqual(read().slots,[4,2]);
+  earlier.bite={tick:98,washed:95,removed:1};
+  assert.deepEqual(read().slots,[4,2]);
+  w.surfacePulses=[sting(1,2,99),wash(1,2,100)];
+  assert.equal(read().slots,null);
+});
+
+test('the label points to the actual cells and drops both pins on rewind',t=>{
+  const markers=[0,1].map(()=>{
+    const attrs={};
+    return {attrs,firstElementChild:{style:{},setAttribute(){}},
+      classList:{remove(){},toggle(name,v){attrs[name]=v}},
+      querySelector:()=>({setAttribute(k,v){attrs[k]=v}})};
+  });
+  const root={querySelectorAll:()=>markers};
+  const before=globalThis.document;
+  globalThis.document={getElementById:id=>id==='pairFocus'?root:{}};
+  t.after(()=>{if(before)globalThis.document=before;else delete globalThis.document});
+  const camera={view:{w:640,h:400,z:2},framePair(){},screenPos:p=>p};
+  const {w}=setup(wash(0,1,100));
+  const cell=(x,y)=>({pos:{x,y},radius:4,nodeType:N.JET});
+  w.living=new Map([0,1].map(id=>[id,{id,massPoints:[cell(210,40+320*id),cell(300+20*id,190+20*id)],
+    getAveragePosition:()=>({x:220,y:100+40*id})}]));
+  const pair=pairTracker(()=>{});
+  pair.startChemistry(1,0);
+  pair.update(w,camera);
+  assert.deepEqual(markers.map(m=>[m.attrs.cx,m.attrs.cy,m.attrs.foundPosition]),[[320,210,true],[300,190,true]]);
+  w.tick=99;w.version++;
+  pair.update(w,camera);
+  assert.deepEqual(markers.map(m=>m.attrs.foundPosition),[false,false]);
 });
 
 test('one direction cannot claim the opposite wash, and self stings, expired and future contacts never qualify',()=>{

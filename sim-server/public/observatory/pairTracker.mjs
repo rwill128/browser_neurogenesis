@@ -73,6 +73,7 @@ export function pairTracker(inspect) {
     const v = camera.view;
     const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
     const site = target.roles?.[index];
+    const contact = body.massPoints[target.slots?.[index]];
     let d = '', matches = 0,
       tip, marked;
     for (const point of body.massPoints) {
@@ -83,6 +84,7 @@ export function pairTracker(inspect) {
       bounds.top = Math.min(bounds.top, y - r - 2);
       bounds.bottom = Math.max(bounds.bottom, y + r + 2);
       if (target.feeding && point.nodeType === 1 - index) marked = { x, y, r };
+      if (point === contact) marked = { x, y, r };
       if (site && point.nodeType === site.role) {
         matches++;
         marked = { x, y, r };
@@ -119,12 +121,13 @@ export function pairTracker(inspect) {
     // The plan record establishes physical presence, but does not give
     // a living index. Never guess which of two lookalike cells to ring.
     if (site && (matches !== 1 || !site.present())) marked = null;
-    marker.classList?.toggle('foundPosition', !!site && !!marked);
+    marker.classList?.toggle('foundPosition', !!(site || contact) && !!marked);
     if (marked) {
       const ring = marker.querySelector('circle');
       ring.setAttribute('cx', marked.x);
       ring.setAttribute('cy', marked.y);
       ring.setAttribute('r', marked.r + 2);
+      if (contact) tip = { x: marked.x, y: marked.y + (above ? -1 : 1) * (marked.r + 2) };
     }
     // Both silhouettes must be known before placing either label.
     boxes.push(bounds);
@@ -201,6 +204,7 @@ export function pairTracker(inspect) {
         target.version = world.version;
         target.bites = showBites;
         const chemical = target.chemistry && chemistryLabels(world,target);
+        target.slots = chemical?.slots;
         const labels = target.field ? fieldLabels(world,target) :
           chemical ? chemical.tags : target.grip && gripLabels(world.clasps,a.id,b.id);
         if (target.grip && !labels && !target.visits) {
@@ -252,7 +256,8 @@ export function pairTracker(inspect) {
       const key = [world.version, x, y, z, w, h].join();
       if (target.key === key) return true;
       target.key = key;
-      const delta = camera.screenPos(a.getAveragePosition()).y - camera.screenPos(b.getAveragePosition()).y;
+      const anchor = (body,i) => body.massPoints[target.slots?.[i]]?.pos ?? body.getAveragePosition();
+      const delta = camera.screenPos(anchor(a,0)).y - camera.screenPos(anchor(b,1)).y;
       if (target.above == null || Math.abs(delta) > 15) target.above = delta <= 0;
       target.layout ??= measure();
       const boxes = [];

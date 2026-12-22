@@ -117,9 +117,45 @@ export function followMouth(world,id,number){
   };
 }
 
-export function gripFilm(source,world,a,b,control,partnerMouth) {
+// Local recorder only. The ordinary bite ledger omits a resting touch and
+// an attacker that cannot feed. Keep those distinct from armor absorbing
+// a load. No energy or shell changes are inferred from overlaps on screen.
+export function followTeeth(world,a,b){
+  const grid=world.state.spatialGrid;
+  if('observeLoad' in grid)throw Error('A tooth observer is already active.');
+  const member=id=>id===a || id===b;
+  let tick,contacts;
+  grid.observeLoad=(actor,other,p,q,tooth,load,before,after,paid)=>{
+    if(!member(actor.id) && !member(other.id))return;
+    if(world.tick!==tick){tick=world.tick;contacts=[]}
+    contacts.push({attacker:actor.id,victim:other.id,i:actor.massPoints.indexOf(p),j:other.massPoints.indexOf(q),
+      work:load?.work??0,wear:load?.patch?before-after:0,paid});
+  };
+  return ()=>world.tick===tick?contacts:undefined;
+}
+
+// Report the strongest outcome within each group on this exact tick.
+// The complete ordered list remains in the frame for replay comparisons.
+export function contactLabels({a,b,fangs}){
+  const member=id=>id===a || id===b;
+  const best=[];
+  for(const r of fangs??[]){
+    const group=member(r.attacker)&&member(r.victim)?0:1, prior=best[group];
+    if(!prior || (r.paid-prior.paid || r.wear-prior.wear || r.work-prior.work)>0)best[group]=r;
+  }
+  return best.flatMap(r=>{
+    const source='#'+r.attacker,target='#'+r.victim;
+    if(r.paid>0)return [{label:source+' bit '+target,color:'#ff9b89'}];
+    if(r.wear>0)return [{label:source+' wore down '+target+'’s armor',color:'#92caff'}];
+    if(r.work>0)return [{label:source+' struck '+target+' · no intake',color:'#cbd8e4'}];
+    return [{label:source+' touched '+target+' · no impact',color:'#a7bbd0'}];
+  });
+}
+
+export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
   const meter=gripMeter(world,a,b);
   const mouth=partnerMouth===undefined?null:followMouth(world,b,partnerMouth);
+  const fangs=teeth && typeof world.step==='function' && followTeeth(world,a,b);
   if(typeof world.step==='function'){
     startSurfacePulses(world);
     startFieldForces(world);
@@ -134,6 +170,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
     const forces=data?.filter(r=>involvesPair(r,row));
     if(forces?.length)row.fieldForces=forces;
     if(mouth)row.mouth=mouth();
+    if(fangs)row.fangs=fangs();
     return row;
   }
   const film=document.createElement('canvas');
@@ -150,9 +187,10 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
     ctx.font='600 '+size+'px system-ui';
     ctx.fillText(str,x,y);
   }
-  function draw(view,row){
+  function draw(view,row,biteFlow,drawBites){
     ctx.drawImage(source,0,0);
     if(row.links.length>1)shadeGripSurroundings(ctx,world,view,row,source);
+    if(biteFlow)drawBites(ctx,world,view,biteFlow,null);
     ctx.save();
     ctx.translate(w/2,h/2);ctx.scale(scale,scale);
     ctx.textAlign='center';ctx.textBaseline='middle';
@@ -162,6 +200,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
     const labels=fieldLabels(row,row);
     const bite=row.pulses?.filter(r=>r.bite).sort((x,y)=>y.bite.tick-x.bite.tick)[0];
     const mutual=mutualWashes(row.pulses).size>0;
+    const wash=row.pulses?.findLast(r=>r.clean && r.tick>world.tick-PULSE_TICKS);
     function tag(id,color,s){
       const body=world.living.get(id);
       if(!body)return;
@@ -243,7 +282,13 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
     const top=28-h/(2*scale),bottom=h/(2*scale)-54;
     rect(-114,top-16,228,32);
     text(header,0,top,'#e9f2ff',15);
-    if(n>1 && !row.mouth){
+    if(row.fangs){
+      const labels=contactLabels(row);
+      rect(-138,top+21,276,8+22*labels.length,9);
+      labels.forEach(({label,color},i)=>text(label,0,top+36+22*i,color,14));
+    }
+    const showFlow=n>1 && !row.mouth && (row.out || row.back || !wash?.series);
+    if(showFlow){
       const x0=w/(2*scale)-135;
       rect(x0-123,top-16,246,64);
       const reading=(id,amount,y,color)=>{
@@ -255,7 +300,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
     }
     if(row.children){
       const recent=row.children.at(-1),age=world.tick-recent.tick;
-      const left=135-w/(2*scale),ty=top+(control || row.mouth ? 36 : 0);
+      const left=135-w/(2*scale),ty=top+(control || row.mouth || teeth ? 36 : 0);
       rect(left-123,ty-16,246,58);
       text('Parent #'+recent.parent,left,ty,recent.parent===a?gold:mint,15);
       text('Newborn #'+recent.id+'  ·  '+(age?'−'+age+'t':'Now'),left,ty+24,'#fff',14);
@@ -296,10 +341,10 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
         }
       }
     }
-    if(control || row.mouth){
+    if(control || row.mouth || teeth){
       rect(-w/(2*scale)+12,top-16,256,32);
-      text(control==='apart'?'Control · No grip':control==='unclean'?'Control · No cleaning':
-        control==='closed'?'Control · Closed pores':control?'Control · Grip only':'Normal · Cleaning enabled',
+      text(control==='apart'?'Control · No grip':control==='unclean'?'Pair · Cleaning disabled':
+        control==='closed'?'Control · Closed pores':control?'Control · Grip only':'Pair · Cleaning enabled',
         -w/(2*scale)+140,top,'#ffcd7e',15);
     }
     if(row.shared) {
@@ -323,7 +368,6 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
     const total=row.sent+row.received;
     if(row.pulses?.some(r=>r.tick>world.tick-PULSE_TICKS)){
       const sting=row.pulses.findLast(r=>r.sting);
-      const wash=row.pulses.findLast(r=>r.clean && r.tick>world.tick-PULSE_TICKS);
       const site=(id,i)=>'#'+id+' '+tissueName(world.living.get(id).massPoints[i])+' '+(i+1);
       const label=(r,title,y,color)=>{
         const legend=site(r.a,r.i)+'   →   '+site(r.b,r.j);
@@ -336,22 +380,22 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
       rect(-292,mid-22-offset,584,44+2*offset,13);
       if(sting) label(sting,'Venom in',mid-offset,STING_COLOR);
       if(wash) {
-        if(wash.series && n<=1 && !row.mouth){
-          const {start,first,after,paid}=wash.series;
+        if(wash.series && !showFlow && !row.mouth){
+          const {start,before,after,paid}=wash.series;
           const count=wash.tick-start+1;
           const right=w/(2*scale)-146;
           const name=tissueName(world.living.get(wash.b).massPoints[wash.j])??'Cell';
           const pct=x=>(x*100).toFixed(1)+'%';
           rect(right-132,top-16,264,94);
-          text(name+' '+(wash.j+1)+' activity',right,top,'#eef5fe',15);
+          text(name+' '+(wash.j+1)+' activity · Last wash',right,top,'#eef5fe',15);
           const bar=(y,value,tint,caption)=>{
             text(caption,right-94,y,'#c1d4eb',13);
             ctx.fillStyle='#223950';ctx.fillRect(right-60,y-3,112,6);
             ctx.fillStyle=tint;ctx.fillRect(right-60,y-3,112*value,6);
             text(pct(value),right+86,y,tint,13);
           };
-          bar(top+21,first,'#b6cce0','At start');
-          bar(top+40,after,WASH_COLOR,'Washed');
+          bar(top+21,before,'#b6cce0','Before');
+          bar(top+40,after,WASH_COLOR,'After');
           text(count+(count===1?' wash':' washes')+'   ·   #'+wash.a+' paid '+
             (paid<.001?'<0.001':paid.toFixed(3)),right,top+61,'#d7e3ef',13);
         }

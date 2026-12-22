@@ -4,6 +4,8 @@ import { tissueName } from './tissues.mjs';
 import { weightChange } from './eyeResponseView.mjs';
 import { DYE_LAYER } from './dyeField.mjs';
 import { PULSE_TICKS, mutualWashes, washedMaterials } from './surfacePulses.mjs';
+import { pointRole } from './displayGeometry.mjs';
+import { recordedThorn } from './weaponState.mjs';
 
 const pairKey=(a,b)=>Math.min(a,b)+'/'+Math.max(a,b);
 const priority=r=>r.bite ? 7 : r.mutual ? 6 : r.lift ? 5 : r.sting && r.clean ? 4 : r.venom ? 3 : r.sting ? 2 : 1;
@@ -21,32 +23,61 @@ function recentContacts(w,only) {
     const key=a+'/'+b;
     let r=bySource.get(key);
     if (!r) bySource.set(key,r={a,b});
-    if (sting) r.sting=tick;
+    if (sting) {r.sting=tick;r.stingSite=pulse}
     if (clean) {
       r.clean=tick;
       r.wash=pulse;
-      if(pulse.bite)r.bite=Math.max(r.bite??0,pulse.bite.tick);
-      if(mutual.has(pulse))r.mutual=Math.max(r.mutual??0,mutual.get(pulse));
-      if(lift)r.lift=Math.max(lift,r.lift??0);
+      if(pulse.bite && pulse.bite.tick>(r.bite??0)){r.bite=pulse.bite.tick;r.biteSite=pulse}
+      if(mutual.has(pulse) && mutual.get(pulse)>(r.mutual??0)){r.mutual=mutual.get(pulse);r.mutualSite=pulse}
+      if(lift && lift>(r.lift??0)){r.lift=lift;r.liftSite=pulse}
     }
-    if (venomRemoved) r.venom=tick;
-    r.last=Math.max(tick,r.bite??0);
+    if (venomRemoved) {r.venom=tick;r.venomSite=pulse}
+    r.last=Math.max(tick,r.bite??0,r.last??0);
   }
   return [...bySource.values()].sort(order);
+}
+
+// Read only the two displayed cells, including during a recording seek.
+// In particular, don't expand a saved mesh to decide whether it has a fang.
+function organ(w,id,i){
+  const body=w.living.get?.(id);
+  if(body?.source?.points){
+    const nodeType=pointRole(body,i);
+    return tissueName({nodeType,thorn:recordedThorn(body.weaponState,i)});
+  }
+  const p=body?.massPoints?.[i];
+  return p && tissueName(p);
+}
+
+function washLabels(w,r,material) {
+  const {a,i,b,j,series}=r;
+  const source=organ(w,a,i),target=organ(w,b,j);
+  if(!source || !target)return;
+  // Only compare readings immediately on either side of the same stroke.
+  // Recoating and circulation can both change the next opening reading.
+  const pct=v=>v===1?'100':v===0?'0':v<.01?'<1':v>.99?'>99':String(Math.round(100*v));
+  const before=pct(series.before),after=pct(series.after);
+  const effect=before===after ? after+'% active' : before+' → '+after+'% active';
+  return [source+' removed '+material,target+' '+effect];
 }
 
 export function chemistryLabels(w,pair) {
   const [r]=recentContacts(w,pair);
   if (!r) return;
-  const material=r.wash && washedMaterials(r.wash)[0];
+  const wash=r.venomSite??r.wash;
+  const material=wash && washedMaterials(wash)[0];
+  const detail=wash?.series && material && washLabels(w,wash,material);
   const tags=r.bite ? ['Cleaner bitten','Bit its cleaner'] :
     r.mutual ? ['Washed each other','Washed each other'] : r.lift ? ['Washed off dye','Dye block lifted'] :
     r.sting && r.clean ? ['Stung and cleaned','Received both'] :
-    r.venom ? ['Removed venom','Venom reduced'] :
-    r.sting ? ['Stung partner','Was stung'] : material ?
+    r.sting ? ['Stung partner','Was stung'] : detail ? detail :
+    r.venom ? ['Removed venom','Venom reduced'] : material ?
       ['Removed '+material,material[0].toUpperCase()+material.slice(1)+' reduced'] : ['Cleaned partner','Was cleaned'];
   const source=r.a===pair.a?0:1;
-  return {tags:source ? tags.reverse() : tags,source,tone:r.sting?'#ff98c9':'#6cedff'};
+  // A combined sting and wash can involve different cells on each side.
+  const site=r.biteSite ?? r.mutualSite ?? r.liftSite ?? (r.sting && r.clean ? null : r.stingSite ?? wash);
+  const slots=site && (source ? [site.j,site.i] : [site.i,site.j]);
+  return {tags:source ? tags.reverse() : tags,source,slots,tone:site?.sting || !site && r.sting?'#ff98c9':'#6cedff'};
 }
 
 export function chemistryFinder(button,{current,tracking,track,notify}) {

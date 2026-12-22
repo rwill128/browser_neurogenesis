@@ -25,6 +25,24 @@ export function involvedRows(flow, selectedId, pair) {
   return flow.rows.filter(r => r.a === selectedId || r.b === selectedId);
 }
 
+// Keep impacts from a third body on either animal. Never fold them into
+// the pair's balance. The same subset drives light, shards and bite marks.
+export function encounterBites(flow,{a,b}){
+  if(!flow)return flow;
+  const involved=r=>r.a===a || r.a===b || r.b===a || r.b===b;
+  const rows=flow.rows.filter(involved);
+  if(!rows.length)return null;
+  const result={since:flow.since,rows};
+  const chips=flow.chips?.filter(involved);
+  if(chips?.length)result.chips=chips;
+  if(flow.drains){
+    const payers=new Set(rows.filter(r=>r.gain>0).map(r=>r.b));
+    const drains=flow.drains.filter(r=>payers.has(r.id));
+    if(drains.length)result.drains=drains;
+  }
+  return result;
+}
+
 export function biteBalances(rows) {
   const totals = new Map();
   function row(id) {
@@ -335,7 +353,7 @@ function legend(ctx, v, ticks, pair, selectedId, latest, reverse) {
 
 // Make the live canvas and the offline recorder use the same diagram.
 // A recorded shape is borrowed only for a visible animal and never retained.
-export function bitePainter() {
+export function bitePainter({contactsOnly=false,frameTicks=CONTACT_TICKS}={}) {
   const read = makeShapeReader();
   let prior = new Map(), lastTick = -1;
   function endpoint(world, v, subject, index) {
@@ -375,7 +393,7 @@ export function bitePainter() {
     if (!visible.size) { prior.clear(); return chips; }
     const candidates = [...visible.values()].sort((a,b) => b.priority - a.priority || a.id - b.id);
     const limit = Math.min(v.z < 2.5 ? 5 : 10, Math.max(3, Math.floor(v.w * v.h / 78000)));
-    const labels = pair ? [] : candidates.slice(0, 2 * limit);
+    const labels = pair || contactsOnly ? [] : candidates.slice(0, 2 * limit);
     const cells = [];
     for (const subject of labels) {
       subject.cells = [];
@@ -407,6 +425,9 @@ export function bitePainter() {
           subject.anchor = subject.cells[id === r.a ? r.fang : r.target];
       }
       if (!visible.has(r.a) || !visible.has(r.b) || world.tick - r.last >= CONTACT_TICKS) continue;
+      // A single-step pair film compares fresh impacts. A shield from a
+      // previous frame would hide a later unloaded touch on the same site.
+      if (contactsOnly && world.tick-r.last>=frameTicks) continue;
       const fang = endpoint(world, v, visible.get(r.a), r.fang);
       const wound = endpoint(world, v, visible.get(r.b), r.target);
       if (!fang || !wound) continue;
@@ -444,7 +465,7 @@ export function bitePainter() {
       drawn = true;
     }
     prior = next;
-    if (drawn || pair) {
+    if (!contactsOnly && (drawn || pair)) {
       const reverse = latest && rows.find(r => r.last === latest.last && r.a === latest.b && r.b === latest.a);
       legend(ctx, v, world.tick - flow.since, !!pair, selectedId, latest, reverse);
     }

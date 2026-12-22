@@ -171,6 +171,37 @@ test('a retired cell keeps its final work receipt and no replacement inherits it
   assert.equal(m.venom.length,1);
 });
 
+test('both bodies keep third-party hits in contact order without assigning a footprint to a touch',async()=>{
+  const f=fixture(),{world,grid,a,b,c,q}=f,step=world.step;
+  const fang=a.massPoints[1],other=c.massPoints[0];
+  const patch={angle:-.1,start:30.7,count:3.9,meanBefore:.4,meanAfter:.39};
+  const load={work:.001,closing:.2,impulse:.01,normalWork:.0009,penetration:.15,patch};
+  world.step=function(){
+    step.call(this);
+    grid.observeLoad(c,a,other,fang,{},load,.14,.03,2);
+    grid.observeLoad(c,c,other,other,{},null,.5,.5,0);
+    grid.observeLoad(b,a,q,fang,{},null,.39,.39,0);
+    a.massPoints.reverse();
+  };
+  const {measure:m}=await trial(f,'normal',{ticks:3,measure:2});
+  const [outside,touch,next]=m.weapons;
+  assert.equal(m.weapons.length,4);
+  assert.equal(outside.attacker,c.id);
+  assert.equal(outside.focal,false);
+  assert.equal(outside.loaded,true);
+  assert.deepEqual(outside.patch,patch);
+  assert.notEqual(outside.patch,patch);
+  assert.equal(outside.before,.14);
+  assert.equal(outside.to,touch.to);
+  assert.equal(outside.to,next.to);
+  assert.notEqual(outside.j,next.j);
+  assert.equal(touch.focal,true);
+  assert.equal(touch.loaded,false);
+  assert.equal(touch.patch,null);
+  assert.equal(touch.work,0);
+  assert.equal(m.frames[0].work.biteLost,undefined);
+});
+
 test('invalid studies and aborted observations cannot leave a treatment installed',async()=>{
   for(const event of [{...stroke(),tick:2},{...stroke(),cost:7},{...stroke(),target:{id:1,locus:'missing'}}]){
     const f=fixture();

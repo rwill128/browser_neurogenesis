@@ -413,21 +413,34 @@ function historyRows(h,world,id,rows,reading,relation,previous) {
   return out+'</details></div>';
 }
 
+// Only describe work that actually scales with tissueActivity. The two
+// samples bracket this stroke. Earlier washes can be separated by changes
+// in reserves or injury, and the activity samples don't measure any yield.
+const washEffects = {
+  Chloroplast: 'In the same light, this chloroplast could make more energy.',
+  Mouth: 'This mouth could take in more food on contact.',
+  Fang: 'This fang could drain more energy if a bite breaks through.',
+  Thorn: 'This thorn could do more damage if it pierces a cell.',
+  Swimmer: 'The same swimming stroke could push harder.',
+  Jet: 'The same jet command could produce more thrust.',
+};
+
 function washActivity(r,label){
   const {start,first,before,after,paid}=r.series;
   const count=r.tick-start+1;
   const pct=v=>(v*100).toFixed(1)+'%';
-  const cost=v=>v<.001?'&lt;0.001':v.toFixed(3);
+  const effect=after>before ? washEffects[label] : after===0 ? 'The cell was still inactive after washing.' : '';
   const row=(name,value)=>'<div><span>'+name+'</span><i><b style="width:'+pct(value)+'"></b></i><b>'+pct(value)+'</b></div>';
   return '<div class="wash-activity"><strong>'+label+' activity</strong>'+
     (count>1?row('At start',first):'')+row('Before wash',before)+row('After wash',after)+
-    '<small>'+(count===1?'1 wash':count.toLocaleString()+' washes')+' · #'+r.a+' paid '+cost(paid)+' energy</small></div>';
+    (effect?'<small>'+effect+'</small>':'')+
+    (count>1?'<small>'+count.toLocaleString()+' washes · #'+r.a+' paid '+units(paid)+' energy in total</small>':'')+'</div>';
 }
 
 function recentWashes(world,id,reading,plan) {
   const mutual=mutualWashes(world.surfacePulses);
   const site=(id,i)=>'#'+id+' · '+(tissueName(world.living.get(id).massPoints[i])??'Cell')+' '+(i+1);
-  let out='';
+  let out='',hasActivity=false;
   for (const r of world.surfacePulses??[]) {
     if (!r.wash || (r.a!==id && r.b!==id) || r.tick>world.tick || Math.max(r.tick,r.bite?.tick??0)<=world.tick-PULSE_TICKS ||
         !world.living.has(r.a) || !world.living.has(r.b)) continue;
@@ -438,20 +451,23 @@ function recentWashes(world,id,reading,plan) {
       reading('Paid '+units(w.cost)+' energy',site(r.a,r.i))+
       reading('Washed cell',site(r.b,r.j))+
       (plan ? plan(id===r.a ? r.i : r.j) : '');
-    if(mutual.has(r))out+='<p>These cells washed each other at tick '+mutual.get(r).toLocaleString()+'. </p>';
+    if(mutual.has(r))out+='<p>These cells washed each other at tick '+mutual.get(r).toLocaleString()+'.</p>';
     if(r.bite)out+='<p class="grip-alert">At tick '+r.bite.tick.toLocaleString()+
-      ' this fang took '+units(r.bite.removed)+' energy from the very cell that washed it at tick '+
-      r.bite.washed.toLocaleString()+'.</p>';
-    if(r.series)out+=washActivity(r,tissueName(world.living.get(r.b).massPoints[r.j])??'Cell');
+      ' this fang bit the cell that washed it at tick '+r.bite.washed.toLocaleString()+
+      '. The bitten cell lost '+units(r.bite.removed)+' energy.</p>';
+    if(r.series){
+      hasActivity=true;
+      out+=washActivity(r,tissueName(world.living.get(r.b).massPoints[r.j])??'Cell');
+    }
     if(w.dyeBefore>w.dyeAfter)
       out+=reading('Dye load',w.dyeBefore.toFixed(4)+' → '+w.dyeAfter.toFixed(4));
-    if(r.lift)out+='<p>At tick '+r.lift.toLocaleString()+' the dye fell below 0.8. This lifted the dye block. The cell still needs energy to work.</p>';
+    if(r.lift)out+='<p>At tick '+r.lift.toLocaleString()+' the dye fell below 0.8 and stopped blocking this cell.</p>';
     out+='</div>';
   }
-  if(out && world.surfacePulses.some(r=>r.series && (r.a===id || r.b===id)))
-    out+='<p>At close range, the white arc shows activity after the latest wash. Energy, wounds and fresh dye can change activity between washes.</p>';
-  return out?'<h3>Latest wash at each contact</h3>'+out+
-    '<p>A cleaning surface automatically spends local energy to strip material from the cell it grips. This can restore a blocked mouth or even a fang.</p>':'';
+  if(!out)return '';
+  if(hasActivity)out+='<p>Activity shows how much work a cell can do. The white arc shows its activity just after washing. Wounds, energy supply and fresh dye can change it between washes.</p>';
+  return '<h3>Latest wash at each contact</h3>'+
+    '<p>During a grip, one cell can spend its own energy to wash dye, mucus, toxins or venom off the other.</p>'+out;
 }
 
 export function claspPanel(world,body,development,reading,relation,previous) {

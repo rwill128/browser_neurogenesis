@@ -58,7 +58,9 @@ if (values.help) {
   --shell LOCUS     Follow an R104 cell by the exact locus from audit-surfaces. Use --camera follow
                     --follow ID on a local run or save. Measure actual strikes from frame one onward.
   --bites           Show Natural view bite feedback and record each frame's recent transfers.
-                    Use a close view without another overlay.
+                    With --partner, include bites involving either animal, even by a third one.
+                    Use a close view. In a local pair film each frame lists the fang contacts
+                    on its tick. Use --ticks-per-frame 1 to capture every contact.
   --partner ID      With --camera follow --follow ID, track a second individual and all energy
                     transferred through their grips from the first recorded tick. Mark the most recent
                     seed the pair formed together during filming while it remains in the water.
@@ -142,8 +144,8 @@ if (values.bites) {
 if (values.partner !== undefined) {
   options.partner = integer('partner',0);
   if (options.camera!=='follow' || options.follow===null || options.follow===options.partner ||
-      options.bites || options.shell || options.growthSite || options.command || options.joint)
-    throw Error('--partner needs --camera follow, two distinct IDs and no other overlay.');
+      options.shell || options.growthSite || options.command || options.joint)
+    throw Error('--partner needs --camera follow and two distinct IDs. Only --bites can share this overlay.');
 }
 if (values['grip-control']!==undefined) {
   if (!values.resume || values.watch || options.partner===undefined ||
@@ -241,7 +243,7 @@ try {
     const family = opts.familyChild===undefined ? null : await import('/observatory/familyFilm.mjs');
     const child = family?.followChild(world,opts.follow,opts.partner,opts.familyChild);
     const pair = opts.partner === undefined ? null :
-      (await import('/observatory/claspFilm.mjs')).gripFilm(canvas,world,opts.follow,opts.partner,opts.gripControl,opts.partnerMouth);
+      (await import('/observatory/claspFilm.mjs')).gripFilm(canvas,world,opts.follow,opts.partner,opts.gripControl,opts.partnerMouth,opts.bites);
     const wounds=[];
     if (pair && !remote) {
       const grid=world.state.spatialGrid;
@@ -259,14 +261,17 @@ try {
     }
     const biteLog = opts.bites ? await import('/observatory/biteFlow.mjs') : null;
     const lights = opts.bites && (await import('/observatory/biteLight.mjs')).biteLights;
-    const drawBites = opts.bites ? (await import('/observatory/biteMarks.mjs')).bitePainter() : null;
+    const biteMarks = opts.bites && await import('/observatory/biteMarks.mjs');
+    const drawBites = biteMarks && biteMarks.bitePainter({contactsOnly:!!pair,frameTicks:opts.ticksPerFrame});
     let composed;
     if (drawBites) {
       if (world.rules < 104 || (!remote && !biteLog.startBiteFlow(world)))
         throw new Error('Bite feedback needs a world with living shells.');
-      const frame = document.createElement('canvas');
-      frame.width = w; frame.height = h;
-      composed = frame.getContext('2d');
+      if (!pair) {
+        const frame = document.createElement('canvas');
+        frame.width = w; frame.height = h;
+        composed = frame.getContext('2d');
+      }
     }
     let followSurface;
     const backend = world.fluid.backend;
@@ -343,25 +348,26 @@ try {
       const joint = sampleJoint?.(world, subject);
       const shell = followSurface?.sample();
       if (i === opts.frames - 1) followSurface?.stop();
-      const biteFlow = drawBites ? (remote ? world.biteFlow : biteLog.snapshotBiteFlow(world)) ?? null : undefined;
+      const recent = drawBites ? (remote ? world.biteFlow : biteLog.snapshotBiteFlow(world)) ?? null : undefined;
+      const biteFlow = pair && recent ? biteMarks.encounterBites(recent,exchange) : recent;
       renderer.draw(world, view, 0, overlay && !shell ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin,
         null, 0, false, false, lights ? lights(world.tick, biteFlow) : null);
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
       // Read while this exact draw is still the current WebGL drawing buffer.
       let surface = overlay ? overlay(shell ?? joint ?? command ?? growth, target, view) : canvas;
-      if (pair) surface = pair.draw(view,exchange);
+      if (pair) surface = pair.draw(view,exchange,biteFlow,drawBites);
       if (child) {
         exchange.child=child();
         family.drawChild(world,renderer,canvas,surface,exchange.child,
-          opts.gripControl || exchange.mouth || exchange.children);
+          opts.gripControl || exchange.mouth || exchange.children || opts.bites);
         if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('Child view failed at tick '+target);
       }
-      if (drawBites) {
+      if (composed) {
         composed.drawImage(canvas, 0, 0);
         drawBites(composed, world, view, biteFlow, opts.follow);
         surface = composed.canvas;
-        if (!remote && i === opts.frames - 1) biteLog.stopBiteFlow(world);
       }
+      if (drawBites && !remote && i === opts.frames - 1) biteLog.stopBiteFlow(world);
       const image = surface.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
       const sample = remote || overlay || pair || drawBites || i % opts.fps === 0 || i === opts.frames - 1 ? {

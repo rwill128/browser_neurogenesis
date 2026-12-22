@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  biteBalances, involvedRows, bitePainter, biteValue, biteColor, reserveFraction,
+  biteBalances, encounterBites, involvedRows, bitePainter, biteValue, biteColor, reserveFraction,
 } from '../../sim-server/public/observatory/biteMarks.mjs';
 
 function strike(a, b, gain, last = 100) {
@@ -47,14 +47,34 @@ test('a defender can also make a blocked attack against someone else in the same
   assert.equal(label({ a: 2, b: 0 }), 'No energy lost');
 });
 
-function scene() {
+test('a pair film keeps outside attackers separate from transfers inside the pair',()=>{
+  const rows=[strike(0,1,5),strike(1,3,0),strike(2,0,7),strike(2,3,9)];
+  const pair={a:0,b:1};
+  const flow=encounterBites({rows,chips:rows,drains:[{id:0},{id:3}]},pair);
+  assert.deepEqual(flow.rows,rows.slice(0,3));
+  assert.deepEqual(flow.chips,flow.rows);
+  assert.deepEqual(flow.drains,[{id:0}]);
+  assert.equal(encounterBites({rows:[rows[3]]},pair),null);
+  assert.deepEqual(encounterBites({since:0,rows,chips:[rows[3]],drains:[{id:3}]},pair),
+    {since:0,rows:flow.rows});
+  assert.deepEqual(involvedRows(flow,0,pair),[rows[0]]);
+  assert.equal(rows.length,4);
+  assert.equal(encounterBites(null,pair),null);
+  const paint=scene({contactsOnly:true,frameTicks:1});
+  const result=paint(flow.rows);
+  assert.ok(result.arcs.length);
+  assert.deepEqual(result.labels,[]);
+  assert.deepEqual(paint([strike(0,1,0,99)]).arcs,[]);
+});
+
+function scene(options) {
   const living = new Map([598, 2].map((x, id) => [id, {
     id, massPoints: [{ pos: { x, y: 200 }, radius: 2 }], currentMaxEnergy: 80, creatureEnergy: 40,
     getBoundingBox: () => ({ minX: x - 2, minY: 198, width: 4, height: 4 }),
   }]));
   const world = { tick: 100, width: 600, height: 440, living };
   const v = { x: 0, y: 200, z: 6, w: 850, h: 490 };
-  const draw = bitePainter();
+  const draw = bitePainter(options);
   return (rows, options = {}) => {
     const labels = [], arcs = [], shifts = [], boxes = [];
     const ctx = new Proxy({

@@ -18,6 +18,50 @@ const link = {a:0,b:1,i:0,j:0,age:3,flow:-.5,forward:1,backward:.75,tension:.18,
 const line=(label,value) => label+' '+value+'\n';
 const read=makeShapeReader();
 
+function washPanel(point,series,bite) {
+  const a={id:3,massPoints:[{nodeType:2}]}, b={id:8,massPoints:[point]};
+  const row={tick:40,a:3,i:0,b:8,j:0,clean:.04,venomRemoved:0,series,bite,
+    wash:{dyeBefore:.4,dyeAfter:.36,mucus:0,toxin:0,cost:.08}};
+  const w={rules:159,tick:40,surfacePulses:[row],living:new Map([[3,a],[8,b]])};
+  const render=body=>claspPanel(w,body,null,line,line).html;
+  assert.equal(render(a),render(b));
+  return render(a);
+}
+
+test('the last wash explains potential work only for cells with a measured gain',()=>{
+  // Between washes activity fell. This stroke still improved the cell.
+  const series={start:39,first:.8,before:.5,after:.55,paid:.16};
+  for(const [point,meaning] of [
+    [{nodeType:0},'could drain more energy'],
+    [{nodeType:0,thorn:true},'could do more damage'],
+    [{nodeType:1},'could take in more food'],
+    [{nodeType:2},'could make more energy'],
+    [{nodeType:5},'could push harder'],
+    [{nodeType:7},'could produce more thrust'],
+  ]){
+    const html=washPanel(point,series);
+    assert.ok(html.includes(meaning));
+    assert.match(html,/2 washes · #3 paid 0.160 energy in total/);
+    assert.doesNotMatch(html,/bitten cell lost/);
+  }
+  // A gain since the first wash alone cannot be credited to the last one.
+  const unchanged=washPanel({nodeType:2},{...series,first:.1,after:.5});
+  assert.doesNotMatch(unchanged,/could make/);
+  assert.match(washPanel({nodeType:1},{...series,before:0,after:0}),/still inactive/);
+  assert.doesNotMatch(washPanel({nodeType:4},series),/could/);
+});
+
+test('a bite reports the actual loss separately and an old wash has no inferred activity',()=>{
+  const fang={nodeType:0},bite={tick:40,washed:39,removed:7};
+  const html=washPanel(fang,{start:40,first:.5,before:.5,after:.55,paid:.08},bite);
+  assert.match(html,/tick 40 this fang bit the cell that washed it at tick 39/);
+  assert.match(html,/bitten cell lost 7.00 energy/);
+  assert.equal(html.match(/0.080 energy/g)?.length,1);
+  const legacy=washPanel(fang,undefined,bite);
+  assert.match(legacy,/bitten cell lost 7.00 energy/);
+  assert.doesNotMatch(legacy,/activity|white arc|could drain/);
+});
+
 async function fixture(t,rules=155) {
   const w=await createBasin({rules,seed:1321,scale:1,controller:'adaptive',habitat:'archipelago',gpu:false});
   t.after(()=>w.dispose());

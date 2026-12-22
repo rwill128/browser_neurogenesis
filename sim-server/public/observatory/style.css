@@ -3912,3 +3912,21 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .gb-status { display: flex; justify-content: space-between; color: #b7c9dd; margin-top: 4px; }
 .gb-status b { font: 11px var(--mono); color: var(--ink); }
 .gb-status .gb-low { color: #ffb28a; }
+.wash-meter {
+  margin: 9px 0;
+  padding: 9px;
+  border-radius: 8px;
+  background: #08141f;
+  font-size: 11px;
+  color: #b7c9dd;
+}
+.wash-meter > div { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.wash-meter strong { color: var(--dye); }
+.wash-meter b { color: var(--ink); font-weight: 550; }
+.wash-meter .wash-track { position: relative; height: 8px; margin: 8px 0 5px; background: #304458; border-radius: 4px; }
+.wash-track i { height: 100%; background: var(--dye); border-radius: inherit; }
+.wash-track b { position: absolute; height: 14px; width: 2px; background: white; box-shadow: 0 0 0 1px #061421; }
+.wash-meter .wash-rate { display: grid; grid-template-columns: 1.65fr 1fr 55px; margin-top: 7px; }
+.wash-rate i { height: 5px; border-radius: 3px; background: #263c50; }
+.wash-rate i b { display: block; height: 100%; border-radius: inherit; }
+.wash-rate > b { font: 11px var(--mono); text-align: right; }

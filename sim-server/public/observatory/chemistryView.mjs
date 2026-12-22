@@ -1,4 +1,4 @@
-import { DYE_CHEMISTRY_RULES, dyeTarget, dyeActivity, inspectChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { DYE_CHEMISTRY_RULES, DYE_BLOCK, dyeTarget, dyeActivity, inspectChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { tissueName } from './tissues.mjs';
 import { weightChange } from './eyeResponseView.mjs';
@@ -55,6 +55,8 @@ function washLabels(w,r,material) {
   const {a,i,b,j,series}=r;
   const source=organ(w,a,i),target=organ(w,b,j);
   if(!source || !target)return;
+  if(material==='dye' && r.wash.dyeAfter>=DYE_BLOCK)
+    return [source+' removed dye',target+(r.tick===w.tick?' still blocked':' blocked at wash')];
   // Only compare readings immediately on either side of the same stroke.
   // Recoating and circulation can both change the next opening reading.
   const pct=v=>v===1?'100':v===0?'0':v<.01?'<1':v>.99?'>99':String(Math.round(100*v));

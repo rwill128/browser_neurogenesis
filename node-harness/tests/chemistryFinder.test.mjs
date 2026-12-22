@@ -60,6 +60,10 @@ test('the two labels use this wash, preserve the direction on reversal and read 
   assert.equal(read().tags[0],'Thorn >99 → 100% active');
   pulse.series.before=pulse.series.after=0;
   assert.equal(read().tags[0],'Thorn 0% active');
+  pulse.wash={dyeBefore:.85,dyeAfter:.81};
+  assert.equal(read().tags[0],'Thorn blocked at wash');
+  w.tick=99;
+  assert.equal(read().tags[0],'Thorn still blocked');
   w.tick=123;
   assert.equal(read(),undefined);
 });

@@ -47,6 +47,9 @@ export function startSurfacePulses(world) {
       const prior=previous?.tick===world.tick-1 && previous.series;
       series={start:prior?.start??world.tick,first:prior?.first??before,before,after,
         paid:(prior?.paid??0)+wash.cost};
+      // The preceding wash can fall between display frames. Carry the
+      // actual residue only for consecutive payments on these two sites.
+      if(prior && wash.dyeBefore>0)series.previousDye=previous.wash.dyeAfter;
     }
     const lift=wash && (lifted(wash) ? world.tick : previous?.lift);
     const bite=wash && previous?.bite;
@@ -99,6 +102,7 @@ function validWash(r,tick){
   if(s!==undefined && (!w || !s || !Number.isSafeInteger(s.start) || s.start<1 || s.start>r.tick ||
       !fraction(s.before) || !fraction(s.after) || !fraction(s.first) || s.before>s.after ||
       !Number.isFinite(s.paid) || s.paid<w.cost ||
+      s.previousDye!==undefined && (!fraction(s.previousDye) || s.start===r.tick || !(w.dyeBefore>0)) ||
       s.start===r.tick && (s.before!==s.first || s.paid!==w.cost)))return false;
   if(b!==undefined && (!w || !b || !Number.isSafeInteger(b.tick) || !Number.isSafeInteger(b.washed) ||
       b.washed<1 || b.washed>r.tick || b.washed>=b.tick || b.washed<=b.tick-PULSE_TICKS ||

@@ -16,7 +16,8 @@ roles[N.PHOTOSYNTHETIC] = 'Red';
 export const dyeTarget = nodeType => roles[nodeType];
 const unit = v => Number.isFinite(v) && v >= 0 && v <= 1;
 const clamp = v => Math.min(1, Math.max(0, v));
-export const dyeActivity = tissue => tissue.dyeLoad ? Math.max(0, 1 - tissue.dyeLoad / .8) : 1;
+export const DYE_BLOCK = .8;
+export const dyeActivity = tissue => tissue.dyeLoad ? Math.max(0, 1 - tissue.dyeLoad / DYE_BLOCK) : 1;
 export const tissueActivity = tissue => dyeActivity(tissue) * localPower(tissue) * (1 - (tissue.fouling ?? 0)) * fangEfficiency(tissue);
 export const feedingActivity = p => tissueActivity(p) * surfaceOpenness(p);
 

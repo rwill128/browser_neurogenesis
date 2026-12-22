@@ -4,7 +4,8 @@ import { ClaspPass } from '../../sim-server/public/full-sim/js/engine/clasps.mjs
 import { injectVenom } from '../../sim-server/public/full-sim/js/classes/thornVenom.mjs';
 import { startSurfacePulses, snapshotPulses, readPulses, PULSE_TICKS } from '../../sim-server/public/observatory/surfacePulses.mjs';
 import { drawPulses } from '../../sim-server/public/observatory/surfaceDraw.mjs';
-import { claspPanel } from '../../sim-server/public/observatory/claspView.mjs';
+import { claspPanel, claspIndex, claspMatch } from '../../sim-server/public/observatory/claspView.mjs';
+import { blockedWashes, dyeMeter } from '../../sim-server/public/observatory/washDye.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { packView, unpackDisplay, unpackRecording } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
@@ -319,6 +320,47 @@ test('a wash series measures immediate tissue change separately from power chang
     assert.throws(()=>readPulses([{...next,series:{...next.series,...change}}],w,3),/surface pulse/);
   }
   assert.throws(()=>readPulses([{...r,series:{...r.series,paid:2}}],w,3),/surface pulse/);
+});
+
+test('fresh dye between payments can replace more than a wash removed from this exact cell',()=>{
+  const {w,p,q,grip,pass,a,b}=fixture();
+  p.cleaning=.5;
+  q.dyeLoad=.88;
+  grip();
+  w.clasps=pass.rows;
+  const [first]=readPulses(snapshotPulses(w),w,3);
+  assert.equal(first.series.previousDye,undefined);
+  assert.doesNotMatch(dyeMeter(w,first),/between washes/);
+  q.dyeLoad+=.017;
+  w.tick++;
+  grip();
+  w.surfacePulses=readPulses(snapshotPulses(w),w,3);
+  const [next]=w.surfacePulses;
+  assert.equal(next.series.previousDye,first.wash.dyeAfter);
+  assert.match(dyeMeter(w,next),/Red dye · Chloroplast 1.*Still blocked.*Rose between washes.*0.0170.*Washed off.*0.0100/);
+  assert.match(dyeMeter({...w,tick:w.tick+2},next),/Blocked at wash/);
+  const index=claspIndex(w);
+  assert.equal(claspMatch(w,a,'claspWashDye',index),true);
+  assert.equal(claspMatch(w,b,'claspWashDye',index),false);
+  assert.equal(blockedWashes(w).get(a.id).b,b.id);
+  assert.equal(blockedWashes({...w,tick:w.tick+1}).size,0);
+  assert.equal(blockedWashes({...w,clasps:[{...pass.rows[0],j:1}]}).size,0);
+  assert.equal(blockedWashes({...w,clasps:[{a:b.id,i:0,b:a.id,j:0,scrubA:.01}]}).get(a.id).b,b.id);
+  for(const previousDye of [NaN,-1,1.01,null]){
+    assert.throws(()=>readPulses([{...next,series:{...next.series,previousDye}}],w,3),/surface pulse/);
+  }
+  assert.throws(()=>readPulses([{...first,series:{...first.series,previousDye:0}}],w,3),/surface pulse/);
+  w.tick++;
+  q.dyeLoad=.805;
+  grip();
+  const [lift]=readPulses(snapshotPulses(w),w,3);
+  assert.match(dyeMeter(w,lift),/Dye block lifted.*Fell between washes/);
+  assert.equal(blockedWashes({...w,surfacePulses:[lift]}).size,1);
+  w.tick+=2;
+  grip();
+  const [fresh]=readPulses(snapshotPulses(w),w,3);
+  assert.equal(fresh.series.previousDye,undefined);
+  assert.equal(blockedWashes({...w,surfacePulses:[fresh]}).size,0);
 });
 
 test('only focused washes show the tissue arc and old observations remain legible',()=>{

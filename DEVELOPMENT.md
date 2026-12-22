@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can cleaning keep up with the water?
+
+[Checkpoint 411](docs/WASH-RECOVERY.md) adds **Find an organism → Living grips → Washing a cell blocked by dye**. In the two 12× worlds at tick 18,000, 205 cells were blocked by dye and only two were being washed. One jet stayed disabled despite hundreds of payments. Two washes of a chloroplast helped it resume collecting light eight ticks earlier, long after the grip ended. Compare the timing of actual work with and without removal. Keep the wash cost separate from the cleaner's final energy, especially when it would otherwise be throwing away surplus light.
+
 ## Food sightings across four generations
 
 [Checkpoint 410](docs/FOOD-EYES.md) reduces full tick time by 1.4–3.3% across six paired 12× and 16× trials. Every ending world matched, as did the four relatives' 3,750 eye samples, their motor observations and particle contacts. In eight further replays, reversing the food bearing changed commands and barely changed intake. Three animals began with living grips. The fourth produced a child only when its food signal was muted. None had living neurons. Compare free and attached animals across independent feeding patches before attributing meals to steering or learning.

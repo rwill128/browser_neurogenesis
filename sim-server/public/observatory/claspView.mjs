@@ -1,6 +1,7 @@
 import { RESPONSE_RULES, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { surfaceCard } from './surfaceTrace.mjs';
 import { balanceCard, workingPartner } from './gripBalanceView.mjs';
+import { blockedWashes, dyeMeter, washOnLink } from './washDye.mjs';
 import { familyChoices, familyKeys, familyIndex, familyMatch } from './gripFamily.mjs';
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, WASH_HISTORY_RULES, gripHistory, pairWounded, cleanedAttacker } from './gripHistory.mjs';
@@ -24,6 +25,7 @@ const parentChoices = [
 ];
 export const parentGripKeys = new Set(parentChoices.map(([key]) => key));
 export function claspRulesFor(key) {
+  if (key==='claspWashDye') return 158;
   if (key==='gripMutualWash' || key==='gripFamilyWash') return WASH_HISTORY_RULES;
   if (key==='gripCleanedAttacker' || key==='gripWounds') return GRIP_COMBAT_RULES;
   if (parentGripKeys.has(key)) return PARENT_GRIP_RULES;
@@ -37,6 +39,7 @@ export const claspChoices = [
   ['claspOpposing','Sending and receiving with one partner now'],
   ['claspBoth','Energy reversed on one grip'],
   ['claspCleaning','Cleaning a partner now'],
+  ['claspWashDye','Washing a cell blocked by dye'],
   ['claspWashOut','Washing and sending energy on one grip'],
   ['claspWashIn','Washing and receiving energy on one grip'],
   ['claspWashBoth','Washing each other on one grip now'],
@@ -118,6 +121,7 @@ export function claspIndex(world) {
 
 export function claspMatch(world,body,key,index) {
   if (!(world.rules >= claspRulesFor(key))) return false;
+  if (key==='claspWashDye') return (index.blockedWashes ??= blockedWashes(world)).has(body.id);
   if (familyKeys.has(key)) return familyMatch(index.families ??= familyIndex(world),body.id,key);
   if (parentGripKeys.has(key)) {
     const r = body.observation?.parentGrip;
@@ -560,7 +564,7 @@ function washActivity(r,label){
     (count>1?'<small>'+count.toLocaleString()+' washes · #'+r.a+' paid '+units(paid)+' energy in total</small>':'')+'</div>';
 }
 
-function recentWashes(world,id,reading,plan) {
+function recentWashes(world,id,reading,plan,shown) {
   const mutual=mutualWashes(world.surfacePulses);
   const site=(id,i)=>'#'+id+' · '+(tissueName(world.living.get(id).massPoints[i])??'Cell')+' '+(i+1);
   let out='',hasActivity=false;
@@ -586,7 +590,7 @@ function recentWashes(world,id,reading,plan) {
       out+=washActivity(r,tissueName(world.living.get(r.b).massPoints[r.j])??'Cell');
     }
     if(w.dyeBefore>w.dyeAfter)
-      out+=reading('Dye load',w.dyeBefore.toFixed(4)+' → '+w.dyeAfter.toFixed(4));
+      out+=(shown.has(r)?'':dyeMeter(world,r))+reading('Dye load',w.dyeBefore.toFixed(4)+' → '+w.dyeAfter.toFixed(4));
     if(r.lift)out+='<p>At tick '+r.lift.toLocaleString()+' the dye fell below 0.8 and stopped blocking this cell.</p>';
     out+='</div>';
   }
@@ -609,7 +613,14 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   const traits = development?.claspSites;
   const sites = Array.isArray(traits) && traits.length===cells.length && traits.every(p=>p && validClaspGenes(p) && (world.rules<RESPONSE_RULES || validResponse(p))) ? traits : null;
   const plan = planLabels(world,body,development,sites,reading);
-  const balances=rows.map(r=>balanceCard(world,r,body.id)).join('');
+  const shown=new Set(), blocked=[], other=[];
+  for(const r of rows){
+    const card=balanceCard(world,r,body.id);
+    if(!card)continue;
+    const {dye,priority}=washOnLink(world,r,shown);
+    (priority?blocked:other).push(card+dye);
+  }
+  const balances=blocked.join('')+other.join('');
   let detail=balances ?
     '<h3>Energy this tick</h3>'+balances+
     '<p>A cell pays the wash cost to remove dye, mucus, toxin or venom from its partner. The arrow shows a separate transfer from the fuller cell. Pore limits show how much the cells restricted flow in that direction. A grip releases at 0.035 or less. Motion can also pull it apart.</p>':'';
@@ -619,7 +630,7 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   const washes = history && washPartners(world,body,h,offered);
   if (washes) detail += washes.featured;
   detail += currentRoutes(rows,body.id,relation);
-  if(alive) detail+=recentWashes(world,body.id,reading,plan);
+  if(alive) detail+=recentWashes(world,body.id,reading,plan,shown);
   if (history) detail += historyRows(h,world,body.id,rows,reading,relation,previous,offered,washes);
   if (history && rows.length) detail += '<h3>Active grips</h3>';
   for (const row of rows) detail += pairRows(row,body.id,reading,relation,sites,plan);

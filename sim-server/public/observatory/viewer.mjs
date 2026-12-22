@@ -84,6 +84,7 @@ import { setupThornReplay } from './thornReplay.mjs';
 import { setupWashContrast } from './washContrast.mjs';
 import { setupExchangeReplay } from './exchangeReplay.mjs';
 import { workingPartner } from './gripBalanceView.mjs';
+import { blockedWashes } from './washDye.mjs';
 import { setupWashStory } from './washStory.mjs';
 import { setupSeedStory } from './seedStory.mjs';
 import { plotSupport } from './supportMarks.mjs';
@@ -160,7 +161,7 @@ export function mountViewer(source) {
     dirty=pendingPanel=true;
     if(narrow.matches)togglePanel(false);
   }
-  function watchGrip(body,partner,family=false) {
+  function watchGrip(body,partner,family=false,chemistry=false) {
     if (!body || !world.clasps?.some(r => (r.a===body.id && r.b===partner) || (r.a===partner && r.b===body.id)))
       return notify('The grip has ended.');
     if (layer !== 0) showLayer(0);
@@ -169,7 +170,8 @@ export function mountViewer(source) {
       trail.push(selected.id);
     }
     select(body,true,page==='details');
-    pair.start(body.id,partner,null,null,true);
+    if(chemistry)pair.startChemistry(body.id,partner);
+    else pair.start(body.id,partner,null,null,true);
     pendingSignal = {id:body.id,panel:family?'gripFamily':'livingGrips',history:pairWounded(world,body.id,partner)};
     revealSignal();
   }
@@ -810,6 +812,11 @@ export function mountViewer(source) {
       }
       if(b.closest('#fieldForces') && selected)return watchField(target,selected.id);
       if (target && b.id==='specimen') {
+        if(selectors.some(p=>p.value==='claspWashDye')){
+          const partner=blockedWashes(world).get(target.id)?.b;
+          if(partner==null)return notify('That wash has ended. Try the next match.');
+          return watchGrip(target,partner,false,true);
+        }
         const work=selectors.find(p=>p.value==='claspWashOut'||p.value==='claspWashIn');
         if(work){
           const partner=workingPartner(world.clasps,target.id,work.value==='claspWashOut');

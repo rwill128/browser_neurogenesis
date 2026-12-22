@@ -290,9 +290,10 @@ export function strike(tooth, body, fang, grid, sap, limit = Infinity, load) {
   return transfer(tooth, body, fang, grid, before, paid, potential, normal, signed, slide, stationary);
 }
 
-function transfer(tooth, body, fang, grid, before, paid, potential, normal, signed, slide, stationary, load) {
+// The same receipt settles both an opening bite and fluid arriving
+// through a barbed head that is still inside the original wound.
+function meal(tooth, body, fang, grid, paid) {
   const { pointRef: target, bodyRef: prey } = tooth.item;
-  const lateral = Math.abs(signed);
   if (paid > 0 && body.creatureEnergy + paid > body.creatureEnergy && prey.creatureEnergy - paid < prey.creatureEnergy) {
     prey.creatureEnergy -= paid;
     body.creatureEnergy = Math.min(body.currentMaxEnergy, body.creatureEnergy + paid);
@@ -300,7 +301,33 @@ function transfer(tooth, body, fang, grid, before, paid, potential, normal, sign
     if (body.provisions) packMeal(body, 'prey', paid);
     receiveMeal(fang, paid, grid.surfaceTick, 'prey');
     grid.observeExchange?.(body, prey, paid, fang, target, tooth.d2, fang.radius + tooth.radius);
-  } else paid = 0;
+    return paid;
+  }
+  return 0;
+}
+
+export function drawThroughFang(tooth, body, fang, grid, hold, limit, available, sap) {
+  const { pointRef: target, bodyRef: prey } = tooth.item;
+  if (body === prey || fang.thorn || !(hold.depth > 0 && hold.head > 0)) return 0;
+  fang.feedingContact = true;
+  // Flow falls as the head slips out. A fully seated head can draw up
+  // to a quarter of this cell's remaining liquid in one tick. Dyes,
+  // closing pores, fouling, recoil, poison and local power still matter.
+  const depth = Math.min(1,hold.depth/hold.head);
+  const rate = Math.min(1,sap*(1-.3*(fang.shell ?? 0)));
+  const flow = .25 * depth * available * rate * feedingActivity(fang) * surfaceOpenness(target);
+  const paid = meal(tooth,body,fang,grid,Math.min(flow,limit,prey.creatureEnergy,body.currentMaxEnergy-body.creatureEnergy));
+  if (paid > 0) {
+    grid.observeEmbeddedMeal?.(body,prey,fang,target,paid);
+    grid.observeBiteFlow?.embedded?.(body,prey,fang,target,paid);
+  }
+  return paid;
+}
+
+function transfer(tooth, body, fang, grid, before, paid, potential, normal, signed, slide, stationary, load) {
+  const { pointRef: target, bodyRef: prey } = tooth.item;
+  const lateral = Math.abs(signed);
+  paid = meal(tooth,body,fang,grid,paid);
   const after = load?.patch?.after ?? target.shell ?? 0;
   grid.observeStrike?.(body, prey, fang, target, paid, before, after, potential,
     tooth.tip, fang.radius, normal, lateral, slide, stationary, load);

@@ -5,12 +5,12 @@ import { TOOTH_REACH, layerWork } from '../full-sim/js/classes/livingSurface.mjs
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { RING_RULES } from '../full-sim/js/classes/shellRing.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
-import { FRICTION, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { BITE_PRESSURE_RULES, FRICTION, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { collectCommand } from './biteCommands.mjs';
 import { watchBiteInputs, validBiteInputs } from './biteInputs.mjs';
 
 const sessions = new WeakMap();
-const span = 60, wearStride = 15, loadStride = wearStride + 7, eventStride = 8;
+const span = 60, wearStride = 15, loadStride = wearStride + 8, eventStride = 8;
 export const CONTACT_TICKS = 12;
 export const CHIP_TICKS = 24;
 const chipLimit = 64;
@@ -51,12 +51,13 @@ function observer(session) {
     if (id === undefined) tags.set(p, id = ++serial);
     return id;
   }
-  return (attacker, prey, fang, target, paid, before, after, tip, normal, lateral, slide, stationary, tooth, signed, load) => {
+  const observe = (attacker, prey, fang, target, paid, before, after, tip, normal, lateral, slide, stationary, tooth, signed, load, embedded) => {
     const tick = clock.deref()?.tick;
     if (!(tick > since)) return;
     const index = tick % span;
     let slot = slots[index];
     if (slot?.tick !== tick) slots[index] = slot = { tick, events: [] };
+    if (embedded) (slot.draws ??= new Set()).add(slot.events.length);
     // Only store data that participated in actual wear. In particular we
     // cannot infer the past contact angle from a later (possibly bent) limb.
     if (before > 0 && stationary !== undefined) {
@@ -78,8 +79,8 @@ function observer(session) {
         // Zero sharpness never enters the feeding ledger. Reserve zero for
         // a missing observation, distinct from a measured clean edge (1).
         if (load) slot.wear.push(load.closing, load.impulse, load.friction, load.work,
-          load.width, load.normalWork, load.sharpness ?? 0);
-        else slot.wear.push(0, 0, 0, 0, 0, 0, 0);
+          load.width, load.normalWork, load.sharpness ?? 0, load.driveCost ?? 0);
+        else slot.wear.push(0, 0, 0, 0, 0, 0, 0, 0);
         // Before local coating, a bite wore the whole layer uniformly.
         if (load?.patch && before > after)
           rememberChip(session, tick, slot.events.length / eventStride, attacker.id, prey.id,
@@ -104,6 +105,8 @@ function observer(session) {
     slot.events.push(attacker.id, prey.id, paid, tag(fang), tag(target),
       ring ? tag(ring) : 0, patch?.start ?? 0, patch?.count ?? 0);
   };
+  observe.embedded = (a,b,p,q,paid) => observe(a,b,p,q,paid,0,0,0,0,0,0,0,null,0,null,true);
+  return observe;
 }
 
 export function startBiteFlow(world) {
@@ -173,6 +176,10 @@ export function snapshotBiteFlow(world) {
         collectCommand(row, 'fangTest', slot.tests?.get(i), t, paid);
       if (row.targetTest || slot.tests?.has(i+1))
         collectCommand(row, 'targetTest', slot.tests?.get(i+1), t, paid);
+      if (slot.draws?.has(i)) {
+        row.embeddedGain = (row.embeddedGain ?? 0) + paid;
+        row.embeddedLast = true;
+      } else if (row.embeddedLast) delete row.embeddedLast;
       row.gain += paid;
       row.hits++;
       if (paid === 0) row.blocked++;
@@ -230,6 +237,8 @@ export function snapshotBiteFlow(world) {
           load.normalWork = wear[k+20];
           if (world.rules >= FILTER_RULES && wear[k+21]) load.sharpness = wear[k+21];
           else if (load.sharpness !== undefined) delete load.sharpness;
+          if (wear[k+22]) load.driveCost = wear[k+22];
+          else if (load.driveCost !== undefined) delete load.driveCost;
         } else if (c.load) delete c.load;
       } else if (row.coatedLast) delete row.coatedLast;
     }
@@ -319,6 +328,8 @@ function validLoad(c, rules) {
   if (load === undefined) return true;
   if (!(rules >= LOAD_RULES) || !load) return false;
   const { closing, impulse, friction, work, width, normalWork, sharpness } = load;
+  if (load.driveCost !== undefined && (!(rules >= BITE_PRESSURE_RULES) ||
+      !c.tipRatio || !Number.isFinite(load.driveCost) || load.driveCost <= 0)) return false;
   // Early films stored only the sum. Never reconstruct a split from it.
   if (normalWork !== undefined && (!Number.isFinite(normalWork) ||
       normalWork <= 0 || normalWork > work || (!friction && normalWork !== work))) return false;

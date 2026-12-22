@@ -6,7 +6,7 @@ import { exchangeDetail } from './exchanges.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { layerWork } from '../full-sim/js/classes/livingSurface.mjs';
-import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { BITE_PRESSURE_RULES, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { RING_RULES } from '../full-sim/js/classes/shellRing.mjs';
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
@@ -184,7 +184,8 @@ function shellContact(row, rules) {
     ${reading(load && !c.tipRatio ? 'Sideways speed of centers' : 'Sideways speed', slip + ' units/tick')}
     ${load ? reading('Normal impulse', measure(load.impulse, 'mass × world units/tick')) +
       reading('Friction impulse', measure(load.friction, 'mass × world units/tick')) +
-      reading('Motion energy lost', measure(load.work, workUnit)) + workSplit(load) : ''}
+      (load.driveCost ? reading('Energy spent pressing', energy(load.driveCost)) : '') +
+      reading(rules >= BITE_PRESSURE_RULES ? 'Contact work' : 'Motion energy lost', measure(load.work, workUnit)) + workSplit(load) : ''}
     ${reading('Target hardness', pct(c.hardness))}
     ${load?.sharpness !== undefined ? reading('Fang sharpness at impact', pct(load.sharpness)) : ''}
     ${load ? removalCost(c, needed) : ''}
@@ -235,10 +236,12 @@ export function recentBites(w, body) {
       received += gain;
       pair.received += gain;
       pair.denied += blocked;
+      if (row.embeddedGain > 0) pair.drew = row.embeddedGain;
     } else {
       lost += gain;
       pair.lost += gain;
       pair.defended += blocked;
+      if (row.embeddedGain > 0) pair.drained = row.embeddedGain;
     }
   }
   if (!pairs.size) return '';
@@ -251,8 +254,12 @@ export function recentBites(w, body) {
       .filter(([, n]) => n)
       .map(([defender, n]) => `#${defender} blocked ${n} ${n === 1 ? 'bite' : 'bites'}`)
       .join('<br>');
+    const draws = [[id, pair.drew], [other, pair.drained]]
+      .filter(([,n]) => Number.isFinite(n) && n>0)
+      .map(([attacker,n]) => `#${attacker} drew ${energy(n)} through a lodged fang`);
+    const details = [blocks, ...draws].filter(Boolean).join('<br>');
     return `<tbody><tr><th scope="rowgroup" rowspan="2">${opponent}</th>${amounts(pair)}</tr>
-      <tr><td colspan="3">${blocks || 'No bites blocked'}</td></tr></tbody>`;
+      <tr><td colspan="3">${details || 'No bites blocked'}</td></tr></tbody>`;
   });
   const span = tick - flow.since;
   return `<section class="block bite-ledger">

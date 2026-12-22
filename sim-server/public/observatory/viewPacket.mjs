@@ -79,6 +79,7 @@ import { roleMask, TRACTS } from './alleleSource.mjs';
 import { snapshotBites } from './biteHistory.mjs';
 import { startRecoilHistory } from './recoilHistory.mjs';
 import { validBiteCommands } from './biteCommands.mjs';
+import { BITE_PRESSURE_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { CONTACT_TICKS, snapshotBiteFlow, startBiteFlow, validBiteChips, validShellContact, validSide } from './biteFlow.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { packNutrientSites } from './nutrientSites.mjs';
@@ -1665,6 +1666,10 @@ export function validBiteFlow(flow, { rules, tick }) {
       if (!(rules >= RING_RULES && target >= 0 && tick - last < CONTACT_TICKS &&
           Array.isArray(p) && p.length === 2 && validFootprint(p[0], p[1], rules))) return false;
     }
+    if (row.embeddedLast !== undefined && (row.embeddedLast !== true || !(paid > 0 &&
+        paid <= row.embeddedGain) || row.coatedLast || row.footprint)) return false;
+    if (row.embeddedGain !== undefined && (!(rules >= BITE_PRESSURE_RULES) ||
+        !Number.isFinite(row.embeddedGain) || !(row.embeddedGain > 0 && row.embeddedGain <= gain))) return false;
     if (row.contact !== undefined && !validShellContact(row, flow.since, rules, tick)) return false;
     if (Object.hasOwn(row, 'coatedLast') && (row.coatedLast !== true || !row.contact ||
         row.contact.tick !== last || row.contact.paid !== paid)) return false;

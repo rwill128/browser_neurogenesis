@@ -15,8 +15,8 @@ const cover = (tooth,target,x,y) => target.radius + tooth.tip -
 
 // An exposed shaft can become wedged only after the rounded tip has
 // passed through the coating. Sliding over the surface may scrape it
-// clean but does not push the point in. The opening strike has already
-// paid out all food. A trapped tooth cannot bite again until it comes free.
+// clean but does not push the point in. A trapped tooth cannot strike
+// again until it comes free. From R178 it can feed through that wound.
 export function embedTooth(body, fang, prey, target, tooth, load, grid, rules) {
   if (body === prey || fang.nodeType !== NodeType.PREDATOR || fang.thorn || tooth?.thorn ||
       fang.detached || target.detached ||

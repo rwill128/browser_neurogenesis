@@ -105,8 +105,19 @@ test('filtering uses independent observations, with meals expiring after a simul
   b.muscles = [{ activation: 0.8, muscleTension: 4 }];
   // Growth strokes and a shell hit are present. There is no paired bite record, inherited frame or depth map.
   for (const [key] of filters)
-    assert.equal(count(key), ['oppositeTouch','growthReturn','mountedStroke','sharedSupport','tipSupport','claspFamily','familyCleaning','childOfGrip','pulling','pushing','fieldBoth','fieldGrip','adaptiveBrain', 'adaptiveRhythm', 'adaptiveNoNeurons', 'adaptiveLearned', 'adaptiveInherited', 'mirroredArms', 'radialArms', 'duplicatedArm', 'extraRay', 'armBuds', 'armCarrier', 'armRoles', 'pastLifespan', 'extraRenewal', 'advancedBud', 'waitingPolicy', 'lateController', 'viaSeed', 'viaPollen', 'localChild', 'deepWater', 'mouthOnly', 'fangOnly', 'mouthAndFang', 'filterOpen', 'filterLoaded', 'filterFed', 'filterTorn', 'fouled', 'angledFang', 'facingFangs', 'thorn', 'dryThorn', 'chargedThorn', 'venomLoad', 'fangBrace', 'fangWithdrawn', 'fangWorn', 'fangStrain', 'fangPoison', 'toxinStored', 'selfHit', 'selfWound', 'clasped', 'claspTip', 'claspGiving', 'claspSeveral', 'claspLinked', 'claspDifferent', 'claspReceiving', 'claspMotorIn', 'claspBoth', 'birthTurn', 'claspOpposing', 'claspCleaning', 'claspWashDye', 'claspWashOut', 'claspWashIn', 'claspWashBoth', 'claspReturn', 'claspCleaned', 'hardened', 'gripNetSent', 'gripNetReceived', 'gripAboveMeals', 'gripCleanReturn', 'gripCleanedAttacker', 'gripMutualWash', 'gripFamilyWash', 'gripWounds', 'parentGrip', 'parentReversal', 'dimSight', 'dyeLoss', 'dyeSignal', 'mixedEyes', 'splitSight', 'seenMeal', 'bearingShift', 'uptakeShift', 'grainMissed', 'biteInputs', 'biteCommands', 'dimSprout', 'deepSprout', 'reserveSprout', 'familyMeals', 'offshoreMeals', 'multiSense', 'fringeMotor', 'traceMotor', 'fangMotor'].includes(key) ? 0 : 1, key);
+    assert.equal(count(key), ['preyMeal','preyMajority','lodgedMeal','oppositeTouch','growthReturn','mountedStroke','sharedSupport','tipSupport','claspFamily','familyCleaning','childOfGrip','pulling','pushing','fieldBoth','fieldGrip','adaptiveBrain', 'adaptiveRhythm', 'adaptiveNoNeurons', 'adaptiveLearned', 'adaptiveInherited', 'mirroredArms', 'radialArms', 'duplicatedArm', 'extraRay', 'armBuds', 'armCarrier', 'armRoles', 'pastLifespan', 'extraRenewal', 'advancedBud', 'waitingPolicy', 'lateController', 'viaSeed', 'viaPollen', 'localChild', 'deepWater', 'mouthOnly', 'fangOnly', 'mouthAndFang', 'filterOpen', 'filterLoaded', 'filterFed', 'filterTorn', 'fouled', 'angledFang', 'facingFangs', 'thorn', 'dryThorn', 'chargedThorn', 'venomLoad', 'fangBrace', 'fangWithdrawn', 'fangWorn', 'fangStrain', 'fangPoison', 'toxinStored', 'selfHit', 'selfWound', 'clasped', 'claspTip', 'claspGiving', 'claspSeveral', 'claspLinked', 'claspDifferent', 'claspReceiving', 'claspMotorIn', 'claspBoth', 'birthTurn', 'claspOpposing', 'claspCleaning', 'claspWashDye', 'claspWashOut', 'claspWashIn', 'claspWashBoth', 'claspReturn', 'claspCleaned', 'hardened', 'gripNetSent', 'gripNetReceived', 'gripAboveMeals', 'gripCleanReturn', 'gripCleanedAttacker', 'gripMutualWash', 'gripFamilyWash', 'gripWounds', 'parentGrip', 'parentReversal', 'dimSight', 'dyeLoss', 'dyeSignal', 'mixedEyes', 'splitSight', 'seenMeal', 'bearingShift', 'uptakeShift', 'grainMissed', 'biteInputs', 'biteCommands', 'dimSprout', 'deepSprout', 'reserveSprout', 'familyMeals', 'offshoreMeals', 'multiSense', 'fringeMotor', 'traceMotor', 'fangMotor'].includes(key) ? 0 : 1, key);
   assert.equal(observeLife(world).learners, 0);
+  b.energyGainedFromPredation=10;
+  b.energyGainedFromPhotosynthesis=6;
+  b.energyGainedFromEating=4;
+  assert.equal(count('preyMeal'),1);
+  assert.equal(count('preyMajority'),0);
+  b.energyGainedFromPredation++;
+  assert.equal(count('preyMajority'),1);
+  assert.equal(count('lodgedMeal'),0);
+  world.biteFlow={since:0,rows:[{a:b.id,b:1,embeddedGain:1}]};
+  assert.equal(count('lodgedMeal'),1);
+  world.biteFlow=undefined;
   world.tick++;
   assert.equal(count('seedMeal'), 1);
   assert.equal(count('meal'), 0);

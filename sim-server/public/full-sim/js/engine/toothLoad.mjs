@@ -3,6 +3,9 @@
 // displacements per Verlet step, including the response to earlier contacts.
 export const LOAD_RULES = 109;
 export const FRICTION = .45;
+export const BITE_PRESSURE_RULES = 178;
+// Mechanical work (mass × world units²/tick²) per unit of local reserve.
+export const BITE_EFFICIENCY = .1;
 
 export function add(rows, p, nx, ny, tx, ty) {
   // Parallel links can share one end. Sum their derivatives before taking
@@ -70,7 +73,7 @@ function thread(rows, { a, b, fraction: t, bend }, nx, ny) {
 // The two contact velocity rows are also the impulse response directions
 // by virtual work. Use the same contact point on both sides in the chosen
 // periodic image. The arm extends to first tangency, not through the prey.
-export function toothLoad(tooth, body, fang, apply = true, omitFriction = false) {
+export function toothLoad(tooth, body, fang, apply = true, omitFriction = false, drive) {
   const { ux, uy, tip, first, radius, x, y } = tooth;
   const { bodyRef: prey, pointRef: target, web } = tooth.item;
   if (tip ? first < 0 : !(tooth.d2 > 0)) return null;
@@ -98,7 +101,20 @@ export function toothLoad(tooth, body, fang, apply = true, omitFriction = false)
     kt += a.im * (a.tx*a.tx + a.ty*a.ty);
     cross += a.im * (a.nx*a.tx + a.ny*a.ty);
   }
-  if (!(closing > 1e-10 && kn > 0)) return null;
+  if (!(kn > 0)) return null;
+  // The extended socket pushes along the contact normal. Its speed u
+  // contributes u*impulse work. Bound that payment before changing any
+  // velocity, including the largest possible friction correction to j0.
+  // Solve u*(closing+u) <= budget*kn/(1+mu*|cross/kn|) for positive u.
+  let speed = 0;
+  if (drive && normal > 0) {
+    const cap = drive.energy * BITE_EFFICIENCY * kn / (1 + FRICTION * Math.abs(cross / kn));
+    const disc = Math.sqrt(closing*closing + 4*cap);
+    const funded = closing > 0 ? 2*cap/(disc+closing) : .5*(disc-closing);
+    speed = Math.min(drive.speed * normal, funded);
+    closing += speed;
+  }
+  if (!(closing > 1e-10)) return null;
 
   // First arrest approach, without a position bias or rebound. Friction
   // then acts in the subspace of zero normal speed. Correct the normal
@@ -117,6 +133,7 @@ export function toothLoad(tooth, body, fang, apply = true, omitFriction = false)
     a.p.prevPos.y += a.im * (impulse*a.ny + jt*a.ty);
   }
   return { nx, ny, closing, centerClosing, impulse, friction, work, normalWork, width: 2 * (tip || fang.radius),
+    ...(speed > 0 && { driveSpeed:speed, driveCost:Math.min(drive.energy,speed*impulse/BITE_EFFICIENCY) }),
     signed, normal, targetLoad: impulse * targetMobility,
     fangLoad: impulse * Math.max(0, kn - targetMobility) };
 }

@@ -1,11 +1,11 @@
 // R105. Resolve feeding at one shared pose after mechanical contacts.
 // Old worlds keep their per-body scan. No observer or camera owns this pass.
 import { NodeType } from '../classes/constants.js';
-import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, reactArmor } from '../classes/livingSurface.mjs';
+import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, reactArmor, drawThroughFang } from '../classes/livingSurface.mjs';
 import { CLASP_RULES } from '../classes/claspGenes.mjs';
 import { visitSweeps } from './bodyPairs.mjs';
 import { strutShields } from './fangShield.mjs';
-import { LOAD_RULES, toothLoad } from './toothLoad.mjs';
+import { BITE_PRESSURE_RULES, LOAD_RULES, toothLoad } from './toothLoad.mjs';
 import { startLateContact } from '../classes/uptake.mjs';
 import { CIRCULATION_RULES, circulate, debitCell } from './circulation.mjs';
 import { LOCAL_ENERGY_RULES, creditLocal, openLocal, settleLocal } from './localEnergy.mjs';
@@ -16,7 +16,7 @@ import { tissueActivity } from '../classes/dyeChemistry.mjs';
 import { FILTER_RULES } from '../classes/filterGenes.mjs';
 import { filterSpan, considerFilter, cutFilter } from './filterCuts.mjs';
 
-import { FANG_MECHANICS_RULES, applyExtension, stressFang } from './fangMechanics.mjs';
+import { FANG_MECHANICS_RULES, applyExtension, rootSupport, stressFang } from './fangMechanics.mjs';
 import { injectVenom } from '../classes/thornVenom.mjs';
 import { EMBEDDING_RULES, embedTooth, pullEmbedded } from './embedding.mjs';
 import { NECTAR_RULES, gumTip } from './nectar.mjs';
@@ -26,6 +26,20 @@ import { punctureDefense } from '../classes/fangDefense.mjs';
 
 const EMPTY = [];
 export const FANG_PASS_RULES = 105;
+
+// The projected length is the free position of a powered socket. Only
+// the portion obstructed by the first surface can do work. The same
+// force against a folded limb can injure its owner. A rigid thorn and
+// a resting cell rim have no stroke. Flexible stalks give under load.
+export function socketDrive(body, fang, tooth, budget) {
+  if (tooth.thorn || !tooth.tip) return;
+  const depth = tooth.length - Math.max(tooth.first, fang.radius-tooth.tip);
+  const energy = Math.min(budget.stock, fang.localReserve ?? budget.share);
+  if (!(depth > 0 && energy > 0)) return;
+  const support = rootSupport(body,fang,tooth.ux,tooth.uy);
+  const speed = Math.min(depth, .52 / Math.sqrt(support.axial)) * tissueActivity(fang);
+  if (speed > 0) return { speed, energy };
+}
 
 // Use the final shape, including remodeled limbs. The disk boxes bound the
 // entire physical width of each link. Expand only disks capable of biting.
@@ -182,11 +196,15 @@ export class FangPass {
         // reach through an obstacle. Releasing also uses this contact.
         const hold = fang.embedded;
         if (hold) {
-          if (tooth?.tip && !tooth.item.web && tooth.item.bodyRef.id === hold.id &&
-              tooth.item.pointRef.policyOrigin === hold.site)
+          if (!tooth?.tip || tooth.item.web || tooth.item.bodyRef.id !== hold.id ||
+              tooth.item.pointRef.policyOrigin !== hold.site) {
+            fang.embedded = undefined;
+            continue;
+          }
+          if (config.EVOLUTION_RULES < BITE_PRESSURE_RULES) {
             hits.push({ tooth, body, fang, index, depth: -1, hold });
-          else fang.embedded = undefined;
-          continue;
+            continue;
+          }
         }
         if (!tooth) continue;
         if (tooth.item.web || tooth.thorn) {
@@ -200,7 +218,7 @@ export class FangPass {
         });
         const sap = (config.ENERGY_SAPPED_PER_PREDATION_BASE +
           config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS * tooth.strength) * dye;
-        hits.push({ tooth, body, fang, sap, index, depth: tooth.first / tooth.length });
+        hits.push({ tooth, body, fang, sap, index, depth: hold ? -1 : tooth.first / tooth.length, hold });
       }
     }
     if (!hits.length) return;
@@ -212,6 +230,7 @@ export class FangPass {
         share: Math.max(0, b.creatureEnergy) / b.massPoints.length });
       return budgets.get(b);
     }
+    const max = config.ENERGY_SAPPED_PER_PREDATION_BASE + config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS;
     hits.sort(compare);
     for (const hit of hits) {
       const { tooth, body, fang, sap } = hit;
@@ -222,8 +241,23 @@ export class FangPass {
       }
       const { bodyRef: prey, pointRef: target } = tooth.item;
       if (hit.hold) {
-        if (!pullEmbedded(body,fang,prey,target,tooth.x,tooth.y,tooth,hit.hold,grid))
+        if (!pullEmbedded(body,fang,prey,target,tooth.x,tooth.y,tooth,hit.hold,grid)) {
           fang.embedded = undefined;
+        } else if (config.EVOLUTION_RULES >= BITE_PRESSURE_RULES && !grid.omitEmbeddedMeal?.(body,prey,fang,target)) {
+          const receiver = budget(body), source = budget(prey);
+          startLateContact(fang,config.EVOLUTION_RULES);
+          const before = body.creatureEnergy;
+          const paid = drawThroughFang(tooth,body,fang,grid,hit.hold,Math.min(receiver.room,source.stock),
+            target.localReserve ?? source.share,max > 0 ? sap / max : 0);
+          if (paid > 0) {
+            debitCell(prey,target,source.share,paid);
+            source.stock -= paid;
+            receiver.room -= paid;
+            hit.income = body.creatureEnergy-before;
+            grid.observePartnerWound?.(body,prey,fang,target,paid,hit.income,false);
+            punctureDefense(body,fang,prey,target,paid,grid);
+          }
+        }
         continue;
       }
       const receiver = budget(body), source = budget(prey);
@@ -231,14 +265,22 @@ export class FangPass {
       // so two touching arms cannot spend the same kinetic energy twice.
       // A replay can isolate one contact after all earlier reactions, before
       // this impulse changes either velocity, the coating or the payment.
+      const drive = config.EVOLUTION_RULES >= BITE_PRESSURE_RULES && !grid.omitBitePressure?.(body,prey,fang,target)
+        ? socketDrive(body,fang,tooth,receiver) : undefined;
       const load = config.EVOLUTION_RULES >= LOAD_RULES
-        ? toothLoad(tooth, body, fang, true, grid.omitFangFriction?.(body, prey, fang, target) === true)
+        ? toothLoad(tooth, body, fang, true, grid.omitFangFriction?.(body, prey, fang, target) === true, drive)
         : undefined;
+      if (load?.driveCost) {
+        const cost = load.driveCost;
+        debitCell(body,fang,receiver.share,cost);
+        receiver.stock -= cost;
+        body.creatureEnergy -= cost;
+        body.energyCostFromPredatorNodes += cost;
+      }
       if (local && load) load.patch = contactPatch(target,load,config.EVOLUTION_RULES);
       if (load && config.EVOLUTION_RULES >= BEARING_RULES) load.directional = true;
       const before = load?.patch?.before ?? target.shell ?? 0;
       if (circulation && load) load.available = target.localReserve ?? source.share;
-      const max = config.ENERGY_SAPPED_PER_PREDATION_BASE + config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS;
       // Thorn wounds are limited by actual work and local reserves. No
       // gut capacity, dietary bonus or hunger scales a passive puncture.
       const intake = tooth.thorn ? 1 : circulation ? (max > 0 ? sap / max : 0) : sap;

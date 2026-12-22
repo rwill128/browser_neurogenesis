@@ -83,7 +83,7 @@ async function contact(t, swapped, withSeeds = false, { mouthLoad, fangLoad, bat
   return { body, mouth, fang, prey, grain, stats, motes };
 }
 
-test('one passive animal takes a loose grain through its mouth and live reserve through its fang in the same tick', async t => {
+test('one animal without a motor command takes a loose grain through its mouth and live reserve through its fang in the same tick', async t => {
   const { body, mouth, fang, prey, grain } = await contact(t, false);
   assert.ok(grain.isEaten && mouth.intakeLastTick > 0);
   assert.ok(fang.intakeLastTick > 0 && prey.creatureEnergy > 0);
@@ -96,7 +96,10 @@ test('one passive animal takes a loose grain through its mouth and live reserve 
   assert.deepEqual(lastCellMeal(mouth), {tick:1, plankton:mouth.intakeLastTick, prey:0, remains:0, seeds:0});
   assert.deepEqual(lastCellMeal(fang), {tick:1, plankton:0, prey:fang.intakeLastTick, remains:0, seeds:0});
   assert.equal(prey.creatureEnergy, 50 - fang.intakeLastTick);
-  assert.equal(body.creatureEnergy, 200 + mouth.intakeLastTick + fang.intakeLastTick);
+  // The extended socket now pushes against resistance even with no
+  // change of extension. This fixture has no other actuation costs.
+  assert.ok(body.energyCostFromPredatorNodes > 0);
+  assert.equal(body.creatureEnergy, 200 + mouth.intakeLastTick - body.energyCostFromPredatorNodes + fang.intakeLastTick);
 });
 
 test('amber leaves loose food and the mouth’s seed untouched while the fang still takes both kinds of meal', async t => {

@@ -176,6 +176,9 @@ export const filterGroups = [
     ['mouthAndFang', 'Mouth and fang together'],
     ...filterChoices,
     ['meal', 'Fed in the last second'],
+    ['preyMeal', 'Has eaten live prey'],
+    ['preyMajority', 'Over half of intake from prey'],
+    ['lodgedMeal', 'Fed while lodged · 60 ticks'],
     ['familyMeals','First meals · compare a parent'],
     ['offshoreMeals','First meals · born in deep water'],
     ['grainCaught', 'Watched particle · ate'],
@@ -336,6 +339,9 @@ function matched(body, flags, filter, tick, living, regions, founders) {
       return body.seesSeed ?? body.massPoints?.some(p => p.nodeType === 6 && p.seesTarget && p.eyeSeedCoat >= 0);
     case 'seedMeal':
       return body.ateSeed ?? (body.observation.seedIntake > 0);
+    case 'preyMeal': return body.energyGainedFromPredation > 0;
+    case 'preyMajority': return body.energyGainedFromPredation >
+      body.energyGainedFromEating + body.energyGainedFromPhotosynthesis;
     case 'meal':
       return body.observation.lastMeal >= 0 && tick - body.observation.lastMeal < 60;
     case 'elastic':
@@ -459,7 +465,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const mask = (arrivalMask.get(filter) ?? 0) | (arrivalMask.get(also) ?? 0);
   const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
   const extra = !requirePose && also !== 'all' && also !== filter && !arrivalMask.has(also);
-  let compared, decision, bites, commands, clasps, fields, shared;
+  let compared, decision, bites, lodged, commands, clasps, fields, shared;
   const adaptive = world.controller === 'adaptive';
   const check = (b, flags, key, modulation) => {
     if (key === 'oppositeTouch') return world.rules >= TOUCH_RULES && (b.oppositeTouch ?? oppositeMotors(b));
@@ -470,6 +476,14 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'adaptiveNoNeurons') return adaptive && !!(modulation & NO_NEURONS);
     if (key === 'adaptiveInherited') return adaptive && !!(modulation & RECEIVED);
     if (key === 'adaptiveLearned') return adaptive && !!(modulation & UPDATED);
+    if (key === 'lodgedMeal') {
+      if (!lodged) {
+        const flow = world.biteFlow ?? (!world.buffers && snapshotBiteFlow(world));
+        lodged = new Set();
+        for (const row of flow?.rows ?? []) if (row.embeddedGain > 0) lodged.add(row.a);
+      }
+      return lodged.has(b.id);
+    }
     if (key === 'biteCommands') return (commands ??= bestBiteCommands(
       world.biteFlow ?? (!world.buffers && snapshotBiteFlow(world)),world.rules,world.tick)).has(b.id);
     if (key === 'biteInputs') return (bites ??= pairedBiteInputs(world)).has(b.id);

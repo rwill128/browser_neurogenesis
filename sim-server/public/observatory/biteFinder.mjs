@@ -58,7 +58,7 @@ export function biteFinder(button, { current, tracking, track, notify }) {
     action.textContent = !shown || !active ? 'Watch bite' : same(shown, active) ? 'Refocus' : 'Next bite';
     ids.textContent = shown ? '#' + Math.min(shown.a, shown.b) + ' & #' + Math.max(shown.a, shown.b) : '';
     when.textContent = !shown ? 'No recent pair to track' :
-      (shown.paid ? 'Bite' : 'Blocked') + (age === 0 ? ' this tick' : ' · ' + age + (age === 1 ? ' tick ago' : ' ticks ago'));
+      (shown.embeddedLast ? 'Feeding' : shown.paid ? 'Bite' : 'Blocked') + (age === 0 ? ' this tick' : ' · ' + age + (age === 1 ? ' tick ago' : ' ticks ago'));
   }
   button.onclick = () => {
     // A live packet or another sample can arrive between press and click.

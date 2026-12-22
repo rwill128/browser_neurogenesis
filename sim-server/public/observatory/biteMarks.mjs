@@ -296,6 +296,7 @@ export function strikeCaption(row) {
   const c = row.coatedLast && row.contact;
   if (row.paid > 0) {
     const gain = biteValue({ net: row.paid, taken: row.paid, lost: 0 });
+    if (row.embeddedLast) return '#' + row.a + ' drew from #' + row.b + '  ·  ' + gain;
     return '#' + row.a + (c ? ' broke through #' + row.b + '’s shell' : ' bit #' + row.b) + '  ·  ' + gain;
   }
   const percent = x => x > 0 && x < .001 ? '<0.1%' : Number((100*x).toFixed(1)) + '%';
@@ -342,7 +343,7 @@ function legend(ctx, v, ticks, pair, selectedId, latest, reverse) {
     }
     if (!compact) {
       ctx.fillStyle = '#aabed6'; ctx.font = '500 11px ' + font;
-      ctx.textAlign = 'right'; ctx.fillText(reverse ? 'Same tick' : 'Last strike', x + w - 10, y + 38);
+      ctx.textAlign = 'right'; ctx.fillText(reverse ? 'Same tick' : latest.embeddedLast ? 'Lodged fang' : 'Last strike', x + w - 10, y + 38);
       ctx.textAlign = 'left'; ctx.font = '600 11px ' + font;
     }
   }

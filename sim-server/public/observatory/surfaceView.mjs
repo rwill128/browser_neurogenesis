@@ -1,6 +1,6 @@
 import { SURFACE_RULES, validSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { coverageGoal, REPAIR_DELAY } from '../full-sim/js/classes/livingSurface.mjs';
-import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { BITE_PRESSURE_RULES, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
 import { RING_RULES, breached as hasGap } from '../full-sim/js/classes/shellRing.mjs';
 import { rimDiagram } from './rimDiagram.mjs';
@@ -104,7 +104,8 @@ export function surfacePanel(data, count, tick, reading, rules, genetic = false)
       : '<p>Blue in the outer gel shows coating. ' + (last ? 'Copper flecks mark recent wear. ' : '') +
         'Each cell has one layer. Wear on one side thins the whole layer. A bite can take energy only after the coating is gone.</p>'}
     ${rules >= LOAD_RULES
-      ? '<p>Cell size and a gene set the width of a rounded tip. Joints aim and turn it. Closing motion can wear the coating. Friction can add wear when a projecting tip slides against a supported cell during impact. Sliding alone causes no wear. A harder coating resists both.</p><p>With equally sharp fangs at the same thickness and hardness, a tip half as wide needs half the work to clear the layer. The model removes coating without cutting a hole in the cell.</p>' + biteSenses(rules, genetic)
+      ? (rules >= BITE_PRESSURE_RULES ? '<p>A braced fang can spend local energy pressing through a coating, even when the bodies are still. A lodged tip can keep drawing from that cell.</p>' : '') +
+        '<p>Cell size and a gene set the width of a rounded tip. Joints aim and turn it. Closing motion can wear the coating. Friction can add wear when a projecting tip slides against a supported cell during impact. Sliding alone causes no wear. A harder coating resists both.</p><p>With equally sharp fangs at the same thickness and hardness, a tip half as wide needs half the work to clear the layer. A gap exposes the cell’s local reserve.</p>' + biteSenses(rules, genetic)
       : `<p>A fang gene sets the width of a rounded tip. The joints set its direction. If they give no clear direction, only the cell itself can bite.
       Wear depends on hardness, fang width, angle and how fast the cells move sideways past each other. These older rules give narrow tips extra wear against hard coating and broad tips extra wear against soft coating. Neither animal senses an attack type.</p>`}
   </section>`;

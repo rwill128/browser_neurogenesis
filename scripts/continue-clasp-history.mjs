@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { startChrome } from './webgpu-world.mjs';
 import { observe } from './clasp-evolution.mjs';
-import { boundary, checkBoundary, checkTransfers, historyWitness, readHistory, validateHistory } from '../node-harness/claspHistory.mjs';
+import { boundary, checkBoundary, checkTransfers, digest, historyWitness, readHistory, validateHistory } from '../node-harness/claspHistory.mjs';
 
 export function parseArgs(args) {
   const receipts=args.filter(a=>a.startsWith('--receipt='));
@@ -65,7 +65,11 @@ export async function continueHistory(options,launch=startChrome) {
       checkTransfers(row,transfers);
       tick=row.tick;
       const trace=join(dir,'transfers-'+tick+'.json.gz');
-      await publish(trace,gzipSync(JSON.stringify(transfers),{level:1}));
+      // The aggregate ledger cannot detect e.g. a change of cell at the
+      // same time and cost. Include the exact event stream in its receipt.
+      const events=Buffer.from(JSON.stringify(transfers));
+      row.transferDigest=await digest([events]);
+      await publish(trace,gzipSync(events,{level:1}));
       const line=JSON.stringify(row)+'\n';
       await appendFile(target,line);
       witness.add(line);

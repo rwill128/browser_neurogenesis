@@ -145,7 +145,8 @@ test('fresh output only, verbatim prefix, transfer sidecar and paired final rece
   assert.deepEqual(await readFile(log),source);
   const out=join(dir,'history.log');
   const result=await readHistory(out,join(dir,'tick-1200.ngz'),join(dir,'tick-1200.history.json'));
-  assert.equal(result.raw.toString(),raw.toString()+JSON.stringify(packet.row)+'\n');
+  const transferDigest=await digest([Buffer.from(JSON.stringify(packet.transfers))]);
+  assert.equal(result.raw.toString(),raw.toString()+JSON.stringify({...packet.row,transferDigest})+'\n');
   assert.equal((await readFile(out)).length,result.raw.length);
   assert.equal(result.stamp.tick,1200);
   assert.deepEqual(JSON.parse(gunzipSync(await readFile(join(dir,'transfers-1200.json.gz')))),packet.transfers);

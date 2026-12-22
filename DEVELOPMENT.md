@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## How often does a parent wash its offspring?
+
+[Checkpoint 419](docs/GRIP-COHORTS.md) compares first grips in two mature 12× worlds and a growing 24× Archipelago. The frequency of washing offspring against similar local encounters varied in both directions. Repeated washes by related creatures remain compatible with shared anatomy and proximity. Follow both sides of recurring contacts, including any injury or unpaid cost. Use the per-block event digests for new continuations.
+
 ## Faster updates for depleted cells and buds
 
 [Checkpoint 418](docs/CELL-POWER-LAYOUT.md) reserves two commonly added fields when a cell forms. Mean time per tick fell 2.98–5.28% in six paired 12× and 16× comparisons. Both launch orders reproduced identical final saves. Measure memory and startup on much larger worlds before extending the layout to rarer fields.

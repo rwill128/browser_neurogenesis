@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Step through a birth and two transfers
+
+[Checkpoint 427](docs/BIRTH-FLOW.md#step-through-the-birth) adds **Who feeds whom after a birth?** to the Field guide. It shows 72 ticks and a separate comparison of the timing of the birth payment. #9124's two grips carried 144 transfers and no washes in this interval. Measure the earlier washing and the movement of #9037's swimmer with each connection independently closed. Test whether these roles recur among descendants with similar opportunities to meet.
+
 ## Energy changes direction when a parent reproduces
 
 [Checkpoint 426](docs/BIRTH-FLOW.md) follows #6965 supplying #9124 while #9124 fed a third swimmer. The birth of #10673 reversed the first transfer. Delaying just the grant within that tick preserved its previous direction. In a further 3,000 ticks of the same 24× world, 44 of 53 comparable transfers reversed at a direct birth. Check whether the third animal's movement depends on either link and make this visible in the Field guide.

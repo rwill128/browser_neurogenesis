@@ -1001,6 +1001,43 @@
         </details>
       </div>
     </dialog>
+    <dialog id="birthReplay" aria-labelledby="birthTitle">
+      <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <small>Field guide · Archipelago 1341 · 24×</small>
+      <h2 id="birthTitle">Who feeds whom after a birth?</h2>
+      <p data-message role="status">Opening recording…</p>
+      <div data-study hidden>
+        <div class="birth-body">
+          <canvas width="840" height="840" role="img" aria-label="Recorded family"></canvas>
+          <div class="birth-readout">
+            <div class="birth-route" data-parent>
+              <strong></strong><span></span><div></div><small></small>
+            </div>
+            <div class="birth-route" data-downstream>
+              <strong></strong><span></span><div></div><small></small>
+            </div>
+            <p data-caption></p>
+          </div>
+        </div>
+        <div class="wash-time">
+          <button type="button" data-play>Replay</button>
+          <input type="range" aria-label="Recorded tick" step="1">
+          <output></output>
+        </div>
+        <div class="wash-jump" role="group" aria-label="Jump to a recorded moment">
+          <button type="button" data-jump="prior">Just before</button>
+          <button type="button" data-jump="birth">Birth</button>
+          <button type="button" data-jump="last">After</button>
+        </div>
+        <details>
+          <summary>What if the parent paid later?</summary>
+          <p>We replayed the birth tick five times. The same baby received 507 energy each time. Choose how much the parent paid before the grip exchanged energy. The rest came out just afterwards, on the same tick.</p>
+          <div data-arms role="group" aria-label="Cost paid before exchange"></div>
+          <p data-result aria-live="polite"></p>
+          <p>The drawing follows the original run. These comparisons cover tick 6,514 only. The second swimmer received the same amount every time.</p>
+        </details>
+      </div>
+    </dialog>
     <dialog id="exchangeReplay" aria-labelledby="exchangeTitle">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <small>Field guide · Archipelago 1339 · 12×</small>
@@ -1102,6 +1139,7 @@
       <button class="wash-link" type="button" id="guidePull" aria-haspopup="dialog"><i data-icon="play"></i>Did the pull lead to an injury?</button>
       <button class="wash-link" type="button" id="guideContrast" aria-haspopup="dialog"><i data-icon="play"></i>Does washing pay?</button>
       <button class="wash-link" type="button" id="guideExchange" aria-haspopup="dialog"><i data-icon="play"></i>Watch energy change direction in a grip</button>
+      <button class="wash-link" type="button" id="guideBirth" aria-haspopup="dialog"><i data-icon="play"></i>Who feeds whom after a birth?</button>
       <button class="wash-link" type="button" id="guideSeeds" aria-haspopup="dialog"><i data-icon="play"></i>Follow a pair’s seeds in three replays</button>
       <button class="wash-link" type="button" id="guideFoodReplay" aria-haspopup="dialog"><i data-icon="play"></i>Did it chase that meal?</button>
       <button class="wash-link" type="button" id="guideAngle" aria-haspopup="dialog"><i data-icon="play"></i>Turn a fang away from its own eye</button>

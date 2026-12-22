@@ -4083,3 +4083,33 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 @media (forced-colors: active) {
   .gn-wire::before, .gn-wire::after { forced-color-adjust: none; background: ButtonText; }
 }
+
+#birthReplay { width: min(758px, 96vw); padding: 22px 24px 18px; }
+#birthReplay > small, #birthReplay summary { color: var(--mint); font-size: 13px; }
+#birthReplay h2 { margin: 4px 24px 15px 0; }
+#birthReplay p { margin: 8px 0 0; color: #c8d6e5; font-size: 13px; line-height: 1.48; }
+#birthReplay summary { cursor: pointer; margin-top: 12px; }
+#birthReplay [data-arms] { display: flex; gap: 4px; margin-top: 10px; }
+#birthReplay [data-arms] button { flex: 1; font: 13px var(--mono); padding: 7px 3px; border: 1px solid var(--edge); }
+#birthReplay [data-arms] [aria-pressed="true"] { color: var(--mint); background: #193d40; border-color: #419583; }
+.birth-body { display: grid; grid-template-columns: 1.22fr 1fr; align-items: center; gap: 20px; }
+.birth-body canvas { display: block; width: 100%; border-radius: 12px; }
+.birth-route { display: grid; grid-template-columns: 1fr auto; gap: 9px; padding: 16px 0; border-bottom: 1px solid var(--edge); }
+.birth-route strong { font-size: 15px; }
+.birth-route > span { color: var(--dim); font: 13px var(--mono); }
+.birth-route > :is(div,small) { display: flex; gap: 8px; grid-column: 1/-1; font-size: 12px; font-variant-numeric: tabular-nums; }
+.birth-route :is(i,small span) { flex: 1; }
+.birth-route i { height: 6px; border-radius: 4px; background: linear-gradient(to right,currentColor var(--fill),#263545 var(--fill)); }
+.birth-route small span:last-child { text-align: right; }
+#birthReplay [data-caption] { min-height: 6em; margin-top: 15px; font-size: 14px; color: #e1eaf7; }
+@media (max-width: 670px) {
+  #birthReplay { padding: 15px; }
+  #birthReplay h2 { font-size: 18px; margin-bottom: 10px; }
+  .birth-body { display: block; }
+  .birth-body canvas { width: min(100%, 38dvh); margin: auto; }
+  .birth-route { padding: 9px 0; gap: 5px; }
+  .birth-route > :is(span,small) { font-size: 11px; }
+  .birth-route strong { font-size: 14px; }
+  #birthReplay [data-caption] { font-size: 13px; min-height: 4.5em; margin-top: 8px; }
+  #birthReplay [data-arms] button { font-size: 11px; }
+}

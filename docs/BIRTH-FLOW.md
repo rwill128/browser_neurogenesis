@@ -2,6 +2,12 @@
 
 In 24× Archipelago 1341, #6965's mouth sent energy to a swimmer on its older offspring #9124. Another cell on #9124 was supplying a swimmer on #9037. At tick 6,514, #6965 gave birth to #10673. Its mouth immediately began receiving energy through the very same grip. For the next 957 ticks, including the birth tick, #9124 sent energy to both relatives.
 
+## Step through the birth
+
+Open **Field guide → Who feeds whom after a birth?** Choose **Just before** and **Birth**. The arrow between the amber parent and the mint swimmer turns around. The arrow to the blue swimmer keeps pointing the same way. The white rims identify the cells in contact. The colored areas inside the rims and the bars show the fraction of local reserves just before each exchange. The arrow amounts are energy transferred that tick. You can scrub the recording backwards, including across the birth.
+
+Expand **What if the parent paid later?** to compare five measurements from the same tick. Only the readout in this section changes. The motion above it always shows the original run. All 72 ticks came from the full simulation. The view isolates four members of one family. #9037 is the parent's sibling. Two other neighbors remained attached to the parent outside this view. Neither cleaned nor exchanged energy in this interval.
+
 ## Was this a payment for cleaning?
 
 The swimmer washed dye off the mouth earlier. Neither cell cleaned on the birth tick. The rule for exchange compares the fraction of reserves in each cell after the costs of reproduction and washing. Each end's inherited membrane can restrict the rate in one direction. No rule pays a cleaner or checks for kinship.
@@ -47,6 +53,10 @@ Use a recorded continuation from [the cohort study](GRIP-COHORTS.md). The openin
 node scripts/grip-cohort.mjs --networks 12000 15000 world
 node scripts/clasp-evolution.mjs origin 24 1341 6513 3000 world/tick-6000.ngz --rules=168
 node scripts/grip-birth.mjs origin/tick-6513.ngz 6965 9124 birth
+node scripts/make-birth-plate.mjs --capture world/tick-6000.ngz source.json.gz
+node scripts/make-birth-plate.mjs source.json.gz world 9000 birth plate.json
 ```
 
 In the network report, `directions` contains the prospective counts above. `fork` tracks simultaneous transfers to two recipients and `chain` tracks receipt from one while supplying another. `reversals` gives examples where the third recipient stayed connected on the following tick. Each episode requires the same three bodies on successive ticks. Sites may change as the bodies grow.
+
+The last two commands regenerate this specific Field guide example. The exporter checks all 144 transfers, the lack of washing, parentage, tissue identities, spring endpoints and the measured birth costs. Coordinates round to the nearest 1/1,024 world unit. The 30 kB recording loads only when requested. A separate browser checked all 72 displayed directions and amounts against the data, plus backwards scrubbing, reopening, narrow layouts and recovery from a failed load.

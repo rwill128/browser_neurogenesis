@@ -1429,6 +1429,21 @@ export function mountViewer(source) {
   const showExchange = setupExchangeReplay($('exchangeReplay'),syncClock);
   $('guideExchange').onclick = showExchange;
   $('washExchange').onclick = showExchange;
+  $('guideBirth').onclick = async () => {
+    const dialog=$('birthReplay'), message=dialog.querySelector('[data-message]');
+    dialog.showModal();
+    syncClock();
+    dialog.scrollTop=0;
+    dialog.querySelector('[data-study]').hidden=true;
+    message.hidden=false;
+    message.textContent='Opening recording…';
+    try {
+      const {showBirth}=await import('./birthReplay.mjs');
+      if(dialog.open)await showBirth(dialog);
+    } catch {
+      message.textContent='Could not load the birth recording. Close and reopen it to retry.';
+    }
+  };
   $('washNext').onclick = () => {
     $('washStory').close();
     return showWashContrast();

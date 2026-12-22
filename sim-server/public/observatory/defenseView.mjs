@@ -5,6 +5,7 @@ import { makeShapeReader } from './displayGeometry.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { facingTips } from './tipView.mjs';
 import { tissueName } from './tissues.mjs';
+import { fangInset, socketPose } from './fangInset.mjs';
 import { HIT_TICKS } from './thornHits.mjs';
 
 export const defenseChoices = [
@@ -97,6 +98,8 @@ export function defensePanel(world,body,development,reading) {
   const detail = development?.defense;
   const pair = facingTips(world,body);
   const hit = latestSelfHit(world,body.id);
+  const current=!world.buffers || (world.selectedId===body.id && world.development===development);
+  let socket;
   let rows='', armed=0, triangles=0, thorns=0, poisoned=false, strained=false, envenomed=false;
   if (hit) {
     const name=i=>tissueName(body.massPoints[i])+' '+(i+1);
@@ -122,6 +125,7 @@ export function defensePanel(world,body,development,reading) {
     const {links,pair} = fangLinks(body,p);
     if (pair) triangles++;
     const reach = Array.isArray(development?.fangs) && development.fangs.find(t=>t?.cell===i+1);
+    if(current && !thorn && (!socket || hit?.i===i))socket=socketPose(body,reach,links) ?? socket;
     rows += reading((thorn?'Thorn ':'Fang ')+(i+1),reach?.unsupported === true ? 'No outward support' :
       thorn ? 'Fixed' : !fangProjection(p) ? 'Withdrawn' : percent(fangProjection(p))+' extended');
     if (world.rules >= WEAPON_RULES && p.fangAngle) {
@@ -173,5 +177,5 @@ export function defensePanel(world,body,development,reading) {
     poisoned ? 'Toxin in fang' : strained ? 'Root strain' : triangles ? 'Triangle' :
     armed ? armed+' fang'+(armed===1?'':'s') : stock ? 'Toxin stores' : 'Self-injury';
   return { title, summary, html:'<section class="block" id="fangMechanics" tabindex="-1"><div class="sectionhead"><h2>'+
-    title+'</h2><small>'+summary+'</small></div>'+rows+'</section>' };
+    title+'</h2><small>'+summary+'</small></div>'+(socket?fangInset(socket):'')+rows+'</section>' };
 }

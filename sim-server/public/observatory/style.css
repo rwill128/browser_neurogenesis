@@ -796,6 +796,36 @@ input[type='range'] {
   font: 12px var(--mono);
   color: #e6edf7;
 }
+.fang-inset {
+  margin: 13px 0;
+  padding: 10px;
+  border: 1px solid #324258;
+  background: #0a121e;
+  border-radius: 10px;
+}
+.fang-inset figcaption, .fang-inset > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  font-size: 12px;
+}
+.fang-inset figcaption b { font-weight: 600; }
+.fang-inset strong { color: #ffd18a; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fang-inset.gap strong { color: var(--mint); }
+.fang-inset svg { display: block; width: 100%; max-height: 160px; }
+.fang-inset text {
+  font: 600 13px var(--mono);
+  text-anchor: middle;
+  fill: #f2f6ff;
+  paint-order: stroke;
+  stroke: #08101b;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.fang-inset > div { color: #bed1e6; font-variant-numeric: tabular-nums; }
+.fang-inset small { display: block; margin-top: 6px; }
 .own-wound { border-left: 2px solid #ff465f; padding-left: 11px; }
 .own-wound .reading, .own-wound .reading b { color: #ffa8ad; }
 .own-wound p { margin: 6px 0 14px; }

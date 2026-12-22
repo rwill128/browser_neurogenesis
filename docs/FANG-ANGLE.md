@@ -6,6 +6,28 @@ Find **Ecosystem → Find an organism → Fangs and defense → Recent self-inju
 
 The ring lasts up to 24 ticks. Only a new injury refreshes it. The inspector reports the most recent loss, with each surviving cell's cumulative loss listed separately. A thorn can injure its owner too. Neither weapon receives food from a self-hit. **Injured by own fang or thorn** includes earlier injuries on surviving tissue.
 
+## Read the current pose
+
+![The gold tip of fang 5 overlaps eye 4 by 0.25 units. Three joints support the fang.](images/fang-gap-5035.png)
+
+In **Organism → Fangs and thorns**, the diagram rotates the view so the selected tooth points right. Gold shows how far the rounded tip could travel in this pose. The numbers identify cells in the current body. The inspector shows the first projecting fang, giving priority to a recent self-hit if that fang still projects.
+
+The measurement covers the directly joined cells whose centers are ahead of the fang. It shows the deepest overlap or, if they all clear it, the smallest gap. A nearly tangent cell reads **Near contact**. A different cell or obstacle could stop the tooth first. Contact may also be too weak to take energy. Look for the dated red loss to tell if there was a recent injury.
+
+Seeking backward in a recording of #5035 shows why this matters. At 18,013 the tip overlapped eye 4 by 0.31 with no new wound. At 18,016 a smaller overlap of 0.25 accompanied a loss of 6.38 energy. At 18,034 the tip overlapped by 0.47, while the label still showed a wound from 18,030.
+
+### Three offspring with the same fang angle
+
+The same inherited socket at −93.43° appeared in three offspring of #5035. Two received pollen ancestry from #5035. Each row compares the same animal across two snapshots of the ordinary 12× world, seed 1338.
+
+| Individual | Tick 21,000 | Tick 24,000 |
+| --- | --- | --- |
+| #7739 | Eye 3 clears fang 4 by 0.08 | Lost a supporting repulsor. Opposing supports limit the fully extended tooth to 0.56 beyond the rim. |
+| #9290 | Eye 4 clears fang 5 by 0.98 | The same two supports remain and the gap is 0.94. |
+| #10573 | Fang 5 overlaps eye 4 by 0.32 | A new joint to neuron 19 changes the direction. Neuron 19 now has the nearest forward gap at 1.61. |
+
+The eye on #10573 had already lost 744.36 to self-injury by the first snapshot and 1,106.93 by the second. Those are cumulative amounts. Two poses cannot establish how long the eye was in reach, or whether a change in support caused the injuries.
+
 ## A 20-cell animal in a 12× Archipelago
 
 In seed 1338 at tick 18,000, eye 4 of #5035 was one of the three cells supporting fang 5. Over the next 375 ticks the fang touched the same eye every tick. On 127 ticks it made contact without doing work. On another 43 it loaded the eye without taking energy. The other **205 hits cost the eye 474.34 energy**.

@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can a fang reach its own eye?
+
+[Checkpoint 420](docs/FANG-ANGLE.md#read-the-current-pose) puts a measured diagram of the fang and its immediate supports in the inspector. Three children shared an angle, yet by tick 21,000 one had a 0.08 gap, one had a 0.98 gap and one overlapped its eye by 0.32. The panel separates where a tooth can reach now from where it did damage earlier. Check both attachment changes and growth before attributing a wound to the angle alone.
+
 ## How often does a parent wash its offspring?
 
 [Checkpoint 419](docs/GRIP-COHORTS.md) compares first grips in two mature 12× worlds and a growing 24× Archipelago. The frequency of washing offspring against similar local encounters varied in both directions. Repeated washes by related creatures remain compatible with shared anatomy and proximity. Follow both sides of recurring contacts, including any injury or unpaid cost. Use the per-block event digests for new continuations.

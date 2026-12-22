@@ -3461,13 +3461,13 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 
 .wash-link { color: var(--mint); font-size: 13px; padding: 6px 0; margin: 6px 0 3px; }
 .wash-link:hover { background: transparent; text-decoration: underline; }
-:is(#angleReplay,#foodReplay) { width: min(694px, 96vw); padding: 22px 24px 18px; }
-:is(#angleReplay,#foodReplay) > small { color: var(--mint); font-size: 12px; }
-:is(#angleReplay,#foodReplay) h2 { margin: 3px 30px 8px 0; }
-:is(#angleReplay,#foodReplay) p { font-size: 13px; color: #c3d0e0; line-height: 1.5; margin: 7px 0 12px; }
-:is(#angleReplay,#foodReplay) details { font-size: 13px; color: var(--mint); }
-:is(#angleReplay,#foodReplay) summary { cursor: pointer; }
-:is(#angleReplay,#foodReplay) [data-caption] { min-height: 3em; color: var(--ink); }
+:is(#angleReplay,#foodReplay,#pullReplay) { width: min(694px, 96vw); padding: 22px 24px 18px; }
+:is(#angleReplay,#foodReplay,#pullReplay) > small { color: var(--mint); font-size: 12px; }
+:is(#angleReplay,#foodReplay,#pullReplay) h2 { margin: 3px 30px 8px 0; }
+:is(#angleReplay,#foodReplay,#pullReplay) p { font-size: 13px; color: #c3d0e0; line-height: 1.5; margin: 7px 0 12px; }
+:is(#angleReplay,#foodReplay,#pullReplay) details { font-size: 13px; color: var(--mint); }
+:is(#angleReplay,#foodReplay,#pullReplay) summary { cursor: pointer; }
+:is(#angleReplay,#foodReplay,#pullReplay) [data-caption] { min-height: 3em; color: var(--ink); }
 .angle-views { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 12px; }
 .angle-views figure { margin: 0; overflow: hidden; background: #081421; border: 1px solid #2b4257; border-radius: 11px; }
 .angle-views figcaption, .angle-power { display: flex; justify-content: space-between; align-items: center; }
@@ -3482,15 +3482,15 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .angle-event[data-event=clear] { color: var(--mint); background: #10312e; }
 .angle-sum { color: #d3deeb; }
 @media (max-width: 540px) {
-  :is(#angleReplay,#foodReplay) { padding: 16px 12px; }
-  :is(#angleReplay,#foodReplay) h2 { font-size: 18px; }
-  :is(#angleReplay,#foodReplay) .close { top: 6px; right: 6px; }
-  :is(#angleReplay,#foodReplay) > small { font-size: 10px; }
+  :is(#angleReplay,#foodReplay,#pullReplay) { padding: 16px 12px; }
+  :is(#angleReplay,#foodReplay,#pullReplay) h2 { font-size: 18px; }
+  :is(#angleReplay,#foodReplay,#pullReplay) .close { top: 6px; right: 6px; }
+  :is(#angleReplay,#foodReplay,#pullReplay) > small { font-size: 10px; }
   .angle-views { gap: 6px; }
   .angle-power, .angle-views figcaption { padding: 7px; }
   .angle-event, .angle-sum, .angle-views figcaption span { font-size: clamp(9px,2.6vw,12px); }
   .angle-views figcaption { font-size: 12px; }
-  :is(#angleReplay,#foodReplay) .wash-jump button { font-size: 12px; }
+  :is(#angleReplay,#foodReplay,#pullReplay) .wash-jump button { font-size: 12px; }
 }
 #foodReplay .angle-event[data-event=hidden] { color: #ffd496; background: #37291b; }
 #foodReplay .angle-sum { display:flex; justify-content:space-evenly; gap:4px; }

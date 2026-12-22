@@ -1,7 +1,7 @@
 // This function runs inside a separate copy of the complete world. The
 // prelude always runs intact. Identify material cells at the end of the
 // prelude, then withhold force writes, never commands, searches or bills.
-export async function fieldTrial(w,{actor,partner,cell,ticks,prelude=0,mode='normal',parallel=true}) {
+export async function fieldTrial(w,{actor,partner,cell,ticks,prelude=0,mode='normal',parallel=true,poses=false}) {
   if(!(w.rules>=158 && Number.isSafeInteger(actor) && Number.isSafeInteger(partner) &&
       actor!==partner && Number.isSafeInteger(cell) && cell>=1 && Number.isSafeInteger(ticks) &&
       ticks>0 && Number.isSafeInteger(prelude) && prelude>=0 && ['normal','once','pair','elsewhere'].includes(mode)))
@@ -25,6 +25,21 @@ export async function fieldTrial(w,{actor,partner,cell,ticks,prelude=0,mode='nor
   if(!a || !b || !p || p.detached || (p.nodeType!==N.ATTRACTOR && p.nodeType!==N.REPULSOR))
     throw Error('Missing live field cell or partner at the intervention boundary.');
   const from=w.tick,rows=[];
+  // Identity survives spring edits and renumbering. Capture only the two
+  // measured bodies, after each complete step. Never interpolate contacts.
+  let capture;
+  if(poses){
+    const {isThorn}=await import(root+'classes/weaponGenes.mjs');
+    const ids=new Map();
+    capture=body=>{
+      const sites=body.massPoints.map(q=>{
+        if(!ids.has(q))ids.set(q,ids.size);
+        return [ids.get(q),q.nodeType,!!isThorn(q),q.pos.x,q.pos.y,q.radius];
+      });
+      const links=body.springs.filter(s=>!s.detached).map(s=>[ids.get(s.p1),ids.get(s.p2)]);
+      return {sites,links};
+    };
+  }
   const side=(u,v)=>u===actor && v===partner || u===partner && v===actor;
   const links=()=>w.clasps.filter(r=>side(r.a,r.b)).map(r=>({...r}));
   const initial=links();
@@ -56,12 +71,23 @@ export async function fieldTrial(w,{actor,partner,cell,ticks,prelude=0,mode='nor
     if(site===p && other===b)row.force={x,y,effort,reach};
     if(side(body.id,other.id))row.writes++;
   }
+  // Record actual withdrawals, including after release. Leave the world's
+  // existing wound observer in the loop so its history still advances.
+  const priorWound=grid.observePartnerWound;
+  function wound(body,other,site,q,removed,credited,thorn){
+    if(side(body.id,other.id)) (row.strikes??=[]).push({
+      tick:w.tick,attacker:body.id,target:other.id,removed,credited,thorn,
+      from:body.massPoints.indexOf(site),to:other.massPoints.indexOf(q),
+      attached:w.clasps.some(r=>side(r.a,r.b))
+    });
+    return priorWound?.apply(this,arguments);
+  }
   const point=c=>[c.pos.x,c.pos.y,c.force.x,c.force.y];
   const end=c=>w.living.get(c.id)===c ? {energy:c.creatureEnergy,cells:c.massPoints.length,
     young:c.observation.offspring,center:c.getAveragePosition()} : null;
   const undo=[];
   try{
-    for(const [key,value] of [['observeFieldForce',observe],['omitFieldForce',omit]]){
+    for(const [key,value] of [['observeFieldForce',observe],['omitFieldForce',omit],['observePartnerWound',wound]]){
       const prior=Object.getOwnPropertyDescriptor(grid,key);
       Object.defineProperty(grid,key,{value,configurable:true});
       undo.push(()=>prior?Object.defineProperty(grid,key,prior):delete grid[key]);
@@ -72,6 +98,7 @@ export async function fieldTrial(w,{actor,partner,cell,ticks,prelude=0,mode='nor
       await step();
       row.fieldBill=charge()-before;
       row.a=end(a);row.b=end(b);row.links=links();
+      if(capture)row.poses=[row.a&&capture(a),row.b&&capture(b)];
       if(row.a && row.b){
         const u=row.a.center,v=row.b.center;
         row.distance=Math.hypot(wrapDelta(u.x-v.x,w.width),wrapDelta(u.y-v.y,w.height));

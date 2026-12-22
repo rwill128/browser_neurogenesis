@@ -794,6 +794,54 @@
         </details>
       </div>
     </dialog>
+    <dialog id="pullReplay" aria-labelledby="pullTitle">
+      <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <small>Archipelago 1339 · #4270 and #5473 · 420 ticks</small>
+      <h2 id="pullTitle">Did the pull lead to an injury?</h2>
+      <p>#4270 washes its neighbor, then wounds its eye. Change the pull from the neighbor’s attractor on the right. Both worlds start from the same moment.</p>
+      <p data-message role="status">Loading both recordings…</p>
+      <div data-study hidden>
+        <div class="wash-jump" role="group" aria-label="Change the pull on the right">
+          <button type="button" data-arm="pair">Block every pull</button>
+          <button type="button" data-arm="once">Skip one pull</button>
+        </div>
+        <div class="angle-views">
+          <figure>
+            <figcaption>Original</figcaption>
+            <canvas width="640" height="500" role="img" aria-label="Original encounter"></canvas>
+            <div class="angle-event"></div>
+            <canvas data-strip width="840" height="38" aria-hidden="true"></canvas>
+            <div class="angle-sum"></div>
+          </figure>
+          <figure>
+            <figcaption>Replay</figcaption>
+            <canvas width="640" height="500" role="img" aria-label="Altered encounter"></canvas>
+            <div class="angle-event"></div>
+            <canvas data-strip width="840" height="38" aria-hidden="true"></canvas>
+            <div class="angle-sum"></div>
+          </figure>
+        </div>
+        <div class="wash-time">
+          <button type="button" data-play>Play</button>
+          <input type="range" aria-label="Recorded tick" min="18483" max="18902" value="18744" step="1">
+          <output></output>
+        </div>
+        <div class="wash-jump" role="group" aria-label="Jump to a recorded moment">
+          <button type="button" data-jump="first">Wash</button>
+          <button type="button" data-jump="release">Let go</button>
+          <button type="button" data-jump="hit">Eye hit</button>
+          <button type="button" data-jump="late">Later</button>
+          <button type="button" data-jump="last">End</button>
+        </div>
+        <p data-caption></p>
+        <details>
+          <summary>How to read the replay</summary>
+          <p>The upper lens follows the pull between the teal animal and its purple neighbor. The lower lens follows the eye. Amber arrows show attraction. The strip below each scene shows grips in blue, cleaning in turquoise and eye injuries in red. The white line marks the current tick. The totals count energy withdrawn from the eye up to that tick.</p>
+          <p>Attractor 6 on #5473 pulls both bodies together. The replay blocks its force on #4270 from tick 18,483 onward or skips just that first pull. The cell still issues its commands and pays for them. The rest of the 12× world keeps moving.</p>
+          <p>Both bodies and the fixed rock are shown at the end of each tick. The other animals and the water are hidden. Wounds come from recorded energy losses during contact. The cells may already have moved by the time you see them. The purple symbol identifies the thorn. Its angle and reach are omitted here.</p>
+        </details>
+      </div>
+    </dialog>
     <dialog id="angleReplay" aria-labelledby="angleTitle">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <small>Archipelago 1338 · Organism #5035 · 375 ticks</small>
@@ -1051,6 +1099,7 @@
       </p>
       <div id="key"></div>
       <button class="wash-link" type="button" id="guideWash" aria-haspopup="dialog"><i data-icon="play"></i>See how cleaning works</button>
+      <button class="wash-link" type="button" id="guidePull" aria-haspopup="dialog"><i data-icon="play"></i>Did the pull lead to an injury?</button>
       <button class="wash-link" type="button" id="guideContrast" aria-haspopup="dialog"><i data-icon="play"></i>Does washing pay?</button>
       <button class="wash-link" type="button" id="guideExchange" aria-haspopup="dialog"><i data-icon="play"></i>Watch energy change direction in a grip</button>
       <button class="wash-link" type="button" id="guideSeeds" aria-haspopup="dialog"><i data-icon="play"></i>Follow a pair’s seeds in three replays</button>

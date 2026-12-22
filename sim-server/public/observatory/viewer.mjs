@@ -87,6 +87,7 @@ import { motorPartner, workingPartner } from './gripBalanceView.mjs';
 import { blockedWashes } from './washDye.mjs';
 import { setupWashStory } from './washStory.mjs';
 import { setupFoodReplay } from './foodReplay.mjs';
+import { setupPullReplay } from './pullReplay.mjs';
 import { setupAngleReplay } from './angleReplay.mjs';
 import { setupSeedStory } from './seedStory.mjs';
 import { plotSupport } from './supportMarks.mjs';
@@ -1422,6 +1423,7 @@ export function mountViewer(source) {
   };
   $('guideSeeds').onclick = setupSeedStory($('seedStory'),syncClock);
   $('guideFoodReplay').onclick = setupFoodReplay($('foodReplay'),syncClock);
+  $('guidePull').onclick = setupPullReplay($('pullReplay'),syncClock);
   $('guideAngle').onclick = setupAngleReplay($('angleReplay'),syncClock);
   $('guide').onclick = () => {
     $('touchGuide').hidden = !(world?.rules >= TOUCH_RULES && usesRhythm(world?.controller));

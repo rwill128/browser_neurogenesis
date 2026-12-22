@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## A cleaner's thorn and its partner's eye
+
+[Checkpoint 421](docs/PULL-AND-STING.md) adds **Did the pull lead to an injury?** to the Field guide. An emitter cleaned another animal's chloroplast. The animals released, then the cleaner's thorn hit its partner's eye. Omitting the partner's pulls after the fork prevented the wound. Skipping only the first pull led to 17 hits. Changing a distant force reproduced the first 450 ticks. Test the consequences for both sides across repeated family encounters, including offspring that reproduce.
+
 ## Can a fang reach its own eye?
 
 [Checkpoint 420](docs/FANG-ANGLE.md#read-the-current-pose) puts a measured diagram of the fang and its immediate supports in the inspector. Three children shared an angle, yet by tick 21,000 one had a 0.08 gap, one had a 0.98 gap and one overlapped its eye by 0.32. The panel separates where a tooth can reach now from where it did damage earlier. Check both attachment changes and growth before attributing a wound to the angle alone.

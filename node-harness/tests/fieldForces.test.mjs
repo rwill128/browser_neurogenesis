@@ -128,11 +128,15 @@ test('a paid intervention follows the same actuator, leaves other forces intact 
   for(const [mode,count] of [['normal',0],['once',1],['elsewhere',1],['pair',3]]){
     const {w,a,p,b,q,c,d,grid}=fixture();
     a.energyCostFromRepulsorNodes=0;
+    let calls=0;
+    const previous=grid.observePartnerWound=function(){assert.equal(this,grid);calls++};
     w.step=()=>{
       w.tick++;
       a.energyCostFromRepulsorNodes++;
       if(!grid.omitFieldForce?.(a,p,b,q,-3,0,.45,9))grid.observeFieldForce?.(a,p,b,q,-3,0,.45,9);
       grid.omitFieldForce?.(d,d.massPoints[0],c,c.massPoints[0]);
+      grid.observePartnerWound(d,c,d.massPoints[0],c.massPoints[0],1,0,true);
+      grid.observePartnerWound(b,a,q,p,3,0,true);
     };
     const r=await fieldTrial(w,{...opts,mode});
     assert.deepEqual(r.rows[0].proposed,{x:-3,y:0,effort:.45,reach:9});
@@ -140,9 +144,14 @@ test('a paid intervention follows the same actuator, leaves other forces intact 
     assert.equal(r.rows.filter(r=>r.force).length,mode==='elsewhere'?3:3-count);
     assert.ok(r.rows.every(r=>r.fieldBill===1));
     assert.deepEqual(r.extra,{a:3,b:2,i:0,j:0});
+    assert.equal(calls,8);
+    assert.equal(grid.observePartnerWound,previous);
+    assert.deepEqual(r.rows.at(-1).strikes,[{tick:w.tick,attacker:1,target:0,
+      removed:3,credited:0,from:0,to:0,thorn:true,attached:false}]);
     assert.equal(grid.observeFieldForce,undefined);
     w.step=()=>w.tick++;
     await assert.rejects(fieldTrial(w,opts),/first tick/);
+    assert.equal(grid.observePartnerWound,previous);
     assert.equal(grid.omitFieldForce,undefined);
   }
 });

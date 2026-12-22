@@ -1,11 +1,13 @@
-// node scripts/field-trial.mjs SAVE ACTOR CELL PARTNER PRELUDE TICKS FRESH_DIR
+// node scripts/field-trial.mjs SAVE ACTOR CELL PARTNER PRELUDE TICKS FRESH_DIR [--poses]
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { replayWorld } from './grip-exposure.mjs';
 import { fieldTrial } from '../node-harness/fieldTrial.mjs';
 
-const [save,source,slot,other,delay,duration,directory,...extra]=process.argv.slice(2);
+const args=process.argv.slice(2),poses=args.at(-1)==='--poses';
+if(poses)args.pop();
+const [save,source,slot,other,delay,duration,directory,...extra]=args;
 const [actor,cell,partner,prelude,ticks]=[source,slot,other,delay,duration].map(Number);
 if(!save || !directory || extra.length || ![actor,cell,partner,prelude,ticks].every(n=>Number.isSafeInteger(n) && n>=0) ||
     actor===partner || !cell || !ticks)
@@ -13,7 +15,7 @@ if(!save || !directory || extra.length || ![actor,cell,partner,prelude,ticks].ev
 await mkdir(directory);
 let baseline;
 for(const mode of ['normal','once','pair','elsewhere']){
-  const trial=await replayWorld(save,fieldTrial,{actor,partner,cell,prelude,ticks,mode});
+  const trial=await replayWorld(save,fieldTrial,{actor,partner,cell,prelude,ticks,mode,poses});
   const first=trial.rows[0];
   if(mode==='normal'){
     assert.ok(first.force && trial.extra,'Need both a measured force and a disjoint force at the first tick');

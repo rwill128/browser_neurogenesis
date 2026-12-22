@@ -2,6 +2,7 @@
 // living tissue in the solver. The rest stays as a local developmental plan
 // with no mass, senses, motor outputs, energy capacity or contact footprint.
 import { bindBudBend } from './bending.mjs';
+import { offerSupport } from './tipSupport.mjs';
 import { carryBud, clearGrowthSite } from './growthSites.mjs';
 import { buildTissue } from '../classes/tissue.mjs';
 import { SURFACE_RULES } from '../classes/surfaceGenes.mjs';
@@ -179,6 +180,7 @@ export function advanceMaturation(body, dt, config, reefs) {
       body._updateBlueprintRadiusFromCurrentPhenotype();
       if (t < 1) return false;
       body.spatialGrid?.observeMature?.(body, a, config, reefs);
+      offerSupport(body, a, config, reefs);
     }
     program.active = null;
   }

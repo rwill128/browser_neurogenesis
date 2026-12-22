@@ -4,6 +4,8 @@ import { tipChoices, tipMatch, tipKeys } from './tipView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { recordedThorn } from './weaponState.mjs';
 import { inspectModulation } from '../full-sim/js/classes/modulation.mjs';
+import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
+import { tipSpring } from './tipSupportView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { matchedMeals } from './firstMeals.mjs';
 import { openingFilters, dimOpening, deepOpening } from './seedOpening.mjs';
@@ -126,6 +128,7 @@ export const filterGroups = [
     ['waitingPolicy', 'Waiting for a first neuron'],
     ['lateController', 'Inherited wiring after birth'],
     ['advancedBud', 'Grew around a blocked bud'],
+    ['tipSupport', 'Tip with an added spring'],
     ['reach', 'Extended branch'],
     ['activeTip', 'Active tip on extended branch'],
     ['stroke', 'Tissue from a growth stroke'],
@@ -453,6 +456,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'biteInputs') return (bites ??= pairedBiteInputs(world)).has(b.id);
     if (key === 'waitingPolicy') return b.waitingPolicy ?? !!b.latePolicy;
     if (key === 'lateController') return b.brain?.brainNode?.neuronData?.latePolicyAge !== undefined;
+    if (key === 'tipSupport') return world.rules >= CLOSING_REACH_RULES &&
+      (world.buffers ? !!b.tipEdges : b.springs.some(s => tipSpring(b,s)));
     if (key === 'advancedBud') return world.rules >= INDEPENDENT_BUD_RULES &&
       (b.advancedBud ?? b.massPoints.some(p => !p.detached && p.deferredRole !== undefined));
     if (key === 'deepWater') return inDeepWater(world, b);

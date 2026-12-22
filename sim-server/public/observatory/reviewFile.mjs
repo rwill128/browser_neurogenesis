@@ -1,3 +1,4 @@
+import { checkTipDetail } from './tipSupportView.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
 import { MEAL_HISTORY_RULES, matchedMeals, validMeals } from './firstMeals.mjs';
 import { OPENING_RULES, validOpening, validMobilization, dimOpening, deepOpening } from './seedOpening.mjs';
@@ -308,6 +309,7 @@ export async function openRecordings(files) {
               Array.isArray(data.observation.ancestors) &&
               data.development,
           );
+          checkTipDetail(view,view.living.get(id),data.development.sites);
           const { path, experience, seed } = data.development;
           const { opening, journey, seedBite } = data.observation;
           const meals = data.development.firstMeals, animal = view.living.get(id);

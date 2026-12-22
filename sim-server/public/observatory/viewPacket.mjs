@@ -40,6 +40,8 @@ import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { SEED_DIET_RULES, SEED_JAW_RULES } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
+import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
+import { tipSpring, readTipEdges, checkTipDetail } from './tipSupportView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { frameBits, impactBits, impactCode, validCellFlags } from './impactView.mjs';
@@ -391,6 +393,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const feedingTests = world.rules >= OPENING_RULES ? [] : undefined;
   const renewalCounts = world.rules >= RENEWAL_RULES ? [] : undefined;
   const lateControllers = world.rules >= LATE_POLICY_RULES ? [] : undefined;
+  const tipSupports = world.rules >= CLOSING_REACH_RULES ? [] : undefined;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
@@ -598,16 +601,19 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (islands && nodes.length) islands.locate(slot, b, cx / nodes.length, cy / nodes.length);
     if (beyond) renewalCounts.push(slot, beyond);
     if (advanced) advancedBuds.push(slot);
-    slot++;
+    let supports;
     // Links index the small, current body-local point array. Rebuild them
     // from real endpoints even when a rewiring leaves the counts unchanged.
     for (let i = 0; i < b.springs.length; i++) {
       const s = b.springs[i];
       links[l++] = nodes.indexOf(s.p1);
       links[l++] = nodes.indexOf(s.p2);
+      if (tipSupports && s.closingSite && tipSpring(b,s)) (supports ??= [slot]).push(i,s.closingSite);
     }
+    if (supports) tipSupports.push(supports);
+    slot++;
   }
-  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers };
+  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -808,7 +814,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, lateControllers } =
+  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const stock = writeObjects(world, arrays, counts);
   if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
@@ -839,6 +845,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(feedingTests && { feedingTests }),
     ...(renewalCounts && { renewalCounts }),
     ...(advancedBuds && { advancedBuds }),
+    ...(tipSupports && { tipSupports }),
     ...(lateControllers && { lateControllers }),
     ...(arrivals ? { arrivals } : {}),
     ...(islands ? { islets: islands.finish() } : {}),
@@ -979,6 +986,11 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       advancedBuds.length > packet.counts.bodies))
     throw new Error('Invalid advanced bud roster.');
   let advancedIndex = 0;
+  const tipSupports = packet.tipSupports;
+  view.hasTipSupports = tipSupports !== undefined;
+  if (view.hasTipSupports && (!(view.rules >= CLOSING_REACH_RULES) || !Array.isArray(tipSupports) ||
+      tipSupports.length > packet.counts.bodies)) throw Error('Invalid tip support roster.');
+  let tipIndex = 0;
   const late = packet.lateControllers;
   view.hasLateControllers = late !== undefined;
   if (view.hasLateControllers && (!(view.rules >= LATE_POLICY_RULES) || !Array.isArray(late) ||
@@ -1101,6 +1113,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.absoluteAgeTicks = bodies[j++];
     const cellCount = bodies[j++],
       springCount = bodies[j++];
+    b.tipEdges = tipSupports?.[tipIndex]?.[0] === i
+      ? readTipEdges(tipSupports[tipIndex++],links,l,cellCount,springCount) : null;
     if (powerRows?.[powerIndex]?.[0] === i) b.cellPower = readPower(powerRows[powerIndex++], cellCount);
     else if (b.cellPower) b.cellPower = undefined;
     if (fangRows?.[fangIndex]?.[0] === i)
@@ -1262,6 +1276,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (renewalCounts && renewalIndex !== renewalCounts.length) throw new Error('Invalid renewal roster.');
   if (late && lateIndex !== late.length) throw new Error('Invalid neural inheritance roster.');
   if (advancedBuds && advancedIndex !== advancedBuds.length) throw new Error('Invalid advanced bud roster.');
+  if (tipSupports && tipIndex !== tipSupports.length) throw Error('Invalid tip support roster.');
   applyViewDetail(view, packet.detail);
 }
 
@@ -1269,6 +1284,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
 // Keep view.version stable so that the renderer can reuse both field textures.
 export function applyViewDetail(view, detail) {
   const b = detail && view.living.get(detail.id);
+  if (detail) checkTipDetail(view,b,detail.development?.sites);
   let history;
   if (detail?.observation?.parentGrip!==undefined) throw Error('Invalid parental grip location.');
   if (detail?.observation?.gripHistory !== undefined) throw Error('Invalid grip history location.');

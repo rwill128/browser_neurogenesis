@@ -45,6 +45,7 @@ import { Brain } from '../full-sim/js/classes/Brain.js';
 import { packedPolicyEnabled, PolicyRow } from '../full-sim/js/classes/neuralInheritance.mjs';
 import { MassPoint, pointFields, readPointFields } from '../full-sim/js/classes/MassPoint.js';
 import { Spring, assignBudMuscle, springFields } from '../full-sim/js/classes/Spring.js';
+import { closingSiteForTip, CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { EyeTargetType, NodeType } from '../full-sim/js/classes/constants.js';
@@ -1020,6 +1021,22 @@ export function decodeBody(bytes, state, rules) {
   );
   check(validRenewal(b, rules));
   check(b.springs.every((s) => s instanceof Spring && points.has(s.p1) && points.has(s.p2)));
+  let supported;
+  for (const edge of b.springs) {
+    if (edge.closingSite === undefined) continue;
+    const site = closingSiteForTip(b,edge.p2);
+    supported ??= new Set();
+    check((rules === undefined || rules >= CLOSING_REACH_RULES) &&
+      site && site.id === edge.closingSite && edge.p1 !== edge.p2 &&
+      Number.isFinite(edge.restLength) && edge.restLength >= 4 && edge.restLength <= site.closingReach &&
+      !edge.detached && edge.isRigid === false && !edge.contractility && !edge.muscleTension &&
+      Number.isFinite(edge.stiffness) && edge.stiffness >= 120 && edge.stiffness <= 270 &&
+      Number.isFinite(edge.dampingFactor) && edge.dampingFactor > 0 &&
+      b.maturation?.active?.point !== edge.p2 && b.springs.filter(s=>s.p2===edge.p2).length <= 2 &&
+      !supported.has(edge.p2) && !b.springs.some(s=>s!==edge &&
+        (s.p1===edge.p1 && s.p2===edge.p2 || s.p1===edge.p2 && s.p2===edge.p1)));
+    supported.add(edge.p2);
+  }
   if (b.bends != null) check(validBends(b, points));
   check(!b.brain.brainNode || points.has(b.brain.brainNode));
   check(!b.primaryEyePoint || points.has(b.primaryEyePoint));

@@ -1,11 +1,29 @@
 import { matchesMaterial, referencedProofs } from '../engine/materialIdentity.mjs';
 
+// On the final bud, maturation ends before contact resolution decides
+// whether a closing spring can actually be paid for. Keep only the exact
+// proposed strain channel available through that gap, never a motor.
+const closing = new WeakMap();
+export function awaitSupportStrain(body, {p1,p2}) {
+  const nd = body.brain?.brainNode?.neuronData;
+  if (!(nd?.pendingGrowth || nd?.dormantCore)) return;
+  const key = 'strain/' + [p1,p2].map(p => p.policyOrigin + '/' + p.nodeType).sort().join(':');
+  if (nd.pendingGrowth?.inputs.has(key) || nd.dormantCore?.inputs.has(key)) closing.set(body,key);
+}
+
+export function settleSupportStrain(body, built) {
+  // A new input gets its normal material and uniqueness checks when the
+  // controller rebinds, then prunes. A rejected offer has no such rebind.
+  if (closing.delete(body) && !built) pruneDeferred(body);
+}
+
 // Only the outer identity names a construction visit. A nested dev/ in
 // the material witness is ancestry, not another slot to be delivered.
 const visit = /^(?:(?:organ|seen|distance|angle|vx|vy|pose|image|slip)\/)?dev\/(site-\d+-\d+)\/(\d+)\//;
 
 function unreachable(body, nd) {
   const uses = body.growthProgramState?.siteUses;
+  const offered = closing.get(body);
   const paid = (key) => {
     const m = visit.exec(key);
     return !!m && uses?.get(m[1]) > Number(m[2]);
@@ -13,9 +31,8 @@ function unreachable(body, nd) {
   let living;
   return (key) => {
     if (!key.startsWith('strain/') && !key.startsWith('muscle/')) return paid(key);
-    // A later cell can attach to a surviving earlier one. Growth never
-    // inserts an edge between two existing points. Never retire an
-    // unrecognized format by guessing which addresses it refers to.
+    // A later cell can attach to a surviving earlier one. Never retire
+    // an unrecognized format by guessing which addresses it refers to.
     const ends = key.slice(7, key.startsWith('muscle/') ? key.lastIndexOf('/') : undefined).split(':');
     if (ends.length !== 2 || !ends.every((s) => s.startsWith('locus/') || visit.test(s))) return false;
     let future = false;
@@ -27,7 +44,7 @@ function unreachable(body, nd) {
       living ??= new Set(body.massPoints.map((p) => p.policyOrigin + '/' + p.nodeType));
       if (!living.has(s) || !matchesMaterial(nd, s)) return true;
     }
-    return !future;
+    return !future && key !== offered;
   };
 }
 
@@ -97,7 +114,7 @@ export function trimDormantProofs(d) {
 // same construction can still mature, wait for clearance, or be shed.
 export function pruneDeferred(body, nd = body.brain?.brainNode?.neuronData) {
   if (body.maturation || !(nd?.pendingGrowth || nd?.pendingLocal || nd?.dormantCore)) return;
-  if (body.growthProgramState?.halted) {
+  if (body.growthProgramState?.halted && !closing.has(body)) {
     delete nd.pendingGrowth;
     delete nd.pendingLocal;
     delete nd.pendingProofs;

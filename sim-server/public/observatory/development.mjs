@@ -33,6 +33,7 @@ import { tissueColor } from './tissues.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 export { tissueColor } from './tissues.mjs';
 import { inspectGrowthRoute } from './growthRoute.mjs';
+import { tipDiagram } from './tipSupportView.mjs';
 import { inspectSites, sitePanel, siteColor, selectSite } from './growthSites.mjs';
 import { inspectResponses, mapDecisions } from './responses.mjs';
 import { inspectBend, inspectJoints } from './jointAngle.mjs';
@@ -417,6 +418,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
       '</small>'
     : '';
   const live = body.massPoints.map((p) => [p.pos.x, p.pos.y, p.radius, p.nodeType]);
+  const tips = tipDiagram(alive ? data.sites : null,live,pin);
   const delayed = new Map();
   if (Array.isArray(data.advanced) && data.advanced.length <= live.length) {
     for (const row of data.advanced) {
@@ -510,7 +512,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
       })
       .join('');
     return `<figure><svg aria-hidden="true" viewBox="${center.x - side / 2} ${center.y - side / 2} ${side} ${side}">
-      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${ages ? extension : ''}${fibers}${ages ? '' : marks}${nodes}${ages ? armRings(armPair, live, side) : crossMarkers(data, side)}
+      <path fill="none" stroke="#7794aa" stroke-width=".7" stroke-linecap="round" d="${path}"/>${ages ? extension : ''}${fibers}${ages ? tips.path : marks}${nodes}${ages ? armRings(armPair, live, side) : crossMarkers(data, side)}
       </svg><figcaption>${label} · ${points.length}</figcaption></figure>`;
   };
   for (const m of data.muscles ?? []) links[m.edge]?.push(m.capacity, m.activation, m.key);
@@ -522,6 +524,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
     : names[live[growth.index][3]] + ' growing · ' + Math.floor(growth.fraction * 100) + '%');
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
+    ${tips.buttons}
     ${grips?.html ?? ''}
     ${position && data.points[position.index]?.[3] === position.role ? '<small class="plan-change">Gold ring · Traced ' + names[position.role].toLowerCase() + ' in the plan</small>' : ''}
     ${order}${budNote}${rayNote}${armLegend(armPair)}${armCaption(data.arms, alive)}${measure}${notes}${angle}

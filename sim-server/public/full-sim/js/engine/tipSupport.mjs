@@ -1,4 +1,4 @@
-// Private, one-step growth trials. The finished bud proposes a real link
+// The finished bud proposes a real link
 // but pays only after collisions, newborn admission and reef correction.
 // Never store a pending proposal on the body or in a checkpoint.
 import { closingSpan } from './closingSpan.mjs';
@@ -8,6 +8,45 @@ import { Spring } from '../classes/Spring.js';
 import { tissueEnergy } from '../classes/tissue.mjs';
 import { invest } from '../classes/investment.mjs';
 import { settleLocal } from './localEnergy.mjs';
+import { CLOSING_REACH_RULES, closingSiteForTip } from './closingReach.mjs';
+import { organismDraws } from './organismDraws.mjs';
+import { withRandomSource } from './randomScope.mjs';
+import { awaitSupportStrain, settleSupportStrain } from '../classes/pruneDeferred.mjs';
+
+// A proposal only lasts until contact resolution on this tick. Keep it
+// out of snapshots, hereditary data and the next update's broad phase.
+const pending = new WeakMap();
+export function offerSupport(body, active, config, reefs) {
+  if (!(config.EVOLUTION_RULES >= CLOSING_REACH_RULES) || active.rods.length !== 1) return;
+  const site = closingSiteForTip(body, active.point);
+  const reach = site?.closingReach;
+  if (!(reach >= config.GROWTH_DISTANCE_MIN && reach <= config.GROWTH_DISTANCE_MAX)) return;
+  const span = closingSpan(body,active,reach,config,reefs);
+  if (!span) return;
+  const grid = body.spatialGrid;
+  let queue = pending.get(grid);
+  if (!queue) pending.set(grid,queue=[]);
+  queue.push({body,active,reach,span,site:site.id});
+  if (!body.motionGene) awaitSupportStrain(body,span);
+}
+
+export function finishGrowthSupports(w, onBuilt) {
+  if (!(w.rules >= CLOSING_REACH_RULES)) return;
+  const queue = pending.get(w.state.spatialGrid);
+  if (!queue?.length) return;
+  settle(w,queue,'support',({body,site},status,span,price,edge)=>{
+    if (!body.motionGene) settleSupportStrain(body,status === 'ready');
+    if (status !== 'ready') return;
+    edge.closingSite = site;
+    // Neural inputs include strain on each spring. Resizing them must
+    // not spend the next organism's random draws or add a motor.
+    if (!body.motionGene) {
+      const source = organismDraws(w.seed ^ 0x54495053).update(body.id,w.tick);
+      withRandomSource(source,()=>body.initializeBrain());
+    }
+    onBuilt?.(body,edge,price);
+  });
+}
 
 export function linkPrice(body, length, config) {
   const size = computeGrowthSizeCostMultiplier({
@@ -52,6 +91,10 @@ function build(body, span, price, config, mode) {
 export function finishSupport(w, queue, mode, notify) {
   if (!['original','cost','support'].includes(mode) || !['adaptive','genetic'].includes(w.controller) ||
       !(w.rules>=158 && w.rules<=160)) throw Error('Only private R158–160 rhythm trials are supported');
+  settle(w,queue,mode,notify);
+}
+
+function settle(w, queue, mode, notify) {
   if (!queue.length) return;
   const proposals=queue.splice(0);
   // A physical bud can finish once. In an invalid experiment a repeated

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Which connections grow back in the next generation?
+
+[Checkpoint 387](docs/TIP-GROWTH.md) gives each growth site a mutable reach in new worlds (R161). A mature tip with one stem can build a second, passive spring if its reach, geometry and energy allow. Find **Tip with an added spring** and use **Trace tip spring** to pin the site. #1672 in 1334 at 2,400 has a jet-to-jet link and a thorn-to-mouth link from the same instruction. Neural controllers can learn from strain on these springs, including an inherited response specific to the matching connection.
+
+Follow actual site purchases in independent 12× runs 1336 and 1337 through 18,000. Track the parent that supplied the program, including the pollen release clock. Separate direct transmission, physical opportunity, construction and use. Compare matched copies before attributing longevity, grips or offspring to the spring. The resulting analysis needs to retain cases where a connection reduced contact or a site disappeared. Continue the cleaner follow-up in parallel.
+
 ## Can a growing arm protect itself?
 
 [Checkpoint 386](docs/BUD-SUPPORT.md) follows paid tip connections through growth, contact and loss. The four 12× trials compare ordinary growth, material expense and actual spring construction. Four of 125 matched tips outlived their first support in the spring run. Whole-world survival and reproduction varied across seeds. A second link saved #4271’s eye while changing which contacts it made. The private interventions leave current worlds unchanged. Next test inherited, mutable reach at each growth site and verify the learned strain inputs, saves and recordings.

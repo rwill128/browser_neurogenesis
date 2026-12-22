@@ -1,5 +1,5 @@
 // One unmodified Archipelago or a matched replay of one pair.
-// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE] [--rules=160]
+// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE] [--rules=161]
 // MODE normal, closed, touch, apart, unclean or tether. Controls never produce saves.
 import { mkdir, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -109,7 +109,22 @@ async function observe(w,{ticks,mode,idA,idB}) {
     }
   }
   if(!(maxError<1e-6))throw Error('Reserve mismatch '+maxError);
-  return {tick:w.tick,seed:w.seed,scale:w.scale,rules:w.rules,mode,n:w.population.length,births:w.births,
+  let supports;
+  if(w.rules>=161){
+    supports={bodies:0,edges:0,roles:{},examples:[]};
+    for(const b of w.population){
+      let found=false;
+      for(const edge of b.springs)if(edge.closingSite){
+        const role=edge.p2.nodeType;
+        supports.edges++;
+        supports.roles[role]=(supports.roles[role]??0)+1;
+        found=true;
+        if(supports.examples.length<5)supports.examples.push([b.id,edge.closingSite,role]);
+      }
+      if(found)supports.bodies++;
+    }
+  }
+  return {tick:w.tick,seed:w.seed,scale:w.scale,rules:w.rules,mode,n:w.population.length,births:w.births,supports,
     deaths:w.deaths,generation:w.maxGeneration,size,maxError,events,examples,debris,drifting:pieces.size,
     live:w.clasps.map(r=>({...r})),pairs:[...pairs.values()],frames,
     family:a?[family(a),family(b)]:undefined,elapsed:(performance.now()-begin)/1000};
@@ -118,7 +133,7 @@ async function observe(w,{ticks,mode,idA,idB}) {
 const args=process.argv.slice(2);
 const versions=args.filter(x=>x.startsWith('--rules='));
 const rules=Number(versions[0]?.slice(8)??155);
-if(versions.length>1 || ![155,156,157,158,159,160].includes(rules))throw Error('Expected --rules from 155 to 160');
+if(versions.length>1 || ![155,156,157,158,159,160,161].includes(rules))throw Error('Expected --rules from 155 to 161');
 const [dir,s,z,t,interval='3000',resume,x,y,mode='normal']=args.filter(x=>!x.startsWith('--rules='));
 const [scale,seed,ticks,every]=[s,z,t,interval].map(Number);
 const idA=x==null?null:Number(x), idB=y==null?null:Number(y);

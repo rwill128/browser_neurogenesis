@@ -1,4 +1,5 @@
 import { STROKE_RULES, validStroke } from './growthStroke.mjs';
+import { CLOSING_REACH_RULES, closingReach } from './closingReach.mjs';
 // Fraction of the current support span transferred between the two arms.
 // Zero is the original centered construction, including all new sites.
 const MAX_SKEW = 0.3;
@@ -69,6 +70,9 @@ export function mutateAffinity(site, chance, amount, draw) {
 }
 
 export function validShape(op, rules) {
+  const reach = op?.site?.closingReach;
+  if (reach !== undefined && !(rules >= CLOSING_REACH_RULES && op.op === 'GROW' && reach === closingReach(reach)))
+    return false;
   if (op?.site?.stroke !== undefined &&
       (rules < STROKE_RULES || op.op !== 'GROW' || !validStroke(op.site.stroke))) return false;
   for (const key of components) {

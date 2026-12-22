@@ -6,6 +6,14 @@ export const BALANCE_RULES = 160;
 const width = 10;
 const limit = 64;
 
+// A spring purchase settles after reef corrections, which also sample
+// the path. Touch only a row that ended on this tick, after any thinning.
+export function finishReserveSample(body) {
+  const p = body.observation.path;
+  if (p.energy && p.age % p.stride === 0)
+    p.energy[p.energy.length - width] = body.creatureEnergy;
+}
+
 // These are disjoint charges. The separate exertion/idle counters are a
 // second breakdown of the same charges and must not be added again.
 export function motionCharge(b) {

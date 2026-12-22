@@ -1,8 +1,9 @@
+import { inspectTipSprings, markTipSprings, tipCaption, tipPanel } from './tipSupportView.mjs';
 import { buildConnections, connectionPanel, jointColor } from './buildConnections.mjs';
 import { bracePanel, inspectBraces, markBraceArms, markSpan } from './braceView.mjs';
 import { command, visibleBuildCommand } from './commandView.mjs';
 import { growthRoutePanel, readGrowthRoute } from './growthRoute.mjs';
-import { nodeNames, tissueColor } from './tissues.mjs';
+import { nodeNames, tissueColor, tissueName, pointColor } from './tissues.mjs';
 import { validStroke } from '../full-sim/js/engine/growthStroke.mjs';
 import { strokeCell, strokeLabel, strokePanel, strokeTiming } from './strokeView.mjs';
 
@@ -31,7 +32,7 @@ const phases = ['A', 'B', 'C'];
 export function hasMultipleSites(body) {
   if (!(body.growthProgramState?.siteUses?.size >= 2)) return false;
   let found = false;
-  for (const row of inspectSites(body)) {
+  for (const row of inspectSites(body, false)) {
     if (!row.built || !row.cells.length) continue;
     if (found) return true;
     found = true;
@@ -43,7 +44,7 @@ export function hasMultipleSites(body) {
 // successive builds and nested supports can name unrelated sites.
 export function hasLargeBuild(body) {
   if (!(body.growthNodesAdded >= 4) || body.massPoints.length < 4) return false;
-  for (const row of inspectSites(body)) {
+  for (const row of inspectSites(body, false)) {
     if (row.cells.length < 4 || !row.pattern) continue;
     for (let i = 3; i < row.pattern.length; i++) if (row.pattern[i - 3][0] === row.pattern[i][0]) return true;
   }
@@ -73,7 +74,7 @@ export function siteColor(row, index) {
 // A site is an inherited growth instruction, not a fixed location on the
 // animal. The ordinal is for display only. Naming stays stable as cells turn
 // over, even when two instructions propose the same tissue.
-export function inspectSites(body) {
+export function inspectSites(body, includeSupports = true) {
   const program = body.growthGenome?.growthProgram ?? [];
   const state = body.growthProgramState;
   const rows = [];
@@ -104,6 +105,7 @@ export function inspectSites(body) {
       built,
       ...(stroke ? { stroke } : {}),
       ...(op.site.anchorAffinity !== undefined ? { affinity: op.site.anchorAffinity } : {}),
+      ...(includeSupports && op.site.closingReach !== undefined ? inspectTipSprings(body,op.site) : {}),
       ...(op.site.braceSkew ? inspectBraces(body, op.site, cells) : {}),
       ...(op.patternPeriod ? { period: op.patternPeriod } : {}),
       ...(built || op.patternPeriod || stroke ? { pattern: buildCells(body, cells, prefix, built) } : {}),
@@ -170,7 +172,7 @@ function learningPanel(selected) {
 function buildPanel(row, selected, body, links) {
   const byBuild = new Map();
   const plan = strokePanel(row.stroke);
-  for (const [use, slot, mirror, , role] of row.pattern) {
+  for (const [use, slot, mirror, index, role] of row.pattern) {
     const cell = plan && strokeCell(slot, mirror);
     const kind = !plan ? '' : cell ? 'Stroke' : Number.isInteger(slot) && slot >= 0 && slot <= 4 ? 'Ordinary' : '';
     if (!byBuild.has(use)) byBuild.set(use, { labels: [], kind });
@@ -182,9 +184,11 @@ function buildPanel(row, selected, body, links) {
       (build.arms ??= new Set()).add(2 * cell.ray + mirror);
       if (cell.side !== 'center') build.flanks = (build.flanks ?? 0) + 1;
     }
-    const label = (nodeNames[role] ?? 'Cell') + (mirror ? ' (mirror)' : '');
+    const living = body?.massPoints[index];
+    const label = ((living && tissueName(living)) ?? nodeNames[role] ?? 'Cell') + (mirror ? ' (mirror)' : '');
+    const color = living ? pointColor(living) : tissueColor(role);
     const title = cell ? strokeLabel(cell) : Number.isSafeInteger(slot) ? 'Slot ' + (slot + 1) : 'Cell';
-    build.labels.push(`<span title="${title}"><i style="background:${tissueColor(role)}"></i>${label}</span>`);
+    build.labels.push(`<span title="${title}"><i style="background:${color}"></i>${label}</span>`);
   }
   if (selected.build && !byBuild.has(selected.build - 1)) byBuild.set(selected.build - 1, { labels: [] });
   const lines = [...byBuild]
@@ -202,6 +206,7 @@ function buildPanel(row, selected, body, links) {
     });
   return `<div class="site-builds">${plan}${connectionPanel(row, links)}<small>Choose a build to locate its living cells.</small>
     ${lines.join('') || '<small>No living cells traced to this site.</small>'}
+    ${tipPanel(selected, body)}
     ${bracePanel(selected, body)}
     ${learningPanel(selected)}
     ${row.period ? '<small>Ring colors show the phase. Tissues can vary within a phase.</small>' : ''}</div>`;
@@ -210,7 +215,8 @@ function buildPanel(row, selected, body, links) {
 function livingRoles(row, body) {
   const counts = new Map();
   for (const i of row.cells) {
-    const role = nodeNames[body?.massPoints[i]?.nodeType] ?? 'Cell';
+    const point = body?.massPoints[i];
+    const role = (point && tissueName(point)) ?? 'Cell';
     counts.set(role, (counts.get(role) ?? 0) + 1);
   }
   return [...counts].map(([name, n]) => (n > 1 ? name + ' × ' + n : name)).join(' · ');
@@ -228,7 +234,7 @@ function siteLinks(rows, body) {
       b = owner.get(p2);
     if (!a || !b || a === b) continue;
     const cell = (r, p) =>
-      `<b style="color:${siteHue(r)}">Site ${r.number} · ${nodeNames[p.nodeType] ?? 'Cell'}</b>`;
+      `<b style="color:${siteHue(r)}">Site ${r.number} · ${tissueName(p) ?? 'Cell'}</b>`;
     const name = (a.number < b.number ? [cell(a, p1), cell(b, p2)] : [cell(b, p2), cell(a, p1)]).join(' ↔ ');
     links.set(name, (links.get(name) ?? 0) + 1);
   }
@@ -240,7 +246,7 @@ function siteLinks(rows, body) {
 }
 
 export function sitePanel(rows, pin, body, route) {
-  if (!rows?.length || (rows.length === 1 && rows[0].limit <= 1 && !rows[0].built && !rows[0].period && !validStroke(rows[0].stroke)))
+  if (!rows?.length || (rows.length === 1 && rows[0].limit <= 1 && !rows[0].built && !rows[0].period && rows[0].closingReach === undefined && !validStroke(rows[0].stroke)))
     return '';
   const selected = selectSite(rows, pin);
   const multi = rows.length > 1;
@@ -266,6 +272,7 @@ export function sitePanel(rows, pin, body, route) {
           (row.built ? 'No traced cells left' : bypassed ? 'No path to this site' : 'No cells built yet');
         return `<button data-site="${row.key}" aria-pressed="${pressed}" class="site-choice">
         <span><b${comparing ? ' style="color:' + siteHue(row) + '"' : ''}>Site ${row.number}${origin}</b><em>${bypassed ? 'Bypassed' : duration(row)}</em></span>
+        ${tipCaption(row)}
         ${timing ? '<span class="brace-count">' + timing + '</span>' : ''}
         ${multi ? '<span class="site-roles">' + roles + '</span>' : ''}
         ${links.length ? '<span class="brace-count">' + links.length + (links.length === 1 ? ' link between builds' : ' links between builds') + '</span>' : ''}
@@ -317,6 +324,13 @@ export function sitePlot(root) {
       note.textContent = c.signal + ' → ' + c.label + '\nMint is actual · Coral is replay';
       return;
     }
+    const count = row.supports?.filter(([,tip])=>row.cells.includes(tip)).length;
+    if (count) {
+      if (bar.parentElement && !row.left) bar.parentElement.hidden = true;
+      note.textContent = 'Mint · '+count+' added spring'+(count === 1 ? '' : 's')+
+        '\nTip reach · '+row.closingReach.toFixed(2)+' units';
+      return;
+    }
     if (row.build && !row.period) {
       note.textContent = livingRoles(row, body) || 'No traced cells left';
       return;
@@ -332,6 +346,7 @@ export function siteMarks(world, body, pin, draw, arm) {
   if (arm) {
     markBraceArms(row, body, arm);
     if (!row.build) for (const { p1, p2 } of buildConnections(row, body)) markSpan(p1, p2, jointColor, arm);
+    markTipSprings(row,body,arm);
   }
   for (const index of row.cells) {
     const point = body.massPoints[index];

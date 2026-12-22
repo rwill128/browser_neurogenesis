@@ -83,6 +83,7 @@ function sequence(seed, phase) {
     draw.growthTurns = birthChannel(0x30000000);
     draw.directionality = birthChannel(0x34000000);
     draw.growthStroke = birthChannel(0x38000000);
+    draw.closingReach = birthChannel(0x37000000);
     draw.recycling = birthChannel(0x3c000000);
     draw.motion = birthChannel(0x3e000000);
     draw.modulation = birthChannel(0x3a000000);
@@ -124,6 +125,7 @@ function sequence(seed, phase) {
       draw.growthTurns.reset();
       draw.directionality.reset();
       draw.growthStroke.reset();
+      draw.closingReach.reset();
       draw.recycling.reset();
       draw.motion.reset();
       draw.modulation.reset();

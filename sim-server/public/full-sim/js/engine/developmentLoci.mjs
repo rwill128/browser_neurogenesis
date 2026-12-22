@@ -1,4 +1,5 @@
 import { STROKE_RULES, validStroke, varyStroke } from './growthStroke.mjs';
+import { CLOSING_REACH_RULES, closingReach, newClosingReach, varyClosingReach } from './closingReach.mjs';
 import { braceSkew, copyTurns, mutateAffinity, mutateShape, mutateTurns, siteAffinity } from './growthShape.mjs';
 import config from '../config.js';
 import { compactOrigin } from './materialIdentity.mjs';
@@ -22,6 +23,8 @@ export function cleanSite(gene) {
     seed: gene.seed,
     fidelity: clamp(gene.fidelity),
     ...(affinity ? { anchorAffinity: affinity } : {}),
+    ...(config.EVOLUTION_RULES >= CLOSING_REACH_RULES && Number.isFinite(gene.closingReach)
+      ? { closingReach: closingReach(gene.closingReach) } : {}),
     ...(config.EVOLUTION_RULES >= STROKE_RULES && validStroke(gene.stroke) ? { stroke: { ...gene.stroke } } : {}),
     ...(skew ? { braceSkew: skew } : {}),
     ...(config.EVOLUTION_RULES >= 53 ? copyTurns(gene) : {}),
@@ -47,11 +50,16 @@ export function markSites(body, rng = Math.random) {
   for (let i = 0; i < program.length; i++) {
     const op = program[i];
     if (op.op !== 'GROW') continue;
-    const g = (op.site = cleanSite(op.site) ?? {
+    const inherited = cleanSite(op.site);
+    const g = (op.site = inherited ?? {
       id: null,
       seed: Math.floor(rng() * 4294967296),
       fidelity: rng(),
     });
+    // A new, uncopied GROW first gets a site here. Birth draws are
+    // scoped to conception, never to later admission or germination.
+    if (!inherited && config.EVOLUTION_RULES >= CLOSING_REACH_RULES && rng.closingReach)
+      g.closingReach = newClosingReach(rng.closingReach);
     if (!g.id || ambiguous.has(g.id)) {
       if (body.id < 0) g.id = null;
       else {
@@ -78,6 +86,8 @@ export function mutateSites(program, chance, amount, rng = Math.random) {
       }
       if (config.EVOLUTION_RULES >= STROKE_RULES && varyStroke(op.site, chance, amount, rng.growthStroke ?? rng))
         mutated = true;
+      if (config.EVOLUTION_RULES >= CLOSING_REACH_RULES && rng.closingReach &&
+          varyClosingReach(op.site, chance, amount, rng.closingReach)) mutated = true;
       if (config.EVOLUTION_RULES >= 67 && mutateAffinity(op.site, chance, amount, rng.growthAnchor ?? rng))
         mutated = true;
       if (config.EVOLUTION_RULES >= 53 && mutateTurns(op.site, chance, amount, rng.growthTurns ?? rng))

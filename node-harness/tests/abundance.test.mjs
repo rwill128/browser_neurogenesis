@@ -4,6 +4,8 @@ import {
   abundance,
   abundanceOverview,
   leadingSource,
+  nearestGrip,
+  matchesAbundance,
   paintAbundance,
   sampleAbundance,
   shades,
@@ -21,6 +23,39 @@ const animal = (x, y, light = 0, food = 0, prey = 0) =>
     energyGainedFromPredation: prey,
   });
 const worldOf = (...population) => ({ width: 600, height: 440, tick: 1, population });
+
+test('grip channels count actual participants once across a seam and preserve the diet raster',()=>{
+  const a={id:0,...animal(598,0,20)},b={id:9,...animal(5,0,0,5)},c={id:42,...animal(40,10)};
+  const w={...worldOf(a,b,c),rules:CURRENT_RULES,living:new Map([a,b,c].map(x=>[x.id,x])),
+    clasps:[
+      {a:0,b:9,flow:3,scrubA:0,scrubB:.02},
+      {a:42,b:0,flow:-2,scrubA:.1,scrubB:0},
+      {a:42,b:9,flow:0,scrubA:.01,scrubB:0},
+    ]};
+  const diet=abundance(w);
+  assert.deepEqual([...sampleAbundance(w,0,0,7).totals],[3,3,1,2]);
+  assert.deepEqual(abundance(w,4).totals,[3,3,1,2]);
+  assert.deepEqual(abundance(w).totals,[3,1,1,0]);
+  assert.equal(abundance(w),diet);
+  assert.deepEqual(sparseMembers(w,6),[598,0]);
+  assert.deepEqual(sparseMembers(w,7),[598,0,5,0]);
+  assert(matchesAbundance(w,b,7)&&!matchesAbundance(w,b,6)&&matchesAbundance(w,b,2));
+  assert.deepEqual(nearestGrip(w,{x:0,y:0},7),{body:a,partner:9});
+  assert.deepEqual(nearestGrip(w,{x:5,y:0},7),{body:b,partner:42});
+  assert.equal(nearestGrip(w,{x:5,y:0},4),undefined);
+  w.clasps=[{a:9,b:42,flow:0,forward:9,cleanA:50,cleanB:1,scrubA:0,scrubB:0}];
+  w.tick++;
+  assert.deepEqual(abundance(w,6).totals,[3,2,0,0]);
+  assert.deepEqual(sparseMembers(w,7),[]);
+  assert.equal(nearestGrip(w,{x:0,y:0},6),undefined);
+  assert.deepEqual(nearestGrip(w,{x:0,y:0},5),{body:b,partner:42});
+  const field=abundance(w,7),pixels=new Uint8ClampedArray(field.pixels.length);
+  paintAbundance(field,7,pixels);
+  assert(pixels[0]>pixels[4*(5*field.width+7)]);
+  w.version=3;
+  w.clasps=undefined;
+  assert.deepEqual(abundance(w,7).totals,[3,0,0,0]);
+});
 
 test('abundance counts exact center positions once, retaining unfed and rare diets', () => {
   const w = worldOf(

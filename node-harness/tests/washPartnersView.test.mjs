@@ -191,3 +191,15 @@ test('a two-way record on just one side survives short and full roster reads wit
     assert.equal(result.body.id,0);
   }
 });
+
+test('following a wash features the tracked partner including zero ahead of two-way history', () => {
+  const {world:w,actors:[a,b,c]}=fixture();
+  wash(4,b,1,a,8);
+  wash(6,b,5,c,7);
+  wash(7,c,2,b,7);
+  const panel = id => claspPanel(w,b,null,(k,v)=>k+' '+v,()=>'',null,undefined,id).html.split('id="gripPartners"');
+  const [featured,more]=panel(0);
+  assert.match(featured,/One way recorded.*data-visit-partner="0"/s);
+  assert.match(more,/Washed each other.*data-visit-partner="5"/s);
+  assert.match(panel(13)[0],/Washed each other.*data-visit-partner="5"/s);
+});

@@ -21,7 +21,7 @@ import { shellByte, shellFlash } from './surfaceView.mjs';
 import { ARC_RULES, SECTORS, SECTOR_ANGLE } from '../full-sim/js/classes/shellRing.mjs';
 import { gains } from './dyeField.mjs';
 import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
-import { ABUNDANCE_LAYER, abundance, leadingSource, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
+import { ABUNDANCE_LAYER, abundance, leadingSource, matchesAbundance, gripBank, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
 import { LIGHT_FOOD_LAYER, foodDensity, lightFoodRaster, liveLight } from './lightFoodLayer.mjs';
 import { routeColors, routeTint } from './recordedRoutes.mjs';
 import { jointColor } from './buildConnections.mjs';
@@ -42,6 +42,7 @@ const coreTint = [0, 0, 0], seedTint = [0.61, 1, 0.68], pollenTint = [1, 0.61, 0
 const responseColor = { sensor: '#ffc26b', received: '#ff9382', muted: '#c7aff4', direct: '#87ccff', actual: '#75f1c3' };
 const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff8d78' };
 const dietTints = [diet.unknown, diet.light, diet.food, diet.prey];
+const mapTints = [...dietTints, diet.unknown, responseColor.direct, diet.food, responseColor.actual];
 const rgb = new Map(
   [...palette, ...lightColors, ...dyeTints, ...driftTint, jointColor, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
     hex,
@@ -80,7 +81,9 @@ function markRoutes(world, trace, z, draw) {
 }
 
 /** Group by measured lifetime intake even after a single founding line dominates. */
-function tintFor(body, layer, world, trace) {
+function tintFor(body, layer, world, trace, group) {
+  if (layer === ABUNDANCE_LAYER && group >= gripBank)
+    return matchesAbundance(world,body,group) ? mapTints[group] : diet.unknown;
   if (trace) return routeTint(trace, body.id);
   if (layer === CENSUS_LAYER) {
     const flags = body.ancestryStatus ?? world.ancestralRegions?.status(body);
@@ -406,7 +409,7 @@ export function makeRenderer(canvas, fallbackSurface) {
     if (!heat) uploadWater(world, fluid, state, layer === 6 || layer === CENSUS_LAYER);
     if (heat || comparison) {
       if (lastWorld !== world) lastWorld = null;
-      const map = heat ? abundance(world) : foodDensity(world);
+      const map = heat ? abundance(world, group) : foodDensity(world);
       gl.uniform1i(dietGroup, heat ? group : map.energy && group === 1 ? 1 : 0);
       gl.uniform1i(detailMap, overview ? 0 : 1);
       if (lastMap !== map || mapVersion !== map.version) {
@@ -423,9 +426,9 @@ export function makeRenderer(canvas, fallbackSurface) {
     offset = 0;
     quad(0, x, y, hw + 1, hh + 1, white);
     if (overview) {
-      if (heat && group) {
+      if (heat && group % gripBank) {
         const points = sparseMembers(world, group);
-        const tint = rgb.get(dietTints[group]);
+        const tint = rgb.get(mapTints[group]);
         for (let i = 0; i < points.length; i += 2)
           quad(16, points[i], points[i + 1], 3 / z, 3 / z, tint);
       }
@@ -532,9 +535,9 @@ export function makeRenderer(canvas, fallbackSurface) {
       )
         continue;
       const { massPoints, springs } = shapeFor(b);
-      const tint = rgb.get(tintFor(b, layer, world, trace));
+      const tint = rgb.get(tintFor(b, layer, world, trace, group));
       const light = layer === 0 && lights?.get(b.id);
-      const background = !light && b !== focus && ((focus && layer === 0) || (heat && group && leadingSource(b) !== group));
+      const background = !light && b !== focus && ((focus && layer === 0) || (heat && group && !matchesAbundance(world,b,group)));
       for (const p of massPoints) {
         if (p.reefContact?.gripped)
           quad(5, p.pos.x, p.pos.y, p.radius + 1.5, p.radius + 1.5, white, 0.92, 0, p.radius * 1.35);
@@ -830,7 +833,7 @@ function simpleRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let map, surface, image, lastWorld, lastLayer, lastVersion, lastGroup, lastBoost, frame;
   function drawMap(world, layer, group, boost = false) {
-    const heat = layer === ABUNDANCE_LAYER ? abundance(world) : null;
+    const heat = layer === ABUNDANCE_LAYER ? abundance(world, group) : null;
     const n = heat?.width ?? world.fluid.size;
     const h = heat?.height ?? n;
     if (!map || map.width !== n || map.height !== h) {
@@ -899,13 +902,13 @@ function simpleRenderer(canvas) {
       drawMap(world, layer, group);
       ctx.globalAlpha = 1;
       if (overview) {
-        if (heat && group) {
+        if (heat && group % gripBank) {
           const points = sparseMembers(world, group);
           ctx.beginPath();
           for (let i = 0; i < points.length; i += 2) {
             at({ x: points[i], y: points[i + 1] }, 1.7 / z, marker);
           }
-          ctx.fillStyle = dietTints[group];
+          ctx.fillStyle = mapTints[group];
           ctx.fill();
         }
         if (frame) ctx.restore();
@@ -992,10 +995,10 @@ function simpleRenderer(canvas) {
     function paintBody(dx, dy, b) {
       if (dx || dy) ctx.translate(dx, dy);
       const light = layer === 0 && lights?.get(b.id);
-      if (heat && group) ctx.globalAlpha = b !== focus && leadingSource(b) !== group ? .24 : 1;
+      if (heat && group % gripBank) ctx.globalAlpha = b !== focus && !matchesAbundance(world,b,group) ? .24 : 1;
       else if (focus) ctx.globalAlpha = !light && b !== focus && layer === 0 ? 0.47 : 1;
       const { massPoints, springs } = shapeFor(b);
-      const tint = tintFor(b, layer, world, trace);
+      const tint = tintFor(b, layer, world, trace, group);
       if (z >= 0.6) for (const p of massPoints) {
         if (p.nodeType !== 5 && p.nodeType !== 7) continue;
         const flow = motorFlow(p);

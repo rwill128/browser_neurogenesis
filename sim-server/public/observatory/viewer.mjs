@@ -43,7 +43,7 @@ import { dyeKey } from './dyeKey.mjs';
 import { NUTRIENT_LAYER, nutrientKey } from './nutrientKey.mjs';
 import { familyAlbum } from './familyAlbum.mjs';
 import { journeyPlot, journeySites } from './journeyView.mjs';
-import { ABUNDANCE_LAYER } from './abundance.mjs';
+import { ABUNDANCE_LAYER, nearestGrip } from './abundance.mjs';
 import { abundanceKey } from './abundanceKey.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { LIGHT_FOOD_LAYER } from './lightFoodLayer.mjs';
@@ -276,7 +276,12 @@ export function mountViewer(source) {
       })
       .catch(reportError));
   }
-  const abundance = abundanceKey($('layerKey'), $('sampleFrame'), () => { dirty = true; });
+  const abundance = abundanceKey($('layerKey'), $('sampleFrame'), () => { dirty = true; }, group => {
+    const match=nearestGrip(world,camera.view,group);
+    if (!match) return notify('No matching grips on this tick.');
+    watchGrip(match.body, match.partner);
+    if (narrow.matches) togglePanel(false);
+  });
   const camera = createCamera(
     $('water'),
     {
@@ -419,7 +424,7 @@ export function mountViewer(source) {
     const current = selected && world.branchLosses?.find(r => r.id === selected.id);
     if (review || current || lastSplit?.id !== selected?.id || lastSplit?.tick > world.tick)
       lastSplit = current;
-    details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair, lastSplit, peerPage);
+    details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair, lastSplit, peerPage, pair.chemistryPair);
   }
 
   let preferredCue;
@@ -1170,7 +1175,7 @@ export function mountViewer(source) {
     abundance.close();
     dye.close();
     nutrients.close();
-    if (heat || i === LIGHT_FOOD_LAYER) abundance.open(i);
+    if (heat || i === LIGHT_FOOD_LAYER) abundance.open(i,world?.rules);
     else if (i === DYE_LAYER) dye.open();
     else if (i === NUTRIENT_LAYER) nutrients.open(keys[i]);
     else $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : descent ? routeKey(routes.trace) : keys[i];

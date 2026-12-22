@@ -324,7 +324,7 @@ function anchorReading(pane,selectors,field,pin) {
   }
 }
 
-export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null, fieldPair = null, split = null, peerPage = 0) {
+export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null, fieldPair = null, split = null, peerPage = 0, tracked = null) {
   const pane = el('details');
   if (!body) {
     // The empty inspector has no live values. Keep its focus and hit target
@@ -364,7 +364,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const gripFocus = encounters?.dataset?.id===String(id) && encounters.querySelector('summary:focus-visible');
   const rates=el('membraneRates');
   const rateFocus=rates?.dataset?.id===String(id) && rates.querySelector('summary:focus-visible');
-  const clasp = claspPanel(w,body,development,reading,relation,encounters,rates);
+  const partner = tracked?.a === body.id ? tracked.b : tracked?.b === body.id ? tracked.a : null;
+  const clasp = claspPanel(w,body,development,reading,relation,encounters,rates,partner);
   const family = alive && familyPanel(w,body,portrait);
   const parentGrip = parentGripPanel(w,body,reading,relation);
   const canopy = alive && canopyPanel(canopyReport(w,body));

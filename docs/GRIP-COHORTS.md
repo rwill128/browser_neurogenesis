@@ -2,6 +2,20 @@
 
 A cell can spend energy cleaning the cell it grips. The other animal can supply energy through open pores, spend its own energy washing back, or do neither. In **Field guide → See how cleaning works**, a chloroplast washes a mouth that starts feeding again. A [jet surrounded by violet dye](WASH-RECOVERY.md) remained too coated to fire. The real question is how often a useful encounter recurs.
 
+## Find a wash in a large world
+
+In **Abundance → Living grips**, choose **Washed** and then **Watch nearest wash**. The map uses the animal's center, including across a wrapped edge. The camera switches to the two animals on the active link. Pause before jumping to keep that tick visible. A cell can wash a partner even if the partner initiated the grip. The cleaner pays. The inspector lists the tracked partner first when it has a wash on record.
+
+**Gripped** counts everyone attached to a living partner. **Sent** counts donors and **Washed** counts cleaners this tick. A creature sending on several links counts once. A creature doing both counts once in each group. The four numbers cover the marked 200 × 200 square. The text below gives the selected count across the whole world. Dim patches show other occupied areas. This measures current activity and can miss short events between displayed frames.
+
+| Tick in 24× Archipelago 1341 | Alive | Gripped | Sent | Washed | Nearest cleaner and recipient from world center |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 6,000 | 2,946 | 911 | 204 | 12 | #8379 → #7599 |
+| 9,000 | 4,436 | 1,429 | 334 | 23 | #12637 → #13488 |
+| 12,000 | 6,318 | 2,071 | 437 | 52 | #17748 → #17351 |
+
+The last jump found a neuron washing dye and mucus off a fang. Its activity rose from 98.8% to 99.8%. This says nothing about who gained from the next encounter. The counts in Chrome matched independent sets of living IDs from the saved worlds and transfer logs. Computing the map plus sparse marks from saved centers took 2.22–2.31 ms at the median and 3.25–3.52 ms at the 95th percentile in Node, across 100 rebuilds per snapshot after 20 warmups. This excludes drawing, camera motion and simulation work. The map requires living grips (rules 155 or newer) and builds only on demand.
+
 ## How often do offspring even meet a parent?
 
 We watched every birth in three WebGPU Archipelagos with adaptive rhythms, rules 168 and three helpers. A meeting here requires a physical grip. The numbers omit births too close to the end to observe the next 600 ticks. Individuals that died earlier in that window still count.

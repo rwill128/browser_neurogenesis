@@ -468,12 +468,13 @@ function washRelation(world,body,id) {
 
 // A later encounter can replace one direction independently. Never pair
 // totals from different partners or imply that the strokes were simultaneous.
-function washPartners(world,body,h,offered) {
+function washPartners(world,body,h,offered,partner) {
   if (!(world.rules >= WASH_HISTORY_RULES) || !h.washes?.length) return;
   const id = body.id;
   const pairs = h.washes.filter(p => p.id !== id && !(p.out?.tick > world.tick || p.in?.tick > world.tick));
   if (!pairs.length) return;
-  const first = pairs.find(p => bothWays(world,body,p) && livingParentChild(world,body,p.id)) ??
+  const first = pairs.find(p => p.id === partner) ??
+    pairs.find(p => bothWays(world,body,p) && livingParentChild(world,body,p.id)) ??
     pairs.find(p => bothWays(world,body,p)) ?? pairs[0];
   function card(pair) {
     const relation = washRelation(world,body,pair.id);
@@ -602,7 +603,7 @@ function recentWashes(world,id,reading,plan,shown) {
     '<p>During a grip, one cell can spend its own energy to wash dye, mucus, toxins or venom off the other.</p>'+out;
 }
 
-export function claspPanel(world,body,development,reading,relation,previous,rates) {
+export function claspPanel(world,body,development,reading,relation,previous,rates,partner) {
   if (!(world.rules >= CLASP_RULES)) return;
   const alive = world.living.has(body.id);
   const h = world.rules >= GRIP_HISTORY_RULES && gripHistory(body);
@@ -629,7 +630,7 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   if(rows.length && plan)detail+=surfaceCard(world,body,development,relation);
   let armor='';
   const offered = history && new Set();
-  const washes = history && washPartners(world,body,h,offered);
+  const washes = history && washPartners(world,body,h,offered,partner);
   if (washes) detail += washes.featured;
   detail += currentRoutes(rows,body.id,relation);
   if(alive) detail+=recentWashes(world,body.id,reading,plan,shown);

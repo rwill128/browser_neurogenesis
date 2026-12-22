@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Find a living interaction across the whole world
+
+[Checkpoint 422](docs/GRIP-COHORTS.md#find-a-wash-in-a-large-world) adds **Abundance → Living grips**. Pick a current energy donor or cleaner and follow its actual contact. At tick 12,000 in 24× Archipelago 1341, 2,071 of 6,318 organisms gripped a partner, 437 sent energy and 52 cleaned. The nearest wash cleared a fang. Compare the consequences for both parties. In particular, separate pre-existing seeds from later conceptions when counting shared offspring.
+
 ## A cleaner's thorn and its partner's eye
 
 [Checkpoint 421](docs/PULL-AND-STING.md) adds **Did the pull lead to an injury?** to the Field guide. An emitter cleaned another animal's chloroplast. The animals released, then the cleaner's thorn hit its partner's eye. Omitting the partner's pulls after the fork prevented the wound. Skipping only the first pull led to 17 hits. Changing a distant force reproduced the first 450 ticks. Test the consequences for both sides across repeated family encounters, including offspring that reproduce.

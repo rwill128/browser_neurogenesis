@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When an attachment disappears
+
+[Checkpoint 441](docs/BODY-SPLIT.md#when-a-branch-takes-a-grip-with-it) identifies the exact cells attached just before a body split. **See split** flags lost grips and the diagram keeps the old cell numbers, partner tissue, duration and energy in both directions. In 24× Archipelago 1341, an emitter expired at 25,795. Its still viable repulsor went with it, ending 1,946 ticks of contact with #28330. Live and recorded panels matched pixel for pixel. We checked the 24-frame film against a separate replay, sought across the loss six times, checked phone width and verified the main and hardware suites (3,891 and 46 passed, 32 and five skipped). No rule or save change.
+
+[The nine descendants of #37689](docs/WASH-AND-FLOW.md#did-the-cleaners-descendants-use-it) never washed through 27,000. Seven gripped using working cleaning cells. In 27 attachments, all 7,439 opening surface readings were clear. Elsewhere in the same regions and 600-tick windows, 91,740 of 731,658 comparable readings found material. Both 3,000-tick replays matched the original saves at 24,000 and 27,000. Local encounters matter. Retain them in follow-up comparisons.
+
+The 24× world reached 30,000 with 9,854 organisms in 84 regions. A second 24× run, 1342, includes the first 600 ticks of transfer records. Next compare the aftermath of real births with exchange briefly interrupted and count repeated opportunities separately from distinct parents. Benchmark the seed sight shortcut in both orders before shipping it.
+
 ## How much came off?
 
 [Checkpoint 440](docs/WASH-AND-FLOW.md#did-cleaning-pay-for-itself) scales cyan rims and spray by the last stroke’s drop in surface load. The same two chloroplasts that appeared to wash equally at 23,720 now show four flecks and one fine fleck. The white chevrons sit beside the energy arrow. In a separate 24× comparison #37689 spent 1.406 washing #32784. That chloroplast earned 0.611 extra light in 30 ticks, while the cleaner ended 0.961 lower. Every cell position agreed in three 87-step replays. All 88 samples in each of two movies matched the recorded exchanges. In [another trial](docs/GRIP-TRIOS.md#did-47618-help-its-supplier) movement and food quickly complicated the comparison.

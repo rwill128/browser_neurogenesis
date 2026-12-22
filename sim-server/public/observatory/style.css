@@ -3473,6 +3473,11 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 #recentSplit .split-layout b { display: block; margin-top: 6px; font-weight: 600; }
 #recentSplit svg { width: 100%; }
 #recentSplit p { color: #bbcadd; font-size: 12px; line-height: 1.45; margin: 8px 0 0; }
+#recentSplit .split-grip { border-top: 1px solid #3e395a; margin-top: 10px; padding-top: 8px; color: #c2d2de; }
+#recentSplit .split-grip b { color: #f1eaff; }
+#recentSplit .split-flow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; margin-top: 6px; font-variant-numeric: tabular-nums; color: var(--mint); }
+#recentSplit .split-flow span + span { color: #ffda87; }
+#recentSplit .split-bar { height: 4px; margin-top: 4px; border-radius: 2px; background: linear-gradient(to right, var(--mint) var(--received), #ffda87 var(--received)); }
 
 .wash-link { color: var(--mint); font-size: 13px; padding: 6px 0; margin: 6px 0 3px; }
 .wash-link:hover { background: transparent; text-decoration: underline; }

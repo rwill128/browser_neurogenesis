@@ -38,6 +38,21 @@ A third animal, #30543, supplied #32784 at the same time. Closing only that pair
 
 All three full 24× replays ran 87 steps. The ordinary endpoint matched 788,793,731 bytes by digest. The grip and wash logs matched 237 transfers and 99 strokes involving the three subjects. Two source movies each matched all 88 samples, including the opening state. The bodies' positions and motor impulses agreed across all three runs. This short comparison tells us about energy during the encounter. It ends before we can judge the effects on descendants.
 
+## Did the cleaner’s descendants use it?
+
+By tick 27,000, #37689 had four children, three grandchildren and two great-grandchildren. Eight attached to living cells. Seven used a cell with a working cleaning surface in a grip. None washed. The original swimmer’s cleaning strength of 1 was still present on the same inherited site in two children and a grandchild. Another grandchild had a strength of 0.913 there.
+
+To find out why, we replayed ticks 21,001–27,000. We checked the contacted cell **before** either side could wash it. Of 26,165 observations of a descendant’s end of a grip, 7,439 involved a cleaning surface. Across those 27 grips with 16 different partners, the cleaner had local energy, tissue activity and a positive secretion response on every tick. The opposite cell never had any bound venom, toxin, dye or mucus to remove. The same cells exchanged energy throughout.
+
+| Region | Descendant observations with a cleaning surface | Other such observations with material to remove |
+| --- | ---: | ---: |
+| 204 | 0 of 3,563 had material | 89,387 of 595,756 (15.0%) |
+| 93 | 0 of 3,876 had material | 2,353 of 135,902 (1.7%) |
+
+The comparison includes both ends of other grips in the same regions and 600-tick intervals where descendants attached through cleaning surfaces. It excludes both ends of every grip involving #37689 or those nine descendants. Each tick of a long grip counts again. Contacts in the same region can have very different neighbors, and a long run of clean ticks on one partner says little about the next partner.
+
+The family was selected after we saw #37689 wash a chloroplast. The youngest descendant had lived only 250 ticks by the end. In this family, absent washing tells us about the encounters the descendants had. It gives little evidence for or against selection on cleaning. Both 3,000-tick replays reproduced their original saved worlds byte for byte after decompression.
+
 ## How often did washing and exchange coincide?
 
 Two independent 12× Archipelagos started with 1,584 organisms each. Both used rules 158, adaptive rhythms, WebGPU and three helpers. Before inspecting outcomes we chose the window from just after tick 12,000 through 15,000. We counted distinct pairs whose cells collided, then their first observed attachment within that window. Each encounter continued until a tick with no grip left between the partners. A previous meeting outside the window is possible. The 410 pairs already attached at load and all return visits were scored separately.

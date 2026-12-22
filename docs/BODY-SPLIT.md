@@ -10,6 +10,18 @@ In Natural at 125% zoom or closer, the marks stay where it happened. They fade o
 
 A viewer observing rules 158 or newer retains up to 16 splits from the last 240 ticks, including animals that since died. Only survivors are offered for following. A world save starts a fresh observation when loaded. A recorded frame can include the recent list, subject to the recording size limit. Seeking shows only what the frame captured. The observation has no effect on the springs, reserves, controller or saved world.
 
+## When a branch takes a grip with it
+
+In 24× Archipelago 1341, a repulsor on #41507 grew from an emitter. At 25,795 the emitter wore out. The repulsor was only 4,302 ticks old, well below its wear limit of 6,403. Losing the emitter cut its last connection to the body.
+
+![The expired emitter sits between the remaining eight cells and Repulsor 10. The detached tip sent 144.05 energy and received 8.66.](images/grip-split.png)
+
+The repulsor had been attached to a jet on #28330 since tick 23,849. At 25,794 it sent another 0.06556 energy. One tick later that connection was gone. Earlier, the same tip had received 166.29 energy from a different animal, #43713. The two encounters did not overlap. These totals cannot tell us where a particular unit of energy came from.
+
+**See split** now flags lost grips. Numbers on the diagram identify the cells immediately before the cut. Each listed grip reports total energy received and sent over its own uninterrupted lifetime. The separate drop in body reserves measures the cost of the split itself. A grip can end even if no energy ever passed through it.
+
+The viewer checks which removed cells were attached at the end of the preceding tick. It matches the actual cells even if the other body has already lost or renumbered its own cells. A partner might also have died or detached on the same tick. The feature covers splits that shed a branch. Simple wear of an end cell and release without a split do not produce this panel. Older recordings lack these details.
+
 ## What if the arm had another connection?
 
 ![The original body, the body with a second path around the missing neuron, and a control with another spring on the same side](images/three-springs.jpg)

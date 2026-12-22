@@ -53,6 +53,46 @@ test('concurrent expirations distinguish a disconnected branch from the retained
   assert.equal(r.id,b.id);
 });
 
+test('lost grips preserve the two directions across cuts, even if the partner was pruned first',()=>{
+  const v=view();
+  startBranchLosses(v);
+  const a=chain(v,0),b=chain(v,1);
+  const connect=(i,j,age)=>{
+    const p=a.massPoints[i],q=b.massPoints[j];
+    return {a,p,b,q,row:{i,j,a:a.id,b:b.id,age,forward:3,backward:.25}};
+  };
+  const links=[connect(2,3,200),connect(1,6,87),connect(5,4,1)];
+  v.state.claspPass={links,busy:new Set(links.flatMap(({p,q})=>[p,q]))};
+  for (const body of [a,b]) {
+    v.state.spatialGrid.observeBranchLoss(body,new Set([1,4,0,5,6].map(i=>body.massPoints[i])),2,10);
+    body.massPoints=body.massPoints.slice(2,4);
+  }
+  links[1].row.forward=40;
+  const [second,first]=readBranchLosses(snapshotBranchLosses(v),v);
+  assert.deepEqual(first.grips,[
+    {site:1,partner:1,role:'Thorn',age:87,sent:3,received:.25},
+    {site:5,partner:1,role:'Emitter',age:1,sent:3,received:.25},
+  ]);
+  assert.deepEqual(second.grips,[
+    {site:6,partner:0,role:'Mouth',age:87,sent:.25,received:3},
+    {site:4,partner:0,role:'Swimmer',age:1,sent:.25,received:3},
+  ]);
+  assert.ok(Object.isFrozen(first.grips) && Object.isFrozen(first.grips[0]));
+  const [g]=first.grips;
+  for (const grips of [[],null,[g,g],[{...g,site:2}],[{...g,site:7}],[{...g,site:.5}],
+    [{...g,partner:0}],[{...g,partner:-1}],[{...g,role:'<b>'}],[{...g,age:400}],
+    [{...g,age:0}],[{...g,sent:-1}],[{...g,received:Infinity}],[{...g,extra:0}]])
+    assert.throws(()=>readBranchLosses([{...first,grips}],v),/branch loss/);
+});
+
+test('a split with only surviving attachments does not search unrelated contacts',()=>{
+  const v=view(),a=chain(v);
+  startBranchLosses(v);
+  v.state.claspPass={busy:new Set([a.massPoints[2]]),get links(){throw Error('unexpected search')}};
+  v.state.spatialGrid.observeBranchLoss(a,new Set([1,4,0,5,6].map(i=>a.massPoints[i])),2,10);
+  assert.ok(!('grips' in readBranchLosses(snapshotBranchLosses(v),v)[0]));
+});
+
 function emit(v,id) {
   const b=chain(v,id);
   v.state.spatialGrid.observeBranchLoss(b,new Set([1,4,0,5,6].map(i=>b.massPoints[i])),2,0);

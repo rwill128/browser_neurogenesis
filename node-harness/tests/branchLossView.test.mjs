@@ -48,6 +48,24 @@ test('body split distinguishes expiry, disconnection and capacity loss without r
   assert.match(splitCard({...row,energy:.001}),/less than 0.1/);
 });
 
+test('the split marks former attachment sites and reports energy over each grip separately',()=>{
+  const w=world(),small={},b={dataset:{},querySelector:q=>q==='small'?small:{}};
+  w.branchLosses=[{...row,grips:[
+    {site:3,partner:7,role:'Jet',age:1946,sent:3,received:1},
+    {site:2,partner:7,role:'Eye',age:1,sent:0,received:0},
+  ]}];
+  showSplitWatch(b,w);
+  assert.equal(small.textContent,'2 grips lost at 15,620');
+  const card=splitCard(w.branchLosses[0]);
+  assert.match(card,/>4<\/text>/);
+  assert.match(card,/Swimmer 4 detached.*#7’s jet for 1,946 ticks/);
+  assert.match(card,/Received 1.00.*Sent 3.00.*--received:25%/);
+  assert.match(card,/Neuron 3 expired.*#7’s eye for 1 tick<.*No energy exchanged/);
+  assert.doesNotMatch(card,/NaN|undefined/);
+  w.branchLosses[0].grips[1].sent=.0001;
+  assert.match(splitCard(w.branchLosses[0]),/Sent &lt;0.01/);
+});
+
 test('rings follow the original seam image, fade with simulation time and hide on rewind or reduced motion',()=>{
   const w=world(),view={x:0,y:50,z:3,w:120,h:120};
   const svg={style:{},setAttribute(){}}, layer={firstElementChild:svg};

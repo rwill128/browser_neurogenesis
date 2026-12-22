@@ -35,7 +35,9 @@ export function showSplitWatch(button, w) {
   button.dataset.body = row.id;
   button.dataset.splitTick = row.tick;
   button.querySelector('span').textContent = '#' + row.id + ' · ' + shed + (shed === 1 ? ' cell' : ' cells');
-  button.querySelector('small').textContent = 'Detached at ' + fmt(row.tick);
+  const lost = row.grips?.length;
+  button.querySelector('small').textContent = lost ? lost+(lost===1?' grip':' grips')+' lost at '+fmt(row.tick) :
+    'Detached at ' + fmt(row.tick);
   button.title = 'Follow #' + row.id + ' and see which cells detached at tick ' + fmt(row.tick);
 }
 
@@ -73,13 +75,34 @@ function diagram(row) {
       circles += '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'" fill-opacity=".32"/>';
     }
   }
-  return '<svg aria-hidden="true" viewBox="0 0 120 104" fill="none" stroke-width="1.6"><g opacity=".65">'+links+'</g>'+circles+'</svg>';
+  // Use the cell numbers at the split, before any slots were reassigned.
+  let labels = '';
+  for (const {site} of row.grips ?? []) {
+    const {x,y} = points[site];
+    labels += '<text x="'+x+'" y="'+y+'" text-anchor="middle" dy=".35em" fill="#fff" stroke="#091321" '+
+      'stroke-width="2" paint-order="stroke" font-size="9" font-weight="700">'+(site+1)+'</text>';
+  }
+  return '<svg aria-hidden="true" viewBox="0 0 120 104" fill="none" stroke-width="1.6"><g opacity=".65">'+links+'</g>'+circles+labels+'</svg>';
 }
 
 function tissues(cells) {
   const counts = new Map();
   for (const {role} of cells) counts.set(role,(counts.get(role) || 0)+1);
   return [...counts].map(([role,count])=>count>1 ? count+' × '+role : role).join(' · ');
+}
+
+const amount = x => x===0 ? '0' : x<.01 ? '&lt;0.01' : x.toFixed(2);
+
+function endedGrip(row,g) {
+  const p = row.cells[g.site], loss = p.loss==='expired' ? 'expired' : 'detached';
+  const total = g.sent + g.received;
+  const transfers = total ?
+    '<div class="split-flow"><span>Received '+amount(g.received)+' energy</span><span>Sent '+amount(g.sent)+'</span></div>'+
+    '<div class="split-bar" aria-hidden="true" style="--received:'+n(100*(g.received/total))+'%"></div>' :
+    '<span>No energy exchanged</span>';
+  return '<div class="split-grip"><b>'+p.role+' '+(g.site+1)+' '+loss+'</b>'+
+    '<div>Attached to #'+g.partner+'’s '+g.role.toLowerCase()+' for '+fmt(g.age)+(g.age===1?' tick':' ticks')+
+    '</div>'+transfers+'</div>';
 }
 
 export function splitCard(row) {
@@ -94,6 +117,7 @@ export function splitCard(row) {
       <b style="color:${colors.shed}">${shed.length} detached</b>${tissues(shed)}
       <b style="color:${colors.kept}">${kept.length} remained</b>
     </div></div>
+    ${row.grips?.map(g=>endedGrip(row,g)).join('') ?? ''}
     <p>The body kept the largest connected piece. The detached cells still had time left.</p>${energy}
   </section>`;
 }

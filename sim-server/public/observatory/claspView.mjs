@@ -1,4 +1,5 @@
 import { RESPONSE_RULES, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
+import { surfaceCard } from './surfaceTrace.mjs';
 import { familyChoices, familyKeys, familyIndex, familyMatch } from './gripFamily.mjs';
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, gripHistory, pairWounded, cleanedAttacker } from './gripHistory.mjs';
@@ -499,7 +500,8 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   const traits = development?.claspSites;
   const sites = Array.isArray(traits) && traits.length===cells.length && traits.every(p=>p && validClaspGenes(p) && (world.rules<RESPONSE_RULES || validResponse(p))) ? traits : null;
   const plan = planLabels(world,body,development,sites,reading);
-  let detail = currentRoutes(rows,body.id,relation), armor = '';
+  let detail = rows.length && plan ? surfaceCard(world,body,development,relation) : '', armor = '';
+  detail += currentRoutes(rows,body.id,relation);
   if(alive) detail+=recentWashes(world,body.id,reading,plan);
   if (history) detail += historyRows(h,world,body.id,rows,reading,relation,previous);
   if (history && rows.length) detail += '<h3>Active grips</h3>';

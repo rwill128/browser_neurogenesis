@@ -336,7 +336,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     return;
   }
   const { observation: obs, id } = body;
-  const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules, w.state?.fluidField);
+  const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules, w.state?.fluidField, w.living);
   const adaptive = w.controller === 'adaptive';
   const genetic = usesRhythm(w.controller);
   const policySource = genetic ? null : body.policyParentId ?? obs.policyParentId;

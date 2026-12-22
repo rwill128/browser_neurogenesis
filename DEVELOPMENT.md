@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can a family keep using the same cleaning patch?
+
+[Checkpoint 392](docs/response-inheritance.md) compares a working cell with the site its parent supplied. In **Organism → Living grips**, white rings mark the two cells. In the two 12× worlds through tick 18,000, 11 and 6 inherited sites washed different animals in both generations. Only 5 and 0 had a recorded parent wash before transmission. Long-lived families and long grips have more chances to appear in the saves.
+
+In 1337 at tick 9,000, #2278 spent 0.022 cleaning a chloroplast. Its offspring #2972 spent 11.92 cleaning a fang. Replay each from the tick before the first payment. Check actual injury, energy intake, survival and reproduction against ineffective and absent washes. Continue the growth timing trials separately.
+
 ## Where do different bodies persist?
 
 [Checkpoint 391](docs/REGIONAL-FORMS.md) adds **Ecosystem → Regions → Compare body shapes** and a shortcut from the A/B map. Keep a page and revisit the same regions later. Selecting a specimen in a recording returns to its exact tick. The [recording builder](docs/HEADLESS.md#build-a-recording-from-existing-checkpoints) accepts browser WebGPU saves via `--webgpu`. In 12× Archipelago 1333, the median body in channel 29 grew from 12 to 17 cells between 21,000 and 48,000. In channel 34 it went from seven to six.

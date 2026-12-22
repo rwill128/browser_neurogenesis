@@ -34,7 +34,7 @@ function median(histogram, count) {
 // Only the camera destination wraps. The solver translates an intact
 // body as one unit at a seam, so individual cells can lie beyond the map.
 // Keep their relative pose and radii in world units for a common scale.
-function specimen(world, body, {massPoints, springs}) {
+export function describeForm(world, body, {massPoints, springs}) {
   const slots = new Map();
   let loX = Infinity, hiX = -Infinity, loY = Infinity, hiY = -Infinity;
   const points = massPoints.map((p, i) => {
@@ -92,7 +92,7 @@ export function regionalForms(world, {page=0, size=6, salt=0, ids} = {}) {
   let width = 0, height = 0;
   const regions = selected.slice(page*size, (page+1)*size).map(area => {
     const samples = bins.get(area.id).picks.map(({body}) => {
-      const sample = specimen(world, body, read(body));
+      const sample = describeForm(world, body, read(body));
       width = Math.max(width, sample.width);
       height = Math.max(height, sample.height);
       return sample;

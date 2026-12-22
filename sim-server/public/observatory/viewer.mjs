@@ -119,7 +119,7 @@ export function mountViewer(source) {
     pendingSignal={id:body.id,panel:'fieldForces'};
     revealSignal();
   }
-  function followFamily(body){
+  function followFamily(body,panel='gripFamily'){
     if(!body)return notify('That family member is no longer alive.');
     const navigating=page==='details' && selected;
     if(navigating && body.id!==selected.id){
@@ -127,7 +127,7 @@ export function mountViewer(source) {
       trail.push(selected.id);
     }
     select(body,true,!!navigating);
-    pendingSignal={id:body.id,panel:'gripFamily'};
+    pendingSignal={id:body.id,panel};
     revealSignal();
   }
   function followVisits(body,partner) {
@@ -733,6 +733,11 @@ export function mountViewer(source) {
     if (b.id === 'pick') select(world.population.at(-1), true);
     if (b.dataset.body !== undefined || b.dataset.root !== undefined) {
       const target = world.living.get(Number(b.dataset.body));
+      // The parent may be washing a different animal, far from the child.
+      if (b.closest('.surface-trace')) {
+        pair.stop();
+        return followFamily(target,'livingGrips');
+      }
       const tracing=b.id==='specimen' && selectors.some(p=>p.value==='sharedSupport');
       const site=tracing && target && sharedSupports(world).get(target.id);
       if(tracing && !site)return notify('This body no longer has a shared spring. Try another match.');

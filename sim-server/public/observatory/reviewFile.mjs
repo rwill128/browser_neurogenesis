@@ -1,4 +1,5 @@
 import { checkTipDetail } from './tipSupportView.mjs';
+import { validParentSurfaces } from './surfaceTrace.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
 import { MEAL_HISTORY_RULES, matchedMeals, validMeals } from './firstMeals.mjs';
 import { OPENING_RULES, validOpening, validMobilization, dimOpening, deepOpening } from './seedOpening.mjs';
@@ -311,6 +312,7 @@ export async function openRecordings(files) {
           );
           const animal = view.living.get(id);
           check(validClaspDetail(view.rules,animal,data.development.claspSites));
+          check(validParentSurfaces(view,animal,data.development));
           checkTipDetail(view,animal,data.development.sites);
           const { path, experience, seed } = data.development;
           const { opening, journey, seedBite } = data.observation;

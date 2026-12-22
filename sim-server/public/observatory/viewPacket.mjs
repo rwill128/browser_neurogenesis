@@ -1,5 +1,6 @@
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { RESPONSE_RULES, RESPONSE_FIELDS, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
+import { validParentSurfaces } from './surfaceTrace.mjs';
 import { readClasps, readArmorRow, readArmorPoint } from './claspState.mjs';
 import { startSurfacePulses, snapshotPulses, readPulses } from './surfacePulses.mjs';
 import { startFieldForces, snapshotForces, readForces } from './fieldForces.mjs';
@@ -686,7 +687,7 @@ export function inspectView(world, id, includeGrip = true) {
   const exchanges = exchangeDetail(world, id);
   const history = typeof world.step === 'function' && foodDetail(world, b);
   const bankSites = world.bankArrival?.(b)?.sites;
-  const development = inspectDevelopment(b, world.rules, world.fluid);
+  const development = inspectDevelopment(b, world.rules, world.fluid, world.living);
   // An eye can be present before its first scan. Offer tests from the
   // anatomy and active wiring rather than a previous sighting.
   if (world.rules >= OPENING_RULES) {
@@ -1331,7 +1332,8 @@ export function applyViewDetail(view, detail) {
     if (stored.some((x,i)=>x!==detail.gripRecord[i]) || detail.gripRecord[stored.length]===-1)
       throw Error('Inconsistent grip history.');
   }
-  if (detail && !validClaspDetail(view.rules,b,detail.development?.claspSites))
+  if (detail && (!validClaspDetail(view.rules,b,detail.development?.claspSites) ||
+      !validParentSurfaces(view,b,detail.development)))
     throw Error('Invalid clasp site detail.');
   view.selectedId = detail?.id ?? null;
   view.exchanges = detail?.exchanges ?? null;

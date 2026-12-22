@@ -1,4 +1,5 @@
 import { RESPONSE_RULES, sameResponse, copyResponse } from '../full-sim/js/classes/membraneResponse.mjs';
+import { parentSurfaces } from './surfaceTrace.mjs';
 import { CLASP_RULES, setClaspGenes, validClaspGenes, sameClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { thornColor } from './tissues.mjs';
@@ -131,10 +132,14 @@ function claspSources(body) {
 
 // Only the selected organism sends a plan. No controller, genotype object,
 // live point reference or whole-population history crosses the worker boundary.
-export function inspectDevelopment(body, rules, fluid) {
+export function inspectDevelopment(body, rules, fluid, living) {
   const age = body.absoluteAgeTicks;
   const receipt = !(rules >= CLASP_RULES) || validSource(body,rules);
   const sources = rules >= CLASP_RULES && receipt && claspSources(body);
+  if(sources && rules>=RESPONSE_RULES && living){
+    const pairs=parentSurfaces(living,body,sources.from);
+    if(pairs)sources.surfaces=pairs;
+  }
   const genome = body.growthGenome;
   const stages = genome?.growthStages ?? [];
   const current = stages.findIndex((s) => age >= s.startAgeTicks && age <= s.endAgeTicks);

@@ -499,7 +499,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? pollenPanel(body, development, w.rules, reading) : ''}
     ${alive ? seedTraits(development?.seed, w) : ''}
     ${meal ? `<section id="selectedMeal" class="block" tabindex="-1">
-      <div class="sectionhead"><h2>One seed, several eaters</h2></div>
+      <div class="sectionhead"><h2>Energy taken from this seed</h2></div>
       ${mealCard(w,meal,id)}
       <p>Last observed bite at tick ${meal.last.toLocaleString()}. Amounts include energy reserved for offspring.</p>
     </section>` : ''}

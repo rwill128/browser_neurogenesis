@@ -37,7 +37,7 @@ test('a live reader can finish a meal that left the feed without following the w
   assert.doesNotMatch(shown,/data-body/);
   assert.match(shown,/Earlier bites/);
   assert.match(shown,/Left at last bite/);
-  assert.match(shown,/Multiple eaters on 1 tick/);
+  assert.match(shown,/Simultaneous bites on 1 tick/);
 });
 
 test('bite ranges must support the recorded overlap',()=>{

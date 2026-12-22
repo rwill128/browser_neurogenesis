@@ -173,7 +173,7 @@ Both ordinary endpoints matched their independent saves. Both films matched all 
 
 ## Find eaters that took energy from one seed
 
-[Checkpoint 430](docs/ONE-SEED.md#find-a-meal-in-your-own-world) adds **Ecosystem → One seed, several eaters**. In a 24× Chrome replay, #6965 took 350.2 and #9124 took 116.8. The browser also found a different pair eating a partially depleted seed. Both cards agreed on desktop and mobile. Keyboard stepping now preserves focus while refreshing the portions. Rules remain 168. The main suite passed 3,832 tests with 32 skipped. The separate hardware suite passed 46 with five skipped.
+[Checkpoint 430](docs/ONE-SEED.md#find-a-meal-in-your-own-world) adds **Ecosystem → Seeds eaten by 2+ organisms**. In a 24× Chrome replay, #6965 took 350.2 and #9124 took 116.8. The browser also found a different pair eating a partially depleted seed. Both cards agreed on desktop and mobile. Keyboard stepping now preserves focus while refreshing the portions. Rules remain 168. The main suite passed 3,832 tests with 32 skipped. The separate hardware suite passed 46 with five skipped.
 
 At tick 18,000 eight living organisms in Archipelago 1341 had received more through grips, after subtracting exports, than they gathered from light, food and prey combined. Only four had lived for at least 600 ticks. Trace the actual suppliers and follow reproduction before drawing conclusions. A private food-eye worker preserved the measured saves but saved less than one percent in 24×. Keep the current search and measure repeated lookup costs separately.
 

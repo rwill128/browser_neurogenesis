@@ -37,11 +37,11 @@ export function mealCard(w, r, selected) {
       ? `<button type="button" data-seed-meal="${mealKey(r)}" data-body="${p.id}" title="Follow #${p.id}">${content}<strong aria-hidden="true">›</strong></button>`
       : `<div>${content}</div>`);
   });
-  rest('Other eaters', r.other, '#d78c59');
+  rest('Other organisms', r.other, '#d78c59');
   rest('Left at last bite', r.remaining, '#506882');
   const timing = r.coTicks
-    ? 'Multiple eaters on ' + num(r.coTicks) + (r.coTicks === 1 ? ' tick' : ' ticks')
-    : 'Eaters fed on different ticks';
+    ? 'Simultaneous bites on ' + num(r.coTicks) + (r.coTicks === 1 ? ' tick' : ' ticks')
+    : 'Organisms fed on different ticks';
   const source = r.parent == null ? 'Seed' : 'Seed from #' + r.parent;
   const pollen = r.donor == null ? '' : ' · Pollen #' + r.donor;
   return `<article class="seed-meal">

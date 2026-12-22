@@ -43,6 +43,7 @@ import { varyBrace } from '../engine/braces.mjs';
 import { varyJoints } from '../engine/intercalation.mjs';
 import { reproductionWait, roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
 import { advanceMaturation, growthReference, startMaturation } from '../engine/maturation.mjs';
+import { NECTAR_RULES, retainNectar } from '../engine/nectar.mjs';
 import { RESERVOIR_RULES, reserveDye } from '../engine/reservoir.mjs';
 import { tryRegeneration } from '../engine/regeneration.mjs';
 import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
@@ -4471,6 +4472,11 @@ export class SoftBody {
         // Offline paired replays follow the actual cell through compaction.
         // Never change its gene or cancel maintenance it has already paid for.
         const trial = this.spatialGrid?.renewalTrial;
+        // Scratch lasts for one body's synchronous metabolism pass.
+        const sugar = config.EVOLUTION_RULES >= NECTAR_RULES && this.surfaceGenes?.mucus > 0;
+        const light = sugar ? (this.spatialGrid?.harvestScratch ?? {lit:[],gains:[]}) : null;
+        if (light && this.spatialGrid) this.spatialGrid.harvestScratch = light;
+        let litCount = 0;
         let exposure = 0;
         for (const point of this.massPoints) {
             const openingCost = currentFrameEnergyCost;
@@ -4632,6 +4638,10 @@ export class SoftBody {
                         currentFrameEnergyGain += energyGainThisPoint;
                         this.energyGainedFromPhotosynthesis += energyGainThisPoint; // Lifetime total
                         this.energyGainedFromPhotosynthesisThisTick += energyGainThisPoint; // Current tick total
+                        if (light && energyGainThisPoint > 0) {
+                            light.lit[litCount] = point;
+                            light.gains[litCount++] = energyGainThisPoint;
+                        }
                         trial?.light?.(this, point, energyGainThisPoint);
                     }
                     break;
@@ -4736,9 +4746,12 @@ export class SoftBody {
         this.creatureEnergy -= currentFrameEnergyCost * dt; // Costs are per-frame, so scale by dt here
         // Only the marginal solar gain can be wasted light. A smaller
         // body could already exceed capacity even with no harvest.
-        if (currentFrameEnergyGain > 0 && this.creatureEnergy > this.currentMaxEnergy)
-            this.spatialGrid?.observeLightLoss?.(this,
-                Math.min(currentFrameEnergyGain, this.creatureEnergy - this.currentMaxEnergy));
+        if (currentFrameEnergyGain > 0 && this.creatureEnergy > this.currentMaxEnergy) {
+            const lost = Math.min(currentFrameEnergyGain, this.creatureEnergy - this.currentMaxEnergy);
+            if (litCount) retainNectar(this, light.lit, light.gains, litCount,
+                this.energyGainedFromPhotosynthesisThisTick, lost, this.spatialGrid);
+            this.spatialGrid?.observeLightLoss?.(this, lost);
+        }
         this.creatureEnergy = Math.min(this.currentMaxEnergy, Math.max(0, this.creatureEnergy));
 
         if (this.creatureEnergy <= 0) {

@@ -1,3 +1,4 @@
+import { NECTAR_RULES } from '../full-sim/js/engine/nectar.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
 import { ATE, SAMPLED, SIGNAL, OVERLAP, WAKE, TOUCH, SECOND, atTick, matchedMeals, mealTotals,
   seconds, inspectMeals, validMeals } from './firstMeals.mjs';
@@ -14,7 +15,7 @@ export function openMeals(w,b) {
   if (!log || !validMeals(log,w.rules,w.tick,b.absoluteAgeTicks,b.parentBodyId,b.pollenParentId,true) ||
       !seconds(log.own)) return false;
   const stage=document.getElementById('mealStage'), dialog=document.getElementById('mealDialog');
-  showHistory(stage,log,{own:b.id,parent:b.parentBodyId,donor:b.pollenParentId},usesRhythm(w.controller));
+  showHistory(stage,log,{own:b.id,parent:b.parentBodyId,donor:b.pollenParentId},usesRhythm(w.controller),w.rules >= NECTAR_RULES);
   dialog.showModal();
   return true;
 }
@@ -65,7 +66,7 @@ function timeline(s, r, age, id, role, genetic) {
   </section>`;
 }
 
-function figure(entries, n, genetic) {
+function figure(entries, n, genetic, nectar) {
   const age=n*SECOND;
   const lives=entries.map(([s,id,role])=>({s,id,role,r:mealTotals(s,n)}));
   const metric=(name,get)=>`<tr><th scope="row">${name}</th>${lives.map(({s,r})=>'<td>'+get(s,r)+'</td>').join('')}</tr>`;
@@ -78,7 +79,7 @@ function figure(entries, n, genetic) {
         ${metric('Mouths at birth',s=>s.mouths)}
         ${genetic ? '' : metric('Mouth sampled · ticks',(_,r)=>r.sampled)}
         ${genetic ? '' : metric('Food overlapping at sensing · ticks',(_,r)=>r.sampled ? r.overlap : '—')}
-        ${metric('Loose food',(_,r)=>energy(r.loose))}
+        ${metric(nectar ? 'Loose food &amp; nectar' : 'Loose food',(_,r)=>energy(r.loose))}
         ${metric('Other intake',(_,r)=>energy(r.other))}
         ${metric('Upkeep',(_,r)=>energy(r.upkeep))}
         ${metric('Reserve at birth',s=>energy(s.reserve))}
@@ -90,7 +91,7 @@ function figure(entries, n, genetic) {
 
 // Both lives always begin at birth. A parent is the snapshot available
 // when this child was born, even when the parent has since died.
-export function showHistory(stage, log, ids, genetic = false) {
+export function showHistory(stage, log, ids, genetic = false, nectar = false) {
   const relatives=['parent','donor'].filter(key=>log[key]);
   const options = relatives.length ? [...relatives,'own'] : [];
   const role = key => key==='parent' && ids.donor!=null ? 'Seed parent' : label[key];
@@ -114,7 +115,7 @@ export function showHistory(stage, log, ids, genetic = false) {
     <div class="meal-figure"></div>
     <details><summary>How to read the tracks</summary>
       <p>Use the lower slider or tap the tracks to inspect one tick. The arrows jump to the previous or next feeding tick in either life.${genetic ? '' : ' A mouth signal means the brain received a positive reading at a mouth before movement. “Near” means the strongest reading came from the extended fringe. “Overlap” means a food disk already touched a mouth when the brain sampled it. A dash means no mouth was sampled.'} Motor wake marks a jet or swimmer pushing water. Drift, growth and body motion can all change the distance traveled.</p>
-      <p>Touch marks a mouth contacting plankton or remains. Eating marks energy entering a mouth. A filter can supply a meal later, without another touch.${genetic ? '' : ' Signals and payments can come from different particles or mouths. Their timing alone cannot establish pursuit.'} Light, seeds and prey count toward other intake. Growth, reproduction and losses also change the reserve.</p>
+      <p>Touch marks a mouth contacting ${nectar ? 'plankton, remains or a sugar deposit' : 'plankton or remains'}. Eating marks energy entering a mouth. A filter can supply a meal later, without another touch.${genetic ? '' : ' Signals and payments can come from different particles or mouths. Their timing alone cannot establish pursuit.'} Light, seeds and prey count toward other intake. Growth, reproduction and losses also change the reserve.</p>
       <p>Every column starts at that animal’s birth. The display uses complete 60-tick seconds up to age 600. A parent’s record ends before the child’s birth, even if the parent lives longer. Parents absent at birth have no comparison.</p>
     </details>`;
   const range=stage.querySelector('#mealAge'), out=stage.querySelector('.meal-age output'), chart=stage.querySelector('.meal-figure');
@@ -155,7 +156,7 @@ export function showHistory(stage, log, ids, genetic = false) {
     const n=Number(range.value);
     out.textContent=n*SECOND+' ticks';
     range.setAttribute('aria-valuetext',out.textContent);
-    chart.innerHTML=figure(entries,n,genetic);
+    chart.innerHTML=figure(entries,n,genetic,nectar);
     cursor.max=n*SECOND;
     seek(jump(1,0)??1);
   };

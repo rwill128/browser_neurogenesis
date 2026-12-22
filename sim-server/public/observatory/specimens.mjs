@@ -4,6 +4,7 @@ import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mj
 import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
 import { EMBEDDING_RULES, validEmbedding } from '../full-sim/js/engine/embedding.mjs';
 import { RESERVOIR_RULES, validReservoir } from '../full-sim/js/engine/reservoir.mjs';
+import { NECTAR_RULES, validNectar } from '../full-sim/js/engine/nectar.mjs';
 import { FRACTURE_RULES } from '../full-sim/js/engine/fracture.mjs';
 import { validRegeneration } from '../full-sim/js/engine/regeneration.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
@@ -729,6 +730,10 @@ function decode(bytes, state, kind, rules) {
         hasTouchBias ??= touchBias;
         check(hasTouchBias === touchBias);
       }
+      const nectar = fields.includes('nectar');
+      if (nectar) check(kind === BODY && proto === MassPoint.prototype && !(rules < NECTAR_RULES));
+      if (fields.includes('nectarEaten')) check(kind === BODY && !(rules < NECTAR_RULES) &&
+        (proto === SoftBody.prototype || proto === Founder.prototype));
       const reservoir = fields.includes('dyeStock') || fields.includes('dyeRepair') || fields.includes('dyeBlend');
       if (reservoir) check(kind === BODY && proto === MassPoint.prototype && !(rules < RESERVOIR_RULES) && fields.includes('dyeStock') && fields.includes('dyeBlend'));
       const reacted = fields.includes('reactionArmor');
@@ -751,7 +756,7 @@ function decode(bytes, state, kind, rules) {
       const opening = fields.includes('opening') && fields.includes('journey');
       if (mobilization || opening) check(!(rules < OPENING_RULES) && kind !== PARTICLES);
       check(!fields.includes('solarWork'));
-      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling, defensePoint, weapon, venomPoint, reacted, reservoir };
+      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling, defensePoint, weapon, venomPoint, reacted, reservoir, nectar };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -766,7 +771,7 @@ function decode(bytes, state, kind, rules) {
       check(!lateOwner);
       lateOwner = v;
     }
-    if (schema.renewalPoint || schema.advanced || schema.fouling || schema.defensePoint || schema.venomPoint || schema.reacted || schema.reservoir) (liveOnly ??= new Set()).add(v);
+    if (schema.renewalPoint || schema.advanced || schema.fouling || schema.defensePoint || schema.venomPoint || schema.reacted || schema.reservoir || schema.nectar) (liveOnly ??= new Set()).add(v);
     // Only one body-wide recipe per specimen or donor. Checking the
     // owner also covers nested plans, pending buds and parent records.
     if (schema.mobilization) {
@@ -878,7 +883,7 @@ function decode(bytes, state, kind, rules) {
     // Only tissue that has actually lived can have these receipts.
     check(root.id >= 0 && Array.isArray(root.massPoints));
     for (const p of root.massPoints) if (liveOnly.delete(p)) {
-      check(!p.detached && validReservoir(root,p,rules));
+      check(!p.detached && validReservoir(root,p,rules) && validNectar(root,p,rules));
       if (FANG_POINT_FIELDS.some(key => p[key] !== undefined)) check(validFangPoint(p, root.surfaceGenes));
     }
     if (liveOnly.size) checkRetiredSupports(root, liveOnly, rules);
@@ -922,7 +927,7 @@ function checkRetiredSupports(body, remaining, rules) {
     for (const { s } of program.active.rods) supports.add(s.p1);
   }
   for (const p of remaining) {
-    check(p.detached === true && supports.has(p) && validReservoir(body,p,rules));
+    check(p.detached === true && supports.has(p) && validReservoir(body,p,rules) && validNectar(body,p,rules));
     if (FANG_POINT_FIELDS.some(key => p[key] !== undefined)) check(validFangPoint(p, body.surfaceGenes, true));
     if (p.fouling !== undefined) check(body.surfaceGenes?.mucus !== undefined && validFouling(p,true));
   }
@@ -1069,6 +1074,8 @@ export function decodeBody(bytes, state, rules) {
   check(validReceptorPlan(b, rules));
   check(validUnexposedPlan(b, rules));
   const billed = b.id >= 0 && b.absoluteAgeTicks > 0;
+  if (b.nectarEaten !== undefined) check(billed && Number.isFinite(b.nectarEaten) &&
+    b.nectarEaten > 0 && b.nectarEaten <= b.energyGainedFromEating + 1e-9);
   if (b.lastExchange !== undefined) check(billed && validExchange(b.lastExchange));
   else check(!billed || !(rules >= EXCHANGE_RULES));
   const points = new Set(b.massPoints);

@@ -355,7 +355,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const sourceName = policySource === obs.donor ? 'Pollen' : obs.donor != null ? 'Recipient' : 'Parent';
   const alive = w.living.has(id);
   const sample = !genetic && alive && (w.buffers ? development?.membraneSample : lastMembraneSample(w, body));
-  const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path');
+  const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path', body.nectarEaten > 0);
   const grainFocus = el('watchGrain')?.matches?.(':focus-visible');
   const feedFocus = pane.querySelector?.('[data-feed]:focus-visible');
   const restoreReading = alive && (pin || obs.parentGrip) ? retainReading(pane, pin, obs.parentGrip && id) : undefined;

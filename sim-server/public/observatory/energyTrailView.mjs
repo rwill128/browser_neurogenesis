@@ -87,7 +87,7 @@ function step(span, label) {
   return `<button type="button" ${target} aria-label="${label} interval">${icon('right')}</button>`;
 }
 
-export function trailChart(samples, age = null, onMap = false) {
+export function trailChart(samples, age = null, onMap = false, nectar = false) {
   if (!samples || samples.length < 2) return '';
   const spans = samples.slice(1).map((b, i) => interval(samples[i], b));
   // Decimation can merge a pinned interval into the next retained one.
@@ -115,7 +115,7 @@ export function trailChart(samples, age = null, onMap = false) {
     <dl class="trail-ledger">
       <div><dt>↑ Intake</dt><dd>${fmt(gross)}</dd></div>
       <div><dt>↓ Upkeep</dt><dd>${fmt(upkeep)}</dd></div>
-      <div><dt>Loose food</dt><dd>${fmt(loose)}</dd></div>
+      <div><dt>${nectar ? 'Loose food &amp; nectar' : 'Loose food'}</dt><dd>${fmt(loose)}</dd></div>
       <div><dt>Light</dt><dd>${fmt(light)}</dd></div>
       <div><dt>Seeds</dt><dd>${fmt(seeds)}</dd></div>
       <div><dt>Prey</dt><dd>${fmt(prey)}</dd></div>
@@ -133,6 +133,6 @@ export function trailChart(samples, age = null, onMap = false) {
   </section>`;
 }
 
-export function energyTrailPanel(path, age = null, onMap = false) {
-  return trailChart(trailSamples(path), age, onMap);
+export function energyTrailPanel(path, age = null, onMap = false, nectar = false) {
+  return trailChart(trailSamples(path), age, onMap, nectar);
 }

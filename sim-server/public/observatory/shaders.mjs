@@ -4,6 +4,7 @@ import { contactShader } from './contactSkin.mjs';
 import { remnantShader } from './remnantDraw.mjs';
 import { embeddedShader } from './embeddedDraw.mjs';
 import { reservoirShader } from './reservoirDraw.mjs';
+import { nectarShader } from './nectarDraw.mjs';
 import { dyeShader } from './dyeField.mjs';
 import { ABUNDANCE_LAYER, abundanceShader } from './abundance.mjs';
 import { LIGHT_FOOD_LAYER, lightFoodShader } from './lightFoodLayer.mjs';
@@ -196,6 +197,7 @@ vec3 water() {
 float disk(float q, float r, float a) {
   return 1. - smoothstep(r-a,r+a,q);
 }
+${nectarShader}
 vec3 organ(vec2 p, float type, float q, float ar, float detail, float sense, vec2 axis) {
   vec3 black = vec3(.025,.045,.105);
   float glow = .5-.28*p.y-.34*p.x;
@@ -440,6 +442,11 @@ void main() {
   ${remnantShader}
   ${embeddedShader}
   ${reservoirShader}
+  if(kind==35) {
+    frag=nectar(local/props.z,props.w,.7*aa/props.z);
+    frag.a*=color.a;
+    return;
+  }
   if(kind==29) {
     // Damaged spring. Leave one continuous fiber between the four
     // curling ends. Their recession follows material loss, not a clock.

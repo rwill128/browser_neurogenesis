@@ -3,17 +3,20 @@ import { SEED_DIET_RULES, SEED_JAW_RULES } from './seedDiet.mjs';
 import { nodeNames, tissueColor } from './tissues.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { UPTAKE_RULES, uptakeSignal, feeder, lastCellMeal } from '../full-sim/js/classes/uptake.mjs';
+import { NECTAR_RULES } from '../full-sim/js/engine/nectar.mjs';
 
 // Lifetime totals survive the loss of the organ that earned them. A recording
 // without the seed subtotal can only show the combined food counter.
 export function lifetimeSources(body, diet, rules) {
-  const total = body.energyGainedFromEating;
+  const nectar = rules >= NECTAR_RULES ? body.nectarEaten ?? 0 : 0;
+  const total = Math.max(0,body.energyGainedFromEating - nectar);
   const seeds = diet?.intake;
-  const split = rules >= SEED_DIET_RULES && Number.isFinite(seeds) && seeds >= 0 && seeds <= total;
+  const split = rules >= SEED_DIET_RULES && Number.isFinite(seeds) && seeds >= 0 && seeds <= total+1e-9;
   return [
     ['Light', body.energyGainedFromPhotosynthesis, '#bde978'],
-    ...(split ? [['Loose food', total - seeds, tissueColor(N.EATER)], ['Seeds', seeds, '#99ffbc']] :
+    ...(split ? [['Loose food', Math.max(0,total - seeds), tissueColor(N.EATER)], ['Seeds', seeds, '#99ffbc']] :
       [[rules >= SEED_DIET_RULES ? 'Food including seeds' : 'Loose food', total, tissueColor(N.EATER)]]),
+    ...(nectar > 0 ? [['Nectar',nectar,'#ffcc65']] : []),
     ['Live prey', body.energyGainedFromPredation, tissueColor(N.PREDATOR)],
   ];
 }
@@ -21,7 +24,8 @@ export function lifetimeSources(body, diet, rules) {
 function receipt(meal, role, tick) {
   if (!Number.isSafeInteger(meal?.tick) || meal.tick < 1 || meal.tick > tick) return;
   const parts = [];
-  for (const k of ['plankton', 'remains', 'prey', 'seeds']) {
+  for (const k of ['plankton', 'remains', 'prey', 'seeds', 'nectar']) {
+    if (k === 'nectar' && meal[k] === undefined) continue;
     const amount = meal[k];
     if (!Number.isFinite(amount) || amount < 0) return;
     if (!amount) continue;
@@ -120,7 +124,7 @@ export function feedingProfile(world, body, ages, pin) {
     }).join('');
     return `<div class="feed-role" style="--tone:${tissueColor(role)}">
       <span><i aria-hidden="true" class="${role === N.EATER ? 'mouth' : 'fang'}"></i><b>${title}</b>
-      <small>${role === N.EATER ? 'Loose food' : 'Live prey'}</small></span><div>${buttons}</div></div>`;
+      <small>${role === N.EATER ? (world.rules >= NECTAR_RULES ? 'Food &amp; nectar' : 'Loose food') : 'Live prey'}</small></span><div>${buttons}</div></div>`;
   }).join('');
   const latest = selected ?? rows.reduce((best,r) => (r.last?.tick ?? 0) > (best?.last?.tick ?? 0) ? r : best, null);
   const last = latest?.last ? `<small class="feed-last">Cell ${latest.number} · ${dated(latest.last).replaceAll('<','&lt;')}</small>` : '';

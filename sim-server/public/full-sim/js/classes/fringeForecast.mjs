@@ -19,13 +19,16 @@ export function fitFringe(f, signal, room, error) {
 
 // The extra receipt is for inspection only. A remap can change the active
 // mouths before settlement, so freeze the strongest signal at issuance.
-const loose = b => (b.energyGainedFromEating ?? 0) - (b.observation?.seedIntake ?? 0);
+// Mouths can also graze and open seeds. Neither source is a suspended
+// particle that could explain a positive fringe observation.
+export const looseIntake = b => (b.energyGainedFromEating ?? 0) -
+  (b.observation?.seedIntake ?? 0) - (b.nectarEaten ?? 0);
 export function issueFringe(e, body, signal) {
   const f = e.fringe ??= initialFringe(body.surfaceGenes.fringe);
   f.reach = body.surfaceGenes.fringe;
   f.pending = signal;
   f.ordinary = e.pending;
-  f.opening = signal > 0 ? loose(body) : 0;
+  f.opening = signal > 0 ? looseIntake(body) : 0;
   e.pending = predictFringe(f, f.ordinary, e.room, signal);
 }
 
@@ -38,7 +41,7 @@ export function settleFringe(e, reward, body) {
     f.samples++;
     fitFringe(f, f.signal, e.room, reward - e.last);
     f.recent = { at:e.count, signal:f.signal, before:f.before, predicted:e.last, reward,
-      paid:Math.max(0, loose(body) - f.opening) };
+      paid:Math.max(0, looseIntake(body) - f.opening) };
   }
 }
 

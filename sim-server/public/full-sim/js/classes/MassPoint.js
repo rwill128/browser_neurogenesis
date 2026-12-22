@@ -41,7 +41,7 @@ const optional = new Set([
     'deferredRole', 'dyeStock', 'dyeRepair', 'dyeBlend',
     // A caught tooth appends its handle after all reserved fields. Leave
     // unused handles off the wire on both fresh and restored animals.
-    'embedded',
+    'embedded', 'nectar',
 ]);
 
 // Reserve one layout for advanced buds and cells with reduced power.

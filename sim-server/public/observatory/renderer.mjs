@@ -4,6 +4,8 @@ import { remnantPose, canvasRemnant } from './remnantDraw.mjs';
 import { canvasEmbedded } from './embeddedDraw.mjs';
 import { canvasReservoir, reservoirOpacity } from './reservoirDraw.mjs';
 import { reservoirsFor } from './reservoirView.mjs';
+import { canvasNectar, nectarOpacity } from './nectarDraw.mjs';
+import { nectarFor } from './nectarView.mjs';
 import { displayedPower, canvasPower } from './powerView.mjs';
 import { filterGeometry, beadOffset, canvasFilter, canvasFouling } from './filterView.mjs';
 import { showTeeth, canvasTooth, canvasSocket, canvasVenom, thornCharge } from './toothView.mjs';
@@ -606,6 +608,7 @@ export function makeRenderer(canvas, fallbackSurface) {
       }
       const power = surface && z >= .84 && displayedPower(world,b);
       const glands = layer === 0 && z >= .84 && reservoirsFor(world, b);
+      const nectar = layer === 0 && z >= .84 && nectarFor(world,b);
       if (!frame) membrane(0, 0);
       else images(frame, box.minX - 9, box.minY - 9, box.maxX + 9, box.maxY + 9, membrane);
       // The soft envelope can completely cover the link between nearby
@@ -665,6 +668,14 @@ export function makeRenderer(canvas, fallbackSurface) {
           if (power[j] === 1) continue;
           const p = massPoints[j], r = p.radius * .75;
           emit(21, p.pos.x + dx, p.pos.y + dy, r, r, white, background ? .47 : 1, 0, power[j], 0);
+        }
+        if (nectar) for (let j=0; j<nectar.length; j++) {
+          const mark = nectar[j];
+          if (!mark) continue;
+          const p = massPoints[j], pad = p.radius*1.2+1/z;
+          const opacity = nectarOpacity(p,mark,z);
+          if (opacity > 0) emit(35,p.pos.x+dx,p.pos.y+dy,pad,pad,white,
+            opacity * (background ? .47 : 1),0,p.radius,mark/255);
         }
         const folded = unsupported?.get(b);
         if (layer === 0 && z >= .84 && (folded || b.weaponState || b.armorState || b.fangState?.length > 2 || b.fouledFangs || !world.buffers)) {
@@ -1083,6 +1094,7 @@ function simpleRenderer(canvas) {
       const power = surface && z >= .84 && displayedPower(world,b);
       const stained = showBoundDye(world,b,z,layer);
       const glands = layer === 0 && z >= .84 && reservoirsFor(world, b);
+      const nectar = layer === 0 && z >= .84 && nectarFor(world,b);
       for (let j=0; j<massPoints.length; j++) {
         const p = massPoints[j];
         // Canvas has no surface buffer. Keep a fine rim around the
@@ -1201,6 +1213,7 @@ function simpleRenderer(canvas) {
           ctx.globalAlpha = alpha;
         }
         if (stained && !surface && layer !== 0) canvasStain(ctx,p,z);
+        if (nectar?.[j]) canvasNectar(ctx,p,nectar[j],z);
         if (layer === 0 && z >= .84 && p.reactionArmor > 0) canvasArmor(ctx,p,z);
       }
       if (frayed) for (const pose of frayed) canvasFray(ctx, pose, z, tint);

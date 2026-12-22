@@ -1,3 +1,4 @@
+import { Grazing, NECTAR_RULES } from './nectar.mjs';
 import { tissueActivity, chemicalSignal } from '../classes/dyeChemistry.mjs';
 import { addPressure } from '../classes/pressureBearing.mjs';
 import { MAX_CONDUCTANCE, surfaceOpenness } from '../classes/claspGenes.mjs';
@@ -136,6 +137,7 @@ export class ClaspPass {
   // A link contact or near miss cannot attach. Reject fast pass-throughs
   // again at the resolved pose rather than tethering separated bodies.
   consider(a,p,b,q) {
+    if (p.nectar || q.nectar) (this.grazing ??= new Grazing()).consider(a,p,b,q);
     if (a===b || !(p.adhesion || q.adhesion) || this.busy.has(p) || this.busy.has(q)) return;
     this.candidates.push(a,p,b,q);
   }
@@ -217,6 +219,7 @@ export class ClaspPass {
       grid.observeClasp?.(row,a,p,b,q);
     }
     links.length=rows.length=n;
+    if (config.EVOLUTION_RULES>=NECTAR_RULES) this.grazing?.finish(state,config,dt);
   }
 
   restore(rows, living, tick, check, width, height) {

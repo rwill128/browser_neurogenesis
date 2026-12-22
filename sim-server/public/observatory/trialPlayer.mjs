@@ -375,7 +375,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
   }
 
   function value(f) {
-    return source==='intake' ? f.loose+f.prey+f.light+f.seeds : f[source];
+    return source==='intake' ? f.loose+f.prey+f.light+f.seeds+(f.nectar??0) : f[source];
   }
 
   function chart(r,end) {
@@ -637,23 +637,23 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
     };
     const rows=onset?[
       ['Loose food',f=>fmt(f.loose,2)],['Reserve',f=>fmt(f.reserve,2)],
-      ['Distance traveled',f=>fmt(f.path,2)],['Total intake',f=>fmt(f.loose+f.prey+f.light+f.seeds,2)],
-      ['Light',f=>fmt(f.light)],['Prey and seeds',f=>fmt(f.prey+f.seeds)],
+      ['Distance traveled',f=>fmt(f.path,2)],['Total intake',f=>fmt(f.loose+f.prey+f.light+f.seeds+(f.nectar??0),2)],
+      ['Light',f=>fmt(f.light)],['Prey, seeds and nectar',f=>fmt(f.prey+f.seeds+(f.nectar??0))],
       ['Ticks with thrust',f=>full(f.pushes)],['Movement cost',f=>fmt(f.movement,3)],
       ['Learning updates',f=>full(f.neural.updates)],['Offspring',f=>full(f.births)],
     ]:mouth?[
       ['Contacts here',f=>full(f.mouth.contacts)], ['Particles touched here',f=>full(f.mouth.particles)],
       ['Other mouths',f=>fmt(f.loose-f.mouth.intake,2)], ['Reserve',f=>fmt(f.reserve,2)],
     ]:fang?[
-      ['Loose food',f=>fmt(f.loose)],['Seeds',f=>fmt(f.seeds)],['Light',f=>fmt(f.light)],
+      ['Loose food',f=>fmt(f.loose)],['Seeds',f=>fmt(f.seeds)],['Nectar',f=>fmt(f.nectar??0)],['Light',f=>fmt(f.light)],
       ['Upkeep',f=>fmt(f.upkeep)],['Reserve',f=>fmt(f.reserve)],['Movement cost',f=>fmt(f.movement)],
       ['Path length',f=>fmt(f.path)],['Offspring',f=>full(f.births)],
     ]:[
       ...(single ? [['Chosen motor pushes',f=>full(f.outlet.pushes)],rock?['Loose food',f=>fmt(f.loose)]:['Ticks gripping rock',f=>full(f.gripped)]] : []),
       ['Particles eaten',f=>full(f.particles)], ['Contact ticks',f=>full(f.encounters)],
       ['Reserve',f=>fmt(f.reserve)], ['Feeding ticks',f=>full(f.meals)],
-      ...(history ? [['Live prey',f=>fmt(f.prey)],['Seeds',f=>fmt(f.seeds)],['Light',f=>fmt(f.light)]]
-        : [['Other intake',f=>fmt(f.light+f.seeds+f.prey)]]),['Upkeep',f=>fmt(f.upkeep)],
+      ...(history ? [['Live prey',f=>fmt(f.prey)],['Seeds',f=>fmt(f.seeds)],['Nectar',f=>fmt(f.nectar??0)],['Light',f=>fmt(f.light)]]
+        : [['Other intake',f=>fmt(f.light+f.seeds+f.prey+(f.nectar??0))]]),['Upkeep',f=>fmt(f.upkeep)],
       ['Ticks with thrust',f=>full(f.pushes)], travel?['Loose food',f=>fmt(f.loose)]:['Path length',f=>fmt(f.path)],
       ['Movement cost',f=>fmt(f.movement)], ['Offspring',f=>full(f.births)],
     ];

@@ -1,6 +1,7 @@
 // Run in a fresh worker. Only one copy of the full world is resident in
 // this worker at once. Each continuation starts from the same saved bytes.
 import { TRIAL, trainBatch, looseImage, blankTarget, gatherWithRotation } from '../full-sim/js/classes/trialControl.mjs';
+import { looseIntake } from '../full-sim/js/classes/fringeForecast.mjs';
 import { activeModulation } from '../full-sim/js/classes/modulation.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
@@ -29,7 +30,9 @@ function adaptiveTrial(mode, body) {
 function meter(b) {
   const movement = motionCharge(b);
   return {
-    loose:b.energyGainedFromEating-(b.observation.seedIntake ?? 0),
+    // The particle observer never sees sap taken straight from a leaf.
+    loose:Math.max(0,looseIntake(b)),
+    nectar:b.nectarEaten??0,
     seeds:b.observation.seedIntake ?? 0, prey:b.energyGainedFromPredation, light:b.energyGainedFromPhotosynthesis,
     movement, upkeep:b.energyCostFromBaseNodes+b.energyCostFromNeuronNodes+b.energyCostFromEyeNodes+
       movement+otherCharge(b), transfer:b.energyTransferredToOffspring ?? 0,

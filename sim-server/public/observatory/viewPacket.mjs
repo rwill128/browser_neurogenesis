@@ -24,6 +24,8 @@ import { recordFang, readFangRow, readFangState } from './fangState.mjs';
 import { recordEmbedding, readEmbeddings } from './embeddedView.mjs';
 import { RESERVOIR_RULES } from '../full-sim/js/engine/reservoir.mjs';
 import { readReservoirs, recordReservoir } from './reservoirView.mjs';
+import { NECTAR_RULES } from '../full-sim/js/engine/nectar.mjs';
+import { nectarMark, readNectar } from './nectarView.mjs';
 import { POWER_RULES, inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { packPower, readPower } from './powerView.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
@@ -438,7 +440,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const tipSupports = world.rules >= CLOSING_REACH_RULES ? [] : undefined;
   const mountedSites = world.rules >= MOUNT_RULES ? [] : undefined;
   const growthReturns = world.rules >= RETURN_RULES ? [] : undefined;
-  let tipReaches, frays, embeddedTeeth, reservoirs;
+  const nectar = world.rules >= NECTAR_RULES;
+  let tipReaches, frays, embeddedTeeth, reservoirs, nectarRows;
   const canFray = world.rules >= FRACTURE_RULES;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
@@ -586,6 +589,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     const power = world.rules >= POWER_RULES ? inspectPower(b, world.rules) : undefined;
     if (power) (powerRows ??= []).push(packPower(slot, power));
     let fangRow, weaponRow, armorRow;
+    let nectarRow = nectar && b.nectarEaten > 0 ? [slot, b.nectarEaten] : undefined;
     let filter = filters && b.filterWeb ? [slot, { ...b.filterWeb }, b.surfaceGenes.mucus] : null;
     const paidRenewal = renewalCounts && b.energyCostFromRenewal > 0;
     let cx = 0, cy = 0, beyond = 0, exceeds = false, advanced = false, eyes = 0;
@@ -599,6 +603,10 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
         embeddedTeeth = recordEmbedding(embeddedTeeth, world, b, i, p);
       if (type === NodeType.EMITTER && world.rules >= RESERVOIR_RULES && (p.dyeStock || p.dyeRepair))
         reservoirs = recordReservoir(reservoirs, b, i, p);
+      if (nectar && (p.nectar > 0 || (type === NodeType.EATER && p.fedLastTick))) {
+        const mark = nectarMark(b, p, tick);
+        if (mark) (nectarRow ??= [slot, 0]).push(i, mark);
+      }
       if (filters && p.fouling > 0) (filter ??= [slot, null, null]).push(i,p.fouling);
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
       if (dyeLoad) dyeLoad[k / POINT] = dyeByte(p.dyeLoad);
@@ -648,6 +656,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       }
     }
     if (armorRow) (armorRows ??= []).push(armorRow);
+    if (nectarRow) (nectarRows ??= []).push(nectarRow);
     if (weaponRow) (weaponRows ??= []).push(weaponRow);
     if (fangRow) (fangRows ??= []).push(fangRow);
     if (filter) (filterRows ??= []).push(filter);
@@ -685,7 +694,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, reservoirs, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
+  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -897,7 +906,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, reservoirs, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
+  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const { stock, remnants } = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
@@ -926,6 +935,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(fangRows && { fangRows }),
     ...(embeddedTeeth && { embeddedTeeth }),
     ...(reservoirs && { reservoirs }),
+    ...(nectarRows && { nectarRows }),
     ...(weaponRows && { weaponRows }),
     ...(armorRows && { armorRows }),
     ...(gripRows && { gripRows }),
@@ -1116,6 +1126,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       !Array.isArray(extraRenewals) || extraRenewals.length > packet.counts.bodies))
     throw new Error('Invalid local renewal roster.');
   let renewalIndex = 0, extraIndex = 0;
+  const { nectarRows } = packet;
+  if (nectarRows !== undefined && (!(view.rules >= NECTAR_RULES) || !Array.isArray(nectarRows) ||
+      !nectarRows.length || nectarRows.length > packet.counts.bodies)) throw Error('Invalid nectar roster.');
+  let nectarIndex = 0;
   const advancedBuds = packet.advancedBuds;
   view.hasAdvancedBuds = advancedBuds !== undefined;
   if (view.hasAdvancedBuds && (!(view.rules >= INDEPENDENT_BUD_RULES) || !Array.isArray(advancedBuds) ||
@@ -1316,6 +1330,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.reproductionEnergyThreshold = bodies[j++];
     b.energyGainedFromPhotosynthesis = bodies[j++];
     b.energyGainedFromEating = bodies[j++];
+    if (b.nectarEaten !== undefined) delete b.nectarEaten;
+    if (b.nectarMarks) b.nectarMarks = undefined;
+    if (nectarRows?.[nectarIndex]?.[0] === i)
+      readNectar(nectarRows[nectarIndex++], b, points, k, cellCount);
     b.energyGainedFromPredation = bodies[j++];
     b.growthEventsCompleted = bodies[j++];
     b.reefGrips = bodies[j++];
@@ -1441,6 +1459,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (oppositeTouch && touchIndex !== oppositeTouch.length) throw new Error('Invalid touch response roster.');
   if (extraRenewals && extraIndex !== extraRenewals.length) throw new Error('Invalid local renewal roster.');
   if (renewalCounts && renewalIndex !== renewalCounts.length) throw new Error('Invalid renewal roster.');
+  if (nectarRows && nectarIndex !== nectarRows.length) throw Error('Invalid nectar roster.');
   if (late && lateIndex !== late.length) throw new Error('Invalid neural inheritance roster.');
   if (advancedBuds && advancedIndex !== advancedBuds.length) throw new Error('Invalid advanced bud roster.');
   if (tipSupports && tipIndex !== tipSupports.length) throw Error('Invalid tip support roster.');

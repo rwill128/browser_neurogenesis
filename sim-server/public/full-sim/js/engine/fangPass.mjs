@@ -19,6 +19,7 @@ import { filterSpan, considerFilter, cutFilter } from './filterCuts.mjs';
 import { FANG_MECHANICS_RULES, applyExtension, stressFang } from './fangMechanics.mjs';
 import { injectVenom } from '../classes/thornVenom.mjs';
 import { EMBEDDING_RULES, embedTooth, pullEmbedded } from './embedding.mjs';
+import { NECTAR_RULES, gumTip } from './nectar.mjs';
 import { RESERVOIR_RULES, ruptureDye } from './reservoir.mjs';
 import { FRACTURE_RULES, woundJoint } from './fracture.mjs';
 import { punctureDefense } from '../classes/fangDefense.mjs';
@@ -264,6 +265,8 @@ export class FangPass {
       if (mechanics && load) {
         if (config.EVOLUTION_RULES >= CLASP_RULES && target.hardening > 0 && load.work > 0)
           hit.reaction = load;
+        if (target.nectar > 0 && config.EVOLUTION_RULES >= NECTAR_RULES)
+          gumTip(body,fang,prey,target,load,grid);
         if (load.cutWork > 0) {
           woundJoint(prey, target, load, grid);
           if (config.EVOLUTION_RULES >= RESERVOIR_RULES && target.dyeStock > 0)

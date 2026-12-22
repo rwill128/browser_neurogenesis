@@ -42,6 +42,7 @@ export function receiveMeal(point, amount, tick, source) {
   } else if (meal.tick !== tick) {
     meal.tick = tick;
     meal.plankton = meal.remains = meal.prey = meal.seeds = 0;
+    if (meal.nectar) delete meal.nectar;
   }
-  meal[source] += amount;
+  meal[source] = (meal[source] ?? 0) + amount;
 }

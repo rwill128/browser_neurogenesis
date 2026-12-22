@@ -4284,7 +4284,13 @@ export class SoftBody {
             let limited = radius > size && reach < radius && (food
                 ? split && grid.stationaryFoodCellSize === size && x >= span && x + span < cols * size
                 : !!bounds);
-            let trace = false, closestSq, nearest, rocks;
+            // A nearby point can be behind a directional eye. Trace candidates
+            // inside the hint first. A winner beats every point outside it,
+            // and a miss always retries the full stencil in original order.
+            const direct = limited && receptors && config.EVOLUTION_RULES >= DIRECTIONAL_RULES &&
+                (point.eyeAxisX || point.eyeAxisY);
+            if (direct && !previous) limited = false;
+            let trace = !!direct, closestSq, nearest, rocks;
             for (;;) {
                 // The contact pass bounds the displacement of every original
                 // endpoint, including those pruned during integration. Expand
@@ -4300,6 +4306,10 @@ export class SoftBody {
                 const y1 = local ? Math.min(bottom, Math.floor((y + range) / size)) : bottom;
                 closestSq = limited ? reach * reach : radius * radius;
                 nearest = null;
+                if (direct) {
+                    const box = limited ? span : radius;
+                    rocks = fluidFieldRef?.reefs?.visible?.(x - box, y - box, x + box, y + box);
+                }
                 for (let gy = y0; gy <= y1; gy++) {
                     const row = gy * cols;
                     for (let index = row + x0; index <= row + x1; index++) {

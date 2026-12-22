@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Food sightings across four generations
+
+[Checkpoint 410](docs/FOOD-EYES.md) reduces full tick time by 1.4–3.3% across six paired 12× and 16× trials. Every ending world matched, as did the four relatives' 3,750 eye samples, their motor observations and particle contacts. In eight further replays, reversing the food bearing changed commands and barely changed intake. Three animals began with living grips. The fourth produced a child only when its food signal was muted. None had living neurons. Compare free and attached animals across independent feeding patches before attributing meals to steering or learning.
+
 ## A fang paid to keep a chloroplast working
 
 [Checkpoint 409](docs/FANG-EXCHANGE.md) adds **Living grips → Energy this tick**. Find cells that wash and send or receive energy on the same contact. The rings show local reserves after each wash and before transfer. In six matched replays of one contact, washing helped the chloroplast collect light. The much larger energy transfer kept it attached. The fang inherited a restriction on that transfer long before this branch had open pores there.

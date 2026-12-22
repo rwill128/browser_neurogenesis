@@ -145,14 +145,21 @@ export function sightPosition(eye, pos, fluid, rocks, lightField, gain, target) 
   if (config.EVOLUTION_RULES >= 5) {
     // Geometry-only probes without a fluid grid use uniform illumination.
     // A real grid must supply the light at the target, including local shade.
-    const light = fluid?.IX ? incidentLight(fluid, lightField?.[cell] ?? 0, pos.x, pos.y, target) : 1;
+    const base = fluid?.IX ? lightField?.[cell] ?? 0 : 1;
     if (gain !== undefined) {
-      const incident = Math.max(0, light * (config.globalLightMultiplier ?? 1));
+      const mult = config.globalLightMultiplier ?? 1;
       const capacity = clamp01(eye.senescenceScale ?? 1) * localPower(eye);
       // The candidate position is already in the eye's periodic image.
       // Target light stays measurable separately from optical collection.
       const aperture = eye.eyeAxisX || eye.eyeAxisY
         ? angularGain(eye.eyeAxisX, eye.eyeAxisY, pos.x-eye.pos.x, pos.y-eye.pos.y) : 1;
+      // Reef and canopy transmission are in [0,1]. Even with no shadow,
+      // the denominator in receptorSignal stays >= 1 at real gain.
+      // Multiply in the original order so the bound also holds at ties.
+      if (gain >= 1 && eye.pigmentReady * capacity * (gain * (Math.max(0, base * mult) * aperture)) < DETECTION_THRESHOLD)
+        return false;
+      const light = fluid?.IX ? incidentLight(fluid, base, pos.x, pos.y, target) : 1;
+      const incident = Math.max(0, light * mult);
       // Reject only when a perfectly clear path would already be too dim.
       // Apply extinction before saturation, including for overbright water.
       if (!(receptorSignal(Math.min(1, incident * aperture), gain, eye.pigmentReady, capacity) >= DETECTION_THRESHOLD))
@@ -165,6 +172,7 @@ export function sightPosition(eye, pos, fluid, rocks, lightField, gain, target) 
       eye.eyeDyeIndex = cell;
       return true;
     }
+    const light = fluid?.IX ? incidentLight(fluid, base, pos.x, pos.y, target) : 1;
     signal = clamp01(light * (config.globalLightMultiplier ?? 1)) * clamp01(eye.senescenceScale ?? 1);
     if (!(signal >= DETECTION_THRESHOLD)) return false;
   }

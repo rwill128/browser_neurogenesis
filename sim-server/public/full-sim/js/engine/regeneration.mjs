@@ -1,6 +1,7 @@
 // Only a real fracture supplies a repair site. Neither an unexpressed gene
 // nor an organ lost to age gets a free route back into the living mesh.
 import { MassPoint, assignOrigin } from '../classes/MassPoint.js';
+import { forgetRegeneration } from '../classes/bodySlots.mjs';
 import { Spring } from '../classes/Spring.js';
 import { NodeType } from '../classes/constants.js';
 import { WEAPON_FIELDS } from '../classes/thornVenom.mjs';
@@ -200,7 +201,7 @@ export function tryRegeneration(body,config,reefs) {
     bought = true;
     return false;
   });
-  if (!repair.jobs.length) delete body.regeneration;
+  if (!repair.jobs.length) forgetRegeneration(body);
   return bought;
 }
 

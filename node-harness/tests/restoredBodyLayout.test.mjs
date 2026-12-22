@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
-import { bodyFields, bodyPrefix } from '../../sim-server/public/full-sim/js/classes/bodySlots.mjs';
+import { bodyFields, bodyPrefix, forgetRegeneration, reserveBody } from '../../sim-server/public/full-sim/js/classes/bodySlots.mjs';
 import { encodeBody, decodeBody } from '../../sim-server/public/observatory/specimens.mjs';
 import config from '../../js/config.js';
 import { mulberry32 } from '../../js/engine/random.mjs';
@@ -114,6 +114,45 @@ test('different ages, dormant seeds and later events retain exact sparse body by
       assert.deepEqual(Object.keys(next), Object.keys(original));
       assert.deepEqual(encodeBody(next), encodeBody(original));
     }
+  }
+});
+
+test('repeat injuries retain the archive order from before repair plans had reserved slots', () => {
+  function specimen(fields = []) {
+    const b = { _tempVec3: null };
+    reserveBody(b, ['_tempVec3', ...fields], 1);
+    return b;
+  }
+  // Seed 1321, Archipelago 8×. The first repair charges a new budget,
+  // remembering the position of the plan even while the wound is closed.
+  const b = specimen();
+  const layout = Reflect.ownKeys(b);
+  b.regeneration = {};
+  b.autonomousInvestment = 2;
+  forgetRegeneration(b);
+  assert.deepEqual(bodyFields(b), ['_tempVec3', 'autonomousInvestment']);
+  assert.equal(b.regeneration, undefined);
+  b.regeneration = {};
+  assert.deepEqual(bodyFields(b), ['_tempVec3', 'regeneration', 'autonomousInvestment']);
+  assert.deepEqual(Reflect.ownKeys(b), layout);
+  // A meal was also an ordinary extension. By itself it did not record
+  // the position of a plan. Encoding the body must not change that.
+  const grazer = specimen();
+  grazer.regeneration = {};
+  grazer.nectarEaten = 1;
+  assert.deepEqual(bodyFields(grazer), ['_tempVec3', 'regeneration', 'nectarEaten']);
+  forgetRegeneration(grazer);
+  grazer.regeneration = {};
+  assert.deepEqual(bodyFields(grazer), ['_tempVec3', 'nectarEaten', 'regeneration']);
+  // Either extension in a restored header previously forced sparse storage.
+  for (const field of ['regeneration', 'nectarEaten']) {
+    const copy = specimen([field]);
+    if (field === 'nectarEaten') copy.nectarEaten = 1;
+    copy.regeneration = {};
+    copy.autonomousInvestment = 2;
+    forgetRegeneration(copy);
+    copy.regeneration = {};
+    assert.deepEqual(bodyFields(copy).slice(-2), ['autonomousInvestment', 'regeneration']);
   }
 });
 

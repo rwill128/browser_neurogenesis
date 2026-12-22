@@ -6,12 +6,18 @@ import config from '../config.js';
 // writes still use body.name, including for an explicitly stored undefined.
 const state = Symbol('organism fields');
 const extension = Symbol('ordinary property');
+// Previously, a repair plan was an ordinary extension. The first new
+// budget/history field written during repair recorded that extension's
+// position permanently, even if a later injury replaced the plan.
+const repairOrder = Symbol('repair field order');
+const finished = Symbol('completed repair');
 const optional = new Set([
     'energyCostFromRenewal', 'motionGene', 'modulation', 'eyeResponses', 'dyeReceptors', 'chemistry', 'filterWeb',
     'restAxis', 'waterCoupling', 'surfaceGenes', 'tunedDepth', 'provisions', 'lastExchange', 'dispersalGenes', '__newbornStabilityApplied', 'reefGrips', 'reefContacts', 'observation',
     'energyCostFromMuscleTension', 'energyCostFromMuscleWork', 'preyPredatedThisTick',
     'maturation', 'rlBufferRemapsDueToTopology', 'energyTransferredToOffspring', 'autonomousInvestment',
     'energyLostToShedding', 'latePolicy', 'policyParentId', 'pollenParentId', 'pollenRootId', 'seedParents', 'alleleSource',
+    'regeneration', 'nectarEaten',
 ]);
 
 // A harness or editor may append an ordinary property between life events.
@@ -36,7 +42,13 @@ const layout = Object.fromEntries([...optional].map(name => [name, {
     get() { return this[state][name]; },
     set(value) {
         const values = this[state];
-        if (!Object.hasOwn(values, name)) noteExtensions(this, Object.keys(this), values);
+        if (!Object.hasOwn(values, name)) {
+            noteExtensions(this, Object.keys(this), values);
+            if (name !== 'regeneration' && name !== 'nectarEaten' && values.regeneration &&
+                values[repairOrder] === undefined) values[repairOrder] = true;
+        } else if (name === 'regeneration' && values[repairOrder] === finished) {
+            values[repairOrder] = true;
+        }
         values[name] = value;
     },
 }]));
@@ -80,6 +92,9 @@ export function reserveBody(body, fields = Object.keys(body), end = bodyPrefix(f
     if (end < 0) return;
     const values = Object.create(null);
     for (let i = end; i < fields.length; i++) values[fields[i]] = undefined;
+    // Previously these records restored as ordinary data properties.
+    // Removing a plan freed its position, just like a plain object.
+    if (Object.hasOwn(values, 'regeneration') || Object.hasOwn(values, 'nectarEaten')) values[repairOrder] = false;
     Object.defineProperty(body, state, { value: values });
     Object.defineProperties(body, layout);
 }
@@ -93,7 +108,10 @@ export function bodyFields(body) {
         values = Object.assign(Object.create(null), values);
         fields.length = noteExtensions(body, fields, values);
     }
-    for (const key of Object.keys(values)) if (Object.hasOwn(body, key)) fields.push(key);
+    for (const key of Object.keys(values)) {
+        if (key === 'regeneration' && values[repairOrder] === finished) continue;
+        if (Object.hasOwn(body, key)) fields.push(key);
+    }
     return fields;
 }
 
@@ -102,4 +120,15 @@ export function bodyFields(body) {
 export function forgetLatePolicy(body) {
     if (body[state]) delete body[state].latePolicy;
     else delete body.latePolicy;
+}
+
+// Release the job list and keep only its position when already recorded.
+export function forgetRegeneration(body) {
+    const values = body[state];
+    if (!values) delete body.regeneration;
+    else if (!values[repairOrder]) delete values.regeneration;
+    else {
+        values.regeneration = undefined;
+        values[repairOrder] = finished;
+    }
 }

@@ -13,6 +13,7 @@ const { values, positionals } = parseArgs({
     habitat: { type: 'string' },
     scale: { type: 'string', default: '8' },
     ticks: { type: 'string', default: '30' },
+    warmup: { type: 'string', default: '6' },
     cpu: { type: 'boolean' },
     speed: { type: 'string', default: '1' },
     steady: { type: 'boolean' },
@@ -22,6 +23,7 @@ const { values, positionals } = parseArgs({
   },
 });
 const scale = Number(values.scale),
+  warmup = Number(values.warmup),
   ticks = Number(values.ticks);
 const habitat = values.habitat ?? 'basin';
 const speed = Number(values.speed);
@@ -32,6 +34,7 @@ if (values.port !== undefined && (!/^\d+$/.test(values.port) || +values.port < 1
 if (values.parallel && !values.port) throw new Error('Supply the launcher port with --parallel --port PORT.');
 if (values.parallel && values.cpu) throw new Error('Parallel water requires WebGPU.');
 if (![1, 2, 4].includes(speed)) throw new Error('Use --speed 1, 2 or 4.');
+if (!Number.isSafeInteger(warmup) || warmup < 1) throw new Error('Use --warmup N with at least one tick.');
 if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
 if (!browserScales(habitat).includes(scale) || !Number.isSafeInteger(ticks) || ticks < 3)
   throw new Error('Use --scale ' + browserScales(habitat).join(', ') + ', --ticks N (at least three), [--habitat NAME] [--cpu] [repo roots…]');
@@ -94,7 +97,7 @@ try {
     await button.click();
     if (await button.getAttribute('aria-pressed') !== 'true') throw new Error('Speed control did not change.');
     if (restored) await page.locator('#play').click();
-    await page.waitForFunction((from) => Number(document.querySelector('#clock').dataset.tick) >= from + 6, restored?.restoredTick ?? 0, {
+    await page.waitForFunction((target) => Number(document.querySelector('#clock').dataset.tick) >= target, (restored?.restoredTick ?? 0) + warmup, {
       timeout: 90000,
     });
     const { width, height } = dimensions(scale, undefined, habitat);
@@ -161,7 +164,7 @@ try {
     }, { ticks, steady: !!values.steady });
     if (errors.length) throw new Error(errors.join('\n'));
     if (!!values.parallel !== !!result.helpers) throw new Error('The viewer did not use the requested workers.');
-    console.log(JSON.stringify({ directory: values.port ? origin : directory, habitat, scale, speed, steady: !!values.steady, chrome: browser.version(), ...restored, ...result }));
+    console.log(JSON.stringify({ directory: values.port ? origin : directory, habitat, scale, speed, warmup, steady: !!values.steady, chrome: browser.version(), ...restored, ...result }));
     await page.close();
   }
 } finally {

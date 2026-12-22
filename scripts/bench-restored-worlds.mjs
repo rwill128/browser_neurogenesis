@@ -1,12 +1,13 @@
-// Compare the same established WebGPU population in two trusted source trees.
+// Compare the same saved or freshly seeded WebGPU world in two trusted source trees.
 // Separate Chrome processes keep both worlds within the per-isolate heap limit.
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { CURRENT_RULES, DEFAULT_SCALE, DEFAULT_HABITAT, browserScales } from '../sim-server/public/observatory/dimensions.mjs';
 
 const usage =
-  'Usage: node scripts/bench-restored-worlds.mjs WORLD.ngz BASE [CANDIDATE] [--warmup 60] [--ticks 160] [--block 20] [--parallel]';
+  'Usage: node scripts/bench-restored-worlds.mjs (WORLD.ngz | --seed N [--scale 8] [--rules N]) BASE [CANDIDATE] [--warmup 60] [--ticks 160] [--block 20] [--parallel]';
 
 // Playwright serializes this function into either source tree. Keep it
 // self-contained. A numeric request is the original serial benchmark.
@@ -69,11 +70,11 @@ export async function measureRestored(w, request) {
   return result;
 }
 
-async function launch(root, resume) {
+async function launch(root, options) {
   const module = pathToFileURL(resolve(root, 'scripts/webgpu-world.mjs'));
   const { startChrome } = await import(module.href);
   return startChrome(
-    { resume },
+    options,
     {
       census: (w) => ({ tick: w.tick, living: w.population.length }),
       intervene: measureRestored,
@@ -103,11 +104,21 @@ async function finish(world, samples) {
 }
 
 export async function compareRestored(
-  { resume, base, candidate = '.', warmup = 60, ticks = 160, block = 20, parallel = false },
+  { resume, seed, scale, rules, base, candidate = '.', warmup = 60, ticks = 160, block = 20, parallel = false },
   open = launch,
 ) {
+  // Match the default adaptive Archipelago in both trees, even if a
+  // source tree has different default rules. Never override a save.
+  const fresh = seed !== undefined;
+  const options = fresh
+    ? { seed, scale: scale ?? DEFAULT_SCALE, rules: rules ?? CURRENT_RULES, habitat: DEFAULT_HABITAT, controller: 'adaptive' }
+    : { resume: resume && resolve(resume) };
+  if (fresh) {
+    if (resume !== undefined || !Number.isSafeInteger(seed) || !browserScales(options.habitat).includes(options.scale) ||
+        !Number.isSafeInteger(options.rules) || options.rules < 147 || options.rules > CURRENT_RULES)
+      throw new Error(usage);
+  } else if (!resume || scale !== undefined || rules !== undefined) throw new Error(usage);
   if (
-    !resume ||
     !base ||
     typeof parallel !== 'boolean' ||
     !Number.isSafeInteger(warmup) ||
@@ -123,9 +134,9 @@ export async function compareRestored(
   const drift = () => ({ batches: 0, missed: 0, predicted: 0 });
   const totals = [drift(), drift()];
   try {
-    for (const root of [base, candidate]) worlds.push(await open(root, resolve(resume)));
+    for (const root of [base, candidate]) worlds.push(await open(root, options));
     const [a, b] = worlds;
-    for (const k of ['tick', 'scale', 'rules', 'seed', 'bodyCount', 'backend']) {
+    for (const k of ['tick', 'scale', 'rules', 'seed', 'habitat', 'controller', 'bodyCount', 'backend']) {
       if (a[k] !== b[k]) throw new Error('Different starting worlds at ' + k);
     }
     // Finish both handoffs before measuring either world, even without warmup.
@@ -169,6 +180,7 @@ export async function compareRestored(
       comparison.drift = totals[1];
     }
     return {
+      ...(fresh && { habitat: options.habitat, controller: options.controller }),
       ...(parallel && { workers: 3 }),
       start: a.tick,
       scale: a.scale,
@@ -190,15 +202,23 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     allowPositionals: true,
     options: {
       parallel: { type: 'boolean' },
+      seed: { type: 'string' },
+      scale: { type: 'string' },
+      rules: { type: 'string' },
       warmup: { type: 'string', default: '60' },
       ticks: { type: 'string', default: '160' },
       block: { type: 'string', default: '20' },
     },
   });
-  if (positionals.length < 2 || positionals.length > 3) throw new Error(usage);
-  const [resume, base, candidate] = positionals;
+  const resume = values.seed === undefined ? positionals.shift() : undefined;
+  if (positionals.length < 1 || positionals.length > 2) throw new Error(usage);
+  const [base, candidate] = positionals;
+  const number = s => s === undefined ? undefined : s.trim() ? Number(s) : NaN;
   const report = await compareRestored({
     resume,
+    seed: number(values.seed),
+    scale: number(values.scale),
+    rules: number(values.rules),
     base,
     candidate,
     parallel: values.parallel,

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
+import { bodyFields, bodyPrefix } from '../../sim-server/public/full-sim/js/classes/bodySlots.mjs';
+import { pointFields } from '../../sim-server/public/full-sim/js/classes/MassPoint.js';
 import { emptyProvisions } from '../../sim-server/public/full-sim/js/classes/provisions.mjs';
 import { lastCellMeal, receiveMeal } from '../../sim-server/public/full-sim/js/classes/uptake.mjs';
 import { feedingActivity } from '../../sim-server/public/full-sim/js/classes/dyeChemistry.mjs';
@@ -122,6 +124,9 @@ test('only a living solar cell can carry its coat. Parallel continuation preserv
     b.massPoints.some(p=>p.nodeType===N.EATER));
   const leaf=host.massPoints.find(p=>p.nodeType===N.PHOTOSYNTHETIC);
   const mouth=host.massPoints.find(p=>p.nodeType===N.EATER);
+  const layout=Reflect.ownKeys(host), cells=Reflect.ownKeys(leaf);
+  assert.ok(!bodyFields(host).includes('nectarEaten'));
+  assert.ok(!pointFields(leaf).includes('nectar'));
   const read=(rules=NECTAR_RULES)=>decodeBody(encodeBody(host),w.state,rules);
   mouth.nectar=1;assert.throws(()=>read());delete mouth.nectar;
   leaf.nectar=nectarCapacity(host,leaf)+1;assert.throws(()=>read());
@@ -130,6 +135,13 @@ test('only a living solar cell can carry its coat. Parallel continuation preserv
   host.nectarEaten=host.energyGainedFromEating+1;assert.throws(()=>read());
   host.nectarEaten=.5;
   host.energyGainedFromEating+=.5;
+  assert.deepEqual(Reflect.ownKeys(leaf),cells);
+  assert.deepEqual(Reflect.ownKeys(host),layout);
+  const copy=read();
+  assert.ok(bodyPrefix(bodyFields(copy))>0);
+  assert.deepEqual(Reflect.ownKeys(copy),layout);
+  assert.deepEqual(Reflect.ownKeys(copy.massPoints[host.massPoints.indexOf(leaf)]),cells);
+  assert.deepEqual(encodeBody(copy),encodeBody(host));
   const restored=await loadFrames(checkpointFrames(w),undefined,{gpu:false});
   t.after(()=>restored.dispose());
   await enableParallelWater(restored);

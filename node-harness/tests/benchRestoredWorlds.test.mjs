@@ -59,6 +59,24 @@ test('paired restores swap order, omit warmup, keep odd ticks and hash the same 
   assert.ok(!('workers' in r) && !('drift' in r.baseline));
   assert.deepEqual(closed, ['A', 'B']);
 });
+test('paired fresh worlds share one explicit launch profile and cannot override a save', async () => {
+  const { open, log } = mock();
+  const fresh = { ...opts, resume: undefined, seed: 0, scale: 8, rules: 174 };
+  for (const bad of [{ seed: 1.1 }, { rules: 12 }, { scale: 99 }, { resume: opts.resume }])
+    await assert.rejects(compareRestored({ ...fresh, ...bad }, open), /Usage/);
+  await assert.rejects(compareRestored({ ...opts, scale: 8 }, open), /Usage/);
+  assert.equal(log.length, 0);
+  const calls = [];
+  const report = await compareRestored(fresh, (root, profile) => {
+    calls.push(profile);
+    return open(root);
+  });
+  const expected = { seed: 0, scale: 8, rules: 174, habitat: 'archipelago', controller: 'adaptive' };
+  assert.deepEqual(calls, [expected, expected]);
+  assert.equal(report.controller, expected.controller);
+  assert.equal(report.habitat, expected.habitat);
+  assert.deepEqual(report.baseline, report.candidate);
+});
 test('bad inputs and divergent saves cannot report timings and both browsers are released after errors', async () => {
   for (const failure of ['load', 'lost', 'size', 'digest']) {
     const { open, closed } = mock(failure);

@@ -7,6 +7,7 @@ import { createBirthSpace } from '../../sim-server/public/full-sim/js/engine/bir
 import { buildReproductionIndex } from '../../sim-server/public/full-sim/js/engine/reproductionIndex.mjs';
 import { severSpring } from '../../sim-server/public/full-sim/js/engine/sever.mjs';
 import { rememberCut, tryRegeneration } from '../../sim-server/public/full-sim/js/engine/regeneration.mjs';
+import { bodyFields, bodyPrefix } from '../../sim-server/public/full-sim/js/classes/bodySlots.mjs';
 import { withRandomSource } from '../../sim-server/public/full-sim/js/engine/randomScope.mjs';
 import { mulberry32 } from '../../sim-server/public/full-sim/js/engine/random.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
@@ -50,7 +51,15 @@ function cut(w,b,s) {
 test('regrowth needs energy at the exact stump, an open site, a free growth slot and time',async t=>{
   const w = await basin(t);
   const b = w.living.get(0), s = b.springs[1], stub = s.p1;
+  const layout = Reflect.ownKeys(b);
   const {loss,repair,space} = cut(w,b,s);
+  assert.deepEqual(Reflect.ownKeys(b),layout);
+  assert.ok(bodyFields(b).includes('regeneration'));
+  const bytes = encodeBody(b);
+  const restored = decodeBody(bytes,w.state,169);
+  assert.ok(bodyPrefix(bodyFields(restored)) > 0);
+  assert.deepEqual(Reflect.ownKeys(restored),layout);
+  assert.deepEqual(encodeBody(restored),bytes);
   assert.equal(loss.removed.size,1);
   const stock = b.creatureEnergy, local = stub.localReserve;
   const count = b.massPoints.length, blueprint = structuredClone(b.blueprintPoints);
@@ -89,6 +98,8 @@ test('regrowth needs energy at the exact stump, an open site, a free growth slot
   assert.notEqual(p,s.p2);
   assert.equal(b.maturation.active.rods[0].end,s.restLength);
   assert.equal(b.regeneration,undefined);
+  assert.deepEqual(Reflect.ownKeys(b),layout);
+  assert.ok(!bodyFields(b).includes('regeneration'));
   assert.deepEqual(b.blueprintPoints,blueprint);
   decodeBody(encodeBody(b),w.state,169);
 });

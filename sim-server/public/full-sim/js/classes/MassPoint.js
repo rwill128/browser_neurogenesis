@@ -39,8 +39,7 @@ const optional = new Set([
     ...WEAPON_FIELDS, ...VENOM_FIELDS, 'reactionArmor',
     // A late bud or a charged gland keeps the ordinary point layout.
     'deferredRole', 'dyeStock', 'dyeRepair', 'dyeBlend',
-    // A caught tooth appends its handle after all reserved fields. Leave
-    // unused handles off the wire on both fresh and restored animals.
+    // Keep optional contact slots in wire order. Omit unused slots.
     'embedded', 'nectar',
 ]);
 
@@ -116,6 +115,8 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
                 point.dyeStock = undefined;
                 point.dyeRepair = undefined;
                 point.dyeBlend = undefined;
+                point.embedded = undefined;
+                point.nectar = undefined;
             }
             if (!Object.hasOwn(point, 'localPower')) Object.defineProperty(point, 'localPower', hiddenPower);
         }

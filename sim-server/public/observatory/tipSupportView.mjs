@@ -5,12 +5,17 @@ import { tissueName } from './tissues.mjs';
 
 // Only a paid, surviving spring counts. An ordinary triangle, a branch
 // with another sprout or an unused reach allele is not a closing spring.
-export function tipSpring(body, edge) {
+export function tipSpringReach(body, edge) {
   if (!edge.closingSite || edge.detached || edge.p1 === edge.p2 || edge.p1.detached ||
-      !body.massPoints.includes(edge.p1) || body.maturation?.active?.point === edge.p2) return false;
+      !body.massPoints.includes(edge.p1) || body.maturation?.active?.point === edge.p2) return;
   const site = closingSiteForTip(body,edge.p2);
-  return site?.id === edge.closingSite && Number.isFinite(edge.restLength) && edge.restLength >= 4 &&
-    edge.restLength <= closingReach(site.closingReach);
+  if (site?.id === edge.closingSite && site.closingReach === closingReach(site.closingReach) &&
+      Number.isFinite(edge.restLength) && edge.restLength >= 4 && edge.restLength <= site.closingReach)
+    return site.closingReach;
+}
+
+export function tipSpring(body, edge) {
+  return tipSpringReach(body,edge) !== undefined;
 }
 
 // A new point's stem ends at the point. Later buds anchored there start
@@ -41,8 +46,10 @@ function check(ok) {
 
 // One sparse row per body, followed by ordered spring index / site ID
 // pairs. Check the exact current links without expanding recorded bodies.
-export function readTipEdges(row, links, offset, n, m) {
+export function readTipEdges(row, links, offset, n, m, reaches) {
   check(Array.isArray(row) && row.length >= 3 && row.length % 2 && row.length <= 2*Math.min(n,m)+1);
+  if (reaches !== undefined) check(Array.isArray(reaches) && reaches.length === (row.length-1)/2);
+  const bySite = reaches?.length > 1 ? new Map() : null;
   const edges = new Map(), tips = new Map();
   let last = -1;
   for (let i=1; i<row.length; i+=2) {
@@ -53,6 +60,14 @@ export function readTipEdges(row, links, offset, n, m) {
     check(neighbor < n && tip < n && neighbor !== tip && !tips.has(tip));
     last = index;
     const edge = {key:'growth-'+site, tip, neighbor, root:null};
+    // Earlier frames identify paid links but omit the allele. Never infer
+    // it from a relative, even one expressing the same developmental site.
+    if (reaches) {
+      const reach = reaches[(i-1)/2];
+      check(reach === closingReach(reach) && reach >= 4 && (!bySite?.has(site) || bySite.get(site) === reach));
+      bySite?.set(site,reach);
+      edge.reach = reach;
+    }
     tips.set(tip,edge);
     edges.set(index,edge);
   }
@@ -84,7 +99,8 @@ export function checkTipDetail(view,body,sites) {
     for (const line of row.supports) {
       check(Array.isArray(line) && line.length === 5);
       const [index,tip,neighbor,root,length] = line, edge = edges.get(index);
-      check(edge && !seen?.has(index) && edge.key === row.key && edge.tip === tip && edge.neighbor === neighbor &&
+      check(edge && !seen?.has(index) && edge.key === row.key && (edge.reach === undefined || edge.reach === reach) &&
+        edge.tip === tip && edge.neighbor === neighbor &&
         edge.root === root && row.cells.includes(tip) && Number.isFinite(length) && length >= 4 && length <= reach);
       const cell = row.pattern.find(c => c?.[3] === tip);
       check(Array.isArray(cell) && Number.isSafeInteger(cell[0]) && cell[0] >= 0 &&

@@ -24,6 +24,11 @@ export function reviewDescription(packet, limit = limits.description) {
   const description = json(packet);
   if (description.byteLength <= limit) return { description };
   const field = tissueField(packet.meta.rules), reason = 'description size limit';
+  // Keep the physical edges even when optional allele labels cannot fit.
+  if (packet.tipReaches !== undefined) {
+    const { tipReaches, ...prior } = packet;
+    return { ...reviewDescription(prior, limit), tipReachesSkipped: reason };
+  }
   // A transient mark must never displace the older tissue and bite records.
   if (packet.branchLosses !== undefined) {
     const { branchLosses, ...prior } = packet;

@@ -12,7 +12,7 @@ import { bodyComparison } from '../../sim-server/public/observatory/development.
 import { tipSpring, readTipEdges, checkTipDetail } from '../../sim-server/public/observatory/tipSupportView.mjs';
 import { applyViewDetail, inspectView, packView, unpackDisplay, unpackRecording }
   from '../../sim-server/public/observatory/viewPacket.mjs';
-import { openReviewWriter } from '../../scripts/review-writer.mjs';
+import { openReviewWriter, reviewDescription } from '../../scripts/review-writer.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
 
 const key = 'tipSupport';
@@ -106,6 +106,15 @@ test('a compacted triangle carries the surviving edge, with no stale connection 
   }
 });
 
+test('a repeated site has one exact reach in a body, with distinct values allowed at other sites',()=>{
+  const read=(second,reaches)=>readTipEdges([0,0,'site-1-0',1,second],[0,1,0,2],0,3,2,reaches);
+  assert.throws(()=>read('site-1-0',[4,9]),/Invalid tip support/);
+  assert.equal(read('site-1-0',[4,4]).get(1).reach,4);
+  const edges=read('site-1-1',[4,9]);
+  assert.equal(edges.get(0).reach,4);
+  assert.equal(edges.get(1).reach,9);
+});
+
 test('growth labels distinguish thorns from fangs and the mint key only counts the pinned build',()=>{
   const {body,tip}=mesh();
   Object.assign(tip,{nodeType:0,thorn:true,venomStock:.1});
@@ -132,8 +141,8 @@ async function basin(t,rules=161) {
 
 // A deliberately marked triangle on a real packet. No step runs with the
 // fixture installed. The growth mechanism has separate engine tests.
-function install(w) {
-  const body=w.population.find(b=>b.massPoints.length>=3 && b.growthGenome.growthProgram.some(op=>op.op==='GROW'));
+function install(w,skip) {
+  const body=w.population.find(b=>b!==skip && b.massPoints.length>=3 && b.growthGenome.growthProgram.some(op=>op.op==='GROW'));
   const {site}=body.growthGenome.growthProgram.find(op=>op.op==='GROW');
   const [root,side,tip]=body.massPoints;
   const {springs,growthProgramState}=body;
@@ -156,17 +165,23 @@ test('Finder follows current supports through live selection, replay and proxy r
   const w=await basin(t);
   const empty=packView(w).packet;
   assert.deepEqual(empty.tipSupports,[]);
+  assert.ok(!('tipReaches' in empty));
   assert.ok(filterGroups.find(([label])=>label==='Development')[1].some(([k])=>k===key));
   const {body,site,slot,restore}=install(w);
   const {packet,transfer}=packView(w,body.id);
   assert.deepEqual(packet.tipSupports,[[slot,2,site.id]]);
+  assert.deepEqual(packet.tipReaches,[[8.5]]);
+  assert.ok(!('tipOwners' in packet));
   const frame=structuredClone(packet,{transfer}), view=unpackDisplay(frame);
-  const proxy=view.living.get(body.id);
+  const proxy=view.living.get(body.id), owners=view.tipOwners;
   const movie=unpackRecording(structuredClone(frame));
   for (const world of [w,view,movie]) {
     assert.equal(find(world).count,1);
     assert.equal(find(world).body.id,body.id);
   }
+  assert.equal(movie.tipOwners.length,1);
+  assert.equal(movie.tipOwners[0],movie.living.get(body.id));
+  assert.equal(movie.tipOwners[0].tipEdges.get(2).reach,8.5);
   assert.ok(movie.population.every(b=>!b.shape));
   const row=view.development.sites.find(r=>r.supports);
   assert.deepEqual(row.supports,[[2,2,1,0,8]]);
@@ -174,17 +189,51 @@ test('Finder follows current supports through live selection, replay and proxy r
   const detail=inspectView(w,body.id);
   restore();
   const after=packView(w,body.id).packet;
-  for (const f of [after,frame,empty,frame,after]) {
+  const legacy={...frame};
+  delete legacy.tipReaches;
+  const oldMovie=unpackRecording(legacy);
+  assert.ok(!('reach' in oldMovie.tipOwners[0].tipEdges.get(2)));
+  assert.ok(oldMovie.population.every(b=>!b.shape));
+  for (const f of [after,frame,legacy,empty,legacy,frame,after]) {
     unpackDisplay(f,view);
     assert.equal(view.living.get(body.id),proxy);
-    assert.equal(find(view).count,f===frame?1:0);
-    assert.equal(!!proxy.tipEdges,f===frame);
+    const supported=f===frame || f===legacy;
+    assert.equal(find(view).count,supported?1:0);
+    assert.equal(!!proxy.tipEdges,supported);
+    assert.equal(view.tipOwners,owners);
+    assert.equal(owners.length,supported?1:0);
+    if (supported) {
+      assert.equal(owners[0],proxy);
+      assert.equal(proxy.tipEdges.get(2).reach,f===frame?8.5:undefined);
+    }
   }
   assert.throws(()=>applyViewDetail(view,detail),/Invalid tip support/);
   assert.ok(!view.development.sites.some(r=>r.supports));
   const old=unpackDisplay({...empty,tipSupports:undefined},view);
   assert.equal(old.hasTipSupports,false);
+  assert.equal(owners.length,0);
   assert.equal(find(old).count,0);
+});
+
+test('sparse owners and reaches stay aligned when the first of two supported bodies loses its spring',async t=>{
+  const w=await basin(t);
+  const first=install(w), second=install(w,first.body);
+  second.site.closingReach=8.659234;
+  const {packet}=packView(w);
+  assert.deepEqual(packet.tipReaches,[[8.5],[8.659234]]);
+  const view=unpackDisplay(packet), owners=view.tipOwners;
+  const a=view.living.get(first.body.id), b=view.living.get(second.body.id);
+  assert.equal(owners.length,2);
+  assert.equal(owners[0],a);
+  assert.equal(owners[1],b);
+  first.restore();
+  unpackDisplay(packView(w).packet,view);
+  assert.equal(owners.length,1);
+  assert.equal(owners[0],b);
+  assert.equal(a.tipEdges,null);
+  assert.equal(b.tipEdges.get(2).reach,8.659234);
+  applyViewDetail(view,inspectView(w,second.body.id));
+  second.restore();
 });
 
 test('packet rejects duplicate, stale and misattributed edges and mismatched site details',async t=>{
@@ -198,8 +247,14 @@ test('packet rejects duplicate, stale and misattributed edges and mismatched sit
     [[slot,2,site.id,1,site.id]],[[slot,1,site.id,2,site.id]],[[slot,2,'unknown']],
     [[slot,2,'site-1-1']],[[slot,0,site.id]],[],undefined,
   ]) assert.throws(()=>unpackRecording({...packet,tipSupports}),/Invalid tip support/);
+  for (const tipReaches of [
+    null,{},[],[[8.5],[8.5]],[null],[undefined],[[]],[[true]],[['8.5']],[[NaN]],[[Infinity]],
+    [[3.999]],[[9.001]],[[8,8]],[[8.4]],
+  ]) assert.throws(()=>unpackRecording({...packet,tipReaches}),/Invalid tip support/);
+  const delayed=unpackRecording({...packet,detail:null,tipReaches:[[8.4]]});
+  assert.throws(()=>applyViewDetail(delayed,packet.detail),/Invalid tip support/);
   for (const change of [
-    row=>row.closingReach=7, row=>row.closingReach=10, row=>row.closingReach=NaN, row=>row.supports=[],
+    row=>row.closingReach=7, row=>row.closingReach=8.4, row=>row.closingReach=10, row=>row.closingReach=NaN, row=>row.supports=[],
     row=>row.supports[0][4]=3, row=>row.supports[0][3]=null, row=>row.supports[0][1]=1,
     row=>row.supports.push(row.supports[0]),row=>row.cells=[],
   ]) {
@@ -216,6 +271,7 @@ test('older worlds and omitted rosters are readable without inventing tip spring
   assert.equal(unpackDisplay(packet).hasTipSupports,false);
   assert.equal(find(unpackRecording(packet)).count,0);
   assert.throws(()=>unpackRecording({...packet,tipSupports:[]}),/Invalid tip support/);
+  assert.throws(()=>unpackRecording({...packet,tipReaches:[]}),/Invalid tip support/);
 });
 
 test('a file recording can seek across a marked spring without reading every mesh',async t=>{
@@ -236,8 +292,20 @@ test('a file recording can seek across a marked spring without reading every mes
   for (const i of [1,2,0,1]) {
     const {view,detail}=await movie.frame(i);
     assert.equal(find(view).count,i===1?1:0);
+    assert.equal(view.tipOwners.length,i===1?1:0);
+    if (i===1) {
+      assert.equal(view.tipOwners[0],view.living.get(body.id));
+      assert.equal(view.tipOwners[0].tipEdges.get(2).reach,8.5);
+    }
     applyViewDetail(view,await detail(body.id));
     assert.equal(!!view.development.sites.find(r=>r.supports),i===1);
     assert.ok(view.population.every(b=>!b.shape));
   }
+});
+test('a full recording keeps physical edges and receipts ahead of optional reach labels',async()=>{
+  const prior={meta:{rules:161},tipSupports:[[1,2]],branchLosses:[1],surfacePulses:[2]};
+  const limit=Buffer.byteLength(JSON.stringify(prior));
+  const {description,tipReachesSkipped}=reviewDescription({...prior,tipReaches:[[5]]},limit);
+  assert.equal(tipReachesSkipped,'description size limit');
+  assert.deepEqual(JSON.parse(description),prior);
 });

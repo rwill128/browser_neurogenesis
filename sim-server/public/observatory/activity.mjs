@@ -6,6 +6,7 @@ import { recordedThorn } from './weaponState.mjs';
 import { inspectModulation } from '../full-sim/js/classes/modulation.mjs';
 import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
 import { tipSpring } from './tipSupportView.mjs';
+import { sharedSupports } from './siteRelatives.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { matchedMeals } from './firstMeals.mjs';
 import { openingFilters, dimOpening, deepOpening } from './seedOpening.mjs';
@@ -129,6 +130,7 @@ export const filterGroups = [
     ['lateController', 'Inherited wiring after birth'],
     ['advancedBud', 'Grew around a blocked bud'],
     ['tipSupport', 'Tip with an added spring'],
+    ['sharedSupport', 'Added springs from a shared site'],
     ['reach', 'Extended branch'],
     ['activeTip', 'Active tip on extended branch'],
     ['stroke', 'Tissue from a growth stroke'],
@@ -443,7 +445,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const mask = (arrivalMask.get(filter) ?? 0) | (arrivalMask.get(also) ?? 0);
   const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
   const extra = !requirePose && also !== 'all' && also !== filter && !arrivalMask.has(also);
-  let compared, decision, bites, commands, clasps, fields;
+  let compared, decision, bites, commands, clasps, fields, shared;
   const adaptive = world.controller === 'adaptive';
   const check = (b, flags, key, modulation) => {
     if (key === 'adaptiveBrain') return adaptive && !!(modulation & ACTIVE);
@@ -456,6 +458,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'biteInputs') return (bites ??= pairedBiteInputs(world)).has(b.id);
     if (key === 'waitingPolicy') return b.waitingPolicy ?? !!b.latePolicy;
     if (key === 'lateController') return b.brain?.brainNode?.neuronData?.latePolicyAge !== undefined;
+    if (key === 'sharedSupport') return world.rules >= CLOSING_REACH_RULES &&
+      (shared??=sharedSupports(world)).has(b.id);
     if (key === 'tipSupport') return world.rules >= CLOSING_REACH_RULES &&
       (world.buffers ? !!b.tipEdges : b.springs.some(s => tipSpring(b,s)));
     if (key === 'advancedBud') return world.rules >= INDEPENDENT_BUD_RULES &&

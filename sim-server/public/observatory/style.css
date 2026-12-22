@@ -3377,3 +3377,45 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
   .wash-time { gap: 8px; }
   .wash-jump button { font-size: 12px; }
 }
+
+.shared-site {
+  width: 100%;
+  margin: 5px 0;
+  padding: 12px 0;
+  border-block: 1px solid #283747;
+  font-size: 12px;
+}
+.shared-site > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  align-items: baseline;
+}
+.shared-site > div:first-child span { color: var(--mint); font-size: 12px; }
+.shared-site [data-peers-next] { min-height: 24px; padding: 2px 4px; font-size: 11px; color: var(--mint); }
+.site-peers { display: flex; gap: 5px; margin: 10px 0; }
+.site-peers > * {
+  display: flex;
+  gap: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: start;
+  padding: 7px 1px;
+  border: 1px solid #304253;
+  background: #102030;
+  color: #b9cce0;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.site-peers svg { width: 100%; max-width: 112px; height: auto; }
+.site-peers b { font: 600 12px ui-monospace, monospace; margin-top: 2px; color: #eef6ff; }
+.site-peers > div { border-color: #428076; background: #112c31; }
+.site-peers button:hover,.site-peers button:focus-visible { border-color: var(--mint); background: #163243; }
+.site-pairs > div { display: flex; gap: 10px; text-align: left; margin: 5px 0; }
+.site-pairs b { min-width: 7ch; font: 500 12px/1.4 ui-monospace, monospace; color: var(--mint); }
+.site-pairs span { line-height: 1.4; }
+.shared-site p { color: #adc1d5; font-size: 12px; text-align: left; line-height: 1.45; margin: 8px 0 0; }

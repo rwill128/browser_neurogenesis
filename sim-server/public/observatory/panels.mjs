@@ -59,6 +59,7 @@ import { icon } from './icons.mjs';
 import { arrivalLabel, arrivalMask } from './bankArrivals.mjs';
 import { armGroup, armGroupPanel, armOrigin } from './armOrigins.mjs';
 import { bodyComparison, developmentPanel, inspectDevelopment, musclePanel, tissueColor } from './development.mjs';
+import { sharedPanel } from './siteRelatives.mjs';
 
 const el = (id) => document.getElementById(id);
 const quantity = (n, noun, plural = noun + 's') => n.toLocaleString() + ' ' + (n === 1 ? noun : plural);
@@ -317,7 +318,7 @@ function anchorReading(pane,selectors,field,pin) {
   }
 }
 
-export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null, fieldPair = null, split = null) {
+export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null, fieldPair = null, split = null, peerPage = 0) {
   const pane = el('details');
   if (!body) {
     // The empty inspector has no live values. Keep its focus and hit target
@@ -397,6 +398,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   pane.innerHTML = `<section class="block profile">
     ${previousId == null ? '' : `<button class="kin-back" data-return-to="${previousId}">${icon('right')} Back to #${previousId}</button>`}
     ${body.massPoints.length ? (development ? bodyComparison(body, development, nodeNames, alive, pin, position, group?.pair, feeding?.number) : portrait(body)) : ''}
+    ${alive && development ? sharedPanel(w,body,pin,peerPage) : ''}
     <h2 style="color:${formColor(body)}">Organism #${id}</h2>
     <small>${alive ? 'Generation ' + body.generation + ' · ' + control : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
     ${feeding ? feeding.map : ''}

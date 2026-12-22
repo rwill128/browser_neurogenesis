@@ -51,6 +51,7 @@ import { visionLayer } from './receptorView.mjs';
 import { biteLayer } from './biteMarks.mjs';
 import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
+import { sharedTarget, sharedSupports } from './siteRelatives.mjs';
 import { responsePlot } from './responseView.mjs';
 import { pairTracker } from './pairTracker.mjs';
 import { pinnedFeeder, feedingWatch } from './feedingWatch.mjs';
@@ -365,12 +366,12 @@ export function mountViewer(source) {
 
   // Let the reader finish inspecting a live snapshot after it rotates out
   // of the feed. A recording only knows the events inside the chosen frame.
-  let lastSplit;
+  let lastSplit,peerPage=0;
   function renderDetails() {
     const current = selected && world.branchLosses?.find(r => r.id === selected.id);
     if (review || current || lastSplit?.id !== selected?.id || lastSplit?.tick > world.tick)
       lastSplit = current;
-    details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair, lastSplit);
+    details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair, lastSplit, peerPage);
   }
 
   let preferredCue;
@@ -379,6 +380,7 @@ export function mountViewer(source) {
     preferredCue = undefined;
     if (!navigating) trail.length = 0;
     selected = b;
+    peerPage=0;
     trailAge = null;
     pinnedPart = null;
     following = !!b && follow;
@@ -529,6 +531,28 @@ export function mountViewer(source) {
     const b = e.target.closest('button');
     if (!b || !world) return;
     if (b.hasAttribute('data-wash-story')) return showWashStory();
+    if (b.dataset.peersNext && selected && pinnedPart?.startsWith('growth-site-')) {
+      const focus=b.matches(':focus-visible');
+      peerPage++;
+      renderDetails();
+      if(focus)$('details').querySelector('[data-peers-next]')?.focus({preventScroll:true});
+      return;
+    }
+    if (b.dataset.sitePeer !== undefined) {
+      const key=b.dataset.growthKey,from=Number(b.dataset.owner);
+      const target=selected?.id===from && pinnedPart?.split('/')[0]===key &&
+        sharedTarget(world,from,Number(b.dataset.sitePeer),key);
+      if(!target)return notify('These bodies no longer share a supported tip.');
+      pair.stop();
+      if(trail.length===64)trail.shift();
+      trail.push(from);
+      select(target,true,true);
+      pinnedPart=key;
+      camera.focus(target,'part');
+      dirty=pendingPanel=true;
+      renderDetails();
+      return;
+    }
     if (b.id === 'firstMeals') return compareMeals();
     if (b.dataset.testOutlet && world.canCompare && !review && !token && selected) {
       const preferredMark = markSupport(world, selected, $('cellSupport'));
@@ -624,6 +648,7 @@ export function mountViewer(source) {
       pair.stop();
       const parentSite = b.dataset.site?.includes('/') ? part.split('/')[0] : null;
       pinnedPart = pinnedPart === part ? parentSite : part;
+      peerPage=0;
       // Endpoint identities survive the loss of cells elsewhere in the body.
       if (pinnedPart) {
         following = true;
@@ -688,6 +713,9 @@ export function mountViewer(source) {
     if (b.id === 'pick') select(world.population.at(-1), true);
     if (b.dataset.body !== undefined || b.dataset.root !== undefined) {
       const target = world.living.get(Number(b.dataset.body));
+      const tracing=b.id==='specimen' && selectors.some(p=>p.value==='sharedSupport');
+      const site=tracing && target && sharedSupports(world).get(target.id);
+      if(tracing && !site)return notify('This body no longer has a shared spring. Try another match.');
       if (!target && b.classList.contains('first-child')) return notify('The first child has died.');
       if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
       if (!target && b.closest('#parentGrip')) return notify('This parent has died.');
@@ -746,6 +774,12 @@ export function mountViewer(source) {
         return revealSignal();
       }
       if (target && b.id === 'specimen') {
+        if(site){
+          pinnedPart=site;
+          camera.focus(target,'part');
+          dirty=pendingPanel=true;
+          renderDetails();
+        }
         preferredCue=feedingTests.find(([key])=>selectors.some(p=>p.value===key))?.[2];
         const grain = selectors.find(p => p.value === 'grainCaught' || p.value === 'grainMissed')?.value;
         if (selectors.some(p => p.value === 'familyMeals' || p.value === 'offshoreMeals'))
@@ -1931,6 +1965,7 @@ export function mountViewer(source) {
         ['pastLifespan', renewal],
         ['advancedBud', advancedBuds],
         ['tipSupport', tipSupports],
+        ['sharedSupport', tipSupports],
         ['waitingPolicy', late], ['lateController', late],
         ['armCarrier', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
         ['armRoles', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],

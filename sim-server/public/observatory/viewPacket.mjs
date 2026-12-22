@@ -41,7 +41,7 @@ import { SEED_DIET_RULES, SEED_JAW_RULES } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
-import { tipSpring, readTipEdges, checkTipDetail } from './tipSupportView.mjs';
+import { tipSpringReach, readTipEdges, checkTipDetail } from './tipSupportView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { frameBits, impactBits, impactCode, validCellFlags } from './impactView.mjs';
@@ -394,6 +394,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const renewalCounts = world.rules >= RENEWAL_RULES ? [] : undefined;
   const lateControllers = world.rules >= LATE_POLICY_RULES ? [] : undefined;
   const tipSupports = world.rules >= CLOSING_REACH_RULES ? [] : undefined;
+  let tipReaches;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
@@ -601,19 +602,28 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (islands && nodes.length) islands.locate(slot, b, cx / nodes.length, cy / nodes.length);
     if (beyond) renewalCounts.push(slot, beyond);
     if (advanced) advancedBuds.push(slot);
-    let supports;
+    let supports, reaches;
     // Links index the small, current body-local point array. Rebuild them
     // from real endpoints even when a rewiring leaves the counts unchanged.
     for (let i = 0; i < b.springs.length; i++) {
       const s = b.springs[i];
       links[l++] = nodes.indexOf(s.p1);
       links[l++] = nodes.indexOf(s.p2);
-      if (tipSupports && s.closingSite && tipSpring(b,s)) (supports ??= [slot]).push(i,s.closingSite);
+      if (tipSupports && s.closingSite) {
+        const reach = tipSpringReach(b,s);
+        if (reach !== undefined) {
+          (supports ??= [slot]).push(i,s.closingSite);
+          (reaches ??= []).push(reach);
+        }
+      }
     }
-    if (supports) tipSupports.push(supports);
+    if (supports) {
+      tipSupports.push(supports);
+      (tipReaches ??= []).push(reaches);
+    }
     slot++;
   }
-  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, lateControllers };
+  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -814,7 +824,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, lateControllers } =
+  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const stock = writeObjects(world, arrays, counts);
   if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
@@ -846,6 +856,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(renewalCounts && { renewalCounts }),
     ...(advancedBuds && { advancedBuds }),
     ...(tipSupports && { tipSupports }),
+    ...(tipReaches && { tipReaches }),
     ...(lateControllers && { lateControllers }),
     ...(arrivals ? { arrivals } : {}),
     ...(islands ? { islets: islands.finish() } : {}),
@@ -990,6 +1001,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   view.hasTipSupports = tipSupports !== undefined;
   if (view.hasTipSupports && (!(view.rules >= CLOSING_REACH_RULES) || !Array.isArray(tipSupports) ||
       tipSupports.length > packet.counts.bodies)) throw Error('Invalid tip support roster.');
+  const tipReaches = packet.tipReaches;
+  if (tipReaches !== undefined && (!Array.isArray(tipReaches) || tipReaches.length !== tipSupports?.length))
+    throw Error('Invalid tip support reaches.');
+  view.tipOwners.length = 0;
   let tipIndex = 0;
   const late = packet.lateControllers;
   view.hasLateControllers = late !== undefined;
@@ -1113,8 +1128,11 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.absoluteAgeTicks = bodies[j++];
     const cellCount = bodies[j++],
       springCount = bodies[j++];
-    b.tipEdges = tipSupports?.[tipIndex]?.[0] === i
-      ? readTipEdges(tipSupports[tipIndex++],links,l,cellCount,springCount) : null;
+    if (tipSupports?.[tipIndex]?.[0] === i) {
+      const reaches = tipReaches ? tipReaches[tipIndex] ?? null : undefined;
+      b.tipEdges = readTipEdges(tipSupports[tipIndex++],links,l,cellCount,springCount,reaches);
+      view.tipOwners.push(b);
+    } else b.tipEdges = null;
     if (powerRows?.[powerIndex]?.[0] === i) b.cellPower = readPower(powerRows[powerIndex++], cellCount);
     else if (b.cellPower) b.cellPower = undefined;
     if (fangRows?.[fangIndex]?.[0] === i)
@@ -1346,6 +1364,7 @@ function createView() {
     fluid,
     population,
     living: new Map(),
+    tipOwners: [],
     state: { particles: [], softBodyPopulation: population, fluidField: fluid },
     dispersal: { motes: [] },
     descent: {

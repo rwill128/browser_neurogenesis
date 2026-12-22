@@ -34,9 +34,19 @@ export function finishGrowthSupports(w, onBuilt) {
   if (!(w.rules >= CLOSING_REACH_RULES)) return;
   const queue = pending.get(w.state.spatialGrid);
   if (!queue?.length) return;
-  settle(w,queue,'support',({body,site},status,span,price,edge)=>{
-    if (!body.motionGene) settleSupportStrain(body,status === 'ready');
+  // Private replays can withhold just one otherwise available purchase.
+  // Ordinary worlds never install a treatment.
+  const trial = w.state.spatialGrid.supportTreatment;
+  if (trial && (w.rules!==161 || w.controller!=='adaptive' || typeof trial!=='function'))
+    throw Error('Support controls require an adaptive R161 replay');
+  settle(w,queue,trial??'support',({body,site},status,span,price,edge)=>{
+    if (!body.motionGene) settleSupportStrain(body,!!edge);
     if (status !== 'ready') return;
+    if (!edge) {
+      // The chart must follow the actual reserves in both controls.
+      onBuilt?.(body,edge,price);
+      return;
+    }
     edge.closingSite = site;
     // Neural inputs include strain on each spring. Resizing them must
     // not spend the next organism's random draws or add a motor.
@@ -127,7 +137,10 @@ function settle(w, queue, mode, notify) {
       notify(proposal,'unfunded');
       continue;
     }
-    const edge = build(body,final,price,config,mode);
+    const treatment = typeof mode==='function' ? mode(proposal,final,price) : mode;
+    if (treatment!=='support' && treatment!=='original' && treatment!=='cost')
+      throw Error('Unknown growth treatment');
+    const edge = build(body,final,price,config,treatment);
     // Adding a chord inside the old disk bounds does not change index
     // bounds. Subsequent queries test the real springs on the live body.
     notify(proposal,'ready',final,price,edge);

@@ -97,3 +97,37 @@ test('family snapshots match one uninterrupted report and preserve full CPU stat
   assert.deepEqual(chunks.records,once.records);
   assert.deepEqual(chunks.tips,once.tips);
 });
+
+test('the one-purchase replay preserves the intact world and withholds only paid material or the spring',async()=>{
+  const {replaySupport}=await import('../../scripts/replay-tip.mjs');
+  let plain,opening,paid;
+  for(const mode of ['off','natural','material','skip','miss']){
+    const w=await createBasin({seed:1321,scale:2,rules:161,controller:'adaptive',gpu:false});
+    try{
+      const {b}=prepare(w),grid=w.state.spatialGrid;
+      const prior=grid.observePartnerWound;
+      if(mode==='off'){
+        for(let i=0;i<4;i++)w.step();
+        plain=await digest(w);
+        continue;
+      }
+      if(mode==='miss')await assert.rejects(replaySupport(w,{
+        id:174,when:2,to:4,mode:'skip',parallel:false}),/did not occur/);
+      else{
+        const r=await replaySupport(w,{id:174,when:1,to:4,mode,parallel:false});
+        opening??=r.opening;
+        assert.deepEqual(r.opening,opening);
+        const f=r.frames[0];
+        paid??=f.energy;
+        assert.equal(f.edge,mode==='natural');
+        assert.equal(f.energy,mode==='skip'?opening.energy:paid);
+        assert.equal(r.frames[1].root,null);
+        assert.equal(!!r.frames[1].tip,mode==='natural');
+        assert.equal(w.living.get(174),b);
+        if(mode==='natural')assert.equal(await digest(w),plain);
+      }
+      assert.equal(grid.observePartnerWound,prior);
+      assert.ok(!Object.hasOwn(grid,'supportTreatment'));
+    }finally{w.dispose()}
+  }
+});

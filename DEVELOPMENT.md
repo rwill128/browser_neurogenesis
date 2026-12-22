@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can the same growth instruction make different working structures?
+
+[Checkpoint 388](docs/SHARED-SITE.md) compares living bodies and actual spring endpoints from a shared growth site. Choose **Added springs from a shared site** in the finder. In two 12× worlds, 52 of 60 inherited sites that kept their reach, matured a tip on one stem and had a candidate in range added a spring. Three of those programs arrived in pollen. The two longest repeated building chains each spanned three individuals. The #1672 jet support reduced excursion and changed encounters. Both controls admitted one extra child.
+
+In ordinary world 1337 the supported mouth of #6614 gripped and cleaned the same thorn that had punctured it. Count exact weapons, injuries and chances to clean across worlds. Separate first wounds from older ongoing contacts, account for relatedness and keep the independent costs of washing and exchange visible. Isolate the effect of removing dye from a weapon. Continue the matched spring and cleaning follow-ups.
+
 ## Which connections grow back in the next generation?
 
 [Checkpoint 387](docs/TIP-GROWTH.md) gives each growth site a mutable reach in new worlds (R161). A mature tip with one stem can build a second, passive spring if its reach, geometry and energy allow. Find **Tip with an added spring** and use **Trace tip spring** to pin the site. #1672 in 1334 at 2,400 has a jet-to-jet link and a thorn-to-mouth link from the same instruction. Neural controllers can learn from strain on these springs, including an inherited response specific to the matching connection.

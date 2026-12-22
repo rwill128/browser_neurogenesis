@@ -4290,7 +4290,7 @@ export class SoftBody {
             const direct = limited && receptors && config.EVOLUTION_RULES >= DIRECTIONAL_RULES &&
                 (point.eyeAxisX || point.eyeAxisY);
             if (direct && !previous) limited = false;
-            let trace = !!direct, closestSq, nearest, rocks;
+            let trace = !!direct, closestSq, nearest, rocks, seed;
             for (;;) {
                 // The contact pass bounds the displacement of every original
                 // endpoint, including those pruned during integration. Expand
@@ -4362,6 +4362,13 @@ export class SoftBody {
                     }
                 }
                 if (limited && !nearest) {
+                    // No visible particle inside this strict cutoff. A seed
+                    // inside it beats every remaining loose-food candidate.
+                    // Ties on the boundary still need the full ordered scan.
+                    if (food && seeSeeds && grid.seedSight?.acceptsEyeHint) {
+                        seed = grid.seedSight(point, closestSq, fluidFieldRef, lightField, gain);
+                        if (seed) break;
+                    }
                     limited = false;
                     continue;
                 }
@@ -4379,7 +4386,7 @@ export class SoftBody {
             // can only replace it with a strictly closer, visible seed.
             let pos = nearest?.pos;
             if (food && seeSeeds && grid.seedSight) {
-                const seed = grid.seedSight(point, closestSq, fluidFieldRef, lightField, gain);
+                seed ??= grid.seedSight(point, closestSq, fluidFieldRef, lightField, gain);
                 if (seed) {
                     nearest = null;
                     pos = seed;

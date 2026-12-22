@@ -283,6 +283,9 @@ export function seedMeals(motes, stats, config) {
     }
     motes.length = keep;
   }
+  // Opt in only this index. A miss leaves the eye untouched, so a
+  // larger search can retry safely. Custom observers keep one call.
+  sight.acceptsEyeHint = true;
   const visible = config.EVOLUTION_RULES >= SEED_SIGHT_RULES;
   return { reset, index, touch, finish, jaws, sight: visible ? sight : null };
 }

@@ -11,6 +11,22 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When a nearby seed settles the search
+
+Checkpoint 442 lets a food eye check the seed index before repeating a local particle search over its full radius. If the small search found no visible particle, a visible seed strictly inside that radius beats every remaining particle. A miss, a boundary tie or an obstruction still allows the original search. The periodic seam path and third-party callbacks keep their original scans. A rejected ray must leave optical output unchanged. The seed bins use positions after advection.
+
+We measured complete 24× Archipelagos using WebGPU, adaptive rhythms and three helpers. Each comparison used 48 warmup ticks then alternating eight-tick blocks, repeated with the launch order reversed. Times are means in milliseconds per tick for the ordinary and changed versions. Other studies were running on the machine.
+
+| Seed and start | Measured ticks per comparison | Ordinary first | Changed first | Reduction across orders |
+| --- | ---: | ---: | ---: | ---: |
+| 1341 at 21,000 | 224 | 451.10 → 442.32 | 424.37 → 421.33 | 1.35% |
+| 1341 at 27,000 | 224 | 458.89 → 450.32 | 466.51 → 461.52 | 1.46% |
+| 1342 at 6,000 | 160 | 105.11 → 104.37 | 105.31 → 105.51 | 0.25% |
+
+The older worlds showed small savings in both orders. Treat the sparse result as inconclusive. The final saves matched in all six comparisons (804,833,597, 894,787,633 and 355,637,609 uncompressed bytes respectively). The 24-frame film of #41507 losing its tip also matched byte for byte. The main suite passed 3,899 with 32 skipped and the WebGPU suite passed 46 with five skipped.
+
+Use `node scripts/bench-restored-worlds.mjs SAVE BEFORE AFTER --warmup 48 --ticks 224 --block 8 --parallel`, then exchange BEFORE and AFTER. The focused tests in `seedHint.test.mjs` include particle priority, thresholds, borrowed rock buffers, historical rules and the observed particle identity.
+
 ## When an attachment disappears
 
 [Checkpoint 441](docs/BODY-SPLIT.md#when-a-branch-takes-a-grip-with-it) identifies the exact cells attached just before a body split. **See split** flags lost grips and the diagram keeps the old cell numbers, partner tissue, duration and energy in both directions. In 24× Archipelago 1341, an emitter expired at 25,795. Its still viable repulsor went with it, ending 1,946 ticks of contact with #28330. Live and recorded panels matched pixel for pixel. We checked the 24-frame film against a separate replay, sought across the loss six times, checked phone width and verified the main and hardware suites (3,891 and 46 passed, 32 and five skipped). No rule or save change.

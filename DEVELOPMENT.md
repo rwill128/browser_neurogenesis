@@ -13,7 +13,7 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Finite light and resource epochs
 
-[Checkpoint 451](docs/RESOURCE-EPOCHS.md) puts a local limit on the solar energy nearby leaves can collect and alternates 12,000-tick shortages of sunlight and incoming plankton. A copy of a rules 174 save can start the new climate at its own clock. Loading normally preserves the old rules. In one matched 4× run the solar low had 75 living versus 154 with steady light. Most of the difference came from fewer births. Track the risk to large bodies alongside bloom size, geographic spread and recovery. A rise in population during a food shortage can be entirely consistent with a light-supported community.
+[Checkpoint 451](docs/RESOURCE-EPOCHS.md) puts a local limit on the solar energy nearby leaves can collect and alternates 12,000-tick shortages of sunlight and incoming plankton. A copy of a rules 174 save can start the new climate at its own clock. Loading normally preserves the old rules. In one matched 4× run the solar low had 75 living versus 154 with steady light. Most of the difference came from fewer births. A [183,000-tick run](docs/resource-epochs.svg) ended with 283 organisms, 252 in a single region. Track the risk to large bodies alongside bloom size, geographic spread and recovery. A rise in population during a food shortage can be entirely consistent with a light-supported community.
 
 ## Faster updates after contact and injury
 

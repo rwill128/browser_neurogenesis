@@ -2,7 +2,7 @@ import { recoveryCycle } from './recoveryCycle.mjs';
 import { pairedTrial } from './pairedTrial.mjs';
 import { createBasin, DT, maxBrowserScale } from './world.mjs';
 import { loadStream, saveStream } from './checkpoints.mjs';
-import { inspectView, packView } from './viewPacket.mjs';
+import { inspectView, packLiveView } from './viewPacket.mjs';
 import { enableParallelDrift } from './parallelDrift.mjs';
 import { enableParallelFlow } from './parallelFlow.mjs';
 
@@ -28,7 +28,10 @@ export function installSimulationWorker(port, recoveryOptions) {
   // is no reason to add a nested timer's minimum delay to every tick.
   let wake, sendFromFirst = false;
   function processTick() {
-    timer = undefined;
+    // A display or a save can still be awaiting its worker when this
+    // wake-up fires. Keep the slot occupied until the tick actually
+    // starts, or each completion can enqueue a second clock.
+    timer = null;
     enqueue({ op: 'tick' });
   }
   let queue = Promise.resolve();
@@ -36,7 +39,7 @@ export function installSimulationWorker(port, recoveryOptions) {
   const progress = (id) => (fraction) => port.postMessage({ id, fraction });
   const viable = () => world.population.length || world.dispersal.motes.some((m) => m.kind === 'seed');
 
-  function display(reset = false) {
+  async function display(reset = false) {
     if (!world || !dirty || (!reset && (inFlight || (!visible && playing)))) return;
     // At fast-forward speeds the screen can consume far fewer snapshots
     // than the solver can produce. Only defer ordinary running frames.
@@ -46,7 +49,7 @@ export function installSimulationWorker(port, recoveryOptions) {
       if (now < nextDisplay && viable()) return;
       nextDisplay = now + 1000 / 30;
     }
-    const { packet, transfer } = packView(world, selected, spare);
+    const { packet, transfer } = await packLiveView(world, selected, spare);
     spare = undefined;
     dirty = false;
     inFlight = true;
@@ -125,7 +128,7 @@ export function installSimulationWorker(port, recoveryOptions) {
         playing = false;
         selected = null;
         dirty = true;
-        display(true);
+        await display(true);
         prior?.dispose();
         break;
       }
@@ -174,6 +177,7 @@ export function installSimulationWorker(port, recoveryOptions) {
         return reply(id, { tick: world.tick, population: world.population.length, playing, viable: !!viable() });
       case 'tick':
       case 'step':
+        if (op === 'tick') timer = undefined;
         if ((op === 'step' || playing) && viable()) {
           deadline = performance.now() + (DT * 1000) / speed;
           world.step();
@@ -225,7 +229,7 @@ export function installSimulationWorker(port, recoveryOptions) {
     // Reset before testing backpressure. If the previous packet is still
     // in flight, its recycle must also be able to publish this request.
     if (op !== 'tick' && op !== 'recycle') nextDisplay = 0;
-    display();
+    await display();
     if (id) reply(id, result ?? world.tick);
     schedule();
   }

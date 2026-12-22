@@ -93,13 +93,14 @@ class Flow extends FluidField {
     }
   }
 
-  addVelocity(x, y, vx, vy) {
+  addVelocity(x, y, vx, vy, index) {
     // Reject inland sources before they can diffuse onto a wet neighbor.
-    if (this.land && this.land[this.IX(x, y)] === 1) return;
+    const i = index ?? this.IX(x, y);
+    if (this.land && this.land[i] === 1) return;
     if (!this.solver) return super.addVelocity(x, y, vx, vy);
     if (!Number.isFinite(x + y)) return;
     this.solver.inputs.push(
-      this.IX(x, y),
+      i,
       this._clampVelocityComponent(vx),
       this._clampVelocityComponent(vy),
     );

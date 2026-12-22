@@ -39,6 +39,26 @@ function settle(body) {
   close(body.creatureEnergy, body.massPoints.reduce((n, p) => n + p.localReserve, 0));
 }
 
+test('muscle rise and release follow the exact time step when switching to and from 60 Hz', t => {
+  fixture(t);
+  const a = point(0, 4), b = point(10, 4), s = link(a, b);
+  const body = { creatureEnergy: 8, motionGene: {}, massPoints: [a, b], muscles: [s] };
+  s.activation = 0;
+  let expected = 0;
+  for (const [step, target] of [[dt, 0], [dt, 1], [1 / 30, 0], [1 / 120, 1], [dt, 0]]) {
+    s.excitation = target;
+    const tau = target > expected ? .045 : .075;
+    expected += (target - expected) * -Math.expm1(-step / tau);
+    const rate = activateMuscles(body, step);
+    assert.equal(s.activation, expected);
+    assert.equal(s.muscleTension, 200 * expected);
+    assert.equal(rate, s.muscleTension * .0025);
+    body.creatureEnergy -= rate * step;
+    s.applyForce();
+    settle(body);
+  }
+});
+
 test('holding and shortening draw only on the two ends, and stretching returns no energy', t => {
   fixture(t);
   for (const delta of [0, 1.5, -1.5]) {

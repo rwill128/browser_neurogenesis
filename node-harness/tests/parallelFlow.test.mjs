@@ -24,6 +24,7 @@ test('startup rejection preserves the original solver and worker loss stops both
   globalThis.crossOriginIsolated = true;
   globalThis.Worker = class {
     postMessage({ op }) {
+      if (op === 'maps') throw Error('Transfer refused');
       if (op === 'open') queueMicrotask(() => this.onmessage({ data: accept ? { op } : { error: 'no GPU' } }));
     }
     terminate() { terminated++; }
@@ -48,6 +49,9 @@ test('startup rejection preserves the original solver and worker loss stops both
   assert.equal(released, 1);
   assert.deepEqual(fluid.pendingInputs(), pending);
   const worker = fluid.solver.worker, first = fluid.Vx;
+  assert.equal(await fluid.solver.mapFields({ output: new Uint32Array(256) }), false);
+  assert.equal(fluid.solver.worker, worker);
+  assert.equal(fluid.solver.requests.size, 0);
   fluid.step(3);
   fluid.carry(new Float32Array(256), new Float32Array(256));
   const waiting = fluid.settled();

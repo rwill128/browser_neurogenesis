@@ -1,3 +1,4 @@
+import { startMaps } from './mapCompute.mjs';
 import { plantedFoot } from '../full-sim/js/engine/land.mjs';
 import { viewLand } from './tidelands.mjs';
 import { hasShelves } from './dimensions.mjs';
@@ -857,9 +858,26 @@ function pairsFor(world) {
   return comparisons.get(report);
 }
 
-export function packView(world, selectedId = null, reusableBuffers, {
+// Only the live worker can lend out the map buffer. All synchronous
+// consumers (recordings, linked views and exports) keep the CPU encoder.
+export async function packLiveView(world, selectedId, reusableBuffers) {
+  let pending;
+  function launch(buffers) {
+    pending = startMaps(world, buffers);
+    return pending;
+  }
+  const result = buildView(world, selectedId, reusableBuffers, {}, launch);
+  if (pending && !await pending) writeFields(world, planes(result.transfer, result.packet.counts.cells));
+  return result;
+}
+
+export function packView(world, selectedId = null, reusableBuffers, options) {
+  return buildView(world, selectedId, reusableBuffers, options);
+}
+
+function buildView(world, selectedId = null, reusableBuffers, {
   exactGeometry = false, fullGripHistory = exactGeometry, omitWater = false, depthOnly = false,
-} = {}) {
+} = {}, launchMaps) {
   // Start only at a live display or recording boundary. A checkpoint being
   // converted directly to a recording has no step() and no strike history.
   let biteFlow, selfHits, thornHits, surfacePulses, sharedSeeds, fieldForces, branchLosses, foodHistory = false;
@@ -910,7 +928,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const buffers = storage(counts, reusableBuffers, exactGeometry, mapBytes);
   const arrays = geometry(buffers, counts);
   if (depthOnly) writeDepth(state.depthField, new Uint8ClampedArray(buffers[0], 0, counts.cells), 1);
-  else if (!omitWater) writeFields(world, planes(buffers, counts.cells));
+  else if (!omitWater && !launchMaps?.(buffers)) writeFields(world, planes(buffers, counts.cells));
   const sites = !depthOnly && !omitWater && packNutrientSites(world);
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;

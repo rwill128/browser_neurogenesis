@@ -1,6 +1,8 @@
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { Vec2 } from '../full-sim/js/utils.js';
+import { FluidField } from '../full-sim/js/classes/FluidField.js';
+import { cellPool } from './cellSampling.mjs';
 
 const STRIDE = 8;
 
@@ -128,6 +130,8 @@ export async function enableParallelDrift(world, count, minimum = 1) {
     }
     await Promise.race([Promise.all(ready), new Promise((_, reject) => { timer = setTimeout(reject, 10000); })]);
     shareCurrent(fluid);
+    if (land && fluid.IX === FluidField.prototype.IX && scaleX >= 1e-6 && scaleY >= 1e-6)
+      pool.cells = cellPool(fluid, workers, pool);
     state.drift = pool;
     return true;
   } catch {

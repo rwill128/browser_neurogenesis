@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Preparing the world and the live map in parallel
+
+[Checkpoint 461](docs/TIDELANDS-PERFORMANCE.md) keeps rules 180. Idle organs avoid redundant work, drift workers sample the shore beneath each cell and WebGPU prepares live maps alongside the creature geometry. With the same number of display packets, 8× and 12× Tidelands ran 11.4% and 18.0% faster respectively. Compare simulation-only runs separately. The paired benchmark now accepts `--parallel --pack-every N` to require identical packet counts as well as matching final save bytes.
+
 ## Tidelands and starting armor
 
 Checkpoint 460 opens fresh sessions in [8× Tidelands](docs/TIDELANDS.md). Under rules 180 the chance that a distinct starting site builds [coating](docs/COATING-GENES.md) falls from three in four to one in eight. Repeated arms still share an initial draw. Descendants retain the full thickness range. Existing worlds keep their habitat and rules. In later observations distinguish protection against drying on land from protection against bites and thorns.

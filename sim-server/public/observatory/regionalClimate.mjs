@@ -5,6 +5,7 @@ import { epochAt, REGIONAL_RULES } from './epochs.mjs';
 export { REGIONAL_RULES };
 const MAX_LAG = 18000;
 const MASK = 32767; // Power-of-two ring, longer than the largest local delay.
+export const LIGHT_RING_SIZE = MASK + 1;
 const tau = 2 * Math.PI;
 
 // Broad, warped fronts on a torus. Integer wavelengths keep both edges
@@ -65,6 +66,11 @@ function createClock(seed, width, height, n, origin, start) {
 
   return {
     seed, width, height, n, origin, start, advance, delayAt,
+    delayAtIndex: i => field[i],
+    copyLightRing(target) {
+      if (synchronized) target.fill(synchronized.light);
+      else target.set(sun);
+    },
     lightAt: (x, y) => synchronized ? synchronized.light : sun[(now - delayAt(x, y)) & MASK],
     foodAt: (x, y) => synchronized ? synchronized.food : food[(now - delayAt(x, y)) & MASK],
     lightAtIndex: i => synchronized ? synchronized.light : sun[(now - field[i]) & MASK],

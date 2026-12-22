@@ -160,3 +160,37 @@ test('a continuously overdue CPU clock yields to the first display and pause com
   assert.ok(view.tick - observed < 16, 'pause waited for a queue of ' + (view.tick - observed) + ' extra steps');
   assert.deepEqual(errors, []);
 });
+
+test('a wake-up queued behind a frame return cannot start a second clock', async t => {
+  const wakes = [];
+  const original = globalThis.MessageChannel;
+  t.after(() => { globalThis.MessageChannel = original; });
+  globalThis.MessageChannel = class {
+    port1 = { postMessage: () => wakes.push(this.port2.onmessage) };
+    port2 = { postMessage: () => wakes.push(this.port1.onmessage) };
+  };
+  const replies = new Map();
+  let id = 0, buffers;
+  const port = {
+    postMessage(data) {
+      if (data.packet) buffers = data.packet.buffers;
+      if (data.id) replies.get(data.id)(data);
+    },
+  };
+  installSimulationWorker(port);
+  const send = (op, fields) => new Promise(resolve => {
+    replies.set(++id, resolve);
+    port.onmessage({ data: { op, id, ...fields } });
+  });
+  await send('start', { options });
+  await send('clock', { playing: true, speed: 1e9 });
+  assert.equal(wakes.length, 1);
+  // Trigger the scheduled callback with the previous packet still queued.
+  const recycling = send('recycle', { buffers });
+  wakes.shift()();
+  const progress = await send('progress');
+  await recycling;
+  assert.equal(progress.value.tick, 1);
+  assert.equal(wakes.length, 1);
+  await send('release');
+});

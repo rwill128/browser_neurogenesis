@@ -8,6 +8,9 @@ import { LOCAL_ENERGY_RULES, availableLocal, creditLocal, spendLocal } from '../
 export const MAX_CONTRACTION = 0.3;
 const RISE = 0.045,
   RELEASE = 0.075; // seconds
+// The fixed 60 Hz step repeats the same two relaxation factors.
+const STEP = 1 / 60;
+const STEP_RISE = -Math.expm1(-STEP / RISE), STEP_RELEASE = -Math.expm1(-STEP / RELEASE);
 const ACCELERATION_LIMIT = 1200; // world units/s² at the lighter endpoint
 const TENSION_RATE = 0.0025; // energy per unit force per second
 const WORK_RATE = 0.0007; // energy per unit of positive mechanical work
@@ -106,11 +109,14 @@ export function bindMuscles(body, reset) {
 export function activateMuscles(body, dt) {
   let cost = 0;
   const local = config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES && body.massPoints;
+  const rise = dt === STEP ? STEP_RISE : -Math.expm1(-dt / RISE);
+  const release = dt === STEP ? STEP_RELEASE : -Math.expm1(-dt / RELEASE);
+  const driven = body.motionGene || body.brain?.brainNode;
+  let hasTension = false;
   for (const s of body.muscles) {
     const { p1, p2 } = s;
-    const target = body.motionGene || body.brain?.brainNode ? s.excitation : 0;
-    const tau = target > s.activation ? RISE : RELEASE;
-    s.activation += (target - s.activation) * -Math.expm1(-dt / tau);
+    const target = driven ? s.excitation : 0;
+    s.activation += (target - s.activation) * (target > s.activation ? rise : release);
     const stroke = Math.min(
       s.restLength * s.contractility,
       Math.max(0, s.restLength - p1.radius - p2.radius),
@@ -122,8 +128,9 @@ export function activateMuscles(body, dt) {
     const cap = ACCELERATION_LIMIT / Math.max(0.01, p1.invMass, p2.invMass);
     s.muscleTension = s.isRigid ? 0 : Math.min(cap, s.stiffness * stroke) * s.activation * tissue;
     if (!local) cost += s.muscleTension * TENSION_RATE;
+    else if (s.muscleTension > 0) hasTension = true;
   }
-  if (local) cost = fundTension(body, dt);
+  if (hasTension) cost = fundTension(body, dt);
   body.energyCostFromMuscleTension = (body.energyCostFromMuscleTension || 0) + cost * dt;
   return cost;
 }

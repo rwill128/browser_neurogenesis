@@ -4089,7 +4089,7 @@ export class SoftBody {
     }
 
     // --- Main Update Method ---
-    updateSelf(dt, fluidFieldRef, scatter) {
+    updateSelf(dt, fluidFieldRef, scatter, cells) {
         if (this.isUnstable) return;
 
         this._enforcePhotosyntheticPhenotypeConstraints();
@@ -4122,10 +4122,10 @@ export class SoftBody {
 
         // Energy changes do not move the mesh or emit fluid. Both phases
         // therefore see the same sample until physical integration begins.
-        const dyeState = this._updateEnergyBudget(dt, fluidFieldRef, this.nutrientField, this.lightField);
+        const dyeState = this._updateEnergyBudget(dt, fluidFieldRef, this.nutrientField, this.lightField, cells);
         if (this.isUnstable) return; // Death from energy budget check
 
-        this._performPhysicalUpdates(dt, fluidFieldRef, dyeState);
+        this._performPhysicalUpdates(dt, fluidFieldRef, dyeState, cells);
         if (this.isUnstable) return; // Instability from physical updates
         if (config.CONTRACTILE_SPRINGS && this.muscles) {
             debitMuscleWork(this);
@@ -4415,7 +4415,7 @@ export class SoftBody {
         // which would have been set by _applyDefaultActivationPatterns.
     }
 
-    _updateEnergyBudget(dt, fluidFieldRef, nutrientField, lightField) {
+    _updateEnergyBudget(dt, fluidFieldRef, nutrientField, lightField, cells) {
         // console.log("Body", this.id, "_updateEnergyBudget called. fluidFieldRef type:", fluidFieldRef ? fluidFieldRef.constructor.name : 'undefined');
         let currentFrameEnergyCost = 0;
         let currentFrameEnergyGain = 0;
@@ -4436,7 +4436,9 @@ export class SoftBody {
         const activationMultiplier = Math.max(0, Number(config.ACTUATION_ACTIVATION_COST_MULTIPLIER) || 0);
         const local = config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES;
         if (local) openLocal(this);
-        const edgeProtection = local && this.chemistry ? .25 * this.chemistry.Violet ** 2 : 0;
+        const chemistry = local && this.chemistry;
+        const surface = this.surfaceGenes;
+        const edgeProtection = chemistry ? .25 * chemistry.Violet ** 2 : 0;
         let protection = (this.muscles?.length ?? 0) * edgeProtection;
         if (edgeProtection && this.muscles) for (const s of this.muscles) {
             spendLocal(this,s.p1,.5*dt*edgeProtection);
@@ -4462,7 +4464,7 @@ export class SoftBody {
 
         // Read the same moving bed at each cell as the terrain map. No
         // pressure adjustment to incident light or the reproduction gate.
-        const membrane = config.EVOLUTION_RULES >= MEMBRANE_RULES && fluidFieldRef?.depthField && this.surfaceGenes;
+        const membrane = config.EVOLUTION_RULES >= MEMBRANE_RULES && fluidFieldRef?.depthField && surface;
         const tuned = membrane ? this.tunedDepth : 0;
         const poreCost = membrane ? membraneUpkeep(membrane) : 0;
         // An offline control can change the price of cellular work alone.
@@ -4483,12 +4485,13 @@ export class SoftBody {
         // Never change its gene or cancel maintenance it has already paid for.
         const trial = this.spatialGrid?.renewalTrial;
         // Scratch lasts for one body's synchronous metabolism pass.
-        const sugar = config.EVOLUTION_RULES >= NECTAR_RULES && this.surfaceGenes?.mucus > 0;
+        const sugar = config.EVOLUTION_RULES >= NECTAR_RULES && surface?.mucus > 0;
         const light = sugar ? (this.spatialGrid?.harvestScratch ?? {lit:[],gains:[]}) : null;
         if (light && this.spatialGrid) this.spatialGrid.harvestScratch = light;
         let litCount = 0;
         let exposure = 0;
-        for (const point of this.massPoints) {
+        for (let i = 0; i < this.massPoints.length; i++) {
+            const point = this.massPoints[i];
             const openingCost = currentFrameEnergyCost;
             const openingGain = currentFrameEnergyGain;
             const openingPoison = poisonDamageThisFrame;
@@ -4496,9 +4499,12 @@ export class SoftBody {
             let mapIdx = -1;
 
             if (hasFluidField) {
-                const gx = Math.floor(point.pos.x / scaleX);
-                const gy = Math.floor(point.pos.y / scaleY);
-                mapIdx = fluidFieldRef.IX(gx, gy);
+                if (cells) mapIdx = cells.index(i);
+                else {
+                    const gx = Math.floor(point.pos.x / scaleX);
+                    const gy = Math.floor(point.pos.y / scaleY);
+                    mapIdx = fluidFieldRef.IX(gx, gy);
+                }
 
                 // --- Red Dye Poison Calculation (using mapIdx) ---
                 if (config.RED_DYE_POISON_STRENGTH > 0) {
@@ -4524,7 +4530,7 @@ export class SoftBody {
             }
 
 
-            const baseRate = exposedRate(config.BASE_NODE_EXISTENCE_COST, fluidFieldRef, point);
+            const baseRate = exposedRate(config.BASE_NODE_EXISTENCE_COST, fluidFieldRef, point, cells?.ground(i));
             let baseNodeCostThisFrame;
             if (recycling) {
                 const before = point.reclaim ?? 0;
@@ -4559,22 +4565,26 @@ export class SoftBody {
             } else baseNodeCostThisFrame = basalRate(baseRate, costMultiplier, poreCost);
             currentFrameEnergyCost += baseNodeCostThisFrame;
             this.energyCostFromBaseNodes += baseNodeCostThisFrame * dt;
-            const resistance = local ? .25 * chemicalUnits(this,point) : 0;
-            if (local) {
-                protection += resistance;
+            const resistance = local ? .25 * chemicalUnits(this, point, chemistry) : 0;
+            if (local) protection += resistance;
+            const wasActuationEvaluated = (point.__actuationEvaluatedThisTick & NODE_EVALUATED) !== 0;
+            // A fang may pay to retract even if the new command is zero.
+            const command = point.currentExertionLevel;
+            workBudget = 0;
+            if (local && (command || (point.nodeType === NodeType.PREDATOR && wasActuationEvaluated))) {
                 const latch = point.__actuationEvaluatedThisTick & GRIP_SWITCHED
                     ? config.GRABBING_NODE_ENERGY_COST * costMultiplier * activationMultiplier : 0;
                 workBudget = Math.max(0, availableLocal(this,point) -
                     (baseNodeCostThisFrame + resistance + latch) * dt);
             }
-
-            // Pay for the effort this tissue can deliver, including during
-            // a held stroke. Inactive tissue still pays basal maintenance.
-            const capacityNow = point.nodeType === NodeType.SWIMMER || point.nodeType === NodeType.JET
-                ? motorCapacity(this, point) : this._getNodeSenescenceScale(point) * localPower(point);
-            const exertion = (point.currentExertionLevel || 0) * capacityNow;
-            const exertionSq = exertion * exertion; // Calculate once if used multiple times
-            const wasActuationEvaluated = (point.__actuationEvaluatedThisTick & NODE_EVALUATED) !== 0;
+            // An idle cell still pays for maintenance, but has no effort to scale.
+            let exertionSq = 0;
+            if (command) {
+                const capacityNow = point.nodeType === NodeType.SWIMMER || point.nodeType === NodeType.JET
+                    ? motorCapacity(this, point) : this._getNodeSenescenceScale(point) * localPower(point);
+                const exertion = command * capacityNow;
+                exertionSq = exertion * exertion;
+            }
             // NodeType specific costs
             switch (point.nodeType) {
                 case NodeType.EMITTER: {
@@ -4596,9 +4606,9 @@ export class SoftBody {
                     break;
                 }
                 case NodeType.EATER: {
-                    if (config.EVOLUTION_RULES >= FRINGE_RULES && this.surfaceGenes?.fringe !== undefined) {
+                    if (config.EVOLUTION_RULES >= FRINGE_RULES && surface?.fringe !== undefined) {
                         // Only a living mouth maintains this extra sensory surface.
-                        const cost = config.BASE_NODE_EXISTENCE_COST * costMultiplier * fringeUpkeep(this.surfaceGenes.fringe);
+                        const cost = config.BASE_NODE_EXISTENCE_COST * costMultiplier * fringeUpkeep(surface.fringe);
                         currentFrameEnergyCost += cost;
                         this.energyCostFromEaterNodes += cost * dt;
                     }
@@ -4779,7 +4789,7 @@ export class SoftBody {
         });
     }
 
-    _performPhysicalUpdates(dt, fluidFieldRef, dyeState = this._getDyeEcologyStateAtBodyCenter()) {
+    _performPhysicalUpdates(dt, fluidFieldRef, dyeState = this._getDyeEcologyStateAtBodyCenter(), cells) {
         const adaptive = config.EVOLUTION_RULES >= ELASTIC_RULES;
         const terrain = fluidFieldRef?.land ? fluidFieldRef : null;
         let maxWeight = fluidFieldRef ? 0 : Infinity;
@@ -4839,7 +4849,7 @@ export class SoftBody {
 
             // Callers accumulate only the applied impulse magnitude. Keep
             // the capped vector local and reuse its norm when unchanged.
-            const addFluidVelocitySafe = (gx, gy, amountX, amountY, cap = baseImpulseCap, outflow = null) => {
+            const addFluidVelocitySafe = (idx, gx, gy, amountX, amountY, cap = baseImpulseCap, outflow = null) => {
                 if (!Number.isFinite(Number(gx)) || !Number.isFinite(Number(gy))) return 0;
                 let safeX = clampImpulseComponent(amountX, cap);
                 let safeY = clampImpulseComponent(amountY, cap);
@@ -4851,7 +4861,8 @@ export class SoftBody {
                     magnitude = Math.hypot(safeX, safeY);
                 }
                 if (Math.abs(safeX) + Math.abs(safeY) < minImpulseEpsilon) return 0;
-                fluidFieldRef.addVelocity(gx, gy, safeX, safeY);
+                if (cells) fluidFieldRef.addVelocity(gx, gy, safeX, safeY, idx);
+                else fluidFieldRef.addVelocity(gx, gy, safeX, safeY);
                 if (outflow) {
                     outflow.x = safeX;
                     outflow.y = safeY;
@@ -4868,7 +4879,7 @@ export class SoftBody {
             const stroke = config.EVOLUTION_RULES >= 62 && swimmerFeedback > 0 &&
                 config.MAX_SWIMMER_OUTPUT_MAGNITUDE > 0 && config.MAX_JET_OUTPUT_MAGNITUDE > 0 &&
                 (coupling < 1 || this.numSwimmerNodes || this.numJetNodes)
-                ? new Propulsion(this, safeScaleX, safeScaleY, swimmerFeedback, config, swimmerDyeScale, minImpulseEpsilon, terrain) : null;
+                ? new Propulsion(this, safeScaleX, safeScaleY, swimmerFeedback, config, swimmerDyeScale, minImpulseEpsilon, terrain, cells) : null;
 
             let carryDisplacementAccum = 0;
             let softCarryDisplacementAccum = 0;
@@ -4882,20 +4893,21 @@ export class SoftBody {
             let rigidFeedbackImpulseAccum = 0;
             let couplingSamples = 0;
 
-            for (let point of this.massPoints) {
+            for (let i = 0; i < this.massPoints.length; i++) {
+                const point = this.massPoints[i];
                 if (adaptive) maxDegreePerMass = Math.max(maxDegreePerMass, point.linkCount * point.invMass);
                 // Clear the previous observation even when this motor is idle,
                 // fixed, or unable to discharge into a fast current.
                 const outflow = point.nodeType === NodeType.JET || point.nodeType === NodeType.SWIMMER
                     ? setMotorFlow(point) : null;
-                const fluidGridX = Math.floor(point.pos.x / safeScaleX);
-                const fluidGridY = Math.floor(point.pos.y / safeScaleY);
+                const fluidGridX = cells ? cells.gridX(i) : Math.floor(point.pos.x / safeScaleX);
+                const fluidGridY = cells ? cells.gridY(i) : Math.floor(point.pos.y / safeScaleY);
                 if (!isFinite(fluidGridX) || !isFinite(fluidGridY)) continue;
 
-                const idx = hasIX ? fluidFieldRef.IX(fluidGridX, fluidGridY) : null;
+                const idx = cells ? cells.index(i) : hasIX ? fluidFieldRef.IX(fluidGridX, fluidGridY) : null;
                 // The command has already been paid for. Only the submerged
                 // part of the organ can push water and receive recoil.
-                const wet = terrain ? submerged(terrain, point, idx) : 1;
+                const wet = terrain ? submerged(terrain, point, idx, cells?.ground(i)) : 1;
                 let fluidVx = 0, fluidVy = 0;
                 if (Number.isInteger(idx) && fluidFieldRef.Vx && fluidFieldRef.Vy && idx >= 0 && idx < fluidFieldRef.Vx.length) {
                     fluidVx = Number(fluidFieldRef.Vx[idx]);
@@ -4942,12 +4954,12 @@ export class SoftBody {
                             const angle = point.jetData.currentAngle;
                             if (stroke) {
                                 stroke.prepare(point, finalMagnitude * wet, angle, true);
-                                if (addFluidVelocitySafe(fluidGridX, fluidGridY, stroke.wx, stroke.wy, jetImpulseCap, outflow))
+                                if (addFluidVelocitySafe(idx, fluidGridX, fluidGridY, stroke.wx, stroke.wy, jetImpulseCap, outflow))
                                     stroke.recoil(point, outflow, safeDt);
                             } else {
                                 const appliedForceX = finalMagnitude * wet * Math.cos(angle);
                                 const appliedForceY = finalMagnitude * wet * Math.sin(angle);
-                                addFluidVelocitySafe(fluidGridX, fluidGridY, appliedForceX, appliedForceY, jetImpulseCap, outflow);
+                                addFluidVelocitySafe(idx, fluidGridX, fluidGridY, appliedForceX, appliedForceY, jetImpulseCap, outflow);
                             }
                         }
                     }
@@ -4960,7 +4972,7 @@ export class SoftBody {
                     if (magnitude > SWIMMER_MIN_STRENGTH) {
                         if (stroke) {
                             stroke.prepare(point, magnitude, angle, false);
-                            const wake = addFluidVelocitySafe(fluidGridX, fluidGridY, stroke.wx, stroke.wy, swimmerImpulseCap, outflow);
+                            const wake = addFluidVelocitySafe(idx, fluidGridX, fluidGridY, stroke.wx, stroke.wy, swimmerImpulseCap, outflow);
                             if (wake) stroke.recoil(point, outflow, safeDt);
                             swimToFluidImpulseAccum += wake;
                         } else {
@@ -4970,7 +4982,7 @@ export class SoftBody {
                             const swimImpulseX = -Math.cos(angle) * magnitude * swimmerFeedback;
                             const swimImpulseY = -Math.sin(angle) * magnitude * swimmerFeedback;
                             // Active swimmer impulse pushes fluid in the opposite direction.
-                            const swimImpulse = addFluidVelocitySafe(fluidGridX, fluidGridY, swimImpulseX, swimImpulseY, swimmerImpulseCap, outflow);
+                            const swimImpulse = addFluidVelocitySafe(idx, fluidGridX, fluidGridY, swimImpulseX, swimImpulseY, swimmerImpulseCap, outflow);
                             swimToFluidImpulseAccum += swimImpulse;
                         }
                     }
@@ -5048,6 +5060,7 @@ export class SoftBody {
                 const feedbackX = Number.isFinite(rawFeedbackX) ? rawFeedbackX : 0;
                 const feedbackY = Number.isFinite(rawFeedbackY) ? rawFeedbackY : 0;
                 const feedbackMag = addFluidVelocitySafe(
+                    idx,
                     fluidGridX,
                     fluidGridY,
                     feedbackX,
@@ -5100,10 +5113,10 @@ export class SoftBody {
             const steps = elasticSteps(this, dt, maxWeight, maxDegreePerMass);
             if (steps > 1) return advanceElastic(this, dt, steps, terrain);
         }
-        this._advanceMesh(dt, 1, true, terrain);
+        this._advanceMesh(dt, 1, true, terrain, cells);
     }
 
-    _advanceMesh(dt, steps, first, terrain) {
+    _advanceMesh(dt, steps, first, terrain, cells) {
         const restitution = 0.4;
         for (const spring of this.springs) spring.applyForce(steps, first);
         if (this.bends) applyBends(this, dt);
@@ -5161,7 +5174,7 @@ export class SoftBody {
             }
         }
         if (steps === 1) {
-            if (terrain) footing(this.massPoints, terrain, dt);
+            if (terrain) footing(this.massPoints, terrain, dt, cells);
             if (faces) selfContact(this, dt, config.INTRA_BODY_REPULSION_STRENGTH * 0.5, faces);
         }
 

@@ -39,7 +39,7 @@ export const swimStrength = (point, capacity, dye) =>
 // rotation and a residual deformation. Keep both components of momentum.
 // Accumulate the rigid share of every motor before visiting the cells once.
 export class Propulsion {
-  constructor(body, sx, sy, swimmerFeedback, config, swimmerDye = 1, minImpulse = 0, terrain = null) {
+  constructor(body, sx, sy, swimmerFeedback, config, swimmerDye = 1, minImpulse = 0, terrain = null, cells) {
     this.body = body;
     this.points = body.massPoints;
     let mass = 0,
@@ -68,7 +68,8 @@ export class Propulsion {
       motors = 0,
       levers = 0,
       turn = 0;
-    for (const p of this.points)
+    for (let i = 0; i < this.points.length; i++) {
+      const p = this.points[i];
       if (!p.isFixed && p.invMass > 0) {
         const dx = p.pos.x - this.cx,
           dy = p.pos.y - this.cy;
@@ -89,7 +90,7 @@ export class Propulsion {
         if (gated) {
           // A dry outlet still contributes mass and inertia but cannot
           // dilute the stroke of another outlet in the water.
-          const wet = terrain ? submerged(terrain, p) : 1;
+          const wet = terrain ? submerged(terrain, p, cells?.index(i), cells?.ground(i)) : 1;
           if (!wet) continue;
           const capacity = motorCapacity(body, p);
           if (p.nodeType === NodeType.JET) {
@@ -109,6 +110,7 @@ export class Propulsion {
         motors += p.mass;
         levers += p.mass * arm * arm;
       }
+    }
     this.inverseInertia = inertia > 1e-12 ? 1 / inertia : 0;
     this.turn = turn * this.inverseInertia;
     // The largest eigenvalue of a restricted orthogonal projection is

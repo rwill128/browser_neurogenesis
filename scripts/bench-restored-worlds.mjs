@@ -7,12 +7,12 @@ import { parseArgs } from 'node:util';
 import { CURRENT_RULES, DEFAULT_SCALE, defaultHabitatForRules, browserScales } from '../sim-server/public/observatory/dimensions.mjs';
 
 const usage =
-  'Usage: node scripts/bench-restored-worlds.mjs (WORLD.ngz | --seed N [--scale 8] [--rules N]) BASE [CANDIDATE] [--warmup 60] [--ticks 160] [--block 20] [--parallel]';
+  'Usage: node scripts/bench-restored-worlds.mjs (WORLD.ngz | --seed N [--scale 8] [--rules N]) BASE [CANDIDATE] [--warmup 60] [--ticks 160] [--block 20] [--parallel [--pack-every N]]';
 
 // Playwright serializes this function into either source tree. Keep it
 // self-contained. A numeric request is the original serial benchmark.
 export async function measureRestored(w, request) {
-  const { count, detailed, parallel, setup } =
+  const { count, detailed, parallel, setup, packEvery } =
     typeof request === 'number' ? { count: request } : request;
   if (setup && parallel) {
     const { enableParallelFlow } = await import('./observatory/parallelFlow.mjs');
@@ -36,6 +36,11 @@ export async function measureRestored(w, request) {
     heapBytes: performance.memory?.usedJSHeapSize,
   });
   const tick = w.tick;
+  // Fix packet demand to simulation time. A slower renderer or a backed-up
+  // clock must never earn a speedup by asking for fewer display packets.
+  const view = packEvery && await import('./observatory/viewPacket.mjs');
+  const pack = view && (view.packLiveView ?? view.packView);
+  let frames = 0, packMs = 0;
   const before = detailed && census();
   const times = new Array(count), settleMs = detailed && new Array(count);
   // Start after worker handoff, even with zero warmup. Include WebGPU
@@ -46,6 +51,13 @@ export async function measureRestored(w, request) {
     w.step();
     const b = detailed && performance.now();
     await w.fluid.settled();
+    if (pack && w.tick % packEvery === 0) {
+      const startPack = performance.now();
+      const { transfer } = await pack(w, null, globalThis.benchmarkSpare);
+      globalThis.benchmarkSpare = transfer;
+      packMs += performance.now() - startPack;
+      frames++;
+    }
     const c = performance.now();
     check();
     times[i] = (detailed ? b : c) - a;
@@ -55,6 +67,7 @@ export async function measureRestored(w, request) {
   if (w.tick !== tick + count) throw Error('Incomplete simulation run.');
   if (!detailed && !parallel) return times;
   const result = detailed ? { before, after: census(), elapsedMs, stepMs: times, settleMs } : { times };
+  if (pack) result.packing = { frames, packMs };
   if (parallel) {
     result.workers = 1 + stats.workers;
     // Late particle predictions are discarded by the live solver. Show
@@ -104,7 +117,7 @@ async function finish(world, samples) {
 }
 
 export async function compareRestored(
-  { resume, seed, scale, rules, base, candidate = '.', warmup = 60, ticks = 160, block = 20, parallel = false },
+  { resume, seed, scale, rules, base, candidate = '.', warmup = 60, ticks = 160, block = 20, parallel = false, packEvery },
   open = launch,
 ) {
   // Match the same adaptive world in both trees, even if a
@@ -121,6 +134,7 @@ export async function compareRestored(
   if (
     !base ||
     typeof parallel !== 'boolean' ||
+    (packEvery !== undefined && (!parallel || !Number.isSafeInteger(packEvery) || packEvery < 1 || packEvery > ticks)) ||
     !Number.isSafeInteger(warmup) ||
     warmup < 0 ||
     !Number.isSafeInteger(ticks) ||
@@ -133,6 +147,7 @@ export async function compareRestored(
     samples = [[], []];
   const drift = () => ({ batches: 0, missed: 0, predicted: 0 });
   const totals = [drift(), drift()];
+  const packing = [{ frames: 0, packMs: 0 }, { frames: 0, packMs: 0 }];
   try {
     for (const root of [base, candidate]) worlds.push(await open(root, options));
     const [a, b] = worlds;
@@ -152,13 +167,17 @@ export async function compareRestored(
         const first = (i / block) % 2;
         for (const index of [first, 1 - first]) {
           const n = Math.min(block, count - i);
-          const result = await worlds[index].intervene(parallel ? { count: n, parallel } : n);
+          const result = await worlds[index].intervene(parallel ? { count: n, parallel, packEvery } : n);
           if (parallel && (result.workers !== 3 || !result.drift))
             throw Error('Expected three live workers in both worlds.');
           const times = parallel ? result.times : result;
           if (times.length !== n) throw Error('Incomplete timing block.');
           if (measure) {
             samples[index].push(...times);
+            if (packEvery) {
+              packing[index].frames += result.packing.frames;
+              packing[index].packMs += result.packing.packMs;
+            }
             if (parallel) {
               for (const key of Object.keys(totals[index])) totals[index][key] += result.drift[key];
             }
@@ -179,7 +198,14 @@ export async function compareRestored(
       baseline.drift = totals[0];
       comparison.drift = totals[1];
     }
+    if (packEvery) {
+      const expected = Math.floor(baseline.tick / packEvery) - Math.floor((a.tick + warmup) / packEvery);
+      if (packing.some(p => p.frames !== expected || !Number.isFinite(p.packMs)))
+        throw Error('Different or incomplete frame counts. Discard timing.');
+      [baseline.packing, comparison.packing] = packing;
+    }
     return {
+      ...(packEvery && { packEvery }),
       ...(fresh && { habitat: options.habitat, controller: options.controller }),
       ...(parallel && { workers: 3 }),
       start: a.tick,
@@ -202,6 +228,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     allowPositionals: true,
     options: {
       parallel: { type: 'boolean' },
+      'pack-every': { type: 'string' },
       seed: { type: 'string' },
       scale: { type: 'string' },
       rules: { type: 'string' },
@@ -222,6 +249,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     base,
     candidate,
     parallel: values.parallel,
+    packEvery: number(values['pack-every']),
     warmup: Number(values.warmup),
     ticks: Number(values.ticks),
     block: Number(values.block),

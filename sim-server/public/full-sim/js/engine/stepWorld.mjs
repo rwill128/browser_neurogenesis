@@ -1375,6 +1375,8 @@ export function stepWorld(state, dt, options = {}) {
   // the same index while each body's points are hot. Only the default order
   // shares these slots. Otherwise direct births still build lazily below.
   const population = state.softBodyPopulation;
+  const cellPool = state.drift?.cells;
+  cellPool?.launch(population);
   const shareCenters = trackContacts && state.spatialGrid && allowReproduction &&
     (options.useReproductionIndex ?? population.length >= 128) &&
     population.length < runtimeConfig.CREATURE_POPULATION_CEILING && dispersal?.hasReadySeed?.(dt);
@@ -1499,13 +1501,15 @@ export function stepWorld(state, dt, options = {}) {
   const meals = allowReproduction && contacts ? dispersal?.meals : null;
   if (meals?.sight) state.spatialGrid.seedSight = meals.sight;
   const creatureLoopStart = now();
+  const samples = cellPool?.collect();
   // All organs sample the settled water before any emitter deposits dye.
   // A CPU deposit can otherwise affect only later animals in loop order.
   if (runtimeConfig.EVOLUTION_RULES >= DYE_CHEMISTRY_RULES) {
-    for (const body of population) {
+    for (let slot = 0; slot < population.length; slot++) {
+      const body = population[slot];
       if (runtimeConfig.EVOLUTION_RULES >= LOCAL_ENERGY_RULES) openLocal(body);
       if (runtimeConfig.EVOLUTION_RULES >= POWER_RULES) prepareTissuePower(body,runtimeConfig.EVOLUTION_RULES);
-      sampleChemistry(body, state.fluidField, dt);
+      sampleChemistry(body, state.fluidField, dt, samples?.at(slot, body.massPoints));
     }
   }
   const impacts = contacts?.impacts;
@@ -1547,7 +1551,8 @@ export function stepWorld(state, dt, options = {}) {
           if (cut) rememberCut(body, edge, cut.removed, cut.lostSprings, runtimeConfig);
         }
       }
-      body.updateSelf(dt, state.fluidField, scatter);
+      const cells = samples?.at(originalSlots ? originalSlots.get(body) : slot, body.massPoints);
+      body.updateSelf(dt, state.fluidField, scatter, cells);
     });
     if (oldCells) reindexFilter(body,oldCells,filters);
     if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot, body, meals);

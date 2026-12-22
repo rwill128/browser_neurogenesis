@@ -4,6 +4,7 @@
 import config from '../full-sim/js/config.js';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
+import { sampleCells } from './cellSampling.mjs';
 
 const field = Object.create(FluidField.prototype);
 const p = Particle.forRestore();
@@ -17,6 +18,7 @@ self.onmessage = ({data}) => {
     Object.assign(field, data.startup);
     return self.postMessage('ready');
   }
+  if (data.cells) return sampleCells(field, data);
   const { settings, Vx, Vy, from, to, values, remaining, dt } = data;
   Object.assign(config, settings);
   field.Vx = Vx;

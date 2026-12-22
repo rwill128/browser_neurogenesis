@@ -78,10 +78,11 @@ test('a fast grain strands at the periodic shore while a seed coasts onto the ba
   assert.deepEqual([scrap.pos.x, scrap.pos.y, scrap.walkAge, scrap.detritusEnergy], [9,24,60,60]);
 });
 
-test('Tidelands Chrome water, drift and checkpoint resume agree on both sides of the shore', {
+test('Tidelands Chrome water, drift and cell samples agree on both sides of the shore after resume', {
   skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with hardware Chrome.',
 }, async t => {
-  const host = await startChrome({ seed: 1321, scale: 1, habitat: 'tidelands', controller: 'adaptive' }, {
+  // Use enough cells for both terrain workers to take a real batch.
+  const host = await startChrome({ seed: 1321, scale: 4, habitat: 'tidelands', controller: 'adaptive' }, {
     async intervene(world) {
       const { checkpointFrames, loadStream, saveStream } = await import('./observatory/checkpoints.mjs');
       const { enableParallelFlow } = await import('./observatory/parallelFlow.mjs');
@@ -107,10 +108,12 @@ test('Tidelands Chrome water, drift and checkpoint resume agree on both sides of
         const bytes = async w => new Uint8Array(await new Response(checkpointFrames(w)).arrayBuffer());
         const a = await bytes(world), b = await bytes(copy);
         if (a.length !== b.length || !a.every((v,j) => v === b[j])) throw Error('Archive mismatch');
-        return copy.state.drift.stats.predicted;
+        const drift = copy.state.drift;
+        return { particles: drift.stats.predicted, cells: drift.cells.stats.predicted };
       } finally { copy.dispose(); }
     },
   });
   t.after(() => host.dispose());
-  assert.ok(await host.intervene() > 0);
+  const { particles, cells } = await host.intervene();
+  assert.ok(particles > 0 && cells > 0);
 });

@@ -58,7 +58,7 @@ class ParallelFlow {
     this.worker.onmessage = ({ data }) => {
       const finish = this.requests.get(data?.op);
       if (data?.error || !finish) return this.fail(data?.error ?? 'Unexpected water response');
-      finish(true);
+      finish(data.op === 'maps' ? data.output : true);
     };
   }
 
@@ -126,16 +126,24 @@ class ParallelFlow {
   setViscosity(field) { this.send('viscosity', { field }); }
   setReefDrag(field) { this.send('reefDrag', { field }); }
   upload() { this.send('upload', { bank: this.front }); }
+  mapFields(data) {
+    const transfer = [data.output.buffer];
+    if (data.terrain) transfer.push(data.terrain.buffer);
+    return this.request('maps', data, transfer);
+  }
 
-  send(op, data) {
+  send(op, data, transfer) {
     try {
-      this.worker.postMessage({ op, ...data });
+      this.worker.postMessage({ op, ...data }, transfer);
     } catch (error) {
+      // Display buffers are disposable. No water dispatch was lost if
+      // the browser refused to lend the map buffer to the worker.
+      if (op === 'maps') return this.requests.get(op)(false);
       this.fail(error.message);
     }
   }
 
-  request(op, data) {
+  request(op, data, transfer) {
     if (this.requests.has(op)) this.fail('Overlapping ' + op + ' requests');
     if (this.closed) return Promise.resolve(false);
     return new Promise(resolve => {
@@ -146,7 +154,7 @@ class ParallelFlow {
         this.requests.delete(op);
         resolve(ok);
       });
-      this.send(op, data);
+      this.send(op, data, transfer);
     });
   }
 

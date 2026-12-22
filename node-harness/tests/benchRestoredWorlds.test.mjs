@@ -18,7 +18,7 @@ function mock(failure) {
       tick: current,
       scale: other && failure === 'size' ? 4 : 8,
       intervene: async (request) => {
-        const { parallel, setup, count: n } = typeof request === 'number' ? { count: request } : request;
+        const { parallel, setup, packEvery, count: n } = typeof request === 'number' ? { count: request } : request;
         log.push(name + n);
         if (setup) {
           assert.equal(n, 0);
@@ -30,7 +30,9 @@ function mock(failure) {
         const times = Array.from({ length: n }, () => ++current - 100);
         if (!parallel) return times;
         const workers = other && (setup ? failure === 'setup' : failure === 'drift') ? 2 : 3;
-        return { times, workers, drift: { batches: n, missed: 0, predicted: n * 7 } };
+        const frames = packEvery && times.filter(t => (t + 100) % packEvery === 0).length;
+        const packing = packEvery && { frames: other && failure === 'frames' ? 0 : frames, packMs: frames * 3 };
+        return { times, workers, packing, drift: { batches: n, missed: 0, predicted: n * 7 } };
       },
       async *stream(compressed) {
         assert.equal(compressed, false);
@@ -47,6 +49,15 @@ function mock(failure) {
   return { log, closed, open };
 }
 const opts = { resume: 'world.ngz', base: 'A', candidate: 'B', warmup: 3, ticks: 5, block: 2 };
+test('fixed packet cadence spans blocks and rejects dropped frames', async () => {
+  const options = { ...opts, parallel: true, packEvery: 2 };
+  const report = await compareRestored(options, mock().open);
+  for (const row of [report.baseline, report.candidate])
+    assert.deepEqual(row.packing, { frames: 3, packMs: 9 });
+  await assert.rejects(compareRestored(options, mock('frames').open), /frame counts/);
+  for (const invalid of [{ parallel: false }, { packEvery: 0 }, { packEvery: 6 }, { packEvery: 1.5 }])
+    await assert.rejects(compareRestored({ ...options, ...invalid }, mock().open), /Usage/);
+});
 test('paired restores swap order, omit warmup, keep odd ticks and hash the same bytes across chunk boundaries', async () => {
   const { open, log, closed } = mock();
   const r = await compareRestored(opts, open);
@@ -172,13 +183,15 @@ test(
     assert.equal(r.baseline.sha256, r.candidate.sha256);
     assert.ok(r.baseline.bytes > 100000 && r.baseline.meanMs > 0);
     const parallel = await compareRestored({
-      resume: file, base, candidate: base, warmup: 0, ticks: 4, parallel: true,
+      resume: file, base, candidate: base, warmup: 0, ticks: 4, parallel: true, packEvery: 2,
     });
     assert.equal(parallel.workers, 3);
     for (const end of [parallel.baseline, parallel.candidate]) {
       assert.equal(end.tick, r.baseline.tick);
       assert.equal(end.sha256, r.baseline.sha256);
       assert.ok(end.drift.batches > 0);
+      assert.equal(end.packing.frames, 2);
+      assert.ok(end.packing.packMs > 0);
     }
   },
 );

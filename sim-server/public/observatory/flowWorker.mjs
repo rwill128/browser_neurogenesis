@@ -1,6 +1,7 @@
 import { attachComputeFlow } from './flow.mjs';
+import { createMapPass } from './mapCompute.mjs';
 
-let solver, banks, stock, trace;
+let solver, banks, stock, trace, mapPass;
 
 function stop(error) {
   postMessage({ error: String(error?.message ?? error) });
@@ -35,6 +36,17 @@ self.onmessage = async ({ data }) => {
       case 'open':
         await open(data);
         break;
+      case 'maps':
+        try {
+          mapPass ??= await createMapPass(solver);
+          await mapPass.run(data);
+          return postMessage({ op, output: data.output }, [data.output.buffer]);
+        } catch (error) {
+          mapPass?.destroy();
+          mapPass = null;
+          console.warn('Using CPU map encoder.', error);
+          return postMessage({ op, output: false });
+        }
       case 'advance':
         if (data.deposits) solver.inputs.data = data.deposits;
         solver.inputs.count = data.count;

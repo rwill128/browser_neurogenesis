@@ -37,10 +37,10 @@ export function inheritChemistry(a, b, chance, draw) {
   return genes;
 }
 
-export function chemicalUnits(body, p) {
-  if (p.detached || !body.chemistry) return 0;
+export function chemicalUnits(body, p, genes = body.chemistry) {
+  if (p.detached || !genes) return 0;
   const color = roles[p.nodeType];
-  if (color) return body.chemistry[color] ** 2;
+  if (color) return genes[color] ** 2;
   return p.nodeType === N.EYE && body.dyeReceptors && eyeRow(body.dyeReceptors, p)?.enabled ? .16 : 0;
 }
 
@@ -48,7 +48,7 @@ export function chemistryMaintenance(body) {
   const genes = body.chemistry;
   if (!genes) return 0;
   let units = (body.muscles?.length ?? 0) * genes.Violet ** 2;
-  for (const p of body.massPoints) units += chemicalUnits(body,p);
+  for (const p of body.massPoints) units += chemicalUnits(body, p, genes);
   return .25 * units;
 }
 
@@ -110,14 +110,15 @@ function sense(p, receptor, f, x, y) {
   p.dyeY = signal ? signal * (value(x,y+1) - value(x,y-1)) / Math.SQRT2 : 0;
 }
 
-export function sampleChemistry(body, f, dt) {
+export function sampleChemistry(body, f, dt, cells) {
   const genes = body.chemistry;
   if (!genes || !f?.densityR) return;
-  for (const p of body.massPoints) {
+  for (let j = 0; j < body.massPoints.length; j++) {
+    const p = body.massPoints[j];
     if (p.detached) continue;
     const color = roles[p.nodeType];
     if (color) {
-      const i = f.IX(Math.floor(p.pos.x / f.scaleX), Math.floor(p.pos.y / f.scaleY));
+      const i = cells ? cells.index(j) : f.IX(Math.floor(p.pos.x / f.scaleX), Math.floor(p.pos.y / f.scaleY));
       expose(p, color, genes, f, i, dt);
     } else if (p.nodeType === N.EYE && body.dyeReceptors) {
       const receptor = eyeRow(body.dyeReceptors, p);

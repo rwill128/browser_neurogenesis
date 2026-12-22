@@ -74,7 +74,8 @@ if (values.help) {
   --family-child ID  With --resume and --partner, show a second view of a living child of the
                     two subjects. Both views use the same world and tick.
   --partner-mouth N Follow the partner's Nth cell (1-based, must be a mouth at load).
-                    Show loose food intake in a private --resume recording from tick zero of the clip.
+                    Show loose food intake and portions of the first seed bitten by that
+                    mouth during filming. Requires a private --resume recording.
   --brace original|support|control     Follow a wearing joint and the branch it supports.
                     Use only with --resume, --camera follow and --follow ID, without other overlays.
                     The experiment starts at load, before any --start ticks.
@@ -189,8 +190,8 @@ if (values['family-child']!==undefined) {
   options.familyChild=integer('family-child',0);
 }
 if (values['partner-mouth']!==undefined) {
-  if (!values.resume || values.watch || options.partner===undefined || options.start!==0)
-    throw Error('--partner-mouth requires --resume, --partner and --start 0.');
+  if (!values.resume || values.watch || options.partner===undefined)
+    throw Error('--partner-mouth requires --resume and --partner.');
   options.partnerMouth=integer('partner-mouth');
 }
 if (values.camera === 'fixed') {
@@ -296,7 +297,7 @@ try {
     const family = opts.familyChild===undefined ? null : await import('/observatory/familyFilm.mjs');
     const child = family?.followChild(world,opts.follow,opts.partner,opts.familyChild);
     const pair = opts.partner === undefined ? null :
-      (await import('/observatory/claspFilm.mjs')).gripFilm(canvas,world,opts.follow,opts.partner,opts.gripControl,opts.partnerMouth,opts.bites);
+      (await import('/observatory/claspFilm.mjs')).gripFilm(canvas,world,opts.follow,opts.partner,opts.gripControl,opts.partnerMouth,opts.bites,originTick+opts.start);
     const wounds=[];
     if (pair && !remote) {
       const grid=world.state.spatialGrid;

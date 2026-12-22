@@ -265,6 +265,9 @@ export function seedMeals(motes, stats, config) {
         if (fang) obs.fangSeedIntake = (obs.fangSeedIntake ?? 0) + amount;
         obs.lastCoat = m.coat;
       }
+      // Record while this exact seed still exists, including its last
+      // portion. Several mouths can share a seed even on one tick.
+      body.spatialGrid?.observeSeedBite?.(body,p,m,child,tick,amount,match,activity);
     }
   }
   function finish() {

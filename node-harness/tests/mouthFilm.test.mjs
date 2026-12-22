@@ -10,6 +10,40 @@ function scene(){
   return {world,body,mouth,grid};
 }
 
+test('mouth recording ignores the warmup, tracks one seed through two eaters and forgets its position when gone',()=>{
+  const {world,grid,body,mouth}=scene();
+  const target={journey:[4,0,0,5],x:6,y:7},sibling={...target};
+  world.dispersal={motes:[target,sibling]};
+  body.id=1;
+  const child={parentBodyId:11,pollenParentId:9,creatureEnergy:17};
+  const other={id:0,massPoints:[{}]};
+  const read=followMouth(world,1,2,12);
+  const feed=(e,p,m,gain)=>grid.observeSeedBite(e,p,m,child,world.tick,gain,.3,.9);
+  feed(body,mouth,sibling,7);
+  grid.observeFood.bite(body,mouth,{},1);
+  assert.equal(read().seed,undefined);
+  world.tick=12;
+  feed(other,other.massPoints[0],sibling,2);
+  feed(body,mouth,target,3);
+  const first=read().seed;
+  assert.deepEqual(first.portions,[[1,3]]);
+  assert.equal(first.x,6);
+  assert.equal(first.initial,20);
+  assert.equal(first.formed,5);
+  target.x=8;
+  feed(body,mouth,sibling,5);
+  assert.equal(read().seed.x,8);
+  child.creatureEnergy=0;
+  feed(other,other.massPoints[0],target,17);
+  assert.deepEqual(read().seed.portions,[[1,3],[0,17]]);
+  assert.equal(read().seed.remaining,0);
+  assert.equal(read().seed.x,undefined);
+  assert.equal(first.x,6);
+  assert.deepEqual(first.portions,[[1,3]]);
+  assert.equal(first.last.id,1);
+  assert.equal(read().total,0);
+});
+
 test('a filmed mouth follows the physical cell through shedding, lost capacity and death',()=>{
   const {world,body,mouth,grid}=scene();
   const read=followMouth(world,1,2);

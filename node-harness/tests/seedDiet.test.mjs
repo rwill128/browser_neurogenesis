@@ -22,6 +22,34 @@ import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 const maternal = { coat: 0.01, digestion: 0.99, breadth: 0 };
 const paternal = { coat: 0.72, digestion: 0.35, breadth: 1 };
 
+test('two mouths on one dormant seed keep a common identity through its final bite',()=>{
+  const m={kind:'seed',x:13,y:10,landed:true,coat:.35,embryo:{creatureEnergy:40}},motes=[m];
+  const rows=[],stats={},meals=seedMeals(motes,stats,{GRID_COLS:1,GRID_ROWS:1,GRID_CELL_SIZE:24,ENERGY_PER_PARTICLE:30});
+  const grid={observeSeedBite(b,p,seed,child,tick,gain,match,activity){
+    assert.equal(seed,m);assert.equal(child,m.embryo);
+    assert.equal(p,b.mouth);
+    rows.push([b.id,tick,gain,match,activity,child.creatureEnergy]);
+  }};
+  function feed(id,room,genes=paternal){
+    const mouth={pos:{x:10,y:10},radius:1};
+    const body={id,mouth,spatialGrid:grid,creatureEnergy:1,currentMaxEnergy:1+room,
+      energyGainedFromEating:0,observation:{},dispersalGenes:genes,
+      _getDyeEcologyStateAtBodyCenter(){},_resolveDyeEffectScale(){return 1}};
+    meals.touch(body,mouth,10,10);
+  }
+  meals.reset(1/60,1,71);meals.index(0,m,m.x,m.y);
+  feed(3,99,maternal);feed(4,0);feed(5,3);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0][2],3);
+  meals.finish();assert.equal(motes.length,1);
+  meals.reset(1,1,72);meals.index(0,m,m.x,m.y);
+  feed(6,99);feed(7,99);meals.finish();
+  const match=digestibility(paternal,m.coat);
+  assert.deepEqual(rows,[[5,71,3,match,1,37],[6,72,37,match,1,0]]);
+  assert.equal(motes.length,0);
+  assert.equal(stats.seedIntake,40);
+});
+
 test('the chemistry wraps, excludes resistant coats and conserves total digestive activity', () => {
   const broad = { ...maternal, breadth: 1 };
   assert.ok(Math.abs(digestibility(maternal, 0.01) - 0.75) < 1e-12);

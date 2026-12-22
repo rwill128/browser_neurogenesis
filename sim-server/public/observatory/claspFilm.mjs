@@ -71,20 +71,36 @@ export function gripMeter(world,a,b) {
 
 // Only install in the recorder's private world. Keep cell identity even
 // when the animal sheds an earlier point or loses the mouth entirely.
-export function followMouth(world,id,number){
+export function followMouth(world,id,number,first=world.tick){
   const body=world.living.get(id), cell=body?.massPoints[number-1];
   if(!(world.rules>=158) || !Number.isSafeInteger(number) || number<1 ||
       cell?.nodeType!==NodeType.EATER || cell.detached)throw Error('Choose a living mouth on the partner in rules 158 or later.');
   const grid=world.state.spatialGrid;
-  if('observeFood' in grid)throw Error('A food observer is already active.');
-  let total=0, opening, meal;
+  if('observeFood' in grid||'observeSeedBite' in grid)throw Error('A food observer is already active.');
+  let total=0, opening, meal, target, seed, lastCell;
+  // Stay with the first seed bitten by this mouth during filming. A
+  // second eater may be a different cell, relative or bystander.
+  grid.observeSeedBite=(eater,p,m,child,tick,gain,match,power)=>{
+    if(tick<first)return;
+    if(!target&&p===cell){
+      target=m;
+      seed={start:tick,initial:child.creatureEnergy+gain,parent:child.parentBodyId,
+        donor:child.pollenParentId,formed:m.journey?.[3],portions:new Map()};
+    }
+    if(m!==target)return;
+    const key=eater.id;
+    lastCell=p;
+    seed.last={tick,id:key,slot:eater.massPoints.indexOf(p),gain,match,power};
+    seed.portions.set(key,(seed.portions.get(key)??0)+gain);
+    seed.remaining=child.creatureEnergy;
+  };
   grid.observeFood={
     sight(){},
     contact(b,p,particle){
-      if(p===cell)opening={particle,tick:world.tick,energy:b.creatureEnergy};
+      if(p===cell && world.tick>=first)opening={particle,tick:world.tick,energy:b.creatureEnergy};
     },
     bite(b,p,particle){
-      if(p!==cell)return;
+      if(p!==cell || world.tick<first)return;
       if(opening?.particle!==particle || opening.tick!==world.tick)throw Error('Missing mouth contact.');
       const credit=b.creatureEnergy-opening.energy;
       opening=undefined;
@@ -99,6 +115,9 @@ export function followMouth(world,id,number){
     const slot=alive && !cell.detached ? body.massPoints.indexOf(cell) : -1;
     return {slot,total,...(alive && {reserve:body.creatureEnergy,capacity:body.currentMaxEnergy,cells:body.massPoints.length}),
       ...(slot>=0 && {activity:feedingActivity(cell),dye:cell.dyeLoad??0}),
+      ...(seed && {seed:{...seed,last:{...seed.last},portions:[...seed.portions],
+        activeSlot:world.tick===seed.last.tick ? world.living.get(seed.last.id)?.massPoints.indexOf(lastCell)??-1 : -1,
+        ...(seed.remaining>0 && world.dispersal.motes.includes(target) && {x:target.x,y:target.y})}}),
       ...(meal && {meal:{...meal}})};
   };
 }
@@ -138,9 +157,9 @@ export function contactLabels({a,b,fangs}){
   });
 }
 
-export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
+export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first=world.tick) {
   const meter=gripMeter(world,a,b);
-  const mouth=partnerMouth===undefined?null:followMouth(world,b,partnerMouth);
+  const mouth=partnerMouth===undefined?null:followMouth(world,b,partnerMouth,first);
   const fangs=teeth && typeof world.step==='function' && followTeeth(world,a,b);
   if(typeof world.step==='function'){
     startThornHits(world);
@@ -212,14 +231,16 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
         const [u,v]=pos(cell.pos),d=(x-u)**2+(y-v)**2;
         if(d<best){best=d;px=u;py=v}
       }
-      const struck=hit && body.massPoints[id===hit.a?hit.i:hit.j];
+      const seed=row.mouth?.seed;
+      const eating=seed?.last.id===id && seed.activeSlot>=0 && body.massPoints[seed.activeSlot];
+      const struck=hit ? body.massPoints[id===hit.a?hit.i:hit.j] : eating;
       if(struck)[px,py]=pos(struck.pos);
       const cleaning=row.links.some(r=>(id===r.a?r.scrubB:r.scrubA)>0);
       const stinging=row.pulses?.some(r=>r.a===id && r.sting && r.tick===world.tick);
       const label='#'+id+(bite ? '  ·  '+woundLabels[bite.a===id?0:1] :
         hit?.loss ? (hit.a===id?'  ·  Pierced '+victim.toLowerCase():'  ·  '+victim+' lost energy') :
         hit ? (hit.a===id?'  ·  Thorn struck':'  ·  Coating chipped') :
-        mutual?'  ·  Washed each other':cleaning && stinging?'  ·  Stinging + cleaning':cleaning?'  ·  Cleaning':stinging?'  ·  Stinging':labels?'  ·  '+labels[id===a?0:1]:'');
+        eating?'  ·  Eating seed':mutual?'  ·  Washed each other':cleaning && stinging?'  ·  Stinging + cleaning':cleaning?'  ·  Cleaning':stinging?'  ·  Stinging':labels?'  ·  '+labels[id===a?0:1]:'');
       ctx.font='600 17px system-ui';
       const width=ctx.measureText(label).width+28;
       const tx=s*side*Math.min(385,w/(2*scale)-width/2-8,Math.max(232,Math.abs(x)+125));
@@ -322,15 +343,32 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
       }
     }
     if(row.mouth){
-      const {slot,activity,total,meal,reserve,capacity,cells}=row.mouth;
+      const {slot,activity,total,meal,reserve,capacity,cells,seed}=row.mouth;
       const x0=w/(2*scale)-151;
-      const age=meal?world.tick-meal.tick:Infinity;
+      const age=world.tick-Math.max(meal?.tick??-Infinity,seed?.last.id===b&&seed.last.slot===slot?seed.last.tick:-Infinity);
       const label=slot<0?'Mouth lost':activity===0?'Inactive':activity<.01?'Below 1%':Math.round(activity*100)+'% active';
       rect(x0-139,top-16,278,capacity?85:58);
       text('#'+b+' mouth  ·  '+label,x0,top,mint,15);
-      text('Loose food   +'+total.toFixed(2)+' energy',x0,top+24,age<12?gold:'#e9f2ff',15);
+      if(seed&&!total&&Number.isFinite(seed.formed))text('Seed formed at tick '+seed.formed.toLocaleString('en-US'),x0,top+24,'#e9f2ff',15);
+      else text('Loose food   +'+total.toFixed(2)+' energy',x0,top+24,meal&&world.tick-meal.tick<12?gold:'#e9f2ff',15);
       if(capacity)text(cells+' cells   ·   '+reserve.toFixed(1)+' / '+capacity.toFixed(0)+' stored',
         x0,top+49,reserve>capacity?'#ff98a4':'#bdcbde',14);
+      if(seed){
+        const y0=top+98;
+        const amounts=new Map(seed.portions);
+        const left=amounts.get(a)??0,right=amounts.get(b)??0;
+        const others=seed.initial-seed.remaining-left-right;
+        rect(x0-139,y0-16,278,86);
+        text('Seed   ·   '+(seed.remaining?seed.remaining.toFixed(1)+' at last bite':'Consumed'),x0,y0,'#f2deff',15);
+        const report=(id,n,x,color)=>text('#'+id+'  '+n.toFixed(1),x,y0+25,color,14);
+        report(a,left,x0-67,gold);report(b,right,x0+67,mint);
+        const width=244/seed.initial;
+        let start=x0-122;
+        for(const [amount,color] of [[left,gold],[right,mint],[others,'#cb90ef'],[seed.remaining,'#344352']]){
+          if(amount<=0)continue;
+          ctx.fillStyle=color;ctx.fillRect(start,y0+45,width*amount,8);start+=width*amount;
+        }
+      }
       if(slot>=0){
         const p=world.living.get(b).massPoints[slot];
         const [x,y]=pos(p.pos),radius=p.radius*view.z/scale+14;
@@ -347,6 +385,17 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
           ctx.strokeStyle=gold;ctx.lineWidth=3;ctx.stroke();
           ctx.globalAlpha=1;
         }
+      }
+      if(seed?.x!=null){
+        const [x,y]=pos(seed);
+        const color=seed.activeSlot<0?'#e6bdff':seed.last.id===a?gold:seed.last.id===b?mint:'#cb90ef';
+        ctx.beginPath();ctx.arc(x,y,15,0,Math.PI*2);
+        ctx.fillStyle=ink;ctx.fill();
+        ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.stroke();
+        // The surface area of this marker follows the remaining share,
+        // independent of the physical contact radius.
+        ctx.beginPath();ctx.arc(x,y,11*Math.sqrt(seed.remaining/seed.initial),0,Math.PI*2);
+        ctx.fillStyle=color;ctx.fill();
       }
     }
     if(control || row.mouth || teeth){

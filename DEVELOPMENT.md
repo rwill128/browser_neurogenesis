@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## A cleaner and its parent divide a seed
+
+[Checkpoint 429](docs/ONE-SEED.md) follows the actual seed and both mouths. Washing shifted 30.9451 energy of the meal to the parent. Its emitter appeared at tick 6,344 in the original encounter and was still absent at 6,513 without washing. Closing both energy connections also produced the emitter with a smaller meal. Test through 9,000 and give the viewer a way to find multiple animals feeding on the same seed.
+
 ## Do offspring take on the same roles?
 
 [Checkpoint 428](docs/FAMILY-TRANSFERS.md) matches children by primary ancestry, admission region, time and mode of reproduction. Of 22 children of cleaners in comparable groups with two exchange partners in 1341, two cleaned while receiving from one neighbor and supplying another. The comparison gave 2.69 expected. Only four exposed children remained after matching inherited size and actual overlap of transfers. [The 1,239-tick pair replay](docs/SEVERAL-PARTNERS.md#through-tick-12000) found an additional admission only after blocking the entire attachment. Track individual particle consumption when a washed mouth competes with the cleaner.

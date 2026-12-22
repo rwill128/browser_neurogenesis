@@ -1,4 +1,5 @@
 import { familyPanel, familyFilter, familyTarget } from './gripFamily.mjs';
+import { mountedKey } from './mountFinder.mjs';
 import { claspPanel, parentGripPanel, showClaspWatch } from './claspView.mjs';
 import { canopyPanel, canopyReport } from './canopyView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -224,7 +225,8 @@ export function overview(w, view, advance = false) {
     '. Banks follow the starting resource map. The region filter uses current location.';
   const findBranch = includes('reach') || includes('activeTip');
   el('armHint').hidden = !includes('mirroredArms') && !includes('radialArms');
-  const hint = includes('armRoles') ? 'Two living cells at matching positions have different roles. Either side may have changed.'
+  const hint = includes('mountedStroke') ? 'The stroke is enabled and every copy has a matching joint. Its age window may be closed. Growth still needs space and energy.'
+    : includes('armRoles') ? 'Two living cells at matching positions have different roles. Either side may have changed.'
     : includes('extraRay') ? 'Orange rings mark the arm added at this birth, including any forks. The living view follows its surviving cells.'
     : includes('armBuds') ? 'Pink rings mark the cells added by division on matching arms at this birth. Some may since have been shed.'
     : includes('armCarrier') ? 'Includes descendants with a copied position in their plan, even after shedding.'
@@ -242,8 +244,10 @@ export function overview(w, view, advance = false) {
   el('noMatch').hidden = !!body;
   sample.hidden = !body;
   delete sample.dataset.familyPair;
+  delete sample.dataset.mountedSite;
   if (body) {
     sample.dataset.body = body.id;
+    if (includes('mountedStroke')) sample.dataset.mountedSite = mountedKey(w, body);
     const filter=familyFilter(main,also);
     const group=filter && familyTarget(w,body.id,filter);
     if(group)sample.dataset.familyPair=group.a+'/'+group.b;

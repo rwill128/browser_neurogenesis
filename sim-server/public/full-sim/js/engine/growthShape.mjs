@@ -1,3 +1,4 @@
+import { MOUNT_RULES, validMount } from './mountGene.mjs';
 import { STROKE_RULES, validStroke } from './growthStroke.mjs';
 import { CLOSING_REACH_RULES, closingReach } from './closingReach.mjs';
 // Fraction of the current support span transferred between the two arms.
@@ -70,6 +71,8 @@ export function mutateAffinity(site, chance, amount, draw) {
 }
 
 export function validShape(op, rules) {
+  if (op?.site?.mount !== undefined &&
+      (rules < MOUNT_RULES || op.op !== 'GROW' || !op.site.stroke || !validMount(op.site.mount))) return false;
   const reach = op?.site?.closingReach;
   if (reach !== undefined && !(rules >= CLOSING_REACH_RULES && op.op === 'GROW' && reach === closingReach(reach)))
     return false;

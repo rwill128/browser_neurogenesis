@@ -1482,9 +1482,17 @@
       </p>
       <p>
         The stroke diagram aligns the starting points to show the inherited directions, widths
-        and turns. Each arm starts on the body’s outer edge. Axial cells form a chain. Broad or
+        and turns. By default, each arm starts on the outer edge. Axial cells form a chain. Broad or
         overlapping strokes can grow side cells that brace two neighbors. A blocked arm can fail
         while another grows. The diagram can include parts that never grew or have since been lost.
+      </p>
+      <p>
+        From rules 164, one stroke can start at corresponding joints on several inherited arms.
+        The joint number counts outward from the hub. The angle follows the incoming spring
+        as each arm bends. A mirror pair turns in opposite directions. If the starting frame
+        or a living arm lacks a matching set of joints, growth uses the outer edge.
+        A blocked branch cannot switch to another joint. A paid bud can wait briefly for space at its chosen joint.
+        A preview uses the current pose. It cannot reconstruct a previous build.
       </p>
       <p>
         A disabled stroke can pass to offspring while the site builds ordinary tissue. An enabled

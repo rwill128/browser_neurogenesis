@@ -1,5 +1,9 @@
 import { validStroke } from '../full-sim/js/engine/growthStroke.mjs';
+import { validMount } from '../full-sim/js/engine/mountGene.mjs';
+import { mountedPath } from '../full-sim/js/engine/mountStroke.mjs';
 import { strokeAddress, traceStrokes } from '../full-sim/js/engine/strokeField.mjs';
+import { validMountRoots } from './mountView.mjs';
+import { pointColor } from './tissues.mjs';
 
 // The age gate and the paid-build cycle run on different clocks. An open
 // window says nothing about whether this instruction has been visited.
@@ -92,11 +96,78 @@ function diagram(g) {
   </svg>`;
 }
 
-export function strokePanel(g) {
+export function mountCaption(row) {
+  if (!validMount(row.mount) || !validStroke(row.stroke)) return '';
+  const label = 'Joint ' + row.mount.row + ' · ' + degrees(row.mount.angle);
+  return row.mountRoots?.length
+    ? '<span class="brace-count">' + label + ' · ' + row.mountRoots.length + ' roots present</span>'
+    : '<span class="site-roles">' + label + ' · latent</span>';
+}
+
+// The mesh comes from this frame. Recompute the hypothetical centerlines
+// with the solver's live-rod transform, including each copy's offset.
+function jointDiagram(row, body) {
+  if (!validMountRoots(body, row)) return '';
+  const { mount, mountRoots, stroke: g } = row;
+  const cells = body.massPoints;
+  const paths = mountRoots.map(([i, j], k) => mountedPath(cells[j], cells[i], g, mount, k));
+  if (paths.some(path => !path)) return '';
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  function include({ x, y }, r) {
+    left = Math.min(left, x - r);
+    right = Math.max(right, x + r);
+    top = Math.min(top, y - r);
+    bottom = Math.max(bottom, y + r);
+  }
+  for (const p of cells) include(p.pos, p.radius);
+  for (const path of paths) for (const p of path) include(p, 0);
+  const scale = Math.min(128 / (right - left), 108 / (bottom - top));
+  if (!(scale > 0 && Number.isFinite(scale))) return '';
+  const x = p => fmt(73 + (p.x - (left + right) / 2) * scale);
+  const y = p => fmt(63 + (p.y - (top + bottom) / 2) * scale);
+  const xy = p => x(p) + ',' + y(p);
+  const line = (a, b) => 'M' + xy(a.pos) + 'L' + xy(b.pos);
+  const dot = (p, r) => `cx="${x(p)}" cy="${y(p)}" r="${fmt(r)}"`;
+  const radius = p => Math.max(1.7, p.radius * scale);
+  const links = body.springs.filter(s => !s.detached).map(s => line(s.p1, s.p2)).join('');
+  const shafts = mountRoots.map(([i, j]) => line(cells[i], cells[j])).join('');
+  const tissue = cells.map(p => `<circle ${dot(p.pos, radius(p))} fill="${pointColor(p)}"/>`).join('');
+  const rings = mountRoots.map(([, j]) => `<circle ${dot(cells[j].pos, radius(cells[j]) + 2)}/>`).join('');
+  const buds = paths.map(path =>
+    `<polyline points="${path.map(xy).join(' ')}" stroke-dasharray="3 3"/>` +
+    path.slice(1).map(p => `<circle ${dot(p, 2.1)} fill="#091824"/>`).join('')
+  ).join('');
+  const roots = mountRoots.map(([, j]) => j + 1).join(', ');
+  const stats = [
+    'Joint ' + mount.row + ' · ' + degrees(mount.angle),
+    g.segments + (g.segments === 1 ? ' step' : ' steps') + ' × ' + fmt(g.pitch),
+    'Turn ' + degrees(g.turn),
+    'Width ' + fmt(g.pitch * g.width),
+    'Taper × ' + fmt(g.taper),
+  ];
+  return `<svg role="img" aria-label="Current body. Possible growth from cells ${roots}. ${stats.join('. ')}" viewBox="0 0 260 126" width="100%">
+    <rect width="260" height="126" rx="7" fill="#091824"/>
+    <g fill="none" stroke-linecap="round">
+      <path d="${links}" stroke="#6e8497" stroke-width="1.4"/>
+      <path d="${shafts}" stroke="#8df1d1" stroke-width="2.5"/>
+      <g stroke="#071420">${tissue}</g>
+      <g stroke="#ffd378" stroke-width="1.5">${buds}</g>
+      <g stroke="#8df1d1" stroke-width="1.6">${rings}</g>
+    </g>
+    <g font-size="11.5" fill="#dceaf3">${stats.map((s, i) => `<text x="149" y="${27 + i * 19}">${s}</text>`).join('')}</g>
+  </svg>
+  <small>Rings mark cells ${roots}. Dashed paths show possible growth from this pose. Blocked tips cannot switch joints.</small>`;
+}
+
+export function strokePanel(g, row, body) {
   if (!validStroke(g)) return '';
   const window = g.enabled ? 'ages ' + g.onset + '–' + (g.onset + g.duration - 1) : 'disabled';
+  const preference = validMount(row?.mount);
+  const live = preference && jointDiagram(row, body);
+  const note = preference && row.mountRoots === null
+    ? 'No matching set of joints. A stroke would start on the outer edge. The white dot aligns those starts.'
+    : 'Plan only. The white dot aligns the starting points. Actual cells depend on the body, space and energy.';
   return `<div class="brace-shape"><b>Inherited stroke · ${window}</b>
-    ${diagram(g)}
-    <small>Plan only. The white dot aligns the starting points. Actual cells depend on the body, space and energy.</small>
+    ${live || diagram(g) + '<small>' + note + '</small>'}
   </div>`;
 }

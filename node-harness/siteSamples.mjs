@@ -17,7 +17,8 @@ function genome(b) {
   const sites=g.growthProgram.filter(op=>op.op==='GROW').map(op=>{
     const {chanceScale=1,...rest}=op;
     assert(Number.isFinite(chanceScale)&&chanceScale>=.1&&chanceScale<=4);
-    return {id:op.site?.id??null,copied:op.site?.copiedFrom??null,rate:chanceScale,rest:JSON.stringify(rest)};
+    return {id:op.site?.id??null,copied:op.site?.copiedFrom??null,rate:chanceScale,
+      ...(op.site?.mount && {mount:{...op.site.mount}}),rest:JSON.stringify(rest)};
   });
   return {ages,sites};
 }
@@ -87,7 +88,7 @@ async function unpack(chunks,inspect) {
   }
   const h=JSON.parse(await frame(false,32*1024**2));
   const {seed,scale,rules,habitat,controller,world:{tick,births,deaths},controls:{mutation}}=h;
-  assert(h.version==='Neurogenesis/adaptive-1'&&controller==='adaptive'&&[162,163].includes(rules)&&
+  assert(h.version==='Neurogenesis/adaptive-1'&&controller==='adaptive'&&[162,163,164].includes(rules)&&
     ['WebGPU','CPU'].includes(h.backend)&&h.state.simulationStep===tick);
   const {founders,area,fieldSize}=dimensions(scale,rules,habitat),bytes=fieldSize**2*4;
   assert(h.bodies===founders+births-deaths&&bounded(h.bodies,populationLimit(area,rules))&&

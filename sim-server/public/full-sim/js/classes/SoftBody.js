@@ -15,6 +15,7 @@ import { nearJoin, seamSight } from './periodicSenses.mjs';
 import { PERIODIC_RULES, wrapDelta, binRuns } from '../engine/topology.mjs';
 import { ELASTIC_RULES, elasticSteps, advanceElastic } from '../engine/elasticSteps.mjs';
 import { activeStroke, STROKE_RULES } from '../engine/growthStroke.mjs';
+import { MOUNT_RULES } from '../engine/mountGene.mjs';
 import { proposeStrokes } from '../engine/strokeField.mjs';
 import { compactGrowth, growthPairs, copyProfile } from './growthPairs.mjs';
 import { instructionGrowthChance, attempts, planGrowCopy, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
@@ -3035,7 +3036,8 @@ export class SoftBody {
         // A stroke replaces this visit's individual placements. Both paths
         // pay for exactly the proposed material and mature on the same clock.
         const proposal = stroke
-            ? proposeStrokes(this, stroke, growthProfile, development, config, fluidFieldRef?.reefs)
+            ? proposeStrokes(this, stroke, growthProfile, development, config, fluidFieldRef?.reefs,
+                config.EVOLUTION_RULES >= MOUNT_RULES ? programStep.site.mount : undefined)
             : this._proposeGrowth(growthProfile, development, growthPlan, programStep, fluidFieldRef);
         if (!proposal) return false;
         const { nodesAdded, totalEdgeLength, tipAxes } = proposal;

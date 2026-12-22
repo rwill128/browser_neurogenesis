@@ -14,6 +14,7 @@ import { BALANCE_RULES, finishReserveSample } from './energyTrail.mjs';
 import { PERIODIC_RULES, wrap, wrapDelta, wrapBody } from '../full-sim/js/engine/topology.mjs';
 import { PASSAGE_RULES, passageSurvey } from './passages.mjs';
 import { TERRAIN_INTERVAL } from './terrainEpoch.mjs';
+import { MOUNT_RULES, seedMounts } from '../full-sim/js/engine/mountGene.mjs';
 import { STROKE_RULES, seedStrokes } from '../full-sim/js/engine/growthStroke.mjs';
 import { CLOSING_REACH_RULES, seedClosingReach } from '../full-sim/js/engine/closingReach.mjs';
 import { finishGrowthSupports } from '../full-sim/js/engine/tipSupport.mjs';
@@ -365,6 +366,7 @@ export async function createBasin({
     });
     if (rules >= 12) seedBranches(state.softBodyPopulation, mulberry32(seed ^ 0x54d7995d), rules);
     if (rules >= STROKE_RULES) seedStrokes(state.softBodyPopulation, mulberry32(seed ^ 0xf1973be3));
+    if (rules >= MOUNT_RULES) seedMounts(state.softBodyPopulation, mulberry32(seed ^ 0x4d4f554e));
     if (rules >= CLOSING_REACH_RULES) seedClosingReach(state.softBodyPopulation, mulberry32(seed ^ 0x434c4f53));
     if (rules >= ANTICIPATION_RULES) seedAnticipation(state.softBodyPopulation, mulberry32(seed ^ 0x41544e43));
     if (rules >= CREDIT_TIME_RULES) seedCreditTime(state.softBodyPopulation, mulberry32(seed ^ 0x43524454));

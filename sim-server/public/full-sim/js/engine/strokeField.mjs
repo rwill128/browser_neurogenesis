@@ -1,3 +1,4 @@
+import { mountedStroke } from './mountStroke.mjs';
 import { strokePath } from './embryonicStroke.mjs';
 // Expand a short growth instruction in material coordinates, only on a
 // successful growth roll. No raster or extra particles persist between ticks.
@@ -106,8 +107,12 @@ function sharedRolls(development, row, lane, cache) {
   return cache[key];
 }
 
-export function proposeStrokes(body, g, growthProfile, development, config, reefs) {
-  const lines = traceStrokes(body, g);
+export function proposeStrokes(body, g, growthProfile, development, config, reefs, mount) {
+  // A preference can remain silent when the frame is incomplete. Resolve
+  // roots once before pricing or clearance. Never retry a blocked tip.
+  const mounted = mount ? mountedStroke(body, g, mount) : null;
+  const lines = mounted ?? traceStrokes(body, g);
+  body.spatialGrid?.observeStrokeMount?.(body, g, mount, lines, !!mounted);
   const first = body.massPoints.length;
   const remaining = () => config.GROWTH_MAX_POINTS_PER_CREATURE - body.massPoints.length;
   const tipAxes = new Map(),

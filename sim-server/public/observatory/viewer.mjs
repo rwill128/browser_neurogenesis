@@ -19,6 +19,8 @@ import { lifePath, pathSites } from './lifePathView.mjs';
 import { isletPanel } from './isletPanel.mjs';
 import { BUD_RULES, DUPLICATION_RULES, FRAME_RULES, RAY_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
+import { MOUNT_RULES } from '../full-sim/js/engine/mountGene.mjs';
+import { mountedTarget } from './mountFinder.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
@@ -330,6 +332,14 @@ export function mountViewer(source) {
   }
   function revealSignal() {
     if (!pendingSignal || !selected || selected.id !== pendingSignal.id || world.selectedId !== selected.id) return;
+    if (pendingSignal.mountedSite) {
+      const { mountedSite, id } = pendingSignal;
+      pendingSignal = undefined;
+      if (mountedSite !== pinnedPart) return;
+      if (!mountedTarget(world, id, mountedSite)) notify('The joints changed before inspection.');
+      $('details').querySelector('.site-choice[aria-pressed="true"]')?.scrollIntoView({block:'start'});
+      return;
+    }
     if (pendingSignal.meals) {
       pendingSignal = undefined;
       return compareMeals();
@@ -741,6 +751,18 @@ export function mountViewer(source) {
       if (b.closest('.surface-trace')) {
         pair.stop();
         return followFamily(target,'livingGrips');
+      }
+      if (b.id === 'specimen' && selectors.some(p => p.value === 'mountedStroke')) {
+        const key = b.dataset.mountedSite;
+        if (!target || !mountedTarget(world, target.id, key))
+          return notify('These joints no longer match. Try another organism.');
+        select(target, true);
+        pinnedPart = key;
+        camera.focus(target, 'part');
+        dirty = pendingPanel = true;
+        renderDetails();
+        pendingSignal = {id:target.id, mountedSite:key};
+        return revealSignal();
       }
       const tracing=b.id==='specimen' && selectors.some(p=>p.value==='sharedSupport');
       const site=tracing && target && sharedSupports(world).get(target.id);
@@ -1918,7 +1940,7 @@ export function mountViewer(source) {
   }
   // The live worker reuses its view object when a crossing survey starts.
   let arrivalOptions, dimSightOption, dyeOption, mixedEyesOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
-  let feedingTestOptions, renewalOption, advancedBudOption, tipSupportOption, lateOption, controllerOption;
+  let feedingTestOptions, renewalOption, advancedBudOption, tipSupportOption, mountedOption, lateOption, controllerOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
@@ -1939,10 +1961,11 @@ export function mountViewer(source) {
     const canTest = next.hasFeedingTests ?? next.rules >= OPENING_RULES;
     const late = next.hasLateControllers ?? next.rules >= LATE_POLICY_RULES;
     const tipSupports = next.hasTipSupports ?? next.rules >= CLOSING_REACH_RULES;
+    const mounted = next.hasMountedSites ?? next.rules >= MOUNT_RULES;
     const advancedBuds = next.hasAdvancedBuds ?? next.rules >= INDEPENDENT_BUD_RULES;
     const renewal = next.hasRenewalCounts ?? next.rules >= RENEWAL_RULES;
     const controller = next.controller ?? 'neural';
-    if (reset || !world || controllerOption !== controller || world.rules !== next.rules || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
+    if (reset || !world || controllerOption !== controller || world.rules !== next.rules || mountedOption !== mounted || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
         lateOption !== late || tipSupportOption !== tipSupports || advancedBudOption !== advancedBuds || renewalOption !== renewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
         next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
@@ -1970,6 +1993,7 @@ export function mountViewer(source) {
       feedingTestOptions = canTest;
       advancedBudOption = advancedBuds;
       tipSupportOption = tipSupports;
+      mountedOption = mounted;
       lateOption = late;
       renewalOption = renewal;
       slipOption = slip;
@@ -1995,6 +2019,7 @@ export function mountViewer(source) {
         ['advancedBud', advancedBuds],
         ['tipSupport', tipSupports],
         ['sharedSupport', tipSupports],
+        ['mountedStroke', mounted],
         ['waitingPolicy', late], ['lateController', late],
         ['armCarrier', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
         ['armRoles', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],

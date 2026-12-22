@@ -6,7 +6,8 @@ import { command, visibleBuildCommand } from './commandView.mjs';
 import { growthRoutePanel, readGrowthRoute } from './growthRoute.mjs';
 import { nodeNames, tissueColor, tissueName, pointColor } from './tissues.mjs';
 import { validStroke } from '../full-sim/js/engine/growthStroke.mjs';
-import { strokeCell, strokeLabel, strokePanel, strokeTiming } from './strokeView.mjs';
+import { mountCaption, strokeCell, strokeLabel, strokePanel, strokeTiming } from './strokeView.mjs';
+import { inspectMount } from './mountView.mjs';
 
 // The public flags describe progress through an instruction. They cannot
 // tell whether a particular proposal expressed its inherited quantiles.
@@ -105,6 +106,7 @@ export function inspectSites(body, includeSupports = true) {
       growing: cells.some((k) => body.massPoints[k] === body.maturation?.active?.point),
       built,
       ...(stroke ? { stroke } : {}),
+      ...(includeSupports && stroke && op.site.mount ? inspectMount(body, op.site) : {}),
       ...(op.site.anchorAffinity !== undefined ? { affinity: op.site.anchorAffinity } : {}),
       ...(includeSupports && op.site.closingReach !== undefined ? inspectTipSprings(body,op.site) : {}),
       ...(op.site.braceSkew ? inspectBraces(body, op.site, cells) : {}),
@@ -172,7 +174,7 @@ function learningPanel(selected) {
 
 function buildPanel(row, selected, body, links) {
   const byBuild = new Map();
-  const plan = strokePanel(row.stroke);
+  const plan = strokePanel(row.stroke, row, body);
   for (const [use, slot, mirror, index, role] of row.pattern) {
     const cell = plan && strokeCell(slot, mirror);
     const kind = !plan ? '' : cell ? 'Stroke' : Number.isInteger(slot) && slot >= 0 && slot <= 4 ? 'Ordinary' : '';
@@ -276,6 +278,7 @@ export function sitePanel(rows, pin, body, route, rate) {
         ${rateCaption(row, rate)}
         ${tipCaption(row)}
         ${timing ? '<span class="brace-count">' + timing + '</span>' : ''}
+        ${mountCaption(row)}
         ${multi ? '<span class="site-roles">' + roles + '</span>' : ''}
         ${links.length ? '<span class="brace-count">' + links.length + (links.length === 1 ? ' link between builds' : ' links between builds') + '</span>' : ''}
         ${row.braces?.length ? '<span class="brace-count">' + row.braces.length + (row.braces.length === 1 ? ' unequal brace' : ' unequal braces') + '</span>' : ''}

@@ -81,6 +81,7 @@ export function planGrowCopy(program, index, tandem, rng = Math.random) {
   }
   const site = { ...source.site, id: null };
   if (site.stroke) site.stroke = { ...site.stroke };
+  if (site.mount) site.mount = { ...site.mount };
   // An unnamed source has no reliable address. Never substitute its ancestor.
   delete site.copiedFrom;
   return { index, sourceId: source.site.id, instruction: { ...source, site } };

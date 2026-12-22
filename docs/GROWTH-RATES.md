@@ -66,6 +66,15 @@ We also compared six saves per world, from tick 3,000 through tick 18,000. Each 
 
 The R162 comparisons found zero changes at 10,912 inherited addresses. In R163, 758 of 2,646 inherited addresses checked in fertilized offspring also appeared in the other parent with a different rate. Reconstructing the mutation draw from pollen release reproduced all 2,646 values. The sampled animals share relatives, neighbors, hazards and resources. These counts demonstrate transmission and use. They cannot establish a reproductive advantage.
 
+## Two siblings, two different decisions
+
+In seed 1337, parent #2161 supplied a multiplier of 0.88039 at site-1198-0. For each sibling I restored the saved world and substituted the parental rate only when that animal used that instruction. Its inherited program and its descendants' genes were left intact. The ordinary replays matched the saved endpoints at ticks 6,000 and 9,000.
+
+- #2306 inherited 0.81753. The lower probability passed over a proposal at tick 5,401. At 5,861 a thorn grew. The parental rate bought an eye, a mouth and a neuron at 5,401 instead.
+- #2576 inherited 1.0875. At ticks 7,140 and 7,547 it paid for five new cells in total. It produced two children and died at 7,792. With the parental rate it stayed at seven cells, produced two children and was still alive at tick 9,000.
+
+These siblings were chosen because the multiplier crossed a decision boundary. A changed build also changes future encounters. Neither outcome estimates an average effect of changing the rate.
+
 ## Reproduce the trials
 
 Use a new output directory for each world and an installation with Chrome and WebGPU. The controls take actual world saves. Keep the mutation control constant for checking pollen draws. The census samples living bodies and pollen records every 3,000 ticks. It misses some short-lived offspring and is distinct from the continuous roll study.

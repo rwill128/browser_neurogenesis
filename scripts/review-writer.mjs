@@ -24,6 +24,12 @@ export function reviewDescription(packet, limit = limits.description) {
   const description = json(packet);
   if (description.byteLength <= limit) return { description };
   const field = tissueField(packet.meta.rules), reason = 'description size limit';
+  // The finder index can be omitted. Selected inspectors still contain
+  // the actual joint references for this frame.
+  if (packet.mountedSites !== undefined) {
+    const { mountedSites, ...prior } = packet;
+    return { ...reviewDescription(prior, limit), mountedSitesSkipped: reason };
+  }
   // Keep the physical edges even when optional allele labels cannot fit.
   if (packet.tipReaches !== undefined) {
     const { tipReaches, ...prior } = packet;

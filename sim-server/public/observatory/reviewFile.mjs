@@ -1,3 +1,4 @@
+import { checkMountDetail } from './mountView.mjs';
 import { checkRates } from './siteRates.mjs';
 import { checkTipDetail } from './tipSupportView.mjs';
 import { validParentSurfaces } from './surfaceTrace.mjs';
@@ -316,6 +317,7 @@ export async function openRecordings(files) {
           check(validClaspDetail(view.rules,animal,data.development.claspSites));
           check(validParentSurfaces(view,animal,data.development));
           checkTipDetail(view,animal,data.development.sites);
+          checkMountDetail(view,animal,data.development.sites);
           checkRates(view, animal, data.development);
           const { path, experience, seed } = data.development;
           const { opening, journey, seedBite } = data.observation;

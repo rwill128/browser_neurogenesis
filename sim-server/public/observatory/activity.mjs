@@ -22,6 +22,7 @@ import { arrivalOf, arrivalFilters, arrivalMask } from './bankArrivals.mjs';
 import { armOrigin, differentRoles } from './armOrigins.mjs';
 import { armRank } from './frameArms.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
+import { mountedKey } from './mountFinder.mjs';
 import { touchingBody } from './impactView.mjs';
 import { recentlyStruck } from './surfaceView.mjs';
 import { bestBiteCommands } from './biteCommands.mjs';
@@ -135,6 +136,7 @@ export const filterGroups = [
     ['activeTip', 'Active tip on extended branch'],
     ['stroke', 'Tissue from a growth stroke'],
     ['severalArms', 'Multiple arms from one stroke'],
+    ['mountedStroke', 'Matching joints for an enabled stroke'],
     ['joinedBuilds', 'Linked successive builds'],
     ['variedTurns', 'Different branch turns'],
     ['unequalBrace', 'Grew unequal brace arms'],
@@ -458,6 +460,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'biteInputs') return (bites ??= pairedBiteInputs(world)).has(b.id);
     if (key === 'waitingPolicy') return b.waitingPolicy ?? !!b.latePolicy;
     if (key === 'lateController') return b.brain?.brainNode?.neuronData?.latePolicyAge !== undefined;
+    if (key === 'mountedStroke') return !!mountedKey(world,b);
     if (key === 'sharedSupport') return world.rules >= CLOSING_REACH_RULES &&
       (shared??=sharedSupports(world)).has(b.id);
     if (key === 'tipSupport') return world.rules >= CLOSING_REACH_RULES &&

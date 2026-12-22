@@ -59,7 +59,7 @@ function cohort(samples) {
 // each have their own address. A direct sibling shares a sequence with
 // other, potentially unsampled or rejected siblings, so skip that check.
 export function checkCross(h,b) {
-  if(!b.source||h.rules!==163||b.donor==null)return 0;
+  if(!b.source||h.rules<163||b.donor==null)return 0;
   const draw=organismDraws(h.seed).fertilize(b.donor,b.release).growthRate;
   const magnitude=0.25*h.mutation/100, chance=0.12*h.mutation/100;
   let tests=0;
@@ -145,9 +145,26 @@ function examples(rows) {
     nextWithSameRate:r.sameRate,nextPaid:r.laterPaid})));
 }
 
+// Count inherited preferences even when the receiving frame lacks the
+// required joints. Activation and actual payments require solver records.
+function jointPreferences(rows) {
+  const result={new:0,lost:0,unchanged:0,rowOnly:0,angleOnly:0,both:0};
+  for (const {child,source,i,j} of rows) {
+    const a=source.sites[j].mount, b=child.sites[i].mount;
+    if (!a && !b) continue;
+    if (!a) result.new++;
+    else if (!b) result.lost++;
+    else if (a.angle===b.angle && a.row===b.row) result.unchanged++;
+    else if (a.angle===b.angle) result.rowOnly++;
+    else if (a.row===b.row) result.angleOnly++;
+    else result.both++;
+  }
+  return result;
+}
+
 export function siteCensus(input,{includeExamples=false,checkPollen=false}={}) {
   const samples=input.slice().sort((a,b)=>a.tick-b.tick),end=samples.at(-1);
-  assert(samples.length&&[162,163].includes(end.rules));
+  assert(samples.length&&[162,163,164].includes(end.rules));
   const children=cohort(samples),rows=matches(children);
   const mapped=children.filter(b=>b.source),primary=rows.filter(r=>known(r.source));
   let checked=0;
@@ -172,6 +189,7 @@ export function siteCensus(input,{includeExamples=false,checkPollen=false}={}) {
     freshCopies:mapped.reduce((n,b)=>n+count(b.sites,s=>s.id&&owner(s.id,b.id)&&s.copied),0),
     ambiguous:mapped.reduce((n,b)=>n+count(b.sites,s=>b.genes.get(s.id)==null||
       (!owner(s.id,b.id)&&b.source.genes.get(s.id)==null)),0),
+    ...(end.rules>=164&&{joints:jointPreferences(rows)}),
     bodyToBody:tallies(primary),routes,all:tallies(rows),changed:tallies(comparable),
     upward:tallies(comparable.filter(r=>r.rate>r.old)),downward:tallies(comparable.filter(r=>r.rate<r.old)),
     ...(includeExamples&&{examples:examples(comparable)})};

@@ -1,5 +1,5 @@
 // One unmodified Archipelago or a matched replay of one pair.
-// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE] [--rules=163]
+// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE] [--rules=164]
 // MODE normal, closed, touch, apart, unclean or tether. Controls never produce saves.
 import { mkdir, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -73,6 +73,21 @@ async function observe(w,{ticks,mode,idA,idB}) {
   }
   grid.observeFood={sight(){},bite(b,q,p,taken){catchPiece(b,p,taken,'mouth')}};
   grid.observeFilterCatch=(b,web,p,taken)=>catchPiece(b,p,taken,'filter');
+  // Copy root IDs before the growth solver advances each line to its
+  // newly proposed tip. A resolved attachment can still fail placement.
+  const mounts=w.rules>=164?{strokes:0,preferences:0,attempts:[]}:undefined;
+  const proposed=[];
+  if(mounts)grid.observeStrokeMount=(b,g,mount,lines,active)=>{
+    mounts.strokes++;
+    if(mount)mounts.preferences++;
+    if(!active)return;
+    const row={tick:w.tick,id:b.id,age:b.absoluteAgeTicks,parent:b.parentBodyId,donor:b.pollenParentId,
+      site:b.growthGenome.growthProgram.find(q=>q.site?.stroke===g)?.site.id,...mount,
+      anchors:lines.map(line=>line.anchor.policyOrigin),size:b.massPoints.length};
+    mounts.attempts.push(row);
+    proposed.push({b,row,used:b.growthEventsCompleted,cost:b.totalGrowthEnergySpent,
+      placed:b.growthSuppressedByPlacement});
+  };
   const frames=[];
   function sample(){
     if(a)frames.push({tick:w.tick,a:pose(w.living.get(idA)),b:pose(w.living.get(idB)),
@@ -94,6 +109,12 @@ async function observe(w,{ticks,mode,idA,idB}) {
     await w.fluid.settled();
     if(!w.fluid.solver)throw Error('WebGPU lost');
     sample();
+    for(const {b,row,used,cost,placed} of proposed){
+      row.paid=b.growthEventsCompleted>used;
+      row.cost=b.totalGrowthEnergySpent-cost;
+      row.blocked=b.growthSuppressedByPlacement>placed;
+    }
+    proposed.length=0;
     for(const [p] of pieces)if(p.life<=0 || p.isEaten){
       if(p.isEaten)debris.finished++;else debris.expired++;
       pieces.delete(p);
@@ -124,7 +145,7 @@ async function observe(w,{ticks,mode,idA,idB}) {
       if(found)supports.bodies++;
     }
   }
-  return {tick:w.tick,seed:w.seed,scale:w.scale,rules:w.rules,mode,n:w.population.length,births:w.births,supports,
+  return {tick:w.tick,seed:w.seed,scale:w.scale,rules:w.rules,mode,n:w.population.length,births:w.births,supports,mounts,
     deaths:w.deaths,generation:w.maxGeneration,size,maxError,events,examples,debris,drifting:pieces.size,
     live:w.clasps.map(r=>({...r})),pairs:[...pairs.values()],frames,
     family:a?[family(a),family(b)]:undefined,elapsed:(performance.now()-begin)/1000};
@@ -133,7 +154,7 @@ async function observe(w,{ticks,mode,idA,idB}) {
 const args=process.argv.slice(2);
 const versions=args.filter(x=>x.startsWith('--rules='));
 const rules=Number(versions[0]?.slice(8)??155);
-if(versions.length>1 || ![155,156,157,158,159,160,161,162,163].includes(rules))throw Error('Expected --rules from 155 to 163');
+if(versions.length>1 || ![155,156,157,158,159,160,161,162,163,164].includes(rules))throw Error('Expected --rules from 155 to 164');
 const [dir,s,z,t,interval='3000',resume,x,y,mode='normal']=args.filter(x=>!x.startsWith('--rules='));
 const [scale,seed,ticks,every]=[s,z,t,interval].map(Number);
 const idA=x==null?null:Number(x), idB=y==null?null:Number(y);

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can a branch inherit its starting joint?
+
+[Checkpoint 396](docs/GROWTH-JOINTS.md) gives new worlds an optional starting joint and bend angle for a whole set of strokes. Use **Find an organism → Development → Matching joints for an enabled stroke** to inspect it. [Eight generations](docs/images/growth-descent.png) show a copy changing position and surviving after the original lost that preference. In two 12× worlds, the bodies paid for 0 and 11 builds from matching joints through tick 15,000. The same structure can be inherited long before the parent's own branch emerges.
+
+Next, test the growth program itself. Across rules 163 seeds 1336 and 1337 at tick 18,000, 103 living bodies with a single pass through earlier growth instructions had made 122 calls at earlier sites and 202,237 at the last site. Compare revisiting old sites with spending the same maximum number of attempts consecutively. Keep explicit branches intact. Check what other tissue each build displaces and follow the new cells' actual work.
+
 ## Does a faster growth instruction make a different body?
 
 [Checkpoint 395](docs/GROWTH-RATES.md) lets individual inherited growth instructions change their own rate. In new worlds, track a site under **Organism → Development** to see its multiplier, the current chance per funded attempt and, where possible, the factor in the parent who supplied it. Existing saves keep their old rules.

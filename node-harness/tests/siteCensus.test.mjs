@@ -99,7 +99,7 @@ test('a generated CPU checkpoint yields only observed admissions and checks its 
   const {createBasin}=await import('../../sim-server/public/observatory/world.mjs');
   const {saveStream}=await import('../../sim-server/public/observatory/checkpoints.mjs');
   const {sampleStream}=await import('../siteSamples.mjs');
-  for(const rules of [162,163]){
+  for(const rules of [162,163,164]){
     const w=await createBasin({rules,seed:1321,scale:1,habitat:'archipelago',controller:'adaptive',gpu:false});
     try{
       for(const b of w.population){b.creatureEnergy=b.currentMaxEnergy;b.canReproduce=true}
@@ -113,4 +113,20 @@ test('a generated CPU checkpoint yields only observed admissions and checks its 
       await assert.rejects(sampleStream([bytes.subarray(0,bytes.length-8)]));
     }finally{w.dispose()}
   }
+});
+
+
+test('joint inheritance counts silent matches and separates new, lost, moved and angled preferences',()=>{
+  const parent=person(0,null,[0,1,2,3,4,5].map(i=>gene(1,'site-0-'+i)),0);
+  for(const q of parent.sites.slice(1))q.mount={row:2,angle:-.1};
+  const child=person(1,0,structuredClone(parent.sites),0);
+  const a=child.sites;
+  a[0].mount={row:2,angle:.2};
+  delete a[1].mount;
+  a[2].mount.row++;
+  a[3].mount.angle=0;
+  a[4].mount={row:3,angle:.2};
+  const result=siteCensus([{...sample(100,[parent,child]),rules:164}]);
+  assert.deepEqual(result.joints,{new:1,lost:1,unchanged:1,rowOnly:1,angleOnly:1,both:1});
+  assert.equal(result.all.childPaid,0);
 });

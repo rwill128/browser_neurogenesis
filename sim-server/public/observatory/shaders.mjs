@@ -1,6 +1,8 @@
 import { DEPLOYED } from '../full-sim/js/engine/filterShape.mjs';
 import { lightColors } from './biteLight.mjs';
 import { contactShader } from './contactSkin.mjs';
+import { remnantShader } from './remnantDraw.mjs';
+import { embeddedShader } from './embeddedDraw.mjs';
 import { dyeShader } from './dyeField.mjs';
 import { ABUNDANCE_LAYER, abundanceShader } from './abundance.mjs';
 import { LIGHT_FOOD_LAYER, lightFoodShader } from './lightFoodLayer.mjs';
@@ -434,6 +436,8 @@ void main() {
   }
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
+  ${remnantShader}
+  ${embeddedShader}
   if(kind==29) {
     // Damaged spring. Leave one continuous fiber between the four
     // curling ends. Their recession follows material loss, not a clock.

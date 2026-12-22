@@ -1480,10 +1480,11 @@ export function stepWorld(state, dt, options = {}) {
   // Called within the body's seeded RNG scope. The food grid was already
   // built, so newly shed tissue first becomes edible on the following tick.
   const scatter = runtimeConfig.EVOLUTION_RULES >= 9 && ParticleClass && state.fluidField
-    ? (point, energy) => {
+    ? (point, energy, severedFrom) => {
         if (state.particles.length >= runtimeConfig.PARTICLE_POPULATION_CEILING) return;
         const particle = new ParticleClass(point.pos.x, point.pos.y, state.fluidField);
         particle.detritusEnergy = energy;
+        if (severedFrom && options.remnantColor) particle.remnant = options.remnantColor(severedFrom);
         // Particle.update converts velocity to displacement using dt * 100.
         particle.vel.x = dt > 0 ? (point.pos.x - point.prevPos.x) / (dt * 100) : 0;
         particle.vel.y = dt > 0 ? (point.pos.y - point.prevPos.y) / (dt * 100) : 0;

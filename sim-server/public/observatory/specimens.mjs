@@ -2,6 +2,7 @@ import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { FANG_MECHANICS_RULES } from '../full-sim/js/engine/fangMechanics.mjs';
 import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mjs';
 import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
+import { EMBEDDING_RULES, validEmbedding } from '../full-sim/js/engine/embedding.mjs';
 import { FRACTURE_RULES } from '../full-sim/js/engine/fracture.mjs';
 import { validRegeneration } from '../full-sim/js/engine/regeneration.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
@@ -660,6 +661,9 @@ function decode(bytes, state, kind, rules) {
       }
       // Only a body point can carry recovered material. In particular,
       // reject even zero on nested pollen, blueprint or ancestor records.
+      if (fields.includes('embedded'))
+        check(kind === BODY && proto === MassPoint.prototype && !(rules < EMBEDDING_RULES));
+      if (fields.includes('remnant')) check(kind === PARTICLES && proto === Particle.prototype);
       if (fields.includes('fray'))
         check(kind === BODY && proto === Spring.prototype && !(rules < FRACTURE_RULES));
       if (fields.includes('regeneration'))
@@ -1090,6 +1094,10 @@ export function decodeBody(bytes, state, rules) {
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
         (p.fouling === undefined || (b.surfaceGenes?.mucus !== undefined && validFouling(p))) &&
+        (p.embedded === undefined || (b.id >= 0 && validEmbedding(p.embedded,p) &&
+          Number.isSafeInteger(p.embedded.id) && p.embedded.id >= 0 && p.embedded.id !== b.id &&
+          typeof p.embedded.site === 'string' && p.embedded.site.length <= 216 &&
+          /^(locus|dev|grown)\//.test(p.embedded.site))) &&
         validShell(p, rules, state.simulationStep, b.id < 0) &&
         (p.ring === undefined || ownsCoating(p.ring)) &&
         validEyeState(p, receptors, b.surfaceGenes?.directionality) &&

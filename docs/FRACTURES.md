@@ -28,3 +28,22 @@ node scripts/audit-fractures.mjs --follow 49 --ticks 420 --parallel
 node scripts/audit-fractures.mjs --follow 49 --ticks 420 --protect 49
 node scripts/record-basin.mjs --rules 169 --controller adaptive --scale 4 --seed 1338 --cpu --camera follow --follow 49 --span 93 --seconds 8 --fps 30 --ticks-per-frame 2 --out artifacts/arm.mp4
 ```
+
+## Where the cells went
+
+![The arm comes apart at the wound. Two scraps drift left, and a new jet starts growing at the stump](images/torn-49.jpg)
+
+The same encounter under rules 170. The two specks carry the animal's pigment and the remaining food. They move with the water, fade as the tissue decays, and shrink when eaten. A glint at the center marks the edible part.
+
+## A fang can get stuck
+
+![A red fang touches a green cell, the blue tissue folds around its shaft, then the two pull apart](images/fang-112.jpg)
+
+In this separate Archipelago, #112 pierced #127 at tick 19. It took 7.42 energy on entry. The blue tissue caught the fang so it missed a bite on the next tick. At tick 21, pulling apart freed the tip. It took 88.06 energy in all by tick 31. Letting the same teeth slide free on entry gave 94.32.
+
+Penetration depends on the depth of overlap and the work driving the point through the coating. A hard rim or a sticky surface can grip a tooth. A twist, withdrawal or enough separating force can free it. The strain can tear supports on either side, depending on how well each end is braced. Lodged teeth cannot keep feeding. This applies to feeding fangs that pierce another animal. Thorns still deliver venom and can tear a joint.
+
+```sh
+node scripts/audit-fractures.mjs --follow 112 --ticks 31 --rules 170 --seed 1321
+node scripts/audit-fractures.mjs --follow 112 --ticks 31 --rules 170 --seed 1321 --free-fangs
+```

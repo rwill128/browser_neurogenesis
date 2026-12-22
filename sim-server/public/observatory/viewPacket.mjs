@@ -21,6 +21,7 @@ import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { recordWeapon, readWeaponRow, readWeaponPoint } from './weaponState.mjs';
 import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { recordFang, readFangRow, readFangState } from './fangState.mjs';
+import { recordEmbedding, readEmbeddings } from './embeddedView.mjs';
 import { POWER_RULES, inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { packPower, readPower } from './powerView.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
@@ -78,6 +79,7 @@ import { changedCommand, hasMultipleSenses, inheritedCommand, mapDecisions, MAP_
 import { backcrossChild } from './kinship.mjs';
 import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift, readCoating, readSpring } from './displayGeometry.mjs';
 import { FRACTURE_RULES } from '../full-sim/js/engine/fracture.mjs';
+import { REMNANT_RULES, packRemnant, readRemnants } from './remnantView.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
 import { validFoodStock, writeFoodMotion } from './foodMotion.mjs';
 import { PLANKTON_RULES, looseStock } from '../full-sim/js/classes/plankton.mjs';
@@ -284,10 +286,11 @@ export function attachFeeding(rows, buffer, packet) {
 
 // File-backed frames need stricter checks than buffers from a local
 // worker. Bound every variable-length body walk before allocating proxies.
-export function validateReviewGeometry({buffers, counts, areas, mixes, meta, frays}) {
+export function validateReviewGeometry({buffers, counts, areas, mixes, meta, frays, remnants}) {
   if (!validDyePlane(counts, meta?.rules)) throw new Error('Invalid bound dye plane.');
   validateFrays(frays, counts.springs, meta?.rules);
-  const { bodies, points, links, foodStock, dyeLoad } = geometry(buffers, counts);
+  const { bodies, points, links, particles, foodMotion, foodStock, dyeLoad } = geometry(buffers, counts);
+  readRemnants(remnants, meta?.rules, particles, foodMotion);
   if (foodStock && !validFoodStock(foodStock)) throw new Error('Invalid food energy in recording.');
   let cells=0, edges=0;
   const bounded = (v, max) => Number.isSafeInteger(v) && v>=0 && v<=max;
@@ -433,7 +436,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const tipSupports = world.rules >= CLOSING_REACH_RULES ? [] : undefined;
   const mountedSites = world.rules >= MOUNT_RULES ? [] : undefined;
   const growthReturns = world.rules >= RETURN_RULES ? [] : undefined;
-  let tipReaches, frays;
+  let tipReaches, frays, embeddedTeeth;
   const canFray = world.rules >= FRACTURE_RULES;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
@@ -590,6 +593,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       if (clasps && p.reactionArmor > 0) (armorRow ??= [slot]).push(i,p.reactionArmor);
       if (weapons) weaponRow = recordWeapon(weaponRow,slot,i,p);
       if (defenses) fangRow = recordFang(fangRow,slot,i,p);
+      if (type === NodeType.PREDATOR && p.embedded)
+        embeddedTeeth = recordEmbedding(embeddedTeeth, world, b, i, p);
       if (filters && p.fouling > 0) (filter ??= [slot, null, null]).push(i,p.fouling);
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
       if (dyeLoad) dyeLoad[k / POINT] = dyeByte(p.dyeLoad);
@@ -676,7 +681,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
+  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -709,8 +714,11 @@ function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock },
     motes[j++] = m.landed ? 1 : 0;
   }
   j = 0;
+  let remnants;
   for (const p of world.state.particles) {
     if (foodMotion) writeFoodMotion(foodMotion, 2 * (j / FOOD), p);
+    if (p.remnant !== undefined && world.rules >= REMNANT_RULES)
+      remnants = packRemnant(remnants, j / FOOD, p);
     if (foodStock) {
       const amount = looseStock(p);
       if (amount === undefined) {
@@ -725,7 +733,7 @@ function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock },
     particles[j++] = p.size;
     particles[j++] = p.life;
   }
-  return stock;
+  return { stock, remnants };
 }
 
 export function inspectView(world, id, includeGrip = true) {
@@ -885,9 +893,9 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
+  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
-  const stock = writeObjects(world, arrays, counts);
+  const { stock, remnants } = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
     // Incomplete particle records drop the stock plane. Close that gap
     // even for reused worker buffers where we keep the spare capacity.
@@ -908,9 +916,11 @@ export function packView(world, selectedId = null, reusableBuffers, {
     mixes,
     ...(rings && { rings }),
     ...(frays && { frays }),
+    ...(remnants && { remnants }),
     ...(powerRows && { powerRows }),
     ...(filterRows && { filterRows }),
     ...(fangRows && { fangRows }),
+    ...(embeddedTeeth && { embeddedTeeth }),
     ...(weaponRows && { weaponRows }),
     ...(armorRows && { armorRows }),
     ...(gripRows && { gripRows }),
@@ -1682,6 +1692,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.islets = readIslets(packet);
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
+  view.embeddedTeeth = readEmbeddings(packet.embeddedTeeth, view, packet.counts.points);
   if (packet.birthTurns !== undefined && (packet.birthTurns !== true || !(view.rules >= RESPONSE_RULES)))
     throw Error('Invalid birth turn marker.');
   view.hasBirthTurns = packet.birthTurns === true;
@@ -1705,6 +1716,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   }
   view.biteFlow = readBiteFlow(packet.biteFlow, view.living, view.rules);
   readRocks(view, packet.counts, arrays);
-  readDrift(view, arrays, streamDrift);
+  const remnants = readRemnants(packet.remnants, view.rules, arrays.particles, arrays.foodMotion);
+  readDrift(view, arrays, streamDrift, remnants);
   return view;
 }

@@ -3,13 +3,14 @@ import { fangPose } from './fangGeometry.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { caughtTooth, embeddedPose, liveEmbedding } from './embeddedView.mjs';
 
 export const thornCharge = p => p.venomStock>0 ? .4+.6*p.venomStock/p.venom : 0;
 
 // Paint the available reach *behind* rock and tissue. A projection is a
 // search volume that stops at its first obstacle, never a blade through
 // the neighboring animal. The inspector still measures the full envelope.
-export function showTeeth(world, view, frame, read, focus, lights, paint) {
+export function showTeeth(world, view, frame, read, focus, lights, paint, caught) {
   if (view.z < .84 || !(world.rules >= LOAD_RULES)) return;
   const hw = view.w / (2*view.z) + 20, hh = view.h / (2*view.z) + 20;
   const opacity = Math.min(1, (view.z - .84) * 2);
@@ -22,12 +23,14 @@ export function showTeeth(world, view, frame, read, focus, lights, paint) {
           Math.abs(frame ? wrapDelta(y, frame.height) : y) > hh + box.height/2) continue;
     }
     const shape = read(b);
+    const held = world.embeddedTeeth?.get(b.id);
     const light = lights?.get(b.id);
     const power = displayedPower(world,b);
     for (let i=0; i<shape.massPoints.length; i++) {
       const p = shape.massPoints[i];
       if (p.nodeType !== 0) continue;
-      const tooth = fangPose(shape, p, world.rules, power?.[i] ?? 1);
+      const hold = p.embedded ? liveEmbedding(world, b, p) : held?.[i];
+      const tooth = hold ? caughtTooth(shape, p, hold) : fangPose(shape, p, world.rules, power?.[i] ?? 1);
       if (!tooth) continue;
       if (!tooth.tip) {
         unsupported ??= new Map();
@@ -36,6 +39,13 @@ export function showTeeth(world, view, frame, read, focus, lights, paint) {
         continue;
       }
       const { length, tip, ux, uy } = tooth;
+      if (hold && caught) {
+        const mark = embeddedPose(world, p, tooth, hold);
+        if (mark) {
+          mark.alpha = opacity * (focus && b !== focus && hold.id !== focus.id && !light ? .55 : 1);
+          caught.push(mark);
+        }
+      }
       const lit = light && shape.massPoints[light.index] === p;
       paint(p.pos, length, tip, Math.atan2(uy, ux), opacity * (focus && b !== focus && !light ? .55 : 1),
         lit ? 1-light.phase : 0, b.fouledFangs?.[i] ?? p.fouling ?? 0, p.edgeWear ?? 0,

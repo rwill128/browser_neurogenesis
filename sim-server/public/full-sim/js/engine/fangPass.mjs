@@ -18,6 +18,7 @@ import { filterSpan, considerFilter, cutFilter } from './filterCuts.mjs';
 
 import { FANG_MECHANICS_RULES, applyExtension, stressFang } from './fangMechanics.mjs';
 import { injectVenom } from '../classes/thornVenom.mjs';
+import { EMBEDDING_RULES, embedTooth, pullEmbedded } from './embedding.mjs';
 import { FRACTURE_RULES, woundJoint } from './fracture.mjs';
 import { punctureDefense } from '../classes/fangDefense.mjs';
 
@@ -36,7 +37,7 @@ function envelope(body, boxes, index, circulation, origins, localIncome) {
     const { x, y } = p.pos;
     // An inactive tooth still participates in the body collision solver.
     // Its projection cannot hit, abrade a shell or draw a feeding receipt.
-    const fang = p.nodeType === NodeType.PREDATOR && tissueActivity(p) > 0;
+    const fang = p.nodeType === NodeType.PREDATOR && (p.embedded || tissueActivity(p) > 0);
     const r = p.radius * (fang ? TOOTH_REACH : 1);
     if (fang) armed = true;
     left = Math.min(left, x - r);
@@ -170,9 +171,21 @@ export class FangPass {
       let dye;
       for (let index = 0; index < body.massPoints.length; index++) {
         const fang = body.massPoints[index];
-        if (fang.nodeType !== NodeType.PREDATOR || fang.detached || !tissueActivity(fang)) continue;
+        if (fang.nodeType !== NodeType.PREDATOR || fang.detached || (!fang.embedded && !tissueActivity(fang))) continue;
         if (fang.thorn && grid.omitThorn?.(body,fang)) continue;
         const tooth = contact(population, body, fang, neighbors[i] ?? EMPTY, config, reefs, filters, i);
+        // A caught tooth is physically occupied, even if its cell has
+        // since run out of energy. Use the ordinary contact geometry and
+        // face ordering. Never snap to another cell after compaction or
+        // reach through an obstacle. Releasing also uses this contact.
+        const hold = fang.embedded;
+        if (hold) {
+          if (tooth?.tip && !tooth.item.web && tooth.item.bodyRef.id === hold.id &&
+              tooth.item.pointRef.policyOrigin === hold.site)
+            hits.push({ tooth, body, fang, index, depth: -1, hold });
+          else fang.embedded = undefined;
+          continue;
+        }
         if (!tooth) continue;
         if (tooth.item.web || tooth.thorn) {
           hits.push({ tooth, body, fang, index, depth: tooth.first / tooth.length });
@@ -206,6 +219,11 @@ export class FangPass {
         continue;
       }
       const { bodyRef: prey, pointRef: target } = tooth.item;
+      if (hit.hold) {
+        if (!pullEmbedded(body,fang,prey,target,tooth.x,tooth.y,tooth,hit.hold,grid))
+          fang.embedded = undefined;
+        continue;
+      }
       const receiver = budget(body), source = budget(prey);
       // Geometry is shared. Re-evaluate velocities in stable contact order
       // so two touching arms cannot spend the same kinetic energy twice.
@@ -245,7 +263,16 @@ export class FangPass {
       if (mechanics && load) {
         if (config.EVOLUTION_RULES >= CLASP_RULES && target.hardening > 0 && load.work > 0)
           hit.reaction = load;
-        if (load.cutWork > 0) woundJoint(prey, target, load, grid);
+        if (load.cutWork > 0) {
+          woundJoint(prey, target, load, grid);
+          if (config.EVOLUTION_RULES >= EMBEDDING_RULES && target.policyOrigin) {
+            const hold = embedTooth(body,fang,prey,target,tooth,load,grid);
+            if (hold) {
+              fang.embedded = { ...hold, id:prey.id, site:target.policyOrigin };
+              grid.observeEmbedding?.(body,fang,prey,target,fang.embedded);
+            }
+          }
+        }
         if (paid > 0 && (self || tooth.thorn)) onWound?.(body,fang,prey,target,load,paid);
         if (tooth.thorn) {
           injectVenom(body,fang,prey,target,load.penetration,grid);

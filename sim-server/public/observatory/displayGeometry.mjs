@@ -6,6 +6,7 @@ import { readImpact, readFrameSite } from './impactView.mjs';
 import { readFangStrength } from './fangGeometry.mjs';
 import { readShell } from './surfaceView.mjs';
 import { readFoodMotion } from './foodMotion.mjs';
+import { readRemnant } from './remnantView.mjs';
 import { setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 
 export const POINT = 6,
@@ -175,7 +176,7 @@ function readMote(m, a, j) {
   m.landed = !!a[j + 6];
 }
 
-function readFood(p, a, j, foodMotion, foodStock) {
+function readFood(p, a, j, foodMotion, foodStock, remnants) {
   p.pos.x = a[j];
   p.pos.y = a[j + 1];
   p.size = a[j + 2];
@@ -188,6 +189,7 @@ function readFood(p, a, j, foodMotion, foodStock) {
     delete p.vel;
     delete p.remains;
   }
+  readRemnant(p, remnants, j / FOOD);
 }
 
 function readMotes(motes, a) {
@@ -196,8 +198,8 @@ function readMotes(motes, a) {
   return motes;
 }
 
-function readParticles(particles, a, foodMotion, foodStock) {
-  for (let j = 0, i = 0; j < a.length; j += FOOD) readFood((particles[i++] ??= { pos: {} }), a, j, foodMotion, foodStock);
+function readParticles(particles, a, foodMotion, foodStock, remnants) {
+  for (let j = 0, i = 0; j < a.length; j += FOOD) readFood((particles[i++] ??= { pos: {} }), a, j, foodMotion, foodStock, remnants);
   particles.length = a.length / FOOD;
   return particles;
 }
@@ -211,15 +213,15 @@ function streamDrift(view) {
     get: () => (drift.seeds ??= readMotes([], drift.motes)),
   });
   Object.defineProperty(view.state, 'particles', {
-    get: () => (drift.food ??= readParticles([], drift.particles, drift.foodMotion, drift.foodStock)),
+    get: () => (drift.food ??= readParticles([], drift.particles, drift.foodMotion, drift.foodStock, drift.remnants)),
   });
   return drift;
 }
 
-export function readDrift(view, { motes, particles, foodMotion, foodStock }, stream) {
+export function readDrift(view, { motes, particles, foodMotion, foodStock }, stream, remnants) {
   if (!stream) {
     readMotes(view.dispersal.motes, motes);
-    readParticles(view.state.particles, particles, foodMotion, foodStock);
+    readParticles(view.state.particles, particles, foodMotion, foodStock, remnants);
     return;
   }
   const drift = (view.drift ??= streamDrift(view));
@@ -227,8 +229,9 @@ export function readDrift(view, { motes, particles, foodMotion, foodStock }, str
   drift.particles = particles;
   drift.foodMotion = foodMotion;
   drift.foodStock = foodStock;
+  drift.remnants = remnants;
   if (drift.seeds) readMotes(drift.seeds, motes);
-  if (drift.food) readParticles(drift.food, particles, foodMotion, foodStock);
+  if (drift.food) readParticles(drift.food, particles, foodMotion, foodStock, remnants);
 }
 
 // Visit in file order. Check visibility before decoding the rest of each
@@ -243,7 +246,7 @@ export function visitDrift(view, mote, particle, x = 0, y = 0, hw = Infinity, hh
     return (dx > hw && dx < farX) || (dy > hh && dy < farY);
   }
   if (view.drift) {
-    const { motes, particles, foodMotion, foodStock } = view.drift;
+    const { motes, particles, foodMotion, foodStock, remnants } = view.drift;
     const m = {},
       p = { pos: {} };
     for (let j = 0; j < motes.length; j += MOTE) {
@@ -254,7 +257,7 @@ export function visitDrift(view, mote, particle, x = 0, y = 0, hw = Infinity, hh
     if (!particle) return;
     for (let j = 0; j < particles.length; j += FOOD) {
       if (outside(particles[j], particles[j + 1])) continue;
-      readFood(p, particles, j, foodMotion, foodStock);
+      readFood(p, particles, j, foodMotion, foodStock, remnants);
       particle(p);
     }
   } else {

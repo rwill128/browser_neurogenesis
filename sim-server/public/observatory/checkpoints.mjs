@@ -1,3 +1,4 @@
+import { REMNANT_RULES, validRemnantIndex } from './remnantView.mjs';
 import { DYE_CHEMISTRY_RULES, validChemistry, validExposure } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES, validEyePlan, validEyeRelease, validEyeResponses } from '../full-sim/js/classes/eyeResponses.mjs';
 import { validModulation, validModulationGene, validTransmission } from '../full-sim/js/classes/modulation.mjs';
@@ -495,6 +496,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const batch = decodeParticles(await input.frame(), state);
       check(batch.length === Math.min(chunk, h.particles - i));
       for (const p of batch) {
+        if (p.remnant !== undefined)
+          check(h.rules >= REMNANT_RULES && validRemnantIndex(p.remnant) && p.detritusEnergy > 0);
         if (h.rules >= 61) check(Number.isFinite(p.radius) && p.radius > 0 && p.radius <= MAX_PARTICLE_RADIUS);
         if (p.foodFraction !== undefined) {
           check(h.rules >= 66 && Number.isFinite(p.foodFraction) && p.foodFraction > 0 &&

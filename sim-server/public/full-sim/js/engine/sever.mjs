@@ -11,6 +11,7 @@ import { settleLocal } from './localEnergy.mjs';
 export function compactTissue(body, removed, bearing, config) {
   if (body.primaryEyePoint && removed.has(body.primaryEyePoint)) body.primaryEyePoint = null;
   const original = body.massPoints;
+  for (const p of removed) if (p.embedded) p.embedded = undefined;
   if (config.EVOLUTION_RULES >= 4) {
     for (let i = 0; i < original.length; i++) {
       if (!removed.has(original[i])) ensurePolicyOrigin(body, i, false);
@@ -52,7 +53,7 @@ function shedBranch(body, parts, removed, config, scatter) {
     p.localReserve = 0;
     p.detached = true;
     const food = share + takeTissue(p);
-    if (food > 0) scatter?.(p, food);
+    if (food > 0) scatter?.(p, food, body);
   }
   compactTissue(body, removed, bearing, config);
   body._recountNodeTypeCaches();

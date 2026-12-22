@@ -1,5 +1,7 @@
 import { showClasps, canvasClasps, canvasArmor } from './claspDraw.mjs';
 import { frayPose, canvasFray } from './frayDraw.mjs';
+import { remnantPose, canvasRemnant } from './remnantDraw.mjs';
+import { canvasEmbedded } from './embeddedDraw.mjs';
 import { displayedPower, canvasPower } from './powerView.mjs';
 import { filterGeometry, beadOffset, canvasFilter, canvasFouling } from './filterView.mjs';
 import { showTeeth, canvasTooth, canvasSocket, canvasVenom, thornCharge } from './toothView.mjs';
@@ -436,12 +438,13 @@ export function makeRenderer(canvas, fallbackSurface) {
       return flush();
     }
     let unsupported;
+    const caught = [];
     if (layer === 0 && !waterOnly) unsupported = showTeeth(world, view, frame, shapeFor, focus, lights,
       (pos, length, tip, angle, alpha, glow, fouling, wear, charge) => {
         const pad = tip + 1/z;
         quad(20, pos.x + .5*length*Math.cos(angle), pos.y + .5*length*Math.sin(angle),
           .5*length + pad, pad, [charge === undefined ? wear : -1-charge, glow, fouling], alpha, angle, length, tip);
-      });
+      }, caught);
     for (const r of frame ? world.rocks : world.reefs.visible(x - hw, y - hh, x + hw, y + hh)) {
       const pad = r.radius * 1.28;
       quad(6, r.x, r.y, pad, pad, r.fixed ? [0.26, 0.36, 0.43] : [0.3, 0.43, 0.47], 1, 0, r.id, r.grips);
@@ -474,6 +477,14 @@ export function makeRenderer(canvas, fallbackSurface) {
       }
       const r = Math.max(1.3 / z, p.size * 1.28);
       quad(1, p.pos.x, p.pos.y, r, r, food, (0.42 + 0.52 * p.life) * Math.min(1, z * 1.3));
+      if (layer === 0 && p.remnant !== undefined) {
+        const scrap = remnantPose(p, z);
+        if (scrap) {
+          const extent = scrap.r + 1/z;
+          quad(30, scrap.x, scrap.y, extent, extent, rgb.get(scrap.color), scrap.alpha,
+            scrap.angle, scrap.r, scrap.fresh);
+        }
+      }
     }, x, y, hw + pad, hh + pad);
     // Draw complete batches. The device texture height never limits world population.
     // The common case uses one upload for both passes. If a magnified
@@ -669,6 +680,8 @@ export function makeRenderer(canvas, fallbackSurface) {
     if (layer === 0) showClasps(world,z,focus,(x,y,angle,half,size,alpha,tension,phase,cleanStart,cleanEnd) => {
       quad(26,x,y,half+size*4,size*4,[tension,+cleanStart,+cleanEnd],alpha,angle,half,phase);
     });
+    for (const { x, y, angle, alpha, unit, color, depth } of caught)
+      quad(31, x, y, 2.15*unit + 1/z, 2.15*unit + 1/z, rgb.get(color), alpha, angle, unit, depth);
     showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {
       if (pinned) {
         for (const p of [pinned.p1, pinned.p2]) {
@@ -937,8 +950,9 @@ function simpleRenderer(canvas) {
       disk({ x: r.x + dx, y: r.y + dy }, r.radius, r.fixed ? '#304551' : '#4b656e');
     }
     let unsupported;
+    const caught = [];
     if (layer === 0 && !waterOnly) unsupported = showTeeth(world, view, frame, shapeFor, focus, lights,
-      (...args) => canvasTooth(ctx, at, ...args));
+      (...args) => canvasTooth(ctx, at, ...args), caught);
     for (const r of world.rocks) at(r, r.radius, rock);
     if (waterOnly) {
       if (frame) ctx.restore();
@@ -962,6 +976,9 @@ function simpleRenderer(canvas) {
         foodStarted = true;
         ctx.fillRect(pos.x + dx, pos.y + dy, 0.7, 0.7);
       }
+      function fragment(dx, dy, scrap) {
+        canvasRemnant(ctx, dx, dy, scrap);
+      }
       function moving(dx, dy, pos) {
         const px = pos.x + dx, py = pos.y + dy;
         ctx.save();
@@ -984,7 +1001,13 @@ function simpleRenderer(canvas) {
         if ((comparison || plume) && !(p.life > 0)) return;
         if (plume ? traceHead(p, z, mark) : movingFood && particleMark(p, z, mark)) {
           at(p.pos, mark.span + mark.radius + 1/z, moving);
-        } else at(p.pos, .7, plankton);
+        } else {
+          at(p.pos, .7, plankton);
+          if (layer === 0 && p.remnant !== undefined) {
+            const scrap = remnantPose(p, z);
+            if (scrap) at(scrap, scrap.r + 1/z, fragment);
+          }
+        }
       }, x, y, hw, hh);
     }
     // The observed animal draws last, including across GPU batch boundaries.
@@ -1171,6 +1194,7 @@ function simpleRenderer(canvas) {
     }
     ctx.globalAlpha = 1;
     if (layer === 0) canvasClasps(ctx,frame,world,z,focus);
+    for (const pose of caught) canvasEmbedded(ctx,frame,pose);
     if (layer === 0) wideStrikes(world, lights, z, shapeFor, (cx, cy, r, bearing, color, alpha) => {
       ctx.globalAlpha = alpha;
       at({ x: cx, y: cy }, r + 3/z, (dx, dy) => {

@@ -20,7 +20,8 @@ import { CLOSING_REACH_RULES, seedClosingReach } from '../full-sim/js/engine/clo
 import { finishGrowthSupports } from '../full-sim/js/engine/tipSupport.mjs';
 import { nodeNames } from './tissues.mjs';
 export { nodeNames } from './tissues.mjs';
-import { pigment } from './pigment.mjs';
+import { pigment, formColorIndex } from './pigment.mjs';
+import { REMNANT_RULES } from './remnantView.mjs';
 export { palette, pigment } from './pigment.mjs';
 import config from '../full-sim/js/config.js';
 import { philox4x32 } from '../full-sim/js/engine/counterRandom.mjs';
@@ -516,6 +517,7 @@ export async function createBasin({
     config,
     rng,
     ParticleClass: Particle,
+    remnantColor: rules >= REMNANT_RULES ? formColorIndex : null,
     maintainCreatureFloor: false,
     maintainParticleFloor: false,
     applySelectedPointPush: false,

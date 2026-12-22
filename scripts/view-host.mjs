@@ -89,6 +89,7 @@ export async function startViewer({ paused = false } = {}) {
               // the prefix described by counts, even for a pinned world.
               delete packet.counts.foodStock;
               delete packet.counts.foodMotion;
+              delete packet.remnants;
               delete packet.counts.surface;
               // Directional wear names cells in the omitted coating plane.
               delete packet.rings;

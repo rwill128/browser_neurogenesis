@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Observe real punctures. In the control, omit only the damage to springs.
+// Observe real punctures. Controls can omit spring damage or lodged teeth.
 // Ordinary shell wear, recoil, drainage, venom and aging remain active.
 import { parseArgs } from 'node:util';
 import { createBasin } from '../sim-server/public/observatory/world.mjs';
@@ -11,6 +11,7 @@ const { values } = parseArgs({ options: {
   seed:{type:'string',default:'1338'}, scale:{type:'string',default:'4'},
   ticks:{type:'string',default:'1200'}, rules:{type:'string',default:String(FRACTURE_RULES)},
   protect:{type:'string'}, follow:{type:'string'}, parallel:{type:'boolean'}, events:{type:'boolean'},
+  'free-fangs':{type:'boolean'},
 }});
 const seed=+values.seed, scale=+values.scale, rules=+values.rules, ticks=+values.ticks;
 if (![seed,scale,rules,ticks].every(Number.isSafeInteger) || ticks<1 || rules<FRACTURE_RULES ||
@@ -25,7 +26,23 @@ try {
     if (values.events || body.id===+values.follow)
       console.log(JSON.stringify({tick:w.tick,id:body.id,...details}));
   };
-  let wounds=0, cuts=0, lost=0, braces=0, buds=0, paid=0, peak=0;
+  let wounds=0, cuts=0, lost=0, braces=0, buds=0, paid=0, peak=0, entries=0, pulls=0, extracted=0;
+  if (values['free-fangs']) g.omitEmbedding=()=>true;
+  g.observeEmbedding=(b,p,prey,q,hold)=>{
+    entries++;
+    record(b,{fang:p.policyOrigin,prey:prey.id,site:q.policyOrigin,depth:hold.depth});
+  };
+  g.observeEmbeddedPull=(b,p,prey,q,hold,impulse,work,released)=>{
+    if (impulse>0) pulls++;
+    record(b,{fang:p.policyOrigin,prey:prey.id,impulse,work,released});
+  };
+  if (values.follow!==undefined) {
+    const previous=g.observeLoad;
+    g.observeLoad=(b,...args)=>{
+      previous?.(b,...args);
+      if (b.id===+values.follow) extracted+=args[7];
+    };
+  }
   if(values.protect!==undefined) g.omitJointWound=b=>values.protect==='all'||b.id===+values.protect;
   g.observeJointWound=(b,p,s,prior,load)=>{
     wounds++;
@@ -55,6 +72,7 @@ try {
   const stillHere=ids=>Array.from(ids).filter(id=>w.living.has(id)).length;
   console.log(JSON.stringify({seed,scale,rules,ticks,protect:values.protect,wounds,cuts,lost,braces,buds,paid,
     amputees:injured.size,aliveAtEnd:stillHere(injured),startedRebuilding:rebuilt.size,
-    peak,alive:w.population.length,births:w.births,deaths:w.deaths,
+    peak,alive:w.population.length,births:w.births,deaths:w.deaths,entries,pulls,
+    freeFangs:!!values['free-fangs'],follow:values.follow,extracted:values.follow===undefined?undefined:extracted,
     physicsDeaths:w.state.instabilityTelemetry?.totalPhysicsRemoved,ms,digest:await digest(w)}));
 } finally {w.dispose();}

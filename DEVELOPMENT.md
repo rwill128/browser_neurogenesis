@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## A trapped tooth
+
+[Checkpoint 445](docs/FRACTURES.md#a-fang-can-get-stuck) adds embedded feeding fangs and recognizable scraps from lost limbs under rules 170. In the seed 1321 paired run, preventing lodging let #112 take 6.26 more energy through tick 31. Saving on the penetrating strike and restoring preserved the subsequent full state through 350. Playback shows a fold of the wounded surface only while caught.
+
+In 3,600 ticks of 12× Archipelago, seed 1351, hardware WebGPU, adaptive rhythms, 83 fangs lodged and 62 subsequent checks applied a pulling impulse. That is a count of impulses. One engagement can contribute several. Sixteen animals lost 31 cells, five began repairs and five remained alive. There were 380 births, 1,547 deaths, 417 survivors and zero recorded physics removals. In two short 4× Basin runs, none of 31 engagements persisted for more than eight subsequent checks. Test whether physical overhang and lateral resistance can make longer struggles possible. Avoid a mandatory duration or extra food for holding on.
+
 ## When the arm tears away
 
 [Checkpoint 444](docs/FRACTURES.md) adds structural wounds, weakened circulation and pulling strength, tensile failure, edible branch fragments and sequential paid regrowth. New worlds use rules 169. Existing worlds keep the mechanics they started with. In seed 1338 a jet and an eye grew back in the same slots. We saved during the puncture, restored using a worker and checked the complete continuation. The 420-tick CPU and parallel water runs produced identical saves.

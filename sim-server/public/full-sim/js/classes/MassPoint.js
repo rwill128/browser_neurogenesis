@@ -39,6 +39,9 @@ const optional = new Set([
     // The growth-order receipt is rare. Accept it last on restore so a
     // marked bud keeps the same reserved slots as an unmarked one.
     'deferredRole',
+    // A caught tooth appends its handle after all reserved fields. Leave
+    // unused handles off the wire on both fresh and restored animals.
+    'embedded',
 ]);
 
 // Reserve one layout for advanced buds and cells with reduced power.

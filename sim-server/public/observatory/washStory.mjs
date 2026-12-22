@@ -1,5 +1,6 @@
 // The scene is the observed continuation of one archive. Both sets of
 // measurements come from the same tick in independently replayed worlds.
+import { replayAsset } from './replayAsset.mjs';
 import { sequence } from './washing.mjs';
 
 export function washFrame(index) {
@@ -117,6 +118,6 @@ export function setupWashStory(dialog,syncClock) {
       message.textContent='Image unavailable. Both runs’ measurements are still here.';
       sheet=undefined;
     };
-    sheet.src=new URL('./washing.webp',import.meta.url).href;
+    sheet.src=replayAsset('washing.webp').href;
   };
 }

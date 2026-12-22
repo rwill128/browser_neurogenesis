@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { extractTissue, tissueField } from '../sim-server/public/observatory/recordedTissue.mjs';
+import { filterMaps, mapTag } from '../sim-server/public/observatory/reviewMaps.mjs';
 import { recordingGroup } from '../sim-server/public/observatory/reviewTrail.mjs';
 import { packView, inspectView } from '../sim-server/public/observatory/viewPacket.mjs';
 import {
@@ -154,7 +155,9 @@ export async function openReviewWriter(destination, publish = link) {
     const batch = frameQueue(entry, write);
     try {
       await batch.member(description, limits.description);
-      await batch.member(Buffer.from(buffers[0]), limits.maps);
+      const maps = Buffer.from(buffers[0]);
+      if (maps.length > limits.maps) throw new Error('Review member exceeds its size limit.');
+      await batch.member(filterMaps(maps, packet.counts.cells), limits.maps + mapTag.length);
       await batch.member(Buffer.from(buffers[1]), limits.geometry);
       for (let i = 0; i < packet.counts.bodies; i += groupSize) {
         const end = Math.min(packet.counts.bodies, i + groupSize);

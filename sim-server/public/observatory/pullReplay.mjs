@@ -1,3 +1,4 @@
+import { replayAsset } from './replayAsset.mjs';
 import {setupComparison} from './comparisonReplay.mjs';
 import {decodePullPlate} from './pullPlate.mjs';
 import {drawPull} from './pullDraw.mjs';
@@ -52,7 +53,7 @@ function pane(figure){
 
 export function setupPullReplay(dialog,syncClock){
   return setupComparison(dialog,syncClock,{
-    url:new URL('./pullPlate.json',import.meta.url),decode:decodePullPlate,
+    url:replayAsset('pullPlate.json'),decode:decodePullPlate,
     base:'normal',firstArm:'pair',pane,caption:pullCaption,opening:'hit',restartOnOpen:true,
     events:({first,last,arms})=>({first,last,release:arms.normal.find(f=>!f.grip).tick,
       hit:arms.normal.find(f=>f.loss).tick,late:arms.once.find(f=>f.loss).tick}),

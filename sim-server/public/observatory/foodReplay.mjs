@@ -1,3 +1,4 @@
+import { replayAsset } from './replayAsset.mjs';
 import {decodeFoodPlate} from './foodPlate.mjs';
 import {setupComparison} from './comparisonReplay.mjs';
 
@@ -102,7 +103,7 @@ function pane(figure){
 
 export function setupFoodReplay(dialog,syncClock){
   return setupComparison(dialog,syncClock,{
-    url:new URL('./foodPlate.json',import.meta.url),decode:decodeFoodPlate,
+    url:replayAsset('foodPlate.json'),decode:decodeFoodPlate,
     base:'natural',firstArm:'early',pane,caption:foodCaption,opening:'meal',restartOnOpen:true,
     events:({launch,last,arms:{natural:a}})=>({launch,last,sight:a.firstSight,near:a.minima[0].tick,meal:a.receipt.tick}),
   });

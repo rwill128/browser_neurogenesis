@@ -89,6 +89,8 @@ Open **Worlds → Open recording** in the regular browser or standalone app. A l
 
 The file stores the full viewer geometry and field textures, plus the inspector of every living organism at each sampled tick. The viewer reads a directory and opens just the requested frame and groups of 64 inspectors as needed. It can display a WebGPU run with the Canvas renderer. Current saves carry the sampled jet and swimmer impulses. Some older saves lack these readings. A missing measurement stays unavailable. Offspring born and lost between samples may never be seen. Keep the original `.ngz` to resume the simulation or investigate raw neural parameters.
 
+**Use the current viewer for new recordings.** From checkpoint 435 the writer uses a [reversible map filter](REVIEW-TRAILS.md#smaller-water-and-region-maps). Earlier viewers reject these frames. The current viewer opens both layouts, including older segments in the same sequence. If you have a world running in an older tab, leave it open and load the viewer in a new tab. For a standalone copy, [rebuild the offline file](../README.md#build-one-offline-file).
+
 ![An 8× recording paused at tick 3,000 with #18106 and its inherited and living tissues](images/recorded-inspection.jpg)
 
 One 8× WebGPU run at seed 1321 under rules 43 produced seven checkpoints between ticks 600 and 4,200. The original saves totaled 4,998,551,744 bytes. The indexed observations used 91,577,340 bytes. At tick 3,000, organism #18106 was four ticks old with zero learning updates. Both its seed parent #10734 and its pollen parent #10387 were still living. At tick 3,600, the same individual had made 60 updates. The recording lets you compare the two observations. It cannot tell you what happened on each intervening tick.

@@ -21,6 +21,7 @@ import { validBasinCohorts } from './lifeCohorts.mjs';
 import { validPassages } from './passages.mjs';
 import { validRelief } from './seabedPanel.mjs';
 import { TERRAIN_RULES } from './terrainEpoch.mjs';
+import { mapTag } from './reviewMaps.mjs';
 import { expand } from './reviewInflate.mjs';
 import { inspectorAt } from './reviewTrail.mjs';
 import { validBites } from './biteHistory.mjs';
@@ -169,7 +170,7 @@ function validate(packet, frame) {
   );
   check(
     frame.parts.length === 3 + Math.ceil(c.bodies / groupSize) &&
-      frame.parts[1].raw === c.cells * 10 &&
+      (frame.parts[1].raw === c.cells * 10 || frame.parts[1].raw === c.cells * 10 + mapTag.length) &&
       frame.parts[2].raw === geometryBytes(c),
   );
 }
@@ -199,8 +200,11 @@ async function directory(file) {
       const length = row[i],
         raw = row[i + 1],
         cap = limits[parts.length] ?? reviewLimits.group;
-      check(natural(length) && length > 0 && length <= cap + 1024 ** 2 && natural(raw) && raw <= cap);
-      parts.push({ offset, length, raw });
+      check(natural(length) && length > 0 && length <= cap + 1024 ** 2 && natural(raw));
+      // A tagged map has four additional bytes, and no extra cells.
+      const filtered = parts.length === 1 && raw % 10 === mapTag.length;
+      check(raw <= cap + (filtered ? mapTag.length : 0));
+      parts.push({ offset, length, raw, filtered });
       offset += length;
       check(offset <= start);
     }

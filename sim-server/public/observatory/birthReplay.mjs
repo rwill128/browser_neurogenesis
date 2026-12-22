@@ -1,3 +1,4 @@
+import { replayAsset } from './replayAsset.mjs';
 import {decodeBirthPlate} from './birthPlate.mjs';
 
 const colors=['#ffc772','#63f2cf','#85bafe','#dda4ff'];
@@ -154,7 +155,7 @@ export async function showBirth(dialog){
   const token=request={};
   try{
     if(!reset){
-      const response=await fetch(new URL('./birthPlate.json',import.meta.url));
+      const response=await fetch(replayAsset('birthPlate.json'));
       if(!response.ok)throw Error('Missing recording');
       const plate=decodeBirthPlate(await response.json());
       if(!dialog.open||token!==request)return;

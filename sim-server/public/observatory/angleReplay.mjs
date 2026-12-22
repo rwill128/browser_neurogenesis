@@ -1,3 +1,4 @@
+import { replayAsset } from './replayAsset.mjs';
 import {setupComparison} from './comparisonReplay.mjs';
 import {decodeAnglePlate} from './anglePlate.mjs';
 
@@ -130,7 +131,7 @@ export function angleCaption(plate,key,tick){
 
 export function setupAngleReplay(dialog,syncClock){
   return setupComparison(dialog,syncClock,{
-    url:new URL('./anglePlate.json',import.meta.url), decode:decodeAnglePlate,
+    url:replayAsset('anglePlate.json'), decode:decodeAnglePlate,
     base:'original', firstArm:'plus', pane, caption:angleCaption,
     events:plate=>({...plate.arms.original,last:plate.last}), opening:'minimum',
   });

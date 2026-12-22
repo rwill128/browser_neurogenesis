@@ -2,6 +2,23 @@
 
 The current viewer opens both the original and compact versions of [Food & reserves](FOOD-AND-RESERVES.md). **Use an up-to-date viewer to inspect a new recording.** An earlier rules 130 viewer can draw the water and animals, but will report a read error when you select an animal in a compact group. For a standalone viewer, [rebuild the offline file](../README.md#build-one-offline-file). Earlier worlds without energy histories keep their original recording layout.
 
+## Smaller water and region maps
+
+Checkpoint 435 changes how each map is stored. [The filter](../sim-server/public/observatory/reviewMaps.mjs) separates the two four-channel textures and both bytes of each region label into ten planes. Within each plane the first row is literal. Each later byte records the difference from the byte directly above it, modulo 256. The independent gzip member has a four-byte `UP10` tag. The reader checks the member length against the actual world dimensions before decoding and checks the tag while it writes into the final display buffer. A legacy map can start with those same bytes and still read correctly.
+
+Each frame is self-contained. The writer needs one temporary map plus the tag during compression. An older viewer rejects a new frame on length. Update the viewer or rebuild its offline file. The change applies to recordings of earlier rules as well. Live packets and resumable saves have the same layout as before.
+
+### Replaying the same seven observations
+
+Archipelago 1341 at 24×, rules 168, sampled ticks 18,000, 18,043, 18,044, 18,046, 18,074, 18,103 and 18,160. A new hardware WebGPU run with three helpers matched the original endpoint digest. Every map decoded byte for byte. The description, geometry and inspector groups also matched, covering all 57,501 individual observations. The selected chloroplast on #30802 showed the same cleaning activity and mouth dye as the live viewer on all four checked ticks, including a backward seek and return.
+
+| Stored bytes | Original | Filtered |
+| --- | ---: | ---: |
+| Seven maps | 124,432,875 | 53,723,123 |
+| Complete recording | 649,040,637 | 578,330,878 |
+
+In headless Chrome 159, alternating which file opened first over 14 paired seeks, median frame read time including validation went from 235 to 260 ms. The median separate lookup of #30802 took 25 and 22 ms respectively. Other simulations were running. The storage saving has a decoding cost here. Most remaining bytes are inspectors, 490,129,201 in this file.
+
 ## What changes
 
 Each `.ngv` frame still holds independent groups of up to 64 inspectors. The [writer](../scripts/review-writer.mjs) and [Chrome bridge](../scripts/inspection-groups.mjs) put the histories together at the end of each group, where gzip can compress similar values more effectively. No history refers to an earlier frame. The viewer can seek directly to an animal’s last appearance.

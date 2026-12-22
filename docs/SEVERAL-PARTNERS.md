@@ -30,3 +30,9 @@ We resumed the full world at 10,761 and observed it through 10,845. Each interve
 | Neither, closed #10329 with #12861 | 7.00635 | 10.50401 | 68.07087 | 1299.89331 |
 
 With capacity 1,300 and the same 116.82118 gross light income in each replay, this donor replaced most of what it sent. Closing both routes put only 0.08081 extra energy in its reserves. The remaining 17.42955 was lost at capacity. Its neighbors ended with 7.00635 and 10.50401 less energy. Closing just one route left the other transfer unchanged. This explains a low short-term cost in one sunlit animal. It cannot establish cooperation, intentional sharing or greater reproductive success.
+
+## Through tick 12,000
+
+The longer [pair comparison](REPEATED-GRIPS.md) followed #15649 and #15724 for 1,239 ticks. Both survived in all five replays. The ordinary run reproduced the complete independent save byte for byte. During their 84 ticks of contact, #15649 spent 0.0852 on 12 washes. Switching off washing, exchange or both retained the same 84 ticks of contact and the same single shared offspring. This seed was fertilized at tick 10,744, before their first grip, and sprouted at 11,372 in all five runs.
+
+Preventing the entire grip also changed the mechanical trajectory. In that replay #15649 had one more child with #16548, conceived at 11,321 and admitted at 11,581. None of these children had reproduced by tick 12,000. ID numbers changed between replays, so we compared the parents, pollen release, fertilization and sprouting times. The extra admission followed a change in physical attachment. It does not establish a reproductive cost of cleaning.

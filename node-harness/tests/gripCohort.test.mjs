@@ -180,6 +180,8 @@ test('CLI keeps separate worlds and ignores only bytes after the witnessed end',
   const networks=JSON.parse(await main(['--networks',...args]));
   assert.deepEqual(networks.map(r=>[r.seed,r.stats.energy,r.series,r.chain.p50,r.directions.other.trials]),
     [1,2].map(seed=>[seed,1,[{end:1200,senders:1,forks:0,chains:0}],null,0]));
+  const families=JSON.parse(await main(['--families',...args]));
+  assert.deepEqual(families.map(r=>[r.seed,r.sustained.cohort,r.all.categories.all.runs]),[[1,0,0],[2,0,0]]);
   assert.match(await main(args),/## Seed 1[\s\S]+## Seed 2/);
   assert.match(await main(['--check',...args]),/checked 1 transfer block/);
 });

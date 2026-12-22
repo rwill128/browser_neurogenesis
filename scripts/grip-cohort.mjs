@@ -1,4 +1,4 @@
-// node scripts/grip-cohort.mjs [--check|--json|--networks] FROM TO DIR [--open=FILE.ngz] [--receipt=FILE] [DIR ...]
+// node scripts/grip-cohort.mjs [--check|--json|--networks|--families] FROM TO DIR [--open=FILE.ngz] [--receipt=FILE] [--chain=A,B,C] [DIR ...]
 // Each DIR owns history.log, transfers-T.json.gz, and tick-T.ngz with
 // adjacent tick-T.history.json. Overrides apply to the opening boundary only.
 import assert from 'node:assert/strict';
@@ -8,17 +8,26 @@ import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { readHistory, checkTransfers, digest } from '../node-harness/claspHistory.mjs';
 import { nextDirection,overlap,summarize,reversals } from '../node-harness/gripOverlap.mjs';
+import { gripFamilies } from '../node-harness/gripFamilies.mjs';
 import { gripRepeat } from '../node-harness/gripRepeat.mjs';
 import { BLOCK, indexGrips, gripCohort } from '../node-harness/gripCohort.mjs';
 
 export function parseArgs(args) {
-  const flags = args.filter(arg => ['--json','--check','--networks'].includes(arg));
-  assert(flags.length <= 1, 'Choose --check, --json or --networks');
+  const flags = args.filter(arg => ['--json','--check','--networks','--families'].includes(arg));
+  assert(flags.length <= 1, 'Choose --check, --json, --networks or --families');
   const [a,b,...rest] = args.filter(arg => !flags.includes(arg));
   const from = Number(a), to = Number(b), dirs = [];
   assert([from,to].every(t => Number.isSafeInteger(t) && t > 0 && t%BLOCK===0) && from < to,
     'FROM and TO must be increasing positive multiples of '+BLOCK);
   for (const arg of rest) {
+    if (arg.startsWith('--chain=')) {
+      const dir = dirs.at(-1);
+      assert(flags[0]==='--families' && dir && !dir.chain && /^--chain=\d+,\d+,\d+$/.test(arg),
+        'Use --chain=A,B,C once per directory with --families');
+      dir.chain = arg.slice(8).split(',').map(Number);
+      assert(dir.chain.every(Number.isSafeInteger) && new Set(dir.chain).size===3,'Expected three distinct IDs');
+      continue;
+    }
     const opt = /^--(open|receipt)=(.+)$/.exec(arg);
     if (opt) {
       const dir = dirs.at(-1);
@@ -51,7 +60,7 @@ export function checkPaidTicks({pairs,washes},{flows,payments}) {
   for (const w of washes) assert.equal(clean.get(w.payer+'/'+w.target).size,w.ticks,'Distinct wash ticks');
 }
 
-async function assemble({dir,open,receipt},from,to,mode) {
+async function assemble({dir,open,receipt,chain},from,to,mode) {
   const log = join(dir,'history.log');
   const first = open ?? join(dir,'tick-'+from+'.ngz');
   const last = join(dir,'tick-'+to+'.ngz');
@@ -63,7 +72,7 @@ async function assemble({dir,open,receipt},from,to,mode) {
   assert(end.raw.subarray(0,start.raw.length).equals(start.raw),'History prefix changed');
   const book = indexGrips(end.blocks,from);
   const directions = mode==='--networks' ? nextDirection(book.people) : null;
-  const meter = directions ? overlap(from,directions) : null;
+  const meter = directions || mode==='--families' ? overlap(from,directions) : null;
   const traces = [], series = [];
   let witnessed = 0;
   for (const block of end.blocks.slice(from/BLOCK)) {
@@ -80,7 +89,7 @@ async function assemble({dir,open,receipt},from,to,mode) {
     if (meter) {
       const {senders,fork:{actors:f},chain:{actors:c}}=meter.stats;
       meter.observe(trace);
-      series.push({end:block.tick,senders:meter.stats.senders-senders,
+      if (directions) series.push({end:block.tick,senders:meter.stats.senders-senders,
         forks:meter.stats.fork.actors-f,chains:meter.stats.chain.actors-c});
     }
     traces.push({to:block.tick,flows:trace.flows.length,payments:trace.payments.length,...checksum});
@@ -88,9 +97,13 @@ async function assemble({dir,open,receipt},from,to,mode) {
   const seed = end.stamp.seed;
   if (mode==='--check') return 'Seed '+seed+' · verified both saves and history receipts, checked '+traces.length+
     ' transfer blocks. '+witnessed+' had recorded event digests.';
+  if (meter) assert.equal(meter.end,to);
+  if (mode==='--families') {
+    return {seed,scale:end.stamp.scale,rules:end.stamp.rules,witnessed,blocks:traces.length,
+      ...gripFamilies(book,meter.episodes,chain)};
+  }
   const repeat=gripRepeat(book,end.blocks);
   if (meter) {
-    assert.equal(meter.end,to);
     return {seed,scale:end.stamp.scale,rules:end.stamp.rules,witnessed,blocks:traces.length,
       series,directions:directions.totals,reversals:reversals(meter.episodes,book.people),...summarize(meter,repeat.episodes)};
   }
@@ -171,7 +184,7 @@ export async function main(args) {
   const {from,to,dirs,mode} = parseArgs(args);
   const reports = [];
   for (const dir of dirs) reports.push(await assemble(dir,from,to,mode));
-  if (mode==='--json'||mode==='--networks') return JSON.stringify(reports,null,2);
+  if (mode==='--json'||mode==='--networks'||mode==='--families') return JSON.stringify(reports,null,2);
   return mode==='--check' ? reports.join('\n') : reports.map(markdown).join('\n\n');
 }
 

@@ -1,3 +1,5 @@
+import { SECOND, YOUTH } from '../full-sim/js/classes/firstMeals.mjs';
+
 // One row per retained sample on the center path, independent of camera,
 // selection and display rate. Cumulative counts make decimation lossless for
 // interval totals. Reserves and capacity are observations, never inferred.
@@ -6,12 +8,17 @@ export const BALANCE_RULES = 160;
 const width = 10;
 const limit = 64;
 
-// A spring purchase settles after reef corrections, which also sample
-// the path. Touch only a row that ended on this tick, after any thinning.
+// A spring purchase settles after reef corrections sample both histories.
+// Only update rows that ended now. The path can thin independently. The
+// first meals row ends with reserves then depth, even at the youth cutoff.
 export function finishReserveSample(body) {
   const p = body.observation.path;
   if (p.energy && p.age % p.stride === 0)
     p.energy[p.energy.length - width] = body.creatureEnergy;
+  if (p.age > 0 && p.age <= YOUTH && p.age % SECOND === 0) {
+    const totals = body.observation.firstMeals?.own.totals;
+    if (totals) totals[totals.length - 2] = body.creatureEnergy;
+  }
 }
 
 // These are disjoint charges. The separate exertion/idle counters are a

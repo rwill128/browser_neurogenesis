@@ -16,6 +16,7 @@ import { PERIODIC_RULES, wrapDelta, binRuns } from '../engine/topology.mjs';
 import { ELASTIC_RULES, elasticSteps, advanceElastic } from '../engine/elasticSteps.mjs';
 import { activeStroke, STROKE_RULES } from '../engine/growthStroke.mjs';
 import { MOUNT_RULES } from '../engine/mountGene.mjs';
+import { RETURN_RULES, returnIndex } from '../engine/growthReturn.mjs';
 import { proposeStrokes } from '../engine/strokeField.mjs';
 import { compactGrowth, growthPairs, copyProfile } from './growthPairs.mjs';
 import { instructionGrowthChance, attempts, planGrowCopy, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
@@ -1921,15 +1922,21 @@ export class SoftBody {
         // Charge one attempt before any energy, chance or placement failure.
         // Ineligible times (maturation, cooldown, cap) cannot execute a step.
         state.backwardsJumpsInWindow = 0;
-        if (config.EVOLUTION_RULES >= 34 && instr.attempts > 1 && state.ip < program.length - 1) {
+        // A named return changes only the next visit. The current site
+        // consumes this tick and must still fit and pay for any growth.
+        const resume = config.EVOLUTION_RULES >= RETURN_RULES && state.ip === program.length - 1 &&
+            instr.site?.resumeAt !== undefined ? returnIndex(program) : -1;
+        if (config.EVOLUTION_RULES >= 34 && instr.attempts > 1 && (state.ip < program.length - 1 || resume >= 0)) {
             const remaining = attempts(state.growRemaining || instr.attempts);
             state.growRemaining = remaining - 1;
-            if (!state.growRemaining) state.ip++;
-        } else state.ip = Math.min(program.length - 1, state.ip + 1);
+            if (!state.growRemaining) state.ip = resume >= 0 ? resume : state.ip + 1;
+        } else state.ip = resume >= 0 ? resume : Math.min(program.length - 1, state.ip + 1);
+        if (resume >= 0 && !state.growRemaining) this.spatialGrid?.observeGrowthReturn?.(this, resume);
         return {
             allowGrowth: true,
             reason: 'grow',
             site: instr.site,
+            ...(resume >= 0 ? { resume } : {}),
             ...(config.EVOLUTION_RULES >= 37 && instr.patternPeriod ? { patternPeriod: instr.patternPeriod } : {}),
             growPatch: {
                 newNodeType: growthTarget(instr.newNodeType),
@@ -3086,9 +3093,11 @@ export class SoftBody {
         const state = this.growthProgramState;
         if (config.EVOLUTION_RULES >= 34 && state?.growRemaining) {
             state.growRemaining = 0;
-            state.ip++;
+            state.ip = programStep.resume ?? state.ip + 1;
+            if (programStep.resume !== undefined) this.spatialGrid?.observeGrowthReturn?.(this, programStep.resume);
         }
         this.growthEventsCompleted += 1;
+        this.spatialGrid?.observeGrowthPurchase?.(this, programStep.site, growthCost);
         this._registerGrowth(startPointCount);
         return true;
     }

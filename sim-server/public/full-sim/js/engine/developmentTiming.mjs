@@ -1,4 +1,5 @@
 import { validShape } from './growthShape.mjs';
+import { RETURN_RULES, returnIndex, validAddress } from './growthReturn.mjs';
 
 // Only the chance is needed until the growth roll succeeds.
 export function instructionGrowthChance(profile, patch) {
@@ -18,7 +19,7 @@ export function shiftedSiteRate(rate, amount, delta) {
 }
 
 // One visit consumes at most this many eligible instruction ticks. A
-// terminal GROW still executes repeatedly as it did before the extension.
+// terminal GROW repeats indefinitely unless it can return to an earlier site.
 const MAX = 512;
 export function attempts(n) {
   return Number.isFinite(n) ? Math.max(1, Math.min(MAX, Math.floor(n))) : 1;
@@ -107,6 +108,9 @@ export function validGrowthTiming(body, rules) {
   if (!Array.isArray(program)) return false;
   for (const op of program) {
     if (!validShape(op, rules)) return false;
+    const target = op?.site?.resumeAt;
+    if (target !== undefined && (rules < RETURN_RULES || op.op !== 'GROW' || !validAddress(target)))
+      return false;
     if (rules >= SITE_RATE_RULES && op?.chanceScale !== undefined &&
         (op.op !== 'GROW' || !Number.isFinite(op.chanceScale) || op.chanceScale < 0.1 || op.chanceScale > 4))
       return false;
@@ -125,7 +129,8 @@ export function validGrowthTiming(body, rules) {
   return (
     Number.isInteger(ip) &&
     ip >= 0 &&
-    ip < program.length - 1 &&
+    (ip < program.length - 1 ||
+      (ip === program.length - 1 && rules >= RETURN_RULES && returnIndex(program) >= 0)) &&
     !halted &&
     !waitRemaining &&
     left < program[ip]?.attempts

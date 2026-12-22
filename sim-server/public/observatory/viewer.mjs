@@ -20,6 +20,7 @@ import { isletPanel } from './isletPanel.mjs';
 import { BUD_RULES, DUPLICATION_RULES, FRAME_RULES, RAY_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
 import { MOUNT_RULES } from '../full-sim/js/engine/mountGene.mjs';
+import { RETURN_RULES } from '../full-sim/js/engine/growthReturn.mjs';
 import { mountedTarget } from './mountFinder.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
@@ -349,7 +350,7 @@ export function mountViewer(source) {
       pendingSignal = undefined;
       return watchGrain(grain);
     }
-    const panel = $(pendingSignal.panel);
+    const panel = pendingSignal.growthReturn ? $('details').querySelector('.growth-sites') : $(pendingSignal.panel);
     if (panel && pendingSignal.history && $('gripPartners')) $('gripPartners').open = true;
     if (panel && pendingSignal.sense) {
       panel.dataset.picked = '-1';
@@ -752,6 +753,8 @@ export function mountViewer(source) {
         pair.stop();
         return followFamily(target,'livingGrips');
       }
+      if (b.id === 'specimen' && selectors.some(p => p.value === 'growthReturn') &&
+          (!target || (world.buffers && !target.growthReturn))) return notify('This match is no longer available.');
       if (b.id === 'specimen' && selectors.some(p => p.value === 'mountedStroke')) {
         const key = b.dataset.mountedSite;
         if (!target || !mountedTarget(world, target.id, key))
@@ -854,6 +857,7 @@ export function mountViewer(source) {
         else if (selectors.some(p => p.value === 'mouthForecast')) pendingSignal = {id:target.id, panel:'mouthForecast'};
         else if (selectors.some(p => p.value === 'mealLesson')) pendingSignal = {id:target.id, panel:'mealLesson'};
         else if (selectors.some(p => p.value === 'multiSense')) pendingSignal = {id:target.id, panel:'sensoryHistory'};
+        else if (selectors.some(p => p.value === 'growthReturn')) pendingSignal = {id:target.id, growthReturn:true};
         revealSignal();
       }
     }
@@ -1940,7 +1944,7 @@ export function mountViewer(source) {
   }
   // The live worker reuses its view object when a crossing survey starts.
   let arrivalOptions, dimSightOption, dyeOption, mixedEyesOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
-  let feedingTestOptions, renewalOption, advancedBudOption, tipSupportOption, mountedOption, lateOption, controllerOption;
+  let feedingTestOptions, renewalOption, advancedBudOption, tipSupportOption, mountedOption, returnOption, lateOption, controllerOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
@@ -1962,10 +1966,11 @@ export function mountViewer(source) {
     const late = next.hasLateControllers ?? next.rules >= LATE_POLICY_RULES;
     const tipSupports = next.hasTipSupports ?? next.rules >= CLOSING_REACH_RULES;
     const mounted = next.hasMountedSites ?? next.rules >= MOUNT_RULES;
+    const growthReturns = next.hasGrowthReturns ?? next.rules >= RETURN_RULES;
     const advancedBuds = next.hasAdvancedBuds ?? next.rules >= INDEPENDENT_BUD_RULES;
     const renewal = next.hasRenewalCounts ?? next.rules >= RENEWAL_RULES;
     const controller = next.controller ?? 'neural';
-    if (reset || !world || controllerOption !== controller || world.rules !== next.rules || mountedOption !== mounted || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
+    if (reset || !world || controllerOption !== controller || world.rules !== next.rules || mountedOption !== mounted || returnOption !== growthReturns || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
         lateOption !== late || tipSupportOption !== tipSupports || advancedBudOption !== advancedBuds || renewalOption !== renewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
         next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
@@ -1994,6 +1999,7 @@ export function mountViewer(source) {
       advancedBudOption = advancedBuds;
       tipSupportOption = tipSupports;
       mountedOption = mounted;
+      returnOption = growthReturns;
       lateOption = late;
       renewalOption = renewal;
       slipOption = slip;
@@ -2020,6 +2026,7 @@ export function mountViewer(source) {
         ['tipSupport', tipSupports],
         ['sharedSupport', tipSupports],
         ['mountedStroke', mounted],
+        ['growthReturn', growthReturns],
         ['waitingPolicy', late], ['lateController', late],
         ['armCarrier', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
         ['armRoles', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],

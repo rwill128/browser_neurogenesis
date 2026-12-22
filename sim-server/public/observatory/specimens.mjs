@@ -1,4 +1,5 @@
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
+import { FANG_MECHANICS_RULES } from '../full-sim/js/engine/fangMechanics.mjs';
 import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mjs';
 import { RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
@@ -865,12 +866,24 @@ export function captureDormant(body, record) {
   storeDormant(record.bytes, parts);
 }
 
+export function selfContactReceipt(point, body, rules) {
+  // A fang can bud after the feeding reset and meet its own tissue in
+  // the final pose. That opens an empty receipt, even at zero load.
+  // Only contact with another animal sets the feeding sensor.
+  const bud = body.maturation?.active;
+  return (rules === undefined || rules >= FANG_MECHANICS_RULES) && body.id >= 0 &&
+    point.nodeType === NodeType.PREDATOR && !point.thorn && point.ageTicks === 0 &&
+    bud?.point === point && bud.elapsed === 0 && point.intakeLastTick === 0 &&
+    point.fedLastTick === false && point.feedingContact === undefined;
+}
+
 // A headerless specimen may predate metered feeding. When there is an
 // amount, even zero, it must belong to a live feeder's completed sample.
-function validUptake(point, live, rules) {
+function validUptake(point, body, rules) {
   const amount = point.intakeLastTick;
   if (amount === undefined) return !(rules >= UPTAKE_RULES && point.fedLastTick !== undefined);
-  return live && !(rules < UPTAKE_RULES) && Number.isFinite(amount) && amount >= 0 &&
+  if (point.feedingContact === undefined) return selfContactReceipt(point, body, rules);
+  return body.id >= 0 && !(rules < UPTAKE_RULES) && Number.isFinite(amount) && amount >= 0 &&
     typeof point.feedingContact === 'boolean' && point.fedLastTick === (amount > 0) &&
     (point.ageTicks > 0 || (point.ageTicks === 0 && point.feedingContact));
 }
@@ -1021,7 +1034,7 @@ export function decodeBody(bytes, state, rules) {
               p.eyeTransmission > 0 && p.eyeTransmission <= 1)))) &&
         (p.impactLoad === undefined || ((rules === undefined || rules >= 70) &&
           b.absoluteAgeTicks > 0 && Number.isFinite(p.impactLoad) && p.impactLoad >= 0)) &&
-        validPressure(p, rules, b.id >= 0) && validUptake(p, b.id >= 0, rules) &&
+        validPressure(p, rules, b.id >= 0) && validUptake(p, b, rules) &&
         (p.fedLastTick === undefined || ((rules === undefined || rules >= 61) &&
           feeder(p.nodeType) && typeof p.fedLastTick === 'boolean')) &&
         (p.feedingContact === undefined || ((rules === undefined || rules >= 66) &&

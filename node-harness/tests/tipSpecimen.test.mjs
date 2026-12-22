@@ -3,6 +3,8 @@ import {mulberry32} from '../../sim-server/public/full-sim/js/engine/random.mjs'
 import {withRandomSource} from '../../sim-server/public/full-sim/js/engine/randomScope.mjs';
 import {encodeBody,decodeBody} from '../../sim-server/public/observatory/specimens.mjs';
 import {finishReserveSample} from '../../sim-server/public/observatory/energyTrail.mjs';
+import {restoreMeals} from '../../sim-server/public/observatory/restoreMeals.mjs';
+import {validMeals} from '../../sim-server/public/observatory/firstMeals.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -52,4 +54,48 @@ test('a late purchase edits only a retained reserve observation from that same t
   path.age=24;
   finishReserveSample(b);
   assert.ok(path.energy.every((n,i)=>n===(i===10?4:8)));
+});
+
+test('a spring payment settles the same second in each history, including after thinning',()=>{
+  const totals=Array(60).fill(0);
+  const path={age:60,stride:24,energy:Array(30).fill(8)};
+  const b={creatureEnergy:4,observation:{path,firstMeals:{own:{totals:totals.slice(0,6)}}}};
+  finishReserveSample(b);
+  assert.deepEqual(b.observation.firstMeals.own.totals,[0,0,0,0,4,0]);
+  assert.ok(path.energy.every(n=>n===8));
+  b.observation.firstMeals.own.totals=totals;
+  path.age=600;
+  finishReserveSample(b);
+  assert.equal(path.energy[20],4);
+  path.age=660;
+  b.creatureEnergy=3;
+  finishReserveSample(b);
+  assert.ok(totals.every((n,i)=>n===(i===58?4:0)));
+});
+
+test('the archived #1950 debit can be recovered only with matching paid material',async t=>{
+  const w=await createBasin({seed:11,scale:1,rules:165,gpu:false});
+  t.after(()=>w.dispose());
+  // Seed 1338, age 360. Only the path captured the late charge.
+  const before=1301.0784869602512,after=1296.3495694720586;
+  const own={born:3219,mouths:0,depth:0,reserve:936,bits:Array(72).fill(0),totals:Array(36).fill(0)};
+  const path={stride:12,energy:Array(310).fill(0)};
+  path.energy[0]=936;
+  path.energy[300]=after;
+  own.totals[34]=before;
+  const firstMeals={own,current:0}, edge={closingSite:'site-1263-0',restLength:4.983598305947503,p2:{ageTicks:61}};
+  const b={absoluteAgeTicks:360,observation:{path,firstMeals},springs:[edge],totalGrowthEnergySpent:131.80034120968855};
+  const restore=(rules=165)=>restoreMeals(b,rules,3579,w.fluid.config);
+  assert.equal(restore(166),false);
+  for(const [obj,k,v] of [[edge,'closingSite',undefined],[edge,'restLength',5],[b,'totalGrowthEnergySpent',4],
+      [own.totals,34,before+1e-9],[own.totals,33,1],[path.energy,300,before+1]]) {
+    const old=obj[k];
+    obj[k]=v;
+    assert.equal(restore(),false,k);
+    assert.equal(own.totals[34],obj===own.totals&&k===34?v:before);
+    obj[k]=old;
+  }
+  assert.equal(restore(),true);
+  assert.equal(own.totals[34],after);
+  assert.equal(validMeals(firstMeals,165,3579,360,null,null,false,path),true);
 });

@@ -1,3 +1,5 @@
+import { checkGrowthVisits } from './growthRoute.mjs';
+import { RETURN_RULES, returnIndex } from '../full-sim/js/engine/growthReturn.mjs';
 import { checkMountDetail } from './mountView.mjs';
 import { MOUNT_RULES } from '../full-sim/js/engine/mountGene.mjs';
 import { mountedSiteId, readMountedKey } from './mountFinder.mjs';
@@ -419,6 +421,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const lateControllers = world.rules >= LATE_POLICY_RULES ? [] : undefined;
   const tipSupports = world.rules >= CLOSING_REACH_RULES ? [] : undefined;
   const mountedSites = world.rules >= MOUNT_RULES ? [] : undefined;
+  const growthReturns = world.rules >= RETURN_RULES ? [] : undefined;
   let tipReaches;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
@@ -633,6 +636,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (islands && nodes.length) islands.locate(slot, b, cx / nodes.length, cy / nodes.length);
     if (beyond) renewalCounts.push(slot, beyond);
     if (advanced) advancedBuds.push(slot);
+    if (growthReturns && returnIndex(b.growthGenome?.growthProgram) >= 0) growthReturns.push(slot);
     let supports, reaches;
     // Links index the small, current body-local point array. Rebuild them
     // from real endpoints even when a rewiring leaves the counts unchanged.
@@ -654,7 +658,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, lateControllers };
+  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -856,7 +860,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, lateControllers } =
+  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const stock = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
@@ -893,6 +897,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(advancedBuds && { advancedBuds }),
     ...(tipSupports && { tipSupports }),
     ...(mountedSites && { mountedSites }),
+    ...(growthReturns && { growthReturns }),
     ...(tipReaches && { tipReaches }),
     ...(lateControllers && { lateControllers }),
     ...(arrivals ? { arrivals } : {}),
@@ -1040,6 +1045,11 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       mountedSites.length % 2 || mountedSites.length > 2 * packet.counts.bodies))
     throw Error('Invalid growth joint roster.');
   let mountIndex = 0;
+  const growthReturns = packet.growthReturns;
+  view.hasGrowthReturns = growthReturns !== undefined;
+  if (view.hasGrowthReturns && (!(view.rules >= RETURN_RULES) || !Array.isArray(growthReturns) ||
+      growthReturns.length > packet.counts.bodies)) throw Error('Invalid growth return roster.');
+  let returnSlot = 0;
   const tipSupports = packet.tipSupports;
   view.hasTipSupports = tipSupports !== undefined;
   if (view.hasTipSupports && (!(view.rules >= CLOSING_REACH_RULES) || !Array.isArray(tipSupports) ||
@@ -1089,6 +1099,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     if (b.multiSense) multiIndex++;
     b.advancedBud = advancedBuds?.[advancedIndex] === i;
     if (b.advancedBud) advancedIndex++;
+    b.growthReturn = growthReturns?.[returnSlot] === i;
+    if (b.growthReturn) returnSlot++;
     b.feedingTests=0;
     if (tests?.[testIndex]<(i+1)*8) {
       const bits=tests[testIndex++]-i*8;
@@ -1344,6 +1356,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (advancedBuds && advancedIndex !== advancedBuds.length) throw new Error('Invalid advanced bud roster.');
   if (tipSupports && tipIndex !== tipSupports.length) throw Error('Invalid tip support roster.');
   if (mountedSites && mountIndex !== mountedSites.length) throw Error('Invalid growth joint roster.');
+  if (growthReturns && returnSlot !== growthReturns.length) throw Error('Invalid growth return roster.');
   applyViewDetail(view, packet.detail);
 }
 
@@ -1369,6 +1382,7 @@ export function applyViewDetail(view, detail) {
     checkTipDetail(view,b,detail.development?.sites);
     checkMountDetail(view,b,detail.development?.sites);
     checkRates(view, b, detail.development);
+    checkGrowthVisits(view, b, detail.development);
   }
   let history;
   if (detail?.observation?.parentGrip!==undefined) throw Error('Invalid parental grip location.');

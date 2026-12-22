@@ -226,6 +226,7 @@ export function overview(w, view, advance = false) {
   const findBranch = includes('reach') || includes('activeTip');
   el('armHint').hidden = !includes('mirroredArms') && !includes('radialArms');
   const hint = includes('mountedStroke') ? 'The stroke is enabled and every copy has a matching joint. Its age window may be closed. Growth still needs space and energy.'
+    : includes('growthReturn') ? 'The final growth instruction points back to an earlier site. This organism may never reach that step.'
     : includes('armRoles') ? 'Two living cells at matching positions have different roles. Either side may have changed.'
     : includes('extraRay') ? 'Orange rings mark the arm added at this birth, including any forks. The living view follows its surviving cells.'
     : includes('armBuds') ? 'Pink rings mark the cells added by division on matching arms at this birth. Some may since have been shed.'

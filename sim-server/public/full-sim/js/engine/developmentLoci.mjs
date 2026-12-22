@@ -1,4 +1,5 @@
 import { MOUNT_RULES, validMount, varyMount } from './mountGene.mjs';
+import { RETURN_RULES, validAddress, varyReturn } from './growthReturn.mjs';
 import { STROKE_RULES, validStroke, varyStroke } from './growthStroke.mjs';
 import { SITE_RATE_RULES, shiftedSiteRate } from './developmentTiming.mjs';
 import { CLOSING_REACH_RULES, closingReach, newClosingReach, varyClosingReach } from './closingReach.mjs';
@@ -30,6 +31,8 @@ export function cleanSite(gene) {
     ...(config.EVOLUTION_RULES >= STROKE_RULES && validStroke(gene.stroke) ? { stroke: { ...gene.stroke } } : {}),
     ...(config.EVOLUTION_RULES >= MOUNT_RULES && validMount(gene.mount) && validStroke(gene.stroke)
       ? { mount: { ...gene.mount } } : {}),
+    ...(config.EVOLUTION_RULES >= RETURN_RULES && validAddress(gene.resumeAt)
+      ? { resumeAt: gene.resumeAt } : {}),
     ...(skew ? { braceSkew: skew } : {}),
     ...(config.EVOLUTION_RULES >= 53 ? copyTurns(gene) : {}),
     ...(config.EVOLUTION_RULES >= 46 &&
@@ -77,7 +80,8 @@ export function markSites(body, rng = Math.random) {
   }
 }
 export function mutateSites(program, chance, amount, rng = Math.random) {
-  let mutated = false;
+  let mutated = config.EVOLUTION_RULES >= RETURN_RULES &&
+    varyReturn(program, chance, amount, rng.growthReturn);
   for (const op of program)
     if (op.op === 'GROW' && op.site) {
       if (rng() < chance) {

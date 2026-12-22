@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can one growth instruction make several working parts?
+
+[Checkpoint 397](docs/GROWTH-RETURNS.md) lets the last growth instruction inherit a return to an earlier one. The sites take turns within the same time and energy budget. In new worlds use **Find an organism → Development → Final site points to an earlier site**. **Living cells by build** separates the survivors of each payment. Track shows the full history of represented groups.
+
+Across four 12× Archipelagos at tick 18,000, 130 animals had actually returned and 40 later paid at the destination. In 1339 pollen from #2228 passed the program to #3078. Its first site made a thorn and emitter, then a chloroplast and two eyes, then a fang and repulsor. Its second site added a fang. Only that last fang survived to 18,000. #3389 used the same route to grow a swimmer and an eye. The same runs exposed two save errors involving a self-contacting newborn fang and a spring payment on a chart boundary. Both have replay checks.
+
+Next, separate the effects of cleaning from its costs for #3078 and #3898 in 1339. Test whether a cleaned fang bites the cleaner, a neighbor or nobody and whether the jet it later cleans pushes more water. Check kinship, survival and subsequent admissions. Profile eye searches and canopy construction against whole restored worlds in both timing orders, with complete state comparisons.
+
 ## Can a branch inherit its starting joint?
 
 [Checkpoint 396](docs/GROWTH-JOINTS.md) gives new worlds an optional starting joint and bend angle for a whole set of strokes. Use **Find an organism → Development → Matching joints for an enabled stroke** to inspect it. [Eight generations](docs/images/growth-descent.png) show a copy changing position and surviving after the original lost that preference. In two 12× worlds, the bodies paid for 0 and 11 builds from matching joints through tick 15,000. The same structure can be inherited long before the parent's own branch emerges.

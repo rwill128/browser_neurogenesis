@@ -3,7 +3,8 @@ import { inspectTipSprings, markTipSprings, tipCaption, tipPanel } from './tipSu
 import { buildConnections, connectionPanel, jointColor } from './buildConnections.mjs';
 import { bracePanel, inspectBraces, markBraceArms, markSpan } from './braceView.mjs';
 import { command, visibleBuildCommand } from './commandView.mjs';
-import { growthRoutePanel, readGrowthRoute } from './growthRoute.mjs';
+import { growthRoutePanel, readGrowthRoute, visitPanel, visitStatus } from './growthRoute.mjs';
+import { returnIndex } from '../full-sim/js/engine/growthReturn.mjs';
 import { nodeNames, tissueColor, tissueName, pointColor } from './tissues.mjs';
 import { validStroke } from '../full-sim/js/engine/growthStroke.mjs';
 import { mountCaption, strokeCell, strokeLabel, strokePanel, strokeTiming } from './strokeView.mjs';
@@ -94,7 +95,8 @@ export function inspectSites(body, includeSupports = true) {
       const p = body.massPoints[k];
       if (p.policyOrigin?.startsWith(prefix) && !(stroke && p.detached)) cells.push(k);
     }
-    const terminal = i === program.length - 1;
+    const resumeAt = includeSupports ? op.site.resumeAt : undefined;
+    const terminal = i === program.length - 1 && (resumeAt === undefined || returnIndex(program) < 0);
     const active = state?.ip === i && !state.halted && !state.waitRemaining;
     const built = Number(state?.siteUses?.get(id)) || 0;
     rows.push({
@@ -105,6 +107,7 @@ export function inspectSites(body, includeSupports = true) {
       left: active && !terminal ? (state.growRemaining ?? 0) : 0,
       growing: cells.some((k) => body.massPoints[k] === body.maturation?.active?.point),
       built,
+      ...(resumeAt !== undefined ? { resumeAt } : {}),
       ...(stroke ? { stroke } : {}),
       ...(includeSupports && stroke && op.site.mount ? inspectMount(body, op.site) : {}),
       ...(op.site.anchorAffinity !== undefined ? { affinity: op.site.anchorAffinity } : {}),
@@ -225,6 +228,46 @@ function livingRoles(row, body) {
   return [...counts].map(([name, n]) => (n > 1 ? name + ' × ' + n : name)).join(' · ');
 }
 
+// A payment identifies a build, even when the last cell from that build
+// has gone. Summarize the surviving groups from this pose. Never loop over
+// the lifetime payment count or assign an untraced cell to a missing group.
+function livingBuilds(row, body, expanded) {
+  if (!(row.built > 1 && Number.isSafeInteger(row.built)) || !body?.massPoints ||
+      !Array.isArray(row.pattern) || row.pattern.length !== row.cells.length) return;
+  const remaining = new Set(row.cells), groups = new Map();
+  for (const [use,,, index] of row.pattern) {
+    const p = body.massPoints[index];
+    if (!p || p.detached || !remaining.delete(index) || !Number.isSafeInteger(use) ||
+        use < 0 || use >= row.built) return;
+    const n = use + 1;
+    if (!groups.has(n)) groups.set(n, new Map());
+    const roles = groups.get(n), name = tissueName(p) ?? 'Cell';
+    if (!roles.has(name)) roles.set(name, { color: pointColor(p), count: 0 });
+    roles.get(name).count++;
+  }
+  // Show the last three represented groups. Track opens the full list.
+  const numbers = [...groups.keys()].sort((a, b) => a - b);
+  const gaps = [];
+  let previous = 0;
+  for (const n of [...numbers, row.built + 1]) {
+    const first = previous + 1, last = n - 1;
+    if (first <= last) gaps.push(first === last ? first : first + '–' + last);
+    previous = n;
+  }
+  const lost = gaps.length ? '<span class="build-gap">No traced cells left · ' +
+    (row.built - groups.size === 1 ? 'build ' : 'builds ') + gaps.join(', ') + '</span>' : '';
+  if (expanded || !groups.size) return lost;
+  const lines = numbers.slice(-3).map(n => {
+    const parts = [...groups.get(n)].map(([name, { color, count }]) =>
+      `<span><i aria-hidden="true" style="background:${color}"></i>${name}${count > 1 ? ' × ' + count : ''}</span>`);
+    return `<span class="build-row"><b>${n}</b><span>${parts.join(' ')}</span></span>`;
+  });
+  const earlier = groups.size - lines.length;
+  const more = earlier ? '<span class="build-gap">+' + earlier +
+    (earlier === 1 ? ' earlier build' : ' earlier builds') + ' still traced</span>' : '';
+  return '<span class="build-preview">Living cells by build' + more + lines.join('') + '</span>' + lost;
+}
+
 // Count direct physical links between the cells on screen. A shared
 // scaffold or a reference buried inside an origin string is insufficient.
 function siteLinks(rows, body) {
@@ -248,19 +291,20 @@ function siteLinks(rows, body) {
     : '';
 }
 
-export function sitePanel(rows, pin, body, route, rate) {
+export function sitePanel(rows, pin, body, route, rate, minimum) {
   if (!rows?.length || (!rate && rows.length === 1 && rows[0].limit <= 1 && !rows[0].built && !rows[0].period && rows[0].closingReach === undefined && !validStroke(rows[0].stroke)))
     return '';
   const selected = selectSite(rows, pin);
   const multi = rows.length > 1;
-  const sequence = readGrowthRoute(route);
+  const sequence = readGrowthRoute(route, rows);
+  const reserves = body?.currentMaxEnergy > 0 ? body.creatureEnergy / body.currentMaxEnergy : undefined;
   const comparing = !!selected?.comparison;
   return (
     '<div class="growth-sites"><div class="sectionhead"><h3>Growth sites</h3>' +
     (multi
       ? `<button class="site-compare" data-site="growth-compare" aria-pressed="${comparing}">${comparing ? 'Stop comparing' : 'Compare sites'}</button>`
       : '') +
-    '</div>' +
+    '</div>' + visitPanel(sequence, rows, body?.absoluteAgeTicks, reserves, minimum) +
     rows
       .map((row) => {
         const pressed = selected?.key === row.key;
@@ -270,21 +314,26 @@ export function sitePanel(rows, pin, body, route, rate) {
         const origin = source ? ' · Copy of site ' + source.number : row.source ? ' · Copy' : '';
         const creator = comparing && row.source && /^growth-site-([0-9]+)-[0-9]+$/.exec(row.key);
         const bypassed = sequence?.bypassed.has(row.number);
-        const roles =
-          livingRoles(row, body) ||
-          (row.built ? 'No traced cells left' : bypassed ? 'No path to this site' : 'No cells built yet');
+        const status = visitStatus(sequence, row);
+        const latent = row.resumeAt !== undefined &&
+          (sequence?.back == null || sequence.back < 0 || sequence.lines.at(-1)[1] !== row.number);
+        const preview = livingBuilds(row, body, pressed);
+        const roles = preview ?? (multi ? '<span class="site-roles">' +
+          (livingRoles(row, body) || (row.built ? 'No traced cells left' :
+            bypassed ? 'No path to this site' : 'No cells built yet')) + '</span>' : '');
         return `<button data-site="${row.key}" aria-pressed="${pressed}" class="site-choice">
-        <span><b${comparing ? ' style="color:' + siteHue(row) + '"' : ''}>Site ${row.number}${origin}</b><em>${bypassed ? 'Bypassed' : duration(row)}</em></span>
+        <span><b${comparing ? ' style="color:' + siteHue(row) + '"' : ''}>Site ${row.number}${origin}</b><em>${status || duration(row)}</em></span>
+        ${latent ? '<span class="site-roles">Return preference inactive</span>' : ''}
         ${rateCaption(row, rate)}
         ${tipCaption(row)}
         ${timing ? '<span class="brace-count">' + timing + '</span>' : ''}
         ${mountCaption(row)}
-        ${multi ? '<span class="site-roles">' + roles + '</span>' : ''}
+        ${roles}
         ${links.length ? '<span class="brace-count">' + links.length + (links.length === 1 ? ' link between builds' : ' links between builds') + '</span>' : ''}
         ${row.braces?.length ? '<span class="brace-count">' + row.braces.length + (row.braces.length === 1 ? ' unequal brace' : ' unequal braces') + '</span>' : ''}
         ${creator ? '<span class="copy-origin">Copy arose in #' + creator[1] + '</span>' : ''}
         <span><i>${events(row)}${row.period ? ' · ' + row.period + '-build cycle' : ''}</i><strong>${!pressed ? 'Track' : selected.build ? 'All builds' : 'Unpin'}</strong></span>
-      </button>${pressed ? rateHistory(row, rate, body) : ''}${pressed && row.pattern ? buildPanel(row, selected, body, links) : ''}`;
+      </button>${pressed && row.limit && sequence ? '<small>A paid build ends the visit. A failed try still counts, even with too little energy.</small>' : ''}${pressed ? rateHistory(row, rate, body) : ''}${pressed && row.pattern ? buildPanel(row, selected, body, links) : ''}`;
       })
       .join('') +
     (comparing ? siteLinks(rows, body) + growthRoutePanel(sequence, rows, siteHue) : '') +

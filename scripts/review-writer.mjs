@@ -24,6 +24,10 @@ export function reviewDescription(packet, limit = limits.description) {
   const description = json(packet);
   if (description.byteLength <= limit) return { description };
   const field = tissueField(packet.meta.rules), reason = 'description size limit';
+  if (packet.growthReturns !== undefined) {
+    const { growthReturns, ...prior } = packet;
+    return { ...reviewDescription(prior, limit), growthReturnsSkipped: reason };
+  }
   // The finder index can be omitted. Selected inspectors still contain
   // the actual joint references for this frame.
   if (packet.mountedSites !== undefined) {

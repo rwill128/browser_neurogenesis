@@ -183,7 +183,7 @@ export function inspectDevelopment(body, rules, fluid, living) {
   const provisions = inspectProvisions(body, rules, fluid);
   const sites = inspectSites(body);
   const rateProfile = inspectRates(rules, body, sites, profile, living, receipt);
-  const route = inspectGrowthRoute(body, sites);
+  const route = inspectGrowthRoute(body, sites, rules);
   const sizes = [...new Set(profile?.nodesPerGrowthWeights?.filter((e) => e.weight > 0).map((e) => e.count))]
     .filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
   return {
@@ -596,7 +596,10 @@ export function developmentPanel(body, data, reading, pin = null, alive = true) 
     ${data.sizes?.length ? reading(data.sites?.some((row) => row.stroke) ? 'Ordinary build sizes · cells' : 'New build sizes · cells', data.sizes.join(' · ')) : ''}
     ${reading('Growth events', body.growthEventsCompleted || 0)}
     ${reading('Energy spent growing', data.energy.toFixed(1))}
-    ${data.halted ? '' : reading('Minimum energy to grow', Math.round(100 * data.minEnergy) + '%')}
-    ${alive ? sitePanel(data.sites, pin, body, data.route, data.rateProfile) : ''}
+    ${data.halted ? '' : alive && data.route && body.currentMaxEnergy > 0
+      ? reading('Reserves · minimum to grow', Math.round(100 * body.creatureEnergy / body.currentMaxEnergy) +
+        '% · ' + Math.round(100 * data.minEnergy) + '%')
+      : reading('Minimum energy to grow', Math.round(100 * data.minEnergy) + '%')}
+    ${alive ? sitePanel(data.sites, pin, body, data.route, data.rateProfile, data.minEnergy) : ''}
     </section>`;
 }

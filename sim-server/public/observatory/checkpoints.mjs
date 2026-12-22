@@ -2,7 +2,7 @@ import { DYE_CHEMISTRY_RULES, validChemistry, validExposure } from '../full-sim/
 import { EYE_RESPONSE_RULES, validEyePlan, validEyeRelease, validEyeResponses } from '../full-sim/js/classes/eyeResponses.mjs';
 import { validModulation, validModulationGene, validTransmission } from '../full-sim/js/classes/modulation.mjs';
 import { validMotion } from '../full-sim/js/classes/motionGene.mjs';
-import { validMeals } from './firstMeals.mjs';
+import { restoreMeals } from './restoreMeals.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
@@ -64,6 +64,7 @@ import {
   decodeParticles,
   encodeGamete,
   decodeGamete,
+  selfContactReceipt,
   sequentialWriter,
 } from './specimens.mjs';
 
@@ -602,6 +603,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       if (h.rules >= 61) {
         for (const p of b.massPoints) {
           if (!feeder(p.nodeType)) continue;
+          if (p.ageTicks === 0 && selfContactReceipt(p, b, h.rules)) continue;
           // An emerging bud can touch food during the final contact pass,
           // after the ordinary feed reset. Contact can transfer zero energy.
           const sampled = p.ageTicks > 0 || (h.rules >= UPTAKE_RULES && b.id >= 0 &&
@@ -647,8 +649,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const b = specimen(await input.frame());
       check(bounded(b.id, state.nextSoftBodyId - 1) && !w.living.has(b.id));
       check(typeof b.observation?.change === 'string' && !b.observation.change.includes('<'));
-      check(validMeals(b.observation.firstMeals,h.rules,w.tick,b.absoluteAgeTicks,b.parentBodyId,b.pollenParentId,
-        false,b.observation.path,b.filterWeb?.meals > 0));
+      check(restoreMeals(b, h.rules, w.tick, fluid.config));
       if (h.rules >= LIFE_RULES) check(validExperience(b, state.nextSoftBodyId));
       else check(!Object.hasOwn(b.observation, 'experience'));
       if (h.rules >= INVESTMENT_RULES) check(validInvestment(b));

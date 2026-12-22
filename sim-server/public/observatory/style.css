@@ -2315,6 +2315,29 @@ dialog select,
 .site-choice i { color: #afc4cf; font-style: normal; }
 .site-choice em { color: #ffd378; font: 12px var(--mono); }
 .site-choice strong { color: var(--mint); font-weight: 500; }
+.site-choice .build-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 6px;
+  border-top: 1px solid #2b4251;
+  color: #afc4cf;
+  white-space: normal;
+  line-height: 1.4;
+}
+.site-choice .build-preview span { margin: 0; justify-content: flex-start; }
+.site-choice .build-row { align-items: baseline; color: #dfeef2; }
+.site-choice .build-row b {
+  min-width: 21px;
+  border-radius: 4px;
+  background: #203c46;
+  color: var(--mint);
+  font: 12px/18px var(--mono);
+  text-align: center;
+}
+.site-choice .build-row > span { min-width: 0; flex-wrap: wrap; gap: 1px 9px; }
+.site-choice .build-row span span { align-items: center; white-space: nowrap; }
+.site-choice .build-row i { width: 7px; height: 7px; border-radius: 50%; }
+.site-choice .build-gap { color: #afc4cf; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 #siteTrace strong { font-size: 12px; }
 #siteTrace p { background: #2b3a41; height: 4px; margin: 10px 0 6px; }
 #siteTrace i { display: block; height: 100%; background: #ffd378; }
@@ -3444,3 +3467,29 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 }
 .rate-parent b { color: var(--mint); font-weight: 500; }
 .rate-parent:hover { background: #1c3642; }
+
+.visit-order {
+  margin: 0 0 8px;
+  padding: 9px 10px;
+  border-left: 2px solid #56b9a8;
+  border-radius: 0 7px 7px 0;
+  background: #0a1925;
+  color: #c6d7e4;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.visit-order b { color: var(--mint); font-weight: 600; }
+.visit-order .visit-short { color: #ffd38a; }
+.visit-order small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.4; }
+.visit-sites { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 6px 0; color: #90afc2; }
+.visit-sites span {
+  display: grid;
+  place-items: center;
+  min-width: 23px;
+  height: 23px;
+  border: 1px solid #345061;
+  border-radius: 50%;
+  font: 12px var(--mono);
+  color: #d7e7ef;
+}
+.visit-sites span[aria-current] { background: var(--mint); color: #062821; border-color: transparent; }

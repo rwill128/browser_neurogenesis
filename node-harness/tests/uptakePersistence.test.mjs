@@ -3,6 +3,7 @@ import test from 'node:test';
 import { digest } from '../../scripts/replay-world.mjs';
 import { NodeType } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { pointFields } from '../../sim-server/public/full-sim/js/classes/MassPoint.js';
+import { FANG_MECHANICS_RULES } from '../../sim-server/public/full-sim/js/engine/fangMechanics.mjs';
 import { UPTAKE_RULES, feeder, lastCellMeal, receiveMeal, startLateContact, uptakeSignal } from '../../sim-server/public/full-sim/js/classes/uptake.mjs';
 import { checkpointFrames, loadFrames, loadStream, saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { decodeBody, encodeBody } from '../../sim-server/public/observatory/specimens.mjs';
@@ -98,6 +99,35 @@ test('newly grown fangs and mouths can register an unpaid or paid late contact b
   pending.intakeLastTick = 0;
   await reject(w);
   delete pending.intakeLastTick;
+  for (let i = 0; i < 8; i++) { w.step(); copy.step(); }
+  assert.equal(await digest(copy), await digest(w));
+});
+
+test('a budding fang can meet its own tissue before its first feeding reset', async t => {
+  const w = await basin(t, FANG_MECHANICS_RULES);
+  const b = w.living.get(1), age = b.absoluteAgeTicks;
+  const p = grow(b, 469);
+  b.absoluteAgeTicks = age;
+  assert.equal(p.nodeType, NodeType.PREDATOR);
+  assert.equal(p, b.maturation.active.point);
+  startLateContact(p, w.rules);
+  assert.equal(p.feedingContact, undefined);
+  const read = rules => decodeBody(encodeBody(b), w.state, rules);
+  assert.deepEqual(encodeBody(read()), encodeBody(b));
+  const copy = await restore(w);
+  t.after(() => copy.dispose());
+  assert.equal(await digest(copy), await digest(w));
+  assert.throws(() => read(FANG_MECHANICS_RULES - 1), /Invalid/);
+  for (const [object, key, value] of [
+    [p, 'ageTicks', 1], [p, 'fedLastTick', true], [p, 'feedingContact', false],
+    [p, 'intakeLastTick', 1], [p, 'nodeType', NodeType.EATER], [p, 'thorn', true],
+    [b.maturation.active, 'elapsed', 0.01]
+  ]) {
+    const old = object[key];
+    object[key] = value;
+    assert.throws(() => read(w.rules), /Invalid/, key);
+    object[key] = old;
+  }
   for (let i = 0; i < 8; i++) { w.step(); copy.step(); }
   assert.equal(await digest(copy), await digest(w));
 });

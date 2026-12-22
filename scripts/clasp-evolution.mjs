@@ -1,5 +1,5 @@
 // One unmodified Archipelago or a matched replay of one pair.
-// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE] [--rules=164]
+// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE] [--rules=165]
 // MODE normal, closed, touch, apart, unclean or tether. Controls never produce saves.
 import { mkdir, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -25,13 +25,16 @@ async function observe(w,{ticks,mode,idA,idB}) {
     if (mode==='unclean' || mode==='tether') grid.omitCleaning=pair;
     const a=w.living.get(idA),b=w.living.get(idB);
     if (idA!=null && (!a || !b)) throw Error('Choose two living animals');
-    w.gripStudy={pieces:new Map(),a,b};
+    w.gripStudy={pieces:new Map(),a,b,start:w.tick};
   }
   const {pieces,a,b}=w.gripStudy;
   const family=b=>({id:b.id,parent:b.observation.parent,donor:b.observation.donor,
     root:b.lineageRootId,ancestors:b.observation.ancestors.map(x=>x.id)});
   const begin=performance.now(), pairs=new Map(), examples={};
-  const debris={shed:0,stock:0,capped:0,mouth:0,filter:0,wounder:0,victim:0,other:0,expired:0,finished:0};
+  // Ownership belongs to this observer. On resume older fragments still
+  // feed animals, but we cannot assign them to the original wound.
+  const debris={trackedAfter:w.gripStudy.start,shed:0,stock:0,capped:0,mouth:0,filter:0,
+    wounder:0,victim:0,other:0,expired:0,finished:0};
   const events={starts:0,siteTicks:0,flowTicks:0,energy:0,cleanTicks:0,clean:0,harden:0,cost:0};
   function example(key,value,row) {
     if(value>0 && !(examples[key]?.value>=value)) examples[key]={value,tick:w.tick,...row};
@@ -88,6 +91,30 @@ async function observe(w,{ticks,mode,idA,idB}) {
     proposed.push({b,row,used:b.growthEventsCompleted,cost:b.totalGrowthEnergySpent,
       placed:b.growthSuppressedByPlacement});
   };
+  // Per-block records survive JSON export, never enter the saved world.
+  // A redirect can precede a terminal purchase in the same tick. Only
+  // strictly later purchases can come from the following pass.
+  const returns=w.rules>=165?new Map():undefined;
+  if(returns){
+    const {returnIndex}=await import('./full-sim/js/engine/growthReturn.mjs');
+    const track=(b,i)=>{
+      let r=returns.get(b.id);
+      if(r)return r;
+      const p=b.growthGenome.growthProgram;
+      r={id:b.id,parent:b.parentBodyId,donor:b.pollenParentId,gen:b.generation,
+        path:p.slice(i).map(q=>q.site.id),first:null,last:null,count:0,builds:[]};
+      returns.set(b.id,r);
+      return r;
+    };
+    grid.observeGrowthReturn=(b,i)=>{
+      const r=track(b,i);
+      r.first??=w.tick;r.last=w.tick;r.count++;
+    };
+    grid.observeGrowthPurchase=(b,site,cost)=>{
+      const i=returnIndex(b.growthGenome.growthProgram);
+      if(i>=0)track(b,i).builds.push({tick:w.tick,site:site.id,cost});
+    };
+  }
   const frames=[];
   function sample(){
     if(a)frames.push({tick:w.tick,a:pose(w.living.get(idA)),b:pose(w.living.get(idB)),
@@ -146,6 +173,7 @@ async function observe(w,{ticks,mode,idA,idB}) {
     }
   }
   return {tick:w.tick,seed:w.seed,scale:w.scale,rules:w.rules,mode,n:w.population.length,births:w.births,supports,mounts,
+    returns:returns&&[...returns.values()],
     deaths:w.deaths,generation:w.maxGeneration,size,maxError,events,examples,debris,drifting:pieces.size,
     live:w.clasps.map(r=>({...r})),pairs:[...pairs.values()],frames,
     family:a?[family(a),family(b)]:undefined,elapsed:(performance.now()-begin)/1000};
@@ -154,7 +182,7 @@ async function observe(w,{ticks,mode,idA,idB}) {
 const args=process.argv.slice(2);
 const versions=args.filter(x=>x.startsWith('--rules='));
 const rules=Number(versions[0]?.slice(8)??155);
-if(versions.length>1 || ![155,156,157,158,159,160,161,162,163,164].includes(rules))throw Error('Expected --rules from 155 to 164');
+if(versions.length>1 || ![155,156,157,158,159,160,161,162,163,164,165].includes(rules))throw Error('Expected --rules from 155 to 165');
 const [dir,s,z,t,interval='3000',resume,x,y,mode='normal']=args.filter(x=>!x.startsWith('--rules='));
 const [scale,seed,ticks,every]=[s,z,t,interval].map(Number);
 const idA=x==null?null:Number(x), idB=y==null?null:Number(y);

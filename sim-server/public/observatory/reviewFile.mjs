@@ -1,3 +1,4 @@
+import { checkGrowthVisits } from './growthRoute.mjs';
 import { checkMountDetail } from './mountView.mjs';
 import { checkRates } from './siteRates.mjs';
 import { checkTipDetail } from './tipSupportView.mjs';
@@ -319,6 +320,7 @@ export async function openRecordings(files) {
           checkTipDetail(view,animal,data.development.sites);
           checkMountDetail(view,animal,data.development.sites);
           checkRates(view, animal, data.development);
+          checkGrowthVisits(view, animal, data.development);
           const { path, experience, seed } = data.development;
           const { opening, journey, seedBite } = data.observation;
           const meals = data.development.firstMeals;

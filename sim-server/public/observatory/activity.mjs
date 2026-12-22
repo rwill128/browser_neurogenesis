@@ -23,6 +23,7 @@ import { armOrigin, differentRoles } from './armOrigins.mjs';
 import { armRank } from './frameArms.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { mountedKey } from './mountFinder.mjs';
+import { RETURN_RULES, returnIndex } from '../full-sim/js/engine/growthReturn.mjs';
 import { touchingBody } from './impactView.mjs';
 import { recentlyStruck } from './surfaceView.mjs';
 import { bestBiteCommands } from './biteCommands.mjs';
@@ -143,6 +144,7 @@ export const filterGroups = [
     ['largeBuild', 'Four or more cells from one build'],
     ['multisite', 'Cells from multiple growth sites'],
     ['visit', 'Retrying a growth site'],
+    ['growthReturn', 'Final site points to an earlier site'],
     ['cycle', 'Built from a cyclic plan'],
     ['revisit', 'Revisited a growth phase'],
   ]],
@@ -461,6 +463,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'waitingPolicy') return b.waitingPolicy ?? !!b.latePolicy;
     if (key === 'lateController') return b.brain?.brainNode?.neuronData?.latePolicyAge !== undefined;
     if (key === 'mountedStroke') return !!mountedKey(world,b);
+    if (key === 'growthReturn') return world.rules >= RETURN_RULES &&
+      (b.growthReturn ?? returnIndex(b.growthGenome?.growthProgram) >= 0);
     if (key === 'sharedSupport') return world.rules >= CLOSING_REACH_RULES &&
       (shared??=sharedSupports(world)).has(b.id);
     if (key === 'tipSupport') return world.rules >= CLOSING_REACH_RULES &&

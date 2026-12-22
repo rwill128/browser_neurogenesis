@@ -64,7 +64,7 @@ function specimen(b,h) {
 }
 
 const bounded=(x,max)=> Number.isSafeInteger(x)&&x>=0&&x<=max;
-async function unpack(chunks,inspect) {
+async function unpack(chunks,inspect,inspectDonor) {
   const input=chunks[Symbol.asyncIterator]();
   let buf=Buffer.alloc(0);
   async function read(n,skip=false) {
@@ -88,7 +88,7 @@ async function unpack(chunks,inspect) {
   }
   const h=JSON.parse(await frame(false,32*1024**2));
   const {seed,scale,rules,habitat,controller,world:{tick,births,deaths},controls:{mutation}}=h;
-  assert(h.version==='Neurogenesis/adaptive-1'&&controller==='adaptive'&&[162,163,164].includes(rules)&&
+  assert(h.version==='Neurogenesis/adaptive-1'&&controller==='adaptive'&&[162,163,164,165].includes(rules)&&
     ['WebGPU','CPU'].includes(h.backend)&&h.state.simulationStep===tick);
   const {founders,area,fieldSize}=dimensions(scale,rules,habitat),bytes=fieldSize**2*4;
   assert(h.bodies===founders+births-deaths&&bounded(h.bodies,populationLimit(area,rules))&&
@@ -108,7 +108,9 @@ async function unpack(chunks,inspect) {
   for(let i=0;i<h.clasps;i+=2048)await frame(true);
   for(let i=0;i<h.donors;i++){
     const g=decodeGamete(await frame(),rules);
-    donors.push({id:g.record.id,...genome(g.genome)});
+    const row={id:g.record.id,...genome(g.genome)};
+    inspectDonor?.(g.genome,row);
+    donors.push(row);
   }
   for(let i=0;i<h.motes;i+=2048){
     const batch=JSON.parse(await frame());
@@ -120,6 +122,6 @@ async function unpack(chunks,inspect) {
   return {seed,scale,rules,habitat,controller,mutation,tick,births,deaths,bodies,donors};
 }
 
-export const sampleStream=(source,inspect)=>pipeline(source,createGunzip({chunkSize:256*1024}),
-  chunks=>unpack(chunks,inspect));
-export const readSample=(file,inspect)=>sampleStream(createReadStream(file),inspect);
+export const sampleStream=(source,inspect,inspectDonor)=>pipeline(source,createGunzip({chunkSize:256*1024}),
+  chunks=>unpack(chunks,inspect,inspectDonor));
+export const readSample=(file,inspect,inspectDonor)=>sampleStream(createReadStream(file),inspect,inspectDonor);

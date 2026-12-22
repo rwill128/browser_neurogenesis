@@ -349,7 +349,7 @@ function historyRows(h,world,id,rows,reading,relation,previous) {
     for (const [key,label] of measures)
       out += '<span>'+label+'</span>'+bar(key,h[key],scale)+'<b>'+units(h[key])+'</b>';
     out += '</div>';
-  } else out += '<p>No energy transferred or spent on cleaning.</p>';
+  } else out += '<p>No energy transferred through pores. #'+id+' paid nothing for cleaning.</p>';
   if (h.cleaned) out += reading('Load removed from others',units(h.cleaned));
   if (h.cleared) out += reading('Load removed by others',units(h.cleared));
   if (h.returns) out += '<p>Cleaned an energy sender in '+countLabel(h.returns,'encounter')+'.</p>';
@@ -386,6 +386,17 @@ function historyRows(h,world,id,rows,reading,relation,previous) {
   return out+'</details></div>';
 }
 
+function washActivity(r,label){
+  const {start,first,before,after,paid}=r.series;
+  const count=r.tick-start+1;
+  const pct=v=>(v*100).toFixed(1)+'%';
+  const cost=v=>v<.001?'&lt;0.001':v.toFixed(3);
+  const row=(name,value)=>'<div><span>'+name+'</span><i><b style="width:'+pct(value)+'"></b></i><b>'+pct(value)+'</b></div>';
+  return '<div class="wash-activity"><strong>'+label+' activity</strong>'+
+    (count>1?row('At start',first):'')+row('Before wash',before)+row('After wash',after)+
+    '<small>'+(count===1?'1 wash':count.toLocaleString()+' washes')+' · #'+r.a+' paid '+cost(paid)+' energy</small></div>';
+}
+
 function recentWashes(world,id,reading) {
   const mutual=mutualWashes(world.surfacePulses);
   const site=(id,i)=>'#'+id+' · '+(tissueName(world.living.get(id).massPoints[i])??'Cell')+' '+(i+1);
@@ -403,11 +414,14 @@ function recentWashes(world,id,reading) {
     if(r.bite)out+='<p class="grip-alert">At tick '+r.bite.tick.toLocaleString()+
       ' this fang took '+units(r.bite.removed)+' energy from the very cell that washed it at tick '+
       r.bite.washed.toLocaleString()+'.</p>';
+    if(r.series)out+=washActivity(r,tissueName(world.living.get(r.b).massPoints[r.j])??'Cell');
     if(w.dyeBefore>w.dyeAfter)
       out+=reading('Dye load',w.dyeBefore.toFixed(4)+' → '+w.dyeAfter.toFixed(4));
     if(r.lift)out+='<p>At tick '+r.lift.toLocaleString()+' the dye fell below 0.8. This lifted the dye block. The cell still needs energy to work.</p>';
     out+='</div>';
   }
+  if(out && world.surfacePulses.some(r=>r.series && (r.a===id || r.b===id)))
+    out+='<p>At close range, the white arc shows activity after the latest wash. Energy, wounds and fresh dye can change activity between washes.</p>';
   return out?'<h3>Latest wash at each contact</h3>'+out+
     '<p>A cleaning surface automatically spends local energy to strip material from the cell it grips. This can restore a blocked mouth or even a fang.</p>':'';
 }

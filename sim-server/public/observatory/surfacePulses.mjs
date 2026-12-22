@@ -32,19 +32,29 @@ export function startSurfacePulses(world) {
   }
   // Use a separate hook from the research instruments. A paused display
   // may stop asking for frames, so prune on emission as well as on read.
-  const observe=(a,p,b,q,sting,clean,venomRemoved,wash)=>{
+  const observe=(a,p,b,q,sting,clean,venomRemoved,wash,before,after)=>{
     trim();
     const i=tag(p),j=tag(q);
     const key=i+'/'+j+(sting?'v':'c');
     // At high speed several strokes can happen between displayed frames.
     // Keep the crossing's own timestamp separate from the latest stroke.
-    const lift=wash && (lifted(wash) ? world.tick : live.get(key)?.lift);
-    const bite=wash && live.get(key)?.bite;
-    let mutual=wash && live.get(key)?.mutual;
+    const previous=live.get(key);
+    // Only uninterrupted, observed work on these exact two physical
+    // surfaces contributes. A missed tick starts a new series, even if
+    // a grip stayed intact or the same field of dye is still visible.
+    let series;
+    if(wash && before!=null && after!=null){
+      const prior=previous?.tick===world.tick-1 && previous.series;
+      series={start:prior?.start??world.tick,first:prior?.first??before,before,after,
+        paid:(prior?.paid??0)+wash.cost};
+    }
+    const lift=wash && (lifted(wash) ? world.tick : previous?.lift);
+    const bite=wash && previous?.bite;
+    let mutual=wash && previous?.mutual;
     const reverse=wash && live.get(j+'/'+i+'c');
     if(reverse?.tick===world.tick)reverse.mutual=mutual=world.tick;
     live.delete(key);
-    live.set(key,{tick:world.tick,a:a.id,p,b:b.id,q,sting,clean,venomRemoved,wash,lift,bite,mutual});
+    live.set(key,{tick:world.tick,a:a.id,p,b:b.id,q,sting,clean,venomRemoved,wash,series,lift,bite,mutual});
   };
   Object.defineProperty(grid,'observeSurfacePulse',{value:observe,configurable:true});
   // A later bite must come from the washed fang and hit the paying
@@ -66,12 +76,13 @@ export function snapshotPulses(world){
   if(!s)return;
   s.trim();
   let rows;
-  for(const {tick,a,p,b,q,sting,clean,venomRemoved,wash,lift,bite,mutual} of s.live.values()){
+  for(const {tick,a,p,b,q,sting,clean,venomRemoved,wash,series,lift,bite,mutual} of s.live.values()){
     if(p.detached || q.detached)continue;
     const i=world.living.get(a)?.massPoints.indexOf(p), j=world.living.get(b)?.massPoints.indexOf(q);
     if(!(i>=0 && j>=0))continue;
     const row={tick,a,i,b,j,sting,clean,venomRemoved};
     if(wash)row.wash={...wash};
+    if(series)row.series={...series};
     if(bite?.tick>world.tick-PULSE_TICKS)row.bite={...bite};
     if(lift>world.tick-PULSE_TICKS)row.lift=lift;
     if(mutual>world.tick-PULSE_TICKS)row.mutual=mutual;
@@ -84,7 +95,11 @@ const fraction=x=>Number.isFinite(x) && x>=0 && x<=1;
 const lifted=w=>!dyeActivity({dyeLoad:w.dyeBefore}) && dyeActivity({dyeLoad:w.dyeAfter})>0;
 function validWash(r,tick){
   const w=r.wash;
-  const b=r.bite;
+  const b=r.bite,s=r.series;
+  if(s!==undefined && (!w || !s || !Number.isSafeInteger(s.start) || s.start<1 || s.start>r.tick ||
+      !fraction(s.before) || !fraction(s.after) || !fraction(s.first) || s.before>s.after ||
+      !Number.isFinite(s.paid) || s.paid<w.cost ||
+      s.start===r.tick && (s.before!==s.first || s.paid!==w.cost)))return false;
   if(b!==undefined && (!w || !b || !Number.isSafeInteger(b.tick) || !Number.isSafeInteger(b.washed) ||
       b.washed<1 || b.washed>r.tick || b.washed>=b.tick || b.washed<=b.tick-PULSE_TICKS ||
       b.tick<=tick-PULSE_TICKS || b.tick>tick || !Number.isFinite(b.removed) || b.removed<=0))return false;

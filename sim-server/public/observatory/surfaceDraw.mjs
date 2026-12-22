@@ -92,6 +92,20 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
       }
       const phase=reduced ? .3 : t;
       const ring=r.sting ? size*(1.1-.27*phase)+2*k : size+(.11*size+6*k)*phase+2*k;
+      // A steady white inner arc is the receiving tissue's measured
+      // activity just after the last wash. It never follows later changes.
+      if(r.series && bold && size>=10){
+        ctx.save();
+        ctx.rotate(-a-Math.PI/2);
+        const radius=size-2*k;
+        ctx.beginPath();ctx.arc(0,0,radius,0,tau);
+        ctx.lineWidth=3.6*k;ctx.strokeStyle=edge;ctx.stroke();
+        if(r.series.after>0){
+          ctx.beginPath();ctx.arc(0,0,radius,0,tau*r.series.after);
+          ctx.lineWidth=1.85*k;ctx.strokeStyle='#fff';ctx.stroke();
+        }
+        ctx.restore();
+      }
       const count=r.sting?3:4;
       // One broken gold ring expands on the crossing's own clock. Further
       // strokes can renew the cyan wash without restarting this cue.

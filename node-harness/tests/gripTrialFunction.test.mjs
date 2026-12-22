@@ -56,14 +56,13 @@ function fixture(reverse=false){
     }};
   return {world,p,q,a,b,c,pass,grid};
 }
-function stroke(reverse=false){
-  const {world,pass}=fixture(reverse);
-  world.step();
+function stroke(reverse=false,{world,pass,q}=fixture(reverse),tick=1){
+  while(world.tick<tick)world.step();
   const row=pass.rows[0], removed=reverse?row.scrubA:row.scrubB;
   // A former audit labeled these cells by their dormant allele. The
   // replay must recover the actual organs and still match the event.
-  return {actor:0,partner:1,tick:1,cleaner:{id:0,locus:'cleaner',kind:'THORN'},
-    target:{id:1,locus:'target',kind:'THORN'},row,removed,cost:2*removed};
+  return {actor:0,partner:1,tick,cleaner:{id:0,locus:'cleaner',kind:'THORN'},
+    target:{id:1,locus:'target',kind:'THORN'},row,removed,cost:2*removed*q.radius*q.radius};
 }
 function trial(f,mode,opts={}){
   return gripTrial(f.world,{ticks:1,event:stroke(),parallel:false,mode,...opts});
@@ -185,4 +184,140 @@ test('invalid studies and aborted observations cannot leave a treatment installe
   await assert.rejects(trial(f,'unclean'),/aborted/);
   assert.deepEqual(Reflect.ownKeys(f.grid),[]);
   await assert.rejects(gripTrial(f.world,{focus:[0,1],parallel:false,mode:'inert-all',ticks:1}),/Unknown/);
+});
+
+test('a response reads the opening coating and pays from one cell before either pore transfers energy',async()=>{
+  function unequal(reverse){
+    const f=fixture(reverse);
+    f.p.radius=1.25;
+    f.q.radius=.875;
+    f.q.signature=.35; // cleaner match .5, reverse match 1
+    return f;
+  }
+  for(const reverse of [false,true]){
+    const reference=unequal(reverse),event=stroke(reverse,reference),row=event.row;
+    const ordinary=await trial(unequal(reverse),'normal',{event});
+    for(const [response,ratio] of [['baseline',1],['coated',.25],['bare',.75],[{fixed:0},0],[{fixed:1},1]]){
+      const f=unequal(reverse);
+      const {measure:m,results}=await trial(f,'normal',{response,event});
+      const {gate,base,contacts}=m.response;
+      assert.deepEqual(gate,response);
+      assert.equal(base,.5);
+      assert.equal(f.p.cleaning,base);
+      assert.equal(contacts.length,1);
+      const [c]=contacts,[actual]=f.pass.rows;
+      assert.ok(c.exact);
+      assert.equal(c.dye,.25);
+      assert.equal(c.ratio,ratio);
+      near(c.match,.5);
+      near(c.peak,event.cost);
+      near(c.cost,event.cost*ratio);
+      near(c.localDebit,c.cost);
+      near(c.bodyDebit,c.cost);
+      near(c.loadRemoved,c.cost/(2*f.q.radius**2));
+      near(c.loadRemoved,reverse?actual.scrubA:actual.scrubB);
+      assert.equal(actual.conductance,row.conductance);
+      assert.equal(actual.tension,row.tension);
+      assert.equal(reverse?actual.scrubB:actual.scrubA,reverse?row.scrubB:row.scrubA);
+      assert.deepEqual(read(f.p),read(reference.p));
+      near(f.a.energyCostFromBaseNodes,reference.a.energyCostFromBaseNodes-event.cost+c.cost);
+      assert.deepEqual(f.pass.rows.slice(1),reference.pass.rows.slice(1));
+      assert.deepEqual(f.c,reference.c);
+      if(ratio===1){
+        assert.deepEqual(f.world.population,reference.world.population);
+        assert.deepEqual(f.world.clasps,reference.world.clasps);
+        assert.deepEqual(results,ordinary.results);
+        const {response:_,...untreated}=m;
+        assert.deepEqual(untreated,ordinary.measure);
+      }else assert.notEqual(actual.flow,row.flow);
+    }
+  }
+});
+
+test('secretion stops at available material or local energy and records zero-output contacts',async()=>{
+  function limited(stock){
+    const f=fixture();
+    if(stock){
+      for(const p of f.a.massPoints)p.localReserve=.0005;
+      f.a.currentMaxEnergy=.002;f.a.creatureEnergy=.001;
+    }else Object.assign(f.q,{dyeLoad:.0001,venomLoad:0,toxinLoad:0,fouling:0});
+    f.p.permeability=0;
+    return f;
+  }
+  for(const stock of [true,false]){
+    const f=limited(stock),event=stroke(false,limited(stock));
+    const {measure:m}=await trial(f,'normal',{event,response:'bare',ticks:2});
+    const [first,next]=m.response.contacts;
+    near(first.cap,stock ? .0005 : .0002);
+    assert.ok(first.peak*first.ratio>first.cap);
+    near(first.cost,first.cap);
+    near(first.localDebit,first.cap);
+    near(first.bodyDebit,first.cap);
+    if(stock)assert.equal(f.p.localReserve,0);
+    else{
+      assert.equal(next.exact,false);
+      assert.equal(next.cap,0);
+      assert.equal(next.cost,0);
+      assert.deepEqual(read(f.q),[0,0,0,0]);
+    }
+  }
+});
+
+test('the response begins at the named stroke and follows that cell across sites and partners only',async()=>{
+  const f=fixture(),{world,p,q,a,c,pass}=f,step=world.step;
+  const other={...q,policyOrigin:'new partner site'};
+  c.massPoints.push(other);
+  c.creatureEnergy+=other.localReserve;
+  c.currentMaxEnergy+=10;
+  const event=stroke(false,fixture(),2);
+  world.step=function(){
+    if(this.tick===2){
+      a.massPoints.reverse();
+      q.detached=true;
+    }
+    if(this.tick===3)pass.consider(a,p,c,other);
+    if(this.tick===4){
+      p.detached=true;
+      a.massPoints[1]={...p,detached:false};
+    }
+    if(this.tick===5)pass.consider(a,a.massPoints[1],c,other);
+    step.call(this);
+  };
+  const {measure:m}=await trial(f,'normal',{event,response:{fixed:0},ticks:6});
+  assert.ok(m.doses.some(d=>d.tick===1 && d.cleaner===m.cleaner.index && d.cost>0));
+  assert.deepEqual(m.response.contacts.map(x=>[x.tick,x.other,x.slot,x.locus,x.sourceSlot,x.exact,x.cost]),[
+    [2,1,0,'target',0,true,0],[4,2,1,'new partner site',1,false,0],
+  ]);
+  assert.equal(m.deaths.cleaner,5);
+  assert.ok(pass.rows.some(r=>r.a===0 && r.i===1 && r.b===2 && r.scrubB>0));
+});
+
+test('invalid responses and an incorrect opening contact fail without installing a lasting gate',async()=>{
+  const event=stroke();
+  for(const opts of [{response:null},{response:{fixed:-.01}},{response:{fixed:1.1}},{response:{fixed:NaN}},
+    {response:'other'},{response:'coated',ticks:2,measure:1},{response:'bare',event:undefined,focus:[0,1]}]){
+    await assert.rejects(trial(fixture(),'normal',opts),/cleaning response/);
+  }
+  await assert.rejects(trial(fixture(),'inert-all',{response:'bare'}),/cleaning response/);
+  await assert.rejects(trial(fixture(),'normal',{response:'baseline',event:{...event,cost:7}}),/differs/);
+  const wrong={...event,target:{id:1,locus:'other'}};
+  await assert.rejects(trial(fixture(),'normal',{response:{fixed:0},event:wrong}),/physical stroke/);
+});
+
+test('failure during payment restores the cleaner and hooks, including when a debit is corrupted',async()=>{
+  for(const abort of [true,false]){
+    const f=fixture(),{grid,p,a}=f;
+    grid.observeSurfacePulse=(body,point)=>{
+      if(point!==p)return;
+      if(abort)throw Error('stopped during secretion');
+      body.creatureEnergy+=.001;
+    };
+    const saved=Object.getOwnPropertyDescriptors(grid);
+    await assert.rejects(trial(f,'normal',{response:'coated'}),abort?/stopped during secretion/:/Unbalanced secretion/);
+    assert.equal(p.cleaning,.5);
+    assert.deepEqual(Object.getOwnPropertyDescriptors(grid),saved);
+    assert.equal(Object.hasOwn(f.pass,'consider'),false);
+    assert.equal(Object.hasOwn(f.b,'updateSelf'),false);
+    assert.equal(a.massPoints[0],p);
+  }
 });

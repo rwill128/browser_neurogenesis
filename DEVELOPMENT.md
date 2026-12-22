@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What can a washed cell do?
+
+[Checkpoint 380](docs/WASH-RESPONSE.md) shows activity just before and after a wash. Follow the white arc at close range or open **Living grips** for the cost of consecutive washes on the same two cells. In a new 12× Archipelago, #2722 paid 0.497 energy to clear #2822’s chloroplast. It harvested about 4.5 extra energy over 79 ticks and sent none back. In two earlier worlds, 6,000-tick replays found no consistent reproductive payoff. Keep the recipient’s gain separate from the cleaner’s outcome.
+
+The new replay controls test a local secretion response to bound dye. Against a single fang or a single chloroplast, simply reducing output to spend the same amount explained nearly all of the difference. Test whether the **same site meets different partners** often enough for conditional secretion to matter. Include contacts with zero payment, keep the cost comparisons and preserve unaltered controls. Follow #2722 and #2822 and their offspring beyond this encounter.
+
+Viewer checks on a 12× save at tick 15,000 under concurrent load gave 8.28 and 7.94 ticks/s before, 8.34 and 7.94 after, with no helpers. A separate 8× save at 18,000 ran at 19.07 ticks/s with three helpers. No speed claim. Rules remain at 159. The paired film and live inspector after a restore agreed on all ten payments and activity readings. Seeking backward and forward in a recording reproduced the sampled readings.
+
 ## Do two parents treat each other differently?
 
 [Checkpoint 379](docs/FAMILY-CONTACTS.md) follows the seed parent, pollen parent and living child across live views, replays and two simultaneous camera views. In **Find an organism → Living grips**, choose **Cleaning a co-parent now**. The family card can show when the seed formed, when it sprouted and whether a previous grip ended before the current encounter.

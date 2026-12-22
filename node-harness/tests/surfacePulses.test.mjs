@@ -39,6 +39,7 @@ test('pulses show bound venom and the exact removed fraction of mixed loads on t
   assert.equal(stings,1);
   assert.deepEqual(rows[0],{tick:10,a:0,i:1,b:1,j:0,sting:.25,clean:0,venomRemoved:0});
   assert.deepEqual(rows[1],{tick:10,a:0,i:0,b:1,j:0,sting:0,clean:pass.rows[0].scrubB,venomRemoved:.25-q.venomLoad,
+    series:{start:10,first:.75,before:.75,after:1-q.toxinLoad,paid:2*pass.rows[0].scrubB},
     wash:{toxin:.25-q.toxinLoad,mucus:0,dyeBefore:0,dyeAfter:0,cost:2*pass.rows[0].scrubB}});
   assert.ok(Math.abs(rows[1].venomRemoved-rows[1].clean/2)<1e-12);
   assert.deepEqual(readPulses(rows,w,3),rows);
@@ -285,4 +286,54 @@ test('a bite at the end of the wash window has its own full lifetime',()=>{
   assert.throws(()=>readPulses([{...r,bite:undefined}],w,3),/surface pulse/);
   w.tick++;
   assert.equal(snapshotPulses(w),undefined);
+});
+
+test('a wash series measures immediate tissue change separately from power changes between ticks',()=>{
+  const {p,q,w,grip}=fixture();
+  p.cleaning=1;
+  q.dyeLoad=.4;
+  grip();
+  const [r]=snapshotPulses(w);
+  assert.equal(r.series.first,.5);
+  assert.equal(r.series.before,.5);
+  assert.equal(r.series.after,1-q.dyeLoad/.8);
+  q.localPower=.25;
+  w.tick++;grip();
+  const [next]=readPulses(snapshotPulses(w),w,3);
+  assert.equal(next.series.start,10);
+  assert.equal(next.series.first,.5);
+  assert.equal(next.series.before,r.series.after*.25);
+  assert.ok(next.series.after>next.series.before && next.series.after<next.series.first);
+  assert.equal(next.series.paid,r.wash.cost+next.wash.cost);
+  assert.equal(r.series.paid,r.wash.cost);
+  const html=claspPanel({...w,surfacePulses:[next]},w.living.get(0),null,(a,b)=>a+' '+b,()=>{}).html;
+  assert.match(html,/2 washes/);
+  assert.match(html,/At start.*50.0%.*Before wash.*After wash/);
+  w.tick+=2;grip();
+  const [reset]=snapshotPulses(w);
+  assert.equal(reset.series.start,w.tick);
+  assert.equal(reset.series.paid,reset.wash.cost);
+  const old={...next};delete old.series;
+  assert.deepEqual(readPulses([old],w,3),[old]);
+  for(const change of [{start:0},{start:12},{first:-1},{before:2},{before:NaN},{after:0},{paid:.00001},{paid:Infinity}]){
+    assert.throws(()=>readPulses([{...next,series:{...next.series,...change}}],w,3),/surface pulse/);
+  }
+  assert.throws(()=>readPulses([{...r,series:{...r.series,paid:2}}],w,3),/surface pulse/);
+});
+
+test('only focused washes show the tissue arc and old observations remain legible',()=>{
+  const {w,p,q,grip}=fixture();
+  p.cleaning=1;q.dyeLoad=.4;grip();
+  const rows=snapshotPulses(w),view={w:400,h:200,z:15,x:99,y:10};
+  const seen=[],ctx=new Proxy({}, {get:(_,k)=>(...args)=>{if(k==='arc')seen.push(args)}});
+  function draw(pair){
+    seen.length=0;
+    assert.ok(drawPulses(ctx,w,view,rows,pair,null,true));
+    return seen.some(a=>a[4]===2*Math.PI*rows[0].series?.after);
+  }
+  const pair={a:0,b:1};
+  assert.ok(draw(pair));
+  assert.ok(!draw(null));
+  delete rows[0].series;
+  assert.ok(!draw(pair));
 });

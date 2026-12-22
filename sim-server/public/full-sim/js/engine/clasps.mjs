@@ -67,6 +67,7 @@ export function scrub(body, p, q, match, dt, openingActivity, trace, partner) {
   const amount = Math.min(area,total*area, 1.2*dt*p.radius*p.radius*p.cleaning*match*(openingActivity ?? tissueActivity(p)),
     p.localReserve/2, body.creatureEnergy/2);
   if (!(amount > 0)) return 0;
+  const opening=trace?tissueActivity(q):0;
   const fraction = Math.max(0,1-amount/(area*total));
   const venom=q.venomLoad??0, toxin=q.toxinLoad??0, dye=q.dyeLoad??0, mucus=q.fouling??0;
   for (const key of loads) if (q[key] > 0) q[key] *= fraction;
@@ -78,7 +79,7 @@ export function scrub(body, p, q, match, dt, openingActivity, trace, partner) {
   if (trace) trace(body,p,partner,q,0,amount/area,venom-(q.venomLoad??0),{
     toxin:toxin-(q.toxinLoad??0), mucus:mucus-(q.fouling??0),
     dyeBefore:dye, dyeAfter:q.dyeLoad??0, cost:2*amount,
-  });
+  },opening,tissueActivity(q));
   return amount/area;
 }
 

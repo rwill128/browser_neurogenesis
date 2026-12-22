@@ -1,6 +1,6 @@
 // Serialized into a separate browser by startChrome. Use the real solver
 // and track admission independently of a living parent's offspring counter.
-export async function gripTrial(w,{ticks,closed,focus,control,event,measure,trackExistingChildren=false,parallel=true,mode=closed?'closed':'normal'}) {
+export async function gripTrial(w,{ticks,response,closed,focus,control,event,measure,trackExistingChildren=false,parallel=true,mode=closed?'closed':'normal'}) {
   // An event adds a physical-cell replay to the same birth and seed ledger.
   // Keep helpers nested because Playwright sends just this function to Chrome.
   if(event!==undefined){
@@ -14,6 +14,10 @@ export async function gripTrial(w,{ticks,closed,focus,control,event,measure,trac
       throw Error('Expected an R158+ replay and a measured future cleaning event');
     focus=[event.actor,event.partner];
   }
+  if(response!==undefined && !(event && ticks===measure && mode==='normal' &&
+       (response==='baseline' || response==='coated' || response==='bare' ||
+        Number.isFinite(response?.fixed) && response.fixed>=0 && response.fixed<=1)))
+    throw Error('Expected a cleaning response and a complete measurement window');
   const {seedState}=await import(parallel ? './observatory/seed-state.mjs' : '../sim-server/public/observatory/seed-state.mjs');
   if (parallel) {
     const {enableParallelFlow}=await import('./observatory/parallelFlow.mjs');
@@ -194,7 +198,8 @@ export async function gripTrial(w,{ticks,closed,focus,control,event,measure,trac
     const kind=p=>isThorn(p)?'THORN':Object.keys(NodeType).find(k=>NodeType[k]===p.nodeType);
     if(event){
       const {lastCellMeal}=await import(root+'classes/uptake.mjs');
-      return functionalStudy(NodeType,isThorn,kind,tissueActivity,feedingActivity,lastCellMeal);
+      const {recognition}=await import(root+'engine/clasps.mjs');
+      return functionalStudy(NodeType,isThorn,kind,tissueActivity,feedingActivity,lastCellMeal,recognition);
     }
     const {exchange}=await import(root+'engine/clasps.mjs');
     const [left,right]=focus, data={sites:[],links:[],frames:[],strikes:[]};
@@ -277,7 +282,7 @@ export async function gripTrial(w,{ticks,closed,focus,control,event,measure,trac
   // Inert secretions remain in the base receipts as gross attempts. For
   // actual actor -> partner removal subtract measure.inert.attempted from
   // results[0].cleanB. All totals continue past the detailed frame window.
-  function functionalStudy(N,isThorn,kind,tissueActivity,feedingActivity,lastCellMeal){
+  function functionalStudy(N,isThorn,kind,tissueActivity,feedingActivity,lastCellMeal,recognition){
     const one=mode==='inert-once',all=mode==='inert-all';
     const actor=w.living.get(event.actor),partner=w.living.get(event.partner);
     const pass=w.state.claspPass;
@@ -304,6 +309,61 @@ export async function gripTrial(w,{ticks,closed,focus,control,event,measure,trac
     const target=locate(partner,event.target),cleaner=locate(actor,event.cleaner);
     data.target=data.sites[site(partner,target)];
     data.cleaner=data.sites[site(actor,cleaner)];
+    // Alter secretion at one expressed site across every partner. These
+    // two callbacks bracket payment, after adhesion and pore matching,
+    // before exchange. The embryo, recipe and other sites stay untouched.
+    function quoteResponse(){
+      const base=cleaner.cleaning,contacts=[];
+      if(!(base>0))throw Error('The selected cell has no cleaning surface');
+      data.response={gate:response,base,contacts};
+      let pending;
+      undo.push(()=>{if(pending)cleaner.cleaning=base});
+      const load=y=>keys.reduce((s,k)=>s+(y[k]??0),0);
+      watch(grid,'omitCleaning',(a,b,p,q)=>{
+        if(pending)throw Error('Missing wash settlement');
+        if(w.tick<event.tick || !(actor===a && cleaner===p || actor===b && cleaner===q))return;
+        const other=actor===a?b:a,y=cleaner===p?q:p;
+        const exact=other===partner && y===target && w.tick===event.tick;
+        if(!contacts.length && !exact)throw Error('Selected physical stroke did not recur');
+        const dye=Math.min(1,Math.max(0,y.dyeLoad??0));
+        const ratio=response==='baseline'?1:response==='bare'?1-dye:response==='coated'?dye:response.fixed;
+        const match=recognition(cleaner,y,w.state.fluidField);
+        const peak=2*1.2*(1/60)*cleaner.radius*cleaner.radius*base*match*tissueActivity(cleaner);
+        const area=y.radius*y.radius,total=load(y);
+        const cap=Math.min(2*area,2*total*area,cleaner.localReserve,actor.creatureEnergy);
+        const r={tick:w.tick,other:other.id,slot:other.massPoints.indexOf(y),locus:y.policyOrigin,
+          sourceSlot:actor.massPoints.indexOf(cleaner),exact,peak,cap,match,dye,ratio};
+        pending={r,y,area,total,local:cleaner.localReserve,body:actor.creatureEnergy};
+        cleaner.cleaning=base*ratio;
+      });
+      // A wash can be limited by the remaining material or either reserve.
+      // Read the actual debits here. Pores may immediately refill the cell.
+      watch(grid,'omitExchange',()=>{
+        if(!pending)return;
+        cleaner.cleaning=base;
+        const {r,y,total,local,body}=pending;
+        r.localDebit=local-cleaner.localReserve;
+        r.bodyDebit=body-actor.creatureEnergy;
+        r.loadRemoved=total-load(y);
+      });
+      watch(grid,'observeClasp',(row,a,p,b,q)=>{
+        if(!pending)return;
+        const {r,area}=pending;
+        const removed=p===cleaner?row.scrubB:row.scrubA;
+        r.cost=2*removed*area;
+        if(!(cleaner.cleaning===base && Number.isFinite(r.cost) &&
+             Math.abs(r.cost-Math.min(r.cap,r.ratio*r.peak))<=1e-10 &&
+             Math.abs(r.localDebit-r.cost)<=1e-9 && Math.abs(r.bodyDebit-r.cost)<=1e-9 &&
+             Math.abs(r.loadRemoved-removed)<=1e-9))
+          throw Error('Unbalanced secretion at '+w.tick);
+        contacts.push(r);
+        pending=null;
+      });
+      return ()=>{
+        if(pending || !contacts[0]?.exact)throw Error('Selected physical stroke did not recur');
+      };
+    }
+    const validateResponse=response===undefined?null:quoteResponse();
     const state=p=>({localReserve:p.localReserve,localPower:p.localPower??1,venomLoad:p.venomLoad??0,
       toxinLoad:p.toxinLoad??0,dyeLoad:p.dyeLoad??0,fouling:p.fouling??0,edgeWear:p.edgeWear??0,
       rootStrain:p.rootStrain??0,activity:tissueActivity(p),feedingActivity:feedingActivity(p),
@@ -458,6 +518,8 @@ export async function gripTrial(w,{ticks,closed,focus,control,event,measure,trac
       data.frames.push(f);
     }
     function validate(){
+      validateResponse?.();
+      if(response!==undefined && response!=='baseline')return;
       if(all && !data.inert.count)throw Error('No cleaning attempts to block');
       if(mode!=='normal' && !one)return;
       const dose=data.selected;

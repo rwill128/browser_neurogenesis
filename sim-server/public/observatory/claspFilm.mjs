@@ -333,6 +333,25 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
       rect(-292,mid-22-offset,584,44+2*offset,13);
       if(sting) label(sting,'Venom in',mid-offset,STING_COLOR);
       if(wash) {
+        if(wash.series && n<=1 && !row.mouth){
+          const {start,first,after,paid}=wash.series;
+          const count=wash.tick-start+1;
+          const right=w/(2*scale)-146;
+          const name=tissueName(world.living.get(wash.b).massPoints[wash.j])??'Cell';
+          const pct=x=>(x*100).toFixed(1)+'%';
+          rect(right-132,top-16,264,94);
+          text(name+' '+(wash.j+1)+' activity',right,top,'#eef5fe',15);
+          const bar=(y,value,tint,caption)=>{
+            text(caption,right-94,y,'#c1d4eb',13);
+            ctx.fillStyle='#223950';ctx.fillRect(right-60,y-3,112,6);
+            ctx.fillStyle=tint;ctx.fillRect(right-60,y-3,112*value,6);
+            text(pct(value),right+86,y,tint,13);
+          };
+          bar(top+21,first,'#b6cce0','At start');
+          bar(top+40,after,WASH_COLOR,'Washed');
+          text(count+(count===1?' wash':' washes')+'   ·   #'+wash.a+' paid '+
+            (paid<.001?'<0.001':paid.toFixed(3)),right,top+61,'#d7e3ef',13);
+        }
         const material=washedMaterials(wash)[0];
         label(wash,wash.lift===wash.tick?'Block lifted':material?
           material[0].toUpperCase()+material.slice(1)+' out':'Surface wash',mid+offset,WASH_COLOR);

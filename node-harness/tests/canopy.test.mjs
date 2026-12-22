@@ -129,3 +129,17 @@ test('normal steps recreate the index after loading without changing replay or e
   assert.ok(copy.fluid.canopy);
   assert.equal(await digest(w),await digest(copy));
 });
+
+test('interior corners, wrapped corners and world-sized shadows each attenuate once', () => {
+  const field = createCanopy(59, 43);
+  const point = {};
+  for (const [x, y, r] of [[24, 16, 2], [0, 0, 2], [58.9, 42.9, 2], [27, 20, 90], [16, 8, 0.4]]) {
+    field.add(point, x - Math.SQRT2 * r, y - Math.SQRT2 * r, r);
+    for (const dx of [-.125, .125]) for (const dy of [-.125, .125]) {
+      assert.equal(field.transmission(x + dx, y + dy), .2 + .8 * .5);
+      assert.equal(field.transmission(x + dx, y + dy, point), 1);
+    }
+    field.reset();
+    assert.equal(field.transmission(x, y), 1);
+  }
+});

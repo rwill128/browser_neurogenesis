@@ -11,6 +11,17 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## How much does indexing shadows cost?
+
+Checkpoint 393 visits the rows of a shadow directly when its whole footprint fits inside the world. Edge crossings and large shadows still use the periodic index. Projection, overlap, self-exclusion and light absorption are unchanged. In Chrome 159 on Apple Metal, each pair of timings alternated the order of 20 complete rebuilds at the opening pose of tick 18,001 after 20 warmup pairs.
+
+| 12× world | Collectors | Previous median per rebuild | New median | Median paired reduction | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1336 | 11,930 | 3.752 ms | 3.690 ms | 2.27% | 41/48 |
+| 1337 | 7,625 | 2.131 ms | 1.797 ms | 13.98% | 46/48 |
+
+Both use one warm pose. In 1337, a separate three-worker WebGPU replay from 15,000 through 18,000 matched every byte of the decompressed saved state. Treat total world throughput as unmeasured. A separate shortcut for empty food buckets had inconsistent results and was left out.
+
 ## Can a family keep using the same cleaning patch?
 
 [Checkpoint 392](docs/response-inheritance.md) compares a working cell with the site its parent supplied. In **Organism → Living grips**, white rings mark the two cells. In the two 12× worlds through tick 18,000, 11 and 6 inherited sites washed different animals in both generations. Only 5 and 0 had a recorded parent wash before transmission. Long-lived families and long grips have more chances to appear in the saves.

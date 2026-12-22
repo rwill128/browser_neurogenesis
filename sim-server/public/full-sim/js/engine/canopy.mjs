@@ -56,9 +56,16 @@ export function createCanopy(width, height) {
     shapes[k+2] = 1 / (radius * radius);
     sources[count] = source;
     const r = REACH * radius;
-    const n = binRuns(runs, x - r, y - r, x + r, y + r, width, height, SIDE);
-    for (let i = 0; i < n; i += 2) {
-      for (let bin = runs[i]; bin <= runs[i+1]; ++bin) {
+    const left = x - r, top = y - r, right = x + r, bottom = y + r;
+    // Inside the domain both endpoints already name physical bins. Keep
+    // the wrapped traversal at seams and for world-spanning footprints.
+    const inside = left >= 0 && top >= 0 && right < width && bottom < height;
+    const x0 = Math.floor(left / SIDE), x1 = Math.floor(right / SIDE);
+    const end = inside ? Math.floor(bottom / SIDE) * stride
+      : binRuns(runs, left, top, right, bottom, width, height, SIDE) - 2;
+    for (let row = inside ? Math.floor(top / SIDE) * stride : 0; row <= end; row += inside ? stride : 2) {
+      const last = inside ? row + x1 : runs[row+1];
+      for (let bin = inside ? row + x0 : runs[row]; bin <= last; ++bin) {
         const j = 2 * ++links;
         if (j >= entries.length) {
           const bigger = new Int32Array(entries.length * 2);

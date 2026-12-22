@@ -1,3 +1,5 @@
+import { groundAt } from '../engine/land.mjs';
+import { submerged } from '../engine/footing.mjs';
 import { FRINGE_RULES, FRINGE_LABEL, FRINGE_SLOT, fringeSignal } from './mouthFringe.mjs';
 import { CHANGE_RULES, CHANGE_LABEL, CHANGE_SLOT, adaptTrace, traceRate } from './traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES, TRACE_SLOT, TRACE_LABEL, traceAt, traceResponse } from './foodScent.mjs';
@@ -223,8 +225,9 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     const power = localPower(point);
     const local = fieldCell(fluid, point.pos);
     // Convert both grid components to world units before rotation.
-    const vx = (fluid?.Vx?.[local] || 0) * sx;
-    const vy = (fluid?.Vy?.[local] || 0) * sy;
+    const wet = submerged(fluid, point, local);
+    const vx = (fluid?.Vx?.[local] || 0) * sx * wet;
+    const vy = (fluid?.Vy?.[local] || 0) * sy * wet;
     out[offset] = (red?.[local] || 0) / 255 * power;
     out[offset + 1] = (green?.[local] || 0) / 255 * power;
     out[offset + 2] = (blue?.[local] || 0) / 255 * power;
@@ -234,7 +237,8 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     // A tooth can reach the coating before the solid cores collide. Hold
     // the local touch through the following step whichever animal ran first.
     const touched = point.shellHit !== undefined && surfaceTick >= point.shellHit && surfaceTick - point.shellHit <= 1;
-    out[offset + 6] = point.reefContact || feeding || load !== undefined || touched ? 1 : 0;
+    const floor = point.canBeGrabber && groundAt(fluid, point.pos.x, point.pos.y) > 0;
+    out[offset + 6] = point.reefContact || feeding || load !== undefined || touched || floor ? 1 : 0;
     out[offset + 7] = Math.tanh((vx * cos + vy * sin) / scale);
     out[offset + 8] = Math.tanh((vy * cos - vx * sin) / scale);
     const reef = point.reefContact?.pressure ?? 0;

@@ -1,3 +1,5 @@
+import { shoreGroups, placeName } from './shoreLife.mjs';
+import { hasShelves } from './dimensions.mjs';
 import { familyFilter, familyTarget, familyIndex } from './gripFamily.mjs';
 import { currentPartnerPair, receivesFromLinkedSuppliers } from './gripNetwork.mjs';
 import { birthPartners } from './birthTurns.mjs';
@@ -589,7 +591,7 @@ export function mountViewer(source) {
   let startingPassages = false;
   function canStartPassages(w) {
     return !review && !w.recorded && !w.passages &&
-      w.habitat === 'archipelago' && w.rules >= 78 && session.supportsPassages;
+      hasShelves(w.habitat) && w.rules >= 78 && session.supportsPassages;
   }
   async function startPassages(button) {
     if (page !== 'overview' || startingPassages || !canStartPassages(world)) return;
@@ -1271,6 +1273,20 @@ export function mountViewer(source) {
   sightToggle.onchange = () => { dirty = true; };
   const biteToggle = $('biteToggle');
   biteToggle.onchange = () => { dirty = true; };
+  const lastSeen = {};
+  for (const button of $('shoreLife').querySelectorAll('[data-zone]')) {
+    const { zone } = button.dataset;
+    button.onclick = () => {
+      if (!world?.fluid.land) return;
+      const candidates = shoreGroups(world)[zone];
+      if (!candidates.length) return;
+      const i = candidates.findIndex(b => b.id === lastSeen[zone]);
+      const next = candidates[(i + 1) % candidates.length];
+      lastSeen[zone] = next.id;
+      showLayer(0);
+      select(next, true);
+    };
+  }
   const encounters = biteFinder($('watchBite'), {
     current: () => world, tracking: () => pair.bitePair, notify,
     track(a, b) {
@@ -1395,6 +1411,7 @@ export function mountViewer(source) {
   const descriptions = {
     basin: 'Dense starting population. Broad sunlit water and gentle currents can support one large, crowded community.',
     archipelago: 'Rocky coves shelter some shoals. Open channels cross deep water between feeding grounds. Ridges rise and sink over generations.',
+    tidelands: 'Swim through channels or crawl ashore. Grippers can plant on dry ground and muscles can pull. Coating limits water loss. Plankton grows in the sea.',
     twilight: 'Dim water favors organisms that can forage for food.',
     rapids: 'Strong currents carry organisms away from their feeding grounds.',
   };
@@ -1515,6 +1532,7 @@ export function mountViewer(source) {
   $('guidePull').onclick = setupPullReplay($('pullReplay'),syncClock);
   $('guideAngle').onclick = setupAngleReplay($('angleReplay'),syncClock);
   $('guide').onclick = () => {
+    $('shoreGuide').hidden = !world?.fluid.land;
     $('touchGuide').hidden = !(world?.rules >= TOUCH_RULES && usesRhythm(world?.controller));
     $('adaptiveGuide').hidden = world?.controller !== 'adaptive';
     $('geneticGuide').hidden = world?.controller !== 'genetic';
@@ -1638,7 +1656,7 @@ export function mountViewer(source) {
       $('engine').dataset.state = 'paused';
       if (!sameView) {
         camera.setWorld(world);
-        if (world.habitat === 'archipelago') camera.reset(true);
+        if (hasShelves(world.habitat)) camera.reset(true);
       }
       $('seedLabel').textContent = 'Seed ' + world.seed;
       $('habitatName').textContent = habitats[world.habitat].name;
@@ -1827,7 +1845,7 @@ export function mountViewer(source) {
       $('clock').textContent = clock(world.tick);
       $('clock').dataset.tick = world.tick;
       $('clock').title = 'Tick ' + world.tick.toLocaleString() + ' · 60 ticks per simulated second';
-      $('regionHere').textContent = world.regions.regionAt(camera.view.x, camera.view.y).name;
+      $('regionHere').textContent = placeName(world, camera.view);
       const panelVisible = !document.body.classList.contains('hide-panel');
       paintEpoch(world, panelVisible && page === 'tune', camera.view, panelVisible && page === 'overview');
       const helpers = review ? null : world.fluid.helpers;
@@ -2082,7 +2100,7 @@ export function mountViewer(source) {
     selected = null;
     following = false;
     camera.setWorld(world);
-    if (world.habitat === 'archipelago') camera.reset(true);
+    if (hasShelves(world.habitat)) camera.reset(true);
     $('seedLabel').textContent = 'Seed ' + world.seed;
     $('habitatName').textContent = habitats[world.habitat].name;
     $('worldScale').textContent = world.scale + '×';
@@ -2354,7 +2372,7 @@ export function mountViewer(source) {
       $('habitat').title = size.width + ' × ' + size.height + ' · Change habitat or world size';
       pause(params.get('paused') === '1');
     }
-    if (world.habitat === 'archipelago') camera.reset(true);
+    if (hasShelves(world.habitat)) camera.reset(true);
     if (!token && params.get('layer') === 'light-food') showLayer(LIGHT_FOOD_LAYER);
     if (!token && params.get('layer') === 'trace') showLayer(TRACE_LAYER);
     if (!token && params.get('layer') === 'dye') showLayer(DYE_LAYER);

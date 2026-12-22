@@ -67,7 +67,7 @@ export async function enableParallelWater(world) {
   const signal = new Int32Array(new SharedArrayBuffer(4));
   const perf = new Float64Array(new SharedArrayBuffer(8 * times.length));
   // Unlike viscosity, the fixed obstacle map is immutable. Clone it once.
-  const data = { config: {}, viscosityField: shared(field.viscosityField), reefDrag: field.reefDrag };
+  const data = { config: {}, viscosityField: shared(field.viscosityField), reefDrag: field.reefDrag, land: field.land };
   for (const key of settings) data.config[key] = field.config[key];
   for (const key of params) data[key] = field[key];
   for (const key of planes) data[key] = shared(field[key]);
@@ -100,7 +100,7 @@ export async function enableParallelWater(world) {
       for (const key of settings) if (!Object.is(data.config[key], field.config[key])) return;
       for (const key of params) if (!Object.is(data[key], field[key])) return;
       for (const key of planes) if (data[key] !== field[key]) return;
-      if (data.reefDrag !== field.reefDrag) return;
+      if (data.reefDrag !== field.reefDrag || data.land !== field.land) return;
       if (
         !(field.viscosityField instanceof Float32Array) ||
         field.viscosityField.length !== data.viscosityField.length

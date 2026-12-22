@@ -1,3 +1,4 @@
+import { exposedRate, footing, submerged } from '../engine/footing.mjs';
 import { TOUCH_RULES } from './touchResponse.mjs';
 import { localPower, setLocalPower } from './tissuePower.mjs';
 import { LOCAL_ENERGY_RULES, creditLocal, spendLocal, availableLocal, openLocal } from '../engine/localEnergy.mjs';
@@ -4514,13 +4515,14 @@ export class SoftBody {
             }
 
 
+            const baseRate = exposedRate(config.BASE_NODE_EXISTENCE_COST, fluidFieldRef, point);
             let baseNodeCostThisFrame;
             if (recycling) {
                 const before = point.reclaim ?? 0;
                 const reused = reuseFraction(before, costMultiplier, dt);
-                baseNodeCostThisFrame = basalRate(config.BASE_NODE_EXISTENCE_COST,
+                baseNodeCostThisFrame = basalRate(baseRate,
                     materialPrice(costMultiplier, reused, overhead), poreCost);
-                const raw = observeRecycling && basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost);
+                const raw = observeRecycling && basalRate(baseRate, costMultiplier, poreCost);
                 let work = 0;
                 if (point.renewalStep) point.renewalStep = 0;
                 if (renewal && point.ageTicks * 5 > 3 * point.maxAgeTicks && point !== trial?.omit) {
@@ -4545,7 +4547,7 @@ export class SoftBody {
                     if (observeRecycling) observeRecycling(this, point, trait, before, point.reclaim, dt,
                         reused, costMultiplier, baseNodeCostThisFrame, raw, 1, mapIdx, before - available, work);
                 }
-            } else baseNodeCostThisFrame = basalRate(config.BASE_NODE_EXISTENCE_COST, costMultiplier, poreCost);
+            } else baseNodeCostThisFrame = basalRate(baseRate, costMultiplier, poreCost);
             currentFrameEnergyCost += baseNodeCostThisFrame;
             this.energyCostFromBaseNodes += baseNodeCostThisFrame * dt;
             const resistance = local ? .25 * chemicalUnits(this,point) : 0;
@@ -4770,6 +4772,7 @@ export class SoftBody {
 
     _performPhysicalUpdates(dt, fluidFieldRef, dyeState = this._getDyeEcologyStateAtBodyCenter()) {
         const adaptive = config.EVOLUTION_RULES >= ELASTIC_RULES;
+        const terrain = fluidFieldRef?.land ? fluidFieldRef : null;
         let maxWeight = fluidFieldRef ? 0 : Infinity;
         let maxDegreePerMass = maxWeight;
         let swimmerDyeScale;
@@ -4856,7 +4859,7 @@ export class SoftBody {
             const stroke = config.EVOLUTION_RULES >= 62 && swimmerFeedback > 0 &&
                 config.MAX_SWIMMER_OUTPUT_MAGNITUDE > 0 && config.MAX_JET_OUTPUT_MAGNITUDE > 0 &&
                 (coupling < 1 || this.numSwimmerNodes || this.numJetNodes)
-                ? new Propulsion(this, safeScaleX, safeScaleY, swimmerFeedback, config, swimmerDyeScale, minImpulseEpsilon) : null;
+                ? new Propulsion(this, safeScaleX, safeScaleY, swimmerFeedback, config, swimmerDyeScale, minImpulseEpsilon, terrain) : null;
 
             let carryDisplacementAccum = 0;
             let softCarryDisplacementAccum = 0;
@@ -4881,6 +4884,9 @@ export class SoftBody {
                 if (!isFinite(fluidGridX) || !isFinite(fluidGridY)) continue;
 
                 const idx = hasIX ? fluidFieldRef.IX(fluidGridX, fluidGridY) : null;
+                // The command has already been paid for. Only the submerged
+                // part of the organ can push water and receive recoil.
+                const wet = terrain ? submerged(terrain, point, idx) : 1;
                 let fluidVx = 0, fluidVy = 0;
                 if (Number.isInteger(idx) && fluidFieldRef.Vx && fluidFieldRef.Vy && idx >= 0 && idx < fluidFieldRef.Vx.length) {
                     fluidVx = Number(fluidFieldRef.Vx[idx]);
@@ -4907,6 +4913,7 @@ export class SoftBody {
                     if (config.EVOLUTION_RULES >= RESERVOIR_RULES) dyeEmissionStrength = reserveDye(this, point, dyeEmissionStrength);
                     fluidFieldRef.addDensity(fluidGridX, fluidGridY, point.dyeColor[0], point.dyeColor[1], point.dyeColor[2], dyeEmissionStrength);
                 }
+                if (!wet) continue;
 
                 if (point.nodeType === NodeType.JET) {
                     const capacityNow = motorCapacity(this, point);
@@ -4925,12 +4932,12 @@ export class SoftBody {
                                 : point.jetData.currentMagnitude * jetDyeScale;
                             const angle = point.jetData.currentAngle;
                             if (stroke) {
-                                stroke.prepare(point, finalMagnitude, angle, true);
+                                stroke.prepare(point, finalMagnitude * wet, angle, true);
                                 if (addFluidVelocitySafe(fluidGridX, fluidGridY, stroke.wx, stroke.wy, jetImpulseCap, outflow))
                                     stroke.recoil(point, outflow, safeDt);
                             } else {
-                                const appliedForceX = finalMagnitude * Math.cos(angle);
-                                const appliedForceY = finalMagnitude * Math.sin(angle);
+                                const appliedForceX = finalMagnitude * wet * Math.cos(angle);
+                                const appliedForceY = finalMagnitude * wet * Math.sin(angle);
                                 addFluidVelocitySafe(fluidGridX, fluidGridY, appliedForceX, appliedForceY, jetImpulseCap, outflow);
                             }
                         }
@@ -4939,7 +4946,7 @@ export class SoftBody {
 
                 if (point.nodeType === NodeType.SWIMMER && !point.isFixed) {
                     swimmerDyeScale ??= this._swimmerDyeScale(dyeState);
-                    const magnitude = swimStrength(point, motorCapacity(this, point), swimmerDyeScale);
+                    const magnitude = swimStrength(point, motorCapacity(this, point), swimmerDyeScale) * wet;
                     const angle = Number(point.swimmerActuation?.angle) || 0;
                     if (magnitude > SWIMMER_MIN_STRENGTH) {
                         if (stroke) {
@@ -4967,13 +4974,14 @@ export class SoftBody {
                     ? 1
                     : (point.movementType === MovementType.NEUTRAL ? neutralCarryFactor : 0);
                 if (carryGate > 0) {
+                    const entrainment = this.fluidEntrainment * wet;
                     const rigidCarryGain = 1 + (rigidMix * rigidCarryBoost);
-                    this._tempVec1.copyFrom(point.pos).subInPlace(point.prevPos).mulInPlace(1.0 - this.fluidEntrainment);
+                    this._tempVec1.copyFrom(point.pos).subInPlace(point.prevPos).mulInPlace(1.0 - entrainment);
                     this._tempVec2.x = fluidVx * safeScaleX * dt;
                     this._tempVec2.y = fluidVy * safeScaleY * dt;
                     this._tempVec2
                         .mulInPlace(this.fluidCurrentStrength)
-                        .mulInPlace(this.fluidEntrainment)
+                        .mulInPlace(entrainment)
                         .mulInPlace(carryGate * rigidCarryGain);
                     let appliedCarryMag = Math.hypot(this._tempVec2.x, this._tempVec2.y);
                     if (carryCapPerStep !== null && appliedCarryMag > carryCapPerStep) {
@@ -4981,7 +4989,7 @@ export class SoftBody {
                         appliedCarryMag = Math.hypot(this._tempVec2.x, this._tempVec2.y);
                     }
                     if (stroke && coupling < 1) {
-                        stroke.coast(point, this._tempVec1, this.fluidEntrainment * (1 - coupling));
+                        stroke.coast(point, this._tempVec1, entrainment * (1 - coupling));
                         this._tempVec2.mulInPlace(coupling);
                         appliedCarryMag *= coupling;
                     }
@@ -4992,8 +5000,8 @@ export class SoftBody {
                     rigidCarryDisplacementAccum += appliedCarryMag * rigidMix;
                 }
 
-                const dragCoeff = (softDrag + (rigidDrag - softDrag) * rigidMix) * coupling;
-                const feedbackCoeff = (softFeedback + (rigidFeedback - softFeedback) * rigidMix) * coupling;
+                const dragCoeff = (softDrag + (rigidDrag - softDrag) * rigidMix) * coupling * wet;
+                const feedbackCoeff = (softFeedback + (rigidFeedback - softFeedback) * rigidMix) * coupling * wet;
 
                 const bodyVx = (point.pos.x - point.prevPos.x) / safeDt;
                 const bodyVy = (point.pos.y - point.prevPos.y) / safeDt;
@@ -5081,12 +5089,12 @@ export class SoftBody {
         }
         if (adaptive) {
             const steps = elasticSteps(this, dt, maxWeight, maxDegreePerMass);
-            if (steps > 1) return advanceElastic(this, dt, steps);
+            if (steps > 1) return advanceElastic(this, dt, steps, terrain);
         }
-        this._advanceMesh(dt, 1, true);
+        this._advanceMesh(dt, 1, true, terrain);
     }
 
-    _advanceMesh(dt, steps, first) {
+    _advanceMesh(dt, steps, first, terrain) {
         const restitution = 0.4;
         for (const spring of this.springs) spring.applyForce(steps, first);
         if (this.bends) applyBends(this, dt);
@@ -5140,11 +5148,12 @@ export class SoftBody {
                         if (!p2.isFixed) p2.applyForce(new Vec2(-fx, -fy));
                     }
                 }
-                if (config.EVOLUTION_RULES >= 44) {
-                    faces = [];
-                    if (steps === 1) selfContact(this, dt, repulsionStrength * 0.5, faces);
-                }
+                if (config.EVOLUTION_RULES >= 44) faces = [];
             }
+        }
+        if (steps === 1) {
+            if (terrain) footing(this.massPoints, terrain, dt);
+            if (faces) selfContact(this, dt, config.INTRA_BODY_REPULSION_STRENGTH * 0.5, faces);
         }
 
         const motionGuardEnabled = config.PHYSICS_MOTION_GUARD_ENABLED !== false;
@@ -5215,7 +5224,10 @@ export class SoftBody {
 
         // Predict face contacts using the loads that will actually be
         // integrated. A later per-cell force clamp can undo the exchange.
-        if (faces && steps > 1) selfContact(this, dt, config.INTRA_BODY_REPULSION_STRENGTH * 0.5, faces);
+        if (steps > 1) {
+            if (terrain) footing(this.massPoints, terrain, dt);
+            if (faces) selfContact(this, dt, config.INTRA_BODY_REPULSION_STRENGTH * 0.5, faces);
+        }
         for (let i = 0; i < this.massPoints.length; i++) {
             const point = this.massPoints[i];
             point.update(dt);
@@ -6067,8 +6079,9 @@ export class SoftBody {
                 fluidVelY = Number(sampled?.vy) || 0;
             }
 
-            point.sensedFluidVelocity.x = fluidVelX;
-            point.sensedFluidVelocity.y = fluidVelY;
+            const wet = submerged(fluidFieldRef, point, idx);
+            point.sensedFluidVelocity.x = fluidVelX * wet;
+            point.sensedFluidVelocity.y = fluidVelY * wet;
         });
     }
 

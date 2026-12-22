@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Life along the shore
+
+[Checkpoint 457](docs/TIDELANDS.md) adds Tidelands as an optional habitat. A body can swim and grip dry ground at the same time. Three 4× worlds recorded 171 births on land through tick 18,000 and ten complete crossings from sea to land, with none in reverse. A selected founder crawled 10.59 units with traction and stayed put without it. Another creature was pushed ashore by its offspring. Measure return trips, successful descendants after arrival and local adaptation across the shore before drawing conclusions about separate ecosystems.
+
 ## Visible shell and fang wear
 
 [Checkpoint 456](docs/SHELL-GEL.md) shows the surviving coating in the outer gel. In two recorded 4× Archipelago encounters a leaf blocked 27 hits before a small loss and a swimmer blocked ten within the clip before losing 21.9 energy in two hits. The inspector uses fang sharpness at impact. Rules 177 and the energy budget are unchanged. Keep the local gap visible when adding more tissue effects.

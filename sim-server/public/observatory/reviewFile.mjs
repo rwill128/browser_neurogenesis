@@ -27,7 +27,7 @@ import { expand } from './reviewInflate.mjs';
 import { inspectorAt } from './reviewTrail.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
-import { dimensions, MAX_HEADLESS_SCALE } from './dimensions.mjs';
+import { dimensions, hasShelves, MAX_HEADLESS_SCALE } from './dimensions.mjs';
 import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validBiteFlow, validClaspDetail, validDyePlane, validRegionalReport, validEpochData, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
@@ -131,8 +131,8 @@ function validate(packet, frame) {
   if (meta.rules >= 97 || packet.cohorts !== undefined)
     check(meta.rules >= 97 && validBasinCohorts(packet.cohorts, meta.tick, meta.births));
   if (packet.passages !== undefined)
-    check(meta.rules >= 78 && meta.habitat === 'archipelago' && validPassages(packet.passages, meta.tick, packet.stats));
-  if (packet.relief !== undefined) check(meta.rules >= TERRAIN_RULES && meta.habitat === 'archipelago' && validRelief(packet.relief, d.fieldSize));
+    check(meta.rules >= 78 && hasShelves(meta.habitat) && validPassages(packet.passages, meta.tick, packet.stats));
+  if (packet.relief !== undefined) check(meta.rules >= TERRAIN_RULES && hasShelves(meta.habitat) && validRelief(packet.relief, d.fieldSize));
   check(
     meta.tick === frame.tick &&
       meta.width === d.width &&
@@ -144,7 +144,7 @@ function validate(packet, frame) {
       fluid.scaleX > 0 &&
       fluid.scaleY > 0 &&
       ['CPU', 'WebGPU'].includes(fluid.backend) &&
-      ['basin', 'archipelago', 'twilight', 'rapids'].includes(meta.habitat) &&
+      ['basin', 'archipelago', 'tidelands', 'twilight', 'rapids'].includes(meta.habitat) &&
       (meta.rules < 77 || meta.founders === d.founders),
   );
   for (const k of ['bodies', 'points', 'springs', 'rocks', 'motes', 'particles', 'activities'])
@@ -238,6 +238,7 @@ export async function openRecordings(files) {
       throw new Error('Recordings overlap. Select one sequence of files from the same run.');
   }
   const frames = segments.flat();
+  const islandCache = {};
   let signature, period;
   async function describe(index, signal) {
     check(natural(index));
@@ -298,7 +299,7 @@ export async function openRecordings(files) {
       for (let i = 0; i < labels.length; i++) check(labels[i] < packet.areas.length);
       // A fresh view isolates failures and keeps stale observations from
       // leaking into a different frame when the user seeks backwards.
-      const view = unpackRecording(packet);
+      const view = unpackRecording(packet, islandCache);
       view.hasPositionSources = tissueField(view.rules) === 'tissueV2' && packet.tissueV2 !== undefined;
       if (packet.relief) {
         const encoded = new Uint8ClampedArray(1);

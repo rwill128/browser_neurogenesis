@@ -1,3 +1,6 @@
+import { plantedFoot } from '../full-sim/js/engine/land.mjs';
+import { viewLand } from './tidelands.mjs';
+import { hasShelves } from './dimensions.mjs';
 import { checkWearDetail } from './renewalView.mjs';
 import { lightByte, lightPercent } from './mapLight.mjs';
 import { climateFor } from './regionalClimate.mjs';
@@ -428,7 +431,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const defenses = world.rules >= FANG_CONTROL_RULES;
   const weapons = world.rules >= WEAPON_RULES;
   const clasps = world.rules >= CLASP_RULES;
-  let gripRows, parentGrips;
+  let gripRows, parentGrips, plantedSlots;
   // The color/activity byte is full. Optional bit planes at the tail
   // carry birth changes, hinges, sensory responses and growth visits or cycles. Inspection sends
   // measurements and indices. Clear old bits before recycling buffers.
@@ -612,6 +615,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
         if (mark) (nectarRow ??= [slot, 0]).push(i, mark);
       }
       if (filters && p.fouling > 0) (filter ??= [slot, null, null]).push(i,p.fouling);
+      if (world.fluid.land && plantedFoot(world.fluid,p)) (plantedSlots ??= []).push(k / POINT);
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
       if (dyeLoad) dyeLoad[k / POINT] = dyeByte(p.dyeLoad);
       if (p.ring && world.rules >= RING_RULES) (rings ??= []).push(packRing(k / POINT, p.ring));
@@ -698,7 +702,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
+  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -910,7 +914,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
+  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const { stock, remnants } = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
@@ -942,6 +946,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(nectarRows && { nectarRows }),
     ...(weaponRows && { weaponRows }),
     ...(armorRows && { armorRows }),
+    ...(plantedSlots && { plantedSlots }),
     ...(gripRows && { gripRows }),
     ...(parentGrips && { parentGrips }),
     ...(world.rules >= RESPONSE_RULES && typeof world.step === 'function' && { birthTurns:true }),
@@ -1098,7 +1103,23 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       !powerRows.length || powerRows.length > packet.counts.bodies))
     throw new Error('Invalid cell power roster.');
   let powerIndex = 0;
-  const source = recording ? { points, links, surface, rings, dyeLoad, fray, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
+  // Ground contact can change without a change in cell type. Keep a
+  // sparse list for replay, including animals outside the camera.
+  const { plantedSlots } = packet;
+  let planted;
+  if (plantedSlots !== undefined) {
+    if (!view.fluid.land || !Array.isArray(plantedSlots) || !plantedSlots.length ||
+        plantedSlots.length > points.length / POINT) throw new Error('Invalid planted feet.');
+    planted = new Set();
+    let prior = -1;
+    for (const i of plantedSlots) {
+      if (!Number.isInteger(i) || i <= prior || i >= points.length / POINT ||
+          (points[i*POINT+3] & 1)) throw new Error('Invalid planted cell.');
+      prior = i;
+      planted.add(i);
+    }
+  }
+  const source = recording ? { points, links, planted, surface, rings, dyeLoad, fray, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
   view.hasArrivals = unpackArrivals(packet);
@@ -1405,6 +1426,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       } else {
         const p = (b.massPoints[n] ??= { pos: {} });
         readPoint(p, x, y, r, flags, first, second, view.eyeBearings, packet.meta.motorVectors);
+        if (planted || p.planted) p.planted = !!planted?.has(k / POINT - 1);
         readCoating(p, surface, rings, k / POINT - 1, view.tick, dyeLoad);
         if (b.fangState || p.fangExtension !== undefined)
           fangCursor = readFangState(p,n,b.fangState,fangCursor);
@@ -1623,8 +1645,8 @@ export function unpackDisplay(packet, previousView) {
 }
 
 // Only immutable recordings can keep per-body offsets into a packet.
-export function unpackRecording(packet) {
-  return readFrame(packet, createView(), true);
+export function unpackRecording(packet, islandCache) {
+  return readFrame(packet, createView(), true, true, islandCache);
 }
 
 // One row per directed pair in ascending ID order. A blocked final strike
@@ -1693,11 +1715,11 @@ export function validRegionalReport({ meta, areas, recolonization, bankRecoloniz
   const { rules, habitat, tick, width, height } = meta;
   if (!(rules >= REGIONAL_RULES)) return recolonization === undefined && bankRecolonization === undefined;
   if (!validRecolonization(recolonization, tick, areas.length, width, height)) return false;
-  return bankRecolonization === undefined || (habitat === 'archipelago' && passages?.banks > 0 &&
+  return bankRecolonization === undefined || (hasShelves(habitat) && passages?.banks > 0 &&
     validBankRecolonization(bankRecolonization, tick, passages.banks, width, height));
 }
 
-function readFrame(packet, view, recording, streamDrift = recording) {
+function readFrame(packet, view, recording, streamDrift = recording, islandCache) {
   if (!validRegionalReport(packet)) throw new Error('Invalid regional population record.');
   if (!validEpochData(packet.meta)) throw new Error('Invalid epoch origin in display frame.');
   if (!validDyePlane(packet.counts, packet.meta.rules)) throw new Error('Invalid bound dye plane.');
@@ -1732,6 +1754,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.hasFormIds = packet.counts.ranges === packet.counts.bodies;
   Object.assign(view.controls, packet.controls);
   Object.assign(view.fluid, packet.fluid);
+  viewLand(view, islandCache);
   view.buffers = packet.buffers;
   view.textures = planes(packet.buffers, packet.counts.cells);
   view.regions.labels = view.textures.labels;

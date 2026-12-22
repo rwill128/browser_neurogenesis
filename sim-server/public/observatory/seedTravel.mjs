@@ -1,4 +1,5 @@
 import { currentAt } from '../full-sim/js/engine/currentAt.mjs';
+import { groundAt } from '../full-sim/js/engine/land.mjs';
 
 // A resting embryo has already been paid for. These clocks govern motion
 // and root development only. Neither clock measures remaining viability.
@@ -46,9 +47,29 @@ const rebound = 0.12; // same normal restitution as contact with a fixed reef
 const current = { x: 0, y: 0 };
 export function entrainSeed(m, fluid, dt) {
   currentAt(fluid, m, SEED_RADIUS, current);
+  if (fluid.land) {
+    // Lose current pickup approaching the waterline. A seed retains
+    // its launch impulse, then slides to rest against the ground.
+    const bank = Math.min(1, 2 * groundAt(fluid, m.x, m.y));
+    if (bank > 0) {
+      const waterRate = (1 - bank) / m.response;
+      const rate = waterRate + 10 * bank;
+      const drag = -Math.expm1(-dt * rate);
+      m.vx += (current.x * waterRate / rate - m.vx) * drag;
+      m.vy += (current.y * waterRate / rate - m.vy) * drag;
+      return;
+    }
+  }
   const drag = -Math.expm1(-dt / m.response);
   m.vx += (current.x - m.vx) * drag;
   m.vy += (current.y - m.vy) * drag;
+}
+
+// At 10/s drag the remaining slide is less than 1% of a casing radius.
+// Test after the reef sweep, since contact can knock the seed back to sea.
+export function beached(m, fluid) {
+  return fluid.land && m.vx*m.vx + m.vy*m.vy <= (SEED_RADIUS * .001) ** 2 &&
+    groundAt(fluid, m.x, m.y) >= .5;
 }
 
 function bound(current, next, length) {

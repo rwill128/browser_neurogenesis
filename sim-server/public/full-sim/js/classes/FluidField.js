@@ -1274,11 +1274,13 @@ export class FluidField {
         }
         // Fixed rock footprints remove momentum before pressure redirects
         // the surrounding water. The obstacle itself consumes no dye.
-        const drag = this.reefDrag;
-        if (this.config.REEF_DRAG && drag) {
-            for (let i = 0; i < drag.length; i++) {
-                if (!drag[i]) continue;
-                const keep = 1 - drag[i];
+        const drag = this.config.REEF_DRAG && this.reefDrag;
+        const land = this.land;
+        if (drag || land) {
+            for (let i = 0; i < this.Vx0.length; i++) {
+                const rock = drag ? drag[i] : 0, ground = land ? land[i] : 0;
+                if (!rock && !ground) continue;
+                const keep = (1 - rock) * (1 - ground);
                 this.Vx0[i] *= keep;
                 this.Vy0[i] *= keep;
             }

@@ -45,6 +45,9 @@ import { pinnedBend, restMark } from './hingeTrace.mjs';
 import { pinnedFeeder } from './feedingWatch.mjs';
 import { pinnedNeuron } from './neuralView.mjs';
 import { inspectMuscles, tissueColor } from './development.mjs';
+import { hasShelves } from './dimensions.mjs';
+import { groundAt, plantedFoot } from '../full-sim/js/engine/land.mjs';
+import { paintShore, shoreTexture } from './shoreDraw.mjs';
 import { vertex, fragment, TRACE_LAYER, traceRamp } from './shaders.mjs';
 import { palette, formColor } from './pigment.mjs';
 
@@ -158,6 +161,12 @@ function showGrips(world, focus, zoom, draw) {
   }
 }
 
+// The fringe of a beach can support a closed foot weakly. Brightness
+// tracks the ground fraction, without claiming that it prevented slip.
+function padOpacity(fluid, p) {
+  return .26 + .74 * Math.sqrt(groundAt(fluid, p.pos.x, p.pos.y));
+}
+
 function fieldVersion(world) {
   return (
     world.version ??
@@ -215,6 +224,8 @@ export function makeRenderer(canvas, fallbackSurface) {
     }
   }
   let frame, repeating = false;
+  const tidelands = uniform('tidelands');
+  let lastLand;
   const tank = uniform('tank'), archipelago = uniform('archipelago');
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -237,7 +248,7 @@ export function makeRenderer(canvas, fallbackSurface) {
     gl.uniform1i(uniform(name), slot);
   }
   // Give each sampler a complete texture even before the first use of its layer.
-  for (const [slot, name] of [[0, 'ecology'], [2, 'chemistry'], [3, 'abundanceMap'], [7, 'skyMap']]) {
+  for (const [slot, name] of [[0, 'ecology'], [2, 'chemistry'], [3, 'abundanceMap'], [7, 'skyMap'], [8, 'shoreMap']]) {
     texture(slot, name, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   }
@@ -408,7 +419,7 @@ export function makeRenderer(canvas, fallbackSurface) {
     if (!!frame !== repeating) {
       repeating = !!frame;
       gl.uniform1i(periodic, Number(repeating));
-      for (const slot of [0, 2, 3, 7]) {
+      for (const slot of [0, 2, 3, 7, 8]) {
         gl.activeTexture(gl.TEXTURE0 + slot);
         const wrap = repeating ? gl.REPEAT : gl.CLAMP_TO_EDGE;
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
@@ -426,7 +437,17 @@ export function makeRenderer(canvas, fallbackSurface) {
     }
     gl.uniform1i(mode, layer);
     gl.uniform1i(hasFoodTrace, world.rules >= TRACE_RULES ? 1 : 0);
-    gl.uniform1i(archipelago, world.habitat === 'archipelago' ? 1 : 0);
+    const shore = layer === 0 && !!fluid.land;
+    gl.uniform1i(archipelago, hasShelves(world.habitat) ? 1 : 0);
+    gl.uniform1i(tidelands, shore ? 1 : 0);
+    if (lastLand !== fluid.land && (shore || !fluid.land)) {
+      // The island fields never change within a run. Drop the allocation
+      // when switching to an ocean, including after a recording closes.
+      const n = shore ? fluid.size : 2;
+      gl.activeTexture(gl.TEXTURE0 + 8);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, n, n, 0, gl.RG, gl.UNSIGNED_BYTE, shore ? shoreTexture(fluid) : null);
+      lastLand = fluid.land;
+    }
     if (layer === 5) gl.uniform1i(enhance, boost ? 1 : 0);
     const comparison = layer === LIGHT_FOOD_LAYER;
     const plume = layer === TRACE_LAYER && world.rules >= TRACE_RULES;
@@ -670,6 +691,11 @@ export function makeRenderer(canvas, fallbackSurface) {
           row++,
           massPoints.length,
         );
+        if (shore && z >= 1) for (const p of massPoints) {
+          if (!plantedFoot(fluid,p)) continue;
+          const r = Math.max(p.radius, 2.4/z);
+          emit(36,p.pos.x+dx,p.pos.y+dy,r,r*1.6,white,padOpacity(fluid,p)*(background ? .47 : 1),0,r);
+        }
         if (showBoundDye(world,b,z,layer)) for (const p of massPoints) {
           const ink=stainInk(p);
           if (!ink) continue;
@@ -899,7 +925,7 @@ function paintMap(world, layer, pixels, boost, group) {
 function simpleRenderer(canvas) {
   const shapeFor = makeShapeReader();
   const ctx = canvas.getContext('2d');
-  let map, surface, image, lastWorld, lastLayer, lastVersion, lastGroup, lastBoost, frame;
+  let map, surface, image, lastWorld, lastLayer, lastVersion, lastGroup, lastBoost, lastLand, frame;
   const sky = skyRaster();
   let clouds, wash, opacity;
   function uploadSky(pixels, n) {
@@ -925,10 +951,16 @@ function simpleRenderer(canvas) {
       lastWorld = null;
     }
     // Pan and zoom reuse the raster between changes of relief.
-    const version = layer === 6 ? terrainEpoch(world) : heat?.version ?? fieldVersion(world);
-    if (world !== lastWorld || layer !== lastLayer || version !== lastVersion || group !== lastGroup || boost !== lastBoost) {
+    const version = layer === 0 || layer === 6 ? terrainEpoch(world) : heat?.version ?? fieldVersion(world);
+    const land = layer === 0 && world.fluid.land;
+    if (world !== lastWorld || land !== lastLand || layer !== lastLayer || version !== lastVersion ||
+        group !== lastGroup || boost !== lastBoost) {
+      lastLand = land;
       if (heat) paintAbundance(heat, group, image.data);
-      else paintMap(world, layer, image.data, boost, group);
+      else if (layer === 0) {
+        paintMap(world, 6, image.data);
+        paintShore(world.fluid, image.data);
+      } else paintMap(world, layer, image.data, boost, group);
       lastBoost = boost;
       lastGroup = group;
       surface.putImageData(image, 0, 0);
@@ -997,7 +1029,8 @@ function simpleRenderer(canvas) {
         if (frame) ctx.restore();
         return;
       }
-    } else if (layer === 0 && world.habitat === 'archipelago') drawMap(world, 6);
+    } else if (layer === 0 && world.fluid.land) drawMap(world, 0);
+    else if (layer === 0 && hasShelves(world.habitat)) drawMap(world, 6);
     else if (plume || layer === 5 || ramps[layer]) drawMap(world, layer, undefined, layer === 5 && boost);
     else lastWorld = null;
     // A wash over cached relief keeps the depth raster reusable at dusk.
@@ -1203,6 +1236,17 @@ function simpleRenderer(canvas) {
         if (stained && !surface && layer !== 0) canvasStain(ctx,p,z);
         if (nectar?.[j]) canvasNectar(ctx,p,nectar[j],z);
         if (layer === 0 && z >= .84 && p.reactionArmor > 0) canvasArmor(ctx,p,z);
+        if (layer === 0 && world.fluid.land && z >= 1 && plantedFoot(world.fluid,p)) {
+          const r = Math.max(p.radius, 2.4/z), alpha = ctx.globalAlpha;
+          ctx.globalAlpha = alpha * padOpacity(world.fluid,p);
+          ctx.lineWidth = .104*r;
+          for (let j=-1; j<=1; ++j) {
+            disk({ x:p.pos.x + j*.52*r, y:p.pos.y + (1.21-.14*Math.abs(j))*r }, .18*r, '#fff1bf');
+            ctx.strokeStyle = '#422d26';
+            ctx.stroke();
+          }
+          ctx.globalAlpha = alpha;
+        }
       }
       if (frayed) for (const pose of frayed) canvasFray(ctx, pose, z, tint);
       if (dx || dy) ctx.translate(-dx, -dy);

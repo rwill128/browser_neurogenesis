@@ -1,6 +1,6 @@
 // Five contiguous planes match the CPU sensor arrays. This lets the browser
 // publish a complete readback using typed array copies, with no per-cell JS.
-export const flowKernels = reefDrag => /* wgsl */ `
+export const flowKernels = (reefDrag, dryLand) => /* wgsl */ `
 struct Params {
   size: u32, count: u32, wrap: u32, limit: f32,
   travel: f32, viscosity: f32, diffusion: f32, fade: f32,
@@ -14,6 +14,10 @@ struct Splat {
 @group(0) @binding(2) var<storage, read_write> temp: array<f32>;
 @group(0) @binding(3) var<storage, read> splats: array<Splat>;
 @group(0) @binding(4) var<storage, read> viscosityMap: array<f32>;
+
+${dryLand ? `fn submerged(i: u32) -> f32 {
+  return 1.0 - viscosityMap[${reefDrag ? 2 : 1}u * cfg.size * cfg.size + i];
+}` : ''}
 
 fn index(p: vec2i) -> u32 {
   let n = i32(cfg.size);
@@ -61,13 +65,13 @@ fn diffuse(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy);
   let i = cell(p);
   let adj = neighbors(p);
-  ${reefDrag ? 'let keep = 1.0 - viscosityMap[cfg.size * cfg.size + i];' : ''}
+  ${reefDrag || dryLand ? `let keep = ${reefDrag ? '(1.0 - viscosityMap[cfg.size * cfg.size + i])' : '1.0'}${dryLand ? ' * submerged(i)' : ''};` : ''}
   for (var plane = 0u; plane < 5u; plane++) {
     let a = select(cfg.diffusion, cfg.viscosity * viscosityMap[i], plane < 2u);
     let start = plane * cfg.size * cfg.size;
     let k = adj + start;
     let sum = field[k.x] + field[k.y] + field[k.z] + field[k.w];
-    temp[start+i] = (field[start+i] + a * sum) / (1.0 + 4.0*a)${reefDrag ? ' * select(1.0, keep, plane < 2u)' : ''};
+    temp[start+i] = (field[start+i] + a * sum) / (1.0 + 4.0*a)${reefDrag || dryLand ? ' * select(1.0, keep, plane < 2u)' : ''};
   }
 }
 
@@ -141,7 +145,8 @@ fn project(@builtin(global_invocation_id) id: vec3u) {
   let m = cfg.size * cfg.size;
   let k = neighbors(p) + m;
   let grad = vec2f(temp[k.y] - temp[k.x], temp[k.w] - temp[k.z]);
-  var v = vec2f(field[i], field[m+i]) - grad * 0.5;
+  // Pressure can redirect the remaining water but cannot start an inland current.
+  var v = vec2f(field[i], field[m+i]) - grad * 0.5${dryLand ? ' * submerged(i)' : ''};
   if (cfg.wrap == 0u) {
     // Impermeable walls remove the normal velocity and preserve tangential flow.
     if (id.x == 0u || id.x == cfg.size - 1u) { v.x = 0.0; }

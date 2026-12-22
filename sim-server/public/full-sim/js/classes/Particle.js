@@ -1,4 +1,5 @@
 import { CURRENT_DRIFT_RULES, currentAt } from '../engine/currentAt.mjs';
+import { groundAt } from '../engine/land.mjs';
 import { PERIODIC_RULES, wrap } from '../engine/topology.mjs';
 import { philox4x32 } from '../engine/counterRandom.mjs';
 import { looseStock } from './plankton.mjs';
@@ -12,6 +13,36 @@ const randomWords = new Uint32Array(4);
 const WORD = 4294967296;
 
 export const MAX_PARTICLE_RADIUS = 2;
+
+// Wash a grain onto the waterline without carrying it inland. Debris and
+// hand-placed food on a dry island keep their stock and normal decay, but
+// lose the random walk as well as the current. Sample long displacements
+// in the unwrapped chart so a fast jet cannot skip a whole strip of land.
+function shoreStep(field, pos, vel, step) {
+    const wet = Math.max(0, 1 - 2 * groundAt(field, pos.x, pos.y));
+    if (!wet) {
+        vel.x = vel.y = 0;
+        return 0;
+    }
+    vel.x *= wet;
+    vel.y *= wet;
+    const dx = vel.x * step, dy = vel.y * step;
+    // A full-speed 60 Hz current moves at most 2.4 grid cells. Bound
+    // the sweep even if a loaded particle has an extreme initial kick.
+    const taps = Math.min(16, Math.max(1, Math.ceil(Math.max(Math.abs(dx) / field.scaleX, Math.abs(dy) / field.scaleY))));
+    for (let k = 1; k <= taps; k++) {
+        let hi = k / taps;
+        if (groundAt(field, pos.x + hi * dx, pos.y + hi * dy) < .5) continue;
+        let lo = (k - 1) / taps;
+        for (let i = 0; i < 8; i++) {
+            const mid = (lo + hi) / 2;
+            if (groundAt(field, pos.x + mid * dx, pos.y + mid * dy) < .5) lo = mid;
+            else hi = mid;
+        }
+        return step * lo;
+    }
+    return step;
+}
 
 // Remove material in proportion to the absorbed share of what this
 // consumer could extract. Never credit more than the carried stock.
@@ -111,7 +142,7 @@ export class Particle {
 
         // Preserve the previous position for any observer holding it while
         // avoiding a second, temporary Vec2 for every displacement.
-        const step = dt * 100;
+        const step = field.land ? shoreStep(field, this.pos, this.vel, dt * 100) : dt * 100;
         this.pos = new Vec2(this.pos.x + this.vel.x * step, this.pos.y + this.vel.y * step);
 
         if (config.IS_WORLD_WRAPPING && config.EVOLUTION_RULES >= PERIODIC_RULES) {

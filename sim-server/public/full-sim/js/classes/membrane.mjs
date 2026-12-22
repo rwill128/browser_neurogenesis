@@ -1,3 +1,4 @@
+import { exposedRate } from '../engine/footing.mjs';
 import { traceUpkeep } from './foodScent.mjs';
 import { RECYCLING_RULES, machineryCost, materialPrice, reclaimCapacity, reuseFraction } from './recycling.mjs';
 
@@ -116,7 +117,8 @@ export function inspectMembrane(body, rules, fluid, includeBasal = true) {
     }
     const nutrient = Math.max(floor, water * multiplier);
     const price = 1 / transport(g, tuned, z, nutrient);
-    const raw = basalRate(rate, price, pores);
+    const base = exposedRate(rate, fluid, p);
+    const raw = basalRate(base, price, pores);
     let here = raw, matched = tuned === z ? price : 1 / transport(g, z, z, nutrient);
     let reference = 1 / (unitSupply * c);
     if (recycle) {
@@ -125,7 +127,7 @@ export function inspectMembrane(body, rules, fluid, includeBasal = true) {
       const stock = p.reclaim ?? 0, dt = 1 / 60;
       if (!Number.isFinite(stock) || stock < 0 || stock > capacity) { basal = undefined; continue; }
       const reused = reuseFraction(stock, price, dt);
-      here = basalRate(rate, materialPrice(price, reused, overhead), pores);
+      here = basalRate(base, materialPrice(price, reused, overhead), pores);
       matched = materialPrice(matched, reuseFraction(stock, matched, dt), overhead);
       reference = materialPrice(reference, reuseFraction(stock, reference, dt), overhead);
       const r = basal.recycling;
@@ -136,8 +138,8 @@ export function inspectMembrane(body, rules, fluid, includeBasal = true) {
     }
     basal.cells.push(here);
     basal.current += here;
-    basal.matched += basalRate(rate, matched, pores);
-    basal.reference += basalRate(rate, reference, pores);
+    basal.matched += basalRate(base, matched, pores);
+    basal.reference += basalRate(base, reference, pores);
   }
   const n = body.massPoints.length;
   if (basal && ![basal.current, basal.matched, basal.reference].every(Number.isFinite)) basal = undefined;

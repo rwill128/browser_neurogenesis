@@ -1,5 +1,6 @@
 // A slowly rising or subsiding ridge changes the recovery targets. The
 // organisms, local depletion, brush strokes and fluid keep their history.
+import { islandDepth } from './tidelands.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { TERRAIN_INTERVAL, terrainEpoch } from './terrainEpoch.mjs';
 
@@ -60,7 +61,7 @@ export function buildSeabed(seed, n, stride) {
       floor[i] = clamp(bank * scale + offset);
     }
   }
-  function finish(depth) {
+  function finish(depth, elevation) {
     const tiles = [];
     for (let y = 0; y < side - 1; y++)
       for (let x = 0; x < side - 1; x++) {
@@ -118,8 +119,8 @@ export function buildSeabed(seed, n, stride) {
                 i = y * n + x;
               const z = blend(initial[k], initial[k + 1], initial[k + side], initial[k + side + 1], u, v);
               const dh = blend(changed[k], changed[k + 1], changed[k + side], changed[k + side + 1], u, v);
-              depth[i] = clamp(z - dh);
-              const h0 = 1 - Math.fround(z),
+              depth[i] = elevation ? islandDepth(clamp(z - dh), elevation[i]) : clamp(z - dh);
+              const h0 = 1 - Math.fround(elevation ? islandDepth(z, elevation[i]) : z),
                 h = 1 - depth[i];
               const shift = h - h0;
               if (shift > rise) {

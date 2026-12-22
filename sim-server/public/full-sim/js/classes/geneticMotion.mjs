@@ -1,3 +1,4 @@
+import { groundAt } from '../engine/land.mjs';
 import config from '../config.js';
 import { TOUCH_RULES, expressedTouch, noteTouch } from './touchResponse.mjs';
 import { sigmoid } from '../utils.js';
@@ -52,8 +53,10 @@ export function motorOffset(point, gene) {
   return Math.PI * signed(gene.lag) * site(point);
 }
 
-function touching(p, tick) {
+function touching(p, tick, fluid) {
+  // An open pad can feel the ground before choosing whether to close.
   return p.reefContact || p.feedingContact || p.impactLoad !== undefined ||
+    (p.canBeGrabber && groundAt(fluid, p.pos.x, p.pos.y) > 0) ||
     (p.shellHit !== undefined && tick >= p.shellHit && tick - p.shellHit <= 1);
 }
 
@@ -69,12 +72,12 @@ function canDrive(p) {
     (type === N.PREDATOR && !p.thorn && config.EVOLUTION_RULES >= FANG_CONTROL_RULES);
 }
 
-function correction(body, phase, signal, direction, tick, scan) {
+function correction(body, phase, signal, direction, tick, scan, fluid) {
   const g = body.modulation.gene;
   if (!g.enabled || !g.reliance) return;
   let impaired = false, fresh = false, turning = false, touch = 0, light = 0;
   for (const p of body.massPoints) {
-    if (touching(p, tick)) touch = 1;
+    if (touching(p, tick, fluid)) touch = 1;
     if (p.nodeType === N.NEURON && localPower(p) < 1) impaired = true;
     if (p.nodeType === N.EYE) light = Math.max(light, (p.eyeIrradiance ?? 0) * localPower(p));
     if (p.canBeGrabber && ready(p, 'grabber')) fresh = true;
@@ -112,7 +115,7 @@ export function applyGeneticMotion(body, dt, fluidField) {
       }
     }
   }
-  const change = body.modulation && correction(body, phase, signal, direction, tick, scan);
+  const change = body.modulation && correction(body, phase, signal, direction, tick, scan, fluidField);
   const baseline = g.drive + (scan ? scan.drive : signal * g.sight) + (change?.drive ?? 0);
   let heading, center, count = 0;
   for (const p of body.massPoints) {
@@ -123,7 +126,7 @@ export function applyGeneticMotion(body, dt, fluidField) {
     if (!issue && !grip) continue;
 
     const angle = phase + g.lag * site(p);
-    const contact = touching(p, tick);
+    const contact = touching(p, tick, fluidField);
     const touch = contact ? (localTouch ? expressedTouch(g.touch, p.touchBias) : g.touch) : 0;
     const rhythm = baseline + g.pulse * Math.sin(angle);
     const drive = rhythm + touch;
@@ -181,7 +184,7 @@ export function applyGeneticMotion(body, dt, fluidField) {
       count++;
       const angle = phase + g.lag * (site(s.p1) + site(s.p2)) / 2;
       // Both ends can sense contact, but a muscle gets one touch input.
-      const a = touching(s.p1, tick), b = touching(s.p2, tick);
+      const a = touching(s.p1, tick, fluidField), b = touching(s.p2, tick, fluidField);
       let touch = a || b ? g.touch : 0;
       if (localTouch && (a || b)) {
         const left = a ? expressedTouch(g.touch, s.p1.touchBias) : 0;

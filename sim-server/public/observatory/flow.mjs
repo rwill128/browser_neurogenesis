@@ -94,6 +94,8 @@ class Flow extends FluidField {
   }
 
   addVelocity(x, y, vx, vy) {
+    // Reject inland sources before they can diffuse onto a wet neighbor.
+    if (this.land && this.land[this.IX(x, y)] === 1) return;
     if (!this.solver) return super.addVelocity(x, y, vx, vy);
     if (!Number.isFinite(x + y)) return;
     this.solver.inputs.push(
@@ -112,6 +114,18 @@ class Flow extends FluidField {
   setViscosityField(field) {
     super.setViscosityField(field);
     this.solver?.setViscosity(field);
+  }
+
+  // The same immutable plane is used by the water, carrier and body passes.
+  // Install once, before any worker can take a copy.
+  setLand(land) {
+    if (!this.config.DRY_LAND || this.land || !(land instanceof Float32Array) ||
+        land.length !== this.size ** 2)
+      throw new Error('Expected one static ground fraction per water cell.');
+    for (let i = 0; i < land.length; i++)
+      if (!(land[i] >= 0 && land[i] <= 1)) throw new Error('Invalid ground fraction.');
+    this.land = land;
+    this.solver?.setLand(land);
   }
 
   step(tick) {
@@ -230,15 +244,16 @@ class ComputeFlow {
     const { STORAGE, UNIFORM, COPY_DST, COPY_SRC, MAP_READ } = GPUBufferUsage;
     const buffer = (label, size, usage) => device.createBuffer({ label, size, usage });
     const bytes = cells * 4;
-    // Append a static drag plane only in worlds with fixed reef footprints.
-    // New buffers start at zero. Restoring viscosity writes only the first plane.
-    const reefDrag = this.field.config.REEF_DRAG;
+    // Append only the static planes the world needs. Viscosity changes
+    // write the first plane, leaving the rocks and shoreline intact.
+    const { REEF_DRAG: reefDrag, DRY_LAND: dryLand } = this.field.config;
+    const planes = 1 + (reefDrag ? 1 : 0) + (dryLand ? 1 : 0);
     const buffers = [
       (this.uniform = buffer('Flow parameters', 32, UNIFORM | COPY_DST)),
       (this.state = buffer('Flow velocity + RGB', 5 * bytes, STORAGE | COPY_SRC | COPY_DST)),
       (this.temp = buffer('Diffusion scratch', 5 * bytes, STORAGE | COPY_SRC | COPY_DST)),
       (this.injections = buffer('Splat batch', this.inputs.data.byteLength, STORAGE | COPY_DST)),
-      (this.viscosityMap = buffer('Viscosity', reefDrag ? 2 * bytes : bytes, STORAGE | COPY_DST)),
+      (this.viscosityMap = buffer('Viscosity', planes * bytes, STORAGE | COPY_DST)),
     ];
     // Dawn counts the mapped range as external V8 memory until unmap().
     // A single 180 MiB range can trigger a major collection on every tick.
@@ -257,6 +272,7 @@ class ComputeFlow {
     this.free = [this.allocateReadback()];
     this.setViscosity(this.field.viscosityField);
     if (reefDrag && this.field.reefDrag) this.setReefDrag(this.field.reefDrag);
+    if (dryLand && this.field.land) this.setLand(this.field.land);
 
     const types = ['uniform', 'storage', 'storage', 'read-only-storage', 'read-only-storage'];
     const layout = device.createBindGroupLayout({
@@ -282,7 +298,7 @@ class ComputeFlow {
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
     const solute = this.field.config.EVOLUTION_RULES >= SOLUTE_RULES;
     const trace = this.field.config.EVOLUTION_RULES >= TRACE_RULES;
-    const code = flowKernels(reefDrag) + (solute ? soluteKernel : '') + (trace ? traceKernel(this.field) : '');
+    const code = flowKernels(reefDrag, dryLand) + (solute ? soluteKernel : '') + (trace ? traceKernel(this.field) : '');
     const module = device.createShaderModule({ label: 'Observatory flow', code });
     const names = ['inject', 'diffuse', 'advect', 'divergence', 'even', 'odd', 'project'];
     if (solute) {
@@ -310,6 +326,11 @@ class ComputeFlow {
     if (!this.field.config.REEF_DRAG || !(field instanceof Float32Array) || field.length !== this.cells)
       throw new Error('Expected one reef drag coefficient per water cell.');
     this.device.queue.writeBuffer(this.viscosityMap, 4 * this.cells, field);
+  }
+
+  setLand(land) {
+    const offset = this.field.config.REEF_DRAG ? 2 : 1;
+    this.device.queue.writeBuffer(this.viscosityMap, offset * 4 * this.cells, land);
   }
 
   setViscosity(field) {

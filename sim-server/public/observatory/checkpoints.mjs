@@ -1,3 +1,4 @@
+import { hasShelves } from './dimensions.mjs';
 import { EPOCH_RULES, REGIONAL_RULES, epochAt, noteEpoch, validEpochData } from './epochs.mjs';
 import { REMNANT_RULES, validRemnantIndex } from './remnantView.mjs';
 import { DYE_CHEMISTRY_RULES, validChemistry, validExposure } from '../full-sim/js/classes/dyeChemistry.mjs';
@@ -437,7 +438,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     check(validEpochData({ rules: h.rules, tick: h.world.tick, epochOrigin: h.epochOrigin,
       epochCensus: h.epochCensus, regionalStart: h.regionalStart }));
     check((h.rules >= REGIONAL_RULES) === (h.recolonization !== undefined));
-    if (h.bankRecolonization !== undefined) check(h.rules >= REGIONAL_RULES && h.habitat === 'archipelago');
+    if (h.bankRecolonization !== undefined) check(h.rules >= REGIONAL_RULES && hasShelves(h.habitat));
     if (startEpochs === 'regional') {
       if (h.rules !== EPOCH_RULES - 1 && h.rules !== EPOCH_RULES)
         throw new Error('Choose a rules 174 or 175 save. Newer worlds already have regional climates.');
@@ -626,7 +627,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           check(Number.isFinite(o.seedIntake) && o.seedIntake > 0 &&
             Number.isFinite(o.lastCoat) && o.lastCoat >= 0 && o.lastCoat <= 1);
         if (o?.seedExposure !== undefined)
-          check(h.rules >= OCEAN_RULES && h.habitat === 'archipelago' && o.journey &&
+          check(h.rules >= OCEAN_RULES && hasShelves(h.habitat) && o.journey &&
             Number.isFinite(o.seedExposure) && o.seedExposure >= 0 && o.seedExposure <= EXPOSURE_LIMIT);
         if (o?.fangSeedIntake !== undefined)
           check(h.rules >= SEED_JAW_RULES && Number.isFinite(o.fangSeedIntake) &&
@@ -743,7 +744,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         bounded(s.sproutedAfterBite, s.bittenSeeds - s.eatenSeeds) &&
         Number.isFinite(s.seedIntake) && s.seedIntake >= 0 && (s.bittenSeeds > 0) === (s.seedIntake > 0));
     }
-    const exposed = h.habitat === 'archipelago' && h.rules >= OCEAN_RULES;
+    const exposed = hasShelves(h.habitat) && h.rules >= OCEAN_RULES;
     if (exposed) check(bounded(h.dispersion.waterlogged, h.dispersion.pollinated));
     const pressure = exposed && h.rules >= PRESSURE_RULES;
     if (pressure) {
@@ -756,7 +757,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     if (h.rules >= 97) checkpoint.restoreCohorts(h.cohorts);
     else check(h.cohorts === undefined);
     if (h.passages !== undefined) checkpoint.restorePassages(h.passages);
-    else check(h.rules < PASSAGE_RULES || h.habitat !== 'archipelago');
+    else check(h.rules < PASSAGE_RULES || !hasShelves(h.habitat));
     const donors = new Map();
     const eyeGenes = eyes ? new Map() : null;
     const dyeGenes = receptors ? new Map() : null;

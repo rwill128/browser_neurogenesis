@@ -59,7 +59,7 @@ export function elasticSteps(body, dt, maxWeight = Infinity, maxDegreePerMass = 
 // Reused only during one synchronous body update. Never retain an organism
 // or put intermediate solver state into a checkpoint.
 let loads = new Float64Array(32);
-export function advanceElastic(body, dt, n) {
+export function advanceElastic(body, dt, n, terrain) {
   const points = body.massPoints;
   if (loads.length < 2 * points.length) loads = new Float64Array(4 * points.length);
   let i = 0;
@@ -78,7 +78,7 @@ export function advanceElastic(body, dt, n) {
         p.force.y = loads[i++];
       }
     }
-    body._advanceMesh(h, n, j === 0);
+    body._advanceMesh(h, n, j === 0, terrain);
     if (body.isUnstable) break;
   }
   for (const p of points) {

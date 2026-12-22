@@ -1,6 +1,6 @@
 import { wrap } from '../engine/topology.mjs';
 
-// Every location represents water. In-place relaxation would give the first
+// Every location is a real cell. In-place relaxation would give the first
 // row and column a different numerical neighborhood from the last. Jacobi
 // reads one complete iterate, including both sides of each seam, before
 // replacing it. Alternate the existing coefficient scratch and output planes.
@@ -45,7 +45,7 @@ export function relaxPeriodic(field, out, source, type, a, c) {
 }
 
 export function projectPeriodic(field, vx, vy, pressure, divergence) {
-    const n = field.size, scale = field.referenceSize;
+    const n = field.size, scale = field.referenceSize, land = field.land;
     for (let row = 0; row < n * n; row += n) {
         const north = row === 0 ? n * (n - 1) : -n;
         const south = row + n === n * n ? -row : n;
@@ -62,8 +62,11 @@ export function projectPeriodic(field, vx, vy, pressure, divergence) {
         const south = row + n === n * n ? -row : n;
         const last = row + n - 1;
         for (let i = row; i <= last; i++) {
-            vx[i] -= 0.5 * (pressure[i === last ? row : i + 1] - pressure[i === row ? last : i - 1]) * scale;
-            vy[i] -= 0.5 * (pressure[i + south] - pressure[i + north]) * scale;
+            // A velocity of zero on dry ground must survive both pressure
+            // projections. Only the wet fraction takes the pressure impulse.
+            const wetScale = land ? scale * (1 - land[i]) : scale;
+            vx[i] -= 0.5 * (pressure[i === last ? row : i + 1] - pressure[i === row ? last : i - 1]) * wetScale;
+            vy[i] -= 0.5 * (pressure[i + south] - pressure[i + north]) * wetScale;
         }
     }
 }

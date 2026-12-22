@@ -44,12 +44,13 @@ const basin = (opts = {}) => createBasin({ gpu: false, seed: 1321, rules: 87, ..
 
 test('ordinary habitats mix repeated and irregular meshes at birth with unique independent organ channels', async () => {
   for (const habitat of Object.keys(habitats)) {
-    const w = await basin({ habitat, scale: habitat === 'archipelago' ? 2 : 1 });
+    const rules = habitat === 'tidelands' ? 177 : 87;
+    const w = await basin({ habitat, rules, scale: habitat === 'archipelago' || habitat === 'tidelands' ? 2 : 1 });
     try {
       const varied = new Set();
       for (const b of w.population) {
         const k = keys(b);
-        assert.ok(validFrame(b, 87) && clear(b));
+        assert.ok(validFrame(b, rules) && clear(b));
         assert.equal(new Set(b.massPoints.map((p) => p.policyOrigin)).size, b.massPoints.length);
         assert.equal(b.massPoints.length, k.length);
         const types = b.massPoints.map((p) => p.nodeType);

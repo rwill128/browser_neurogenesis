@@ -15,6 +15,7 @@ import { RECYCLING_RULES } from '../full-sim/js/classes/recycling.mjs';
 import { MEMBRANE_RULES, seedMembrane, inheritMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { INVESTMENT_RULES, invest } from '../full-sim/js/classes/investment.mjs';
 import { PERIODIC_RULES, binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
+import { groundAt } from '../full-sim/js/engine/land.mjs';
 import { LIFE_RULES, pollenRateScale } from '../full-sim/js/engine/germline.mjs';
 import { PRESSURE_RULES, ruptures, sinkReserve } from './seedPressure.mjs';
 import { OCEAN_RULES, wetSeed } from './seaExposure.mjs';
@@ -28,7 +29,7 @@ import { seedMotion, inheritMotion } from '../full-sim/js/classes/motionGene.mjs
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { WEAPON_RULES, mutateWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
 import { CLASP_RULES, mutateClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
-import { SEED_RADIUS, SEED_TRAVEL_RULES, inheritTravel, floatingTime, responseTime, rootingTime, rootingLight, entrainSeed, moveSeed } from './seedTravel.mjs';
+import { SEED_RADIUS, SEED_TRAVEL_RULES, inheritTravel, floatingTime, responseTime, rootingTime, rootingLight, entrainSeed, moveSeed, beached } from './seedTravel.mjs';
 import { JOURNEY_RULES, seedJourney } from './seedJourney.mjs';
 import { copyProfile } from '../full-sim/js/classes/growthPairs.mjs';
 import { crossCoupling } from '../full-sim/js/classes/propulsion.mjs';
@@ -369,8 +370,11 @@ export function createDispersal({
     } else {
       const i = index(m);
       const drag = 1 - Math.exp(-dt / 0.7);
-      m.vx = blend(m.vx, fluid.Vx[i], drag);
-      m.vy = blend(m.vy, fluid.Vy[i], drag);
+      // Pollen still coasts away from its donor on land. Only submerged
+      // grains pick up an impulse from passing water.
+      const wet = fluid.land ? Math.max(0, 1 - 2 * groundAt(fluid, m.x, m.y)) : 1;
+      m.vx = blend(m.vx, wet * fluid.Vx[i], drag);
+      m.vy = blend(m.vy, wet * fluid.Vy[i], drag);
       m.x += m.vx * 100 * dt;
       m.y += m.vy * 100 * dt;
       if (!periodic) {
@@ -769,7 +773,7 @@ export function createDispersal({
       } else {
         if (!persistent) seedState(m).creatureEnergy *= Math.exp(-0.018 * dt);
         if (saturated) stats.waterlogged++;
-        if (!m.landed && (saturated || m.age >= m.settleAt)) {
+        if (!m.landed && (saturated || m.age >= m.settleAt || beached(m, fluid))) {
           land(m);
           const depth = pressure && state.depthField[index(m)];
           if (pressure && ruptures(depth, m.exposure)) {

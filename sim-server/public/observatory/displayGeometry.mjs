@@ -134,6 +134,7 @@ function readShape(body, shape, cells = shape.massPoints, edges = shape.springs)
       eyeBearings,
       motorVectors,
     );
+    if (body.source.planted || p.planted) p.planted = !!body.source.planted?.has(k / POINT);
     readCoating(p, surface, rings, k / POINT, tick, dyeLoad);
     if (body.fangState || p.fangExtension !== undefined)
       fangCursor = readFangState(p,i,body.fangState,fangCursor);

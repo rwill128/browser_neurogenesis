@@ -1,3 +1,4 @@
+import { footingLabel, showShore } from './shoreLife.mjs';
 import { familyPanel, familyFilter, familyTarget } from './gripFamily.mjs';
 import { mountedKey } from './mountFinder.mjs';
 import { claspPanel, parentGripPanel, showClaspWatch } from './claspView.mjs';
@@ -177,6 +178,7 @@ export function overview(w, view, advance = false) {
     generation: w.maxGeneration,
   }))
     el(id).textContent = n;
+  showShore(el('shoreLife'), w);
   showCohorts(el('birthHistory'), w);
   showSeedMeals(el('seedMeals'), w);
   showClaspWatch(el('watchClasp'), w);
@@ -419,6 +421,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive && development ? sharedPanel(w,body,pin,peerPage) : ''}
     <h2 style="color:${formColor(body)}">Organism #${id}</h2>
     <small>${alive ? 'Generation ' + body.generation + ' · ' + control : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
+    ${alive && w.fluid.land ? '<small class="footing">' + footingLabel(w,body) + '</small>' : ''}
     ${feeding ? feeding.map : ''}
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     ${alive ? encounterButton(w, body) : ''}

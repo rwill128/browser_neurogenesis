@@ -1,3 +1,4 @@
+import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { FRAME_RULES, frameStroke } from '../full-sim/js/engine/embryonicStroke.mjs';
 import config from '../full-sim/js/config.js';
 import { canAttach } from '../full-sim/js/engine/inheritedGeometry.mjs';
@@ -157,6 +158,11 @@ export class Founder extends SoftBody {
         eyeTargetType: rand() < 0.5 ? Eye.PARTICLE : Eye.FOREIGN_BODY_POINT,
       });
     }
+    // Give the founding pool variation in the same contractility that
+    // descendants can gain or lose. The draw knows neither birthplace
+    // nor grip placement. Repeated arms share their link material.
+    const muscle = config.DRY_LAND
+      ? mulberry32(config.EXPLORATION_SEED ^ Math.imul(1 + this.id, 0x2c1b3c6d)) : null;
     const materials = sites ? new Map() : null;
     for (const [a, b] of edges) {
       const p = this.blueprintPoints[a],
@@ -169,6 +175,8 @@ export class Founder extends SoftBody {
       let material = materials?.get(key);
       if (!material) {
         material = { isRigid: !chord && rand() < 0.24, stiffness: 170 + rand() * 110 };
+        if (muscle && !material.isRigid && muscle() < .38)
+          material.contractility = .04 + .18 * muscle();
         if (key !== null) materials.set(key, material);
       }
       this.blueprintSprings.push({

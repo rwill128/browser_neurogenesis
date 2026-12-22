@@ -4278,3 +4278,28 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .seed-eaters strong { color: var(--mint); font-size: 18px; line-height: 1; }
 .seed-eaters button:hover { background: #ffffff12; }
 .seed-eaters .seed-rest { color: #b3c6d8; font-size: 12px; }
+
+#shoreLife { margin-top: 15px; }
+.zone-links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+#shoreLife button {
+  background: #162433;
+  font-size: 12px;
+  color: #95d5fa;
+  font-variant-numeric: tabular-nums;
+  padding: 7px 3px;
+}
+#shoreLife b { color: var(--ink); font-weight: 600; }
+#shoreLife [data-zone="shore"] { color: #86e3cf; }
+#shoreLife [data-zone="land"], small.footing { color: #ebcb99; }
+#shoreLife [data-zone="planted"] {
+  width: 100%;
+  margin-top: 5px;
+  background: #192b32;
+  color: var(--mint);
+  justify-content: start;
+  padding-inline: 10px;
+}
+#shoreLife [data-zone="planted"] b { margin-left: auto; }
+#shoreLife svg { width: 15px; height: 15px; }
+#shoreLife button:disabled { opacity: .58; cursor: default; }
+#shoreLife button:enabled:hover { background: #224055; }

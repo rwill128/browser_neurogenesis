@@ -1,3 +1,4 @@
+import { submerged } from '../engine/footing.mjs';
 import { TRIAL } from './trialControl.mjs';
 import { NodeType } from './constants.js';
 import { tissueActivity } from './dyeChemistry.mjs';
@@ -38,7 +39,7 @@ export const swimStrength = (point, capacity, dye) =>
 // rotation and a residual deformation. Keep both components of momentum.
 // Accumulate the rigid share of every motor before visiting the cells once.
 export class Propulsion {
-  constructor(body, sx, sy, swimmerFeedback, config, swimmerDye = 1, minImpulse = 0) {
+  constructor(body, sx, sy, swimmerFeedback, config, swimmerDye = 1, minImpulse = 0, terrain = null) {
     this.body = body;
     this.points = body.massPoints;
     let mass = 0,
@@ -86,12 +87,16 @@ export class Propulsion {
         // reduce the gain of another motor. Flow can change during the pass,
         // so never reject a jet here using the starting water velocity.
         if (gated) {
+          // A dry outlet still contributes mass and inertia but cannot
+          // dilute the stroke of another outlet in the water.
+          const wet = terrain ? submerged(terrain, p) : 1;
+          if (!wet) continue;
           const capacity = motorCapacity(body, p);
           if (p.nodeType === NodeType.JET) {
             if (!((p.currentExertionLevel || 0) * capacity > JET_MIN_EFFORT) || !p.maxEffectiveJetVelocity)
               continue;
           } else {
-            const strength = swimStrength(p, capacity, swimmerDye);
+            const strength = swimStrength(p, capacity, swimmerDye) * wet;
             if (!(strength > SWIMMER_MIN_STRENGTH)) continue;
             // The eventual cost is at least local. Even at maximum possible
             // gain this stroke must reach the water's component-sum cutoff.

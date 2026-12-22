@@ -14,7 +14,8 @@ export const headlessScales = [...worldScales, 24, 32, MAX_HEADLESS_SCALE];
 // Archipelago's lower stocking density keeps a 24× start below the
 // body count of an ordinary 16× world. Later population growth is uncapped.
 const sparseScales = [...worldScales, 24];
-export const browserScales = (habitat) => habitat === 'archipelago' ? sparseScales : worldScales;
+export const hasShelves = habitat => habitat === 'archipelago' || habitat === 'tidelands';
+export const browserScales = (habitat) => hasShelves(habitat) ? sparseScales : worldScales;
 export const maxBrowserScale = (habitat) => browserScales(habitat).at(-1);
 export const DEFAULT_SCALE = 8;
 export const POPULATION_REFERENCE = 58;
@@ -43,6 +44,7 @@ export function validateRules(rules) {
     throw new Error('Unsupported simulation rules. Open this world in a compatible version.');
 }
 export function dimensions(scale, rules = CURRENT_RULES, habitat = 'basin') {
+  if (habitat === 'tidelands' && rules < 177) throw new RangeError('Tidelands requires rules 177 or later');
   if (habitat === 'archipelago' && rules < 77) throw new RangeError('Archipelago requires rules 77 or later');
   validateRules(rules);
   // Preserve the historical programmatic range, including small test worlds.
@@ -57,7 +59,7 @@ export function dimensions(scale, rules = CURRENT_RULES, habitat = 'basin') {
     fieldSize: 96 * scale,
     // Starting density only. Resources, reproductive limits and all physical
     // spacing stay unchanged. Prior archives retain their original count.
-    founders: (habitat === 'archipelago' ? 11 : rules >= 6 ? 44 : POPULATION_REFERENCE) * area,
+    founders: (hasShelves(habitat) ? 11 : rules >= 6 ? 44 : POPULATION_REFERENCE) * area,
     // Baseline ambient proposal count. R103 shelves make two independent
     // attempts per unit of this budget, each filtered by local supply.
     particles: 465 * area,

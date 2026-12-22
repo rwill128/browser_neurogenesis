@@ -1,3 +1,5 @@
+import { islands } from './tidelands.mjs';
+import { groundAt } from '../full-sim/js/engine/land.mjs';
 import { bankRecolonization, recolonization } from './recolonization.mjs';
 import { solarCompetitionAt } from '../full-sim/js/engine/solarBudget.mjs';
 import { REGIONAL_RULES, climateFor } from './regionalClimate.mjs';
@@ -70,7 +72,7 @@ import { COAST_RULES, coastalSites, coastalCurrents, reefDrag } from './coast.mj
 import { createDispersal } from './dispersal.mjs';
 import { Founder } from './founders.mjs';
 
-import { EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, OFFSPRING_SHARE, dispersalLimit, populationLimit, dimensions, validateRules } from './dimensions.mjs';
+import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, OFFSPRING_SHARE, dispersalLimit, populationLimit, dimensions, validateRules } from './dimensions.mjs';
 export * from './dimensions.mjs';
 export const DT = 1 / 60;
 export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
@@ -78,6 +80,7 @@ export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
 export const habitats = {
   basin: { name: 'Tidal Basin', light: 100, food: 100, current: 65, mutation: 80 },
   archipelago: { name: 'Archipelago', light: 100, food: 100, current: 65, mutation: 80 },
+  tidelands: { name: 'Tidelands', light: 100, food: 100, current: 65, mutation: 80 },
   twilight: { name: 'Twilight Reef', light: 24, food: 165, current: 35, mutation: 80 },
   rapids: { name: 'Fast Channel', light: 85, food: 85, current: 175, mutation: 125 },
 };
@@ -262,7 +265,7 @@ export async function createBasin({
     throw new Error('Invalid controller for this world.');
   const periodic = rules >= PERIODIC_RULES;
   const size = dimensions(scale, rules, habitat);
-  const archipelago = habitat === 'archipelago';
+  const archipelago = hasShelves(habitat);
   const coastal = archipelago && rules >= COAST_RULES;
   const { width, height, area, fieldSize } = size;
   const controls = { ...habitats[habitat] };
@@ -274,6 +277,7 @@ export async function createBasin({
     ...profile,
     EVOLUTION_RULES: rules,
     REEF_DRAG: coastal,
+    DRY_LAND: habitat === 'tidelands',
     ADAPTIVE_RHYTHMS: adaptive,
     // Local reversible chemistry replaces broad hue multipliers and the
     // old raw red-channel drain. Restore both on earlier saves.
@@ -325,6 +329,11 @@ export async function createBasin({
   // Adapter setup can yield while another basin is running. Give the water
   // solver its own dimensions and constants before waiting for a device.
   const fluid = await createFlow({ ...config, ...settings }, { gpu });
+  if (settings.DRY_LAND) {
+    const { land, elevation } = islands(seed, fluid);
+    fluid.elevation = elevation;
+    fluid.setLand(land);
+  }
   const state = createWorldState({ fluidField: fluid });
   beforeBind?.(fluid);
 
@@ -370,7 +379,8 @@ export async function createBasin({
     }
     const flux = planktonFlux(seed, fluid, state.depthField, targetNutrients);
     state.ambientFood = (x, y, draw) =>
-      draw() < flux(x, y) * (fluid.climate ? fluid.climate.foodAt(x, y) : supply);
+      draw() < flux(x, y) * (fluid.climate ? fluid.climate.foodAt(x, y) : supply) *
+        (fluid.land ? Math.max(0, 1 - 2*groundAt(fluid, x, y)) : 1);
     state.ambientDraw = ambient.next;
   } else if (archipelago) state.ambientFood = planktonSource(fluid, targetLight, targetNutrients);
   fluid.setViscosityField(state.viscosityField);

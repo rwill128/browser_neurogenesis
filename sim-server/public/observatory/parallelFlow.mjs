@@ -65,14 +65,14 @@ class ParallelFlow {
   open() {
     const f = this.field;
     const { size, scaleX, scaleY, referenceSize, periodic, useWrapping, maxVelComponent,
-      viscosity, diffusion, viscosityField, reefDrag } = f;
-    const { EVOLUTION_RULES, REEF_DRAG, MIN_VISCOSITY_MULTIPLIER, MAX_VISCOSITY_MULTIPLIER,
+      viscosity, diffusion, viscosityField, reefDrag, land } = f;
+    const { EVOLUTION_RULES, REEF_DRAG, DRY_LAND, MIN_VISCOSITY_MULTIPLIER, MAX_VISCOSITY_MULTIPLIER,
       FLUID_FADE_RATE, FLUID_SOLVER_ITERATIONS_PRESSURE } = f.config;
     const { vendor, architecture, device, description } = f.solver.device.adapterInfo;
     return this.request('open', {
       adapter: { vendor, architecture, device, description },
       field: { size, scaleX, scaleY, referenceSize, periodic, useWrapping, maxVelComponent,
-        viscosity, diffusion, viscosityField, reefDrag, config: { EVOLUTION_RULES, REEF_DRAG, MIN_VISCOSITY_MULTIPLIER,
+        viscosity, diffusion, viscosityField, reefDrag, land, config: { EVOLUTION_RULES, REEF_DRAG, DRY_LAND, MIN_VISCOSITY_MULTIPLIER,
           MAX_VISCOSITY_MULTIPLIER, FLUID_FADE_RATE, FLUID_SOLVER_ITERATIONS_PRESSURE } },
       banks: this.banks, deposits: this.deposits, stock: this.stock, trace: this.trace,
     });

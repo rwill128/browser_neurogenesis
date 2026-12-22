@@ -379,24 +379,25 @@ function planChanges(data, names) {
   return { marks, notes: lines.map((s) => '<small class="plan-change">' + s + '</small>').join('') };
 }
 
-const gripLabels = ['open', 'closed, free', 'holding a fixed rock', 'holding a drifting rock'];
-const gripColors = ['#b5c3d4', '#79ebce', '#ffe39a', '#ffe39a'];
+const gripLabels = ['open', 'closed, free', 'holding a fixed rock', 'holding a drifting rock', 'planted on ground'];
+const gripColors = ['#b5c3d4', '#79ebce', '#ffe39a', '#ffe39a', '#f4d6ab'];
 
 function gripKey(rows, points, alive) {
   if (!Array.isArray(rows) || !rows.length || rows.length > points.length) return;
-  const cells = [], groups = [[], [], [], []];
+  const cells = [], groups = gripLabels.map(() => []);
   let previous = -1;
   for (const row of rows) {
     if (!Array.isArray(row) || row.length !== 2) return;
     const [i, state] = row;
     if (!Number.isInteger(i) || i <= previous || i >= points.length ||
-        !Number.isInteger(state) || state < 0 || state >= groups.length ||
+        !Number.isInteger(state) || state < 0 || state > 3 ||
         (state >= 2) !== !!points[i].reefContact?.gripped) return;
     previous = i;
-    cells[i] = state;
-    groups[state].push(i + 1);
+    const action = state === 1 && points[i].planted ? 4 : state;
+    cells[i] = action;
+    groups[action].push(i + 1);
   }
-  const labels = [2, 3, 1, 0].filter(s => groups[s].length).map(s =>
+  const labels = [4, 2, 3, 1, 0].filter(s => groups[s].length).map(s =>
     `<span style="color:${gripColors[s]}"><b>${groups[s].join(', ')}</b> ${gripLabels[s]}</span>`);
   const title = alive ? 'Grip cells' : 'Grip cells last seen';
   return { cells, html: `<small class="plan-change grip-cells" style="display:flex;flex-wrap:wrap;justify-content:center;gap:0 12px">

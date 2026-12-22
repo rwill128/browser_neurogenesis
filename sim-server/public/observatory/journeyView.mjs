@@ -1,3 +1,4 @@
+import { hasShelves } from './dimensions.mjs';
 import { OPENING_RULES, reserveShare, validMobilization } from './seedOpening.mjs';
 import { openingPanel } from './openingView.mjs';
 import { lifePath, pathSites, pathDrawing } from './lifePathView.mjs';
@@ -88,7 +89,7 @@ export function seedTraits(traits, world) {
   const prepaid = world?.rules >= OPENING_RULES;
   if (!traits || ![traits.buoyant, traits.response, traits.ready].every(Number.isFinite) ||
       (prepaid ? !validMobilization(traits,world.rules) : !Number.isFinite(traits.light))) return '';
-  const offshore = world?.rules >= OCEAN_RULES && world.habitat === 'archipelago';
+  const offshore = world?.rules >= OCEAN_RULES && hasShelves(world.habitat);
   return `<section class="block seed-traits">
     <div class="sectionhead"><h2>Seed traits</h2><small>Heritable</small></div>
     ${row(offshore ? 'Calm water limit' : 'Can float for up to', seconds(traits.buoyant))}

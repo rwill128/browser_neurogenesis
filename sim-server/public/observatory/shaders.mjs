@@ -5,6 +5,7 @@ import { remnantShader } from './remnantDraw.mjs';
 import { embeddedShader } from './embeddedDraw.mjs';
 import { reservoirShader } from './reservoirDraw.mjs';
 import { nectarShader } from './nectarDraw.mjs';
+import { shoreShader } from './shoreDraw.mjs';
 import { dyeShader } from './dyeField.mjs';
 import { ABUNDANCE_LAYER, abundanceShader } from './abundance.mjs';
 import { LIGHT_FOOD_LAYER, lightFoodShader } from './lightFoodLayer.mjs';
@@ -117,6 +118,7 @@ float grain(vec2 p, float frequency, float phase, float radius) {
   float f=hash(i+5.);
   return (1.-smoothstep(0.,radius*(.3+f), length(d)))*f;
 }
+${shoreShader}
 vec3 traceWater(float value) {
   ${traceGradient}
   // Thin isolines only where the gradient is resolved. Empty water and
@@ -169,11 +171,13 @@ vec3 water() {
     chart += vec3(.162,.077,.014)*field.r + vec3(.02,.055,.060)*field.a;
     col = mix(chart,col,smoothstep(.16,.95,camera.z));
   }
+  float grounded=0.;
+  if(tidelands) col=shoreline(uv,col,field.r,ambient,fog,grounded);
   // Through R130 the blue channel stored the pre-summed dye value.
   float dye=hasFoodTrace ? dot(chemicals.rgb,vec3(1.)) : field.b;
   col = mix(col,chemicals.rgb,clamp(dye*.79,0.,.79));
-  col+=vec3(.34,.63,.68)*(grain(pos,.073,time*.013,.065)*.42+grain(pos,.207,0.,.115)*.21);
-  col+=vec3(.22,.44,.55)*grain(pos,.041,sin(time*.145)*.065,.080)*.27;
+  col+=(1.-grounded)*vec3(.34,.63,.68)*(grain(pos,.073,time*.013,.065)*.42+grain(pos,.207,0.,.115)*.21);
+  col+=(1.-grounded)*vec3(.22,.44,.55)*grain(pos,.041,sin(time*.145)*.065,.080)*.27;
   if(layer==6) {
     col = mix(vec3(.031,.27,.27),vec3(.028,.027,.11),chemicals.a);
     // Isobaths spaced by one tenth of relative depth. Suppress unresolved
@@ -498,6 +502,15 @@ void main() {
   ${remnantShader}
   ${embeddedShader}
   ${reservoirShader}
+  if(kind==36) {
+    // The three ivory pads indicate current traction, never a gait phase.
+    vec2 p=local/props.z;
+    float edge=.62*aa/props.z;
+    float r=min(length(vec2(abs(p.x)-.52,p.y-1.07)),length(p-vec2(0.,1.21)));
+    vec3 pads=mix(vec3(.26,.18,.15),vec3(1.,.945,.75),disk(r,.155,edge));
+    frag=vec4(pads,disk(r,.258,edge)*color.a);
+    return;
+  }
   if(kind==35) {
     frag=nectar(local/props.z,props.w,.7*aa/props.z);
     frag.a*=color.a;

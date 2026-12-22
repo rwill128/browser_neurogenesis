@@ -110,6 +110,10 @@ export async function enableParallelDrift(world, count, minimum = 1) {
   const pool = driftPool(fluid, workers, minimum);
   let timer;
   try {
+    // Share one immutable shoreline across all drift workers. Never send
+    // this plane per tick or transfer the world's live copy.
+    const land = fluid.land && new Float32Array(new SharedArrayBuffer(fluid.land.byteLength));
+    if (land) land.set(fluid.land);
     const ready = [];
     for (let i = 0; i < count; i++) {
       const worker = new Worker(new URL('./particleWorker.mjs', import.meta.url),
@@ -119,7 +123,7 @@ export async function enableParallelDrift(world, count, minimum = 1) {
         worker.onmessage = event => event.data === 'ready' ? resolve() : reject();
         worker.onmessageerror = () => { pool.close(); reject(); };
         worker.onerror = e => { e.preventDefault(); pool.close(); reject(); };
-        worker.postMessage({ startup: { size, scaleX, scaleY, referenceSize, periodic, useWrapping } });
+        worker.postMessage({ startup: { size, scaleX, scaleY, referenceSize, periodic, useWrapping, land } });
       }));
     }
     await Promise.race([Promise.all(ready), new Promise((_, reject) => { timer = setTimeout(reject, 10000); })]);

@@ -321,6 +321,14 @@
                 <div>Deaths<b id="deaths"></b></div>
                 <div>Max gen<b id="generation"></b></div>
               </div>
+              <div id="shoreLife" hidden>
+                <div class="zone-links">
+                  <button type="button" data-zone="water" title="Follow an organism entirely in water">Sea<b></b></button>
+                  <button type="button" data-zone="shore" title="Follow an organism in the surf or straddling the waterline">Shore<b></b></button>
+                  <button type="button" data-zone="land" title="Follow an organism entirely on dry ground">Land<b></b></button>
+                </div>
+                <button type="button" data-zone="planted" title="Follow an organism gripping the ground"><i data-icon="follow"></i>Watch planted feet<b></b></button>
+              </div>
               <details id="birthHistory" hidden>
                 <summary>Time to first child <small></small></summary>
                 <div class="cohort-body"></div>
@@ -593,7 +601,7 @@
               <button type="button" class="secondary" id="regionalMap" hidden>Compare ancestry</button>
             </section>
             <section class="block">
-              <div class="sectionhead"><h2>Life in the water</h2><small id="learners"></small></div>
+              <div class="sectionhead"><h2>Life in the world</h2><small id="learners"></small></div>
               <div id="lifeStats"></div>
               <details id="passages" hidden>
                 <summary>Pollen and seed crossings</summary>
@@ -779,6 +787,7 @@
         <label
           >Habitat<select id="preset">
             <option value="archipelago">Archipelago</option>
+            <option value="tidelands">Tidelands · land and sea</option>
             <option value="basin">Tidal Basin · dense</option>
             <option value="twilight">Twilight Reef</option>
             <option value="rapids">Fast Channel</option>
@@ -1213,6 +1222,29 @@
     <dialog id="help">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <h2>Field guide</h2>
+      <div id="shoreGuide" hidden>
+        <h3>How does a creature crawl ashore?</h3>
+        <p>
+          Choose Watch planted feet in Ecosystem. Three ivory pads light up where
+          a closed gripper touches ground. They brighten as the ground takes more
+          of the load. Watch the coral links contract. A planted cell can hold
+          one end while a muscle draws the other closer. A hard pull can make
+          the foot slip. A grip on a rock occupies that foot.
+        </p>
+        <p>
+          Sea and Land count organisms with every cell in water or on dry ground.
+          Shore includes animals in the surf and bodies spanning both.
+          Select a count to follow a resident. A current, a neighbor or even
+          losing a limb can move an animal into another group.
+        </p>
+        <p>
+          A submerged motor can push a limb onto the beach. Once dry, a jet
+          or swimmer loses its thrust. Leaves still share sunlight. Drying adds
+          up to half again to a bare cell’s basic upkeep. Shell reduces that cost.
+          Plankton grows in the water. Seeds can slide ashore and settle,
+          and pollen can coast across the beach.
+        </p>
+      </div>
       <p id="epochRegionalGuide" hidden>
         The clock shows the sky or incoming plankton at the center of your view.
         Different parts of the ocean enter shortages at different times.
@@ -1231,9 +1263,9 @@
       </p>
       <p id="epochReturnGuide" hidden>
         In Ecosystem, open Regions to compare continuous occupancy and local births.
-        Recolonization lists recent returns after a vacancy. Archipelago worlds
+        Recolonization lists recent returns after a vacancy. Archipelago and Tidelands worlds
         with bank records let you switch between named regions and habitat banks.
-        Banks are large, connected patches of rich water on the starting map,
+        Banks are large, connected patches of productive habitat on the starting map,
         ranked by area. Their boundaries
         stay fixed as the seabed and climate change. A bank can span multiple
         regions, so the two counts can include the same arrival.

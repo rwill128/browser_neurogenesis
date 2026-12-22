@@ -4,6 +4,7 @@ import { buildSeabed } from './geology.mjs';
 import { TERRAIN_RULES } from './terrainEpoch.mjs';
 import { createPerlinNoise } from '../full-sim/js/engine/environmentFields.js';
 import { FOOD_LIGHT_RULES, transmissionField } from './foodLight.mjs';
+import { islandDepth, islandSoil } from './tidelands.mjs';
 import { createShelves } from './archipelago.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 
@@ -166,7 +167,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
   const random = mulberry32(seed);
   const { noise, periodic } = createPerlinNoise(random);
   const { WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
-  const { size: n, scaleX, scaleY } = state.fluidField;
+  const { size: n, scaleX, scaleY, elevation, land } = state.fluidField;
   const torus = config.EVOLUTION_RULES >= PERIODIC_RULES ? { width, height } : null;
   const field = (length, ox, oy) => torus
     ? periodic(width, height, 1 / length, ox, oy)
@@ -276,7 +277,10 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
             }
           }
           labels[idx] = id;
-          const z = (depth[idx] = blend(a.depth, b.depth, c.depth, d.depth, u, v));
+          const ocean = blend(a.depth, b.depth, c.depth, d.depth, u, v);
+          const z = depth[idx] = elevation ? islandDepth(ocean, elevation[idx]) : ocean;
+          // No column of turbid water above a leaf that has emerged.
+          if (land) transmission[idx] += Math.round((255 - transmission[idx])*land[idx]);
           if (snapshot) continue;
           lightField[idx] = archipelago
             ? clamp(0.004 + (1 - z) ** 2 * (0.99 + 0.85 * (lightField[idx] - 0.5)))
@@ -287,6 +291,10 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
             config.MIN_NUTRIENT_VALUE,
             config.MAX_NUTRIENT_VALUE,
           );
+          if (elevation && elevation[idx] > -.24) {
+            nutrientField[idx] = clamp(islandSoil(nutrientField[idx], elevation[idx], fields.local(
+              (i+.5)*scaleX, (j+.5)*scaleY)), config.MIN_NUTRIENT_VALUE, config.MAX_NUTRIENT_VALUE);
+          }
           viscosityField[idx] = clamp(
             0.35 + 6.8 * blend(a.shelter, b.shelter, c.shelter, d.shelter, u, v) + 0.26 * viscosityField[idx],
             config.MIN_VISCOSITY_MULTIPLIER,
@@ -413,7 +421,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
   return {
     labels,
     transmission,
-    seabed: seabed?.finish(depth),
+    seabed: seabed?.finish(depth, elevation),
     areas,
     currents,
     regionAt,

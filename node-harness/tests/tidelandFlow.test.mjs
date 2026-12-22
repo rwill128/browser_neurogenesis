@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import config from '../../sim-server/public/full-sim/js/config.js';
+import { createFlow } from '../../sim-server/public/observatory/flow.mjs';
+import { enableParallelWater } from '../../scripts/parallel-water.mjs';
+import { nativeFlowProvider } from '../../scripts/native-flow.mjs';
+import { startChrome } from '../../scripts/webgpu-world.mjs';
+import { groundAt } from '../../sim-server/public/full-sim/js/engine/land.mjs';
+import { Particle } from '../../sim-server/public/full-sim/js/classes/Particle.js';
+import { beached, entrainSeed, moveSeed } from '../../sim-server/public/observatory/seedTravel.mjs';
+
+const settings = {
+  EVOLUTION_RULES: 178, REEF_DRAG: true, DRY_LAND: true, FLUID_FORCE_FULL_DOMAIN: true,
+  WORLD_WIDTH: 96, WORLD_HEIGHT: 96, FLUID_GRID_SIZE_CONTROL: 16,
+  FLUID_REFERENCE_SIZE: 60, FLUID_DIFFUSION: 0, FLUID_VISCOSITY: 0,
+  FLUID_FADE_RATE: 0, MAX_FLUID_VELOCITY_COMPONENT: 1.5,
+};
+
+for (const backend of ['serial CPU', 'CPU worker', 'native WebGPU']) {
+  const native = backend === 'native WebGPU';
+  test(backend + ' combines shore and reef drag, and pressure never starts a dry current', {
+    skip: native && process.env.BASIN_TEST_NATIVE_GPU !== '1' && 'Set BASIN_TEST_NATIVE_GPU=1.',
+  }, async t => {
+    const f = await createFlow({ ...config, ...settings }, { gpu: native && await nativeFlowProvider() });
+    t.after(() => f.dispose());
+    const n = f.size;
+    f.Vx.fill(.5);
+    f.densityG.fill(128);
+    f.restoreInputs(new Float32Array());
+    f.reefDrag = new Float32Array(n*n).fill(.5, n, 3*n);
+    f.solver?.setReefDrag(f.reefDrag);
+    f.setLand(new Float32Array(n*n).fill(1,0,n).fill(.5,n,2*n));
+    f.setViscosityField(new Float32Array(n*n).fill(1));
+    if (backend === 'CPU worker') await enableParallelWater({ fluid: f });
+    for (let tick=1; tick<=3; tick++) {
+      if (tick > 1) {
+        f.addVelocity(3, 0, 1, 1);
+        f.addVelocity(4, n-1, -1, 1); // force a pressure gradient across the seam
+      }
+      f.overlap?.launch(f.dt);
+      if (backend === 'CPU worker') assert.ok(f.overlap.pending);
+      f.step(tick);
+      await f.settled();
+      if (tick === 1) {
+        assert.ok(f.Vx.every((v, i) => v === ([0, .125, .25][Math.floor(i/n)] ?? .5)));
+        assert.ok(f.densityG.every(v => v === 128));
+      }
+      assert.ok(f.Vx.subarray(0,n).every(v => v === 0));
+      assert.ok(f.Vy.subarray(0,n).every(v => v === 0));
+    }
+  });
+}
+
+test('a fast grain strands at the periodic shore while a seed coasts onto the bank', async t => {
+  const f = await createFlow({ ...config, ...settings }, { gpu: false });
+  t.after(() => f.dispose());
+  const patch = { ...settings, IS_WORLD_WRAPPING: true, PARTICLE_FLUID_INFLUENCE: .26 };
+  const prior = Object.fromEntries(Object.keys(patch).map(k => [k, config[k]]));
+  Object.assign(config, patch);
+  t.after(() => Object.assign(config, prior));
+  f.setLand(Float32Array.from(f.Vx, (_, i) => i % f.size < 5 ? 1 : 0));
+  f.Vx.fill(1);
+  const grain = new Particle(92, 24, f);
+  grain.vel.x = 8;
+  const scrap = new Particle(9, 24, f);
+  scrap.detritusEnergy = 60;
+  const seed = { x: 95, y: 24, vx: .5, vy: 0, response: .3 };
+  for (let i=0; i<60; i++) {
+    grain.update(f.dt);
+    assert.ok(grain.pos.x > 95 && grain.pos.x < 96);
+    scrap.update(f.dt);
+    entrainSeed(seed, f, f.dt);
+    moveSeed(seed, 96, 96, f.dt, true);
+    seed.x %= 96;
+  }
+  assert.ok(beached(seed, f) && seed.x > 0 && seed.x < 15);
+  assert.equal(groundAt(f, scrap.pos.x, scrap.pos.y), 1);
+  assert.deepEqual([scrap.pos.x, scrap.pos.y, scrap.walkAge, scrap.detritusEnergy], [9,24,60,60]);
+});
+
+test('Tidelands Chrome water, drift and checkpoint resume agree on both sides of the shore', {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with hardware Chrome.',
+}, async t => {
+  const host = await startChrome({ seed: 1321, scale: 1, habitat: 'tidelands', controller: 'adaptive' }, {
+    async intervene(world) {
+      const { checkpointFrames, loadStream, saveStream } = await import('./observatory/checkpoints.mjs');
+      const { enableParallelFlow } = await import('./observatory/parallelFlow.mjs');
+      const { enableParallelDrift } = await import('./observatory/parallelDrift.mjs');
+      const { groundAt } = await import('./full-sim/js/engine/land.mjs');
+      const f = world.fluid;
+      if (!f.land.some(x => x === 1) || !f.land.some(x => x === 0)) throw Error('Missing coast');
+      if (world.state.particles.some(p => groundAt(f,p.pos.x,p.pos.y) >= .5)) throw Error('Inland plankton');
+      const i = f.land.indexOf(1);
+      const x = (i % f.size + .5) * f.scaleX, y = (Math.floor(i / f.size) + .5) * f.scaleY;
+      world.brush('feed', x, y, 0, 0);
+      const copy = await loadStream(saveStream(world));
+      try {
+        if (!await enableParallelFlow(copy) || !await enableParallelDrift(copy, 2))
+          throw Error('Missing helpers');
+        for (let j=0; j<16; j++) for (const w of [world, copy]) {
+          if (j===1) w.brush('stir', x, y, 3, 2);
+          w.step();
+          await w.fluid.settled();
+          const {Vx,Vy,land} = w.fluid;
+          if (land.some((v,i) => v === 1 && (Vx[i] || Vy[i]))) throw Error('Dry current');
+        }
+        const bytes = async w => new Uint8Array(await new Response(checkpointFrames(w)).arrayBuffer());
+        const a = await bytes(world), b = await bytes(copy);
+        if (a.length !== b.length || !a.every((v,j) => v === b[j])) throw Error('Archive mismatch');
+        return copy.state.drift.stats.predicted;
+      } finally { copy.dispose(); }
+    },
+  });
+  t.after(() => host.dispose());
+  assert.ok(await host.intervene() > 0);
+});

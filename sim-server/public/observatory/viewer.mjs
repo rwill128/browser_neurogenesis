@@ -9,6 +9,7 @@ import { biteLights } from './biteLight.mjs';
 import { LATE_POLICY_RULES } from '../full-sim/js/classes/policySnapshot.mjs';
 import { MEAL_HISTORY_RULES } from './firstMeals.mjs';
 import { openMeals } from './firstMealsView.mjs';
+import { selectedMeal, mealKey } from './sharedSeedView.mjs';
 import { trialDialog } from './trialView.mjs';
 import { feedingTests } from './historyCues.mjs';
 import { OPENING_RULES, openingFilters } from './seedOpening.mjs';
@@ -398,6 +399,7 @@ export function mountViewer(source) {
       following = false;
       selected = null;
       lastSplit = undefined;
+      meal = undefined;
       pinnedPart = null;
       inspect(null);
     }
@@ -419,20 +421,22 @@ export function mountViewer(source) {
 
   // Let the reader finish inspecting a live snapshot after it rotates out
   // of the feed. A recording only knows the events inside the chosen frame.
-  let lastSplit,peerPage=0;
+  let lastSplit,meal,peerPage=0;
   function renderDetails() {
     const current = selected && world.branchLosses?.find(r => r.id === selected.id);
     if (review || current || lastSplit?.id !== selected?.id || lastSplit?.tick > world.tick)
       lastSplit = current;
-    details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair, lastSplit, peerPage, pair.chemistryPair);
+    if (meal) meal = selectedMeal(world, selected?.id, mealKey(meal), review ? undefined : meal);
+    details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair, lastSplit, peerPage, pair.chemistryPair, meal);
   }
 
   let preferredCue;
-  function select(b, follow = false, navigating = false) {
+  function select(b, follow = false, navigating = false, seedMeal) {
     pendingSignal = undefined;
     preferredCue = undefined;
     if (!navigating) trail.length = 0;
     selected = b;
+    meal = seedMeal;
     peerPage=0;
     trailAge = null;
     pinnedPart = null;
@@ -776,6 +780,10 @@ export function mountViewer(source) {
     if (b.id === 'pick') select(world.population.at(-1), true);
     if (b.dataset.body !== undefined || b.dataset.root !== undefined) {
       const target = world.living.get(Number(b.dataset.body));
+      const clickedMeal = b.dataset.seedMeal;
+      if (clickedMeal && !target) return notify('This eater has died.');
+      const observation = clickedMeal && selectedMeal(world, target.id, clickedMeal, review ? undefined : meal);
+      if (clickedMeal && !observation) return notify('This meal is no longer in the recent observations.');
       // The parent may be washing a different animal, far from the child.
       if (b.closest('.surface-trace')) {
         pair.stop();
@@ -873,7 +881,11 @@ export function mountViewer(source) {
         if (trail.length === 64) trail.shift();
         trail.push(selected.id);
       }
-      select(latest, true, navigating);
+      select(latest, true, navigating, observation);
+      if (observation) {
+        pendingSignal = {id:target.id,panel:'selectedMeal'};
+        return revealSignal();
+      }
       if (historical) {
         pendingSignal = {id:target.id,panel:'livingGrips',history:true};
         return revealSignal();
@@ -1781,7 +1793,7 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button, #cellSupport button, #energyTrail button, #watchGrain)')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button, #cellSupport button, #energyTrail button, #watchGrain, [data-seed-meal])')
       ) {
         pendingPanel = false;
         if (page === 'overview') {
@@ -2183,6 +2195,7 @@ export function mountViewer(source) {
     if (reset) {
       frame.drawn = undefined;
       lastSplit = undefined;
+      meal = undefined;
       delete $('watchSplit').dataset.lastSplit;
       delete $('watchSplit').dataset.lastTick;
       dye.clear();

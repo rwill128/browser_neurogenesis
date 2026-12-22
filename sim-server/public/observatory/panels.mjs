@@ -42,6 +42,7 @@ import { PROVISION_RULES } from '../full-sim/js/classes/provisions.mjs';
 import { exchangePanel, recentBites } from './exchangePanel.mjs';
 import { feedingProfile, lifetimeSources } from './feedingWatch.mjs';
 import { dietPanel, feedingTotals } from './seedDietView.mjs';
+import { mealCard, showSeedMeals } from './sharedSeedView.mjs';
 import { journeyPanel, seedTraits, seedStock } from './journeyView.mjs';
 import { crossPanel } from './crossView.mjs';
 import { routeProfile } from './recordedRoutes.mjs';
@@ -176,6 +177,7 @@ export function overview(w, view, advance = false) {
   }))
     el(id).textContent = n;
   showCohorts(el('birthHistory'), w);
+  showSeedMeals(el('seedMeals'), w);
   showClaspWatch(el('watchClasp'), w);
   showSplitWatch(el('watchSplit'), w);
   const mixes = new Set();
@@ -324,7 +326,7 @@ function anchorReading(pane,selectors,field,pin) {
   }
 }
 
-export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null, fieldPair = null, split = null, peerPage = 0, tracked = null) {
+export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null, fieldPair = null, split = null, peerPage = 0, tracked = null, meal = null) {
   const pane = el('details');
   if (!body) {
     // The empty inspector has no live values. Keep its focus and hit target
@@ -362,6 +364,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const power = alive && powerPanel(w, body);
   const encounters = el('gripPartners');
   const focusPeer = pane.querySelector?.('[data-grip-peer]:focus-visible');
+  const focusEater = pane.querySelector?.('[data-seed-meal]:focus-visible')?.dataset.body;
   const peer = focusPeer?.dataset.owner === String(id) ? Number(focusPeer.dataset.gripPeer) : null;
   const gripFocus = encounters?.dataset?.id===String(id) && encounters.querySelector('summary:focus-visible');
   const rates=el('membraneRates');
@@ -487,6 +490,11 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${parentGrip?.html ?? ''}
     ${alive ? journeyPanel(w, body, pin) : ''}
     ${alive ? seedTraits(development?.seed, w) : ''}
+    ${meal ? `<section id="selectedMeal" class="block" tabindex="-1">
+      <div class="sectionhead"><h2>One seed, several eaters</h2></div>
+      ${mealCard(w,meal,id)}
+      <p>Last observed bite at tick ${meal.last.toLocaleString()}. Amounts include energy reserved for offspring.</p>
+    </section>` : ''}
     ${alive ? dietPanel(development?.diet, pin) : ''}
     ${crossPanel(body, development, waiting ? null : policySource, alive && w.hasPositionSources)}
     ${alive ? routeProfile(w, id, pin) : ''}
@@ -592,6 +600,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     (target ?? panel)?.focus({preventScroll:true});
   }
   if (gripFocus) el('gripPartners')?.querySelector('summary')?.focus({preventScroll:true});
+  if (focusEater && meal) (pane.querySelector('[data-seed-meal][data-body="' + focusEater + '"]') ??
+    el('selectedMeal'))?.focus({preventScroll:true});
   restoreReading?.();
   if (energy) {
     const section = el('energyTrail');

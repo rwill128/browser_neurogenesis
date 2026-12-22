@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Find eaters that took energy from one seed
+
+[Checkpoint 430](docs/ONE-SEED.md#find-a-meal-in-your-own-world) adds **Ecosystem → One seed, several eaters**. In a 24× Chrome replay, #6965 took 350.2 and #9124 took 116.8. The browser also found a different pair eating a partially depleted seed. Both cards agreed on desktop and mobile. Keyboard stepping now preserves focus while refreshing the portions. Rules remain 168. The main suite passed 3,832 tests with 32 skipped. The separate hardware suite passed 46 with five skipped.
+
+At tick 18,000 eight living organisms in Archipelago 1341 had received more through grips, after subtracting exports, than they gathered from light, food and prey combined. Only four had lived for at least 600 ticks. Trace the actual suppliers and follow reproduction before drawing conclusions. A private food-eye worker preserved the measured saves but saved less than one percent in 24×. Keep the current search and measure repeated lookup costs separately.
+
 ## A cleaner and its parent divide a seed
 
 [Checkpoint 429](docs/ONE-SEED.md) follows the actual seed and both mouths. Washing shifted 30.9451 energy of the meal to the parent. Its emitter appeared at tick 6,344 in the original encounter and was still absent at 6,513 without washing. Closing both energy connections also produced the emitter with a smaller meal. Test through 9,000 and give the viewer a way to find multiple animals feeding on the same seed.

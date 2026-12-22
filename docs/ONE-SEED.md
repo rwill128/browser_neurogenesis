@@ -2,6 +2,16 @@
 
 A swimmer on #9124 removed dye from its parent's mouth. Both animals then ate the same floating seed. Cleaning let the parent take a larger share in this encounter. Even with its extra food, the parent ended the observation with slightly less energy in reserve and one more living cell.
 
+## Find a meal in your own world
+
+In **Ecosystem → One seed, several eaters**, select a living eater. The inspector follows that animal and keeps the other eater's portion beside its own. Select the other row to switch animals. On the seed from #7981 the parent's last bite was at 6,321. The offspring's first came at 6,329. The two ate on different ticks. Other seeds can lose energy to multiple animals on the same tick.
+
+The bar starts from the provision at first bite. Each colored portion counts actual seed energy taken by one animal, including anything immediately stowed for reproduction. Different mouths of one animal add to the same portion. The last segment shows what was left at the last observed bite. The seed may since have sprouted or ruptured. A meal can involve unrelated passersby, with or without a grip. It gives no direct evidence of cooperation.
+
+The view shows up to six recent examples with at least two observed eaters and a bite within the last 600 ticks. It keeps at most 192 candidates with one eater and 48 with several. Only the first eight eaters on a seed get individual rows. The rest go under **Other eaters**. If a record starts partway through, unobserved intake goes under **Earlier bites**. The second seed in our Chrome test had already lost 38.3 energy when observed again. Its two visible eaters then took 16.5 each.
+
+Measurement starts at a live frame. A new observation after loading a save needs two new eaters to qualify. Saving the world preserves the actual reserves and first bite. The short viewer history stays outside the simulation. A recording can include the observations made in its own frames. Older recordings and frames where the optional data did not fit have no such history. A live inspector can retain the last reading after a meal leaves the recent list. Seeking a recording always uses the chosen frame.
+
 ## What changed?
 
 We restored 24× Archipelago 1341 at tick 6,000 and followed the [three relatives](BIRTH-FLOW.md) through 6,513. One comparison disabled washing on the pair #6965 and #9124 for that interval. Both runs retained their grips, ability to pass energy and full fluid and body dynamics. On the ordinary trajectory, #9124 spent 4.6725 washing the parent's mouth on 250 ticks. #6965 never washed back during this interval.

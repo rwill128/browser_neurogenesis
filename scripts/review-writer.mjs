@@ -24,6 +24,10 @@ export function reviewDescription(packet, limit = limits.description) {
   const description = json(packet);
   if (description.byteLength <= limit) return { description };
   const field = tissueField(packet.meta.rules), reason = 'description size limit';
+  if (packet.sharedSeeds !== undefined) {
+    const { sharedSeeds, ...prior } = packet;
+    return { ...reviewDescription(prior, limit), sharedSeedsSkipped: reason };
+  }
   if (packet.selfHits !== undefined) {
     const { selfHits, ...prior } = packet;
     return { ...reviewDescription(prior, limit), selfHitsSkipped: reason };

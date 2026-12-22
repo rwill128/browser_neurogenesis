@@ -11,6 +11,7 @@ import { readClasps, readArmorRow, readArmorPoint, packClasp, inspectBalances, r
 import { startSelfHits, snapshotSelfHits, readSelfHits } from './selfHits.mjs';
 import { startThornHits, snapshotThornHits, readThornHits } from './thornHits.mjs';
 import { startSurfacePulses, snapshotPulses, readPulses } from './surfacePulses.mjs';
+import { startSharedSeeds, snapshotSharedSeeds, validSharedSeeds } from './sharedSeeds.mjs';
 import { startFieldForces, snapshotForces, readForces } from './fieldForces.mjs';
 import { startBranchLosses, snapshotBranchLosses, readBranchLosses } from './branchLoss.mjs';
 import { PARENT_GRIP_RULES, writeParentGrip, readParentGrip } from './parentGrip.mjs';
@@ -825,7 +826,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
 } = {}) {
   // Start only at a live display or recording boundary. A checkpoint being
   // converted directly to a recording has no step() and no strike history.
-  let biteFlow, selfHits, thornHits, surfacePulses, fieldForces, branchLosses, foodHistory = false;
+  let biteFlow, selfHits, thornHits, surfacePulses, sharedSeeds, fieldForces, branchLosses, foodHistory = false;
   if (typeof world.step === 'function') {
     startBranchLosses(world);
     branchLosses=snapshotBranchLosses(world);
@@ -837,6 +838,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     thornHits=snapshotThornHits(world);
     startSurfacePulses(world);
     surfacePulses=snapshotPulses(world);
+    if (startSharedSeeds(world)) sharedSeeds = snapshotSharedSeeds(world);
     startExchanges(world);
     foodHistory = startFoodHistory(world);
     startRecoilHistory(world);
@@ -927,6 +929,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(selfHits && { selfHits }),
     ...(thornHits && { thornHits }),
     ...(surfacePulses && { surfacePulses }),
+    ...(sharedSeeds && { sharedSeeds }),
     ...(fieldForces && { fieldForces }),
     ...(branchLosses && { branchLosses }),
     ...(world.rules >= BEARING_RULES && world.state.spatialGrid?.observeBiteFlow?.inputs ? { biteInputs:true, biteCommands:true } : {}),
@@ -1650,6 +1653,9 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.selfHits=readSelfHits(packet.selfHits,view,packet.counts.points);
   view.thornHits=readThornHits(packet.thornHits,view,packet.counts.points);
   view.surfacePulses=readPulses(packet.surfacePulses,view,packet.counts.points);
+  if (packet.sharedSeeds !== undefined && !validSharedSeeds(packet.sharedSeeds, view.tick, view.rules))
+    throw new Error('Invalid shared seed history');
+  view.sharedSeeds = packet.sharedSeeds;
   view.fieldForces=readForces(packet.fieldForces,view,packet.counts.points);
   view.branchLosses=readBranchLosses(packet.branchLosses,view);
   for (const name of ['traceBodies','traceTurns','traceChanges']) {

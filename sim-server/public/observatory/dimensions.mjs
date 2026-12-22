@@ -11,7 +11,7 @@ export const worldScales = [4, 8, 12, 16];
 // At 40× the largest index is 14,745,599. A 43× grid would alias distant cells.
 export const MAX_HEADLESS_SCALE = 40;
 export const headlessScales = [...worldScales, 24, 32, MAX_HEADLESS_SCALE];
-// Archipelago's lower stocking density keeps a 24× start below the
+// Lower stocking density in both shelf habitats keeps a 24× start below the
 // body count of an ordinary 16× world. Later population growth is uncapped.
 const sparseScales = [...worldScales, 24];
 export const hasShelves = habitat => habitat === 'archipelago' || habitat === 'tidelands';
@@ -23,8 +23,14 @@ export const POPULATION_REFERENCE = 58;
 export const OFFSPRING_SHARE = 0.39;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 179;
-export const DEFAULT_HABITAT = 'archipelago';
+export const CURRENT_RULES = 180;
+export const DEFAULT_HABITAT = 'tidelands';
+
+// Recordings and benchmarks can request a historical launch by rule number.
+export function defaultHabitatForRules(rules = CURRENT_RULES) {
+  if (rules < 77) return 'basin';
+  return rules < 180 ? 'archipelago' : DEFAULT_HABITAT;
+}
 
 // The number of drifting propagules is separate from active bodies.
 export const MOTES_PER_AREA = 576;

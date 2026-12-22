@@ -1,6 +1,10 @@
 # Coating on individual cells
 
-Checkpoint 459. Start a fresh 4× Tidelands world with seed 502223776. Follow #44, open **Organism → Living shell** and select the first chloroplast. A pale ring follows it as it moves. The blue in its outer gel shows the protective coating it has actually built. Cells 4 and 5 are also chloroplasts and stay bare. A cell can lose protection on the side struck by a fang while keeping its opposite side intact.
+From rules 180, each distinct starting site has a one-in-eight chance of a positive coating target. Most starting sites stay bare. The thickness range, mutation, inheritance, construction and repair costs are unchanged. On exposed ground the coating also reduces [water loss](TIDELANDS.md).
+
+## Example from checkpoint 459
+
+The following observations use rules 179 in 4× Tidelands with seed 502223776. Follow #44, open **Organism → Living shell** and select the first chloroplast. A pale ring follows it as it moves. The blue in its outer gel shows the protective coating it has actually built. Cells 4 and 5 are also chloroplasts and stay bare. A cell can lose protection on the side struck by a fang while keeping its opposite side intact.
 
 **Target** is the inherited thickness. **Now** is the mean across the cell’s surface. **Cost** is the energy to build from bare tissue to the target at the current size. A cell that has already built its shell has paid this cost as it grew. A damaged cell pays only to replace lost material.
 
@@ -14,7 +18,7 @@ The larger tradeoff can be reduced intake. Mean thickness t reduces that node's 
 
 Earlier worlds derive a target from two body traits and the current link count. They retain those rules on load. From rules 179 each site inherits its own target from zero to one. The old body fields remain in the file for compatibility and no longer drive thickness. Material hardness still comes from the body. Adding or losing a joint does not change a surviving cell's target.
 
-Each distinct starting site has a one-in-four chance of being bare. The remaining draws favor thin films. Corresponding sites on repeated arms start alike. They can mutate independently after duplication or pollen exchange. A site gets a mutation opportunity at one third of the configured mutation rate. Most changes move the target by up to 0.24, one in ten can span the full range. Endpoints are clamped. A descendant inherits the recipe. New and regrown tissue starts bare.
+Under rules 179 each distinct starting site had a one-in-four chance of being bare. The remaining draws favor thin films. Corresponding sites on repeated arms start alike. They can mutate independently after duplication or pollen exchange. A site gets a mutation opportunity at one third of the configured mutation rate. Most changes move the target by up to 0.24, one in ten can span the full range. Endpoints are clamped. A descendant inherits the recipe. New and regrown tissue starts bare.
 
 In this Tidelands run, all three of #44's chloroplasts had three links. The fourth cell changed from a zero target to 3.56% in its child #206. Its grandchild #224 retained that change at tick 6,000. The other branch through #226 and #296 kept the original three values. Of 347 births without pollen, 51 changed exactly one target among sites with matching origins. New or lost sites are excluded from this comparison.
 

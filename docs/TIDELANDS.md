@@ -1,6 +1,6 @@
 # Tidelands · checkpoint 457
 
-Choose **Tidelands** in the world menu. Try 4× seed 1321 for a broken coast, or 4× seed 53 and follow #45 from the beginning. In **Ecosystem**, cycle through **Sea**, **Shore**, **Land** or **Watch planted feet**. Zoom in to see the three pads on a closed gripper. A planted foot can still slip. The controls also work in recordings.
+Fresh browser and runner sessions open in **8× Tidelands**. Try 4× seed 1321 for a broken coast, or 4× seed 53 and follow #45 from the beginning. In **Ecosystem**, cycle through **Sea**, **Shore**, **Land** or **Watch planted feet**. Zoom in to see the three pads on a closed gripper. A planted foot can still slip. The controls also work in recordings.
 
 ## One body across the waterline
 

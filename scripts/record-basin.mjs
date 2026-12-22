@@ -10,7 +10,7 @@
 import { watchToken } from '../sim-server/public/observatory/remote-session.mjs';
 import { TOUCH_RULES } from '../sim-server/public/full-sim/js/classes/touchResponse.mjs';
 import { createHash } from 'node:crypto';
-import { browserScales, DEFAULT_HABITAT } from '../sim-server/public/observatory/world.mjs';
+import { browserScales, DEFAULT_HABITAT, defaultHabitatForRules } from '../sim-server/public/observatory/world.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -21,7 +21,7 @@ import { once } from 'node:events';
 import { pipeline } from 'node:stream/promises';
 
 const defaults = {
-  out: 'artifacts/basin.mp4', camera: 'reveal', scale: '8', seed: '1321', habitat: DEFAULT_HABITAT,
+  out: 'artifacts/basin.mp4', camera: 'reveal', scale: '8', seed: '1321',
   width: '1440', height: '1056', seconds: '12', fps: '30', start: '0', span: '150',
 };
 // Keep the capability out of argv, logs, output metadata and child environments.
@@ -30,6 +30,7 @@ if (process.argv.slice(2).some(value => value.includes('#watch=')))
 const { values, tokens } = parseArgs({
   tokens: true,
   options: {
+    habitat: { type: 'string' },
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
     rules: { type: 'string' }, controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
@@ -134,10 +135,12 @@ const ticksPerFrame = values['ticks-per-frame'] ? integer('ticks-per-frame') : v
 if (values.watch && ticksPerFrame !== 1) throw new Error('Linked recording captures one frame per tick.');
 if (!Number.isInteger(ticksPerFrame)) throw new Error('For this frame rate, supply an integer --ticks-per-frame');
 const frames = Math.round(Number(values.seconds) * fps);
+const rules = values.rules === undefined ? undefined : integer('rules');
 const options = {
   fps, frames, ticksPerFrame, linked: values.watch, resumed: values.watch ? undefined : Boolean(values.resume),
-  rules: values.rules === undefined ? undefined : integer('rules'), brace: values.brace,
-  camera: values.camera, controller: values.controller, seed: integer('seed', 0), habitat: values.habitat,
+  rules, brace: values.brace,
+  camera: values.camera, controller: values.controller, seed: integer('seed', 0),
+  habitat: values.habitat ?? defaultHabitatForRules(rules),
   gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };

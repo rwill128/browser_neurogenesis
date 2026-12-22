@@ -2346,10 +2346,11 @@ export function mountViewer(source) {
         : 'Growing ' +
             size.founders.toLocaleString() +
             ' organisms in ' +
+            habitats[habitat].name + ' · ' +
             size.width.toLocaleString() +
             ' × ' +
             size.height.toLocaleString() +
-            ' water…',
+            '…',
       0,
     );
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { CURRENT_RULES, DEFAULT_SCALE, DEFAULT_HABITAT, browserScales } from '../sim-server/public/observatory/dimensions.mjs';
+import { CURRENT_RULES, DEFAULT_SCALE, defaultHabitatForRules, browserScales } from '../sim-server/public/observatory/dimensions.mjs';
 
 const usage =
   'Usage: node scripts/bench-restored-worlds.mjs (WORLD.ngz | --seed N [--scale 8] [--rules N]) BASE [CANDIDATE] [--warmup 60] [--ticks 160] [--block 20] [--parallel]';
@@ -107,11 +107,11 @@ export async function compareRestored(
   { resume, seed, scale, rules, base, candidate = '.', warmup = 60, ticks = 160, block = 20, parallel = false },
   open = launch,
 ) {
-  // Match the default adaptive Archipelago in both trees, even if a
+  // Match the same adaptive world in both trees, even if a
   // source tree has different default rules. Never override a save.
   const fresh = seed !== undefined;
   const options = fresh
-    ? { seed, scale: scale ?? DEFAULT_SCALE, rules: rules ?? CURRENT_RULES, habitat: DEFAULT_HABITAT, controller: 'adaptive' }
+    ? { seed, scale: scale ?? DEFAULT_SCALE, rules: rules ?? CURRENT_RULES, habitat: defaultHabitatForRules(rules), controller: 'adaptive' }
     : { resume: resume && resolve(resume) };
   if (fresh) {
     if (resume !== undefined || !Number.isSafeInteger(seed) || !browserScales(options.habitat).includes(options.scale) ||

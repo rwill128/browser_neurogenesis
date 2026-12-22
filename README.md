@@ -10,7 +10,7 @@ See [a jet and an eye grow back after an attack](docs/FRACTURES.md) in four fram
 
 On macOS with Python 3, double-click **Start Neurogenesis.command**. Leave its Terminal window open while you play. Press Control-C there to stop the server.
 
-Open the Observatory to start an 8× Archipelago with **Adaptive rhythms**. Each animal inherits a movement pattern. Whether it grows neurons, uses them and lets them change its movements can all evolve. Under **Ecosystem → Find an organism → Adaptive rhythms**, compare **Active brain** with **No neural cells**. Select an animal and look for **Brain influence** to see how much its movements actually change.
+The Observatory opens in **8× [Tidelands](docs/TIDELANDS.md)** with **Adaptive rhythms**. Choose **Sea**, **Shore** or **Land** in the Ecosystem tab to follow a resident. Each animal inherits a movement pattern. Whether it grows neurons, uses them and lets them change its movements can all evolve. Under **Ecosystem → Find an organism → Adaptive rhythms**, compare **Active brain** with **No neural cells**. Select an animal and look for **Brain influence** to see how much its movements actually change.
 
 To see where an animal gets the energy to move, select it and open **Organism → Cell reserves**. Watch the fill inside each cell as it works, feeds or shares energy through the joints. [See how moving the light from one arm to the other changed which jet could keep firing](docs/LOCAL-ENERGY.md).
 
@@ -130,11 +130,11 @@ Choose **Food trace → Find change** to see which cells sense a rise or fall fr
 
 Drag to pan, scroll or pinch to zoom, and press **0** to fit the basin. **Space** pauses, **.** steps one tick and **1–4** select Inspect, Stir, Feed and Shade.
 
-Choose **4×** under **World size** for faster browser experiments, or open [the 4× Archipelago](http://127.0.0.1:8000/observatory/?size=4&habitat=archipelago) with the server above. Fresh launches start in **8× Archipelago**. The size beside the habitat is independent of the playback speed. All sizes use the same biology and physical resolution. Older saves continue with their original populations.
+Choose **4×** under **World size** for faster browser experiments, or open [4× Tidelands](http://127.0.0.1:8000/observatory/?size=4&habitat=tidelands) with the server above. The size beside the habitat is independent of the playback speed. All sizes use the same biology and physical resolution. Older saves continue with their original populations.
 
 Open the [24× Archipelago](http://127.0.0.1:8000/observatory/?habitat=archipelago&size=24&seed=1321&paused=1) to see a whole ocean with widely separated banks. Compare **Light**, **Nutrients** and **Depth**, then watch **Abundance** as generations pass. The [Archipelago field notes](docs/ARCHIPELAGO.md) trace an actual crossing and explain what the maps measure. A URL with an explicit habitat keeps that selection. Use [Tidal Basin](http://127.0.0.1:8000/observatory/?habitat=basin&size=4) for the dense reference conditions.
 
-| Size | Connected water | Tidal Basin, Twilight Reef or Fast Channel | Archipelago | Fluid grid |
+| Size | World dimensions | Tidal Basin, Twilight Reef or Fast Channel | Tidelands or Archipelago | Fluid grid |
 | --- | --- | ---: | ---: | ---: |
 | 4× | 2,400 × 1,760 | 704 | 176 | 384 × 384 |
 | 8× | 4,800 × 3,520 | 2,816 | 704 | 768 × 768 |
@@ -144,7 +144,7 @@ Open the [24× Archipelago](http://127.0.0.1:8000/observatory/?habitat=archipela
 | 32× | 19,200 × 14,080 | 45,056 | 11,264 | 3,072 × 3,072 |
 | 40× | 24,000 × 17,600 | 70,400 | 17,600 | 3,840 × 3,840 |
 
-Counts are starting organisms. Populations can grow much larger. All habitats except Archipelago require the [Node runner and linked viewer](docs/HEADLESS.md#very-large-worlds) above 16×. For Archipelago the browser supports up to 24×. The 32× and 40× sizes are experimental. Use Node for long, memory-intensive runs. The same engine simulates every region offscreen.
+Counts are starting organisms. Populations can grow much larger. The browser supports up to 24× in Tidelands and Archipelago, and 16× elsewhere. For larger worlds use the [Node runner and linked viewer](docs/HEADLESS.md#very-large-worlds). The 32× and 40× sizes are experimental. Use Node for long, memory-intensive runs. The same engine simulates every region offscreen.
 
 In **Find an organism**, choose **Growing a branch**, **Gripping a rock** or another observation. Check the region box to search the area at the center of the camera. The arrow button cycles through living matches. Pause to keep them from changing, then click **Follow**. An organism can appear in multiple searches. Muscle tension means a loaded muscle at 5% activation or more. Inherited learning means that some learned weights transferred, with no guarantee the changes help.
 

@@ -31,7 +31,8 @@ to retain every save. SIGINT and SIGTERM save at a completed tick.
 Use --stop-at-bodies N to save and exit at the first boundary with N or more living bodies.
 Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
 Use --parallel-water to overlap CPU water and spatial indexing on two cores.
-Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16 (24 in Archipelago).
+New runs default to ${DEFAULT_SCALE}× ${habitats[DEFAULT_HABITAT].name}.
+Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16 (24 in Tidelands and Archipelago).
 Use --native-gpu for hardware water in Node with optional Dawn bindings, up to scale ${headlessScales.at(-1)}.
 For large worlds, see docs/HEADLESS.md for Node heap and memory guidance.
 Use --audit-contacts to measure crossed links and cell overlap after every completed step.

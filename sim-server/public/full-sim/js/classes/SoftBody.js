@@ -3990,7 +3990,9 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= TOUCH_RULES) {
             for (const site of this.blueprintPoints) site.touchBias ??= 0;
         }
-        if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) seedCoatTargets(this, config.EXPLORATION_SEED);
+        if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) {
+            seedCoatTargets(this, config.EXPLORATION_SEED, config.EVOLUTION_RULES);
+        }
         if (config.EVOLUTION_RULES >= 11) setOrganLoci(this);
         this.massPoints = [];
         this.springs = [];

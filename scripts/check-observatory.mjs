@@ -73,7 +73,11 @@ try {
   }
   assert.ok(Number(await text('#births')) > 0, 'Expected a birth by tick ' + tick);
   assert.equal(page.url(), prefix + 'observatory/');
-  assert.equal(await text('#habitatName'), 'Archipelago');
+  assert.equal(await text('#habitatName'), 'Tidelands');
+  assert.equal(await text('#controllerLabel'), 'Adaptive rhythms');
+  for (const zone of ['water', 'shore', 'land']) {
+    assert.match(await text('[data-zone="' + zone + '"] b'), /^[1-9]/);
+  }
   assert.equal(await text('#worldScale'), '8×');
   await click('#play');
   await page.waitForFunction(() => document.querySelector('#engine').textContent.includes('Paused'));
@@ -127,9 +131,7 @@ try {
   assert.match(await motion.innerText(), /Thrust shared across body/);
   assert.doesNotMatch(await motion.innerText(), /NaN|Infinity/);
   assert.ok(await motion.locator('svg').getAttribute('aria-label'));
-  const retention = page.locator('#details .retention');
-  assert.equal(await retention.locator('.bar').count(), 4);
-  assert.match(await retention.innerText(), /Combined signals/);
+  assert.match(await text('#details .brain-influence'), /Retention for offspring/);
   assert.doesNotMatch(await text('#details'), /a quarter of a parent/);
   assert.equal(await page.locator('#details .anatomy-pair svg').count(), 2);
   assert.match(await text('#details .development'), /Energy spent growing/);
@@ -198,7 +200,7 @@ try {
     assert.equal(await page.isVisible('#layerKey'), name !== 'Natural');
   };
   await map('Diet');
-  assert.deepEqual(await page.locator('.dietKey span').allTextContents(), ['Light','Food','Prey','None yet']);
+  assert.deepEqual(await page.locator('.dietKey span').allTextContents(), ['Light','Food + seeds','Prey','None yet']);
   await map('Light & food');
   await page.locator('#sampleFrame').waitFor();
   await page.mouse.move(420, 315);
@@ -408,7 +410,8 @@ try {
   await click('#habitat');
   assert.equal(await page.inputValue('#worldSize'), '8');
   assert.deepEqual(await page.locator('#worldSize option').evaluateAll(list => list.map(o => o.value)), ['4', '8', '12', '16', '24']);
-  assert.equal(await page.inputValue('#preset'), 'archipelago');
+  assert.equal(await page.inputValue('#preset'), 'tidelands');
+  assert.equal(await page.locator('#preset option').first().getAttribute('value'), 'tidelands');
   assert.match(await text('#worldSize option:checked'), /704 organisms/);
   await page.locator('#worldSize').selectOption('24');
   assert.match((await text('#worldSize option:checked')).replace(/[^0-9]/g, ''), /14400105606336$/);
@@ -417,6 +420,7 @@ try {
   assert.equal(await page.locator('#worldSize option[value="24"]').count(), 0);
   await page.locator('#worldSize').selectOption('4');
   await page.locator('#preset').selectOption('twilight');
+  await page.locator('#controller').selectOption('neural');
   await page.locator('#seed').fill('77');
   await page.locator('#repeat').check();
   await click('#newForm .primary');
@@ -425,6 +429,12 @@ try {
   await page.waitForFunction(() => document.querySelector('#engine').textContent.includes('CPU'));
   assert.equal(await text('#habitatName'), 'Twilight Reef');
   assert.equal(await text('#worldScale'), '4×');
+  await click('#specimen');
+  const retention = page.locator('#details .retention');
+  await retention.waitFor();
+  assert.equal(await retention.locator('.bar').count(), 4);
+  assert.match(await retention.innerText(), /Combined signals/);
+  await click('[data-page=overview]');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('aside').waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);

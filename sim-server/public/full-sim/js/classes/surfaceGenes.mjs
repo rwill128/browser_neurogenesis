@@ -5,14 +5,16 @@ import { mulberry32 } from '../engine/random.mjs';
 // travels through the germline. Seed-coat chemistry is a separate trait.
 export const SURFACE_RULES = 104;
 export const LOCAL_COAT_RULES = 179;
+export const SPARSE_COAT_RULES = 180;
 
 const fraction = x => Number.isFinite(x) && x >= 0 && x <= 1;
 export const validCoatTarget = fraction;
 
-// Start each distinct site with a quarter chance of bare tissue. The
-// remaining draws favor thin films. Repeated arms start symmetrically,
-// but an inherited zero (or a later asymmetry) always survives a rebuild.
-export function seedCoatTargets(body, seed) {
+// One in eight starting sites builds a coating. Keep the same thin-biased
+// thickness distribution among those sites and one draw per distinct row.
+// Repeated arms start symmetrically. Inherited targets always take priority.
+export function seedCoatTargets(body, seed, rules = SPARSE_COAT_RULES) {
+  const bare = rules >= SPARSE_COAT_RULES ? .875 : .25;
   let draw;
   const rows = [];
   for (const p of body.blueprintPoints) {
@@ -21,7 +23,7 @@ export function seedCoatTargets(body, seed) {
       if (row && rows[row] !== undefined) p.coatTarget = rows[row];
       else {
         draw ??= mulberry32(seed ^ 0x434f4154 ^ Math.imul(body.id, 0x9e3779b1));
-        p.coatTarget = (Math.max(0, draw() - .25) / .75) ** 2;
+        p.coatTarget = (Math.max(0, draw() - bare) / (1 - bare)) ** 2;
       }
     }
     if (row) rows[row] ??= p.coatTarget;

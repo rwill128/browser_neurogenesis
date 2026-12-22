@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOCAL_COAT_RULES as rules, seedCoatTargets, mutateCoatTargets }
+import { LOCAL_COAT_RULES as rules, SPARSE_COAT_RULES, seedCoatTargets, mutateCoatTargets }
   from '../../sim-server/public/full-sim/js/classes/surfaceGenes.mjs';
 import { coverageGoal, depositShell, shellUnitCost, REPAIR_DELAY, strike }
   from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
@@ -16,6 +16,22 @@ const animal = (...targets) => ({
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-10, a+' vs '+b);
 const impact = { nx:1, ny:0, width:1, normal:1, signed:0, work:.001, normalWork:.001 };
 const values = points => points.map(p=>p.coatTarget);
+
+test('R180 starts most sites bare while keeping R179 seeds and inherited coatings intact',()=>{
+  const plan=()=>({id:16,blueprintPoints:Array.from({length:1024},()=>({}))});
+  const old=plan(), fresh=plan();
+  seedCoatTargets(old,11,rules);
+  seedCoatTargets(fresh,11,SPARSE_COAT_RULES);
+  const prior=values(old.blueprintPoints), current=values(fresh.blueprintPoints);
+  assert.equal(prior[0],.26343422443169356);
+  assert.equal(current[0],0);
+  assert.ok(prior.filter(Boolean).length>700);
+  const coated=current.filter(Boolean);
+  assert.ok(coated.length>100 && coated.length<160);
+  assert.ok(coated.some(n=>n>.9));
+  seedCoatTargets(old,11,SPARSE_COAT_RULES);
+  assert.deepEqual(values(old.blueprintPoints),prior);
+});
 
 test('identical tissues can be bare and armored, pay locally and respond differently to the same fang',()=>{
   const b=animal(0,1,.5);

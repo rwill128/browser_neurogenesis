@@ -27,7 +27,7 @@ test('an Archipelago trades starting density for space, keeping cell spacing and
   assert.equal(maxBrowserScale('basin'), 16);
   assert.equal(maxBrowserScale('archipelago'), 24);
   const args = ['--webgpu', '--scale', '24', '--out', '.', '--ticks', '1'];
-  assert.equal(DEFAULT_HABITAT, 'archipelago');
+  assert.equal(DEFAULT_HABITAT, 'tidelands');
   assert.equal(parseOptions(args).habitat, DEFAULT_HABITAT);
   assert.throws(() => parseOptions([...args, '--habitat', 'basin']), /scale/);
   assert.equal(parseOptions([...args, '--habitat', 'archipelago']).scale, 24);

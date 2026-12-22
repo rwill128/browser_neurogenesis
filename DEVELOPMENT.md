@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When cyan helps and when it backfires
+
+[Checkpoint 448](docs/FRACTURES.md#when-a-gland-coats-a-weapon) adds direct wetting under rules 173. The same chemistry that protects against dissolved dye affects contact. Matched natural replays on two seeds gave opposite results. In a 1,250-tick survey of seed 49, 928 of 950 film deposits were self-strikes, many very small on one animal. Report foreign encounters separately and distinguish episodes from repeated contacts. Under rules 172 an attacker also lost its own fang in seed 1338, a Tidal Basin 4× run. #623 caught #177 at 498, broke supports at 526 and 540, and bought back its fang at 553. Allowing that one grip to slide free preserved both supports through tick 563.
+
 ## A barbed fang takes a branch
 
 [Checkpoint 447](docs/FRACTURES.md#what-if-the-fang-slides-free) adds an undercut to feeding teeth under rules 172. A replay starting with the same tooth in the same wound shows #194 losing two thorns only when the head catches. A second case costs #25 its only jet. In both cases the ordinary release kept the limb in the paired replay. The tooth itself risks breaking off. No clock holds it in place.

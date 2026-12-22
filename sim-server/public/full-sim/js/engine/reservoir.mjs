@@ -1,6 +1,8 @@
 import { NodeType } from '../classes/constants.js';
+import { reactionStrength } from '../classes/dyeChemistry.mjs';
 
 export const RESERVOIR_RULES = 171;
+export const WETTING_RULES = 173;
 
 // The existing mutable emitter allele is carried by the parent that gave
 // the embryo its frame. A small allocation leaves an ordinary open duct.
@@ -51,11 +53,33 @@ export function reserveDye(body, point, strength) {
   return strength - stored;
 }
 
+// A blade covers a fraction of the ruptured gland's rim. A full coat
+// takes one ordinary pulse (50) per unit disk of weapon tissue. Surplus
+// runs into the water. Cyan binds exposed sites, blue clears bound dye,
+// and the creature pays for resistance through its existing chemistry.
+// The puncture has already happened. This only affects later contacts.
+function wetWeapon(attacker, fang, body, point, width, released, grid) {
+  if (fang?.nodeType !== NodeType.PREDATOR || !attacker?.chemistry || !(fang.radius > 0)) return 0;
+  const coat = 50 * fang.radius * fang.radius;
+  const film = Math.min(coat, released * Math.min(.5, width / (2 * Math.PI * point.radius)));
+  const before = fang.dyeLoad ?? 0;
+  // Paired controls remove binding alone, retaining the same fluid deposit.
+  if (!grid?.omitDyeFilm?.(attacker,fang,body,point)) {
+    const [r,g,b] = point.dyeBlend;
+    const bind = reactionStrength('Cyan',r,g,b) * (1 - attacker.chemistry.Cyan) ** 2;
+    const clear = reactionStrength('Blue',r,g,b);
+    const load = before + film / coat * (bind * (1 - before) - clear * before);
+    if (before || load > 1e-5) fang.dyeLoad = load > 1e-5 ? Math.min(1,load) : 0;
+  }
+  grid?.observeDyeFilm?.(attacker,fang,body,point,released,film,before,fang.dyeLoad ?? 0);
+  return film;
+}
+
 // Work left AFTER a particular strike gets through the local coating.
 // Several small cuts of equal width open the same fraction as a single
 // strike of equal total work. A tooth cannot spend another gland's stock,
 // or spill this gland's previous contents again later in the same tick.
-export function ruptureDye(attacker, fang, body, point, load, fluid, grid) {
+export function ruptureDye(attacker, fang, body, point, load, fluid, grid, rules = RESERVOIR_RULES) {
   const stock = point.dyeStock;
   if (!(stock > 0 && point.nodeType === NodeType.EMITTER && !point.detached &&
       load?.cutWork > 0 && load.width > 0 && point.radius > 0 && fluid?.addDensity)) return 0;
@@ -72,12 +96,14 @@ export function ruptureDye(attacker, fang, body, point, load, fluid, grid) {
   if (!Number.isFinite(x+y)) return 0;
   point.dyeStock = after;
   point.dyeRepair = (point.dyeRepair ?? 0) + .5 * released;
+  const film = rules >= WETTING_RULES
+    ? wetWeapon(attacker,fang,body,point,load.width,released,grid) : 0;
   // A paired control can remove the plume alone, retaining the wound,
   // lost contents and subsequent cost of rebuilding the wall.
   const spill = !grid?.omitDyeBurst?.(attacker,fang,body,point);
   if (spill) {
     const c = point.dyeBlend;
-    fluid.addDensity(x,y,c[0],c[1],c[2],released);
+    fluid.addDensity(x,y,c[0],c[1],c[2],released-film);
   }
   grid?.observeDyeBurst?.(attacker,fang,body,point,released,x,y,spill);
   return released;

@@ -7,7 +7,7 @@ import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/const
 import { sampleChemistry, seedChemistry, tissueActivity } from '../../sim-server/public/full-sim/js/classes/dyeChemistry.mjs';
 import { mulberry32 } from '../../sim-server/public/full-sim/js/engine/random.mjs';
 import { withRandomSource } from '../../sim-server/public/full-sim/js/engine/randomScope.mjs';
-import { RESERVOIR_RULES, reservoirCapacity, reserveDye, ruptureDye, validReservoir } from '../../sim-server/public/full-sim/js/engine/reservoir.mjs';
+import { RESERVOIR_RULES, WETTING_RULES, reservoirCapacity, reserveDye, ruptureDye, validReservoir } from '../../sim-server/public/full-sim/js/engine/reservoir.mjs';
 import { FlowInputs } from '../../sim-server/public/observatory/flow.mjs';
 import { createDispersal } from '../../sim-server/public/observatory/dispersal.mjs';
 import { FangPass } from '../../sim-server/public/full-sim/js/engine/fangPass.mjs';
@@ -222,43 +222,101 @@ test('postnatal emitters start empty and use the same body allele at their own g
   near(reserveDye(b,p,30),20);
 });
 
-test('a physical thorn must puncture the actual emitter to release dye, even when a full attacker gains no energy',()=>{
-  const settings = {EVOLUTION_RULES:RESERVOIR_RULES,WORLD_WIDTH:600,WORLD_HEIGHT:440,GRID_CELL_SIZE:24,
+function puncture({rules=WETTING_RULES, shell=0, omitBurst=false, omitFilm=false,
+    cyan=0, color=[0,255,255], before=0}={}) {
+  const settings = {EVOLUTION_RULES:rules,WORLD_WIDTH:600,WORLD_HEIGHT:440,GRID_CELL_SIZE:24,
     PREDATOR_RADIUS_GENE_MAX:10,ENERGY_SAPPED_PER_PREDATION_BASE:2,ENERGY_SAPPED_PER_PREDATION_MAX_BONUS:0};
-  function trial(shell,omit=false) {
-    const point = (x,nodeType,radius=2)=>({nodeType,radius,pos:{x,y:40},prevPos:{x,y:40},invMass:1,localReserve:10});
-    const makeBody = (id,...massPoints)=>({id,massPoints,springs:[],creatureEnergy:10*massPoints.length,
-      currentMaxEnergy:10*massPoints.length,energyCostFromBaseNodes:0,_getNodeSenescenceScale:()=>1,
-      surfaceGenes:{toxin:0,resistance:0,coat:0,bias:0,hardness:1}});
-    const thorn = point(80,N.PREDATOR), base = point(75,N.EATER), gland = point(84,N.EMITTER,1);
-    const a = makeBody(1,thorn,base), b = makeBody(2,gland);
-    Object.assign(a,{springs:[{p1:thorn,p2:base,stiffness:160}],
-      _resolveDyeEffectScale:()=>1,_sanitizePredatorRadiusGene:v=>v});
-    Object.assign(thorn,{thorn:true,fangAngle:0,predatorRadiusGene:5});
-    Object.assign(gland,{shell,dyeColor:[0,255,255]});
-    b.emitterStrength = 1.2;
-    const initial = charge(b,gland);
-    thorn.prevPos.x -= .1;
-    const f = water(), doses = [];
-    const grid = {surfaceTick:1,omitDyeBurst:()=>omit,
-      observeDyeBurst:(attacker,fang,victim,p,released)=>{
-        assert.equal(attacker,a);
-        assert.equal(fang,thorn);
-        assert.equal(victim,b);
-        assert.equal(p,gland);
-        doses.push(released);
-      }};
-    new FangPass().finish([a,b],settings,grid,null,null,null,null,f);
+  const point = (x,nodeType,radius=2)=>({nodeType,radius,pos:{x,y:40},prevPos:{x,y:40},invMass:1,localReserve:10});
+  const makeBody = (id,...massPoints)=>({id,massPoints,springs:[],creatureEnergy:10*massPoints.length,
+    currentMaxEnergy:10*massPoints.length,energyCostFromBaseNodes:0,_getNodeSenescenceScale:()=>1,
+    surfaceGenes:{toxin:0,resistance:0,coat:0,bias:0,hardness:1}});
+  const thorn = point(80,N.PREDATOR), base = point(75,N.EATER), gland = point(84,N.EMITTER,1);
+  const a = makeBody(1,thorn,base), b = makeBody(2,gland);
+  Object.assign(a,{chemistry:{Cyan:cyan},springs:[{p1:thorn,p2:base,stiffness:160}],
+    _resolveDyeEffectScale:()=>1,_sanitizePredatorRadiusGene:v=>v});
+  Object.assign(thorn,{thorn:true,fangAngle:0,predatorRadiusGene:5,dyeLoad:before});
+  Object.assign(gland,{shell,dyeColor:color});
+  b.emitterStrength = 1.2;
+  const initial = charge(b,gland), f = water();
+  let film=0, waterDose=0, burst=0;
+  const grid = {surfaceTick:1,omitDyeBurst:()=>omitBurst,omitDyeFilm:()=>omitFilm,
+    observeDyeFilm:(attacker,fang,victim,p,released,wet,prior,after)=>{
+      assert.equal(prior,before);
+      assert.equal(after,thorn.dyeLoad);
+      film+=wet;
+    },
+    observeDyeBurst:(attacker,fang,victim,p,released)=>{
+      assert.equal(attacker,a);
+      assert.equal(fang,thorn);
+      assert.equal(victim,b);
+      assert.equal(p,gland);
+      burst+=released;
+    }};
+  const deposit=f.addDensity.bind(f);
+  f.addDensity=(x,y,r,g,b,strength)=>{waterDose+=strength;deposit(x,y,r,g,b,strength);};
+  function hit(target) {
+    thorn.prevPos.x=thorn.pos.x-.1;
+    new FangPass().finish([a,target],settings,grid,null,null,null,null,f);
     assert.equal(a.creatureEnergy,20);
-    near(initial-gland.dyeStock,doses[0]??0);
-    return {doses,stock:gland.dyeStock,debt:gland.dyeRepair,energy:b.creatureEnergy,cyan:Math.max(...f.densityG)};
+    return 10-target.creatureEnergy;
   }
-  const dose = trial(0), control = trial(0,true), guarded = trial(1);
-  assert.ok(dose.doses[0]>0 && dose.cyan>0 && dose.energy<10);
-  assert.deepEqual(control,{...dose,cyan:0});
-  assert.deepEqual(guarded.doses,[]);
-  assert.equal(guarded.cyan,0);
-  assert.equal(guarded.energy,10);
+  const first=hit(b);
+  near(initial-gland.dyeStock,burst);
+  if (!omitBurst) near(burst,film+waterDose);
+  // Repeat the same physical stroke into fresh tissue, away from the
+  // discharged fluid. The weapon alone carries the previous exposure.
+  grid.surfaceTick++;
+  const second=hit(makeBody(3,point(84,N.EATER,1)));
+  return {burst,film,waterDose,first,second,load:thorn.dyeLoad,stock:gland.dyeStock,
+    debt:gland.dyeRepair,green:Math.max(...f.densityG)};
+}
+
+test('a thorn must breach the actual gland and earlier rules only expose the water',()=>{
+  const dose=puncture({rules:RESERVOIR_RULES}), control=puncture({rules:RESERVOIR_RULES,omitBurst:true});
+  assert.ok(dose.burst>0 && dose.green>0 && dose.first>0);
+  assert.equal(dose.film,0);
+  assert.equal(dose.load,0);
+  assert.deepEqual(puncture({rules:WETTING_RULES-1}),dose);
+  assert.deepEqual(control,{...dose,green:0,waterDose:0});
+  const guarded=puncture({shell:1});
+  assert.equal(guarded.burst,0);
+  assert.equal(guarded.first,0);
+  assert.equal(guarded.green,0);
+  assert.equal(guarded.film,0);
+});
+
+test('a cyan film weakens the next puncture according to resistance, while blue clears a loaded tip',()=>{
+  const normal=puncture(), half=puncture({cyan:.5}), full=puncture({cyan:1}), omit=puncture({omitFilm:true});
+  assert.ok(normal.film>0 && normal.waterDose>0);
+  for (const run of [half,full,omit]) {
+    near(normal.film,run.film);
+    near(normal.waterDose,run.waterDose);
+    near(normal.first,run.first);
+  }
+  near(half.load,.25*normal.load);
+  assert.equal(full.load,0);
+  assert.deepEqual(full,omit);
+  assert.ok(normal.second<half.second && half.second<full.second);
+  assert.deepEqual(puncture({omitBurst:true}),{...normal,green:0,waterDose:0});
+  const blue=puncture({color:[0,0,255],before:.5}), control=puncture({color:[0,0,255],before:.5,omitFilm:true});
+  assert.ok(blue.load<control.load && blue.second>control.second);
+  assert.equal(puncture({color:[0,255,0]}).load,0);
+});
+
+test('a small weapon can be fully coated on a self-strike, without exposing the next weapon',()=>{
+  const {body,point}=make(), f=water();
+  body.chemistry=seedChemistry(()=>0);
+  const fang={nodeType:N.PREDATOR,radius:.5}, adjacent={...fang};
+  body.massPoints.push(fang,adjacent);
+  const full=charge(body,point);
+  let wet;
+  const grid={observeDyeFilm:(a,p,b,q,released,film)=>{wet=film;}};
+  const burst=ruptureDye(body,fang,body,point,{...strike,width:.5,cutWork:2},f,grid,WETTING_RULES);
+  near(burst,full);
+  near(wet,50*fang.radius**2);
+  near(f.densityB[f.IX(7,0)],(full-wet)*255*.05/50,1e-5);
+  assert.equal(tissueActivity(fang),0);
+  assert.equal(tissueActivity(adjacent),1);
 });
 
 test('live secretions and interrupted repair persist through saves without a new source of energy',async t=>{

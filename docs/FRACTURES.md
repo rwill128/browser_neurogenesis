@@ -81,3 +81,21 @@ node scripts/audit-fractures.mjs --rules 172 --habitat basin --seed 1321 --follo
 node scripts/audit-fractures.mjs --rules 172 --habitat basin --seed 1321 --follow 353 --ticks 185 --smooth 353
 node scripts/record-basin.mjs --rules 172 --habitat basin --controller adaptive --scale 4 --seed 1321 --cpu --camera fixed --x 1250 --y 449 --span 19 --start 50 --seconds 5 --fps 12 --ticks-per-frame 1 --out artifacts/barb.mp4
 ```
+
+## When a gland coats a weapon
+
+From rules 173, part of the dye sticks to the tip that pierced the sac. A broader cut intercepts a larger share. Whatever sticks to the weapon comes out of the spill into the water. Cyan can inhibit the weapon, blue can clear existing inhibition and the other colors can affect nearby organs through the water. An inherited resistance to cyan reduces binding. Thorns can puncture their owner's glands.
+
+We replayed two attacks on different animals from the last tick before the first puncture. Both versions took the same opening damage and deposited the same amount into the water on that strike. In the control only the selected tooth and gland lost the direct chemical reaction between them. Neither replay changed the stored color. Both simulated all the other organisms throughout.
+
+| Basin seed and ticks | Attacker and target | First loss | Later loss with binding | Later loss without | Punctures with / without |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 49, 485–496 | #481 bites #180 | 9.475 | 7.566 | 8.538 | 4 / 4 |
+| 1351, 913–940 | #156 bites #686 | 0.170 | 55.266 | 54.667 | 18 / 16 |
+
+The later withdrawals from #180 dropped 11.4%. In the second case the weapon was inhibited too, yet made two extra punctures. #686 lost slightly more energy to it. The measured costs are for this weapon alone. Other expenses and income affect the animal's final balance. This comparison cannot tell us whether gland bearers leave more offspring.
+
+```sh
+node scripts/replay-wetting.mjs --seed 49 --contact 485 --window 12 --repeat
+node scripts/replay-wetting.mjs --seed 1351 --contact 913 --window 28 --repeat
+```

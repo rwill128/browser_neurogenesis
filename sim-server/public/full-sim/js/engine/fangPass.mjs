@@ -267,7 +267,7 @@ export class FangPass {
         if (load.cutWork > 0) {
           woundJoint(prey, target, load, grid);
           if (config.EVOLUTION_RULES >= RESERVOIR_RULES && target.dyeStock > 0)
-            ruptureDye(body, fang, prey, target, load, fluid, grid);
+            ruptureDye(body, fang, prey, target, load, fluid, grid, config.EVOLUTION_RULES);
           if (config.EVOLUTION_RULES >= EMBEDDING_RULES && target.policyOrigin) {
             const hold = embedTooth(body,fang,prey,target,tooth,load,grid,config.EVOLUTION_RULES);
             if (hold) {

@@ -83,6 +83,7 @@ import { plotSplits, splitTarget } from './branchLossView.mjs';
 import { setupThornReplay } from './thornReplay.mjs';
 import { setupWashContrast } from './washContrast.mjs';
 import { setupExchangeReplay } from './exchangeReplay.mjs';
+import { workingPartner } from './gripBalanceView.mjs';
 import { setupWashStory } from './washStory.mjs';
 import { setupSeedStory } from './seedStory.mjs';
 import { plotSupport } from './supportMarks.mjs';
@@ -808,6 +809,14 @@ export function mountViewer(source) {
         }
       }
       if(b.closest('#fieldForces') && selected)return watchField(target,selected.id);
+      if (target && b.id==='specimen') {
+        const work=selectors.find(p=>p.value==='claspWashOut'||p.value==='claspWashIn');
+        if(work){
+          const partner=workingPartner(world.clasps,target.id,work.value==='claspWashOut');
+          if(partner==null)return notify('That wash or transfer has ended. Try the next match.');
+          return watchGrip(target,partner);
+        }
+      }
       if (target && b.id==='specimen' && selectors.some(p=>p.value==='claspWashBoth')) {
         const partner=washingPartner(world.clasps,target.id);
         if(partner==null)return notify('The two cells have stopped washing each other. Try the next match.');

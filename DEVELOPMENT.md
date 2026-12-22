@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## A fang paid to keep a chloroplast working
+
+[Checkpoint 409](docs/FANG-EXCHANGE.md) adds **Living grips → Energy this tick**. Find cells that wash and send or receive energy on the same contact. The rings show local reserves after each wash and before transfer. In six matched replays of one contact, washing helped the chloroplast collect light. The much larger energy transfer kept it attached. The fang inherited a restriction on that transfer long before this branch had open pores there.
+
+Both animals survived the observation window with no new offspring. Follow larger samples through reproduction before drawing conclusions about fitness. Keep the whole world active and check exact replay when improving eye searches in dense clusters.
+
 ## A cleaning eye and a chloroplast exchanged energy
 
 [Checkpoint 408](docs/GRIP-EXCHANGE.md) adds **Field guide → Watch energy change direction in a grip**. At seed formation, the receiving cell became the sender. Washing brought the second reversal forward by 14 ticks. Both animals finished the grip with extra energy compared with gripping alone, yet the eye's owner kept more without washing. One example cannot establish a lineage benefit.

@@ -1,5 +1,6 @@
 import { RESPONSE_RULES, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { surfaceCard } from './surfaceTrace.mjs';
+import { balanceCard, workingPartner } from './gripBalanceView.mjs';
 import { familyChoices, familyKeys, familyIndex, familyMatch } from './gripFamily.mjs';
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, WASH_HISTORY_RULES, gripHistory, pairWounded, cleanedAttacker } from './gripHistory.mjs';
@@ -36,6 +37,8 @@ export const claspChoices = [
   ['claspOpposing','Sending and receiving with one partner now'],
   ['claspBoth','Energy reversed on one grip'],
   ['claspCleaning','Cleaning a partner now'],
+  ['claspWashOut','Washing and sending energy on one grip'],
+  ['claspWashIn','Washing and receiving energy on one grip'],
   ['claspWashBoth','Washing each other on one grip now'],
   ['claspReturn','Cleaned a partner that sent energy'],
   ['claspCleaned','Being cleaned now'],
@@ -138,6 +141,7 @@ export function claspMatch(world,body,key,index) {
     body.massPoints.some(p => !p.detached && p.reactionArmor > 0);
   const links=index.get(body.id);
   if (key==='claspWashBoth') return washingPartner(links,body.id)!==undefined;
+  if (key==='claspWashOut'||key==='claspWashIn') return workingPartner(links,body.id,key==='claspWashOut')!=null;
   if (key==='claspOpposing') return opposingPartner(links,body.id)!=null;
   return links?.some(r => {
     const a = r.a === body.id;
@@ -605,7 +609,12 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   const traits = development?.claspSites;
   const sites = Array.isArray(traits) && traits.length===cells.length && traits.every(p=>p && validClaspGenes(p) && (world.rules<RESPONSE_RULES || validResponse(p))) ? traits : null;
   const plan = planLabels(world,body,development,sites,reading);
-  let detail = rows.length && plan ? surfaceCard(world,body,development,relation) : '', armor = '';
+  const balances=rows.map(r=>balanceCard(world,r,body.id)).join('');
+  let detail=balances ?
+    '<h3>Energy this tick</h3>'+balances+
+    '<p>A cell pays the wash cost to remove dye, mucus, toxin or venom from its partner. The arrow shows a separate transfer from the fuller cell. Pore limits show how much the cells restricted flow in that direction. A grip releases at 0.035 or less. Motion can also pull it apart.</p>':'';
+  if(rows.length && plan)detail+=surfaceCard(world,body,development,relation);
+  let armor='';
   const offered = history && new Set();
   const washes = history && washPartners(world,body,h,offered);
   if (washes) detail += washes.featured;

@@ -1,8 +1,62 @@
 import { GRIP_COMBAT_RULES, validOpenCombat } from './gripHistory.mjs';
 import { CLASP_RULES, MAX_CONDUCTANCE } from '../full-sim/js/classes/claspGenes.mjs';
+import { RESPONSE_RULES } from '../full-sim/js/classes/membraneResponse.mjs';
+import { GRIP_FLOOR, gripBalance } from '../full-sim/js/engine/gripBalance.mjs';
 
 const fraction = x => Number.isFinite(x) && x >= 0 && x <= 1;
 const positive = x => Number.isFinite(x) && x >= 0;
+
+export function packClasp(row,tick,wounded,includeBalance=true){
+  const copy={...row},s=includeBalance&&gripBalance(row,tick);
+  if(wounded)copy.wounded=true;
+  if(s)copy.balance={...s};
+  return copy;
+}
+
+// A paused selection can arrive without a new display packet. Bind it to
+// the exact rows in that frame, independent of slot changes in later frames.
+export function inspectBalances(world,id){
+  let readings;
+  for(const r of world.clasps??[]){
+    if(r.a!==id&&r.b!==id)continue;
+    const s=gripBalance(r,world.tick);
+    if(s)(readings??=[]).push([r.a,r.i,r.b,r.j,r.age,{...s}]);
+  }
+  return readings;
+}
+
+export function readBalances(view,detail){
+  const list=detail?.gripBalances;
+  if(list===undefined)return;
+  if(!Array.isArray(list)||!list.length||!view.clasps||list.length>view.clasps.length)
+    throw Error('Invalid grip balance list.');
+  const seen=new Map();
+  for(const r of view.clasps){
+    if(r.a!==detail.id&&r.b!==detail.id)continue;
+    const entry=list[seen.size];
+    if(!Array.isArray(entry)||entry.length!==6||entry[0]!==r.a||entry[1]!==r.i||
+        entry[2]!==r.b||entry[3]!==r.j||entry[4]!==r.age||!entry[5]||
+        !validBalance({...r,balance:entry[5]},view))
+      throw Error('Invalid grip balance detail.');
+    seen.set(r,entry[5]);
+  }
+  if(seen.size!==list.length)throw Error('Missing grip balance subject.');
+  return seen;
+}
+
+function validBalance(row,view){
+  const s=row.balance;
+  // Earlier recordings and the first frame straight after resuming
+  // have no observation. Do not reconstruct one from end-of-tick stores.
+  if(s===undefined)return true;
+  return view.rules>=RESPONSE_RULES && s && s.tick===view.tick && fraction(s.strength) &&
+    s.strength>GRIP_FLOOR && positive(s.a) && positive(s.b) &&
+    positive(s.paidA) && positive(s.paidB) && !!s.paidA===!!row.scrubB && !!s.paidB===!!row.scrubA &&
+    // Rounding 1 - gate may give 1 for two nearly closed pores.
+    (s.restriction===null ? !row.conductance : fraction(s.restriction) &&
+      row.conductance<=MAX_CONDUCTANCE*(1-s.restriction+Number.EPSILON)) &&
+    (!row.flow || (row.conductance>0 && Math.sign(row.flow)===Math.sign(s.a-s.b)));
+}
 
 // Verify both endpoints after the living roster has been updated. On a
 // recording, looking at cellCount avoids materialising any body geometry.
@@ -29,6 +83,7 @@ export function readClasps(rows, view, count) {
         !positive(r.cleanA) || !positive(r.cleanB) || !fraction(r.scrubA) || !fraction(r.scrubB) ||
         r.scrubA > r.cleanA || r.scrubB > r.cleanB)
       throw Error('Invalid clasp state.');
+    if(!validBalance(r,view))throw Error('Invalid grip balance.');
     if (r.wounded!==undefined && (!(view.rules>=GRIP_COMBAT_RULES) || r.wounded!==true) ||
         view.rules>=GRIP_COMBAT_RULES && !validOpenCombat(view.living.get(r.a),view.living.get(r.b),view.tick,!!r.wounded))
       throw Error('Invalid wounded pair.');

@@ -7,7 +7,7 @@ import { mountedSiteId, readMountedKey } from './mountFinder.mjs';
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { RESPONSE_RULES, RESPONSE_FIELDS, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { validParentSurfaces } from './surfaceTrace.mjs';
-import { readClasps, readArmorRow, readArmorPoint } from './claspState.mjs';
+import { readClasps, readArmorRow, readArmorPoint, packClasp, inspectBalances, readBalances } from './claspState.mjs';
 import { startThornHits, snapshotThornHits, readThornHits } from './thornHits.mjs';
 import { startSurfacePulses, snapshotPulses, readPulses } from './surfacePulses.mjs';
 import { startFieldForces, snapshotForces, readForces } from './fieldForces.mjs';
@@ -769,6 +769,7 @@ export function inspectView(world, id, includeGrip = true) {
     id,
     ...(includeGrip && b.observation.gripHistory && {
       gripRecord: writeGripHistory(id,b.observation.gripHistory,true),
+      gripBalances: inspectBalances(world,id),
     }),
     ...(exchanges && { exchanges }),
     ...(history && { foodHistory: history }),
@@ -901,7 +902,9 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(armorRows && { armorRows }),
     ...(gripRows && { gripRows }),
     ...(parentGrips && { parentGrips }),
-    ...(world.clasps?.length && { clasps:world.clasps.map(row => pairWounded(world,row.a,row.b,row) ? {...row,wounded:true} : {...row}) }),
+    ...(world.clasps?.length && { clasps:world.clasps.map(row =>
+      packClasp(row,world.tick,pairWounded(world,row.a,row.b,row),
+        fullGripHistory||row.a===selectedId||row.b===selectedId)) }),
     ...(armOrigins ? { armOrigins } : {}),
     ...(multiSense && { multiSense }),
     ...(feedingTests && { feedingTests }),
@@ -1433,6 +1436,7 @@ export function applyViewDetail(view, detail) {
       !validParentSurfaces(view,b,detail.development)))
     throw Error('Invalid clasp site detail.');
   if (detail) checkWearDetail(view, b, detail.development);
+  view.gripBalances = readBalances(view,detail);
   view.selectedId = detail?.id ?? null;
   view.exchanges = detail?.exchanges ?? null;
   view.foodHistory = detail?.foodHistory ?? null;

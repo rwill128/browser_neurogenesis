@@ -3871,3 +3871,44 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
   #exchangeReplay .ex-readout { grid-template-columns: minmax(0,1fr) auto; }
   #exchangeReplay .ex-cells text { font-size: 16px; }
 }
+
+/* Local reserves at one physical link, after washing and before exchange. */
+#livingGrips .gb {
+  margin: 8px 0;
+  padding: 11px;
+  background: #0a1420;
+  border: 1px solid #26384a;
+  border-radius: 12px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.gb-top { color: #b7c9dd; text-align: center; }
+.gb-cells { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; margin: 10px 0; }
+.gb-end { display: grid; justify-items: center; gap: 3px; color: var(--cell); }
+.gb-end b { font-family: var(--mono); color: var(--ink); font-weight: 600; }
+.gb-end i {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 4px;
+  margin: 2px 0;
+  background: conic-gradient(var(--cell) var(--fill), #263644 0);
+  border-radius: 50%;
+}
+.gb-end i b {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: #0b1420;
+  border-radius: 50%;
+  font-size: 11px;
+}
+.gb-bill { color: #8de7ff; font-size: 10px; white-space: nowrap; }
+.gb-move { display: grid; text-align: center; margin-top: 31px; color: #ffd18e; font: 11px var(--mono); }
+.gb-move small { font: 11px system-ui; color: #bdcbe0; }
+.gb-move span { font: 24px/1 system-ui; }
+.gb-status { display: flex; justify-content: space-between; color: #b7c9dd; margin-top: 4px; }
+.gb-status b { font: 11px var(--mono); color: var(--ink); }
+.gb-status .gb-low { color: #ffb28a; }

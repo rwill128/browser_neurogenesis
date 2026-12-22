@@ -3,6 +3,7 @@ import { addPressure } from '../classes/pressureBearing.mjs';
 import { MAX_CONDUCTANCE, surfaceOpenness } from '../classes/claspGenes.mjs';
 import { wrapDelta } from './topology.mjs';
 import { RESPONSE_RULES, poreGate, washGate } from '../classes/membraneResponse.mjs';
+import { GRIP_FLOOR, sampleBalance } from './gripBalance.mjs';
 
 export const RECIPROCAL_CLEANING_RULES = 158;
 
@@ -31,7 +32,7 @@ export function stick(p, q, water) {
 // so each endpoint remains free to pivot. Sideways sliding can peel a bond.
 export function pull(p, q, strength, x, y, radius) {
   const d = Math.hypot(x,y);
-  if (!(strength > .035) || !(d > 0)) return -1;
+  if (!(strength > GRIP_FLOOR) || !(d > 0)) return -1;
   const nx = x/d, ny = y/d;
   const vx = q.pos.x - q.prevPos.x - (p.pos.x - p.prevPos.x);
   const vy = q.pos.y - q.prevPos.y - (p.pos.y - p.prevPos.y);
@@ -194,7 +195,11 @@ export class ClaspPass {
       } else row.scrubA=row.scrubB=0;
       row.cleanA+=row.scrubA;row.cleanB+=row.scrubB;
       const closed=grid.omitExchange?.(a,b,p,q);
-      if(regulated && row.conductance>0)row.conductance*=poreGate(a,p,b,q);
+      if(regulated){
+        const gate=row.conductance>0?poreGate(a,p,b,q):null;
+        if(gate!==null)row.conductance*=gate;
+        sampleBalance(row,grid.surfaceTick,strength,a,p,b,q,gate===null?null:1-gate);
+      }
       row.flow=closed?0:exchange(a,p,b,q,row.conductance);
       if(row.flow>0)row.forward+=row.flow;
       else row.backward-=row.flow;

@@ -41,6 +41,11 @@ const optional = new Set([
     'deferredRole',
 ]);
 
+// Reserve one layout for advanced buds and cells with reduced power.
+// The power sample remains transient and absent from the wire. Keep
+// explicit extensions in unfamiliar headers when restoring a record.
+const hiddenPower = { value: undefined, writable: true, configurable: true };
+
 // Shell, wear and a local deficit can arise independently. Reserve their
 // wire order before feeding and vision add role-specific keys.
 function reserveSurface(point, rules = config.EVOLUTION_RULES) {
@@ -101,7 +106,11 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
             point.venomStock = undefined;
             point.venomLoad = undefined;
         }
-        if (rules >= CLASP_RULES) point.reactionArmor = undefined;
+        if (rules >= CLASP_RULES) {
+            point.reactionArmor = undefined;
+            point.deferredRole = undefined;
+            if (!Object.hasOwn(point, 'localPower')) Object.defineProperty(point, 'localPower', hiddenPower);
+        }
     }
 }
 

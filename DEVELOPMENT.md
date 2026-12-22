@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## A continuous wash and two more parents
+
+[Checkpoint 434](docs/GRIP-SUPPLY.md#the-next-3000-ticks) keeps an uninterrupted wash moving in close views, with the dye actually removed on the current stroke. The new film matched all 96 observations at different magnification. All 78 focused tests passed. Rules remain 168. At 24,000 the 24× world had 9,630 animals in 88 regions, median size ten, generation 22. Four of the ten recipients selected at 21,000 survived and two produced five offspring. Follow #37689's three children and check whether #47618, with most of its supply from neighbors, persists. Verify the 14,725 fork and reduce the cost of a 649 MB seven-frame recording.
+
 ## What did the patch actually wash?
 
 [Checkpoint 433](docs/GRIP-SUPPLY.md#when-the-patch-sits-idle) shows the cleaner's opening activity, the other cell's surface before and after the stroke and why a patch was idle. In 24× Archipelago 1341, #30802 removed every new trace of dye on #24486 for 65 filmed ticks. With closed pores it was inactive for all 65 and completely empty on ten. The earlier 30 attached ticks had a clean target in both runs. A bite now reports its own result even when energy passes through a pore at the same time.

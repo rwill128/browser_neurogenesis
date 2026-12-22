@@ -2,6 +2,7 @@ import { POINT } from './displayGeometry.mjs';
 import { nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { chart, images } from './viewImages.mjs';
 import { PULSE_TICKS } from './surfacePulses.mjs';
+import { washDyeColor } from './washDye.mjs';
 
 export const STING_COLOR='#ff76bb', WASH_COLOR='#5bf4ff', PUNCTURE_COLOR='#ffefcb';
 const edge='#061625', tau=2*Math.PI;
@@ -24,6 +25,45 @@ export function disk(body,index){
 
 export function involvesPair(r,pair){
   return r.a===pair.a && r.b===pair.b || r.a===pair.b && r.b===pair.a;
+}
+
+// A continuous wash replaces the previous observation every tick. Use the
+// start of this series for motion, and the last stroke for color and decay.
+// Each mark is a cue, not a simulated particle. No per-frame state survives
+// a seek. The open side of the rim leaves the grip arrow unobstructed.
+function washedDrops(ctx,body,r,size,k,age){
+  const elapsed=r.tick-r.series.start;
+  let dye;
+  if(r.wash.dyeBefore>r.wash.dyeAfter){
+    const type=body.source?.points ? body.source.points[body.pointOffset+r.j*POINT+3]>>2 :
+      body.massPoints[r.j].nodeType;
+    dye=washDyeColor(type);
+  }
+  for(let i=0;i<4;i++){
+    const delayed=elapsed-i*4;
+    if(delayed<0)break;
+    // A break in payment stops emission immediately. Existing marks
+    // finish their outward motion without another trip around the clock.
+    const t=(delayed%17+age)/17;
+    if(t>=1)continue;
+    const side=i%2 ? -1 : 1;
+    const angle=side*((i===1||i===2?2.25:1.12)+.45*t);
+    const radius=size+(5+Math.min(29,10+.65*size)*t)*k;
+    const color=r.venomRemoved>0 && (!dye||i%2===0)?STING_COLOR:dye??'#e2ffff';
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.globalAlpha*=1-t*t*t;
+    ctx.lineCap='round';
+    // A rounded leading edge and short wake make the direction visible
+    // even when the browser skips several simulated ticks per frame.
+    const tail=(1+6*t)*k, bend=side*tail*.55;
+    ctx.beginPath();ctx.moveTo(radius-tail,-bend);ctx.lineTo(radius,0);
+    ctx.strokeStyle=edge;ctx.lineWidth=(6.6-2*t)*k;ctx.stroke();
+    ctx.strokeStyle=color;ctx.lineWidth=(3.6-2*t)*k;ctx.stroke();
+    ctx.beginPath();ctx.arc(radius,0,(2.9-1.1*t)*k,0,tau);
+    ctx.fillStyle=color;ctx.fill();
+    ctx.restore();
+  }
 }
 
 // The live view and the pair recorder share a clock. A freshly deposited
@@ -73,7 +113,8 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
     }
     if(age>=PULSE_TICKS)continue;
     const q=disk(world.living.get(r.b),r.j);
-    const pad=1.55*q.r+(r.lift?19:9)/v.z;
+    const closeWash=!reduced && r.wash && r.series && (!!pair || selectedId!=null) && q.r*v.z>=9;
+    const pad=1.55*q.r+(closeWash?34:r.lift?19:9)/v.z;
     images(frame,q.x-pad,q.y-pad,q.x+pad,q.y+pad,(dx,dy)=>{
       const x=v.w/2+(q.x+dx-v.x)*v.z, y=v.h/2+(q.y+dy-v.y)*v.z;
       const p=disk(world.living.get(r.a),r.i);
@@ -149,7 +190,7 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
         ctx.rotate(tau/count);
         ctx.beginPath();ctx.arc(0,0,ring,.22*tau/count,.78*tau/count);
         line(tint,2.45*k);
-        if(size<6 || reduced)continue;
+        if(size<6 || reduced || closeWash)continue;
         ctx.rotate(Math.PI/count);
         if(r.sting){
           const tip=Math.max(size*.34,ring-6*k);
@@ -164,6 +205,7 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
         }
         ctx.rotate(-Math.PI/count);
       }
+      if(closeWash)washedDrops(ctx,world.living.get(r.b),r,size,k,age);
       ctx.restore();
       painted=true;
     });

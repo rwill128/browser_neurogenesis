@@ -54,6 +54,10 @@ In the copy with closed pores the same mouth carried 7.09% dye and the cleaner w
 
 The observer keeps the four loads separately. Activity and energy available at settlement can differ from the readings after movement and exchange. A missing record, such as the first frame of a restored save or an older recording, leaves the patch details out. Recordings with the extra readings allow seeking back through the same observations.
 
+![Four views of amber dye coming off the mouth while energy passes to the chloroplast.](images/amber-wash.jpg)
+
+At ticks 18,078, 18,083, 18,088 and 18,093 the cyan rim marks the washed mouth. Amber flecks move out as new dye comes off. In a sustained wash the movement advances from the first consecutive payment, even though each new payment replaces the previous surface observation. Gaps stop the emission. Pink means the last stroke removed venom. These marks show the kinds of material removed. The amount is available in the inspector. The marks have no mass and the wash adds nothing to the water.
+
 ## Reproduce the comparison
 
 Use the ordinary rules 168 archive for Archipelago 1341 with adaptive rhythms, WebGPU water and three helpers. From the tick 18,000 save, advance two independent copies 43 and 600 ticks. Use fresh output paths.
@@ -110,3 +114,16 @@ node scripts/grip-supply.mjs world 18000 21000 --transfers > cohort.json
 Supply a directory containing the full admission and pair history, save and matching history receipt for each endpoint. Omitting the second tick gives one census. Omitting both uses the latest witnessed save. Each living animal’s lifetime amounts and admissions must agree with the history. The optional flag checks the underlying event blocks since the earliest selected birth against their summaries and digests where available. Older archives may lack the event files. A verified summary alone cannot reconstruct the order of transfers, the exact tick of death or the identity of unsprouted offspring.
 
 Each case gives the lifetime totals at selection and, for survivors, at the endpoint. Each partner row records ticks with any living grip between the two animals, net and gross amounts, and the costs paid by each for washing. First and last grip bound the period and can include gaps. Each child's first admission in the interval can come from a seed that sprouted after that child's death. Only the starting roster determines group membership and prior exposure. The amount of stored energy used for the match is the fraction of the animal's own current capacity.
+
+## The next 3,000 ticks
+
+The same selection at 21,000 in 1341 gave ten cases. This time four survived and two had new offspring. All five children were conceived after selection. Four were alive at 24,000. None had yet produced an admitted child. A single snapshot at 24,000 would miss both successful parents. They had both shifted toward feeding themselves.
+
+| Parent | Net from grips at selection | Light and meals at selection | Light and meals at 24,000 | New children |
+| --- | ---: | ---: | ---: | ---: |
+| #37689 | 451.67 | 245.31 | 3,392.32 | 3 direct |
+| #40899 | 44.88 | 40.81 | 1,157.21 | 1 seed, 1 direct |
+
+Both had washed a net supplier. By 21,000 #37689 had spent 53.66 washing #32784. That neighbor had spent 15.75 washing #37689 and supplied roughly 440 net. These are sums across the two bodies' contacts. They do not show that one transfer paid for another. Meanwhile #32499, with 826.14 net from seven partners, survived but shrank from ten cells to one without a child admitted.
+
+At 24,000 there were 9,630 animals, ten matching the finder. For the first time in these samples, one had received more net than its starting reserve and all its own intake combined. #47618 held just 61.83 out of 1,000. It had arrived by seed 842 ticks earlier, started with about 111, gathered 17.50 and received 281.47 from #47819 and #45207. Follow its actual offspring and survival. A large fraction of its recorded energy came from neighbors, but this alone says little about its prospects.

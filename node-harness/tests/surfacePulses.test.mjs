@@ -415,3 +415,42 @@ test('a washed thorn can puncture its own cleaner and stays distinct from a fang
   b.massPoints[0]={...q,thorn:true};
   assert.equal(snapshotPulses(w),undefined);
 });
+
+test('the wash moves through successive age-zero strokes, seeks exactly and stops shedding on release',()=>{
+  const {w,p,q,grip}=fixture(168);
+  p.cleaning=1;q.nodeType=1;q.dyeLoad=.44;
+  grip();
+  const first=snapshotPulses(w)[0];
+  w.tick++;grip();
+  const second=snapshotPulses(w)[0];
+  function draw(tick,row,{reduced=false,z=16,selected=0}={}){
+    const marks=[],tips=[];
+    const ctx=new Proxy({globalAlpha:1,moveTo:(x,y)=>tips.push([x,y]),
+      stroke(){marks.push([this.strokeStyle,...tips.slice(-1)])}
+    },{get:(o,k)=>o[k]??(()=>{})});
+    drawPulses(ctx,{...w,tick},{w:400,h:200,z,x:99,y:10},[row],null,selected,reduced);
+    return marks;
+  }
+  const flecks=(...args)=>draw(...args).filter(([color])=>color==='#ffd877');
+  assert.equal(first.series.start,second.series.start);
+  assert.equal(flecks(10,first).length,1);
+  assert.notDeepEqual(flecks(11,second),flecks(10,first));
+  assert.notDeepEqual(flecks(12,second),flecks(11,second));
+  const saved=flecks(11,second);
+  assert.equal(flecks(28,second).length,0);
+  assert.deepEqual(flecks(11,second),saved);
+  for(const options of [{reduced:true},{z:4},{selected:null}])assert.equal(flecks(11,second,options).length,0);
+  assert.equal(flecks(11,{...second,series:undefined}).length,0);
+  const mix={...second,venomRemoved:.1,tick:21};
+  assert.ok(draw(21,mix).some(([color])=>color==='#ff76bb'));
+  assert.ok(flecks(21,mix).length);
+  assert.equal(flecks(21,{...mix,wash:{...mix.wash,dyeBefore:0,dyeAfter:0}}).length,0);
+  const target=w.living.get(1);
+  target.source={points:new Float32Array([1,10,1,4,0,0])};target.pointOffset=0;
+  Object.defineProperty(target,'massPoints',{get(){throw Error('expanded packed geometry')}});
+  assert.deepEqual(flecks(11,second),saved);
+  for(const [type,color] of [[0,'#78ecff'],[2,'#ff8582'],[5,'#c6a0ff'],[7,'#c6a0ff']]){
+    target.source.points[3]=type<<2;
+    assert.ok(draw(11,second).some(([k])=>k===color));
+  }
+});

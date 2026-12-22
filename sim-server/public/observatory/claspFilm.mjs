@@ -238,7 +238,11 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
       let px=x,py=y,best=Infinity;
       for(const cell of body.massPoints){
         if(cell.detached)continue;
-        const [u,v]=pos(cell.pos),d=(x-u)**2+(y-v)**2;
+        const [u,v]=pos(cell.pos);
+        // At high magnification the nearest pin can disappear behind
+        // the transfer and wash captions. Prefer a visible cell.
+        const occluded=Math.abs(u)<304 && v>(pulse?mid-26-offset:bottom-39);
+        const d=(x-u)**2+(y-v)**2+(occluded?1e7:0);
         if(d<best){best=d;px=u;py=v}
       }
       const seed=row.mouth?.seed;

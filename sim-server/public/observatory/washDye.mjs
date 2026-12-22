@@ -2,6 +2,7 @@ import { DYE_BLOCK, dyeTarget } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { tissueName } from './tissues.mjs';
 
 const colors={Red:'#ff8582',Amber:'#ffd877',Violet:'#c6a0ff',Cyan:'#78ecff'};
+export const washDyeColor=type=>colors[dyeTarget(type)];
 
 function sameSites(r,link) {
   return r.a===link.a && r.i===link.i && r.b===link.b && r.j===link.j ||

@@ -5,6 +5,7 @@ import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES, validFilterWeb, validFouling, validMucus } from '../full-sim/js/classes/filterGenes.mjs';
 import { validWeaponGenes } from '../full-sim/js/classes/weaponGenes.mjs';
 import { CLASP_RULES, CLASP_FIELDS, validClaspGenes, sameClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
+import { RESPONSE_RULES, RESPONSE_FIELDS, validResponse, sameResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS, sameWeaponGenes, validVenomPoint } from '../full-sim/js/classes/thornVenom.mjs';
 import { DEFENSE_RULES, FANG_GENES, FANG_POINT_FIELDS, validFangGenes, validFangPoint } from '../full-sim/js/classes/fangDefense.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
@@ -514,6 +515,7 @@ function decode(bytes, state, kind, rules) {
   let polarityOwner, forecastOwner, mobilizationOwner, openingOwner, liveOnly, lateOwner;
   let weaponPlans, weaponPoints, unarmed;
   let hasClaspGenes = rules === undefined ? undefined : rules >= CLASP_RULES;
+  let hasResponse = rules === undefined ? undefined : rules >= RESPONSE_RULES;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
@@ -662,9 +664,15 @@ function decode(bytes, state, kind, rules) {
       // generation of field layout on every site in its body and plan.
       const clasp = CLASP_FIELDS.some(key => fields.includes(key));
       if (clasp) check(weapon && CLASP_FIELDS.every(key => fields.includes(key)));
+      // Signed regulatory genes follow every clasp recipe, even on a
+      // closed pore. Reject partial pairs and mixed headerless archives.
+      const response = RESPONSE_FIELDS.some(key => fields.includes(key));
+      if (response) check(clasp && RESPONSE_FIELDS.every(key => fields.includes(key)));
       if (weapon) {
         hasClaspGenes ??= clasp;
         check(hasClaspGenes === clasp);
+        hasResponse ??= response;
+        check(hasResponse === response);
       }
       const reacted = fields.includes('reactionArmor');
       if (reacted) check(clasp && proto === MassPoint.prototype);
@@ -742,6 +750,7 @@ function decode(bytes, state, kind, rules) {
     if (schema.weapon) {
       check(validWeaponGenes(v));
       if (hasClaspGenes) check(validClaspGenes(v));
+      if (hasResponse) check(validResponse(v));
       if (schema.reacted) check(Number.isFinite(v.reactionArmor) && v.reactionArmor >= 0 && v.reactionArmor <= v.hardening);
       if (proto === MassPoint.prototype) (weaponPoints ??= []).push(v);
       else (weaponPlans ??= new Set()).add(v);
@@ -776,7 +785,8 @@ function decode(bytes, state, kind, rules) {
     // need not correspond to a blueprint site.
     if (weaponPoints) for (const p of weaponPoints) {
       const site = loci.get(p.policyOrigin);
-      if (site) check(sameWeaponGenes(p, site) && (!hasClaspGenes || sameClaspGenes(p, site)));
+      if (site) check(sameWeaponGenes(p, site) && (!hasClaspGenes || sameClaspGenes(p, site)) &&
+        (!hasResponse || sameResponse(p, site)));
     }
   }
   if (liveOnly) {

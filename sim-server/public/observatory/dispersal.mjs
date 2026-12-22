@@ -1,3 +1,4 @@
+import { RESPONSE_RULES, mutateResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { LATE_POLICY_RULES, retainLatePolicy } from '../full-sim/js/classes/policySnapshot.mjs';
 import { OPENING_RULES, canOpen, openingQuote, gatherOpeningLight } from './seedOpening.mjs';
 import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
@@ -254,6 +255,10 @@ export function createDispersal({
     if (config.EVOLUTION_RULES >= CLASP_RULES) {
       const clasp = draw.clasp ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x434d5554);
       mutateClaspGenes(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, clasp);
+    }
+    if (config.EVOLUTION_RULES >= RESPONSE_RULES) {
+      const response = draw.response ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x5253504e);
+      mutateResponse(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, response);
     }
     const a = parent.dispersalGenes;
     const b = donor?.dispersalGenes ?? a;

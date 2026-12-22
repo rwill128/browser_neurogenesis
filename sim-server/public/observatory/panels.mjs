@@ -356,7 +356,9 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const power = alive && powerPanel(w, body);
   const encounters = el('gripPartners');
   const gripFocus = encounters?.dataset?.id===String(id) && encounters.querySelector('summary:focus-visible');
-  const clasp = claspPanel(w,body,development,reading,relation,encounters);
+  const rates=el('membraneRates');
+  const rateFocus=rates?.dataset?.id===String(id) && rates.querySelector('summary:focus-visible');
+  const clasp = claspPanel(w,body,development,reading,relation,encounters,rates);
   const family = alive && familyPanel(w,body,portrait);
   const parentGrip = parentGripPanel(w,body,reading,relation);
   const canopy = alive && canopyPanel(canopyReport(w,body));
@@ -574,6 +576,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     pane.querySelector(container + ' [data-feed="' + feedFocus.dataset.feed + '"]')?.focus({preventScroll:true});
   }
   if (grainFocus) el('watchGrain')?.focus?.({preventScroll:true});
+  if (rateFocus) el('membraneRates')?.querySelector('summary')?.focus({preventScroll:true});
   if (gripFocus) el('gripPartners')?.querySelector('summary')?.focus({preventScroll:true});
   restoreReading?.();
   if (energy) {

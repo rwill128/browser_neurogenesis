@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can two mouths on one body respond differently?
+
+[Checkpoint 390](docs/GRIP-RESPONSES.md) gives each cell a heritable response to the direction of energy flow and another to its own supply while cleaning. Inspect **Living grips → Cell responses** in new R162 worlds. Both 12× studies replayed from 3,000 to 6,000 with identical saves. In #583, opening one mouth to receive energy increased its immediate reserves. The original later ate more food, survived longer and still left no recorded children by its last living tick.
+
+Trace transmission and expression into later generations. Keep counts of actual grips separate from local transfers that would be possible under the same conditions. Examine what develops in different regions, including the frequent disappearance of growth opportunities before young organisms accumulate reserves.
+
 ## What does cleaning a weapon cost?
 
 [Checkpoint 389](docs/WASHED-THORN.md) follows real grips in four 12× worlds. Of 794 cases with another grip after injury, the victim washed that same weapon in 192. In 140 it was hurt again afterward. Use **Watch cleaning** to follow the two actual cells. Ivory diamonds mark a thorn puncturing its cleaner. A matched replay of #6614 isolated an 11% stronger first puncture from removing dye. Release time and later injuries changed too. The [extended family follow-up](docs/SURPLUS.md) still includes dormant seeds.

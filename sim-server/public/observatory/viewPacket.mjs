@@ -1,4 +1,5 @@
-import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
+import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
+import { RESPONSE_RULES, RESPONSE_FIELDS, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { readClasps, readArmorRow, readArmorPoint } from './claspState.mjs';
 import { startSurfacePulses, snapshotPulses, readPulses } from './surfacePulses.mjs';
 import { startFieldForces, snapshotForces, readForces } from './fieldForces.mjs';
@@ -1298,6 +1299,20 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   applyViewDetail(view, packet.detail);
 }
 
+// A recording can validate the selected cells from their count alone.
+// Old inspectors may omit clasp sites. Never invent a neutral allele.
+export function validClaspDetail(rules, body, sites) {
+  const response = rules >= RESPONSE_RULES;
+  if (sites === undefined) return !response;
+  if (!(rules >= CLASP_RULES) || !body || !Array.isArray(sites) ||
+      sites.length !== (body.cellCount ?? body.massPoints.length)) return false;
+  for (const p of sites) {
+    if (!p || !validClaspGenes(p)) return false;
+    if (response ? !validResponse(p) : RESPONSE_FIELDS.some(key => Object.hasOwn(p,key))) return false;
+  }
+  return true;
+}
+
 // A selection at an unchanged tick and revision needs no geometry updates.
 // Keep view.version stable so that the renderer can reuse both field textures.
 export function applyViewDetail(view, detail) {
@@ -1316,6 +1331,8 @@ export function applyViewDetail(view, detail) {
     if (stored.some((x,i)=>x!==detail.gripRecord[i]) || detail.gripRecord[stored.length]===-1)
       throw Error('Inconsistent grip history.');
   }
+  if (detail && !validClaspDetail(view.rules,b,detail.development?.claspSites))
+    throw Error('Invalid clasp site detail.');
   view.selectedId = detail?.id ?? null;
   view.exchanges = detail?.exchanges ?? null;
   view.foodHistory = detail?.foodHistory ?? null;

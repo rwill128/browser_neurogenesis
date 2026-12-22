@@ -21,7 +21,7 @@ import { inspectorAt } from './reviewTrail.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
 import { dimensions, MAX_HEADLESS_SCALE } from './dimensions.mjs';
-import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validBiteFlow, validateReviewGeometry } from './viewPacket.mjs';
+import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validBiteFlow, validClaspDetail, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
 // Each frame has independent gzip members for its description, two typed
@@ -309,10 +309,12 @@ export async function openRecordings(files) {
               Array.isArray(data.observation.ancestors) &&
               data.development,
           );
-          checkTipDetail(view,view.living.get(id),data.development.sites);
+          const animal = view.living.get(id);
+          check(validClaspDetail(view.rules,animal,data.development.claspSites));
+          checkTipDetail(view,animal,data.development.sites);
           const { path, experience, seed } = data.development;
           const { opening, journey, seedBite } = data.observation;
-          const meals = data.development.firstMeals, animal = view.living.get(id);
+          const meals = data.development.firstMeals;
           check(validMeals(meals,view.rules,view.tick,animal.absoluteAgeTicks,
             animal.parentBodyId,animal.pollenParentId,true,path));
           if (view.rules >= MEAL_HISTORY_RULES)

@@ -1,3 +1,4 @@
+import { RESPONSE_RULES, sameResponse, copyResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { CLASP_RULES, setClaspGenes, validClaspGenes, sameClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { thornColor } from './tissues.mjs';
@@ -116,7 +117,8 @@ function claspSources(body) {
     const origin = p.policyOrigin, bp = plan.get(origin);
     if (!bp || p.detached || typeof origin !== 'string' ||
         p.nodeType !== bp.nodeType || isThorn(p) !== isThorn(bp) || !!p.canBeGrabber !== !!bp.canBeGrabber ||
-        !validClaspGenes(p) || !sameClaspGenes(p,bp)) continue;
+        !validClaspGenes(p) || !sameClaspGenes(p,bp) ||
+        !sameResponse(p,bp)) continue;
     const locus = /^locus\/(0|[1-9]\d*)\/(0|[1-9]\d*)$/.exec(origin);
     if (!locus || !Number.isSafeInteger(Number(locus[2]))) continue;
     let source = parent;
@@ -208,7 +210,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(rules >= WEAPON_RULES && body.blueprintPoints.some(isThorn) &&
       { thornPlan:body.blueprintPoints.flatMap((p,i)=>isThorn(p)?[i]:[]) }),
     ...(defense && { defense }),
-    ...(rules >= CLASP_RULES && { claspSites:body.massPoints.map(p => setClaspGenes({},p)) }),
+    ...(rules >= CLASP_RULES && { claspSites:body.massPoints.map(p => rules>=RESPONSE_RULES ? copyResponse(setClaspGenes({},p),p) : setClaspGenes({},p)) }),
     ...(sources && { claspSources:sources }),
     ...(circulation && { circulation }),
     ...(membrane ? { membrane, ...(membrane.basal && { expenses: inspectExpenses(body, rules) }) } : {}),

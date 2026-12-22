@@ -2,6 +2,7 @@ import { tissueActivity, chemicalSignal } from '../classes/dyeChemistry.mjs';
 import { addPressure } from '../classes/pressureBearing.mjs';
 import { MAX_CONDUCTANCE, surfaceOpenness } from '../classes/claspGenes.mjs';
 import { wrapDelta } from './topology.mjs';
+import { RESPONSE_RULES, poreGate, washGate } from '../classes/membraneResponse.mjs';
 
 export const RECIPROCAL_CLEANING_RULES = 158;
 
@@ -132,6 +133,7 @@ export class ClaspPass {
     const {links,rows,busy,candidates}=this;
     const width=config.WORLD_WIDTH, height=config.WORLD_HEIGHT;
     const simultaneous=config.EVOLUTION_RULES>=RECIPROCAL_CLEANING_RULES;
+    const regulated=config.EVOLUTION_RULES>=RESPONSE_RULES;
     const existing = links.length;
     for (let k=0; k<candidates.length; k+=4) {
       const a=candidates[k],p=candidates[k+1],b=candidates[k+2],q=candidates[k+3];
@@ -176,11 +178,17 @@ export class ClaspPass {
         // as q's. Older worlds evaluated p after q had already cleaned it.
         const opening=simultaneous && p.cleaning>0 && q.cleaning>0 ? tissueActivity(p) : undefined;
         const tracer=grid.observeSurfacePulse;
-        row.scrubA=scrub(b,q,p,reverse,dt,undefined,tracer,a);
-        row.scrubB=scrub(a,p,q,row.match,dt,opening,tracer,b);
+        // Sample both cells before either local payment. Only the
+        // secretion rate changes. Surface recognition stays the same.
+        const ab=regulated ? row.match*washGate(a,p) : row.match;
+        const ba=regulated ? reverse*washGate(b,q) : reverse;
+        row.scrubA=scrub(b,q,p,ba,dt,undefined,tracer,a);
+        row.scrubB=scrub(a,p,q,ab,dt,opening,tracer,b);
       } else row.scrubA=row.scrubB=0;
       row.cleanA+=row.scrubA;row.cleanB+=row.scrubB;
-      row.flow=grid.omitExchange?.(a,b,p,q)?0:exchange(a,p,b,q,row.conductance);
+      const closed=grid.omitExchange?.(a,b,p,q);
+      if(regulated && row.conductance>0)row.conductance*=poreGate(a,p,b,q);
+      row.flow=closed?0:exchange(a,p,b,q,row.conductance);
       if(row.flow>0)row.forward+=row.flow;
       else row.backward-=row.flow;
       links[n]=link;rows[n++]=row;

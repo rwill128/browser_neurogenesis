@@ -32,6 +32,7 @@ import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
 import { FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
 import { WEAPON_RULES, seedWeapons, setWeaponGenes, isThorn } from './weaponGenes.mjs';
 import { CLASP_RULES, seedClaspGenes, setClaspGenes } from './claspGenes.mjs';
+import { RESPONSE_RULES, copyResponse, seedResponse, validResponse } from './membraneResponse.mjs';
 import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, depositShell } from './livingSurface.mjs';
 import config from '../config.js';
 import { varyGeometry, canAttach } from '../engine/inheritedGeometry.mjs';
@@ -2005,6 +2006,7 @@ export class SoftBody {
                 predatorRadiusGene: this._sanitizePredatorRadiusGene(rawPoint.predatorRadiusGene ?? this._randomPredatorRadiusGene()),
                 ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, rawPoint) : {}),
                 ...(config.EVOLUTION_RULES >= CLASP_RULES ? setClaspGenes({}, rawPoint) : {}),
+                ...(config.EVOLUTION_RULES >= RESPONSE_RULES && validResponse(rawPoint) ? copyResponse({}, rawPoint) : {}),
                 // Founders can carry a latent target before a cell becomes an eye.
                 eyeTargetType: nodeType === NodeType.EYE || (variationScale() === 0 && rawPoint.eyeTargetType != null)
                     ? (Number(rawPoint.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
@@ -2386,6 +2388,7 @@ export class SoftBody {
                 predatorRadiusGene: this._sanitizePredatorRadiusGene((predA + predB) * 0.5),
                 ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, sourcePoint) : {}),
                 ...(config.EVOLUTION_RULES >= CLASP_RULES ? setClaspGenes({}, sourcePoint) : {}),
+                ...(config.EVOLUTION_RULES >= RESPONSE_RULES && validResponse(sourcePoint) ? copyResponse({}, sourcePoint) : {}),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(sourcePoint?.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2643,6 +2646,7 @@ export class SoftBody {
                 predatorRadiusGene: this._sanitizePredatorRadiusGene(src.predatorRadiusGene ?? this._randomPredatorRadiusGene()),
                 ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, src) : {}),
                 ...(config.EVOLUTION_RULES >= CLASP_RULES ? setClaspGenes({}, src) : {}),
+                ...(config.EVOLUTION_RULES >= RESPONSE_RULES && validResponse(src) ? copyResponse({}, src) : {}),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(src.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2889,6 +2893,7 @@ export class SoftBody {
         );
         if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(newPoint, anchor);
         if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(newPoint, anchor);
+        if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(newPoint, anchor);
         newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
         newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
         newPoint.eyeTargetType = (development?.roll(6) ?? Math.random()) < 0.5 ? EyeTargetType.PARTICLE : EyeTargetType.FOREIGN_BODY_POINT;
@@ -3425,6 +3430,7 @@ export class SoftBody {
                     mirrorPoint.predatorRadiusGene = this._sanitizePredatorRadiusGene(newPoint.predatorRadiusGene ?? this._randomPredatorRadiusGene());
                     if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(mirrorPoint, newPoint, true);
                     if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(mirrorPoint, newPoint);
+                    if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(mirrorPoint, newPoint);
                     mirrorPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
                     mirrorPoint.swimmerActuation = { magnitude: 0, angle: 0 };
                     mirrorPoint.eyeTargetType = newPoint.eyeTargetType;
@@ -3982,6 +3988,7 @@ export class SoftBody {
     _instantiatePhenotypeFromBlueprint(spawnX, spawnY, mutateBends = false) {
         if (config.EVOLUTION_RULES >= WEAPON_RULES) seedWeapons(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= CLASP_RULES) seedClaspGenes(this, config.EXPLORATION_SEED);
+        if (config.EVOLUTION_RULES >= RESPONSE_RULES) seedResponse(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= 11) setOrganLoci(this);
         this.massPoints = [];
         this.springs = [];
@@ -4005,6 +4012,7 @@ export class SoftBody {
             );
             if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(newPoint, bp);
             if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(newPoint, bp);
+            if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(newPoint, bp);
             newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
             newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
             newPoint.eyeTargetType = bp.eyeTargetType === undefined ? EyeTargetType.PARTICLE : bp.eyeTargetType;

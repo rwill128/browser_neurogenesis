@@ -2,6 +2,7 @@ import { DYE_CHEMISTRY_RULES } from './dyeChemistry.mjs';
 import { FILTER_RULES } from './filterGenes.mjs';
 import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS } from './thornVenom.mjs';
 import { CLASP_RULES, setClaspGenes } from './claspGenes.mjs';
+import { RESPONSE_RULES, copyResponse } from './membraneResponse.mjs';
 import { DEFENSE_RULES, FANG_POINT_FIELDS } from './fangDefense.mjs';
 import { CHANGE_RULES } from './traceAdaptation.mjs';
 import { RENEWAL_RULES } from './renewal.mjs';
@@ -209,6 +210,7 @@ export class MassPoint {
             this.venom = 0;
         }
         if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(this);
+        if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(this);
         this.reefGripOnly = Boolean(config.SENSORY_CONTROL);
         this.reefContact = null;
         this.isGrabbing = false; // New: For NN-controlled grabbing state

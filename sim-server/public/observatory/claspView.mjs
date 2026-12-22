@@ -1,3 +1,4 @@
+import { RESPONSE_RULES, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { familyChoices, familyKeys, familyIndex, familyMatch } from './gripFamily.mjs';
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, gripHistory, pairWounded, cleanedAttacker } from './gripHistory.mjs';
@@ -237,6 +238,18 @@ function planLabels(world,body,development,sites,reading) {
   };
 }
 
+// These are inherited rate limits. Actual work and transfer depend
+// on available stock, the partner and the current state of the grip.
+function responseRows(p,reading) {
+  let out='';
+  if(p.poreBias && p.permeability>0)
+    out+=reading(p.poreBias>0?'Reduces inflow by':'Reduces outflow by',percent(Math.abs(p.poreBias)));
+  if(p.washBias && p.cleaning>0)
+    out+=reading(p.washBias>0?'Wash slows as it empties':'Wash slows as it fills',
+      'Up to '+percent(Math.abs(p.washBias)));
+  return out;
+}
+
 function pairRows(r,id,reading,relation,sites,plan) {
   const a = r.a === id, site = a ? r.i : r.j, partner = a ? r.b : r.a;
   const sent = a ? r.forward : r.backward, received = a ? r.backward : r.forward;
@@ -261,7 +274,7 @@ function pairRows(r,id,reading,relation,sites,plan) {
   if (p) {
     out += reading('Own grip / permeability',percent(p.adhesion)+' / '+percent(p.permeability)) +
       reading('Marker / preference',marker(p.signature)+' / '+marker(p.preference)) +
-      reading('Selectivity / cleaning',percent(p.selectivity)+' / '+percent(p.cleaning));
+      reading('Selectivity / cleaning',percent(p.selectivity)+' / '+percent(p.cleaning))+responseRows(p,reading);
   }
   return '<div class="grip-pair">'+out+'</div>';
 }
@@ -473,7 +486,7 @@ function recentWashes(world,id,reading,plan) {
     '<p>During a grip, one cell can spend its own energy to wash dye, mucus, toxins or venom off the other.</p>'+out;
 }
 
-export function claspPanel(world,body,development,reading,relation,previous) {
+export function claspPanel(world,body,development,reading,relation,previous,rates) {
   if (!(world.rules >= CLASP_RULES)) return;
   const alive = world.living.has(body.id);
   const h = world.rules >= GRIP_HISTORY_RULES && gripHistory(body);
@@ -484,7 +497,7 @@ export function claspPanel(world,body,development,reading,relation,previous) {
   const rows = alive && world.clasps?.filter(r => r.a === body.id || r.b === body.id) || [];
   const cells = alive ? body.massPoints : [];
   const traits = development?.claspSites;
-  const sites = Array.isArray(traits) && traits.length===cells.length && traits.every(p=>p && validClaspGenes(p)) ? traits : null;
+  const sites = Array.isArray(traits) && traits.length===cells.length && traits.every(p=>p && validClaspGenes(p) && (world.rules<RESPONSE_RULES || validResponse(p))) ? traits : null;
   const plan = planLabels(world,body,development,sites,reading);
   let detail = currentRoutes(rows,body.id,relation), armor = '';
   if(alive) detail+=recentWashes(world,body.id,reading,plan);
@@ -506,6 +519,18 @@ export function claspPanel(world,body,development,reading,relation,previous) {
       let best = 0;
       for (let i=1; i<sites.length; i++) if (sites[i][key] > sites[best][key]) best=i;
       if (sites[best][key]) strengths += reading(label,'Cell '+(best+1)+' · '+percent(sites[best][key]));
+    }
+    if(world.rules>=RESPONSE_RULES){
+      const gate=sites.findIndex(p=>p.poreBias && p.permeability || p.washBias && p.cleaning);
+      if(gate>=0){
+        let list='';
+        for(let i=gate;i<sites.length;i++){
+          const p=sites[i],limits=responseRows(p,reading);
+          if(limits)list+='<div class="grip-pair"><strong>'+tissueName(cells[i])+' '+(i+1)+'</strong>'+limits+'</div>';
+        }
+        if(list)strengths+='<details id="membraneRates" data-id="'+body.id+'"'+(rates?.dataset?.id===String(body.id) && rates.open?' open':'')+
+          '><summary>Cell responses</summary><p>Each cell can restrict one direction of flow. Energy still moves from fuller to emptier. A cleaning patch can slow down as its own reserves rise or fall.</p>'+list+'</details>';
+      }
     }
     if (strengths) detail += '<h3>Strongest inherited traits</h3>'+strengths;
   }

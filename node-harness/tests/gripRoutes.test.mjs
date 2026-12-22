@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  claspIndex,claspMatch,claspPanel,gripRoutes,opposingPartner,showClaspWatch,
+  claspIndex,claspMatch,claspPanel,gripRoutes,opposingPartner,washingPartner,showClaspWatch,
 } from '../../sim-server/public/observatory/claspView.mjs';
 import { observeLife } from '../../sim-server/public/observatory/activity.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
@@ -93,4 +93,23 @@ test('equal tiny transfers remain visible even when the pair net is zero',()=>{
   assert.match(html,/−0.00020/);
   assert.match(html,/\+0.00020/);
   assert.match(html,/Net<b>0.00/);
+});
+
+test('simultaneous cleaning needs two paid directions on one current grip',()=>{
+  const a={...grip(0,1,0,3,0),cleanA:.1,cleanB:.2,scrubA:0,scrubB:.01};
+  const b={...grip(1,0,1,5,0),scrubA:0,scrubB:.04};
+  const c={...grip(3,0,0,6,0),scrubA:.05,scrubB:0};
+  const world={rules:166,clasps:[a,b,c]};
+  const matches=id=>claspMatch(world,{id},'claspWashBoth',claspIndex(world));
+  for(const id of [0,1,3])assert.equal(matches(id),false);
+  c.scrubB=.01;
+  assert.equal(matches(1),false);
+  assert.equal(washingPartner(world.clasps,3),0);
+  assert.equal(washingPartner(world.clasps,0),3);
+  b.scrubA=.003;
+  for(const id of [0,1,3])assert.equal(matches(id),true);
+  assert.equal(washingPartner([...world.clasps].reverse(),0),1);
+  assert.equal(washingPartner(world.clasps,0),1);
+  assert.equal(washingPartner(undefined,0),undefined);
+  assert.equal(washingPartner([grip(0,0,0,1,0)],0),undefined);
 });

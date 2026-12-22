@@ -1,5 +1,5 @@
 import { familyFilter, familyTarget, familyIndex } from './gripFamily.mjs';
-import { claspKeys, claspRulesFor, gripHistoryKeys, parentGripKeys, opposingPartner } from './claspView.mjs';
+import { claspKeys, claspRulesFor, gripHistoryKeys, parentGripKeys, opposingPartner, washingPartner } from './claspView.mjs';
 import { pairWounded } from './gripHistory.mjs';
 import { fieldKeys, fieldIndex } from './fieldView.mjs';
 import { FIELD_VIEW_RULES } from './fieldForces.mjs';
@@ -80,6 +80,7 @@ import { hingePlot } from './hingeTrace.mjs';
 import { SUPPORT_PIN, markSupport, matchesSupport } from './structuralView.mjs';
 import { plotSplits, splitTarget } from './branchLossView.mjs';
 import { setupWashStory } from './washStory.mjs';
+import { setupSeedStory } from './seedStory.mjs';
 import { plotSupport } from './supportMarks.mjs';
 import { makeRenderer } from './renderer.mjs';
 import { createCamera } from './camera.mjs';
@@ -798,6 +799,11 @@ export function mountViewer(source) {
         }
       }
       if(b.closest('#fieldForces') && selected)return watchField(target,selected.id);
+      if (target && b.id==='specimen' && selectors.some(p=>p.value==='claspWashBoth')) {
+        const partner=washingPartner(world.clasps,target.id);
+        if(partner==null)return notify('The two cells have stopped washing each other. Try the next match.');
+        return watchGrip(target,partner);
+      }
       if (target && b.id==='specimen' && selectors.some(p=>p.value==='claspOpposing')) {
         const partner=opposingPartner(world.clasps,target.id);
         if(partner==null)return notify('These flows have changed. Try the next match.');
@@ -1366,6 +1372,7 @@ export function mountViewer(source) {
     .join('');
   const showWashStory = setupWashStory($('washStory'),syncClock);
   $('guideWash').onclick = showWashStory;
+  $('guideSeeds').onclick = setupSeedStory($('seedStory'),syncClock);
   $('guide').onclick = () => {
     $('adaptiveGuide').hidden = world?.controller !== 'adaptive';
     $('geneticGuide').hidden = world?.controller !== 'genetic';

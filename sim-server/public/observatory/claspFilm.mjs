@@ -3,7 +3,7 @@ import { drawFields } from './fieldDraw.mjs';
 import { fieldLabels } from './fieldView.mjs';
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { nearestImage } from '../full-sim/js/engine/topology.mjs';
-import { seedState } from './seed-state.mjs';
+import { gripSeeds, seedLabels } from './gripSeeds.mjs';
 import { PULSE_TICKS, snapshotPulses, startSurfacePulses, mutualWashes, washedMaterials } from './surfacePulses.mjs';
 import { cleanerWoundLabels, drawPulses, involvesPair, STING_COLOR, WASH_COLOR } from './surfaceDraw.mjs';
 import { tissueName } from './tissues.mjs';
@@ -16,7 +16,8 @@ import { drawGripRoutes, shadeGripSurroundings, gripColors } from './gripArrows.
 // and negative transfers separately, including ticks between movie frames.
 export function gripMeter(world,a,b) {
   if (!(world.rules>=CLASP_RULES) || a===b) throw Error('Choose two organisms in a world with living grips.');
-  let first=true, last, sent=0, received=0, pollinations, seed;
+  let first=true, last, sent=0, received=0;
+  const seeds=gripSeeds(world,a,b);
   let nextId, newborns=[];
   // Only a stepped, private world has admission provenance and a monotonic
   // ID cursor. A packed display cannot prove a child was born on this tick.
@@ -25,7 +26,9 @@ export function gripMeter(world,a,b) {
     if(!Number.isSafeInteger(next))return;
     if(nextId!=null)for(let id=nextId;id<next;id++){
       const child=world.living.get(id);
-      if(!child || child.observation?.tick!==world.tick || child.observation.journey)continue;
+      if(!child || child.observation?.tick!==world.tick)continue;
+      seeds.admitted(id,child);
+      if(child.observation.journey)continue;
       const parent=child.parentBodyId;
       if(parent===a || parent===b)newborns.push({id,parent,tick:world.tick});
     }
@@ -33,25 +36,6 @@ export function gripMeter(world,a,b) {
     if(!newborns.length)return;
     newborns=newborns.filter(c=>world.tick-c.tick<48 && world.living.has(c.id));
     if(newborns.length)return newborns.slice();
-  }
-  // Follow the most recent seed these exact two animals made during
-  // filming. Read the packed parents, never materialize a dormant embryo.
-  function sharedSeed() {
-    const d=world.dispersal;
-    if (!d?.stats) return;
-    if (pollinations!==d.stats.pollinated) {
-      pollinations=d.stats.pollinated;
-      for (const m of d.motes) {
-        if (m.kind!=='seed' || m.journey?.[3]!==world.tick) continue;
-        const {parentBodyId:parent,pollenParentId:donor}=seedState(m);
-        if ((parent===a && donor===b) || (parent===b && donor===a))
-          seed={m,parent,donor};
-      }
-    }
-    if (!seed) return;
-    const {m,parent,donor}=seed;
-    if (!d.motes.includes(m)) { seed=undefined; return }
-    return {parent,donor,x:m.x,y:m.y,release:m.journey[0],fertilized:m.journey[3],landed:!!m.landed};
   }
   function observe() {
     if (first && (!world.living.has(a) || !world.living.has(b))) throw Error('Both animals must be alive at the start.');
@@ -69,8 +53,8 @@ export function gripMeter(world,a,b) {
       links.push({...r});
     }
     sent+=out; received+=back;
-    const shared=sharedSeed(),children=births();
-    return {a,b,links,out,back,sent,received,...(shared && {shared}),...(children && {children})};
+    const children=births();
+    return {a,b,links,out,back,sent,received,...seeds.observe(),...(children && {children})};
   }
   let prior;
   function center() {
@@ -349,22 +333,37 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
         control==='closed'?'Control · Closed pores':control?'Control · Grip only':'Pair · Cleaning enabled',
         -w/(2*scale)+140,top,'#ffcd7e',15);
     }
-    if(row.shared) {
-      const [x,y]=pos(row.shared), color='#f4bfff';
-      const label=row.shared.landed?'Shared seed landed':'Shared seed';
-      const ty=top+38;
-      const tx=x>0?-156:156;
-      if (Math.abs(x)<w/scale/2 && Math.abs(y)<h/scale/2) {
-        ctx.beginPath();ctx.arc(x,y,12,0,2*Math.PI);
-        ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke();
-        ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
-        const d=Math.hypot(tx-x,ty-y);
-        if(d>12) {
-          ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(x+12*(tx-x)/d,y+12*(ty-y)/d);
-          ctx.lineWidth=1.2;ctx.stroke();
+    if(row.brood){
+      const labels=seedLabels(row.brood),left=12-w/(2*scale);
+      const y0=top+(control||row.mouth||teeth?36:0)+(row.children?60:0);
+      const lilac='#e6bdff';
+      rect(left,y0-16,241,33+25*labels.length);
+      const extra=row.brood.length-labels.length;
+      text(extra?'Shared seeds  ·  '+extra+' more':'Shared seeds',left+120,y0,lilac,15);
+      for(const [i,{r,here,caption}] of labels.entries()){
+        const line=y0+25*(i+1);
+        const marker=(x,y)=>{
+          ctx.beginPath();ctx.arc(x,y,11,0,2*Math.PI);
+          ctx.fillStyle=ink;ctx.fill();
+          ctx.strokeStyle=lilac;ctx.lineWidth=1.6;ctx.stroke();
+          text(String(r.number),x,y,lilac,13);
+        };
+        marker(left+18,line);
+        text(caption,left+92,line,here?'#f0f5ff':'#adc1d4',14);
+        if(!here)continue;
+        const [x,y]=pos(r);
+        const distance=Math.hypot(x,y)*scale/view.z;
+        const bearing=Math.round(Math.atan2(y,x)*4/Math.PI);
+        const arrow='→↘↓↙←↖↑↗'[(bearing+8)%8];
+        const visible=Math.abs(x)<w/(2*scale)-16 && Math.abs(y)<h/(2*scale)-16;
+        if(visible && !(x<left+253&&y>y0-28&&y<y0+30+25*labels.length)){
+          const dy=y>0?-1:1;
+          ctx.beginPath();ctx.moveTo(x,y+dy*4);ctx.lineTo(x,y+dy*13);
+          ctx.lineWidth=3;ctx.strokeStyle=ink;ctx.stroke();
+          ctx.lineWidth=1.5;ctx.strokeStyle=lilac;ctx.stroke();
+          marker(x,y+dy*23);
         }
-        rect(tx-86,ty-15,172,30,8);
-        text(label,tx,ty,color,15);
+        text(arrow+' '+Math.round(distance)+' u',left+198,line,'#bdcde2',13);
       }
     }
     const total=row.sent+row.received;

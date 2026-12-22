@@ -762,7 +762,11 @@ export function createDispersal({
         if (saturated) stats.waterlogged++;
         if (!m.landed && (saturated || m.age >= m.settleAt)) {
           land(m);
-          if (pressure && ruptures(state.depthField[index(m)], m.exposure)) {
+          const depth = pressure && state.depthField[index(m)];
+          if (pressure && ruptures(depth, m.exposure)) {
+            // Terminal mote, like m.consumed. Only a recorder following
+            // this exact object can see the cause after compaction.
+            m.ruptureDepth = depth;
             sinkReserve(m, stats, state, config);
             continue;
           }

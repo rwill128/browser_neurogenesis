@@ -778,6 +778,29 @@
       </table>
       <p class="wash-end">#1650 has spent <b data-cost></b> energy cleaning in each run. The white arrow shows energy flowing back through pores in the original run, <b data-flow></b> so far. The fuller cell supplies the emptier one. Cleaning earns no automatic payment.</p>
     </dialog>
+    <dialog id="seedStory" aria-labelledby="seedStoryTitle">
+      <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <small>Field guide · Archipelago 1338 · 12×</small>
+      <h2 id="seedStoryTitle">Where did their seeds go?</h2>
+      <p>In all three replays, pollen released by #2389 at tick 8,119 reached #2193. Follow their seed with and without cleaning, then see what happened when the pair couldn’t grip each other.</p>
+      <div class="seed-map">
+        <canvas role="img" aria-label="Recorded paths of three seeds at the same scale"></canvas>
+        <span data-loading>Opening recordings…</span>
+      </div>
+      <div class="wash-time">
+        <button type="button" data-play disabled>Play</button>
+        <input type="range" min="0" step="1" value="0" aria-label="Recorded seed tick" disabled>
+        <output></output>
+      </div>
+      <div class="wash-jump" aria-label="Jump to a recorded event"></div>
+      <div class="seed-lines" aria-label="Highlight a path"></div>
+      <p data-caption></p>
+      <details><summary>How to read this comparison</summary>
+        <p>Each run began at tick 6,112, just before the pair first attached. Only their interactions with one another changed. In the second run they could grip but could not wash each other. In the third they could collide and pollinate but could not grip each other.</p>
+        <p>Pick a row to highlight its path. Rings mark seed formation. Solid lines connect sampled seed positions every 16 ticks and dashed lines follow living offspring. Distances are straight from where each seed formed. Pollen can reach a different body cell in each run. Offspring can inherit different traits.</p>
+        <p>The replays include every other creature and all the currents. Later differences also reflect movement, other contacts and chance. One family cannot tell us whether washing generally helps.</p>
+      </details>
+    </dialog>
     <dialog id="help">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <h2>Field guide</h2>
@@ -797,6 +820,7 @@
       </p>
       <div id="key"></div>
       <button class="wash-link" type="button" id="guideWash" aria-haspopup="dialog"><i data-icon="play"></i>See how cleaning works</button>
+      <button class="wash-link" type="button" id="guideSeeds" aria-haspopup="dialog"><i data-icon="play"></i>Follow a pair’s seeds in three replays</button>
       <h3>Following a body</h3>
       <p>
         Under Population, Watch bite jumps from the whole ecosystem to two living animals
@@ -1042,6 +1066,8 @@
         still be attached.
       </p>
       <p>
+        Washing each other on one grip now follows two cells that both
+        paid to clean the other on the current tick.
         From rules 166, Washed each other finds an animal that both cleaned
         and was cleaned by the same partner. The two washes can involve
         different cells and happen in separate encounters. Open Living grips

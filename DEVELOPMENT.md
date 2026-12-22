@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When both cells wash each other
+
+[Checkpoint 402](docs/SEED-ROUTES.md) follows both payments on an individual grip and every seed the pair makes during a film. The Field guide traces one pollen release in three full 12× continuations. The seed ruptured in deep water in the original, sprouted briefly without cleaning, and produced a grandchild when the pair could not grip. Only the interaction between these two animals was disabled in either control. The offspring can differ genetically.
+
+Across 1338 and 1339, 29 joint children came from pollen released after two-way washing. Ten more births followed earlier fertilizations. Of the 18 later children with a full 3,000 ticks to reproduce, six did. These counts alone cannot tell whether washing helped. Extend the histories to other regions and independent worlds. Measure opportunity to meet, kinship and surface compatibility.
+
 ## What keeps an arm attached?
 
 [Checkpoint 401](docs/MAINTENANCE-CHOICES.md) puts each cell’s age, accumulated wear and wear limit next to its spring connections under **If one cell expired**. When two or more of the largest pieces tie, the drawing identifies the cell that decides the tie. Old recordings retain their one measured witness. There is no change to which cells live, what they cost or which offspring inherit the trait.

@@ -36,6 +36,7 @@ export const claspChoices = [
   ['claspOpposing','Sending and receiving with one partner now'],
   ['claspBoth','Energy reversed on one grip'],
   ['claspCleaning','Cleaning a partner now'],
+  ['claspWashBoth','Washing each other on one grip now'],
   ['claspReturn','Cleaned a partner that sent energy'],
   ['claspCleaned','Being cleaned now'],
   ['hardened','Hardened after a strike'],
@@ -84,6 +85,18 @@ export function opposingPartner(rows,id) {
   if (rows?.length>=2) return opposingRoutes(rows,id)[0]?.other;
 }
 
+// Both strokes must be on this link in this tick. History, cumulative
+// amounts, and a wash through a second connection cannot satisfy it.
+export function washingPartner(rows,id) {
+  let best;
+  for(const r of rows??[]){
+    if(!(r.scrubA>0&&r.scrubB>0))continue;
+    const other=partnerOf(r,id);
+    if(other!=null && other!==id && (best===undefined||other<best))best=other;
+  }
+  return best;
+}
+
 // Built on demand once per search. Multiple grips can involve the same
 // pair, so a reversal must be observed on one particular connection.
 export function claspIndex(world) {
@@ -124,6 +137,7 @@ export function claspMatch(world,body,key,index) {
   if (key === 'hardened') return world.buffers ? !!body.armorState :
     body.massPoints.some(p => !p.detached && p.reactionArmor > 0);
   const links=index.get(body.id);
+  if (key==='claspWashBoth') return washingPartner(links,body.id)!==undefined;
   if (key==='claspOpposing') return opposingPartner(links,body.id)!=null;
   return links?.some(r => {
     const a = r.a === body.id;
@@ -275,6 +289,7 @@ function pairRows(r,id,reading,relation,sites,plan) {
   }
   if (cleanedPartner) out += reading('Cleaned partner',units(cleanedPartner)+(partnerNow ? ' · active' : ''));
   if (cleaned) out += reading('Cleaned by partner',units(cleaned)+(now ? ' · active' : ''));
+  if (now>0 && partnerNow>0) out+='<p>Both cells paid to wash each other on this grip this tick.</p>';
   if (cleanedPartner && received) out += '<p>This cell cleared material from its partner and received energy through the same grip.</p>';
   out += reading('Tension / '+(a ? 'own' : 'their')+' match',percent(r.tension)+' / '+percent(r.match)) +
     reading('Conductance',r.conductance>0 && r.conductance<.0001 ? '&lt;0.01%' : (100*r.conductance).toFixed(2)+'%');

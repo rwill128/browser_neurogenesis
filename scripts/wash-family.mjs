@@ -1,5 +1,7 @@
 // node scripts/wash-family.mjs BEFORE.ngz END.ngz PARENT CHILD TICKS FRESH_DIR [FILM.json]
 // node scripts/wash-family.mjs --report EXISTING_DIR [FILM.json]
+// Prefix either command with --pair for two IDs in increasing order.
+// --wash-only after --pair compares only normal and unclean.
 // Restore the tick before first attachment. Only the ordinary run is saved
 // to a stream for comparison. No intervention ever writes a resumable file.
 import { createHash } from 'node:crypto';
@@ -10,9 +12,14 @@ import { createGunzip } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { startChrome } from './webgpu-world.mjs';
 import { gripTrial } from '../node-harness/gripTrial.mjs';
-import { familyArms, familyReport, checkFamilyFilm } from '../node-harness/familyWash.mjs';
+import { familyArms, familyReport, pairReport, checkFamilyFilm } from '../node-harness/familyWash.mjs';
 
 const args=process.argv.slice(2);
+const pair=args[0]==='--pair';
+if(pair)args.shift();
+const summarize=pair?pairReport:familyReport;
+const arms=pair&&args[0]==='--wash-only'?['normal','unclean']:familyArms;
+if(arms!==familyArms)args.shift();
 async function digest(stream) {
   const h=createHash('sha256');
   for await(const chunk of stream)h.update(chunk);
@@ -22,12 +29,12 @@ const read=async path=>JSON.parse(await readFile(path,'utf8'));
 
 async function report(dir,film) {
   const trials=[];
-  for(const mode of familyArms){
+  for(const mode of arms){
     const r=await read(join(dir,mode+'.json'));
     assert.equal(r.mode,mode);
     trials.push(r);
   }
-  const result=familyReport(trials);
+  const result=summarize(trials);
   if(film) {
     const recording=await read(film);
     const trial=trials.find(t=>t.mode===(recording.gripControl??'normal'));
@@ -47,7 +54,7 @@ if(args[0]==='--report'){
     throw Error('Expected BEFORE.ngz END.ngz PARENT CHILD TICKS FRESH_DIR [FILM.json]');
   await mkdir(dir);
   const expected=await digest(createReadStream(reference).pipe(createGunzip()));
-  for(const mode of familyArms){
+  for(const mode of arms){
     const host=await startChrome({resume},{intervene:gripTrial});
     try{
       const r=await host.intervene({focus,mode,ticks,measure:ticks});
@@ -55,7 +62,7 @@ if(args[0]==='--report'){
       if(mode==='normal'){
         const hash=await digest(host.stream(false));
         assert.equal(hash,expected,'Ordinary continuation differs from independent archive');
-        familyReport([r]);
+        summarize([r]);
         if(film)checkFamilyFilm(r,await read(film));
         console.error('Verified complete endpoint',hash);
       }

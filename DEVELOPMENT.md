@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Three generations of cleaning
+
+[Checkpoint 423](docs/REPEATED-GRIPS.md) follows pairs whose birth parents met, excluding overlapping ancestry through either parent. The three-generation sequence in 1339 included a cleaner injuring its partner. Changing another pair's washing altered later reproductive outcomes. In 1341, 14 of 35 shared children admitted after a first grip in the observation windows had already been conceived. Follow #15724's two simultaneous energy transfers independently and account for its already fertilized seed with #15649.
+
 ## Find a living interaction across the whole world
 
 [Checkpoint 422](docs/GRIP-COHORTS.md#find-a-wash-in-a-large-world) adds **Abundance → Living grips**. Pick a current energy donor or cleaner and follow its actual contact. At tick 12,000 in 24× Archipelago 1341, 2,071 of 6,318 organisms gripped a partner, 437 sent energy and 52 cleaned. The nearest wash cleared a fang. Compare the consequences for both parties. In particular, separate pre-existing seeds from later conceptions when counting shared offspring.

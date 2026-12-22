@@ -72,37 +72,75 @@ function openingMotors(base,trial,firstWash) {
 }
 
 export function familyReport(trials) {
+  const {a,b}=trials[0].results[0];
+  assert.ok(b.parent===a.id || b.donor===a.id,'Choose a direct parent followed by its child');
+  const {ids,reports,...report}=pairReport(trials);
+  for(const r of Object.values(reports)){
+    [r.parentSent,r.childSent]=r.sent;
+    delete r.sent;
+  }
+  return {...report,parent:ids[0],child:ids[1],reports};
+}
+
+// Direct descent is a special case. Two other animals can repeatedly
+// meet and wash one another without sharing any recorded ancestors.
+export function pairReport(trials) {
   const base=trials[0], main=base.results[0];
   assert.equal(base.mode,'normal');
   assert.equal(base.from+1,main.first,'Start immediately before the attachment');
   const {a,b}=main;
-  assert.ok(a.id<b.id && (b.parent===a.id || b.donor===a.id),'Choose a direct parent followed by its child');
+  assert.ok(a.id<b.id,'Order the two IDs from lower to higher');
   const normal=receipts(base,main);
   const firstWash=normal.washes[0]?.first;
   assert.ok(firstWash,'The ordinary pair did not wash');
   const contactOrder=JSON.stringify(normal.contacts);
   const reports={};
   for(const r of trials) {
-    assert.ok(familyArms.includes(r.mode) && !reports[r.mode] && !r.control);
+    const name=r.control ? 'other-'+r.control.join('-') : r.mode;
+    assert.ok(familyArms.includes(r.mode) && !reports[name]);
+    if(r.control){
+      const [x,y]=r.control;
+      assert(r.control.length===2 && x<y && r.control.every(i=>Number.isSafeInteger(i)&&i>=0&&i!==a.id&&i!==b.id));
+      assert(r.mode==='unclean' && Number.isSafeInteger(r.affected) && r.affected>0);
+    }
     for(const k of ['seed','rules','scale','from','to'])assert.equal(r[k],base[k]);
     const pair=r.results[0];
+    assert([pair.ab,pair.ba].every(x=>Number.isFinite(x)&&x>=0));
+    assert.equal(r.results.length,1);
     for(const side of ['a','b'])for(const k of ['id','parent','donor','start'])
       assert.equal(pair[side][k],main[side][k]);
     const {contacts,washes}=receipts(r,pair);
-    if(['unclean','grip-only','apart'].includes(r.mode))assert.equal(washes.length,0);
+    if(!r.control && ['unclean','grip-only','apart'].includes(r.mode))assert.equal(washes.length,0);
     if(['closed','grip-only','apart'].includes(r.mode))assert.equal(pair.ab+pair.ba,0);
     if(r.mode==='apart')assert.equal(pair.attached,0);
+    const strikes=r.measure.strikes;
+    assert(Array.isArray(strikes),'Missing strike observations');
+    let last=r.from;
+    for(const s of strikes){
+      assert.deepEqual([s.attacker,s.target].sort((x,y)=>x-y),[a.id,b.id]);
+      assert(Number.isSafeInteger(s.tick)&&s.tick>r.from&&s.tick>=last&&s.tick<=r.to);
+      assert(Number.isFinite(s.removed)&&s.removed>0&&Number.isFinite(s.credited)&&s.credited>=0&&s.credited<=s.removed+1e-10);
+      assert.equal(typeof s.thorn,'boolean');
+      assert.equal(typeof s.attached,'boolean');
+      last=s.tick;
+    }
     const people=[pair.a,pair.b].map(p=>{
       const budget=r.measure.budgets.find(x=>x.id===p.id);
       assert.equal(budget.opening,p.start);
       assert.equal(budget.closing,p.end);
       const births=p.children.map(c=>({
-        id:c.id,release:c.release,formed:c.fertilized??c.born,born:c.born,
+        id:c.id,parent:c.parent,donor:c.donor,release:c.release,formed:c.fertilized??c.born,born:c.born,
         offspring:c.offspring.length,alive:c.alive
       }));
       const after=births.filter(c=>c.formed>firstWash);
       const paid=washes.filter(s=>s.payer.body===p.id);
+      const inflicted=strikes.filter(s=>s.attacker===p.id);
+      const firstPaid=paid[0]?.first;
       return {id:p.id,strokes:paid.reduce((sum,x)=>sum+x.strokes,0),
+        inflicted:inflicted.length,thornHits:inflicted.filter(s=>s.thorn).length,
+        removed:inflicted.reduce((sum,s)=>sum+s.removed,0),
+        credited:inflicted.reduce((sum,s)=>sum+s.credited,0),
+        injuredAfterWashing:firstPaid!=null && inflicted.some(s=>s.tick>firstPaid),
         paid:paid.reduce((sum,x)=>sum+x.cost,0),ticksAlive:p.alive,end:p.end,
         capacity:budget.endCapacity,light:budget.light,overflow:budget.lost,
         retainedLight:budget.light-budget.lost,births,
@@ -110,14 +148,15 @@ export function familyReport(trials) {
         reproducingAfter:after.filter(c=>c.offspring).length,
         pending:p.seeds.filter(s=>s.pending).length};
     });
-    reports[r.mode]={linkedTicks:pair.attached,contacts:contacts.length,
+    reports[name]={linkedTicks:pair.attached,contacts:contacts.length,
+      ...(r.control && {control:r.control,affected:r.affected}),
       sameContacts:JSON.stringify(contacts)===contactOrder &&
         JSON.stringify(r.measure.sites)===JSON.stringify(base.measure.sites),
-      parentSent:pair.ab,childSent:pair.ba,people,washes,
+      sent:[pair.ab,pair.ba],people,washes,strikes,
       openingMotors:openingMotors(base,r,firstWash)};
   }
   return {seed:base.seed,scale:base.scale,rules:base.rules,from:base.from,to:base.to,
-    parent:a.id,child:b.id,firstWash,reports};
+    ids:[a.id,b.id],firstWash,reports};
 }
 
 export function checkFamilyFilm(trial,film) {

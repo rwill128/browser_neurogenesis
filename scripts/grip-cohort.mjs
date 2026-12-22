@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { readHistory, checkTransfers, digest } from '../node-harness/claspHistory.mjs';
+import { gripRepeat } from '../node-harness/gripRepeat.mjs';
 import { BLOCK, indexGrips, gripCohort } from '../node-harness/gripCohort.mjs';
 
 export function parseArgs(args) {
@@ -78,7 +79,7 @@ async function assemble({dir,open,receipt},from,to,check) {
   const seed = end.stamp.seed;
   if (check) return 'Seed '+seed+' · verified both saves and history receipts, checked '+traces.length+
     ' transfer blocks. '+witnessed+' had recorded event digests.';
-  return {seed,history:end.proof.history,receipt:true,witnessed,traces,...gripCohort(book)};
+  return {seed,history:end.proof.history,receipt:true,witnessed,traces,...gripCohort(book),repeat:gripRepeat(book,end.blocks)};
 }
 
 function markdown(r) {
@@ -134,6 +135,20 @@ function markdown(r) {
     'Earlier receipt means A sent to B by the end of a prior block. '+
     'Paired families have siblings in both groups after excluding ambiguous same-block receipts. '+
     'Observed repetitions can reflect passive transfer, shared anatomy or opportunity. These counts alone cannot establish inheritance or benefit.');
+  const t = r.repeat, births = t.jointAdmissions;
+  rows.push('', '### Do their children meet and wash in the same direction?', '',
+    t.parentsMet+' of '+t.offspringPairs+' pairs with no shared recorded ancestry had birth parents who gripped before either offspring was born. '+
+    'We count the first '+BLOCK+' ticks starting at the offspring pair’s first grip. '+
+    'Of the directions in which the parents previously washed, '+t.prior.paid+' of '+t.prior.directions+
+    ' washed again. In the other directions '+t.noPrior.paid+' of '+t.noPrior.directions+' washed. '+
+    'Both directions share the same encounter. One animal can meet several partners.', '',
+    'Of all shared offspring admitted after first grip within those windows, '+births.before+
+    ' were fertilized before the grip, '+births.sameTick+' on its tick, '+births.earlierPollen+
+    ' later using pollen already released by the grip tick, and '+births.laterPollen+
+    ' later using pollen released afterward. Dormant seeds are still unobserved here.');
+  for (const chain of t.episodes) {
+    rows.push('', chain.map(e=>'#'+e.payer+' → #'+e.target+' at tick '+e.wash).join(' then ')+'.');
+  }
   return rows.join('\n');
 }
 

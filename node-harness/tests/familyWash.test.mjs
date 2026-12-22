@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {familyReport,checkFamilyFilm} from '../familyWash.mjs';
+import {familyReport,pairReport,checkFamilyFilm} from '../familyWash.mjs';
 
 function trial() {
   const person=id=>({id,start:10,end:20,alive:3,children:[],seeds:[]});
@@ -20,7 +20,7 @@ function trial() {
   ];
   const budgets=[0,7].map(id=>({id,opening:10,closing:20,light:19,lost:9,endCapacity:20}));
   return {seed:24,scale:12,rules:166,from:10,to:13,mode:'normal',
-    measure:{links,sites,budgets,frames:[{tick:11},{tick:12},{tick:13}]},
+    measure:{links,sites,budgets,strikes:[],frames:[{tick:11},{tick:12},{tick:13}]},
     results:[{a,b,first:11,attached:2,ab:0,ba:1}]};
 }
 
@@ -54,6 +54,28 @@ test('reject unrelated subjects, late openings, unmatched snapshots and contamin
   bad(r=>r.measure.frames[1].tick++);
   for(const mode of ['unclean','closed','apart'])
     assert.throws(()=>familyReport([trial(),{...trial(),mode}]));
+});
+
+test('nonfamily pairs can wash, release and strike the same partner',()=>{
+  const r=trial();
+  r.results[0].b.donor=null;
+  r.measure.strikes=[{tick:13,attacker:7,target:0,thorn:true,attached:false,removed:4,credited:0}];
+  const {ids,reports:{normal}}=pairReport([r]);
+  assert.deepEqual(ids,[0,7]);
+  assert.deepEqual(normal.sent,[0,1]);
+  assert.equal(normal.people[1].injuredAfterWashing,true);
+  assert.equal(normal.people[0].injuredAfterWashing,false);
+  assert.equal(normal.people[1].thornHits,1);
+  assert.equal(normal.people[1].removed,4);
+  assert.equal(normal.people[1].credited,0);
+  assert.throws(()=>familyReport([r]));
+  r.measure.strikes[0].tick=11;
+  assert.equal(pairReport([r]).reports.normal.people[1].injuredAfterWashing,false);
+  for(const patch of [{target:8},{tick:10},{tick:14},{removed:0},{credited:-1}]){
+    const invalid=structuredClone(r);
+    Object.assign(invalid.measure.strikes[0],patch);
+    assert.throws(()=>pairReport([invalid]));
+  }
 });
 
 test('every pictured link and empty frame agree with the uninterrupted record',()=>{
@@ -90,4 +112,15 @@ test('the first receipt selects a motor, excluding earlier work and the first wa
   assert.deepEqual(reports.closed.openingMotors,[{...motor,active:0,impulse:0}]);
   c.measure.sites[0].locus='other';
   assert.throws(()=>familyReport([r,c]));
+});
+
+test('turning off a different pair keeps the focal washes and rejects overlapping controls',()=>{
+  const other={...trial(),control:[4,9],mode:'unclean',affected:2};
+  const {reports}=pairReport([trial(),other]);
+  assert.equal(reports['other-4-9'].people[0].paid,18);
+  assert.equal(reports['other-4-9'].sameContacts,true);
+  for(const patch of [{affected:0},{control:[0,4]},{control:[2,7]},{control:[4,4]},{mode:'closed'}])
+    assert.throws(()=>pairReport([trial(),{...other,...patch}]));
+  const bad=trial();delete bad.measure.strikes;
+  assert.throws(()=>pairReport([bad]),/Missing strike/);
 });

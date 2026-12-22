@@ -1,6 +1,6 @@
 // Five contiguous planes match the CPU sensor arrays. This lets the browser
 // publish a complete readback using typed array copies, with no per-cell JS.
-export const flowKernels = /* wgsl */ `
+export const flowKernels = reefDrag => /* wgsl */ `
 struct Params {
   size: u32, count: u32, wrap: u32, limit: f32,
   travel: f32, viscosity: f32, diffusion: f32, fade: f32,
@@ -61,12 +61,13 @@ fn diffuse(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy);
   let i = cell(p);
   let adj = neighbors(p);
+  ${reefDrag ? 'let keep = 1.0 - viscosityMap[cfg.size * cfg.size + i];' : ''}
   for (var plane = 0u; plane < 5u; plane++) {
     let a = select(cfg.diffusion, cfg.viscosity * viscosityMap[i], plane < 2u);
     let start = plane * cfg.size * cfg.size;
     let k = adj + start;
     let sum = field[k.x] + field[k.y] + field[k.z] + field[k.w];
-    temp[start+i] = (field[start+i] + a * sum) / (1.0 + 4.0*a);
+    temp[start+i] = (field[start+i] + a * sum) / (1.0 + 4.0*a)${reefDrag ? ' * select(1.0, keep, plane < 2u)' : ''};
   }
 }
 

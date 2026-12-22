@@ -5,6 +5,7 @@ import { crossesDuringShift } from '../full-sim/js/engine/meshClearance.mjs';
 import { PERIODIC_RULES, binRuns, nearestImage, wrap } from '../full-sim/js/engine/topology.mjs';
 import { contactLists, followTurn, localMesh } from './reefTransfer.mjs';
 import { createReefLight } from './reefLight.mjs';
+import { formBreakwaters } from './coast.mjs';
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const inverseMass = (r) => (r.fixed ? 0 : 1 / r.mass);
@@ -587,6 +588,11 @@ function advanceRock(r, flow, dt) {
   r.prevX = r.x;
   r.prevY = r.y;
   r.grips = 0;
+  // The solver now handles these obstacles over their whole footprint.
+  if (r.fixed && flow?.reefDrag) {
+    r.vx = r.vy = 0;
+    return;
+  }
   const sx = flow?.scaleX ?? 1,
     sy = flow?.scaleY ?? 1;
   const gx = Math.floor(r.x / sx),
@@ -645,7 +651,7 @@ function separate(a, b) {
  * are retained by a creature, and no motor commands are supplied here.
  * Use visible(left, top, right, bottom) for viewport culling in world units.
  */
-export function createReefs({ state, config, rng, snapshot }) {
+export function createReefs({ state, config, rng, snapshot, coves }) {
   const { WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
   const rocks = snapshot ?? [];
   const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
@@ -674,6 +680,7 @@ export function createReefs({ state, config, rng, snapshot }) {
       break;
     }
   }
+  if (coves && !snapshot) formBreakwaters(rocks, index, width, height, coves);
   index.rebuild(rocks);
   const carriers = config.EVOLUTION_RULES >= 50;
   if (carriers) mask.rebuild(rocks);

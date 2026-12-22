@@ -1,20 +1,48 @@
 import { drawCurrents, nutrientSites } from './nutrientSites.mjs';
+import { eddies, nextCurrentSite, shelters } from './currentSites.mjs';
 
 export const NUTRIENT_LAYER = 2;
+export const CURRENT_LAYER = 3;
 
 // The probe snaps to a marked tile. The surrounding color field is the
 // normal full-resolution water texture, interpolated between cell centers.
 export function nutrientKey(key, canvas, { current, camera, changed, notify }) {
   let ctx, sites, source, controls, cursor, tapped, legacy, arrows = true, wideLife = false;
+  let currents = false;
   const wide = () => camera.view.z < .45;
   function close() {
     canvas.hidden = true;
     cursor = tapped = source = sites = controls = legacy = null;
   }
-  function open(ramp) {
+  function open(ramp, layer) {
     close();
+    currents = layer === CURRENT_LAYER;
     legacy = ramp;
     key.innerHTML = ramp;
+  }
+  function installCurrentKey() {
+    key.innerHTML = `<div class="nutrientKey">
+      <div><strong>Water speed</strong><button data-arrows aria-pressed="${arrows}">Arrows</button></div>
+      <div class="stockRamp">${legacy}</div>
+      <div><button data-eddy title="Look for water turning around a center">Find eddy</button>
+      <button data-shelter title="Look for calmer water beside a fixed rock">Find shelter</button></div>
+      <small>Longer arrows show faster water</small>
+    </div>`;
+    controls = { hint: key.querySelector('small') };
+    function bind(selector, find, empty) {
+      const history = [];
+      key.querySelector(selector).onclick = () => {
+        const w = current();
+        const site = nextCurrentSite(w, find(w), history);
+        if (!site) return notify(empty);
+        const r = selector === '[data-eddy]' ? Math.max(78, sites.dx * 1.5) : 78;
+        camera.frameSites([{ x: site.x - r, y: site.y - r }, { x: site.x + r, y: site.y + r }]);
+        changed();
+      };
+    }
+    bind('[data-eddy]', () => eddies(sites), 'No clear rotation in this sample.');
+    bind('[data-shelter]', shelters, 'No quiet patch beside a fixed rock in this sample.');
+    bindArrows();
   }
   function install() {
     key.innerHTML = `<div class="nutrientKey">
@@ -28,21 +56,25 @@ export function nutrientKey(key, canvas, { current, camera, changed, notify }) {
       <button data-arrows aria-pressed="${arrows}">↗ Current</button></div>
       <small>Longer arrows show faster water</small>
     </div>`;
-    const life = key.querySelector('[data-life]'), flow = key.querySelector('[data-arrows]');
+    const life = key.querySelector('[data-life]');
     const hint = key.querySelector('small');
     const [stock, target] = key.querySelectorAll('output');
     controls = { life, stock, target, hint };
     life.onclick = () => { wideLife = !wideLife; changed(); };
-    flow.onclick = () => {
-      arrows = !arrows;
-      flow.setAttribute('aria-pressed', String(arrows));
-      update();
-    };
+    bindArrows();
     key.querySelector('[data-surplus]').onclick = () => {
       if (!sites.surplus) return notify('No sampled tile is above its recovery target.');
       cursor = tapped = null;
       camera.visit(sites.surplus.x, sites.surplus.y, true);
       changed();
+    };
+  }
+  function bindArrows() {
+    const flow = key.querySelector('[data-arrows]');
+    flow.onclick = () => {
+      arrows = !arrows;
+      flow.setAttribute('aria-pressed', String(arrows));
+      update();
     };
   }
   function refresh() {
@@ -51,17 +83,17 @@ export function nutrientKey(key, canvas, { current, camera, changed, notify }) {
     if (data === source) return;
     source = data;
     sites = nutrientSites(w);
-    if (sites && !controls) install();
+    if (sites && !controls) {
+      if (currents) installCurrentKey();
+      else install();
+    }
     if (!sites && controls) {
       controls = null;
       canvas.hidden = true;
       key.innerHTML = legacy;
     }
   }
-  function update() {
-    refresh();
-    if (!controls) return;
-    const { view: v } = camera;
+  function probe(v) {
     controls.life.hidden = !wide();
     controls.life.setAttribute('aria-pressed', String(wideLife));
     if (tapped && (v.x !== tapped.x || v.y !== tapped.y || v.z !== tapped.z)) tapped = null;
@@ -75,6 +107,14 @@ export function nutrientKey(key, canvas, { current, camera, changed, notify }) {
     write(controls.hint, !visible ? 'Zoom out to see the nearest sample' :
       arrows ? 'Longer arrows show faster water' : 'Hover or tap to sample a tile');
 
+    return visible ? { x, y } : null;
+  }
+  function update() {
+    refresh();
+    if (!controls) return;
+    const { view: v } = camera;
+    const mark = currents ? null : probe(v);
+    if (currents) controls.hint.hidden = !arrows;
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
     const w = Math.round(v.w * dpr), h = Math.round(v.h * dpr);
     if (canvas.width !== w) canvas.width = w;
@@ -89,9 +129,9 @@ export function nutrientKey(key, canvas, { current, camera, changed, notify }) {
     ctx.rect((v.w - width) / 2, (v.h - height) / 2, width, height);
     ctx.clip();
     if (arrows) drawCurrents(ctx, sites, camera);
-    if (visible) {
+    if (mark) {
       ctx.beginPath();
-      ctx.arc(x, y, 8, 0, Math.PI * 2);
+      ctx.arc(mark.x, mark.y, 8, 0, Math.PI * 2);
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#081221';
       ctx.stroke();

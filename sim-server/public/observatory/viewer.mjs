@@ -43,7 +43,7 @@ import { SEED_DIET_RULES } from './seedDiet.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { DYE_LAYER } from './dyeField.mjs';
 import { dyeKey } from './dyeKey.mjs';
-import { NUTRIENT_LAYER, nutrientKey } from './nutrientKey.mjs';
+import { CURRENT_LAYER, NUTRIENT_LAYER, nutrientKey } from './nutrientKey.mjs';
 import { familyAlbum } from './familyAlbum.mjs';
 import { journeyPlot, journeySites } from './journeyView.mjs';
 import { ABUNDANCE_LAYER, nearestGrip } from './abundance.mjs';
@@ -1246,7 +1246,7 @@ export function mountViewer(source) {
     nutrients.close();
     if (heat || i === LIGHT_FOOD_LAYER) abundance.open(i,world?.rules);
     else if (i === DYE_LAYER) dye.open();
-    else if (i === NUTRIENT_LAYER) nutrients.open(keys[i]);
+    else if (i === NUTRIENT_LAYER || i === CURRENT_LAYER) nutrients.open(keys[i], i);
     else $('layerKey').innerHTML = ancestry ? censusKey(world.ancestryTick) : descent ? routeKey(routes.trace) : keys[i];
     if (i === TRACE_LAYER) syncTraceFinder();
     $('viewMode').querySelector('span').textContent = modes[i];
@@ -1394,7 +1394,7 @@ export function mountViewer(source) {
   });
   const descriptions = {
     basin: 'Dense starting population. Broad sunlit water and gentle currents can support one large, crowded community.',
-    archipelago: 'Bright shoals and shaded feeding grounds separated by deep water. Ridges rise and sink over many generations.',
+    archipelago: 'Rocky coves shelter some shoals. Open channels cross deep water between feeding grounds. Ridges rise and sink over generations.',
     twilight: 'Dim water favors organisms that can forage for food.',
     rapids: 'Strong currents carry organisms away from their feeding grounds.',
   };
@@ -1795,7 +1795,7 @@ export function mountViewer(source) {
       const lights = feedback ? biteLights(world.tick, world.biteFlow, reduceBites.matches, pair.bitePair) : null;
       renderer.draw(world, camera.view, trace ? CENSUS_LAYER : layer, focus, pinnedPart, trace, abundance.group, dye.boost, waterOnly, lights);
       if (layer === DYE_LAYER && !world.waterOmitted) dye.update();
-      if (layer === NUTRIENT_LAYER) nutrients.update();
+      if (layer === NUTRIENT_LAYER || layer === CURRENT_LAYER) nutrients.update();
       if (layer === ABUNDANCE_LAYER || layer === LIGHT_FOOD_LAYER) abundance.update(world, camera);
       // The live worker reuses body objects. A recording replaces them on
       // every seek, but the organism ID is stable within that one run.
@@ -2265,7 +2265,7 @@ export function mountViewer(source) {
       delete $('watchSplit').dataset.lastSplit;
       delete $('watchSplit').dataset.lastTick;
       dye.clear();
-      if (layer === NUTRIENT_LAYER) nutrients.open(keys[layer]);
+      if (layer === NUTRIENT_LAYER || layer === CURRENT_LAYER) nutrients.open(keys[layer], layer);
       pair.stop();
       ranges.reset();
       bites.reset();
@@ -2359,6 +2359,7 @@ export function mountViewer(source) {
     if (!token && params.get('layer') === 'trace') showLayer(TRACE_LAYER);
     if (!token && params.get('layer') === 'dye') showLayer(DYE_LAYER);
     if (!token && params.get('layer') === 'nutrients') showLayer(NUTRIENT_LAYER);
+    if (!token && params.get('layer') === 'currents') showLayer(CURRENT_LAYER);
     // A link to the opening population can point straight at one individual.
     // Local runners, restored worlds and later restarts have their own view.
     const follow = params.get('follow');

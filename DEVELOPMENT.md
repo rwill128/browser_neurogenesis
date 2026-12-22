@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Rocky coves and return trips
+
+[Checkpoint 455](docs/COAST.md) introduces reef drag and circulating water in new rules 177 Archipelagos. Use **Currents → Find eddy** or **Find shelter**. Three paired 4× runs retained more plankton, but more of it expired. Replaying the same 52 Bank 2 residents with only fixed-rock drag left 67 at tick 48,000, including 47 led by eating. In a fresh 8× world with the full changes, sunlight led for 105 of 127 there. Reversing eye bearings prevented two observed returns. In one of them, inherited motion still worked with neural output silenced. Test displaced animals and failed returns across unfamiliar flows before claiming learned navigation. Measure food delivered past a stationary filter and mixing between banks, especially given the offshore slowdown. Preserve the existing solar budget.
+
 ## Deep water and sunlight sharing
 
 [Checkpoint 454](docs/DEPTH-AND-SUNLIGHT.md) measures income and upkeep along the shelf, slope and deep ocean. In three Archipelago replays, deep-water basic costs were 2.6–5.6 times the combined intake from light, eating and prey. The Organism panel now separates competition among the body's leaves, competition from neighbors and cast shadows. Rules 176 already reward spreading leaves. Test the effect of sampling position on that advantage before changing the solar budget.

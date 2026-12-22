@@ -230,12 +230,15 @@ class ComputeFlow {
     const { STORAGE, UNIFORM, COPY_DST, COPY_SRC, MAP_READ } = GPUBufferUsage;
     const buffer = (label, size, usage) => device.createBuffer({ label, size, usage });
     const bytes = cells * 4;
+    // Append a static drag plane only in worlds with fixed reef footprints.
+    // New buffers start at zero. Restoring viscosity writes only the first plane.
+    const reefDrag = this.field.config.REEF_DRAG;
     const buffers = [
       (this.uniform = buffer('Flow parameters', 32, UNIFORM | COPY_DST)),
       (this.state = buffer('Flow velocity + RGB', 5 * bytes, STORAGE | COPY_SRC | COPY_DST)),
       (this.temp = buffer('Diffusion scratch', 5 * bytes, STORAGE | COPY_SRC | COPY_DST)),
       (this.injections = buffer('Splat batch', this.inputs.data.byteLength, STORAGE | COPY_DST)),
-      (this.viscosityMap = buffer('Viscosity', bytes, STORAGE | COPY_DST)),
+      (this.viscosityMap = buffer('Viscosity', reefDrag ? 2 * bytes : bytes, STORAGE | COPY_DST)),
     ];
     // Dawn counts the mapped range as external V8 memory until unmap().
     // A single 180 MiB range can trigger a major collection on every tick.
@@ -253,6 +256,7 @@ class ComputeFlow {
       : buffer('Flow readback', 5 * bytes, COPY_DST | MAP_READ);
     this.free = [this.allocateReadback()];
     this.setViscosity(this.field.viscosityField);
+    if (reefDrag && this.field.reefDrag) this.setReefDrag(this.field.reefDrag);
 
     const types = ['uniform', 'storage', 'storage', 'read-only-storage', 'read-only-storage'];
     const layout = device.createBindGroupLayout({
@@ -278,7 +282,7 @@ class ComputeFlow {
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
     const solute = this.field.config.EVOLUTION_RULES >= SOLUTE_RULES;
     const trace = this.field.config.EVOLUTION_RULES >= TRACE_RULES;
-    const code = flowKernels + (solute ? soluteKernel : '') + (trace ? traceKernel(this.field) : '');
+    const code = flowKernels(reefDrag) + (solute ? soluteKernel : '') + (trace ? traceKernel(this.field) : '');
     const module = device.createShaderModule({ label: 'Observatory flow', code });
     const names = ['inject', 'diffuse', 'advect', 'divergence', 'even', 'odd', 'project'];
     if (solute) {
@@ -300,6 +304,12 @@ class ComputeFlow {
         });
       }),
     );
+  }
+
+  setReefDrag(field) {
+    if (!this.field.config.REEF_DRAG || !(field instanceof Float32Array) || field.length !== this.cells)
+      throw new Error('Expected one reef drag coefficient per water cell.');
+    this.device.queue.writeBuffer(this.viscosityMap, 4 * this.cells, field);
   }
 
   setViscosity(field) {

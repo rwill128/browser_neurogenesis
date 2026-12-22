@@ -9,19 +9,26 @@ import { openReviewWriter } from './review-writer.mjs';
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   bank: { type: 'string' }, until: { type: 'string' }, interval: { type: 'string', default: '500' },
   treatment: { type: 'string', default: 'observed' }, record: { type: 'string' },
-  'by-depth': { type: 'boolean' },
+  'by-depth': { type: 'boolean' }, 'exit-id': { type: 'string' }, trial: { type: 'string' },
 } });
 const { treatment, record } = values;
+const trial = values.trial, selected = values['exit-id'];
+const exitId = selected === undefined ? null : Number(selected);
+const trials = ['block-thrust', 'reverse-sight', 'freeze-learning', 'silence-neural'];
+if ((trial !== undefined || exitId !== null) && (record || !trials.includes(trial) ||
+    !selected?.trim() || !Number.isSafeInteger(exitId) || exitId < 0))
+  throw new Error('Use --exit-id ID --trial ' + trials.join('|') + ' without --record.');
 const bank = Number(values.bank), until = Number(values.until), interval = Number(values.interval);
 const modes = ['observed', 'full-sun', 'full-food', 'both', 'no-sun', 'no-food', 'low-coupling', 'stop-forcing',
-  'pulse-up', 'pulse-down'];
+  'pulse-up', 'pulse-down', 'reef-drag'];
 if (positionals.length !== 1 || ![bank, until, interval].every(n => Number.isSafeInteger(n) && n > 0) ||
     !modes.includes(treatment) || (record && treatment !== 'observed'))
   throw new Error('Expected WORLD.ngz --bank RANK --until TICK [--interval N] [--treatment ' + modes.join('|') +
-    '] [--by-depth] [--record OBSERVED.ngv]. Only an unmodified replay is recordable.');
+    '] [--by-depth] [--exit-id ID --trial NAME] [--record OBSERVED.ngv]. ' +
+    'Only an unmodified replay is recordable.');
 
 const host = await startChrome({ resume: positionals[0] }, {
-  async intervene(w, { bank, end, treatment, byDepth }) {
+  async intervene(w, { bank, end, treatment, byDepth, exitId, trial }) {
     const sky = w.fluid.climate, at = w.referenceBanks?.bankAt;
     if (!sky || !at || bank > w.referenceBanks.count) throw new Error('Choose a regional Archipelago and a major bank.');
     const resident = b => at(b.observation.path.x, b.observation.path.y) === bank;
@@ -30,8 +37,19 @@ const host = await startChrome({ resume: positionals[0] }, {
       const { enableParallelDrift } = await import('./observatory/parallelDrift.mjs');
       const { looseStock } = await import('./full-sim/js/classes/plankton.mjs');
       const { NodeType } = await import('./full-sim/js/classes/constants.js');
+      if (treatment === 'reef-drag') {
+        // The worker builds its own solver. Change only the drag on the
+        // existing rocks, preserving both their locations and the drivers.
+        if (w.rules !== 176 || w.fluid.reefDrag) throw new Error('Use a rules 176 checkpoint for reef drag.');
+        const { reefDrag } = await import('./observatory/coast.mjs');
+        w.fluid.config.REEF_DRAG = true;
+        w.fluid.reefDrag = reefDrag(w.fluid, w.rocks);
+      }
       if (!await enableParallelFlow(w) || !await enableParallelDrift(w, 2)) throw new Error('Missing workers.');
+      const { TRIAL } = await import('./full-sim/js/classes/trialControl.mjs');
+      const { wrapDelta } = await import('./full-sim/js/engine/topology.mjs');
       const study = w.study = {
+        TRIAL, wrapDelta,
         looseStock, NodeType, victims: new Map(), roster: new Set(), cohort: new Set(), away: new Map(),
         members: new Set(), family: new Set(), history: new WeakMap(),
       };
@@ -86,6 +104,13 @@ const host = await startChrome({ resume: positionals[0] }, {
       };
       if ('observeFood' in g) throw new Error('A food observer is already active.');
       g.observeFood = {
+        // Restore the optical data immediately after the adaptive controller
+        // samples the reversed directions. Other organs read the real scene.
+        genetic(b) {
+          if (b.id !== exitId || !study.rotated) return;
+          for (const [p, bearing] of study.rotated) p.nearestTargetDirection = bearing;
+          study.rotated.length = 0;
+        },
         sight() {},
         bite(body, point, p, energy) {
           if (!study.roster.has(body)) return;
@@ -101,7 +126,7 @@ const host = await startChrome({ resume: positionals[0] }, {
       light: 0, overflow: 0, eaten: 0, plankton: 0, debris: 0, seeds: 0, nectar: 0, prey: 0,
       wounds: 0, above: 0, tooSmall: 0, bodies: [], departures: [], outsideDeaths: [],
       family: 0, away: 0, elsewhere: 0, base: 0, filter: 0,
-      residentTicks: 0, comparisons: [], emigrants: [],
+      residentTicks: 0, comparisons: [], emigrants: [], returns: [],
     };
     const { roster } = s;
     const before = roster.size;
@@ -184,6 +209,7 @@ const host = await startChrome({ resume: positionals[0] }, {
         const { exit, prior, edge } = trip;
         const p = b.observation.path, depth = depthAt(p);
         trip.maxDepth = Math.max(trip.maxDepth, depth);
+        trip.range = Math.max(trip.range, Math.hypot(s.wrapDelta(p.x-trip.x, w.width), s.wrapDelta(p.y-trip.y, w.height)));
         if (prior && w.tick - exit === span)
           r.comparisons.push({ id: b.id, exit, before: delta(prior, edge), after: delta(edge, gains(b)) });
         if (w.living.has(b.id)) continue;
@@ -208,7 +234,37 @@ const host = await startChrome({ resume: positionals[0] }, {
             mouths: b.massPoints.filter(p => p.nodeType === s.NodeType.EATER).length };
           r.departures.push(exit);
           const prior = s.history.get(b)[w.tick % span];
-          s.away.set(b, { exit: w.tick, prior, edge: gains(b), maxDepth: exit.depth });
+          s.away.set(b, { exit: w.tick, prior, edge: gains(b), maxDepth: exit.depth, x, y, range: 0 });
+          // Test only the first trip of one named emigrant, beginning on
+          // the tick after departure. No observer tells the animal its bank.
+          if (b.id === exitId && !s.trial) {
+            if (b[s.TRIAL]) throw new Error('A motor intervention is already active.');
+            const log = s.trial = { trial, id: b.id, exit: w.tick, returned: null };
+            if (trial === 'reverse-sight') {
+              if (!b.motionGene || Object.hasOwn(b, '_updateEyeNodes')) throw new Error('Expected a rhythm controller.');
+              s.rotated = [];
+              log.readings = 0;
+              const look = b._updateEyeNodes;
+              b._updateEyeNodes = function (...args) {
+                look.apply(this, args);
+                for (const p of this.massPoints) if (p.nodeType === s.NodeType.EYE && p.seesTarget) {
+                  s.rotated.push([p, p.nearestTargetDirection]);
+                  p.nearestTargetDirection += p.nearestTargetDirection < 0 ? Math.PI : -Math.PI;
+                  log.readings++;
+                }
+              };
+            } else if (trial === 'freeze-learning' || trial === 'silence-neural') {
+              if (!b.modulation) throw new Error('Expected an adaptive controller.');
+              log.changes = 0;
+              b[s.TRIAL] = trial === 'freeze-learning'
+                ? { freezeModulation: true, onFrozen() { log.changes++; } }
+                : { silenceModulation: true, onSilent() { log.changes++; } };
+            } else {
+              // Physical outlets close after each command has been paid for.
+              log.requests = 0;
+              b[s.TRIAL] = { block(dx,dy) { if (dx || dy) log.requests++; } };
+            }
+          }
         } else continue;
         s.history.delete(b);
         roster.delete(b);
@@ -218,7 +274,16 @@ const host = await startChrome({ resume: positionals[0] }, {
         if (b.observation.tick === w.tick && (s.family.has(b.parentBodyId) || s.family.has(b.pollenParentId)))
           s.family.add(b.id);
         if (!resident(b) || roster.has(b)) continue;
-        s.away.delete(b);
+        const trip = s.away.get(b);
+        if (trip) {
+          r.returns.push({ id: b.id, exit: trip.exit, tick: w.tick, range: trip.range, maxDepth: trip.maxDepth });
+          if (b.id === exitId && s.trial?.exit === trip.exit) {
+            if (trial === 'reverse-sight') delete b._updateEyeNodes;
+            else delete b[s.TRIAL];
+            s.trial.returned = w.tick;
+          }
+          s.away.delete(b);
+        }
         s.members.add(b.id);
         if (b.observation.tick !== w.tick) r.entries++;
         else if (b.pollenParentId != null) r.sprouts++;
@@ -227,6 +292,7 @@ const host = await startChrome({ resume: positionals[0] }, {
       }
       if (!roster.size) r.firstEmpty ??= w.tick;
     }
+    if (exitId !== null) r.trial = s.trial ?? { trial, id: exitId, exit: null };
     r.living = w.population.length;
     r.cells = w.population.reduce((sum, b) => sum + b.massPoints.length, 0);
     r.worldBirths = w.births;
@@ -274,7 +340,7 @@ try {
   if (record) writer = await openReviewWriter(record);
   let end = host.tick;
   for (;;) {
-    const row = await host.intervene({ bank, end, treatment, byDepth: values['by-depth'] });
+    const row = await host.intervene({ bank, end, treatment, exitId, trial, byDepth: values['by-depth'] });
     host.tick = end;
     console.log(JSON.stringify({ seed: host.seed, scale: host.scale, rules: host.rules, bank, treatment, ...row }));
     if (writer) await writer.capture(host);

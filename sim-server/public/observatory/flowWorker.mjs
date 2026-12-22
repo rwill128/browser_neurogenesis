@@ -48,6 +48,8 @@ self.onmessage = async ({ data }) => {
         break;
       case 'viscosity':
         return solver.setViscosity(data.field);
+      case 'reefDrag':
+        return solver.setReefDrag(data.field);
       case 'reset':
         return solver.reset();
       case 'upload':

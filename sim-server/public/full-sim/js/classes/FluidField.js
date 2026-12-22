@@ -1272,6 +1272,17 @@ export class FluidField {
             this.diffuse(1, this.Vx0, this.Vx, this.viscosity, this.dt, 'velX', bounds);
             this.diffuse(2, this.Vy0, this.Vy, this.viscosity, this.dt, 'velY', bounds);
         }
+        // Fixed rock footprints remove momentum before pressure redirects
+        // the surrounding water. The obstacle itself consumes no dye.
+        const drag = this.reefDrag;
+        if (this.config.REEF_DRAG && drag) {
+            for (let i = 0; i < drag.length; i++) {
+                if (!drag[i]) continue;
+                const keep = 1 - drag[i];
+                this.Vx0[i] *= keep;
+                this.Vy0[i] *= keep;
+            }
+        }
         const diffuseVelMs = Date.now() - t0;
 
         this.clampVelocityComponents(this.Vx0);

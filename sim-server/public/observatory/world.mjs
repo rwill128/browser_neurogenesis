@@ -66,6 +66,7 @@ import { advanceInitialStock, particleDraws, planktonFlux, PROPOSALS } from './f
 import { planktonSource } from './archipelago.mjs';
 import { createRegions } from './regions.mjs';
 import { createReefs } from './reefs.mjs';
+import { COAST_RULES, coastalSites, coastalCurrents, reefDrag } from './coast.mjs';
 import { createDispersal } from './dispersal.mjs';
 import { Founder } from './founders.mjs';
 
@@ -262,6 +263,7 @@ export async function createBasin({
   const periodic = rules >= PERIODIC_RULES;
   const size = dimensions(scale, rules, habitat);
   const archipelago = habitat === 'archipelago';
+  const coastal = archipelago && rules >= COAST_RULES;
   const { width, height, area, fieldSize } = size;
   const controls = { ...habitats[habitat] };
   const epochOrigin = resume?.epochOrigin;
@@ -271,6 +273,7 @@ export async function createBasin({
   const settings = {
     ...profile,
     EVOLUTION_RULES: rules,
+    REEF_DRAG: coastal,
     ADAPTIVE_RHYTHMS: adaptive,
     // Local reversible chemistry replaces broad hue multipliers and the
     // old raw red-channel drain. Restore both on earlier saves.
@@ -404,8 +407,14 @@ export async function createBasin({
     bindState();
   }
   const descent = createDescent({ rules });
-  const reefs = createReefs({ state, config, rng, snapshot: resume?.rocks });
+  const coves = coastal ? coastalSites(fluid, state.depthField, seed) : null;
+  const reefs = createReefs({ state, config, rng, snapshot: resume?.rocks, coves });
   fluid.reefs = reefs;
+  const circulate = coastal && coastalCurrents(fluid, regions.currents, coves);
+  if (coastal) {
+    fluid.reefDrag = reefDrag(fluid, reefs.rocks);
+    fluid.solver?.setReefDrag(fluid.reefDrag);
+  }
   const local = rules >= 49 ? organismDraws(seed) : null;
   let survey, cohorts;
   const living = new Map();
@@ -774,6 +783,7 @@ export async function createBasin({
         f = strength * controls.current * 0.002;
       fluid.addVelocity(gx, gy, f * Math.cos(a), f * Math.sin(a));
     }
+    if (circulate) circulate(t, controls.current);
     // With emitters off, the remaining setup up to Flow.step reads only
     // field geometry. No organism samples the new state until that join.
     if (fluid.overlap && !opts.applyEmitters && !opts.applySelectedPointPush &&

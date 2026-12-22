@@ -1,3 +1,4 @@
+import { TOUCH_RULES } from './touchResponse.mjs';
 import { DYE_CHEMISTRY_RULES } from './dyeChemistry.mjs';
 import { FILTER_RULES } from './filterGenes.mjs';
 import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS } from './thornVenom.mjs';
@@ -212,6 +213,7 @@ export class MassPoint {
         if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(this);
         if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(this);
         if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) this.renewalBias = 0;
+        if (config.EVOLUTION_RULES >= TOUCH_RULES) this.touchBias = 0;
         this.reefGripOnly = Boolean(config.SENSORY_CONTROL);
         this.reefContact = null;
         this.isGrabbing = false; // New: For NN-controlled grabbing state

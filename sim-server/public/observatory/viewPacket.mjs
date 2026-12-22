@@ -23,6 +23,7 @@ import { packPower, readPower } from './powerView.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { readFilter } from './filterView.mjs';
 import { validDrains } from './drainView.mjs';
+import { TOUCH_RULES, oppositeMotors } from '../full-sim/js/classes/touchResponse.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
 import { LATE_POLICY_RULES } from '../full-sim/js/classes/policySnapshot.mjs';
 import { NodeType, EyeTargetType } from '../full-sim/js/classes/constants.js';
@@ -420,6 +421,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const multiSense = world.rules >= 33 ? [] : undefined;
   const feedingTests = world.rules >= OPENING_RULES ? [] : undefined;
   const renewalCounts = world.rules >= RENEWAL_RULES ? [] : undefined;
+  const oppositeTouch = world.rules >= TOUCH_RULES && usesRhythm(world.controller) ? [] : undefined;
   const extraRenewals = world.rules >= LOCAL_RENEWAL_RULES ? [] : undefined;
   const lateControllers = world.rules >= LATE_POLICY_RULES ? [] : undefined;
   const tipSupports = world.rules >= CLOSING_REACH_RULES ? [] : undefined;
@@ -641,6 +643,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (eyes === 3 && world.rules >= EYE_RESPONSE_RULES) activities[mixedEyes + (slot >>> 3)] |= 1 << (slot & 7);
     if (islands && nodes.length) islands.locate(slot, b, cx / nodes.length, cy / nodes.length);
     if (beyond) renewalCounts.push(slot, beyond);
+    if (oppositeTouch && oppositeMotors(b)) oppositeTouch.push(slot);
     if (exceeds) extraRenewals.push(slot);
     if (advanced) advancedBuds.push(slot);
     if (growthReturns && returnIndex(b.growthGenome?.growthProgram) >= 0) growthReturns.push(slot);
@@ -665,7 +668,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { extraRenewals, mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
+  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -869,7 +872,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { extraRenewals, mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
+  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const stock = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
@@ -903,6 +906,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(multiSense && { multiSense }),
     ...(feedingTests && { feedingTests }),
     ...(renewalCounts && { renewalCounts }),
+    ...(oppositeTouch && { oppositeTouch }),
     ...(extraRenewals && { extraRenewals }),
     ...(advancedBuds && { advancedBuds }),
     ...(tipSupports && { tipSupports }),
@@ -1043,6 +1047,12 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (view.hasRenewalCounts && (!(view.rules >= RENEWAL_RULES) || !Array.isArray(renewalCounts) ||
       renewalCounts.length % 2 || renewalCounts.length > 2 * packet.counts.bodies))
     throw new Error('Invalid renewal roster.');
+  const oppositeTouch = packet.oppositeTouch;
+  view.hasOppositeTouch = oppositeTouch !== undefined;
+  if (view.hasOppositeTouch && (!(view.rules >= TOUCH_RULES) || !usesRhythm(packet.meta.controller) ||
+      !Array.isArray(oppositeTouch) || oppositeTouch.length > packet.counts.bodies))
+    throw new Error('Invalid touch response roster.');
+  let touchIndex = 0;
   const extraRenewals = packet.extraRenewals;
   view.hasExtraRenewal = extraRenewals !== undefined;
   if (view.hasExtraRenewal && (!(view.rules >= LOCAL_RENEWAL_RULES) || !view.hasRenewalCounts ||
@@ -1224,6 +1234,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     if (b.fouledFangs) b.fouledFangs = undefined;
     if (filterRows?.[filterIndex]?.[0] === i)
       readFilter(filterRows[filterIndex++], b, view.tick, cellCount, n => points[k+n*POINT+3] >> 2);
+    b.oppositeTouch = oppositeTouch?.[touchIndex] === i;
+    if (b.oppositeTouch) touchIndex++;
     b.extraRenewal = extraRenewals?.[extraIndex] === i;
     if (b.extraRenewal) extraIndex++;
     b.pastLifespan = 0;
@@ -1369,6 +1381,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (filterRows && filterIndex !== filterRows.length) throw new Error('Invalid filter roster.');
   if (multi && multiIndex !== multi.length) throw new Error('Invalid sensory history roster.');
   if (tests && testIndex!==tests.length) throw new Error('Invalid feeding response roster.');
+  if (oppositeTouch && touchIndex !== oppositeTouch.length) throw new Error('Invalid touch response roster.');
   if (extraRenewals && extraIndex !== extraRenewals.length) throw new Error('Invalid local renewal roster.');
   if (renewalCounts && renewalIndex !== renewalCounts.length) throw new Error('Invalid renewal roster.');
   if (late && lateIndex !== late.length) throw new Error('Invalid neural inheritance roster.');

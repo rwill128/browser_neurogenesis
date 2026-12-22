@@ -3,6 +3,7 @@ import { EYE_RESPONSE_RULES, validEyePlan, validEyeRelease, validEyeResponses } 
 import { validModulation, validModulationGene, validTransmission } from '../full-sim/js/classes/modulation.mjs';
 import { validMotion } from '../full-sim/js/classes/motionGene.mjs';
 import { restoreMeals } from './restoreMeals.mjs';
+import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
@@ -757,6 +758,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           plan.every((p, i) => sameWeaponGenes(p, live.blueprintPoints[i]) &&
             (h.rules < CLASP_RULES || sameClaspGenes(p, live.blueprintPoints[i])) &&
             (h.rules < RESPONSE_RULES || sameResponse(p, live.blueprintPoints[i])) &&
+            (h.rules < TOUCH_RULES || p.touchBias === live.blueprintPoints[i].touchBias) &&
             (h.rules < LOCAL_RENEWAL_RULES || (p.policyLocus === live.blueprintPoints[i].policyLocus &&
               p.renewalBias === live.blueprintPoints[i].renewalBias))));
       }
@@ -834,7 +836,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           !FANG_GENES.some(key => Object.hasOwn(m,key)) && !FANG_POINT_FIELDS.some(key => Object.hasOwn(m,key)) &&
           !WEAPON_FIELDS.some(key => Object.hasOwn(m,key)) && !VENOM_FIELDS.some(key => Object.hasOwn(m,key)) &&
           !CLASP_FIELDS.some(key => Object.hasOwn(m,key)) && !Object.hasOwn(m,'reactionArmor') &&
-          !RESPONSE_FIELDS.some(key => Object.hasOwn(m,key)) && !Object.hasOwn(m,'renewalBias') &&
+          !RESPONSE_FIELDS.some(key => Object.hasOwn(m,key)) && !Object.hasOwn(m,'renewalBias') && !Object.hasOwn(m,'touchBias') &&
           m.renewal === undefined && m.energyCostFromRenewal === undefined &&
           m.renewedTicks === undefined && m.renewalStep === undefined &&
           m.opening === undefined && m.mobilization === undefined &&

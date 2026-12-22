@@ -88,7 +88,7 @@ async function unpack(chunks,inspect,inspectDonor) {
   }
   const h=JSON.parse(await frame(false,32*1024**2));
   const {seed,scale,rules,habitat,controller,world:{tick,births,deaths},controls:{mutation}}=h;
-  assert(h.version==='Neurogenesis/adaptive-1'&&controller==='adaptive'&&[162,163,164,165,166,167].includes(rules)&&
+  assert(h.version==='Neurogenesis/adaptive-1'&&controller==='adaptive'&&[162,163,164,165,166,167,168].includes(rules)&&
     ['WebGPU','CPU'].includes(h.backend)&&h.state.simulationStep===tick);
   const {founders,area,fieldSize}=dimensions(scale,rules,habitat),bytes=fieldSize**2*4;
   assert(h.bodies===founders+births-deaths&&bounded(h.bodies,populationLimit(area,rules))&&

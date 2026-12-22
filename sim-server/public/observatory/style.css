@@ -3790,3 +3790,27 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 @media (max-width: 375px) {
   #thornReplay .tr-trace div { flex-wrap: wrap; font-size: 11px; margin-inline: 4px; gap: 1px; }
 }
+
+.motor-sample .motor-touch {
+  display: block;
+  margin: 3px 0;
+  font: 11px var(--mono);
+  color: #b8c8d9;
+}
+.motor-touch[data-sign="1"] { color: #83e9d1; }
+.motor-touch[data-sign="-1"] { color: #ffb587; }
+.touch-sample { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--edge); }
+.touch-reading {
+  display: grid;
+  grid-template-columns: 103px minmax(18px,1fr) 49px;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  font-size: 12px;
+  color: #b9cada;
+}
+.touch-reading span + span { height: 6px; background: #26394d; border-radius: 3px; }
+.touch-reading i { display: block; height: 100%; background: #91b7d9; border-radius: inherit; }
+.touch-reading:first-of-type { color: var(--mint); }
+.touch-reading:first-of-type i { background: var(--mint); }
+.touch-reading b { font: 500 12px var(--mono); text-align: right; }

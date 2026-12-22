@@ -51,6 +51,7 @@ import { hasSplitSight } from './splitSight.mjs';
 import { filterChoices, filterMatch } from './filterView.mjs';
 import { defenseChoices, defenseMatch, defenseKeys } from './defenseView.mjs';
 import { PERIODIC_RULES, wrap } from '../full-sim/js/engine/topology.mjs';
+import { TOUCH_RULES, oppositeMotors } from '../full-sim/js/classes/touchResponse.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, withinRenewalBudget } from '../full-sim/js/classes/renewal.mjs';
 
 // Snapshot observations for the viewer. No queries, commands or random
@@ -152,6 +153,7 @@ export const filterGroups = [
   ['Movement and contact', [
     ['deepWater', 'In deep water'],
     ['muscle', 'Tensing a muscle'],
+    ['oppositeTouch', 'Opposite touch responses'],
     ['jet', 'Discharging a jet'],
     ['paddle', 'Pushing water with a swimmer'],
     ['impact', 'Touching another body'],
@@ -460,6 +462,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
   let compared, decision, bites, commands, clasps, fields, shared;
   const adaptive = world.controller === 'adaptive';
   const check = (b, flags, key, modulation) => {
+    if (key === 'oppositeTouch') return world.rules >= TOUCH_RULES && (b.oppositeTouch ?? oppositeMotors(b));
     if (key === 'extraRenewal') return world.rules >= LOCAL_RENEWAL_RULES &&
       (b.extraRenewal ?? (b.energyCostFromRenewal > 0 && b.massPoints.some(p=>extraRenewal(b,p))));
     if (key === 'adaptiveBrain') return adaptive && !!(modulation & ACTIVE);

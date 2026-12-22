@@ -1,6 +1,7 @@
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { FANG_MECHANICS_RULES } from '../full-sim/js/engine/fangMechanics.mjs';
 import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mjs';
+import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES, validFilterWeb, validFouling, validMucus } from '../full-sim/js/classes/filterGenes.mjs';
@@ -48,6 +49,7 @@ import { packedPolicyEnabled, PolicyRow } from '../full-sim/js/classes/neuralInh
 import { MassPoint, pointFields, readPointFields } from '../full-sim/js/classes/MassPoint.js';
 import { Spring, assignBudMuscle, springFields } from '../full-sim/js/classes/Spring.js';
 import { closingSiteForTip, CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
+import { validPointProof } from '../full-sim/js/engine/materialIdentity.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { EyeTargetType, NodeType } from '../full-sim/js/classes/constants.js';
@@ -72,6 +74,37 @@ const prototypes = [
   Particle.prototype,
 ];
 const worldKeys = new Set(['nutrientField', 'lightField', 'spatialGrid', 'particles']);
+
+// A bare prefix must not exempt a born cell from comparison with its
+// inherited site. Check the original build, even if its anchors have died.
+function postnatalOrigin(body, point) {
+  const id = point?.policyOrigin;
+  if (typeof id !== 'string' || id.length > 216 || !(body.growthEventsCompleted > 0) || !validPointProof(point))
+    return false;
+  const local = /^grown\/(0|[1-9]\d*)\/(0|[1-9]\d*)$/.exec(id);
+  // A birth index may exceed today's point count after shedding.
+  if (local) return Number.isSafeInteger(+local[1]) && +local[1] <= body.absoluteAgeTicks &&
+    Number.isSafeInteger(+local[2]) && +local[2] < body.blueprintPoints.length + body.growthNodesAdded;
+
+  const site = /^dev\/(site-\d+-\d+)\/(0|[1-9]\d*)\/(0|[1-9]\d*)\/[01]\/(?:tip|brace)\/(?:-?1|0)\//.exec(id);
+  const uses = body.growthProgramState?.siteUses;
+  if (!site || !(uses instanceof Map) || !Number.isSafeInteger(uses.get(site[1])) ||
+      !(+site[2] < uses.get(site[1])) || !Number.isSafeInteger(+site[3])) return false;
+
+  // The first proof record describes this cell. Its two length-prefixed
+  // references may themselves contain addresses with many nested slashes.
+  const record = point.materialProof?.split('|', 1)[0] ?? id;
+  let offset = site[0].length;
+  for (let i = 0; i < 2; i++) {
+    if (i && record[offset++] !== '/') return false;
+    const end = record.indexOf('_', offset);
+    if (end < 0 || !/^[1-9]\d{0,2}$/.test(record.slice(offset, end))) return false;
+    offset = end + 1 + Number(record.slice(offset, end));
+    if (!/^(?:locus|dev)\/.+\.\d+$/.test(record.slice(end + 1, offset))) return false;
+  }
+  return offset === record.length;
+}
+
 const encoder = new TextEncoder(),
   decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 function safeKey(key, proto) {
@@ -517,6 +550,7 @@ function decode(bytes, state, kind, rules) {
   let weaponPlans, weaponPoints, unarmed;
   let hasClaspGenes = rules === undefined ? undefined : rules >= CLASP_RULES;
   let hasResponse = rules === undefined ? undefined : rules >= RESPONSE_RULES;
+  let hasTouchBias = rules === undefined ? undefined : rules >= TOUCH_RULES;
   let hasRenewalBias = rules === undefined ? undefined : rules >= LOCAL_RENEWAL_RULES;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
@@ -672,6 +706,8 @@ function decode(bytes, state, kind, rules) {
       if (response) check(clasp && RESPONSE_FIELDS.every(key => fields.includes(key)));
       const renewalBias = fields.includes('renewalBias');
       if (renewalBias) check(response);
+      const touchBias = fields.includes('touchBias');
+      if (touchBias) check(renewalBias);
       if (weapon) {
         hasClaspGenes ??= clasp;
         check(hasClaspGenes === clasp);
@@ -679,6 +715,8 @@ function decode(bytes, state, kind, rules) {
         check(hasResponse === response);
         hasRenewalBias ??= renewalBias;
         check(hasRenewalBias === renewalBias);
+        hasTouchBias ??= touchBias;
+        check(hasTouchBias === touchBias);
       }
       const reacted = fields.includes('reactionArmor');
       if (reacted) check(clasp && proto === MassPoint.prototype);
@@ -757,6 +795,7 @@ function decode(bytes, state, kind, rules) {
       check(validWeaponGenes(v));
       if (hasClaspGenes) check(validClaspGenes(v));
       if (hasResponse) check(validResponse(v));
+      if (hasTouchBias) check(Number.isFinite(v.touchBias) && Math.abs(v.touchBias) <= 1);
       if (hasRenewalBias) check(Number.isFinite(v.renewalBias) && Math.abs(v.renewalBias) <= 1);
       if (schema.reacted) check(Number.isFinite(v.reactionArmor) && v.reactionArmor >= 0 && v.reactionArmor <= v.hardening);
       if (proto === MassPoint.prototype) (weaponPoints ??= []).push(v);
@@ -797,7 +836,13 @@ function decode(bytes, state, kind, rules) {
       // only provisional names until admission, but still carry the gene.
       if (embryo) check(root.massPoints.length === plan.length && plan.every((p,i) =>
         root.massPoints[i]?.policyOrigin === (p.policyLocus ?? 'embryo/' + i) &&
-        root.massPoints[i].renewalBias === p.renewalBias));
+        root.massPoints[i].renewalBias === p.renewalBias &&
+        (!hasTouchBias || root.massPoints[i].touchBias === p.touchBias)));
+      else if (hasTouchBias) {
+        let grown = 0;
+        for (const p of root.massPoints) if (!loci.has(p?.policyOrigin))
+          check(++grown <= root.growthNodesAdded && postnatalOrigin(root, p));
+      }
       else check(root.massPoints.every(p => loci.has(p?.policyOrigin) ||
         (typeof p?.policyOrigin === 'string' && (p.policyOrigin.startsWith('dev/') || p.policyOrigin.startsWith('grown/')))));
     }
@@ -806,7 +851,8 @@ function decode(bytes, state, kind, rules) {
     if (weaponPoints) for (const p of weaponPoints) {
       const site = loci.get(p.policyOrigin);
       if (site) check(sameWeaponGenes(p, site) && (!hasClaspGenes || sameClaspGenes(p, site)) &&
-        (!hasResponse || sameResponse(p, site)) && (!hasRenewalBias || p.renewalBias === site.renewalBias));
+        (!hasResponse || sameResponse(p, site)) && (!hasRenewalBias || p.renewalBias === site.renewalBias) &&
+        (!hasTouchBias || p.touchBias === site.touchBias));
       else if (hasRenewalBias && typeof p.policyOrigin === 'string') check(!p.policyOrigin.startsWith('locus/'));
     }
   }

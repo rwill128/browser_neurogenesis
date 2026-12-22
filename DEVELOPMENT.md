@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Two swimmers can inherit opposite reactions to contact
+
+[Checkpoint 407](docs/TOUCH-RESPONSE.md) introduces a local touch bias at each body site in new rules 168 worlds. Use **Find an organism → Opposite touch responses** and inspect individual swimmers or jets in **Water impulses**. The dated reading compares the command with the same decision using a shared response or omitting that term. Old worlds keep their controller rules.
+
+One missed stroke changed who #4418 gripped in a full-world replay. One split persisted through five sampled generations, though its weaker term nearly vanished. Two independent 12× worlds gave different reproductive outcomes. For the next study, separate the dye that allows cells to attach from the dye they wash away. Compare energy transfer, feeding and subsequent offspring with each interaction disabled independently.
+
 ## A jet slowed a drifting child
 
 [Checkpoint 406](docs/JET-STROKE.md) follows the child after its parent’s thorn hit its jet. Choose **Jet fires** and **Jet paths** in the thorn replay. Contact silenced the first two ticks in the original before eight weakened strokes. With its jet the child moved 0.618 units over ten ticks. It moved 0.767 with the outlet blocked and 0.436 with motor capacity restored. These are measured displacements from three complete replays of the same wound. Rules stay at 167. Investigate whether different organs can inherit opposite reactions to local contact without prescribing any behavior.

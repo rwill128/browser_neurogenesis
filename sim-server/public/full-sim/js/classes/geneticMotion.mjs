@@ -1,4 +1,5 @@
 import config from '../config.js';
+import { TOUCH_RULES, expressedTouch, noteTouch } from './touchResponse.mjs';
 import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
 import { GRIP_SWITCHED, GRIP_THRESHOLD, gripClosed } from './gripLatch.mjs';
@@ -97,6 +98,7 @@ export function applyGeneticMotion(body, dt, fluidField) {
   const g = motionPhenotype(body.motionGene);
   const phase = g.phase + TAU * (body.absoluteAgeTicks % g.period) / g.period;
   const tick = body.spatialGrid?.surfaceTick;
+  const localTouch = config.EVOLUTION_RULES >= TOUCH_RULES;
   let signal = 0, direction = 0;
   const scan = body.eyeResponses && body.numEyeNodes !== 0 ? combineEyes(body) : undefined;
   // Rules 147 save files keep their strongest-eye controller.
@@ -121,7 +123,10 @@ export function applyGeneticMotion(body, dt, fluidField) {
     if (!issue && !grip) continue;
 
     const angle = phase + g.lag * site(p);
-    const drive = baseline + g.pulse * Math.sin(angle) + (touching(p, tick) ? g.touch : 0);
+    const contact = touching(p, tick);
+    const touch = contact ? (localTouch ? expressedTouch(g.touch, p.touchBias) : g.touch) : 0;
+    const rhythm = baseline + g.pulse * Math.sin(angle);
+    const drive = rhythm + touch;
     if (grip) {
       count++;
       const closed = !!p.isGrabbing;
@@ -151,6 +156,10 @@ export function applyGeneticMotion(body, dt, fluidField) {
         : signal * g.steer * Math.sin(direction - aim);
       const command = aim + deflection + (change?.turn ?? 0);
       const effort = p.currentExertionLevel = Math.max(0, Math.tanh(drive));
+      if (contact && localTouch) {
+        noteTouch(p, tick, rhythm, g.touch, touch, effort);
+        body.spatialGrid?.observeMotorContact?.(body, p, rhythm, g.touch, touch, effort);
+      }
       if (type === N.SWIMMER) {
         p.swimmerActuation.angle = command;
         p.swimmerActuation.magnitude = effort * config.MAX_SWIMMER_OUTPUT_MAGNITUDE;
@@ -171,8 +180,15 @@ export function applyGeneticMotion(body, dt, fluidField) {
       if (!body._shouldEvaluatePointActuation(s, 'edge')) continue;
       count++;
       const angle = phase + g.lag * (site(s.p1) + site(s.p2)) / 2;
-      const touch = touching(s.p1, tick) || touching(s.p2, tick);
-      s.excitation = Math.max(0, Math.tanh(baseline + g.pulse * Math.sin(angle) + (touch ? g.touch : 0)));
+      // Both ends can sense contact, but a muscle gets one touch input.
+      const a = touching(s.p1, tick), b = touching(s.p2, tick);
+      let touch = a || b ? g.touch : 0;
+      if (localTouch && (a || b)) {
+        const left = a ? expressedTouch(g.touch, s.p1.touchBias) : 0;
+        const right = b ? expressedTouch(g.touch, s.p2.touchBias) : 0;
+        touch = a && b ? (left + right) / 2 : a ? left : right;
+      }
+      s.excitation = Math.max(0, Math.tanh(baseline + g.pulse * Math.sin(angle) + touch));
     }
   }
   return count;

@@ -8,6 +8,7 @@
  * At 60 fps choose one tick per frame. One tick at 30 fps is half speed.
  */
 import { watchToken } from '../sim-server/public/observatory/remote-session.mjs';
+import { TOUCH_RULES } from '../sim-server/public/full-sim/js/classes/touchResponse.mjs';
 import { createHash } from 'node:crypto';
 import { browserScales, DEFAULT_HABITAT } from '../sim-server/public/observatory/world.mjs';
 import { createRequire } from 'node:module';
@@ -34,7 +35,7 @@ const { values, tokens } = parseArgs({
     rules: { type: 'string' }, controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     x: { type: 'string' }, y: { type: 'string' }, 'grip-control': { type: 'string' },
     'partner-mouth': { type: 'string' }, 'family-child': { type: 'string' }, brace: { type: 'string' },
-    tip: { type: 'string' }, mature: { type: 'string' },
+    tip: { type: 'string' }, mature: { type: 'string' }, touch: { type: 'string' },
     partner: { type: 'string' }, watch: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
@@ -54,6 +55,9 @@ if (values.help) {
                     material identity, starting with row 1. Use only one recording overlay.
   --command LABEL   With --camera follow --follow ID, track one sampled command by its initial
                     Sensory history label (for example "Swimmer 1"). Keep the same motor after growth.
+  --touch N         Compare a swimmer or jet's contact effort with the shared response on the same
+                    sample. Use cell N (1-based after --start), --camera follow and --follow ID.
+                    Local R168+ adaptive or genetic worlds only. New worlds default to adaptive here.
   --growth-site N   With --camera follow --follow ID, mark the latest build of a cyclic site
                     or the site's living cells. Include a synchronized label and per-frame metadata.
   --shell LOCUS     Follow an R104 cell by the exact locus from audit-surfaces. Use --camera follow
@@ -81,9 +85,13 @@ if (values.help) {
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
 }
-const privateFollow = !values.watch && values.resume?.trim() && values.camera === 'follow' && values.follow?.trim() &&
+const localFollow = !values.watch && values.camera === 'follow' && values.follow?.trim() &&
   !['partner','family-child','partner-mouth','grip-control','growth-site','command','joint','shell','bites']
     .some(name => values[name] !== undefined);
+const privateFollow = localFollow && values.resume?.trim();
+if (values.touch !== undefined && (!localFollow || values.brace !== undefined || values.tip !== undefined ||
+    values.mature !== undefined || Number(values.rules) < TOUCH_RULES || values.controller === 'neural'))
+  throw Error('--touch requires a local R168+ adaptive or genetic world, --camera follow and --follow ID without other overlays.');
 if ((values.tip !== undefined || values.mature !== undefined) &&
     (!privateFollow || !['original','cost','support'].includes(values.tip) || !values.mature?.trim() || values.brace !== undefined)) {
   throw new Error('--tip original|cost|support --mature TICK requires a private --resume, --camera follow and --follow ID without other overlays.');
@@ -133,6 +141,10 @@ const options = {
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
 if (values.tip) Object.assign(options, {tip:values.tip, mature:integer('mature')});
+if (values.touch !== undefined) {
+  options.touch = integer('touch');
+  if (!values.resume) options.controller ??= 'adaptive';
+}
 if (values['growth-site'] != null) {
   if (values.camera !== 'follow' || options.follow === null)
     throw new Error('--growth-site requires --camera follow and --follow ID.');
@@ -258,6 +270,12 @@ try {
         )
       : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
+    const contact = opts.touch ? await import('/observatory/touchFilm.mjs') : null;
+    let sampleTouch;
+    if (contact) {
+      contact.checkTouchWorld(world);
+      overlay = contact.touchOverlay(canvas, opts.follow);
+    }
     let trial;
     if (opts.brace || opts.tip) {
       if (remote || !opts.resumed || world.buffers || typeof world.step !== 'function')
@@ -342,6 +360,7 @@ try {
         subject = world.living.get(opts.follow);
         if (!subject && !trial) throw new Error('Requested body is absent at the start tick');
         if (tissue) followSurface = tissue.trackSurface(world, subject, opts.shell);
+        if (contact) sampleTouch = contact.followTouch(world, opts.follow, opts.touch);
       }
       if (!opts.site && (!subject || !world.living.has(subject.id))) {
         // Do not silently transfer a requested individual's annotation to a relative.
@@ -386,6 +405,7 @@ try {
       const command = sampleCommand?.(world, subject);
       const joint = sampleJoint?.(world, subject);
       const shell = followSurface?.sample();
+      const touch = sampleTouch?.();
       const brace = opts.brace ? trial.sample() : undefined;
       const tip = opts.tip ? trial.sample() : undefined;
       if (i === opts.frames - 1) followSurface?.stop();
@@ -395,11 +415,11 @@ try {
           opts.follow==null || hit.a===opts.follow || hit.b===opts.follow)
         : undefined;
       const biteFlow = pair && recent ? biteMarks.encounterBites(recent,exchange) : recent;
-      renderer.draw(world, view, 0, overlay && !shell && !trial ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin,
+      renderer.draw(world, view, 0, overlay && !shell && !trial ? subject : null, touch?.pin ?? joint?.pin ?? command?.pin ?? growth?.pin,
         null, 0, false, false, lights ? lights(world.tick, biteFlow) : null);
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
       // Read while this exact draw is still the current WebGL drawing buffer.
-      let surface = overlay ? overlay(tip ?? brace ?? shell ?? joint ?? command ?? growth, target, view) : canvas;
+      let surface = overlay ? overlay(touch ?? tip ?? brace ?? shell ?? joint ?? command ?? growth, target, view) : canvas;
       if (pair) surface = pair.draw(view,exchange,biteFlow,drawBites);
       if (child) {
         exchange.child=child();
@@ -417,7 +437,7 @@ try {
       const image = surface.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
       const sample = remote || overlay || pair || drawBites || i % opts.fps === 0 || i === opts.frames - 1 ? {
-        growth, command, joint, shell, brace, tip, biteFlow, thornHits, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
+        growth, command, joint, shell, brace, tip, touch, biteFlow, thornHits, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
         dispersal: world.dispersal?.stats, branches: world.divergence?.branches,

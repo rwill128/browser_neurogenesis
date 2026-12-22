@@ -1,3 +1,4 @@
+import { TOUCH_RULES, expressedTouch, lastTouch } from '../full-sim/js/classes/touchResponse.mjs';
 import { motorOffset } from '../full-sim/js/classes/geneticMotion.mjs';
 import { pathPanel } from './lifePathView.mjs';
 import { WIDTH, HEIGHT } from './dimensions.mjs';
@@ -103,6 +104,7 @@ export function inspectMotors(body) {
     const flow = motorFlow(p);
     const sample = {};
     const choice = inspectChoice(body, p, sample);
+    const contact = lastTouch(p);
     // A motor fires before cell ages advance. Recover the scale for that
     // exact impulse, including on a restored sample. Avoid a new save field.
     const priorRenewal = (p.renewedTicks ?? 0) - (p.renewalStep ?? 0);
@@ -115,6 +117,10 @@ export function inspectMotors(body) {
       key: 'motor-' + encodeURIComponent(p.policyOrigin ?? index),
       jet: p.nodeType === 7,
       ...(body.motionGene && { offset: motorOffset(p, body.motionGene) }),
+      ...(body.motionGene && !p.detached && Number.isFinite(p.touchBias) && {
+        touch: expressedTouch(2 * body.motionGene.touch - 1, p.touchBias),
+        ...(contact && {contact:{...contact}}),
+      }),
       command: p.currentExertionLevel || 0,
       flow: flow ? { ...flow } : null,
     });
@@ -144,27 +150,61 @@ function motorAge(row, rules) {
     <p>Relative to a young cell given the same command, before dye and current effects.</p></div>`;
 }
 
-export function motorPanel(rows, pin, rules, reach) {
+function touchLabel(value) {
+  if (!Number.isFinite(value) || Math.abs(value)>1) return '';
+  const sign = value > 0 ? '+' : value < 0 ? '−' : '';
+  const strength = Math.abs(value);
+  const text = !strength ? '0' : strength < .001 ? strength.toPrecision(2) : strength.toFixed(3);
+  return `<small class="motor-touch" data-sign="${Math.sign(value)}">Touch ${sign}${text}</small>`;
+}
+
+export function touchSample(row, tick) {
+  const c = row.contact;
+  if (!c) return '<p>No contact sampled by this motor since the world was started or loaded.</p>';
+  const matches = (effort, drive) => Number.isFinite(effort) && effort>=0 && effort<=1 &&
+    Math.abs(effort - Math.max(0, Math.tanh(drive))) < 1e-12;
+  if (!Number.isSafeInteger(c.tick) || c.tick < 1 || !(c.tick <= tick) ||
+      ![c.touch, c.base].every(v=>Number.isFinite(v) && Math.abs(v)<=1) ||
+      c.touch !== row.touch || !Number.isFinite(c.other) ||
+      !matches(c.command,c.other+c.touch) || !matches(c.reference,c.other+c.base) ||
+      !matches(c.without,c.other)) return '';
+  const bar = (label, value) =>
+    `<div class="touch-reading"><span>${label}</span><span><i style="width:${100*value}%"></i></span><b>${(100*value).toFixed(1)}%</b></div>`;
+  return `<div class="touch-sample"><h3>Contact at tick ${c.tick.toLocaleString('en-US')}</h3>
+    ${bar('Actual command',c.command)}
+    ${c.touch === c.base ? '' : bar('Shared response',c.reference)}
+    ${bar('No local touch',c.without)}
+    <p>Only the first command reached the motor. ${c.touch === c.base
+      ? 'This cell uses the shared response.'
+      : 'The shared response skips this cell’s adjustment.'}
+    The last calculation omits its touch input. All keep the same rhythm, vision and brain signals.</p></div>`;
+}
+
+export function motorPanel(rows, pin, rules, reach, tick) {
   if (!rows?.length) return '';
   const selected = rows.find((row) => row.key === pin);
+  const local = rules >= TOUCH_RULES && rows.some(r=>Number.isFinite(r.touch) && Math.abs(r.touch)<=1);
   const samples = rows
-    .map(({ key, index, jet, command, flow }) => {
+    .map(({ key, index, jet, command, flow, touch }) => {
       const magnitude = flow && Math.hypot(flow.x, flow.y);
       const label = jet ? 'Jet' : 'Swimmer';
+      const response = local ? touchLabel(touch) : '';
       const angle = magnitude ? (dischargeBearing(flow, rules) * 180) / Math.PI : 0;
       const icon = magnitude
         ? '<path transform="rotate(' + angle + ' 12 12)" d="M5 12H19M13 6L19 12L13 18"/>'
         : '<circle cx="12" cy="12" r="2"/>';
       const value = !flow ? '—' : !magnitude ? 'Idle' : magnitude < 0.001 ? '&lt;.001' : magnitude.toFixed(3);
       return `<button class="motor-sample" data-motor="${key}" aria-pressed="${pin === key}" title="Locate cell ${index + 1} in the water">
-      <span>${label} ${index + 1}</span><span>${Math.round(command * 100)}%</span>
+      <span>${label} ${index + 1}${response}</span><span>${Math.round(command * 100)}%</span>
       <svg viewBox="0 0 24 24" role="img" aria-label="${magnitude ? (Math.round((angle + 360) % 360) % 360) + ' degrees clockwise from right' : 'No measured direction'}">${icon}</svg>
       <strong>${value}</strong></button>`;
     })
     .join('');
-  return `<section class="block"><h2>Water impulses</h2>
+  return `<section class="block" id="motorResponses"><h2>Water impulses</h2>
+    ${local ? '<p>When this cell feels contact, its inherited response adds to (+) or reduces (−) the drive for its next stroke. The rhythm and other inputs still matter.</p>' : ''}
     <div class="motor-label"><span>Cell</span><span>Effort</span><span>To water</span></div>
     ${samples}
+    ${selected && local ? touchSample(selected, tick) : ''}
     ${selected ? motorAge(selected, rules) + choicePanel(selected) : ''}
     ${motorReachPanel(reach)}
     <p>Choose a cell to locate it. Arrows show the push on the water this tick, before mixing. A dash means the next step is needed.</p></section>`;

@@ -125,3 +125,75 @@ test('eye proximity and transmission can raise or suppress a pulse and turn the 
   issue(b);
   assert.equal(p.swimmerActuation.angle, 0);
 });
+
+import { TOUCH_RULES, expressedTouch, oppositeMotors } from '../../sim-server/public/full-sim/js/classes/touchResponse.mjs';
+
+test('local touch is silent on an uncontacted jet, sampled on the other, and held on cooldown', t=>{
+  const b=fixture(t,[N.JET,N.JET],{touch:.25,drive:.625});
+  config.EVOLUTION_RULES=TOUCH_RULES;
+  const [a,c]=b.massPoints;
+  a.touchBias=.5;c.touchBias=0;
+  a.activationIntervalGene=c.activationIntervalGene=2;
+  const seen=[];
+  b.spatialGrid={surfaceTick:55,observeMotorContact:(body,p,...args)=>seen.push([p,...args])};
+  assert.ok(oppositeMotors(b));
+  assert.equal(issue(b),2);
+  assert.equal(a.currentExertionLevel,Math.tanh(.25));
+  assert.equal(c.currentExertionLevel,a.currentExertionLevel);
+  assert.equal(seen.length,0);
+  a.impactLoad=.4;
+  c.shellHit=54;
+  assert.equal(issue(b),0);
+  assert.equal(seen.length,0);
+  assert.equal(issue(b),2);
+  assert.equal(a.currentExertionLevel,Math.tanh(.75));
+  assert.equal(c.currentExertionLevel,0);
+  assert.deepEqual(seen,[[a,.25,-.5,.5,Math.tanh(.75)],[c,.25,-.5,-.5,0]]);
+  c.detached=true;
+  assert.ok(!oppositeMotors(b));
+  c.detached=false;c.nodeType=N.SWIMMER;
+  assert.ok(!oppositeMotors(b));
+  config.EVOLUTION_RULES=TOUCH_RULES-1;
+  issue(b);issue(b);
+  assert.equal(a.currentExertionLevel,0);
+});
+
+test('muscles use only touched ends and average two contacts in either order',t=>{
+  const b=fixture(t,[N.EMITTER,N.ATTRACTOR,N.REPULSOR],{touch:0});
+  const [x,y,z]=b.massPoints;
+  config.EVOLUTION_RULES=TOUCH_RULES;
+  x.touchBias=1;y.touchBias=.25;z.touchBias=-1;
+  const s={p1:x,p2:y,activationIntervalGene:1};
+  b.muscles=[s];
+  x.feedingContact=true;
+  issue(b);
+  assert.equal(s.excitation,Math.tanh(1));
+  assert.ok(x.currentExertionLevel>.5);
+  y.impactLoad=.2;z.reefContact={};
+  issue(b);issue(b);
+  assert.equal(s.excitation,Math.tanh(.25));
+  assert.ok(y.currentExertionLevel<.5&&z.currentExertionLevel<.5);
+  Object.assign(s,{p1:y,p2:x});
+  issue(b);
+  assert.equal(s.excitation,Math.tanh(.25));
+  x.feedingContact=false;
+  issue(b);
+  assert.equal(s.excitation,0);
+});
+
+test('contact can close one latch and retract a fang at another site, without changing feeding',t=>{
+  const b=fixture(t,[N.SWIMMER,N.PREDATOR,N.EATER,N.PREDATOR],{touch:.5});
+  config.EVOLUTION_RULES=TOUCH_RULES;
+  b.surfaceGenes={retraction:.5};
+  const [swimmer,fang,mouth,thorn]=b.massPoints;
+  swimmer.canBeGrabber=true;
+  thorn.thorn=true;
+  for(const p of b.massPoints){p.touchBias=p===fang?-.5:.5;p.reefContact={}}
+  assert.equal(issue(b),3);
+  assert.equal(swimmer.isGrabbing,true);
+  assert.equal(fang.currentExertionLevel,0);
+  assert.ok(!mouth.__actuationEvaluatedThisTick&&!thorn.__actuationEvaluatedThisTick);
+  assert.equal(expressedTouch(-.5,1),1);
+  assert.equal(expressedTouch(.5,-1),-1);
+  assert.equal(expressedTouch(-0,0),-0);
+});

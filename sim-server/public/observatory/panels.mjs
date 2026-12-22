@@ -107,7 +107,8 @@ function rhythmPanel(development, age, counts, pin) {
       <small>Choose a motor to see its timing and location. Effort can hold between commands.</small>` : ''}
     ${reading('Base drive', signed(drive))}
     ${reading('Pulse amplitude', pulse.toFixed(2))}
-    ${reading('Touch response', signed(touch))}
+    ${reading(outlets.some(m=>Number.isFinite(m.touch)) ? 'Shared touch response' : 'Touch response', signed(touch))}
+    ${Number.isFinite(selected?.touch) ? reading(label(selected)+' touch', signed(selected.touch)) : ''}
     ${eyeResponses ? '' : reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
     <p>Positive responses increase drive. Negative responses reduce it.${!modulation && counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
   </section>`;
@@ -523,7 +524,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${genetic ? '' : retentionPanel(development?.retention, obs.parent == null)}
     ${alive && !genetic ? responsePanel(development?.responses, pin) : ''}
     ${fields || ''}
-    ${alive ? motorPanel(development?.motors, pin, w.rules, development?.motorReach) : ''}
+    ${alive ? motorPanel(development?.motors, pin, w.rules, development?.motorReach, w.tick) : ''}
     ${alive && !genetic ? memoryPanel(development?.memory, pin) : ''}
     ${development ? musclePanel(body, development, nodeNames, reading, pin) : ''}
     ${development ? developmentPanel(body, development, reading, pin, alive) : ''}

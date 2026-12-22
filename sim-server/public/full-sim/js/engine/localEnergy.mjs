@@ -74,6 +74,51 @@ function overflow(body, source, capacity, scratch) {
   }
 }
 
+// At most 32 cells fit into a mask. Overflow across a joint cares about
+// connectivity, never the spring's weight or multiplicity. Rebuild on demand
+// during this settlement and share only across donors in this same call.
+function spillLinks(body,scratch) {
+  const cells=body.massPoints;
+  const adjacent=scratch.spillLinks ??= new Int32Array(32);
+  adjacent.fill(0,0,cells.length);
+  for (const {p1,p2,detached} of body.springs) {
+    if (detached || !p1 || !p2 || p1.detached || p2.detached) continue;
+    const a=cells.indexOf(p1), b=cells.indexOf(p2);
+    if (a<0 || b<0) continue;
+    adjacent[a] |= 1<<b;
+    adjacent[b] |= 1<<a;
+  }
+  return adjacent;
+}
+
+function spill(cells,source,capacity,adjacent) {
+  let left=cells[source].localReserve-capacity;
+  cells[source].localReserve=capacity;
+  let visited=1<<source, ring=adjacent[source]&~visited;
+  while (ring) {
+    let room=0;
+    // Visit low bits first to keep every addition in cell order.
+    for (let bits=ring; bits; bits&=bits-1) {
+      const i=31-Math.clz32(bits&-bits);
+      room += Math.max(0,capacity-cells[i].localReserve);
+    }
+    if (room) {
+      const fraction=Math.min(1,left/room);
+      for (let bits=ring; bits; bits&=bits-1) {
+        const i=31-Math.clz32(bits&-bits);
+        if (cells[i].localReserve<capacity)
+          cells[i].localReserve += fraction*(capacity-cells[i].localReserve);
+      }
+      if (left<=room) return;
+      left -= room;
+    }
+    visited |= ring;
+    let next=0;
+    for (let bits=ring; bits; bits&=bits-1) next |= adjacent[31-Math.clz32(bits&-bits)];
+    ring=next&~visited;
+  }
+}
+
 // The global ledger owns growth, births, shedding and obligatory upkeep
 // a depleted cell could not meet. Preserve local differences on a shared
 // expense. A freshly added cell has no liquid until a transfer reaches it.
@@ -103,7 +148,11 @@ export function settleLocal(body, scratch = {}) {
   }
   if (peak > capacity) {
     total = 0;
-    for (let i=0;i<n;i++) if (cells[i].localReserve > capacity) overflow(body,i,capacity,scratch);
+    let adjacent;
+    for (let i=0;i<n;i++) if (cells[i].localReserve > capacity) {
+      if (n > 1 && n <= 32) spill(cells,i,capacity,adjacent ??= spillLinks(body,scratch));
+      else overflow(body,i,capacity,scratch);
+    }
     for (const p of cells) total += p.localReserve;
   }
   if (total < stock - tolerance) {

@@ -63,3 +63,38 @@ node scripts/wash-family.mjs --pair --report trials reunion.json
 ```
 
 Repeat the recording with fresh filenames and `--grip-control closed` to see the same cells with the pores closed. Both films passed the check for all 96 samples including the unconnected opening frame. The check matches the physical links and the energy sent in each direction, even when the camera follows the second ID. Only the camera subjects and their new offspring are highlighted. Each arrow follows the current sender.
+
+## What happened to recipients over the next 3,000 ticks?
+
+We selected every living animal above the finder threshold at the opening of each interval. We then followed the same IDs even if they left that category. A seed counts when a living offspring actually appears. We include both parents even if they died before it sprouted, and we count a child of two selected parents once in the group totals.
+
+| World | Selection ticks, every 3,000 | Distinct animals | Survived to next save | Had a child admitted | Those children that reproduced before the next save |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 12× 1338 | 21,000–27,000 | 2 | 0 | 0 | 0 |
+| 12× 1339 | 21,000–27,000 | 3 | 0 | 0 | 0 |
+| 24× 1341 | 3,000–18,000 | 24 | 1 | 1 | 0 |
+
+The exception was #25181 at 15,000. At age 411, this eleven-cell animal had received 116.12 energy through its swimmer from #23246, started with 90.54 and gathered only 27.25 from light. It had 103.77 left. No washing occurred between the two. By 18,000 its lifetime light intake had reached 2,360.84 and it had taken 649.95 from prey. It held 879.38 and had fallen out of the finder results. It received pollen released at 15,992. Fertilization at 16,478 led to #30128 at 16,734. That child was gone at 18,000 with no offspring admitted by then. Whether the original transfer was necessary requires a replay from before 14,726, the first grip.
+
+### Why the comparison group matters
+
+At tick 18,000 the cleaner #30802 held just 52.71 out of 900. Here are the outcomes of other animals in the same world over the following 3,000 ticks. Each row narrows the previous group. The first row excludes all eight selected recipients. These groups describe the initial state, including the effects of transfers already made.
+
+| Other direct births aged 600–1,199 at selection | Count | Survived | Had a child admitted later |
+| --- | ---: | ---: | ---: |
+| Had gripped another animal | 557 | 277 | 307 |
+| Had received some energy in a grip | 249 | 138 | 143 |
+| Also childless and within ten percentage points of #30802’s reserve fraction | 17 | 0 | 0 |
+| Also in the same region | 3 | 0 | 0 |
+
+The apparent contrast shrinks when the comparison includes only animals at similarly low reserves. Among the broader group of 249, 307 distinct children appeared during the interval and 81 had an admitted child of their own by 21,000. Later births have less time to reproduce. These comparisons cannot isolate a causal effect. The worlds contain relatives and neighboring animals, the same peer may appear in multiple comparisons, and unobserved births and deaths between selection ticks can leave short lives out of the sample. A dormant seed can outlast its parents and this observation window.
+
+### Check a cohort
+
+```sh
+node scripts/grip-supply.mjs world 18000 21000 --transfers > cohort.json
+```
+
+Supply a directory containing the full admission and pair history, save and matching history receipt for each endpoint. Omitting the second tick gives one census. Omitting both uses the latest witnessed save. Each living animal’s lifetime amounts and admissions must agree with the history. The optional flag checks the underlying event blocks since the earliest selected birth against their summaries and digests where available. Older archives may lack the event files. A verified summary alone cannot reconstruct the order of transfers, the exact tick of death or the identity of unsprouted offspring.
+
+Each case gives the lifetime totals at selection and, for survivors, at the endpoint. Each partner row records ticks with any living grip between the two animals, net and gross amounts, and the costs paid by each for washing. First and last grip bound the period and can include gaps. Each child's first admission in the interval can come from a seed that sprouted after that child's death. Only the starting roster determines group membership and prior exposure. The amount of stored energy used for the match is the fraction of the animal's own current capacity.

@@ -83,3 +83,18 @@ test('a low cleaner callout stays clear of the wash card when the pair also exch
   const wash=boxes.find(b=>b.height===44);
   assert.ok(name.y+name.height+5 < wash.y);
 });
+
+test('film labels keep the last wash separate from wash spending and transferred energy',t=>{
+  const previous=globalThis.document;
+  t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document});
+  const w=fixture(),{ctx,labels}=trace(),r=w.surfacePulses[0];
+  r.tick=w.tick;
+  delete r.bite;
+  r.series={start:71,first:.75,before:.9998692644549837,after:1,paid:.2969770976349648};
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  const film=gripFilm({width:view.w,height:view.h},w,1,2);
+  film.draw(view,{...film.observe(),received:36.77,transfer:{names:['Eye 1','Thorn 1'],forward:false}});
+  assert.ok(labels.includes('>99.9%') && labels.includes('100%'));
+  assert.ok(labels.includes('#1 paid 0.297 energy in 30 washes'));
+  assert.ok(labels.some(text=>text.includes('Energy since first frame')));
+});

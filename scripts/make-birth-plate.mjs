@@ -47,7 +47,7 @@ export async function capture(w,{ids,first,last}){
   try{
     wrap(grid,'observeClasp',(run,row,a,p,b,q)=>{
       if(w.tick>=first&&(ids.includes(a.id)||ids.includes(b.id))){
-        receipts.push({row:{...row},balance:{...gripBalance(row,w.tick)},
+        receipts.push({row:{...row},balance:structuredClone(gripBalance(row,w.tick)),
           siteA:identity(p),siteB:identity(q),slotA:a.massPoints.indexOf(p),slotB:b.massPoints.indexOf(q),
           pa:p.poreBias,pb:q.poreBias,energyA:a.creatureEnergy,energyB:b.creatureEnergy});
       }

@@ -322,6 +322,17 @@ test('a wash series measures immediate tissue change separately from power chang
   assert.throws(()=>readPulses([{...r,series:{...r.series,paid:2}}],w,3),/surface pulse/);
 });
 
+test('dye readings preserve threshold crossings and sign changes in percentage points',()=>{
+  const {w}=fixture();
+  const show=(dyeBefore,dyeAfter,previousDye)=>dyeMeter(w,{
+    b:1,j:0,tick:w.tick,wash:{dyeBefore,dyeAfter},series:{previousDye},
+  });
+  assert.match(show(.8,.799999,.783),/Dye block lifted.*&lt;80% after wash.*Rose between washes.*\+1\.70.*Washed off.*&lt;0\.01/);
+  assert.match(show(.86,.8,.88),/Still blocked.*80\.00% after wash.*Fell between washes.*−2\.00.*Washed off.*−6\.00/);
+  assert.match(show(.0029815331311313278,0,0),/0% after wash.*Rose between washes.*\+0\.30.*Washed off.*−0\.30/);
+  assert.match(show(.00002,.00001,.00002),/&lt;0\.01% after wash.*No change.*<b>0<\/b>.*Washed off.*&lt;0\.01/);
+});
+
 test('fresh dye between payments can replace more than a wash removed from this exact cell',()=>{
   const {w,p,q,grip,pass,a,b}=fixture();
   p.cleaning=.5;
@@ -337,7 +348,7 @@ test('fresh dye between payments can replace more than a wash removed from this 
   w.surfacePulses=readPulses(snapshotPulses(w),w,3);
   const [next]=w.surfacePulses;
   assert.equal(next.series.previousDye,first.wash.dyeAfter);
-  assert.match(dyeMeter(w,next),/Red dye · Chloroplast 1.*Still blocked.*Rose between washes.*0.0170.*Washed off.*0.0100/);
+  assert.match(dyeMeter(w,next),/Red dye · Chloroplast 1.*Still blocked.*Change in percentage points.*Rose between washes.*\+1\.70.*Washed off.*−1\.00/);
   assert.match(dyeMeter({...w,tick:w.tick+2},next),/Blocked at wash/);
   const index=claspIndex(w);
   assert.equal(claspMatch(w,a,'claspWashDye',index),true);

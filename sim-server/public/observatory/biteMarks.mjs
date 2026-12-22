@@ -75,8 +75,8 @@ function evenTrade(r) {
 
 export function biteValue(r) {
   if (!r.taken && !r.lost) {
-    if (r.blockedIncoming && r.blockedOutgoing) return 'No transfer';
-    return r.blockedIncoming ? 'No energy lost' : 'No energy gained';
+    if (r.blockedIncoming && r.blockedOutgoing) return 'Bites blocked';
+    return r.blockedIncoming ? 'Blocked a bite' : 'Bite took nothing';
   }
   if (evenTrade(r)) return '±0';
   const n = Math.abs(r.net);

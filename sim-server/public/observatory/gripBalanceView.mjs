@@ -1,8 +1,10 @@
 import { GRIP_FLOOR, gripBalance } from '../full-sim/js/engine/gripBalance.mjs';
 import { pointColor, tissueName } from './tissues.mjs';
 import { isMotor, motorReceipt } from './claspState.mjs';
+import { patchCard } from './washStatus.mjs';
+import { activityLabel } from './washDye.mjs';
 
-const pct=n=>(n*100).toFixed(1)+'%';
+const pct=n=>n<=1?activityLabel(n):n<1.0005?'&gt;100%':(n*100).toFixed(1)+'%';
 const cost=n=>n<.001?n.toPrecision(2):n.toFixed(3);
 
 // The cell doing the work can be on either end, independent of which
@@ -80,5 +82,6 @@ export function balanceCard(world,row,id){
     '"><small>Energy</small>'+summary+'</div>'+right+'</div>'+
     '<div class="gb-status"><span>Pore limits</span><b>'+gate+'</b></div>'+
     '<div class="gb-status"><span>Grip by'+owner+'</span><b'+hint+'>'+
-    (strength===GRIP_FLOOR.toFixed(4)?'&gt;'+strength:strength)+'</b></div>'+subsequentPush(world,row,s)+'</div>';
+    (strength===GRIP_FLOOR.toFixed(4)?'&gt;'+strength:strength)+'</b></div>'+
+    patchCard(world,row,s)+subsequentPush(world,row,s)+'</div>';
 }

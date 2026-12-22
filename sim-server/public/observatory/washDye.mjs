@@ -42,9 +42,32 @@ export function blockedWashes(world) {
   return matches;
 }
 
-const amount=n=>n===0?'0':n<.00005?'&lt;0.0001':n.toFixed(4);
-const percent=n=>n<DYE_BLOCK && Math.round(n*1000)>=DYE_BLOCK*1000
-  ? '&lt;'+DYE_BLOCK*100+'%' : (n*100).toFixed(1)+'%';
+// Keep exact zero and full activity distinct from values rounded at either end.
+// Draw bars from the measured fraction, never from these captions.
+export function washPercent(value,digits=1){
+  if(value===0 || value===1)return value*100+'%';
+  const label=(100*value).toFixed(digits);
+  if(+label===0)return '<'+(10**-digits).toFixed(digits)+'%';
+  if(+label===100)return '>'+(100-10**-digits).toFixed(digits)+'%';
+  return label+'%';
+}
+
+const markup=label=>label.replace('<','&lt;').replace('>','&gt;');
+export const activityLabel=n=>markup(washPercent(n));
+export function dyeLabel(n){
+  const label=washPercent(n,2);
+  // A small release can move the cell just under the blocking threshold.
+  if(n<DYE_BLOCK && label===(100*DYE_BLOCK).toFixed(2)+'%')return '&lt;'+100*DYE_BLOCK+'%';
+  return markup(label);
+}
+
+function points(delta){
+  if(delta===0)return '0';
+  const n=Math.abs(delta)*100;
+  // The row label already names the direction for sub-resolution changes.
+  if(n<.005)return '&lt;0.01';
+  return (delta>0?'+':'−')+n.toFixed(2);
+}
 
 // These samples refer to the wash phase. A load crossing the cutoff
 // neither guarantees a motor command nor measures useful work next tick.
@@ -56,17 +79,18 @@ export function dyeMeter(world,pulse) {
   const {dyeBefore:before,dyeAfter:after}=wash, previous=pulse.series.previousDye;
   const blocked=after>=DYE_BLOCK, wasBlocked=before>=DYE_BLOCK;
   const status=blocked?(pulse.tick===world.tick?'Still blocked':'Blocked at wash'):wasBlocked?'Dye block lifted':'Below cutoff';
-  const gain=before-previous, removed=before-after;
-  const scale=Math.max(Math.abs(gain),removed);
+  const gain=previous===undefined?0:before-previous, removed=after-before;
+  const scale=Math.max(Math.abs(gain),Math.abs(removed));
   const compare=(label,v,c)=>'<div class="wash-rate"><span>'+label+'</span><i>'+
     '<b style="width:'+100*Math.abs(v)/scale+'%;background:'+c+'"></b></i>'+
-    '<b>'+amount(Math.abs(v))+'</b></div>';
-  const rates=previous===undefined?'':compare(gain<0?'Fell between washes':gain>0?'Rose between washes':'No change',gain,
-    gain<0?'#9ebfd9':'var(--dye)')+compare('Washed off',removed,'#69efde');
+    '<b>'+points(v)+'</b></div>';
+  const rates=previous===undefined?'':'<div>Change in percentage points</div>'+
+    compare(gain<0?'Fell between washes':gain>0?'Rose between washes':'No change',gain,
+      gain<0?'#9ebfd9':'var(--dye)')+compare('Washed off',removed,'#69efde');
   return '<div class="wash-meter" style="--dye:'+colors[color]+'">'+
     '<div><strong>'+color+' dye · '+tissueName(cell)+' '+(pulse.j+1)+'</strong><b>'+status+'</b></div>'+
     '<div class="wash-track" aria-hidden="true"><i style="width:'+100*after+'%"></i>'+
     '<b style="left:'+100*DYE_BLOCK+'%"></b></div>'+
-    '<div><span>'+percent(after)+' after wash</span><span>'+100*DYE_BLOCK+'% blocks activity</span></div>'+
+    '<div><span>'+dyeLabel(after)+' after wash</span><span>'+100*DYE_BLOCK+'% blocks activity</span></div>'+
     rates+'</div>';
 }

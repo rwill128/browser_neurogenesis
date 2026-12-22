@@ -3996,6 +3996,7 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .gb-end i b {
   display: grid;
   place-items: center;
+  font-style: normal;
   width: 100%;
   height: 100%;
   background: #0b1420;
@@ -4009,6 +4010,14 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .gb-status { display: flex; justify-content: space-between; color: #b7c9dd; margin-top: 4px; }
 .gb-status b { font: 11px var(--mono); color: var(--ink); }
 .gb-status .gb-low { color: #ffb28a; }
+.gb-patches { margin-top: 9px; border-top: 1px solid var(--edge); padding-top: 8px; }
+.gb-patch { margin-top: 6px; padding: 6px 8px; background: #122132; border-radius: 7px; }
+.gb-patch .gb-status { gap: 6px; line-height: 1.35; }
+.gb-patch .gb-status:first-child { margin-top: 0; }
+.gb-patch .gb-status > :last-child { text-align: right; }
+.gb-patch strong { color: #e5edf8; font-weight: 600; }
+.gb-patch.working { background: #0c282f; }
+.gb-patch.working strong { color: #85ebed; }
 .wash-meter {
   margin: 9px 0;
   padding: 9px;

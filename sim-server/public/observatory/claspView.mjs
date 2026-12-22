@@ -2,7 +2,7 @@ import { partnerOf, flowFrom, gripNetwork, sendsToSeveral, sendsAndReceivesAcros
 import { RESPONSE_RULES, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { surfaceCard } from './surfaceTrace.mjs';
 import { balanceCard, motorPartner, workingPartner } from './gripBalanceView.mjs';
-import { blockedWashes, dyeMeter, washOnLink } from './washDye.mjs';
+import { activityLabel, blockedWashes, dyeLabel, dyeMeter, washOnLink } from './washDye.mjs';
 import { familyChoices, familyKeys, familyIndex, familyMatch } from './gripFamily.mjs';
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, WASH_HISTORY_RULES, gripHistory, gripSupply, pairWounded, cleanedAttacker } from './gripHistory.mjs';
@@ -300,8 +300,8 @@ function pairRows(r,id,reading,relation,sites,plan) {
     const sentShare = 100*sent/(sent+received);
     out += '<div class="grip-flow" aria-hidden="true"><i style="width:'+sentShare+'%"></i></div>';
   }
-  if (cleanedPartner) out += reading('Cleaned partner',units(cleanedPartner)+(partnerNow ? ' · active' : ''));
-  if (cleaned) out += reading('Cleaned by partner',units(cleaned)+(now ? ' · active' : ''));
+  if (cleanedPartner) out += reading('Load washed off partner',units(cleanedPartner)+(partnerNow ? ' · active' : ''));
+  if (cleaned) out += reading('Load washed off this cell',units(cleaned)+(now ? ' · active' : ''));
   if (now>0 && partnerNow>0) out+='<p>Both cells paid to wash each other on this grip this tick.</p>';
   if (cleanedPartner && received) out += '<p>This cell cleared material from its partner and received energy through the same grip.</p>';
   out += reading('Tension / '+(a ? 'own' : 'their')+' match',percent(r.tension)+' / '+percent(r.match)) +
@@ -423,8 +423,7 @@ function washDirection(s, payer, target, reverse) {
   const from = washName(s.from), to = washName(s.to);
   const removed = washMaterials.filter((_,i) => s.mask & (1 << i)).join(', ');
   const end = role => '<span style="color:'+washColor(role)+'">'+washName(role)+'</span>';
-  const pct = v => (v*100).toFixed(1)+'%';
-  const before = pct(s.before), after = pct(s.after);
+  const before = activityLabel(s.before), after = activityLabel(s.after);
   const change = s.after > s.before ? '<div class="wash-change" title="Activity just before and after this wash">'+to+' activity <b>'+
     (before === after ? 'up &lt;0.1 percentage point' : before+' → '+after)+'</b></div>' : '';
   return '<div class="wash-stroke"><div class="wash-path" role="img" aria-label="#'+payer+' '+from+
@@ -563,7 +562,7 @@ function historyRows(h,world,id,rows,reading,relation,previous,offered,washes,su
 // in reserves or injury, and the activity samples don't measure any yield.
 const washEffects = {
   Chloroplast: 'In the same light, this chloroplast could make more energy.',
-  Mouth: 'This mouth could take in more food on contact.',
+  Mouth: 'Activity limits how much of a loose particle this mouth can eat. It still needs room to store the energy.',
   Fang: 'This fang could drain more energy if a bite breaks through.',
   Thorn: 'This thorn could do more damage if it pierces a cell.',
   Swimmer: 'The same swimming stroke could push harder.',
@@ -573,9 +572,8 @@ const washEffects = {
 function washActivity(r,label){
   const {start,first,before,after,paid}=r.series;
   const count=r.tick-start+1;
-  const pct=v=>(v*100).toFixed(1)+'%';
   const effect=after>before ? !r.bite?.thorn && washEffects[label] : after===0 ? 'The cell was still inactive after washing.' : '';
-  const row=(name,value)=>'<div><span>'+name+'</span><i><b style="width:'+pct(value)+'"></b></i><b>'+pct(value)+'</b></div>';
+  const row=(name,value)=>'<div><span>'+name+'</span><i><b style="width:'+(100*value)+'%"></b></i><b>'+activityLabel(value)+'</b></div>';
   return '<div class="wash-activity"><strong>'+label+' activity</strong>'+
     (count>1?row('At start',first):'')+row('Before wash',before)+row('After wash',after)+
     (effect?'<small>'+effect+'</small>':'')+
@@ -608,8 +606,8 @@ function recentWashes(world,id,reading,plan,shown) {
       out+=washActivity(r,tissueName(world.living.get(r.b).massPoints[r.j])??'Cell');
     }
     if(w.dyeBefore>w.dyeAfter)
-      out+=(shown.has(r)?'':dyeMeter(world,r))+reading('Dye load',w.dyeBefore.toFixed(4)+' → '+w.dyeAfter.toFixed(4));
-    if(r.lift)out+='<p>At tick '+r.lift.toLocaleString()+' the dye fell below 0.8 and stopped blocking this cell.</p>';
+      out+=(shown.has(r)?'':dyeMeter(world,r))+reading('Dye load',dyeLabel(w.dyeBefore)+' → '+dyeLabel(w.dyeAfter));
+    if(r.lift)out+='<p>At tick '+r.lift.toLocaleString()+' the dye fell below the 80% block threshold.</p>';
     out+='</div>';
   }
   if(!out)return '';

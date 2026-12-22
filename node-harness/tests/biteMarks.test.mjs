@@ -26,8 +26,8 @@ test('the same animal can be ahead against one opponent and losing overall', () 
 
 test('blocked attacks, defended tissue, equal transfers and small payments have distinct signs', () => {
   const values = (...rows) => [...biteBalances(rows).values()].map(biteValue);
-  assert.deepEqual(values(strike(0, 1, 0)), ['No energy gained', 'No energy lost']);
-  assert.deepEqual(values(strike(0, 1, 0), strike(1, 0, 0)), ['No transfer', 'No transfer']);
+  assert.deepEqual(values(strike(0, 1, 0)), ['Bite took nothing', 'Blocked a bite']);
+  assert.deepEqual(values(strike(0, 1, 0), strike(1, 0, 0)), ['Bites blocked', 'Bites blocked']);
   assert.deepEqual(values(strike(0, 1, 2), strike(1, 0, 2)), ['±0', '±0']);
   assert.deepEqual(values(strike(0, 1, .1 + .2), strike(1, 0, .3)), ['±0', '±0']);
   assert.deepEqual(values(strike(0, 1, .003)), ['+<0.01', '−<0.01']);
@@ -42,9 +42,9 @@ test('blocked attacks, defended tissue, equal transfers and small payments have 
 test('a defender can also make a blocked attack against someone else in the same window', () => {
   const flow = { rows: [strike(0, 1, 0), strike(2, 0, 0)] };
   const label = pair => biteValue(biteBalances(involvedRows(flow, 0, pair)).get(0));
-  assert.equal(label(), 'No transfer');
-  assert.equal(label({ a: 0, b: 1 }), 'No energy gained');
-  assert.equal(label({ a: 2, b: 0 }), 'No energy lost');
+  assert.equal(label(), 'Bites blocked');
+  assert.equal(label({ a: 0, b: 1 }), 'Bite took nothing');
+  assert.equal(label({ a: 2, b: 0 }), 'Blocked a bite');
 });
 
 test('a pair film keeps outside attackers separate from transfers inside the pair',()=>{
@@ -116,7 +116,7 @@ test('the shield describes a blocked bite and the two labels describe energy, ev
   const draw = scene();
   for (const w of [320, 850]) {
     const { labels, boxes } = draw([strike(0, 1, 0)], { view: { w } });
-    assert.ok([w === 320 ? 'Blocked' : 'Blocked bite', 'No energy gained', 'No energy lost'].every(s => labels.includes(s)));
+    assert.ok([w === 320 ? 'Blocked' : 'Blocked bite', 'Bite took nothing', 'Blocked a bite'].every(s => labels.includes(s)));
     assert.ok(boxes.every(([x,, width]) => x >= 0 && x + width <= w));
   }
 });

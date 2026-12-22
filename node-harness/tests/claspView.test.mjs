@@ -34,7 +34,7 @@ test('the last wash explains potential work only for cells with a measured gain'
   for(const [point,meaning] of [
     [{nodeType:0},'could drain more energy'],
     [{nodeType:0,thorn:true},'could do more damage'],
-    [{nodeType:1},'could take in more food'],
+    [{nodeType:1},'how much of a loose particle'],
     [{nodeType:2},'could make more energy'],
     [{nodeType:5},'could push harder'],
     [{nodeType:7},'could produce more thrust'],
@@ -49,6 +49,17 @@ test('the last wash explains potential work only for cells with a measured gain'
   assert.doesNotMatch(unchanged,/could make/);
   assert.match(washPanel({nodeType:1},{...series,before:0,after:0}),/still inactive/);
   assert.doesNotMatch(washPanel({nodeType:4},series),/could/);
+});
+
+test('wash captions reserve zero and full activity for measured endpoints',()=>{
+  // The first stroke on #24486 in Archipelago 1341 would round to 100% on both sides.
+  const series={start:40,first:.9998692644549837,before:.9998692644549837,after:1,paid:.08};
+  const last=washPanel({nodeType:1},series);
+  assert.match(last,/Before wash.*&gt;99.9%.*After wash.*<b>100%<\/b>/);
+  assert.match(last,/Dye load 40.00% → 36.00%/);
+  const first=washPanel({nodeType:1},{...series,first:0,before:0,after:.00001});
+  assert.match(first,/Before wash.*<b>0%<\/b>.*After wash.*&lt;0.1%/);
+  assert.doesNotMatch(first,/width:[&<>]/);
 });
 
 test('a bite reports the actual loss separately and an old wash has no inferred activity',()=>{
@@ -108,11 +119,11 @@ test('both sides of the grip have consistent, independent flow and cleaning reco
     assert.equal(read(other).massPoints[0].reactionArmor,undefined);
     const panel=claspPanel(world,selected,world.development,line,line).html;
     assert.match(panel,/Receiving 0.500/);
-    assert.match(panel,/Cleaned by partner 0.500 · active/);
+    assert.match(panel,/Load washed off this cell 0.500 · active/);
     assert.match(panel,/Sent \/ received 1.00 \/ 0.750/);
     const reverse=claspPanel(world,other,null,line,line).html;
     assert.match(reverse,/Sending 0.500/);
-    assert.match(reverse,/Cleaned partner 0.500 · active/);
+    assert.match(reverse,/Load washed off partner 0.500 · active/);
     assert.match(reverse,/Sent \/ received 0.750 \/ 1.00/);
   }
   assert.equal(display.development.claspSites[0].adhesion,.75);

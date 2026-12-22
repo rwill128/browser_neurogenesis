@@ -24,6 +24,12 @@ export function motorReceipt(world,row){
 
 function copyBalance(s,row,world){
   const copy={...s};
+  // The solver reuses the opening and closing arrays for a persistent
+  // attachment. A paused inspection or film must own the frame it saw.
+  for(const key of ['washA','washB']){
+    const w=s[key];
+    if(w)copy[key]={...w,before:w.before.slice(),after:w.after.slice()};
+  }
   const motor=world&&motorReceipt(world,row);
   if(motor)copy.motor=motor;
   return copy;
@@ -75,6 +81,24 @@ function validMotor(m,row){
   return Math.abs(m.flow)+now<=total+Number.EPSILON*total;
 }
 
+function validWash(w,removed,paid){
+  if(w===undefined)return true; // earlier recordings and surfaces without a patch
+  if(!w||!fraction(w.activity)||!fraction(w.match)||!positive(w.local)||
+    !Array.isArray(w.before)||!Array.isArray(w.after)||w.before.length!==4||w.after.length!==4)return false;
+  let load=0;
+  for(let i=0;i<4;i++){
+    const x=w.before[i],y=w.after[i];
+    if(!fraction(x)||!fraction(y)||y>x||(!removed&&x!==y))return false;
+    load+=x;
+  }
+  if(!removed)return true;
+  if(!load||!w.local||!w.match||!w.activity||paid>w.local*(1+1e-12)||removed>load+1e-12)return false;
+  const left=Math.max(0,1-removed/load);
+  // All four loads lose the same fraction. Account for the round trip
+  // from amount to concentration at the target's radius.
+  return w.after.every((y,i)=>Math.abs(y-w.before[i]*left)<=1e-12);
+}
+
 function validBalance(row,view){
   const s=row.balance;
   // Earlier recordings and the first frame straight after resuming
@@ -83,6 +107,7 @@ function validBalance(row,view){
   return view.rules>=RESPONSE_RULES && s && s.tick===view.tick && validMotor(s.motor,row) && fraction(s.strength) &&
     s.strength>GRIP_FLOOR && positive(s.a) && positive(s.b) &&
     positive(s.paidA) && positive(s.paidB) && !!s.paidA===!!row.scrubB && !!s.paidB===!!row.scrubA &&
+    validWash(s.washA,row.scrubB,s.paidA) && validWash(s.washB,row.scrubA,s.paidB) &&
     // Rounding 1 - gate may give 1 for two nearly closed pores.
     (s.restriction===null ? !row.conductance : fraction(s.restriction) &&
       row.conductance<=MAX_CONDUCTANCE*(1-s.restriction+Number.EPSILON)) &&

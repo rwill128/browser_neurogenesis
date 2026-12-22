@@ -42,6 +42,18 @@ In the ordinary run the cleaner paid for 202 strokes while receiving energy on t
 
 Neither member had a new child admitted during these 557 ticks in any run. The transfer extended the cleaner's life in this encounter. We have no evidence here that washing earned a payment or improved both partners’ reproductive success. [A different pair](ONE-SEED.md#what-survived-to-tick-9000) shared a seed, had offspring and reversed their flow.
 
+## When the patch sits idle
+
+**Organism → Living grips → Cleaning this tick** shows the cell with the patch first. It can be the one that initiated the grip or the one being held. If both sides can wash, each has its own reading. The activity is the cleaner's activity before either payment. The loads are the contacted cell's readings immediately before and after the stroke. The reserves in the circles are measured after cleaning and before the pore transfer.
+
+![The cleaner removes the new dye as the opposite mouth sends energy.](images/cleaning-this-tick.png)
+
+At tick 18,103 the chloroplast was 38.8% active. It spent about 0.012 energy to take the mouth's dye from 0.30% to zero. The opposite arrow shows a separate transfer of 0.192 energy. The animal with the mouth also had a bite blocked during the preceding 60 ticks. A failed bite can coincide with a successful transfer.
+
+In the copy with closed pores the same mouth carried 7.09% dye and the cleaner was inactive. Both copies began with 30 attached ticks when the mouth had nothing to wash. Across the next 65 recorded ticks the ordinary chloroplast removed the arriving dye on every tick. In the closed copy it made no payments. It had zero local reserves on ten of those ticks and had some energy but zero activity on the other 55.
+
+The observer keeps the four loads separately. Activity and energy available at settlement can differ from the readings after movement and exchange. A missing record, such as the first frame of a restored save or an older recording, leaves the patch details out. Recordings with the extra readings allow seeking back through the same observations.
+
 ## Reproduce the comparison
 
 Use the ordinary rules 168 archive for Archipelago 1341 with adaptive rhythms, WebGPU water and three helpers. From the tick 18,000 save, advance two independent copies 43 and 600 ticks. Use fresh output paths.

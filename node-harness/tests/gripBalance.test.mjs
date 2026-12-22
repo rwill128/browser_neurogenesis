@@ -202,3 +202,67 @@ test('distinguish zero push from missing observations and ignore pushes of other
   assert.equal(balanceCard(w,copy,1),'');
   stopRecoilHistory(w);
 });
+
+test('a paused wash and a recording keep both surfaces when the next solver tick reuses the same grip',()=>{
+  const {w,step,p,q}=grip();
+  q.cleaning=.75;p.venomLoad=.12;p.toxinLoad=.2;p.fouling=.1;
+  const row=step(),copy=packClasp(row,w.tick,false);
+  const detail={id:1,gripBalances:inspectBalances(w,1)};
+  const frozen={...w,clasps:[copy]};
+  const expected=structuredClone([copy,detail]);
+  const read=readBalances(frozen,detail).get(copy);
+  assert.deepEqual(read,copy.balance);
+  assert.notEqual(read.washA.before,copy.balance.washA.before);
+  assert.notEqual(read.washB.after,copy.balance.washB.after);
+  assert.ok(read.washA.before[2]>read.washA.after[2]);
+  assert.ok(read.washB.before[0]>read.washB.after[0]);
+  const html=balanceCard(frozen,copy,1);
+  assert.match(html,/Cleaning this tick/);
+  for(const k of ['Venom','Dye','Toxin','Mucus'])assert.match(html,new RegExp(k+' on '));
+  step();
+  assert.deepEqual([copy,detail],expected);
+  assert.equal(balanceCard(frozen,copy,1),html);
+  assert.equal(balanceCard(w,copy,1),'');
+});
+
+test('a damaged wash reading cannot assign a load, debit or activity to the other side',()=>{
+  const {w,step,q}=grip();
+  q.fouling=.1;
+  const row=packClasp(step(),w.tick,false);
+  const patch=row.balance.washA;
+  assert.ok(readClasps([row],w,2));
+  // A genuine earlier recording lacks these optional fields.
+  const old=structuredClone(row);
+  delete old.balance.washA;
+  assert.ok(readClasps([old],w,2));
+  assert.doesNotMatch(balanceCard(w,old,1),/Cleaning this tick/);
+  for(const fields of [{local:0},{match:0},{activity:0},{activity:NaN},{local:-1},{match:1.1},
+    {before:[0,0,.2]},{after:[0,0,.25,.05]},{before:Array(4)}, {after:[0,0,.18,.1]},
+    {before:[0,0,0,0],after:[0,0,0,0]}]){
+    const bad={...row,balance:{...row.balance,washA:{...patch,...fields}}};
+    assert.throws(()=>readClasps([bad],w,2),/grip balance/);
+    assert.throws(()=>readBalances(w,{id:1,gripBalances:[[0,0,1,0,1,bad.balance]]}),/balance detail/);
+  }
+});
+
+test('the passive partner can have the cleaning patch, and incoming energy cannot run it retroactively',()=>{
+  const {w,step,p,q}=grip();
+  p.cleaning=0;p.dyeLoad=.2;q.dyeLoad=0;q.cleaning=1;
+  q.localReserve=0;
+  const row=step();
+  assert.ok(q.localReserve>0);
+  const first=balanceCard(w,row,0);
+  assert.match(first,/Cleaning this tick.*#1 · .*→ #0 .*No local energy.*Dye on .*20.00%/);
+  assert.doesNotMatch(first,/Washed/);
+  assert.match(balanceCard(w,step(),1),/Washed/);
+  p.dyeLoad=0;
+  assert.match(balanceCard(w,step(),1),/Surface clean/);
+  p.dyeLoad=.2;q.dyeLoad=.9;
+  assert.match(balanceCard(w,step(),0),/0% active.*Cleaner inactive/);
+});
+
+test('a small but nonzero reserve does not display as empty',()=>{
+  const {p,w,step}=grip();
+  p.localReserve=.0136;p.cleaning=0;
+  assert.match(balanceCard(w,step(),0),/&lt;0.1%/);
+});

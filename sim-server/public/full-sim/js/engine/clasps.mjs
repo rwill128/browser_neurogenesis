@@ -3,7 +3,7 @@ import { addPressure } from '../classes/pressureBearing.mjs';
 import { MAX_CONDUCTANCE, surfaceOpenness } from '../classes/claspGenes.mjs';
 import { wrapDelta } from './topology.mjs';
 import { RESPONSE_RULES, poreGate, washGate } from '../classes/membraneResponse.mjs';
-import { GRIP_FLOOR, sampleBalance } from './gripBalance.mjs';
+import { GRIP_FLOOR, openingWashes, sampleBalance } from './gripBalance.mjs';
 
 export const RECIPROCAL_CLEANING_RULES = 158;
 
@@ -61,7 +61,7 @@ const loads = ['venomLoad','toxinLoad','dyeLoad','fouling'];
 // A cleaning patch draws from its own reserves. Dilution makes the same
 // secretion less effective on a large cell. Remove a proportional share
 // of all bound material, never any defensive stock or inherited capacity.
-export function scrub(body, p, q, match, dt, openingActivity, trace, partner, receipt) {
+export function scrub(body, p, q, match, dt, openingActivity, trace, partner, receipt, wash) {
   if (!(p.cleaning > 0 && p.localReserve > 0)) return 0;
   const total = (q.venomLoad ?? 0)+(q.toxinLoad ?? 0)+(q.dyeLoad ?? 0)+(q.fouling ?? 0);
   if (!(total > 0)) return 0;
@@ -73,6 +73,13 @@ export function scrub(body, p, q, match, dt, openingActivity, trace, partner, re
   const fraction = Math.max(0,1-amount/(area*total));
   const venom=q.venomLoad??0, toxin=q.toxinLoad??0, dye=q.dyeLoad??0, mucus=q.fouling??0;
   for (const key of loads) if (q[key] > 0) q[key] *= fraction;
+  // Record the actual bound material before any observational hooks.
+  if (wash) {
+    wash.after[0]=q.venomLoad??0;
+    wash.after[1]=q.toxinLoad??0;
+    wash.after[2]=q.dyeLoad??0;
+    wash.after[3]=q.fouling??0;
+  }
   p.localReserve -= 2*amount;
   body.creatureEnergy -= 2*amount;
   body.energyCostFromBaseNodes += 2*amount;
@@ -180,25 +187,28 @@ export class ClaspPass {
       // is unnecessary for hostile attachment but both membranes gate flow.
       row.conductance=MAX_CONDUCTANCE*Math.sqrt(p.permeability*q.permeability)*row.match*reverse*
         (1-.7*tension)*surfaceOpenness(p)*surfaceOpenness(q);
+      let washes;
       if (!grid.omitCleaning?.(a,b,p,q) && (p.cleaning>0 || q.cleaning>0)) {
         // Each point has only one partner. The first scrub can change
         // p's activity, so quote its work on the same opening chemistry
         // as q's. Older worlds evaluated p after q had already cleaned it.
-        const opening=simultaneous && p.cleaning>0 && q.cleaning>0 ? tissueActivity(p) : undefined;
+        const opening=simultaneous && p.cleaning>0 && (regulated || q.cleaning>0) ? tissueActivity(p) : undefined;
+        const otherOpening=regulated && q.cleaning>0 ? tissueActivity(q) : undefined;
         const tracer=grid.observeSurfacePulse;
         // Sample both cells before either local payment. Only the
         // secretion rate changes. Surface recognition stays the same.
         const ab=regulated ? row.match*washGate(a,p) : row.match;
         const ba=regulated ? reverse*washGate(b,q) : reverse;
-        row.scrubA=scrub(b,q,p,ba,dt,undefined,tracer,a,grid.recordWash);
-        row.scrubB=scrub(a,p,q,ab,dt,opening,tracer,b,grid.recordWash);
+        if(regulated)washes=openingWashes(row,p,q,ab,ba,opening,otherOpening);
+        row.scrubA=scrub(b,q,p,ba,dt,otherOpening,tracer,a,grid.recordWash,washes?.washB);
+        row.scrubB=scrub(a,p,q,ab,dt,opening,tracer,b,grid.recordWash,washes?.washA);
       } else row.scrubA=row.scrubB=0;
       row.cleanA+=row.scrubA;row.cleanB+=row.scrubB;
       const closed=grid.omitExchange?.(a,b,p,q);
       if(regulated){
         const gate=row.conductance>0?poreGate(a,p,b,q):null;
         if(gate!==null)row.conductance*=gate;
-        sampleBalance(row,grid.surfaceTick,strength,a,p,b,q,gate===null?null:1-gate);
+        sampleBalance(row,grid.surfaceTick,strength,a,p,b,q,gate===null?null:1-gate,washes);
       }
       row.flow=closed?0:exchange(a,p,b,q,row.conductance);
       if(row.flow>0)row.forward+=row.flow;

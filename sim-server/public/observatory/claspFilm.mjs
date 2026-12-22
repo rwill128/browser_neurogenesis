@@ -9,6 +9,9 @@ import { startThornHits, snapshotThornHits } from './thornHits.mjs';
 import { PULSE_TICKS, snapshotPulses, startSurfacePulses, mutualWashes, washedMaterials } from './surfacePulses.mjs';
 import { cleanerWoundLabels, drawPulses, involvesPair, STING_COLOR, WASH_COLOR } from './surfaceDraw.mjs';
 import { tissueName } from './tissues.mjs';
+import { washPercent } from './washDye.mjs';
+import { idlePatch } from './washStatus.mjs';
+import { gripBalance } from '../full-sim/js/engine/gripBalance.mjs';
 import { transferSites } from './claspView.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { feedingActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
@@ -45,7 +48,7 @@ export function gripMeter(world,a,b) {
     first=false;
     last=world.tick;
     const links=[];
-    let out=0, back=0;
+    let out=0, back=0, single;
     for (const r of world.clasps??[]) {
       const direct=r.a===a && r.b===b;
       if (!direct && !(r.a===b && r.b===a)) continue;
@@ -53,10 +56,12 @@ export function gripMeter(world,a,b) {
       if (flow>0) out+=flow;
       else back-=flow;
       links.push({...r});
+      single=r;
     }
     sent+=out; received+=back;
     const children=births();
-    return {a,b,links,out,back,sent,received,...seeds.observe(),...(children && {children})};
+    const idle=links.length===1 && idlePatch(world,single,gripBalance(single,world.tick));
+    return {a,b,links,out,back,sent,received,...seeds.observe(),...(children && {children}),...(idle && {idle})};
   }
   let prior;
   function center() {
@@ -322,7 +327,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
       rect(x0-123,top-16,246,64);
       const reading=(id,amount,y,color)=>{
         const units=amount>0 && amount<.001?'<0.001':amount.toFixed(3);
-        text('#'+id+' sent '+units,x0,y,color,15);
+        text('#'+id+' sent '+units+' energy',x0,y,color,15);
       };
       reading(a,row.out,top,gold);
       reading(b,row.back,top+27,mint);
@@ -346,7 +351,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
       const {slot,activity,total,meal,reserve,capacity,cells,seed}=row.mouth;
       const x0=w/(2*scale)-151;
       const age=world.tick-Math.max(meal?.tick??-Infinity,seed?.last.id===b&&seed.last.slot===slot?seed.last.tick:-Infinity);
-      const label=slot<0?'Mouth lost':activity===0?'Inactive':activity<.01?'Below 1%':Math.round(activity*100)+'% active';
+      const label=slot<0?'Lost':activity===0?'Inactive':washPercent(activity)+' feeding power';
       rect(x0-139,top-16,278,capacity?85:58);
       text('#'+b+' mouth  ·  '+label,x0,top,mint,15);
       if(seed&&!total&&Number.isFinite(seed.formed))text('Seed formed at tick '+seed.formed.toLocaleString('en-US'),x0,top+24,'#e9f2ff',15);
@@ -437,6 +442,14 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
         text(arrow+' '+Math.round(distance)+' u',left+198,line,'#bdcde2',13);
       }
     }
+    if(row.idle && !row.mouth && !wash?.series){
+      const right=w/(2*scale)-146;
+      const {source,activity,reason,label}=row.idle;
+      rect(right-132,top-16,264,78);
+      text(source+' · '+washPercent(activity)+' active',right,top,'#eef5fe',15);
+      text(label,right,top+22,'#cbdcec',14);
+      text(reason,right,top+44,activity?'#97ddfb':'#ffbd90',14);
+    }
     if(pulse){
       const site=(id,i)=>'#'+id+' '+tissueName(world.living.get(id).massPoints[i])+' '+(i+1);
       const label=(r,title,y,color)=>{
@@ -454,19 +467,21 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
           const count=wash.tick-start+1;
           const right=w/(2*scale)-146;
           const name=tissueName(world.living.get(wash.b).massPoints[wash.j])??'Cell';
-          const pct=x=>(x*100).toFixed(1)+'%';
           rect(right-132,top-16,264,94);
           text(name+' '+(wash.j+1)+' activity · Last wash',right,top,'#eef5fe',15);
           const bar=(y,value,tint,caption)=>{
             text(caption,right-94,y,'#c1d4eb',13);
             ctx.fillStyle='#223950';ctx.fillRect(right-60,y-3,112,6);
             ctx.fillStyle=tint;ctx.fillRect(right-60,y-3,112*value,6);
-            text(pct(value),right+86,y,tint,13);
+            text(washPercent(value),right+86,y,tint,13);
           };
           bar(top+21,before,'#b6cce0','Before');
           bar(top+40,after,WASH_COLOR,'After');
-          text(count+(count===1?' wash':' washes')+'   ·   #'+wash.a+' paid '+
-            (paid<.001?'<0.001':paid.toFixed(3)),right,top+61,'#d7e3ef',13);
+          const cost=paid<.001?'<0.001':paid.toFixed(3);
+          const bill='#'+wash.a+' paid '+cost+' energy'+(count>1?' in '+count+' washes':'');
+          ctx.fillStyle='#d7e3ef';
+          ctx.font='600 13px system-ui';
+          ctx.fillText(bill,right,top+61,248);
         }
         const material=washedMaterials(wash)[0];
         label(wash,wash.lift===wash.tick?'Block lifted':material?
@@ -480,9 +495,9 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
         row.back>0?'#'+b+' sending':'No flow';
       if(row.transfer){
         const {names,forward}=row.transfer;
-        text(names[0]+(forward?'   →   ':'   ←   ')+names[1]+'     ·     Totals since first frame',
+        text(names[0]+(forward?'   →   ':'   ←   ')+names[1]+'     ·     Energy since first frame',
           0,bottom-15,forward?gold:mint,14);
-      }else text(active+' now     ·     Grip transfers since the first frame',0,bottom-15,'#e5edf8',14);
+      }else text(active+' now     ·     Energy through grips since first frame',0,bottom-15,'#e5edf8',14);
       text('#'+a+'   →   #'+b+'     '+units(row.sent),-138,bottom+10,gold,18);
       text('#'+b+'   →   #'+a+'     '+units(row.received),138,bottom+10,mint,18);
       const k=530*row.sent/total;

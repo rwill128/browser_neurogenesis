@@ -101,7 +101,7 @@ export function createCanopy(width, height) {
 // Point identity is used only for excluding the receiver. Geometries and
 // radii stay frozen through germination, sensing, growth and energy updates.
 // The next step rebuilds this derived index, including after a restore.
-export function updateCanopy(fluid, population, config) {
+export function prepareCanopy(fluid, config) {
   if (!fluid) return;
   const { EVOLUTION_RULES: rules, WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
   if (!(rules >= CANOPY_RULES && width > 0 && height > 0)) {
@@ -112,6 +112,13 @@ export function updateCanopy(fluid, population, config) {
   if (!canopy || canopy.width !== width || canopy.height !== height)
     canopy = fluid.canopy = createCanopy(width, height);
   else canopy.reset();
+  return canopy;
+}
+
+// A standalone rebuild remains available for worlds without a spatial grid.
+export function updateCanopy(fluid, population, config) {
+  const canopy = prepareCanopy(fluid, config);
+  if (!canopy) return;
   for (const b of population) {
     if (!b || b.isUnstable) continue;
     for (const p of b.massPoints) {

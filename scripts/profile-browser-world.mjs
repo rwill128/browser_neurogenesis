@@ -11,15 +11,18 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
+import { measureRestored } from './bench-restored-worlds.mjs';
 
 const help = `Usage: node scripts/profile-browser-world.mjs WORLD.ngz --out DIR
-         [--warmup 100] [--ticks 450] [--interval-us 750] [--no-profile]
+         [--warmup 100] [--ticks 450] [--interval-us 750] [--no-profile] [--parallel]
 
 Requires a browser-sized WebGPU checkpoint, Chrome with hardware WebGPU and
 sim-server's playwright-core. Each run creates a new subdirectory in DIR.
 summary.json contains timings, world and hardware details and sample rankings.
 ticks.json retains the step and settle durations in ms for each tick in order.
 Open chrome.cpuprofile in DevTools for full stacks. --no-profile skips sampling.
+--parallel requires one water worker and two drift workers. Sampling covers
+the host page only. Wall time includes worker synchronization.
 Run on a quiet machine. The settle time includes readback and callbacks after
 world.step() returns. GPU execution can overlap the synchronous step.`;
 
@@ -31,6 +34,7 @@ const { values, positionals } = parseArgs({
     ticks: { type: 'string', default: '450' },
     'interval-us': { type: 'string', default: '750' },
     'no-profile': { type: 'boolean' },
+    parallel: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -39,7 +43,7 @@ if (values.help) {
   process.exit(0);
 }
 const warmup = Number(values.warmup), ticks = Number(values.ticks), interval = Number(values['interval-us']);
-const sample = !values['no-profile'];
+const sample = !values['no-profile'], parallel = values.parallel;
 if (positionals.length !== 1 || !positionals[0] || !values.out ||
     ![warmup, ticks, interval].every(Number.isSafeInteger) || warmup < 0 || ticks < 1 || interval < 1)
   throw new Error(help);
@@ -58,6 +62,10 @@ const server = createServer(async (req, res) => {
   if (req.method !== 'GET' || 'http://' + req.headers.host !== origin || !req.url.startsWith(prefix)) return reject();
   const path = req.url.slice(prefix.length);
   res.setHeader('Cache-Control', 'no-store');
+  if (parallel) {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+  }
   try {
     if (!path) {
       res.setHeader('Content-Type', 'text/html');
@@ -132,29 +140,6 @@ function hotspots(profile) {
   };
 }
 
-// All clocks run inside Chrome, without a Playwright round trip per step.
-async function measure(w, count) {
-  const census = () => ({
-    tick: w.tick, population: w.population.length, cells: w.population.reduce((sum, b) => sum + b.massPoints.length, 0),
-    particles: w.state.particles.length, motes: w.dispersal.motes.length, heapBytes: performance.memory?.usedJSHeapSize,
-  });
-  const before = census(), stepMs = new Array(count), settleMs = new Array(count);
-  const start = performance.now();
-  for (let i = 0; i < count; i++) {
-    const a = performance.now();
-    w.step();
-    const b = performance.now();
-    await w.fluid.settled();
-    const c = performance.now();
-    if (!w.fluid.solver || w.fluid.backend !== 'WebGPU') throw Error('Lost WebGPU at tick ' + w.tick);
-    stepMs[i] = b - a;
-    settleMs[i] = c - b;
-  }
-  const elapsedMs = performance.now() - start;
-  if (w.tick !== before.tick + count) throw Error('Incomplete simulation run.');
-  return { before, after: census(), elapsedMs, stepMs, settleMs };
-}
-
 const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
 let browser;
 try {
@@ -188,15 +173,16 @@ try {
     await cdp.send('Profiler.enable');
     await cdp.send('Profiler.setSamplingInterval', { interval });
   }
-  const warm = await world.evaluate(measure, warmup);
+  const warm = await world.evaluate(measureRestored, { count: warmup, detailed: true, parallel, setup: parallel });
   if (cdp) await cdp.send('Profiler.start');
-  const measured = await world.evaluate(measure, ticks);
+  const measured = await world.evaluate(measureRestored, { count: ticks, detailed: true, parallel });
   const cpu = cdp && (await cdp.send('Profiler.stop')).profile;
   await world.evaluate(w => w.dispose());
 
   const { before, after, elapsedMs, stepMs, settleMs } = measured;
   const summary = {
     save, fileSha256: hash.digest('hex'), chrome: browser.version(), ...meta,
+    ...(parallel && { workers: measured.workers, drift: measured.drift }),
     warmup, ticks, profile: sample, before, after, elapsedMs: round(elapsedMs),
     ticksPerSecond: round(1000 * ticks / elapsedMs), stepMs: stats(stepMs), settleMs: stats(settleMs),
     totalMs: stats(stepMs.map((v, i) => v + settleMs[i])),

@@ -16,7 +16,7 @@ import { FANG_PASS_RULES, FangPass } from './fangPass.mjs';
 import { FILTER_RULES } from '../classes/filterGenes.mjs';
 import { FilterPass, reindexFilter } from './filterPass.mjs';
 import { CollisionPass } from './collisions.mjs';
-import { updateCanopy } from './canopy.mjs';
+import { prepareCanopy, updateCanopy } from './canopy.mjs';
 import { shedWound } from './woundDebris.mjs';
 import { CLASP_RULES } from '../classes/claspGenes.mjs';
 import { SURFACE_RULES } from '../classes/surfaceGenes.mjs';
@@ -607,7 +607,7 @@ function expandContactBounds(scratch, slot, body, meals) {
   contactGrid.contactExtent = extent;
 }
 
-function updateSpatialGrid(state, config, constants, beforeIntegration = false, trackContacts = false, centers = null, indexReceiver = null) {
+function updateSpatialGrid(state, config, constants, beforeIntegration = false, trackContacts = false, centers = null, indexReceiver = null, canopy = null) {
   const { spatialGrid, softBodyPopulation, particles } = state;
   const gridCellSize = constants.GRID_CELL_SIZE ?? config.GRID_CELL_SIZE;
   if (!spatialGrid) return;
@@ -658,6 +658,10 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     for (let i = 0; i < body.massPoints.length; i++) {
       const point = body.massPoints[i];
       const x = point.pos.x, y = point.pos.y;
+      // The canopy wraps its own projection. Feed the unwrapped pose
+      // before any grid bounds check, in the same body and cell order.
+      if (canopy && point.nodeType === NodeType.PHOTOSYNTHETIC && !point.detached)
+        canopy.add(point, x, y, point.radius);
       if (periodic && (x < 0 || x >= width || y < 0 || y >= height))
         seamDepth = Math.max(seamDepth, -x, x - width, -y, y - height);
       const gx = Math.floor((periodic ? wrap(x,width) : x) / gridCellSize);
@@ -1372,8 +1376,9 @@ export function stepWorld(state, dt, options = {}) {
   // Body positions and reproductive reserves stay fixed until dispersal.
   // Index receptive tissue while the same body is in the grid pass.
   const indexReceiver = allowReproduction && state.spatialGrid ? dispersal?.prepareReceivers?.() : null;
-  const contacts = updateSpatialGrid(state, runtimeConfig, constants, true, trackContacts, reproductionIndex, indexReceiver);
-  updateCanopy(state.fluidField, population, runtimeConfig);
+  const canopy = state.spatialGrid ? prepareCanopy(state.fluidField, runtimeConfig) : null;
+  const contacts = updateSpatialGrid(state, runtimeConfig, constants, true, trackContacts, reproductionIndex, indexReceiver, canopy);
+  if (!state.spatialGrid) updateCanopy(state.fluidField, population, runtimeConfig);
   stepTiming.spatialGridMs += (now() - t0);
 
   t0 = now();

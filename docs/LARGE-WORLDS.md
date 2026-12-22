@@ -371,6 +371,29 @@ node scripts/bench-restored-worlds.mjs /path/to/world.ngz /path/to/previous-chec
 
 Each process reopens the save independently. After warmup, they take turns advancing the same tick range, reversing first position every block. The timer inside Chrome covers each full step through fluid readback. Playwright calls, startup, rendering and saving are outside the timer. Both final uncompressed streams must have the expected tick, equal length and the same SHA-256 digest before timings are reported. Two-tick blocks are useful for small worlds but triggered long stalls on large saves when switching processes. Repeat with reversed checkout order and inspect both throughput and the distribution of tick times.
 
+### Three workers, shadows and vision
+
+Checkpoint 399 adds `--parallel` to both the comparison and the profiler. It requires the same one water worker and two particle workers as the parallel viewer. Both worlds complete worker startup before timing, including when warmup is zero. The counters show batches dispatched, late returns and particles predicted in timely batches. A prediction can still be discarded when a particle gets eaten. Late predictions fall back to ordinary integration. The CPU profile samples the host page. Elapsed time includes waiting for the workers and the GPU.
+
+```sh
+node scripts/bench-restored-worlds.mjs "$save" "$previous" . --parallel --warmup 120 --ticks 320 --block 20
+node scripts/bench-restored-worlds.mjs "$save" . "$previous" --parallel --warmup 120 --ticks 320 --block 20
+node scripts/profile-browser-world.mjs "$save" --parallel --out "$results" --warmup 100 --ticks 320 --interval-us 500
+```
+
+These 12× Archipelagos ran in Chrome 159.0.8154.113 with WebGPU on Apple Metal. Each pair of numbers is the mean milliseconds per tick when launching the previous checkout first and when launching it second. The last column compares pooled time for equal amounts of work. Other background tasks were active. Both orders favored the changes in each sample, but launch-to-launch variation can exceed the difference. These measurements do not predict a particular browser frame rate.
+
+| Seed | Rules | Start tick | End population | Previous ms | Updated ms | Less elapsed time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1336 | 164 | 15,000 | 2,460 | 107.526 / 99.732 | 103.354 / 96.958 | 3.35% |
+| 1337 | 164 | 15,000 | 1,992 | 75.229 / 77.168 | 73.992 / 76.264 | 1.40% |
+| 1339 | 166 | 12,000 | 753 | 30.286 / 32.343 | 29.785 / 31.773 | 1.71% |
+| 1339 | 166 | 18,000 | 1,277 | 43.396 / 49.185 | 42.071 / 47.983 | 2.73% |
+
+All four final streams for each row matched, including all stored fluid, memory, dormant seeds and individual states. Each measured pass launched 320 particle batches with zero late returns. In a separate profiled pass starting at 12,000, 8,506 cells and 5,730 particles were present after warmup. Average time was 28.16 ms including 0.80 ms after the synchronous step. CPU self samples were highest in the energy budget (5.94%), spatial indexing (4.58%) and physical updates (4.58%). Asynchronous work can overlap these functions.
+
+The opening grid pass now submits photosynthetic cells to the shadow map in their original order and unwrapped positions. That removes a second walk through every cell. A world without a grid still builds the map separately. Near a seam, an eye can ignore a bucket if even its closest possible point cannot beat the current visible target. The bounds include endpoints that moved during integration. If a bucket straddles a half-world cut, the ambiguous axis cannot rule anything out. Visibility tests, tie order and the subsequent search for seeds are unchanged.
+
 ### Organism storage
 
 A census of 1,541 residents at tick 4,800 had 112 object layouts. A body could acquire reproductive, growth, contact and energy fields in different orders throughout its life. Checkpoint 90 reserves sixteen optional properties on bodies with known headers and retains the order of first assignment separately. It leaves earlier and partial layouts on the ordinary property path. Both the binary and JSON writers enumerate the assigned fields in their original order.

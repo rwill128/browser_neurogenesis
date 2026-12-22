@@ -84,6 +84,7 @@ export function washContrastScene(dialog){
       button.setAttribute('aria-label',`Allow #${ids[i]} to wash #${ids[1-i]}`);
       button.innerHTML=`<span class="wc-key"></span>#${ids[i]}<span class="wc-state">${on[i]?'On':'Off'}</span>`;
     });
+    dialog.querySelector('#washThorn').hidden=index!==1;
     dialog.querySelector('.wc-plot').innerHTML=plot;
     dialog.querySelector('.wc-result').innerHTML=result;
     dialog.querySelector('[data-source]').textContent=source;

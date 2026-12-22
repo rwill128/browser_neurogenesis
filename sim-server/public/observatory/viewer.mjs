@@ -79,6 +79,7 @@ import { openRemoteSession, watchToken } from './remote-session.mjs';
 import { hingePlot } from './hingeTrace.mjs';
 import { SUPPORT_PIN, markSupport, matchesSupport } from './structuralView.mjs';
 import { plotSplits, splitTarget } from './branchLossView.mjs';
+import { setupThornReplay } from './thornReplay.mjs';
 import { setupWashContrast } from './washContrast.mjs';
 import { setupWashStory } from './washStory.mjs';
 import { setupSeedStory } from './seedStory.mjs';
@@ -1380,6 +1381,9 @@ export function mountViewer(source) {
     .join('');
   const showWashStory = setupWashStory($('washStory'),syncClock);
   $('guideWash').onclick = showWashStory;
+  const showThornReplay = setupThornReplay($('thornReplay'),syncClock);
+  $('guideThorn').onclick = showThornReplay;
+  $('washThorn').onclick = showThornReplay;
   const showWashContrast = setupWashContrast($('washContrast'),syncClock);
   $('guideContrast').onclick = showWashContrast;
   $('washNext').onclick = () => {
@@ -1678,9 +1682,9 @@ export function mountViewer(source) {
       plotVision(world, camera.view, sightToggle.checked && !pair.active && !pinnedPart &&
         (layer === 0 || layer === LIGHT_FOOD_LAYER) ? focus : null,
         layer === TRACE_LAYER && !pinnedPart ? focus : null, layer === TRACE_LAYER ? $('membraneSignals')?.dataset : null);
-      plotBites(world, camera.view, feedback, biteId, pair.bitePair,
-        layer===0 && !pinnedPart && (!pair.active || !!pair.chemistryPair || !!pair.bitePair || !!pair.fieldPair),
-        pair.fieldPair ?? pair.chemistryPair);
+      const contacts = !pair.active || !!pair.chemistryPair || !!pair.bitePair || !!pair.fieldPair;
+      plotBites(world, camera.view, feedback, biteId, pair.bitePair, layer===0 && !pinnedPart && contacts,
+        pair.fieldPair ?? pair.chemistryPair,showBites && contacts);
       frame.drawn = key;
     }
     if (timestamp - meterStart >= 1200) {

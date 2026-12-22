@@ -779,6 +779,51 @@
       <p class="wash-end">#1650 has spent <b data-cost></b> energy cleaning in each run. The white arrow shows energy flowing back through pores in the original run, <b data-flow></b> so far. The fuller cell supplies the emptier one. Cleaning earns no automatic payment.</p>
       <button class="wash-link" type="button" id="washNext" aria-haspopup="dialog"><i data-icon="play"></i>Does washing pay? Compare two other pairs</button>
     </dialog>
+    <dialog id="thornReplay" aria-labelledby="thornReplayTitle">
+      <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <small>Field guide · Archipelago 1340 · 16×</small>
+      <h2 id="thornReplayTitle">One grip delayed a wound by 38 ticks</h2>
+      <p><b class="tr-parent">Parent #4522</b> strikes <b class="tr-child">child #7005</b> with a thorn. The glow inside the child’s jet shows its energy.</p>
+      <p data-loading role="status">Opening the recordings…</p>
+      <div data-pair hidden>
+        <div class="tr-top">
+          <output data-clock for="thornFrame" aria-live="off"></output>
+          <button type="button" data-zoom aria-pressed="false">Close-up</button>
+        </div>
+        <div class="tr-panels">
+          <section aria-label="Original encounter">
+            <h3>Original</h3>
+            <div data-view></div>
+          </section>
+          <section aria-label="Replay with this pair’s grip disabled">
+            <h3>Grip disabled</h3>
+            <div data-view></div>
+          </section>
+        </div>
+        <div class="tr-row">
+          <button type="button" data-play>Play</button>
+          <button type="button" data-prev aria-label="Previous tick">‹</button>
+          <input type="range" id="thornFrame" step="1" aria-label="Recorded tick in both replays">
+          <button type="button" data-next aria-label="Next tick">›</button>
+        </div>
+        <div class="tr-jumps" role="group" aria-label="Jump to an event in both recordings">
+          <button type="button" data-tick="12366">Grip</button>
+          <button type="button" data-tick="12409">First hit</button>
+          <button type="button" data-tick="12447">First wound</button>
+          <button type="button" data-tick="12485">Later wound</button>
+          <button type="button" data-tick="12500">Thorn lost</button>
+        </div>
+        <p data-caption aria-live="polite" aria-atomic="true"></p>
+        <details>
+          <summary>What the recordings show</summary>
+          <p>The child grips its parent. Their chloroplasts wash dye off each other. The parent’s thorn strikes a different cell. The yellow dot marks the impact.</p>
+          <p>The striped bar shows how much coating the hit removed. The solid part shows what remains. Both use the first hit’s starting amount as the scale. A later strike may touch a different patch or a repaired one.</p>
+          <p>Blocking this pair’s grip also prevents washing and energy transfer through it. In a third replay, removing only the pull and its pressure signal also brought the wound forward. The child kept its other grip on #7284, outside this view.</p>
+          <p>Both animals survived to tick 12,600. The parent gained no energy from either puncture. The recordings show one encounter and do not establish a survival advantage.</p>
+          <p>Both views use the same scale and tick. Colors identify the two animals. The lines below each body trace energy in the child’s jet from 0 to 100. The vertical line marks the selected tick.</p>
+        </details>
+      </div>
+    </dialog>
     <dialog id="washContrast" aria-labelledby="washContrastTitle">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <small>Field guide · Replay experiment</small>
@@ -796,6 +841,7 @@
         </div>
         <div class="wc-plot"></div>
         <div class="wc-result" aria-live="polite" aria-atomic="true"></div>
+        <button class="wash-link" type="button" id="washThorn" aria-haspopup="dialog" hidden><i data-icon="play"></i>Watch this grip delay a thorn wound</button>
         <details>
           <summary>How to read the replays</summary>
           <p data-source></p>
@@ -1257,6 +1303,13 @@
         to isolate two animals.
         Turn Bite feedback on or off in the layers menu.
       </p>
+      <p>
+        A thorn can chip a coating without drawing energy. Blue fragments
+        show where it struck. A coral ring and sparks mean the pierced cell
+        lost energy. The thorn gets none, so this loss stays out of the bite
+        balance. Pink dots show venom separately.
+      </p>
+      <button class="wash-link" type="button" id="guideThorn" aria-haspopup="dialog"><i data-icon="play"></i>Watch a grip delay a thorn wound</button>
       <p>
         Choose Shell recently struck to find
         recent wear, or Shell broken through to find exposed tissue after a hit in

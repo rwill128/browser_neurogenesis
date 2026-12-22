@@ -24,6 +24,11 @@ export function reviewDescription(packet, limit = limits.description) {
   const description = json(packet);
   if (description.byteLength <= limit) return { description };
   const field = tissueField(packet.meta.rules), reason = 'description size limit';
+  // Transient thorn marks should not displace other activity history.
+  if (packet.thornHits !== undefined) {
+    const { thornHits, ...prior } = packet;
+    return { ...reviewDescription(prior, limit), thornHitsSkipped: reason };
+  }
   if (packet.growthReturns !== undefined) {
     const { growthReturns, ...prior } = packet;
     return { ...reviewDescription(prior, limit), growthReturnsSkipped: reason };

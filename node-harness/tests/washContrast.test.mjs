@@ -65,7 +65,9 @@ test('switches select actual replays and reopen at the first original encounter'
   assert.equal(cleaners[0]['aria-label'],'Allow #5118 to wash #6184');
   cleaners[0].onclick();
   assert.equal(els['.wc-result'].innerHTML,comparison(0,false,true).result);
+  assert.equal(els['#washThorn'].hidden,true);
   pairs[1].onclick();
+  assert.equal(els['#washThorn'].hidden,false);
   assert.equal(cleaners[1]['aria-label'],'Allow #7005 to wash #4522');
   assert.equal(els['.wc-result'].innerHTML,comparison(1,false,true).result);
   cleaners[1].onclick();

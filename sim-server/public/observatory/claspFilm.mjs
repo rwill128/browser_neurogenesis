@@ -4,6 +4,8 @@ import { fieldLabels } from './fieldView.mjs';
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { gripSeeds, seedLabels } from './gripSeeds.mjs';
+import { drawThornHits } from './thornDraw.mjs';
+import { startThornHits, snapshotThornHits } from './thornHits.mjs';
 import { PULSE_TICKS, snapshotPulses, startSurfacePulses, mutualWashes, washedMaterials } from './surfacePulses.mjs';
 import { cleanerWoundLabels, drawPulses, involvesPair, STING_COLOR, WASH_COLOR } from './surfaceDraw.mjs';
 import { tissueName } from './tissues.mjs';
@@ -141,6 +143,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
   const mouth=partnerMouth===undefined?null:followMouth(world,b,partnerMouth);
   const fangs=teeth && typeof world.step==='function' && followTeeth(world,a,b);
   if(typeof world.step==='function'){
+    startThornHits(world);
     startSurfacePulses(world);
     startFieldForces(world);
   }
@@ -150,6 +153,8 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
     if(path)row.transfer=path;
     const pulses=(world.surfacePulses??snapshotPulses(world))?.filter(r=>involvesPair(r,row));
     if(pulses?.length)row.pulses=pulses;
+    const hits=(world.thornHits??snapshotThornHits(world))?.filter(r=>involvesPair(r,row));
+    if(hits?.length)row.thornHits=hits;
     const data=world.fieldForces??readForces(snapshotForces(world),world,Number.MAX_SAFE_INTEGER);
     const forces=data?.filter(r=>involvesPair(r,row));
     if(forces?.length)row.fieldForces=forces;
@@ -185,6 +190,8 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
     const bite=row.pulses?.filter(r=>r.bite && r.bite.tick<=world.tick && r.bite.tick>world.tick-PULSE_TICKS)
       .sort((x,y)=>y.bite.tick-x.bite.tick)[0];
     const woundLabels=bite && cleanerWoundLabels(bite.bite);
+    const hit=!bite && (row.thornHits?.findLast(r=>r.loss>0) ?? row.thornHits?.at(-1));
+    const victim=hit && tissueName(world.living.get(hit.b).massPoints[hit.j]);
     const mutual=mutualWashes(row.pulses).size>0;
     const wash=row.pulses?.findLast(r=>r.clean && r.tick>world.tick-PULSE_TICKS);
     function tag(id,color,s){
@@ -205,9 +212,13 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
         const [u,v]=pos(cell.pos),d=(x-u)**2+(y-v)**2;
         if(d<best){best=d;px=u;py=v}
       }
+      const struck=hit && body.massPoints[id===hit.a?hit.i:hit.j];
+      if(struck)[px,py]=pos(struck.pos);
       const cleaning=row.links.some(r=>(id===r.a?r.scrubB:r.scrubA)>0);
       const stinging=row.pulses?.some(r=>r.a===id && r.sting && r.tick===world.tick);
       const label='#'+id+(bite ? '  ·  '+woundLabels[bite.a===id?0:1] :
+        hit?.loss ? (hit.a===id?'  ·  Pierced '+victim.toLowerCase():'  ·  '+victim+' lost energy') :
+        hit ? (hit.a===id?'  ·  Thorn struck':'  ·  Coating chipped') :
         mutual?'  ·  Washed each other':cleaning && stinging?'  ·  Stinging + cleaning':cleaning?'  ·  Cleaning':stinging?'  ·  Stinging':labels?'  ·  '+labels[id===a?0:1]:'');
       ctx.font='600 17px system-ui';
       const width=ctx.measureText(label).width+28;
@@ -226,6 +237,12 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
           if(clear(ty-step)){ty-=step;break}
           if(clear(ty+step)){ty+=step;break}
         }
+      }
+      if(struck){
+        // Pin the actual weapon and injured tissue. Stop at the facing
+        // rim to leave the loss and the cell itself visible.
+        const d=Math.hypot(tx-px,ty-py),r=struck.radius*view.z/scale+3;
+        if(d>r){px+=(tx-px)*r/d;py+=(ty-py)*r/d}
       }
       ctx.strokeStyle=color;ctx.lineWidth=1.4;
       ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(px,py);ctx.stroke();
@@ -251,6 +268,11 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false) {
     }
     // Put the chemical marks over the ownership rings. Otherwise a wash
     // is hidden precisely when its grip is active.
+    if(row.thornHits){
+      ctx.save();ctx.resetTransform();
+      drawThornHits(ctx,world,view,row.thornHits,row);
+      ctx.restore();
+    }
     if(row.pulses){
       ctx.save();
       ctx.resetTransform();

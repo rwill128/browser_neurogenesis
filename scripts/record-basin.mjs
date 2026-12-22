@@ -297,6 +297,9 @@ try {
     const biteLog = opts.bites ? await import('/observatory/biteFlow.mjs') : null;
     const lights = opts.bites && (await import('/observatory/biteLight.mjs')).biteLights;
     const biteMarks = opts.bites && await import('/observatory/biteMarks.mjs');
+    const thornLog = opts.bites && !pair && await import('/observatory/thornHits.mjs');
+    const thornDraw = thornLog && await import('/observatory/thornDraw.mjs');
+    if(thornLog && !remote)thornLog.startThornHits(world);
     const drawBites = biteMarks && biteMarks.bitePainter({contactsOnly:!!pair,frameTicks:opts.ticksPerFrame});
     let composed;
     if (drawBites) {
@@ -387,6 +390,10 @@ try {
       const tip = opts.tip ? trial.sample() : undefined;
       if (i === opts.frames - 1) followSurface?.stop();
       const recent = drawBites ? (remote ? world.biteFlow : biteLog.snapshotBiteFlow(world)) ?? null : undefined;
+      const thornHits = thornLog
+        ? (remote ? world.thornHits : thornLog.snapshotThornHits(world))?.filter(hit=>
+          opts.follow==null || hit.a===opts.follow || hit.b===opts.follow)
+        : undefined;
       const biteFlow = pair && recent ? biteMarks.encounterBites(recent,exchange) : recent;
       renderer.draw(world, view, 0, overlay && !shell && !trial ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin,
         null, 0, false, false, lights ? lights(world.tick, biteFlow) : null);
@@ -403,13 +410,14 @@ try {
       if (composed) {
         composed.drawImage(canvas, 0, 0);
         drawBites(composed, world, view, biteFlow, opts.follow);
+        if(thornHits?.length)thornDraw.drawThornHits(composed,world,view,thornHits,null,opts.follow);
         surface = composed.canvas;
       }
       if (drawBites && !remote && i === opts.frames - 1) biteLog.stopBiteFlow(world);
       const image = surface.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
       const sample = remote || overlay || pair || drawBites || i % opts.fps === 0 || i === opts.frames - 1 ? {
-        growth, command, joint, shell, brace, tip, biteFlow, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
+        growth, command, joint, shell, brace, tip, biteFlow, thornHits, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
         dispersal: world.dispersal?.stats, branches: world.divergence?.branches,

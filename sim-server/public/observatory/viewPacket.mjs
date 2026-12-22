@@ -8,6 +8,7 @@ import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.
 import { RESPONSE_RULES, RESPONSE_FIELDS, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { validParentSurfaces } from './surfaceTrace.mjs';
 import { readClasps, readArmorRow, readArmorPoint } from './claspState.mjs';
+import { startThornHits, snapshotThornHits, readThornHits } from './thornHits.mjs';
 import { startSurfacePulses, snapshotPulses, readPulses } from './surfacePulses.mjs';
 import { startFieldForces, snapshotForces, readForces } from './fieldForces.mjs';
 import { startBranchLosses, snapshotBranchLosses, readBranchLosses } from './branchLoss.mjs';
@@ -819,12 +820,14 @@ export function packView(world, selectedId = null, reusableBuffers, {
 } = {}) {
   // Start only at a live display or recording boundary. A checkpoint being
   // converted directly to a recording has no step() and no strike history.
-  let biteFlow, surfacePulses, fieldForces, branchLosses, foodHistory = false;
+  let biteFlow, thornHits, surfacePulses, fieldForces, branchLosses, foodHistory = false;
   if (typeof world.step === 'function') {
     startBranchLosses(world);
     branchLosses=snapshotBranchLosses(world);
     startFieldForces(world);
     fieldForces=snapshotForces(world);
+    startThornHits(world);
+    thornHits=snapshotThornHits(world);
     startSurfacePulses(world);
     surfacePulses=snapshotPulses(world);
     startExchanges(world);
@@ -911,6 +914,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(islands ? { islets: islands.finish() } : {}),
     bites: snapshotBites(world),
     ...(biteFlow ? { biteFlow } : {}),
+    ...(thornHits && { thornHits }),
     ...(surfacePulses && { surfacePulses }),
     ...(fieldForces && { fieldForces }),
     ...(branchLosses && { branchLosses }),
@@ -1622,6 +1626,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
   view.clasps = readClasps(packet.clasps, view, packet.counts.points);
+  view.thornHits=readThornHits(packet.thornHits,view,packet.counts.points);
   view.surfacePulses=readPulses(packet.surfacePulses,view,packet.counts.points);
   view.fieldForces=readForces(packet.fieldForces,view,packet.counts.points);
   view.branchLosses=readBranchLosses(packet.branchLosses,view);

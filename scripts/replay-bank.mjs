@@ -9,6 +9,7 @@ import { openReviewWriter } from './review-writer.mjs';
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   bank: { type: 'string' }, until: { type: 'string' }, interval: { type: 'string', default: '500' },
   treatment: { type: 'string', default: 'observed' }, record: { type: 'string' },
+  'by-depth': { type: 'boolean' },
 } });
 const { treatment, record } = values;
 const bank = Number(values.bank), until = Number(values.until), interval = Number(values.interval);
@@ -17,10 +18,10 @@ const modes = ['observed', 'full-sun', 'full-food', 'both', 'no-sun', 'no-food',
 if (positionals.length !== 1 || ![bank, until, interval].every(n => Number.isSafeInteger(n) && n > 0) ||
     !modes.includes(treatment) || (record && treatment !== 'observed'))
   throw new Error('Expected WORLD.ngz --bank RANK --until TICK [--interval N] [--treatment ' + modes.join('|') +
-    '] [--record OBSERVED.ngv]. Only an unmodified replay is recordable.');
+    '] [--by-depth] [--record OBSERVED.ngv]. Only an unmodified replay is recordable.');
 
 const host = await startChrome({ resume: positionals[0] }, {
-  async intervene(w, { bank, end, treatment }) {
+  async intervene(w, { bank, end, treatment, byDepth }) {
     const sky = w.fluid.climate, at = w.referenceBanks?.bankAt;
     if (!sky || !at || bank > w.referenceBanks.count) throw new Error('Choose a regional Archipelago and a major bank.');
     const resident = b => at(b.observation.path.x, b.observation.path.y) === bank;
@@ -104,15 +105,37 @@ const host = await startChrome({ resume: positionals[0] }, {
     };
     const { roster } = s;
     const before = roster.size;
+    // The survey boundary is fixed. The seabed moves under it. Sample
+    // the actual center depth rather than inferring it from bank membership.
+    const depthAt = ({ x, y }) => {
+      const f = w.fluid;
+      return f.depthField[f.IX(Math.floor(x / f.scaleX), Math.floor(y / f.scaleY))];
+    };
+    // Optional whole-world ledger. Attribute income and bills to the
+    // starting center, including on the step an animal dies or crosses.
+    const band = () => ({ bodyTicks: 0, food: 0, light: 0, prey: 0, upkeep: 0, deaths: 0, depleted: 0, births: 0 });
+    const prior = [];
+    if (byDepth) r.depth = { shelf: band(), slope: band(), offshore: band() };
+    function location(b) {
+      const z = depthAt(b.observation.path);
+      return z <= .45 ? r.depth.shelf : z < .82 ? r.depth.slope : r.depth.offshore;
+    }
+    function energy(b, zone, sign) {
+      zone.food += sign * b.energyGainedFromEating;
+      zone.light += sign * (b.energyGainedFromPhotosynthesis - b.observation.path.lostLight);
+      zone.prey += sign * b.energyGainedFromPredation;
+      zone.upkeep += sign * b.energyCostFromBaseNodes;
+    }
     // Compare the same animal for 500 uninterrupted steps on each side
     // of the boundary. Retain only one rolling window per current resident.
     const span = 500;
     function gains(b) {
       return [b.energyGainedFromEating, b.energyGainedFromPhotosynthesis - b.observation.path.lostLight,
-        b.energyGainedFromPredation, b.creatureEnergy];
+        b.energyGainedFromPredation, b.creatureEnergy, b.energyCostFromBaseNodes];
     }
     function delta(a, b) {
-      return { food: b[0] - a[0], light: b[1] - a[1], prey: b[2] - a[2], reserve: b[3] - a[3] };
+      return { food: b[0] - a[0], light: b[1] - a[1], prey: b[2] - a[2], reserve: b[3] - a[3],
+        upkeep: b[4] - a[4] };
     }
     function intake(b, sign) {
       r.base += sign * b.energyCostFromBaseNodes;
@@ -125,6 +148,15 @@ const host = await startChrome({ resume: positionals[0] }, {
       r.nectar += sign * (b.nectarEaten ?? 0);
     }
     while (w.tick < end) {
+      if (byDepth) {
+        prior.length = 0;
+        for (const b of w.population) {
+          const zone = location(b);
+          prior.push(b, zone);
+          zone.bodyTicks++;
+          energy(b, zone, -1);
+        }
+      }
       r.residentTicks += roster.size;
       for (const b of roster) {
         intake(b, -1);
@@ -138,12 +170,24 @@ const host = await startChrome({ resume: positionals[0] }, {
       }
       await w.fluid.settled();
       if (!w.fluid.solver) throw new Error('WebGPU device lost.');
-      for (const [b, { exit, prior, edge }] of s.away) {
+      if (byDepth) {
+        for (let i = 0; i < prior.length; i += 2) {
+          const b = prior[i], zone = prior[i+1];
+          energy(b, zone, 1);
+          if (!w.living.has(b.id)) {
+            zone.deaths++;
+            if (b.unstableReason === 'energy_depleted') zone.depleted++;
+          }
+        }
+      }
+      for (const [b, trip] of s.away) {
+        const { exit, prior, edge } = trip;
+        const p = b.observation.path, depth = depthAt(p);
+        trip.maxDepth = Math.max(trip.maxDepth, depth);
         if (prior && w.tick - exit === span)
           r.comparisons.push({ id: b.id, exit, before: delta(prior, edge), after: delta(edge, gains(b)) });
         if (w.living.has(b.id)) continue;
-        const p = b.observation.path;
-        r.outsideDeaths.push({ tick: w.tick, id: b.id, exit, cause: b.unstableReason,
+        r.outsideDeaths.push({ tick: w.tick, id: b.id, exit, depth, maxDepth: trip.maxDepth, cause: b.unstableReason,
           lastWound: s.victims.get(b.id) ?? null, x: p.x, y: p.y });
         s.away.delete(b);
         s.victims.delete(b.id);
@@ -158,18 +202,19 @@ const host = await startChrome({ resume: positionals[0] }, {
           r.exits++;
           const { x, y } = b.observation.path;
           const f = w.fluid, i = f.IX(Math.floor(x / f.scaleX), Math.floor(y / f.scaleY));
-          const exit = { tick: w.tick, id: b.id, x, y, vx: f.Vx[i], vy: f.Vy[i],
+          const exit = { tick: w.tick, id: b.id, x, y, depth: f.depthField[i], vx: f.Vx[i], vy: f.Vy[i],
             energy: b.creatureEnergy, age: b.absoluteAgeTicks, coupling: b.waterCoupling,
             leaves: b.massPoints.filter(p => p.nodeType === s.NodeType.PHOTOSYNTHETIC).length,
             mouths: b.massPoints.filter(p => p.nodeType === s.NodeType.EATER).length };
           r.departures.push(exit);
           const prior = s.history.get(b)[w.tick % span];
-          s.away.set(b, { exit: w.tick, prior, edge: gains(b) });
+          s.away.set(b, { exit: w.tick, prior, edge: gains(b), maxDepth: exit.depth });
         } else continue;
         s.history.delete(b);
         roster.delete(b);
       }
       for (const b of w.population) {
+        if (byDepth && b.observation.tick === w.tick) location(b).births++;
         if (b.observation.tick === w.tick && (s.family.has(b.parentBodyId) || s.family.has(b.pollenParentId)))
           s.family.add(b.id);
         if (!resident(b) || roster.has(b)) continue;
@@ -190,9 +235,9 @@ const host = await startChrome({ resume: positionals[0] }, {
     if (r.residents !== before + r.births + r.sprouts + r.entries - r.exits - r.deaths.length)
       throw new Error('Census mismatch');
     r.away = s.away.size;
-    for (const [b] of s.away) {
+    for (const [b, trip] of s.away) {
       const { x, y } = b.observation.path;
-      r.emigrants.push({ id: b.id, x, y });
+      r.emigrants.push({ id: b.id, x, y, depth: depthAt(b.observation.path), maxDepth: trip.maxDepth });
     }
     for (const b of w.population) if (s.family.has(b.id)) {
       r.family++;
@@ -229,7 +274,7 @@ try {
   if (record) writer = await openReviewWriter(record);
   let end = host.tick;
   for (;;) {
-    const row = await host.intervene({ bank, end, treatment });
+    const row = await host.intervene({ bank, end, treatment, byDepth: values['by-depth'] });
     host.tick = end;
     console.log(JSON.stringify({ seed: host.seed, scale: host.scale, rules: host.rules, bank, treatment, ...row }));
     if (writer) await writer.capture(host);

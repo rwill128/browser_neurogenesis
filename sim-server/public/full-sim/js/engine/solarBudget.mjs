@@ -4,6 +4,14 @@ export const SOLAR_RULES = 175;
 const SPACING = 40;
 const UNIT = 65536;
 
+// Imported colonies start under the previous unlimited sky and transition
+// to the local budget. The pose inspector reads the same phase as the solver.
+export function solarCompetitionAt(tick, origin) {
+  if (origin === undefined) return 1;
+  const t = Math.min(1, (tick - origin) / 3000);
+  return t * t * (3 - 2 * t);
+}
+
 // One radius-five collector equivalent per 40×40 of sea, before local
 // irradiance, occlusion and tissue losses. Each leaf draws on four nearby
 // sites. Bilinear weights fade continuously through borders and world seams.
@@ -61,5 +69,6 @@ export function createSolarBudget(width, height, sources) {
     return total;
   }
 
-  return { add, reset, collect };
+  // Two leaves can touch the same site from opposite sides.
+  return { add, reset, collect, reach: 2 * Math.max(width / nx, height / ny) };
 }

@@ -143,3 +143,77 @@ test('interior corners, wrapped corners and world-sized shadows each attenuate o
     assert.equal(field.transmission(x, y), 1);
   }
 });
+
+test('own leaves and neighbors compete without casting a shadow, even across a seam', () => {
+  const leaf = x => ({ nodeType: NodeType.PHOTOSYNTHETIC, pos: { x, y: 40 }, radius: 5 });
+  const b = { id: 1, massPoints: [leaf(0), leaf(20), { ...leaf(1), nodeType: NodeType.EYE }] };
+  const neighbor = { id: 2, massPoints: [leaf(220), { ...leaf(220), detached: true }] };
+  const w = { rules: 176, tick: 4000, width: 240, height: 160, population: [b, neighbor] };
+  const report = canopyReport(w, b);
+  assert.equal(report.shaded, 0);
+  assert.deepEqual(report.budget, { available: .625, own: .25, neighbors: .125 });
+  assert.equal(canopyPanel(report).summary, '62.5% of demand');
+  // An upgraded save is only halfway to the finite budget.
+  const open = { available: 1, own: 0, neighbors: 0 };
+  assert.deepEqual(canopyReport({ ...w, epochOrigin: 2500 }, b).budget, open);
+  assert.equal(canopyReport({ ...w, rules: 174 }, b).budget, undefined);
+  assert.deepEqual(canopyReport(w, b).budget, report.budget);
+  b.massPoints[1].pos.x = 40;
+  assert.deepEqual(canopyReport({ ...w, population: [b] }, b).budget, open);
+});
+
+test('live, worker and recorded sunlight shares agree with the solver for the same pose', async t => {
+  const w = await basin(t, 176);
+  const b = w.population.find(b => b.massPoints.filter(isLeaf).length >= 2);
+  const own = b.massPoints.filter(isLeaf);
+  for (const [i,p] of own.entries()) Object.assign(p.pos, { x: 80 + i * 10, y: 80 });
+  const other = w.population.find(q => q !== b && q.massPoints.some(isLeaf));
+  Object.assign(other.massPoints.find(isLeaf).pos, { x: 60, y: 80 });
+  const f = createCanopy(w.width, w.height, true);
+  const add = q => {
+    for (const p of q.massPoints) if (isLeaf(p)) f.add(p, p.pos.x, p.pos.y, p.radius);
+  };
+  const demand = own.reduce((s,p) => s + p.radius / 5, 0);
+  const share = () => own.reduce((s,p) => s + f.solar.collect(p), 0) / demand;
+  add(b);
+  const alone = share();
+  w.population.forEach(q => { if (q !== b) add(q); });
+  const together = share();
+  const {packet} = packView(w,b.id);
+  for (const view of [w, unpackDisplay(packet), unpackRecording(packet)]) {
+    const budget = canopyReport(view, view.living.get(b.id)).budget;
+    assert.ok(Math.abs(budget.available - together) < 1e-5);
+    assert.ok(Math.abs(budget.own - (1 - alone)) < 1e-5);
+    assert.ok(Math.abs(budget.neighbors - (alone - together)) < 1e-5);
+    if (view.population[0].source) assert.ok(view.population.every(b => !b.shape));
+  }
+});
+
+test('four leaves earn more when spread out, irrespective of how many bodies own them', () => {
+  const cfg = { WORLD_WIDTH: 240, WORLD_HEIGHT: 240, EVOLUTION_RULES: 176 };
+  const fluid = {};
+  function trial(spacing, split) {
+    const cells = [0,1,2,3].map(i => ({ nodeType: NodeType.PHOTOSYNTHETIC, radius: 5,
+      pos: { x: (i%2)*spacing, y: Math.floor(i/2)*spacing } }));
+    const population = split ? cells.map(p => ({ massPoints: [p] })) : [{ massPoints: cells }];
+    let sum = 0;
+    // Sweep a whole budget period in uniform light to control for placement.
+    for (let x=0; x<40; x++) for (let y=0; y<40; y++) {
+      for (const [i,p] of cells.entries()) {
+        p.pos.x = x + (i%2)*spacing;
+        p.pos.y = y + Math.floor(i/2)*spacing;
+      }
+      updateCanopy(fluid, population, cfg);
+      const field = fluid.canopy;
+      for (const p of cells) sum += field.solar.collect(p) * field.transmission(p.pos.x, p.pos.y, p);
+    }
+    return sum / (1600 * cells.length);
+  }
+  const compact = trial(10, false);
+  close(compact, trial(10, true));
+  assert.ok(compact > .60 && compact < .61);
+  assert.ok(trial(20, false) > compact);
+  // The solver rounds up each of the four site claims to 1/65,536.
+  const wide = trial(40, false);
+  assert.ok(wide <= 1 && wide >= 1 - 4 / 65536);
+});

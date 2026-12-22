@@ -36,6 +36,22 @@ export function reportBank(rows) {
   const food = sum('eaten'), light = sum('light') - sum('overflow'), prey = sum('prey');
   const pairs = rows.flatMap(r => r.comparisons);
   const outside = rows.flatMap(r => r.outsideDeaths);
+  const measured = outside.every(d => Number.isFinite(d.depth) && Number.isFinite(d.maxDepth));
+  const offshore = outside.filter(d => d.depth >= .82);
+  let depth;
+  if (first.depth) {
+    depth = {};
+    for (const name of ['shelf', 'slope', 'offshore']) {
+      const totals = depth[name] = {};
+      for (const k of Object.keys(first.depth[name]))
+        totals[k] = rows.reduce((n, r) => n + r.depth[name][k], 0);
+    }
+    for (const key of ['births', 'deaths']) {
+      const world = key === 'births' ? 'worldBirths' : 'worldDeaths';
+      if (Object.values(depth).reduce((n, d) => n + d[key], 0) !== last[world] - first[world])
+        throw new Error('Depth census mismatch for ' + key);
+    }
+  }
   const has = (b, type) => b.nodes.includes(type);
   const lightLed = last.bodies.filter(b => b.light > 0 && b.light >= Math.max(b.eat, b.prey));
   const mouth = b => has(b, NodeType.EATER);
@@ -48,9 +64,15 @@ export function reportBank(rows) {
     deathsInside: rows.reduce((n, r) => n + r.deaths.length, 0),
     distinctDepartures: lastExit.size, eastwardWaterAtLastExit: [...lastExit.values()].filter(e => e.vx > 0).length,
     deathsOutside: dead.size, depletedOutside: outside.filter(d => d.cause === 'energy_depleted').length,
+    reachedDeepBeforeDeath: measured ? outside.filter(d => d.maxDepth >= .82).length : null,
+    deepAtDeath: measured ? offshore.length : null,
+    depletedAtDepth: measured ? offshore.filter(d => d.cause === 'energy_depleted').length : null,
+    depth,
     medianTicksToDeathOutside: median(outside.map(d => d.tick - d.exit)),
     pairedWindows: pairs.length, pairedBodies: new Set(pairs.map(p => p.id)).size,
     medianFoodBefore: median(pairs.map(p => p.before.food)), medianFoodAfter: median(pairs.map(p => p.after.food)),
+    medianUpkeepBefore: median(pairs.map(p => p.before.upkeep).filter(Number.isFinite)),
+    medianUpkeepAfter: median(pairs.map(p => p.after.upkeep).filter(Number.isFinite)),
     lowerFoodAfter: pairs.filter(p => p.before.food > p.after.food).length,
     lowerReserveChangeAfter: pairs.filter(p => p.before.reserve > p.after.reserve).length,
     light, food, prey, mouthPlankton: sum('plankton'), mouthDebris: sum('debris'),

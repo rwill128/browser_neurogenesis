@@ -1,4 +1,5 @@
 import { bankRecolonization, recolonization } from './recolonization.mjs';
+import { solarCompetitionAt } from '../full-sim/js/engine/solarBudget.mjs';
 import { REGIONAL_RULES, climateFor } from './regionalClimate.mjs';
 import { EPOCH_RULES, epochAt, noteEpoch } from './epochs.mjs';
 import { DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
@@ -760,10 +761,7 @@ export async function createBasin({
       settings.globalLightMultiplier = fluid.config.globalLightMultiplier = config.globalLightMultiplier;
       // An imported colony grew under unlimited diffuse light. Phase in the
       // budget without a discontinuity on its first day under the new sky.
-      if (epochOrigin !== undefined) {
-        const t = Math.min(1, (world.tick - epochOrigin) / 3000);
-        config.solarCompetition = t * t * (3 - 2 * t);
-      }
+      if (epochOrigin !== undefined) config.solarCompetition = solarCompetitionAt(world.tick, epochOrigin);
     }
     // Resource competition stays local. A crowded coast must not starve
     // communities thousands of units away.

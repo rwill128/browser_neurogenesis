@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Deep water and sunlight sharing
+
+[Checkpoint 454](docs/DEPTH-AND-SUNLIGHT.md) measures income and upkeep along the shelf, slope and deep ocean. In three Archipelago replays, deep-water basic costs were 2.6–5.6 times the combined intake from light, eating and prey. The Organism panel now separates competition among the body's leaves, competition from neighbors and cast shadows. Rules 176 already reward spreading leaves. Test the effect of sampling position on that advantage before changing the solar budget.
+
 ## Why Bank 2 emptied
 
 [Checkpoint 453](docs/BANK-2.md) follows the particle feeders across the edge of Bank 2. Eastward flow, fewer meals after departure and insufficient local replacement explain the observed decline. A one-step perturbation changed whether the bank emptied entirely. On the three persistent banks, 77 of 97 light-led survivors still had mouths. Compare actual intake and crossings alongside lifetime labels before changing the energy budget. The next comparison should measure retention in sheltered and exposed habitats across seeds. The replay tools leave rules 176 unchanged.

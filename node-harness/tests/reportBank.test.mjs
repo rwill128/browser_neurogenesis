@@ -63,3 +63,19 @@ test('an empty bank can accumulate plankton but has no resident climate mean', (
   assert.equal(sample[header.indexOf('mean_food_multiplier')], '');
   assert.equal(sample[header.indexOf('mean_sky_multiplier')], '');
 });
+
+test('bank exits need not be deep, and an animal can come back up the slope before death', () => {
+  const r = census(0, [mixed]);
+  const s = census(500, [], { exits: 1, departures: [{ id: 12, tick: 100, depth: .64 }],
+    outsideDeaths: [{ id: 12, exit: 100, tick: 300, maxDepth: .9, depth: .72, cause: 'energy_depleted' }] });
+  const ledger = (births, deaths) => ({ births, deaths });
+  Object.assign(r, { worldBirths: 1, worldDeaths: 0, depth: { shelf: ledger(0,0), slope: ledger(0,0), offshore: ledger(0,0) } });
+  Object.assign(s, { worldBirths: 2, worldDeaths: 1, depth: { shelf: ledger(0,0), slope: ledger(0,1), offshore: ledger(1,0) } });
+  const report = reportBank([r, s]);
+  assert.equal(report.reachedDeepBeforeDeath, 1);
+  assert.equal(report.deepAtDeath, 0);
+  assert.equal(report.depletedAtDepth, 0);
+  assert.equal(report.depth.offshore.births, 1);
+  s.worldBirths++;
+  assert.throws(() => reportBank([r, s]), /Depth census mismatch/);
+});

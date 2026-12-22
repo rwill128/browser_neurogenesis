@@ -1,5 +1,6 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { CANOPY_RULES, CANOPY_EXTENT, createCanopy } from '../full-sim/js/engine/canopy.mjs';
+import { SOLAR_RULES, solarCompetitionAt } from '../full-sim/js/engine/solarBudget.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { POINT, makeShapeReader } from './displayGeometry.mjs';
 
@@ -7,6 +8,9 @@ import { POINT, makeShapeReader } from './displayGeometry.mjs';
 // simulation's pre-step light index would be one movement behind. Reuse
 // geometry storage across selections without retaining organisms or views.
 let index;
+// Solar claims are keyed by object identity. Only the selected body's
+// leaves need individual receipts. No pointers back to a live world.
+const keys = [], neighborKey = {};
 const read = makeShapeReader();
 const leaf = p => p.nodeType === NodeType.PHOTOSYNTHETIC && !p.detached;
 
@@ -15,26 +19,32 @@ export function canopyReport(world, body) {
   const cells = read(body).massPoints;
   const origin = cells.find(leaf)?.pos;
   if (!origin) return;
-  if (!index || index.width !== world.width || index.height !== world.height)
-    index = createCanopy(world.width, world.height);
-  else index.reset();
+  const limited = world.rules >= SOLAR_RULES;
+  if (!index || index.width !== world.width || index.height !== world.height || !!index.solar !== limited)
+    index = createCanopy(world.width, world.height, limited);
+  index.reset(solarCompetitionAt(world.tick, world.epochOrigin));
+  const solar = index.solar;
+  let requested = 0, alone = 0, shared = 0;
   let leafCount = 0, shaded = 0, own = 0, obscured = 0, max = 0, site, span = 0;
   for (let i = 0; i < cells.length; ++i) {
     const p = cells[i];
     if (!leaf(p)) continue;
     ++leafCount;
     span = Math.max(span, Math.abs(p.pos.x-origin.x), Math.abs(p.pos.y-origin.y));
-    index.add(i+1, p.pos.x, p.pos.y, p.radius);
+    index.add(keys[i] ??= {}, p.pos.x, p.pos.y, p.radius);
+    requested += p.radius / 5;
   }
   for (let i = 0; i < cells.length; ++i) {
     const p = cells[i];
-    if (leaf(p)) own += 1 - index.transmission(p.pos.x, p.pos.y, i+1);
+    if (!leaf(p)) continue;
+    own += 1 - index.transmission(p.pos.x, p.pos.y, keys[i]);
+    if (solar) alone += solar.collect(keys[i]);
   }
   // Only index footprints that could reach this organism, including over joins.
   function neighbor(x,y,radius) {
-    const reach = span + CANOPY_EXTENT * radius;
+    const reach = span + Math.max(CANOPY_EXTENT * radius, solar?.reach ?? 0);
     if (Math.abs(wrapDelta(x-origin.x, world.width)) <= reach &&
-        Math.abs(wrapDelta(y-origin.y, world.height)) <= reach) index.add(0,x,y,radius);
+        Math.abs(wrapDelta(y-origin.y, world.height)) <= reach) index.add(neighborKey,x,y,radius);
   }
   for (const b of world.population) {
     if (b.id === body.id || b.isUnstable) continue;
@@ -51,27 +61,51 @@ export function canopyReport(world, body) {
   }
   const loss = cells.map((p,i) => {
     if (!leaf(p)) return null;
-    const v = 1 - index.transmission(p.pos.x, p.pos.y, i+1);
+    if (solar) shared += solar.collect(keys[i]);
+    const v = 1 - index.transmission(p.pos.x, p.pos.y, keys[i]);
     if (v > 0) ++shaded;
     if (v > max) { max = v; site = i+1; }
     obscured += v;
     return v;
   });
   const neighbors = (obscured - own) / leafCount;
-  return { leafCount, shaded, own: own / leafCount, neighbors, obscured: obscured / leafCount, max, site, loss };
+  const report = { leafCount, shaded, own: own / leafCount, neighbors, obscured: obscured / leafCount, max, site, loss };
+  if (solar && requested > 0) {
+    // Remove neighboring claims first, holding pose and sky fixed. The
+    // denominator is leaf demand, not irradiance or metabolic energy.
+    // Summing four bilinear weights can leave a roundoff-sized shortfall.
+    const fraction = n => n >= requested * (1 - 1e-12) ? 1 : n / requested;
+    const available = fraction(shared), solo = fraction(alone);
+    report.budget = { available, own: 1 - solo, neighbors: solo - available };
+  }
+  return report;
 }
 
 const pct = x => x > 0 && x < .005 ? '&lt;1%' : Math.round(x*100) + '%';
+const share = x => x > 0 && x < .0005 ? '&lt;0.1%' : Math.round(x*1000)/10 + '%';
 const row = (name, value) => '<div class="reading"><span>' + name + '</span><b>' + value + '</b></div>';
 
 export function canopyPanel(report) {
   if (!report) return;
-  const title = 'Living shade', summary = report.shaded ? pct(report.obscured) + ' blocked' : 'Clear';
+  const budget = report.budget;
+  const title = budget ? 'Sunlight sharing' : 'Living shade';
+  const shade = report.shaded ? pct(report.obscured) + ' blocked' : 'Clear';
+  const summary = budget ? share(budget.available) + ' of demand' : shade;
+  const segment = (amount, color) => '<i style="width:' + (amount*100) + '%;background:' + color + '"></i>';
+  const key = (name, amount, color) => row('<i class="dot" style="--tone:' + color + '"></i>' + name, share(amount));
+  const sharing = budget ?
+    '<div class="bar" style="display:flex" aria-hidden="true">' +
+    segment(budget.available, '#78e3c8') + segment(budget.own, '#ffbe75') + segment(budget.neighbors, '#b59cff') + '</div>' +
+    key('Share received', budget.available, '#78e3c8') +
+    key('Lost to its own leaves', budget.own, '#ffbe75') +
+    key('Extra loss to neighbors', budget.neighbors, '#b59cff') +
+    '<p>Nearby leaves draw on the same supply. Spreading them out can increase their share. A full share still yields little energy in dark water.</p>' +
+    '<div class="sectionhead"><h3>Leaf shadows</h3><small>' + shade + '</small></div>' : '';
   const own = row('Own leaves', pct(report.own));
   const other = row('Extra shade from neighbors', pct(report.neighbors));
   const peak = report.site ? row('Most shaded', 'Cell ' + report.site + ' · ' + pct(report.max)) : '';
   const count = row('Shaded chloroplasts', report.shaded + ' of ' + report.leafCount);
   return { title, summary, html: '<section class="block" id="canopy" tabindex="-1"><div class="sectionhead"><h2>' +
-    title + '</h2><small>' + summary + '</small></div>' + count + own + other + peak +
+    title + '</h2><small>' + summary + '</small></div>' + sharing + count + own + other + peak +
     '<p>Average light blocked at the chloroplasts in this pose, before rock shadows. Light arrives from the upper left.</p></section>' };
 }

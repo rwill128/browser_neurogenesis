@@ -1,4 +1,4 @@
-import { DYE_CHEMISTRY_RULES, inspectChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { DYE_CHEMISTRY_RULES, dyeTarget, dyeActivity, inspectChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { tissueName } from './tissues.mjs';
 import { weightChange } from './eyeResponseView.mjs';
@@ -152,15 +152,63 @@ export const dyeTints = Object.values(colors);
 const wheel = ['Red', 'Amber', 'Green', 'Cyan', 'Blue', 'Violet'];
 const nearest = hue => wheel[Math.round(hue / 60) % wheel.length];
 const toxins = ['Cyan', 'Amber', 'Violet', 'Red'];
-const sensitive = { [N.PREDATOR]: 'Cyan', [N.EATER]: 'Amber', [N.PHOTOSYNTHETIC]: 'Red',
-  [N.SWIMMER]: 'Violet', [N.JET]: 'Violet' };
+// A more saturated tint than the text and arcs, since the stain is
+// translucent and often covers a complementary tissue (cyan on red).
+const inks = Object.fromEntries(Object.entries({
+  Cyan: '#09ebff', Amber: '#ffb41c', Violet: '#bc60ff', Red: '#ff3839',
+}).map(([name, css]) => [name, {
+  css,
+  rgb: css.slice(1).match(/../g).map(pair => parseInt(pair, 16)/255),
+}]));
+
+// A stain belongs to this cell. The water around it can already be clear.
+// Match the selected cell's 10% threshold and leave overview colors alone.
+export function showBoundDye(world, b, z, layer) {
+  return z>=1.5 && (layer===0 || layer===DYE_LAYER) && world.rules>=DYE_CHEMISTRY_RULES &&
+    (!world.buffers || (world.hasDyeLoad && (b.dyeFlags & 1)));
+}
+
+export function stainInk(p) {
+  if (p.dyeLoad >= .08 && !p.detached) return inks[dyeTarget(p.nodeType)];
+}
+
+export function stainHeight(p) {
+  return 1-dyeActivity(p);
+}
+
+export function canvasStain(ctx, p, z) {
+  const ink = stainInk(p);
+  if (!ink) return;
+  const r=.75*p.radius, fade=Math.min(1,(r*z-2)/4);
+  if (!(fade>0)) return;
+  const {x,y}=p.pos, loss=stainHeight(p), level=r*(1-2*loss);
+  const edge=Math.sqrt(Math.max(0,r*r-level*level));
+  const a=ctx.globalAlpha, start=Math.asin(level/r);
+  ctx.beginPath();
+  ctx.arc(x,y,r,start,Math.PI-start);
+  ctx.globalAlpha=a*fade*.63;
+  ctx.fillStyle=ink.css;
+  ctx.fill();
+  ctx.globalAlpha=a*fade;
+  ctx.lineWidth=Math.max(.07*r,1/z);
+  ctx.strokeStyle=ink.css;
+  ctx.stroke();
+  if (loss<1) {
+    ctx.beginPath();
+    ctx.moveTo(x-edge,y+level);
+    ctx.lineTo(x+edge,y+level);
+    ctx.strokeStyle='#f1fbff';
+    ctx.stroke();
+  }
+  ctx.globalAlpha=a;
+}
 const fraction = v => Number.isFinite(v) && v >= 0 && v <= 1;
 const bounded = (v, limit) => Number.isFinite(v) && Math.abs(v) <= limit;
 const weights = a => a === null || (Array.isArray(a) && a.length === 6 && a.every(v => bounded(v, 2)));
 const cell = (points, i) => Number.isSafeInteger(i) && i >= 0 && i < points.length;
 const validLoss = row => fraction(row?.load) && fraction(row.activity);
 const validCell = (points, r) => validLoss(r) && cell(points, r.index) &&
-  toxins.includes(r.color) && sensitive[points[r.index].nodeType] === r.color;
+  toxins.includes(r.color) && dyeTarget(points[r.index].nodeType) === r.color;
 const validMuscle = (points, r) => validLoss(r) && cell(points, r.a) && cell(points, r.b) && r.a !== r.b;
 const validSensor = (points, r) => cell(points, r?.index) && points[r.index].nodeType === N.EYE &&
   bounded(r.hue, 360) && r.hue >= 0 && fraction(r.signal) && bounded(r.drive, 1) &&

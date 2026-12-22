@@ -8,11 +8,52 @@ import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/const
 import { DYE_CHEMISTRY_RULES as rules, inspectChemistry } from '../../sim-server/public/full-sim/js/classes/dyeChemistry.mjs';
 import { eyeRow } from '../../sim-server/public/full-sim/js/classes/eyeResponses.mjs';
 import { observeLife } from '../../sim-server/public/observatory/activity.mjs';
-import { chemistryPanel, showDyeEffects } from '../../sim-server/public/observatory/chemistryView.mjs';
+import { canvasStain, chemistryPanel, showBoundDye, showDyeEffects, stainHeight, stainInk } from '../../sim-server/public/observatory/chemistryView.mjs';
 import { DYE_LAYER } from '../../sim-server/public/observatory/dyeField.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
 import { activityBytes, applyViewDetail, packView, unpackDisplay } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+
+test('stains show the target-specific dose, only in close views with a measured load', () => {
+  const w = {rules}, b = {dyeFlags:1};
+  assert(showBoundDye(w,b,2,0));
+  assert(showBoundDye(w,b,2,DYE_LAYER));
+  assert(!showBoundDye(w,b,.09,0));
+  assert(!showBoundDye(w,b,20,1));
+  assert(!showBoundDye({rules:rules-1},b,4,0));
+  const recording = {rules,buffers:[]};
+  assert(!showBoundDye(recording,b,4,0));
+  recording.hasDyeLoad=true;
+  assert(showBoundDye(recording,b,4,0));
+  assert(!showBoundDye(recording,{dyeFlags:2},4,0));
+  const ink = nodeType => stainInk({nodeType,dyeLoad:.4});
+  assert.equal(ink(N.JET), ink(N.SWIMMER));
+  assert.equal(ink(N.EYE), undefined);
+  assert.equal(new Set([N.JET,N.PREDATOR,N.EATER,N.PHOTOSYNTHETIC].map(ink)).size,4);
+  assert.equal(stainInk({nodeType:N.EATER,dyeLoad:.07999}),undefined);
+  assert.equal(stainInk({nodeType:N.EATER,dyeLoad:1,detached:true}),undefined);
+});
+
+test('a half-inhibited fang has a half-height stain even with low reserves, and a wash clears it', () => {
+  const p={nodeType:N.PREDATOR,pos:{x:4,y:7},radius:2,localPower:.1,dyeLoad:.4};
+  let arc,lip;
+  const ctx={globalAlpha:.47,beginPath(){},fill(){},stroke(){},moveTo(){},
+    lineTo(x,y){lip=y},arc(...args){arc=args}};
+  canvasStain(ctx,p,1);
+  assert.equal(arc,undefined);
+  canvasStain(ctx,p,12);
+  assert.deepEqual(arc,[4,7,1.5,0,Math.PI]);
+  assert.equal(lip,7);
+  assert.equal(ctx.globalAlpha,.47);
+  p.dyeLoad=.8;
+  assert.equal(stainHeight(p),1);
+  canvasStain(ctx,p,12);
+  assert.equal(arc[4]-arc[3],Math.PI*2);
+  p.dyeLoad=0;
+  arc=null;
+  canvasStain(ctx,p,12);
+  assert.equal(arc,null);
+});
 
 function specimen() {
   const massPoints = [N.PREDATOR, N.EATER, N.EYE, N.NEURON].map((nodeType, i) => ({

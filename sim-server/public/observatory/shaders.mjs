@@ -500,6 +500,21 @@ void main() {
     frag=vec4(.95,.74,1.,turn<props.w ? color.a*rim : 0.);
     return;
   }
+  if(kind==28) {
+    // Dye bound to a cell covers the corresponding fraction of its height.
+    // The original tissue and its armor remain visible beneath the stain.
+    float r=props.z, w=max(.038*r,.48/camera.z);
+    float y=local.y-r*(1.-2.*props.w);
+    float fill=smoothstep(-aa,aa,y);
+    float lip=props.w<1. ? band(y,w,aa*.68) : 0.;
+    float edge=band(d-r+w,w,aa*.68);
+    float gloss=.17+.4*max(0.,local.y/r);
+    vec3 ink=mix(color.rgb*(.55+gloss),color.rgb,edge);
+    ink=mix(ink,vec3(.95,.99,1.),lip*.85);
+    float cover=disk(d,r,aa)*max(lip,fill*mix(.64,.99,edge));
+    frag=vec4(ink,color.a*cover);
+    return;
+  }
   if(kind==25) {
     vec2 p=local/props.z;
     float turn=mod(atan(p.y,p.x)+.52359878,1.04719755)-.52359878;

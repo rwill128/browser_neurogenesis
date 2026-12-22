@@ -15,7 +15,7 @@ import { markedDiet, matchCoat } from './seedDietView.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { makeContactSkin } from './contactSkin.mjs';
 import { showImpacts } from './impactView.mjs';
-import { showDyeEffects, dyeTints } from './chemistryView.mjs';
+import { showDyeEffects, dyeTints, showBoundDye, stainInk, stainHeight, canvasStain } from './chemistryView.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { shellByte, shellFlash } from './surfaceView.mjs';
 import { ARC_RULES, SECTORS, SECTOR_ANGLE } from '../full-sim/js/classes/shellRing.mjs';
@@ -620,6 +620,13 @@ export function makeRenderer(canvas, fallbackSurface) {
           row++,
           massPoints.length,
         );
+        if (showBoundDye(world,b,z,layer)) for (const p of massPoints) {
+          const ink=stainInk(p);
+          if (!ink) continue;
+          const r=.75*p.radius, fade=Math.min(1,(r*z-2)/4);
+          if (fade>0) emit(28,p.pos.x+dx,p.pos.y+dy,r+1/z,r+1/z,ink.rgb,
+            fade*(background ? .47 : 1),0,r,stainHeight(p));
+        }
         if (power) for (let j=0; j<power.length; j++) {
           if (power[j] === 1) continue;
           const p = massPoints[j], r = p.radius * .75;
@@ -1018,6 +1025,7 @@ function simpleRenderer(canvas) {
       ctx.stroke();
       if (layer === 0 && z >= .48 && b.filterWeb) canvasFilter(ctx,b.filterWeb,massPoints,z);
       const power = surface && z >= .84 && displayedPower(world,b);
+      const stained = showBoundDye(world,b,z,layer);
       for (let j=0; j<massPoints.length; j++) {
         const p = massPoints[j];
         // Canvas has no surface buffer. Keep a fine rim around the
@@ -1058,6 +1066,7 @@ function simpleRenderer(canvas) {
             const dy = p.seesTarget ? Math.sin(p.nearestTargetDirection) * .26 * r : 0;
             disk({ x: p.pos.x + dx, y: p.pos.y + dy }, .41 * r, '#041527');
           }
+          if (stained) canvasStain(ctx,p,z);
           if (power && power[j] < 1) canvasPower(ctx, p, power[j], z);
           if (p.venomLoad > 0 && z >= .84) canvasVenom(ctx,p,z);
           const fouling = b.fouledFangs?.[j] ?? p.fouling;
@@ -1133,6 +1142,7 @@ function simpleRenderer(canvas) {
           }
           ctx.globalAlpha = alpha;
         }
+        if (stained && !surface && layer !== 0) canvasStain(ctx,p,z);
         if (layer === 0 && z >= .84 && p.reactionArmor > 0) canvasArmor(ctx,p,z);
       }
       if (dx || dy) ctx.translate(-dx, -dy);

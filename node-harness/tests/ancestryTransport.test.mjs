@@ -306,6 +306,19 @@ test('linked crossings dirty a paused save and refresh peers without disturbing 
   assert.equal(viewer.paused, true);
 });
 
+test('linked viewers opt into bound dye separately from the census', async (t) => {
+  const {session,view,post} = await linked(t, 'CPU', false, {...options, rules:162});
+  session.display(false);
+  assert.equal(view.hasDyeLoad, true);
+  for (const extra of [{}, {boundDye:true}]) {
+    const response = await post({op:'frame', ancestryRevision:null, ...extra});
+    const data = await response.arrayBuffer(), sizes = new DataView(data);
+    const {packet:{counts}} = JSON.parse(new TextDecoder().decode(new Uint8Array(data,12,sizes.getUint32(0,true))));
+    assert.equal(counts.dyeLoad, extra.boundDye ? counts.points : undefined);
+    assert.equal(sizes.getUint32(8,true),geometryBytes(counts));
+  }
+});
+
 test('legacy watchers receive the original geometry and detail while another viewer has a pin', async (t) => {
   const { session, view, post } = await linked(t, 'CPU');
   await session.pinAncestry();

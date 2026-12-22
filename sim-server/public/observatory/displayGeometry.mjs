@@ -98,7 +98,9 @@ export class RecordedBody extends BodySummary {
 
 // Both the live proxies and the borrowed recording shape can have shown a
 // different cell last frame. Keep directional wear sparse in both pools.
-export function readCoating(p, surface, rings, slot, tick) {
+export function readCoating(p, surface, rings, slot, tick, dyeLoad) {
+  if (dyeLoad) p.dyeLoad = dyeLoad[slot] / 255;
+  else if (p.dyeLoad !== undefined) p.dyeLoad = undefined;
   if (surface) readShell(p, surface, 2 * slot, tick);
   else if (p.shell !== undefined) p.shell = p.shellHit = undefined;
   const ring = rings?.get(slot);
@@ -106,7 +108,7 @@ export function readCoating(p, surface, rings, slot, tick) {
 }
 
 function readShape(body, shape, cells = shape.massPoints, edges = shape.springs) {
-  const { points, links, eyeBearings, motorVectors, surface, rings, tick } = body.source;
+  const { points, links, eyeBearings, motorVectors, surface, rings, dyeLoad, tick } = body.source;
   const { massPoints, springs } = shape;
   let k = body.pointOffset, fangCursor = 2, weaponCursor = 1, armorCursor = 1;
   for (let i = 0; i < body.cellCount; i++, k += POINT) {
@@ -122,7 +124,7 @@ function readShape(body, shape, cells = shape.massPoints, edges = shape.springs)
       eyeBearings,
       motorVectors,
     );
-    readCoating(p, surface, rings, k / POINT, tick);
+    readCoating(p, surface, rings, k / POINT, tick, dyeLoad);
     if (body.fangState || p.fangExtension !== undefined)
       fangCursor = readFangState(p,i,body.fangState,fangCursor);
     if (body.armorState || p.reactionArmor !== undefined)

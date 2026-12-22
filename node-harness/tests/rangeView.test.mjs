@@ -50,15 +50,21 @@ test('live form IDs stay independent of roots, colors, selection and a pinned ce
   world.pinAncestry();
   const legacy = packView(world, 0).packet;
   assert.equal(legacy.counts.ranges, world.population.length);
-  // Old frames omit the optional range ID tail when no pairs qualified.
+  // An old frame without range IDs ends at the ancestry plane. Removing
+  // only the count would decode form IDs as shell bytes and reinterpret
+  // food energy as bound dye. Keep the individual byte-count check too.
   delete legacy.counts.ranges;
+  const withoutIds = geometryBytes(legacy.counts);
+  for (const key of ['surface','foodMotion','foodStock','dyeLoad']) delete legacy.counts[key];
+  delete legacy.rings;
+  legacy.buffers[1] = legacy.buffers[1].slice(0,geometryBytes(legacy.counts));
   const high = 2 ** 43 + 25;
   const one = world.population[1];
   one.observation.descent = { ...one.observation.descent, form: high };
   world.divergence = { tick: 0, branches: 1, contrasts: 1 };
   world.descent.rangePairs = () => [[0, high]];
   const frame = packView(world, 0, undefined, { exactGeometry: true }).packet;
-  assert.equal(frame.buffers[1].byteLength, geometryBytes(legacy.counts) + 8 * world.population.length);
+  assert.equal(frame.buffers[1].byteLength, withoutIds + 8 * world.population.length);
   const view = unpackView(frame);
   assert.deepEqual(view.rangePairs, [[0, high]]);
   const old = view.living.get(one.id);
@@ -82,6 +88,8 @@ test('live form IDs stay independent of roots, colors, selection and a pinned ce
   assert.equal(view.rangePairs, null);
   assert.equal(old.formId, undefined);
   assert.equal(view.hasFormIds, false);
+  assert.equal(view.hasDyeLoad, false);
+  assert.equal(old.massPoints[0].dyeLoad, undefined);
   assert.equal(rangeComparison(view, '0/' + high, 0).unknown, true);
 });
 

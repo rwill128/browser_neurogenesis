@@ -1,6 +1,6 @@
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { validFoodMotion, validFoodStock } from './foodMotion.mjs';
-import { applyViewDetail, geometryBytes, geometryCapacity, unpackDisplay, validBiteFlow } from './viewPacket.mjs';
+import { applyViewDetail, geometryBytes, geometryCapacity, unpackDisplay, validBiteFlow, validDyePlane } from './viewPacket.mjs';
 
 // A watch link is a capability for one loopback runner. Keep it in the URL
 // fragment, never put it in the request URL or follow redirects with it.
@@ -33,11 +33,12 @@ function readFrame(bytes, previous, validate, allowOmission = false) {
     (counts.ranges !== undefined && counts.ranges !== counts.bodies) ||
     (counts.surface !== undefined && counts.surface !== counts.points) ||
     !validFoodMotion(counts, meta.rules) ||
+    !validDyePlane(counts, meta.rules) ||
     geometry < used
   ) throw new Error('Incomplete runner buffers.');
   if (counts.foodStock) {
     const length = counts.foodStock * 4;
-    const stock = new DataView(bytes, 12 + json + maps + used - length, length);
+    const stock = new DataView(bytes, 12 + json + maps + used - (counts.dyeLoad ?? 0) - length, length);
     if (!validFoodStock(stock)) throw new Error('Invalid runner food energy.');
   }
   validate?.(frame);
@@ -97,7 +98,7 @@ export async function openRecording(token, selected = null) {
     do {
       // Request the complete geometry tail, including shell and food motion
       // after optional census and form IDs. No observer is started here.
-      response = await post(token, { op: 'frame', selected, version: null, base, ancestryRevision: null });
+      response = await post(token, { op: 'frame', selected, version: null, base, ancestryRevision: null, boundDye: true });
       if (response.status !== 204) break;
       // Another viewer can hold the outgoing buffer. Only retry reads.
       if (performance.now() > deadline) throw new Error('Timed out waiting for a runner frame.');
@@ -174,7 +175,7 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
     nextPoll = performance.now() + 500;
     const started = revision;
     try {
-      const request = { op: 'frame', selected, version, base, ancestryRevision };
+      const request = { op: 'frame', selected, version, base, ancestryRevision, boundDye: true };
       // Acknowledge only the geography actually installed in this view.
       // Returning to live water requires all channels even while paused.
       const refresh = !staticLayer && view?.waterOmitted;

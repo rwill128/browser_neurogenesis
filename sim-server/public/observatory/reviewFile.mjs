@@ -22,7 +22,7 @@ import { inspectorAt } from './reviewTrail.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
 import { dimensions, MAX_HEADLESS_SCALE } from './dimensions.mjs';
-import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validBiteFlow, validClaspDetail, validateReviewGeometry } from './viewPacket.mjs';
+import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validBiteFlow, validClaspDetail, validDyePlane, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
 // Each frame has independent gzip members for its description, two typed
@@ -141,6 +141,7 @@ function validate(packet, frame) {
   check(c.surface === undefined || (meta.rules >= SURFACE_RULES && c.surface === c.points));
   check(validRingRows(packet));
   check(validFoodMotion(c, meta.rules));
+  check(validDyePlane(c, meta.rules));
   check(c.activities >= c.bodies && c.activities <= activityBytes(c.bodies, Math.max(meta.rules, 41)));
   // A partial food-history plane could make the same observation available
   // for some animals but silently missing for others.

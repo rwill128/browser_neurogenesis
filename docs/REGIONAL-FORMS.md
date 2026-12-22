@@ -10,6 +10,18 @@ At tick 21,000 in 12× Archipelago 1333, Open channel 29 had 326 residents with 
 
 Following #32515 in the later sample opens a 16-cell body with an inherited eight-arm pattern and 19 planned cells. Select #6770 on the gold row to go back to the 16-cell body that grew from an 11-cell plan. A living cell count can conceal very different developmental histories. The two individuals are independent examples.
 
+## Four living generations at tick 60,000
+
+The contrast between Open channels 29 and 34 persisted. Of 6,151 residents, 476 occupied channel 29 with a median of 17 cells. Channel 34 had 914 with a median of six. Across the world 461 animals had four or fewer cells. Of those, 378 had a larger inherited plan.
+
+![Two lineages in 12× Archipelago 1333. Both rows show four living generations from the same tick at the same scale.](images/two-branches.jpg)
+
+Choose **Deep basin 6** and **Deep basin 23** in the gallery. At tick 60,000 every resident in both areas has all recorded ancestry weight from the same initial organism. The two parents at left both appeared on tick 55,372 and each still has all eight cells in its inherited plan. #50049 developed from a pollinated seed and #50050 from a direct birth. The next three births shown in each row were direct.
+
+The live and inherited arrangement of tissue types and spring connections repeats through four generations in each row. The upper family has ten springs, the lower twelve. A fifth living generation in the upper family, #57460, has another mouth in place of a chloroplast. These snapshots show body geometry at a common scale. The line of descent crosses region boundaries, and the habitat shown for each animal is its current location.
+
+These two examples were chosen after examining the world. A broader check used eight-cell plans at ages 2,400 through 4,639. The live median ratio of short to long body axes was 0.21 in basin 6 (12 animals) and 0.73 in basin 23 (24 animals). The inherited plans were already different at 0.19 and 0.83. Related families share much of their history. The comparison does not isolate local selection from settlement and dispersal.
+
 ## How to compare times
 
 1. **Draw again** changes the sample without changing the world. **Keep sample** retains the page of up to six regions. Gold marks that sample even if you seek backward.

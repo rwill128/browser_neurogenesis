@@ -81,6 +81,9 @@ export async function startViewer({ paused = false } = {}) {
               ? await w.snapshot(selected)
               : packView(w, selected, spare, { omitWater, depthOnly }).packet;
             spare = undefined;
+            // Viewers that can pin a census may still predate tissue dye.
+            // Keep their expected geometry length and food stock offset.
+            if (!census || c.boundDye !== true) delete packet.counts.dyeLoad;
             if (!census) {
               // The optional bytes come last. The HTTP writer sends only
               // the prefix described by counts, even for a pinned world.

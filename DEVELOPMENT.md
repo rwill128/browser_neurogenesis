@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What did a wash change?
+
+[Checkpoint 394](docs/response-inheritance.md#what-did-the-cleaning-change) displays bound dye on individual cells in close Natural and Dye views. Its height shows activity lost to dye. The current water and each tissue's exposure can differ. In 12× Archipelago 1337, #2972 restored a fang from 26% to full activity over 444 paid washes. With the exact same payments but the dye left on, it reached 34.5%. The fang never penetrated the cleaner in that window.
+
+The [60,000-tick follow-up](docs/REGIONAL-FORMS.md#four-living-generations-at-tick-60000) shows two eight-cell forms with four generations alive. One is narrow with six chloroplasts. The other has two swimmers and twice as many mouths. Keep comparing inherited structure and real development at the same age. Investigate independent changes in the rate of each growth instruction and test whether a bent frame can support new branches on corresponding joints.
+
 ## How much does indexing shadows cost?
 
 Checkpoint 393 visits the rows of a shadow directly when its whole footprint fits inside the world. Edge crossings and large shadows still use the periodic index. Projection, overlap, self-exclusion and light absorption are unchanged. In Chrome 159 on Apple Metal, each pair of timings alternated the order of 20 complete rebuilds at the opening pose of tick 18,001 after 20 warmup pairs.

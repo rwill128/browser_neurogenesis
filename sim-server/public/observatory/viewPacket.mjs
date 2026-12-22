@@ -33,7 +33,7 @@ import { unpackArrivals } from './bankArrivals.mjs';
 import { displayOrigin, checkArmOrigins } from './armOrigins.mjs';
 import { armSite } from './frameArms.mjs';
 import { PERIODIC_RULES, wrap, nearestImage } from '../full-sim/js/engine/topology.mjs';
-import { chemistryFlags, DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { chemistryFlags, dyeTarget, DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { hasSplitSight } from './splitSight.mjs';
@@ -95,9 +95,24 @@ const BODY = 22, ROCK = 6;
 
 // Geometry grows with the population. The two RGBA textures and the survey
 // labels have a fixed size for the life of a world.
-export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0, ranges = 0, surface = 0, foodMotion = 0, foodStock = 0 }) {
+export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0, ranges = 0, surface = 0, foodMotion = 0, foodStock = 0, dyeLoad = 0 }) {
   return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) +
-    activities + ancestry + 8 * ranges + 2 * surface + 2 * foodMotion + 4 * foodStock;
+    activities + ancestry + 8 * ranges + 2 * surface + 2 * foodMotion + 4 * foodStock + dyeLoad;
+}
+
+// The bound dose is independent of the water texture. Preserve the finder
+// threshold and complete inhibition even when a value is close to a boundary.
+function dyeByte(load) {
+  if (!(load > 0)) return 0;
+  const code = Math.round(255 * load);
+  if (load < .08) return Math.max(1, Math.min(20, code));
+  if (load < .8) return Math.max(21, Math.min(203, code));
+  return Math.min(255, code);
+}
+
+export function validDyePlane({ dyeLoad, points }, rules) {
+  return dyeLoad === undefined || (rules >= DYE_CHEMISTRY_RULES &&
+    Number.isSafeInteger(dyeLoad) && dyeLoad >= 0 && dyeLoad === points);
 }
 
 export function geometryCapacity(bytes) {
@@ -151,6 +166,7 @@ function geometry([, buffer], counts) {
     foodMotion: counts.foodMotion ? take(Uint8Array, counts.foodMotion * 2) : null,
     // Earlier byte planes need not end on a four-byte boundary.
     foodStock: counts.foodStock === undefined ? null : take(DataView, counts.foodStock * 4),
+    dyeLoad: counts.dyeLoad === undefined ? null : take(Uint8Array, counts.dyeLoad),
   };
 }
 
@@ -255,7 +271,8 @@ export function attachFeeding(rows, buffer, packet) {
 // File-backed frames need stricter checks than buffers from a local
 // worker. Bound every variable-length body walk before allocating proxies.
 export function validateReviewGeometry({buffers, counts, areas, mixes, meta}) {
-  const { bodies, points, links, foodStock } = geometry(buffers, counts);
+  if (!validDyePlane(counts, meta?.rules)) throw new Error('Invalid bound dye plane.');
+  const { bodies, points, links, foodStock, dyeLoad } = geometry(buffers, counts);
   if (foodStock && !validFoodStock(foodStock)) throw new Error('Invalid food energy in recording.');
   let cells=0, edges=0;
   const bounded = (v, max) => Number.isSafeInteger(v) && v>=0 && v<=max;
@@ -272,6 +289,7 @@ export function validateReviewGeometry({buffers, counts, areas, mixes, meta}) {
   for(let i=0;i<points.length;i+=POINT)
     if(!Number.isFinite(points[i]) || !Number.isFinite(points[i+1]) || !Number.isFinite(points[i+2]) ||
        !validCellFlags(points[i+3], nodeNames.length, meta?.rules, meta?.frameSites === true) ||
+       (dyeLoad?.[i / POINT] && !dyeTarget(points[i+3] >> 2)) ||
        ((points[i+3] >> 2) === NodeType.PREDATOR && !validFangScalar(points[i+5], meta?.rules)))
       throw new Error('Invalid cell in recording.');
 }
@@ -376,7 +394,7 @@ export function activityBytes(n, rules, foodHistory = true) {
   return n + planes * Math.ceil(n / 8);
 }
 
-function writeBodies(world, { bodies, points, links, activities, ancestry, ranges, surface }, armOrigins, arrivals, islands, selectedId, fullGripHistory) {
+function writeBodies(world, { bodies, points, links, activities, ancestry, ranges, surface, dyeLoad }, armOrigins, arrivals, islands, selectedId, fullGripHistory) {
   const { population, ancestralRegions: census, regions, founders, bankArrival, tick } = world;
   const tagged = world.rules >= FRAME_RULES;
   let slot = 0, motorStep = false, rings, powerRows, filterRows, fangRows, weaponRows, armorRows;
@@ -554,6 +572,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       if (defenses) fangRow = recordFang(fangRow,slot,i,p);
       if (filters && p.fouling > 0) (filter ??= [slot, null, null]).push(i,p.fouling);
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
+      if (dyeLoad) dyeLoad[k / POINT] = dyeByte(p.dyeLoad);
       if (p.ring && world.rules >= RING_RULES) (rings ??= []).push(packRing(k / POINT, p.ring));
       if (islands) { cx += p.pos.x; cy += p.pos.y; }
       if (paidRenewal && pastOriginalLife(p)) beyond++;
@@ -817,6 +836,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   if (world.rules >= SURFACE_RULES) counts.surface = counts.points;
   if (world.rules >= CURRENT_DRIFT_RULES) counts.foodMotion = counts.particles;
   if (world.rules >= PLANKTON_RULES) counts.foodStock = counts.particles;
+  if (world.rules >= DYE_CHEMISTRY_RULES) counts.dyeLoad = counts.points;
   const mapBytes = depthOnly ? counts.cells : omitWater ? 0 : counts.cells * 10;
   const buffers = storage(counts, reusableBuffers, exactGeometry, mapBytes);
   const arrays = geometry(buffers, counts);
@@ -829,8 +849,12 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const stock = writeObjects(world, arrays, counts);
-  if (exactGeometry && arrays.foodStock && counts.foodStock === undefined)
-    buffers[1] = buffers[1].slice(0, arrays.foodStock.byteOffset);
+  if (arrays.foodStock && counts.foodStock === undefined) {
+    // Incomplete particle records drop the stock plane. Close that gap
+    // even for reused worker buffers where we keep the spare capacity.
+    if (arrays.dyeLoad) new Uint8Array(buffers[1], arrays.foodStock.byteOffset, counts.points).set(arrays.dyeLoad);
+    if (exactGeometry) buffers[1] = buffers[1].slice(0, geometryBytes(counts));
+  }
 
   // Small immutable histories and reports are cloned by postMessage. Include
   // no body references, genomes, experience buffers or motes' payloads.
@@ -934,7 +958,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   return { packet, transfer: buffers };
 }
 
-function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges, surface }, recording) {
+function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges, surface, dyeLoad }, recording) {
   const rings = readRings(packet, surface);
   const { powerRows, filterRows, fangRows, weaponRows, armorRows } = packet;
   if (weaponRows !== undefined && (!(view.rules >= WEAPON_RULES) || !Array.isArray(weaponRows) ||
@@ -966,7 +990,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       !powerRows.length || powerRows.length > packet.counts.bodies))
     throw new Error('Invalid cell power roster.');
   let powerIndex = 0;
-  const source = recording ? { points, links, surface, rings, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
+  const source = recording ? { points, links, surface, rings, dyeLoad, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
   view.hasArrivals = unpackArrivals(packet);
@@ -1218,6 +1242,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       const x = points[k++], y = points[k++], r = points[k++];
       const flags = points[k++], first = points[k++], second = points[k++];
       const type = flags >> 2;
+      if (dyeLoad?.[k / POINT - 1] && !dyeTarget(type)) throw new Error('Invalid bound dye target.');
       if (impactCode(flags)) b.hasImpact = true;
       if (type === 3 && (flags & 2) && b.brain) b.brain.brainNode.neuronData.localUnitCount = first;
       if (recording) {
@@ -1232,7 +1257,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       } else {
         const p = (b.massPoints[n] ??= { pos: {} });
         readPoint(p, x, y, r, flags, first, second, view.eyeBearings, packet.meta.motorVectors);
-        readCoating(p, surface, rings, k / POINT - 1, view.tick);
+        readCoating(p, surface, rings, k / POINT - 1, view.tick, dyeLoad);
         if (b.fangState || p.fangExtension !== undefined)
           fangCursor = readFangState(p,n,b.fangState,fangCursor);
         if (b.armorState || p.reactionArmor !== undefined)
@@ -1502,7 +1527,9 @@ function readBiteFlow(flow, living, rules) {
 }
 
 function readFrame(packet, view, recording, streamDrift = recording) {
+  if (!validDyePlane(packet.counts, packet.meta.rules)) throw new Error('Invalid bound dye plane.');
   Object.assign(view, packet.meta);
+  view.hasDyeLoad = packet.counts.dyeLoad !== undefined;
   if (!usesRhythm(packet.meta.controller)) delete view.controller;
   view.eyeBearings = packet.meta.eyeBearings === true;
   view.hasBiteCommands = view.rules >= BEARING_RULES && packet.biteCommands === true;

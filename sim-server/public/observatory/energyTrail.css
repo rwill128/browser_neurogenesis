@@ -2,6 +2,7 @@
   container-type: inline-size;
   --trail-in: #ffcf78;
   --trail-out: #ff9587;
+  --trail-spill: #c3afff;
   font-variant-numeric: tabular-nums;
   color: #bbcbdc;
   font-size: 12px;
@@ -47,6 +48,18 @@
 .trail-targets button { flex-basis: 0; min-width: 0; border-radius: 1px; }
 .trail-targets button:hover, .trail-targets button:focus-visible { background: #d6ecff24; }
 .trail-axis { color: #a4b9cd; }
+.trail-spill { color: var(--trail-spill); margin-top: 4px; font-size: 11px; }
+.trail-peaks { display: flex; flex-wrap: wrap; gap: 5px; margin: 9px 0 12px; }
+.trail-peaks span { flex-basis: 100%; color: var(--ink); }
+.trail-peaks button {
+  border-radius: 6px;
+  background: #192b3e;
+  padding: 6px 8px;
+  color: #d2eaff;
+  font-size: 11px;
+}
+.trail-peaks button:hover { background: #263f56; }
+.trail-peaks button[aria-pressed="true"] { color: var(--mint); background: #143233; }
 .trail-steps { align-items: center; color: var(--ink); }
 .trail-steps button {
   height: 32px;

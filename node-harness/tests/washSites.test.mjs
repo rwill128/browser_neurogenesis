@@ -6,8 +6,8 @@ import {ClaspPass} from '../../sim-server/public/full-sim/js/engine/clasps.mjs';
 import {NodeType as N} from '../../sim-server/public/full-sim/js/classes/constants.js';
 
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-10,x+' != '+y);
-function fixture(reverse=false){
-  const pass=new ClaspPass(), cfg={EVOLUTION_RULES:159,WORLD_WIDTH:100,WORLD_HEIGHT:100};
+function fixture(reverse=false,rules=159){
+  const pass=new ClaspPass(), cfg={EVOLUTION_RULES:rules,WORLD_WIDTH:100,WORLD_HEIGHT:100};
   const cell=(id,x,dyeLoad)=>({policyOrigin:'locus/'+id+'/0',pos:{x,y:15},prevPos:{x,y:15},radius:1,
     invMass:1,nodeType:N.JET,cleaning:1,adhesion:1,permeability:.5,preference:.2,signature:.2,
     selectivity:1,dyeLoad,localReserve:10});
@@ -20,7 +20,7 @@ function fixture(reverse=false){
     omitCleaning(a,b,p,q){seen.push([a.id,b.id,p.dyeLoad,q.dyeLoad]);},
     omitExchange(){seen.push([p.dyeLoad,q.dyeLoad])},
   };
-  const w={tick:0,scale:12,seed:1332,rules:159,population:[a,b,c],births:0,deaths:0,
+  const w={tick:0,scale:12,seed:1332,rules,population:[a,b,c],births:0,deaths:0,
     state:{spatialGrid:grid,claspPass:pass},step(){
       this.tick++;
       if(this.tick===1)pass.consider(a,p,b,q);
@@ -34,9 +34,9 @@ function fixture(reverse=false){
 const observe=(w,ticks=4)=>washSites(w,{ticks,parallel:false});
 
 test('quotes both openings, keeps unpaid contacts and restores hooks without changing the solver',async()=>{
-  for(const reverse of [false,true]){
-    const {w,seen,p,q,grid}=fixture(reverse),before={...grid};
-    const control=fixture(reverse);
+  for(const rules of [159,160])for(const reverse of [false,true]){
+    const {w,seen,p,q,grid}=fixture(reverse,rules),before={...grid};
+    const control=fixture(reverse,rules);
     for(let i=0;i<4;i++)control.w.step();
     const r=await observe(w);
     assert.deepEqual(grid,before);

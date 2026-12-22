@@ -31,7 +31,9 @@ async function run(mode,other) {
     assert.equal(host.rules,sample.rules);
     assert.equal(host.seed,sample.seed);
     assert.equal(host.scale,sample.scale);
-    const r=await host.intervene({mode,focus,control,ticks,measure});
+    // Separate joint children alive at the fork from new admissions
+    // when following a pair beyond the close-up observation.
+    const r=await host.intervene({mode,focus,control,ticks,measure,trackExistingChildren:ticks>measure});
     assert.equal(r.from,start-1);
     assert.equal(r.to,r.from+ticks);
     const [p]=r.results;

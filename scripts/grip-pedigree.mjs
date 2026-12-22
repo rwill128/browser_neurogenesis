@@ -3,7 +3,7 @@
 // This is an observation window, not evidence of benefit. An admission
 // can follow a dormant seed conceived before the observed parent behavior.
 // Short-lived families and children near the end have less observation time.
-// R155–159. Top-level sightings still require simultaneous energy receipts.
+// R155–160. Top-level sightings still require simultaneous energy receipts.
 // New captures also include cleaning.sightings for every paid site pair.
 // Use cleaner and target to index sites, firstSlots for one-based cell numbers.
 // withoutReceipt counts paid strokes with no simultaneous incoming energy

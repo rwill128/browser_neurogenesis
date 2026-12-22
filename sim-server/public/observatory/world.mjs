@@ -10,6 +10,7 @@ import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES, seedCreditTime } from '../full-sim/js/classes/creditTime.mjs';
 import { MEAL_HISTORY_RULES, beginMeals, closeMealTick } from './firstMeals.mjs';
 import { PATH_RULES, startPath, extendPath, markFirstChild } from './lifePath.mjs';
+import { BALANCE_RULES } from './energyTrail.mjs';
 import { PERIODIC_RULES, wrap, wrapDelta, wrapBody } from '../full-sim/js/engine/topology.mjs';
 import { PASSAGE_RULES, passageSurvey } from './passages.mjs';
 import { TERRAIN_INTERVAL } from './terrainEpoch.mjs';
@@ -58,7 +59,7 @@ import { createReefs } from './reefs.mjs';
 import { createDispersal } from './dispersal.mjs';
 import { Founder } from './founders.mjs';
 
-import { EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, dispersalLimit, populationLimit, dimensions, validateRules } from './dimensions.mjs';
+import { EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, OFFSPRING_SHARE, dispersalLimit, populationLimit, dimensions, validateRules } from './dimensions.mjs';
 export * from './dimensions.mjs';
 export const DT = 1 / 60;
 export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
@@ -142,7 +143,7 @@ const profile = {
   NODE_MAX_AGE_TICKS_MAX: 1610,
   OFFSPRING_PLACEMENT_CLEARANCE_RADIUS: 3,
   OFFSPRING_PLACEMENT_ATTEMPTS: 3,
-  OFFSPRING_INITIAL_ENERGY_SHARE: 0.39,
+  OFFSPRING_INITIAL_ENERGY_SHARE: OFFSPRING_SHARE,
   FAILED_REPRODUCTION_COOLDOWN_TICKS: 45,
   // Let light act through photosynthetic intake. Grazers can breed in darkness.
   REPRO_RESOURCE_MIN_NUTRIENT: 0.58,
@@ -683,6 +684,9 @@ export async function createBasin({
     }
   }
 
+  if (rules >= BALANCE_RULES) state.spatialGrid.observeLightLoss = (body, lost) => {
+    body.observation.path.lostLight += lost;
+  };
   if (rules>=GRIP_COMBAT_RULES) state.spatialGrid.observePartnerWound=(a,b,p,q,removed,credited,thorn)=>{
     recordPartnerWound(world.tick,a,b,removed,credited,thorn);
     if(!thorn)state.spatialGrid.observeWashedBite?.(a,p,b,q,removed);

@@ -1,4 +1,5 @@
-import { ENERGY_TRAIL_RULES, sampleEnergy, thinEnergy, validEnergy } from './energyTrail.mjs';
+import { ENERGY_TRAIL_RULES, BALANCE_RULES, sampleEnergy, sampleBalance, thinEnergy,
+  validEnergy, validBalanceTail } from './energyTrail.mjs';
 import { wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 
 export const PATH_RULES = 99;
@@ -26,6 +27,7 @@ export function startPath(body, center, world) {
   if (energy) sampleEnergy(energy, body, 0);
   return {
     ...(energy && { energy }),
+    ...(world.rules >= BALANCE_RULES && { lostLight: 0, balance: [] }),
     size: diameter(body.massPoints),
     x,
     y,
@@ -66,6 +68,7 @@ export function extendPath(p, center, age, world, body) {
   if (age % p.stride) return;
   xy.push(x, y);
   if (p.energy) sampleEnergy(p.energy, body, p.length);
+  if (p.balance) sampleBalance(p, body);
   if (xy.length === (segments + 1) * 2) {
     for (let i = 2; i <= segments; i += 2) {
       xy[i] = xy[2 * i];
@@ -73,6 +76,7 @@ export function extendPath(p, center, age, world, body) {
     }
     xy.length = segments + 2;
     if (p.energy) thinEnergy(p.energy);
+    if (p.balance?.length) thinEnergy(p.balance, 4);
     p.stride *= 2;
   }
 }
@@ -95,6 +99,10 @@ export function copyPath(p, body) {
     copy.energy = p.energy.slice();
     if (body && p.age % p.stride) sampleEnergy(copy.energy, body, p.length);
   }
+  if (p.balance) {
+    copy.balance = p.balance.slice();
+    if (body && p.age % p.stride) sampleBalance(copy, body);
+  }
   return copy;
 }
 
@@ -102,7 +110,8 @@ export function validPath(body, world) {
   const obs = body.observation;
   const age = world.tick - obs.tick;
   if (body.absoluteAgeTicks !== undefined && age !== body.absoluteAgeTicks) return false;
-  return validPathData(obs.path, world, age, obs.experience.first, false);
+  return validPathData(obs.path, world, age, obs.experience.first, false) &&
+    (world.rules < BALANCE_RULES || validBalanceTail(obs.path, body));
 }
 
 export function validPathData(p, world, age, first, displayed = true) {

@@ -197,11 +197,14 @@ async function main([input,output,...extra]){
   const resume=join(input,'before.ngz');
   await mkdir(output);
   const save=(name,data)=>writeFile(join(output,name+'.json'),JSON.stringify(data,null,2)+'\n',{flag:'wx'});
+  let rules;
   async function run(mode,cue){
     const host=await startChrome({resume},{intervene:observe});
     try{
-      if(host.rules!==159||host.controller!=='adaptive'||host.tick+1!==event.tick)
-        throw Error('Expected an R159 adaptive checkpoint exactly one tick before the selected wash');
+      if(![159,160].includes(host.rules)||host.controller!=='adaptive'||host.tick+1!==event.tick)
+        throw Error('Expected an R159 or R160 adaptive checkpoint exactly one tick before the selected wash');
+      rules ??= host.rules;
+      assert.equal(host.rules,rules);
       for(const key of ['seed','scale','rules','tick'])if(sample[key]!==undefined)assert.equal(host[key],sample[key],key);
       const r=await host.intervene({event,mode,cue});
       await save(mode,r);
@@ -212,7 +215,7 @@ async function main([input,output,...extra]){
   checkPayment(event,normal,unclean);
   const cue=await run('cue',normal.frames[1].input);
   const summary=cueSummary(event,normal,unclean,cue);
-  await save('summary',{seed:sample.seed,scale:sample.scale,rules:159,...summary});
+  await save('summary',{seed:sample.seed,scale:sample.scale,rules,...summary});
   console.log(summary);
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)await main(process.argv.slice(2));

@@ -28,7 +28,7 @@ export function allocateWash(rows,gate) {
 
 export function allocationReport(r) {
   const {seed,scale,rules,from,to,count,patches,skipped,sites}=r;
-  if(![158,159].includes(rules) || !Array.isArray(sites) || ![from,to,count,patches,skipped].every(x=>Number.isSafeInteger(x)&&x>=0) ||
+  if(![158,159,160].includes(rules) || !Array.isArray(sites) || ![from,to,count,patches,skipped].every(x=>Number.isSafeInteger(x)&&x>=0) ||
      from>=to || patches>count*2 || patches<skipped)throw Error('Invalid contact window');
   const summary={seed,scale,rules,from,to,gripTicks:count,opportunities:patches,
     bareSurface:0,inactive:0,paid:0,patches:0,multiple:0,funded:0,multipleFunded:0,

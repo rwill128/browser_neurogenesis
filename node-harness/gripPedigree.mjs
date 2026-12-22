@@ -2,8 +2,8 @@
 // function, so keep all its dependencies local. Observe solver contacts
 // and completed steps without changing any contacts or random draws.
 export async function observeGrips(w,{ticks,fields,parallel}) {
-  if (![155,156,157,158,159].includes(w.rules) || !Number.isSafeInteger(ticks) || ticks<=0)
-    throw Error('Expected R155–159 and a positive duration');
+  if (![155,156,157,158,159,160].includes(w.rules) || !Number.isSafeInteger(ticks) || ticks<=0)
+    throw Error('Expected R155–160 and a positive duration');
   const root=parallel?'./':'../sim-server/public/';
   const {validSource}=await import(root+'observatory/alleleSource.mjs');
   const {CLASP_FIELDS}=await import(root+'full-sim/js/classes/claspGenes.mjs');

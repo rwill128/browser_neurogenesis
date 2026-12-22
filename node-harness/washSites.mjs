@@ -2,8 +2,8 @@
 // grip with a cleaning surface, including inactive or unfunded surfaces.
 // The solver alone decides whether either patch actually pays.
 export async function washSites(w,{ticks,parallel=true}){
-  if(![158,159].includes(w.rules) || !Number.isSafeInteger(ticks) || ticks<1)
-    throw Error('Expected a positive R158 or R159 window');
+  if(![158,159,160].includes(w.rules) || !Number.isSafeInteger(ticks) || ticks<1)
+    throw Error('Expected a positive R158–160 window');
   if(parallel){
     const {enableParallelFlow}=await import('./observatory/parallelFlow.mjs');
     const {enableParallelDrift}=await import('./observatory/parallelDrift.mjs');

@@ -35,7 +35,7 @@ import { metabolismPanel } from './metabolismView.mjs';
 import { structuralView } from './structuralView.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
-import { provisionPanel } from './provisionView.mjs';
+import { directBirthNote, provisionPanel } from './provisionView.mjs';
 import { PROVISION_RULES } from '../full-sim/js/classes/provisions.mjs';
 import { exchangePanel, recentBites } from './exchangePanel.mjs';
 import { feedingProfile, lifetimeSources } from './feedingWatch.mjs';
@@ -478,7 +478,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? censusDetail(w, body) : ''}
     <section class="block"><div class="sectionhead"><h2>Energy</h2><small>${Math.round(body.creatureEnergy)} / ${Math.round(body.currentMaxEnergy)}</small></div>
     ${bar((body.creatureEnergy * 100) / Math.max(1, body.currentMaxEnergy), '#7ce9c8')}
-    ${alive ? '<p>Reproduction threshold · ' + Math.round(body.reproductionEnergyThreshold) + ' energy</p>' : ''}
+    ${alive ? directBirthNote(body, development, reading, w.rules) : ''}
     ${provisions ? '<p>Gross lifetime intake, before setting any aside</p>' : alive ? '' : '<p>Lifetime intake</p>'}
     ${sum ? sources.map(([s, v, c]) => reading(dot(c) + s,
       (v > 0 && v < .1 ? '&lt;0.1' : v.toLocaleString('en-US',{maximumFractionDigits:1})) + ' · ' +
@@ -576,6 +576,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     if (section) section.tabIndex = -1;
     if (trailFocus) {
       const selector = trailFocus.hasAttribute('data-trail-map') ? '[data-trail-map]' :
+        trailFocus.dataset.trailPeak ? '[data-trail-peak="' + trailFocus.dataset.trailPeak + '"]' :
         trailFocus.dataset.trailAge === 'live' ? '[data-trail-age="live"]' :
           trailFocus.matches(':first-child') ? '.trail-steps button:first-child' : '.trail-steps button:last-child';
       const target = section?.querySelector(selector);

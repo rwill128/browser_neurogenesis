@@ -249,8 +249,8 @@ test('identical pollen loci require a valid receipt and may come from either sid
   assert.equal(cleaning.receipts.filter(r=>r.agreement==='roles').length,6);
 });
 
-test('a live grip replay remains byte-identical with or without pedigree observation',async t=>{
-  const w=await createBasin({seed:1321,habitat:'archipelago',scale:2,rules:159,gpu:false,controller:'adaptive'});
+for(const rules of [159,160])test('R'+rules+' live grip replay remains byte-identical with or without pedigree observation',async t=>{
+  const w=await createBasin({seed:1321,habitat:'archipelago',scale:2,rules,gpu:false,controller:'adaptive'});
   t.after(()=>w.dispose());
   while(!w.clasps.length && w.tick<600)w.step();
   assert.ok(w.clasps.length);

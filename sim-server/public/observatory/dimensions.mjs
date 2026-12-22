@@ -18,9 +18,11 @@ export const browserScales = (habitat) => habitat === 'archipelago' ? sparseScal
 export const maxBrowserScale = (habitat) => browserScales(habitat).at(-1);
 export const DEFAULT_SCALE = 8;
 export const POPULATION_REFERENCE = 58;
+// Shared by the world profile and the inspector, including offline playback.
+export const OFFSPRING_SHARE = 0.39;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 159;
+export const CURRENT_RULES = 160;
 export const DEFAULT_HABITAT = 'archipelago';
 
 // The number of drifting propagules is separate from active bodies.

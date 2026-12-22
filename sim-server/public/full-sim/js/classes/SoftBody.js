@@ -4702,6 +4702,11 @@ export class SoftBody {
             this.creatureEnergy += Math.max(0, Math.min(1, Number(this.growthProgramNoveltyScore) || 0)) * 0.6 * dt;
         }
         this.creatureEnergy -= currentFrameEnergyCost * dt; // Costs are per-frame, so scale by dt here
+        // Only the marginal solar gain can be wasted light. A smaller
+        // body could already exceed capacity even with no harvest.
+        if (currentFrameEnergyGain > 0 && this.creatureEnergy > this.currentMaxEnergy)
+            this.spatialGrid?.observeLightLoss?.(this,
+                Math.min(currentFrameEnergyGain, this.creatureEnergy - this.currentMaxEnergy));
         this.creatureEnergy = Math.min(this.currentMaxEnergy, Math.max(0, this.creatureEnergy));
 
         if (this.creatureEnergy <= 0) {

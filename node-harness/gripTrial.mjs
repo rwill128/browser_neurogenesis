@@ -140,6 +140,21 @@ export async function gripTrial(w,{ticks,response,closed,focus,control,event,mea
     // Follow the physical tissue through changes of slot. Every observer
     // is scoped to this trial and disposed before handing the world back.
     const study=measure ? await instrumentation() : null;
+    const budgets=study && focus.map(id=>{
+      const {b}=subjects.get(id);
+      const h=b.observation.gripHistory;
+      return {id,from,through:from,opening:b.creatureEnergy,capacity:b.currentMaxEnergy,
+        light:b.energyGainedFromPhotosynthesis??0,lost:0,clippedTicks:0,
+        sent:h?.sent??0,received:h?.received??0,washing:h?.cost??0};
+    });
+    if(study) {
+      study.data.budgets=budgets;
+      watch(grid,'observeLightLoss',(b,lost)=>{
+        if(w.tick>from+measure)return;
+        const r=budgets.find(r=>r.id===b.id);
+        if(r){r.lost+=lost;r.clippedTicks++}
+      });
+    }
     watch(grid,'observeClasp',(r,a,point,b,q)=>{
       study?.grip(r,a,point,b,q);
       const p=pairs.get(key(r.a,r.b));
@@ -160,6 +175,22 @@ export async function gripTrial(w,{ticks,response,closed,focus,control,event,mea
         if(!w.fluid.solver)throw Error('WebGPU lost');
       }
       study?.tick();
+      if(study && i<measure)for(const r of budgets){
+        const {b}=subjects.get(r.id);
+        // A terminal tick may have no surviving grip receipt. Retain
+        // that distinction instead of treating death as a zero balance.
+        if(r.through!==from)continue;
+        if(i+1===measure || !w.living.has(r.id)){
+          r.through=w.tick;
+          r.closing=w.living.has(r.id)?b.creatureEnergy:null;
+          r.endCapacity=b.currentMaxEnergy;
+          r.light=(b.energyGainedFromPhotosynthesis??0)-r.light;
+          const h=b.observation.gripHistory;
+          r.sent=(h?.sent??0)-r.sent;
+          r.received=(h?.received??0)-r.received;
+          r.washing=(h?.cost??0)-r.washing;
+        }
+      }
       while(nextId<w.state.nextSoftBodyId)admission(w.living.get(nextId++));
       if(pollinations!==w.dispersal.stats.pollinated) {
         watchSeeds();pollinations=w.dispersal.stats.pollinated;

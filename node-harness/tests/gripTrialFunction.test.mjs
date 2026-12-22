@@ -68,6 +68,30 @@ function trial(f,mode,opts={}){
   return gripTrial(f.world,{ticks:1,event:stroke(),parallel:false,mode,...opts});
 }
 
+test('both budgets include other partners, keep the opening counters out and stop at the observation horizon', async()=>{
+  const f=fixture(), step=f.world.step;
+  const h=f.a.observation.gripHistory={sent:11,received:9,cost:1};
+  f.a.energyGainedFromPhotosynthesis=14;
+  let uses=0;
+  const report=f.grid.observeLightLoss=()=>{uses++};
+  f.world.step=function(){
+    step.call(this);
+    f.a.energyGainedFromPhotosynthesis+=3;
+    f.grid.observeLightLoss(f.a,1.5);
+    f.grid.observeLightLoss(f.c,8);
+    h.sent+=3;h.received+=4;h.cost+=.25;
+    if(this.tick===1)this.living.delete(f.b.id);
+  };
+  const {measure:{budgets:[a,b]}}=await gripTrial(f.world,{
+    parallel:false,focus:[0,1],ticks:4,measure:2,
+  });
+  assert.deepEqual([a.from,a.through,a.light,a.lost,a.clippedTicks,a.sent,a.received,a.washing],
+    [0,2,6,3,2,6,8,.5]);
+  assert.deepEqual([b.through,b.closing,b.lost,b.sent],[1,null,0,0]);
+  assert.equal(uses,8);
+  assert.equal(f.grid.observeLightLoss,report);
+});
+
 test('paid single scrub preserves opposite cleaning, costs, exchange, and other partners for either initiator',async()=>{
   for(const reverse of [false,true]){
     const normal=fixture(reverse),inert=fixture(reverse);

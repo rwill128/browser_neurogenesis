@@ -113,3 +113,21 @@ test('simultaneous cleaning needs two paid directions on one current grip',()=>{
   assert.equal(washingPartner(undefined,0),undefined);
   assert.equal(washingPartner([grip(0,0,0,1,0)],0),undefined);
 });
+
+test('a multi-partner donor has the same selectable links in a live view and a recording', async t=>{
+  const w=await createBasin({rules:155,seed:1321,scale:1,controller:'adaptive',habitat:'archipelago',gpu:false});
+  t.after(()=>w.dispose());
+  w.step();
+  const [a,b,c]=w.population.filter(p=>p.massPoints.length>=3).map(p=>p.id);
+  w.clasps.splice(0,w.clasps.length,grip(a,b,0,1,.5),grip(c,a,1,2,-.125),grip(b,a,0,1,.01));
+  const packet=packView(w,a).packet;
+  for(const world of [w,unpackDisplay(packet),unpackRecording(packet)]){
+    assert.equal(observeLife(world,'claspSeveral').count,1);
+    assert.equal(observeLife(world,'claspDifferent').count,1);
+    const before=world.clasps.map(r=>r.b);
+    const panel=claspPanel(world,world.living.get(a),null,line,line,null,null,c).html;
+    assert.match(panel,/2 partners/);
+    assert.ok(panel.includes('data-grip-peer="'+c+'" data-owner="'+a+'" aria-current="true"'));
+    assert.deepEqual(world.clasps.map(r=>r.b),before);
+  }
+});

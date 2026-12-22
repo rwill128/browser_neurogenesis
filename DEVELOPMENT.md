@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## One organism and three neighbors
+
+[Checkpoint 425](docs/SEVERAL-PARTNERS.md) shows simultaneous transfers and cleaning in Living grips. Click a partner to follow that pair. Closing two outgoing connections on #15724 saved 0.081 of 17.510 energy over 84 ticks. The rest increased the amount of light lost at capacity. Test a less saturated chain through #9124 to #9037's swimmer, including the change of direction when #6965 reproduces.
+
 ## Reuse contact measurements
 
 [Checkpoint 424](docs/CONTACT-SWEEPS.md) reuses integrated points with verified identity while finding disk and spring contacts. Eight matched comparisons across 12×, 16× and 24× worlds reduced mean tick time by 0.56–2.33% and matched the full final saves. Tail latency increased in one comparison. Profile the growing 24× world again. Test whether closing one of #15724's outgoing routes affects another recipient or changes light lost at capacity.

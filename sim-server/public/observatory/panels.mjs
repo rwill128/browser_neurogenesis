@@ -361,6 +361,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const power = alive && powerPanel(w, body);
   const encounters = el('gripPartners');
+  const focusPeer = pane.querySelector?.('[data-grip-peer]:focus-visible');
+  const peer = focusPeer?.dataset.owner === String(id) ? Number(focusPeer.dataset.gripPeer) : null;
   const gripFocus = encounters?.dataset?.id===String(id) && encounters.querySelector('summary:focus-visible');
   const rates=el('membraneRates');
   const rateFocus=rates?.dataset?.id===String(id) && rates.querySelector('summary:focus-visible');
@@ -584,6 +586,11 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   }
   if (grainFocus) el('watchGrain')?.focus?.({preventScroll:true});
   if (rateFocus) el('membraneRates')?.querySelector('summary')?.focus({preventScroll:true});
+  if (peer != null) {
+    const panel = el('livingGrips');
+    const target = panel?.querySelector('[data-grip-peer="' + peer + '"]');
+    (target ?? panel)?.focus({preventScroll:true});
+  }
   if (gripFocus) el('gripPartners')?.querySelector('summary')?.focus({preventScroll:true});
   restoreReading?.();
   if (energy) {

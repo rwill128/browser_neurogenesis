@@ -650,6 +650,13 @@ export function mountViewer(source) {
       $('finder').scrollIntoView({ block: 'center' });
       return;
     }
+    if (b.dataset.gripPeer != null) {
+      const owner = Number(b.dataset.owner);
+      if (owner !== selected?.id) return;
+      watchGrip(world.living.get(owner), Number(b.dataset.gripPeer));
+      if (narrow.matches) togglePanel(false);
+      return;
+    }
     if (b.dataset.visitPartner != null) {
       const owner=Number(b.dataset.owner);
       if (owner!==selected?.id) return;

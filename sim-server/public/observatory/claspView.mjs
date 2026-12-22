@@ -1,3 +1,4 @@
+import { partnerOf, flowFrom, gripNetwork, sendsToSeveral, sendsAndReceivesAcrossPartners } from './gripNetwork.mjs';
 import { RESPONSE_RULES, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { surfaceCard } from './surfaceTrace.mjs';
 import { balanceCard, motorPartner, workingPartner } from './gripBalanceView.mjs';
@@ -35,8 +36,10 @@ export const claspChoices = [
   ['clasped','Gripped to another organism'],
   ['claspTip','Initiated a grip'],
   ['claspGiving','Sending energy now'],
+  ['claspSeveral','Sending energy to multiple partners now'],
   ['claspReceiving','Receiving energy now'],
   ['claspMotorIn','Jet or swimmer receiving energy'],
+  ['claspDifferent','Receiving from one and sending to another now'],
   ['claspOpposing','Sending and receiving with one partner now'],
   ['claspBoth','Energy reversed on one grip'],
   ['claspCleaning','Cleaning a partner now'],
@@ -53,10 +56,6 @@ export const claspChoices = [
 ];
 export const claspKeys = new Set(claspChoices.map(([key]) => key));
 
-// Positive flow leaves the initiating cell. Express all rows from the
-// selected organism's perspective, regardless of which cell attached.
-const partnerOf = (r,id) => r.a===id ? r.b : r.b===id ? r.a : undefined;
-const flowFrom = (r,id) => r.a===id ? r.flow : -r.flow;
 function addFlow(route,flow) {
   route.links++;
   if (flow>0) route.out+=flow;
@@ -145,6 +144,8 @@ export function claspMatch(world,body,key,index) {
   if (key === 'hardened') return world.buffers ? !!body.armorState :
     body.massPoints.some(p => !p.detached && p.reactionArmor > 0);
   const links=index.get(body.id);
+  if (key==='claspDifferent') return sendsAndReceivesAcrossPartners(links,body.id);
+  if (key==='claspSeveral') return sendsToSeveral(links,body.id);
   if (key==='claspMotorIn') return motorPartner(links,body)!=null;
   if (key==='claspWashBoth') return washingPartner(links,body.id)!==undefined;
   if (key==='claspWashOut'||key==='claspWashIn') return workingPartner(links,body.id,key==='claspWashOut')!=null;
@@ -612,6 +613,10 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   const history = h && h.recent[0].end <= world.tick;
   if (!alive && !history) return;
   const rows = alive && world.clasps?.filter(r => r.a === body.id || r.b === body.id) || [];
+  // Filter created a local copy. Keep the watched partner's balance
+  // cards above unrelated links without changing simulated contact order.
+  if (partner!=null && rows.length>1) rows.sort((a,b)=>
+    Number(partnerOf(b,body.id)===partner)-Number(partnerOf(a,body.id)===partner));
   const cells = alive ? body.massPoints : [];
   const traits = development?.claspSites;
   const sites = Array.isArray(traits) && traits.length===cells.length && traits.every(p=>p && validClaspGenes(p) && (world.rules<RESPONSE_RULES || validResponse(p))) ? traits : null;
@@ -669,6 +674,7 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   }
   if (!detail) return;
   detail='<button class="wash-link" type="button" data-wash-story aria-haspopup="dialog">See how cleaning works <span aria-hidden="true">↗</span></button>'+detail;
+  detail=gripNetwork(rows,body.id,world.tick,partner,units)+detail;
   const title=alive ? 'Living grips' : 'Grips · last seen', summary=rows.length > 1 ? rows.length+' grips' :
     rows.length ? 'With #'+(rows[0].a===body.id ? rows[0].b : rows[0].a) :
     history ? countLabel(h.meetings,'encounter') : armor ? 'Hardened' : 'Unattached';

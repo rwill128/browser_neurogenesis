@@ -178,6 +178,7 @@ export function advanceMaturation(body, dt, config, reefs) {
       }
       body._updateBlueprintRadiusFromCurrentPhenotype();
       if (t < 1) return false;
+      body.spatialGrid?.observeMature?.(body, a, config, reefs);
     }
     program.active = null;
   }

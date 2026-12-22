@@ -34,6 +34,7 @@ const { values, tokens } = parseArgs({
     rules: { type: 'string' }, controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     x: { type: 'string' }, y: { type: 'string' }, 'grip-control': { type: 'string' },
     'partner-mouth': { type: 'string' }, 'family-child': { type: 'string' }, brace: { type: 'string' },
+    tip: { type: 'string' }, mature: { type: 'string' },
     partner: { type: 'string' }, watch: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
@@ -73,14 +74,21 @@ if (values.help) {
   --brace original|support|control     Follow a wearing joint and the branch it supports.
                     Use only with --resume, --camera follow and --follow ID, without other overlays.
                     The experiment starts at load, before any --start ticks.
+  --tip original|cost|support --mature TICK    Follow one tip at its absolute maturation tick.
+                    Use only with --resume, --camera follow and --follow ID, without other overlays.
+                    Recheck clearance after motion. Cost pays for material without adding a spring.
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
 }
-if (values.brace !== undefined && (!['original','support','control'].includes(values.brace) ||
-    values.watch || !values.resume?.trim() || values.camera !== 'follow' || !values.follow?.trim() ||
-    ['partner','family-child','partner-mouth','grip-control','growth-site','command','joint','shell','bites']
-      .some(name => values[name] !== undefined))) {
+const privateFollow = !values.watch && values.resume?.trim() && values.camera === 'follow' && values.follow?.trim() &&
+  !['partner','family-child','partner-mouth','grip-control','growth-site','command','joint','shell','bites']
+    .some(name => values[name] !== undefined);
+if ((values.tip !== undefined || values.mature !== undefined) &&
+    (!privateFollow || !['original','cost','support'].includes(values.tip) || !values.mature?.trim() || values.brace !== undefined)) {
+  throw new Error('--tip original|cost|support --mature TICK requires a private --resume, --camera follow and --follow ID without other overlays.');
+}
+if (values.brace !== undefined && (!privateFollow || !['original','support','control'].includes(values.brace))) {
   throw new Error('--brace original|support|control requires a private --resume, --camera follow and --follow ID without other overlays.');
 }
 if (values.rules !== undefined && (values.watch || values.resume))
@@ -124,6 +132,7 @@ const options = {
   gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
+if (values.tip) Object.assign(options, {tip:values.tip, mature:integer('mature')});
 if (values['growth-site'] != null) {
   if (values.camera !== 'follow' || options.follow === null)
     throw new Error('--growth-site requires --camera follow and --follow ID.');
@@ -250,9 +259,17 @@ try {
       : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
     let trial;
-    if (opts.brace) {
+    if (opts.brace || opts.tip) {
       if (remote || !opts.resumed || world.buffers || typeof world.step !== 'function')
-        throw new Error('Brace recordings require a private copy of a saved world.');
+        throw new Error('Growth trials require a private copy of a saved world.');
+    }
+    if (opts.tip) {
+      if (opts.mature <= originTick || opts.mature > originTick + opts.start + (opts.frames-1)*opts.ticksPerFrame)
+        throw new Error('--mature must fall after the save and no later than the final frame.');
+      const { followTip, supportOverlay } = await import('/observatory/supportFilm.mjs');
+      trial = followTip(world,opts.follow,opts.mature,opts.tip);
+      overlay = supportOverlay(canvas,world,opts.follow,opts.tip);
+    } else if (opts.brace) {
       const { prepareBrace } = await import('/observatory/braceExperiment.mjs');
       const { followBrace, braceOverlay } = await import('/observatory/braceFilm.mjs');
       trial = followBrace(world, prepareBrace(world,opts.follow,opts.brace));
@@ -366,15 +383,16 @@ try {
       const command = sampleCommand?.(world, subject);
       const joint = sampleJoint?.(world, subject);
       const shell = followSurface?.sample();
-      const brace = trial?.sample();
+      const brace = opts.brace ? trial.sample() : undefined;
+      const tip = opts.tip ? trial.sample() : undefined;
       if (i === opts.frames - 1) followSurface?.stop();
       const recent = drawBites ? (remote ? world.biteFlow : biteLog.snapshotBiteFlow(world)) ?? null : undefined;
       const biteFlow = pair && recent ? biteMarks.encounterBites(recent,exchange) : recent;
-      renderer.draw(world, view, 0, overlay && !shell && !brace ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin,
+      renderer.draw(world, view, 0, overlay && !shell && !trial ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin,
         null, 0, false, false, lights ? lights(world.tick, biteFlow) : null);
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
       // Read while this exact draw is still the current WebGL drawing buffer.
-      let surface = overlay ? overlay(brace ?? shell ?? joint ?? command ?? growth, target, view) : canvas;
+      let surface = overlay ? overlay(tip ?? brace ?? shell ?? joint ?? command ?? growth, target, view) : canvas;
       if (pair) surface = pair.draw(view,exchange,biteFlow,drawBites);
       if (child) {
         exchange.child=child();
@@ -391,7 +409,7 @@ try {
       const image = surface.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
       const sample = remote || overlay || pair || drawBites || i % opts.fps === 0 || i === opts.frames - 1 ? {
-        growth, command, joint, shell, brace, biteFlow, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
+        growth, command, joint, shell, brace, tip, biteFlow, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
         dispersal: world.dispersal?.stats, branches: world.divergence?.branches,

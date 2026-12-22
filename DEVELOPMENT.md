@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can a growing arm protect itself?
+
+[Checkpoint 386](docs/BUD-SUPPORT.md) follows paid tip connections through growth, contact and loss. The four 12× trials compare ordinary growth, material expense and actual spring construction. Four of 125 matched tips outlived their first support in the spring run. Whole-world survival and reproduction varied across seeds. A second link saved #4271’s eye while changing which contacts it made. The private interventions leave current worlds unchanged. Next test inherited, mutable reach at each growth site and verify the learned strain inputs, saves and recordings.
+
+[Holding the cost of each wash fixed](docs/SURPLUS.md#what-did-removing-the-dye-buy) isolated a gain of 4.64 light energy for #3593 during the first 181 strokes. #3973 sent 0.57 less energy and ended almost equally full. Both parents' longer-term outcomes still depend on pending seeds and later encounters. Continue the matched branches through tick 30,000.
+
 ## What does a wash accomplish?
 
 [Checkpoint 385](docs/SURFACE-CHEMISTRY.md) adds a recorded example to **Field guide → See how cleaning works** and **Organism → Living grips**. Follow a real mouth across 42 ticks and compare it with its counterpart when washing costs the same but removes nothing. The mouth recovers, eats twice and briefly puts the parent ahead by nearly five energy. Two ticks later the parent has less storage and that advantage is almost gone. The image loads on demand. Desktop and 390 px Chrome checks covered direct and nested opening, scrubbing, playback and return to the original tick. The generator checks each pictured tick against the independent numerical replay.

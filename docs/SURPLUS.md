@@ -70,6 +70,22 @@ In the ordinary replay #3973 sent 21.88 energy during contact, received none thr
 
 The parents share ancestry through #449. They are one example selected for a strong response. Changing unrelated contacts also altered later births and lifetimes. Disabling either process in this pair shortened the encounter, and withholding cleaning saved energy as well. These are effects of changing the whole interaction. The observations cannot isolate the value of removing the coating alone or establish a reciprocal advantage. Compare the [experiment on an inactive mouth](SURFACE-CHEMISTRY.md) that retained the expense.
 
+## What did removing the dye buy?
+
+The first 181 strokes in the ordinary run cost 0.744612 energy altogether. If every wash leaves the dye in place, the tooth repeatedly works on the same material. That cost 11.263315 energy. Blocking the first stroke alone also changed later contact duration. The last comparison charges the original price on every tick of the first grip while leaving the dye on. Each payment requires the same tooth attached to the same chloroplast and enough energy in both the tooth and its owner. A missed contact invalidates the comparison. Reverse washing and flow through pores remain live.
+
+| Through 12,651 | Ordinary | Original payments, dye stays |
+| --- | ---: | ---: |
+| Tooth payments | 181 | 181 |
+| Recipient's intake from light | 178.112 | 173.476 |
+| Energy received through this grip | 21.882 | 22.453 |
+| Recipient's closing reserves | 480.331 | 476.274 |
+| Cleaner’s closing reserves | 999.938 | 999.935 |
+
+Both partners stayed attached for every scheduled tick. After that the altered pair spent another 176 ticks attached and resumed ordinary washing. By tick 18,000 the recipient had survived 2,897 ticks in both runs. The cleaner survived 3,551 ticks in the ordinary run and 3,704 with matched charges. Its one ordinary child reproduced twice. With matched charges it had no admitted children and two pending seeds fertilized at 13,050 and 13,934. A local energy advantage can be measured directly. Whether both partners left more reproducing descendants remains open.
+
+The trial uses the exact price traced at settlement before dividing by surface area. Read `measure.prices` for the payment series. In the debit control only the experiment records those payments as such. The ordinary grip history records no successful forward scrub and the creature pays the same local, whole-body and upkeep debits. Through the first 181 ticks only forward removal is suppressed. Later changes in contact, behavior and ecology are unconstrained.
+
 ## Repeating the comparison
 
 Use fresh output paths with Chrome, hardware WebGPU and playwright-core. For the original 1333 run substitute 159 for 160. Playback of older saves preserves their rules. The private replay observer can measure new losses from the fork even when an old save lacks a lifetime record.
@@ -80,6 +96,8 @@ node scripts/grip-exposure.mjs islands/tick-12000.ngz 500 leaf
 node scripts/grip-controls.mjs leaf 160 160 transfers
 node scripts/grip-controls.mjs leaf 160 160 contact --mechanical
 node scripts/grip-controls.mjs leaf 5530 160 follow
+node scripts/grip-function.mjs leaf 5530 160 inert inert-once inert-all
+node scripts/grip-debits.mjs leaf 5530 181 matched
 node scripts/grip-pedigree.mjs islands/tick-12000.ngz 3000 early.raw.json > early.json
 node scripts/grip-pedigree.mjs islands/tick-15000.ngz 3000 late.raw.json > late.json
 ```

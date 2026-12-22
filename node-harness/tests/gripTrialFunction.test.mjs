@@ -376,3 +376,43 @@ test('failure during payment restores the cleaner and hooks, including when a de
     assert.equal(a.massPoints[0],p);
   }
 });
+
+test('pay the original sequence on the selected cell only, preserving reverse cleaning and other partners',async()=>{
+  for(const reverse of [false,true]){
+    const baseline=fixture(reverse),fixed=fixture(reverse);
+    const event=stroke(reverse),opts={event,ticks:4};
+    const {measure:x}=await trial(baseline,'normal',opts);
+    assert.equal(x.prices.length,4);
+    const pre=read(fixed.q);
+    const {measure:y}=await trial(fixed,'debit-only',{...opts,debits:x.prices});
+    assert.deepEqual(y.prices,x.prices);
+    assert.deepEqual(read(fixed.q),pre);
+    // The coated recipient can wash back, at its own reduced activity.
+    assert.ok(fixed.p.dyeLoad<.1 && fixed.p.dyeLoad>baseline.p.dyeLoad);
+    assert.equal(fixed.p.cleaning,.5);
+    assert.equal(fixed.a.energyCostFromBaseNodes,baseline.a.energyCostFromBaseNodes);
+    for(const {tick,cost} of x.prices){
+      const link=y.links.find(z=>z.tick===tick && [z.i,z.j].includes(y.cleaner.index));
+      const side=link.i===y.cleaner.index?"P":"Q";
+      near(link["pre"+side].localReserve-link["post"+side].localReserve,cost);
+    }
+    assert.deepEqual(y.doses,x.doses.filter(d=>d.cleaner!==x.cleaner.index));
+    assert.equal(y.doses.length,4);
+    assert.ok(!('omitCleaning' in fixed.grid));
+  }
+});
+
+test('debits require matching ticks, affordable local reserves and contact at the selected sites',async()=>{
+  const event=stroke(),d={tick:1,cost:event.cost};
+  for(const debits of [[],[{...d,cost:0}],[d,d],[d,{tick:2,cost:NaN}]]){
+    await assert.rejects(trial(fixture(),'debit-only',{debits,ticks:2}),/consecutive/);
+  }
+  const f=fixture();
+  await assert.rejects(trial(f,'debit-only',{debits:[d,{tick:2,cost:100}],ticks:2}),/Unaffordable/);
+  assert.equal(f.p.cleaning,.5);
+  assert.ok(!('omitExchange' in f.grid));
+  const g=fixture();
+  g.p.adhesion=g.q.adhesion=0;
+  await assert.rejects(trial(g,'debit-only',{debits:[d]}),/Missing physical contact/);
+  assert.equal(g.p.cleaning,.5);
+});

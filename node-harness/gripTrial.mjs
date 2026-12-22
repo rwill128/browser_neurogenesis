@@ -1,6 +1,6 @@
 // Serialized into a separate browser by startChrome. Use the real solver
 // and track admission independently of a living parent's offspring counter.
-export async function gripTrial(w,{ticks,response,closed,focus,control,event,measure,trackExistingChildren=false,parallel=true,mode=closed?'closed':'normal'}) {
+export async function gripTrial(w,{ticks,response,closed,focus,control,event,measure,debits,trackExistingChildren=false,parallel=true,mode=closed?'closed':'normal'}) {
   // An event adds a physical-cell replay to the same birth and seed ledger.
   // Keep helpers nested because Playwright sends just this function to Chrome.
   if(event!==undefined){
@@ -10,9 +10,15 @@ export async function gripTrial(w,{ticks,response,closed,focus,control,event,mea
         w.tick<event.tick && event.tick<=w.tick+measure &&
         event.cleaner?.id===event.actor && event.target?.id===event.partner &&
         event.cost>0 && event.removed>0) || focus || control || closed ||
-        !['normal','unclean','inert-once','inert-all'].includes(mode))
+        !['normal','unclean','inert-once','inert-all','debit-only'].includes(mode))
       throw Error('Expected an R158+ replay and a measured future cleaning event');
     focus=[event.actor,event.partner];
+  }
+  if(mode==='debit-only' || debits!==undefined){
+    if(mode!=='debit-only' || !event || !Array.isArray(debits) || !debits.length ||
+       debits.some((d,i)=>!d || d.tick!==event.tick+i || d.tick>w.tick+measure ||
+         !Number.isFinite(d.cost) || d.cost<=0) || Math.abs(debits[0].cost-event.cost)>1e-10)
+      throw Error('Expected consecutive paid strokes from the selected event');
   }
   if(response!==undefined && !(event && ticks===measure && mode==='normal' &&
        (response==='baseline' || response==='coated' || response==='bare' ||
@@ -340,6 +346,45 @@ export async function gripTrial(w,{ticks,response,closed,focus,control,event,mea
     const target=locate(partner,event.target),cleaner=locate(actor,event.cleaner);
     data.target=data.sites[site(partner,target)];
     data.cleaner=data.sites[site(actor,cleaner)];
+    // Keep the exact solver price before any area division. A cell that
+    // cannot reach the same partner cannot silently pay at a distance.
+    function matchPayments(){
+      const prices=data.prices=[];
+      const selected=(a,p,b,q)=>a===actor && p===cleaner && b===partner && q===target;
+      if(!debits){
+        watch(grid,'observeSurfacePulse',(a,p,b,q,flow,amount,dye,detail)=>{
+          if(keep() && selected(a,p,b,q) && amount>0)prices.push({tick:w.tick,cost:detail.cost});
+        });
+        return;
+      }
+      let pending;
+      undo.push(()=>{if(pending)cleaner.cleaning=pending.base});
+      watch(grid,'omitCleaning',(a,b,p,q)=>{
+        if(pending)throw Error('Missing wash settlement');
+        const d=debits[prices.length];
+        if(d?.tick!==w.tick || !(selected(a,p,b,q) || selected(b,q,a,p)))return;
+        if(!(cleaner.cleaning>0 && cleaner.localReserve>=d.cost && actor.creatureEnergy>=d.cost))
+          throw Error('Unaffordable cleaning debit at '+w.tick);
+        pending={base:cleaner.cleaning,load:keys.map(k=>target[k]),d};
+        cleaner.cleaning=0;
+      });
+      // Both cleaning directions normally settle before pores open. Only
+      // replace one of them. The reverse wash is free to change the actor.
+      watch(grid,'omitExchange',()=>{
+        if(!pending)return;
+        const {base,load,d}=pending;
+        cleaner.cleaning=base;
+        pending=null;
+        if(keys.some((k,i)=>target[k]!==load[i]))throw Error('Coating changed during debit');
+        cleaner.localReserve-=d.cost;
+        actor.creatureEnergy-=d.cost;
+        actor.energyCostFromBaseNodes+=d.cost;
+        prices.push({tick:w.tick,cost:d.cost});
+      });
+      return ()=>{
+        if(pending || prices.length!==debits.length)throw Error('Missing physical contact for scheduled cleaning debit');
+      };
+    }
     // Alter secretion at one expressed site across every partner. These
     // two callbacks bracket payment, after adhesion and pore matching,
     // before exchange. The embryo, recipe and other sites stay untouched.
@@ -559,6 +604,7 @@ export async function gripTrial(w,{ticks,response,closed,focus,control,event,mea
       data.frames.push(f);
     }
     function validate(){
+      validatePayments?.();
       validateResponse?.();
       if(response!==undefined && response!=='baseline')return;
       if(all && !data.inert.count)throw Error('No cleaning attempts to block');
@@ -572,6 +618,7 @@ export async function gripTrial(w,{ticks,response,closed,focus,control,event,mea
         throw Error('Selected stroke differs from the untreated observation');
     }
     observe();
+    const validatePayments=matchPayments();
     return {grip,tick,data,validate};
   }
 }

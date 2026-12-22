@@ -1,4 +1,4 @@
-// node scripts/grip-cohort.mjs [--check|--json] FROM TO DIR [--open=FILE.ngz] [--receipt=FILE] [DIR ...]
+// node scripts/grip-cohort.mjs [--check|--json|--networks] FROM TO DIR [--open=FILE.ngz] [--receipt=FILE] [DIR ...]
 // Each DIR owns history.log, transfers-T.json.gz, and tick-T.ngz with
 // adjacent tick-T.history.json. Overrides apply to the opening boundary only.
 import assert from 'node:assert/strict';
@@ -7,12 +7,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { readHistory, checkTransfers, digest } from '../node-harness/claspHistory.mjs';
+import { nextDirection,overlap,summarize,reversals } from '../node-harness/gripOverlap.mjs';
 import { gripRepeat } from '../node-harness/gripRepeat.mjs';
 import { BLOCK, indexGrips, gripCohort } from '../node-harness/gripCohort.mjs';
 
 export function parseArgs(args) {
-  const flags = args.filter(arg => arg==='--json' || arg==='--check');
-  assert(flags.length <= 1, 'Choose --check or --json');
+  const flags = args.filter(arg => ['--json','--check','--networks'].includes(arg));
+  assert(flags.length <= 1, 'Choose --check, --json or --networks');
   const [a,b,...rest] = args.filter(arg => !flags.includes(arg));
   const from = Number(a), to = Number(b), dirs = [];
   assert([from,to].every(t => Number.isSafeInteger(t) && t > 0 && t%BLOCK===0) && from < to,
@@ -50,7 +51,7 @@ export function checkPaidTicks({pairs,washes},{flows,payments}) {
   for (const w of washes) assert.equal(clean.get(w.payer+'/'+w.target).size,w.ticks,'Distinct wash ticks');
 }
 
-async function assemble({dir,open,receipt},from,to,check) {
+async function assemble({dir,open,receipt},from,to,mode) {
   const log = join(dir,'history.log');
   const first = open ?? join(dir,'tick-'+from+'.ngz');
   const last = join(dir,'tick-'+to+'.ngz');
@@ -61,7 +62,9 @@ async function assemble({dir,open,receipt},from,to,check) {
   assert.equal(end.stamp.tick,to,'Wrong ending tick');
   assert(end.raw.subarray(0,start.raw.length).equals(start.raw),'History prefix changed');
   const book = indexGrips(end.blocks,from);
-  const traces = [];
+  const directions = mode==='--networks' ? nextDirection(book.people) : null;
+  const meter = directions ? overlap(from,directions) : null;
+  const traces = [], series = [];
   let witnessed = 0;
   for (const block of end.blocks.slice(from/BLOCK)) {
     const bytes = gunzipSync(await readFile(join(dir,'transfers-'+block.tick+'.json.gz')));
@@ -74,12 +77,24 @@ async function assemble({dir,open,receipt},from,to,check) {
     checkTransfers(block,trace);
     checkPaidTicks(block,trace);
     book.observe(trace);
+    if (meter) {
+      const {senders,fork:{actors:f},chain:{actors:c}}=meter.stats;
+      meter.observe(trace);
+      series.push({end:block.tick,senders:meter.stats.senders-senders,
+        forks:meter.stats.fork.actors-f,chains:meter.stats.chain.actors-c});
+    }
     traces.push({to:block.tick,flows:trace.flows.length,payments:trace.payments.length,...checksum});
   }
   const seed = end.stamp.seed;
-  if (check) return 'Seed '+seed+' · verified both saves and history receipts, checked '+traces.length+
+  if (mode==='--check') return 'Seed '+seed+' · verified both saves and history receipts, checked '+traces.length+
     ' transfer blocks. '+witnessed+' had recorded event digests.';
-  return {seed,history:end.proof.history,receipt:true,witnessed,traces,...gripCohort(book),repeat:gripRepeat(book,end.blocks)};
+  const repeat=gripRepeat(book,end.blocks);
+  if (meter) {
+    assert.equal(meter.end,to);
+    return {seed,scale:end.stamp.scale,rules:end.stamp.rules,witnessed,blocks:traces.length,
+      series,directions:directions.totals,reversals:reversals(meter.episodes,book.people),...summarize(meter,repeat.episodes)};
+  }
+  return {seed,history:end.proof.history,receipt:true,witnessed,traces,...gripCohort(book),repeat};
 }
 
 function markdown(r) {
@@ -155,8 +170,8 @@ function markdown(r) {
 export async function main(args) {
   const {from,to,dirs,mode} = parseArgs(args);
   const reports = [];
-  for (const dir of dirs) reports.push(await assemble(dir,from,to,mode==='--check'));
-  if (mode==='--json') return JSON.stringify(reports,null,2);
+  for (const dir of dirs) reports.push(await assemble(dir,from,to,mode));
+  if (mode==='--json'||mode==='--networks') return JSON.stringify(reports,null,2);
   return mode==='--check' ? reports.join('\n') : reports.map(markdown).join('\n\n');
 }
 

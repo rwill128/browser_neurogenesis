@@ -29,7 +29,7 @@ function fixture(){
         living.set(child.id,child);
       }
     }};
-  function solve(){pass.finish(w.state,{EVOLUTION_RULES:158,WORLD_WIDTH:100,WORLD_HEIGHT:100},1/60)}
+  function solve(){pass.finish(w.state,{EVOLUTION_RULES:w.rules,WORLD_WIDTH:100,WORLD_HEIGHT:100},1/60)}
   pass.consider(a,a.massPoints[0],b,b.massPoints[1]);
   pass.consider(a,a.massPoints[1],b,b.massPoints[0]);
   pass.consider(b,b.massPoints[2],c,c.massPoints[0]);
@@ -102,4 +102,27 @@ test('requires a real admission and keeps hooks scoped even on failure',async()=
   await assert.rejects(run(f,'late',{partner:4}),/grip/);
   f.grid.omitExchange=()=>true;
   await assert.rejects(run(f,'late'),/Existing/);
+});
+
+test('a birth can reverse the pore restriction on unchanged anatomy, even completely closing one direction',async()=>{
+  const runs={};
+  for(const mode of ['actual','repeat','late','half','lateGrant','lateOverhead','skip']){
+    const f=fixture();
+    f.w.rules=168;
+    for(const b of f.w.population)for(const p of b.massPoints)p.poreBias=p.washBias=0;
+    f.b.massPoints[1].poreBias=-.75;
+    f.b.massPoints[0].poreBias=-1;
+    runs[mode]=await run(f,mode==='repeat'?'actual':mode);
+  }
+  const r=birthReport(runs);
+  assert.deepEqual(r.gates.actual.map(x=>x.factor),[.25,0]);
+  assert.deepEqual(r.gates.late.map(x=>x.factor),[1,1]);
+  assert.equal(Math.abs(r.flows.actual[1]),0);
+  for(const alter of [
+    x=>x.late.preExchange[0].gate=.25,x=>x.late.preExchange[1].base=2,
+    x=>x.half.preExchange[0].bias[0]=.1,x=>x.half.preExchange[1].fill[0]=1,
+    x=>x.lateGrant.rows[0].conductance+=.1,
+  ]){
+    const bad=structuredClone(runs);alter(bad);assert.throws(()=>birthReport(bad));
+  }
 });

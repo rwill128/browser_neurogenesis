@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { RESPONSE_RULES } from '../sim-server/public/full-sim/js/classes/membraneResponse.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 // Serialized by Playwright into an isolated, disposable world. Pay for the
@@ -22,6 +23,7 @@ export async function gripBirth(w,{parent,partner,mode='actual',parallel=true}) 
     if(!await enableParallelFlow(w) || !await enableParallelDrift(w,2))throw Error('Parallel water unavailable');
   }
   const root=parallel?'./full-sim/js/':'../sim-server/public/full-sim/js/';
+  const {poreGate,RESPONSE_RULES}=await import(root+'classes/membraneResponse.mjs');
   const {settleLocal}=await import(root+'engine/localEnergy.mjs');
   const snap=b=>({id:b.id,energy:b.creatureEnergy,capacity:b.currentMaxEnergy,
     provisions:b.provisions?.held??0,reserves:b.massPoints.map(p=>p.localReserve??null)});
@@ -56,8 +58,22 @@ export async function gripBirth(w,{parent,partner,mode='actual',parallel=true}) 
       return brood;
     });
     hook(grid,'omitExchange',(a,b,p,q)=>{
-      if(pair(a,b))r.preExchange.push({a:a.id,b:b.id,p:p.localReserve,q:q.localReserve,
-        stockA:a.creatureEnergy,stockB:b.creatureEnergy});
+      if(pair(a,b)){
+        const entry={a:a.id,b:b.id,p:p.localReserve,q:q.localReserve,
+          stockA:a.creatureEnergy,stockB:b.creatureEnergy};
+        if(w.rules>=RESPONSE_RULES){
+          // The solver has computed permeability and tension. Its gate
+          // depends on the post-settlement gradient, and may now reverse.
+          const l=opening.find(l=>l.a===a&&l.p===p&&l.b===b&&l.q===q);
+          if(!l)throw Error('Changed grip endpoints.');
+          entry.base=l.row.conductance;
+          entry.gate=poreGate(a,p,b,q);
+          entry.bias=[p.poreBias??0,q.poreBias??0];
+          entry.fill=[p.localReserve/(a.currentMaxEnergy/a.massPoints.length),
+            q.localReserve/(b.currentMaxEnergy/b.massPoints.length)];
+        }
+        r.preExchange.push(entry);
+      }
       return false;
     });
     hook(pass,'finish',function(...args){
@@ -98,15 +114,17 @@ export async function gripBirth(w,{parent,partner,mode='actual',parallel=true}) 
 // initiating cell, which can differ even between two links of this pair.
 export function birthReport({actual:a,repeat,late,half,lateGrant,lateOverhead,skip}){
   assert.deepEqual(repeat,a,'Actual birth measurements failed to repeat.');
-  const shape=rows=>rows.map(({a,b,i,j,age,tension,match,conductance})=>[a,b,i,j,age,tension,match,conductance]);
+  const regulated=a.rules>=RESPONSE_RULES;
+  const shape=r=>r.rows.map(({a,b,i,j,age,tension,match,conductance},n)=>[a,b,i,j,age,tension,match,
+    ...(regulated ? [r.preExchange[n].base,r.preExchange[n].bias] : [conductance])]);
   const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-9*Math.max(1,Math.abs(y)),'Unbalanced birth payment.');
   const signed=row=>row.a===a.parent?row.flow:-row.flow;
-  const flows={prior:a.prior.map(signed)};
+  const flows={prior:a.prior.map(signed)},gates={};
   for(const [mode,r] of Object.entries({actual:a,late,half,lateGrant,lateOverhead,skip})){
     assert.equal(r.mode,mode);
     for(const k of ['seed','scale','rules','tick','parent','partner','opening','prior','preBirth'])
       assert.deepEqual(r[k],a[k],mode+' changed '+k);
-    assert.deepEqual(shape(r.rows),shape(a.rows),mode+' altered the grip geometry or conductance.');
+    assert.deepEqual(shape(r),shape(a),mode+' altered the grip geometry or conductance.');
     const {grant,overhead,total,deferred}=r.draw;
     if(mode==='skip'){
       assert.equal(r.child.length,0);
@@ -122,9 +140,21 @@ export function birthReport({actual:a,repeat,late,half,lateGrant,lateOverhead,sk
     close(r.afterControl.energy-r.afterBirth.energy,deferred);
     close(r.afterClasp[0].energy-r.paid[0].energy,deferred);
     close(r.paid[0].reserves.reduce((s,v)=>s+v,0),r.paid[0].energy);
+    if(regulated)gates[mode]=[];
     for(const [n,row] of r.rows.entries()){
       const site=r.preExchange[n], direct=row.a===a.parent;
       assert.deepEqual([site.a,site.b,row.age],[row.a,row.b,r.prior[n].age+1]);
+      if(regulated){
+        const left=r.beforeClasp[direct?0:1],right=r.beforeClasp[direct?1:0];
+        assert.deepEqual(site.fill,[site.p/(left.capacity/left.reserves.length),
+          site.q/(right.capacity/right.reserves.length)]);
+        const sign=Math.sign(site.fill[0]-site.fill[1]);
+        assert.ok(site.bias.length===2 && site.bias.every(x=>Number.isFinite(x)&&Math.abs(x)<=1));
+        assert.equal(site.gate,(1+Math.min(0,sign*site.bias[0]))*(1-Math.max(0,sign*site.bias[1])));
+        assert.ok(Number.isFinite(site.base)&&site.base>=0);
+        assert.equal(row.conductance,site.base*site.gate);
+        gates[mode].push({parent:site.fill[direct?0:1],partner:site.fill[direct?1:0],factor:site.gate});
+      }
       close(site.p-row.flow,r.afterClasp[direct?0:1].reserves[row.i]);
       close(site.q+row.flow,r.afterClasp[direct?1:0].reserves[row.j]);
     }
@@ -133,6 +163,7 @@ export function birthReport({actual:a,repeat,late,half,lateGrant,lateOverhead,sk
   return {tick:a.tick,parent:a.parent,partner:a.partner,children:a.child.map(c=>c.id),grant:a.draw.grant,
     overhead:a.draw.overhead,positiveFrom:a.parent,sites:a.rows.map(r=>r.a===a.parent?
       {parent:r.i+1,partner:r.j+1}:{parent:r.j+1,partner:r.i+1}),flows,
+    ...(regulated && {gates}),
     delayedMatchesSkip:['beforeClasp','afterClasp','preExchange','rows','external']
       .every(key=>isDeepStrictEqual(late[key],skip[key]))};
 }

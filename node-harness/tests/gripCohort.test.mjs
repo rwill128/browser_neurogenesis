@@ -177,6 +177,9 @@ test('CLI keeps separate worlds and ignores only bytes after the witnessed end',
   const args=['600','1200',a.path,'--open='+a.file('start.ngz'),'--receipt='+a.file('tick-600.history.json'),b.path];
   const reports=JSON.parse(await main([...args,'--json']));
   assert.deepEqual(reports.map(r=>[r.seed,r.parent.all.forward.energy.amount,r.traces.length]),[[1,1,1],[2,1,1]]);
+  const networks=JSON.parse(await main(['--networks',...args]));
+  assert.deepEqual(networks.map(r=>[r.seed,r.stats.energy,r.series,r.chain.p50,r.directions.other.trials]),
+    [1,2].map(seed=>[seed,1,[{end:1200,senders:1,forks:0,chains:0}],null,0]));
   assert.match(await main(args),/## Seed 1[\s\S]+## Seed 2/);
   assert.match(await main(['--check',...args]),/checked 1 transfer block/);
 });

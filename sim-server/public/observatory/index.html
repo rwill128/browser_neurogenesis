@@ -746,6 +746,54 @@
       <div data-forms-list tabindex="0" aria-label="Sampled organisms"></div>
       <div data-forms-legend></div>
     </dialog>
+    <dialog id="foodReplay" aria-labelledby="foodReplayTitle">
+      <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <small>Archipelago 1338 · Organism #7751 · 100 ticks</small>
+      <h2 id="foodReplayTitle">Did it chase that meal?</h2>
+      <p>The gold grain drifts past two mouths on one animal. Mouth 10 stays attached to a neighbor. Choose which signal to change in the replay on the right.</p>
+      <p data-message role="status">Loading both recordings…</p>
+      <div data-study hidden>
+        <div class="wash-jump" role="group" aria-label="Change the food signal on the right">
+          <button type="button" data-arm="early">Hide earlier food</button>
+          <button type="button" data-arm="grain">Hide this grain</button>
+          <button type="button" data-arm="reverse">Reverse cue</button>
+          <button type="button" data-arm="inherited">Inherited only</button>
+        </div>
+        <div class="angle-views">
+          <figure>
+            <figcaption>Original</figcaption>
+            <canvas width="624" height="512" role="img" aria-label="Both mouths and the drifting grain in the original run"></canvas>
+            <div class="angle-event"></div>
+            <div class="angle-sum"></div>
+          </figure>
+          <figure>
+            <figcaption>Replay</figcaption>
+            <canvas width="624" height="512" role="img" aria-label="Same mouths and grain with the chosen change to the eye signal"></canvas>
+            <div class="angle-event"></div>
+            <div class="angle-sum"></div>
+          </figure>
+        </div>
+        <div class="wash-time">
+          <button type="button" data-play>Play</button>
+          <input type="range" aria-label="Recorded tick" min="18001" max="18100" step="1">
+          <output></output>
+        </div>
+        <div class="wash-jump" role="group" aria-label="Jump to an event in the original">
+          <button type="button" data-jump="launch">Drift</button>
+          <button type="button" data-jump="sight">First sight</button>
+          <button type="button" data-jump="near">Near miss</button>
+          <button type="button" data-jump="meal">Meal</button>
+          <button type="button" data-jump="last">End</button>
+        </div>
+        <p data-caption></p>
+        <details>
+          <summary>How to read the replay</summary>
+          <p>The gold trail follows one grain. The two numbered circles show the actual mouth sizes and positions at the feeding test. The gaps below measure the distance from each mouth’s rim to the grain in world units. Both views zoom together as the grain approaches.</p>
+          <p>Eye 2 senses food before the mouth tests for contact on each tick. We changed only the signal used to choose movement. Hiding earlier food affects the first 68 ticks. Hiding or reversing this grain’s bearing starts when the eye first detects it. The water, other animals and the rest of the body keep moving in every replay.</p>
+          <p>Inherited only removes the changes learned during this animal’s life from its response to food in this eye. Its other responses and learning continue. A single meal cannot tell us whether sight or learning usually helps.</p>
+        </details>
+      </div>
+    </dialog>
     <dialog id="angleReplay" aria-labelledby="angleTitle">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <small>Archipelago 1338 · Organism #5035 · 375 ticks</small>
@@ -1006,6 +1054,7 @@
       <button class="wash-link" type="button" id="guideContrast" aria-haspopup="dialog"><i data-icon="play"></i>Does washing pay?</button>
       <button class="wash-link" type="button" id="guideExchange" aria-haspopup="dialog"><i data-icon="play"></i>Watch energy change direction in a grip</button>
       <button class="wash-link" type="button" id="guideSeeds" aria-haspopup="dialog"><i data-icon="play"></i>Follow a pair’s seeds in three replays</button>
+      <button class="wash-link" type="button" id="guideFoodReplay" aria-haspopup="dialog"><i data-icon="play"></i>Did it chase that meal?</button>
       <button class="wash-link" type="button" id="guideAngle" aria-haspopup="dialog"><i data-icon="play"></i>Turn a fang away from its own eye</button>
       <h3>Following a body</h3>
       <p>

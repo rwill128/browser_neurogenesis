@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Which sighting made the difference?
+
+[Checkpoint 416](docs/FOOD-EYES.md#did-it-chase-that-meal) adds **Did it chase that meal?** to the Field guide. Compare two feeding passes side by side. The animal caught the grain with all 16 sightings of it hidden or reversed. Removing earlier sightings of other food diverted the grain before it reached the eye. Compare freely moving animals and examine the influence of each jet on the food's path before generalizing.
+
 ## Following a family through a long run
 
 [Checkpoint 415](docs/GRIP-HISTORY.md#following-families-across-checkpoints) continues a complete research history across saves. Keep the history receipt with each save and the original log. Separate a new birth from an earlier fertilization. Match the opportunity to meet before comparing parental and other grips. At tick 24,000 in 12× world 1339, two continuations agreed byte for byte on all five new transfer records and the entire saved world.

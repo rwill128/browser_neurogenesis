@@ -62,3 +62,43 @@ node scripts/bench-restored-worlds.mjs "$w" . "$d/previous" --parallel --warmup 
 node scripts/compare-eye-family.mjs "$w" "$d/previous" . 375 "$d/trials" >"$d/family.json"
 node scripts/record-basin.mjs --resume "$w" --camera follow --follow 4870 --span 76 --seconds 6.3 --fps 20 --ticks-per-frame 3 --width 1200 --height 880 --out "$d/foragers.mp4" --metadata "$d/foragers.json"
 ```
+
+## Did it chase that meal?
+
+In the **Field guide**, open **Did it chase that meal?** Choose **First sight**, **Near miss**, then **Meal** to follow the approach. The circles are the actual mouths of #7751 during the feeding pass. Gold shows a drifting grain and its previous positions. The views use a shared camera and the same scale. The dashed ring marks a mouth held by another animal. Other body parts are omitted from this view. Every animal and all the water kept moving in both worlds.
+
+![Mouth 10 catches the grain in the original and misses when sight of earlier food is suppressed.](images/food-comparison.png)
+
+In Deep basin 29 of 12× Archipelago 1338, a jet on #6965 held mouth 10 of #7751 for the whole 375 ticks. We observed zero energy crossing this grip in either direction. #7751 had one neuron. We selected this encounter for a closer look after a broader comparison of eye signals showed a missed meal.
+
+1. On tick 18,001, the eye was looking at a different particle. Muting that earlier signal changed the excitation of a muscle between cells 5 and 4 from 0.1930 to 0.2842. The jets received new commands on the following tick.
+2. The gold grain entered at 18,026 in the same place with the same velocity and random motion in both runs. It encountered different local currents immediately. At first sight its position already differed by 3.46 world units. The initial food stocks also differed by about 0.39, consistent with a difference in nutrients at the launch point.
+3. When eye 2 first saw it at 18,069, mouth 6 was 2.31 units away and mouth 10 was 6.95 away. Mouth 6 missed by 0.79 at its closest approach. Mouth 10 made contact at 18,084.
+4. During that approach the grain's movements closed 9.097 units of the gap to mouth 10. The movements of mouth 10 opened the gap by 2.033 units. We measured each change in the order the solver moves the two objects. This tells us how the gap closed. Several animals and the background current could have contributed to the water movement.
+
+### Changing one signal at a time
+
+Each replay starts from the same tick 18,000 save. A hidden signal is withheld during motor choice while the optical scan, water and collisions still run. The inherited response retains any adjustments already transmitted at birth. It substitutes those values for acquired offsets at the food eye's neural readout while allowing learning to continue. The sham makes the same substitution with a copy of the current values. The sham and ordinary world ended byte for byte identical.
+
+| Signal for #7751 | Closest edge gap | Energy from this grain | Who ate it | Reserves at 18,375 |
+|---|---:|---:|---|---:|
+| Ordinary | −0.111 | 89.620005 | #7751 at 18,084 | 492.205 |
+| Same-value substitution | −0.111 | 89.620005 | #7751 at 18,084 | 492.205 |
+| Inherited food response | −0.111 | 89.619943 | #7751 at 18,084 | 492.197 |
+| Earlier food hidden through 18,068 | 1.905 | 0 | #5415 at 18,296 | 403.135 |
+| This grain hidden | −0.171 | 89.619813 | #7751 at 18,084 | 492.306 |
+| Both hidden | 1.908 | 0 | #5415 at 18,297 | 402.791 |
+| This grain's bearing reversed | −0.159 | 89.619847 | #7751 at 18,084 | 491.953 |
+
+A negative gap means the surfaces overlapped during the feeding test. The normal meal added 89.62 to spendable reserves. Total energy rose by 89.38 that tick after other work and income. The observed animal caught this grain even with all 16 sightings of it hidden or reversed. Earlier responses to other food mattered more. This example gives no evidence of learned pursuit of this grain. Test freely moving animals and additional unrelated groups before estimating how often learning helps.
+
+### Reproduce the recordings
+
+Use a fresh output folder with the same hardware WebGPU setup as the grip studies. The replay checks each full ending world, meal receipt, grip identity and sensory timing against measurements. The export checks all 2,625 recorded ticks before retaining the first 100 in each run and the later meal outcomes. Positions are rounded to 0.00001 world unit. The Field guide requests this 18 KB recording only on opening the comparison.
+
+```sh
+node scripts/replay-eye-meal.mjs life-1338/tick-18000.ngz eye-meal
+node scripts/make-food-plate.mjs eye-meal plate.json
+cmp plate.json sim-server/public/observatory/foodPlate.json
+FOOD_REPLAY=eye-meal node --test node-harness/tests/replayEyeMeal.test.mjs node-harness/tests/foodPlate.test.mjs
+```

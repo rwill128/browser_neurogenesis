@@ -43,6 +43,7 @@ import { varyBrace } from '../engine/braces.mjs';
 import { varyJoints } from '../engine/intercalation.mjs';
 import { reproductionWait, roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
 import { advanceMaturation, growthReference, startMaturation } from '../engine/maturation.mjs';
+import { RESERVOIR_RULES, reserveDye } from '../engine/reservoir.mjs';
 import { tryRegeneration } from '../engine/regeneration.mjs';
 import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
 import { applyBends, bending, bindBends, varyBending } from '../engine/bending.mjs';
@@ -4888,7 +4889,8 @@ export class SoftBody {
                         weight: Math.max(0, Number(config.DYE_EMITTER_EFFECT_WEIGHT) || 0.4),
                         includeEmitterInhibition: true
                     });
-                    const dyeEmissionStrength = 50 * (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point) * emitterDyeScale * localPower(point);
+                    let dyeEmissionStrength = 50 * (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point) * emitterDyeScale * localPower(point);
+                    if (config.EVOLUTION_RULES >= RESERVOIR_RULES) dyeEmissionStrength = reserveDye(this, point, dyeEmissionStrength);
                     fluidFieldRef.addDensity(fluidGridX, fluidGridY, point.dyeColor[0], point.dyeColor[1], point.dyeColor[2], dyeEmissionStrength);
                 }
 

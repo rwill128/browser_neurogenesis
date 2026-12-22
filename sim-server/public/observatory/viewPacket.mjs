@@ -22,6 +22,8 @@ import { recordWeapon, readWeaponRow, readWeaponPoint } from './weaponState.mjs'
 import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { recordFang, readFangRow, readFangState } from './fangState.mjs';
 import { recordEmbedding, readEmbeddings } from './embeddedView.mjs';
+import { RESERVOIR_RULES } from '../full-sim/js/engine/reservoir.mjs';
+import { readReservoirs, recordReservoir } from './reservoirView.mjs';
 import { POWER_RULES, inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { packPower, readPower } from './powerView.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
@@ -436,7 +438,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const tipSupports = world.rules >= CLOSING_REACH_RULES ? [] : undefined;
   const mountedSites = world.rules >= MOUNT_RULES ? [] : undefined;
   const growthReturns = world.rules >= RETURN_RULES ? [] : undefined;
-  let tipReaches, frays, embeddedTeeth;
+  let tipReaches, frays, embeddedTeeth, reservoirs;
   const canFray = world.rules >= FRACTURE_RULES;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
@@ -595,6 +597,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       if (defenses) fangRow = recordFang(fangRow,slot,i,p);
       if (type === NodeType.PREDATOR && p.embedded)
         embeddedTeeth = recordEmbedding(embeddedTeeth, world, b, i, p);
+      if (type === NodeType.EMITTER && world.rules >= RESERVOIR_RULES && (p.dyeStock || p.dyeRepair))
+        reservoirs = recordReservoir(reservoirs, b, i, p);
       if (filters && p.fouling > 0) (filter ??= [slot, null, null]).push(i,p.fouling);
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
       if (dyeLoad) dyeLoad[k / POINT] = dyeByte(p.dyeLoad);
@@ -681,7 +685,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
+  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, reservoirs, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -893,7 +897,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
+  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, embeddedTeeth, reservoirs, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const { stock, remnants } = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
@@ -921,6 +925,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(filterRows && { filterRows }),
     ...(fangRows && { fangRows }),
     ...(embeddedTeeth && { embeddedTeeth }),
+    ...(reservoirs && { reservoirs }),
     ...(weaponRows && { weaponRows }),
     ...(armorRows && { armorRows }),
     ...(gripRows && { gripRows }),
@@ -1693,6 +1698,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
   view.embeddedTeeth = readEmbeddings(packet.embeddedTeeth, view, packet.counts.points);
+  view.reservoirs = readReservoirs(packet.reservoirs, view, packet.counts.points);
   if (packet.birthTurns !== undefined && (packet.birthTurns !== true || !(view.rules >= RESPONSE_RULES)))
     throw Error('Invalid birth turn marker.');
   view.hasBirthTurns = packet.birthTurns === true;

@@ -11,14 +11,16 @@ const { values } = parseArgs({ options: {
   seed:{type:'string',default:'1338'}, scale:{type:'string',default:'4'},
   ticks:{type:'string',default:'1200'}, rules:{type:'string',default:String(FRACTURE_RULES)},
   protect:{type:'string'}, follow:{type:'string'}, parallel:{type:'boolean'}, events:{type:'boolean'},
-  'free-fangs':{type:'boolean'},
+  'free-fangs':{type:'boolean'}, habitat:{type:'string',default:'archipelago'},
 }});
 const seed=+values.seed, scale=+values.scale, rules=+values.rules, ticks=+values.ticks;
 if (![seed,scale,rules,ticks].every(Number.isSafeInteger) || ticks<1 || rules<FRACTURE_RULES ||
     (values.follow!==undefined && !/^\d+$/.test(values.follow)) ||
     (values.protect!==undefined && !/^(all|\d+)$/.test(values.protect)))
   throw new Error('Use --seed N --scale N --ticks N [--protect all|ID] [--follow ID] [--parallel] [--events]');
-const w=await createBasin({scale,seed,rules,habitat:'archipelago',controller:'adaptive',gpu:false});
+const habitat=values.habitat;
+if (!['archipelago','basin'].includes(habitat)) throw new Error('Use --habitat archipelago or --habitat basin.');
+const w=await createBasin({scale,seed,rules,habitat,controller:'adaptive',gpu:false});
 try {
   if(values.parallel) await enableParallelWater(w);
   const g=w.state.spatialGrid, injured=new Set(), rebuilt=new Set(), hits=new WeakMap();
@@ -28,6 +30,14 @@ try {
   };
   let wounds=0, cuts=0, lost=0, braces=0, buds=0, paid=0, peak=0, entries=0, pulls=0, extracted=0;
   if (values['free-fangs']) g.omitEmbedding=()=>true;
+  let ruptures=0, self=0, secretion=0;
+  g.observeDyeBurst=(a,p,b,q,released,x,y,spill,film=0)=>{
+    ruptures++;
+    if (a===b) self++;
+    secretion+=released;
+    record(b,{rupture:q.policyOrigin,attacker:a.id,weapon:p.policyOrigin,thorn:!!p.thorn,
+      color:q.dyeBlend,released,film,remainder:q.dyeStock,repair:q.dyeRepair});
+  };
   g.observeEmbedding=(b,p,prey,q,hold)=>{
     entries++;
     record(b,{fang:p.policyOrigin,prey:prey.id,site:q.policyOrigin,depth:hold.depth});
@@ -72,7 +82,7 @@ try {
   const stillHere=ids=>Array.from(ids).filter(id=>w.living.has(id)).length;
   console.log(JSON.stringify({seed,scale,rules,ticks,protect:values.protect,wounds,cuts,lost,braces,buds,paid,
     amputees:injured.size,aliveAtEnd:stillHere(injured),startedRebuilding:rebuilt.size,
-    peak,alive:w.population.length,births:w.births,deaths:w.deaths,entries,pulls,
+    peak,alive:w.population.length,births:w.births,deaths:w.deaths,habitat,entries,pulls,ruptures,self,secretion,
     freeFangs:!!values['free-fangs'],follow:values.follow,extracted:values.follow===undefined?undefined:extracted,
     physicsDeaths:w.state.instabilityTelemetry?.totalPhysicsRemoved,ms,digest:await digest(w)}));
 } finally {w.dispose();}

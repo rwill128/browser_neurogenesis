@@ -47,3 +47,18 @@ Penetration depends on the depth of overlap and the work driving the point throu
 node scripts/audit-fractures.mjs --follow 112 --ticks 31 --rules 170 --seed 1321
 node scripts/audit-fractures.mjs --follow 112 --ticks 31 --rules 170 --seed 1321 --free-fangs
 ```
+
+## A violet gland ruptures
+
+![A red fang approaches the violet gland beside a gold mouth, empties it and tears away the mouth while the two bodies remain joined](images/gland-185.jpg)
+
+Follow the second organ from the left on the pink animal. At tick 175, #480 takes 57.05 energy and punctures #185's violet gland. About 155 units of dye go into the water. The fang catches. A separate adhesive bond forms at tick 177. The joint to the mouth parts at 179, carrying 91.74 energy out of the pink body. The animals remain attached through tick 400 with no energy flowing across that bond.
+
+A gland saves a fraction of what the cell has already paid to emit. The emitter allele and cell size determine capacity. A full bulb lets later secretion flow straight through. The liquid inside has the volume-weighted color of all the deposits. A new neural command can change the incoming color. Cutting through the covering spills a fraction of the contents, even in a self-strike. Replacing the torn wall consumes half the released volume in future synthesis. Neither damage nor a full reservoir passes into an egg.
+
+Deleting only the violet plume in a replay from tick 174 left the rupture, bite, clasp and severing intact. Both animals' energy totals differed by less than 0.0001 at tick 400. In a different encounter at tick 976, suppressing a cyan-blue plume from #394 reduced the strongest additional inhibition measured on #456's thorn by 1.19 percentage points over the next 80 ticks. These are examples of exposure. We haven't demonstrated improved survival.
+
+```sh
+node scripts/audit-fractures.mjs --rules 171 --habitat basin --seed 1351 --follow 185 --ticks 240 --parallel
+node scripts/record-basin.mjs --rules 171 --habitat basin --seed 1351 --scale 4 --controller adaptive --cpu --camera follow --follow 185 --span 64 --start 130 --seconds 5 --fps 24 --ticks-per-frame 1 --out artifacts/gland.mp4
+```

@@ -1656,7 +1656,7 @@ export function stepWorld(state, dt, options = {}) {
       const wound = runtimeConfig.EVOLUTION_RULES >= CLASP_RULES && scatter
         ? (a,p,b,q,load,lost) => shedWound(state,scatter,a,p,b,q,load,lost) : null;
       (contacts.fangs ??= new FangPass()).finish(population, runtimeConfig, state.spatialGrid,
-        state.fluidField?.reefs, contacts, filters?.onTear, wound);
+        state.fluidField?.reefs, contacts, filters?.onTear, wound, state.fluidField);
     }
     state.claspPass?.finish(state,runtimeConfig,dt);
     stepTiming.creatureUpdateMs += now() - start;

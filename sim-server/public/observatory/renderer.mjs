@@ -2,6 +2,8 @@ import { showClasps, canvasClasps, canvasArmor } from './claspDraw.mjs';
 import { frayPose, canvasFray } from './frayDraw.mjs';
 import { remnantPose, canvasRemnant } from './remnantDraw.mjs';
 import { canvasEmbedded } from './embeddedDraw.mjs';
+import { canvasReservoir, reservoirOpacity } from './reservoirDraw.mjs';
+import { reservoirsFor } from './reservoirView.mjs';
 import { displayedPower, canvasPower } from './powerView.mjs';
 import { filterGeometry, beadOffset, canvasFilter, canvasFouling } from './filterView.mjs';
 import { showTeeth, canvasTooth, canvasSocket, canvasVenom, thornCharge } from './toothView.mjs';
@@ -603,6 +605,7 @@ export function makeRenderer(canvas, fallbackSurface) {
         });
       }
       const power = surface && z >= .84 && displayedPower(world,b);
+      const glands = layer === 0 && z >= .84 && reservoirsFor(world, b);
       if (!frame) membrane(0, 0);
       else images(frame, box.minX - 9, box.minY - 9, box.maxX + 9, box.maxY + 9, membrane);
       // The soft envelope can completely cover the link between nearby
@@ -650,6 +653,13 @@ export function makeRenderer(canvas, fallbackSurface) {
           const r=.75*p.radius, fade=Math.min(1,(r*z-2)/4);
           if (fade>0) emit(28,p.pos.x+dx,p.pos.y+dy,r+1/z,r+1/z,ink.rgb,
             fade*(background ? .47 : 1),0,r,stainHeight(p));
+        }
+        if (glands) for (let j=0; j<glands.length; j++) {
+          const sac = glands[j];
+          if (!sac) continue;
+          const p = massPoints[j], r = p.radius * .75, opacity = reservoirOpacity(p,z);
+          if (opacity > 0) emit(32,p.pos.x+dx,p.pos.y+dy,r,r,sac.rgb,
+            opacity * (background ? .47 : 1),0,sac.fill,sac.torn);
         }
         if (power) for (let j=0; j<power.length; j++) {
           if (power[j] === 1) continue;
@@ -1070,6 +1080,7 @@ function simpleRenderer(canvas) {
       if (layer === 0 && z >= .48 && b.filterWeb) canvasFilter(ctx,b.filterWeb,massPoints,z);
       const power = surface && z >= .84 && displayedPower(world,b);
       const stained = showBoundDye(world,b,z,layer);
+      const glands = layer === 0 && z >= .84 && reservoirsFor(world, b);
       for (let j=0; j<massPoints.length; j++) {
         const p = massPoints[j];
         // Canvas has no surface buffer. Keep a fine rim around the
@@ -1111,6 +1122,7 @@ function simpleRenderer(canvas) {
             disk({ x: p.pos.x + dx, y: p.pos.y + dy }, .41 * r, '#041527');
           }
           if (stained) canvasStain(ctx,p,z);
+          if (glands?.[j]) canvasReservoir(ctx,p,glands[j],z);
           if (power && power[j] < 1) canvasPower(ctx, p, power[j], z);
           if (p.venomLoad > 0 && z >= .84) canvasVenom(ctx,p,z);
           const fouling = b.fouledFangs?.[j] ?? p.fouling;

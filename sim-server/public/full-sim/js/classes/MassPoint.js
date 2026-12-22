@@ -1,3 +1,4 @@
+import { RESERVOIR_RULES } from '../engine/reservoir.mjs';
 import { TOUCH_RULES } from './touchResponse.mjs';
 import { DYE_CHEMISTRY_RULES } from './dyeChemistry.mjs';
 import { FILTER_RULES } from './filterGenes.mjs';
@@ -36,9 +37,8 @@ const optional = new Set([
     // Early R154 archives placed these genes in the tail. Preserve that
     // order on import as well as the fixed prefix used by new points.
     ...WEAPON_FIELDS, ...VENOM_FIELDS, 'reactionArmor',
-    // The growth-order receipt is rare. Accept it last on restore so a
-    // marked bud keeps the same reserved slots as an unmarked one.
-    'deferredRole',
+    // A late bud or a charged gland keeps the ordinary point layout.
+    'deferredRole', 'dyeStock', 'dyeRepair', 'dyeBlend',
     // A caught tooth appends its handle after all reserved fields. Leave
     // unused handles off the wire on both fresh and restored animals.
     'embedded',
@@ -112,6 +112,11 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
         if (rules >= CLASP_RULES) {
             point.reactionArmor = undefined;
             point.deferredRole = undefined;
+            if (rules >= RESERVOIR_RULES) {
+                point.dyeStock = undefined;
+                point.dyeRepair = undefined;
+                point.dyeBlend = undefined;
+            }
             if (!Object.hasOwn(point, 'localPower')) Object.defineProperty(point, 'localPower', hiddenPower);
         }
     }
@@ -156,7 +161,7 @@ export function readPointFields(point, fields, read, rules) {
         // A headerless embryo can wake while a different basin is bound.
         // Reserve the whole optional tail in that case. Unused slots are
         // absent on the wire, including when the embryo predates pigment.
-        reserveSurface(point, rules ?? (point.adhesion === undefined ? VENOM_RULES : CLASP_RULES));
+        reserveSurface(point, rules ?? (point.adhesion === undefined ? VENOM_RULES : RESERVOIR_RULES));
     }
     for (let i = 0; i < tail.length; i++) {
         const key = fields[start + i];

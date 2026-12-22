@@ -3,6 +3,7 @@ import { FANG_MECHANICS_RULES } from '../full-sim/js/engine/fangMechanics.mjs';
 import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mjs';
 import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
 import { EMBEDDING_RULES, validEmbedding } from '../full-sim/js/engine/embedding.mjs';
+import { RESERVOIR_RULES, validReservoir } from '../full-sim/js/engine/reservoir.mjs';
 import { FRACTURE_RULES } from '../full-sim/js/engine/fracture.mjs';
 import { validRegeneration } from '../full-sim/js/engine/regeneration.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
@@ -728,6 +729,8 @@ function decode(bytes, state, kind, rules) {
         hasTouchBias ??= touchBias;
         check(hasTouchBias === touchBias);
       }
+      const reservoir = fields.includes('dyeStock') || fields.includes('dyeRepair') || fields.includes('dyeBlend');
+      if (reservoir) check(kind === BODY && proto === MassPoint.prototype && !(rules < RESERVOIR_RULES) && fields.includes('dyeStock') && fields.includes('dyeBlend'));
       const reacted = fields.includes('reactionArmor');
       if (reacted) check(clasp && proto === MassPoint.prototype);
       const web = fields.includes('filterWeb'), fouling = fields.includes('fouling');
@@ -748,7 +751,7 @@ function decode(bytes, state, kind, rules) {
       const opening = fields.includes('opening') && fields.includes('journey');
       if (mobilization || opening) check(!(rules < OPENING_RULES) && kind !== PARTICLES);
       check(!fields.includes('solarWork'));
-      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling, defensePoint, weapon, venomPoint, reacted };
+      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling, defensePoint, weapon, venomPoint, reacted, reservoir };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -763,7 +766,7 @@ function decode(bytes, state, kind, rules) {
       check(!lateOwner);
       lateOwner = v;
     }
-    if (schema.renewalPoint || schema.advanced || schema.fouling || schema.defensePoint || schema.venomPoint || schema.reacted) (liveOnly ??= new Set()).add(v);
+    if (schema.renewalPoint || schema.advanced || schema.fouling || schema.defensePoint || schema.venomPoint || schema.reacted || schema.reservoir) (liveOnly ??= new Set()).add(v);
     // Only one body-wide recipe per specimen or donor. Checking the
     // owner also covers nested plans, pending buds and parent records.
     if (schema.mobilization) {
@@ -787,6 +790,7 @@ function decode(bytes, state, kind, rules) {
       readPointFields(v, fields, () => read(depth + 1), rules);
       if (schema.defensePoint) for (const key of FANG_POINT_FIELDS)
         if (fields.includes(key)) check(v[key] !== undefined);
+      if (schema.reservoir) check(v.dyeStock !== undefined && (!fields.includes('dyeRepair') || v.dyeRepair !== undefined));
       if (schema.advanced) check(Number.isInteger(v.deferredRole) && v.deferredRole >= 0 &&
         v.deferredRole <= NodeType.REPULSOR && typeof v.policyOrigin === 'string' && v.policyOrigin.startsWith('dev/'));
     } else for (const field of fields) {
@@ -827,6 +831,10 @@ function decode(bytes, state, kind, rules) {
   check(byte() === VERSION && byte() === kind);
   const root = read(0);
   check(cursor === bytes.length);
+  if (rules >= RESERVOIR_RULES && kind !== PARTICLES) {
+    const strength = (kind === BODY ? root : root.genome)?.emitterStrength;
+    check(Number.isFinite(strength) && strength >= 0 && strength <= 3);
+  }
   if (lateOwner) check(lateOwner === root?.brain?.brainNode?.neuronData &&
     Number.isSafeInteger(lateOwner.latePolicyAge));
   if (weaponPlans || weaponPoints || (rules >= VENOM_RULES && kind !== PARTICLES)) {
@@ -870,7 +878,7 @@ function decode(bytes, state, kind, rules) {
     // Only tissue that has actually lived can have these receipts.
     check(root.id >= 0 && Array.isArray(root.massPoints));
     for (const p of root.massPoints) if (liveOnly.delete(p)) {
-      check(!p.detached);
+      check(!p.detached && validReservoir(root,p,rules));
       if (FANG_POINT_FIELDS.some(key => p[key] !== undefined)) check(validFangPoint(p, root.surfaceGenes));
     }
     if (liveOnly.size) checkRetiredSupports(root, liveOnly, rules);
@@ -914,7 +922,7 @@ function checkRetiredSupports(body, remaining, rules) {
     for (const { s } of program.active.rods) supports.add(s.p1);
   }
   for (const p of remaining) {
-    check(p.detached === true && supports.has(p));
+    check(p.detached === true && supports.has(p) && validReservoir(body,p,rules));
     if (FANG_POINT_FIELDS.some(key => p[key] !== undefined)) check(validFangPoint(p, body.surfaceGenes, true));
     if (p.fouling !== undefined) check(body.surfaceGenes?.mucus !== undefined && validFouling(p,true));
   }

@@ -19,6 +19,7 @@ import { filterSpan, considerFilter, cutFilter } from './filterCuts.mjs';
 import { FANG_MECHANICS_RULES, applyExtension, stressFang } from './fangMechanics.mjs';
 import { injectVenom } from '../classes/thornVenom.mjs';
 import { EMBEDDING_RULES, embedTooth, pullEmbedded } from './embedding.mjs';
+import { RESERVOIR_RULES, ruptureDye } from './reservoir.mjs';
 import { FRACTURE_RULES, woundJoint } from './fracture.mjs';
 import { punctureDefense } from '../classes/fangDefense.mjs';
 
@@ -129,7 +130,7 @@ export class FangPass {
     this.circulation = {};
   }
 
-  finish(population, config, grid, reefs, origins, onTear, onWound) {
+  finish(population, config, grid, reefs, origins, onTear, onWound, fluid) {
     const { armed, neighbors } = this;
     if (this.boxes.length < 4 * population.length) this.boxes = new Float64Array(5 * population.length);
     const boxes = this.boxes;
@@ -265,6 +266,8 @@ export class FangPass {
           hit.reaction = load;
         if (load.cutWork > 0) {
           woundJoint(prey, target, load, grid);
+          if (config.EVOLUTION_RULES >= RESERVOIR_RULES && target.dyeStock > 0)
+            ruptureDye(body, fang, prey, target, load, fluid, grid);
           if (config.EVOLUTION_RULES >= EMBEDDING_RULES && target.policyOrigin) {
             const hold = embedTooth(body,fang,prey,target,tooth,load,grid);
             if (hold) {

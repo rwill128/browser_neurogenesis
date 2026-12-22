@@ -1609,8 +1609,15 @@ dialog select,
   align-items: center;
   gap: 8px;
 }
-.wash-ids { color: var(--mint); text-align: center; line-height: 1.2; }
+.wash-ids { color: var(--mint); text-align: center; line-height: 1.2; overflow-wrap: anywhere; }
 .wash-ids b { color: var(--ink); font: 12px var(--mono); }
+.wash-kin {
+  margin-top: 5px;
+  text-align: center;
+  color: #e7cffc;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
 .wash-stroke { padding-top: 7px; }
 .wash-stroke + .wash-stroke { margin-top: 7px; border-top: 1px solid #24394c; }
 .wash-path { margin-bottom: 3px; font-weight: 600; }

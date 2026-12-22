@@ -1,12 +1,14 @@
 // One unmodified Archipelago or a matched replay of one pair.
-// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE] [--rules=166]
+// node scripts/clasp-evolution.mjs DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE] [--rules=166] [--history]
+// History starts at founding. Each block includes all new admissions,
+// directed payments by pair and tissue lost in splits, including short lives.
 // MODE normal, closed, touch, apart, unclean or tether. Controls never produce saves.
 import { mkdir, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { startChrome } from './webgpu-world.mjs';
 
-async function observe(w,{ticks,mode,idA,idB}) {
+async function observe(w,{ticks,mode,idA,idB,history}) {
   const grid=w.state.spatialGrid;
   const pair=(a,b)=>(a.id===idA && b.id===idB)||(b.id===idA && a.id===idB);
   function pose(b) {
@@ -39,6 +41,32 @@ async function observe(w,{ticks,mode,idA,idB}) {
   function example(key,value,row) {
     if(value>0 && !(examples[key]?.value>=value)) examples[key]={value,tick:w.tick,...row};
   }
+  // Never infer an absent wash from the four records retained by a
+  // survivor. These independent blocks cover each actual grip back to
+  // founding. Peak gain is an activity change, never an energy credit.
+  const washes=history && new Map(),roster=[],splits=[];
+  const arrival=b=>{
+    const h=b.observation;
+    roster.push({id:b.id,parent:h.parent,donor:h.donor,born:h.tick,generation:b.generation,
+      release:h.journey?.[0]??null,fertilized:h.journey?.[3]??null,region:h.regionId,anatomy:b.blueprintPoints.length});
+  };
+  let next=w.state.nextSoftBodyId;
+  if(history && !w.tick)for(const b of w.population)arrival(b);
+  if(history)grid.observeBranchLoss=(b,removed,expired,energy)=>{
+    const gone=[...removed];
+    splits.push({tick:w.tick,id:b.id,before:b.massPoints.length,expired,energy,
+      gone:gone.map(p=>[p.policyOrigin,p.nodeType,p.ageTicks,p.maxAgeTicks,p.renewedTicks??0])});
+  };
+  if(history)grid.observeSurfacePulse=(x,u,y,v,added,amount,poison,detail,before,after)=>{
+    if(!(amount>0))return;
+    const key=x.id+'/'+y.id;
+    let pair=washes.get(key);
+    if(!pair)washes.set(key,pair={payer:x.id,target:y.id,first:w.tick,last:-1,ticks:0,payments:0,cost:0,gain:0,peak:null});
+    if(pair.last!==w.tick){pair.last=w.tick;pair.ticks++}
+    pair.payments++; pair.cost+=detail.cost; pair.gain+=after-before;
+    if(!pair.peak || pair.peak.gain<after-before)pair.peak={tick:w.tick,from:u.policyOrigin,to:v.policyOrigin,
+      fromRole:u.nodeType,toRole:v.nodeType,before,after,gain:after-before,cost:detail.cost};
+  };
   grid.observeClasp=(r,a,p,b,q)=>{
     events.siteTicks++;
     if(r.age===1)events.starts++;
@@ -54,6 +82,16 @@ async function observe(w,{ticks,mode,idA,idB}) {
     if(signed>0)row.ab+=signed;
     else row.ba-=signed;
     row.clean+=clean;
+    if(history){
+      row.contacts=(row.contacts??0)+1;
+      // Both points have a cleaning surface. A payment still requires
+      // bound material, local energy and a working secretion.
+      row.eligible=(row.eligible??0)+Number(p.cleaning>0 && q.cleaning>0);
+      // Last settled positions before this block's first grip.
+      const first=a.id===lo?a:b,second=a.id===lo?b:a;
+      row.firstRegion??=[first.observation.regionId,second.observation.regionId];
+      if(r.scrubA>0 && r.scrubB>0)row.simultaneous=(row.simultaneous??0)+1;
+    }
     example('age',r.age,r);
     example('net',Math.abs(r.forward-r.backward),r);
     example('reversal',Math.min(r.forward,r.backward),r);
@@ -135,6 +173,11 @@ async function observe(w,{ticks,mode,idA,idB}) {
     w.step();
     await w.fluid.settled();
     if(!w.fluid.solver)throw Error('WebGPU lost');
+    if(history)while(next<w.state.nextSoftBodyId){
+      const born=w.living.get(next++);
+      if(!born || born.observation.tick!==w.tick)throw Error('Missing admission');
+      arrival(born);
+    }
     sample();
     for(const {b,row,used,cost,placed} of proposed){
       row.paid=b.growthEventsCompleted>used;
@@ -176,12 +219,14 @@ async function observe(w,{ticks,mode,idA,idB}) {
     returns:returns&&[...returns.values()],
     deaths:w.deaths,generation:w.maxGeneration,size,maxError,events,examples,debris,drifting:pieces.size,
     live:w.clasps.map(r=>({...r})),pairs:[...pairs.values()],frames,
+    ...(history && {roster,washes:[...washes.values()],splits}),
     family:a?[family(a),family(b)]:undefined,elapsed:(performance.now()-begin)/1000};
 }
 
-const args=process.argv.slice(2);
+const history=process.argv.includes('--history');
+const args=process.argv.slice(2).filter(s=>s!=='--history');
 const versions=args.filter(x=>x.startsWith('--rules='));
-const rules=Number(versions[0]?.slice(8)??155);
+const rules=Number(versions[0]?.slice(8)??(history?166:155));
 if(versions.length>1 || !Number.isSafeInteger(rules) || rules<155 || rules>166)throw Error('Expected --rules from 155 to 166');
 const [dir,s,z,t,interval='3000',resume,x,y,mode='normal']=args.filter(x=>!x.startsWith('--rules='));
 const [scale,seed,ticks,every]=[s,z,t,interval].map(Number);
@@ -190,6 +235,8 @@ if(!dir||![scale,seed,ticks,every].every(Number.isSafeInteger)||ticks<1||every<1
    !['normal','closed','touch','apart','unclean','tether'].includes(mode)||
    ((mode!=='normal'||x!=null) && (!resume||![idA,idB].every(Number.isSafeInteger)||idA===idB)))
   throw Error('Expected DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE]');
+if(history && (rules<166 || resume || mode!=='normal' || every%600 || ticks%600))
+  throw Error('Full histories require a fresh R166 run with end tick and save interval divisible by 600');
 await mkdir(dir);
 const host=await startChrome({scale,seed,habitat:'archipelago',controller:'adaptive',rules,resume},{intervene:observe});
 try {
@@ -197,7 +244,7 @@ try {
      host.habitat!=='archipelago' || host.controller!=='adaptive') throw Error('Wrong experiment or end tick');
   let tick=host.tick;
   while(tick<ticks){
-    const row=await host.intervene({ticks:Math.min(600,ticks-tick,every-tick%every),mode,idA,idB});
+    const row=await host.intervene({ticks:Math.min(600,ticks-tick,every-tick%every),mode,idA,idB,history});
     console.log(JSON.stringify(row));
     tick=row.tick;
     if(idA==null && (!(tick%every)||tick===ticks||!row.n)) {

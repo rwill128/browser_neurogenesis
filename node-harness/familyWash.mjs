@@ -1,0 +1,108 @@
+// Replay evidence only. A payment need not improve the recipient's energy
+// balance. Multiple cell links can occupy a single tick of attachment.
+import assert from 'node:assert/strict';
+
+export const familyArms = ['normal','unclean','closed','grip-only','apart'];
+
+function receipts(r, pair) {
+  const { links,sites,frames } = r.measure;
+  assert.equal(frames.length,r.to-r.from);
+  for (const [i,f] of frames.entries()) assert.equal(f.tick,r.from+i+1);
+  const linkedTicks=new Set(), washes=new Map(), contacts=[];
+  let prior=r.from;
+  for (const {tick,row,i,j,radiusP,radiusQ} of links) {
+    assert.ok(tick>r.from && tick>=prior && tick<=r.to);
+    prior=tick;
+    assert.deepEqual([row.a,row.b].sort((x,y)=>x-y), [pair.a.id,pair.b.id]);
+    assert.equal(sites[i].body,row.a);
+    assert.equal(sites[j].body,row.b);
+    linkedTicks.add(tick);
+    contacts.push([tick,row.a,row.i,row.b,row.j,row.age,i,j]);
+    // scrubA is the load removed FROM A, paid for by B. The cost scales
+    // with the radius of the recipient on this tick, even during growth.
+    function count(from,to,amount,radius) {
+      if (!amount) return;
+      assert.ok(amount>0 && radius>0);
+      const k=from+'/'+to;
+      if(!washes.has(k)) washes.set(k,{payer:sites[from],target:sites[to],
+        first:tick,last:tick,strokes:0,cost:0});
+      const entry=washes.get(k);
+      entry.strokes++;
+      entry.last=tick;
+      entry.cost+=2*amount*(radius*radius);
+    }
+    count(j,i,row.scrubA,radiusP);
+    count(i,j,row.scrubB,radiusQ);
+  }
+  assert.equal(linkedTicks.size,pair.attached);
+  return {contacts,washes:[...washes.values()]};
+}
+
+export function familyReport(trials) {
+  const base=trials[0], main=base.results[0];
+  assert.equal(base.mode,'normal');
+  assert.equal(base.from+1,main.first,'Start immediately before the attachment');
+  const {a,b}=main;
+  assert.ok(a.id<b.id && (b.parent===a.id || b.donor===a.id),'Choose a direct parent followed by its child');
+  const normal=receipts(base,main);
+  const firstWash=normal.washes[0]?.first;
+  assert.ok(firstWash,'The ordinary pair did not wash');
+  const contactOrder=JSON.stringify(normal.contacts);
+  const reports={};
+  for(const r of trials) {
+    assert.ok(familyArms.includes(r.mode) && !reports[r.mode] && !r.control);
+    for(const k of ['seed','rules','scale','from','to'])assert.equal(r[k],base[k]);
+    const pair=r.results[0];
+    for(const side of ['a','b'])for(const k of ['id','parent','donor','start'])
+      assert.equal(pair[side][k],main[side][k]);
+    const {contacts,washes}=receipts(r,pair);
+    if(['unclean','grip-only','apart'].includes(r.mode))assert.equal(washes.length,0);
+    if(['closed','grip-only','apart'].includes(r.mode))assert.equal(pair.ab+pair.ba,0);
+    if(r.mode==='apart')assert.equal(pair.attached,0);
+    const people=[pair.a,pair.b].map(p=>{
+      const budget=r.measure.budgets.find(x=>x.id===p.id);
+      assert.equal(budget.opening,p.start);
+      assert.equal(budget.closing,p.end);
+      const births=p.children.map(c=>({
+        id:c.id,release:c.release,formed:c.fertilized??c.born,born:c.born,
+        offspring:c.offspring.length,alive:c.alive
+      }));
+      const after=births.filter(c=>c.formed>firstWash);
+      const paid=washes.filter(s=>s.payer.body===p.id);
+      return {id:p.id,strokes:paid.reduce((sum,x)=>sum+x.strokes,0),
+        paid:paid.reduce((sum,x)=>sum+x.cost,0),ticksAlive:p.alive,end:p.end,
+        capacity:budget.endCapacity,light:budget.light,overflow:budget.lost,
+        retainedLight:budget.light-budget.lost,births,
+        reproducing:births.filter(c=>c.offspring).length,formedAfter:after.length,
+        reproducingAfter:after.filter(c=>c.offspring).length,
+        pending:p.seeds.filter(s=>s.pending).length};
+    });
+    reports[r.mode]={linkedTicks:pair.attached,contacts:contacts.length,
+      sameContacts:JSON.stringify(contacts)===contactOrder &&
+        JSON.stringify(r.measure.sites)===JSON.stringify(base.measure.sites),
+      parentSent:pair.ab,childSent:pair.ba,people,washes};
+  }
+  return {seed:base.seed,scale:base.scale,rules:base.rules,from:base.from,to:base.to,
+    parent:a.id,child:b.id,firstWash,reports};
+}
+
+export function checkFamilyFilm(normal,film) {
+  assert.equal(normal.mode,'normal');
+  const {a,b}=normal.results[0];
+  for(const k of ['seed','scale','rules'])assert.equal(film[k],normal[k]);
+  assert.deepEqual([film.follow,film.partner,film.originTick],[a.id,b.id,normal.from]);
+  assert.ok(film.samples.length && film.frames===film.samples.length && film.ticksPerFrame>=1);
+  const byTick=new Map();
+  for(const l of normal.measure.links){
+    if(!byTick.has(l.tick))byTick.set(l.tick,[]);
+    byTick.get(l.tick).push(l.row);
+  }
+  let links=0;
+  for(const [i,f] of film.samples.entries()) {
+    assert.equal(f.tick,normal.from+i*film.ticksPerFrame);
+    assert.ok(f.tick<=normal.to);
+    assert.deepEqual(f.exchange.links,byTick.get(f.tick)??[]);
+    links+=f.exchange.links.length;
+  }
+  return {frames:film.frames,links,last:film.samples.at(-1).tick};
+}

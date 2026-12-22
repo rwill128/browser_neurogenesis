@@ -13,6 +13,7 @@ const historyChoices = [
   ['gripCleanReturn','Lifetime · cleaned an energy sender'],
   ['gripCleanedAttacker','Lifetime · cleaned an attacker'],
   ['gripMutualWash','Washed each other'],
+  ['gripFamilyWash','Parent and child washed each other'],
   ['gripWounds','Attached pair with wounds'],
 ];
 export const gripHistoryKeys = new Set(historyChoices.map(([key]) => key));
@@ -22,7 +23,7 @@ const parentChoices = [
 ];
 export const parentGripKeys = new Set(parentChoices.map(([key]) => key));
 export function claspRulesFor(key) {
-  if (key==='gripMutualWash') return WASH_HISTORY_RULES;
+  if (key==='gripMutualWash' || key==='gripFamilyWash') return WASH_HISTORY_RULES;
   if (key==='gripCleanedAttacker' || key==='gripWounds') return GRIP_COMBAT_RULES;
   if (parentGripKeys.has(key)) return PARENT_GRIP_RULES;
   return gripHistoryKeys.has(key) ? GRIP_HISTORY_RULES : CLASP_RULES;
@@ -113,8 +114,9 @@ export function claspMatch(world,body,key,index) {
     if (key==='gripNetSent') return h.sent > h.received;
     if (key==='gripNetReceived') return h.received > h.sent;
     if (key==='gripCleanedAttacker') return h.attackedWhileCleaning>0;
-    if (key==='gripMutualWash') return h.recent[0]?.end <= world.tick &&
-      !!h.washes?.some(pair => pair.id !== body.id && pair.out?.tick <= world.tick && pair.in?.tick <= world.tick);
+    if (key==='gripMutualWash' || key==='gripFamilyWash') return h.recent[0]?.end <= world.tick &&
+      !!h.washes?.some(p => bothWays(world,body,p) &&
+        (key==='gripMutualWash' || livingParentChild(world,body,p.id)));
     // The two actions must involve the same partner in one encounter.
     // The lifetime count can include encounters outside the recent list.
     return h.returns > 0;
@@ -404,18 +406,59 @@ function washDirection(s, payer, target, reverse) {
     '<div>Removed '+removed+'</div>'+change+'</div>';
 }
 
+// Both the short roster and lazy recordings carry these two birth IDs.
+// A single-parent birth has no pollen donor or identifiable seed role.
+function parentRole(child,id) {
+  if (!Number.isSafeInteger(id) || id < 0 || !(id < child?.id)) return;
+  const donor = child.pollenParentId;
+  if (child.parentBodyId === id)
+    return Number.isSafeInteger(donor) && donor >= 0 && donor < child.id && donor !== id ? 'seed parent' : 'parent';
+  if (donor === id) return 'pollen parent';
+}
+
+function bothWays(world,body,p) {
+  return p.id !== body.id && p.out?.tick <= world.tick && p.in?.tick <= world.tick;
+}
+
+// Only the selected animal needs to retain both payments. The partner may
+// have washed four other animals since then, displacing the older record.
+function livingParentChild(world,body,id) {
+  const partner = world.living?.get(id);
+  return !!partner && world.living.get(body.id) === body &&
+    !!(parentRole(body,id) || parentRole(partner,body.id));
+}
+
+function washRelation(world,body,id) {
+  const role = parentRole(body,id);
+  if (role) return '#'+id+' is #'+body.id+'’s '+role;
+  const partner = world.living.get(id);
+  if (!partner) return '';
+  const source = parentRole(partner,body.id);
+  if (source) return '#'+id+' is #'+body.id+'’s child'+
+    (source === 'parent' ? '' : ' · #'+body.id+' is the '+source);
+  const shared = [body.parentBodyId,body.pollenParentId].filter((p,i,ids) =>
+    ids.indexOf(p) === i && parentRole(body,p) && parentRole(partner,p));
+  return shared.length ? (shared.length === 2 ? 'Shared parents #' : 'Shared parent #')+shared.join(' and #') : '';
+}
+
 // A later encounter can replace one direction independently. Never pair
 // totals from different partners or imply that the strokes were simultaneous.
-function washPartners(world,id,h,offered) {
+function washPartners(world,body,h,offered) {
   if (!(world.rules >= WASH_HISTORY_RULES) || !h.washes?.length) return;
+  const id = body.id;
   const pairs = h.washes.filter(p => p.id !== id && !(p.out?.tick > world.tick || p.in?.tick > world.tick));
   if (!pairs.length) return;
-  const first = pairs.find(p => p.out && p.in) ?? pairs[0];
-  const card = pair => '<div class="wash-pair"><div class="wash-ids"><b>#'+id+'</b><span>'+
-    (pair.out && pair.in ? 'Washed each other' : 'One way recorded')+'</span><b>#'+pair.id+'</b></div>'+
-    (pair.out ? washDirection(pair.out,id,pair.id,false) : '')+
-    (pair.in ? washDirection(pair.in,pair.id,id,true) : '')+
-    followBoth(world,id,pair.id,offered)+'</div>';
+  const first = pairs.find(p => bothWays(world,body,p) && livingParentChild(world,body,p.id)) ??
+    pairs.find(p => bothWays(world,body,p)) ?? pairs[0];
+  function card(pair) {
+    const relation = washRelation(world,body,pair.id);
+    return '<div class="wash-pair"><div class="wash-ids"><b>#'+id+'</b><span>'+
+      (pair.out && pair.in ? 'Washed each other' : 'One way recorded')+'</span><b>#'+pair.id+'</b></div>'+
+      (relation ? '<div class="wash-kin">'+relation+'</div>' : '')+
+      (pair.out ? washDirection(pair.out,id,pair.id,false) : '')+
+      (pair.in ? washDirection(pair.in,pair.id,id,true) : '')+
+      followBoth(world,id,pair.id,offered)+'</div>';
+  }
   return {
     featured: '<h3>Cleaning partners</h3><div class="wash-note">Last wash each way with up to four partners. '+
       'Arrows point to the cell washed at the time.</div>'+card(first),
@@ -549,7 +592,7 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   const plan = planLabels(world,body,development,sites,reading);
   let detail = rows.length && plan ? surfaceCard(world,body,development,relation) : '', armor = '';
   const offered = history && new Set();
-  const washes = history && washPartners(world,body.id,h,offered);
+  const washes = history && washPartners(world,body,h,offered);
   if (washes) detail += washes.featured;
   detail += currentRoutes(rows,body.id,relation);
   if(alive) detail+=recentWashes(world,body.id,reading,plan);

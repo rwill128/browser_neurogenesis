@@ -11,11 +11,15 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Do relatives clean each other?
+
+[Checkpoint 400](docs/CLEANING-RELATIVES.md) adds **Parent and child washed each other** to the finder and shows the relationship on the cleaning card. The offline history now follows every paid direction and all births, including animals absent from later saves. In Archipelago 1339 through tick 18,000 there were 114 two-way pairs. Only 81 were still represented on the living roster. Eighteen of 19 close pairs descended entirely from #1055. The apparent excess of relatives reversed when this branch was excluded.
+
+In five full continuations of #4337 and #4689, withholding only their cleaning preserved the exact order of all 1,649 cell contacts. With washing, the parent collected 51.46 more solar energy but lost 49.64 more at capacity. No extra offspring reproduced. Closing only the pores changed which cells met despite very little energy passing through them. The recorded links matched all 365 frames. Next, isolate #2193 and #2389 in 1338. Their chloroplasts washed one another before the pair formed a seed. Follow the offspring, distinguish time attached from material removed and keep the regional comparisons separate. Continue the matched cell maintenance experiments in parallel.
+
 ## What does a full tick cost with three workers?
 
 [Checkpoint 399](docs/LARGE-WORLDS.md#three-workers-shadows-and-vision) collects shadow sources while indexing the same cells and uses live collision bounds to avoid unnecessary eye checks near a seam. Four paired 12× samples, each measured in both orders with three workers and WebGPU, used 1.4–3.35% less time. Every complete endpoint matched the previous version. Both timing tools accept **--parallel** and report missed particle predictions. The observer, controls and old rules are unchanged.
-
-Next, follow #4337 and its child #4689 across a long attachment in 1339. Test the opportunity to make contact separately from cleaning and shared ancestry. Check the consequences of concentrating a fixed maintenance allowance on different cells in the same bodies. Count any loss at the other end of the trade.
 
 ## What does cleaning do for the two animals?
 

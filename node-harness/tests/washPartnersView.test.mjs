@@ -108,3 +108,86 @@ test('an old packet or a seek before these payments cannot publish a two-way was
   assert.doesNotMatch(render(w,a),/wash-path|Washed each other/);
   assert.equal(observeLife({...w,population:[a]},key).count,0);
 });
+
+const familyKey = 'gripFamilyWash';
+const featured = (w,b) => render(w,b).split('id="gripPartners"')[0];
+
+test('two directions must involve one living parent and child, including the pollen parent with ID zero', () => {
+  const {world:w,actors:[donor,seed,child]}=fixture();
+  Object.assign(child,{parentBodyId:seed.id,pollenParentId:donor.id});
+  assert.equal(claspRulesFor(familyKey), WASH_HISTORY_RULES);
+  assert.ok(gripHistoryKeys.has(familyKey));
+  assert.deepEqual(claspChoices.find(([k])=>k===familyKey),[familyKey,'Parent and child washed each other']);
+  wash(2,child,2,donor,5);
+  wash(8,seed,3,child,1);
+  assert.equal(observeLife(w,familyKey).count,0);
+  assert.match(render(w,child),/#2 is #5’s seed parent/);
+  assert.match(render(w,child),/#0 is #5’s pollen parent/);
+  wash(13,donor,6,child,2);
+  assert.equal(observeLife(w,familyKey).count,2);
+  assert.equal(observeLife(w,'all',null,null,false,familyKey).count,2);
+  assert.match(featured(w,donor),/#5 is #0’s child · #0 is the pollen parent/);
+  for (const view of [{...w,tick:9},{...w,rules:WASH_HISTORY_RULES-1}]) {
+    assert.equal(observeLife(view,familyKey).count,0);
+    assert.doesNotMatch(render(view,child),/wash-kin/);
+  }
+  w.living.delete(donor.id);
+  assert.equal(observeLife(w,familyKey).count,0);
+  // The child still has a birth record even though the donor is gone.
+  assert.match(render(w,child),/#0 is #5’s pollen parent/);
+  assert.doesNotMatch(render(w,child),/data-visit-partner="0"/);
+});
+
+test('newest qualifying family pair is featured ahead of a more recent two-way wash', () => {
+  const {world:w,actors:[a,b,c,d]}=fixture();
+  b.parentBodyId = c.parentBodyId = a.id;
+  for (const [i,other] of [b,c,d].entries()) {
+    wash(3*i+1,a,1,other,2);
+    wash(3*i+2,other,2,a,1);
+  }
+  assert.equal(observeLife(w,key).count,4);
+  assert.equal(observeLife(w,familyKey).count,3);
+  assert.match(featured(w,a),/#5 is #0’s child.*data-visit-partner="5"/s);
+  assert.match(featured(w,b),/#0 is #2’s parent/);
+  w.living.delete(c.id);
+  assert.match(featured(w,a),/#2 is #0’s child.*data-visit-partner="2"/s);
+  assert.doesNotMatch(render(w,a),/#5 is #0’s child/);
+  assert.equal(observeLife(w,familyKey).count,2);
+});
+
+test('a shared parent in either role, a shared founder or missing birth IDs cannot match parent and child', () => {
+  const {world:w,actors:[,,a,b]}=fixture();
+  a.lineageRootId=b.lineageRootId=0;
+  wash(3,a,1,b,3);
+  wash(7,b,2,a,2);
+  assert.equal(observeLife(w,familyKey).count,0);
+  assert.doesNotMatch(render(w,a),/wash-kin/);
+  Object.assign(a,{parentBodyId:2,pollenParentId:0});
+  b.parentBodyId=0;
+  assert.match(render(w,a),/Shared parent #0/);
+  assert.match(render(w,b),/Shared parent #0/);
+  b.pollenParentId=2;
+  assert.match(render(w,a),/Shared parents #2 and #0/);
+  assert.equal(observeLife(w,familyKey).count,0);
+});
+
+test('a two-way record on just one side survives short and full roster reads without touching a mesh', () => {
+  const {world:w,actors:[a,b,...others]}=fixture();
+  b.parentBodyId=a.id;
+  wash(1,a,6,b,2);
+  wash(2,b,1,a,3);
+  for (const [i,c] of others.entries()) wash(i+3,b,1,c,4);
+  wash(9,a,2,others[0],1);
+  assert.equal(observeLife(w,familyKey).count,1);
+  for (const full of [false,true]) {
+    const population=w.population.map((b,i)=>({
+      id:b.id,parentBodyId:b.parentBodyId,activityFlags:0,
+      observation:{gripHistory:readGripHistory(writeGripHistory(i,gripHistory(b),full),b.id,w.tick,w.rules)},
+      get massPoints(){ throw Error('Expanded mesh'); },
+    }));
+    const living = new Map(population.map(b=>[b.id,b]));
+    const result=observeLife({...w,population,living},familyKey);
+    assert.equal(result.count,1);
+    assert.equal(result.body.id,0);
+  }
+});

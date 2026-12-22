@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Following a transfer between suppliers
+
+[Checkpoint 437](docs/GRIP-TRIOS.md) adds **Receiving from two linked suppliers now**, a **Between partners** diagram and direct camera tracking of the supplier pair. Wash arrows show the actual drop in surface load. Tiny strokes have a separate label and exact hover reading. Of observations of recipients with multiple suppliers, 7.86% in 24× 1341 and 5.04% and 9.70% in 12× 1338 and 1339 included a transfer between suppliers. The longest continuous trio in 1341 switched recipients ten times. Follow those three IDs through a change of direction.
+
+The live and recorded panels agreed at ticks 23,705 and 23,720. The supplier connection disappeared at 23,876 and returned on reverse seek. The 8-sample capture and ordinary experimental fork both matched all 864,608,911 endpoint bytes by digest. The finder took a median 3.12 ms in 360 Node calls over three recorded populations of 9,509–9,586. The ordinary receiving filter took 3.05 ms. The main suite passed 3,868 tests with 32 skipped and hardware 46 with five skipped. All 38 focused checks passed after refining trace labels. Rules remain 168.
+
+At 27,000 the 24× run had 9,738 living in 85 regions, median size ten and generation 24. Both suppliers were alive. #47618 had died without an admitted offspring. Finish the four pore comparisons from 23,623. A separate 14,725 comparison found that the energy crossing a swimmer saved #25181 while putting its supplier below a pollen threshold. Make that reproductive constraint observable.
+
 ## Smaller independent inspector groups
 
 [Checkpoint 436](docs/REVIEW-TRAILS.md#inspecting-one-animal) brought the same seven-frame 24× recording to 501,032,982 bytes from the original 649,040,637. Every one of 57,501 inspections matched, including after reverse seeks. Lookup still reads one group from one frame. A current viewer is needed for new files. The network-disabled standalone app displayed the new recording, as well as the five embedded Field guide examples. The main suite passed 3,862 with 32 skipped, hardware 46 with five skipped. No rule change.

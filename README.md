@@ -16,6 +16,8 @@ In a new world, choose **Ecosystem → Watch grip**. Follow a pulse between two 
 
 Try **Living grips → Sending and receiving with one partner now**. The arrows take the sender’s color. Follow [three connections between the same two animals](docs/GRIP-ROUTES.md) and see why two changed direction when one animal had a child.
 
+Try **Living grips → Receiving from two linked suppliers now**. Select a match and look under **Between partners** to follow the connection between the suppliers. [One trio changed recipients ten times](docs/GRIP-TRIOS.md#when-the-recipient-changes) while only one member ever cleaned another.
+
 In a new world, **Living grips → Recent encounters** follows a relationship after release. Compare energy sent, received and spent on cleaning. Use **Find an organism → Living grips → Lifetime · cleaned an energy sender** to find former partners. [Follow one swimmer through three generations](docs/GRIP-HISTORY.md) and see why a seed that sprouted after both parents died changed the result of a replay. For a living child, try **Energy reversed at pollination** to see [what its parents exchanged as they formed the seed](docs/PARENT-GRIPS.md).
 
 Try **Living grips → Lifetime · cleaned an attacker**. In one encounter a fang sent energy back to the cell cleaning it while biting that very cell. [Compare three replays of the attack](docs/GRIP-CONFLICTS.md) and see how removing just the physical grip changed the number of bites.

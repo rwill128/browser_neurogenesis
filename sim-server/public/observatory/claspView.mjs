@@ -1,4 +1,6 @@
-import { partnerOf, flowFrom, gripNetwork, sendsToSeveral, sendsAndReceivesAcrossPartners } from './gripNetwork.mjs';
+import {
+  partnerOf, flowFrom, gripNetwork, sendsToSeveral, sendsAndReceivesAcrossPartners, receivesFromLinkedSuppliers,
+} from './gripNetwork.mjs';
 import { RESPONSE_RULES, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { surfaceCard } from './surfaceTrace.mjs';
 import { balanceCard, motorPartner, workingPartner } from './gripBalanceView.mjs';
@@ -39,6 +41,7 @@ export const claspChoices = [
   ['claspGiving','Sending energy now'],
   ['claspSeveral','Sending energy to multiple partners now'],
   ['claspReceiving','Receiving energy now'],
+  ['claspLinked','Receiving from two linked suppliers now'],
   ['claspMotorIn','Jet or swimmer receiving energy'],
   ['claspDifferent','Receiving from one and sending to another now'],
   ['claspOpposing','Sending and receiving with one partner now'],
@@ -146,6 +149,7 @@ export function claspMatch(world,body,key,index) {
   if (key === 'hardened') return world.buffers ? !!body.armorState :
     body.massPoints.some(p => !p.detached && p.reactionArmor > 0);
   const links=index.get(body.id);
+  if (key==='claspLinked') return receivesFromLinkedSuppliers(index,body.id);
   if (key==='claspDifferent') return sendsAndReceivesAcrossPartners(links,body.id);
   if (key==='claspSeveral') return sendsToSeveral(links,body.id);
   if (key==='claspMotorIn') return motorPartner(links,body)!=null;
@@ -687,7 +691,7 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   }
   if (!detail) return;
   detail='<button class="wash-link" type="button" data-wash-story aria-haspopup="dialog">See how cleaning works <span aria-hidden="true">↗</span></button>'+detail;
-  detail=gripNetwork(rows,body.id,world.tick,partner,units)+detail;
+  detail=gripNetwork(rows,body.id,world.tick,partner,units,world.clasps)+detail;
   if (supply?.larger) detail=supplyChart(supply)+detail;
   const title=alive ? 'Living grips' : 'Grips · last seen', summary=rows.length > 1 ? rows.length+' grips' :
     rows.length ? 'With #'+(rows[0].a===body.id ? rows[0].b : rows[0].a) :

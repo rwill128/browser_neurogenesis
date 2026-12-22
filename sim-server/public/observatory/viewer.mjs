@@ -1,5 +1,6 @@
 import { familyFilter, familyTarget, familyIndex } from './gripFamily.mjs';
-import { claspKeys, claspRulesFor, gripHistoryKeys, parentGripKeys, opposingPartner, washingPartner } from './claspView.mjs';
+import { currentPartnerPair, receivesFromLinkedSuppliers } from './gripNetwork.mjs';
+import { claspIndex, claspKeys, claspRulesFor, gripHistoryKeys, parentGripKeys, opposingPartner, washingPartner } from './claspView.mjs';
 import { pairWounded } from './gripHistory.mjs';
 import { fieldKeys, fieldIndex } from './fieldView.mjs';
 import { FIELD_VIEW_RULES } from './fieldForces.mjs';
@@ -654,10 +655,13 @@ export function mountViewer(source) {
       $('finder').scrollIntoView({ block: 'center' });
       return;
     }
-    if (b.dataset.gripPeer != null) {
+    if (b.dataset.gripPeer != null || b.dataset.gripBetween != null) {
       const owner = Number(b.dataset.owner);
       if (owner !== selected?.id) return;
-      watchGrip(world.living.get(owner), Number(b.dataset.gripPeer));
+      const ids = b.dataset.gripBetween != null ? currentPartnerPair(world, owner, b.dataset.gripBetween)
+        : [owner, Number(b.dataset.gripPeer)];
+      if (!ids) return notify('These three organisms are no longer all attached.');
+      watchGrip(world.living.get(ids[0]), ids[1]);
       if (narrow.matches) togglePanel(false);
       return;
     }
@@ -789,6 +793,9 @@ export function mountViewer(source) {
         pair.stop();
         return followFamily(target,'livingGrips');
       }
+      if (b.id === 'specimen' && selectors.some(p => p.value === 'claspLinked') &&
+          (!target || !receivesFromLinkedSuppliers(claspIndex(world), target.id)))
+        return notify('These transfers have changed. Try another match.');
       if (b.id === 'specimen' && selectors.some(p => p.value === 'growthReturn') &&
           (!target || (world.buffers && !target.growthReturn))) return notify('This match is no longer available.');
       if (b.id === 'specimen' && selectors.some(p => p.value === 'mountedStroke')) {

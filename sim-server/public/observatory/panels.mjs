@@ -229,6 +229,7 @@ export function overview(w, view, advance = false) {
   const findBranch = includes('reach') || includes('activeTip');
   el('armHint').hidden = !includes('mirroredArms') && !includes('radialArms');
   const hint = includes('mountedStroke') ? 'The stroke is enabled and every copy has a matching joint. Its age window may be closed. Growth still needs space and energy.'
+    : includes('claspLinked') ? 'Two suppliers also transfer energy between them this tick. Choose Between partners in Living grips to watch their connection.'
     : includes('growthReturn') ? 'The final growth instruction points back to an earlier site. This organism may never reach that step.'
     : includes('armRoles') ? 'Two living cells at matching positions have different roles. Either side may have changed.'
     : includes('extraRay') ? 'Orange rings mark the arm added at this birth, including any forks. The living view follows its surviving cells.'
@@ -363,9 +364,9 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const power = alive && powerPanel(w, body);
   const encounters = el('gripPartners');
-  const focusPeer = pane.querySelector?.('[data-grip-peer]:focus-visible');
+  const focusPeer = pane.querySelector?.('[data-grip-peer]:focus-visible, [data-grip-between]:focus-visible');
   const focusEater = pane.querySelector?.('[data-seed-meal]:focus-visible')?.dataset.body;
-  const peer = focusPeer?.dataset.owner === String(id) ? Number(focusPeer.dataset.gripPeer) : null;
+  const peer = focusPeer?.dataset.owner === String(id) ? focusPeer.dataset : null;
   const gripFocus = encounters?.dataset?.id===String(id) && encounters.querySelector('summary:focus-visible');
   const rates=el('membraneRates');
   const rateFocus=rates?.dataset?.id===String(id) && rates.querySelector('summary:focus-visible');
@@ -596,7 +597,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   if (rateFocus) el('membraneRates')?.querySelector('summary')?.focus({preventScroll:true});
   if (peer != null) {
     const panel = el('livingGrips');
-    const target = panel?.querySelector('[data-grip-peer="' + peer + '"]');
+    const target = panel?.querySelector(peer.gripBetween != null ?
+      '[data-grip-between="' + peer.gripBetween + '"]' : '[data-grip-peer="' + peer.gripPeer + '"]');
     (target ?? panel)?.focus({preventScroll:true});
   }
   if (gripFocus) el('gripPartners')?.querySelector('summary')?.focus({preventScroll:true});

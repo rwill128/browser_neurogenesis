@@ -35,6 +35,40 @@ export function sendsAndReceivesAcrossPartners(rows,id) {
   return false;
 }
 
+// Search only the indexed grips of this recipient and its actual suppliers.
+// A payment in either direction qualifies, even if another cell cancels it.
+export function receivesFromLinkedSuppliers(index,id) {
+  const rows=index.get(id);
+  if (!rows || rows.length<2) return false;
+  const suppliers=new Set();
+  for (const r of rows) {
+    if (flowFrom(r,id)<0) suppliers.add(partnerOf(r,id));
+  }
+  if (suppliers.size<2) return false;
+  for (const a of suppliers) {
+    for (const r of index.get(a)) {
+      if (r.flow && suppliers.has(partnerOf(r,a))) return true;
+    }
+  }
+  return false;
+}
+
+// Recheck the selected body and both partners after a step or seek.
+// Follow these same IDs even if the flow reversed before the click.
+export function currentPartnerPair(world,id,key) {
+  if (!/^\d+-\d+$/.test(key)) return;
+  const [a,b]=key.split('-').map(Number);
+  if (a>=b || a===id || b===id || ![id,a,b].every(n=>world.living.has(n))) return;
+  let first=false,second=false,between=false;
+  for (const r of world.clasps ?? []) {
+    const other=partnerOf(r,id);
+    first ||= other===a;
+    second ||= other===b;
+    between ||= partnerOf(r,a)===b;
+    if (first && second && between) return [a,b];
+  }
+}
+
 export function neighborRoutes(rows,id) {
   const routes=new Map();
   for (const r of rows) {
@@ -42,48 +76,89 @@ export function neighborRoutes(rows,id) {
     if (other==null || other===id) continue;
     let route=routes.get(other);
     if (!route) {
-      route={other,grips:0,sent:0,received:0,wash:false,washed:false};
+      route={other,grips:0,sent:0,received:0,wash:0,washed:0};
       routes.set(other,route);
     }
     const a=r.a===id, flow=flowFrom(r,id);
     route.grips++;
     if (flow>0) route.sent+=flow;
     if (flow<0) route.received-=flow;
-    if ((a?r.scrubB:r.scrubA)>0) route.wash=true;
-    if ((a?r.scrubA:r.scrubB)>0) route.washed=true;
+    // Each scrub is the drop in load on the named target. Sum across
+    // touched cells without confusing that with the cleaner's energy cost.
+    route.wash+=(a?r.scrubB:r.scrubA)??0;
+    route.washed+=(a?r.scrubA:r.scrubB)??0;
   }
   // Keep the targets in place as their rates fluctuate.
   return [...routes.values()].sort((a,b)=>a.other-b.other);
 }
 
+function routeWires(id,{other,grips,sent,received,wash,washed},units) {
+  let paths='';
+  const text=[];
+  function wire(reverse,kind,label,description,title='') {
+    paths+='<span '+(title?'title="'+title+'" ':'')+'class="gn-wire '+kind+(reverse?' gn-in':'')+'">'+label+'</span>';
+    text.push(description);
+  }
+  if (sent) wire(false,'grip-sent',units(sent)+' energy','sent '+units(sent)+' energy');
+  if (received) wire(true,'grip-received',units(received)+' energy','received '+units(received)+' energy');
+  function cleaning(reverse,load,target) {
+    const trace=load<.0001;
+    const amount=load<.01?load.toFixed(4):units(load);
+    const detail=load+' load removed from #'+target;
+    wire(reverse,trace?'gn-wash gn-trace':'gn-wash',trace?'Trace wash':'Wash '+amount,
+      (reverse?'was washed by #'+other:'washed #'+other)+' ('+detail+')',detail);
+  }
+  if (wash) cleaning(false,wash,other);
+  if (washed) cleaning(true,washed,id);
+  if (!paths) wire(false,'gn-idle','Attached','neither transferred energy nor washed');
+  const count=grips+' grip'+(grips===1?'':'s');
+  const label='Watch #'+id+' with #'+other+', '+count+'. This tick #'+id+' '+text.join(', ')+'.';
+  return {label,html:'<span class="gn-paths" aria-hidden="true">'+paths+'</span><span class="gn-peer">#'+other+
+    (grips>1?'<small>'+count+'</small>':'')+'</span>'};
+}
+
+// Only the open inspector scans the roster for connections among its
+// neighbors. The smaller ID anchors each row through changes of direction.
+function betweenPartners(rows,id,routes,units) {
+  const peers=new Map(routes.map(r=>[r.other,r]));
+  const groups=new Map();
+  for (const r of rows) {
+    if (!peers.has(r.a) || !peers.has(r.b)) continue;
+    const a=Math.min(r.a,r.b);
+    if (!groups.has(a)) groups.set(a,[]);
+    groups.get(a).push(r);
+  }
+  if (!groups.size) return '';
+  let buttons='';
+  for (const [a,links] of [...groups].sort(([a],[b])=>a-b)) {
+    for (const route of neighborRoutes(links,a)) {
+      const b=route.other;
+      const both=peers.get(a).received && peers.get(b).received;
+      const note=both?'Both supply #'+id:'';
+      const {label,html}=routeWires(a,route,units);
+      buttons+='<button type="button" data-grip-between="'+a+'-'+b+'" data-owner="'+id+
+        '" aria-label="'+label+(note?' '+note+'.':'')+'"><span class="gn-peer">#'+a+'</span>'+html+
+        '<small><span>'+note+'</span>Watch pair</small></button>';
+    }
+  }
+  return '<div class="gn-between"><strong>Between partners</strong>'+buttons+'</div>';
+}
+
 // The owner stays on the left. Each branch ends in one selectable
 // partner. Two paths can refer to different cell contacts on the pair.
-export function gripNetwork(rows,id,tick,tracked,units) {
+export function gripNetwork(rows,id,tick,tracked,units,allRows=rows) {
   if (rows.length<2) return '';
   const routes=neighborRoutes(rows,id);
   if (routes.length<2) return '';
   let buttons='';
-  for (const {other,grips,sent,received,wash,washed} of routes) {
-    let paths='';
-    const text=[];
-    function wire(reverse,kind,label,description) {
-      paths+='<span class="gn-wire '+kind+(reverse?' gn-in':'')+'">'+label+'</span>';
-      text.push(description);
-    }
-    if (sent) wire(false,'grip-sent',units(sent)+' energy','sent '+units(sent)+' energy');
-    if (received) wire(true,'grip-received',units(received)+' energy','received '+units(received)+' energy');
-    if (wash) wire(false,'gn-wash','Wash','washed #'+other);
-    if (washed) wire(true,'gn-wash','Wash','was washed by #'+other);
-    if (!paths) wire(false,'gn-idle','Attached','neither transferred energy nor washed');
-    const count=grips+' grip'+(grips===1?'':'s');
+  for (const route of routes) {
+    const {other}=route;
+    const {label,html}=routeWires(id,route,units);
     buttons+='<button type="button" data-grip-peer="'+other+'" data-owner="'+id+'"'+
-      (other===tracked?' aria-current="true"':'')+
-      ' aria-label="Watch #'+id+' with #'+other+', '+count+'. This tick #'+id+' '+text.join(', ')+'.">'+
-      '<span class="gn-paths" aria-hidden="true">'+paths+'</span><span class="gn-peer">#'+other+
-      (grips>1?'<small>'+count+'</small>':'')+'</span></button>';
+      (other===tracked?' aria-current="true"':'')+' aria-label="'+label+'">'+html+'</button>';
   }
   return '<div class="grip-net"><div class="gn-heading"><strong>'+routes.length+' partners</strong>'+
     '<span>Tick '+tick.toLocaleString()+'</span></div><div class="gn-tree">'+
     '<b>#'+id+'</b><div>'+buttons+'</div></div>'+
-    '<small>Choose a partner to watch both.</small></div>';
+    '<small>Choose a partner to watch both.</small>'+betweenPartners(allRows,id,routes,units)+'</div>';
 }

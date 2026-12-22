@@ -4087,7 +4087,29 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .gn-in { flex-direction: row-reverse; }
 .gn-in::after { transform: rotate(180deg); }
 .gn-wash { color: #85d7ff; }
+.gn-wire.gn-trace { color: #9bb4c6; font-weight: 400; }
+.gn-wire.gn-trace::before { background: repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px); }
 .gn-idle { color: #a5b6c8; }
+.gn-between { margin-top: 9px; border-top: 1px solid #293e50; padding-top: 9px; }
+.gn-between button {
+  display: grid;
+  grid-template-columns: max-content minmax(0,1fr) max-content;
+  width: 100%;
+  gap: 4px 0;
+  padding: 6px 0;
+}
+.gn-between button > small {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 6px;
+  color: var(--mint);
+  font-size: 11px;
+}
+.gn-between button > small span { color: #b5c8da; }
+.gn-between :is(.grip-sent, .grip-received) { color: #d8bbff; }
+.gn-between button:is(:hover,:focus-visible) .gn-peer { box-shadow: inset 0 0 0 1px var(--mint); }
 @container (max-width: 237px) {
   .gn-tree > b, .gn-peer { padding: 6px 4px; font-size: 11px; }
   .gn-wire { gap: 3px; }

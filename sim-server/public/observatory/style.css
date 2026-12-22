@@ -3431,6 +3431,37 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 
 .wash-link { color: var(--mint); font-size: 13px; padding: 6px 0; margin: 6px 0 3px; }
 .wash-link:hover { background: transparent; text-decoration: underline; }
+#angleReplay { width: min(694px, 96vw); padding: 22px 24px 18px; }
+#angleReplay > small { color: var(--mint); font-size: 12px; }
+#angleReplay h2 { margin: 3px 30px 8px 0; }
+#angleReplay p { font-size: 13px; color: #c3d0e0; line-height: 1.5; margin: 7px 0 12px; }
+#angleReplay details { font-size: 13px; color: var(--mint); }
+#angleReplay summary { cursor: pointer; }
+#angleReplay [data-caption] { min-height: 3em; color: var(--ink); }
+.angle-views { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 12px; }
+.angle-views figure { margin: 0; overflow: hidden; background: #081421; border: 1px solid #2b4257; border-radius: 11px; }
+.angle-views figcaption, .angle-power { display: flex; justify-content: space-between; align-items: center; }
+.angle-views figcaption { padding: 10px 13px; color: #e9f3ff; font-weight: 600; font-size: 14px; }
+.angle-views figcaption span { font: 13px var(--mono); color: #bbccdd; }
+.angle-views canvas { width: 100%; height: auto; display: block; }
+.angle-power { padding: 9px 13px 2px; font-size: 12px; color: #93d8ff; }
+.angle-power b { font: 13px var(--mono); }
+.angle-event, .angle-sum { font: 12px var(--mono); text-align: center; padding: 7px 2px; }
+.angle-event { background: #162534; color: #b7cbe0; }
+.angle-event[data-event=injury] { background: #3b1e2c; color: #ffadb3; }
+.angle-event[data-event=clear] { color: var(--mint); background: #10312e; }
+.angle-sum { color: #d3deeb; }
+@media (max-width: 540px) {
+  #angleReplay { padding: 16px 12px; }
+  #angleReplay h2 { font-size: 18px; }
+  #angleReplay .close { top: 6px; right: 6px; }
+  #angleReplay > small { font-size: 10px; }
+  .angle-views { gap: 6px; }
+  .angle-power, .angle-views figcaption { padding: 7px; }
+  .angle-event, .angle-sum, .angle-views figcaption span { font-size: clamp(9px,2.6vw,12px); }
+  .angle-views figcaption { font-size: 12px; }
+  #angleReplay .wash-jump button { font-size: 12px; }
+}
 #washStory { width: min(574px, 95vw); padding: 21px 24px; }
 #washStory > small { font-size: 12px; color: var(--mint); }
 #washStory h2 { margin: 2px 26px 6px 0; }

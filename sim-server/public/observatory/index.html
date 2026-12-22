@@ -746,6 +746,54 @@
       <div data-forms-list tabindex="0" aria-label="Sampled organisms"></div>
       <div data-forms-legend></div>
     </dialog>
+    <dialog id="angleReplay" aria-labelledby="angleTitle">
+      <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <small>Archipelago 1338 · Organism #5035 · 375 ticks</small>
+      <h2 id="angleTitle">When a fang strikes its own eye</h2>
+      <p>The eye is one of three cells supporting this fang. Both recordings start from the same world. Choose a different angle for the fang on the right.</p>
+      <p data-message role="status">Loading both recordings…</p>
+      <div data-study hidden>
+        <div class="wash-jump" role="group" aria-label="Change the angle on the right">
+          <button type="button" data-arm="plus">23° right</button>
+          <button type="button" data-arm="minus">23° left</button>
+          <button type="button" data-arm="observed">From #7836</button>
+        </div>
+        <div class="angle-views">
+          <figure>
+            <figcaption>Original <span></span></figcaption>
+            <canvas width="640" height="448" role="img" aria-label="Original fang and its three supporting cells"></canvas>
+            <div class="angle-event"></div>
+            <div class="angle-power">Eye power <b></b></div>
+            <canvas width="640" height="80" role="img" aria-label="Original eye power and injuries over 375 ticks"></canvas>
+            <div class="angle-sum"></div>
+          </figure>
+          <figure>
+            <figcaption>Replay <span></span></figcaption>
+            <canvas width="640" height="448" role="img" aria-label="Reoriented fang and its three supporting cells"></canvas>
+            <div class="angle-event"></div>
+            <div class="angle-power">Eye power <b></b></div>
+            <canvas width="640" height="80" role="img" aria-label="Replay eye power and injuries over 375 ticks"></canvas>
+            <div class="angle-sum"></div>
+          </figure>
+        </div>
+        <div class="wash-time">
+          <button type="button" data-play>Play</button>
+          <input type="range" aria-label="Recorded tick" min="18001" max="18375" value="18001" step="1">
+          <output></output>
+        </div>
+        <div class="wash-jump" role="group" aria-label="Jump to an event in the original">
+          <button type="button" data-jump="firstHit">First injury</button>
+          <button type="button" data-jump="minimum">Lowest power</button>
+          <button type="button" data-jump="last">End</button>
+        </div>
+        <p data-caption></p>
+        <details><summary>How to read the comparison</summary>
+          <p>Both close-ups follow fang 5 at the same scale. The eye, thorn and repulsor all support it. The other 16 cells and all neighbors still participated in the simulation. The tip stops where it first touches the eye.</p>
+          <p>The blue line shows the eye’s available power during each tick. Red marks show when the fang took energy from it. Totals run up to the white line. Local reserves can refill between hits.</p>
+          <p>The angle turns the tip relative to its supports. The two 23° turns use the same size of change in opposite directions. The third replay uses the angle of a fang on another animal at the same inherited site. Offspring keep their usual inheritance in all four worlds.</p>
+        </details>
+      </div>
+    </dialog>
     <dialog id="washStory" aria-labelledby="washTitle">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <small>Field guide · Recorded in Archipelago 1329</small>
@@ -958,6 +1006,7 @@
       <button class="wash-link" type="button" id="guideContrast" aria-haspopup="dialog"><i data-icon="play"></i>Does washing pay?</button>
       <button class="wash-link" type="button" id="guideExchange" aria-haspopup="dialog"><i data-icon="play"></i>Watch energy change direction in a grip</button>
       <button class="wash-link" type="button" id="guideSeeds" aria-haspopup="dialog"><i data-icon="play"></i>Follow a pair’s seeds in three replays</button>
+      <button class="wash-link" type="button" id="guideAngle" aria-haspopup="dialog"><i data-icon="play"></i>Turn a fang away from its own eye</button>
       <h3>Following a body</h3>
       <p>
         Under Population, Watch bite jumps from the whole ecosystem to two living animals

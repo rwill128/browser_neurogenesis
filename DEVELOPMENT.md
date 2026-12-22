@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Inspect four recorded versions of the same fang
+
+[Checkpoint 414](docs/FANG-ANGLE.md#compare-the-angles-in-the-field-guide) adds **Field guide → Turn a fang away from its own eye**. Scrub both recordings together and compare the eye's power at the same tick. Use an observed loss to mark injury. The tip can touch the eye for many ticks without taking energy. The four-world comparison covers one selected animal. Check longer follow-up and descendants separately.
+
 ## When an eye holds up the fang that keeps hitting it
 
 [Checkpoint 413](docs/FANG-ANGLE.md) adds **Find an organism → Fangs and defense → Recent self-injury**. Follow the red ring with three rays. Inspect the last weapon, the injured cell and the withdrawal. In 375 ticks, #5035's fang drew energy from an eye 205 times. Turning that fang by either sign of 0.4 radians cut this to seven. The eye was also one of its supports. Measure deployment, reserve recovery, seed income, scavenging and descendants before drawing conclusions about which arrangement works best.

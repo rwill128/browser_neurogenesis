@@ -27,6 +27,16 @@ We selected this animal for its repeated injuries. Each replay used the identica
 
 Both ±0.4 runs also crossed a seed and took 54.60 from it. A seed contacts the cell itself. Turning the tip can change that encounter indirectly through recoil and movement. Both runs reached the same storage limit. The small amount of withdrawal in each left room for the eye to recover. All four bodies survived. The only child admitted in this interval came from a seed fertilized at 17,174, before the experiment. The comparison cannot establish which angle leaves more descendants or whether the eye saw anything useful.
 
+## Compare the angles in the Field guide
+
+![At tick 18,179, the original eye has 35% power. A 23° change leaves the eye at full power in the other replay.](images/fang-comparison.png)
+
+Open **Field guide → Turn a fang away from its own eye**. The left side follows the original animal. Choose either turn or **From #7836** for the other side. Drag the slider to move both worlds to the same tick. The jumps refer to the original. The first drop in reserves can precede a drop in power by many ticks.
+
+The drawings show the four cells around the socket at a fixed scale. They follow the fang without rotating the body. Each view uses the actual positions and tip direction from that run. On contact, the rounded tip stops at the first tangent to the eye. For unloaded contacts the exporter reconstructs that distance from the recorded positions using the same circle intersection as the solver. It checks the distance against the actual solver result on every loaded hit.
+
+The blue line is the multiplier available to the eye during the tick. Red marks represent losses. The white line separates elapsed time from the remainder of the recording. The comparison stores 1,500 measured poses in 93,313 bytes, loaded only when opened. Coordinates are rounded to 0.001 world units and activity to one part per million. Each loss keeps its original precision.
+
 ## Recording and checks
 
 The witness keeps only the latest positive withdrawal on each directed pair of physical cells. If either end is lost, the mark disappears. Reordering cells preserves the pair. Restoring a bare world begins a fresh observation window. Older recordings, and frames that hit the metadata limit, can lack these optional events. The viewer never reconstructs a recent hit from a cumulative counter. Two-animal bite totals exclude self-injury.
@@ -44,5 +54,8 @@ node scripts/clasp-evolution.mjs "$d/life" 12 1338 18000 3000 --rules=168 --hist
 w="$d/life/tick-18000.ngz"
 node scripts/replay-fang-angle.mjs "$w" "$d/replay" all 375
 node scripts/replay-fang-angle.mjs --report "$d/replay"
+node scripts/make-angle-plate.mjs "$d/replay" "$d/anglePlate.json"
+cmp "$d/anglePlate.json" sim-server/public/observatory/anglePlate.json
+ANGLE_REPLAY="$d/replay" node --test node-harness/tests/anglePlate.test.mjs
 node scripts/record-basin.mjs --resume "$w" --camera follow --follow 5035 --span 52 --bites --seconds 6.3 --fps 20 --ticks-per-frame 3 --width 1200 --height 880 --out "$d/wound.mp4" --metadata "$d/wound.json"
 ```

@@ -3,12 +3,18 @@
 // History starts at founding. Each block includes all new admissions,
 // directed payments by pair and tissue lost in splits, including short lives.
 // MODE normal, closed, touch, apart, unclean or tether. Controls never produce saves.
+// Fresh --history logs can continue via continue-clasp-history.mjs.
+// Keep stdout unmodified. Each .history.json binds a save to its log prefix.
+import { historyWitness } from '../node-harness/claspHistory.mjs';
+import { pathToFileURL } from 'node:url';
 import { mkdir, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { startChrome } from './webgpu-world.mjs';
 
-async function observe(w,{ticks,mode,idA,idB,history}) {
+export async function observe(w,{ticks,mode,idA,idB,history,trace=false,carry,remember=false}) {
+  // Keep exact event times outside the compact log for resumed histories.
+  const transfers=trace ? {from:w.tick,to:w.tick+ticks,flows:[],payments:[]} : null;
   const grid=w.state.spatialGrid;
   const pair=(a,b)=>(a.id===idA && b.id===idB)||(b.id===idA && a.id===idB);
   function pose(b) {
@@ -30,11 +36,23 @@ async function observe(w,{ticks,mode,idA,idB,history}) {
     w.gripStudy={pieces:new Map(),a,b,start:w.tick};
   }
   const {pieces,a,b}=w.gripStudy;
+  // Particle order belongs to the checkpoint. Never match by position,
+  // re-create an old particle or write observer data into a live body.
+  if(carry){
+    if(pieces.size || w.gripStudy.start!==w.tick)throw Error('Already tracking fragments');
+    for(const [index,b,v,key,age,energy] of carry.owners){
+      const p=w.state.particles[index];
+      if(!p || p.walkKey!==key || p.walkAge!==age || p.detritusEnergy!==energy ||
+         p.life<=0 || p.isEaten || pieces.has(p))throw Error('Wrong wound fragment at '+index);
+      pieces.set(p,{b,v});
+    }
+    w.gripStudy.start=carry.trackedAfter;
+  }
   const family=b=>({id:b.id,parent:b.observation.parent,donor:b.observation.donor,
     root:b.lineageRootId,ancestors:b.observation.ancestors.map(x=>x.id)});
   const begin=performance.now(), pairs=new Map(), examples={};
-  // Ownership belongs to this observer. On resume older fragments still
-  // feed animals, but we cannot assign them to the original wound.
+  // Earlier archives have no owners. In those, report only fragments
+  // created after the join, even when older particles are still edible.
   const debris={trackedAfter:w.gripStudy.start,shed:0,stock:0,capped:0,mouth:0,filter:0,
     wounder:0,victim:0,other:0,expired:0,finished:0};
   const events={starts:0,siteTicks:0,flowTicks:0,energy:0,cleanTicks:0,clean:0,harden:0,cost:0};
@@ -59,6 +77,8 @@ async function observe(w,{ticks,mode,idA,idB,history}) {
   };
   if(history)grid.observeSurfacePulse=(x,u,y,v,added,amount,poison,detail,before,after)=>{
     if(!(amount>0))return;
+    if(transfers)transfers.payments.push([w.tick,x.id,x.massPoints.indexOf(u),y.id,y.massPoints.indexOf(v),
+      detail.cost,amount,before,after]);
     const key=x.id+'/'+y.id;
     let pair=washes.get(key);
     if(!pair)washes.set(key,pair={payer:x.id,target:y.id,first:w.tick,last:-1,ticks:0,payments:0,cost:0,gain:0,peak:null});
@@ -73,6 +93,7 @@ async function observe(w,{ticks,mode,idA,idB,history}) {
     const amount=Math.abs(r.flow),clean=r.scrubA+r.scrubB;
     if(amount>0){events.flowTicks++;events.energy+=amount}
     if(clean>0){events.cleanTicks++;events.clean+=clean}
+    if(transfers&&amount>0)transfers.flows.push([w.tick,r.a,r.i,r.b,r.j,r.flow]);
     const lo=Math.min(r.a,r.b),hi=Math.max(r.a,r.b),key=lo+'/'+hi;
     let row=pairs.get(key);
     if(!row) pairs.set(key,row={a:lo,b:hi,first:w.tick,last:-1,ticks:0,age:0,ab:0,ba:0,clean:0});
@@ -173,6 +194,8 @@ async function observe(w,{ticks,mode,idA,idB,history}) {
     w.step();
     await w.fluid.settled();
     if(!w.fluid.solver)throw Error('WebGPU lost');
+    if(trace && (!w.fluid.solver.worker || w.fluid.solver.closed || w.state.drift?.stats.workers!==2))
+      throw Error('Lost parallel worker at '+w.tick);
     if(history)while(next<w.state.nextSoftBodyId){
       const born=w.living.get(next++);
       if(!born || born.observation.tick!==w.tick)throw Error('Missing admission');
@@ -189,6 +212,14 @@ async function observe(w,{ticks,mode,idA,idB,history}) {
       if(p.isEaten)debris.finished++;else debris.expired++;
       pieces.delete(p);
     }
+  }
+  if(history && (remember || !w.population.length)){
+    debris.owners=[];
+    w.state.particles.forEach((p,index)=>{
+      const owner=pieces.get(p);
+      if(owner)debris.owners.push([index,owner.b,owner.v,p.walkKey,p.walkAge,p.detritusEnergy]);
+    });
+    if(debris.owners.length!==pieces.size)throw Error('Missing wound fragments at '+w.tick);
   }
   let maxError=0;
   const size={};
@@ -215,43 +246,53 @@ async function observe(w,{ticks,mode,idA,idB,history}) {
       if(found)supports.bodies++;
     }
   }
-  return {tick:w.tick,seed:w.seed,scale:w.scale,rules:w.rules,mode,n:w.population.length,births:w.births,supports,mounts,
+  const row={tick:w.tick,seed:w.seed,scale:w.scale,rules:w.rules,mode,n:w.population.length,births:w.births,supports,mounts,
     returns:returns&&[...returns.values()],
     deaths:w.deaths,generation:w.maxGeneration,size,maxError,events,examples,debris,drifting:pieces.size,
     live:w.clasps.map(r=>({...r})),pairs:[...pairs.values()],frames,
     ...(history && {roster,washes:[...washes.values()],splits}),
     family:a?[family(a),family(b)]:undefined,elapsed:(performance.now()-begin)/1000};
+  return transfers ? JSON.stringify({row,transfers}) : row;
 }
 
-const history=process.argv.includes('--history');
-const args=process.argv.slice(2).filter(s=>s!=='--history');
-const versions=args.filter(x=>x.startsWith('--rules='));
-const rules=Number(versions[0]?.slice(8)??(history?166:155));
-if(versions.length>1 || !Number.isSafeInteger(rules) || rules<155 || rules>168)throw Error('Expected --rules from 155 to 168');
-const [dir,s,z,t,interval='3000',resume,x,y,mode='normal']=args.filter(x=>!x.startsWith('--rules='));
-const [scale,seed,ticks,every]=[s,z,t,interval].map(Number);
-const idA=x==null?null:Number(x), idB=y==null?null:Number(y);
-if(!dir||![scale,seed,ticks,every].every(Number.isSafeInteger)||ticks<1||every<1||
-   !['normal','closed','touch','apart','unclean','tether'].includes(mode)||
-   ((mode!=='normal'||x!=null) && (!resume||![idA,idB].every(Number.isSafeInteger)||idA===idB)))
-  throw Error('Expected DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE]');
-if(history && (rules<166 || resume || mode!=='normal' || every%600 || ticks%600))
-  throw Error('Full histories require a fresh R166 run with end tick and save interval divisible by 600');
-await mkdir(dir);
-const host=await startChrome({scale,seed,habitat:'archipelago',controller:'adaptive',rules,resume},{intervene:observe});
-try {
-  if(host.tick>=ticks || host.scale!==scale || host.seed!==seed || host.rules!==rules ||
-     host.habitat!=='archipelago' || host.controller!=='adaptive') throw Error('Wrong experiment or end tick');
-  let tick=host.tick;
-  while(tick<ticks){
-    const row=await host.intervene({ticks:Math.min(600,ticks-tick,every-tick%every),mode,idA,idB,history});
-    console.log(JSON.stringify(row));
-    tick=row.tick;
-    if(idA==null && (!(tick%every)||tick===ticks||!row.n)) {
-      const path=dir+'/tick-'+tick+'.ngz';
-      await pipeline(host.stream(true),createWriteStream(path+'.partial',{flags:'wx'}));
-      await rename(path+'.partial',path);
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) await runClasp(process.argv.slice(2));
+export async function runClasp(argv,launch=startChrome,emit=console.log){
+  const history=argv.includes('--history');
+  const witness=history?historyWitness():null;
+  const args=argv.filter(s=>s!=='--history');
+  const versions=args.filter(x=>x.startsWith('--rules='));
+  const rules=Number(versions[0]?.slice(8)??(history?166:155));
+  if(versions.length>1 || !Number.isSafeInteger(rules) || rules<155 || rules>168)throw Error('Expected --rules from 155 to 168');
+  const [dir,s,z,t,interval='3000',resume,x,y,mode='normal']=args.filter(x=>!x.startsWith('--rules='));
+  const [scale,seed,ticks,every]=[s,z,t,interval].map(Number);
+  const idA=x==null?null:Number(x), idB=y==null?null:Number(y);
+  if(!dir||![scale,seed,ticks,every].every(Number.isSafeInteger)||ticks<1||every<1||
+     !['normal','closed','touch','apart','unclean','tether'].includes(mode)||
+     ((mode!=='normal'||x!=null) && (!resume||![idA,idB].every(Number.isSafeInteger)||idA===idB)))
+    throw Error('Expected DIR SCALE SEED END_TICK [SAVE_EVERY] [RESUME] [A B MODE]');
+  if(history && (rules<166 || resume || mode!=='normal' || every%600 || ticks%600))
+    throw Error('Full histories require a fresh R166+ run with end tick and save interval divisible by 600');
+  await mkdir(dir);
+  const host=await launch({scale,seed,habitat:'archipelago',controller:'adaptive',rules,resume},{intervene:observe});
+  try {
+    if(host.tick>=ticks || host.scale!==scale || host.seed!==seed || host.rules!==rules ||
+       host.habitat!=='archipelago' || host.controller!=='adaptive') throw Error('Wrong experiment or end tick');
+    let tick=host.tick;
+    while(tick<ticks){
+      const step=Math.min(600,ticks-tick,every-tick%every);
+      const remember=history && ((tick+step)%every===0 || tick+step===ticks);
+      const row=await host.intervene({ticks:step,mode,idA,idB,history,remember});
+      const line=JSON.stringify(row);
+      emit(line);
+      witness?.add(line+'\n');
+      tick=row.tick;
+      if(idA==null && (!(tick%every)||tick===ticks||!row.n)) {
+        const path=dir+'/tick-'+tick+'.ngz';
+        await pipeline(host.stream(true),createWriteStream(path+'.partial',{flags:'wx'}));
+        await rename(path+'.partial',path);
+        await witness?.publish(path,row);
+      }
+      if(!row.n)break;
     }
-    if(!row.n)break;
-  }
-} finally {await host.dispose()}
+  } finally {await host.dispose()}
+}

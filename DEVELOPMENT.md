@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Following a family through a long run
+
+[Checkpoint 415](docs/GRIP-HISTORY.md#following-families-across-checkpoints) continues a complete research history across saves. Keep the history receipt with each save and the original log. Separate a new birth from an earlier fertilization. Match the opportunity to meet before comparing parental and other grips. At tick 24,000 in 12× world 1339, two continuations agreed byte for byte on all five new transfer records and the entire saved world.
+
 ## Inspect four recorded versions of the same fang
 
 [Checkpoint 414](docs/FANG-ANGLE.md#compare-the-angles-in-the-field-guide) adds **Field guide → Turn a fang away from its own eye**. Scrub both recordings together and compare the eye's power at the same tick. Use an observed loss to mark injury. The tip can touch the eye for many ticks without taking energy. The four-world comparison covers one selected animal. Check longer follow-up and descendants separately.

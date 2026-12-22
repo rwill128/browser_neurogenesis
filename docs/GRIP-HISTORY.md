@@ -106,3 +106,47 @@ New histories are sparse. Only actual grip links update them and neither behavio
 R155 and R156 agreed every 600 ticks through tick 8,400 of 4× seed 1322 on population, births, deaths, generation, body sizes, active grips, events, examples, pair totals, debris and maximum reserve error. Resuming 156 at 4,800 reproduced the next census and grip outputs. The experimental debris tracker starts empty on restore and cannot identify older pieces. An independent CPU mid-grip save test also compares full digests before and after 48 further steps.
 
 A short 8× browser benchmark with WebGPU and three helpers measured 52.39 ticks/s, 60.07 frames/s and 18.55 ms p95 frame time from ticks 8–315. Run `node scripts/bench-viewer.mjs --steady --habitat archipelago --scale 8 --speed 4 --ticks 300 --parallel --port 8754` with the local launcher running. This startup sample cannot establish a sustained speedup. The test suite passed 3,091 tests with 31 skipped. The separate WebGPU run passed 41 with five skipped.
+
+## Following families across checkpoints
+
+One animal in 12× Archipelago 1338 hatched on tick 18,004. Its pollen had drifted since tick 11,054. Fertilization took place on tick 11,219. Counting that admission as a new conception after the tick 18,000 checkpoint would give its parents credit for a reproductive decision thousands of ticks too late.
+
+Checkpoint 415 joins the full history of a world to a later run. Each child has a birth tick and parent ID. A sprout also has a pollen donor, release tick and fertilization tick. A seed still in the water contributes no living child. The history includes short lives and children of parents that have died. It preserves the age of open grips as the world resumes.
+
+### Running the comparison
+
+Use a new directory for each run and keep standard output from the initial run intact. Use a hardware WebGPU browser with the parallel water and drift workers. These commands operate on independent copies.
+
+```sh
+node scripts/clasp-evolution.mjs trial 12 1339 18000 3000 --rules=168 --history > trial.log
+node scripts/continue-clasp-history.mjs --check trial.log trial/tick-18000.ngz
+node scripts/continue-clasp-history.mjs trial.log trial/tick-18000.ngz next 30000 3000
+node scripts/continue-clasp-history.mjs next/history.log next/tick-21000.ngz branch 24000 3000
+cmp next/tick-24000.ngz branch/tick-24000.ngz
+for t in 21600 22200 22800 23400 24000; do
+  cmp "next/transfers-$t.json.gz" "branch/transfers-$t.json.gz" || exit 1
+done
+```
+
+Keep the save, the corresponding `.history.json` and the log. The receipt ties the compressed save to an exact prefix of the log through its checkpoint. A later write can be mid-line. The offline check verifies both hashes, chronology and observation totals. Loading in Chrome also checks the world settings, open grips, next ID, all living admission records and total germinations. Only ordinary, unmodified Adaptive Archipelagos using rules 166–168 with full histories from founding qualify. An intervention may be replayed separately. A trusted receipt is required. File hashes detect changes after collection and cannot establish an unknown run's history.
+
+Each continuation writes the original prefix followed by new blocks of 600 ticks to `history.log`. It also writes `transfers-END.json.gz` for each new block. Preserve earlier files in their original directories. The time interval excludes `from` and includes `to`.
+
+- `flows` contains rows of `[tick, a, i, b, j, signedEnergy]`. Positive flow goes from cell i of a to cell j of b. Negative flow goes the other way.
+- `payments` contains `[tick, payer, i, target, j, energyPaid, removed, before, after]`. The last three fields are the amount removed per target area and the target's available activity immediately before and after removal. The cleaner can spend energy while the target remains fully disabled.
+- A single attached pair can have several payments on one tick. The indices are zero-based for that tick. Shedding can change them. Only nonzero transfers and paid washes are included. Each block must reconcile with per-pair totals in the log. Earlier block totals alone cannot recover exact timing.
+
+### What survived the join
+
+The two 12× rules 168 histories began before receipts were automatic. For these runs we checked their original tick 18,000 files against independent archived save digests and fixed the log prefixes before branching. We decoded the loose pollen and seeds from each opening save and matched offspring to the original releases without reusing a grain.
+
+| World | Through tick | Open grips at 18,000 | Existing seeds that sprouted | Earlier pollen that later formed a seed and sprouted |
+|---|---:|---:|---:|---:|
+| 1338 | 24,000 | 432 | 325 | 47 |
+| 1339 | 30,000 | 236 | 127 | 10 |
+
+For 1339 we restarted a second time at 21,000 while the first continuation kept running. The tick 24,000 compressed worlds and all five transfer files matched byte for byte across 188,299 energy transfers and 36,078 washes. A separate replay of the parent and child #5252 and #5507 from 18,496 reached the identical uncompressed world at 21,000.
+
+Wound fragments stay edible across all joins. New checkpoints also preserve the observer's wounder and victim IDs for each drifting fragment, checked against particle order, motion key, age and remaining energy. A fresh 1339 run split at tick 600 produced the same full log block at 1,200 apart from elapsed time, including 0.235636 of previously missed mouth intake. The older histories lack those owner records. Their wound attribution starts over at the `debris.trackedAfter` tick. This limitation does not affect grip transfers, cleaning, feeding or physics.
+
+A second split after the fix, at 24,600 in 1339, preserved the 25,200 save, the full directional trace and the complete observation block apart from elapsed time. This busier test ended with 709 tracked fragments and 376.83313 energy credited to mouths from tracked fragments. Its initial attribution boundary stayed at 24,000 after the second load.

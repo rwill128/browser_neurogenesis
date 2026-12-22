@@ -53,6 +53,25 @@ test('closed grips have ownership rims but no travelling parcel or arrow',()=>{
   assert.ok(!calls.some(([k])=>k==='fill'||k==='lineTo'));
 });
 
+test('a newborn on multiple reversed grips gets one broken outline and disappears on seek or death',()=>{
+  const {world,view,ctx,calls,pair}=fixture();
+  pair.links=world.clasps.slice(0,2);
+  pair.links[0].birthTurn={a:[2]};
+  pair.links[1].birthTurn={b:[2]};
+  const count=()=>{
+    calls.length=0;
+    shadeGripSurroundings(ctx,world,view,pair);
+    return ['setLineDash','clearRect'].map(key=>calls.filter(([k])=>k===key).length);
+  };
+  assert.deepEqual(count(),[1,3]);
+  const saved=pair.links;
+  pair.links=[];
+  assert.deepEqual(count(),[0,2]);
+  pair.links=saved;
+  world.living.delete(2);
+  assert.deepEqual(count(),[0,2]);
+});
+
 test('only the two highlighted meshes and their actual bridges clear the background shade',()=>{
   const {world,view,ctx,calls,pair}=fixture();
   const [p1,p2]=world.living.get(0).massPoints;

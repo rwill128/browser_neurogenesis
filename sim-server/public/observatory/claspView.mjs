@@ -2,6 +2,7 @@ import {
   partnerOf, flowFrom, gripNetwork, sendsToSeveral, sendsAndReceivesAcrossPartners, receivesFromLinkedSuppliers,
 } from './gripNetwork.mjs';
 import { RESPONSE_RULES, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
+import { birthOnGrip } from './birthTurns.mjs';
 import { surfaceCard } from './surfaceTrace.mjs';
 import { balanceCard, motorPartner, workingPartner } from './gripBalanceView.mjs';
 import { activityLabel, blockedWashes, dyeLabel, dyeMeter, washOnLink } from './washDye.mjs';
@@ -29,6 +30,7 @@ const parentChoices = [
 ];
 export const parentGripKeys = new Set(parentChoices.map(([key]) => key));
 export function claspRulesFor(key) {
+  if (key==='birthTurn') return RESPONSE_RULES;
   if (key==='claspWashDye') return 158;
   if (key==='gripMutualWash' || key==='gripFamilyWash') return WASH_HISTORY_RULES;
   if (key==='gripCleanedAttacker' || key==='gripWounds') return GRIP_COMBAT_RULES;
@@ -46,6 +48,7 @@ export const claspChoices = [
   ['claspDifferent','Receiving from one and sending to another now'],
   ['claspOpposing','Sending and receiving with one partner now'],
   ['claspBoth','Energy reversed on one grip'],
+  ['birthTurn','Grip flow reversed at birth'],
   ['claspCleaning','Cleaning a partner now'],
   ['claspWashDye','Washing a cell blocked by dye'],
   ['claspWashOut','Washing and sending energy on one grip'],
@@ -159,6 +162,7 @@ export function claspMatch(world,body,key,index) {
   return links?.some(r => {
     const a = r.a === body.id;
     switch (key) {
+      case 'birthTurn': return !!birthOnGrip(r,body.id);
       case 'clasped': return true;
       case 'claspTip': return a;
       case 'claspGiving': return a ? r.flow > 0 : r.flow < 0;

@@ -1,3 +1,4 @@
+import { copyBirthTurn, validBirthTurn } from './birthTurns.mjs';
 import { GRIP_COMBAT_RULES, validOpenCombat } from './gripHistory.mjs';
 import { CLASP_RULES, MAX_CONDUCTANCE } from '../full-sim/js/classes/claspGenes.mjs';
 import { RESPONSE_RULES } from '../full-sim/js/classes/membraneResponse.mjs';
@@ -38,6 +39,8 @@ function copyBalance(s,row,world){
 export function packClasp(row,tick,wounded,includeBalance=true,world){
   const copy={...row},s=includeBalance&&gripBalance(row,tick);
   if(wounded)copy.wounded=true;
+  const turn=copyBirthTurn(world,row);
+  if(turn)copy.birthTurn=turn;
   if(s)copy.balance=copyBalance(s,row,world);
   return copy;
 }
@@ -140,6 +143,7 @@ export function readClasps(rows, view, count) {
         r.scrubA > r.cleanA || r.scrubB > r.cleanB)
       throw Error('Invalid clasp state.');
     if(!validBalance(r,view))throw Error('Invalid grip balance.');
+    if(!validBirthTurn(r,view))throw Error('Invalid birth reversal.');
     if (r.wounded!==undefined && (!(view.rules>=GRIP_COMBAT_RULES) || r.wounded!==true) ||
         view.rules>=GRIP_COMBAT_RULES && !validOpenCombat(view.living.get(r.a),view.living.get(r.b),view.tick,!!r.wounded))
       throw Error('Invalid wounded pair.');

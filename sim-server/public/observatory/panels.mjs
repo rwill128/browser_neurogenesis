@@ -230,6 +230,7 @@ export function overview(w, view, advance = false) {
   const findBranch = includes('reach') || includes('activeTip');
   el('armHint').hidden = !includes('mirroredArms') && !includes('radialArms');
   const hint = includes('mountedStroke') ? 'The stroke is enabled and every copy has a matching joint. Its age window may be closed. Growth still needs space and energy.'
+    : includes('birthTurn') ? 'A parent gave birth in the last 60 ticks and energy is still flowing the other way. Follow it to see up to two partners. A dotted rim marks the newborn.'
     : includes('claspLinked') ? 'Two suppliers also transfer energy between them this tick. Choose Between partners in Living grips to watch their connection.'
     : includes('growthReturn') ? 'The final growth instruction points back to an earlier site. This organism may never reach that step.'
     : includes('armRoles') ? 'Two living cells at matching positions have different roles. Either side may have changed.'

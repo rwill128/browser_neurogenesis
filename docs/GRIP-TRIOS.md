@@ -44,6 +44,16 @@ Choose **Watch all three** under **Between partners**. While following a group, 
 
 ### Two arrows reversed at a birth
 
+In **Find an organism**, choose **Grip flow reversed at birth**. Follow the parent to see up to two of the partners involved. The strongest currently reversed flow to or from each partner determines which two are shown. The partners can be attached to each other or just to the parent.
+
+![The long animal in gold has just given birth. The newborn to its right has a dotted rim. Brackets mark two arrows that switched direction.](images/newborn-grip.jpg)
+
+Look for the pale brackets around each arrow that reversed when the parent gave birth. The parent’s tag names the child or gives the brood size. Hover for the tick, the cells and the direction. The newborn has a dotted rim while visible. The camera stays with the adults. The rim also lets you compare the two body plans. Here the long chain and forked ends recur in the offspring.
+
+The mark requires a direct birth and a transfer in the opposite direction on the preceding tick through the same physical connection. It clears when flow stops, turns back or the cells let go, even if that happens between frames. It lasts at most 60 ticks. You can pause or use a viewing recording. A world save starts a fresh observation. Earlier recordings have no birth marks, and seed releases, pollination and sprouting do not trigger them.
+
+In this second view we started by following a different animal, so the same parent has a purple tag.
+
 ![Just after #36605 was born, purple #30935 began receiving from both neighbors. The graph shows net energy through the two grips only.](images/flows-at-birth.jpg)
 
 In 24× Archipelago 1341, #26158, its offspring #30644 and #30935 stayed connected with active transfers for 2,328 consecutive ticks. The individual receiving from both others changed ten times.
@@ -51,6 +61,7 @@ In 24× Archipelago 1341, #26158, its offspring #30644 and #30935 stayed connect
 * At 19,262 both connected cells on #30935 were full. They sent 0.197 energy to #26158 and 0.231 to #30644.
 * At 19,263 #30935 gave birth to #36605, with 507 energy for the newborn. Before the next exchange on that same tick the two cells on #30935 held 55.00% and 54.94% of their shares. Their partners held 60.78% and 72.50%. The same grips now supplied #30935 with 0.016 and 0.098.
 * At 19,274 one of those cells had recovered to 59.32% against its neighbor's 59.13%. It began sending energy out again. The other cell kept receiving.
+* At 19,314 the second cell began sending again. Over the first 60 ticks starting with the birth, #30935 received 1.945 energy through those two grips and sent 2.829.
 * At 19,935 #30935 had two more offspring, #38451 and #38452. It was again the one receiving from both others.
 
 The arrows follow local reserves. There is no parent preference in the transfer rule. The recording matched all three directions on each of 44 consecutive ticks at the first birth. An independent replay matched all 537 transfers involving the trio over 179 ticks.

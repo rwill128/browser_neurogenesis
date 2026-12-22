@@ -13,6 +13,7 @@ import { startThornHits, snapshotThornHits, readThornHits } from './thornHits.mj
 import { startSurfacePulses, snapshotPulses, readPulses } from './surfacePulses.mjs';
 import { startSharedSeeds, snapshotSharedSeeds, validSharedSeeds } from './sharedSeeds.mjs';
 import { startFieldForces, snapshotForces, readForces } from './fieldForces.mjs';
+import { startBirthTurns } from './birthTurns.mjs';
 import { startBranchLosses, snapshotBranchLosses, readBranchLosses } from './branchLoss.mjs';
 import { PARENT_GRIP_RULES, writeParentGrip, readParentGrip } from './parentGrip.mjs';
 import { GRIP_HISTORY_RULES, pairWounded, writeGripHistory, readGripHistory } from './gripHistory.mjs';
@@ -829,6 +830,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   // converted directly to a recording has no step() and no strike history.
   let biteFlow, selfHits, thornHits, surfacePulses, sharedSeeds, fieldForces, branchLosses, foodHistory = false;
   if (typeof world.step === 'function') {
+    startBirthTurns(world);
     startBranchLosses(world);
     branchLosses=snapshotBranchLosses(world);
     startFieldForces(world);
@@ -908,6 +910,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(armorRows && { armorRows }),
     ...(gripRows && { gripRows }),
     ...(parentGrips && { parentGrips }),
+    ...(world.rules >= RESPONSE_RULES && typeof world.step === 'function' && { birthTurns:true }),
     ...(world.clasps?.length && { clasps:world.clasps.map(row =>
       packClasp(row,world.tick,pairWounded(world,row.a,row.b,row),
         fullGripHistory||row.a===selectedId||row.b===selectedId,world)) }),
@@ -1651,6 +1654,9 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.islets = readIslets(packet);
   const arrays = geometry(packet.buffers, packet.counts);
   readBodies(view, packet, arrays, recording);
+  if (packet.birthTurns !== undefined && (packet.birthTurns !== true || !(view.rules >= RESPONSE_RULES)))
+    throw Error('Invalid birth turn marker.');
+  view.hasBirthTurns = packet.birthTurns === true;
   view.clasps = readClasps(packet.clasps, view, packet.counts.points);
   view.selfHits=readSelfHits(packet.selfHits,view,packet.counts.points);
   view.thornHits=readThornHits(packet.thornHits,view,packet.counts.points);

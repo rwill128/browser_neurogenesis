@@ -28,7 +28,7 @@ function setup(t) {
   const markers=[0,1,2].map(()=>({
     style:{setProperty(k,v){this[k]=v;},removeProperty(k){delete this[k];}},
     firstElementChild:{style:{},offsetWidth:64,offsetHeight:30,
-      setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];}},
+      getAttribute(k){return this[k]??null;},setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];}},
     querySelector:()=>({setAttribute(){}}),
   }));
   const controls=[[105,0,110,48],[30,182,260,60]].map(([left,top,width,height])=>({
@@ -207,4 +207,60 @@ test('other neighbors, wash marks and later sessions cannot inherit the current 
   world.clasps=[edge(0,1),edge(0,3)];
   assert.equal(tracker.update(world,camera),false);
   assert.equal(diagram(),ordinary);
+});
+
+test('birth marks follow individual grips across a paused seek, tag switch and return to pair',t=>{
+  const {tracker,camera,markers,world}=setup(t);
+  const tag=i=>markers[i].firstElementChild;
+  const event={tick:7,a:[4]};
+  const first={...edge(0,1,.2),birthTurn:event},second={...edge(2,0,.2,0,1),birthTurn:{tick:7,b:[4]}};
+  world.clasps=[first,second,edge(1,2,.4),{...edge(0,3,.2),birthTurn:event}];
+  tracker.startTrio(0,1,2);
+  tracker.update(world,camera);
+  assert.equal(tag(0)['data-birth-turn'],'#4 born · 2 flows reversed');
+  assert.match(tag(0)['aria-label'],/Cell 1 reversed at tick 7 and still sends to #1.*Cell 2 reversed at tick 7 and still receives from #2/);
+  assert.equal(tag(1)['data-birth-turn'],undefined);
+  tracker.startTrio(...tracker.trio.trioIds,true);
+  tracker.update(world,camera);
+  assert.equal(tag(0)['data-birth-turn'],'#4 born · 2 flows reversed');
+  world.clasps=[first,edge(2,0,-.2,0,1),edge(1,2,.4)];
+  tracker.update(world,camera);
+  assert.equal(tag(0)['data-birth-turn'],'#4 born · 1 flow reversed');
+  tracker.start(1,0,null,null,true);
+  tracker.update(world,camera);
+  assert.equal(tag(0)['data-birth-turn'],undefined);
+  assert.equal(tag(1)['data-birth-turn'],'#4 born · 1 flow reversed');
+  const recorded=world.clasps;
+  world.clasps=triangle;
+  tracker.update(world,camera);
+  assert.equal(tag(1)['data-birth-turn'],undefined);
+  assert.doesNotMatch(tag(1)['aria-label'],/birth|reversed/);
+  world.clasps=recorded;
+  tracker.update(world,camera);
+  assert.equal(tag(1)['data-birth-turn'],'#4 born · 1 flow reversed');
+  tracker.stop();
+  assert.equal(tag(1)['data-birth-turn'],undefined);
+  tracker.start(1,0);
+  assert.equal(tag(1)['data-birth-turn'],undefined);
+});
+
+test('each reversal gets one static bracket under reduced motion without changing sender hues',()=>{
+  const rows=triangle.map(r=>({...r})),view={x:0,y:20,w:240,h:180,z:10};
+  const world={tick:8,width:100,height:60,living:new Map([[0,body(0,98,20)],[1,body(1,1,20)],
+    [2,body(2,4,20)]]),clasps:rows};
+  function render(tick){
+    world.tick=tick;
+    const calls=[],ctx=new Proxy({}, {get:(_,k)=>(...args)=>calls.push([k,...args]),
+      set:(_,k,v)=>!!calls.push([k,v])});
+    drawGripRoutes(ctx,world,view,{trioIds:[0,1,2]},true);
+    return calls;
+  }
+  const ink=commands=>commands.filter(([op,c])=>op==='strokeStyle'&&trioColors.includes(c));
+  const original=render(7);
+  rows[0].birthTurn={tick:8,a:[4]};
+  rows[1].birthTurn={tick:8,b:[4]};
+  const shown=render(8);
+  assert.deepEqual(ink(shown),ink(original));
+  assert.deepEqual(shown,render(9));
+  assert.equal(shown.filter(([k,c])=>k==='strokeStyle'&&c==='#fff1a6').length,2);
 });

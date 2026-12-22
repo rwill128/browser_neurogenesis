@@ -67,7 +67,10 @@ export function pairTracker(inspect) {
     observer?.disconnect();
     root.hidden = true;
     target = null;
-    for (const marker of markers) marker.firstElementChild.onclick = null;
+    for (const marker of markers) {
+      marker.firstElementChild.onclick = null;
+      marker.firstElementChild.removeAttribute?.('data-birth-turn');
+    }
   }
   document.getElementById('stopPair').onclick = stop;
   function mark(camera, index, body, above, boxes, side = 0) {
@@ -152,6 +155,34 @@ export function pairTracker(inspect) {
     };
   }
 
+  // Count physical routes still reversed, never the net over two animals.
+  // Several routes can refer to the very same newborn. Cell numbers refer
+  // to today's mesh, so a surviving cell may have a new number after a cut.
+  function birthTag(button,links,id) {
+    let children, descriptions;
+    for (const row of links) {
+      if (!row.birthTurn || (id !== row.a && id !== row.b)) continue;
+      const t = row.birthTurn;
+      const a = id === row.a, brood = a ? t.a : t.b;
+      if (!brood) continue;
+      children ??= new Set();
+      for (const child of brood) children.add(child);
+      const side = (a ? row.i : row.j) + 1, other = a ? row.b : row.a;
+      const route = (a ? row.flow : -row.flow) > 0 ? 'sends to' : 'receives from';
+      (descriptions ??= []).push('Cell ' + side + ' reversed at tick ' + t.tick.toLocaleString() +
+        ' and still ' + route + ' #' + other + '.');
+    }
+    const n = descriptions?.length;
+    const cue = n ? (children.size === 1 ? '#' + [...children][0] : children.size) +
+      ' born · ' + n + (n === 1 ? ' flow' : ' flows') + ' reversed' : null;
+    if ((button.getAttribute?.('data-birth-turn') ?? null) !== cue) {
+      if (cue) button.setAttribute('data-birth-turn', cue);
+      else button.removeAttribute('data-birth-turn');
+      target.layout = target.key = null;
+    }
+    return n ? 'Gave birth to ' + [...children].map(i => '#' + i).join(', ') + '. ' + descriptions.join(' ') : '';
+  }
+
   function updateTrio(world, camera) {
     const group = target;
     const bodies = group.trioIds.map(id => world.living.get(id));
@@ -178,7 +209,9 @@ export function pairTracker(inspect) {
           if (r.received) actions.push('receives energy from #' + r.other);
           if (!r.sent && !r.received) actions.push('is attached to #' + r.other);
         }
-        const label = 'Inspect organism #' + body.id + '. This tick it ' + actions.join(', ') + '.';
+        const birth = birthTag(button,links,body.id);
+        const label = 'Inspect organism #' + body.id + '. This tick it ' + actions.join(', ') + '.' +
+          (birth ? ' ' + birth : '');
         if (label !== button.title) {
           button.title = label;
           button.setAttribute('aria-label', label);
@@ -259,6 +292,7 @@ export function pairTracker(inspect) {
       root.classList?.toggle('comparingRoles', !!roles);
       for (const [i, marker] of markers.entries()) {
         const button = marker.firstElementChild;
+        button.removeAttribute?.('data-birth-turn');
         if (button.title) {
           button.removeAttribute('title');
           button.textContent = '';
@@ -291,6 +325,7 @@ export function pairTracker(inspect) {
       const historyA = target.grip && a.observation?.gripHistory;
       const historyB = target.grip && b.observation?.gripHistory;
       if (target.first || target.roles || target.version !== world.version || target.bites !== showBites ||
+          target.grip && (target.rows !== world.clasps || target.tick !== world.tick) ||
           target.historyA !== historyA || target.historyB !== historyB) {
         target.historyA = historyA;
         target.historyB = historyB;
@@ -298,13 +333,21 @@ export function pairTracker(inspect) {
         target.bites = showBites;
         const chemical = target.chemistry && chemistryLabels(world,target);
         target.slots = chemical?.slots;
+        if (target.grip) {
+          // Share the selected rows with the overlay, including paused seeks.
+          target.rows = world.clasps;
+          target.tick = world.tick;
+          target.links ??= [];
+          target.links.length = 0;
+          for (const row of world.clasps ?? []) if (involvesPair(row,target)) target.links.push(row);
+        }
         const labels = target.field ? fieldLabels(world,target) :
-          chemical ? chemical.tags : target.grip && gripLabels(world.clasps,a.id,b.id);
+          chemical ? chemical.tags : target.grip && gripLabels(target.links,a.id,b.id);
         if (target.grip && !labels && !target.visits) {
           stop();
           return true;
         }
-        const flow = target.visits && transferSites(world,world.clasps,a.id,b.id);
+        const flow = target.visits && transferSites(world,target.links,a.id,b.id);
         const injuries = target.grip && gripInjuries(world,a.id,b.id);
         const totals = showBites && this.bitePair && world.biteFlow ? biteBalances(involvedRows(world.biteFlow, null, target)) : null;
         root.hidden = false;
@@ -334,13 +377,15 @@ export function pairTracker(inspect) {
               label==='Receiving' ? '#7ce9c8' : label==='Attached' ? '#d9acff' : '#55efff');
           } else markers[i].style?.removeProperty('--tone');
           const text = '#' + body.id + role + (recent ? '  ' + biteValue(recent) : '');
-          if (button.textContent === text) continue;
+          const birth = target.grip ? birthTag(button,target.links,body.id) : '';
+          if (button.textContent === text && (button.title ?? '') === birth) continue;
+          if (birth || button.title) button.title = birth;
           // Stable-width digits need no synchronous layout read per strike.
           // ResizeObserver also covers font and control size changes.
           if (button.textContent?.length !== text.length) target.layout = target.key = null;
           button.textContent = text;
           button.setAttribute('aria-label', 'Inspect organism #' + body.id + role +
-            (recent ? ', pair bite balance ' + biteValue(recent) : ''));
+            (recent ? ', pair bite balance ' + biteValue(recent) : '') + (birth ? '. ' + birth : ''));
         }
       }
       camera.framePair(a, b, target.first);

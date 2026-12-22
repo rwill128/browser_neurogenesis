@@ -1,5 +1,6 @@
 import { familyFilter, familyTarget, familyIndex } from './gripFamily.mjs';
 import { currentPartnerPair, receivesFromLinkedSuppliers } from './gripNetwork.mjs';
+import { birthPartners } from './birthTurns.mjs';
 import { claspIndex, claspKeys, claspRulesFor, gripHistoryKeys, parentGripKeys, opposingPartner, washingPartner } from './claspView.mjs';
 import { pairWounded } from './gripHistory.mjs';
 import { fieldKeys, fieldIndex } from './fieldView.mjs';
@@ -850,6 +851,16 @@ export function mountViewer(source) {
       }
       if (b.id === 'watchClasp') return watchGrip(target, Number(b.dataset.partner));
       if (b.id==='specimen') {
+        if (selectors.some(s=>s.value==='birthTurn')) {
+          const partners=target && birthPartners(world,target.id);
+          if(!partners?.length)return notify('The reversal has ended. Try another match.');
+          if(partners.length===1)return watchGrip(target,partners[0]);
+          if(layer!==0)showLayer(0);
+          select(target);
+          pair.startTrio(target.id,...partners);
+          pendingSignal={id:target.id,panel:'livingGrips'};
+          return revealSignal();
+        }
         const family=familyFilter(selectors[0].value,selectors[1].value);
         if(family){
           const g=target && familyTarget(world,target.id,family);
@@ -2178,7 +2189,7 @@ export function mountViewer(source) {
         ['mixedEyes', mixedEyes],
         ['dyeLoss', chemistry], ['dyeSignal', chemistry && usesRhythm(controller)],
         ...filterChoices.map(([key]) => [key, next.rules >= FILTER_RULES]),
-        ...Array.from(claspKeys,key=>[key,next.rules >= claspRulesFor(key)]),
+        ...Array.from(claspKeys,key=>[key,key==='birthTurn' ? next.hasBirthTurns : next.rules >= claspRulesFor(key)]),
         ...Array.from(fieldKeys,key=>[key,next.rules >= FIELD_VIEW_RULES]),
         ...Array.from(defenseKeys,key=>[key,next.rules >= FANG_CONTROL_RULES]),
         ...Array.from(tipKeys,key=>[key,next.rules >= WEAPON_RULES]),

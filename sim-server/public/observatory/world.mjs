@@ -42,6 +42,7 @@ import {
 import { LIFE_RULES } from '../full-sim/js/engine/germline.mjs';
 import { lifeCohorts, validBasinCohorts } from './lifeCohorts.mjs';
 import { recordChild } from './experience.mjs';
+import { beginBirthTurns, admitGripBirth } from './birthTurns.mjs';
 import { stepWorld } from '../full-sim/js/engine/stepWorld.mjs';
 import { recycle } from './recycling.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
@@ -571,6 +572,7 @@ export async function createBasin({
     survey?.birth(b);
     if (living.has(parent.id)) {
       recordChild(parent, b.id, donor ? 'seed' : 'direct');
+      if (!donor) admitGripBirth(world,b);
       if (rules >= PATH_RULES) markFirstChild(parent, world);
     }
     if (donor && living.has(donor.id)) {
@@ -744,8 +746,9 @@ export async function createBasin({
     const delayedBefore = admissions && admissions.parentTicks + admissions.seedTicks;
     exchange?.begin(state.spatialGrid);
     const result = withRandomSource(rng, () => stepWorld(state, DT, opts));
+    const birthTurns = beginBirthTurns(world,result.reproductionTelemetry.successfulParents);
     if (rules >= GRIP_HISTORY_RULES && state.claspPass.links.length)
-      recordGrips(state.claspPass.links,world.tick);
+      recordGrips(state.claspPass.links,world.tick,birthTurns);
     if (pendingGrips?.length) {
       for (const record of pendingGrips) finishParentGrip(record,state.claspPass.rows);
       pendingGrips.length=0;

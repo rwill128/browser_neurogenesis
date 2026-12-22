@@ -2263,6 +2263,20 @@ dialog select,
   font: 12px var(--mono);
   transform: translate(-50%, -50%);
 }
+#pairFocus .neighbor button[data-birth-turn] {
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 9px;
+  border-color: var(--tone);
+}
+#pairFocus [data-birth-turn]::after {
+  content: attr(data-birth-turn);
+  color: #fff1a6;
+  font: 600 11px/1.25 -apple-system, BlinkMacSystemFont, sans-serif;
+}
+@media (max-width: 520px) {
+  #pairFocus [data-birth-turn]::after { max-width: 108px; white-space: normal; text-wrap: balance; }
+}
 #stopPair { top: 42px; left: 50%; }
 @media (max-width: 740px) { #stopPair { top: 74px; } }
 @media (max-width: 490px) {

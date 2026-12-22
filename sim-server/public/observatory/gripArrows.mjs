@@ -6,7 +6,7 @@ import { disk, involvesPair } from './surfaceDraw.mjs';
 // always takes the sender's color. The receiver keeps its own rim.
 export const gripColors=['#ffcd7e','#76f3ce'];
 export const trioColors=[...gripColors,'#d8bbff'];
-const ink='#08111e';
+const ink='#08111e', birthColor='#fff1a6';
 
 // Use only the tracked meshes. Circles and actual springs keep other
 // animals in the shade even when they pass between the highlighted limbs.
@@ -20,9 +20,23 @@ export function shadeGripSurroundings(ctx,world,v,pair,source){
   ctx.fillRect(0,0,v.w,v.h);
   const x=p=>v.w/2+(nearestImage(p.pos.x,v.x,world.width)-v.x)*v.z;
   const y=p=>v.h/2+(nearestImage(p.pos.y,v.y,world.height)-v.y)*v.z;
+  // A parent can reverse more than one grip at a birth. Outline each
+  // newborn just once, without widening the camera or searching the world.
+  const newborns = highlighted.length;
+  for(const row of pair.links ?? []){
+    if(!row.birthTurn)continue;
+    for(const brood of [row.birthTurn.a,row.birthTurn.b]){
+      if(!brood)continue;
+      for(const id of brood){
+        const child=world.living.get(id);
+        if(child && !highlighted.includes(child))highlighted.push(child);
+      }
+    }
+  }
+  const lastBirth = highlighted.length;
   if(pair.children)for(const c of pair.children){
     const child=world.living.get(c.id);
-    if(child)highlighted.push(child);
+    if(child && !highlighted.includes(child))highlighted.push(child);
   }
   for(const [index,body] of highlighted.entries()){
     ctx.save();
@@ -44,10 +58,11 @@ export function shadeGripSurroundings(ctx,world,v,pair,source){
     // The circles and bridges wind the same way. Restoring their union
     // removes every interior seam, leaving only the outside half-stroke.
     // Keep descendants visible without assigning them either parent color.
-    if(index<colors.length){
+    if(index<lastBirth){
       ctx.lineJoin='round';
       ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.stroke();
-      ctx.strokeStyle=colors[index];ctx.lineWidth=3;ctx.stroke();
+      if(index>=newborns)ctx.setLineDash([5,4]);
+      ctx.strokeStyle=colors[index] ?? birthColor;ctx.lineWidth=3;ctx.stroke();
     }
     ctx.clip();
     if(source)ctx.drawImage(source,0,0);
@@ -100,6 +115,19 @@ export function drawGripRoutes(ctx,world,v,pair,reduced=false){
           ctx.beginPath();ctx.moveTo(lo,0);ctx.lineTo(hi,0);stroke(tint,width);
           ctx.beginPath();ctx.moveTo(hi-tip,-tip*.82);ctx.lineTo(hi,0);ctx.lineTo(hi-tip,tip*.82);
           stroke(tint,3*k);
+          // A pair of pale brackets sits across the current arrow. Leave
+          // the sender color and the point of the arrow unobstructed.
+          if(r.birthTurn){
+            const middle=(lo+hi)/2, half=Math.min(11*k,(hi-lo)*.41);
+            const gap=(8+(reduced?0:3*Math.max(0,1-(world.tick-r.birthTurn.tick)/10)))*k;
+            ctx.beginPath();
+            for(const side of [-1,1]){
+              const edge=side*gap, inner=edge-side*2.8*k;
+              ctx.moveTo(middle-half,inner);ctx.lineTo(middle-half,edge);
+              ctx.lineTo(middle+half,edge);ctx.lineTo(middle+half,inner);
+            }
+            stroke(birthColor,1.75*k);
+          }
           // The bright parcel is only a timing cue. The arrow still
           // identifies the direction on pause and with reduced motion.
           if(!reduced){

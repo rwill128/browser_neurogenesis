@@ -1,3 +1,4 @@
+import { offerBirthTurn } from './birthTurns.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 
 // A receipt belongs to an individual. It never enters the controller,
@@ -100,8 +101,9 @@ function note(body, partner, tick, flow, cleaned, cleared, otherCell) {
 
 // Visit only actual links after the solver. Trimming during insertion
 // could discard a fifth partner just before its first link this tick.
-export function recordGrips(links,tick) {
+export function recordGrips(links,tick,birthTurns) {
   for (const {a,p,b,q,row} of links) {
+    if (birthTurns) offerBirthTurn(birthTurns,row,a,b,tick);
     note(a,b.id,tick,row.flow,row.scrubB,row.scrubA,q);
     note(b,a.id,tick,-row.flow,row.scrubA,row.scrubB,p);
   }

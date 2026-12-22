@@ -72,6 +72,7 @@ import { openRemoteSession, watchToken } from './remote-session.mjs';
 import { hingePlot } from './hingeTrace.mjs';
 import { SUPPORT_PIN, markSupport, matchesSupport } from './structuralView.mjs';
 import { plotSplits, splitTarget } from './branchLossView.mjs';
+import { setupWashStory } from './washStory.mjs';
 import { plotSupport } from './supportMarks.mjs';
 import { makeRenderer } from './renderer.mjs';
 import { createCamera } from './camera.mjs';
@@ -526,6 +527,7 @@ export function mountViewer(source) {
   document.querySelector('aside').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !world) return;
+    if (b.hasAttribute('data-wash-story')) return showWashStory();
     if (b.id === 'firstMeals') return compareMeals();
     if (b.dataset.testOutlet && world.canCompare && !review && !token && selected) {
       const preferredMark = markSupport(world, selected, $('cellSupport'));
@@ -1272,6 +1274,8 @@ export function mountViewer(source) {
   ]
     .map(([c, name]) => '<div class="swatch" style="--tone:' + c + '"><i></i>' + name + '</div>')
     .join('');
+  const showWashStory = setupWashStory($('washStory'),syncClock);
+  $('guideWash').onclick = showWashStory;
   $('guide').onclick = () => {
     $('adaptiveGuide').hidden = world?.controller !== 'adaptive';
     $('geneticGuide').hidden = world?.controller !== 'genetic';

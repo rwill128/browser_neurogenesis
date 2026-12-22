@@ -4,6 +4,14 @@ At tick 13,296 in Archipelago 1329, a chloroplast on #1650 washed dye off a mout
 
 The same parent and child had been attached when the census began. This was their eleventh observed encounter. It was the only cleaning stroke to restore a completely inactive cell in **8,875 strokes** across two worlds. The count includes held pairs and return visits. The original search for a restoration on a new pair's first encounter came up empty.
 
+## A recorded example in the Field guide
+
+Choose **See how cleaning works** in **Field guide** or **Organism → Living grips**. The picture follows the actual chloroplast and mouth from tick 13,288 to 13,329. Step one tick with the slider’s arrow keys or use **Grip**, **Recovery**, **Meal** and **Loss**. Playback slows at these moments. The second column of results comes from replaying the same world and keeping the same expense while preventing the child’s washes from removing material from the parent.
+
+The two activity figures describe the end of each tick. Feeding happens earlier in the tick than washing. The food row counts energy credited to this mouth, while the reserve row includes everything going on in the parent. The white arrow shows a different process entirely. Energy flowed through their pores from parent to child even while the child was paying to wash the parent. A restored mouth does not establish a lasting benefit for either organism.
+
+The application requests the picture only when this example is opened. It releases the sheet of frames on close. The example does not change the live world, restore an archive into the viewer or ask the simulator to calculate a second future.
+
 ## See it happen
 
 In **Ecosystem** choose **Watch sting** or **Watch cleaning** when a contact appears. The arrow points from the animal doing the work to the one receiving it. The camera follows both after release. Pause to cycle through other pairs without advancing the world. Zoom in on **Natural** for the marks on the individual cells.
@@ -86,6 +94,8 @@ done
 src="$d/1329/tick-12000.ngz"
 node scripts/grip-exposure.mjs "$src" 3000 "$d/return" --restoration 1
 node scripts/grip-function.mjs "$d/return" 300 300 "$d/meals"
+mkdir "$d/guide"
+node scripts/wash-guide.mjs "$d/return/before.ngz" "$d/meals" "$d/guide"
 node scripts/grip-venom.mjs "$src" 1557 "$d/a1329/raw.json" "$d/venom" 12630/1454/1254 12910/1640/2094
 for s in 1454 1640
 do

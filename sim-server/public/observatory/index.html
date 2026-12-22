@@ -718,6 +718,38 @@
         <button class="primary" type="submit">Start simulation</button>
       </form>
     </dialog>
+    <dialog id="washStory" aria-labelledby="washTitle">
+      <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <small>Field guide · Recorded in Archipelago 1329</small>
+      <h2 id="washTitle">A mouth starts feeding again</h2>
+      <p>A cell can inherit the ability to wash dye, venom, toxins or mucus off a cell it grips. Watch #1650’s chloroplast clean its parent’s mouth. In a second run, the same washes cost just as much but left the dye in place.</p>
+      <div class="wash-scene">
+        <canvas width="600" height="272" role="img" aria-label="The chloroplast on the left washes the mouth on the right. The white arrow shows energy moving back through the grip."></canvas>
+        <span data-message>Loading the recording…</span>
+      </div>
+      <div class="wash-time">
+        <button type="button" data-play>Play</button>
+        <input type="range" aria-label="Recorded tick" min="0" step="1" value="0">
+        <output></output>
+      </div>
+      <div class="wash-jump" aria-label="Jump to a moment in the recording">
+        <button type="button" data-jump="0">Grip</button>
+        <button type="button" data-jump="8">Recovery</button>
+        <button type="button" data-jump="38">Meal</button>
+        <button type="button" data-jump="40">Loss</button>
+      </div>
+      <p data-caption></p>
+      <table aria-label="Two replays at the selected tick">
+        <thead><tr><th scope="col">Parent #1254</th><th scope="col">Washed</th><th scope="col">Dye stays</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Dye on mouth</th><td></td><td></td></tr>
+          <tr><th scope="row">Activity at tick end</th><td></td><td></td></tr>
+          <tr><th scope="row">Food energy gained</th><td></td><td></td></tr>
+          <tr><th scope="row">Total reserves</th><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <p class="wash-end">#1650 has spent <b data-cost></b> energy cleaning in each run. The white arrow shows energy flowing back through pores in the original run, <b data-flow></b> so far. The fuller cell supplies the emptier one. Cleaning earns no automatic payment.</p>
+    </dialog>
     <dialog id="help">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <h2>Field guide</h2>
@@ -736,6 +768,7 @@
         expanding mint ring marks a birth. A shrinking coral ring marks a death. A bright flash means a meal.
       </p>
       <div id="key"></div>
+      <button class="wash-link" type="button" id="guideWash" aria-haspopup="dialog"><i data-icon="play"></i>See how cleaning works</button>
       <h3>Following a body</h3>
       <p>
         Under Population, Watch bite jumps from the whole ecosystem to two living animals

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What does a wash accomplish?
+
+[Checkpoint 385](docs/SURFACE-CHEMISTRY.md) adds a recorded example to **Field guide → See how cleaning works** and **Organism → Living grips**. Follow a real mouth across 42 ticks and compare it with its counterpart when washing costs the same but removes nothing. The mouth recovers, eats twice and briefly puts the parent ahead by nearly five energy. Two ticks later the parent has less storage and that advantage is almost gone. The image loads on demand. Desktop and 390 px Chrome checks covered direct and nested opening, scrubbing, playback and return to the original tick. The generator checks each pictured tick against the independent numerical replay.
+
+[Following the cleaner in 1333](docs/SURPLUS.md#through-tick-18000) gave a very different result. The cleaner's only child reproduced twice in the original and in each disjoint control. The cleaner died much earlier and its child never reproduced in either focal suppression. The recipient survived the same time in all five arms. Its two reproducing children in the ordinary run came from seeds fertilized before the fork. The ordinary measurements repeated exactly. The two partners share ancestry. Keep costs, physical attachment and exposure distinct when testing why changing the interaction mattered.
+
 ## What happens when a limb loses its connection?
 
 [Checkpoint 384](docs/BODY-SPLIT.md) adds **Ecosystem → See split**. Gold marks expiry, violet shows cells that broke away and mint shows the connected piece that stayed. The inspector preserves the actual mesh before compaction, including simultaneous losses. The viewer remembers 16 events for up to 240 ticks. Loading a world starts a new list. The observer changes no simulation rules.

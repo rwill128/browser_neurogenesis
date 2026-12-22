@@ -3341,3 +3341,39 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 #recentSplit .split-layout b { display: block; margin-top: 6px; font-weight: 600; }
 #recentSplit svg { width: 100%; }
 #recentSplit p { color: #bbcadd; font-size: 12px; line-height: 1.45; margin: 8px 0 0; }
+
+.wash-link { color: var(--mint); font-size: 13px; padding: 6px 0; margin: 6px 0 3px; }
+.wash-link:hover { background: transparent; text-decoration: underline; }
+#washStory { width: min(574px, 95vw); padding: 21px 24px; }
+#washStory > small { font-size: 12px; color: var(--mint); }
+#washStory h2 { margin: 2px 26px 6px 0; }
+#washStory p { color: #c3d0e0; font-size: 13px; line-height: 1.45; }
+.wash-scene { position: relative; margin-top: 12px; background: #091321; border-radius: 10px; overflow: hidden; }
+.wash-scene canvas { display: block; width: 100%; height: auto; }
+.wash-scene span { position: absolute; inset: 36% 12% auto; font-size: 12px; color: var(--dim); text-align: center; }
+.wash-time { display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center; margin: 10px 0 13px; }
+.wash-time button { height: 30px; color: #0b1a20; background: var(--mint); font-size: 13px; font-weight: 650; }
+.wash-time output { color: #d1deec; font: 12px var(--mono); }
+.wash-time input { width: 100%; margin: 0; min-width: 0; accent-color: var(--mint); cursor: pointer; }
+.wash-jump { display: flex; padding: 3px; gap: 2px; border-radius: 9px; background: #0a1320; }
+.wash-jump button { flex: 1; padding: 6px 0; color: var(--dim); font-size: 13px; }
+.wash-jump button[aria-pressed="true"] { background: #1a3a3f; color: var(--mint); }
+#washStory [data-caption] { margin: 9px 0; min-height: 3em; color: var(--ink); }
+#washStory table { border-collapse: collapse; width: 100%; text-align: right; font-size: 13px; }
+#washStory :is(th,td) { width: 28%; padding: 5px 0; border-bottom: 1px solid var(--edge); }
+#washStory th { font-weight: 550; }
+#washStory th:first-child { width: 44%; text-align: left; color: #bdcadd; }
+#washStory td { font: 13px var(--mono); }
+#washStory tr :nth-child(2) { color: var(--mint); }
+#washStory .wash-end { margin-top: 11px; color: #aabccf; }
+#washStory b { font-weight: 600; color: #e5eff9; }
+@media (max-width: 510px) {
+  #washStory { padding: 16px; }
+  #washStory .close { right: 8px; top: 8px; }
+  #washStory h2 { font-size: 18px; }
+  #washStory > small { font-size: 10px; }
+  #washStory :is(p,th,td) { font-size: 12px; }
+  #washStory [data-caption] { min-height: 4.35em; }
+  .wash-time { gap: 8px; }
+  .wash-jump button { font-size: 12px; }
+}

@@ -507,6 +507,7 @@ export function claspPanel(world,body,development,reading,relation,previous) {
     if (strengths) detail += '<h3>Strongest inherited traits</h3>'+strengths;
   }
   if (!detail) return;
+  detail='<button class="wash-link" type="button" data-wash-story aria-haspopup="dialog">See how cleaning works <span aria-hidden="true">↗</span></button>'+detail;
   const title=alive ? 'Living grips' : 'Grips · last seen', summary=rows.length > 1 ? rows.length+' grips' :
     rows.length ? 'With #'+(rows[0].a===body.id ? rows[0].b : rows[0].a) :
     history ? countLabel(h.meetings,'encounter') : armor ? 'Hardened' : 'Unattached';

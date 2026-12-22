@@ -54,6 +54,22 @@ In 1330–1333 combined, 300 children in this comparison were alive at 15,000. O
 
 One [separate replay in 1332](RETURN-VISITS.md) followed #3110 and #2814 for 6,000 ticks from 7,820. With ordinary washing the two adults survived 1,194 and 1,134 ticks. With washing disabled between them they survived 1,174 and 999 ticks. Each contributed to a seed that sprouted only in the ordinary arm of this comparison. Neither young animal reproduced. If #3110 paid without removing material, the adults survived 1,280 and 1,189 ticks and #2814 still had one child. This treatment also changed contact duration and later spending. The ordinary run repeated exactly. The earlier parental pair had the opposite survival result.
 
+## Through tick 18,000
+
+We continued five copies of the rules 159 world for 5,530 ticks after 12,470. The first three numbers below count complete ticks. A child is credited with reproduction only once it has offspring of its own. The child columns include only children conceived after the fork.
+
+| Intervention | Attached | #3973 alive | #3593 alive | #3973 children reproducing / admitted | #3593 children reproducing / admitted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 181 | 3,551 | 2,897 | 1 / 1 | 0 / 1 |
+| Washing off in this pair | 151 | 1,649 | 2,897 | 0 / 1 | 0 / 1 |
+| Washing off between #3489 and #3420 | 181 | 3,394 | 2,897 | 1 / 1 | 0 / 1 |
+| Pores closed in this pair | 152 | 1,588 | 2,897 | 0 / 1 | 0 / 1 |
+| Pores closed between #2356 and #3078 | 181 | 3,334 | 2,897 | 1 / 1 | 0 / 1 |
+
+In the ordinary replay #3973 sent 21.88 energy during contact, received none through that grip, and washed its partner. Its direct child #5766 reproduced twice. Both of #3593’s reproducing children in that run came from seeds fertilized earlier, at ticks 10,886 and 11,772. Four seeds from #3593 were still pending at the end, one fertilized after the fork. Other replays also left pending seeds.
+
+The parents share ancestry through #449. They are one example selected for a strong response. Changing unrelated contacts also altered later births and lifetimes. Disabling either process in this pair shortened the encounter, and withholding cleaning saved energy as well. These are effects of changing the whole interaction. The observations cannot isolate the value of removing the coating alone or establish a reciprocal advantage. Compare the [experiment on an inactive mouth](SURFACE-CHEMISTRY.md) that retained the expense.
+
 ## Repeating the comparison
 
 Use fresh output paths with Chrome, hardware WebGPU and playwright-core. For the original 1333 run substitute 159 for 160. Playback of older saves preserves their rules. The private replay observer can measure new losses from the fork even when an old save lacks a lifetime record.

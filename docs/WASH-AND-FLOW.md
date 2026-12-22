@@ -12,7 +12,31 @@ In **Ecosystem**, choose **Watch cleaning**. A cyan wash expands on the touched 
 
 At tick 13,296 of Archipelago 1329, chloroplast 5 on #1650 washed mouth 4 on its parent #1254. That stroke cost 0.048 energy. Dye fell from 0.8048 to 0.7971. Below 0.8 the dye lets some activity through again. [Replaying with ineffective washes at the same cost](SURFACE-CHEMISTRY.md) separated that chemical change from the successful bites that followed. The cost over 269 washes was 13.01. The parent got 4.89 from two bites, then lost the reserve advantage as its energy capacity shrank.
 
+At close range the spray and broken cyan rim show the drop in surface load from the latest stroke. A trace leaves a fine mark. The small white chevron points toward the washed cell, off the line of the energy arrow. When both sides wash, look on opposite sides of that arrow. The white inner arc measures the cell’s activity just after the stroke.
+
 Each pair of physical cells retains its latest wash for 24 ticks. Further washes can refresh the cyan mark. The gold ring keeps its own clock so a viewer skipping frames can still see the crossing. The marker describes an event in the recent past. Dye can build up again. Earlier recordings can still show a wash without the new detail.
+
+## Did cleaning pay for itself?
+
+In Archipelago 1341, swimmer 3 on #37689 washed dye from chloroplast 6 on #32784. Both had the same positions throughout two independent replays of this encounter. Only one pair’s permission to wash changed. The white marks in this comparison follow the chloroplast.
+
+![The same chloroplast just after the twelfth stroke. Its dye load fell to 0.486 with cleaning, compared with 0.656 without it.](images/one-chloroplast.jpg)
+
+The cells attached at 19,800. That tick’s light harvest had already happened. We compared light from 19,801 through 19,830, counting payments and transfers from the start of contact.
+
+| During the encounter | Ordinary | Washing off for this pair |
+| --- | ---: | ---: |
+| Energy spent by #37689 on twelve strokes | 1.406 | 0 |
+| Light harvested by the washed cell | 1.298 | 0.687 |
+| Energy from #32784 to #37689 through both grips | 17.054 | 16.609 |
+| #32784’s final reserves | 708.340 | 708.173 |
+| #37689’s final reserves | 438.213 | 439.174 |
+
+Cleaning helped the light collector. The cleaner received an extra 0.445 but paid 1.406, finishing 0.961 lower. The large transfer in both worlds came mostly through a second connection from a mouth to a repulsor. Taking the full 17.054 as a reward for cleaning would give a very different impression.
+
+A third animal, #30543, supplied #32784 at the same time. Closing only that pair's pores from 19,743 prevented 31.439 energy from passing but reduced the onward transfer by just 0.322. #32784 already held energy before the experiment, which began well after those two first met. #30543 was #37689’s grandparent.
+
+All three full 24× replays ran 87 steps. The ordinary endpoint matched 788,793,731 bytes by digest. The grip and wash logs matched 237 transfers and 99 strokes involving the three subjects. Two source movies each matched all 88 samples, including the opening state. The bodies' positions and motor impulses agreed across all three runs. This short comparison tells us about energy during the encounter. It ends before we can judge the effects on descendants.
 
 ## How often did washing and exchange coincide?
 

@@ -1,6 +1,9 @@
 import { DYE_BLOCK, dyeTarget } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { tissueName } from './tissues.mjs';
 
+// Same unit in a single surface pulse and the inspector's sum over a pair.
+export const TRACE_WASH = .0001;
+
 const colors={Red:'#ff8582',Amber:'#ffd877',Violet:'#c6a0ff',Cyan:'#78ecff'};
 export const washDyeColor=type=>colors[dyeTarget(type)];
 

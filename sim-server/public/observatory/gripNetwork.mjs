@@ -1,3 +1,5 @@
+import { TRACE_WASH } from './washDye.mjs';
+
 // Positive flow leaves the initiating cell. Express all rows from the
 // selected organism's perspective, regardless of which cell attached.
 export const partnerOf = (r,id) => r.a===id ? r.b : r.b===id ? r.a : undefined;
@@ -109,7 +111,7 @@ function routeWires(id,{other,grips,sent,received,wash,washed},units,tones) {
   if (sent) wire(false,'grip-sent',units(sent)+' energy','sent '+units(sent)+' energy');
   if (received) wire(true,'grip-received',units(received)+' energy','received '+units(received)+' energy');
   function cleaning(reverse,load,target) {
-    const trace=load<.0001;
+    const trace=load<TRACE_WASH;
     const amount=load<.01?load.toFixed(4):units(load);
     const detail=load+' load removed from #'+target;
     wire(reverse,trace?'gn-wash gn-trace':'gn-wash',trace?'Trace wash':'Wash '+amount,

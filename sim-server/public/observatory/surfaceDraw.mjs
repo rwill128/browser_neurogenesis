@@ -2,7 +2,7 @@ import { POINT } from './displayGeometry.mjs';
 import { nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { chart, images } from './viewImages.mjs';
 import { PULSE_TICKS } from './surfacePulses.mjs';
-import { washDyeColor } from './washDye.mjs';
+import { TRACE_WASH, washDyeColor } from './washDye.mjs';
 
 export const STING_COLOR='#ff76bb', WASH_COLOR='#5bf4ff', PUNCTURE_COLOR='#ffefcb';
 const edge='#061625', tau=2*Math.PI;
@@ -32,7 +32,7 @@ export function involvesPair(r,pair){
 // start of this series for motion, and the last stroke for color and decay.
 // Each mark is a cue, not a simulated particle. No per-frame state survives
 // a seek. The open side of the rim leaves the grip arrow unobstructed.
-function washedDrops(ctx,body,r,size,k,age){
+function washedDrops(ctx,body,r,size,k,age,strength,weight){
   const elapsed=r.tick-r.series.start;
   let dye;
   if(r.wash.dyeBefore>r.wash.dyeAfter){
@@ -40,7 +40,11 @@ function washedDrops(ctx,body,r,size,k,age){
       body.massPoints[r.j].nodeType;
     dye=washDyeColor(type);
   }
-  for(let i=0;i<4;i++){
+  // Keep one fine fleck even on a trace, and both colors in a mixed
+  // venom/dye wash. Each additional trail fades in continuously.
+  const trails=Math.max(dye && r.venomRemoved>0 ? 2 : 1,4*strength);
+  const width=k*weight;
+  for(let i=0;i<trails;i++){
     const delayed=elapsed-i*4;
     if(delayed<0)break;
     // A break in payment stops emission immediately. Existing marks
@@ -49,19 +53,19 @@ function washedDrops(ctx,body,r,size,k,age){
     if(t>=1)continue;
     const side=i%2 ? -1 : 1;
     const angle=side*((i===1||i===2?2.25:1.12)+.45*t);
-    const radius=size+(5+Math.min(29,10+.65*size)*t)*k;
+    const radius=size+5*k+Math.min(29,10+.65*size)*t*width;
     const color=r.venomRemoved>0 && (!dye||i%2===0)?STING_COLOR:dye??'#e2ffff';
     ctx.save();
     ctx.rotate(angle);
-    ctx.globalAlpha*=1-t*t*t;
+    ctx.globalAlpha*=(1-t*t*t)*Math.min(1,trails-i);
     ctx.lineCap='round';
     // A rounded leading edge and short wake make the direction visible
     // even when the browser skips several simulated ticks per frame.
-    const tail=(1+6*t)*k, bend=side*tail*.55;
+    const tail=(1+6*t)*width, bend=side*tail*.55;
     ctx.beginPath();ctx.moveTo(radius-tail,-bend);ctx.lineTo(radius,0);
-    ctx.strokeStyle=edge;ctx.lineWidth=(6.6-2*t)*k;ctx.stroke();
-    ctx.strokeStyle=color;ctx.lineWidth=(3.6-2*t)*k;ctx.stroke();
-    ctx.beginPath();ctx.arc(radius,0,(2.9-1.1*t)*k,0,tau);
+    ctx.strokeStyle=edge;ctx.lineWidth=(6.6-2*t)*width;ctx.stroke();
+    ctx.strokeStyle=color;ctx.lineWidth=(3.6-2*t)*width;ctx.stroke();
+    ctx.beginPath();ctx.arc(radius,0,(2.9-1.1*t)*width,0,tau);
     ctx.fillStyle=color;ctx.fill();
     ctx.restore();
   }
@@ -113,6 +117,10 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
       });
     }
     if(age>=PULSE_TICKS)continue;
+    // The latest stroke's drop in load, independent of cost, duration
+    // and remaining activity. Half intensity at twice the trace threshold.
+    const strength=r.sting ? 1 : r.clean/(r.clean+2*TRACE_WASH);
+    const weight=.45+.55*strength;
     const q=disk(world.living.get(r.b),r.j);
     const closeWash=!reduced && r.wash && r.series && (!!pair || selectedId!=null) && q.r*v.z>=9;
     const pad=1.55*q.r+(closeWash?34:r.lift?19:9)/v.z;
@@ -139,15 +147,21 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
       };
       const distance=Math.hypot(u,w);
       if(!age && distance>0){
-        // Source arc faces the touched cell. A dart crosses the contact.
+        // Leave the axis clear for energy. Reversing the two cells puts
+        // simultaneous washes on opposite sides of the same grip.
+        const center=r.sting ? Math.PI : Math.PI-.8;
+        const half=r.sting ? .65 : .4*weight;
         ctx.beginPath();
-        ctx.arc(distance,0,p.r*v.z+1.5*k,Math.PI-.65,Math.PI+.65);
-        line(tint,2.3*k);
+        ctx.arc(distance,0,p.r*v.z+1.5*k,center-half,center+half);
+        line(tint,2.3*k*weight);
         const contact=distance*q.r/(q.r+p.r);
         if(distance>10){
+          const offset=r.sting ? 0 : Math.min(13*k,.55*distance);
+          const width=k*weight;
           ctx.beginPath();
-          ctx.moveTo(contact+4*k,-3*k);ctx.lineTo(contact-1*k,0);ctx.lineTo(contact+4*k,3*k);
-          line('#fff',1.6*k);
+          ctx.moveTo(contact+4*width,offset-3*width);
+          ctx.lineTo(contact-width,offset);ctx.lineTo(contact+4*width,offset+3*width);
+          line('#fff',1.6*width);
         }
       }
       const phase=reduced ? .3 : t;
@@ -187,10 +201,11 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
         }
       }
       // Keep the centre of the tissue and its action visible.
+      const halfArc=.28*weight;
       for(let j=0;j<count;j++){
         ctx.rotate(tau/count);
-        ctx.beginPath();ctx.arc(0,0,ring,.22*tau/count,.78*tau/count);
-        line(tint,2.45*k);
+        ctx.beginPath();ctx.arc(0,0,ring,(.5-halfArc)*tau/count,(.5+halfArc)*tau/count);
+        line(tint,2.45*k*weight);
         if(size<6 || reduced || closeWash)continue;
         ctx.rotate(Math.PI/count);
         if(r.sting){
@@ -200,13 +215,13 @@ export function drawPulses(ctx,world,v,rows,pair,selectedId,reduced=false){
           line(tint,1.6*k);
         }else{
           const tip=ring+(1.8+3*phase)*k;
-          ctx.beginPath();ctx.arc(tip,0,2.2*k,0,tau);
+          ctx.beginPath();ctx.arc(tip,0,2.2*k*weight,0,tau);
           ctx.fillStyle=r.venomRemoved>0?STING_COLOR:'#e2ffff';ctx.fill();
-          line(tint,.85*k);
+          line(tint,.85*k*weight);
         }
         ctx.rotate(-Math.PI/count);
       }
-      if(closeWash)washedDrops(ctx,world.living.get(r.b),r,size,k,age);
+      if(closeWash)washedDrops(ctx,world.living.get(r.b),r,size,k,age,strength,weight);
       ctx.restore();
       painted=true;
     });

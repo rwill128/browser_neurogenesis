@@ -73,3 +73,11 @@ Without #45207's direct supply, #47618 died before producing any motor impulse o
 After 24,000 the suppliers continued feeding #47618 for another 488 ticks, sending 112.27 and 48.91 respectively from #45207 and #47819. Both suppliers survived through 27,000. #47618 was gone by then. Neither parental role produced an admitted offspring for #47618 in the observed window.
 
 All ten living animals whose net imports exceeded their own light and meals at 24,000 were gone by 27,000 with no offspring admitted. The preceding [cohort](GRIP-SUPPLY.md#the-next-3000-ticks) had two parents in its next 3,000 ticks. A large fraction supplied by neighbors can also mean that an animal is finding very little food. These are small, selected groups. Endpoint survival alone cannot tell us how long an animal would have lived if those grips had stayed closed.
+
+## Did #47618 help its supplier?
+
+Between 23,707 and 23,848 the swimmer on #47618 paid 2.147 energy over 142 strokes to remove dye from #45207's chloroplast. A comparison charged the same amounts on the same ticks but left the dye in place. We stopped that comparison when the grip broke in the alternate world at 23,885. The ordinary replay again matched the original save at 24,000.
+
+The ordinary supplier had harvested 0.496 more light by 23,830. By 23,884 that advantage had shrunk to 0.048. Meanwhile it had sent 3.847 extra energy through the grip. The animals’ positions had begun to diverge at 23,709. At 23,883 the alternate supplier gained 23.924 more from food. By 23,884 it had 34.345 more energy than the ordinary supplier, while the ordinary cleaner was 3.598 ahead.
+
+A third replay omitted both the washing and its price on this contact. That grip broke after 23,882. A fourth let the swimmer keep paying to remove dye without ever clearing it. That cost rose to 4.166 as dye accumulated. All these outcomes include consequences of movement and changing contact. For a case where physical positions matched throughout the experiment, see [one washed chloroplast](WASH-AND-FLOW.md#did-cleaning-pay-for-itself).

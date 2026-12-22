@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Emit the bank census used in docs/REGIONAL-CLIMATE.md. Chrome owns the
-// full world, including off-camera physics. No camera, file or restocking.
+// full world, including off-camera physics. Optionally save the last census
+// as a resumable checkpoint for isolated bank replays.
 import { parseArgs } from 'node:util';
 import { startChrome } from './webgpu-world.mjs';
 import { EPOCH_RULES, REGIONAL_RULES } from '../sim-server/public/observatory/epochs.mjs';
@@ -11,6 +12,7 @@ const { values } = parseArgs({ options: {
   scale: { type: 'string', default: '8' },
   ticks: { type: 'string', default: '26000' },
   synchronized: { type: 'boolean' },
+  'save-to': { type: 'string' },
 } });
 const seed = Number(values.seed), scale = Number(values.scale), ticks = Number(values.ticks);
 if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff ||
@@ -66,6 +68,12 @@ try {
         ...names, ...names.map(name => name + '_local_direct_500t')].join(','));
     }
     console.log(row.join(','));
+  }
+  if (values['save-to']) {
+    const { checkpointWriter } = await import('./run-world.mjs');
+    const save = checkpointWriter(values['save-to'], 1, 'browser', host.stream);
+    const { file } = await save({ tick: ticks });
+    console.error('Saved', file);
   }
 } finally {
   await host.dispose();

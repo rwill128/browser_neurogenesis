@@ -55,6 +55,8 @@ All three recorded direct births in each of 35 consecutive 2,000-tick blocks. At
 
 A 4× version of the same seed reached 90,000 ticks with 114 of 127 organisms on a single bank. The separate 4× seed 1321 reached 788 living organisms by tick 35,000 and ended at 449 at tick 48,000. Four were on Bank 4. Across that world 77 cross-bank sprouts produced 17 arrivals that later reproduced on their receiving bank. The local budget still permits dense blooms. Compare the duration of distinct diets, founder-independent forms, repeated successful crossings and body sizes across additional seeds before changing the budget.
 
+The [Bank 2 follow-up](BANK-2.md) traces individual departures and meals through the collapse, tests the same population under changed currents and resource supply, and measures how much the surviving banks still depended on eating.
+
 ## Reproducing the measurements
 
 Run from the project root with Chrome, hardware WebGPU and playwright-core available to the simulator.

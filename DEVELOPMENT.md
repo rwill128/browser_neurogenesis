@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Why Bank 2 emptied
+
+[Checkpoint 453](docs/BANK-2.md) follows the particle feeders across the edge of Bank 2. Eastward flow, fewer meals after departure and insufficient local replacement explain the observed decline. A one-step perturbation changed whether the bank emptied entirely. On the three persistent banks, 77 of 97 light-led survivors still had mouths. Compare actual intake and crossings alongside lifetime labels before changing the energy budget. The next comparison should measure retention in sheltered and exposed habitats across seeds. The replay tools leave rules 176 unchanged.
+
 ## Regional climate and recolonization
 
 [Checkpoint 452](docs/REGIONAL-CLIMATE.md) staggers the sunlight and plankton cycles across continuous water. Rules 176 keep local sunlight competition. Track returns to named regions and large habitat banks independently. Two recorded returns to one bank began with a migrant and a visiting seed. The first parent to reproduce can be different from the first arrival. On [one 8× seed](docs/regional-climate.svg), three banks kept breeding through 72,000 ticks with different inherited forms but similar dependence on light. The bank with the strongest reliance on food disappeared by 44,500. A 4× world concentrated on one bank by 90,000. Compare more seeds and measure dietary turnover, repeated offspring and movement between banks before drawing conclusions about enduring diversity.

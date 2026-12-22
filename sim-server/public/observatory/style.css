@@ -1593,6 +1593,17 @@ dialog select,
 .grip-visit small { display: block; margin-top: 5px; font-size: 11px; }
 .grip-visit .relation { font-size: 12px; }
 .grip-visit .relation b { white-space: nowrap; }
+.grip-visit [data-visit-partner] {
+  width: 100%;
+  margin-top: 7px;
+  padding: 6px;
+  font-size: 12px;
+  color: var(--mint);
+  background: #122532;
+  border: 1px solid #294859;
+  border-radius: 7px;
+}
+.grip-visit [data-visit-partner]:hover { background: #1a3842; }
 .grip-values { display: grid; grid-template-columns: repeat(3,1fr); gap: 9px; margin-top: 9px; }
 .grip-values b { display: block; margin: 3px 0 5px; font: 12px var(--mono); }
 .grip-values i { height: 3px; }

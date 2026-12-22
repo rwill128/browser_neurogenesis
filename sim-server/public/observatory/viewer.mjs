@@ -91,7 +91,8 @@ export function mountViewer(source) {
   function sharedChild(a,b) {
     return familyIndex(world).parents.get(a)?.some(g=>g.a===b || g.b===b);
   }
-  const pair = pairTracker((body,partner) => {
+  const pair = pairTracker((body,partner,visits) => {
+    if (visits) return followVisits(body,partner);
     if (partner != null) return watchGrip(body,partner,sharedChild(body.id,partner));
     if (pair.fieldPair) return watchField(body,pair.fieldPair.a===body.id?pair.fieldPair.b:pair.fieldPair.a);
     const contact=pair.chemistryPair;
@@ -123,6 +124,26 @@ export function mountViewer(source) {
     select(body,true,!!navigating);
     pendingSignal={id:body.id,panel:'gripFamily'};
     revealSignal();
+  }
+  function followVisits(body,partner) {
+    if(!body || !world.living.has(partner) || body.id===partner)
+      return notify('Both animals must be present at this tick.');
+    // Selecting the other animal closes the old panel. Keep each color
+    // on the same individual when the pair is restored below.
+    const prior=pair.chemistryPair;
+    const reverse=prior?.visits && prior.a===partner && prior.b===body.id;
+    if(layer!==0)showLayer(0);
+    if(body.id!==selected?.id) {
+      select(body,false,true);
+      pendingSignal={id:body.id,panel:'livingGrips',history:true};
+      revealSignal();
+    }
+    pinnedPart=null;
+    following=false;
+    if(reverse)pair.startVisits(partner,body.id);
+    else pair.startVisits(body.id,partner);
+    dirty=pendingPanel=true;
+    if(narrow.matches)togglePanel(false);
   }
   function watchGrip(body,partner,family=false) {
     if (!body || !world.clasps?.some(r => (r.a===body.id && r.b===partner) || (r.a===partner && r.b===body.id)))
@@ -533,6 +554,11 @@ export function mountViewer(source) {
       $('findTrait').focus({ preventScroll: true });
       $('finder').scrollIntoView({ block: 'center' });
       return;
+    }
+    if (b.dataset.visitPartner != null) {
+      const owner=Number(b.dataset.owner);
+      if (owner!==selected?.id) return;
+      return followVisits(world.living.get(owner),Number(b.dataset.visitPartner));
     }
     if (b.dataset.exchange != null) {
       const a = Number(b.dataset.owner), other = Number(b.dataset.exchange);

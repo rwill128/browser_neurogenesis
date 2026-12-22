@@ -1,4 +1,4 @@
-import { gripLabels, gripInjuries } from './claspView.mjs';
+import { gripLabels, gripInjuries, transferSites } from './claspView.mjs';
 import { chemistryLabels } from './chemistryView.mjs';
 import { fieldLabels } from './fieldView.mjs';
 import { gripColors } from './gripArrows.mjs';
@@ -115,7 +115,7 @@ export function pairTracker(inspect) {
     }
     const button = marker.firstElementChild;
     // Each seek constructs new display bodies, even if both IDs survive.
-    button.onclick = () => inspect(body, target.grip ? (index===0 ? target.b : target.a) : undefined);
+    button.onclick = () => inspect(body, target.grip ? (index===0 ? target.b : target.a) : undefined, target.visits);
     // The plan record establishes physical presence, but does not give
     // a living index. Never guess which of two lookalike cells to ring.
     if (site && (matches !== 1 || !site.present())) marked = null;
@@ -160,6 +160,10 @@ export function pairTracker(inspect) {
       this.start(a,b);
       target.chemistry=true;
     },
+    startVisits(a,b) {
+      this.start(a,b,null,null,true);
+      target.visits=true;
+    },
     start(a, b, feeding = null, roles = null, grip = false) {
       target = { a, b, feeding, roles, grip, first: true };
       root.classList?.toggle('livingGrip', grip);
@@ -199,17 +203,19 @@ export function pairTracker(inspect) {
         const chemical = target.chemistry && chemistryLabels(world,target);
         const labels = target.field ? fieldLabels(world,target) :
           chemical ? chemical.tags : target.grip && gripLabels(world.clasps,a.id,b.id);
-        if (target.grip && !labels) {
+        if (target.grip && !labels && !target.visits) {
           stop();
           return true;
         }
+        const flow = target.visits && transferSites(world,world.clasps,a.id,b.id);
         const injuries = target.grip && gripInjuries(world,a.id,b.id);
         const totals = showBites && this.bitePair && world.biteFlow ? biteBalances(involvedRows(world.biteFlow, null, target)) : null;
         root.hidden = false;
         for (const [i, body] of [a, b].entries()) {
           const button = markers[i].firstElementChild;
           const site = target.roles?.[i];
-          const role = labels ? ' · ' + labels[i] + (injuries ? ' · ' + injuries[i] : '') :
+          const role = labels ? ' · ' + (flow && !injuries ? flow.names[i]+' · ' : '') + labels[i] +
+            (injuries ? ' · ' + injuries[i] : '') : target.visits ? ' · No grip' :
             site ? ' · ' + site.name + (site.present() ? '' : ' plan') : '';
           const recent = totals?.get(body.id);
           markers[i].classList?.toggle('grip-wound', !!injuries);

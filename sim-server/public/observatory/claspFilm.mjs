@@ -7,6 +7,7 @@ import { seedState } from './seed-state.mjs';
 import { PULSE_TICKS, snapshotPulses, startSurfacePulses, mutualWashes, washedMaterials } from './surfacePulses.mjs';
 import { drawPulses, involvesPair, STING_COLOR, WASH_COLOR } from './surfaceDraw.mjs';
 import { tissueName } from './tissues.mjs';
+import { transferSites } from './claspView.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { feedingActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { drawGripRoutes, shadeGripSurroundings, gripColors } from './gripArrows.mjs';
@@ -125,6 +126,8 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
   }
   function observe(){
     const row=meter.observe();
+    const path=transferSites(world,row.links,a,b);
+    if(path)row.transfer=path;
     const pulses=(world.surfacePulses??snapshotPulses(world))?.filter(r=>involvesPair(r,row));
     if(pulses?.length)row.pulses=pulses;
     const data=world.fieldForces??readForces(snapshotForces(world),world,Number.MAX_SAFE_INTEGER);
@@ -362,7 +365,11 @@ export function gripFilm(source,world,a,b,control,partnerMouth) {
       const units=v=>v>0 && v<.01?'<0.01':v.toFixed(2);
       const active=row.out>0 && row.back>0?'Both sending':row.out>0?'#'+a+' sending':
         row.back>0?'#'+b+' sending':'No flow';
-      text(active+' now     ·     Grip transfers since the first frame',0,bottom-15,'#e5edf8',14);
+      if(row.transfer){
+        const {names,forward}=row.transfer;
+        text(names[0]+(forward?'   →   ':'   ←   ')+names[1]+'     ·     Totals since first frame',
+          0,bottom-15,forward?gold:mint,14);
+      }else text(active+' now     ·     Grip transfers since the first frame',0,bottom-15,'#e5edf8',14);
       text('#'+a+'   →   #'+b+'     '+units(row.sent),-138,bottom+10,gold,18);
       text('#'+b+'   →   #'+a+'     '+units(row.received),138,bottom+10,mint,18);
       const k=530*row.sent/total;

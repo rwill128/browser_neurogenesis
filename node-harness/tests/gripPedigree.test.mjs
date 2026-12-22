@@ -20,11 +20,11 @@ function link(a,i,b,j,scrubB,flow,scrubA=0) {
 }
 const service=(a,b)=>[link(a,0,b,0,.1,0),link(b,1,a,1,0,.5)];
 
-async function run(population,steps,initial=[]) {
+async function capture(population,steps,initial=[],rules=155) {
   let forwarded=0;
   const pass={links:initial,consider(){assert.equal(this,pass);forwarded++}};
   const original=pass.consider;
-  const w={rules:155,tick:0,births:0,population,living:new Map(population.map(b=>[b.id,b])),
+  const w={rules,tick:0,births:0,population,living:new Map(population.map(b=>[b.id,b])),
     state:{claspPass:pass,nextSoftBodyId:population.length},
     step(){
       const {links=[],births=[],contacts=links}=steps[this.tick++];
@@ -38,11 +38,12 @@ async function run(population,steps,initial=[]) {
         this.state.nextSoftBodyId++;
       }
     }};
-  const result=gripPedigree(await observeGrips(w,{ticks:steps.length,fields}));
+  const result=await observeGrips(w,{ticks:steps.length,fields});
   assert.equal(pass.consider,original);
   assert.equal(forwarded,steps.reduce((n,s)=>n+(s.contacts??s.links??[]).length,0));
   return result;
 }
+const run=async(...args)=>gripPedigree(await capture(...args));
 
 test('coincidence requires one tick, one partner, and the same recipient across reversed links',async()=>{
   const a=animal(0),b=animal(1),c=animal(2);
@@ -148,8 +149,108 @@ test('two consecutive parent-child matches on different working sites do not mak
   assert.equal(summary.longest.length,2);
 });
 
+test('pre-contact reports preserve observed repetitions without inferring unrecorded inheritance at admission',async()=>{
+  const a=animal(0),b=animal(1),c=animal(2,0);
+  const raw=await capture([a,b],[{links:service(a,b)},{births:[c]},{links:service(c,b)}]);
+  delete raw.contacts;
+  delete raw.washes;
+  for(const r of raw.roster)delete r.birthSites;
+  for(const s of raw.sites)delete s.gripped;
+  const report=gripPedigree(raw);
+  assert.equal(report.summary.childrenRepeating,1);
+  assert.equal(report.summary.childrenMatchingGenes,1);
+  assert.equal(report.summary.childrenBornMatchingGenes,undefined);
+  assert.equal(report.inheritance,undefined);
+  assert.equal(report.cleaning,undefined);
+});
+
+test('R159 counts paid washes once per site even with reversed links, unrelated income and multiple returns',async()=>{
+  const a=animal(0),b=animal(1),c=animal(2);
+  b.massPoints[1].radius=3;
+  const raw=await capture([a,b,c],[
+    {links:[link(a,0,b,1,.3,0,.02)]},
+    {links:[link(b,1,a,0,0,.5,.1)]},
+    {links:[link(a,0,b,1,.4,0),link(b,2,a,2,0,.25),link(b,3,a,3,0,.4)]},
+    {links:[link(a,1,c,0,.05,0),link(b,3,a,3,0,.7)]},
+  ],[link(a,0,b,1,0,0)],159);
+  const {cleaning,...prior}=gripPedigree(raw);
+  const {washes,...legacy}=raw;
+  assert.deepEqual(gripPedigree(legacy),prior);
+  assert.equal(prior.summary.simultaneous,1);
+  assert.equal(prior.sightings.length,3);
+  assert.equal(prior.opportunities.all.eligibleSimultaneous,0);
+  assert.equal(washes.length,3);
+  const [forward,reverse,third]=cleaning.sightings;
+  assert.deepEqual(forward.firstSlots,[1,2]);
+  assert.deepEqual([forward.actor,forward.partner,forward.first,forward.last,forward.ticks],[0,1,1,3,3]);
+  assert.deepEqual([forward.withReceiptTicks,forward.sameSiteTicks,forward.sameSiteEnergy],[2,1,.5]);
+  assert.equal(forward.heldAtLoad,true);
+  assert.equal(forward.removed,.8);
+  assert.ok(Math.abs(forward.cost-14.4)<1e-12);
+  assert.equal(reverse.cost,.16);
+  assert.equal(reverse.cleaner,forward.target);
+  assert.equal(reverse.target,forward.cleaner);
+  assert.equal(third.withReceiptTicks,0);
+  assert.equal(third.heldAtLoad,false);
+  const s=cleaning.summary;
+  assert.deepEqual([s.workers,s.sites,s.sitePairs,s.strokes,s.withoutReceipt,s.reciprocalStrokes],[2,3,3,5,3,2]);
+});
+
+test('cleaning alone follows expressed sites through birth, opportunity, different partners and reproduction',async()=>{
+  const a=animal(0),b=animal(1),c=animal(2,0),d=animal(3,0),e=animal(4,0),f=animal(5,0),g=animal(6,2);
+  c.massPoints.reverse();
+  const {summary,cleaning,sites}=await run([a,b],[
+    {links:[link(a,0,b,0,.1,0)]},
+    {births:[c,d,e,f]},
+    {links:[link(c,3,e,1,.1,0),link(e,2,b,3,.1,0),link(f,0,b,1,0,0)]},
+    {contacts:[link(d,0,a,0,0,0)],births:[g]},
+    {links:[link(g,0,a,2,.1,0)]},
+  ],[],159);
+  assert.equal(summary.workers,0);
+  assert.equal(summary.subsequentChildren,0);
+  const s=cleaning.summary;
+  assert.equal(s.subsequentChildren,5);
+  assert.equal(s.childrenBornMatchingGenes,5);
+  assert.equal(s.inheritedAndExposed,4);
+  assert.equal(s.inheritedAndGripped,3);
+  assert.equal(s.inheritedAndWashed,2);
+  assert.equal(s.childrenRepeating,3);
+  assert.equal(s.inheritedAndReproduced,1);
+  assert.deepEqual(s.longest,[0,2,6]);
+  const receipt=cleaning.receipts.find(x=>x.child===c.id);
+  assert.deepEqual([receipt.parentPartner,receipt.childPartner,receipt.agreement],[1,4,'genes']);
+  assert.equal(sites[receipt.childTarget].body,4);
+  const actual=cleaning.inheritance.find(x=>x.child===c.id).arrangements[0];
+  assert.deepEqual(actual.partners,[4]);
+  assert.deepEqual(actual.targets,[receipt.childTarget]);
+  assert.equal(actual.firstWash,3);
+  const different=cleaning.inheritance.find(x=>x.child===e.id).arrangements[0];
+  assert.equal(different.firstWash,null);
+});
+
+test('identical pollen loci require a valid receipt and may come from either side of a donor frame',async()=>{
+  const a=animal(0),b=animal(1);
+  const [seed,pollen,missing,invalid]=[2,3,4,5].map(id=>animal(id,0,1));
+  seed.alleleSource={frame:1,loci:['locus/0/0']};
+  seed.observation.journey=[0,0,0,0];
+  pollen.alleleSource={frame:1,loci:[]};
+  invalid.alleleSource={frame:1,loci:['locus/0/0','locus/0/0']};
+  const births=[seed,pollen,missing,invalid];
+  const {cleaning,sites}=await run([a,b],[
+    {links:[link(a,0,b,0,.1,0,.1)]},{births},
+    ...births.map(x=>({links:[link(x,0,b,1,.1,0)]})),
+  ],[],159);
+  const matches=cleaning.receipts.filter(r=>r.agreement==='genes');
+  assert.deepEqual(matches.map(r=>[r.parent,r.child,r.route]),[[0,2,'seed'],[1,3,'pollen']]);
+  assert.deepEqual(cleaning.sightings.slice(2).map(r=>sites[r.cleaner].source),[0,1,null,null]);
+  assert.equal(cleaning.summary.childrenBornMatchingGenes,2);
+  assert.equal(cleaning.summary.inheritedAndWashed,2);
+  assert.equal(cleaning.inheritance.find(r=>r.child===2).fertilized,0);
+  assert.equal(cleaning.receipts.filter(r=>r.agreement==='roles').length,6);
+});
+
 test('a live grip replay remains byte-identical with or without pedigree observation',async t=>{
-  const w=await createBasin({seed:1321,habitat:'archipelago',scale:2,rules:156,gpu:false,controller:'adaptive'});
+  const w=await createBasin({seed:1321,habitat:'archipelago',scale:2,rules:159,gpu:false,controller:'adaptive'});
   t.after(()=>w.dispose());
   while(!w.clasps.length && w.tick<600)w.step();
   assert.ok(w.clasps.length);
@@ -160,4 +261,23 @@ test('a live grip replay remains byte-identical with or without pedigree observa
   assert.ok(!Object.hasOwn(w.state.claspPass,'consider'));
   for(let i=0;i<24;i++)other.step();
   assert.equal(await digest(w),await digest(other));
+});
+
+test('old pollen and dormant seeds are excluded at the relevant parental dates',async()=>{
+  const a=animal(0),b=animal(1);
+  const kids=[2,3,4].map(id=>animal(id,0,1));
+  for(const c of kids)c.alleleSource={frame:1,loci:[]};
+  kids[0].observation.journey=[0,0,0,0];
+  kids[1].observation.journey=[0,0,0,2];
+  kids[2].observation.journey=[2,0,0,3];
+  const raw=await capture([a,b],[
+    {links:[link(b,0,a,0,.1,0)]},{},{},{births:kids},
+    ...kids.map(c=>({links:[link(c,0,b,1,.1,0)]})),
+  ],[],159);
+  const c=gripPedigree(raw).cleaning;
+  assert.equal(c.summary.inheritedAndWashed,3);
+  assert.equal(c.conceivedAfterWash.washed,2);
+  assert.equal(c.recipeAfterWash.washed,1);
+  delete raw.roster[2].released;
+  assert.equal(gripPedigree(raw).cleaning.recipeAfterWash,undefined);
 });

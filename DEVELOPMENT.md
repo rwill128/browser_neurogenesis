@@ -11,6 +11,16 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What happens after they let go?
+
+[Checkpoint 381](docs/RETURN-VISITS.md) adds **Living grips → Recent encounters → Follow both**. Track the same two IDs through release and reattachment. A single flowing connection identifies the cells. The selected animal’s inspector traces inherited positions to the parent that supplied them, including tracts copied into a pollen donor’s frame. The pedigree tool now tracks cleaning even when no energy came back.
+
+In 1332 both jet children inherited the same patch. One used it. In 160 ticks #3110 and #2814 each washed a chloroplast on the other. Both finished with more energy than when we disabled cleaning between them. They share an ancestor. Check longer continuations before inferring a sustained benefit. Keep separate totals for admissions, fertilization after observed use and pollen release after observed use. Earlier pollen can carry a trait the donor has yet to use.
+
+Across three 12× Archipelagos at 12,001–15,000, only 86 of 659 patches that actually washed anything cleaned multiple animals. At equal cost on the recorded opportunities, varying secretion with dye moved at most 0.30% of the original budget between partners across the two responses tested. Leave this experimental. In the earlier 1332 window #2398, #2488 and #3146 repeatedly cleaned fangs with jets. Test actual injuries and nutrition for both animals, including other victims. Keep the two ongoing 6,000-tick trials of the parent and offspring pairs distinct.
+
+Rules stay at 159. The whole-world saves agreed after each instrumented run. The 12× viewer without helpers averaged 8.77 ticks/s before and 8.45 after under concurrent load. A separate 8× save with three helpers ran at 19.24 ticks/s. Repeat under quiet conditions before attributing a speed difference to this change. The return film matched all 276 frames of the measured contacts, including 101 with a single flowing path. Seeking backward and forward in the 11-frame review repeated the same cell identities.
+
 ## What can a washed cell do?
 
 [Checkpoint 380](docs/WASH-RESPONSE.md) shows activity just before and after a wash. Follow the white arc at close range or open **Living grips** for the cost of consecutive washes on the same two cells. In a new 12× Archipelago, #2722 paid 0.497 energy to clear #2822’s chloroplast. It harvested about 4.5 extra energy over 79 ticks and sent none back. In two earlier worlds, 6,000-tick replays found no consistent reproductive payoff. Keep the recipient’s gain separate from the cleaner’s outcome.

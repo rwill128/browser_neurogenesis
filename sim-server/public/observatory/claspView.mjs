@@ -217,7 +217,27 @@ export function showClaspWatch(button,world) {
     ['Attached','Cleaned','Energy moved','Flow reversed','Both sending','Partner hit','Cleaned attacker'][score];
 }
 
-function pairRows(r,id,reading,relation,sites) {
+// Selected detail can arrive after a seek or a change of subject. The same
+// cell index may then refer to different tissue. Old films omit the receipt.
+function planLabels(world,body,development,sites,reading) {
+  const source = development?.claspSources;
+  if (!sites || !source || world.living.get(body.id)!==body ||
+      (world.buffers && (world.selectedId!==body.id || world.development!==development)) ||
+      source.id!==body.id || source.tick!==world.tick || source.age!==body.absoluteAgeTicks ||
+      !Array.isArray(source.from) || source.from.length!==sites.length) return;
+  const {parentBodyId:parent,pollenParentId:donor} = body;
+  const shown = new Set();
+  return i => {
+    const id = source.from[i];
+    if (shown.has(i) || !Number.isSafeInteger(id) || id<0 || id>=body.id ||
+        (id!==parent && id!==donor) || parent===donor) return '';
+    shown.add(i);
+    const role = donor==null ? 'Parent' : id===donor ? 'Pollen parent' : 'Seed parent';
+    return reading('Cell '+(i+1)+' plan',role+' #'+id);
+  };
+}
+
+function pairRows(r,id,reading,relation,sites,plan) {
   const a = r.a === id, site = a ? r.i : r.j, partner = a ? r.b : r.a;
   const sent = a ? r.forward : r.backward, received = a ? r.backward : r.forward;
   const flow = a ? r.flow : -r.flow;
@@ -226,6 +246,7 @@ function pairRows(r,id,reading,relation,sites) {
   const p = sites?.[site];
   let out = relation(a ? 'Gripping' : 'Gripped by',partner) +
     reading('Cell '+(site+1)+' ↔ their cell '+((a ? r.j : r.i)+1), r.age.toLocaleString()+' tick'+(r.age===1?'':'s')) +
+    (plan && (flow || now || partnerNow) ? plan(site) : '') +
     reading('Grip flow this tick',direction(flow)+(flow ? ' '+units(Math.abs(flow)) : '')) +
     reading('Sent / received',units(sent)+' / '+units(received));
   if (sent || received) {
@@ -358,6 +379,7 @@ function historyRows(h,world,id,rows,reading,relation,previous) {
   const open = previous?.dataset?.id===String(id) ? previous.open :
     !rows.length || h.recent.some(r=>r.combat && r.end===world.tick);
   const recentMax = Math.max(...h.recent.map(r=>Math.max(r.sent,r.received,r.cost)));
+  const offered = new Set();
   out += '<details id="gripPartners" data-id="'+id+'"'+(open?' open':'')+'><summary>Recent encounters · '+h.recent.length+'</summary>';
   for (const r of h.recent) {
     const active = r.end===world.tick && world.living.has(r.id) && rows.some(x=>x.a===r.id || x.b===r.id);
@@ -366,6 +388,11 @@ function historyRows(h,world,id,rows,reading,relation,previous) {
     out += '<div class="grip-visit">'+relation(label,r.id)+
       '<small>'+countLabel(r.end-r.start+1,'tick')+(r.peak>1 ? ' · up to '+countLabel(r.peak,'grip') : '')+
       ((scale || r.combat) && !r.sent && !r.received ? ' · no transfer by grip' : '')+'</small>';
+    if (!offered.has(r.id) && world.living.has(id) && world.living.has(r.id)) {
+      offered.add(r.id);
+      out += '<button type="button" data-visit-partner="'+r.id+'" data-owner="'+id+
+        '" title="Keep both animals in view after they let go">Follow both · #'+id+' &amp; #'+r.id+'</button>';
+    }
     // For a single meeting the totals above already describe this pair.
     if (h.meetings===1) {
       out += '</div>';
@@ -397,7 +424,7 @@ function washActivity(r,label){
     '<small>'+(count===1?'1 wash':count.toLocaleString()+' washes')+' · #'+r.a+' paid '+cost(paid)+' energy</small></div>';
 }
 
-function recentWashes(world,id,reading) {
+function recentWashes(world,id,reading,plan) {
   const mutual=mutualWashes(world.surfacePulses);
   const site=(id,i)=>'#'+id+' · '+(tissueName(world.living.get(id).massPoints[i])??'Cell')+' '+(i+1);
   let out='';
@@ -409,7 +436,8 @@ function recentWashes(world,id,reading) {
     const when=age ? countLabel(age,'tick')+' ago' : 'This tick';
     out+='<div class="grip-pair">'+reading('Removed '+materials.join(', '),when)+
       reading('Paid '+units(w.cost)+' energy',site(r.a,r.i))+
-      reading('Washed cell',site(r.b,r.j));
+      reading('Washed cell',site(r.b,r.j))+
+      (plan ? plan(id===r.a ? r.i : r.j) : '');
     if(mutual.has(r))out+='<p>These cells washed each other at tick '+mutual.get(r).toLocaleString()+'. </p>';
     if(r.bite)out+='<p class="grip-alert">At tick '+r.bite.tick.toLocaleString()+
       ' this fang took '+units(r.bite.removed)+' energy from the very cell that washed it at tick '+
@@ -438,11 +466,12 @@ export function claspPanel(world,body,development,reading,relation,previous) {
   const cells = alive ? body.massPoints : [];
   const traits = development?.claspSites;
   const sites = Array.isArray(traits) && traits.length===cells.length && traits.every(p=>p && validClaspGenes(p)) ? traits : null;
+  const plan = planLabels(world,body,development,sites,reading);
   let detail = currentRoutes(rows,body.id,relation), armor = '';
-  if(alive) detail+=recentWashes(world,body.id,reading);
+  if(alive) detail+=recentWashes(world,body.id,reading,plan);
   if (history) detail += historyRows(h,world,body.id,rows,reading,relation,previous);
   if (history && rows.length) detail += '<h3>Active grips</h3>';
-  for (const row of rows) detail += pairRows(row,body.id,reading,relation,sites);
+  for (const row of rows) detail += pairRows(row,body.id,reading,relation,sites,plan);
   if (rows.some(r => r.forward || r.backward))
     detail += '<p>Each split bar tracks energy sent (amber) and received (mint) since that grip began. A reversal alone cannot establish a benefit to both organisms.</p>';
   else if (rows.length)
@@ -492,4 +521,21 @@ export function gripLabels(rows,a,b) {
   if (cleanA) return ['Being cleaned','Cleaning'];
   if (cleanB) return ['Cleaning','Being cleaned'];
   return ['Attached','Attached'];
+}
+
+// Show the exact endpoints only when one active route accounts for all
+// flow between this pair. An attached but closed pore is not a route.
+export function transferSites(world,rows,a,b){
+  let active;
+  for(const r of rows??[]){
+    if(!r.flow || partnerOf(r,a)!==b)continue;
+    if(active)return;
+    active=r;
+  }
+  if(!active)return;
+  const slots=active.a===a?[active.i,active.j]:[active.j,active.i];
+  const cells=[a,b].map((id,i)=>world.living.get(id)?.massPoints?.[slots[i]]);
+  if(cells.some(p=>!p || p.detached))return;
+  return {a,b,slots,forward:flowFrom(active,a)>0,
+    names:cells.map((p,i)=>(tissueName(p)??'Cell')+' '+(slots[i]+1))};
 }

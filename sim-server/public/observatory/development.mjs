@@ -1,4 +1,4 @@
-import { CLASP_RULES, setClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
+import { CLASP_RULES, setClaspGenes, validClaspGenes, sameClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { thornColor } from './tissues.mjs';
 import { inspectMeals } from './firstMeals.mjs';
@@ -27,7 +27,7 @@ import { inspectCirculation } from './circulationView.mjs';
 import { inspectSeed } from './seedTravel.mjs';
 import { crossMarkers } from './crossView.mjs';
 import { extendedBranch, branchLabel } from './branchReach.mjs';
-import { inspectCross } from './alleleSource.mjs';
+import { inspectCross, validSource } from './alleleSource.mjs';
 import { retentionKeys } from '../full-sim/js/classes/retention.mjs';
 import { tissueColor } from './tissues.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
@@ -95,10 +95,43 @@ function inspectGrips(points) {
   return rows;
 }
 
+// Trace the current cell to one position on *this child's* plan. A locus
+// names its first bearer, not necessarily the parent who supplied the site.
+// The parent need not still be alive. Mutation can change the copied traits.
+function claspSources(body) {
+  const {id, parentBodyId:parent, pollenParentId:donor, alleleSource:cross, absoluteAgeTicks:age} = body;
+  const born = body.observation?.tick;
+  if (!Number.isSafeInteger(parent) || parent < 0 || parent >= id || !Number.isSafeInteger(id) ||
+      !Number.isSafeInteger(born) || born < 0 || !Number.isSafeInteger(age) || age < 0) return;
+  const plan = new Map(), seen = new Set();
+  for (const p of body.blueprintPoints)
+    plan.set(p.policyLocus,plan.has(p.policyLocus) ? null : p);
+  for (const p of body.massPoints) {
+    if (seen.has(p.policyOrigin)) plan.delete(p.policyOrigin);
+    seen.add(p.policyOrigin);
+  }
+  let from;
+  for (const [i,p] of body.massPoints.entries()) {
+    const origin = p.policyOrigin, bp = plan.get(origin);
+    if (!bp || p.detached || typeof origin !== 'string' ||
+        p.nodeType !== bp.nodeType || isThorn(p) !== isThorn(bp) || !!p.canBeGrabber !== !!bp.canBeGrabber ||
+        !validClaspGenes(p) || !sameClaspGenes(p,bp)) continue;
+    const locus = /^locus\/(0|[1-9]\d*)\/(0|[1-9]\d*)$/.exec(origin);
+    if (!locus || !Number.isSafeInteger(Number(locus[2]))) continue;
+    let source = parent;
+    if (cross) source = cross.loci.includes(origin) ? (cross.frame === parent ? donor : parent) : cross.frame;
+    if (Number(locus[1]) > source) continue;
+    (from ??= Array(body.massPoints.length).fill(null))[i] = source;
+  }
+  if (from) return {id,age,tick:born+age,from};
+}
+
 // Only the selected organism sends a plan. No controller, genotype object,
 // live point reference or whole-population history crosses the worker boundary.
 export function inspectDevelopment(body, rules, fluid) {
   const age = body.absoluteAgeTicks;
+  const receipt = !(rules >= CLASP_RULES) || validSource(body,rules);
+  const sources = rules >= CLASP_RULES && receipt && claspSources(body);
   const genome = body.growthGenome;
   const stages = genome?.growthStages ?? [];
   const current = stages.findIndex((s) => age >= s.startAgeTicks && age <= s.endAgeTicks);
@@ -157,7 +190,7 @@ export function inspectDevelopment(body, rules, fluid) {
     ...(body.temporalGene?.anticipation !== undefined && { anticipation: body.temporalGene.anticipation }),
     ...(body.temporalGene?.creditDecay !== undefined && { creditDecay: body.temporalGene.creditDecay }),
     ...(body.observation?.path && { path: copyPath(body.observation.path, body) }),
-    ...(body.alleleSource ? { cross: inspectCross(body) } : {}),
+    ...(receipt && body.alleleSource ? { cross: inspectCross(body) } : {}),
     ...(body.temporalGene?.keepCore !== undefined
       ? { retention: retentionKeys.map((key) => body.temporalGene[key]) } : {}),
     ...(bend ? { bend } : {}),
@@ -175,6 +208,7 @@ export function inspectDevelopment(body, rules, fluid) {
       { thornPlan:body.blueprintPoints.flatMap((p,i)=>isThorn(p)?[i]:[]) }),
     ...(defense && { defense }),
     ...(rules >= CLASP_RULES && { claspSites:body.massPoints.map(p => setClaspGenes({},p)) }),
+    ...(sources && { claspSources:sources }),
     ...(circulation && { circulation }),
     ...(membrane ? { membrane, ...(membrane.basal && { expenses: inspectExpenses(body, rules) }) } : {}),
     ...(provisions ? { provisions } : {}),

@@ -6,6 +6,7 @@ import test from 'node:test';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { inspectDevelopment } from '../../sim-server/public/observatory/development.mjs';
 import { packView, unpackDisplay, unpackRecording } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { makeShapeReader } from '../../sim-server/public/observatory/displayGeometry.mjs';
 import { observeLife } from '../../sim-server/public/observatory/activity.mjs';
@@ -87,6 +88,101 @@ test('a cleaning site and a separate receiving pore can share a partner but cann
   r.cleanB=.1;
   assert.equal(observeLife(w,'claspReturn').count,1);
   assert.equal(observeLife(w,'claspReturn').body.id,0);
+});
+
+async function crossedSites(t) {
+  const w=await fixture(t,159);
+  const b=w.population.find(x=>x.id>2 && x.massPoints.length>=2);
+  const cells=b.massPoints.slice(0,2), [p,q]=cells;
+  const plan=cells.map(p=>b.blueprintPoints.find(x=>x.policyLocus===p.policyOrigin));
+  // The inherited positions are deliberately out of live cell order.
+  for(const [i,site] of plan.entries()){
+    site.policyLocus='locus/0/'+i;
+    cells[i].policyOrigin=site.policyLocus;
+    site.cleaning=cells[i].cleaning=.7;
+    site.permeability=cells[i].permeability=.3;
+  }
+  b.parentBodyId=0;
+  b.pollenParentId=1;
+  b.alleleSource={frame:1,loci:[plan[0].policyLocus]};
+  b.massPoints[0]=q;
+  b.massPoints[1]=p;
+  w.clasps.length=0;
+  w.clasps.push({...link,a:b.id,b:1,i:1,forward:0,backward:0,flow:0,cleanA:0,scrubA:0,cleanB:.5,scrubB:.05},
+    {...link,a:0,b:b.id,j:0,cleanA:0,scrubA:0});
+  return {w,b,p,q,plan};
+}
+
+test('active surface plans follow the actual locus through a pollen frame, imports and reordered cells',async t=>{
+  const {w,b,p,plan}=await crossedSites(t);
+  const render=(world,body,d)=>claspPanel(world,body,d,line,line).html;
+  for(const frame of [1,0]){
+    b.alleleSource.frame=frame;
+    const d=inspectDevelopment(b,w.rules,w.fluid);
+    const packet=packView(w,b.id).packet;
+    for(const world of [w,unpackDisplay(packet),unpackRecording(packet)]){
+      const selected=world.living.get(b.id);
+      const html=render(world,selected,world===w?d:world.development);
+      assert.ok(html.includes('Cell 2 plan '+(frame?'Seed parent #0':'Pollen parent #1')));
+      assert.ok(html.includes('Cell 1 plan '+(frame?'Pollen parent #1':'Seed parent #0')));
+      assert.equal((html.match(/ plan /g)??[]).length,2);
+    }
+  }
+  b.pollenParentId=null;
+  delete b.alleleSource;
+  const direct=()=>inspectDevelopment(b,w.rules,w.fluid);
+  w.clasps[1].flow=0;
+  assert.doesNotMatch(render(w,b,direct()),/Cell 1 plan/);
+  w.surfacePulses=[{tick:w.tick,a:b.id,b:1,i:1,j:0,clean:.05,wash:{cost:.2,dyeBefore:.1,dyeAfter:.05}}];
+  const html=render(w,b,direct());
+  assert.equal(html.match(/Cell 2 plan Parent #0/g)?.length,1);
+  assert.ok(html.indexOf('Cell 2 plan')<html.indexOf('Grip flow'));
+  w.clasps.length=0;
+  assert.match(render(w,b,direct()),/Cell 2 plan Parent #0/);
+  p.cleaning=p.permeability=plan[0].cleaning=plan[0].permeability=0;
+  Object.assign(w.surfacePulses[0],{a:1,b:b.id,i:0,j:1});
+  assert.match(render(w,b,direct()),/Cell 2 plan Parent #0/);
+  p.policyOrigin='dev/1/1/1';
+  assert.doesNotMatch(render(w,b,direct()),/Cell 2 plan/);
+});
+
+test('missing, ambiguous, novel and stale sites cannot acquire a plan label',async t=>{
+  const {w,b,p,q,plan}=await crossedSites(t);
+  const inspect=()=>inspectDevelopment(b,w.rules,w.fluid);
+  const render=(d=inspect())=>claspPanel(w,b,d,line,line).html;
+  const old=inspect();
+  assert.match(render(old),/Cell 2 plan/);
+  for(const bad of [undefined,{frame:2,loci:[]},{frame:0,loci:['locus/0/9']},{frame:0,loci:null}]){
+    b.alleleSource=bad;
+    assert.doesNotMatch(render(),/ plan /);
+  }
+  b.alleleSource={frame:1,loci:[]};
+  p.policyOrigin=plan[0].policyLocus='locus/'+b.id+'/0';
+  assert.doesNotMatch(render(),/Cell 2 plan/);
+  p.policyOrigin=plan[0].policyLocus='locus/2/0';
+  assert.doesNotMatch(render(),/Cell 2 plan/);
+  p.policyOrigin=q.policyOrigin;
+  assert.doesNotMatch(render(),/ plan /);
+  p.policyOrigin='locus/0/0';
+  plan[0].policyLocus=plan[1].policyLocus;
+  assert.doesNotMatch(render(),/ plan /);
+  plan[0].policyLocus=p.policyOrigin;
+  p.cleaning=.1;
+  assert.doesNotMatch(render(),/Cell 2 plan/);
+  const d=inspect();
+  delete d.claspSources;
+  assert.doesNotMatch(render(d),/ plan /);
+  const view=unpackDisplay(packView(w,b.id).packet);
+  const selected=view.living.get(b.id);
+  assert.match(claspPanel(view,selected,view.development,line,line).html,/Cell 1 plan/);
+  assert.doesNotMatch(claspPanel(view,selected,old,line,line).html,/ plan /);
+  view.selectedId=1;
+  assert.doesNotMatch(claspPanel(view,selected,view.development,line,line).html,/ plan /);
+  old.claspSources.tick++;
+  assert.doesNotMatch(render(old),/ plan /);
+  old.claspSources.tick--;
+  b.absoluteAgeTicks++;
+  assert.doesNotMatch(render(old),/ plan /);
 });
 
 test('review frames preserve real endpoints, reversible transfer and armor on backward seeks',async t=>{

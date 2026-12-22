@@ -72,6 +72,9 @@
         <canvas id="nutrientMarks" width="0" height="0" aria-hidden="true" hidden></canvas>
         <canvas id="sightMarks" width="0" height="0" aria-hidden="true" hidden></canvas>
         <canvas id="biteMarks" width="0" height="0" aria-hidden="true" hidden></canvas>
+        <div id="splitMarks" aria-hidden="true" hidden>
+          <svg fill="none" stroke-width="2" stroke-linecap="round"></svg>
+        </div>
         <div id="supportMarks" aria-hidden="true" hidden>
           <svg fill="none" stroke="#081929" stroke-linecap="round">
             <path stroke-width="2.8" opacity=".55"/><path stroke="#7ce9c8" stroke-width="1.2" opacity=".86"/>
@@ -326,6 +329,10 @@
               <button type="button" id="watchClasp" class="watch-pair" hidden disabled>
                 <i data-icon="follow"></i><b>Watch grip</b>
                 <span></span><small>No active grip</small>
+              </button>
+              <button type="button" id="watchSplit" class="watch-pair" hidden disabled>
+                <i data-icon="follow"></i><b>See split</b>
+                <span></span><small></small>
               </button>
               <button type="button" id="watchChemistry" class="watch-pair" hidden disabled>
                 <i data-icon="follow"></i><b>Watch contact</b>
@@ -1281,6 +1288,18 @@
         The finder excludes reflected tips and cells still growing.
       </p>
       <h3>Which cells hold a branch together?</h3>
+      <p>
+        Choose See split in Ecosystem to follow an animal that just lost a branch.
+        In Natural, zoom in to see gold crosses where cells expired and violet rings where
+        other cells broke away. The diagram in Organism shows the body just before it split.
+        Mint marks the piece that stayed together. The reserve loss includes energy that
+        no longer fit. Some detached tissue can become food.
+      </p>
+      <p>
+        The viewer remembers the last 16 splits for up to 240 ticks. Loading a saved world
+        starts a fresh list. While paused, return to Ecosystem and choose See split again
+        to cycle through survivors. A recording shows only the events captured in each frame.
+      </p>
       <p>
         Choose Cell support in the organism panel. Tap a cell to see what would happen if just
         that cell expired now. Gold picks out the cell you chose. The largest group still joined

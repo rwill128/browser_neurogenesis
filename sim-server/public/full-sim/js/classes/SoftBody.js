@@ -2796,7 +2796,12 @@ export class SoftBody {
         const bearing = this.restAxis === undefined ? undefined : materialHeading(this);
 
         if (config.EVOLUTION_RULES >= 9) {
+            const expired = toRemove.size, lost = this.energyLostToShedding ?? 0;
             shedDisconnected(this, toRemove, config.ENERGY_PER_MASS_POINT_BONUS, scatter, config.EVOLUTION_RULES >= 15);
+            // The set starts with cells past their wear limit. Only the
+            // appended cells lost their connection to the retained mesh.
+            if (toRemove.size > expired)
+                this.spatialGrid?.observeBranchLoss?.(this, toRemove, expired, this.energyLostToShedding - lost);
             // Tick-start spatial buckets outlive point removal. A later animal
             // must not sense or feed on this body through an absent endpoint.
             for (const point of toRemove) point.detached = true;

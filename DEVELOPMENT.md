@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What happens when a limb loses its connection?
+
+[Checkpoint 384](docs/BODY-SPLIT.md) adds **Ecosystem → See split**. Gold marks expiry, violet shows cells that broke away and mint shows the connected piece that stayed. The inspector preserves the actual mesh before compaction, including simultaneous losses. The viewer remembers 16 events for up to 240 ticks. Loading a world starts a new list. The observer changes no simulation rules.
+
+A private three-way replay in each of four 12× worlds kept extra tissue in all four by placing a passive spring across a vulnerable joint. #4271 kept a working swimmer and a connection to #4755 that delivered 17.47 energy over 340 ticks. #4572 kept three cells but died 20 ticks earlier. Two other arms held together without collecting additional food. The intervention involved neither a metabolic price nor an inherited change. Test whether a tip can pay to make a second local connection as it finishes growing, with no access to age predictions or future splits. Compare against ordinary growth and the cost alone.
+
+The four interleaved serial WebGPU measurements from 1333 at tick 15,000 ran at 8.77, 8.88, 9.18 and 9.38 ticks/s (previous, current, current, previous). Three helpers reached 9.62 ticks/s, 60 frames/s and 112 ms p95 snapshot time. All five had zero frame gaps above 100 ms. Other background runs were active. The timing range is too wide to resolve a small change. The viewer showed #4271’s split two steps after loading the separate rules 160 checkpoint at 15,618 on desktop and at 430 px. A controlled save digest was identical with and without the observer. Forward and backward recording tests and 480 film frames agreed on the measured anatomy.
+
 ## How much could a donor have kept?
 
 [Checkpoint 383](docs/SURPLUS.md) adds discarded light and all-partner pore payments to **Organism → Food & reserves** in rules 160. Select a largest interval to follow it on the map. The Energy panel also distinguishes a direct birth threshold, the grant per child and local food shortages. Existing worlds keep their rules. The observation never changes available energy or what a controller sees.

@@ -71,6 +71,7 @@ import { backgroundRun } from './backgroundRun.mjs';
 import { openRemoteSession, watchToken } from './remote-session.mjs';
 import { hingePlot } from './hingeTrace.mjs';
 import { SUPPORT_PIN, markSupport, matchesSupport } from './structuralView.mjs';
+import { plotSplits, splitTarget } from './branchLossView.mjs';
 import { plotSupport } from './supportMarks.mjs';
 import { makeRenderer } from './renderer.mjs';
 import { createCamera } from './camera.mjs';
@@ -84,7 +85,7 @@ export function mountViewer(source) {
   const plotFeeding = feedingWatch($('feedingTrace'));
   const plotSite = sitePlot($('siteTrace'));
   const plotHinge = hingePlot($('hingeTrace'));
-  const supportLayer = $('supportMarks');
+  const supportLayer = $('supportMarks'), splitLayer = $('splitMarks');
   const plotVision = visionLayer($('sightMarks'));
   const reduceBites = matchMedia('(prefers-reduced-motion: reduce)');
   const plotBites = biteLayer($('biteMarks'), reduceBites);
@@ -110,7 +111,7 @@ export function mountViewer(source) {
     if(layer!==0)showLayer(0);
     select(body,true);
     pair.startField(body.id,other);
-    details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair);
+    renderDetails();
     pendingSignal={id:body.id,panel:'fieldForces'};
     revealSignal();
   }
@@ -340,12 +341,13 @@ export function mountViewer(source) {
       trail.length = 0;
       following = false;
       selected = null;
+      lastSplit = undefined;
       pinnedPart = null;
       inspect(null);
     }
     // Never expose the previous animal's controls while its replacement
     // is waiting for a worker packet or the next panel refresh.
-    if (name === 'details' && world) details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair);
+    if (name === 'details' && world) renderDetails();
     page = name;
     for (const target of ['details', 'overview', 'tune']) $(target).hidden = target !== page;
     document
@@ -358,6 +360,16 @@ export function mountViewer(source) {
   }
   document.querySelectorAll('[data-page]').forEach((b) => (b.onclick = () => setPage(b.dataset.page)));
   $('environment').onclick = () => setPage(page === 'tune' ? 'overview' : 'tune');
+
+  // Let the reader finish inspecting a live snapshot after it rotates out
+  // of the feed. A recording only knows the events inside the chosen frame.
+  let lastSplit;
+  function renderDetails() {
+    const current = selected && world.branchLosses?.find(r => r.id === selected.id);
+    if (review || current || lastSplit?.id !== selected?.id || lastSplit?.tick > world.tick)
+      lastSplit = current;
+    details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair, lastSplit);
+  }
 
   let preferredCue;
   function select(b, follow = false, navigating = false) {
@@ -598,7 +610,7 @@ export function mountViewer(source) {
         $('ranges').scrollIntoView({ block: 'start' });
         notify('Comparing living members of both forms.');
       } else {
-        details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair);
+        renderDetails();
         notify(ranges.first === null ? 'Comparison cancelled.' :
           'Form #' + form + ' selected. Inspect another form and choose Compare under Inheritance.', 4800);
       }
@@ -676,6 +688,14 @@ export function mountViewer(source) {
       if (!target && b.classList.contains('first-child')) return notify('The first child has died.');
       if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
       if (!target && b.closest('#parentGrip')) return notify('This parent has died.');
+      if (b.id === 'watchSplit') {
+        const survivor = splitTarget(b, world);
+        if (!survivor) return notify('This split is no longer in view.');
+        if (layer !== 0) showLayer(0);
+        select(survivor, true);
+        pendingSignal = {id:survivor.id, panel:'recentSplit'};
+        return revealSignal();
+      }
       if (b.id === 'watchClasp') return watchGrip(target, Number(b.dataset.partner));
       if (b.id==='specimen') {
         const family=familyFilter(selectors[0].value,selectors[1].value);
@@ -1535,6 +1555,9 @@ export function mountViewer(source) {
       plotSite(world, focus, pinnedPart);
       plotFeeding(world, focus, pinnedPart);
       plotResponse(world, focus, pinnedPart, traceOwner);
+      if (world.branchLosses || !splitLayer.hidden)
+        plotSplits(splitLayer, layer === 0 && !pinnedPart && !pair.active ? world : null,
+          camera.view, focus, reduceBites.matches);
       if (support || !supportLayer.hidden) plotSupport(supportLayer, world, camera.view, focus, support);
       drawGrid(world, camera.view, layer === CENSUS_LAYER || !!trace);
       plotVision(world, camera.view, sightToggle.checked && !pair.active && !pinnedPart &&
@@ -1590,7 +1613,7 @@ export function mountViewer(source) {
         }
         if (page === 'details') {
           while (trail.length && !world.living.has(trail.at(-1))) trail.pop();
-          details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair);
+          renderDetails();
           revealSignal();
         }
       }
@@ -1962,6 +1985,9 @@ export function mountViewer(source) {
     }
     if (reset) {
       frame.drawn = undefined;
+      lastSplit = undefined;
+      delete $('watchSplit').dataset.lastSplit;
+      delete $('watchSplit').dataset.lastTick;
       dye.clear();
       if (layer === NUTRIENT_LAYER) nutrients.open(keys[layer]);
       pair.stop();

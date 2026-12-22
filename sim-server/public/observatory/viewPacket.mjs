@@ -2,6 +2,7 @@ import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { readClasps, readArmorRow, readArmorPoint } from './claspState.mjs';
 import { startSurfacePulses, snapshotPulses, readPulses } from './surfacePulses.mjs';
 import { startFieldForces, snapshotForces, readForces } from './fieldForces.mjs';
+import { startBranchLosses, snapshotBranchLosses, readBranchLosses } from './branchLoss.mjs';
 import { PARENT_GRIP_RULES, writeParentGrip, readParentGrip } from './parentGrip.mjs';
 import { GRIP_HISTORY_RULES, pairWounded, writeGripHistory, readGripHistory } from './gripHistory.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -761,8 +762,10 @@ export function packView(world, selectedId = null, reusableBuffers, {
 } = {}) {
   // Start only at a live display or recording boundary. A checkpoint being
   // converted directly to a recording has no step() and no strike history.
-  let biteFlow, surfacePulses, fieldForces, foodHistory = false;
+  let biteFlow, surfacePulses, fieldForces, branchLosses, foodHistory = false;
   if (typeof world.step === 'function') {
+    startBranchLosses(world);
+    branchLosses=snapshotBranchLosses(world);
     startFieldForces(world);
     fieldForces=snapshotForces(world);
     startSurfacePulses(world);
@@ -843,6 +846,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(biteFlow ? { biteFlow } : {}),
     ...(surfacePulses && { surfacePulses }),
     ...(fieldForces && { fieldForces }),
+    ...(branchLosses && { branchLosses }),
     ...(world.rules >= BEARING_RULES && world.state.spatialGrid?.observeBiteFlow?.inputs ? { biteInputs:true, biteCommands:true } : {}),
     ...(sites && { nutrientSites: sites }),
     ...(world.terrain ? { relief: world.terrain.relief } : {}),
@@ -1483,6 +1487,7 @@ function readFrame(packet, view, recording, streamDrift = recording) {
   view.clasps = readClasps(packet.clasps, view, packet.counts.points);
   view.surfacePulses=readPulses(packet.surfacePulses,view,packet.counts.points);
   view.fieldForces=readForces(packet.fieldForces,view,packet.counts.points);
+  view.branchLosses=readBranchLosses(packet.branchLosses,view);
   for (const name of ['traceBodies','traceTurns','traceChanges']) {
     const examples = packet[name];
     const first = name === 'traceChanges' ? CHANGE_RULES : TRACE_RULES;

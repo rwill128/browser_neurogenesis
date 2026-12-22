@@ -32,6 +32,7 @@ import { lastMembraneSample } from './membraneHistory.mjs';
 import { energyTrailPanel } from './energyTrailView.mjs';
 import { membraneSignals } from './membraneSampleView.mjs';
 import { metabolismPanel } from './metabolismView.mjs';
+import { splitCard, showSplitWatch } from './branchLossView.mjs';
 import { structuralView } from './structuralView.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
@@ -173,6 +174,7 @@ export function overview(w, view, advance = false) {
     el(id).textContent = n;
   showCohorts(el('birthHistory'), w);
   showClaspWatch(el('watchClasp'), w);
+  showSplitWatch(el('watchSplit'), w);
   const mixes = new Set();
   for (const body of w.population) mixes.add(body.observation.cellMix);
   el('mixes').textContent = mixes.size + (mixes.size === 1 ? ' cell mix' : ' cell mixes');
@@ -315,7 +317,7 @@ function anchorReading(pane,selectors,field,pin) {
   }
 }
 
-export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null, fieldPair = null) {
+export function details(w, body, follow, pin = null, previousId = null, firstForm = null, trailAge = null, fieldPair = null, split = null) {
   const pane = el('details');
   if (!body) {
     // The empty inspector has no live values. Keep its focus and hit target
@@ -405,6 +407,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive && w.canCompare && development?.trialOptions?.length ? `<button type="button" class="sense-link" id="compareWorld" aria-haspopup="dialog" aria-controls="trialDialog">
       <span>Run an experiment</span><b>Two futures</b>${icon('right')}</button>` : ''}
     <div class="metrics">${metric('Age', clock(body.absoluteAgeTicks))}${metric('Cells', body.massPoints.length)}${metric('Young', obs.offspring)}</div>
+    ${split?.id === id ? splitCard(split) : ''}
     ${alive && w.rules >= 70 ? reading(dot('#ffa157') + 'Body contact', impactLabel(body)) : ''}
     ${fields ? `<button class="sense-link" type="button" aria-controls="fieldForces">
       <span>Push and pull</span><b>${fieldPair ? "Tracking pair" : "Active this tick"}</b>${icon('right')}</button>` : ''}

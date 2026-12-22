@@ -33,7 +33,7 @@ const { values, tokens } = parseArgs({
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
     rules: { type: 'string' }, controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
     x: { type: 'string' }, y: { type: 'string' }, 'grip-control': { type: 'string' },
-    'partner-mouth': { type: 'string' }, 'family-child': { type: 'string' },
+    'partner-mouth': { type: 'string' }, 'family-child': { type: 'string' }, brace: { type: 'string' },
     partner: { type: 'string' }, watch: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
@@ -70,9 +70,18 @@ if (values.help) {
                     two subjects. Both views use the same world and tick.
   --partner-mouth N Follow the partner's Nth cell (1-based, must be a mouth at load).
                     Show loose food intake in a private --resume recording from tick zero of the clip.
+  --brace original|support|control     Follow a wearing joint and the branch it supports.
+                    Use only with --resume, --camera follow and --follow ID, without other overlays.
+                    The experiment starts at load, before any --start ticks.
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
+}
+if (values.brace !== undefined && (!['original','support','control'].includes(values.brace) ||
+    values.watch || !values.resume?.trim() || values.camera !== 'follow' || !values.follow?.trim() ||
+    ['partner','family-child','partner-mouth','grip-control','growth-site','command','joint','shell','bites']
+      .some(name => values[name] !== undefined))) {
+  throw new Error('--brace original|support|control requires a private --resume, --camera follow and --follow ID without other overlays.');
 }
 if (values.rules !== undefined && (values.watch || values.resume))
   throw new Error('A recording of an existing world keeps its rules.');
@@ -110,7 +119,7 @@ if (!Number.isInteger(ticksPerFrame)) throw new Error('For this frame rate, supp
 const frames = Math.round(Number(values.seconds) * fps);
 const options = {
   fps, frames, ticksPerFrame, linked: values.watch, resumed: values.watch ? undefined : Boolean(values.resume),
-  rules: values.rules === undefined ? undefined : integer('rules'),
+  rules: values.rules === undefined ? undefined : integer('rules'), brace: values.brace,
   camera: values.camera, controller: values.controller, seed: integer('seed', 0), habitat: values.habitat,
   gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
@@ -229,7 +238,7 @@ try {
     const hinges = opts.joint ? await import('/observatory/jointFilm.mjs') : null;
     const tissue = opts.shell ? await import('/observatory/surfaceFilm.mjs') : null;
     const sampleJoint = hinges?.followJoint(opts.joint);
-    const overlay = tissue?.surfaceOverlay(canvas, opts.follow) ?? hinges?.jointOverlay(canvas, opts.follow) ??
+    let overlay = tissue?.surfaceOverlay(canvas, opts.follow) ?? hinges?.jointOverlay(canvas, opts.follow) ??
       response?.commandOverlay(canvas, opts.follow) ?? film?.growthOverlay(canvas, opts.follow);
     const remote = opts.linked
       ? await (await import('/observatory/remote-session.mjs')).openRecording(opts.token, overlay ? opts.follow : null)
@@ -240,6 +249,15 @@ try {
         )
       : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
+    let trial;
+    if (opts.brace) {
+      if (remote || !opts.resumed || world.buffers || typeof world.step !== 'function')
+        throw new Error('Brace recordings require a private copy of a saved world.');
+      const { prepareBrace } = await import('/observatory/braceExperiment.mjs');
+      const { followBrace, braceOverlay } = await import('/observatory/braceFilm.mjs');
+      trial = followBrace(world, prepareBrace(world,opts.follow,opts.brace));
+      overlay = braceOverlay(canvas,world,opts.follow,opts.brace);
+    }
     const family = opts.familyChild===undefined ? null : await import('/observatory/familyFilm.mjs');
     const child = family?.followChild(world,opts.follow,opts.partner,opts.familyChild);
     const pair = opts.partner === undefined ? null :
@@ -302,15 +320,15 @@ try {
       if (opts.camera === 'fit') return { ...center, w, h, z: fit };
       if (!i && opts.follow !== null) {
         subject = world.living.get(opts.follow);
-        if (!subject) throw new Error('Requested body is absent at the start tick');
+        if (!subject && !trial) throw new Error('Requested body is absent at the start tick');
         if (tissue) followSurface = tissue.trackSurface(world, subject, opts.shell);
       }
       if (!opts.site && (!subject || !world.living.has(subject.id))) {
         // Do not silently transfer a requested individual's annotation to a relative.
         subject = overlay || pair || (drawBites && opts.follow !== null) ? null : choose(subject);
       }
-      if (subject) {
-        const p = pair?.center() ?? followSurface?.position() ?? subject.getAveragePosition();
+      if (subject || trial) {
+        const p = trial?.center() ?? pair?.center() ?? followSurface?.position() ?? subject.getAveragePosition();
         const ease = i === 0 ? 1 : 1 - Math.exp(-6 / opts.fps);
         focus.x += (p.x - focus.x) * ease;
         focus.y += (p.y - focus.y) * ease;
@@ -326,7 +344,7 @@ try {
         const extent = Math.max(0, mid - pixels / (2 * z));
         return mid + Math.max(-extent, Math.min(extent, (p - mid) * (1 - pan)));
       };
-      if (pair) return { x:focus.x,y:focus.y,z,w,h };
+      if (pair || trial) return { x:focus.x,y:focus.y,z,w,h };
       return { x: limit(focus.x, center.x, w), y: limit(focus.y, center.y, h), z, w, h };
     }
     window.captureFrame = async i => {
@@ -337,6 +355,7 @@ try {
         // Every physics tick consumes the completed previous water field.
         // Fast or slow encoding never changes the number of solver passes.
         if (backend === 'WebGPU') await world.fluid.settled();
+        trial?.observe();
         if (i && world.tick < target) pair?.observe();
       }
       if (world.tick !== target || world.fluid.backend !== backend) throw new Error('Tick or backend changed');
@@ -347,14 +366,15 @@ try {
       const command = sampleCommand?.(world, subject);
       const joint = sampleJoint?.(world, subject);
       const shell = followSurface?.sample();
+      const brace = trial?.sample();
       if (i === opts.frames - 1) followSurface?.stop();
       const recent = drawBites ? (remote ? world.biteFlow : biteLog.snapshotBiteFlow(world)) ?? null : undefined;
       const biteFlow = pair && recent ? biteMarks.encounterBites(recent,exchange) : recent;
-      renderer.draw(world, view, 0, overlay && !shell ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin,
+      renderer.draw(world, view, 0, overlay && !shell && !brace ? subject : null, joint?.pin ?? command?.pin ?? growth?.pin,
         null, 0, false, false, lights ? lights(world.tick, biteFlow) : null);
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
       // Read while this exact draw is still the current WebGL drawing buffer.
-      let surface = overlay ? overlay(shell ?? joint ?? command ?? growth, target, view) : canvas;
+      let surface = overlay ? overlay(brace ?? shell ?? joint ?? command ?? growth, target, view) : canvas;
       if (pair) surface = pair.draw(view,exchange,biteFlow,drawBites);
       if (child) {
         exchange.child=child();
@@ -371,7 +391,7 @@ try {
       const image = surface.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
       const sample = remote || overlay || pair || drawBites || i % opts.fps === 0 || i === opts.frames - 1 ? {
-        growth, command, joint, shell, biteFlow, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
+        growth, command, joint, shell, brace, biteFlow, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
         dispersal: world.dispersal?.stats, branches: world.divergence?.branches,
@@ -380,7 +400,7 @@ try {
       } : null;
       return { image, sample };
     };
-    return { hardware, backend, dt: DT, worldWidth: world.width, worldHeight: world.height,
+    return { hardware, backend, dt: DT, worldWidth: world.width, worldHeight: world.height, bracePlan: trial?.plan,
       grid: world.fluid.size, founders: world.founders, initialPopulation: world.population.length,
       controller: world.controller ?? 'neural', rules: world.rules, seed: world.seed, habitat: world.habitat, scale: world.scale, gpu: backend === 'WebGPU', originTick };
   }, { ...options, token });

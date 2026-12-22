@@ -19,7 +19,15 @@ Archipelago 1341 at 24×, rules 168, sampled ticks 18,000, 18,043, 18,044, 18,04
 
 In headless Chrome 159, alternating which file opened first over 14 paired seeks, median frame read time including validation went from 235 to 260 ms. The median separate lookup of #30802 took 25 and 22 ms respectively. Other simulations were running. The storage saving has a decoding cost here. Most remaining bytes are inspectors, 490,129,201 in this file.
 
-## What changes
+## Inspecting one animal
+
+Checkpoint 436 keeps each group of up to 64 animals independently readable. The writer groups common fields such as food history, joints and surface measurements by name so nearby values have more in common. Only known fields present on every animal in the group can move. A missing field stays missing. The writer leaves a null in each vacated slot to preserve property order and moves the values into two tables called `fieldsV1`, one for the body and one for development. It uses gzip level 4 for inspectors. The rest of the frame still uses level 1.
+
+The reader checks the selected ID against its energy history, accepts only the listed keys with the exact group length, checks the placeholders and restores a single row. It still reads ordinary arrays and groups with only `trailsV1`. Groups shorter than eight keep their earlier layout. If placeholders would put the group over its existing 16 MiB raw limit, the writer retries without them.
+
+In a second capture at the same seven ticks, stored inspectors fell from 490,129,201 to 412,831,307 bytes. The complete recording took **501,032,982 bytes**, down 22.8% across both changes. All 57,501 decoded inspections matched their originals, including energy histories. All seven frames matched the original description, geometry and decoded maps. The endpoint digest was unchanged. In 14 paired Chrome reads the median separate lookup of #30802 went from 18 to 20 ms. Both viewers for this comparison used the new reader. The two files differed in inspector encoding.
+
+## Storing histories
 
 Each `.ngv` frame still holds independent groups of up to 64 inspectors. The [writer](../scripts/review-writer.mjs) and [Chrome bridge](../scripts/inspection-groups.mjs) put the histories together at the end of each group, where gzip can compress similar values more effectively. No history refers to an earlier frame. The viewer can seek directly to an animal’s last appearance.
 

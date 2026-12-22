@@ -60,9 +60,38 @@ function decode(s) {
   return a;
 }
 
-// Keep the Base64 strings together so gzip sees similar byte patterns in
-// one block, separate from the rest of the inspector's text.
-export function recordingGroup(group) {
+// Gzip's window may fit only one or two whole animals. Keep related fields
+// adjacent within a group. Limit which keys a recording can put back, leave
+// sparse fields in their original row, and keep nulls to preserve key order.
+const bodyFields = ['foodHistory', 'observation', 'ancestry', 'exchanges', 'anchors'];
+const developmentFields = [
+  'path', 'firstMeals', 'claspSites', 'membrane', 'joints', 'chemistry', 'points', 'sites',
+  'motors', 'links', 'claspSources', 'vision', 'muscles', 'rhythm', 'modulation', 'eyeResponses',
+  'surface', 'circulation', 'motorReach', 'provisions', 'diet', 'defense', 'expenses', 'seed',
+  'motion', 'experience', 'fangs',
+];
+function collect(rows, keys) {
+  const table = {};
+  for (const key of keys) {
+    if (!rows.every(row => Object.hasOwn(row, key) && row[key] !== undefined)) continue;
+    table[key] = rows.map(row => row[key]);
+    for (const row of rows) row[key] = null;
+  }
+  return table;
+}
+function restore(row, table, allowed, i, size) {
+  check(table && typeof table === 'object' && !Array.isArray(table));
+  const result = { ...row };
+  for (const key of Object.keys(table)) {
+    const values = table[key];
+    check(allowed.includes(key) && Object.hasOwn(result, key) && result[key] === null);
+    check(Array.isArray(values) && values.length === size);
+    result[key] = values[i];
+  }
+  return result;
+}
+
+export function recordingGroup(group, packFields = true) {
   if (!group.some(d => d.development?.path?.energy !== undefined)) return group;
   const trailsV1 = [];
   const details = group.map(detail => {
@@ -70,7 +99,22 @@ export function recordingGroup(group) {
     trailsV1.push([detail.id, encode(path?.energy)]);
     return { ...detail, development: { ...development, path: { ...path, energy: null } } };
   });
-  return { details, trailsV1 };
+  if (!packFields || group.length < 8) return { details, trailsV1 };
+  const fieldsV1 = [
+    collect(details, bodyFields),
+    collect(details.map(d => d.development), developmentFields),
+  ];
+  return { details, fieldsV1, trailsV1 };
+}
+
+// The placeholders cost a little uncompressed space. Near the group cap,
+// keep the older layout if that is the only one that fits.
+export function recordingJSON(group, limit) {
+  const packed = recordingGroup(group);
+  const text = JSON.stringify(packed);
+  if (packed.fieldsV1 && text.length * 3 > limit && new TextEncoder().encode(text).length > limit)
+    return JSON.stringify(recordingGroup(group, false));
+  return text;
 }
 
 // Called on a fresh group. Only reconstruct the requested, bounded array.
@@ -84,10 +128,18 @@ export function inspectorAt(group, i, size, rules) {
   check(rules >= ENERGY_TRAIL_RULES && Array.isArray(details) && details.length === size);
   if (!Object.hasOwn(group, 'trailsV1'))
     throw new Error('Unsupported recording history format. Open this file in a newer viewer.');
-  check(Array.isArray(trailsV1) && trailsV1.length === details.length && Object.keys(group).length === 2);
-  const detail = details[i], trail = trailsV1[i];
-  check(Array.isArray(trail) && trail.length === 2 && trail[0] === detail?.id &&
-    detail?.development?.path?.energy === null);
+  check(Array.isArray(trailsV1) && trailsV1.length === details.length);
+  let detail = details[i];
+  const trail = trailsV1[i];
+  check(Array.isArray(trail) && trail.length === 2 && trail[0] === detail?.id);
+  if (Object.hasOwn(group, 'fieldsV1')) {
+    const fields = group.fieldsV1;
+    check(Object.keys(group).length === 3 && Array.isArray(fields) && fields.length === 2);
+    detail = restore(detail, fields[0], bodyFields, i, size);
+    detail.development = restore(detail.development, fields[1], developmentFields, i, size);
+    check(Object.hasOwn(fields[1], 'path'));
+  } else check(Object.keys(group).length === 2);
+  check(detail?.development?.path?.energy === null);
   const { development } = detail;
   const path = { ...development.path, energy: decode(trail[1]) };
   return { ...detail, development: { ...development, path } };

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Smaller independent inspector groups
+
+[Checkpoint 436](docs/REVIEW-TRAILS.md#inspecting-one-animal) brought the same seven-frame 24× recording to 501,032,982 bytes from the original 649,040,637. Every one of 57,501 inspections matched, including after reverse seeks. Lookup still reads one group from one frame. A current viewer is needed for new files. The network-disabled standalone app displayed the new recording, as well as the five embedded Field guide examples. The main suite passed 3,862 with 32 skipped, hardware 46 with five skipped. No rule change.
+
+At 23,705–23,875 the archived transfers show two suppliers to #47618 exchanging energy on all 171 ticks. Make that third connection visible and check its endpoints against actual held cells when flow stops. Track how often the same arrangement appears in other regions and worlds. Continue the matched 14,725 and 23,623 experiments separately.
+
 ## Reversible maps and a working offline viewer
 
 [Checkpoint 435](docs/REVIEW-TRAILS.md#smaller-water-and-region-maps) reduced seven independent 24× observations from 649.0 to 578.3 MB. Every displayed plane and all 57,501 inspectors matched. The median frame read took an extra 25 ms. The new viewer reads earlier maps. Older viewers cannot read the new maps. The offline build now embeds all five external Field guide examples outside the worker script. Previously, a missing URL base stopped startup before any world could open. With networking disabled, Chrome opened the 24× recording, sought in both directions and showed all five examples. The map build passed 3,860 tests with 32 skipped and 46 hardware tests with five skipped. After the offline fix, 47 focused checks passed with four skipped.

@@ -6,9 +6,9 @@ export function chromeGroupEncoder(inspectGroup) {
 }
 
 export function chromeInspectors(world) {
-  const send = (start, end, recording) =>
+  const send = (start, end, recording, limit) =>
     world.evaluate(
-      async (w, [start, end, recording]) => {
+      async (w, [start, end, recording, limit]) => {
         if (!w.fluid.solver) throw new Error('WebGPU device lost before inspection.');
         const { inspectView } = await import('./observatory/viewPacket.mjs');
         const group = w.population.slice(start, end).map((b) => inspectView(w, b.id, !recording));
@@ -18,16 +18,16 @@ export function chromeInspectors(world) {
           if (group.length !== end - start) throw new Error('Missing organism inspection in recording.');
           for (const detail of group)
             if (!detail) throw new Error('Missing organism inspection in recording.');
-          const { recordingGroup } = await import('./observatory/reviewTrail.mjs');
-          return JSON.stringify(recordingGroup(group));
+          const { recordingJSON } = await import('./observatory/reviewTrail.mjs');
+          return recordingJSON(group, limit);
         }
         return JSON.stringify(group);
       },
-      [start, end, recording],
+      [start, end, recording, limit],
     );
   // The interactive viewer still consumes ordinary arrays. Recording
   // reuses the same JSON string, without reconstructing every inspector.
   const inspect = async (start, end) => JSON.parse(await send(start, end, false));
-  encoders.set(inspect, (start, end) => send(start, end, true));
+  encoders.set(inspect, (start, end, limit) => send(start, end, true, limit));
   return inspect;
 }

@@ -6,7 +6,7 @@ import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { extractTissue, tissueField } from '../sim-server/public/observatory/recordedTissue.mjs';
 import { filterMaps, mapTag } from '../sim-server/public/observatory/reviewMaps.mjs';
-import { recordingGroup } from '../sim-server/public/observatory/reviewTrail.mjs';
+import { recordingJSON } from '../sim-server/public/observatory/reviewTrail.mjs';
 import { packView, inspectView } from '../sim-server/public/observatory/viewPacket.mjs';
 import {
   identity,
@@ -95,14 +95,14 @@ function frameQueue(entry, write) {
     entry.push(zipped.length, size);
     pending -= size;
   }
-  async function member(data, limit) {
+  async function member(data, limit, level = 1) {
     const size = data.byteLength;
     if (size > limit) throw new Error('Review member exceeds its size limit.');
     while (queue.length && (queue.length >= maxMembers || pending + size > maxRawBytes)) await commit();
     pending += size;
     // Observe rejections immediately, even when an earlier member is
     // still pending. A failed compressor never writes to the file.
-    queue.push(compress(data, { level: 1 }).then(
+    queue.push(compress(data, { level }).then(
       (zipped) => ({ size, zipped }),
       (error) => ({ error }),
     ));
@@ -164,7 +164,7 @@ export async function openReviewWriter(destination, publish = link) {
         const encode = world.snapshot && chromeGroupEncoder(world.inspectGroup);
         if (encode) {
           // Chrome has checked and serialized the complete group already.
-          await batch.member(Buffer.from(await encode(i, end)), limits.group);
+          await batch.member(Buffer.from(await encode(i, end, limits.group)), limits.group, 4);
           continue;
         }
         const group = [];
@@ -176,7 +176,7 @@ export async function openReviewWriter(destination, publish = link) {
         }
         if (group.length !== end - i || group.some((detail) => !detail))
           throw new Error('Missing organism inspection in recording.');
-        await batch.member(json(recordingGroup(group)), limits.group);
+        await batch.member(Buffer.from(recordingJSON(group, limits.group)), limits.group, 4);
       }
       await batch.finish();
     } finally {

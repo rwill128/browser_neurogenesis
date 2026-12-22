@@ -411,8 +411,8 @@ test('uneven inspector groups and a large map keep the serial gzip bytes and dir
     raw.push(Buffer.from(JSON.stringify(details.slice(i, i + groupSize))));
   }
   const entry = [packet.meta.tick];
-  const members = raw.map((bytes) => {
-    const compressed = gzipSync(bytes, { level: 1 });
+  const members = raw.map((bytes, i) => {
+    const compressed = gzipSync(bytes, { level: i >= 3 ? 4 : 1 });
     entry.push(compressed.length, bytes.length);
     return compressed;
   });

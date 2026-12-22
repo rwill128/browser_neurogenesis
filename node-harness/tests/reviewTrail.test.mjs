@@ -7,12 +7,72 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
 import { extractTissue } from '../../sim-server/public/observatory/recordedTissue.mjs';
 import { groupSize, openReview, reviewMagic } from '../../sim-server/public/observatory/reviewFile.mjs';
-import { recordingGroup, inspectorAt } from '../../sim-server/public/observatory/reviewTrail.mjs';
+import { recordingGroup, recordingJSON, inspectorAt } from '../../sim-server/public/observatory/reviewTrail.mjs';
 import { inspectView, packView } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 
 const item = (id, energy) => ({ id, development: { path: { energy } } });
 const round = value => JSON.parse(JSON.stringify(value));
+
+function variedGroup() {
+  return Array.from({ length: 64 }, (_, i) => ({
+    id: 99 - i,
+    observation: { parent: i || null },
+    anchors: i % 3 ? [i] : null,
+    development: {
+      path: { length: i / 3, energy: [i, -0, Math.PI, 0, 0, 0, 0, 0, 0, 0] },
+      ...(i % 2 ? { joints: null } : {}),
+      motion: i === 3 ? undefined : i,
+      diet: i % 2 ? ['grain', i] : null,
+      trialOptions: '肉食 🦐',
+    },
+  }));
+}
+
+test('field tables retain row order, unknown keys, missing properties, actual nulls and exact histories', () => {
+  const original = variedGroup(), copy = structuredClone(original);
+  const text = recordingJSON(original, 16 * 1024 ** 2);
+  assert.deepEqual(original, copy);
+  const packed = JSON.parse(text);
+  assert.equal(packed.fieldsV1[1].diet[0], null);
+  assert.equal(packed.fieldsV1[1].joints, undefined);
+  assert.equal(packed.fieldsV1[1].motion, undefined);
+  const prior = recordingGroup(original, false);
+  for (const group of [packed, round(prior)]) {
+    for (let i = 63; i >= 0; i--) {
+      const detail = inspectorAt(group, i, 64, 168);
+      assert.equal(JSON.stringify(detail), JSON.stringify(original[i]));
+      assert.ok(Object.is(detail.development.path.energy[1], -0));
+    }
+  }
+  assert.equal(JSON.stringify(packed), text);
+  const limit = Buffer.byteLength(JSON.stringify(prior));
+  assert.ok(Buffer.byteLength(text) > limit);
+  assert.equal(recordingJSON(original, limit), JSON.stringify(prior));
+  assert.equal(recordingGroup(original.slice(0, 7)).fieldsV1, undefined);
+});
+
+test('recorded fields can only fill their own empty slots in the selected group', () => {
+  const text = recordingJSON(variedGroup(), 16 * 1024 ** 2);
+  const read = fn => {
+    const group = JSON.parse(text);
+    fn(group);
+    return inspectorAt(group, 6, 64, 168);
+  };
+  assert.throws(() => read(p => { delete p.fieldsV1; }));
+  assert.throws(() => read(p => { p.fieldsV1 = null; }));
+  assert.throws(() => read(p => { p.fieldsV1.push({}); }));
+  assert.throws(() => read(p => { p.fieldsV1[0].id = Array(64).fill(42); }));
+  assert.throws(() => read(p => { p.fieldsV1[1].path.pop(); }));
+  assert.throws(() => read(p => { p.fieldsV1[0].anchors = 'x'.repeat(64); }));
+  assert.throws(() => read(p => { p.details[6].observation = {}; }));
+  assert.throws(() => read(p => { delete p.details[6].development.diet; }));
+  assert.throws(() => read(p => { p.fieldsV1[1].path[6].energy = []; }));
+  assert.throws(() => read(p => { p.trailsV1.reverse(); }));
+  assert.throws(() => read(p => {
+    Object.defineProperty(p.fieldsV1[0], '__proto__', { enumerable: true, value: Array(64).fill(null) });
+  }));
+});
 
 test('mixed inspector groups keep all double bits and decode only the requested body', () => {
   const a = Array.from({ length: 650 }, (_, i) => i % 17 ? i / 13 : -0);
@@ -114,7 +174,7 @@ test('local and remote writers agree, plain R130 still reads, failed and unsuppo
     }
   }
   const invalid = replaceGroup(native, group => {
-    group.details[0].development.path.length += 1;
+    group.fieldsV1[1].path[0].length += 1;
     return group;
   });
   const future = replaceGroup(native, ({ details, trailsV1 }) => ({ details, trailsV2: trailsV1 }));

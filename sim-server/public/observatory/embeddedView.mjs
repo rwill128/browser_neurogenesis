@@ -1,6 +1,7 @@
 import config from '../full-sim/js/config.js';
 import { NodeType } from '../full-sim/js/classes/constants.js';
-import { EMBEDDING_RULES } from '../full-sim/js/engine/embedding.mjs';
+import { BARB_RULES, EMBEDDING_RULES } from '../full-sim/js/engine/embedding.mjs';
+import { caughtRadius } from '../full-sim/js/engine/barb.mjs';
 import { toothAxis } from '../full-sim/js/classes/livingSurface.mjs';
 import { applyExtension } from '../full-sim/js/engine/fangMechanics.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
@@ -20,12 +21,21 @@ export function liveEmbedding(world, body, p) {
   // A tooth stays wedged even if its cell runs out of energy. The usual
   // visible reach is zero in that state, so retain its physical width.
   const strength = body._sanitizePredatorRadiusGene(p.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX;
-  return { id, siteIndex, depth, strength };
+  const hold = { id, siteIndex, depth, strength };
+  if (world.rules >= BARB_RULES) {
+    hold.shaft = p.embedded.shaft;
+    hold.head = p.embedded.head;
+  }
+  return hold;
 }
 
 export function recordEmbedding(rows, world, body, i, p) {
   const hold = liveEmbedding(world, body, p);
-  if (hold) (rows ??= []).push([body.id, i, hold.id, hold.siteIndex, hold.depth, hold.strength]);
+  if (hold) {
+    const row = [body.id, i, hold.id, hold.siteIndex, hold.depth, hold.strength];
+    if (world.rules >= BARB_RULES) row.push(hold.shaft, hold.head);
+    (rows ??= []).push(row);
+  }
   return rows;
 }
 
@@ -46,9 +56,10 @@ export function readEmbeddings(rows, view, count) {
   if (!(view.rules >= EMBEDDING_RULES && Array.isArray(rows) && rows.length && rows.length <= count))
     throw Error('Invalid embedded teeth.');
   const caught = new Map();
+  const barbed = view.rules >= BARB_RULES;
   for (const row of rows) {
-    if (!Array.isArray(row) || row.length !== 6) throw Error('Invalid embedded tooth.');
-    const [owner, index, id, siteIndex, depth, strength] = row;
+    if (!Array.isArray(row) || row.length !== (barbed ? 8 : 6)) throw Error('Invalid embedded tooth.');
+    const [owner, index, id, siteIndex, depth, strength, shaft, head] = row;
     const b = view.living.get(owner), prey = view.living.get(id);
     if (!b || !prey || b === prey || pointRole(b, index) !== NodeType.PREDATOR ||
         recordedThorn(b.weaponState, index) || pointRole(prey, siteIndex) === undefined ||
@@ -59,7 +70,17 @@ export function readEmbeddings(rows, view, count) {
     let teeth = caught.get(owner);
     if (!teeth) caught.set(owner, teeth = []);
     if (teeth[index]) throw Error('Duplicate embedded tooth.');
-    teeth[index] = { id, siteIndex, depth, strength };
+    const hold = { id, siteIndex, depth, strength };
+    if (barbed) {
+      // Widths are fixed on entry. Growth may since have expanded the
+      // carrier cell, but cannot make the original puncture wider.
+      if (!(Number.isFinite(shaft) && shaft > 1e-8 && shaft <= .2 * cell(b,index).r + 1e-6 &&
+          Number.isFinite(head) && head >= shaft && head <= 3.9 * shaft + 1e-9))
+        throw Error('Invalid embedded tooth width.');
+      hold.shaft = shaft;
+      hold.head = head;
+    }
+    teeth[index] = hold;
   }
   return caught;
 }
@@ -82,8 +103,19 @@ export function embeddedPose(world, p, tooth, hold) {
   const entry = along - Math.sqrt(radius * radius - side * side);
   if (entry > length) return;
   const t = tip / radius;
-  return { x: p.pos.x + (1 - t) * entry * ux + t * dx,
+  const mark = { x: p.pos.x + (1 - t) * entry * ux + t * dx,
     y: p.pos.y + (1 - t) * entry * uy + t * dy,
     angle: Math.atan2(uy, ux), unit: Math.min(tip, .48 * r, .48 * p.radius),
     depth: Math.min(1, hold.depth / (.9 * Math.min(r, p.radius))), color: formColor(prey) };
+  if (hold.shaft) {
+    // The contact can land on either flank. Center the two torn lips
+    // across the actual shank at that contact's axial position.
+    const station = entry + t * (along - entry);
+    mark.x = p.pos.x + station * ux;
+    mark.y = p.pos.y + station * uy;
+    mark.shaft = hold.shaft;
+    mark.chord = caughtRadius(hold);
+    mark.unit = Math.max(mark.unit, mark.shaft, mark.chord);
+  }
+  return mark;
 }

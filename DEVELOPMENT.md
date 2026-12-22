@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## A barbed fang takes a branch
+
+[Checkpoint 447](docs/FRACTURES.md#what-if-the-fang-slides-free) adds an undercut to feeding teeth under rules 172. A replay starting with the same tooth in the same wound shows #194 losing two thorns only when the head catches. A second case costs #25 its only jet. In both cases the ordinary release kept the limb in the paired replay. The tooth itself risks breaking off. No clock holds it in place.
+
+In CPU Tidal Basin 4×, adaptive rhythms, seed 1321 through tick 440, occupied fang ticks went from 42 to 118 and longest engagement from seven to 23. For seed 1338 through tick 550, counts went from 50 to 144 and seven to 28. Six catches in each new run lasted at least ten ticks, versus none before. These are separate trajectories. Only the matched replays isolate a single encounter.
+
 ## A leaking gland and a lost mouth
 
 [Checkpoint 446](docs/FRACTURES.md#a-violet-gland-ruptures) puts finite dye reservoirs in living emitters under rules 171. In 4× Basin, seed 1351, a single contact led to a puncture, a lodged tooth, a clasp and a lost mouth. The violet dye made very little difference to that encounter when isolated by replay. The cyan-blue spill at tick 976 affected six weapons on both sides. Try direct wetting with a matched water deposit and the same wound in both arms.

@@ -12,12 +12,14 @@ const { values } = parseArgs({ options: {
   ticks:{type:'string',default:'1200'}, rules:{type:'string',default:String(FRACTURE_RULES)},
   protect:{type:'string'}, follow:{type:'string'}, parallel:{type:'boolean'}, events:{type:'boolean'},
   'free-fangs':{type:'boolean'}, habitat:{type:'string',default:'archipelago'},
+  smooth:{type:'string'},
 }});
 const seed=+values.seed, scale=+values.scale, rules=+values.rules, ticks=+values.ticks;
 if (![seed,scale,rules,ticks].every(Number.isSafeInteger) || ticks<1 || rules<FRACTURE_RULES ||
     (values.follow!==undefined && !/^\d+$/.test(values.follow)) ||
-    (values.protect!==undefined && !/^(all|\d+)$/.test(values.protect)))
-  throw new Error('Use --seed N --scale N --ticks N [--protect all|ID] [--follow ID] [--parallel] [--events]');
+    (values.protect!==undefined && !/^(all|\d+)$/.test(values.protect)) ||
+    (values.smooth!==undefined && !/^(all|\d+)$/.test(values.smooth)))
+  throw new Error('Use --seed N --scale N --ticks N [--protect all|ID] [--smooth all|ID] [--free-fangs] [--follow ID] [--parallel] [--events]');
 const habitat=values.habitat;
 if (!['archipelago','basin'].includes(habitat)) throw new Error('Use --habitat archipelago or --habitat basin.');
 const w=await createBasin({scale,seed,rules,habitat,controller:'adaptive',gpu:false});
@@ -30,6 +32,9 @@ try {
   };
   let wounds=0, cuts=0, lost=0, braces=0, buds=0, paid=0, peak=0, entries=0, pulls=0, extracted=0;
   if (values['free-fangs']) g.omitEmbedding=()=>true;
+  if (values.smooth!==undefined) g.omitBarb=b=>values.smooth==='all'||b.id===+values.smooth;
+  const starts=new WeakMap();
+  let peakHold=0, peakFray=0;
   let ruptures=0, self=0, secretion=0;
   g.observeDyeBurst=(a,p,b,q,released,x,y,spill,film=0)=>{
     ruptures++;
@@ -40,11 +45,14 @@ try {
   };
   g.observeEmbedding=(b,p,prey,q,hold)=>{
     entries++;
+    starts.set(hold,w.tick);
     record(b,{fang:p.policyOrigin,prey:prey.id,site:q.policyOrigin,depth:hold.depth});
   };
-  g.observeEmbeddedPull=(b,p,prey,q,hold,impulse,work,released)=>{
+  g.observeEmbeddedPull=(b,p,prey,q,hold,impulse,work,released,load)=>{
     if (impulse>0) pulls++;
-    record(b,{fang:p.policyOrigin,prey:prey.id,impulse,work,released});
+    const age=w.tick-starts.get(hold);
+    peakHold=Math.max(peakHold,age);
+    record(b,{fang:p.policyOrigin,prey:prey.id,age,impulse,work,push:load?.pushed,released});
   };
   if (values.follow!==undefined) {
     const previous=g.observeLoad;
@@ -73,6 +81,8 @@ try {
   for(let i=0;i<ticks;i++) {
     w.step();
     peak=Math.max(peak,w.population.length);
+    if (values.follow!==undefined)
+      for(const s of w.living.get(+values.follow)?.springs??[]) peakFray=Math.max(peakFray,s.fray??0);
     if(values.follow!==undefined && (i%60===59||i===ticks-1)) {
       const b=w.living.get(+values.follow);
       if(b)record(b,{cells:b.massPoints.length,liquid:b.creatureEnergy,broods:b.reproductionEventsCompleted});
@@ -84,5 +94,6 @@ try {
     amputees:injured.size,aliveAtEnd:stillHere(injured),startedRebuilding:rebuilt.size,
     peak,alive:w.population.length,births:w.births,deaths:w.deaths,habitat,entries,pulls,ruptures,self,secretion,
     freeFangs:!!values['free-fangs'],follow:values.follow,extracted:values.follow===undefined?undefined:extracted,
+    peakHold,smooth:values.smooth,peakFray:values.follow===undefined?undefined:peakFray,
     physicsDeaths:w.state.instabilityTelemetry?.totalPhysicsRemoved,ms,digest:await digest(w)}));
 } finally {w.dispose();}

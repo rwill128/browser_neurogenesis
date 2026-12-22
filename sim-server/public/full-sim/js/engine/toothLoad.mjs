@@ -4,7 +4,7 @@
 export const LOAD_RULES = 109;
 export const FRICTION = .45;
 
-function add(rows, p, nx, ny, tx, ty) {
+export function add(rows, p, nx, ny, tx, ty) {
   // Parallel links can share one end. Sum their derivatives before taking
   // a squared norm, otherwise the effective mass and the reaction disagree.
   for (const a of rows) if (a.p === p) {
@@ -19,7 +19,7 @@ function add(rows, p, nx, ny, tx, ty) {
 // directions. For a round target, fit an angular speed to the velocities
 // of its linked neighbors by least squares. A free disk has no spin
 // variable, so it can carry a normal impulse but no frictional couple.
-function rotation(rows, body, p, tooth, normalArm, tangentArm) {
+export function rotation(rows, body, p, tooth, normalArm, tangentArm) {
   const ends = [];
   let scale = 0;
   for (const s of body.springs) {

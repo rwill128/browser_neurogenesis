@@ -62,3 +62,22 @@ Deleting only the violet plume in a replay from tick 174 left the rupture, bite,
 node scripts/audit-fractures.mjs --rules 171 --habitat basin --seed 1351 --follow 185 --ticks 240 --parallel
 node scripts/record-basin.mjs --rules 171 --habitat basin --seed 1351 --scale 4 --controller adaptive --cpu --camera follow --follow 185 --span 64 --start 130 --seconds 5 --fps 24 --ticks-per-frame 1 --out artifacts/gland.mp4
 ```
+
+## What if the fang slides free?
+
+![Two views of the same bite at ticks 74, 88 and 94. The purple animal loses two thorns on the left and keeps them on the right](images/barb-514.jpg)
+
+**Left** follows #514's red fang in the ordinary simulation. **Right** lets that one fang slide as it did under rules 171, starting immediately after it lodged at tick 74. The first bite, starting wound, and other animals are identical.
+
+* Left, the fang catches on its widened head. #514 breaks a supporting strut at 78 but the rest of its mesh keeps the tooth in place. The jaw comes free at 88. Two ticks later the purple animal's stretched stalk snaps, taking two thorns and 92.46 energy with it.
+* Right, the tooth comes free at 76. Neither animal loses a joint through tick 118. Orange strands still show wounds that can mend.
+
+The tooth's head grows wider with the inherited tip radius. What catches is the part actually inside the wound that projects beyond the narrow shaft. A further thrust can drive it deeper. Withdrawal and sideways movement stress both sockets. Resting in place cannot generate a pull or another meal. The thorns themselves never feed or lodge.
+
+Another tooth on #353 caught at 147 and pulled free at 170. The maximum damage to its own supports reached 8.58%, versus 0.42% with the earlier grip and release at tick 151. The total intake was the same. Run the following pair on a CPU with adaptive rhythms to inspect the difference. The CLI smooths all catches for the specified animal. The pictures above isolate only one grip.
+
+```sh
+node scripts/audit-fractures.mjs --rules 172 --habitat basin --seed 1321 --follow 353 --ticks 185
+node scripts/audit-fractures.mjs --rules 172 --habitat basin --seed 1321 --follow 353 --ticks 185 --smooth 353
+node scripts/record-basin.mjs --rules 172 --habitat basin --controller adaptive --scale 4 --seed 1321 --cpu --camera fixed --x 1250 --y 449 --span 19 --start 50 --seconds 5 --fps 12 --ticks-per-frame 1 --out artifacts/barb.mp4
+```

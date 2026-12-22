@@ -442,10 +442,10 @@ export function makeRenderer(canvas, fallbackSurface) {
     let unsupported;
     const caught = [];
     if (layer === 0 && !waterOnly) unsupported = showTeeth(world, view, frame, shapeFor, focus, lights,
-      (pos, length, tip, angle, alpha, glow, fouling, wear, charge) => {
+      (pos, length, tip, angle, alpha, glow, fouling, wear, charge, shaft) => {
         const pad = tip + 1/z;
-        quad(20, pos.x + .5*length*Math.cos(angle), pos.y + .5*length*Math.sin(angle),
-          .5*length + pad, pad, [charge === undefined ? wear : -1-charge, glow, fouling], alpha, angle, length, tip);
+        quad(shaft ? 33 : 20, pos.x + .5*length*Math.cos(angle), pos.y + .5*length*Math.sin(angle),
+          .5*length + pad, pad, [charge === undefined ? wear : -1-charge, glow, fouling], alpha, angle, shaft ?? length, tip);
       }, caught);
     for (const r of frame ? world.rocks : world.reefs.visible(x - hw, y - hh, x + hw, y + hh)) {
       const pad = r.radius * 1.28;
@@ -690,8 +690,10 @@ export function makeRenderer(canvas, fallbackSurface) {
     if (layer === 0) showClasps(world,z,focus,(x,y,angle,half,size,alpha,tension,phase,cleanStart,cleanEnd) => {
       quad(26,x,y,half+size*4,size*4,[tension,+cleanStart,+cleanEnd],alpha,angle,half,phase);
     });
-    for (const { x, y, angle, alpha, unit, color, depth } of caught)
-      quad(31, x, y, 2.15*unit + 1/z, 2.15*unit + 1/z, rgb.get(color), alpha, angle, unit, depth);
+    for (const { x, y, angle, alpha, unit, color, depth, shaft, chord } of caught) {
+      const pad = shaft ? 2.4*unit : 2.15*unit + 1/z;
+      quad(shaft ? 34 : 31, x, y, pad, pad, rgb.get(color), alpha, angle, shaft ?? unit, chord ?? depth);
+    }
     showMuscles(world, focus, z, pin, (x1, y1, x2, y2, activation, pinned) => {
       if (pinned) {
         for (const p of [pinned.p1, pinned.p2]) {

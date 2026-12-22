@@ -1102,7 +1102,7 @@ export function decodeBody(bytes, state, rules) {
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
         (p.fouling === undefined || (b.surfaceGenes?.mucus !== undefined && validFouling(p))) &&
-        (p.embedded === undefined || (b.id >= 0 && validEmbedding(p.embedded,p) &&
+        (p.embedded === undefined || (b.id >= 0 && validEmbedding(p.embedded,p,undefined,rules) &&
           Number.isSafeInteger(p.embedded.id) && p.embedded.id >= 0 && p.embedded.id !== b.id &&
           typeof p.embedded.site === 'string' && p.embedded.site.length <= 216 &&
           /^(locus|dev|grown)\//.test(p.embedded.site))) &&

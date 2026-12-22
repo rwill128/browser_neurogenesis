@@ -269,7 +269,7 @@ export class FangPass {
           if (config.EVOLUTION_RULES >= RESERVOIR_RULES && target.dyeStock > 0)
             ruptureDye(body, fang, prey, target, load, fluid, grid);
           if (config.EVOLUTION_RULES >= EMBEDDING_RULES && target.policyOrigin) {
-            const hold = embedTooth(body,fang,prey,target,tooth,load,grid);
+            const hold = embedTooth(body,fang,prey,target,tooth,load,grid,config.EVOLUTION_RULES);
             if (hold) {
               fang.embedded = { ...hold, id:prey.id, site:target.policyOrigin };
               grid.observeEmbedding?.(body,fang,prey,target,fang.embedded);

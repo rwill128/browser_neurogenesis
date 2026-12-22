@@ -584,13 +584,19 @@ void main() {
     frag=vec4(ink,color.a*disk(d,r,aa)*cover*(.85+.15*seam));
     return;
   }
-  if(kind==20) {
+  if(kind==20 || kind==33) {
     // A rounded, telescoping fang. The half-disk at the leading edge
     // has exactly the inherited tip radius, even on a bent limb.
-    float r=props.w, span=props.z;
+    // Equal padding along both axes leaves the exact half-span in
+    // bounds.x-bounds.y. Use the spare scalar for physical shank radius.
+    float r=props.w, span=kind==33 ? 2.*(bounds.x-bounds.y) : props.z;
     vec2 p=vec2(local.x-.5*span,local.y)/r;
     float radius=length(vec2(max(0.,p.x),p.y));
     float edge=radius+.26*clamp(-p.x*r/span,0.,1.);
+    if(kind==33) {
+      float shank=abs(p.y)-props.z/r;
+      edge=max(radius,1.+min(-p.x,shank));
+    }
     float shine=sqrt(max(0.,1.-edge*edge));
     float grain=.5+.5*cos(12.*p.x);
     vec3 tissue=mix(vec3(.42,.008,.10),vec3(1.,.10,.17),shine);
@@ -599,6 +605,11 @@ void main() {
     tissue=mix(tissue,vec3(1.,.61,.44)+color.g*vec3(0.,.32,.4),crown*shine);
     tissue+=vec3(.64,.57,.47)*exp(-8.*dot(p-vec2(.26,-.28),p-vec2(.26,-.28)));
     tissue+=vec3(.39,.18,.13)*band(p.y+.37,.06,.1)*shine;
+    if(kind==33) {
+      float back=band(p.x,.035,aa/r)*smoothstep(props.z/r-.04,props.z/r+.03,abs(p.y));
+      tissue+=vec3(.73,.48,.34)*back;
+      tissue*=1.-.34*band(p.x+.11,.065,.12);
+    }
     if(color.r<0.) {
       tissue=mix(vec3(1.,.94,.8),vec3(.7,.32,1.),smoothstep(0.,.4,-1.-color.r));
       tissue*=.67+.42*shine;

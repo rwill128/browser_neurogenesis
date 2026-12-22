@@ -1,6 +1,7 @@
 import { displayedPower } from './powerView.mjs';
 import { fangPose } from './fangGeometry.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { BARB_RULES } from '../full-sim/js/engine/embedding.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { caughtTooth, embeddedPose, liveEmbedding } from './embeddedView.mjs';
@@ -47,15 +48,17 @@ export function showTeeth(world, view, frame, read, focus, lights, paint, caught
         }
       }
       const lit = light && shape.massPoints[light.index] === p;
-      paint(p.pos, length, tip, Math.atan2(uy, ux), opacity * (focus && b !== focus && !light ? .55 : 1),
+      const thorn = isThorn(p);
+      const shaft = world.rules >= BARB_RULES && !thorn ? hold?.shaft ?? .2 * p.radius : undefined;
+      paint(p.pos, length, hold?.head ?? tip, Math.atan2(uy, ux), opacity * (focus && b !== focus && !light ? .55 : 1),
         lit ? 1-light.phase : 0, b.fouledFangs?.[i] ?? p.fouling ?? 0, p.edgeWear ?? 0,
-        isThorn(p) ? thornCharge(p) : undefined);
+        thorn ? thornCharge(p) : undefined, shaft);
     }
   }
   return unsupported;
 }
 
-export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow, fouling, wear, charge) {
+export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow, fouling, wear, charge, shaft) {
   at(pos, length+tip, (dx, dy) => {
     const ux = Math.cos(bearing), uy = Math.sin(bearing);
     const x = pos.x + dx, y = pos.y + dy;
@@ -63,13 +66,17 @@ export function canvasTooth(ctx, at, pos, length, tip, bearing, opacity, glow, f
     const alpha = ctx.globalAlpha;
     ctx.globalAlpha = alpha * opacity;
     ctx.beginPath();
-    ctx.moveTo(x + uy*tip*.74, y - ux*tip*.74);
+    const width = shaft ?? tip*.74;
+    ctx.moveTo(x + uy*width, y - ux*width);
+    if (shaft) ctx.lineTo(tx + uy*width, ty - ux*width);
     ctx.arc(tx, ty, tip, bearing-Math.PI/2, bearing+Math.PI/2);
-    ctx.lineTo(x - uy*tip*.74, y + ux*tip*.74);
+    if (shaft) ctx.lineTo(tx - uy*width, ty + ux*width);
+    ctx.lineTo(x - uy*width, y + ux*width);
     ctx.fillStyle = charge === undefined ? '#ab0d32' : charge ? '#be78ff' : '#ffefcb';
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(tx, ty, tip * .8, 0, Math.PI*2);
+    if (shaft) ctx.arc(tx, ty, tip * .8, bearing-Math.PI/2, bearing+Math.PI/2);
+    else ctx.arc(tx, ty, tip * .8, 0, Math.PI*2);
     ctx.fillStyle = charge !== undefined ? charge ? '#f1ceff' : '#fffaf0' : glow ? '#fff4d2' : '#ff695c';
     ctx.fill();
     if (fouling) {

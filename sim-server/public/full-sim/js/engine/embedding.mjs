@@ -4,8 +4,10 @@ import { addPressure } from '../classes/pressureBearing.mjs';
 import { stick } from './clasps.mjs';
 import { rootSupport } from './fangMechanics.mjs';
 import { woundJoint } from './fracture.mjs';
+import { loadBarb } from './barb.mjs';
 
 export const EMBEDDING_RULES = 170;
+export const BARB_RULES = 172;
 const MAX_DEPTH = .9;
 const angleTo = (tooth,x,y) => Math.atan2(tooth.ux*y-tooth.uy*x, tooth.ux*x+tooth.uy*y);
 const cover = (tooth,target,x,y) => target.radius + tooth.tip -
@@ -15,7 +17,7 @@ const cover = (tooth,target,x,y) => target.radius + tooth.tip -
 // passed through the coating. Sliding over the surface may scrape it
 // clean but does not push the point in. The opening strike has already
 // paid out all food. A trapped tooth cannot bite again until it comes free.
-export function embedTooth(body, fang, prey, target, tooth, load, grid) {
+export function embedTooth(body, fang, prey, target, tooth, load, grid, rules) {
   if (body === prey || fang.nodeType !== NodeType.PREDATOR || fang.thorn || tooth?.thorn ||
       fang.detached || target.detached ||
       !(tooth?.tip > 0 && tooth.first >= 0 && tooth.length > tooth.first &&
@@ -31,14 +33,27 @@ export function embedTooth(body, fang, prey, target, tooth, load, grid) {
   const shell = Math.max(load.patch?.before ?? 0, target.shell ?? 0);
   const rim = (prey.surfaceGenes?.hardness ?? 0) * Math.sqrt(shell);
   const grip = 1 - (1-rim)*(1-stick(target,fang));
-  return { span:Math.hypot(x,y), angle:angleTo(tooth,x,y), depth,
+  const hold = { span:Math.hypot(x,y), angle:angleTo(tooth,x,y), depth,
     reach:tooth.length+tooth.tip, grip };
+  if (rules >= BARB_RULES) {
+    // toothAxis widens the head above a minimum 0.2r shank. Keep the
+    // dimensions at entry so subsequent growth cannot widen the wound.
+    hold.shaft = .2*fang.radius;
+    hold.head = tooth.tip;
+  }
+  return hold;
 }
 
 // A growing point's radius can be larger than it was at penetration.
 // Check the tighter two-body bounds once both cells have been resolved.
-export function validEmbedding(hold, fang, target) {
+export function validEmbedding(hold, fang, target, rules) {
   if (!hold || !fang || fang.nodeType !== NodeType.PREDATOR || fang.thorn || fang.detached) return false;
+  const { shaft, head } = hold;
+  if (shaft !== undefined || head !== undefined) {
+    if (rules < BARB_RULES || !(Number.isFinite(shaft) && shaft > 1e-8 &&
+        shaft <= .2*fang.radius+1e-9 && Number.isFinite(head) &&
+        head >= shaft && head <= 3.9*shaft+1e-9)) return false;
+  } else if (rules >= BARB_RULES) return false;
   const { span, angle, depth, reach, grip } = hold;
   return Number.isFinite(span) && span > 0 && Number.isFinite(angle) && Math.abs(angle) <= Math.PI/2 &&
     Number.isFinite(depth) && depth > 0 && depth <= MAX_DEPTH*fang.radius &&
@@ -74,6 +89,15 @@ export function pullEmbedded(body, fang, prey, target, dx, dy, tooth, hold, grid
   const span = Math.hypot(dx,dy);
   if (!tooth || fang.detached || target.detached || body === prey || !(span > 0)) return false;
   const retreat = Math.max(0,hold.reach-tooth.length-tooth.tip);
+  if (hold.shaft && !grid.omitBarb?.(body,fang,prey,target)) {
+    if (!(tooth.first >= 0 && tooth.first <= tooth.length)) return false;
+    const geometry = Math.min(MAX_DEPTH*Math.min(fang.radius,target.radius),cover(tooth,target,dx,dy));
+    const load = loadBarb(body,fang,prey,target,tooth,hold,grid,span,retreat,angleTo(tooth,dx,dy),geometry);
+    if (load.work > 0) wrench(body,fang,prey,target,tooth,dx/span,dy/span,load.work,grid);
+    const { released } = load;
+    grid.observeEmbeddedPull?.(body,fang,prey,target,hold,load.impulse,load.work,released,load);
+    return !released;
+  }
   const bend = 2*tooth.length*Math.abs(Math.sin(.5*(angleTo(tooth,dx,dy)-hold.angle)));
   const travel = Math.max(0,span-hold.span) + retreat + bend;
   const remaining = Math.min(hold.depth-travel, cover(tooth,target,dx,dy));

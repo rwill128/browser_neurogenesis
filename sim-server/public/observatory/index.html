@@ -777,6 +777,33 @@
         </tbody>
       </table>
       <p class="wash-end">#1650 has spent <b data-cost></b> energy cleaning in each run. The white arrow shows energy flowing back through pores in the original run, <b data-flow></b> so far. The fuller cell supplies the emptier one. Cleaning earns no automatic payment.</p>
+      <button class="wash-link" type="button" id="washNext" aria-haspopup="dialog"><i data-icon="play"></i>Does washing pay? Compare two other pairs</button>
+    </dialog>
+    <dialog id="washContrast" aria-labelledby="washContrastTitle">
+      <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <small>Field guide · Replay experiment</small>
+      <h2 id="washContrastTitle">Does washing pay?</h2>
+      <p>These chloroplasts grip each other. Dye reduces the energy they get from light. Each can spend energy to wash the other. Switch either cleaner off to see what changed in a recorded replay.</p>
+      <p data-loading role="status">Opening recordings…</p>
+      <div data-trial hidden>
+        <div class="wc-pair" role="group" aria-label="Choose a recorded pair">
+          <button type="button">Archipelago 1339</button>
+          <button type="button">Archipelago 1340</button>
+        </div>
+        <div class="wc-cleaners" role="group" aria-label="Allow each animal to wash its partner">
+          <button type="button" data-side="0"></button>
+          <button type="button" data-side="1"></button>
+        </div>
+        <div class="wc-plot"></div>
+        <div class="wc-result" aria-live="polite" aria-atomic="true"></div>
+        <details>
+          <summary>How to read the replays</summary>
+          <p data-source></p>
+          <p>Each replay starts with the same pair in the same world. Only permission to wash this partner changes. Both on shows the original encounter.</p>
+          <p>All energy differences compare the same animal with both cleaners off. Gross light counts all energy from photosynthesis. Usable light excludes overflow. Final energy also reflects other costs and transfers.</p>
+          <p data-note></p>
+        </details>
+      </div>
     </dialog>
     <dialog id="seedStory" aria-labelledby="seedStoryTitle">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
@@ -820,6 +847,7 @@
       </p>
       <div id="key"></div>
       <button class="wash-link" type="button" id="guideWash" aria-haspopup="dialog"><i data-icon="play"></i>See how cleaning works</button>
+      <button class="wash-link" type="button" id="guideContrast" aria-haspopup="dialog"><i data-icon="play"></i>Does washing pay?</button>
       <button class="wash-link" type="button" id="guideSeeds" aria-haspopup="dialog"><i data-icon="play"></i>Follow a pair’s seeds in three replays</button>
       <h3>Following a body</h3>
       <p>

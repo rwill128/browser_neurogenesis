@@ -79,6 +79,7 @@ import { openRemoteSession, watchToken } from './remote-session.mjs';
 import { hingePlot } from './hingeTrace.mjs';
 import { SUPPORT_PIN, markSupport, matchesSupport } from './structuralView.mjs';
 import { plotSplits, splitTarget } from './branchLossView.mjs';
+import { setupWashContrast } from './washContrast.mjs';
 import { setupWashStory } from './washStory.mjs';
 import { setupSeedStory } from './seedStory.mjs';
 import { plotSupport } from './supportMarks.mjs';
@@ -1379,6 +1380,12 @@ export function mountViewer(source) {
     .join('');
   const showWashStory = setupWashStory($('washStory'),syncClock);
   $('guideWash').onclick = showWashStory;
+  const showWashContrast = setupWashContrast($('washContrast'),syncClock);
+  $('guideContrast').onclick = showWashContrast;
+  $('washNext').onclick = () => {
+    $('washStory').close();
+    return showWashContrast();
+  };
   $('guideSeeds').onclick = setupSeedStory($('seedStory'),syncClock);
   $('guide').onclick = () => {
     $('adaptiveGuide').hidden = world?.controller !== 'adaptive';

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Who benefits from cleaning?
+
+[Checkpoint 404](docs/WASH-LIGHT.md) adds **Field guide → Does washing pay?** Compare four actual replays of each of two pairs. Each switch permits one animal to spend energy to wash its partner. In a 12× world the animal that spent more on cleaning finished down 0.290 and its partner up 0.446 after 246 ticks. In a 16× world both gained light but filled their stores in every replay. The two later natural continuations reproduced the original world saves exactly. Follow-up admissions include a pre-existing seed. These examples cannot establish a reproductive advantage.
+
+Watch for the parent’s thorn striking its child’s jet while their chloroplasts hold on. The recorder captured the injury at tick 12,485, but the ordinary display barely showed it. Separate grip mechanics, damage, washing and feeding when studying this pair.
+
 ## Can one organ keep an arm alive?
 
 [Checkpoint 403](docs/ORGAN-RENEWAL.md) introduces rules 167. Every cell can inherit a different adjustment to renewal. All founders start neutral. Coating, circulation, material and energy still constrain work. The finder requires measured work beyond the body’s base ceiling. Older saves keep their original behavior.

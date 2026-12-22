@@ -3581,3 +3581,74 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
   .seed-lines small { font-size: 10px; }
   .seed-lines strong::before { width: 7px; height: 7px; }
 }
+
+#washContrast {
+  width: min(536px, 95vw);
+  padding: 19px 23px;
+  font-size: 13px;
+}
+#washContrast > small { color: var(--mint); font-size: 12px; }
+#washContrast h2 { margin: 2px 28px 5px 0; }
+#washContrast p { color: #c3d0e0; line-height: 1.45; }
+#washContrast [data-side="0"] { color: var(--mint); }
+#washContrast [data-side="1"] { color: #ffc47c; }
+#washContrast :is(.wc-pair,.wc-cleaners) { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#washContrast .wc-pair { margin: 13px 0 10px; padding: 3px; border-radius: 10px; background: #08121e; }
+#washContrast .wc-pair button { min-height: 31px; padding: 4px; white-space: normal; color: #b2c1d4; }
+#washContrast .wc-pair [aria-pressed="true"] { color: var(--ink); background: #253548; }
+#washContrast .wc-cleaners button {
+  gap: 8px;
+  min-height: 42px;
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid #354357;
+}
+#washContrast .wc-cleaners [aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border-color: color-mix(in srgb, currentColor 47%, transparent);
+}
+#washContrast .wc-cleaners button:hover { border-color: currentColor; }
+#washContrast .wc-key { width: 21px; border-top: 2px solid currentColor; }
+#washContrast [data-side="1"] .wc-key { border-top-style: dashed; }
+#washContrast .wc-state { min-width: 33px; font-size: 12px; border-radius: 7px; padding: 2px 5px; }
+#washContrast [aria-pressed="true"] .wc-state {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+#washContrast [aria-pressed="false"] .wc-state { color: #c3d0e0; background: #283547; }
+#washContrast .wc-plot { margin: 11px 0 6px; padding: 10px 12px 28px; background: #091421; border-radius: 9px; }
+#washContrast .wc-plot strong { font-size: 13px; font-weight: 550; color: #d9e3ef; }
+#washContrast .wc-grid { position: relative; height: 96px; margin: 14px 8px 0 50px; color: #9eb2c8; }
+#washContrast .wc-grid > span { position: absolute; left: 0; right: 0; border-top: 1px solid #233247; }
+#washContrast .wc-grid > .wc-zero { color: #e7f2ff; border-color: #6c8099; }
+#washContrast .wc-grid b { position: absolute; right: calc(100% + 9px); transform: translateY(-50%); font: 11px var(--mono); }
+#washContrast .wc-grid small { position: absolute; top: calc(100% + 6px); transform: translateX(-50%); font-size: 11px; white-space: nowrap; }
+#washContrast .wc-grid small:last-of-type { transform: translateX(-92%); }
+#washContrast .wc-grid > svg { position: absolute; inset: 0; }
+#washContrast [data-side="1"] polyline { stroke-dasharray: 5 4; }
+#washContrast table { width: 100%; text-align: right; border-collapse: collapse; }
+#washContrast th { padding: 4px 0; font-weight: 500; color: #b7c7d9; }
+#washContrast th:first-child { width: 46%; text-align: left; }
+#washContrast thead th:not(:first-child) { font-weight: 650; }
+#washContrast td { width: 27%; padding: 4px 0; font: 13px var(--mono); }
+#washContrast .wc-result tbody tr:last-child { border-top: 1px solid #2b3a4e; }
+#washContrast thead { border-bottom: 1px solid #2b3a4e; }
+#washContrast .wc-result tbody tr:last-child > * { padding: 7px 0; color: var(--ink); font-weight: 600; }
+#washContrast .wc-result tbody tr:last-child td { font-size: 16px; }
+#washContrast .wc-result p { min-height: 3em; margin: 3px 0 7px; color: #e2ebf7; }
+#washContrast summary { color: var(--mint); cursor: pointer; width: fit-content; }
+#washContrast details p { margin-top: 6px; }
+#washContrast [data-note]:empty { display: none; }
+@media (max-width: 460px) {
+  #washContrast { padding: 14px; max-height: 95dvh; }
+  #washContrast .wc-plot { padding-inline: 9px; }
+  #washContrast .wc-grid { margin-left: 46px; height: 80px; }
+  #washContrast .wc-grid small:nth-last-of-type(2) { display: none; }
+  #washContrast .wc-cleaners button { gap: 5px; }
+  #washContrast .wc-key { width: 17px; }
+  #washContrast .wc-result p { min-height: 4.4em; }
+}
+@media (max-width: 359px) {
+  #washContrast { padding: 12px; }
+  #washContrast :is(.wc-pair button,th,td) { font-size: 12px; }
+  #washContrast .wc-result tbody tr:last-child td { font-size: 14px; }
+}

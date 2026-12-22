@@ -39,4 +39,7 @@ export function shedDisconnected(body, removed, capacityPerCell, scatter, paidTi
     const food = share + (paidTissue ? takeTissue(point) : 0);
     if (food > 0) scatter?.(point, food);
   }
+  // The inspector can explain a tie from the very same grouping. No
+  // second traversal or retained state in the live simulation.
+  return groups;
 }

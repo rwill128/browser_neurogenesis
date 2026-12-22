@@ -7,12 +7,17 @@ const read = makeShapeReader();
 // in their original order. The engine keeps the largest connected fragment,
 // breaking ties by the earliest surviving index. Give it private accounting
 // and no tissue payment or scattering, so even frozen shapes can be read.
-export function lossIfRemoved(body, pointIndex) {
+export function lossIfRemoved(body, pointIndex, onTie) {
   if (!body || !Number.isInteger(pointIndex) || pointIndex < 0) return [];
   const { massPoints, springs } = read(body);
   if (!massPoints?.[pointIndex] || massPoints.length < 3) return [];
   const removed = new Set([massPoints[pointIndex]]);
-  shedDisconnected({ massPoints, springs, creatureEnergy: 0 }, removed, 0);
+  const groups = shedDisconnected({ massPoints, springs, creatureEnergy: 0 }, removed, 0);
+  if (groups && onTie) {
+    const kept = massPoints.length - removed.size;
+    const largest = [...new Set(groups.values())].filter(group => group.length === kept);
+    if (largest.length > 1) onTie(largest.length, kept, massPoints.findIndex(p => !removed.has(p)));
+  }
   const indices = [];
   for (let i = 0; i < massPoints.length; i++)
     if (i !== pointIndex && removed.has(massPoints[i])) indices.push(i);

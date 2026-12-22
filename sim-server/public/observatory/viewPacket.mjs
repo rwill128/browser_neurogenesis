@@ -1,3 +1,4 @@
+import { checkWearDetail } from './renewalView.mjs';
 import { checkGrowthVisits } from './growthRoute.mjs';
 import { RETURN_RULES, returnIndex } from '../full-sim/js/engine/growthReturn.mjs';
 import { checkMountDetail } from './mountView.mjs';
@@ -1400,6 +1401,7 @@ export function applyViewDetail(view, detail) {
   if (detail && (!validClaspDetail(view.rules,b,detail.development?.claspSites) ||
       !validParentSurfaces(view,b,detail.development)))
     throw Error('Invalid clasp site detail.');
+  if (detail) checkWearDetail(view, b, detail.development);
   view.selectedId = detail?.id ?? null;
   view.exchanges = detail?.exchanges ?? null;
   view.foodHistory = detail?.foodHistory ?? null;

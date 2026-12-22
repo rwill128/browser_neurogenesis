@@ -4508,7 +4508,10 @@ export class SoftBody {
                 let work = 0;
                 if (point.renewalStep) point.renewalStep = 0;
                 if (renewal && point.ageTicks * 5 > 3 * point.maxAgeTicks && point !== trial?.omit) {
-                    work = renewCell(point, renewal * localPower(point), dt, reused, baseNodeCostThisFrame);
+                    // A private trial can shift the expression budget of two living cells.
+                    // Actual work still requires local power and uncommitted material.
+                    const allocation = trial?.allocation?.get(point) ?? renewal;
+                    work = renewCell(point, allocation * localPower(point), dt, reused, baseNodeCostThisFrame);
                     if (work > 0) {
                         // A subtotal of base upkeep, charged exactly once.
                         this.energyCostFromRenewal = (this.energyCostFromRenewal ?? 0) + work * dt;

@@ -18,7 +18,7 @@ import { EXCHANGE_RULES, validExchange } from '../full-sim/js/classes/recycling.
 import { LATCH_RULES } from '../full-sim/js/classes/gripLatch.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { inspectExpenses } from './metabolismView.mjs';
-import { inspectRenewal } from './renewalView.mjs';
+import { inspectRenewal, inspectCellWear } from './renewalView.mjs';
 import { copyPath } from './lifePath.mjs';
 import { inspectExperience } from './experience.mjs';
 import { armLegend, armRings } from './armOrigins.mjs';
@@ -249,6 +249,7 @@ export function inspectDevelopment(body, rules, fluid, living) {
     // All cells age at the end of integration, before the growth pass.
     // A younger cell was therefore added during this organism's lifetime.
     ages: body.massPoints.map((p) => p.ageTicks ?? age),
+    ...(renewal?.cells > 1 && renewal.cells <= 256 && { cellWear: inspectCellWear(body) }),
     growth: body.maturation ? {
       index: active ? body.massPoints.indexOf(active.point) : -1,
       fraction: active ? active.elapsed / active.seconds : 0,

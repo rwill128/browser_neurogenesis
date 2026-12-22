@@ -1,5 +1,6 @@
 import { lossCounts, lossIfRemoved } from './structuralLoss.mjs';
-import { nodeNames } from './tissues.mjs';
+import { supportWear, wearPanel } from './renewalView.mjs';
+import { nodeNames, tissueName } from './tissues.mjs';
 import { icon } from './icons.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 export const SUPPORT_PIN = 'cell-support';
@@ -20,7 +21,7 @@ function snapshot(body) {
     left = Math.min(left, x - r); right = Math.max(right, x + r);
     top = Math.min(top, y - r); bottom = Math.max(bottom, y + r);
     indices.set(p, massPoints.length);
-    const role = type === 3 && p.neuronData?.isBrain ? 'Central neuron' : nodeNames[type];
+    const role = type === 3 && p.neuronData?.isBrain ? 'Central neuron' : tissueName(p);
     massPoints.push({ x, y, r, type, role, i: massPoints.length });
   }
   for (const s of links) {
@@ -46,7 +47,13 @@ const xy = p => fixed(p.x) + ' ' + fixed(p.y);
 
 function picture(shape, index, compare) {
   const { massPoints: cells, springs } = shape;
-  const lost = new Set(lossIfRemoved(shape, index)), kept = cells.length - lost.size - 1;
+  let tie = '';
+  const lost = new Set(lossIfRemoved(shape, index, (n, size, first) => {
+    tie = '<div class="support-roles"><b>Tie</b> ' + n + ' groups of ' + size +
+      (size === 1 ? ' cell' : ' cells') + '. The group with cell #' + (first + 1) +
+      ' stays because it comes first in the cell list.</div>';
+  }));
+  const kept = cells.length - lost.size - 1;
   const groups = new Map(), cut = cells[index];
   const lines = springs.map(({ p1, p2 }) => {
     const kind = p1 === cut || p2 === cut ? 'cut' : lost.has(p1.i) ? 'lost' : 'kept';
@@ -80,6 +87,7 @@ function picture(shape, index, compare) {
     </div>
   </div>
   <div class="support-roles">${roles ? '<b>Shed with it</b> ' + roles : 'No other cells would be shed.'}</div>
+  ${tie}${wearPanel(cut.wear, cut.role)}
   ${motors.length ? '<div class="support-motors">'+motors.map(p=>
     `<button type="button" data-test-outlet="${p.i+1}" aria-haspopup="dialog" aria-controls="trialDialog">Test ${p.role.toLowerCase()} #${p.i+1} alone ${icon('right')}</button>`
   ).join('')+'</div>' : ''}`;
@@ -121,13 +129,15 @@ export function matchesSupport(world, body, mark) {
   return true;
 }
 
-// No new recorder fields. The live spring graph and a film's body-local
-// indices are sufficient, starting with the first rules that shed fragments.
+// The wear reading belongs to the pose on screen. It has no bearing on
+// which cell the connectivity test picks, marks or removes.
 export function structuralView(body, rules, development, previous, pin, canCompare=false) {
   if (!(rules >= 9 && Number.isSafeInteger(body?.id) && body.id >= 0)) return;
   const shape = snapshot(body);
   if (!shape) return;
   const cells = shape.massPoints, counts = lossCounts(shape);
+  const wear = supportWear(rules, cells.length, development);
+  if (wear) for (const p of cells) p.wear = wear[p.i];
   let peak = 0;
   for (let i = 1; i < counts.length; i++) if (counts[i] > counts[peak]) peak = i;
   const max = counts[peak];
@@ -150,7 +160,7 @@ export function structuralView(body, rules, development, previous, pin, canCompa
     <div class="sense-picker">${step(-1,'previous')}<span>${label(cells[selected()])}</span>${step(1,'next')}</div>
     <div class="support-result" aria-live="polite">${picture(shape, selected(), compare)}</div>
     ${added < 0 ? '' : `<button type="button" data-support-mark aria-controls="supportMarks" aria-pressed="${marked}">${icon('follow')}Mark in water</button>`}
-    <small>Pick a cell to test its loss now. The largest group joined by springs stays. A tie favors the lowest remaining cell number.</small>
+    <small>Pick a cell to test its loss now. The largest group joined by springs stays.</small>
   </section>`;
   function bind(section) {
     if (!section) return;

@@ -33,7 +33,7 @@ export function renewCell(p, trait, dt, reused, basal) {
 
 // Maximum possible postponement after 'age' steps with unlimited stock.
 // Each step bills at its opening age, so the last one used age - 1.
-function withinBudget(age, life, trait, paid) {
+export function withinRenewalBudget(age, life, trait, paid) {
   const first = Math.floor(.6 * life) + 1;
   if (age <= first) return paid === 0;
   const end = Math.ceil(.8 * life);
@@ -63,8 +63,8 @@ export function validRenewal(body, rules, gamete = false, retired) {
         step > renewalLimit(age - 1, life, trait) + 1e-10) return false;
     // Motor inspection reconstructs strength before the latest payment.
     // Neither the opening balance nor the closing one may exceed its limit.
-    if (!withinBudget(age - 1, life, trait, paid - step) ||
-        !withinBudget(age, life, trait, paid)) return false;
+    if (!withinRenewalBudget(age - 1, life, trait, paid - step) ||
+        !withinRenewalBudget(age, life, trait, paid)) return false;
   }
   return true;
 }

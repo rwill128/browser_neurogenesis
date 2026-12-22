@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What keeps an arm attached?
+
+[Checkpoint 401](docs/MAINTENANCE-CHOICES.md) puts each cell’s age, accumulated wear and wear limit next to its spring connections under **If one cell expired**. When two or more of the largest pieces tie, the drawing identifies the cell that decides the tie. Old recordings retain their one measured witness. There is no change to which cells live, what they cost or which offspring inherit the trait.
+
+In the [three replays of #3252](docs/arm-3252.html), changing the upkeep of two equal-age attractors changed which arm survived. Keeping the arm with the fang let its swimmer push for another 577 ticks, yet its total intake was lower. Cell order decided this particular six-against-six split. Across ordinary 12× worlds 1337–39 it decided 296 of 2,160 splits in the final 3,000 ticks. Follow up with the complete four-world cohort. Keep isolated and simultaneous interventions separate. Check the seeds made by #2193 and #2389 individually, including seeds that outlast the next pollination. The movie previously tracked only the newest one.
+
 ## Do relatives clean each other?
 
 [Checkpoint 400](docs/CLEANING-RELATIVES.md) adds **Parent and child washed each other** to the finder and shows the relationship on the cleaning card. The offline history now follows every paid direction and all births, including animals absent from later saves. In Archipelago 1339 through tick 18,000 there were 114 two-way pairs. Only 81 were still represented on the living roster. Eighteen of 19 close pairs descended entirely from #1055. The apparent excess of relatives reversed when this branch was excluded.

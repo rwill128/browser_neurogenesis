@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which arm survives? · Neurogenesis</title>
+<style>
+:root{color-scheme:dark;--paper:#eff5fd;--water:#83e5d3;--ink:#a7b7cc;--line:#283b51;--gold:#ffd397}
+*{box-sizing:border-box}
+body{margin:0;background:#08111d;color:var(--paper);font:16px/1.46 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 26px}
+header,.row,.top,.stats,.actions,.player{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.top,.stats{justify-content:space-between}
+header{color:var(--ink);font-size:14px}
+strong,summary{color:var(--paper);font-weight:600}
+header strong{color:var(--water);letter-spacing:.14em;font-size:12px}
+h1{font-size:clamp(30px,4vw,44px);margin:20px 0 6px;letter-spacing:-.04em;line-height:1.1}
+p{margin:0;max-width:84ch;color:#c0cede}
+#panels{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr));margin:20px 0 16px}
+article{background:#0d1b2b;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.top{padding:13px 16px 0;gap:6px}
+h2{font-size:17px;letter-spacing:-.02em;margin:0}
+small,.stats,.settings,output{font:13px/1.5 ui-monospace,monospace;color:var(--ink);font-variant-numeric:tabular-nums}
+.settings{margin:4px 16px 12px}
+.settings b{font-weight:500;color:var(--gold)}
+canvas{display:block;width:100%;aspect-ratio:1.14;background:radial-gradient(ellipse,#11263a 0%,#091523 80%)}
+.outcome{padding:12px 16px}
+.status{font-size:15px;font-weight:600}
+.stats{margin-top:6px;gap:5px}
+.stats span{color:var(--paper)}
+button,select{font:inherit;font-size:14px;font-weight:550;cursor:pointer;background:#132338;border:1px solid #31465c;border-radius:9px;padding:8px 12px;color:#dce9f6}
+button:hover,select:hover{border-color:var(--water)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button[aria-pressed=true]{border-color:#78d3c0;color:var(--water);background:#15373c}
+.player{gap:9px;flex-wrap:nowrap}
+#play{background:var(--water);color:#081921;border-color:transparent;min-width:88px}
+output{font-size:15px;color:var(--paper)}
+#scrub{flex:1;min-width:36px;accent-color:var(--water);cursor:pointer}
+.actions{gap:8px;margin:10px 0 16px}
+.actions label{color:var(--ink);font-size:14px}
+#caption{min-height:3em;color:#dde8f5;max-width:none}
+#caption b{color:var(--gold)}
+.key{gap:8px 22px;margin:14px 0;color:var(--ink);font-size:14px}
+.key i{display:inline-block;border:2px solid var(--gold);vertical-align:-1px;border-radius:50%;width:13px;height:13px;margin-right:6px}
+.key .lost{border:2px dashed #d4deed}
+.key .fang{background:#ff917a;border-color:#ff917a;clip-path:polygon(0 0,100% 0,50% 100%)}
+.key .jet{background:#779bff;border-color:#779bff}
+details{border-top:1px solid var(--line);padding:12px 0;color:var(--ink);font-size:15px}
+summary{cursor:pointer}
+details p{padding:9px 0 0}
+@media(max-width:820px){
+main{padding:16px}
+#panels{gap:7px}
+.top,.outcome{padding:8px}
+.settings{margin:0 8px 6px;font-size:11px}
+h2,.status{font-size:14px}
+}
+@media(max-width:650px){
+#panels{grid-template-columns:1fr;gap:9px}
+article{display:grid;grid-template-columns:45% 55%;grid-template-rows:auto auto 1fr;align-items:center}
+canvas{grid-row:1/4}
+.top,.outcome,.settings{grid-column:2}
+.top{gap:3px;padding-bottom:1px}
+.outcome{align-self:start;padding-top:0}
+h2{font-size:16px}
+.stats{font-size:11px;gap:4px}
+.settings{font-size:12px}
+header{gap:4px}
+.player{position:sticky;bottom:0;background:#08111def;padding:8px 0;gap:6px}
+.player button,.actions button{padding:7px}
+.actions label{flex-basis:100%}
+#play{min-width:64px}
+#tick{font-size:13px}
+}
+</style>
+<main>
+<header><strong>NEUROGENESIS</strong><span>Archipelago 1339 &nbsp; / &nbsp; 12× &nbsp; / &nbsp; Organism #3252</span></header>
+<h1>Which arm survives?</h1>
+<p>One animal, three replays. Two cells of the same age can spend energy to slow their wear. Shift some of that upkeep between the joint and the tip and watch which arm breaks away.</p>
+<section id="panels"></section>
+<div class="player">
+<button id="play">▶ Play</button>
+<button id="prev" aria-label="Previous frame">‹</button>
+<input type="range" id="scrub" aria-label="Recorded tick" min="0" value="0">
+<button id="next" aria-label="Next frame">›</button>
+<output for="scrub" id="tick"></output>
+</div>
+<div class="actions"><label>Jump to a split</label><button id="after">After split</button><button id="reset">Start over</button></div>
+<p id="caption" role="status">Opening the recorded spring meshes…</p>
+<div class="row key"><span><i></i>Studied cell</span><span><i class="fang"></i>Fang</span><span><i class="jet"></i>Jet</span><span>✕ &nbsp;Worn out</span><span><i class="lost"></i>Disconnects</span></div>
+<details><summary>How to read this experiment</summary>
+<p>The two gold rings mark attractors. The joint connects the arms. The tip sits next to a swimmer. Percentages show the strength of upkeep at those two cells while both remain. Each replay starts from the same save at tick 15,000. Every other organism and all the water keep moving.</p>
+<p>Shifting the same allowance can change what the animal actually pays. Upkeep needs local power and recycled material. After either cell disappears, the survivor reverts to its original setting. Offspring inherit the original genes.</p>
+<p>Each panel follows the animal at a common scale. The timer selects the last measured pose at or before that tick, usually within four ticks. On a split frame the overlay shows the cells just before removal. The cell count and cumulative upkeep include the completed step. Click a panel to identify a cell.</p>
+<p>The engine keeps the largest connected piece. If two have the same number of cells, it keeps the one containing the first surviving cell in its list. The remaining tissue becomes food. This example shows how one animal split. It cannot establish which allocation is better for a population.</p>
+</details>
+</main>
+<script type="module">
+const $=q=>document.querySelector(q),num=n=>n.toLocaleString('en-US');
+const raw=Uint8Array.from(atob('<!--records-->'),c=>c.charCodeAt(0));
+const {entries,times}=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+const slider=$('#scrub'),after=$('#after'),play=$('#play');
+slider.max=times.length-1;
+let cursor,playing=false,last=0,pre=true;
+const palette={other:'More at the tip',ordinary:'Original',pivot:'More at the joint'};
+for(const e of entries){
+  const article=document.createElement('article');
+  $('#panels').append(article);
+  const [joint,tip]=e.points.map(p=>Math.round(p.expressed*100));
+  article.innerHTML='<div class="top"><h2>'+palette[e.mode]+'</h2><small></small></div>'+
+    '<div class="settings">Joint <b>'+joint+'%</b> · Tip <b>'+tip+'%</b></div>'+
+    '<canvas width="912" height="800"></canvas><div class="outcome"><div class="status"></div><div class="stats"></div></div>';
+  e.view=article;
+  const jump=document.createElement('button');
+  jump.textContent=num(e.cut.t);
+  jump.onclick=()=>{pre=true;seek(times.indexOf(e.cut.t))};
+  after.before(jump);
+  e.jump=jump;
+  const canvas=article.querySelector('canvas');
+  canvas.onclick=event=>{
+    const rect=canvas.getBoundingClientRect();
+    const x=912*(event.clientX-rect.left)/rect.width,y=800*(event.clientY-rect.top)/rect.height;
+    const p=e.screen.find(p=>Math.hypot(x-p.x,y-p.y)<=p.r+7);
+    if(p)article.querySelector('.status').textContent=e.sites[p.i][0]+' #'+(p.i+1)+(p.i===0?' · joint':p.i===5?' · tip':'');
+  };
+}
+function draw(e,pose,cut){
+  const canvas=e.view.querySelector('canvas'),g=canvas.getContext('2d');
+  g.clearRect(0,0,912,800);
+  g.lineJoin='round';g.lineCap='round';
+  g.fillStyle='#9ad7ef23';
+  for(let x=36;x<912;x+=60)for(let y=10;y<800;y+=60)g.fillRect(x,y,2.3,2.3);
+  const center=d=>(Math.max(...pose.map(p=>p[d]))+Math.min(...pose.map(p=>p[d])))/2;
+  const mx=center(1),my=center(2),s=23;
+  e.screen=pose.map(([i,x,y])=>({i,x:456+(x-mx)*s/100,y:400+(y-my)*s/100,r:e.sites[i][2]*s}));
+  const cells=new Map(e.screen.map(p=>[p.i,p]));
+  function line(x,y,z,w,width,color){
+    g.beginPath();g.moveTo(x,y);g.lineTo(z,w);g.lineWidth=width;g.strokeStyle=color;g.stroke();
+  }
+  function disk(x,y,r,fill,stroke,width=2){
+    g.beginPath();g.arc(x,y,r,0,2*Math.PI);
+    if(fill){g.fillStyle=fill;g.fill()}
+    if(stroke){g.lineWidth=width;g.strokeStyle=stroke;g.stroke()}
+  }
+  for(const [i,j] of e.links){
+    const a=cells.get(i),b=cells.get(j);
+    if(!a||!b)continue;
+    const tone=j<7?'#63e0cc':'#abacff';
+    line(a.x,a.y,b.x,b.y,19,tone+'26');
+    line(a.x,a.y,b.x,b.y,6,tone);
+  }
+  for(const {i,x,y,r} of e.screen){
+    const [role,color]=e.sites[i];
+    const expired=cut&&e.cut.expired.includes(i),shed=cut&&e.cut.shed.includes(i);
+    g.save();g.translate(x,y);
+    if(shed)g.globalAlpha=.42;
+    const glow=g.createRadialGradient(0,0,0,0,0,r*1.7);
+    glow.addColorStop(0,color+'9c');glow.addColorStop(1,color+'00');
+    disk(0,0,r*1.7,glow);
+    disk(0,0,r,'#0b1e2b',color,3.5);
+    disk(0,0,r*.85,color+'44');
+    g.fillStyle=color;
+    const u=.54*r;
+    if(role==='Fang'){
+      g.beginPath();g.moveTo(-u,-u);g.lineTo(u,-u);g.lineTo(0,u*1.25);g.fill();
+    }else if(role==='Jet'||role==='Swimmer'){
+      for(const h of [-.46,.46]){
+        line(-u,h*u-u*.36,0,h*u+u*.36,5,color);
+        line(u,h*u-u*.36,0,h*u+u*.36,5,color);
+      }
+    }else if(role==='Chloroplast'){
+      g.rotate(-.74);
+      for(const h of [-.64,0,.64])line(-u*.64,u*h,u*.64,u*h,5,color);
+    }else if(role==='Attractor'){
+      disk(0,0,u,null,color,3.5);disk(0,0,6,color);
+      disk(0,0,r+9,null,'#ffd397',3.5);
+    }else{
+      for(const a of [0,2.094,4.189])disk(Math.sin(a)*u*.7,Math.cos(a)*u*.7,u*.42,color);
+    }
+    g.restore();
+    if(expired){
+      disk(x,y,r,'#391820','#ff917a',4);
+      line(x-13,y-13,x+13,y+13,6,'#ffd9c9');line(x+13,y-13,x-13,y+13,6,'#ffd9c9');
+    }
+    if(shed){g.setLineDash([9,8]);disk(x,y,r+5,null,'#e6ecfa',3);g.setLineDash([])}
+  }
+}
+function render(i){
+  cursor=Math.min(times.length-1,Math.max(0,i));slider.value=cursor;
+  const t=times[cursor];
+  $('#tick').textContent='Tick '+num(t);slider.setAttribute('aria-valuetext',num(t));
+  const event=entries.find(e=>t===e.cut.t);
+  after.disabled=!event;after.textContent=pre?'After split':'Show split';
+  for(const e of entries){
+    const [at,body,,cost]=e.frames.findLast(f=>f[0]<=t);
+    const hit=event===e&&pre;
+    e.jump.setAttribute('aria-pressed',event===e);
+    e.view.querySelector('small').textContent=num(at);
+    const has=i=>body.some(p=>p[0]===i);
+    const status=hit?(has(1)?'Jet arm breaks off':'Fang arm breaks off'):
+      has(1)?(has(7)?(has(5)?'Both arms intact':'Tip worn out'):'Fang arm retained'):'Fang arm lost';
+    e.view.querySelector('.status').textContent=status;
+    e.view.querySelector('.stats').innerHTML='<span>'+body.length+' cells</span>Upkeep '+(cost/10).toFixed(1);
+    const canvas=e.view.querySelector('canvas');
+    canvas.setAttribute('aria-label',palette[e.mode]+' at tick '+at+' · '+status);
+    draw(e,hit?e.cut.pose:body,hit);
+  }
+  const caption=t<17090?'All three start with the same fourteen cells. The coral fang and the blue jet sit on opposite sides of the joint.':
+    t<17423?'With more upkeep at the tip, the joint wears out first. Six other cells lose their connection, including the fang and the tip itself.':
+    t<17445?'The original joint lasts 333 ticks longer. When it wears out, the smaller piece breaks away with the fang.':
+    t<17550?'The tip wears out in the joint experiment. The joint still connects both arms, so the animal loses just one cell.':
+    t<17813?'<b>Six cells against six.</b> The jet wears out. The simulator breaks the tie by cell order, so the piece with the fang stays.':
+    'The joint finally wears out too. Its arm still has a fang, a swimmer, an emitter and two chloroplasts. The other replays finish with four cells each.';
+  if($('#caption').innerHTML!==caption)$('#caption').innerHTML=caption;
+}
+function stop(){playing=false;play.textContent='▶ Play'}
+function seek(i){stop();render(i)}
+function advance(now){
+  if(!playing)return;
+  if(now-last>=42){
+    render(cursor+1);last=now;
+    if(cursor===times.length-1||entries.some(e=>e.cut.t===times[cursor]))stop();
+  }
+  if(playing)requestAnimationFrame(advance);
+}
+play.onclick=()=>{
+  if(playing){stop();return}
+  if(cursor===times.length-1)render(0);
+  pre=true;playing=true;play.textContent='Ⅱ Pause';requestAnimationFrame(advance);
+};
+slider.oninput=()=>{pre=true;seek(+slider.value)};
+$('#next').onclick=()=>seek(cursor+1);
+$('#prev').onclick=()=>seek(cursor-1);
+after.onclick=()=>{pre=!pre;seek(cursor)};
+$('#reset').onclick=()=>{pre=true;seek(0)};
+render(times.indexOf(17550));
+</script>
+</html>

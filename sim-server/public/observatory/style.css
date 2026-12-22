@@ -3159,13 +3159,16 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .support-motors button { font-size: 12px; background: #143236; color: var(--mint); display: flex; align-items: center; justify-content: space-between; padding: 7px 9px; border-radius: 7px; }
 .support-motors button:hover { background: #21444b; }
 .support-motors svg { width: 15px; height: 15px; }
-.metabolism .cost-map {
+.support-wear { margin-top: 8px; color: #afc4d8; font-size: 12px; line-height: 1.4; }
+.support-wear .cost-map, .metabolism .cost-map {
   display: block;
   width: 100%;
   margin: 12px 0;
   border-radius: 9px;
   background: radial-gradient(ellipse at 25% 50%, #1b3246, #101c2d 70%);
 }
+.support-wear .cost-map { margin: 0 0 5px; }
+.support-wear button { background: none; color: var(--mint); font-size: inherit; text-decoration: underline; }
 .cost-rate {
   display: grid;
   grid-template-columns: 106px 1fr 50px;

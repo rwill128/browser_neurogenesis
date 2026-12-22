@@ -60,3 +60,35 @@ save=$(find artifacts/history-450 -name 'tick-000000018000-*.ngz' | head -1)
 node scripts/bench-restored-worlds.mjs "$save" "$base" . --parallel --warmup 85 --ticks 200 --block 20
 node scripts/bench-restored-worlds.mjs "$save" . "$base" --parallel --warmup 85 --ticks 200 --block 20
 ```
+
+## Throughput in the full app
+
+Two pairs of runs opened the same tick 18,000 save in separate, clean Chrome sessions. Each used the regular local launcher with its own origin, a 1500 × 940 viewport, the steady camera, display enabled, the 4× speed setting, WebGPU and three workers. The table lists the actual run order. The worker can finish more than one tick before the viewer reads the next timestamp. The windows therefore have slightly different endpoints. Use the engine tests above for exact state comparisons.
+
+| Build | Measured ticks | Ticks/s | Frames/s | p95 frame gap | p95 update gap |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 449 | 18,090–18,270 | 4.16 | 16.15 | 120.4 ms | 274.3 ms |
+| 450 | 18,091–18,272 | 5.17 | 17.75 | 124.5 ms | 221.6 ms |
+| 450 | 18,091–18,271 | 5.33 | 14.23 | 129.0 ms | 224.9 ms |
+| 449 | 18,090–18,271 | 4.27 | 15.85 | 121.1 ms | 261.5 ms |
+
+The two comparisons yielded 24.3% and 24.8% more simulation ticks per second. Frame rate went up in one comparison and down in the other. The long frame gaps remain an issue.
+
+The update gap measures time between deliveries by the simulation worker. The frame gap measures time between animation frames, including idle frames. A long frame gap can still make panning feel uneven even when the solver itself is faster. Profile packing the full world, applying a snapshot, uploading the water textures and drawing the visible bodies separately before changing the display schedule.
+
+Run the local launcher in each checkout with a separate port, then supply its port to the 450 benchmark script.
+
+```sh
+node scripts/bench-viewer.mjs --port "$port" --parallel --habitat archipelago --scale 12 \
+  --speed 4 --steady --warmup 90 --ticks 180 --resume "$save"
+```
+
+## Other experiments
+
+Three independent prototypes were compared to checkpoint 450 on the same 12× save. They all matched the final 134,565,016 bytes at tick 18,270 with 1,350 living bodies. Each ran only once with 90 warmup and 180 measured ticks. The timing includes the same worker setup as the other engine tests. None of these prototypes is enabled.
+
+| Prototype | Mean ms | Median ms | Decision |
+| --- | ---: | ---: | --- |
+| Reserve optional spring fields | 58.32 → 61.54 | 45.72 → 44.96 | The isolated force loop improved, but the world took longer on average. |
+| Indexed storage for optional body fields | 129.54 → 122.22 | 129.69 → 126.78 | Promising. Retest against memory cost and with reversed launch order. |
+| Delay reef queries and check for live neurons earlier | 132.35 → 128.73 | 132.91 → 129.66 | Small change. Separate the two effects before attributing a gain. |

@@ -13,7 +13,7 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Faster updates after contact and injury
 
-[Checkpoint 450](docs/CONTACT-PERFORMANCE.md) preserves the sparse save format while keeping nectar, lodged fangs and regeneration on stable cell and body layouts. One rules 174 Archipelago had 81 different body layouts on restore and now has one. In paired Chrome WebGPU tests with three workers, the 12× world at tick 18,000 delivered 21.6–23.9% more ticks per second. Three newly seeded 8× runs gained 5.3–15.0%. All final checkpoint hashes matched. These measurements exclude drawing. For future optimizations, compare both fresh and established worlds. A fresh seed found a second-injury save ordering difference that the late runs missed. Keep that regression test.
+[Checkpoint 450](docs/CONTACT-PERFORMANCE.md) preserves the sparse save format while keeping nectar, lodged fangs and regeneration on stable cell and body layouts. One rules 174 Archipelago had 81 different body layouts on restore and now has one. In paired Chrome WebGPU tests with three workers, the 12× world at tick 18,000 delivered 21.6–23.9% more ticks per second. Three newly seeded 8× runs gained 5.3–15.0%. All final checkpoint hashes matched. These measurements exclude drawing. With the full viewer and sidebar at 4× speed, the same save ran at 5.17 and 5.33 ticks/s, up from 4.16 and 4.27. Long gaps between frames remain. For future optimizations, compare both fresh and established worlds. A fresh seed found a second-injury save ordering difference that the late runs missed. Keep that regression test.
 
 ## Grazing and a sticky shield
 

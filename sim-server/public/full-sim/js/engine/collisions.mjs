@@ -36,20 +36,35 @@ function shortlist(a, b, out, shiftX, shiftY) {
     Math.max(1, Math.abs(b.left), Math.abs(b.right), Math.abs(b.top), Math.abs(b.bottom));
   let count = 0;
   for (let i = 0; i < points.length; i++) {
-    const p = points[i],
-      k = slot(a, p, i);
+    const p = points[i], offset = a.start + i;
+    // expandContactBounds stored the integrated geometry alongside each
+    // starting center. Reuse it only if the same cell still has this slot.
+    // Growth can add a bud or shed a cell during this very update.
     // Each short list is expressed in the opposite strut's frame.
-    const x = p.pos.x - shiftX,
+    let x, y, x0, y0, radius;
+    if (a.refreshed && offset < a.end && a.grid[offset].pointRef === p) {
+      const k = a.grid[offset];
+      x = k.x - shiftX;
+      y = k.y - shiftY;
+      x0 = k.x0 - shiftX;
+      y0 = k.y0 - shiftY;
+      radius = k.radius;
+    } else {
+      const k = slot(a, p, i);
+      x = p.pos.x - shiftX;
       y = p.pos.y - shiftY;
-    const x0 = k ? k.x0 - shiftX : x,
+      x0 = k ? k.x0 - shiftX : x;
       y0 = k ? k.y0 - shiftY : y;
-    const left = Math.min(x, x0) - p.radius,
-      right = Math.max(x, x0) + p.radius;
-    const top = Math.min(y, y0) - p.radius,
-      bottom = Math.max(y, y0) + p.radius;
+      radius = p.radius;
+    }
+    const left = Math.min(x, x0) - radius,
+      right = Math.max(x, x0) + radius;
+    const top = Math.min(y, y0) - radius,
+      bottom = Math.max(y, y0) + radius;
     if (left > b.right + slack || right < b.left - slack || top > b.bottom + slack || bottom < b.top - slack)
       continue;
     const row = (out[count++] ??= {});
+    row.radius = radius;
     row.i = i;
     row.x = x;
     row.y = y;
@@ -72,11 +87,9 @@ function cells(w, a, b, na, nb, shiftX, shiftY) {
     const first = w.first[i];
     if (first.left > b.right || first.right < b.left || first.top > b.bottom || first.bottom < b.top)
       continue;
-    const p = A[first.i];
     for (let j = 0; j < nb; j++) {
       const second = w.second[j],
-        q = B[second.i],
-        reach = p.radius + q.radius;
+        reach = first.radius + second.radius;
       const dx = first.x - second.x + shiftX,
         dy = first.y - second.y + shiftY;
       const ox = first.x0 - second.x0 + shiftX,
@@ -114,6 +127,7 @@ function cells(w, a, b, na, nb, shiftX, shiftY) {
           ny = oy;
         }
       }
+      const p = A[first.i], q = B[second.i];
       let d = Math.sqrt(nx * nx + ny * ny);
       if (d < 1e-10) {
         nx = q.pos.x - q.prevPos.x - (p.pos.x - p.prevPos.x);
@@ -147,32 +161,43 @@ function edges(w, a, b, points, count, shiftX, shiftY) {
     const edge = springs[h];
     const q = edge.p1,
       r = edge.p2;
-    const u = q.pos.x,
-      v = q.pos.y,
-      dx = r.pos.x - u,
-      dy = r.pos.y - v;
-    const len2 = dx * dx + dy * dy;
-    if (!(len2 > 1e-14)) continue;
-    const width = STRUT_RADIUS * Math.min(q.radius, r.radius);
     const j = slot(b, q, hints[2 * h]),
       l = slot(b, r, hints[2 * h + 1]);
+    // Both endpoints need an identity-checked measurement. If either
+    // is new, read both current positions and radii directly.
+    let u, v, endX, endY, width;
+    if (b.refreshed && j && l) {
+      u = j.x;
+      v = j.y;
+      endX = l.x;
+      endY = l.y;
+      width = STRUT_RADIUS * Math.min(j.radius, l.radius);
+    } else {
+      u = q.pos.x;
+      v = q.pos.y;
+      endX = r.pos.x;
+      endY = r.pos.y;
+      width = STRUT_RADIUS * Math.min(q.radius, r.radius);
+    }
+    const dx = endX - u, dy = endY - v;
+    const len2 = dx * dx + dy * dy;
+    if (!(len2 > 1e-14)) continue;
     if (j) hints[2 * h] = j.originalIndex;
     if (l) hints[2 * h + 1] = l.originalIndex;
     const ox = j ? j.x0 : u,
       oy = j ? j.y0 : v;
-    const hx = (l ? l.x0 : r.pos.x) - ox,
-      hy = (l ? l.y0 : r.pos.y) - oy;
-    const left = Math.min(u, r.pos.x, ox, ox + hx) - width,
-      right = Math.max(u, r.pos.x, ox, ox + hx) + width;
-    const top = Math.min(v, r.pos.y, oy, oy + hy) - width,
-      bottom = Math.max(v, r.pos.y, oy, oy + hy) + width;
+    const hx = (l ? l.x0 : endX) - ox,
+      hy = (l ? l.y0 : endY) - oy;
+    const left = Math.min(u, endX, ox, ox + hx) - width,
+      right = Math.max(u, endX, ox, ox + hx) + width;
+    const top = Math.min(v, endY, oy, oy + hy) - width,
+      bottom = Math.max(v, endY, oy, oy + hy) + width;
     if (left + shiftX > a.right || right + shiftX < a.left ||
         top + shiftY > a.bottom || bottom + shiftY < a.top) continue;
     for (let i = 0; i < count; i++) {
       const row = points[i];
       if (row.left > right || row.right < left || row.top > bottom || row.bottom < top) continue;
-      const p = A[row.i];
-      const reach = p.radius + width,
+      const reach = row.radius + width,
         rx = row.x - u,
         ry = row.y - v,
         px = row.x0 - ox,
@@ -202,7 +227,7 @@ function edges(w, a, b, points, count, shiftX, shiftY) {
         } else if (area * area > reach * reach * len2) continue;
       } else if (area * area > reach * reach * len2) continue;
       if (!(t > 0 && t < 1)) continue;
-      touch(w, a, b, p, q, r, t, -dy * inv * sign, dx * inv * sign, reach, shiftX, shiftY);
+      touch(w, a, b, A[row.i], q, r, t, -dy * inv * sign, dx * inv * sign, reach, shiftX, shiftY);
     }
   }
 }
@@ -219,7 +244,8 @@ export class CollisionPass {
     this.first = [];
     this.second = [];
   }
-  begin(population, scratch) {
+  begin(population, scratch, refreshed = false) {
+    this.refreshed = refreshed;
     this.grid = scratch.points;
     this.starts = scratch.starts;
     if (!this.boxes || this.boxes.length < 4 * population.length)
@@ -233,6 +259,7 @@ export class CollisionPass {
     b.start = this.starts[i];
     b.end = this.starts[i + 1];
     b.grid = this.grid;
+    b.refreshed = this.refreshed;
     b.left = this.boxes[4 * i];
     b.right = this.boxes[4 * i + 1];
     b.top = this.boxes[4 * i + 2];

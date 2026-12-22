@@ -637,7 +637,9 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   const factor = scratch.contactFactor = config.EVOLUTION_RULES >= 61 ? config.BODY_REPULSION_RADIUS_FACTOR : 0;
   const impacts = scratch.impacts = beforeIntegration && config.EVOLUTION_RULES >= 68
     ? (scratch.collisions ??= new CollisionPass()) : null;
-  if (impacts) impacts.begin(softBodyPopulation, scratch);
+  // With live bounds, expandContactBounds refreshes every indexed
+  // coordinate and radius. They hold until impact resolution begins.
+  if (impacts) impacts.begin(softBodyPopulation, scratch, !!bounds);
   const refresh = bounds || impacts || (beforeIntegration && factor);
   let maxRadius = 0;
   split.fill(0);

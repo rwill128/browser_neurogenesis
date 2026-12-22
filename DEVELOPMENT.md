@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## A cleaning eye and a chloroplast exchanged energy
+
+[Checkpoint 408](docs/GRIP-EXCHANGE.md) adds **Field guide → Watch energy change direction in a grip**. At seed formation, the receiving cell became the sender. Washing brought the second reversal forward by 14 ticks. Both animals finished the grip with extra energy compared with gripping alone, yet the eye's owner kept more without washing. One example cannot establish a lineage benefit.
+
+Two independent 12× worlds yielded 23 first observed grips with two-way washing. Matching time, region, recorded kin and tissue roles gave an expectation of 21.47. Only a few groups had enough variation to compare. Track the local reserves, wash cost and actual transfer at the same physical link. Investigate whether inherited pore and wash responses can limit losses, including cases where the cleaner pays and exports energy. Keep observing full worlds without adding reciprocity rewards.
+
 ## Two swimmers can inherit opposite reactions to contact
 
 [Checkpoint 407](docs/TOUCH-RESPONSE.md) introduces a local touch bias at each body site in new rules 168 worlds. Use **Find an organism → Opposite touch responses** and inspect individual swimmers or jets in **Water impulses**. The dated reading compares the command with the same decision using a shared response or omitting that term. Old worlds keep their controller rules.

@@ -847,12 +847,62 @@
         <div class="wc-plot"></div>
         <div class="wc-result" aria-live="polite" aria-atomic="true"></div>
         <button class="wash-link" type="button" id="washThorn" aria-haspopup="dialog" hidden><i data-icon="play"></i>Watch this grip delay a thorn wound</button>
+        <button class="wash-link" type="button" id="washExchange" aria-haspopup="dialog"><i data-icon="play"></i>Watch energy change direction in another grip</button>
         <details>
           <summary>How to read the replays</summary>
           <p data-source></p>
           <p>Each replay starts with the same pair in the same world. Only permission to wash this partner changes. Both on shows the original encounter.</p>
           <p>All energy differences compare the same animal with both cleaners off. Gross light counts all energy from photosynthesis. Usable light excludes overflow. Final energy also reflects other costs and transfers.</p>
           <p data-note></p>
+        </details>
+      </div>
+    </dialog>
+    <dialog id="exchangeReplay" aria-labelledby="exchangeTitle">
+      <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <small>Field guide · Archipelago 1339 · 12×</small>
+      <h2 id="exchangeTitle">Which way does energy flow?</h2>
+      <p>An eye grips a chloroplast for 476 ticks. The eye can wash dye off its partner. Energy can pass either way through the cells’ pores.</p>
+      <p data-loading role="status">Opening recordings…</p>
+      <div data-trial hidden>
+        <div class="ex-controls" role="group" aria-label="Compare four recorded encounters">
+          <button type="button" data-wash>Washing <b></b></button>
+          <button type="button" data-pores>Transfer <b></b></button>
+        </div>
+        <div class="ex-figure">
+          <div class="ex-legend"><strong>#4722 · Eye 14</strong><strong>#4900 · Chloroplast 9</strong></div>
+          <div class="ex-map"></div>
+          <div class="ex-values"><b class="ex-a"></b><span>Cell reserves</span><b class="ex-b"></b></div>
+          <svg class="ex-chart" aria-hidden="true" viewBox="0 -4 475 58" preserveAspectRatio="none">
+            <path d="M0 0H475 M0 25H475 M0 50H475" fill="none" stroke="#263949"/>
+            <g class="ex-seed"><path d="M104 -4V54"/><path d="M100 49L104 45L108 49L104 53Z"/></g>
+            <polyline class="ex-eye"></polyline>
+            <polyline class="ex-leaf"></polyline>
+            <path class="ex-cursor" d="M0 -4V54"/>
+          </svg>
+          <input type="range" min="17369" max="17844" step="1" aria-label="Grip replay tick"/>
+          <div class="ex-time"><button type="button" data-play>Play</button><span>Tick <b class="ex-tick"></b></span><span>30 ticks/s</span></div>
+        </div>
+        <div class="ex-jump" role="group" aria-label="Jump to an event">
+          <button type="button" data-seek="17369">Grip</button>
+          <button type="button" data-seek="17473">Seed forms</button>
+          <button type="button" data-seek="17728" data-reverse>Flow returns</button>
+          <button type="button" data-seek="17844">Last contact</button>
+        </div>
+        <p class="ex-caption"></p>
+        <div class="ex-readout">
+          <span>Energy this tick</span><b class="ex-flow"></b>
+          <span>Washes so far</span><b class="ex-count"></b>
+          <span>Chloroplast activity</span><b class="ex-activity"></b>
+        </div>
+        <p>Energy per animal compared with both switches off</p>
+        <div class="ex-legend"><strong>#4722 <b class="ex-x"></b></strong><strong>#4900 <b class="ex-y"></b></strong></div>
+        <details>
+          <summary>What changed in these replays?</summary>
+          <p>So far the eye has received <b class="ex-received"></b> energy through this grip and sent <b class="ex-paid"></b> back. Each total includes only the selected replay up to the tick shown.</p>
+          <p>The diagram separates two touching cells. The rings and lines show each cell’s share of its available storage just before transfer. The graph spans 50% to 100%. Purple over the chloroplast shows how much its activity fell. The diamond marks seed formation.</p>
+          <p>Each switch selects a complete replay. Only these two cells lose permission to wash or pass energy. They stay attached for the same 476 ticks in all four. Transfer follows the difference in how full the cells are. Washing earns no automatic payment.</p>
+          <p>Dye in the water helped the eye recognize the other surface. Hiding that signal once delayed attachment one tick. Hiding it at every attempt prevented this grip through tick 18,000. Those trials kept all the dye in the water and on the cells.</p>
+          <p>In the original run #4900 formed a seed with pollen from #5150. It sprouted as #5539 at tick 17,883 and later reproduced. This pair alone cannot tell us whether cleaning helps a lineage persist.</p>
         </details>
       </div>
     </dialog>
@@ -906,6 +956,7 @@
       <div id="key"></div>
       <button class="wash-link" type="button" id="guideWash" aria-haspopup="dialog"><i data-icon="play"></i>See how cleaning works</button>
       <button class="wash-link" type="button" id="guideContrast" aria-haspopup="dialog"><i data-icon="play"></i>Does washing pay?</button>
+      <button class="wash-link" type="button" id="guideExchange" aria-haspopup="dialog"><i data-icon="play"></i>Watch energy change direction in a grip</button>
       <button class="wash-link" type="button" id="guideSeeds" aria-haspopup="dialog"><i data-icon="play"></i>Follow a pair’s seeds in three replays</button>
       <h3>Following a body</h3>
       <p>

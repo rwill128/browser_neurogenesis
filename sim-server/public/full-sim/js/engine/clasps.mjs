@@ -20,7 +20,7 @@ export function recognition(p, q, water) {
   return Math.min(1, Math.max(0, 1 - p.selectivity * (1 - signal)));
 }
 
-function stick(p, q, water) {
+export function stick(p, q, water) {
   if (!(p.adhesion > 0) || (p.canBeGrabber && !p.isGrabbing) || p.reefContact?.gripped) return 0;
   return p.adhesion * recognition(p,q,water) * tissueActivity(p) *
     (1 - .65 * (q.shell ?? 0)) * surfaceOpenness(q);
@@ -144,7 +144,10 @@ export class ClaspPass {
       if (busy.has(p) || busy.has(q) || grid.omitClasp?.(a,b,p,q)) continue;
       const x=wrapDelta(q.pos.x-p.pos.x,width),y=wrapDelta(q.pos.y-p.pos.y,height);
       if (x*x+y*y > (1.06*(p.radius+q.radius))**2) continue;
-      const first=stick(p,q,water), second=stick(q,p,water);
+      // Private offer-only controls. Recognition for holding, washing and
+      // exchange below still sees the real water even on the opening tick.
+      const dry=grid.clearOffer?.(a,p,b,q,water) ?? 0;
+      const first=stick(p,q,dry&1?undefined:water), second=stick(q,p,dry&2?undefined:water);
       if (!(Math.max(first,second)>.09)) continue;
       const link = first>second || (first===second && a.id<b.id) ? attach(a,p,b,q) : attach(b,q,a,p);
       links.push(link);

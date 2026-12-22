@@ -3814,3 +3814,60 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 .touch-reading:first-of-type { color: var(--mint); }
 .touch-reading:first-of-type i { background: var(--mint); }
 .touch-reading b { font: 500 12px var(--mono); text-align: right; }
+
+/* Two physical sites in four matched recordings. */
+#exchangeReplay {
+  --eye: #ffcd87;
+  --leaf: #7be9c9;
+  width: min(560px,95vw);
+  padding: 20px 24px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#exchangeReplay h2 { margin: 3px 24px 6px 0; line-height: 1.25; }
+#exchangeReplay > small, #exchangeReplay summary { color: var(--mint); font-size: 13px; }
+#exchangeReplay summary { cursor: pointer; }
+#exchangeReplay p { margin: 6px 0; font-size: 13px; line-height: 1.42; color: #c0cee0; }
+#exchangeReplay .ex-caption { color: #e2ecf7; min-height: 4.25em; margin: 9px 0 4px; }
+#exchangeReplay button:not(.close) { border: 1px solid #384f66; padding: 6px 8px; color: #d4e1ef; font-size: 13px; }
+#exchangeReplay button:not(:disabled):hover { border-color: #829ebd; }
+#exchangeReplay [aria-pressed="true"]:not(.close) { background: #173539; color: var(--mint); border-color: #38625e; }
+#exchangeReplay b { font-family: var(--mono); font-weight: 550; }
+#exchangeReplay [data-play] { min-width: 76px; color: var(--mint); }
+#exchangeReplay details { margin-top: 13px; }
+.ex-controls, .ex-jump { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin: 10px 0; }
+.ex-controls b { background: #061b2766; padding: 1px 6px; min-width: 36px; border-radius: 5px; }
+.ex-jump { grid-template-columns: repeat(4,1fr); }
+.ex-figure { padding: 11px 14px; border-radius: 12px; background: radial-gradient(ellipse at 52% 35%,#14283b,#081321 78%); }
+.ex-legend, .ex-values, .ex-time { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 13px; }
+.ex-legend strong { font-weight: 550; }
+.ex-legend strong:first-child, .ex-values b:first-child { color: var(--eye); }
+.ex-legend strong:last-child, .ex-values b:last-child { color: var(--leaf); }
+.ex-legend b { font-size: 17px; padding-left: 5px; }
+.ex-values, .ex-time { color: #a9bcd0; }
+.ex-values b { width: 28.5%; text-align: center; font-size: 15px; }
+.ex-time .ex-tick { color: #f2f8ff; }
+.ex-cells, .ex-chart { display: block; width: 100%; }
+.ex-cells path { stroke: currentColor; stroke-width: 2.8; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.ex-wash { color: #7ee6ff; }
+.ex-energy { color: #ffd78c; }
+.ex-cells text { fill: currentColor; font-size: 14px; font-weight: 550; text-anchor: middle; }
+.ex-chart { height: 53px; margin-top: 8px; overflow: visible; }
+.ex-chart polyline, .ex-cursor { stroke: var(--eye); stroke-width: 2px; vector-effect: non-scaling-stroke; fill: none; }
+.ex-chart .ex-leaf { stroke: var(--leaf); }
+.ex-seed { stroke: #c6a8ff; fill: #c6a8ff; }
+.ex-cursor { stroke: #fff; stroke-width: 1.5px; }
+.ex-figure input { display: block; width: 100%; margin: 0 0 5px; accent-color: var(--mint); cursor: pointer; }
+.ex-readout { display: grid; grid-template-columns: auto 1fr; gap: 6px 4px; border-block: 1px solid var(--edge); padding: 10px 0; }
+.ex-readout span { color: #b5c6db; }
+.ex-readout b { text-align: right; }
+@media (max-width: 510px) {
+  #exchangeReplay { padding: 15px; }
+  #exchangeReplay .close { top: 8px; right: 8px; }
+  #exchangeReplay h2 { font-size: 18px; }
+  #exchangeReplay .ex-jump { grid-template-columns: 1fr 1fr; }
+  #exchangeReplay .ex-figure { padding: 9px; }
+  #exchangeReplay :is(.ex-legend,.ex-values,.ex-readout,.ex-time) { font-size: 11px; }
+  #exchangeReplay .ex-readout { grid-template-columns: minmax(0,1fr) auto; }
+  #exchangeReplay .ex-cells text { font-size: 16px; }
+}

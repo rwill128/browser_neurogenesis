@@ -82,6 +82,7 @@ import { SUPPORT_PIN, markSupport, matchesSupport } from './structuralView.mjs';
 import { plotSplits, splitTarget } from './branchLossView.mjs';
 import { setupThornReplay } from './thornReplay.mjs';
 import { setupWashContrast } from './washContrast.mjs';
+import { setupExchangeReplay } from './exchangeReplay.mjs';
 import { setupWashStory } from './washStory.mjs';
 import { setupSeedStory } from './seedStory.mjs';
 import { plotSupport } from './supportMarks.mjs';
@@ -1389,6 +1390,9 @@ export function mountViewer(source) {
   $('washThorn').onclick = showThornReplay;
   const showWashContrast = setupWashContrast($('washContrast'),syncClock);
   $('guideContrast').onclick = showWashContrast;
+  const showExchange = setupExchangeReplay($('exchangeReplay'),syncClock);
+  $('guideExchange').onclick = showExchange;
+  $('washExchange').onclick = showExchange;
   $('washNext').onclick = () => {
     $('washStory').close();
     return showWashContrast();
